@@ -1,7 +1,8 @@
-import type { Params, PromptContent, ScheduledTask, Session } from "@veynode/protocol";
+import type { Params, PromptContent, ScheduledTask, Session, SessionState } from "@veynode/protocol";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { nextTitle } from "../bench/terminals";
 import { plainPath } from "../programs";
@@ -583,6 +584,43 @@ export class Sessions {
     return { session: added.session, prompt };
   }
 
+  /** A chat from another computer goes on here, in this folder. Its agent, or another one of here, is told all of it. */
+  take(
+    { from, title, agent, by, config, icon, files, named }: Params<"session/take">,
+    { cwd, top, log }: { cwd: string; top: string; log: string },
+  ): Session {
+    const here = this.#agents.installed();
+    const isHere = (wanted: string | undefined) => here.find(({ id }) => id === wanted);
+    const program = this.#programOf((isHere(by) ?? isHere(agent) ?? here[0])?.id ?? agent);
+    const now = Date.now();
+    const id = crypto.randomUUID();
+    const record: SessionRecord = {
+      session: { id, agent: program.id, cwd, title, icon, status: "idle", createdAt: now, updatedAt: now },
+      renamed: true,
+      agentSessionId: null,
+      seen: 0,
+      // What another agent is set to means nothing to this one, least of all what it may do.
+      state: { config: program.id === agent ? (config as SessionState["config"]) : [], commands: [], usage: null },
+    };
+    try {
+      this.#store.receive(
+        id,
+        files,
+        renamed(log, [[named.files, this.#store.filesOf(id)], ...named.tops.map((one) => [one, top] as const)]),
+      );
+      this.#store.save(record);
+      const added = this.#add(program, record);
+      added.begunFrom({ id: from.sessionId, title }, from.computer);
+      this.#listener.onSession(added.session);
+      added.prepare();
+      return added.session;
+    } catch (error) {
+      if (this.#sessions.has(id)) this.remove(id);
+      else this.#store.remove(id);
+      throw error;
+    }
+  }
+
   /** "Fix it", "Fix it (2)", "Fix it (3)". */
   #nextTitle(title: string): string {
     const name = title.replace(/ \(\d+\)$/, "");
@@ -690,4 +728,19 @@ const withFolders = (folders: string[] = []): Pick<Session, "folders"> =>
 function checkFolder(path: string): void {
   if (!isAbsolute(path) || !statSync(path, { throwIfNoEntry: false })?.isDirectory())
     throw new Error(`${path} is not a folder`);
+}
+
+/**
+ * A log with other places in the place of those, as paths and as addresses of files. A folder whose name only begins the
+ * same is another one.
+ */
+function renamed(log: string, places: (readonly [from: string, to: string])[]): string {
+  const inJson = (text: string) => JSON.stringify(text).slice(1, -1);
+  let text = log;
+  for (const [from, to] of places)
+    for (const as of [(path: string) => path, (path: string) => pathToFileURL(path).href]) {
+      const wanted = new RegExp(`${RegExp.escape(inJson(as(from)))}(?![\\w-]|\\.\\w)`, "g");
+      text = text.replace(wanted, () => inJson(as(to)));
+    }
+  return text;
 }

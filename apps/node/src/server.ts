@@ -62,6 +62,7 @@ import { isWindows, responsibleProgram, toAllow } from "./programs";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { Notices } from "./server/notices";
 import { isPushService, MOST_PUSHED, pushTo } from "./server/push";
+import { Moving } from "./server/moving";
 import { Others } from "./server/others";
 import { RelayLine } from "./server/relay-line";
 import { type Updater, Updates } from "./server/updates";
@@ -498,6 +499,12 @@ export function serve(options: ServerOptions) {
   sessions.adoptRuns((task) => scheduled.find(task) !== undefined);
   scheduled.start();
 
+  const moving = new Moving({
+    ...{ sessions, store: store, name },
+    nameOf: (id) => devices.list().find((one) => one.id === id)?.name ?? "that computer",
+    hasAgents: () => agents.installed().length > 0,
+    ask: (...asked) => others.ask(...asked),
+  });
   const drafts = new Drafts(sessions);
   const history = new History(agents);
 
@@ -739,6 +746,10 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "session/branch": ({ sessionId, seq }) => sessions.branch(sessionId, seq),
+    "session/move": async (params) => await moving.move(params),
+    "session/places": async (params) => await moving.places(params),
+    "session/find_copy": async (params) => await moving.findCopy(params),
+    "session/take": async (params) => await moving.take(params),
     "session/cancel": async ({ sessionId, stay }) => {
       await sessions.withAgent(sessionId).cancel(stay ? "stop" : "send");
       return null;
@@ -1141,6 +1152,7 @@ export function serve(options: ServerOptions) {
       config: config.get(),
       computerUse: computer.using,
       hasScreen: computer.isThere,
+      device: options.account.now()?.identity.publicKey,
       name: thisComputer(),
       system: SYSTEM,
       hasDesktop: hasDesktop(),

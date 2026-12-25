@@ -116,8 +116,8 @@ export type NoticeItem = Base & {
   detail?: string | undefined
   /** The context was summarised here, or is being: a line across the talk, as a time is. */
   summary?: "running" | "done" | undefined
-  /** The chat that it is about, and leads to. */
-  chat?: { id: string; title: string } | undefined
+  /** The chat that `title` is about, and leads to. `name`: its title, or the computer it is on when that is another. */
+  chat?: { id: string; name: string; isElsewhere: boolean } | undefined
   /** A turn failed with it. */
   about?: Trouble | undefined
   /** What the agent said of it itself. */
@@ -622,13 +622,13 @@ function add(timeline: Growing, event: SessionEvent): void {
         { ...base, kind: "notice", tone: "info", title: `${event.name} goes on from here` },
         event.at,
       )
-    case "branch": {
-      const chat = { id: event.sessionId, title: event.title }
-      return push(
-        timeline,
-        { ...base, kind: "notice", tone: "info", title: `Branched from ${chat.title}`, chat },
-        event.at,
-      )
+    case "branch":
+    case "moved": {
+      const { sessionId: id, computer, title } = event
+      const words =
+        event.type === "moved" ? "Continued on" : computer === undefined ? "Branched from" : "Continued from"
+      const chat = { id, name: computer ?? title, isElsewhere: computer !== undefined }
+      return push(timeline, { ...base, kind: "notice", tone: "info", title: words, chat }, event.at)
     }
     case "error":
       finish(timeline, event.at, true)

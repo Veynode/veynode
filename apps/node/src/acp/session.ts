@@ -663,6 +663,20 @@ export class AgentSession extends BaseSession implements Correspondent {
     return { log: this.events.textBefore(), from: agentSessionId ?? from, backTo, seen };
   }
 
+  /** All of its log, for a chat on another computer that takes its place. Nothing may be left to be done here. */
+  leaving(): string {
+    this.#mustRest();
+    if (this.#queue.length > 0 || this.#later.prompts.length > 0 || this.#later.goesOnAt !== null)
+      throw new Error("Something waits to be sent in this chat. Take it back first.");
+    if (this.session.takeover) throw new Error("This chat waits for you. Answer it first.");
+    return this.whole().log;
+  }
+
+  /** It goes on as this one. */
+  hasMoved(to: { sessionId: string; title: string; computer: string }): void {
+    this.log({ type: "moved", ...to });
+  }
+
   /** What there is of its log before a prompt, and what its agents know of that: for another chat that goes on there. */
   before(seq: number): { log: string; from: string | undefined; backTo: BackTo | undefined } {
     const { at } = this.#sentAt(seq);
@@ -687,9 +701,9 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /** After it got what was said there. */
-  begunFrom({ id, title }: Session): void {
+  begunFrom({ id, title }: Pick<Session, "id" | "title">, computer?: string): void {
     this.#settle();
-    this.log({ type: "branch", sessionId: id, title });
+    this.log({ type: "branch", sessionId: id, title, ...(computer !== undefined && { computer }) });
     this.tellWords();
   }
 

@@ -16,9 +16,9 @@ import {
   CloudAlertIcon,
   FileTextIcon,
   GitBranchIcon,
+  LaptopIcon,
   HourglassIcon,
   KeyRoundIcon,
-  LaptopIcon,
   type LucideIcon,
   MessageSquarePlusIcon,
   OctagonMinusIcon,
@@ -90,14 +90,14 @@ export function NoticeLine({ item }: { item: NoticeItem }) {
   if (chat)
     return (
       <div data-slot="branched">
-        <GitBranchIcon aria-hidden />
-        <span>Branched from</span>
+        {chat.isElsewhere ? <LaptopIcon aria-hidden /> : <GitBranchIcon aria-hidden />}
+        <span>{title}</span>
         {goTo ? (
           <button type="button" onClick={() => goTo(chat.id)}>
-            {chat.title}
+            {chat.name}
           </button>
         ) : (
-          <b>{chat.title}</b>
+          <b>{chat.name}</b>
         )}
       </div>
     )

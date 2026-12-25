@@ -6,6 +6,7 @@ import {
   BotIcon,
   CopyIcon,
   CopyPlusIcon,
+  LaptopIcon,
   PaletteIcon,
   PencilIcon,
   PinIcon,
@@ -21,6 +22,7 @@ import { NAMES, useSessionActions } from "./SessionActions"
 import { SessionIcon } from "./SessionIcon"
 import { useAgentChoice } from "./use-agent-choice"
 import { useArchive } from "./use-archive"
+import { useContinue } from "./use-continue"
 import { useDuplicate } from "./use-duplicate"
 import { useFind } from "./use-find"
 import { usePin } from "./use-pin"
@@ -28,10 +30,11 @@ import { usePin } from "./use-pin"
 /** What can be done with a session, as a dialog, for a phone. */
 export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
   const { session, missing } = useSessionOf(overlay)
-  const { rename, changeAgent, changeIcon, copyPath, remove } = useSessionActions({ replace: true })
+  const { rename, changeAgent, changeIcon, continueOn, copyPath, remove } = useSessionActions({ replace: true })
   const choice = useAgentChoice(session)
   const archive = useArchive(session)
   const duplicate = useDuplicate(session)
+  const move = useContinue(session)
   const find = useFind(session)
   const pin = usePin(session)
   const where = useWhere()
@@ -83,6 +86,15 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
                 close()
                 duplicate.start()
               }}
+            />
+          )}
+          {move && (
+            <PageRow
+              icon={<LaptopIcon />}
+              name={NAMES.move}
+              value={undefined}
+              disabled={move.isBusy}
+              onClick={() => continueOn(session)}
             />
           )}
           <Action

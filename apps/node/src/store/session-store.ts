@@ -273,6 +273,36 @@ export class SessionStore {
     replaceFile(this.logOf(to), log.replaceAll(`/files/${from}/`, `/files/${to}/`));
   }
 
+  /** What a chat brings from another computer: its log, and the files that names. */
+  receive(id: string, files: { of: "files" | "views"; path: string; data: string }[], log: string): void {
+    const places = { files: this.filesOf(id), views: join(this.#folder, id, "views") };
+    for (const { of, path, data } of files) {
+      const file = join(places[of], path);
+      if (!file.startsWith(places[of] + sep)) throw new Error("A file of this chat has no place here");
+      mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+      writeFileSync(file, Buffer.from(data, "base64"), { mode: 0o600 });
+    }
+    mkdirSync(join(this.#folder, id), { recursive: true, mode: 0o700 });
+    replaceFile(this.logOf(id), log);
+  }
+
+  /** What `receive` takes on another computer. Throws when it is more than so many bytes. */
+  filesToGive(id: string, most: number): { of: "files" | "views"; path: string; data: string }[] {
+    const places = { files: this.filesOf(id), views: join(this.#folder, id, "views") };
+    let bytes = 0;
+    return (["files", "views"] as const).flatMap((of) => {
+      if (!existsSync(places[of])) return [];
+      return readdirSync(places[of], { recursive: true, withFileTypes: true }).flatMap((one) => {
+        if (!one.isFile()) return [];
+        const file = join(one.parentPath, one.name);
+        bytes += statSync(file).size;
+        if (bytes > most) throw new Error("The files that were sent in this chat are too large to go along");
+        const path = file.slice(places[of].length + 1).replaceAll(sep, "/");
+        return [{ of, path, data: readFileSync(file).toString("base64") }];
+      });
+    });
+  }
+
   /** Keeps an App's page with the session, once however often it is shown. */
   keepView(id: string, view: AppView): string {
     const text = JSON.stringify(view);

@@ -60,6 +60,17 @@ export class Others {
     });
   }
 
+  /** Has the node of one do something, if that is as new as this request: `since`. */
+  async ask<M extends Method>(id: string, since: number, method: M, params: Params<M>): Promise<Results[M]> {
+    const computer = this.#options.computers().find((one) => one.id === id);
+    if (!computer) throw new Error("This computer is not in your account any more");
+    if (!computer.online) throw new Error(`${computer.name} ${NOT_CONNECTED}`);
+    const line = this.#line(id);
+    if ((await line.protocol()) < since)
+      throw new Error(`Veynode on ${computer.name} is too old for this. Update it first.`);
+    return await line.ask(method, params);
+  }
+
   stop(): void {
     for (const line of this.#lines.values()) line.end();
   }
@@ -92,6 +103,8 @@ class Line {
   /** Why agents cannot use its apps, whatever the person there sets. */
   #never: string | undefined;
   global: string | undefined;
+  /** 0: they do not understand each other. */
+  #protocol = 0;
   /** Why they cannot now. */
   #why: string | undefined;
   #last = 0;
@@ -118,6 +131,13 @@ class Line {
         () => NOT_CONNECTED,
       );
       return await Promise.race([said, late.promise]).finally(() => clearTimeout(timer));
+    });
+  }
+
+  async protocol(): Promise<number> {
+    return await this.#during(async () => {
+      await this.#ready.promise;
+      return this.#protocol;
     });
   }
 
@@ -167,6 +187,7 @@ class Line {
       case "hello": {
         const { hasScreen, config } = message;
         this.global = message.global?.session.id;
+        if (speaksWith(message)) this.#protocol = message.protocol;
         if (!speaksWith(message)) this.#never = "has another version of Veynode, and one of the two has to be updated";
         else if (!hasScreen) this.#never = "has no apps that agents can use";
         this.#hear({ event: "config", config });

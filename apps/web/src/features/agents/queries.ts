@@ -35,6 +35,14 @@ export const folderQuery = ({ id, node }: Place, path: string | undefined) =>
     gcTime: 0,
   })
 
+/** Where a chat of `from` could go on at the computer `to`. `near`: a folder there. Asked anew each time: a folder there may have changed. */
+export const placesQuery = (from: Place, sessionId: string, to: string, near: string | undefined) =>
+  queryOptions({
+    queryKey: ["session-places", sessionId, to, near ?? null],
+    queryFn: () => from.node.request("session/places", { sessionId, to, near }),
+    gcTime: 0,
+  })
+
 const historyKey = ({ id }: Place, agent: string) => ["history", id ?? null, agent]
 /** The chats an agent on that computer has from elsewhere, as they were asked for so far. */
 export const historyFilter = (place: Place, agent: string) => ({ queryKey: historyKey(place, agent) })

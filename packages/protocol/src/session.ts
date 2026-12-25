@@ -463,8 +463,13 @@ export type SessionEntry =
   | { type: "app"; app: AppCall }
   | { type: "app_result"; appId: string; result: AppResult | null }
   | { type: "turn_end"; stopReason: StopReason }
-  /** All before this was said in another chat (`session/branch`). `title`: what that was called then. */
-  | { type: "branch"; sessionId: string; title: string }
+  /**
+   * All before this was said in another chat (`session/branch`). `title`: what that was called then. `computer`: it was
+   * on that one, and has come from there (`session/move`).
+   */
+  | { type: "branch"; sessionId: string; title: string; computer?: string | undefined }
+  /** It goes on as that chat on another computer. */
+  | { type: "moved"; sessionId: string; title: string; computer: string }
   /** The turn failed. `message` is all that a log from before there was the `failure` has. */
   | { type: "error"; message: string; failure?: Failure };
 

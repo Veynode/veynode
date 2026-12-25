@@ -9,10 +9,14 @@ import {
   DropdownMenuSubTrigger,
 } from "@veynode/ui"
 
+import { placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { AgentIcon } from "../../shell/AgentIcon"
+import { ComputerIcon } from "../../shell/ComputerIcon"
+import { computerName } from "./folder-name"
 import { useAgentChoice } from "./use-agent-choice"
 import { useArchive } from "./use-archive"
+import { useContinue } from "./use-continue"
 import { useDuplicate } from "./use-duplicate"
 import { useFind } from "./use-find"
 import { usePin } from "./use-pin"
@@ -26,6 +30,7 @@ export const NAMES = {
   agent: "Agent",
   icon: "Change icon",
   duplicate: "Duplicate",
+  move: "Continue on",
   copy: "Copy folder path",
   archive: "Archive",
   unarchive: "Unarchive",
@@ -42,6 +47,7 @@ export function useSessionActions({ replace = false } = {}) {
   return {
     rename: open("rename"),
     changeAgent: open("chat-agent"),
+    continueOn: open("continue-on"),
     /** Of a terminal: a chat has its agent's. */
     changeIcon: open("terminal-icon"),
     copyPath: ({ cwd }: Session) => void copyText(cwd),
@@ -56,6 +62,7 @@ export function SessionMenuItems({ session, onRename }: { session: Session; onRe
   const choice = useAgentChoice(session)
   const archive = useArchive(session)
   const duplicate = useDuplicate(session)
+  const move = useContinue(session)
   const find = useFind(session)
   const pin = usePin(session)
   return (
@@ -87,6 +94,23 @@ export function SessionMenuItems({ session, onRename }: { session: Session; onRe
         <DropdownMenuItem disabled={duplicate.isBusy} onClick={duplicate.start}>
           {NAMES.duplicate}
         </DropdownMenuItem>
+      )}
+      {move && (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger disabled={move.isBusy}>{NAMES.move}</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-52">
+            {move.places.map((place) => (
+              <DropdownMenuItem
+                key={placeKey(place)}
+                disabled={!move.canTake(place)}
+                onClick={() => move.choose(place)}
+              >
+                <ComputerIcon place={place} size={20} />
+                <span className="truncate">{computerName(place)}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
       )}
       <DropdownMenuItem onClick={() => copyPath(session)}>{NAMES.copy}</DropdownMenuItem>
       {archive && (

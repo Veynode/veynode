@@ -33,6 +33,9 @@ export const overlays = {
   "computer-name": {
     view: later(async () => (await import("./features/settings/ComputerNameDialog")).ComputerNameDialog, WAITING),
   },
+  "continue-on": {
+    view: later(async () => (await import("./features/agents/ContinueDialog")).ContinueDialog, WAITING),
+  },
   "delete-account": {
     view: later(async () => (await import("./features/settings/DeleteAccountDialog")).DeleteAccountDialog, WAITING),
   },

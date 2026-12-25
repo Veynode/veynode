@@ -59,6 +59,13 @@ export type Results = {
   "session/edit": null;
   /** `prompt`: the one it was begun from, which is not in it. Empty for a copy of the whole chat. */
   "session/branch": { session: Session; prompt: PromptContent[] };
+  /** As it is on the other computer. */
+  "session/move": Session;
+  /** Null: no copy of the repository is known there. */
+  "session/places": PlacesThere | null;
+  /** `has`: which of the commits are there. */
+  "session/find_copy": (PlacesThere & { has: string[] }) | null;
+  "session/take": Session;
   "session/cancel": null;
   "session/shell": null;
   "session/prompts": string[];
@@ -250,6 +257,12 @@ export type DesktopApp = { id: string; name: string; runs: boolean };
 /** `data` is base64. */
 export type DesktopPicture = { data: string; mimeType: string };
 
+/**
+ * Where a chat from another computer can go on. `copy`: the repository as it is there. `beside`: the new folder there
+ * would be, or one with a number behind it. `taken`: why it cannot work in the copy itself.
+ */
+export type PlacesThere = { copy: string; beside: string; taken?: "changes" | "work" | undefined };
+
 /** What a node sends: the answer to a request, or something that happened. */
 export type NodeMessage =
   | { id: number; result: Results[Method] }
@@ -274,6 +287,8 @@ export type NodeMessage =
       computerUse: ComputerUse | null;
       /** Whether it has what it takes for agents to use its apps. `config.computerUse` says whether they may. */
       hasScreen: boolean;
+      /** Its id in the account, by which the others know it. Undefined without an account, and from a node before 87. */
+      device?: string | undefined;
       /** What this computer's system calls it. The person may call it something else: `Config.name`. */
       name: string;
       /** Undefined from a node before 0.2.0-beta.22, and as `global`. */

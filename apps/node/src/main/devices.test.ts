@@ -1,6 +1,6 @@
 import type { Computer, Method, NodeMessage, Params, Results, SessionEvent } from "@veynode/protocol";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -254,4 +254,74 @@ test("an agent uses the apps of another computer once the person allowed it in i
   atMini.forget();
   await atMac.ask("session/cancel", { sessionId });
   await using(false);
+});
+
+test("a chat goes on at another computer with what was not committed, and is archived here once it is there", async () => {
+  const [home, git, clone] = [folder(), realpathSync(folder()), realpathSync(folder())];
+  writeFileSync(join(home, "agent.ts"), AGENT);
+  const command = () => [process.execPath, join(home, "agent.ts")];
+  const agents = (id: string, name: string) => new KnownAgents([{ id, name, command, signIn: "" }], folder());
+  const run = (cwd: string, ...args: string[]) => {
+    const me = ["-c", "user.name=Ann", "-c", "user.email=ann@example.com", "-c", "commit.gpgsign=false"];
+    const { exitCode, stderr } = Bun.spawnSync(["git", ...me, ...args], { cwd });
+    if (exitCode !== 0) throw new Error(stderr.toString());
+  };
+  const [here, there] = [join(git, "deck"), join(clone, "deck")];
+  mkdirSync(join(here, "src"), { recursive: true });
+  writeFileSync(join(here, "src", "one"), "one");
+  run(here, "init", "-q");
+  run(here, "add", ".");
+  run(here, "commit", "-qm", "First");
+
+  const [mac, mini] = [computer({ agents: agents("one", "One") }), computer({ agents: agents("two", "Two") })];
+  const [atMac, atMini] = [page(mac), page(mini)];
+  await Promise.all([atMac.hello(), atMini.hello()]);
+  await atMini.ask("config/set", { name: "Mini" });
+  await atMac.ask("config/set", { name: "Mac" });
+  await atMac.ask("account/sign_up", { email: "joan@example.com", password: "correct horse battery" });
+  await atMini.ask("account/join", await atMac.ask("account/login_code", {}));
+  const [{ id: to }] = (await atMac.others(([one]) => one?.name === "Mini" && one.online)) as [Computer];
+  expect(await page(mini).hello()).toMatchObject({ device: to });
+
+  const begin = async (at: typeof atMac, agent: string, cwd: string) => {
+    const { id: sessionId } = await at.ask("session/create", { agent, cwd, config: {} });
+    const prompt = [{ type: "text" as const, text: "[]" }];
+    await at.ask("session/prompt", { sessionId, id: crypto.randomUUID(), prompt });
+    const isDone = ({ events }: { events: SessionEvent[] }) => events.at(-1)?.type === "turn_end";
+    while (!isDone(await at.ask("session/open", { sessionId, after: 0 }))) await Bun.sleep(20);
+    return sessionId;
+  };
+  const sessionId = await begin(atMac, "one", join(here, "src"));
+  writeFileSync(join(here, "src", "new"), "new");
+  const chatOf = async (node: typeof mac) => (await page(node).hello()) as Extract<NodeMessage, { event: "hello" }>;
+
+  await expect(atMac.ask("session/move", { sessionId, to, inCopy: false })).rejects.toThrow("not found on Mini");
+  expect((await chatOf(mac)).sessions[0]!.archivedAt).toBeUndefined();
+
+  run(clone, "clone", "-q", here, there);
+  await begin(atMini, "two", there);
+  const moved = await atMac.ask("session/move", { sessionId, to, inCopy: false });
+  expect(moved).toMatchObject({ agent: "two", status: "idle" });
+  expect(moved.cwd).toMatch(/deck-[\w-]+\/src$/);
+  expect(readFileSync(join(moved.cwd, "new"), "utf8")).toBe("new");
+  expect(existsSync(join(there, "src", "new"))).toBe(false);
+
+  const typesOf = ({ events }: { events: SessionEvent[] }) => events.map(({ type }) => type);
+  expect(typesOf(await atMini.ask("session/open", { sessionId: moved.id, after: 0 }))).toEqual([
+    "prompt",
+    "turn_end",
+    "branch",
+  ]);
+  const { events } = await atMac.ask("session/open", { sessionId, after: 0 });
+  expect(events.at(-1)).toMatchObject({ type: "moved", sessionId: moved.id, computer: "Mini" });
+  expect((await chatOf(mac)).sessions.find(({ id }) => id === sessionId)!.archivedAt).toBeNumber();
+
+  // Back again, into the folder itself, once the person has put away what is there.
+  const back = { sessionId: moved.id, to: ((await page(mac).hello()) as { device?: string }).device!, near: here };
+  expect(await atMini.ask("session/places", back)).toMatchObject({ copy: here, taken: "changes" });
+  await expect(atMini.ask("session/move", { ...back, inCopy: true })).rejects.toThrow("not committed");
+  rmSync(join(here, "src", "new"));
+  const again = await atMini.ask("session/move", { ...back, inCopy: true, agent: "one" });
+  expect(again).toMatchObject({ agent: "one", cwd: join(here, "src") });
+  expect(readFileSync(join(here, "src", "new"), "utf8")).toBe("new");
 });

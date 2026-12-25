@@ -1,0 +1,71 @@
+import { MOVES_SINCE, type Params, type Session } from "@veynode/protocol"
+import { toast } from "@veynode/ui"
+
+import { nodes, useNodes, usePlace } from "../../data/node"
+import { type Place, placeKey } from "../../data/nodes"
+import { sessionPages, useAppNavigator } from "../../navigation"
+import { paramOf } from "../../shell/tab-param"
+import { tell } from "../../shell/tell"
+import { computerName } from "./folder-name"
+
+/** A computer says of a new chat before the answer comes, but over another line. */
+const HEARD_MS = 5000
+
+/** Resolves once a computer has told of the chat, or when it has not for a while. */
+function heardOf(sessionId: string): Promise<void> {
+  const isThere = () => nodes.view().sessions.some(({ id }) => id === sessionId)
+  return new Promise((resolve) => {
+    if (isThere()) return resolve()
+    const done = () => {
+      clearTimeout(late)
+      leave()
+      resolve()
+    }
+    const late = setTimeout(done, HEARD_MS)
+    const leave = nodes.subscribe(() => isThere() && done())
+  })
+}
+
+const canTake = ({ view }: Place): boolean =>
+  view.status === "online" && view.protocol >= MOVES_SINCE && view.device !== undefined && view.agents.length > 0
+
+/**
+ * Has a chat go on at another computer, with what is not committed in its folder. Undefined for a terminal, a side chat
+ * and one without a folder, and where no other computer could take it. `replace`: from a dialog.
+ */
+export function useContinue(session: Session | undefined, { replace = false } = {}) {
+  const here = usePlace(session?.id ?? "")
+  const { places } = useNodes()
+  const navigator = useAppNavigator()
+  if (session?.agent === undefined || session.parentSessionId !== undefined || session.noFolder) return undefined
+  if (session.archivedAt !== undefined) return undefined
+  if (here.view.status !== "online" || here.view.protocol < MOVES_SINCE) return undefined
+  const others = places.filter(({ node }) => node !== here.node)
+  if (!others.some(canTake)) return undefined
+  const { id: sessionId, title } = session
+  return {
+    here,
+    places: others,
+    canTake,
+    /** What it is at has to end first. */
+    isBusy: session.status !== "idle" || session.background === true || session.takeover !== undefined,
+    /** Where it goes on there, and with which agent, is asked in the dialog. */
+    choose: (place: Place) =>
+      navigator.openOverlay("continue-on", { param: paramOf(sessionId, placeKey(place)), replace }),
+    start: async (place: Place, how: Pick<Params<"session/move">, "near" | "inCopy" | "agent">) => {
+      const to = place.view.device
+      if (to === undefined) return
+      const name = computerName(place)
+      const done = toast.busy(`Moving to ${name}`, { sticker: "laptop", detail: title })
+      try {
+        const { id } = await here.node.request("session/move", { sessionId, to, ...how })
+        await heardOf(id)
+        navigator.to(sessionPages.session, { sessionId: id })
+      } catch (error) {
+        tell(error as Error)
+      } finally {
+        done()
+      }
+    },
+  }
+}

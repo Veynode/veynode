@@ -421,6 +421,9 @@ export abstract class BaseSession {
     const { events } = this;
     const apps = [...events.only(["app"], at)].flatMap((event) => (event.type === "app" ? [event.app.id] : []));
     const { seq } = events.at(at)!;
+    // Its log is not the one any more that they have.
+    if (this.record.twins)
+      this.record.twins = Object.fromEntries(Object.entries(this.record.twins).filter(([, twin]) => twin.seq < seq));
     this.allowances.over(() => {
       events.cut(at);
       this.#events = undefined;

@@ -1,6 +1,15 @@
-import { copyFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  type Stats,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { answerOf, find, plainPath, withSearchPath } from "../programs";
 
@@ -79,11 +88,19 @@ export async function known(top: string, commits: string[]): Promise<string[]> {
   return linesOf(said).flatMap((line) => (line.split(" ")[1] === "commit" ? [line.split(" ")[0]!] : []));
 }
 
-/**
- * Packs all that the other computer does not have: the commits, and in one more on top what is not committed, new files
- * too. Neither the person's index nor a branch is touched. `has`: commits that are there.
- */
-export async function pack(top: string, has: string[]): Promise<{ bundle: Buffer; ref: string }> {
+/** What a folder was like at a time. Two with the same `head` and `tree` have the same in them, but for what Git ignores. */
+export type FolderState = {
+  head: string;
+  /** All of its files, those not committed too. */
+  tree: string;
+  /** Empty when it is on none. */
+  branch: string;
+};
+/** With an index in which all of that is. */
+type Snapshot = FolderState & { env: Record<string, string>; place: string };
+
+/** Has a look at all that is in a folder. Neither the person's index nor a branch is touched. */
+async function withSnapshot<T>(top: string, use: (snapshot: Snapshot) => Promise<T>): Promise<T> {
   if (await git(top, ["ls-files", "--unmerged"]))
     throw new Error("There are conflicts in its files. Resolve them first.");
   const others = await git(top, ["ls-files", "-z", "--modified", "--others", "--exclude-standard"]);
@@ -97,7 +114,6 @@ export async function pack(top: string, has: string[]): Promise<{ bundle: Buffer
   // Before Git has a copy of it. It packs text to about a quarter.
   if (bytes > 4 * MOST_BYTES) throw new Error(TOO_LARGE);
   const place = mkdtempSync(join(tmpdir(), "veynode-move-"));
-  const ref = `refs/veynode/${crypto.randomUUID()}`;
   try {
     const index = join(place, "index");
     const own = await git(top, ["rev-parse", "--path-format=absolute", "--git-path", "index"]);
@@ -106,18 +122,49 @@ export async function pack(top: string, has: string[]): Promise<{ bundle: Buffer
     const env = { GIT_INDEX_FILE: index, ...NOBODY };
     await git(top, ["add", "--all", "--", ".", ...repositories.map((path) => `:(exclude,literal)${path}`)], { env });
     const tree = await git(top, ["write-tree"], { env });
-    const commit = await git(top, ["commit-tree", tree, "-p", "HEAD", "-m", "On its way to another computer"], { env });
-    await git(top, ["update-ref", ref, commit]);
-    const file = join(place, "bundle");
-    await git(top, ["bundle", "create", "--quiet", file, ref, ...has.map((one) => `^${one}`)]);
-    const bundle = readFileSync(file);
-    if (bundle.length > MOST_BYTES) throw new Error(TOO_LARGE);
-    return { bundle, ref };
+    const head = await git(top, ["rev-parse", "HEAD"]);
+    return await use({ head, tree, branch: await branchOf(top), env, place });
   } finally {
-    await ask(top, ["update-ref", "-d", ref]).catch(() => {});
     rmSync(place, { recursive: true, force: true });
   }
 }
+
+async function branchOf(top: string): Promise<string> {
+  const { code, out } = await ask(top, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  return code === 0 ? out.trim() : "";
+}
+
+export const stateOf = (top: string): Promise<FolderState> =>
+  withSnapshot(top, async ({ head, tree, branch }) => ({ head, tree, branch }));
+
+export const isSame = (one: FolderState, other: FolderState): boolean =>
+  one.head === other.head && one.tree === other.tree && one.branch === other.branch;
+
+/** Whether a folder is still on the branch it was on then, and that has only got longer. */
+export async function goesOnFrom(top: string, { head, branch }: FolderState): Promise<boolean> {
+  if ((await branchOf(top)) !== branch) return false;
+  return (await ask(top, ["merge-base", "--is-ancestor", head, "HEAD"])).code === 0;
+}
+
+/**
+ * Packs all that the other computer does not have: the commits, and in one more on top what is not committed, new files
+ * too. `has`: commits that are there.
+ */
+export const pack = (top: string, has: string[]): Promise<{ bundle: Buffer; ref: string; state: FolderState }> =>
+  withSnapshot(top, async ({ head, tree, branch, env, place }) => {
+    const ref = `refs/veynode/${crypto.randomUUID()}`;
+    try {
+      const commit = await git(top, ["commit-tree", tree, "-p", head, "-m", "On its way to another computer"], { env });
+      await git(top, ["update-ref", ref, commit]);
+      const file = join(place, "bundle");
+      await git(top, ["bundle", "create", "--quiet", file, ref, ...has.map((one) => `^${one}`)]);
+      const bundle = readFileSync(file);
+      if (bundle.length > MOST_BYTES) throw new Error(TOO_LARGE);
+      return { bundle, ref, state: { head, tree, branch } };
+    } finally {
+      await ask(top, ["update-ref", "-d", ref]).catch(() => {});
+    }
+  });
 
 /** Of a title, for a folder and a branch. Some programs trip over other letters in a path. */
 export const slugOf = (title: string): string =>
@@ -142,19 +189,15 @@ export async function unpack(
   copy: string,
   { bundle, ref, title, under }: { bundle: Buffer; ref: string; title: string; under: string | undefined },
 ): Promise<{ folder: string; undo: () => Promise<void> }> {
-  const place = mkdtempSync(join(tmpdir(), "veynode-move-"));
   let undo = async () => {};
   try {
-    const file = join(place, "bundle");
-    writeFileSync(file, bundle, { mode: 0o600 });
-    await git(copy, ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", file, `${ref}:${ref}`]);
-    const sent = await git(copy, ["rev-parse", ref]);
+    const sent = await fetch(copy, bundle, ref);
     const { folder, branch } = await freeName(copy, slugOf(title), under);
     const top = under === undefined ? copy : folder;
     if (under === undefined) {
       if (!(await isClean(copy))) throw new Error("There are changes in this folder that are not committed");
-      const { code, out } = await ask(copy, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
-      const before = code === 0 ? [out.trim()] : ["--detach", await git(copy, ["rev-parse", "HEAD"])];
+      const was = await branchOf(copy);
+      const before = was ? [was] : ["--detach", await git(copy, ["rev-parse", "HEAD"])];
       // What Git ignores here may be a file there.
       await git(copy, ["checkout", "--quiet", "--no-overwrite-ignore", "--no-track", "-b", branch, ref]);
       undo = async () => {
@@ -178,7 +221,103 @@ export async function unpack(
     throw error;
   } finally {
     await ask(copy, ["update-ref", "-d", ref]).catch(() => {});
+  }
+}
+
+/**
+ * Lays out what `pack` packed in a folder that has not changed since it was sent from there: on the branch it is on, with
+ * what was not committed not committed here either. When it fails all is as before. `undo` makes it so again.
+ */
+export async function layBack(
+  top: string,
+  was: FolderState,
+  { bundle, ref }: { bundle: Buffer; ref: string },
+): Promise<{ undo: () => Promise<void> }> {
+  try {
+    const sent = await fetch(top, bundle, ref);
+    const head = await git(top, ["rev-parse", `${sent}~1`]);
+    return await withSnapshot(top, async ({ env, ...now }) => {
+      if (!isSame(now, was)) throw new Error("This folder has changed since the chat went on elsewhere");
+      const gone = await pathsIn(top, "D", was.tree, sent);
+      for (const path of await pathsIn(top, "A", was.tree, sent))
+        if (isInTheWay(top, path, gone)) throw new Error(`${path} is there already, and Git ignores it`);
+      // It takes only files that are as `was.tree` has them, and changes none when it cannot change all.
+      await git(top, ["read-tree", "-m", "-u", was.tree, sent], { env });
+      const undo = async () => {
+        await git(top, ["update-ref", "HEAD", was.head]);
+        await git(top, ["reset", "--quiet", "--mixed"]);
+        await withSnapshot(top, (one) => git(top, ["read-tree", "-m", "-u", one.tree, was.tree], one));
+        await git(top, ["reset", "--quiet", "--mixed"]);
+      };
+      try {
+        // Not deleted there, but ignored since, such as an `.env`: then it did not come along.
+        const { out } = await ask(top, ["check-ignore", "-z", "--stdin"], { input: gone.join("\0") });
+        const kept = out.split("\0").filter(Boolean);
+        if (kept.length > 0)
+          await git(
+            top,
+            ["restore", `--source=${was.tree}`, "--worktree", "--pathspec-from-file=-", "--pathspec-file-nul"],
+            {
+              env: { GIT_LITERAL_PATHSPECS: "1" },
+              input: kept.join("\0"),
+            },
+          );
+        await git(top, ["update-ref", "-m", "veynode: back from another computer", "HEAD", head, was.head]);
+        await git(top, ["reset", "--quiet", "--mixed"]);
+      } catch (error) {
+        await undo().catch(() => {});
+        throw error;
+      }
+      return { undo };
+    });
+  } finally {
+    await ask(top, ["update-ref", "-d", ref]).catch(() => {});
+  }
+}
+
+/** Takes the commits of a bundle in, under the name they have in it. Gives the last one. */
+async function fetch(top: string, bundle: Buffer, ref: string): Promise<string> {
+  const place = mkdtempSync(join(tmpdir(), "veynode-move-"));
+  try {
+    const file = join(place, "bundle");
+    writeFileSync(file, bundle, { mode: 0o600 });
+    await git(top, ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", file, `${ref}:${ref}`]);
+    return await git(top, ["rev-parse", ref]);
+  } finally {
     rmSync(place, { recursive: true, force: true });
+  }
+}
+
+/** The files that were added (`A`) or deleted (`D`) from one tree to another. */
+async function pathsIn(top: string, what: "A" | "D", from: string, to: string): Promise<string[]> {
+  const said = await git(top, [
+    "diff-tree",
+    "-r",
+    "-z",
+    "--no-renames",
+    "--name-only",
+    `--diff-filter=${what}`,
+    from,
+    to,
+  ]);
+  return said.split("\0").filter(Boolean);
+}
+
+/** Whether something is where a new file comes. Git would write over what it ignores without a word. */
+function isInTheWay(top: string, path: string, gone: string[]): boolean {
+  for (let at = path; at !== "."; at = dirname(at)) {
+    const there = statOf(join(top, at));
+    if (there) return at === path || (!there.isDirectory() && !gone.includes(at));
+  }
+  return false;
+}
+
+/** Also undefined below a file, where `lstatSync` throws in any case. */
+function statOf(path: string): Stats | undefined {
+  try {
+    return lstatSync(path);
+  } catch {
+    return undefined;
   }
 }
 

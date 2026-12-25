@@ -1,4 +1,4 @@
-import type { Params, PromptContent, ScheduledTask, Session, SessionState } from "@veynode/protocol";
+import type { Params, PromptContent, ScheduledTask, Session, SessionEvent, SessionState } from "@veynode/protocol";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, sep } from "node:path";
@@ -619,6 +619,28 @@ export class Sessions {
       else this.#store.remove(id);
       throw error;
     }
+  }
+
+  /** The same for a chat that was here before: `log` has what was said since, and it goes on where it was. */
+  takeBack(
+    id: string,
+    { from, title, agent, by, icon, files, named }: Params<"session/take">,
+    { top, log }: { top: string; log: string },
+  ): Session {
+    const chat = this.withAgent(id);
+    chat.mustBeDone();
+    const text = renamed(log, [
+      [named.files, this.#store.filesOf(id)],
+      ...named.tops.map((one) => [one, top] as const),
+    ]);
+    const events = text.split("\n").flatMap((line) => (line ? [JSON.parse(line) as SessionEvent] : []));
+    this.#store.receiveFiles(id, files);
+    chat.comesBack(events, { id: from.sessionId, title, icon }, from.computer);
+    this.archive(id, false);
+    const wanted = this.#agents.installed().find((one) => one.id === (by ?? agent));
+    if (wanted && wanted.id !== chat.session.agent) this.changeAgent(id, wanted.id);
+    else chat.prepare();
+    return chat.session;
   }
 
   /** "Fix it", "Fix it (2)", "Fix it (3)". */

@@ -51,6 +51,11 @@ const gateway = z
 /** Of a computer, its id in the account. */
 const device = z.string().min(1).max(200);
 const near = z.string().min(1).max(4000).optional();
+/**
+ * Where a chat goes on at another computer: `back` in the chat and the folder it was in there before, `beside` in a new
+ * folder, or in the `copy` itself, on a new branch.
+ */
+const into = z.enum(["back", "beside", "copy"]);
 /** The hash of one of Git's. */
 const commit = z.string().regex(/^[0-9a-f]{40,64}$/);
 const chosenIcon = z.object({ kind: z.string().max(32), color: z.string().max(32).optional() });
@@ -282,10 +287,9 @@ const requestSchemas = {
   /**
    * Has a chat go on at another computer of the account, `to`: its node gets all that was said, and the repository's
    * commits and changes that it does not have. When it has them the chat here is archived. `near`: a folder there, as in
-   * `session/places`. `inCopy`: it works in the copy itself, on a new branch, and not in a new folder. `agent`: which one
-   * goes on with it, else the same if that is there.
+   * `session/places`. `agent`: which one goes on with it, else the same if that is there.
    */
-  "session/move": z.object({ sessionId, to: device, near, inCopy: z.boolean(), agent: z.string().optional() }),
+  "session/move": z.object({ sessionId, to: device, near, into, agent: z.string().optional() }),
   /**
    * Where a chat could go on at that computer. `near`: a folder there that the person chose. In a copy of the repository
    * it is that copy, and any other is where the new folder comes. Without it the node there looks for a copy.
@@ -301,6 +305,9 @@ const requestSchemas = {
     name: z.string().max(300),
     inHome: z.string().max(4000).optional(),
     title: z.string().max(1000),
+    /** The chats that this one was at other computers, the last one first: it may go back to one of them. */
+    chats: z.array(sessionId).max(50),
+    from: sessionId,
     near,
   }),
   /** One node gives another a chat to go on with, and what its repository there does not have. */
@@ -312,7 +319,7 @@ const requestSchemas = {
     /** The settings of its agent, as in `SessionState.config`. */
     config: z.array(z.record(z.string(), z.unknown())).max(100),
     icon: chosenIcon.optional(),
-    /** The log as it is on the disk, packed with gzip, in base64. */
+    /** The log as it is on the disk, packed with gzip, in base64. For `back` only what that chat does not have. */
     log: z.string(),
     /** What was sent with its prompts, and the pages of its Apps. `path`: in the folder of these. `data`: base64. */
     files: z.array(z.object({ of: z.enum(["files", "views"]), path: z.string().min(1).max(1000), data: z.string() })),
@@ -323,7 +330,11 @@ const requestSchemas = {
     /** The copy that `session/find_copy` named, and what was said to it. */
     copy: z.string().min(1),
     near,
-    inCopy: z.boolean(),
+    into,
+    /** For `back`: the chat that `session/find_copy` named. */
+    chat: sessionId.optional(),
+    /** The last commit it goes on from, and the tree that has what was not committed too. */
+    state: z.object({ head: commit, tree: commit }),
     /** Where the chat works in the repository. */
     within: z.string().max(4000),
     /** A bundle of Git's, in base64, and what it calls its last commit, which has what was not committed. */

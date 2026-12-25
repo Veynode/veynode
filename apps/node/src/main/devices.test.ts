@@ -1,5 +1,5 @@
 import type { Computer, Method, NodeMessage, Params, Results, SessionEvent } from "@veynode/protocol";
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,11 +19,10 @@ import { SessionStore } from "../store/session-store";
 import { serveGateway } from "./gateway";
 
 const ORIGIN = "http://127.0.0.1:5330";
-const port = freePort();
-const url = `http://127.0.0.1:${port}`;
+let url: string;
 const ends: (() => unknown)[] = [];
 
-/** Does with Veynode's tools what its prompt says, one call after the other, and those that are `late` after its turn. */
+/** Does with Veynode's tools what the end of its prompt says, one call after the other, and those that are `late` after its turn. */
 const AGENT = `
 import { agent, methods, ndJsonStream, McpOverAcpCaller } from ${JSON.stringify(import.meta.resolve("@agentclientprotocol/sdk/unstable"))};
 const caller = new McpOverAcpCaller();
@@ -37,7 +36,7 @@ agent({ name: "fake" })
   .onRequest(methods.agent.session.prompt, async ({ params: { sessionId, prompt }, client }) => {
     const call = (name, args) => caller.request(client, servers[0].serverId, "tools/call", { name, arguments: args }, { sessionId, toolCallId: "t1" });
     stopReason = "end_turn";
-    for (const [name, args, late] of JSON.parse(prompt[0].text)) {
+    for (const [name, args, late] of JSON.parse(prompt.at(-1).text)) {
       if (late) {
         setTimeout(() => call(name, args), 50);
         continue;
@@ -151,7 +150,10 @@ function page(node: ReturnType<typeof serve>, of?: string) {
   };
 }
 
-beforeAll(() => {
+// Each has its own: one lets only so many sign up at a time.
+beforeEach(() => {
+  const port = freePort();
+  url = `http://127.0.0.1:${port}`;
   const gateway = serveGateway({
     ...{ port, host: "127.0.0.1", url, home: folder(), web: undefined },
     ...{ isOpen: true, trustsProxy: false },
@@ -283,24 +285,32 @@ test("a chat goes on at another computer with what was not committed, and is arc
   const [{ id: to }] = (await atMac.others(([one]) => one?.name === "Mini" && one.online)) as [Computer];
   expect(await page(mini).hello()).toMatchObject({ device: to });
 
-  const begin = async (at: typeof atMac, agent: string, cwd: string) => {
-    const { id: sessionId } = await at.ask("session/create", { agent, cwd, config: {} });
+  const say = async (at: typeof atMac, sessionId: string) => {
+    const { length } = (await at.ask("session/open", { sessionId, after: 0 })).events;
     const prompt = [{ type: "text" as const, text: "[]" }];
     await at.ask("session/prompt", { sessionId, id: crypto.randomUUID(), prompt });
-    const isDone = ({ events }: { events: SessionEvent[] }) => events.at(-1)?.type === "turn_end";
-    while (!isDone(await at.ask("session/open", { sessionId, after: 0 }))) await Bun.sleep(20);
+    let last: SessionEvent | undefined;
+    while (last?.type !== "turn_end") {
+      last = (await at.ask("session/open", { sessionId, after: 0 })).events.slice(length).at(-1);
+      if (last?.type === "error") throw new Error(last.message);
+      await Bun.sleep(20);
+    }
+  };
+  const begin = async (at: typeof atMac, agent: string, cwd: string) => {
+    const { id: sessionId } = await at.ask("session/create", { agent, cwd, config: {} });
+    await say(at, sessionId);
     return sessionId;
   };
   const sessionId = await begin(atMac, "one", join(here, "src"));
   writeFileSync(join(here, "src", "new"), "new");
   const chatOf = async (node: typeof mac) => (await page(node).hello()) as Extract<NodeMessage, { event: "hello" }>;
 
-  await expect(atMac.ask("session/move", { sessionId, to, inCopy: false })).rejects.toThrow("not found on Mini");
+  await expect(atMac.ask("session/move", { sessionId, to, into: "beside" })).rejects.toThrow("not found on Mini");
   expect((await chatOf(mac)).sessions[0]!.archivedAt).toBeUndefined();
 
   run(clone, "clone", "-q", here, there);
   await begin(atMini, "two", there);
-  const moved = await atMac.ask("session/move", { sessionId, to, inCopy: false });
+  const moved = await atMac.ask("session/move", { sessionId, to, into: "beside" });
   expect(moved).toMatchObject({ agent: "two", status: "idle" });
   expect(moved.cwd).toMatch(/deck-[\w-]+\/src$/);
   expect(readFileSync(join(moved.cwd, "new"), "utf8")).toBe("new");
@@ -316,14 +326,39 @@ test("a chat goes on at another computer with what was not committed, and is arc
   expect(events.at(-1)).toMatchObject({ type: "moved", sessionId: moved.id, computer: "Mini" });
   expect((await chatOf(mac)).sessions.find(({ id }) => id === sessionId)!.archivedAt).toBeNumber();
 
-  // Back again, into the folder itself, once the person has put away what is there.
-  const back = { sessionId: moved.id, to: ((await page(mac).hello()) as { device?: string }).device!, near: here };
-  expect(await atMini.ask("session/places", back)).toMatchObject({ copy: here, taken: "changes" });
-  await expect(atMini.ask("session/move", { ...back, inCopy: true })).rejects.toThrow("not committed");
-  rmSync(join(here, "src", "new"));
-  const again = await atMini.ask("session/move", { ...back, inCopy: true, agent: "one" });
-  expect(again).toMatchObject({ agent: "one", cwd: join(here, "src") });
+  // Back again, into the same chat and folder, with what was done there. The folder is not clean, but as it was.
+  const toMac = { sessionId: moved.id, to: ((await page(mac).hello()) as { device?: string }).device! };
+  await say(atMini, moved.id);
+  writeFileSync(join(moved.cwd, "one"), "two");
+  run(moved.cwd, "commit", "-qam", "Second");
+  const places = await atMini.ask("session/places", toMac);
+  expect(places).toMatchObject({ copy: here, taken: "changes", back: { chat: sessionId, folder: here } });
+  await expect(atMini.ask("session/move", { ...toMac, into: "copy" })).rejects.toThrow("not committed");
+  writeFileSync(join(here, "src", "mine"), "mine");
+  expect(await atMini.ask("session/places", toMac)).toMatchObject({ back: { taken: "changes" } });
+  await expect(atMini.ask("session/move", { ...toMac, into: "back" })).rejects.toThrow("Mac has changed since");
+  rmSync(join(here, "src", "mine"));
+  const again = await atMini.ask("session/move", { ...toMac, into: "back" });
+  expect(again).toMatchObject({ id: sessionId, agent: "one", cwd: join(here, "src") });
+  expect(again.archivedAt).toBeUndefined();
+  expect(readFileSync(join(here, "src", "one"), "utf8")).toBe("two");
   expect(readFileSync(join(here, "src", "new"), "utf8")).toBe("new");
+  const now = (await atMac.ask("session/open", { sessionId, after: 0 })).events;
+  expect(typesOf({ events: now })).toEqual(["prompt", "turn_end", "moved", "agent", "prompt", "turn_end", "branch"]);
+  expect(now.map(({ seq }) => seq)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+
+  // And there once more, where it was.
+  await say(atMac, sessionId);
+  writeFileSync(join(here, "src", "one"), "three");
+  const once = await atMac.ask("session/move", { sessionId, to, into: "back" });
+  expect(once).toMatchObject({ id: moved.id, cwd: moved.cwd });
+  expect(readFileSync(join(moved.cwd, "one"), "utf8")).toBe("three");
+  expect((await chatOf(mini)).sessions.map(({ id }) => id)).toContain(moved.id);
+
+  // Who goes on in the old one has two chats from then on.
+  await atMac.ask("session/archive", { sessionId, archived: false });
+  await say(atMac, sessionId);
+  expect(await atMini.ask("session/places", toMac)).toMatchObject({ back: { taken: "chat" } });
 });
 
 test("a computer that is only controlled is used by the others, and uses and hears of none of them", async () => {

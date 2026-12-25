@@ -1,9 +1,20 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { commitsOf, findRepository, known, pack, repositoryOf, slugOf, unpack } from "./moving-git";
+import {
+  commitsOf,
+  findRepository,
+  goesOnFrom,
+  known,
+  layBack,
+  pack,
+  repositoryOf,
+  slugOf,
+  stateOf,
+  unpack,
+} from "./moving-git";
 
 let home: string;
 /** The repository of one computer, and its clone on another. */
@@ -101,6 +112,78 @@ test("in the copy itself it comes on a new branch, unless something there would 
   await undo();
   expect(git(there, "status", "--porcelain", "--branch")).toBe("## main...origin/main");
   expect(git(there, "branch", "--format=%(refname:short)")).toBe("main");
+});
+
+describe("back in the folder it came from", () => {
+  /** The folder on the other computer, and how both were when it got there. */
+  let folder: string;
+  let was: Awaited<ReturnType<typeof stateOf>>;
+  const back = async () => layBack(here, was, await pack(folder, await known(here, await commitsOf(folder))));
+
+  beforeEach(async () => {
+    write(here, "changed", "changed\n");
+    write(here, "new", "new\n");
+    write(here, "secret", "secret\n");
+    ({ folder } = await send("Fix"));
+    was = await stateOf(here);
+    const { head, tree } = await stateOf(folder);
+    expect({ head, tree }).toEqual({ head: was.head, tree: was.tree });
+  });
+
+  test("all that was done since is there on the same branch, and what was not committed is not", async () => {
+    write(folder, "changed", "committed\n");
+    git(folder, "commit", "-qam", "Second");
+    write(folder, "kept", "changed there\n");
+    rmSync(join(folder, "new"));
+    mkdirSync(join(folder, "new"));
+    write(folder, "new/file", "new\n");
+    // It is still there, but does not come along any more.
+    write(folder, ".gitignore", ".env\nsecret\n");
+    expect(await goesOnFrom(folder, { ...was, branch: "fix" })).toBe(true);
+
+    const { undo } = await back();
+    expect(git(here, "log", "--format=%s")).toBe("Second\nFirst");
+    expect(git(here, "status", "--porcelain", "--branch").split("\n")).toEqual([
+      "## main",
+      " M .gitignore",
+      " M kept",
+      "?? new/",
+    ]);
+    expect(read(here, "changed")).toBe("committed\n");
+    expect(read(here, "new/file")).toBe("new\n");
+    expect(read(here, "secret")).toBe("secret\n");
+    expect((await stateOf(here)).tree).toBe((await stateOf(folder)).tree);
+    expect(git(here, "for-each-ref", "refs/veynode")).toBe("");
+
+    await undo();
+    expect(await stateOf(here)).toEqual(was);
+    expect(read(here, "secret")).toBe("secret\n");
+  });
+
+  test("nothing is lost of what the person did here meanwhile", async () => {
+    write(folder, ".env", "theirs\n");
+    git(folder, "add", "-f", ".env");
+    write(here, ".env", "mine\n");
+    await expect(back()).rejects.toThrow(".env is there already");
+    expect(await stateOf(here)).toEqual(was);
+    write(here, "changed", "mine\n");
+    await expect(back()).rejects.toThrow("has changed since");
+    for (const [name, text] of [
+      ["changed", "mine\n"],
+      [".env", "mine\n"],
+    ] as const)
+      expect(read(here, name)).toBe(text);
+  });
+
+  test("another branch, or one with other commits, does not go back there", async () => {
+    const then = { ...was, branch: "fix" };
+    git(folder, "commit", "-q", "--amend", "-m", "Other");
+    expect(await goesOnFrom(folder, then)).toBe(false);
+    git(folder, "reset", "-q", was.head);
+    expect(await goesOnFrom(folder, then)).toBe(true);
+    git(folder, "checkout", "-qb", "other");
+    expect(await goesOnFrom(folder, then)).toBe(false);
+  });
 });
 
 test("a repository inside this one stays where it is", async () => {

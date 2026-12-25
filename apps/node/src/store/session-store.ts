@@ -92,6 +92,8 @@ export type SessionRecord = AgentRecord & {
   toldAt?: number | undefined;
   /** Those that heard that it failed: they hear how it ends if it goes on with the same. */
   failedFor?: string[] | undefined;
+  /** The chats on other computers that it was or is, by their ids, the last one at the end. */
+  twins?: Record<string, Twin>;
   /** Where the secrets are that the person gave for a file. Only where: the rest of what is known of them is nowhere. */
   secrets?: { path: string; name: string }[];
   /** The id that a page gave the last prompt the agent began with. */
@@ -101,6 +103,12 @@ export type SessionRecord = AgentRecord & {
   /** Its agent was left to the next node, by this key (acp/agent-host.ts), in the middle of a turn or beside one. */
   held?: { key: string; at: number; inTurn: boolean } | undefined;
 };
+
+/**
+ * How a chat was when it went on at another computer, or came from there. `seq`: the last entry of its own log that the
+ * other one knows of. The rest is its folder: `FolderState` of `server/moving-git.ts`.
+ */
+export type Twin = { seq: number; head: string; tree: string; branch: string };
 
 /**
  * The prompt of the person's that an agent is to go back to: before it. `seq`: where it was in the log. `words`: how it
@@ -117,6 +125,8 @@ export type KeptLater = { prompts: LaterPrompt[]; goOn?: { at?: number | undefin
 
 type SentFile = Extract<PromptContent, { type: "file" }>;
 type FileInPlace = Extract<PromptContent, { type: "path" }>;
+/** A file on its way to another computer. `path`: in the folder of these. `data`: base64. */
+type GivenFile = { of: "files" | "views"; path: string; data: string };
 type FileLink = Extract<ContentBlock, { type: "resource_link" }>;
 
 /** What a disk takes in one name, in bytes, with room for what an agent may add to it. */
@@ -274,7 +284,13 @@ export class SessionStore {
   }
 
   /** What a chat brings from another computer: its log, and the files that names. */
-  receive(id: string, files: { of: "files" | "views"; path: string; data: string }[], log: string): void {
+  receive(id: string, files: GivenFile[], log: string): void {
+    this.receiveFiles(id, files);
+    mkdirSync(join(this.#folder, id), { recursive: true, mode: 0o700 });
+    replaceFile(this.logOf(id), log);
+  }
+
+  receiveFiles(id: string, files: GivenFile[]): void {
     const places = { files: this.filesOf(id), views: join(this.#folder, id, "views") };
     for (const { of, path, data } of files) {
       const file = join(places[of], path);
@@ -282,12 +298,10 @@ export class SessionStore {
       mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
       writeFileSync(file, Buffer.from(data, "base64"), { mode: 0o600 });
     }
-    mkdirSync(join(this.#folder, id), { recursive: true, mode: 0o700 });
-    replaceFile(this.logOf(id), log);
   }
 
-  /** What `receive` takes on another computer. Throws when it is more than so many bytes. */
-  filesToGive(id: string, most: number): { of: "files" | "views"; path: string; data: string }[] {
+  /** What `receive` takes on another computer, of what this part of the log names. Throws when it is too many bytes. */
+  filesToGive(id: string, log: string, most: number): GivenFile[] {
     const places = { files: this.filesOf(id), views: join(this.#folder, id, "views") };
     let bytes = 0;
     return (["files", "views"] as const).flatMap((of) => {
@@ -295,6 +309,9 @@ export class SessionStore {
       return readdirSync(places[of], { recursive: true, withFileTypes: true }).flatMap((one) => {
         if (!one.isFile()) return [];
         const file = join(one.parentPath, one.name);
+        // Each file of a prompt is in a folder of its own, and a page is kept under the name that the log has.
+        const [name = ""] = file.slice(places[of].length + 1).split(sep);
+        if (!log.includes(name.replace(/\.json$/, ""))) return [];
         bytes += statSync(file).size;
         if (bytes > most) throw new Error("The files that were sent in this chat are too large to go along");
         const path = file.slice(places[of].length + 1).replaceAll(sep, "/");

@@ -262,9 +262,16 @@ export type DesktopPicture = { data: string; mimeType: string };
 
 /**
  * Where a chat from another computer can go on. `copy`: the repository as it is there. `beside`: the new folder there
- * would be, or one with a number behind it. `taken`: why it cannot work in the copy itself.
+ * would be, or one with a number behind it. `taken`: why it cannot work in the copy itself. `back`: the chat it was there
+ * before, with its folder, and why it cannot go back to that: the folder or the chat `there` have changed since, or
+ * the one `here` is on another branch or has lost commits.
  */
-export type PlacesThere = { copy: string; beside: string; taken?: "changes" | "work" | undefined };
+export type PlacesThere = {
+  copy: string;
+  beside: string;
+  taken?: "changes" | "work" | undefined;
+  back?: { chat: string; folder: string; taken?: "changes" | "work" | "chat" | "branch" | undefined } | undefined;
+};
 
 /** What a node sends: the answer to a request, or something that happened. */
 export type NodeMessage =

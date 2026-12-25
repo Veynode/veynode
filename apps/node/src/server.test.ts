@@ -2234,12 +2234,26 @@ test("a chat from another computer goes on in a new worktree, and its agent is t
   });
   const commits = [git(top, "rev-parse", "HEAD")];
   expect(
-    await page.ask("session/find_copy", { roots: ["0".repeat(40)], commits, name: "deck", title: "Fix it" }),
+    await page.ask("session/find_copy", {
+      roots: ["0".repeat(40)],
+      commits,
+      name: "deck",
+      title: "Fix it",
+      chats: [],
+      from: "a",
+    }),
   ).toBeNull();
-  const found = (await page.ask("session/find_copy", { roots: commits, commits, name: "deck", title: "Fix it" }))!;
+  const found = (await page.ask("session/find_copy", {
+    roots: commits,
+    commits,
+    name: "deck",
+    title: "Fix it",
+    chats: [],
+    from: "a",
+  }))!;
   expect(found.has).toEqual(commits);
 
-  const { bundle, ref } = await pack(top, found.has);
+  const { bundle, ref, state } = await pack(top, found.has);
   const files = "/Users/ann/.veynode/files/a";
   const entries: SessionEntry[] = [
     {
@@ -2258,7 +2272,7 @@ test("a chat from another computer goes on in a new worktree, and its agent is t
     log: Buffer.from(Bun.gzipSync(Buffer.from(log))).toString("base64"),
     files: [{ of: "files" as const, path: "1/a.txt", data: btoa("sent") }],
     named: { files, tops: [top] },
-    ...{ copy: found.copy, inCopy: false, within: "", ref, bundle: bundle.toString("base64") },
+    ...{ copy: found.copy, into: "beside" as const, state, within: "", ref, bundle: bundle.toString("base64") },
   };
   await expect(
     page.ask("session/take", { ...take, files: [{ of: "files", path: "../../a", data: "" }] }),

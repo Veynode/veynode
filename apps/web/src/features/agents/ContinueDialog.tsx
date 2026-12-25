@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
-import type { PlacesThere, Session } from "@veynode/protocol"
+import type { Params, PlacesThere, Session } from "@veynode/protocol"
 import {
   Action,
   Actions,
@@ -22,7 +22,7 @@ import { ComputerIcon } from "../../shell/ComputerIcon"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { useWhyMissing } from "../../shell/use-session-of"
 import { tabIn } from "../bench/tab-menu"
-import { computerName, folderName } from "./folder-name"
+import { computerInWords, computerName, folderName } from "./folder-name"
 import { FolderChoices } from "./FolderPicker"
 import { placesQuery } from "./queries"
 import { NAMES } from "./SessionActions"
@@ -33,6 +33,12 @@ const TAKEN = {
   changes: "Has changes that are not committed",
   work: "An agent is at work in it",
 } satisfies Record<NonNullable<PlacesThere["taken"]>, string>
+const NOT_BACK = {
+  changes: "Where this chat was, but it has changed since",
+  work: TAKEN.work,
+  chat: "Where this chat was, but that has gone on since",
+  branch: "Where this chat was, on another branch",
+} satisfies Record<NonNullable<NonNullable<PlacesThere["back"]>["taken"]>, string>
 
 /**
  * Has a chat go on at another computer: which, in which folder, and with which agent. The overlay is about
@@ -82,13 +88,17 @@ type ChoicesProps = {
 function Choices({ session, move, place, close }: ChoicesProps) {
   const [asks, setAsks] = useState<"folder" | "agent">()
   const [near, setNear] = useState<string>()
-  const [wantsCopy, setWantsCopy] = useState(false)
+  const [wanted, setInto] = useState<Params<"session/move">["into"]>()
   const { agents, sessions } = place.view
   const [agentId, setAgentId] = useState(session.agent)
   const agent = agents.find(({ id }) => id === agentId) ?? agents[0]!
   const { data: found, error } = useQuery(placesQuery(move.here, session.id, place.view.device!, near))
-  const inCopy = wantsCopy && found?.taken === undefined
-  const name = computerName(place)
+  const back = found?.back
+  const can = { back: back !== undefined && !back.taken, copy: found?.taken === undefined, beside: true }
+  // Who chose a folder does not mean the one it was in.
+  const usual = can.back && near === undefined ? "back" : "beside"
+  const into = wanted && can[wanted] ? wanted : usual
+  const name = computerInWords(place)
 
   if (asks === "folder") {
     const used = sessions.flatMap(({ cwd, noFolder }) => (noFolder ? [] : [cwd]))
@@ -102,6 +112,7 @@ function Choices({ session, move, place, close }: ChoicesProps) {
           title={`Folder on ${name}`}
           onChoose={(path) => {
             setNear(path)
+            setInto(undefined)
             setAsks(undefined)
           }}
         />
@@ -149,23 +160,33 @@ function Choices({ session, move, place, close }: ChoicesProps) {
           </p>
         )}
         <Actions>
+          {back && (
+            <Action
+              icon={<FolderIcon place={place} path={back.folder} size="row" />}
+              name={folderName(back.folder)}
+              detail={back.taken ? NOT_BACK[back.taken] : "Where this chat was"}
+              chosen={into === "back"}
+              disabled={back.taken !== undefined}
+              onClick={() => setInto("back")}
+            />
+          )}
           {found && (
             <Action
               icon={<Sticker kind="folder" size="row" />}
               name={folderName(found.beside)}
               detail="New folder"
-              chosen={!inCopy}
-              onClick={() => setWantsCopy(false)}
+              chosen={into === "beside"}
+              onClick={() => setInto("beside")}
             />
           )}
-          {found && (
+          {found && found.copy !== back?.folder && (
             <Action
               icon={<FolderIcon place={place} path={found.copy} size="row" />}
               name={folderName(found.copy)}
               detail={found.taken ? TAKEN[found.taken] : "The folder that is there, on a new branch"}
-              chosen={inCopy}
+              chosen={into === "copy"}
               disabled={found.taken !== undefined}
-              onClick={() => setWantsCopy(true)}
+              onClick={() => setInto("copy")}
             />
           )}
           <PageRow
@@ -191,7 +212,7 @@ function Choices({ session, move, place, close }: ChoicesProps) {
           disabled={!found || move.isBusy}
           onClick={() => {
             close()
-            void move.start(place, { near, inCopy, agent: agent.id })
+            void move.start(place, { near, into, agent: agent.id })
           }}
         >
           Move chat

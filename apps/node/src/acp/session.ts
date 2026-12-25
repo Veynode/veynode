@@ -58,7 +58,7 @@ import type { OtherComputer } from "../mcp/other-computer";
 import type { Screens } from "../mcp/screens";
 import type { SecretTarget } from "../mcp/secret";
 import { veynodeServer } from "../mcp/veynode";
-import { type BackTo, linkTo, type SessionRecord } from "../store/session-store";
+import { type BackTo, linkTo, type SessionRecord, type Twin } from "../store/session-store";
 import { type AgentProgram, signInLineOf } from "./agents";
 import { kindOf } from "./asking";
 import type { KnownAgents } from "./known-agents";
@@ -669,13 +669,59 @@ export class AgentSession extends BaseSession implements Correspondent {
     return { log: this.events.textBefore(), from: agentSessionId ?? from, backTo, seen };
   }
 
-  /** All of its log, for a chat on another computer that takes its place. Nothing may be left to be done here. */
-  leaving(): string {
+  /** Throws while something is left to be done here: then it cannot go on at another computer. */
+  mustBeDone(): void {
     this.#mustRest();
     if (this.#queue.length > 0 || this.#later.prompts.length > 0 || this.#later.goesOnAt !== null)
       throw new Error("Something waits to be sent in this chat. Take it back first.");
     if (this.session.takeover) throw new Error("This chat waits for you. Answer it first.");
-    return this.whole().log;
+  }
+
+  /** What was said after this entry, as it is on the disk, for the chat on another computer that takes its place. */
+  leaving(after = 0): string {
+    this.mustBeDone();
+    if (after === 0) return this.whole().log;
+    const since = this.events.entries(this.events.indexOf(after + 1));
+    return Array.from(since, (event) => `${JSON.stringify(event)}\n`).join("");
+  }
+
+  /** The chats on other computers that it was or is. */
+  get twins(): Readonly<Record<string, Twin>> {
+    return this.record.twins ?? {};
+  }
+
+  setTwin(chat: string, twin: Twin): void {
+    const { [chat]: _, ...others } = this.twins;
+    this.record.twins = { ...others, [chat]: twin };
+    this.save();
+  }
+
+  /** Whether anything was said here that the chat it was at another computer does not know. */
+  hasGoneOn({ seq }: Twin): boolean {
+    return this.events.hasMore(this.events.indexOf(seq + 1));
+  }
+
+  /**
+   * It was at another computer, and is here again: this was said there. Its agent goes on where it was, and hears it
+   * with the next prompt. What is allowed here stays as it was.
+   */
+  comesBack(events: SessionEvent[], from: Pick<Session, "id" | "title" | "icon">, computer: string): void {
+    const { record } = this;
+    const { seq } = this.events;
+    // One that never got as far as to know what was said before is told all of it, as in `handTo`.
+    if (record.backTo !== undefined || (record.from !== undefined && record.agentSessionId === null))
+      Object.assign(record, { agentSessionId: null, from: undefined, backTo: undefined, seen: 0 });
+    record.seen ??= seq;
+    this.allowances.over(() => {
+      for (const [i, event] of events.entries()) {
+        const here = { ...event, seq: seq + 1 + i };
+        this.events.add(here);
+        this.listener.onEvent(this.session.id, here);
+      }
+      this.begunFrom(from, computer);
+    });
+    record.renamed = true;
+    this.setSession({ title: from.title, icon: from.icon, updatedAt: Date.now() });
   }
 
   /** It goes on as this one. */

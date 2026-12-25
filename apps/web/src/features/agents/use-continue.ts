@@ -6,7 +6,7 @@ import { type Place, placeKey } from "../../data/nodes"
 import { sessionPages, useAppNavigator } from "../../navigation"
 import { paramOf } from "../../shell/tab-param"
 import { tell } from "../../shell/tell"
-import { computerName } from "./folder-name"
+import { computerInWords } from "./folder-name"
 
 /** A computer says of a new chat before the answer comes, but over another line. */
 const HEARD_MS = 5000
@@ -52,10 +52,10 @@ export function useContinue(session: Session | undefined, { replace = false } = 
     /** Where it goes on there, and with which agent, is asked in the dialog. */
     choose: (place: Place) =>
       navigator.openOverlay("continue-on", { param: paramOf(sessionId, placeKey(place)), replace }),
-    start: async (place: Place, how: Pick<Params<"session/move">, "near" | "inCopy" | "agent">) => {
+    start: async (place: Place, how: Pick<Params<"session/move">, "near" | "into" | "agent">) => {
       const to = place.view.device
       if (to === undefined) return
-      const name = computerName(place)
+      const name = computerInWords(place)
       const done = toast.busy(`Moving to ${name}`, { sticker: "laptop", detail: title })
       try {
         const { id } = await here.node.request("session/move", { sessionId, to, ...how })

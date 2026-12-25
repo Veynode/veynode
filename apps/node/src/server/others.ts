@@ -63,7 +63,7 @@ export class Others {
   /** Has the node of one do something, if that is as new as this request: `since`. */
   async ask<M extends Method>(id: string, since: number, method: M, params: Params<M>): Promise<Results[M]> {
     const computer = this.#options.computers().find((one) => one.id === id);
-    if (!computer) throw new Error("This computer is not in your account any more");
+    if (!computer) throw new Error("The computer this chat is on does not reach that one");
     if (!computer.online) throw new Error(`${computer.name} ${NOT_CONNECTED}`);
     const line = this.#line(id);
     if ((await line.protocol()) < since)

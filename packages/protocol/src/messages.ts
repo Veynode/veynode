@@ -1,6 +1,6 @@
 import type { AskingDevice, MyAccount, SignedInAs } from "./account";
 import type { AppPage, AppResult, McpServerInfo, StoreApp } from "./apps";
-import type { ComputerUse, ComputerUseStatus, ScreenAnswer } from "./computer-use";
+import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
 import type { Computer } from "./computers";
 import type { Appearance, Config } from "./config";
 import type { Notice } from "./notices";
@@ -136,6 +136,8 @@ export type Results = {
   "config/set": null;
   "computer_use/status": ComputerUseStatus;
   "computer_use/settings": null;
+  "disk/status": DiskAccess | null;
+  "disk/settings": null;
   "computer_use/stop": null;
   "computer_use/run": ScreenAnswer;
   "computer_use/release": null;
@@ -160,11 +162,12 @@ export type Results = {
   "account/start_over": SignedInAs;
   "account/forgot": null;
   "account/login_code": { code: string; until: number };
+  "account/controlled_code": { code: string; until: number };
   /** `page`: the address that is scanned. `key`: how to ask for who has. `until`: when it is good no more. */
   "account/show_scan": { page: string; key: string; until: number };
   "account/scanned": AskingDevice | null;
   "account/let_in": null;
-  "account/peek": { email: string };
+  "account/peek": { email: string; controlled?: true };
   "account/join": null;
   "account/change_password": null;
   "account/recovery_code": { code: string };
@@ -287,7 +290,7 @@ export type NodeMessage =
       computerUse: ComputerUse | null;
       /** Whether it has what it takes for agents to use its apps. `config.computerUse` says whether they may. */
       hasScreen: boolean;
-      /** Its id in the account, by which the others know it. Undefined without an account, and from a node before 87. */
+      /** Its id in the account, by which the others know it. Undefined without an account, and from a node before 89. */
       device?: string | undefined;
       /** What this computer's system calls it. The person may call it something else: `Config.name`. */
       name: string;

@@ -48,7 +48,7 @@ export type NodeView = {
   computerUse: ComputerUse | null
   /** What the system of its computer calls it. Empty until it said so. For a person it is the name of its `Place`. */
   name: string
-  /** Its id in the account. Undefined without one, until it said so, and from one before 87. */
+  /** Its id in the account. Undefined without one, until it said so, and from one before 89. */
   device: string | undefined
   /** Undefined until it said so, and from one before 0.2.0-beta.22. */
   system: DesktopSystem | undefined

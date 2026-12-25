@@ -278,7 +278,7 @@ test("a chat goes on at another computer with what was not committed, and is arc
   await Promise.all([atMac.hello(), atMini.hello()]);
   await atMini.ask("config/set", { name: "Mini" });
   await atMac.ask("config/set", { name: "Mac" });
-  await atMac.ask("account/sign_up", { email: "joan@example.com", password: "correct horse battery" });
+  await atMac.ask("account/sign_up", { email: "mary@example.com", password: "correct horse battery" });
   await atMini.ask("account/join", await atMac.ask("account/login_code", {}));
   const [{ id: to }] = (await atMac.others(([one]) => one?.name === "Mini" && one.online)) as [Computer];
   expect(await page(mini).hello()).toMatchObject({ device: to });
@@ -324,4 +324,22 @@ test("a chat goes on at another computer with what was not committed, and is arc
   const again = await atMini.ask("session/move", { ...back, inCopy: true, agent: "one" });
   expect(again).toMatchObject({ agent: "one", cwd: join(here, "src") });
   expect(readFileSync(join(here, "src", "new"), "utf8")).toBe("new");
+});
+
+test("a computer that is only controlled is used by the others, and uses and hears of none of them", async () => {
+  const [mac, mini] = [computer(), computer()];
+  const [atMac, atMini] = [page(mac), page(mini)];
+  await Promise.all([atMac.hello(), atMini.hello()]);
+  await atMini.ask("config/set", { name: "Mini" });
+  await atMac.ask("account/sign_up", { email: "joan@example.com", password: "correct horse battery" });
+  await atMini.ask("account/join", await atMac.ask("account/controlled_code", {}));
+
+  const [there] = await atMac.others(([one]) => one?.name === "Mini" && one.online);
+  expect(await page(mac, there!.id).hello()).toMatchObject({ config: { name: "Mini" } });
+  const { here } = (await atMac.ask("account/read", {}))!;
+  expect(await page(mini, here).closed).toBe(1013);
+  expect(await atMini.others(() => true)).toEqual([]);
+
+  await atMini.ask("account/sign_out", {});
+  await atMac.others((all) => all.length === 0);
 });

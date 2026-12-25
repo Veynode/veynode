@@ -57,6 +57,30 @@ export function sayInWindow({ said, front }: { said: WindowSaid; front: boolean 
   say(said);
 }
 
+/** So long the window goes on after an agent has done something in it: what it did there may still move. */
+const REST_MS = 5000;
+let acting = 0;
+/** When an agent last did something in a page. */
+const actedOn = new WeakMap<WebContents, number>();
+let resting: NodeJS.Timeout | undefined;
+
+/**
+ * Has the window go on while this is done, and for a moment after. One that is covered or minimised draws nothing and
+ * hardly runs, as in any browser. An agent uses the pages in it all the same, and what it presses gets to a page only by
+ * way of the app around it.
+ */
+export async function goOnFor<T>(does: () => Promise<T>, page?: WebContents): Promise<T> {
+  acting++;
+  if (page) actedOn.set(page, Date.now());
+  clearTimeout(resting);
+  window?.webContents.setBackgroundThrottling(false);
+  try {
+    return await does();
+  } finally {
+    if (--acting === 0) resting = setTimeout(() => window?.webContents.setBackgroundThrottling(true), REST_MS);
+  }
+}
+
 /** Opens the window with the web app, or brings it to the front. */
 export async function openWindow(url: string, onTell: Tell): Promise<void> {
   if (window) return showWindow(window);
@@ -113,6 +137,8 @@ export async function openWindow(url: string, onTell: Tell): Promise<void> {
     if (type === "rawKeyDown") wrote();
   });
   opened.once("ready-to-show", () => opened.show());
+  // Also when nothing covers it any more.
+  opened.on("show", () => void goOnFor(async () => {}));
   opened.on("close", () => writePlace(opened));
   opened.on("closed", () => {
     window = undefined;
@@ -156,7 +182,7 @@ function keepTab(guest: WebContents): void {
 
 /** `over`: the window it is in. */
 function keep(page: WebContents, over: () => BrowserWindow | undefined): void {
-  page.setWindowOpenHandler(popup);
+  page.setWindowOpenHandler((wanted) => popup(page, wanted));
   page.on("will-prevent-unload", (event) => {
     const message = "Leave this page? What you changed on it may be lost.";
     const asks = { message, buttons: ["Leave", "Stay"], defaultId: 0, cancelId: 1 };
@@ -169,21 +195,21 @@ function keep(page: WebContents, over: () => BrowserWindow | undefined): void {
   });
 }
 
-/** The small windows of all pages. More than a few at once is no sign-in. */
-const popups = new Set<BrowserWindow>();
+/** The small windows of all pages, with what has opened them. More than a few at once is no sign-in. */
+const popups = new Map<BrowserWindow, WebContents>();
 export const MOST_POPUPS = 4;
 
 /** A small window of a page's own, as for a sign-in, says something back to it. Any other gets a tab from the app. */
-function popup({ disposition }: HandlerDetails): WindowOpenHandlerResponse {
+function popup(opener: WebContents, { disposition }: HandlerDetails): WindowOpenHandlerResponse {
   if (disposition !== "new-window" || popups.size >= MOST_POPUPS) return { action: "deny" };
-  return { action: "allow", createWindow };
+  return { action: "allow", createWindow: (wanted) => createWindow(opener, wanted) };
 }
 
 /**
  * A page writes what it wants of its window, and Electron would do all of it: one that hides, or that nobody can close.
  * It has a say in the size and the place, and in nothing else.
  */
-function createWindow(wanted: BrowserWindowConstructorOptions): WebContents {
+function createWindow(opener: WebContents, wanted: BrowserWindowConstructorOptions): WebContents {
   const { width, height, x, y, webPreferences } = wanted;
   // The page that Electron has made for it, which its types leave out.
   const { webContents: made } = wanted as { webContents?: WebContents };
@@ -194,7 +220,7 @@ function createWindow(wanted: BrowserWindowConstructorOptions): WebContents {
     ...(webPreferences && { webPreferences }),
     ...(made && { webContents: made }),
   });
-  popups.add(child);
+  popups.set(child, opener);
   child.on("closed", () => popups.delete(child));
   keep(child.webContents, () => child);
   return child.webContents;
@@ -226,11 +252,18 @@ function guestOf({ senderFrame }: IpcMainEvent | IpcMainInvokeEvent, id: number)
   return guestWith(id);
 }
 
+/** Whether something goes on in the page of a tab that the app does not see. `ms`: an agent did something in it since. */
+const isInUse = (guest: WebContents, ms: number): boolean =>
+  guest.isDevToolsOpened() ||
+  Date.now() - (actedOn.get(guest) ?? -Infinity) < ms ||
+  [...popups.values()].includes(guest);
+
 ipcMain.handle("send", async (event, id: number, method: string, params: object) => {
   const guest = guestOf(event, id);
   if (method === "Veynode.login") return void answerLogin(params as WebLoginAnswer);
   if (method === "Veynode.allow") return await answerWants(params as WebAllow);
   if (method === "Veynode.mute") return guest.setAudioMuted((params as { muted: boolean }).muted);
+  if (method === "Veynode.inUse") return { is: isInUse(guest, (params as { ms: number }).ms) };
   if (!guest.debugger.isAttached()) guest.debugger.attach("1.3");
   return await ask(guest, method, params);
 });

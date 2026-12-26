@@ -75,6 +75,7 @@ export function Stage({
   isHere,
   isSeen,
   isPicking = false,
+  isTools = false,
   dark,
   children,
 }: {
@@ -83,6 +84,8 @@ export function Stage({
   isHere: boolean
   isSeen: boolean
   isPicking?: boolean
+  /** It has the developer tools, which are as on a computer everywhere, and as large as there is room. */
+  isTools?: boolean
   /** What the page is told of the person's taste. Undefined: what is so on its computer. */
   dark: boolean
   children: (drawn: Box & { scale: number }) => ReactNode
@@ -92,8 +95,8 @@ export function Stage({
   const [sizes, setSizes] = useAtom(sizesAtom)
   const { inField, stood } = usePageView(page)
   const isTouched = matchMedia("(pointer: coarse)").matches
-  const isOpen = !isHere && isTouched && !(tabId in sizes)
-  const asks = isOpen && stood !== undefined
+  const isOpen = !isHere && !isTools && !(tabId in sizes)
+  const asks = isOpen && isTouched && stood !== undefined
   const size = asks ? { width: within(stood.width), height: within(stood.height), mobile: false } : sizes[tabId]
   const pads = !isHere && isTouched && size?.mobile === false && !isPicking
   const over = useAtomValue(overAtom)[tabId]
@@ -101,7 +104,10 @@ export function Stage({
   const isVisible = useIsVisible()
   const watches = isSeen && isVisible
   usePageSound(page, tabId, isHere, watches)
-  const set = (next: Size | undefined) => setSizes((all) => ({ ...all, [tabId]: next }))
+  const set = (next: Size | undefined) => {
+    setSizes((all) => ({ ...all, [tabId]: next }))
+    page.keepSize(next)
+  }
 
   const larger = (px: number) => Math.round(px / zoom)
   const { width, height } =
@@ -116,7 +122,7 @@ export function Stage({
           : zoom
 
   const foot = size ? 0 : larger(room?.foot ?? 0)
-  const mobile = size ? size.mobile : !isHere && isTouched
+  const mobile = size ? size.mobile : !isHere && !isTools && isTouched
   const inLeft = !size && room?.corners.left === true
   const inRight = !size && room?.corners.right === true
   // Before the browser draws: the webview is where its tab was a moment ago.
@@ -146,7 +152,7 @@ export function Stage({
     }
     const timer = setTimeout(shape, isHere ? 0 : SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [page, isHere, watches, width, height, foot, scale, mobile, dark])
+  }, [page, isHere, watches, width, height, foot, scale, mobile, isOpen, dark])
   useEffect(() => {
     if (isHere || !watches) return
     return () => {
@@ -181,7 +187,8 @@ export function Stage({
       {asks ? (
         <div role="status" className="flex h-11 flex-none items-center gap-2 border-b bg-background pr-2 pl-4 text-sm">
           <span className="min-w-0 flex-1 truncate">Shown as on a computer</span>
-          <Button size="sm" variant="ghost" onClick={() => set(size)}>
+          {/* Only here: where it stood it is as large as there is room, and is to stay so. */}
+          <Button size="sm" variant="ghost" onClick={() => setSizes((all) => ({ ...all, [tabId]: size }))}>
             Keep
           </Button>
           <Button

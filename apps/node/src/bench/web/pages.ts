@@ -21,6 +21,7 @@ import {
   type WebPointer,
   type WebPopup,
   type WebShow,
+  type WebSize,
   type WindowSaid,
   YOURS_ENGINE,
   yoursOf,
@@ -96,9 +97,9 @@ type Page = State & {
   /** What waits for that in an installed browser, which knows no `Veynode.login`: a request that it has stopped. */
   stoppedRequest?: string | undefined;
 };
-type Target = { targetId: string; type: string; openerId?: string };
+type Target = { targetId: string; type: string; url?: string; openerId?: string };
 /** `opener`: the page that has opened it. */
-type Popup = { targetId: string; opener: string; width: number; height: number };
+type Popup = { targetId: string; opener: string; width: number; height: number; isTools?: boolean };
 /** How a browser says it of a download. */
 type Progress = {
   guid: string;
@@ -132,6 +133,8 @@ type Tab = {
   film?: Film | undefined;
   /** Where its hand was last. */
   hand?: Held["last"];
+  /** What somebody has chosen for it: the person, or an agent. Who shows it next keeps to that. */
+  size?: WebSize | undefined;
   /** It is a small window that the page of this tab has opened. */
   popup?: { of: Tab; told: WebPopup };
 };
@@ -154,6 +157,25 @@ const MOST_UNHEARD = 50;
 const LEAVES = { source: `globalThis.${LENT}?.leave()`, runImmediately: true };
 /** A page that hangs never says that it has heard so, nor that it draws or does not. */
 const LEAVE_MS = 1000;
+/** Of the developer tools until who watches them gives them theirs. */
+const TOOLS_SIZE = { width: 1000, height: 600 };
+/**
+ * Has the developer tools stand by themselves and not beside a page, and draw their menus themselves: those of the system
+ * would come up on this computer. Its modules are there a moment after its window.
+ */
+const TOOLS_APART = `(async () => {
+  for (let tries = 0; tries < 100; tries++) {
+    try {
+      const { DockController } = await import("./ui/legacy/legacy.js");
+      const dock = DockController.DockController.instance();
+      InspectorFrontendAPI.setUseSoftMenu(true);
+      if (dock.canDock() && dock.dockSide() !== "undocked") dock.setDockSide("undocked");
+      return;
+    } catch {
+      await new Promise((done) => setTimeout(done, 50));
+    }
+  }
+})()`;
 /** What a page opens there is there a moment after it says so. */
 const OPENED = { tries: 20, ms: 50 };
 /** Of a page until who watches it gives it theirs. */
@@ -397,12 +419,14 @@ export class WebPages {
     }
     const isShown = () => tab.viewer === viewer;
     // One after another: who comes and goes fast, or while an agent looks, would get a page of their own.
-    const opened = here
+    const { size } = tab;
+    const shown = here
       ? Promise.resolve(this.#shownIn(OWN_ENGINE))
       : (tab.showing ?? Promise.resolve()).then(() => {
           if (this.#tabs.get(tabId) !== tab) throw new Error("This tab is closed");
           return this.#show(tab);
         });
+    const opened = shown.then((said): Opened => ({ ...said, ...(size && { size }) }));
     // One that goes on from before has told of these already.
     void opened.then(() => isShown() && this.#tellAgain(tab)).catch(() => {});
     tab.showing = opened.then(
@@ -442,6 +466,21 @@ export class WebPages {
         },
       },
     };
+  }
+
+  /** The person has chosen this size for the page, or wants it as large as there is room. */
+  keepSize(tabId: string, size: WebSize | undefined): void {
+    const tab = this.#tabs.get(tabId);
+    if (tab) tab.size = size;
+  }
+
+  /** An agent has given it this size. Who watches it would give it their own again with the next px that their window has. */
+  #sized(tab: Tab, { width, height, mobile }: Fields): void {
+    const size: WebSize = { width: Number(width), height: Number(height), mobile: mobile === true };
+    if (!(size.width > 0 && size.height > 0) || Bun.deepEquals(size, tab.size)) return;
+    tab.size = size;
+    void tab.page?.then((page) => (page.size = { deviceScaleFactor: 0, ...page.size, ...size })).catch(() => {});
+    tellOf(tab, "Veynode.size", size);
   }
 
   #tellAgain(tab: Tab): void {
@@ -671,12 +710,18 @@ export class WebPages {
         if (!sessions.has(sessionId)) throw new Error("There is no such session");
         if (isYours(id) && NOT_OF_YOURS.test(method)) throw new Error("This is not for the person's own browser");
         if (method === "Input.dispatchMouseEvent") point(params);
-        return await process.send(method, params, sessionId);
+        const done = await process.send(method, params, sessionId);
+        if (method === "Emulation.setDeviceMetricsOverride" && own.has(sessionId)) this.#sized(tab, params);
+        return done;
       },
       leave: () => {
         for (const sessionId of [...sessions]) drop(sessionId);
-        for (const sessionId of own) void process.send("Target.detachFromTarget", { sessionId }).catch(() => {});
+        const left = [...own].map((sessionId) =>
+          process.send("Target.detachFromTarget", { sessionId }).catch(() => {}),
+        );
         own.clear();
+        // With its session goes the size that the agent gave it there.
+        if (left.length > 0) void Promise.all(left).then(() => tab.page?.then(sizeAgain, () => {}));
       },
     };
   }
@@ -999,7 +1044,7 @@ export class WebPages {
     if (!page) throw new Error("This page is not open any more");
     // These are for all of the browser, and not for one page.
     if (
-      /^(Browser|Extensions|Target)\.|^Veynode\.(?!(drawn|show|hide|listen|heard|login|file|choose|part|drop|print)$)/.test(
+      /^(Browser|Extensions|Target)\.|^Veynode\.(?!(drawn|show|hide|listen|heard|login|file|choose|part|drop|print|tools)$)/.test(
         method,
       )
     )
@@ -1033,6 +1078,7 @@ export class WebPages {
       page.form = (params as WebListen).form;
       page.cast?.listen(page.form);
     } else if (method === "Veynode.heard") page.unheard = Math.max(0, page.unheard - Number(params.count));
+    else if (method === "Veynode.tools") await this.#setTools(tab, page, params.open === true);
     else if (method === "Veynode.show") await this.#picture(tab, page, params as WebShow);
     else if (method === "Veynode.hide") {
       await this.#picture(tab, page, undefined);
@@ -1190,13 +1236,39 @@ export class WebPages {
     if (!goesOn && state === "inProgress") cancelDownload(browser, guid);
   }
 
+  /** The developer tools that the browser itself has for a page, for who watches that. */
+  async #setTools(tab: Tab, { browser, targetId, sessionId }: Page, open: boolean): Promise<void> {
+    if (tab.popup) throw new Error("A small window has no developer tools here");
+    const there = [...this.#tabs.values()].find(({ popup }) => popup?.of === tab && popup.told.isTools)?.popup;
+    if (!open) return there && this.#drop(there.told.id);
+    if (there) return tellOf(tab, "Veynode.popup", there.told);
+    const { id, process, known } = browser;
+    const begin = async () => {
+      browser.opening++;
+      try {
+        const [method, params] = id === OWN_ENGINE ? ["Veynode.tools", {}] : ["Target.openDevTools", { targetId }];
+        const said = await process.send(method, params, id === OWN_ENGINE ? sessionId : undefined);
+        known.add(said.targetId as string);
+        return said.targetId as string;
+      } finally {
+        browser.opening--;
+      }
+    };
+    if (isYours(id)) {
+      // The person sits there, and has them as they have set them.
+      await process.send("Target.activateTarget", { targetId });
+      return void (await begin());
+    }
+    await this.#popup(browser, { targetId: await begin(), opener: targetId, ...TOOLS_SIZE, isTools: true });
+  }
+
   /** A page has opened a small window, for who watches that. */
-  async #popup(browser: Running, { targetId, opener, width, height }: Popup): Promise<void> {
+  async #popup(browser: Running, { targetId, opener, width, height, isTools }: Popup): Promise<void> {
     const of = this.#pageOf(browser, opener)?.tab;
     const [tabId] = [...this.#tabs].find(([, tab]) => tab === of) ?? [];
     if (!of?.viewer || tabId === undefined)
       return void browser.process.send("Target.closeTarget", { targetId }).catch(() => {});
-    const told = { id: `${tabOf(tabId)}/${targetId}`, width, height };
+    const told = { id: `${tabOf(tabId)}/${targetId}`, width, height, ...(isTools && { isTools }) };
     const tab: Tab = { popup: { of, told }, engine: browser.id };
     this.#tabs.set(told.id, tab);
     const size = { width, height, deviceScaleFactor: 0, mobile: false };
@@ -1206,7 +1278,11 @@ export class WebPages {
       return page;
     });
     try {
-      await tab.page;
+      const page = await tab.page;
+      if (isTools) {
+        const apart = { expression: TOOLS_APART, awaitPromise: true };
+        await browser.process.send("Runtime.evaluate", apart, page.sessionId).catch(() => {});
+      }
       tellOf(of, "Veynode.popup", told);
     } catch {
       // It has closed itself already.
@@ -1259,6 +1335,8 @@ export class WebPages {
   #sendAway(browser: Running, target: Target): void {
     const { targetId, type, openerId } = target;
     if (type !== "page" || browser.known.has(targetId)) return;
+    // The developer tools have windows of their own for some of what they show.
+    if (target.url?.startsWith("devtools:")) return;
     if (browser.opening > 0) return void setTimeout(() => this.#sendAway(browser, target), 50);
     // `#opened` sees to it. Should that miss it, nobody else would know of it.
     if (openerId !== undefined && this.#pageOf(browser, openerId)?.tab.viewer)

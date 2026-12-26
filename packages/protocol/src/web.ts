@@ -85,6 +85,11 @@ export function engineOf(engines: WebEngines, { engine }: Pick<WebConfig, "engin
  * - `Veynode.part` (`{ id, from }`): what of a download (`WebDownload`) comes there, as `{ data, bytes }`, where `bytes`
  *   is how much it is in all. `Veynode.drop` (`{ id }`): nobody needs it any more.
  * - `Veynode.print` (`{ name }`): the page as a PDF, which then comes as a download.
+ *
+ * `Veynode.tools` (`{ open }`) opens the browser's own developer tools for the page, or closes them. They come as a
+ * `WebPopup` with `isTools`, but for a page in the person's own browser, which shows them itself.
+ *
+ * The event `Veynode.size` (`WebSize`): an agent has given the page this size, and who watches keeps to it.
  */
 export const WEB = {
   text: 0,
@@ -101,6 +106,9 @@ export const WEB = {
 
 /** How who watches a page wants to hear it, until they say something else. Without a form not at all, as at first. */
 export type WebListen = { form?: "opus" | "pcm" | undefined };
+
+/** A size that somebody has chosen for a page, in its own px. `mobile`: as a phone or a tablet has it, with fingers. */
+export type WebSize = { width: number; height: number; mobile: boolean };
 
 /** How the page is shown to who watches it. */
 export type WebShow = {
@@ -140,9 +148,9 @@ export type WebPointer = {
 /**
  * A page has opened a small window of its own, as for a sign-in, and the two talk to each other: the event
  * `Veynode.popup`, for who watches that page. It is shown as a tab is, with `web/open` and this id. When it closes
- * itself, that channel ends.
+ * itself, that channel ends. `isTools`: it has the developer tools for the page.
  */
-export type WebPopup = { id: string; width: number; height: number };
+export type WebPopup = { id: string; width: number; height: number; isTools?: boolean | undefined };
 /** The tab that a page belongs to: of a small window, that of the page which has opened it. */
 export const tabOf = (id: string): string => id.split("/", 1)[0]!;
 
@@ -203,8 +211,10 @@ export function addressOf(text: string): string {
   const isHost = isLocal || /^[^\s:@]+\.[a-z\p{L}][^\s:@.]+(:\d+)?$/iu.test(host);
   const url = `${isLocal ? "http" : "https"}://${said}`;
   if (said !== "" && !/\s/.test(host) && isHost && URL.canParse(url)) return new URL(url).href;
-  return `https://www.google.com/search?${new URLSearchParams({ q: said })}`;
+  return searchFor(said);
 }
+export const searchFor = (words: string): string =>
+  `https://www.google.com/search?${new URLSearchParams({ q: words })}`;
 
 /** The icon of a page, as a data URL. `ink`: all of it is so dark, or so light, that it is not seen on a ground like it. */
 export type PageIcon = { png: string; ink?: "dark" | "light" | undefined };

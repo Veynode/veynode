@@ -487,6 +487,11 @@ const requestSchemas = {
   "web/open": z.object({ sessionId, tabId: z.string(), channel, here: z.number().int().optional() }),
   /** Where the page of a tab is now, by who shows it. */
   "web/moved": z.object({ sessionId, tabId: z.string(), url: webAddress, title: z.string().max(500) }),
+  /** What size the person has chosen for it, for who shows it next. Without one it is as large as there is room. */
+  "web/size": z.object({
+    ...{ sessionId, tabId: z.string() },
+    size: z.object({ width: z.number().int().min(1), height: z.number().int().min(1), mobile: z.boolean() }).optional(),
+  }),
   /** The icon that this page has now, by who shows it. Null: it has none. Until this comes a page of another site has none. */
   "web/icon": z.object({
     ...{ sessionId, tabId: z.string() },

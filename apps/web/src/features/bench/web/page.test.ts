@@ -1,10 +1,12 @@
-import { WEB, type WebShow } from "@veynode/protocol"
+import { WEB, type WebShow, type WebSize } from "@veynode/protocol"
 import { afterEach, beforeEach, expect, jest, test } from "bun:test"
+import { getDefaultStore } from "jotai"
 
 import type { NodeStore } from "../../../data/node"
 import { WebStore } from "../../../data/web"
 import { footOf } from "./in-page"
 import { keptOf, LivePage, type Shape } from "./page"
+import { giveSize, sizesAtom } from "./sizes"
 
 beforeEach(() => void jest.useFakeTimers())
 afterEach(() => void jest.useRealTimers())
@@ -16,6 +18,7 @@ async function open(
   stands: boolean,
   shape: Shape = PHONE,
   stood?: { width: number; height: number; isPhone: boolean },
+  size?: WebSize,
 ) {
   const foot = { stands, ground: "rgb(1 2 3)", page: "1" }
   let channel = 0
@@ -48,7 +51,7 @@ async function open(
       void insets.push(bottom),
   }
   const web = new WebStore(
-    async () => ({ engine: "Brave" }) as never,
+    async () => ({ engine: "Brave", size }) as never,
     (to, payload) => {
       channel = to
       const { id, method, params } = JSON.parse(new TextDecoder().decode(payload.subarray(1)))
@@ -84,6 +87,20 @@ test("a page that stood as on a computer stays so until the person has said how 
   const again = await open(false, isOpen, { width: 390, height: 734, isPhone: true })
   expect(again.page.view().stood).toBeUndefined()
   expect(again.shows).toEqual([734])
+})
+
+test("a page with a size that somebody has chosen never gets the one of this phone", async () => {
+  const size = { width: 834, height: 1194, mobile: true }
+  const { page, shows } = await open(false, { ...PHONE, isOpen: true }, { ...size, isPhone: true }, size)
+  expect(shows).toEqual([])
+  expect(getDefaultStore().get(sizesAtom)).toEqual({ tab: size })
+  await page.shape({ ...PHONE, ...size, foot: 0, fits: false, isOpen: false }, "video")
+  expect(shows).toEqual([1194])
+  // What the person has chosen here since then counts for more, but not for more than what an agent does now.
+  getDefaultStore().set(sizesAtom, { tab: undefined })
+  expect(giveSize("tab", size, true)).toBe(false)
+  expect(giveSize("tab", size)).toBe(true)
+  getDefaultStore().set(sizesAtom, {})
 })
 
 test("one that is to fit the phone is loaded anew once, unless something is written in it", async () => {

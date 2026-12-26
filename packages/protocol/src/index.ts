@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 102;
+export const PROTOCOL_VERSION = 103;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -45,6 +45,10 @@ export const SEARCHES_CHATS = 71;
 export const FINDS_IN_CHAT = 84;
 /** Since then a page that is watched from elsewhere takes files and gives them: `Veynode.file` and `Veynode.download`. */
 export const PAGE_FILES = 74;
+/** Since then a page that is watched from elsewhere has its browser's own developer tools beside it: `Veynode.tools`. */
+export const PAGE_TOOLS = 103;
+/** Since then the size that somebody has chosen for a page is known to who shows it next: `web/size`. */
+export const PAGE_SIZES = 103;
 /** Since then `computer_use` keeps to `closedToAgents` too, where a browser shows its address. */
 export const GUARDS_BROWSERS = 81;
 /** Since then a node has a sign-in to an MCP server go on in a tab of its own: `server/sign_in_tab`. */

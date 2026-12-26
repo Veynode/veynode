@@ -419,3 +419,25 @@ test("such a browser can be ended while it is started once more", async () => {
   await pages.stop();
   expect(ofPages().filter((line) => /^(start|end)/.test(line))).toEqual(["start", "end", "start silent", "end"]);
 });
+
+test.if(published() !== undefined)(
+  "the size an agent gives a page is told to who watches, and kept for who comes next",
+  async () => {
+    const told: object[] = [];
+    const send: Viewer["send"] = (_kind, payload) => void told.push(JSON.parse(new TextDecoder().decode(payload)));
+    const first = pages.open("tab", false, { send, closed: () => {} });
+    expect((await first.opened).size).toBeUndefined();
+    const agent = await pages.reach("tab", { name: "Claude", color: "red" }, () => {});
+    const sessionId = await agent.attach();
+    const size = { width: 390, height: 844, mobile: true };
+    for (let i = 0; i < 2; i++)
+      await agent.send("Emulation.setDeviceMetricsOverride", { ...size, deviceScaleFactor: 3 }, sessionId);
+    expect(told.filter((one) => "method" in one && one.method === "Veynode.size")).toEqual([
+      { method: "Veynode.size", params: size },
+    ]);
+    agent.leave();
+    expect((await open().opened).size).toEqual(size);
+    pages.keepSize("tab", undefined);
+    expect((await open().opened).size).toBeUndefined();
+  },
+);

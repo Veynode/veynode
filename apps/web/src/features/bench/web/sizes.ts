@@ -1,7 +1,7 @@
-import { atom } from "jotai"
+import type { WebSize } from "@veynode/protocol"
+import { atom, getDefaultStore } from "jotai"
 
-/** What a page is shown as, in px of its own. `mobile`: as a phone or a tablet has it, with fingers. */
-export type Size = { width: number; height: number; mobile: boolean }
+export type Size = WebSize
 
 export const SIZES: (Size & { id: string; name: string })[] = [
   { id: "small-phone", name: "Small phone", width: 360, height: 800, mobile: true },
@@ -15,6 +15,17 @@ const MOST = 4000
 
 /** By tab, as long as the app is open. One that is not here is as large as there is room. */
 export const sizesAtom = atom<Record<string, Size | undefined>>({})
+/**
+ * Somebody else has chosen a size for a page: this device keeps to it, so that nothing moves under their hands. `isOld`:
+ * that was before the page came here, and what was chosen here counts for more. Whether it is taken.
+ */
+export function giveSize(tabId: string, size: Size, isOld = false): boolean {
+  const store = getDefaultStore()
+  const sizes = store.get(sizesAtom)
+  if (isOld && tabId in sizes) return false
+  store.set(sizesAtom, { ...sizes, [tabId]: size })
+  return true
+}
 
 const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 /** How large a page without a size of its own is shown, by tab, as long as the app is open. */

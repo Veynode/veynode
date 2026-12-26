@@ -1,7 +1,7 @@
 import type { WebPopup } from "@veynode/protocol"
 import { Button, Spinner } from "@veynode/ui"
 import { LockKeyholeIcon, XIcon } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import type { NodeStore } from "../../../data/node"
 import { tell } from "../../../shell/tell"
@@ -23,7 +23,8 @@ type Around = {
 
 /** What stands over a page: what it asks, the fields of a sign-in, and the small windows it has opened. */
 export function OverPage({ page, onDone, ...around }: Around & { page: LivePage; onDone: () => void }) {
-  const { asks, signIn, wants, popups } = usePageView(page)
+  const { asks, signIn, wants, popups: all } = usePageView(page)
+  const popups = all.filter(({ isTools }) => !isTools)
   return (
     <>
       <Files page={page} />
@@ -75,17 +76,52 @@ export function OverPage({ page, onDone, ...around }: Around & { page: LivePage;
   )
 }
 
-/** A small window that a page has opened, as for a sign-in: over that page, with the address it is really at. */
-function Popup({ popup, onEnd, ...around }: Around & { popup: WebPopup; onEnd: () => void }) {
-  const { node, sessionId, dark } = around
+/** The developer tools of the page's own browser: another page there, which is about this one. */
+export function Tools({ popup, onEnd, ...around }: Around & { popup: WebPopup; onEnd: () => void }) {
+  const { page, view, body } = usePopup(popup, around, onEnd)
+  if (!page || !view) return null
+  return (
+    <div ref={body} role="region" aria-label="Developer tools" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <PopupStage {...around} popup={popup} page={page} body={body} />
+    </div>
+  )
+}
+
+function usePopup(popup: WebPopup, { node, sessionId }: Around, onEnd: () => void) {
   const [tab] = useState({ id: popup.id, url: "" })
   const page = useLivePage(node, sessionId, tab, { isHere: false, isSeen: true, attempt: 0 })
   const view = usePageView(page)
   const body = useRef<HTMLDivElement>(null)
   const isOver = view?.status === "ended" || view?.status === "taken"
+  const end = useEffectEvent(onEnd)
   useEffect(() => {
-    if (isOver) onEnd()
-  }, [isOver, onEnd])
+    if (isOver) end()
+  }, [isOver])
+  return { page, view, body }
+}
+
+function PopupStage({
+  popup,
+  page,
+  body,
+  ...around
+}: Around & { popup: WebPopup; page: LivePage; body: RefObject<HTMLDivElement | null> }) {
+  return (
+    <Stage tabId={popup.id} page={page} isHere={false} isSeen isTools={popup.isTools === true} dark={around.dark}>
+      {() => (
+        <OverPage
+          {...around}
+          page={page}
+          onDone={() => body.current?.querySelector<HTMLElement>("[data-page-keys]")?.focus()}
+        />
+      )}
+    </Stage>
+  )
+}
+
+/** A small window that a page has opened, as for a sign-in: over that page, with the address it is really at. */
+function Popup({ popup, onEnd, ...around }: Around & { popup: WebPopup; onEnd: () => void }) {
+  const { page, view, body } = usePopup(popup, around, onEnd)
   if (!page || !view) return null
   const { protocol = "", host = "" } = URL.canParse(view.url) ? new URL(view.url) : {}
   return (
@@ -121,15 +157,7 @@ function Popup({ popup, onEnd, ...around }: Around & { popup: WebPopup; onEnd: (
           </Button>
         </div>
         <div ref={body} className="flex min-h-0 flex-1 flex-col [--stack-inset-bottom:0px]">
-          <Stage tabId={popup.id} page={page} isHere={false} isSeen dark={dark}>
-            {() => (
-              <OverPage
-                {...around}
-                page={page}
-                onDone={() => body.current?.querySelector<HTMLElement>("[data-page-keys]")?.focus()}
-              />
-            )}
-          </Stage>
+          <PopupStage {...around} popup={popup} page={page} body={body} />
         </div>
       </div>
     </div>

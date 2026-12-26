@@ -133,7 +133,11 @@ export function BlankPage({
           }}
         >
           <SearchInput
-            label={session ? "Address, file or App" : "Address or App"}
+            label={
+              session
+                ? "Search the web, files and Apps, or enter an address"
+                : "Search the web and Apps, or enter an address"
+            }
             enterKeyHint="go"
             autoComplete="off"
             value={words}
@@ -217,7 +221,7 @@ const globe: Choice["icon"] = (size) => <Sticker kind="globe" size={size} />
 
 const pageChoice = ({ sessionId, place }: Group, { url, is }: Written, open: OnOpen): Choice => ({
   key: `${sessionId} page`,
-  title: is === "search" ? "Search the web" : shortAddress(url),
+  title: is === "search" ? "Search Google" : shortAddress(url),
   detail: place?.name ?? (is === "search" ? undefined : "Open in Browser"),
   icon: globe,
   onClick: () => open(sessionId, { kind: "web", url }),

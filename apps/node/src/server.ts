@@ -1029,6 +1029,10 @@ export function serve(options: ServerOptions) {
       sessions.get(sessionId).bench.moveWeb(tabId, url, title);
       return null;
     },
+    "web/size": ({ sessionId, tabId, size }) => {
+      if (sessions.get(sessionId).bench.all.some(({ id }) => id === tabId)) pages.keepSize(tabId, size);
+      return null;
+    },
     "web/icon": ({ sessionId, tabId, icon }) => {
       sessions.get(sessionId).bench.setIcon(tabId, icon);
       return null;

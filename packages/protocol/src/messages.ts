@@ -26,7 +26,7 @@ import type {
 } from "./session";
 import type { ScheduledTask } from "./scheduled";
 import type { Interrupted, Update } from "./update";
-import type { WebEngines } from "./web";
+import type { WebEngines, WebSize } from "./web";
 
 /** What each request answers. */
 export type Results = {
@@ -113,7 +113,9 @@ export type Results = {
   "desktop/app_icon": string | null;
   /** The name of the browser it is in. A page that is new there is empty, and has yet to go to its address. */
   /** `isYours`: see `yoursOf`. */
-  "web/open": { engine: string; isYours: boolean };
+  /** `size`: what somebody has chosen for it, before who asks now. */
+  "web/open": { engine: string; isYours: boolean; size?: WebSize | undefined };
+  "web/size": null;
   "web/moved": null;
   "web/icon": null;
   "web/install": null;

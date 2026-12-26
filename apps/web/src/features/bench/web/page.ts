@@ -8,6 +8,8 @@ import {
   MOST_PAGE_FILE,
   PAGE_FILES,
   PAGE_RESTS_MS,
+  PAGE_SIZES,
+  PAGE_TOOLS,
   phoneAgent,
   tabOf,
   WEB,
@@ -17,18 +19,11 @@ import {
   type WebPopup,
   type WebDownload,
   type WebShow,
+  type WebSize,
   type WebWants,
   type WindowBridge,
 } from "@veynode/protocol"
-import {
-  type ConsoleLine,
-  cut,
-  lineOf,
-  MOST_TEXT,
-  print,
-  type ReadEvent,
-  type RemoteValue,
-} from "@veynode/protocol/printed"
+import type { ReadEvent, RemoteValue } from "@veynode/protocol/printed"
 import { keepFile, toast } from "@veynode/ui"
 
 import type { NodeStore } from "../../../data/node"
@@ -57,30 +52,9 @@ import {
 import { pressOf, softPressOf } from "./keys"
 import { follow, type Lendable, lend, WANT } from "./lend"
 import { sightOf } from "./pick"
+import { giveSize } from "./sizes"
 import { openHere, openThere, type Opened, type Wire } from "./wire"
 
-/** Something in the console. `asked` is what the person wrote there, and `answer` what came of it. */
-export type Line = Omit<ConsoleLine, "level"> & {
-  id: number
-  level: ConsoleLine["level"] | "asked" | "answer"
-  times: number
-}
-export type Load = {
-  id: string
-  method: string
-  url: string
-  type: string
-  status?: number | undefined
-  /** Why nothing came. */
-  problem?: string | undefined
-  bytes?: number | undefined
-  /** In ms, `at` since the page began. */
-  at: number
-  took?: number | undefined
-  sent: Record<string, string>
-  body?: string | undefined
-  came?: Record<string, string> | undefined
-}
 export type Ask =
   | { kind: "dialog"; type: Dialog["type"]; message: string; value: string }
   | { kind: "select"; options: { name: string; disabled: boolean }[]; chosen: number }
@@ -107,8 +81,6 @@ export type PageView = {
   problem?: string | undefined
   /** It is on its way to another address than that of `problem`, which says nothing of this one. */
   isLeaving: boolean
-  lines: readonly Line[]
-  loads: readonly Load[]
   /** What the page asks, where a browser would open a window of its own for it. */
   asks?: Ask | undefined
   /** The person has pressed a field of a sign-in with a finger: they are to have real ones, which their phone can fill. */
@@ -162,8 +134,6 @@ const EMPTY = "about:blank"
 const USUAL_KEYS: Keys = { mode: "", enter: "" }
 /** So much of a file goes to a page at once. */
 const FILE_PART = 384 * 1024
-const MOST_LINES = 500
-const MOST_LOADS = 500
 const OWN_WORLD = "Veynode"
 const RATE = 120
 /** The page's part of the app is drawn anew so often at most. */
@@ -212,10 +182,6 @@ export class LivePage {
   #shape: Shape | undefined
   #mainFrame = ""
   #documentId = ""
-  #lastLine = 0
-  /** The last line of the page that is being left. */
-  #lastOfOld = 0
-  #began = 0
   #looking: ReturnType<typeof setTimeout> | undefined
   #told = ""
   #version = "0"
@@ -236,7 +202,7 @@ export class LivePage {
     this.#tabId = tab.id
     this.#view = {
       ...{ status: "opening", url: tab.url, title: tab.title ?? "", isLoading: tab.url !== "" },
-      ...{ canGoBack: false, canGoForward: false, lines: [], loads: [], uses: [], popups: [] },
+      ...{ canGoBack: false, canGoForward: false, uses: [], popups: [] },
       ...{ isAudible: false, inField: false, isLeaving: false, cursor: "default", downloads: [] },
       ...{ keys: USUAL_KEYS, isSelecting: false },
     }
@@ -280,6 +246,7 @@ export class LivePage {
         : await openThere(web, this.#sessionId, this.#tabId, on)
       if (this.#over) return opened.wire.close()
       this.#opened = opened
+      this.#isGiven = opened.size !== undefined && giveSize(this.#tabId, opened.size, true)
       await this.#prepare(opened)
     } catch (error) {
       this.#end("ended", error instanceof Error ? error.message : undefined)
@@ -294,8 +261,7 @@ export class LivePage {
     const prepared: Promise<unknown>[] = [
       send("Page.enable"),
       send("Runtime.enable"),
-      send("Network.enable", { maxPostDataSize: 20_000 }),
-      send("Log.enable"),
+      send("Network.enable"),
       send<{ result: RemoteValue }>("Runtime.evaluate", { expression: "navigator.userAgent" }).then(({ result }) => {
         this.#version = /Chrome\/(\d+)/.exec(String(result.value))?.[1] ?? "140"
         this.isMac = /Mac/.test(String(result.value))
@@ -322,7 +288,7 @@ export class LivePage {
     if (this.#isMuted) this.mute(true)
     // A new one is empty, and whoever shows it leads it to its address. So they do where it only says why there is none.
     const isNone = frameTree.frame.url === EMPTY || frameTree.frame.unreachableUrl !== undefined
-    if (!isNone && this.#shape?.isOpen) await this.#readStood()
+    if (!isNone && !this.#isGiven && this.#shape?.isOpen && this.#shape.mobile) await this.#readStood()
     if (this.#shape && !this.#isLeft(this.#shape)) await this.#apply()
     if (this.#over) return
     this.#show({ status: "open", why: undefined })
@@ -347,7 +313,9 @@ export class LivePage {
     const { width = 0, height = 0, isPhone } = result.value ?? {}
     if (isPhone === false && width > 0 && height > 0) this.#show({ stood: { width, height } })
   }
-  #isLeft = (shape: Shape) => shape.isOpen === true && this.#view.stood !== undefined
+  /** Somebody has chosen a size for it before: the next shape has that. */
+  #isGiven = false
+  #isLeft = (shape: Shape) => shape.isOpen === true && (this.#isGiven || this.#view.stood !== undefined)
 
   /** Of one that is in this window and that nobody looks at: whether it may not end, as something goes on in it. */
   async isInUse(): Promise<boolean> {
@@ -479,22 +447,6 @@ export class LivePage {
     const { origin } = new URL(this.#view.url)
     await this.ask("Storage.clearDataForOrigin", { origin, storageTypes: "all" })
     this.reload(true)
-  }
-
-  /** Runs what the person wrote in the console. */
-  async run(expression: string): Promise<void> {
-    this.#write("asked", expression)
-    const { result, exceptionDetails } = await this.ask<{ result: RemoteValue; exceptionDetails?: object }>(
-      "Runtime.evaluate",
-      {
-        ...{ expression, replMode: true, awaitPromise: true, includeCommandLineAPI: true },
-        ...{ generatePreview: true, userGesture: true, objectGroup: "console" },
-      },
-    )
-    this.#write(exceptionDetails ? "error" : "answer", print(result))
-  }
-  forgetLines(): void {
-    this.#show({ lines: [] })
   }
 
   /** Gives a site the name and the password it asks for. Undefined: the person wants none of it. */
@@ -753,9 +705,25 @@ export class LivePage {
     })
     return typeof result.value === "number" ? result.value : undefined
   }
-  /** Chromium's own, in a window of theirs. Only of a page that is in this window. */
-  openTools(): void {
-    this.#here?.bridge.openDevTools(this.#here.page)
+  /** Tells who shows it next what size the person has chosen. */
+  keepSize(size: WebSize | undefined): void {
+    if (this.#node.view().protocol < PAGE_SIZES) return
+    const params = { sessionId: this.#sessionId, tabId: this.#tabId, size }
+    this.#node.request("web/size", params).catch(() => {})
+  }
+  /** Whether its browser shows its own developer tools for it: in this window, or beside the page wherever that is seen. */
+  get hasTools(): boolean {
+    return this.#isHere || this.#node.view().protocol >= PAGE_TOOLS
+  }
+  /** Of a page that is in this window they have a window of theirs. */
+  async openTools(): Promise<void> {
+    if (this.#here) this.#here.bridge.openDevTools(this.#here.page)
+    else await this.ask("Veynode.tools", { open: true })
+  }
+  /** Of one that is elsewhere: its browser has done with them. */
+  closeTools(id: string): void {
+    this.dropPopup(id)
+    this.tell("Veynode.tools", { open: false })
   }
   /** Its picture cannot be shown here. */
   fail(why: string): void {
@@ -922,22 +890,6 @@ export class LivePage {
     this.tell("Veynode.drawn", { number })
   }
 
-  #write(level: Line["level"], said: string, from?: string): void {
-    const { lines } = this.#view
-    const text = cut(said, MOST_TEXT)
-    const last = lines.at(-1)
-    if (last && last.level === level && last.text === text && last.from === from && level !== "asked")
-      return this.#show({ lines: [...lines.slice(0, -1), { ...last, times: last.times + 1 }] })
-    const line = { id: ++this.#lastLine, level, text, from, times: 1 }
-    this.#show({ lines: [...lines.slice(1 - MOST_LINES), line] })
-  }
-
-  #load(id: string, change: Partial<Load>): void {
-    const { loads } = this.#view
-    if (loads.some((load) => load.id === id))
-      this.#show({ loads: loads.map((load) => (load.id === id ? { ...load, ...change } : load)) })
-  }
-
   /** Reads where the page is now, soon: more than one thing tells of the same change. */
   #look(ms = 50): void {
     clearTimeout(this.#looking)
@@ -997,8 +949,6 @@ export class LivePage {
   #hear(method: string, params: never): void {
     if (this.#over) return
     this.#events[method as ReadEvent]?.(params)
-    const line = lineOf(method, params)
-    if (line) this.#write(line.level, line.text, line.from)
   }
 
   readonly #events: Partial<Record<ReadEvent, (params: never) => void>> = {
@@ -1008,10 +958,7 @@ export class LivePage {
       this.#document = frame.unreachableUrl === undefined ? frame.loaderId : undefined
       this.#isLeftAlone = false
       this.#fields = []
-      const { lines, loads } = this.#view
       this.#show({
-        lines: lines.filter(({ id }) => id > this.#lastOfOld),
-        loads: loads.filter(({ id }) => id === frame.loaderId),
         ...(frame.unreachableUrl === undefined && { problem: undefined, isLeaving: false }),
         ...{ inField: false, cursor: "default", asks: undefined, signIn: undefined, menu: undefined },
         ...{ keys: USUAL_KEYS, isSelecting: false },
@@ -1113,61 +1060,14 @@ export class LivePage {
       if ("select" in told) this.#show({ asks: { kind: "select", ...told.select } })
       else this.#show({ asks: { kind: "picks", ...told.picks } })
     },
-    "Runtime.consoleAPICalled": ({ type }: { type: string }) => {
-      if (type === "clear") this.forgetLines()
+    "Network.requestWillBeSent": (sent: { requestId: string; loaderId: string; frameId?: string; type: string }) => {
+      const { requestId, loaderId, frameId, type } = sent
+      if (type === "Document" && frameId === this.#mainFrame && requestId === loaderId) this.#documentId = requestId
     },
-    "Network.requestWillBeSent": (sent: {
-      requestId: string
-      loaderId: string
-      frameId?: string
-      type: string
-      timestamp: number
-      request: { method: string; url: string; headers: Record<string, string>; postData?: string }
-      redirectResponse?: { status: number }
-    }) => {
-      const { requestId, request, timestamp } = sent
-      if (request.url.startsWith("data:")) return
-      if (sent.type === "Document" && sent.frameId === this.#mainFrame && requestId === sent.loaderId) {
-        this.#documentId = requestId
-        this.#lastOfOld = this.#lastLine
-        this.#began = timestamp
-      }
-      const { loads } = this.#view
-      const load: Load = {
-        ...{ id: requestId, method: request.method, url: request.url, type: sent.type, sent: request.headers },
-        ...{ at: Math.round((timestamp - this.#began) * 1000), body: request.postData },
-      }
-      // Where it was sent on, only the last one counts.
-      this.#show({ loads: [...loads.filter(({ id }) => id !== requestId).slice(1 - MOST_LOADS), load] })
-    },
-    "Network.responseReceived": ({
-      requestId,
-      response,
-    }: {
-      requestId: string
-      response: { status: number; headers: Record<string, string> }
-    }) => this.#load(requestId, { status: response.status, came: response.headers }),
-    "Network.loadingFinished": (ended: { requestId: string; timestamp: number; encodedDataLength: number }) =>
-      this.#load(ended.requestId, { took: this.#tookOf(ended), bytes: ended.encodedDataLength }),
-    "Network.loadingFailed": (ended: {
-      requestId: string
-      timestamp: number
-      errorText: string
-      canceled?: boolean
-    }) => {
-      // The page asked, had its answer and wanted no more of it: that was none.
-      const isAnswered = this.#view.loads.some(({ id, status }) => id === ended.requestId && status !== undefined)
-      this.#load(ended.requestId, {
-        took: this.#tookOf(ended),
-        ...((!ended.canceled || !isAnswered) && { problem: ended.canceled ? "Cancelled" : ended.errorText }),
-      })
+    "Network.loadingFailed": (ended: { requestId: string; errorText: string; canceled?: boolean }) => {
       if (ended.requestId === this.#documentId && !ended.canceled) this.#fail(ended.errorText)
     },
-  }
-
-  #tookOf({ requestId, timestamp }: { requestId: string; timestamp: number }): number {
-    const at = this.#view.loads.find(({ id }) => id === requestId)?.at ?? 0
-    return Math.max(0, Math.round((timestamp - this.#began) * 1000) - at)
+    "Veynode.size": (size: WebSize) => giveSize(this.#tabId, size),
   }
 
   #pointedAt = 0

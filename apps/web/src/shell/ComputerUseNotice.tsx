@@ -1,3 +1,4 @@
+import { ASKS_TO_PERMIT_SINCE } from "@veynode/protocol"
 import { Button, Notice } from "@veynode/ui"
 import { MousePointerClickIcon } from "lucide-react"
 
@@ -43,10 +44,14 @@ export function ComputerUseNotice({
   )
 }
 
-/** Each computer that the agent of this chat wanted to use and may not. Those it does use are said on the composer. */
+/**
+ * Each computer that the agent of this chat wanted to use and may not. A newer one asks for that in the chat itself. Those
+ * it does use are said on the composer.
+ */
 export function ComputersNotAllowed({ sessionId, className }: { sessionId: string; className: string }) {
   const { places } = useNodes()
   return places
+    .filter(({ view }) => view.status === "online" && view.protocol < ASKS_TO_PERMIT_SINCE)
     .filter((place) => computerUsers(place).some((user) => user.sessionId === sessionId && user.isBlocked))
     .map((place) => <ComputerUseNotice key={placeKey(place)} {...{ place, sessionId, className }} />)
 }

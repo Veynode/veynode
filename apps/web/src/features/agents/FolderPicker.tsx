@@ -41,6 +41,7 @@ import { tell } from "../../shell/tell"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { useShake } from "../../shell/use-shake"
 import { folderName, NO_FOLDER } from "./folder-name"
+import { KeptFolder, useAskedByMac } from "./KeptFolder"
 import { folderQuery } from "./queries"
 
 export type FolderPickerProps = {
@@ -121,7 +122,7 @@ export function FolderChoices({
   onChoose: (path?: string) => void
   title?: string | undefined
 }) {
-  const { folder, problem, go, naming, setNaming } = useWalk(place, value)
+  const { folder, problem, asks, go, naming, setNaming } = useWalk(place, value)
   return (
     <>
       <DialogHeader>
@@ -150,7 +151,7 @@ export function FolderChoices({
             className="flex-none"
             aria-label="New folder"
             aria-expanded={naming}
-            disabled={!folder}
+            disabled={!folder || folder.isKept}
             onClick={() => setNaming(!naming)}
           >
             <FolderPlusIcon />
@@ -171,6 +172,7 @@ export function FolderChoices({
             {problem}
           </p>
         )}
+        <KeptFolder place={place} folder={folder} asks={asks} className="px-3.5" />
         {folder && (naming || folder.folders.length > 0) && (
           <Actions>
             {naming && (
@@ -194,7 +196,7 @@ export function FolderChoices({
             Work without a folder
           </Button>
         )}
-        <Button size="lg" disabled={!folder} onClick={() => folder && onChoose(folder.path)}>
+        <Button size="lg" disabled={!folder || folder.isKept} onClick={() => folder && onChoose(folder.path)}>
           <span className="truncate">Use {folder && folderName(folder.path)}</span>
         </Button>
       </DialogFooter>
@@ -240,7 +242,8 @@ function useWalk(place: Place, from: string | undefined) {
     if (to === path) void asked.refetch()
     else setPath(to)
   }
-  return { folder, problem, go, naming, setNaming }
+  const asks = useAskedByMac(place, path, asked.isFetching && asked.data === undefined)
+  return { folder, problem, asks, go, naming, setNaming }
 }
 
 /** A new folder, as the first row of the list, with its name still to be written. Once it is made one is in it, and still has to choose it: the name may be wrong. */
@@ -342,7 +345,7 @@ function Walk({
   recent: string[]
   onChoose: (path?: string) => void
 }) {
-  const { folder, problem, go, naming, setNaming } = useWalk(place, from)
+  const { folder, problem, asks, go, naming, setNaming } = useWalk(place, from)
   const scroll = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   /** Who has scrolled into a folder begins at the first one in the next. */
@@ -377,7 +380,7 @@ function Walk({
             size="icon-sm"
             aria-label="New folder"
             aria-expanded={naming}
-            disabled={!folder}
+            disabled={!folder || folder.isKept}
             onClick={() => setNaming(!naming)}
           >
             <FolderPlusIcon />
@@ -401,7 +404,8 @@ function Walk({
           {naming && folder && (
             <NewFolder place={place} inside={folder.path} onMade={go} onCancel={() => setNaming(false)} />
           )}
-          {folder?.folders.length === 0 && !naming && (
+          <KeptFolder place={place} folder={folder} asks={asks} className="px-2 py-1.5" />
+          {folder?.folders.length === 0 && !folder.isKept && !naming && (
             <p className="px-2 py-1.5 text-muted-foreground">No folders in here</p>
           )}
           {folder?.folders.map((inside) => (
@@ -417,7 +421,11 @@ function Walk({
             Work without a folder
           </Button>
         )}
-        <Button className="min-w-0 flex-1" disabled={!folder} onClick={() => folder && onChoose(folder.path)}>
+        <Button
+          className="min-w-0 flex-1"
+          disabled={!folder || folder.isKept}
+          onClick={() => folder && onChoose(folder.path)}
+        >
           <span className="truncate">Use {folder && folderName(folder.path)}</span>
         </Button>
       </div>

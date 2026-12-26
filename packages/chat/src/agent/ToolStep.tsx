@@ -171,6 +171,10 @@ export const commandOf = (item: ToolItem) => (item.toolKind === "execute" ? (ite
 export const isAsking = ({ ask, status }: ToolItem) =>
   ask !== undefined && ask.answer === undefined && status !== "stopped" && status !== "unknown"
 
+/** The person said yes, and now goes on in the settings of the system. */
+export const isBeingAllowed = ({ card, ask, status }: ToolItem) =>
+  card?.system !== undefined && ask?.answer === "allowed" && status === "running"
+
 /** What came of a call: `item` with its long texts, as far as they are here. `children`: as in a `ToolStep`. */
 export function ToolDetails({
   item,

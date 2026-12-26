@@ -1,3 +1,4 @@
+import { withAskCard } from "@veynode/protocol";
 import type {
   Answer,
   Asking,
@@ -8,6 +9,7 @@ import type {
   ToolCallUpdate,
 } from "@veynode/protocol";
 
+import type { Doing } from "../mcp/consent";
 import type { Terminals } from "../bench/terminals";
 import { askingOf } from "./asking";
 import type { Log } from "./log";
@@ -138,7 +140,7 @@ export class Questions {
     options: PermissionOption[],
     by?: By,
     signal?: AbortSignal,
-    does?: () => Promise<void>,
+    does?: Doing,
   ): Promise<string | undefined> {
     const toolCallId = crypto.randomUUID();
     const toolCall: ToolCallUpdate = {
@@ -154,7 +156,13 @@ export class Questions {
     const end = (update: Pick<ToolCallUpdate, "status" | "content">) =>
       this.needs.log({ type: "update", update: { sessionUpdate: "tool_call_update", toolCallId, ...update } });
     try {
-      if (isAllowed) await does?.();
+      if (isAllowed)
+        await does?.((card) =>
+          this.needs.log({
+            type: "update",
+            update: { sessionUpdate: "tool_call_update", toolCallId, ...withAskCard(card) },
+          }),
+        );
     } catch (error) {
       const why = `This did not work: ${(error as Error).message}`;
       end({ status: "failed", content: [{ type: "content", content: { type: "text", text: why } }] });

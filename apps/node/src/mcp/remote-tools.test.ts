@@ -85,7 +85,7 @@ beforeEach(() => {
         asked.push({ title, text, options: options.map(({ optionId }) => optionId), answer, signal });
         signal?.addEventListener("abort", () => answer(undefined));
       });
-      if (chosen === "once") await does?.();
+      if (chosen === "once") await does?.(() => {});
       return chosen;
     },
     isBypassed: () => isBypassed,

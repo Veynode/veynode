@@ -7,7 +7,8 @@ import { appPageTool, type OpenApps } from "./app-page-tool";
 import { type Computer, heldBy, LOOK_MS, type OwnUser, PATIENCE_MS, STOPPED } from "./computer";
 import { computerTools, secretField } from "./computer-tools";
 import { Allowances } from "./allowances";
-import { ANSWER_MS, Consent } from "./consent";
+import { ANSWER_MS, Consent, type Need } from "./consent";
+import { permit } from "./permit";
 import { computerCalled, type OtherComputer } from "./other-computer";
 import { LIST_REMOTE_TOOLS } from "./remote-tools";
 import type { SecretPlaces } from "./secret";
@@ -177,7 +178,7 @@ export class Screens {
   }
 
   async #runThere(
-    { id, name, look, run }: OtherComputer,
+    { id, name, look, run, system }: OtherComputer,
     { sessionId, pointer, ask: askPerson, isBypassed = () => false }: OwnUser,
     tool: { name: string; args: Record<string, unknown>; acts: boolean },
   ): Promise<CallToolResult["content"]> {
@@ -228,7 +229,18 @@ export class Screens {
         for (const one of consent.allowed) if (!one.id.startsWith(`${its} `)) consent.takeBack(one.id);
         // What it has waited for already counts: the agent has to hear in time that nobody has answered.
         // An older one does not say what nobody is asked for then. It is all that has no question of its own each time.
-        const need = { ...said.needs, ...(said.needs.once !== "always" && { bypassed: true as const }) };
+        const { card, ...asked } = said.needs;
+        const need: Need = {
+          ...asked,
+          ...(asked.once !== "always" && { bypassed: true as const }),
+          ...(card?.system && {
+            card,
+            does: async (say) => {
+              await permit(system, { card, say });
+              if (isStopped()) throw new Error(STOPPED);
+            },
+          }),
+        };
         await consent.get(askPerson, need, Math.max(began + ANSWER_MS - Date.now(), 0));
         if (!consent.has(said.needs.id)) once.push(said.needs.id);
         until = untilFree();

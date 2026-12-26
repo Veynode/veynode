@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 import { usePage } from "@veynode/navigation/react"
 import type { DesktopShown } from "@veynode/protocol"
 import { Button, Notice, Picker, Spinner } from "@veynode/ui"
@@ -17,7 +17,7 @@ import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useLayou
 
 import type { Place } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
-import { computerUseQuery, computerUsers, useStopComputerUse } from "../../shell/computer-use"
+import { allowComputerUse, computerUseQuery, computerUsers, useStopComputerUse } from "../../shell/computer-use"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { areKeysFree } from "../../shell/keys-free"
 import { NotConnected } from "../../shell/NotConnected"
@@ -172,6 +172,7 @@ export function Desktop({
   // The engine needs the same permissions, and only says that it could not start.
   const { data: use } = useQuery({ ...computerUseQuery(place), enabled: error !== undefined && online })
   // The engine speaks of a terminal then, but it is Veynode that needs it.
+  const allow = useMutation(allowComputerUse)
   const isForbidden = use?.program !== undefined && use.missing.includes("screen_recording")
   const [wasForbidden, setWasForbidden] = useState(false)
   const tryAgain = () => {
@@ -350,10 +351,16 @@ export function Desktop({
           state={isForbidden ? undefined : "failed"}
         >
           {/* Only the person at that computer can give them. */}
-          {use && use.missing.length > 0 && <p>On {name}, open Settings, Computer use, and allow what is missing.</p>}
-          <Button variant="outline" onClick={tryAgain}>
-            Try again
-          </Button>
+          {isForbidden && !place.isHere && <p>Someone has to click this at {name}.</p>}
+          {isForbidden ? (
+            <Button busy={allow.isPending} onClick={() => allow.mutate(place)}>
+              {place.isHere ? "Allow" : `Open settings on ${name}`}
+            </Button>
+          ) : (
+            <Button variant="outline" onClick={tryAgain}>
+              Try again
+            </Button>
+          )}
         </Empty>
       </>
     )

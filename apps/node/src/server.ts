@@ -11,6 +11,7 @@ import {
   type NodeMessage,
   type Notice,
   packFrame,
+  type ComputerPermission,
   type Params,
   parseRequest,
   OLDEST_PROTOCOL,
@@ -58,7 +59,14 @@ import type { TerminalClient } from "./bench/terminal-client";
 import type { WebPages } from "./bench/web/pages";
 import { createFolder, listFolders } from "./folders";
 import { Computer } from "./mcp/computer";
-import { type AccessHolder, diskAccess, openPermission, type PermissionHolder } from "./mcp/computer-permissions";
+import {
+  type AccessHolder,
+  diskAccess,
+  missingFor,
+  openPermissions,
+  openSettings,
+  type PermissionHolder,
+} from "./mcp/computer-permissions";
 import type { McpConfigStore } from "./mcp/config";
 import { McpEntry } from "./mcp/entry";
 import { ForOthers } from "./mcp/for-others";
@@ -254,9 +262,15 @@ export function serve(options: ServerOptions) {
     return undefined;
   };
   const onAllowed = (sessionId: string) => sessions.find(sessionId)?.tellAllowed();
+  const { holder } = options;
+  const system = holder && {
+    missing: () => missingFor(holder.program),
+    open: (missing: ComputerPermission[]) => openPermissions(missing, holder),
+  };
   const computer = new Computer({
     program: options.agentDesktop,
     holder: options.holder?.program,
+    system,
     isOn: () => config.get().computerUse,
     held,
     kept: {
@@ -1081,13 +1095,21 @@ export function serve(options: ServerOptions) {
       ...(await computer.status()),
       program: options.holder ? toAllow(options.holder.program) : await responsibleProgram(),
     }),
-    "computer_use/settings": (params) => {
-      openPermission(params.permission, options.holder);
+    "computer_use/settings": async (params) => {
+      // First the one that was asked for, and then what else is missing.
+      const { missing } = await computer.status();
+      openPermissions([params.permission, ...missing.filter((one) => one !== params.permission)], options.holder);
       return null;
     },
     "disk/status": () => diskAccess(options.access),
-    "disk/settings": () => {
-      openPermission("full_disk", options.access);
+    "disk/settings": ({ only }) => {
+      if (only) openSettings(only);
+      else openPermissions(["full_disk"], options.access);
+      return null;
+    },
+    "disk/restart": () => {
+      if (!options.access) throw new Error("Start it again in a terminal there: vn restart");
+      options.access.restart();
       return null;
     },
     "computer_use/stop": async ({ sessionId: one }) => {

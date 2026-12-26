@@ -26,7 +26,7 @@ import { PushStore } from "../store/push-store";
 import { SessionStore } from "../store/session-store";
 import { besideCode, besideProgram, isInstalled, isPackaged, isWindows, itself } from "../programs";
 import { hasFullDisk } from "./access";
-import { type Here, pageOf, portIsTaken } from "./background";
+import { type Here, pageOf, portIsTaken, startBeside } from "./background";
 import { greet } from "./greeting";
 import { placeHolder } from "./holder";
 import { ownGateway, portTaken, usualGateway } from "./own-gateway";
@@ -205,7 +205,14 @@ export async function runNode(here: Options): Promise<void> {
     agentDesktop: agentDesktopProgram,
     holder: holder === undefined ? undefined : { program: holder, guide: join(brought, "permission-guide") },
     access:
-      heldBy === undefined ? undefined : { program: heldBy, guide: join(brought, "permission-guide"), hasFullDisk },
+      heldBy === undefined
+        ? undefined
+        : {
+            program: heldBy,
+            guide: join(brought, "permission-guide"),
+            hasFullDisk,
+            restart: () => void startBeside(here, [...here.program, "restart"]),
+          },
     holdOffSleep: canHoldOffSleep() ? holdOffSleep : undefined,
     account: new AccountStore(home),
     gateway: usualGateway(home),

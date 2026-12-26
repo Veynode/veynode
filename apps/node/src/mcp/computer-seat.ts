@@ -12,7 +12,11 @@ export type Pointer = { name: string; color?: string | undefined; id?: string | 
 export type Seen = { app?: string | undefined; window_id?: string | undefined };
 type Program = { program: string; holder: string | undefined };
 /** What an agent-desktop command says. */
-export type Envelope = { ok: boolean; data?: unknown; error?: { code?: string } };
+export type Envelope = {
+  ok: boolean;
+  data?: unknown;
+  error?: { code?: string; disposition?: { delivery?: string } };
+};
 
 /** The programs end when nobody has used them this long. */
 const IDLE_MS = 60_000;

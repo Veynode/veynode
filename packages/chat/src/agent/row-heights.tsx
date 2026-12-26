@@ -13,7 +13,7 @@ import { mentionsIn } from "./mentions"
 import { labelOf } from "./option-label"
 import { madeHeight, sentHeight, sizeAt } from "./picture-size"
 import { answeredOf } from "./QuestionCard"
-import { isAsking } from "./ToolStep"
+import { isAsking, isBeingAllowed } from "./ToolStep"
 import type { Field } from "./question-fields"
 import { askedIn, askedOf } from "./question-form"
 import {
@@ -448,7 +448,7 @@ function heightInside(
       if (item.card) {
         // As many lines as what is unfolded, or runs, takes.
         if (item.card.open || item.card.command !== undefined) return undefined
-        return by.takeover({ task: item.title, state: isAsking(item) ? "waiting" : "done" })
+        return by.takeover({ task: item.title, state: isAsking(item) || isBeingAllowed(item) ? "waiting" : "done" })
       }
       const { ask, status, toolKind } = item
       if (nested.some(waits)) return undefined

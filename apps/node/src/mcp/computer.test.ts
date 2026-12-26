@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
-import type { ComputerUse } from "@veynode/protocol";
+import type { ComputerPermission, ComputerUse } from "@veynode/protocol";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,7 +13,7 @@ import { runTool } from "./tool";
 
 /** Answers as agent-desktop does, with what it was asked. In `denied` is what macOS does not allow. */
 const PROGRAM = `#!${process.execPath}
-const { appendFileSync, copyFileSync, existsSync, readFileSync, writeFileSync } = require("node:fs");
+const { appendFileSync, copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 if (process.argv[2] === "session") {
   const kept = __dirname + "/sessions";
   if (process.argv[3] === "start") appendFileSync(kept, "kept");
@@ -55,6 +55,13 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   const busy = { "@s1:e7": "not_delivered", "@s1:e8": "delivery_uncertain" }[args.ref_id];
   if (busy && args.timeout_ms)
     return say(id, { content: [{ type: "text", text: JSON.stringify({ ok: false, error: { code: "TIMEOUT", disposition: { delivery: busy } } }) }] });
+  const asks = __dirname + "/asks";
+  if (name === "desktop_snapshot" && existsSync(asks)) {
+    writeFileSync(asks, readFileSync(asks, "utf8").slice(1));
+    if (readFileSync(asks, "utf8") === "") rmSync(asks);
+    const error = { code: "PERM_DENIED", disposition: { delivery: "not_delivered" } };
+    return say(id, { content: [{ type: "text", text: JSON.stringify({ ok: false, error }) }] });
+  }
   const data =
     name === "desktop_list_windows"
       ? existsSync(__dirname + "/windows") ? JSON.parse(readFileSync(__dirname + "/windows", "utf8")) : []
@@ -459,6 +466,65 @@ test("without macOS's permission nobody is asked, and the agent is told what to 
   expect(await computer.status()).toEqual({ available: true, missing: ["accessibility"] });
   rmSync(join(folder, "denied-accessibility"));
   expect(await click("a")).toMatchObject({ isError: false });
+});
+
+test("one card leads through all that macOS wants, and its yes holds for the chat", async () => {
+  let missing: ComputerPermission[] = ["accessibility", "screen_recording"];
+  const opened: ComputerPermission[][] = [];
+  const open = (them: ComputerPermission[]) => void opened.push(them);
+  computer = new Computer({
+    ...{ program: join(folder, "agent-desktop"), isOn: () => true, held: () => undefined, kept, onChange: () => {} },
+    system: { missing: () => Promise.resolve(missing), open, every: 1 },
+  });
+  const lines: string[] = [];
+  const person: OwnUser = {
+    ...user("a"),
+    ask: async (title, _text, options, _signal, does) => {
+      asked.push(title);
+      await Promise.resolve();
+      await does?.(({ line }) => {
+        lines.push(line);
+        missing = missing.slice(1);
+      });
+      return options[0]!.optionId;
+    },
+  };
+  expect((await runTool(computerTools(computer, person), "computer_windows", {})).isError).toBeFalsy();
+  expect(lines.slice(0, 2)).toEqual(["Step 1 of 2 · turn on Accessibility", "Step 2 of 2 · turn on Screen Recording"]);
+  expect(opened).toEqual([["accessibility", "screen_recording"]]);
+  expect(asked).toEqual(["Let agents use apps on this Mac"]);
+});
+
+test("a look waits while macOS asks the person about that one app", async () => {
+  computer = new Computer({
+    ...{ program: join(folder, "agent-desktop"), isOn: () => true, held: () => undefined, kept, onChange: () => {} },
+    system: { missing: () => Promise.resolve([]), open: () => {}, every: 1 },
+  });
+  writeFileSync(join(folder, "asks"), "??");
+  const look = await runTool(computerTools(computer, user("a")), "computer_look", { app: "Calculator" });
+  expect(look.isError).toBeFalsy();
+  expect(existsSync(join(folder, "asks"))).toBe(false);
+});
+
+test("Stop ends the wait for macOS, and what is allowed there later is no yes any more", async () => {
+  const opened = Promise.withResolvers<void>();
+  computer = new Computer({
+    ...{ program: join(folder, "agent-desktop"), isOn: () => true, held: () => undefined, kept, onChange: () => {} },
+    system: { missing: () => Promise.resolve(["accessibility"]), open: () => opened.resolve(), every: 1 },
+  });
+  const person: OwnUser = {
+    ...user("a"),
+    ask: async (_title, _text, options, _signal, does) => {
+      await Promise.resolve();
+      await does?.(() => {});
+      return options[0]!.optionId;
+    },
+  };
+  const windows = runTool(computerTools(computer, person), "computer_windows", {});
+  await opened.promise;
+  computer.stop("a");
+  expect(await windows).toMatchObject({ isError: true });
+  expect(computer.consentOf("a")?.allowed).toEqual([]);
 });
 
 /** The agents of a Mac, for which this computer is another one: Mini. */

@@ -19,6 +19,8 @@ export type AskCard = {
   open?: true | undefined;
   /** What is gone after a yes does not come back. */
   ends?: true | undefined;
+  /** After a yes the person goes on in the settings of the system, of this computer or of the one called `at`. */
+  system?: { at?: string } | undefined;
 };
 
 type Meta = ToolCallUpdate["_meta"];

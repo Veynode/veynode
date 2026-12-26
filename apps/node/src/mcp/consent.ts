@@ -2,6 +2,8 @@ import type { Allowed, AskCard, PermissionOption } from "@veynode/protocol";
 
 import { Allowances } from "./allowances";
 
+/** `say`: how the card of the question looks from now on. */
+export type Doing = (say: (card: AskCard) => void) => Promise<void>;
 /**
  * Asks the person in the conversation: the option they chose, or undefined when nobody answered. `signal`: the question
  * is not open any more. `does`: what a yes does at once. It fails when that does. `card`: how it looks.
@@ -11,13 +13,13 @@ export type Ask = (
   text: string,
   options: PermissionOption[],
   signal?: AbortSignal,
-  does?: () => Promise<void>,
+  does?: Doing,
   card?: AskCard,
 ) => Promise<string | undefined>;
 /**
  * `always`: what "always" allows, when that is more than this or needs other words where the person can take it back.
  * `once`: it can be allowed for this time only. `"always"`: and for no longer than that. `yes`: what the button says
- * that allows it once, and `longer` the other. `single`: that is for one call, and not for all that wait beside each
+ * that allows it once, `longer` the other, and `decline` the one for a no. `single`: that is for one call, and not for all that wait beside each
  * other, and of those with the same `always` one is asked about at a time. `no`: what a no is for, when that is more
  * than this. `about`: without it, an app of a computer. `bypassed`: nobody is asked while the person lets the agent do all without a question.
  * `card`: it is about something of Veynode's own. With one, `always` is not offered.
@@ -31,12 +33,13 @@ export type Need = {
   always?: Pick<Allowed, "id" | "title" | "site" | "isYours" | "server">;
   yes?: string;
   longer?: string;
+  decline?: string;
   single?: true;
   no?: string;
   about?: Allowed["about"];
   bypassed?: true;
   card?: AskCard;
-  does?: () => Promise<void>;
+  does?: Doing;
 };
 
 /** Agents give up a call after a minute. They are told before that, so that they know how it stands. */
@@ -142,16 +145,16 @@ export class Consent {
 
   #ask(ask: Ask, need: Need): Asked {
     const { id, title, text, once, always = { id, title }, yes = "Allow", about = "computer", single, does } = need;
-    const { longer = once ? "Always in this chat" : "Allow in this chat", no = id } = need;
+    const { longer = once ? "Always in this chat" : "Allow in this chat", no = id, decline = "Decline" } = need;
     const closing = new AbortController();
     const options: PermissionOption[] = [
       ...(once ? [{ optionId: "once", name: yes, kind: "allow_once" as const }] : []),
       ...(once === "always" ? [] : [{ optionId: "always", name: longer, kind: "allow_always" as const }]),
-      { optionId: "no", name: "Decline", kind: "reject_once" },
+      { optionId: "no", name: decline, kind: "reject_once" },
     ];
-    const doIt = async () => {
+    const doIt: Doing = async (say) => {
       asked.isDoing = true;
-      await does?.();
+      await does?.(say);
     };
     const answer = ask(title, text, options, closing.signal, does && doIt, need.card)
       .then((chosen): Answer => {

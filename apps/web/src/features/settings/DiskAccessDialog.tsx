@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
+import { KEPT_FOLDERS_SINCE } from "@veynode/protocol"
 import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle } from "@veynode/ui"
 
 import type { Place } from "../../data/nodes"
@@ -15,15 +16,21 @@ export const DiskAccessDialog: OverlayComponent = ({ overlay }) => {
 }
 
 function OfMac({ place }: { place: Place }) {
-  const { data: access } = useQuery(diskQuery(place))
+  // The person does it in another program, maybe on another computer.
+  const { data: access } = useQuery({
+    ...diskQuery(place),
+    refetchInterval: ({ state }) => (state.data?.state === "allowed" ? false : 2000),
+  })
   const open = useMutation(nodeMutation("disk/settings", place.node))
+  const restart = useMutation(nodeMutation("disk/restart", place.node))
+  const canRestart = place.view.status === "online" && place.view.protocol >= KEPT_FOLDERS_SINCE
   return (
     <>
       <DialogHeader>
         <DialogTitle className="line-clamp-2 wrap-anywhere">Full Disk Access on {place.name}</DialogTitle>
         <DialogDescription>
-          Without it, macOS asks before agents and terminals use your desktop, documents, downloads or an external disk.
-          With it, every agent there can read all your files, your mail and messages too.
+          You can do without it: macOS asks once for each place, such as your documents or an external disk. With it,
+          every agent there can read all your files, your mail and messages too.
         </DialogDescription>
       </DialogHeader>
       {access?.state === "missing" && (
@@ -33,7 +40,20 @@ function OfMac({ place }: { place: Place }) {
           </Button>
         </DialogAnswers>
       )}
-      {access?.state === "restart" && <p className="text-sm">It is on after a restart of Veynode there: vn restart</p>}
+      {access?.state === "restart" && (
+        <>
+          <p className="text-sm">
+            It is on once Veynode there starts again{canRestart ? ". Chats and terminals go on." : ": vn restart"}
+          </p>
+          {canRestart && (
+            <DialogAnswers>
+              <Button size="lg" busy={restart.isPending} onClick={() => restart.mutate({})}>
+                Restart Veynode
+              </Button>
+            </DialogAnswers>
+          )}
+        </>
+      )}
       {access?.state === "allowed" && (
         <p className="text-sm">It is on. Turn it off there in System Settings, Privacy &amp; Security.</p>
       )}

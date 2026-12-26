@@ -8,7 +8,9 @@ import {
   type OnSecret,
   putBack,
   SecretContext,
+  type SystemAt,
   type Takeovers,
+  SystemContext,
   TakeoversContext,
   wordsThatShine,
   openModels,
@@ -28,8 +30,9 @@ import { useAtom } from "jotai"
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { Disconnected } from "../../../data/link"
-import { useOfSession, usePlace, useSession } from "../../../data/node"
+import { useNodes, useOfSession, usePlace, useSession } from "../../../data/node"
 import { isGone, type Place, placeKey } from "../../../data/nodes"
+import { allowComputerUse } from "../../../shell/computer-use"
 import { keepSent } from "../../../data/pictures"
 import { nodeMutation } from "../../../data/queries"
 import { opensAt, readingPlace } from "../../../data/reading"
@@ -170,6 +173,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   const openTab = useOpenTab(beside)
   const openFile = useOpenFile(session, session.parentSessionId)
   const openSteps = useOpenSteps(sessionId)
+  const systemAt = useSystemAt(place)
   const takeovers = useTakeovers(session, place, state.bench.tabs)
   useTakeFromAddress(session, loaded && status === "online", takeovers.onTake)
   // A side chat only reads, so there is no mode to choose.
@@ -255,40 +259,42 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
           >
             {showsTalk ? (
               <SecretContext value={onSecret}>
-                <TakeoversContext value={takeovers}>
-                  <SessionTalk
-                    {...parts}
-                    sent={sent}
-                    onChat={goToChat}
-                    editing={editing}
-                    onChangeModel={hasModels && status === "online" ? changeModel : undefined}
-                    sessionId={sessionId}
-                    waiting={{
-                      queue: state.queue,
-                      later: state.later,
-                      goesOnAt: state.goesOnAt,
-                      onTakeBack: takeQueue,
-                      onSendNow: sendNow,
-                      onTakeLater: (id) => void takeBack([id]),
-                    }}
-                    commands={state.commands}
-                    shining={wordsThatShine(state.config)}
-                    tasks={state.tasks}
-                    onStopTask={onStopTask}
-                    shows={shows?.sessionId === sessionId ? shows : undefined}
-                    onSteps={openSteps}
-                    onFile={openFile}
-                    quoting={{
-                      onAdd: (text) => {
-                        backToComposer(sessionId)
-                        unsent.addSelection(writingIn, { from: "chat", text })
-                      },
-                      onAside: isSide ? undefined : (text) => void quoteAside(text),
-                    }}
-                    {...readingPlace(sessionId, () => there.readEnd(sessionId))}
-                    onNearEndChange={onNearEndChange}
-                  />
-                </TakeoversContext>
+                <SystemContext value={systemAt}>
+                  <TakeoversContext value={takeovers}>
+                    <SessionTalk
+                      {...parts}
+                      sent={sent}
+                      onChat={goToChat}
+                      editing={editing}
+                      onChangeModel={hasModels && status === "online" ? changeModel : undefined}
+                      sessionId={sessionId}
+                      waiting={{
+                        queue: state.queue,
+                        later: state.later,
+                        goesOnAt: state.goesOnAt,
+                        onTakeBack: takeQueue,
+                        onSendNow: sendNow,
+                        onTakeLater: (id) => void takeBack([id]),
+                      }}
+                      commands={state.commands}
+                      shining={wordsThatShine(state.config)}
+                      tasks={state.tasks}
+                      onStopTask={onStopTask}
+                      shows={shows?.sessionId === sessionId ? shows : undefined}
+                      onSteps={openSteps}
+                      onFile={openFile}
+                      quoting={{
+                        onAdd: (text) => {
+                          backToComposer(sessionId)
+                          unsent.addSelection(writingIn, { from: "chat", text })
+                        },
+                        onAside: isSide ? undefined : (text) => void quoteAside(text),
+                      }}
+                      {...readingPlace(sessionId, () => there.readEnd(sessionId))}
+                      onNearEndChange={onNearEndChange}
+                    />
+                  </TakeoversContext>
+                </SystemContext>
               </SecretContext>
             ) : (
               <NotConnected place={place} />
@@ -376,6 +382,21 @@ function useTakeFromAddress({ id: sessionId, takeover }: Session, isKnown: boole
     const { requestId: id, ...asked } = request
     onTake({ id, takeover: asked })
   }, [request, navigator, sessionId, onTake])
+}
+
+/** Where the person allows what the system of a computer asks for. */
+function useSystemAt(own: Place): SystemAt {
+  const { places } = useNodes()
+  const { mutate } = useMutation(allowComputerUse)
+  return useCallback(
+    (at) => {
+      const place = at === undefined ? own : places.find(({ name }) => name === at)
+      if (!place) return { away: at }
+      const open = place.view.status === "online" ? () => mutate(place) : undefined
+      return { away: place.isHere ? undefined : place.name, open }
+    },
+    [own, places, mutate],
+  )
 }
 
 /** Where the person does by hand what the agent asks of them, and which of it they are at. */

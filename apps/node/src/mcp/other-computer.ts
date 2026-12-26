@@ -1,5 +1,7 @@
 import type { DesktopApp, McpServerInfo, Params, Results, ScreenAnswer } from "@veynode/protocol";
 
+import type { SystemSettings } from "./permit";
+
 /** What agents here can use there. `isOld`: it may have something else by now. */
 export type Offers = { apps: DesktopApp[]; servers: string[]; isOld: boolean };
 
@@ -18,6 +20,8 @@ export type OtherComputer = {
   askOffers: () => Promise<void>;
   /** Has it do something with one of its apps for an agent here. */
   run: (params: Params<"computer_use/run">) => Promise<ScreenAnswer>;
+  /** Where the person permits what its system asks for. */
+  system: SystemSettings;
   /** An agent here is done there. It is told only if it may still have something of one. */
   release: (params: Params<"computer_use/release">) => void;
   /** All its MCP servers, as the person has them there. This and what follows fails in words for whoever asked. */

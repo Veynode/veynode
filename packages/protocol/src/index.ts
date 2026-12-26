@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 101;
+export const PROTOCOL_VERSION = 102;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -18,6 +18,10 @@ export const PAUSES_SINCE = 85;
 export const APPS_SINCE = 86;
 /** Since when a Mac says whether its agents and terminals get at every file: `disk/status`. */
 export const DISK_SINCE = 88;
+/** Since when it starts again for that (`disk/restart`), and says which folders macOS keeps from it. */
+export const KEPT_FOLDERS_SINCE = 102;
+/** Since when it asks in the chat for what macOS wants before an agent can use its apps: `AskCard.system`. */
+export const ASKS_TO_PERMIT_SINCE = 102;
 /** From here on what an agent asks the person to do by hand can be refused, and not only skipped. */
 export const REFUSALS_SINCE = 90;
 /**

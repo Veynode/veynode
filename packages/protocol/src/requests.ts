@@ -569,8 +569,13 @@ const requestSchemas = {
   "computer_use/settings": z.object({ permission: z.enum(COMPUTER_PERMISSIONS) }),
   /** Whether macOS lets the agents and terminals of this computer at every file. */
   "disk/status": z.object({}),
-  /** Opens the page of the system's settings where the person allows that, on that computer. */
-  "disk/settings": z.object({}),
+  /**
+   * Opens the page of the system's settings where the person allows that, on that computer. `only`: the one where they
+   * allow single folders.
+   */
+  "disk/settings": z.object({ only: z.literal("folders").optional() }),
+  /** Starts Veynode there again, which only then has what the person allowed. Agents and terminals go on. */
+  "disk/restart": z.object({}),
   /** Ends the turn of that agent, or of all that use the computer. They have to ask again before the next time. */
   "computer_use/stop": z.object({ sessionId: sessionId.optional() }),
   /**

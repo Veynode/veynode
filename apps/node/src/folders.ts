@@ -20,8 +20,13 @@ const { compare } = new Intl.Collator("en", { numeric: true });
 export async function listFolders(path: string = homedir()): Promise<Folder> {
   if (isWindows && path === DISKS) return { path: DISKS, parent: null, folders: disks() };
   const here = resolve(path);
-  const entries = await readdir(here, { withFileTypes: true });
   const parent = dirname(here);
+  // macOS asks the person meanwhile, and answers so when they said no. What a folder's own rights forbid is EACCES.
+  const entries = await readdir(here, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+    if (process.platform === "darwin" && error.code === "EPERM") return undefined;
+    throw error;
+  });
+  if (!entries) return { path: here, parent, folders: [], isKept: true };
   const isHidden = isWindows ? hiddenOnWindows() : (path: string) => basename(path).startsWith(".");
   const folders = await Promise.all(
     entries.map(async (entry) => {

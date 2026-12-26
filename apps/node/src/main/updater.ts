@@ -1,5 +1,4 @@
-import { chmodSync, existsSync, linkSync, mkdirSync, openSync, closeSync, readdirSync, rmSync } from "node:fs";
-import { homedir } from "node:os";
+import { chmodSync, existsSync, linkSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { version as own } from "../../package.json";
@@ -10,7 +9,7 @@ import { bytesAt, fileAt } from "../store/download";
 import { removeFolder, tidyAway, whole } from "../store/held";
 import { readJson, replaceFile } from "../store/json-file";
 import { askNode } from "./ask-node";
-import { end, find, type Here, logOf, start } from "./background";
+import { end, find, type Here, start, startBeside } from "./background";
 import { openDesktop } from "./desktop";
 import { commandFor, copyAll, KIND, type Place, placeOf } from "./program-place";
 import { startUnseen } from "./service";
@@ -148,19 +147,7 @@ export function updaterFor(here: Here, isBackground: boolean, hasWindow: () => b
           await Bun.sleep(LOOK_MS);
         throw new Error(failed() ?? NOT_PUT);
       }
-      const log = openSync(logOf(home), "a", 0o600);
-      const { VEYNODE_HOME: _, ...env } = process.env;
-      // It ends this one, so it is none of its children: it goes on like the terminals do.
-      const child = Bun.spawn([at, ...words], {
-        cwd: homedir(),
-        // The person's shell may name another folder than the one this runs on.
-        env: here.isUsual ? env : { ...env, VEYNODE_HOME: root },
-        stdio: ["ignore", log, log],
-        detached: true,
-      });
-      child.unref();
-      closeSync(log);
-      await child.exited;
+      await startBeside(here, [at, ...words]).exited;
       throw new Error(failed() ?? NOT_PUT);
     },
   };

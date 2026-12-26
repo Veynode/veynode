@@ -2521,7 +2521,11 @@ export class AgentSession extends BaseSession implements Correspondent {
     return {
       sessionId: this.session.id,
       pointer: this.#program,
-      ask: (title, text, options) => this.#questions.askInStep({ title }, text, options),
+      ask: (title, text, options, signal, does, card) =>
+        this.#questions.askInStep(
+          { title, ...(card && withAskCard(card)) },
+          ...[text, options, undefined, signal, does],
+        ),
       isBypassed: () => this.#asksNothing,
     };
   }

@@ -89,6 +89,12 @@ export class Others {
           if (!online) throw new Error(`${name} ${NOT_CONNECTED}`);
           return await this.#line(id).ask("computer_use/run", params);
         },
+        system: {
+          missing: async () => (await this.#line(id).ask("computer_use/status", {})).missing,
+          open: async ([permission]) => {
+            if (permission) await this.#line(id).ask("computer_use/settings", { permission });
+          },
+        },
         release: (params) => {
           if (online && (this.#lines.has(id) || this.#lost.has(id)))
             this.#line(id)

@@ -3,6 +3,7 @@ import type { ComputerPermission, ComputerUse, ComputerUseStatus } from "@veynod
 import { type AskDesktop, isInside, type Kept, Limits, type Window } from "./computer-limits";
 import { type Envelope, type Pointer, Seat, type Seen } from "./computer-seat";
 import { Allowances } from "./allowances";
+import { permit, PERMISSION_NAMES, systemNeed, type SystemSettings } from "./permit";
 import { type Ask, Consent, type Need } from "./consent";
 
 /** What the person lets an agent do. `get` passes once they allow it. */
@@ -58,6 +59,8 @@ type Options = {
   program: string | undefined;
   /** The program with the permissions of macOS, which starts it. */
   holder?: string | undefined;
+  /** Where the person permits it on a Mac. Without it the agent tells them the way. */
+  system?: SystemSettings | undefined;
   isOn: () => boolean;
   /** What is not for agents, whatever else they may do. */
   kept: Kept;
@@ -75,6 +78,8 @@ type Options = {
 export const PATIENCE_MS = 20_000;
 export const LOOK_MS = 200;
 const ACT_MS = 50_000;
+/** How long it waits for the person to answer a question of the system about one app. */
+const APP_MS = 20_000;
 /** Whether something is over the window of a pointer is looked at so often, until the pointer has faded by itself. */
 const COVERED_MS = 1_000;
 /** A busy computer takes long to say it, and nobody waits for that but the watch itself. */
@@ -124,6 +129,10 @@ export class Computer {
   /** By session. */
   readonly #consents = new Map<string, Consent>();
   #isPermitted = false;
+  /** It was not permitted when the system was asked last. */
+  #lacked = false;
+  /** Those where the person is asked for what the system does not permit, or is about to permit it. */
+  readonly #permits = new Map<string, AbortController>();
   /** The session that could not, and what it needs. The person is shown the way until it is there. */
   #blocked: { sessionId: string; missing: ComputerPermission[] } | undefined;
 
@@ -166,7 +175,7 @@ export class Computer {
   async status(): Promise<Omit<ComputerUseStatus, "program">> {
     if (!this.isThere) return { available: false, missing: [] };
     const missing = await this.#missing();
-    if (missing.length === 0) this.#unblock();
+    if (missing.length === 0 && this.#lacked) this.#permitted();
     return { available: true, missing };
   }
 
@@ -185,7 +194,7 @@ export class Computer {
       const isKept = isInside(command) && limits.isAny(acts);
       const call = async (args: Record<string, unknown>) => {
         if (isKept) await check(args);
-        return this.#read(await seat.call(command, args, signal, real));
+        return await this.#do(placeOf(user), signal, () => seat.call(command, args, signal, real));
       };
       const isBrowser = (app: string) => limits.isBrowser(ask, app);
       this.#goTo(user.sessionId, this.#placeIn(args));
@@ -214,6 +223,22 @@ export class Computer {
       this.#goTo(user.sessionId, { app });
       return await how(signal, (urls) => limits.checkPages(urls));
     });
+  }
+
+  /**
+   * Where the person chose the apps themselves, macOS (since 27) refuses the others, and may ask the person about one of
+   * them, which it refuses until they have answered.
+   */
+  async #do(at: string | undefined, signal: AbortSignal, call: () => Promise<string>): Promise<unknown> {
+    const { every = 1_000 } = this.#options.system ?? {};
+    const until = Date.now() + APP_MS;
+    for (;;) {
+      const text = await call();
+      if (!isRefused(text) || (await this.#missing()).length > 0) return this.#read(text);
+      if (Date.now() > until) throw new Error(appNotPermitted(at));
+      await Bun.sleep(every);
+      signal.throwIfAborted();
+    }
   }
 
   #asker(seat: Seat, signal: AbortSignal): AskDesktop {
@@ -271,10 +296,9 @@ export class Computer {
       if (missing.length > 0) {
         this.#blocked = { sessionId: user.sessionId, missing };
         this.#options.onChange(this.using);
-        throw new Error(notPermitted(missing, at));
+        await this.#askToPermit(user, missing);
       }
-      this.#isPermitted = true;
-      this.#unblock();
+      this.#permitted();
     }
     const granted = "granted" in user ? user.granted : this.#grantedTo(user);
     await granted.get(useOf(at));
@@ -381,6 +405,8 @@ export class Computer {
   /** The same, but what the system does not permit yet is still shown. */
   giveUp(sessionId: string): void {
     this.#consents.get(sessionId)?.revoke();
+    this.#permits.get(sessionId)?.abort(new Error(STOPPED));
+    this.#permits.delete(sessionId);
     this.#stops.get(sessionId)?.abort();
     this.#stops.delete(sessionId);
     this.release(sessionId);
@@ -512,7 +538,53 @@ export class Computer {
     throw new Error(JSON.stringify(said.error));
   }
 
+  /** Passes once the system permits it. */
+  async #askToPermit(user: ComputerUser, missing: ComputerPermission[]): Promise<void> {
+    const at = placeOf(user);
+    const { system } = this.#options;
+    if (!system) throw new Error(notPermitted(missing, at));
+    const need = systemNeed(missing, at);
+    if ("granted" in user) {
+      // The computer of that agent waits for it, and calls again then. One from before does not, and is back at once.
+      await user.granted.get({ ...need, once: "always" });
+      await system.open(missing);
+      throw new Error(
+        `The settings of ${at} are open now. Tell the person to allow it there, and do the same again then`,
+      );
+    }
+    const { sessionId } = user;
+    const stop = this.#permits.get(sessionId) ?? new AbortController();
+    this.#permits.set(sessionId, stop);
+    const consent = this.#grantedTo(user);
+    const { id, title } = useOf();
+    await consent.get({
+      ...need,
+      ...{ once: false, longer: "Allow" },
+      // Who does all that has said yes to the use too.
+      ...(!consent.has(USE) && { always: { id, title } }),
+      does: (say) => permit(system, { card: need.card!, say, signal: stop.signal }),
+    });
+  }
+
+  #permitted(): void {
+    // Those that run began without it.
+    if (this.#lacked) for (const seat of this.#seats) if (!this.#isUsed(seat)) void seat.end();
+    this.#lacked = false;
+    this.#isPermitted = true;
+    this.#unblock();
+  }
+
+  #isUsed(seat: Seat): boolean {
+    return [...this.#using.values()].some((one) => one.seat === seat);
+  }
+
   async #missing(): Promise<ComputerPermission[]> {
+    const missing = await (this.#options.system?.missing() ?? this.#missingForSeat());
+    if (missing.length > 0) this.#lacked = true;
+    return missing;
+  }
+
+  async #missingForSeat(): Promise<ComputerPermission[]> {
     const seat = this.#seats[0] ?? this.#addSeat();
     const said = this.#read(await seat.during(() => seat.call("permissions", {}))) as Record<
       string,
@@ -644,10 +716,21 @@ const entriesOf = (commands_json: unknown): Record<string, unknown>[] =>
 /** Behind what happens on another computer than the agent's. */
 export const on = (at: string | undefined): string => (at === undefined ? "" : ` on ${at}`);
 
-const NAMES: Record<ComputerPermission, string> = {
-  accessibility: "Accessibility",
-  screen_recording: "Screen Recording",
-};
+/** Nothing was done then, so that it can be done again. */
+function isRefused(text: string): boolean {
+  try {
+    const { ok, error } = JSON.parse(text) as Envelope;
+    return !ok && error?.code === "PERM_DENIED" && error.disposition?.delivery === "not_delivered";
+  } catch {
+    return false;
+  }
+}
+
+const appNotPermitted = (at: string | undefined) =>
+  `macOS does not let Veynode use that app${on(at)}. Tell the person to allow it where macOS asks or, if it does not ask, to ` +
+  `add the app in System Settings > Privacy & Security > System & App Protection Override > Veynode Computer Use. Do the ` +
+  `same again once they have. Do not try other ways`;
+
 const notPermitted = (missing: ComputerPermission[], at: string | undefined) =>
-  `macOS does not let Veynode do this yet: ${missing.map((name) => NAMES[name]).join(" and ")} is missing. ` +
+  `macOS does not let Veynode do this yet: ${missing.map((name) => PERMISSION_NAMES[name]).join(" and ")} is missing. ` +
   `Tell the person to open Settings > Computer use in Veynode${on(at)}, which shows how to allow it. Do not try other ways`;

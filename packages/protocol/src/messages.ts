@@ -135,6 +135,7 @@ export type Results = {
   "computer_use/settings": null;
   "disk/status": DiskAccess | null;
   "disk/settings": null;
+  "disk/restart": null;
   "computer_use/stop": null;
   "computer_use/run": ScreenAnswer;
   "computer_use/release": null;
@@ -255,6 +256,8 @@ export type Folder = {
   path: string;
   parent: string | null;
   folders: { name: string; path: string }[];
+  /** macOS keeps it from Veynode, as the person said no there: nothing is known of what is in it. */
+  isKept?: true;
 };
 
 /** The folders that were given an icon of their own, by path. */

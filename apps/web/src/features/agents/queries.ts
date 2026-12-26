@@ -27,6 +27,8 @@ export const folderQuery = ({ id, node }: Place, path: string | undefined) =>
     queryKey: ["folder", id ?? null, path ?? null],
     queryFn: () => node.request("folder/list", { path }),
     gcTime: 0,
+    // The person allows it in the settings of macOS now.
+    refetchInterval: ({ state }) => (state.data?.isKept ? 2000 : false),
   })
 
 const historyKey = ({ id }: Place, agent: string) => ["history", id ?? null, agent]

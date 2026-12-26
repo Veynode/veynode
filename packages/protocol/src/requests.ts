@@ -134,6 +134,7 @@ export const settings = z.object({
   syncSince: z.enum(SYNC_SINCE),
   web: webConfig,
   git: z.boolean(),
+  gitAutoUpdate: z.boolean(),
   icon: chosenIcon.optional(),
   name: computerName.optional(),
 }) satisfies z.ZodType<Omit<Config, "problem">>;
@@ -642,6 +643,8 @@ const requestSchemas = {
   "server/version": z.object({ name: serverName }),
   /** Starts it anew, with the newest version. It answers when that runs. */
   "server/update": z.object({ name: serverName }),
+  /** Gets the newest version of one of Veynode's own Apps. It answers when that is there. */
+  "own_app/update": z.object({ app: z.enum(OWN_APPS) }),
   /** Its own icon, or the logo of the service behind its address, as a data URL. Null: it has none. */
   "server/logo": z.object({ name: serverName }),
   /** One of its Apps is in front of the person: it is not to rest yet. Asked now and then. `of`: as in `bench/open`. */

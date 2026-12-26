@@ -871,8 +871,8 @@ test("an App of Veynode's own needs no question, works only in the chat's folder
   expect(await turn(sessionId, "servers")).toMatchObject([{ name: "prices" }, { name: "git" }, { name: "veynode" }]);
 
   await ask("config/set", { git: false });
-  expect(await refusal(call("look", true))).toContain("switched off");
-  expect(await refusal(ask("app/open", { sessionId, appId: "git" }))).toContain("switched off");
+  expect(await refusal(call("look", true))).toContain("not installed");
+  expect(await refusal(ask("app/open", { sessionId, appId: "git" }))).toContain("not installed");
 });
 
 test("an agent has the tabs beside its own session", async () => {

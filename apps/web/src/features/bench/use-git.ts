@@ -31,7 +31,8 @@ const gitQuery = (sessionId: string) =>
  * `wanted`: someone shows it.
  */
 export function useGit(sessionId: string, wanted = true): GitStatus | null {
-  const there = usePlace(sessionId).view.config.git && wanted
+  const { config, ownApps } = usePlace(sessionId).view
+  const there = config.git && ownApps.git.is === "ready" && wanted
   const { data } = useQuery({ ...gitQuery(sessionId), ...useFollowed(), enabled: there })
   return (there && data?.status) || null
 }

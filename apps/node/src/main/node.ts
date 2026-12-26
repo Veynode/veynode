@@ -16,6 +16,7 @@ import type { AgentBrowserProgram } from "../bench/web/agent-browser";
 import { WebPages } from "../bench/web/pages";
 import { shrinkWith } from "../bench/windows";
 import { McpConfigStore } from "../mcp/config";
+import { OwnPackage } from "../mcp/own-package";
 import { serve, type ServerOptions } from "../server";
 import { AccountStore } from "../store/account-store";
 import { ConfigStore } from "../store/config";
@@ -115,13 +116,14 @@ async function loadGateway(home: string, web: string | undefined) {
   };
 }
 
+/** The package of npm that has it. In development it is what `bun run --cwd apps/git build` made. */
+const GIT_APP = process.env.VEYNODE_GIT_APP;
+
 /** Serves this computer until the program is told to end. */
 export async function runNode(here: Options): Promise<void> {
   const { dev, nth, port, origins, key, root, home, script, isBackground, heldBy } = here;
   /** In development what the last `bun run build` made. */
   const built = (name: string) => (isInstalled ? besideProgram(name) : resolve(dirname(script), "../dist", name));
-  /** The servers of Veynode's own Apps are programs of their own; in development `bun run --cwd apps/git build`. */
-  const programs = isInstalled ? besideCode("apps") : resolve(dirname(script), "../..");
 
   const brought = built("holder");
   const holder = process.platform === "darwin" ? placeHolder(brought, root, "computerUse") : undefined;
@@ -188,7 +190,12 @@ export async function runNode(here: Options): Promise<void> {
     noticeProgram,
     scheduled: new ScheduledStore(home),
     mcpServers: new McpConfigStore(home),
-    ownPrograms: { git: [process.execPath, join(programs, "git/dist/main.js")] },
+    ownPrograms: {
+      git:
+        GIT_APP === undefined
+          ? [process.execPath, resolve(dirname(script), "../../git/dist/main.js")]
+          : new OwnPackage(join(home, "own-apps/git"), GIT_APP),
+    },
     terminals: new TerminalClient(home, [...host, "terminals"]),
     keeper: new AgentKeeper(home, [...host, "agents"]),
     desktop: new Desktop(

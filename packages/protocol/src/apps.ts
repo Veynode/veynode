@@ -8,11 +8,19 @@ import type { AppCsp } from "./sandbox";
  */
 
 /**
- * The Apps that come with Veynode. The person can switch each off, with the setting of its name. In a session such an App
+ * Veynode's own Apps. The person has them from the start, and can remove each and have it again: the setting of its name. In a session such an App
  * has its name as its id: it is opened from the bench, not by a call of the agent's.
  */
 export const OWN_APPS = ["git"] as const;
 export type OwnApp = (typeof OWN_APPS)[number];
+/**
+ * How it is with one that the person has: its program comes from npm. `newest`: there is a newer version, which waits for
+ * the person. Without `version` it is one that Veynode has in itself.
+ */
+export type OwnAppState =
+  | { is: "coming" }
+  | { is: "ready"; version?: string | undefined; newest?: string | undefined }
+  | { is: "failed"; error: string };
 
 /**
  * A tool whose App the person can open by themselves, in a chat: its server says so (`_meta.ui.entrypoints`). `alone`:

@@ -45,8 +45,10 @@ export type Config = {
   syncChats: boolean;
   /** Of these only the ones used in that time. */
   syncSince: SyncSince;
-  /** Whether the Git App that comes with Veynode is used here. It is called as in `OWN_APPS`. */
+  /** Whether the person has the Git App here. It is called as in `OWN_APPS`. */
   git: boolean;
+  /** Whether that gets new versions by itself, as long as `autoUpdate` lets Veynode do so. */
+  gitAutoUpdate: boolean;
   /** This computer's, wherever it is shown. Without one it has the usual one of its kind. */
   icon?: ChosenIcon | undefined;
   /** What the person calls this computer, wherever it is shown. Without it, it is called as its system says. */
@@ -64,5 +66,6 @@ export const defaultConfig: Config = {
   syncChats: false,
   syncSince: "month",
   git: true,
+  gitAutoUpdate: true,
   web: { engine: AUTO_ENGINE, closedToAgents: [] },
 };

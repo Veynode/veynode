@@ -253,7 +253,7 @@ export class SessionApps {
   /** `server`: its `serverKey`. */
   async view(appId: string): Promise<{ server: string; view: AppView }> {
     if (isOwn(appId)) {
-      const own = this.#servers.own(appId);
+      const own = await this.#servers.own(appId, true);
       const uri = (await own.tools()).map(viewOf).find((one) => one !== undefined);
       if (!uri) throw new Error("This App has no page");
       return { server: own.name, view: await own.view(uri) };
@@ -332,7 +332,7 @@ export class SessionApps {
   }
 
   async read(appId: string, uri: string): Promise<AppResult> {
-    if (isOwn(appId)) return this.#servers.own(appId).read(uri);
+    if (isOwn(appId)) return (await this.#servers.own(appId)).read(uri);
     const app = this.#app(appId);
     // Whether it may was settled as it was opened. The chat it is in now may be another.
     if (app.file !== undefined && isFileOf(app.input, uri)) return readFor(app.file, uri);
@@ -378,7 +378,7 @@ export class SessionApps {
 
   /** It came with Veynode: what the person presses in it is done, as anywhere else in Veynode. */
   async #callOwn(app: OwnApp, name: string, args: Record<string, unknown>, pressed: boolean): Promise<AppResult> {
-    const server = this.#servers.own(app);
+    const server = await this.#servers.own(app);
     const tool = (await server.tools()).find((one) => one.name === name);
     if (!tool || !isFor("app", tool)) throw new Error("This App may not call that tool");
     if (!tool.annotations?.readOnlyHint && !pressed) throw new Error("Only a press in the App does this");

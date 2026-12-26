@@ -14,6 +14,8 @@ import {
   type SignInPage,
   type Update,
   type WebEngines,
+  type OwnApp,
+  type OwnAppState,
 } from "@veynode/protocol"
 
 import type { LinkStatus, NodeEvent } from "./link"
@@ -44,6 +46,8 @@ export type NodeView = {
   sides: Session[]
   folderIcons: FolderIcons
   servers: McpServerInfo[]
+  /** How it is with those of Veynode's own Apps that `config` has. */
+  ownApps: Record<OwnApp, OwnAppState>
   config: Config
   /** The session whose agent uses that computer's apps now. */
   computerUse: ComputerUse | null
@@ -71,6 +75,9 @@ export type NodeView = {
   running: Running[] | undefined
 }
 
+/** One from before 104 has them in itself. */
+const builtIn: NodeView["ownApps"] = { git: { is: "ready" } }
+
 export const nothingYet: NodeView = {
   status: "connecting",
   reach: "there",
@@ -83,6 +90,7 @@ export const nothingYet: NodeView = {
   sides: [],
   folderIcons: {},
   servers: [],
+  ownApps: builtIn,
   config: defaultConfig,
   computerUse: null,
   name: "",
@@ -124,6 +132,7 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
         ...inLists(event.sessions),
         folderIcons: event.folderIcons,
         servers: event.servers,
+        ownApps: event.ownApps ?? builtIn,
         config: wholeConfig(event.config),
         computerUse: event.computerUse,
         name: event.name,
@@ -155,6 +164,8 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
       return { signInPages: { ...known.signInPages, [event.agent]: event } }
     case "servers":
       return { servers: event.servers }
+    case "own_apps":
+      return { ownApps: event.ownApps }
     case "global":
       return known.global && { global: { ...known.global, bench: event.bench } }
     case "web_engines":

@@ -10,6 +10,8 @@ Everything goes out from GitHub, by hand: **Actions, Release, Run workflow**, on
 
 The gateway, the app and the website are there for everybody at once, whichever of the three it is. So with a beta tick the app only when it works with the programs that people have.
 
+So is the **Git App**. It goes out alone when only `git` is ticked, for Everybody, after its version in `apps/git/package.json` was raised: computers have it within some four hours, without a new Veynode, unless the person switched that off. The program brings a raised one too, also with Prepare, Beta and Testers, and everybody then gets that.
+
 ```sh
 gh workflow run release.yml -R Veynode/veynode -f for="Everybody (npm latest)" -f npm=true -f gateway=true -f app=true
 ```
@@ -20,10 +22,11 @@ The checks that ran when the commit was pushed, on Linux and on a Mac, count, so
 
 A version is the one in `apps/node/package.json`: raise it, run `bun install`, which has it in `bun.lock` too, and push that first. [release.yml](.github/workflows/release.yml) packs it for every kind of computer with [scripts/release.ts](scripts/release.ts), publishes it to npm, and makes the tag and the release on GitHub. npm is the only place it is kept: `install.sh` gets it from there too.
 
-The program is in two parts, so that a release is small and quick, and so are the updates:
+The program is in three parts, so that a release is small and quick, and so are the updates:
 
-- the **code**, some 5 MB, in `@veynode/cli`: one for all systems, new with each release;
-- the **runtime**, some 45 MB for each system, in `@veynode/cli-<system>@0.0.0-runtime.<sum>`: Bun, and the programs that are not ours or rarely change. Its version is the sum of what it is made from ([scripts/runtime-version.ts](scripts/runtime-version.ts)). Most releases take one that npm has already, and then need no Mac to pack. Raise `REVISION` there when something changes that the sum does not see, such as a certificate.
+- the **code**, some 4 MB, in `@veynode/cli`: one for all systems, new with each release;
+- the **runtime**, some 45 MB for each system, in `@veynode/cli-<system>@0.0.0-runtime.<sum>`: Bun, and the programs that are not ours or rarely change. Its version is the sum of what it is made from ([scripts/runtime-version.ts](scripts/runtime-version.ts)). Most releases take one that npm has already, and then need no Mac to pack. Raise `REVISION` there when something changes that the sum does not see, such as a certificate;
+- **Git**, some 1 MB, in `@veynode/git-mcp-app`: a computer gets it by itself once Veynode runs there, looks for a newer one every four hours, and starts that once nobody uses the one before. Its version is in `apps/git/package.json`: raise the last number when a change of `apps/git`, or of what its page has of `packages/ui`, is to go out; the release warns when that was forgotten. Computers with an older Veynode get it too, down to the one released with `0.1.0`. So raise the middle number when it no longer goes with those: they stay at the last one before.
 
 Up to 0.2.5 npm also gets both together as `@veynode/cli-<system>@<version>`: the updates of versions up to 0.2.1 know nothing else, and get away from there only through one of these. They are only put together from the two, and nobody waits for them. `LAST_WITH_BOTH` in `scripts/release.ts` says which is the last with both: raise it while many still have such a version, which the downloads of these packages on npm tell. Have the app live (`install.sh` and `install.ps1` are in it) before the version after it. From then on a release is one package, and whoever still has a version up to 0.2.1 hears of no update and installs anew.
 
@@ -43,7 +46,7 @@ None of it is in versions up to 0.2.0-beta.26, which were built on a computer of
 
 ## What GitHub needs, once
 
-- npm: each of the six packages (`@veynode/cli`, and `-darwin-arm64`, `-linux-x64`, `-linux-arm64`, `-win32-x64`, `-win32-arm64`) trusts this workflow. The account needs a second factor for it: `npm trust github @veynode/cli --repo Veynode/veynode --file release.yml --env release --allow-publish` with npm 12, and so for the others, or on npmjs.com in the settings of the package.
+- npm: each of the seven packages (`@veynode/git-mcp-app`, `@veynode/cli`, and `-darwin-arm64`, `-linux-x64`, `-linux-arm64`, `-win32-x64`, `-win32-arm64`) trusts this workflow. The account needs a second factor for it: `npm trust github @veynode/cli --repo Veynode/veynode --file release.yml --env release --allow-publish` with npm 12, and so for the others, or on npmjs.com in the settings of the package.
 - Macs of others, for when GitHub has none free: the variable `MACS` of the repository says which attempt runs where, such as `{"2": "blacksmith-6vcpu-macos-15", "3": "warp-macos-15-arm64-6x"}`. All others, and all without it, run on GitHub's. Whoever is named there builds the Mac's programs, so only name whom you trust, and give their GitHub App this one repository.
 - The environment `release`: only the branch `main` may use it, and what sends something out waits there until somebody named in it approves on GitHub, once for the whole run, as apps that may write to the repository could start a release too. Its secrets are `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, a token that may edit Workers scripts, D1, and the routes of veynode.com, and nothing else.
 
@@ -117,4 +120,5 @@ A page that a node serves is always of that node's version; this one is of the l
 
 - In the repository's settings an environment `release`, for the tags `v*` only, and later, with a certificate of the kind "Developer ID Application", the secrets `APPLE_CODESIGN_P12` and `APPLE_CODESIGN_P12_PASSWORD`. The Mac's programs work without one: macOS asks who made a program only when a browser has downloaded it.
 - A package has to be there before npm lets a workflow publish it. So the run of the first tag, best a beta, ends red at `publish`, and that version is published by hand from what it has packed, by a member of npm's organisation `veynode`: `rm -rf dist`, `gh run download <id of that run> -n packages -D dist`, `npm login` (npm shows everybody the mail address of that account), `bun scripts/release.ts publish`. Then, with npm 11.15 or later, for `@veynode/cli` and each `@veynode/cli-<kind>`: `npm trust github <package> --file release.yml --repo Veynode/veynode --env release --allow-publish`. Run the failed job again: it makes the release on GitHub.
+- So it is with `@veynode/git-mcp-app`: publish its first version by hand, and have npm trust the workflow with it, before the first release that names it.
 - Within 48 hours release the first version without a `-` by its tag. npm forgets the trust if nothing uses it by then, and gives a package's first version to everybody as `latest`, also a beta.

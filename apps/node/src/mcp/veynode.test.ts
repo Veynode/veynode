@@ -45,7 +45,7 @@ function setup({ onlyReads = false, isWhole = false, output = undefined as strin
       mustTakeSecrets: () => Promise.resolve(),
     },
     servers: {
-      own: () => {
+      mustHaveOwn: () => {
         throw new Error("This App is not installed");
       },
       all: () => [

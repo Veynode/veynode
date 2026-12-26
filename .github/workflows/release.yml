@@ -42,9 +42,13 @@ on:
         description: "The website: veynode.com"
         type: boolean
         default: false
+      git:
+        description: "The Git App alone, for everybody at once. The program brings it by itself"
+        type: boolean
+        default: false
 
 run-name: >-
-  ${{ inputs.for }}:${{ inputs.npm && ' npm' || '' }}${{ inputs.gateway && ' gateway' || '' }}${{ inputs.app && ' app' || '' }}${{ inputs.website && ' website' || '' }}
+  ${{ inputs.for }}:${{ inputs.npm && ' npm' || '' }}${{ inputs.gateway && ' gateway' || '' }}${{ inputs.app && ' app' || '' }}${{ inputs.website && ' website' || '' }}${{ inputs.git && ' git' || '' }}
 
 permissions:
   contents: read
@@ -71,11 +75,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Something is ticked
-        if: ${{ !(inputs.npm || inputs.gateway || inputs.app || inputs.website) }}
+        if: ${{ !(inputs.npm || inputs.gateway || inputs.app || inputs.website || inputs.git) }}
         run: echo "::error::Tick what is to go out"; exit 1
       - name: Only npm is prepared
-        if: startsWith(inputs.for, 'Prepare') && (!inputs.npm || inputs.gateway || inputs.app || inputs.website)
+        if: startsWith(inputs.for, 'Prepare') && (!inputs.npm || inputs.gateway || inputs.app || inputs.website || inputs.git)
         run: echo "::error::Prepare is for npm alone"; exit 1
+      # Each computer takes the newest there is, whichever Veynode it has.
+      - name: Git goes to everybody
+        if: inputs.git && !startsWith(inputs.for, 'Everybody') && inputs.for != 'Only try'
+        run: echo "::error::The Git App has no testers. Choose Everybody or Only try"; exit 1
+      - name: The version of Git is a new one
+        if: inputs.git && !inputs.npm && env.GOES_OUT == 'true'
+        run: |
+          version=$(jq -r .version apps/git/package.json)
+          if [ -n "$(npm view "@veynode/git-mcp-app@$version" version 2>/dev/null)" ]; then
+            echo "::error::npm has Git $version already: raise it in apps/git/package.json"; exit 1
+          fi
       - name: The version is a new one
         if: inputs.npm && env.GOES_OUT == 'true'
         run: |
@@ -170,7 +185,7 @@ jobs:
   # release goes out without; when they failed there, it does not.
   checked:
     needs: checks
-    if: ${{ !inputs.npm || needs.checks.outputs.mac != 'failure' }}
+    if: ${{ !(inputs.npm || inputs.git) || needs.checks.outputs.mac != 'failure' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -478,6 +493,36 @@ jobs:
           done
           tar -xzOf "dist/veynode-cli-$version.tgz" package/code/sbom.cdx.json > "sbom-code-$version.cdx.json"
           gh release create "v$version" sbom-*.cdx.json --target "$GITHUB_SHA" --generate-notes "$kind"
+
+  # The Git App without the program, which computers then get by themselves.
+  git:
+    needs: ready
+    if: inputs.git && !inputs.npm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: ${{ inputs.for != 'Only try' && 'release' || '' }}
+    permissions:
+      contents: read
+      actions: read
+      # Says to npm which workflow and which commit this is.
+      id-token: write
+    env:
+      BEFORE: checked
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .tool-versions
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - run: bun scripts/release.ts git
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - *turn
+      - run: bun scripts/release.ts publish-git
+        if: env.GOES_OUT == 'true'
 
   # After npm, as its button to update a computer finds nothing before.
   app:

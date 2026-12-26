@@ -55,7 +55,7 @@ export type OwnServer = {
 type Beside = {
   bench: Bench;
   terminals: Pick<Terminals, "add" | "read" | "asks" | "enter" | "enterInto" | "mustTakeSecrets">;
-  servers: Pick<McpServers, "own" | "all" | "mustBeFree" | "restart">;
+  servers: Pick<McpServers, "mustHaveOwn" | "all" | "mustBeFree" | "restart">;
   pages: PageUser;
   onlyReads: boolean;
   /** The secrets that were given in the session. No answer has one in it. */
@@ -237,7 +237,7 @@ export function veynodeServer(beside: Beside): OwnServer {
       input: z.object({ kind: hasScreen ? KINDS : KINDS.exclude(["desktop"]) }),
       run: ({ kind }) => {
         // Throws when it is switched off.
-        if (kind === "git") servers.own(kind);
+        if (kind === "git") servers.mustHaveOwn(kind);
         const id =
           kind === "terminal"
             ? terminals.add()

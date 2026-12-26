@@ -558,6 +558,7 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
         syncChats,
         syncSince,
         git,
+        gitAutoUpdate,
         web: chosen,
         name,
         problem,
@@ -574,6 +575,7 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
           syncChats,
           syncSince,
           git,
+          gitAutoUpdate,
           web: chosen,
           problem,
         },
@@ -623,7 +625,11 @@ const change = z.strictObject({
   syncSince: settings.shape.syncSince
     .optional()
     .describe("Of these only the ones used in the last 7 or 30 days, or all"),
-  git: z.boolean().optional().describe("Whether the Git App that comes with Veynode is used"),
+  git: z.boolean().optional().describe("Whether the Git App is installed. false removes it, true gets it again"),
+  gitAutoUpdate: z
+    .boolean()
+    .optional()
+    .describe("Whether the Git App gets new versions by itself. Only while autoUpdate is on"),
   web: web
     .partial()
     .strict()

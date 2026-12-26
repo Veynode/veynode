@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query"
-import { type McpServerInfo, SERVERS_ELSEWHERE_SINCE } from "@veynode/protocol"
+import { GIT_PACKAGE_SINCE, type McpServerInfo, SERVERS_ELSEWHERE_SINCE } from "@veynode/protocol"
 import { Button, DropdownMenuItem, DropdownMenuSwitchItem, Spinner, Sticker, Switch } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { PlusIcon } from "lucide-react"
@@ -14,16 +14,16 @@ import { appMicrophonesAtom, microphoneKey } from "../../shell/app-microphones"
 import { useServerSignIn, whyNoSignIn } from "../../shell/server-sign-in"
 import { takeAway } from "../../shell/take-away"
 import { AddTo, PerComputer } from "./PerComputer"
-import { NoRowActions, Row, RowActions, Rows } from "./Rows"
+import { Row, RowActions, Rows } from "./Rows"
 
-/** The MCP servers of each computer: Git, which is there from the start, and those the person added. */
+/** The MCP servers of each computer: Git, which is there until it is removed, and those the person added. */
 export const ServerList = () => (
   <PerComputer
     action={(place) => <AddTo place={place} overlay="server" label={`Add an MCP server to ${place.name}`} />}
   >
     {(place) => (
       <Rows>
-        <Git place={place} />
+        {place.view.config.git && <Git place={place} />}
         {place.view.servers.map((server) => (
           <Server key={server.name} place={place} server={server} />
         ))}
@@ -48,13 +48,48 @@ export function OpenApps() {
   )
 }
 
-/** It cannot be removed, as nobody could add it again: its program is a part of Veynode. */
+/** No agent uses it, so there is nothing to switch off. The Marketplace has it for whoever wants it again. */
 function Git({ place }: { place: Place }) {
+  const { config, ownApps, protocol } = place.view
+  const { git } = ownApps
   const set = useMutation(nodeMutation("config/set", place.node))
+  const update = useMutation(nodeMutation("own_app/update", place.node))
+  const newest = git.is === "ready" ? git.newest : undefined
   return (
-    <Row icon={<Sticker kind="git" size="row" />} name="Git">
-      <Switch aria-label="Use Git" checked={place.view.config.git} onCheckedChange={(git) => set.mutate({ git })} />
-      <NoRowActions />
+    <Row
+      icon={<Sticker kind="git" size="row" />}
+      name="Git"
+      value={git.is === "coming" && <Spinner className="size-3.5" />}
+      problem={git.is === "failed" && "Not installed"}
+      reason={git.is === "failed" && git.error}
+    >
+      {newest !== undefined && (
+        <Button
+          size="sm"
+          variant="outline"
+          aria-label={`Update Git to ${newest}`}
+          title={`Update to ${newest}`}
+          busy={update.isPending}
+          onClick={() => update.mutate({ app: "git" })}
+        >
+          Update
+        </Button>
+      )}
+      <RowActions of="Git" wide={protocol >= GIT_PACKAGE_SINCE}>
+        {protocol >= GIT_PACKAGE_SINCE && (
+          <DropdownMenuSwitchItem
+            // Without that of Veynode nothing is updated by itself.
+            disabled={!config.autoUpdate}
+            checked={config.autoUpdate && config.gitAutoUpdate}
+            onCheckedChange={(gitAutoUpdate) => set.mutate({ gitAutoUpdate })}
+          >
+            <span className="flex-1">Update automatically</span>
+          </DropdownMenuSwitchItem>
+        )}
+        <DropdownMenuItem variant="destructive" onClick={() => takeAway("own", "git", "Git", place.node)}>
+          Remove
+        </DropdownMenuItem>
+      </RowActions>
     </Row>
   )
 }

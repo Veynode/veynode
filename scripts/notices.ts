@@ -5,8 +5,13 @@ import { download, fileOnGitHub } from "./download";
 import { purlOf } from "./sbom";
 
 const ROOT = resolve(import.meta.dir, "..");
-/** What a release is made of, and of the web app's tools the one whose styles are in it. */
-const OURS = ["apps/node", "apps/git", "apps/web", "apps/web/node_modules/tailwindcss"];
+const TAILWIND = "apps/web/node_modules/tailwindcss";
+/** What each package is made of, and of the web app's tools the one whose styles are in it. */
+const OURS = {
+  programs: ["apps/node"],
+  code: ["apps/node", "apps/web", TAILWIND],
+  git: ["apps/git", TAILWIND],
+};
 const IS_LICENCE = /^(licen[cs]e|copying|notice)/i;
 
 /** Whoever uses Claude Code gets it from Anthropic: see build-claude-adapter.ts. */
@@ -42,9 +47,9 @@ export type Part = {
  * The licences of what others made that a release has parts of, to go along with it. All packages that our own depend
  * on, and what those do: a few too many, as a bundle leaves out what it does not use. And what is in the programs and
  * the WebAssembly among them, which they do not say themselves. `parts`: the same things for `sbom`. `of`: of the programs
- * with Bun, or of the code, as a release has the two apart.
+ * with Bun, of the code, or of the Git App, as a release has them apart.
  */
-export async function notices(of: "programs" | "code"): Promise<{ text: string; parts: Part[] }> {
+export async function notices(of: keyof typeof OURS): Promise<{ text: string; parts: Part[] }> {
   const found = new Map<string, string>();
   const parts = new Map<string, Part>();
   /** By their folders: what each is called in `parts`, or undefined for our own. */
@@ -74,7 +79,7 @@ export async function notices(of: "programs" | "code"): Promise<{ text: string; 
     }
     return part;
   };
-  for (const folder of OURS) add(realpathSync(join(ROOT, folder)));
+  for (const folder of OURS[of]) add(realpathSync(join(ROOT, folder)));
 
   if (of === "programs") {
     // Of the packages only these two have one.
@@ -109,7 +114,7 @@ export async function notices(of: "programs" | "code"): Promise<{ text: string; 
           }),
         );
     }
-  } else {
+  } else if (of === "code") {
     for (const { id, name, version } of [...parts.values()])
       if (PROGRAMS.some(([program]) => program === name)) {
         parts.delete(id);

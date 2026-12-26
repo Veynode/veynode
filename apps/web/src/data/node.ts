@@ -14,6 +14,7 @@ import {
   type Session,
   type SessionState,
   serverOfKey,
+  type OwnApp,
 } from "@veynode/protocol"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 
@@ -34,7 +35,8 @@ import { editOf, unsent } from "./unsent"
 import { WebStore } from "./web"
 
 /** What can be taken away, and brought back for a moment. */
-export type Leaving = "session" | "server" | "agent"
+/** `own`: an App of Veynode's own. */
+export type Leaving = "session" | "server" | "agent" | "own"
 
 const LAPSE_MS = 1500
 const PATIENCE_MS = 20_000
@@ -415,11 +417,13 @@ export class NodeStore {
     }
     const isThere = () => {
       if (kind === "session") return this.has(id)
-      const { servers, agents } = this.#known
+      const { servers, agents, config } = this.#known
+      if (kind === "own") return config[id as OwnApp]
       return kind === "server" ? servers.some(({ name }) => name === id) : agents.some((agent) => agent.id === id)
     }
     const remove = () => {
       if (kind === "session") return this.request("session/remove", { sessionId: id })
+      if (kind === "own") return this.request("config/set", { [id]: false })
       return kind === "server" ? this.request("server/remove", { name: id }) : this.request("agent/remove", { id })
     }
     const ask = async (): Promise<void> => {
@@ -610,7 +614,7 @@ export class NodeStore {
 
   #show(change: Partial<NodeView>): void {
     this.#known = { ...this.#known, ...change }
-    const { sessions, servers, agents, removedAgents } = this.#known
+    const { sessions, servers, agents, removedAgents, config } = this.#known
     const isLeaving = ({ id }: Agent) => this.#leaving.has(`agent ${id}`)
     const view =
       this.#leaving.size === 0
@@ -620,6 +624,7 @@ export class NodeStore {
             sessions: sessions.filter(({ id }) => !this.#leaving.has(`session ${id}`)),
             servers: servers.filter(({ name }) => !this.#leaving.has(`server ${name}`)),
             agents: agents.filter((agent) => !isLeaving(agent)),
+            config: { ...config, git: config.git && !this.#leaving.has("own git") },
             // Its chats still show its name and its mark.
             removedAgents: [...removedAgents, ...agents.filter(isLeaving)],
           }

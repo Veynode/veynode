@@ -586,7 +586,7 @@ export class Sessions {
     if (params.kind === "blank") return bench.open({ id: `blank-${crypto.randomUUID()}`, kind: "blank" });
     if (params.kind === "own") {
       const { app, instead } = params;
-      this.#around.servers.own(app);
+      this.#around.servers.mustHaveOwn(app);
       return bench.open({ id: app, kind: "own", app }, instead);
     }
     if (params.kind === "details" || params.kind === "files" || params.kind === "desktop")

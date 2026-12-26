@@ -2,12 +2,14 @@
  * What `npm install -g @veynode/cli`, and install.sh and install.ps1 of apps/web/hosted, bring. .github/workflows/release.yml runs all of it
  * by hand; RELEASES.md says how. The version is the one in apps/node/package.json.
  *
- * It is in packages of three kinds:
+ * It is in packages of four kinds:
  * - `@veynode/cli` has the code, one for all systems, and names the runtime that it needs;
  * - `@veynode/cli-<kind>@0.0.0-runtime.<sum>` is that runtime: Bun, and the programs that are not ours or rarely change.
  *   Its version is the sum of what it is made from (runtime-version.ts), so most releases take one that npm has;
  * - `@veynode/cli-<kind>@<version>` has both in it, for the updates and installers of versions up to 0.2.1, which know no
- *   other. Only versions up to `LAST_WITH_BOTH` have them, put together from the other two, and nobody waits for them.
+ *   other. Only versions up to `LAST_WITH_BOTH` have them, put together from the other two, and nobody waits for them;
+ * - `@veynode/git-mcp-app` is the Git App, with the version of apps/git/package.json. A node gets the newest
+ *   that goes with it by itself, so one has to be on npm before. While that version is not raised, a release takes npm's.
  *
  *     bun scripts/release.ts missing   says for which kinds of computer npm lacks the runtime
  *     bun scripts/release.ts runtime [kind …]   packs it for these into dist, or for all. The Mac's needs a Mac with Apple
@@ -15,21 +17,26 @@
  *     bun scripts/release.ts whole [kind …]   packs all else, with the runtimes in dist, and with npm's where there is none
  *     bun scripts/release.ts try       installs that on this computer as people will, starts it, asks for its page, and has it
  *                                      update itself to one with a higher number
- *     bun scripts/release.ts programs  gives npm what is new of the second kind, and the third where there is one
+ *     bun scripts/release.ts programs  gives npm what is new of all but the first kind
  *     bun scripts/release.ts publish latest | next | beta   once npm gives the runtimes, sends the package that names them,
  *                                      under that name: then the version is out
  *
- * The last two on GitHub only, so that npm can say which commit and which run a version comes from.
+ *     bun scripts/release.ts git       packs the Git App alone, and starts it
+ *     bun scripts/release.ts publish-git   gives npm that: every computer gets it, whichever Veynode it has
+ *
+ * What gives npm something, on GitHub only, so that npm can say which commit and which run a version comes from.
  *
  * `VEYNODE_SIGN_IDENTITY` is the "Developer ID Application" certificate for the Mac's programs. They work without one
  * too, as neither npm nor install.sh has macOS ask who made them. Never use another kind: it has its owner's mail address
  * in it, for everybody to read.
  */
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { $ } from "bun";
 
+import { version as gitVersion } from "../apps/git/package.json";
 import { version } from "../apps/node/package.json";
 import { tidyAway } from "../apps/node/src/store/held";
 import { download } from "./download";
@@ -41,6 +48,8 @@ const ROOT = resolve(import.meta.dir, "..");
 const NODE = join(ROOT, "apps/node");
 const OUT = join(ROOT, "dist");
 const NAME = "@veynode/cli";
+/** Among the kinds, though it is the same for all of them. */
+const GIT = "git";
 const LICENCE = "AGPL-3.0-only";
 /** By the names npm has for them, and for what Bun compiles. The Mac's is last: development uses what is left in dist. */
 const KINDS = {
@@ -84,7 +93,8 @@ const STAYS_MS = 10_000;
 
 const isWindows = process.platform === "win32";
 
-const nameOf = (kind?: string) => (kind === undefined ? NAME : `${NAME}-${kind}`);
+const nameOf = (kind?: string) =>
+  kind === undefined ? NAME : kind === GIT ? "@veynode/git-mcp-app" : `${NAME}-${kind}`;
 /** `its`: the version, where it is not the one that is released. */
 const archive = (kind?: string, its = version) => join(OUT, `${nameOf(kind).slice(1).replace("/", "-")}-${its}.tgz`);
 const sha256 = async (file: string) =>
@@ -159,10 +169,7 @@ async function whole(): Promise<void> {
   const cli = join(OUT, "cli");
   const code = join(cli, "code");
   const build = async () => {
-    await Promise.all([
-      $`bun run --cwd ../web build`.cwd(NODE).quiet(),
-      $`bun run --cwd ../git build`.cwd(NODE).quiet(),
-    ]);
+    await $`bun run --cwd ../web build`.cwd(NODE).quiet();
     await $`bun ../../scripts/build-code.ts ${code}`
       .cwd(NODE)
       .env({ ...process.env, ...(COMMIT && { VEYNODE_BUILD_COMMIT: COMMIT }) })
@@ -174,7 +181,15 @@ async function whole(): Promise<void> {
       sbom({ name: NAME, version, licence: LICENCE, commit: COMMIT }, parts),
     );
   };
-  await Promise.all([build(), ...kinds.map(getRuntime)]);
+  await Promise.all([
+    build(),
+    packGit(),
+    ...kinds.map(async (kind) => {
+      const its = await runtimeVersion(kind);
+      if (!(await getFrom(kind, its)))
+        throw new Error(`Neither dist nor npm has ${nameOf(kind)}@${its}: bun scripts/release.ts runtime ${kind}`);
+    }),
+  ]);
   const said: Record<string, string> = { version };
   await Promise.all(
     kinds.map(async (kind) => {
@@ -209,18 +224,95 @@ async function whole(): Promise<void> {
   });
 }
 
+/** The Git App. What changed in it since npm got its version waits for a higher one. */
+async function packGit(): Promise<void> {
+  await $`bun run --cwd ../git build`.cwd(NODE).quiet();
+  if (await getFrom(GIT, gitVersion)) {
+    for (const part of ["main.js", "page.html"]) {
+      const theirs = await $`tar xzOf ${archive(GIT, gitVersion)} package/dist/${part}`.quiet();
+      if (!theirs.stdout.equals(await readFile(join(ROOT, "apps/git/dist", part))))
+        console.log(
+          `::warning::Git has changed since ${gitVersion}. Raise it in apps/git/package.json, or nobody gets that`,
+        );
+    }
+    return;
+  }
+  const folder = join(OUT, "git");
+  rmSync(folder, { recursive: true, force: true });
+  for (const part of ["main.js", "page.html", "languages"])
+    cpSync(join(ROOT, "apps/git/dist", part), join(folder, "dist", part), { recursive: true });
+  cpSync(join(ROOT, "apps/git/README.md"), join(folder, "README.md"));
+  const { text, parts } = await notices("git");
+  await Bun.write(join(folder, "THIRD_PARTY_NOTICES.txt"), text);
+  const about = { name: nameOf(GIT), version: gitVersion, licence: LICENCE, commit: COMMIT };
+  await Bun.write(join(folder, "sbom.cdx.json"), sbom(about, parts));
+  await pack(folder, GIT, gitVersion, {
+    description: "Git as an MCP App, for Veynode: changes, commits, branches and history",
+    type: "module",
+    // It is no program for `npx` yet.
+    engines: { bun: `>=${Bun.version}` },
+  });
+}
+
+/** Whether what was packed starts, and has its tool and its page. */
+async function tryGit(): Promise<void> {
+  const folder = mkdtempSync(join(tmpdir(), "veynode-git-"));
+  await $`tar -xzf ${archive(GIT, gitVersion)} -C ${folder} --strip-components 1`;
+  const server = Bun.spawn([process.execPath, join(folder, "dist/main.js")], {
+    stdin: "pipe",
+    stdout: "pipe",
+    timeout: 20_000,
+  });
+  const lines = server.stdout.pipeThrough(new TextDecoderStream()).getReader();
+  let said = "";
+  /** MCP, a line for each message. */
+  const ask = async (method: string, params: object): Promise<string> => {
+    void server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: method, method, params })}\n`);
+    await server.stdin.flush();
+    while (!said.includes("\n")) {
+      const { done, value } = await lines.read();
+      if (done) throw new Error(`The Git App ended when it was asked for ${method}`);
+      said += value;
+    }
+    const end = said.indexOf("\n");
+    const answer = said.slice(0, end);
+    said = said.slice(end + 1);
+    return answer;
+  };
+  try {
+    const clientInfo = { name: "release", version };
+    await ask("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo });
+    const [uri] = /ui:\/\/[^"]+/.exec(await ask("tools/list", {})) ?? [];
+    if (!uri || !(await ask("resources/read", { uri })).includes("<!doctype html>"))
+      throw new Error("The Git App has no page");
+  } finally {
+    server.kill();
+    await server.exited;
+    rmSync(folder, { recursive: true });
+  }
+  console.log(`Git ${gitVersion} starts`);
+}
+
+async function git(): Promise<void> {
+  mkdirSync(OUT, { recursive: true });
+  await packGit();
+  await tryGit();
+}
+
+const publishGit = async () => give([{ kind: GIT, its: gitVersion, tag: "latest" }]);
+
 /** The one of npm, unless it is in dist: it was packed once, and another build of the same would be another file. */
-async function getRuntime(kind: string): Promise<void> {
-  const its = await runtimeVersion(kind);
-  if (existsSync(archive(kind, its))) return;
+async function getFrom(kind: string, its: string): Promise<boolean> {
+  if (existsSync(archive(kind, its))) return true;
   const sum = await shownAs(kind, its);
-  if (!sum) throw new Error(`Neither dist nor npm has ${nameOf(kind)}@${its}: bun scripts/release.ts runtime ${kind}`);
+  if (!sum) return false;
   // Where the release before this one has only just sent it.
   for (const until = Date.now() + GIVEN_MS; !(await isGiven(kind, its)) && Date.now() < until;) await Bun.sleep(3000);
   await Bun.write(archive(kind, its), await download(`https://registry.npmjs.org/${fileOf(kind, its)}?${Date.now()}`));
   if ((await integrityOf(archive(kind, its))) !== sum)
     throw new Error(`What came of ${nameOf(kind)}@${its} is not what npm says`);
-  console.log(`${kind}: npm has its runtime, ${its}`);
+  console.log(`${nameOf(kind)}: npm has ${its}`);
+  return true;
 }
 
 async function pack(folder: string, kind: string | undefined, its: string, more: object): Promise<void> {
@@ -245,10 +337,12 @@ async function pack(folder: string, kind: string | undefined, its: string, more:
 async function registry({ pathname, origin }: URL, latest: string): Promise<Response> {
   // As it calls them, without the scope.
   if (pathname.endsWith(".tgz")) return new Response(Bun.file(join(OUT, `veynode-${pathname.split("/").at(-1)}`)));
-  const [, kind, which] = /^\/@veynode(?:\/|%2f)cli(?:-(\w+-\w+))?(?:\/(.*))?$/i.exec(pathname) ?? [];
+  const [, app, its, which] =
+    /^\/@veynode(?:\/|%2f)(?:(git-mcp-app)|cli(?:-(\w+-\w+))?)(?:\/(.*))?$/i.exec(pathname) ?? [];
+  const kind = app ? GIT : its;
   if (!pathname.toLowerCase().startsWith("/@veynode")) return new Response(null, { status: 404 });
   const versions: Record<string, object> = {};
-  for (const its of [version, NEXT, ...(kind === undefined ? [] : [await runtimeVersion(kind)])]) {
+  for (const its of [version, NEXT, ...(kind === undefined ? [] : [await versionOf(kind)])]) {
     const file = archive(kind, its);
     if (!existsSync(file)) continue;
     const about = await $`tar xzOf ${file} package/package.json`.json();
@@ -261,6 +355,9 @@ async function registry({ pathname, origin }: URL, latest: string): Promise<Resp
   if (which !== undefined) return one ? Response.json(one) : new Response(null, { status: 404 });
   return Response.json({ name: nameOf(kind), "dist-tags": { latest }, versions });
 }
+
+/** Of a runtime, or of the Git App. */
+const versionOf = async (kind: string) => (kind === GIT ? gitVersion : runtimeVersion(kind));
 
 /** Where npm has a package's file. */
 const fileOf = (kind: string | undefined, its: string) =>
@@ -349,6 +446,10 @@ async function tryIt(): Promise<void> {
       const text = await (await fetch(page)).text();
       const script = await fetch(new URL(/\/assets\/[\w-]+\.js/.exec(text)?.[0] ?? "/none.js", page));
       if (!script.ok) throw new Error(`${vn} shows no page`);
+      // It comes by itself, from the registry above.
+      const git = join(env.VEYNODE_HOME, "node/own-apps/git", gitVersion);
+      for (const until = Date.now() + UPDATED_MS; !existsSync(git); await Bun.sleep(200))
+        if (Date.now() > until) throw new Error(`${vn} did not get the Git App`);
       // Windows can only kill it, and the way of `vn stop` has to work there.
       if (isWindows) await $`${vn} stop`.env(env).quiet();
       else node.kill();
@@ -422,6 +523,8 @@ async function give(packages: One[]): Promise<void> {
   const send = async ({ kind, its, tag }: One) => {
     const name = `${nameOf(kind)}@${its}`;
     const there = await shownAs(kind, its);
+    // It may have gone out alone since this was packed.
+    if (there && kind === GIT) return console.log(`${name}: npm had it`);
     if (there === (await integrityOf(archive(kind, its)))) return console.log(`${name}: npm had it`);
     if (there) throw new Error(anotherOne(name));
     const file = join(work, basename(archive(kind, its)));
@@ -449,8 +552,9 @@ const anotherOne = (name: string) =>
  * and else nothing goes by the names of these.
  */
 const programs = async () =>
-  give(
-    (
+  give([
+    { kind: GIT, its: gitVersion, tag: "latest" },
+    ...(
       await Promise.all(
         Object.keys(KINDS).map(async (kind): Promise<One[]> => [
           { kind, its: await runtimeVersion(kind), tag: "runtime" },
@@ -458,18 +562,18 @@ const programs = async () =>
         ]),
       )
     ).flat(),
-  );
+  ]);
 
 async function publish(): Promise<void> {
   const tag = process.argv[3];
   if (tag !== "latest" && tag !== "next" && tag !== "beta") throw new Error("As what: latest, next or beta?");
   // npm takes minutes to show a package, and until then installs this one without its program and says nothing.
-  for (const kind of Object.keys(KINDS)) {
-    const its = await runtimeVersion(kind);
+  for (const kind of [GIT, ...Object.keys(KINDS)]) {
+    const its = await versionOf(kind);
     const sum = await integrityOf(archive(kind, its));
     for (;;) {
       const there = await shownAs(kind, its);
-      if (there && there !== sum) throw new Error(anotherOne(`${nameOf(kind)}@${its}`));
+      if (there && there !== sum && kind !== GIT) throw new Error(anotherOne(`${nameOf(kind)}@${its}`));
       if (there && (await isGiven(kind, its))) break;
       await Bun.sleep(3000);
     }
@@ -478,10 +582,19 @@ async function publish(): Promise<void> {
   await give([{ its: version, tag }]);
 }
 
-const steps: Record<string, () => Promise<void>> = { missing, runtime, whole, try: tryIt, programs, publish };
+const steps: Record<string, () => Promise<void>> = {
+  missing,
+  runtime,
+  whole,
+  try: tryIt,
+  programs,
+  publish,
+  git,
+  "publish-git": publishGit,
+};
 const step = steps[process.argv[2] ?? ""];
 if (!step) throw new Error(`bun scripts/release.ts ${Object.keys(steps).join(" | ")}`);
 await step();
-if (step === runtime || step === whole)
+if (step === runtime || step === whole || step === git)
   for (const file of readdirSync(OUT))
     if (file.endsWith(".tgz")) console.log(`${file}  ${(Bun.file(join(OUT, file)).size / 1e6).toFixed(1)} MB`);

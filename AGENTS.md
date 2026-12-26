@@ -9,7 +9,7 @@ Code imports from its own layer and the ones below it: never upwards, never side
 **Workspaces**, top first. `apps/web` and `apps/node` never import each other: what both know is in `protocol`.
 
 - `apps/web`: the web app. `apps/node`: the daemon on each computer, which runs the agents and serves their sessions.
-- `apps/git`: Git, an MCP App that comes with Veynode. The node starts it as a program of its own; nothing imports it.
+- `apps/git`: Git, an MCP App in a package of its own on npm, which the node gets and starts as a program. Nothing imports it.
 - `apps/website`: the website at veynode.com, with the web app running in it on a made-up node. Nothing imports it.
 - `apps/relay-cf`: the Cloudflare Worker that is the gateway at app.veynode.com. Nothing imports it.
 - `packages/chat`: a session's log → timeline → chat components, from props only.

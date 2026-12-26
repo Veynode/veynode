@@ -248,7 +248,13 @@ export function serve(options: ServerOptions) {
 
   const servers = new McpServers(mcpServers, config, ownPrograms);
   const marketplace = new Marketplace();
-  servers.onChange(() => toAll({ event: "servers", servers: servers.list() }));
+  servers.onChange((which) =>
+    toAll(
+      which === "own"
+        ? { event: "own_apps", ownApps: servers.ownStates() }
+        : { event: "servers", servers: servers.list() },
+    ),
+  );
 
   agents.onChange(() => toAll({ event: "agents", agents: agents.installed(), removedAgents: agents.removed() }));
 
@@ -668,12 +674,17 @@ export function serve(options: ServerOptions) {
 
   let called = name();
   for (const agent of agents.programs()) agent.share?.(() => config.get().syncChats);
+  const gitIsAutomatic = () => config.get().autoUpdate && config.get().gitAutoUpdate;
+  let wasAutomatic = gitIsAutomatic();
   let { git, syncChats, syncSince } = config.get();
   config.onChange(() => {
     if (git && !config.get().git) {
       sessions.dropTab("git");
       servers.endOwn("git");
     }
+    // Also for the version that waited until now.
+    if (config.get().git && (!git || (!wasAutomatic && gitIsAutomatic()))) servers.startOwn("git");
+    wasAutomatic = gitIsAutomatic();
     if (syncChats && !config.get().syncChats) sessions.dropSynced();
     // Those that run have their sessions for themselves, or not.
     if (syncChats !== config.get().syncChats) sessions.sharingChanged();
@@ -1215,6 +1226,10 @@ export function serve(options: ServerOptions) {
       await servers.restart(name);
       return null;
     },
+    "own_app/update": async ({ app }) => {
+      await servers.updateOwn(app);
+      return null;
+    },
     "account/read": () => account.read({ toShow: true }),
     "account/sign_up": (params) => account.signUp(params),
     "account/sign_in": (params) => account.signIn(params),
@@ -1338,6 +1353,7 @@ export function serve(options: ServerOptions) {
       running: running.all(),
       folderIcons: folderIcons.all(),
       servers: servers.list(),
+      ownApps: servers.ownStates(),
       config: config.get(),
       computerUse: computer.using,
       hasScreen: computer.isThere,

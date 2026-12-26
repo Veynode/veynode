@@ -40,6 +40,8 @@ export const SIGN_IN_WAYS_SINCE = 95;
 export const NO_SIGN_IN = "This sign-in is over. Begin it again";
 /** Since when a computer says which version of an App it has, and gets a newer one: `server/version`, `server/update`. */
 export const APP_VERSIONS_SINCE = 94;
+/** Since when Git is a package of its own, with versions, `gitAutoUpdate` and `own_app/update`. */
+export const GIT_PACKAGE_SINCE = 104;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;

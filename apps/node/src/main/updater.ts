@@ -2,7 +2,7 @@ import { chmodSync, existsSync, linkSync, mkdirSync, readdirSync, rmSync } from 
 import { dirname, join } from "node:path";
 
 import { version as own } from "../../package.json";
-import { npm } from "../acp/install";
+import { npm } from "../mcp/npm-package";
 import { answerOf, besideProgram, isInstalled, isPackaged, isWindows, ofWindows } from "../programs";
 import type { Updater } from "../server/updates";
 import { bytesAt, fileAt } from "../store/download";

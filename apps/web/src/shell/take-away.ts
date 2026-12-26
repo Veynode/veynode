@@ -7,6 +7,7 @@ const SAID = {
   session: ["Chat deleted", "cards"],
   server: ["Server removed", "server"],
   agent: ["Agent removed", "terminal"],
+  own: ["App removed", "server"],
 } as const
 
 /** Removes a chat, a server or an agent: for a few seconds it can be brought back. */

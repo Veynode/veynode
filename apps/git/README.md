@@ -1,6 +1,6 @@
 # @veynode/git
 
-Git as an MCP App: a server on standard input and output, and the page its tool `changes` brings. Veynode comes with it, starts it and shows it in the bench of a chat; it can be uninstalled in Settings. It knows nothing of Veynode, and nothing imports it.
+Git as an MCP App: a server on standard input and output, and the page its tool `changes` brings. Veynode gets it from npm, as `@veynode/git-mcp-app`, starts it and shows it in the bench of a chat. The person can remove it in Settings, and have it again from the Marketplace. So far it needs Bun, and a host that opens its page. It knows nothing of Veynode, and nothing imports it.
 
 - `src/main.ts`: the program.
 - `src/server/`: `command.ts` runs Git, with fixed arguments and never through a shell; `repository.ts` is what can be asked and done, and `history.ts`, `stashes.ts`, `blocks.ts` (a file with some of its changes), `replay.ts` (commits made again) and `index-lock.ts` do a part of that for it; `watch.ts` looks again when something in the folder changes; `folders.ts` keeps the repositories somebody looks at, and lets go of them a while after the last question; `tools.ts` has the tools and the page's address. The tools are for the page only: an agent has Git itself.
@@ -36,3 +36,5 @@ Git as an MCP App: a server on standard input and output, and the page its tool 
 **One file.** The sandbox lets a page load nothing, so `vite.config.ts` puts scripts and styles into one HTML of 1 MB. The languages that color the diffs would be 2 MB more: they are files beside the server, and the page reads one (`ui://git/language/<name>`) when it shows the first file in it. A dialog is in the page's own panel and covers no more than that.
 
 `bun run build` writes `dist/main.js`, `dist/page.html` and `dist/languages/`, which the node runs. `bun run dev` does it again after every change; a tab that is opened anew has the new page, and the node has to start again for a new server.
+
+A computer gets a new version by itself, whatever Veynode it has, as long as only the last number of the version is another one: raise that for a change to go out ([RELEASES.md](../../RELEASES.md)). A page that is open stays as it is, and may then ask a newer server. So whatever `changes` and the other tools take and answer may only be added to, or the middle number goes up.

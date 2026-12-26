@@ -3,9 +3,34 @@ import { hasWords } from "@veynode/ui"
 
 import type { Place } from "../../data/nodes"
 
-/** Its server on a computer. */
-export const serverOf = (app: StoreApp, place: Place): McpServerInfo | undefined =>
-  place.view.servers.find(({ target }) => isServerOfApp(app, target))
+/** Veynode's own. It is in no list, so it is there without the network too. */
+export const GIT: StoreApp & { npm: string } = {
+  id: "git",
+  name: "Git",
+  by: "Veynode",
+  what: "Changes, commits, branches and history beside a chat",
+  website: "https://veynode.com",
+  license: "AGPL-3.0-only",
+  npm: "@veynode/git-mcp-app",
+  args: [],
+  hasPicture: false,
+}
+
+/** Its server on a computer. That of Git no agent has, and its computer says in another way how it is. */
+export function serverOf(app: StoreApp, { view }: Place): McpServerInfo | undefined {
+  if (app !== GIT) return view.servers.find(({ target }) => isServerOfApp(app, target))
+  const { git } = view.ownApps
+  const status = { coming: "connecting", ready: "ready", failed: "failed" } as const
+  return view.config.git
+    ? {
+        name: app.name,
+        target: GIT.npm,
+        pairs: [],
+        status: status[git.is],
+        ...(git.is === "failed" && { error: git.error }),
+      }
+    : undefined
+}
 
 /** Whether that computer can have it. Of one that did not say what it runs nobody knows, so it may try. */
 export const runsOn = ({ systems }: StoreApp, { view }: Place): boolean =>

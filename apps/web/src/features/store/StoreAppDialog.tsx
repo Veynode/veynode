@@ -19,7 +19,7 @@ import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { useServerSignIn, whyNoSignIn } from "../../shell/server-sign-in"
 import { takeAway } from "../../shell/take-away"
-import { neededSystem, runsOn, serverOf, stateOf, wantsSignIn } from "./apps"
+import { GIT, neededSystem, runsOn, serverOf, stateOf, wantsSignIn } from "./apps"
 import { StoreAppIcon, StoreAppPicture } from "./AppShelf"
 import { Facts } from "./parts"
 import { appsQuery, versionQuery } from "./queries"
@@ -29,10 +29,10 @@ import { useInstallApp } from "./use-install-app"
 export const StoreAppDialog: OverlayComponent = ({ overlay }) => {
   const there = useNodes().places.filter(({ view }) => view.status === "online")
   const { data, error, isLoading } = useQuery(appsQuery(there))
-  const app = data?.find(({ id }) => id === overlay.param)
+  const app = overlay.param === GIT.id ? GIT : data?.find(({ id }) => id === overlay.param)
   if (there.length === 0) return <DialogSubject icon={null} name="Not connected" />
-  if (isLoading) return <DialogSubject icon={null} name={<Spinner />} />
-  if (error) return <DialogSubject icon={null} name={error.message} />
+  if (!app && isLoading) return <DialogSubject icon={null} name={<Spinner />} />
+  if (!app && error) return <DialogSubject icon={null} name={error.message} />
   if (!app) return <DialogSubject icon={null} name="This App is not in the Marketplace any more" />
   const { name, by, what, hasPicture, website, license, needs } = app
   const isProgram = app.npm !== undefined
@@ -48,7 +48,9 @@ export const StoreAppDialog: OverlayComponent = ({ overlay }) => {
         ))}
       </div>
       {servers.some((server) => server && stateOf(server) === "Installed") && (
-        <p className="text-sm text-muted-foreground">Ask an agent for it in a chat.</p>
+        <p className="text-sm text-muted-foreground">
+          {app === GIT ? "Open it as a tab beside a chat." : "Ask an agent for it in a chat."}
+        </p>
       )}
       <Facts>
         {needs && (
@@ -86,13 +88,18 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
   const server = serverOf(app, place)
   const canRun = runsOn(app, place)
   const queries = useQueryClient()
-  const { data: { installed, newest } = {} } = useQuery(versionQuery(place, server))
+  const { data: ofServer } = useQuery(versionQuery(place, app === GIT ? undefined : server))
+  // Of its own the computer says it by itself.
+  const { git } = place.view.ownApps
+  const ofGit = git.is === "ready" ? { installed: git.version, newest: git.newest } : undefined
+  const { installed, newest } = (app === GIT ? ofGit : ofServer) ?? {}
   const { mutate: update, isPending: isUpdating } = useMutation({
     ...nodeMutation("server/update", place.node),
     onSettled: () => queries.invalidateQueries({ queryKey: ["app-version", placeKey(place)] }),
   })
+  const updateGit = useMutation(nodeMutation("own_app/update", place.node))
   const isOld = installed !== undefined && newest !== undefined && installed !== newest
-  const hasUpdate = server !== undefined && !server.switchedOff && (isOld || isUpdating)
+  const hasUpdate = server !== undefined && !server.switchedOff && (isOld || isUpdating || updateGit.isPending)
   const why =
     server?.status === "failed" ? server.error : server && wantsSignIn(server) ? whyNoSignIn(place) : undefined
   if (isOnly && !server && canRun)
@@ -124,13 +131,13 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
             <Button
               size="sm"
               aria-label={`Update on ${place.name}`}
-              busy={isUpdating}
-              onClick={() => update({ name: server.name })}
+              busy={isUpdating || updateGit.isPending}
+              onClick={() => (app === GIT ? updateGit.mutate({ app: "git" }) : update({ name: server.name }))}
             >
               Update
             </Button>
           )}
-          <Manage place={place} server={server} />
+          <Manage place={place} server={server} isGit={app === GIT} />
         </div>
       )}
       {!server && canRun && (
@@ -148,7 +155,7 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
   )
 }
 
-function Manage({ place, server }: { place: Place; server: McpServerInfo }) {
+function Manage({ place, server, isGit }: { place: Place; server: McpServerInfo; isGit: boolean }) {
   const navigator = useAppNavigator()
   const { signIn, isPending } = useServerSignIn(place)
   const { name } = server
@@ -173,12 +180,17 @@ function Manage({ place, server }: { place: Place; server: McpServerInfo }) {
           <EllipsisIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
+          {!isGit && (
+            <DropdownMenuItem
+              onClick={() => navigator.openOverlay("server-edit", { param: `${placeKey(place)} ${name}` })}
+            >
+              Edit
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
-            onClick={() => navigator.openOverlay("server-edit", { param: `${placeKey(place)} ${name}` })}
+            variant="destructive"
+            onClick={() => takeAway(isGit ? "own" : "server", isGit ? GIT.id : name, name, place.node)}
           >
-            Edit
-          </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onClick={() => takeAway("server", name, name, place.node)}>
             Remove
           </DropdownMenuItem>
         </DropdownMenuContent>

@@ -1,5 +1,15 @@
 import type { AskingDevice, MyAccount, SignedInAs } from "./account";
-import type { AppPage, AppResult, AppView, McpServerInfo, ServerTools, ServerVersion, StoreApp } from "./apps";
+import type {
+  AppPage,
+  AppResult,
+  AppView,
+  McpServerInfo,
+  OwnApp,
+  OwnAppState,
+  ServerTools,
+  ServerVersion,
+  StoreApp,
+} from "./apps";
 import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
 import type { Computer } from "./computers";
 import type { Appearance, Config } from "./config";
@@ -156,6 +166,7 @@ export type Results = {
   "server/connect": null;
   "server/version": ServerVersion;
   "server/update": null;
+  "own_app/update": null;
   "server/logo": string | null;
   "server/stay": null;
   "server/tools": ServerTools;
@@ -306,6 +317,8 @@ export type NodeMessage =
       running?: Running[];
       folderIcons: FolderIcons;
       servers: McpServerInfo[];
+      /** Undefined from a node before 104, which has their programs in itself. */
+      ownApps?: Record<OwnApp, OwnAppState>;
       config: Config;
       computerUse: ComputerUse | null;
       /** Whether it has what it takes for agents to use its apps. `config.computerUse` says whether they may. */
@@ -342,6 +355,7 @@ export type NodeMessage =
   /** The page on which the person signs in to an agent, as `agent/sign_in` asked. */
   | ({ event: "agent_sign_in"; agent: string } & SignInPage)
   | { event: "servers"; servers: McpServerInfo[] }
+  | { event: "own_apps"; ownApps: Record<OwnApp, OwnAppState> }
   | { event: "config"; config: Config }
   | { event: "update"; update: Update }
   /** All of them, after one changed or ran. */

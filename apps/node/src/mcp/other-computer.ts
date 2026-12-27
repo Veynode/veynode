@@ -41,15 +41,18 @@ export type OtherComputer = {
   letGo: (sessionId: string) => void;
 };
 
+/** A Mac is "Ann’s Mac" by itself, and an agent may write that with a straight '. */
+const plain = (name: string) => name.trim().toLowerCase().replaceAll("’", "'");
+
 /** The one with this name. Undefined: this computer, `own`. */
 export function computerCalled(
   name: string | undefined,
   own: string,
   others: OtherComputer[],
 ): OtherComputer | undefined {
-  const wanted = name?.trim().toLowerCase();
-  if (!wanted || wanted === own.toLowerCase()) return undefined;
-  const found = others.find((one) => one.name.toLowerCase() === wanted);
+  const wanted = name && plain(name);
+  if (!wanted || wanted === plain(own)) return undefined;
+  const found = others.find((one) => plain(one.name) === wanted);
   if (found) return found;
   throw new Error(`There is no computer called ${name}: ${[own, ...others.map((one) => one.name)].join(", ")}`);
 }

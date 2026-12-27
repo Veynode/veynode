@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { AccountStore } from "../store/account-store";
-import { Devices, pack } from "./devices";
+import { Devices, nameOfMac, pack } from "./devices";
 
 const ends: (() => unknown)[] = [];
 afterEach(async () => {
@@ -255,4 +255,11 @@ test("a page on a computer that is only controlled hears so, and whether the oth
   await box.devices.told(false);
   expect(box.devices.controlled).toEqual({ reached: false });
   expect(box.told()).toBe(before + 1);
+});
+
+test("a Mac is called what its settings say, and not what the network calls its address", () => {
+  const from = (names: Record<string, string>) => nameOfMac((what) => names[what], "somebodys-macbook-air.home");
+  expect(from({ ComputerName: "Ann’s Mac", LocalHostName: "Anns-Mac" })).toBe("Ann’s Mac");
+  expect(from({ ComputerName: "", LocalHostName: "Anns-Mac" })).toBe("Anns-Mac");
+  expect(from({})).toBe("somebodys-macbook-air.home");
 });

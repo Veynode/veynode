@@ -25,6 +25,8 @@ const REST_MS = 60_000;
 const MOST_STRANGERS = 32;
 /** What may wait for a computer that takes it slowly. */
 const MAX_WAITING_BYTES = 260 * 1024 * 1024;
+/** So long the name of this computer is not looked up again: a Mac has to be asked with a program. */
+const NAME_MS = 60_000;
 
 export type DevicesOptions = {
   store: AccountStore;
@@ -47,8 +49,32 @@ export type DevicesOptions = {
   addresses?: (port: number) => string[];
 };
 
+/**
+ * What a Mac is called in its settings. `ask`: the answer of `scutil --get`, if it has one. Its host name is only the last
+ * choice: unless somebody set one it comes from the network, where a router may still have the name of the computer that
+ * had this address before.
+ */
+export const nameOfMac = (ask: (what: string) => string | undefined, host: string): string =>
+  ask("ComputerName") || ask("LocalHostName") || host;
+
+function askMac(what: string): string | undefined {
+  try {
+    const { success, stdout } = Bun.spawnSync(["/usr/sbin/scutil", "--get", what], { stderr: "ignore", timeout: 1000 });
+    return success ? stdout.toString().trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+let called: { name: string; at: number } | undefined;
+
 /** What its system calls this computer. */
-export const thisComputer = () => hostname().replace(/\.local$/, "");
+export function thisComputer(): string {
+  if (called && performance.now() - called.at < NAME_MS) return called.name;
+  const host = hostname().replace(/\.local$/, "");
+  called = { name: process.platform === "darwin" ? nameOfMac(askMac, host) : host, at: performance.now() };
+  return called.name;
+}
 
 /** The way to another computer, which all pages here share. `pages`: what the pages hear, by the names it knows them by. */
 type Call = {

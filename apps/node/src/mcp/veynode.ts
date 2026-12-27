@@ -24,7 +24,7 @@ import { LIST_REMOTE_TOOLS, REMOTE_INSTRUCTIONS, USE_REMOTE_TOOL } from "./remot
 import { madeBy, type PageUser, siteOf } from "./page-gate";
 import { plainError, plainTarget } from "./plain-target";
 import { LOOK_INSTRUCTIONS, PAGE_INSTRUCTIONS, pageTools, reloadPage } from "./page-tools";
-import { type Office, OFFICE_INSTRUCTIONS, officeTools, SEND_TO_CHAT, START_CHAT } from "./letter-tools";
+import { type Office, OFFICE_INSTRUCTIONS, officeTools, SEND_TO_CHAT, START_CHAT, WAIT_FOR_CHAT } from "./letter-tools";
 import {
   DELETE_CHATS,
   type House,
@@ -93,7 +93,7 @@ const OFFER_COMMAND = "offer_command";
 const ADD_SERVER = "add_server";
 const SIGN_IN_SERVER = "sign_in_server";
 const ADD_AGENT = "add_agent";
-/** Each asks the person itself for what needs their word and does nothing before, or only names their computers. */
+/** Each asks the person itself for what needs their word and does nothing before, or only names their computers or waits for a chat of theirs. */
 export const ASKING_TOOLS = [
   HAND_OVER,
   OFFER_COMMAND,
@@ -109,6 +109,7 @@ export const ASKING_TOOLS = [
   MOVE_TAB,
   START_CHAT,
   SEND_TO_CHAT,
+  WAIT_FOR_CHAT,
   SEND_LATER,
   SCHEDULE,
   LIST_COMPUTERS,

@@ -479,6 +479,8 @@ const requestSchemas = {
   "desktop/picture": z.object({}),
   /** The apps there, those that are open first. None where Veynode does not know them, as it does on a Mac. */
   "desktop/apps": z.object({}),
+  /** The agents that can be given work by name, with their models. Since `NAMES_AGENTS_SINCE`. */
+  "agent/named": z.object({}),
   "desktop/app_icon": z.object({ id: z.string().min(1).max(300) }),
   /**
    * The page of a tab, on a channel (`WEB`). A tab has one page, and it is where it was opened last: whoever had it

@@ -276,3 +276,14 @@ test("a key is kept once the agent takes it, for each start and over an update, 
   agents.remove(id);
   expect(kept()).not.toContain("FAKE_KEY");
 });
+
+test("one that cannot be asked is signed out from when it said so in a chat until it answers in one", async () => {
+  const own = { id: "own", name: "Own", command: () => [], signIn: "" };
+  const known = new KnownAgents([own], home);
+  expect(await known.isSignedOut("own")).toBe(false);
+  known.answered("own", false);
+  expect(await known.isSignedOut("own")).toBe(true);
+  known.answered("own", true);
+  expect(await known.isSignedOut("own")).toBe(false);
+  known.close();
+});

@@ -52,7 +52,7 @@ import { contextQuery } from "../queries"
 import { useOpenFile } from "../use-open-file"
 import { useBringTab, useOpenTab } from "../use-tabs"
 import { useQuota } from "../use-quota"
-import { shownItemAtom, useTaskActions } from "../use-tasks"
+import { shownItemAtom, useTaskActions, useTaskChats } from "../use-tasks"
 import { useUsing } from "./use-using"
 import { useAtWorkBeside } from "./use-at-work"
 import { useHost } from "./use-host"
@@ -118,6 +118,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   )
   const queries = useQueryClient()
   const { onStop: onStopTask, onSee: onSeeTasks, onGoal } = useTaskActions(sessionId)
+  const chats = useTaskChats(sessionId)
   const [shows, show] = useAtom(shownItemAtom)
   // A side chat is itself a tab beside its chat, and so is what it leads to.
   const beside = session.parentSessionId ?? sessionId
@@ -200,7 +201,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                 {!isSide && <SideChatNotice sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />}
                 <FindInstead session={session} />
                 <BackgroundShelf
-                  tasks={loaded && !gone ? state.tasks : undefined}
+                  tasks={loaded && !gone ? [...chats, ...(state.tasks ?? [])] : undefined}
                   endedTasks={loaded ? state.endedTasks : undefined}
                   works={works}
                   agentIcon={<AgentIcon agent={agentId} />}

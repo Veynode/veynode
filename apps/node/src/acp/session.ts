@@ -62,7 +62,7 @@ import type { OwnUser } from "../mcp/computer";
 import { Consent } from "../mcp/consent";
 import type { McpEntry } from "../mcp/entry";
 import { offer } from "../mcp/offer";
-import { modelNamed, type Office, type Work } from "../mcp/letter-tools";
+import { modelNamed, type Office, type Outcome, type Work } from "../mcp/letter-tools";
 import type { House } from "../mcp/person-tools";
 import type { PageUser } from "../mcp/page-gate";
 import type { OtherComputer } from "../mcp/other-computer";
@@ -120,7 +120,6 @@ import { readQuota } from "./quota";
 import { findInChat } from "./search";
 import { suggestTitle } from "./suggest-title";
 import { TaskBoard } from "./task-board";
-import type { Outcome } from "./scheduled";
 import {
   askingFirst,
   askingNothing,
@@ -254,6 +253,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   readonly #appear: Around["appear"];
   /** The chats the person named here with an @, since the node was started: the agent may read them. */
   readonly #named = new Set<string>();
+  /** The agents they named so in what they said last: chats with those begin without a question. */
+  readonly #namedAgents = new Set<string>();
   /** The web pages in the tabs, as far as the person lets its agent see them. */
   readonly #pages: PageUser;
   readonly #entry: McpEntry;
@@ -289,7 +290,13 @@ export class AgentSession extends BaseSession implements Correspondent {
     log: (entry) => this.log(entry),
     tell: (shown) => this.over || this.listener.onState(this.session.id, shown),
     clean: (said) => this.#beside.hidden.clean(said),
+    onOver: (isCut) => {
+      if (isCut) this.#letters.stopThose(this.session.id, this.#forScripts);
+      this.#forScripts.clear();
+    },
   });
+  /** The chats that agents in a workflow script wait for. */
+  readonly #forScripts = new Set<string>();
   /** What more its agent has: it is not to end meanwhile. */
   #unlisted: Unlisted = NONE;
   #draft: boolean;
@@ -892,6 +899,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     const isFromChat = content.some(isLetter);
     if (!isFromChat) {
       this.#letters.personWrote(this.session.id);
+      if (this.session.startedBy !== undefined && hasTheirWords(kept)) this.record.joined = true;
       // It is theirs now, also when it could not begin as the other agent wanted.
       this.#toBegin = undefined;
       this.#later.stay();
@@ -941,8 +949,15 @@ export class AgentSession extends BaseSession implements Correspondent {
       working: () => letters.workingFor(own),
       isLinked: (id) => letters.areLinked(own, id),
       link: (id) => letters.link(own, id),
+      isNamed: (agent) => this.#namedAgents.has(agent),
       isAlone: (id) => letters.areAlone(own, id),
       goOn: (id) => letters.personWrote(id),
+      hears: (id) => letters.isAwaited(id, own),
+      waitsInScript: (id) => {
+        this.#forScripts.add(id);
+        letters.release(id, own);
+      },
+      outcome: (id) => chats.outcome(id, LONGEST_REPORT),
       send: (id, text, reports) => letters.send(own, id, text, reports),
       ...{ consent: this.#pages.consent, ask: this.#pages.ask },
     };
@@ -960,6 +975,14 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   get askers(): readonly string[] {
     return this.record.askers ?? [];
+  }
+
+  get isJoined(): boolean {
+    return this.record.joined === true;
+  }
+
+  stop(): void {
+    this.cancel("stop").catch(() => {});
   }
 
   receive(words: string | string[], asker: string | undefined): void {
@@ -1153,11 +1176,12 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** What the names after an @ in it are, for the agent. A side chat has the tabs of the chat it is beside. */
   #mentionedIn(content: ContentBlock[]): ContentBlock[] {
     const letters = content.flatMap((block) => (block.type === "text" ? (readLetter(block.text) ?? []) : []));
-    const note = letters.length > 0 ? [{ type: "text" as const, text: noteOn(letters) }] : [];
+    const note = letters.length > 0 ? [{ type: "text" as const, text: noteOn(letters, this.record.onlyTells) }] : [];
     // All of it is what another agent wrote: it cannot name the person's chats to this one.
     if (letters.some(({ kind }) => kind === "began")) return note;
-    const { blocks, chats } = mentionedIn(content, this.#mentionable);
+    const { blocks, chats, agents } = mentionedIn(content, this.#mentionable);
     for (const id of chats) this.#named.add(id);
+    for (const id of agents) this.#namedAgents.add(id);
     return [...blocks, ...note];
   }
 
@@ -1181,6 +1205,8 @@ export class AgentSession extends BaseSession implements Correspondent {
       isAside,
       computers: others.map(({ id, name, offers }) => ({ id, name, offers: offers() })),
       chats: this.#house.chats.list().filter(({ id }) => id !== this.session.id),
+      agents: isAside ? [] : this.#house.chats.named(),
+      agent: this.#program.id,
     };
   }
 
@@ -1315,7 +1341,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (!this.#works && this.#shells.size > 0 && !stayed) return this.#endShells();
     if (how !== "again" && !sends) {
       this.#endShells();
-      this.#letters.forget(this.session.id);
+      this.#letters.stop(this.session.id);
     }
     if (how === "send") this.#letGoOfQueue();
     else if (how === "stop" && this.#working) {
@@ -1723,6 +1749,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       // Behind the person's words: a command of the agent's is only one at the start.
       const { run } = this.session;
       const note = run && this.#scheduled.noteFor(run.task);
+      if (hasTheirWords(content)) this.#namedAgents.clear();
       const prompt: ContentBlock[] = [
         ...content,
         ...this.#mentionedIn(content),
@@ -1785,7 +1812,10 @@ export class AgentSession extends BaseSession implements Correspondent {
       if (isAnew || (failure && isUnanswered(this.events, this.#askedAt))) putBack();
       if (isAnew) return this.#content;
       if (failure) this.#logFailure(failure);
-      else this.log({ type: "turn_end", stopReason });
+      else {
+        this.log({ type: "turn_end", stopReason });
+        if (!this.#cancelled) this.#agents.answered(this.#program.id, true);
+      }
       this.#endGoal(this.#cancelled ? "stopped" : failure || stopReason !== "end_turn" ? "failed" : "well");
     } catch (error) {
       isAnew = goesAnew();
@@ -1834,7 +1864,10 @@ export class AgentSession extends BaseSession implements Correspondent {
   #logFailure(why: Failure | string): void {
     const { id, name: agent, signIn: advice, isAdded: canSignIn } = this.#program;
     if (typeof why === "string") return this.log({ type: "error", message: why, failure: { kind: "other", agent } });
-    if (why.kind === "sign_in") this.#program.onSignedOut?.();
+    if (why.kind === "sign_in") {
+      this.#program.onSignedOut?.();
+      this.#agents.answered(this.#program.id, false);
+    }
     const failure = {
       ...why,
       ...(why.kind === "sign_in" && { advice }),
@@ -2824,7 +2857,7 @@ const windowOf = (state: SessionRecord["state"]) =>
 
 /** Until the agent finds a title, the first words of the first prompt are it, or the names of its files. */
 /** What its agent has to know of letters, whatever its maker. */
-function noteOn(letters: Letter[]): string {
+function noteOn(letters: Letter[], onlyTells = false): string {
   const [first] = letters;
   const isAsked = letters.some(({ kind }) => kind === "began" || kind === "message");
   return `<veynode_context>\n${
@@ -2835,6 +2868,10 @@ function noteOn(letters: Letter[]): string {
     isAsked
       ? "Do what it asks for as far as the person would want it. Your last message in this turn goes back to it by itself, so put the whole result in that one. Use send_to_chat only for what cannot wait until then."
       : "It is about work you gave away: check it as far as it matters, and go on with what the person asked for."
+  }${
+    onlyTells
+      ? " You are only to read here. If you have tools of your own to read, list and search files, use those and no commands: the person may have to allow each command, and you would wait for them."
+      : ""
   }\n</veynode_context>`;
 }
 

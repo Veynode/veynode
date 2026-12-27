@@ -36,7 +36,7 @@ import { useGit } from "../use-git"
 import { useQuota } from "../use-quota"
 import { useBenchTabs } from "../use-tabs"
 import { useTalk } from "../use-talk"
-import { shownItemAtom, useTaskActions } from "../use-tasks"
+import { shownItemAtom, useTaskActions, useTaskChats } from "../use-tasks"
 
 const sticker = (kind: StickerKind) => <Sticker kind={kind} size={20} flat={false} />
 
@@ -73,7 +73,11 @@ export function DetailsTab({ session }: { session: Session }) {
       .flatMap((other) => lentServers(other, place).map((server) => ({ place: other, server }))),
   ]
   const [folder, parent] = splitPath(cwd)
-  const tasks = useMemo(() => tasksOf(state.tasks, state.endedTasks), [state.tasks, state.endedTasks])
+  const chats = useTaskChats(id)
+  const tasks = useMemo(
+    () => tasksOf([...chats, ...(state.tasks ?? [])], state.endedTasks),
+    [chats, state.tasks, state.endedTasks],
+  )
   const taskActions = useTaskActions(id)
   const show = useSetAtom(shownItemAtom)
   const talk = useTalk()
@@ -125,11 +129,12 @@ export function DetailsTab({ session }: { session: Session }) {
                 task={task}
                 agentIcon={<AgentIcon agent={session.agent} />}
                 onOpen={
-                  task.workflow &&
-                  (() => {
-                    show({ sessionId: id, id: task.workflow!.toolCallId })
-                    talk.show()
-                  })
+                  task.chat?.onOpen ??
+                  (task.workflow &&
+                    (() => {
+                      show({ sessionId: id, id: task.workflow!.toolCallId })
+                      talk.show()
+                    }))
                 }
               />
             </div>

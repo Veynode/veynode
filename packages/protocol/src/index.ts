@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 106;
+export const PROTOCOL_VERSION = 107;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -46,6 +46,8 @@ export const GIT_PACKAGE_SINCE = 104;
 export const SUGGESTS_SINCE = 105;
 /** Since when the window of `vn desktop` has the page of an agent from its start: `web/host`. */
 export const HOSTS_SINCE = 106;
+/** Since when an agent and its models can be named: `agent/named`. */
+export const NAMES_AGENTS_SINCE = 107;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;

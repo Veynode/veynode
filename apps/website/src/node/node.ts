@@ -974,6 +974,7 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
   },
   "desktop/windows": () => [],
   "desktop/apps": () => [],
+  "agent/named": () => [],
   "web/open": () => ({ engine: "brave", isYours: false }),
   "web/moved": () => null,
   "web/icon": () => null,

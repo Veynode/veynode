@@ -71,6 +71,10 @@ export const listingQuery = (sessionId: string, folders: string[], node = nodes.
 export const appsQuery = (place: Place) =>
   queryOptions({ queryKey: ["apps", placeKey(place)], queryFn: () => place.node.request("desktop/apps", {}) })
 
+/** The agents that can be named, with their models. */
+export const namedAgentsQuery = (place: Place) =>
+  queryOptions({ queryKey: ["named-agents", placeKey(place)], queryFn: () => place.node.request("agent/named", {}) })
+
 /** As an address for an `<img>`. Null: it has none. */
 export const appIconQuery = (place: Place, id: string) =>
   queryOptions({

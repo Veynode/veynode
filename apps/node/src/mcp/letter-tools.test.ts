@@ -1,26 +1,33 @@
 import type { Session } from "@veynode/protocol";
 import { expect, test } from "bun:test";
+import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 
 import { Consent } from "./consent";
-import { type Office, officeTools } from "./letter-tools";
+import { type Office, officeTools, type Outcome } from "./letter-tools";
 import { runTool } from "./tool";
 
-function setup(answers: string[], working = 0) {
+function setup(answers: string[], working = 0, mine: Partial<Session> = {}) {
   const chat = (id: string, more: Partial<Session> = {}): Session => ({
     ...{ id, agent: "claude", cwd: tmpdir(), title: `Chat ${id}`, status: "idle", createdAt: 0, updatedAt: 0 },
     ...more,
   });
   const [did, asked, linked]: string[][] = [[], [], []];
-  const state = { isAlone: false };
+  const places = new Set<string>();
+  const state: { isAlone: boolean; named: string; hears: boolean; outcome?: Outcome } = {
+    ...{ isAlone: false, named: "", hears: false },
+  };
   const office: Office = {
     own: "own",
-    list: () => [chat("own"), chat("other", { status: "running" }), chat("side", { parentSessionId: "other" })],
+    list: () => [chat("own", mine), chat("other", { status: "running" }), chat("side", { parentSessionId: "other" })],
     agents: () => [
       { id: "claude", name: "Claude Code" },
       { id: "codex", name: "Codex" },
     ],
-    begin: (agent, _, text, { model }) => `${did!.push([`begin ${agent} ${text}`, model].filter(Boolean).join(" "))}`,
+    begin: (agent, folder, text, { model }) => {
+      places.add(folder);
+      return `${did!.push([`begin ${agent} ${text}`, model].filter(Boolean).join(" "))}`;
+    },
     models: () => [
       { id: "small", name: "Small 5" },
       { id: "large", name: "Large 5" },
@@ -28,8 +35,12 @@ function setup(answers: string[], working = 0) {
     working: () => working,
     isLinked: (id) => linked!.includes(id),
     link: (id) => void linked!.push(id),
+    isNamed: (agent) => state.named === agent,
     isAlone: () => state.isAlone,
     goOn: () => void (state.isAlone = false),
+    hears: () => state.hears,
+    waitsInScript: () => void (state.hears = false),
+    outcome: () => state.outcome,
     send: (id, text) => void did!.push(`send ${id} ${text}`),
     consent: new Consent(),
     ask: (title) => {
@@ -39,7 +50,7 @@ function setup(answers: string[], working = 0) {
   };
   const tools = officeTools(office);
   const call = async (name: string, args: Record<string, unknown>) => JSON.stringify(await runTool(tools, name, args));
-  return { call, did: did!, asked: asked!, state, office };
+  return { call, did: did!, asked: asked!, state, office, places };
 }
 
 test("each chat is asked for, until the person allows them all", async () => {
@@ -94,4 +105,53 @@ test("while the person lets the agent do all, chats begin and are written to wit
   state.isAlone = true;
   await call("send_to_chat", { chat: "other", message: "three" });
   expect([did, asked]).toEqual([["begin codex one", "send other two", "send other three"], []]);
+});
+
+test("a chat with an agent the person has just named begins at once, but not elsewhere or with more rights", async () => {
+  const { call, did, asked, state, places } = setup(["no", "no", "no", "no"]);
+  state.named = "codex";
+  await call("start_chat", {
+    agent: "codex",
+    message: "one",
+    title: "Look",
+    changes: "never",
+    folder: realpathSync(tmpdir()),
+  });
+  await call("start_chat", { agent: "claude", message: "two", title: "Look", changes: "never" });
+  await call("start_chat", { agent: "codex", message: "three", title: "Look", changes: "never", folder: "/" });
+  await call("start_chat", { agent: "codex", message: "four", title: "Do", changes: "allowed" });
+  await call("start_chat", { agent: "codex", message: "five", title: "Do" });
+  expect([did, asked.length]).toEqual([["begin codex one"], 4]);
+  expect([...places]).toEqual([tmpdir()]);
+});
+
+test("the answer of a chat is waited for, but only of one it may write to", async () => {
+  const { call, state, office } = setup([]);
+  expect(await call("wait_for_chat", { chat: "other" })).toContain("no work to such a chat");
+  office.link("other");
+  const answer = call("wait_for_chat", { chat: "other" });
+  state.outcome = { how: "done", text: "All well" };
+  expect(await answer).toContain("All well");
+});
+
+test("what comes by itself is not waited for, but by an agent in a script, which then hears it once", async () => {
+  const { call, state, office } = setup([]);
+  office.link("other");
+  state.hears = true;
+  expect(await call("wait_for_chat", { chat: "other" })).toContain("comes to you by itself");
+  state.outcome = { how: "done", text: "All well" };
+  expect(await call("wait_for_chat", { chat: "other", script: true })).toContain("All well");
+  expect(state.hears).toBe(false);
+});
+
+test("a chat does not wait for the one that waits for it", async () => {
+  const { call, office } = setup([], 0, { startedBy: "other" });
+  office.link("other");
+  expect(await call("wait_for_chat", { chat: "other" })).toContain("gave you your work");
+});
+
+test("work can be given elsewhere when the folder of the chat is gone", async () => {
+  const { call, places } = setup(["once"], 0, { cwd: "/nowhere/at/all" });
+  await call("start_chat", { agent: "codex", message: "one", title: "Look", folder: tmpdir() });
+  expect([...places]).toEqual([tmpdir()]);
 });

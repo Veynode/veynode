@@ -15,6 +15,10 @@ export type Correspondent = {
   receive(text: string, asker: string | undefined): void;
   /** Nobody waits for it any more, or not this one, if it did. */
   release(asker?: string): void;
+  /** The person has written in it themselves. */
+  readonly isJoined: boolean;
+  /** Stops its turn. */
+  stop(): void;
 };
 
 /** What the chats of this computer write to each other. */
@@ -55,9 +59,18 @@ export class Letters {
     this.#alone.set(pair, (this.#alone.get(pair) ?? 0) + 1);
   }
 
-  /** How many work for this one. */
+  /** Whether `asker` hears by itself what comes of the work of that one. */
+  isAwaited(id: string, asker: string): boolean {
+    return this.find(id)?.askers.includes(asker) ?? false;
+  }
+
+  release(id: string, asker: string): void {
+    this.find(id)?.release(asker);
+  }
+
+  /** How many work for this one: also what it began and hears nothing of by itself. */
   workingFor(id: string): number {
-    return this.all().filter(({ askers }) => askers.includes(id)).length;
+    return this.all().filter((one) => one.askers.includes(id) || isBegunBy(id, one)).length;
   }
 
   /** Tells those who wait for it how it stands. `isOver`: they do not wait any more. */
@@ -78,6 +91,23 @@ export class Letters {
     for (const one of this.all()) one.release(id);
   }
 
+  /** The same, and those that it began and that are at work stop too, but for those that the person has written in. */
+  stop(id: string): void {
+    const its = this.#stoppable(id);
+    // Before: what they say of their end is not to wake it either.
+    this.forget(id);
+    for (const one of its) one.stop();
+  }
+
+  /** Only `those` of them: what waited for them is over, and nobody else hears of them. */
+  stopThose(id: string, those: ReadonlySet<string>): void {
+    for (const one of this.#stoppable(id)) if (those.has(one.session.id)) one.stop();
+  }
+
+  #stoppable(id: string): Correspondent[] {
+    return this.all().filter((one) => isBegunBy(id, one) && !one.isJoined);
+  }
+
   letter(kind: Letter["kind"], from: string, text: string): string {
     return this.#write(kind, this.#get(from).session, text);
   }
@@ -92,5 +122,8 @@ export class Letters {
     return chat;
   }
 }
+
+const isBegunBy = (id: string, { session }: Correspondent): boolean =>
+  session.startedBy === id && (session.status !== "idle" || session.background === true);
 
 const pairOf = (one: string, other: string): string => [one, other].toSorted().join(" ");

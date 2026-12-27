@@ -20,6 +20,12 @@ export type Agent = {
   icon?: string | undefined;
 };
 
+/**
+ * What of an agent can stand after an @. `models`: as far as they are known, and none of one that has very many.
+ * `signedOut`: nobody is signed in to it, as far as that is known.
+ */
+export type NamedAgent = Pick<Agent, "id" | "name"> & { models: { id: string; name: string }[]; signedOut?: true };
+
 /** How an agent is on this computer. What it does not say is left out. */
 export type AgentInfo = Agent & {
   installed: boolean;

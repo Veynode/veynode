@@ -11,6 +11,7 @@ const kinds: Record<Exclude<Named["kind"], "server">, StickerKind> = {
   computer: "monitor",
   app: "monitor",
   chat: "newChat",
+  agent: "newChat",
 }
 
 /** Draws the icon of what is named after an @. Without one it is that of its kind. */

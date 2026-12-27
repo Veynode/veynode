@@ -1125,6 +1125,7 @@ export function serve(options: ServerOptions) {
     "window/place": ({ on }) => done(pages.place(on)),
     "desktop/picture": () => desktop.picture(),
     "desktop/apps": () => apps.list(),
+    "agent/named": () => sessions.namedForPage(),
     "desktop/app_icon": ({ id }) => apps.icon(id),
     "channel/ack": (params, { data }) => {
       data.channels.get(params.channel)?.ack(params.bytes);

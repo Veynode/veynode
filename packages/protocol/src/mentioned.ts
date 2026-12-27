@@ -6,12 +6,12 @@ import type { PromptContent } from "./requests";
 
 /**
  * Something that stands in a prompt after an @, so that a page can draw it when it is gone or called something else.
- * `name`: in small letters. `of`: the server's name, the tab's id, the app's, or the agent of the chat. `on`: the other
+ * `name`: in small letters. `of`: the server's name, the tab's id, the app's, or the agent, also of a chat or a model. `on`: the other
  * computer that has it, whatever that is called by now. `called`: what that one calls the app.
  */
 export type Mention = {
   name: string;
-  kind: "server" | "terminal" | "web" | "desktop" | "computer" | "app" | "chat";
+  kind: "server" | "terminal" | "web" | "desktop" | "computer" | "app" | "chat" | "agent";
   of?: string | undefined;
   on?: string | undefined;
   called?: string | undefined;

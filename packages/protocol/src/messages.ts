@@ -20,6 +20,7 @@ import type {
   Agent,
   AgentInfo,
   AgentSignIn,
+  NamedAgent,
   SignInPage,
   Bench,
   ContextReport,
@@ -119,6 +120,7 @@ export type Results = {
   "desktop/capture": DesktopPicture;
   "desktop/picture": DesktopPicture;
   "desktop/apps": DesktopApp[];
+  "agent/named": NamedAgent[];
   /** A PNG in base64. Null: it has none, or is not there any more. */
   "desktop/app_icon": string | null;
   /** The name of the browser it is in. A page that is new there is empty, and has yet to go to its address. */

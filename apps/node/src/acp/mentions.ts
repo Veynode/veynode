@@ -13,6 +13,7 @@ import {
   MENTION_START,
   mentionOf,
   mentionPattern,
+  type NamedAgent,
   NAME_END,
   oneOf,
   readLetter,
@@ -37,6 +38,10 @@ export type Mentionable = {
   isAside?: boolean;
   /** The other chats. */
   chats: Session[];
+  /** Those it can give work to. */
+  agents?: NamedAgent[];
+  /** The one it is itself, by its id. */
+  agent?: string;
 };
 /** `name`: what the tools take, and the page calls it. Without `offers` it has yet to say what it has. */
 type ElsewhereMentionable = { id: string; name: string; offers?: Offers | undefined };
@@ -45,12 +50,14 @@ export type Mentioned = {
   blocks: ContentBlock[];
   /** The chats among them, by id. */
   chats: string[];
+  /** The agents among them, by id, also of the models. */
+  agents: string[];
   /** For the pages, one for each name. */
   mentions: Mention[];
 };
 
 /** What stands behind a name. Without `mention` that is only a guess, and a page does not draw it as one. */
-type Known = { is: string; mention?: Mention; chat?: string | undefined };
+type Known = { is: string; mention?: Mention; chat?: string | undefined; agent?: string };
 type Text = Extract<ContentBlock, { type: "text" }>;
 
 /** A text that Veynode writes as the person, with words in it that the agent chose. */
@@ -77,7 +84,7 @@ const theirsIn = (content: ContentBlock[]): Text[] =>
 export const hasTheirWords = (content: ContentBlock[]): boolean =>
   theirsIn(content).some(({ text }) => text.trim() !== "");
 
-const NOTHING: Mentioned = { blocks: [], chats: [], mentions: [] };
+const NOTHING: Mentioned = { blocks: [], chats: [], agents: [], mentions: [] };
 
 /**
  * What the names after an @ in a prompt are, for the agent: the words only have the name. Files are not among them: their
@@ -85,7 +92,7 @@ const NOTHING: Mentioned = { blocks: [], chats: [], mentions: [] };
  */
 export function mentionedIn(
   content: ContentBlock[],
-  { servers, tabs, desktop, apps, computers, isAside = false, chats }: Mentionable,
+  { servers, tabs, desktop, apps, computers, isAside = false, chats, agents = [], agent: own }: Mentionable,
 ): Mentioned {
   // By the name in small letters. Two tabs may have the same one.
   const known = new Map<string, Known[]>();
@@ -93,6 +100,16 @@ export function mentionedIn(
     const key = name.toLowerCase();
     known.set(key, [...(known.get(key) ?? []), { is, mention: { name: key, kind, of }, chat }]);
   };
+  const addAgent = (called: string, { id, name }: NamedAgent, model?: string) => {
+    const key = appMentionOf(called)?.toLowerCase();
+    if (key === undefined) return;
+    const is = isAgent(id === own, name, { agent: id, ...(model !== undefined && { model }) });
+    known.set(key, [...(known.get(key) ?? []), { is, mention: { name: key, kind: "agent", of: id }, agent: id }]);
+  };
+  for (const one of agents) {
+    addAgent(one.name, one);
+    for (const model of one.models) addAgent(model.name, one, model.id);
+  }
   for (const name of servers) add(name, "server", `the MCP server "${name}": use its tools`, name);
   for (const tab of tabs) {
     const name = mentionOf(tab);
@@ -119,6 +136,11 @@ export function mentionedIn(
         `the app ${JSON.stringify(called)} (${id}) on this computer: use the computer_* tools with ${JSON.stringify({ app: called })}`,
         id,
       );
+  }
+  // Written by hand: @opus. Only where nothing is called so.
+  for (const one of agents) {
+    if (!known.has(one.id.toLowerCase())) addAgent(one.id, one);
+    for (const { id } of one.models) if (!known.has(id.toLowerCase())) addAgent(id, one, id);
   }
   const others = elsewhere(computers);
   const farOf = (mention: FarMention): Known => ({ is: isFar(mention, computers, isAside), mention });
@@ -165,11 +187,21 @@ export function mentionedIn(
   return {
     blocks: [{ type: "text", text }],
     chats: [...found.values()].flatMap((all) => all.flatMap(({ chat }) => chat ?? [])),
+    agents: [...found.values()].flatMap((all) => all.flatMap(({ agent }) => agent ?? [])),
     mentions: [...found.values()].flatMap(([first]) => first?.mention ?? []),
   };
 }
 
 const use = (args: Record<string, string>) => JSON.stringify(args);
+
+/** Whom the person wants to do something. `args`: for start_chat. */
+function isAgent(isOwn: boolean, name: string, args: { agent: string; model?: string }) {
+  const start = `start_chat with ${use(args)}`;
+  const what = args.model === undefined ? `the agent ${name}` : `the model ${args.model} of ${name}`;
+  return isOwn
+    ? `${what}, which is what you are: give the work meant for it to a subagent of your own, with that model if one is named, or to ${start} if you cannot`
+    : `${what}: give the work meant for it to ${start}, and with changes "never" or "ask" the person is not asked again. In a workflow script an agent of it does that, with report false, and then calls wait_for_chat with script true`;
+}
 const REMOTE_TOOLS = "list_remote_tools and use_remote_tool";
 const NOT_ASIDE =
   "of another computer of the person's, which this side chat cannot use. Say so, and take nothing from here instead";

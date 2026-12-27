@@ -10,7 +10,7 @@ import { secretsAmong } from "../mcp/plain-target";
 import { type AddedAgent, AddedAgentStore } from "../store/added-agents";
 import { tidyAway } from "../store/held";
 import { replaceFile } from "../store/json-file";
-import { agentInfo } from "./agent-info";
+import { agentInfo, isSignedIn } from "./agent-info";
 import { type AgentProgram, environment, installAgent, isInTerminal, isUpdating } from "./agents";
 import type { AgentConnection } from "./connection";
 import { AUTH_REQUIRED, failureOf } from "./failures";
@@ -28,6 +28,8 @@ const START_MS = 60_000;
 const SIGN_IN_MS = 15 * 60_000;
 /** For why it does not begin a chat. It says how to sign in without that too. */
 const REFUSES_MS = 15_000;
+/** For so long it is taken to be signed in, or not, as it was. */
+const SAME_MS = 5 * 60_000;
 /** Beside the agents, none of which can have this name. */
 const RUNTIME = ".bun";
 
@@ -62,6 +64,8 @@ export class KnownAgents {
   readonly #store: AddedAgentStore;
   #secrets: { agents: Record<string, AddedAgent>; all: string[] } | undefined;
   readonly #registry: AgentRegistry;
+  /** Whether somebody was signed in to it, and when that was. Undefined: it does not say. */
+  readonly #answered = new Map<string, { isIn: boolean | undefined; at: number }>();
   /** Has nothing else in it. */
   readonly #folder: string;
   readonly #programs = new Map<string, AgentProgram>();
@@ -104,6 +108,23 @@ export class KnownAgents {
   /** Also one that is not installed, or not any more: its chats are still there. */
   find(id: string): AgentProgram | undefined {
     return this.#own.find((one) => one.id === id) ?? this.#programs.get(id);
+  }
+
+  /** It worked in a chat, or did not, as nobody is signed in. */
+  answered(id: string, isIn: boolean): void {
+    this.#answered.set(id, { isIn, at: Date.now() });
+  }
+
+  /** Whether it is known that nobody is signed in to it. */
+  async isSignedOut(id: string): Promise<boolean> {
+    const before = this.#answered.get(id);
+    if (before && Date.now() - before.at < SAME_MS) return before.isIn === false;
+    const program = this.find(id);
+    // One that cannot be asked is as it was in the last chat.
+    const isIn = (program && (await isSignedIn(program))) ?? before?.isIn ?? !this.#store.all()[id]?.signedOut;
+    // It may have answered in a chat meanwhile.
+    if (this.#answered.get(id) === before) this.#answered.set(id, { isIn, at: Date.now() });
+    return this.#answered.get(id)?.isIn === false;
   }
 
   /** Those a chat can be with. */

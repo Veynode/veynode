@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { AppAsk, AppSlot } from "@veynode/chat"
 import { type AppHost, type ChatApp, comingApp, type ToolItem } from "@veynode/chat/log"
 import type { BenchTab, OwnApp, Session } from "@veynode/protocol"
-import { usePage } from "@veynode/navigation/react"
+import { usePageShown } from "@veynode/navigation/react"
 import { Notice, Spinner } from "@veynode/ui"
 import { memo, useEffect, useMemo, useRef } from "react"
 
@@ -69,13 +69,7 @@ export function OwnTab({
   const { cwd } = session
   const host = ownHost(session, tab.app, title)
   const queries = useQueryClient()
-  const { active } = usePage()
   const talk = useTalk()
-  // Out of sight it has nothing to keep up to date.
-  useEffect(() => {
-    host.tell({ "veynode/shown": active })
-    return () => host.tell({ "veynode/shown": false })
-  }, [host, active])
   // A session that is a terminal has nobody to tell.
   const hasAgent = session.agent !== undefined
   useEffect(() => host.tell({ "veynode/takes-files": hasAgent }), [host, hasAgent])
@@ -102,7 +96,7 @@ export function OwnTab({
   return (
     <div className="relative min-h-0 flex-1">
       {talk.mark}
-      <AppSlot host={host} onMessage={talk.show} />
+      <AppSlot host={host} covered={!usePageShown()} onMessage={talk.show} />
       <SwipeEdge />
     </div>
   )
@@ -137,6 +131,7 @@ const Running = memo(function Running({
   const { close } = useBenchTabs(session.id)
   const place = usePlace(session.id)
   const news = useServerNews(session.id, server)
+  const isCovered = !usePageShown()
   // The tool may still be working.
   useEffect(() => app && host.update(app), [host, app])
   const call = useOfSession(session.id, (view) => appAskIn(view, appId))
@@ -155,6 +150,7 @@ const Running = memo(function Running({
         {talk.mark}
         <AppSlot
           host={host}
+          covered={isCovered}
           // To the composer, where its words are now.
           onMessage={() => (hasAgent ? talk.show() : navigator.to("/new"))}
           onClose={() => close([tabId])}

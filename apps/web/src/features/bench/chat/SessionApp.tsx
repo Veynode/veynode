@@ -1,5 +1,6 @@
 import { AppCard, InlineApp } from "@veynode/chat"
 import { type ChatApp } from "@veynode/chat/log"
+import { usePageShown } from "@veynode/navigation/react"
 import { useSetAtom } from "jotai"
 import { type ComponentProps, use, useEffect, useRef } from "react"
 
@@ -42,7 +43,7 @@ function InTalk({ sessionId, ...app }: { sessionId: string } & ComponentProps<ty
   useEffect(() => app.host.update(app.app), [app.host, app.app])
   return (
     <div ref={box}>
-      <InlineApp {...app} problem={useServerNews(sessionId, app.app.server)?.short} />
+      <InlineApp {...app} problem={useServerNews(sessionId, app.app.server)?.short} covered={!usePageShown()} />
     </div>
   )
 }

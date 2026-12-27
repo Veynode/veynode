@@ -75,6 +75,8 @@ const isTextOrNull = (v: unknown): v is string | null => v === null || typeof v 
 const TEARDOWN_MS = 500
 /** Many Apps say that they are initialized and only then, once React has drawn, begin to listen. */
 const LISTENS_MS = 100
+/** Out of sight for less it is told nothing: the person may only have looked at something else. */
+const COVERED_MS = 1000
 
 export class AppBridge {
   /** It has shaken hands, and listens. */
@@ -86,6 +88,9 @@ export class AppBridge {
   private told = false
   /** What changed after the App was told all and before it listens. */
   private missed: Json = {}
+  /** What it is told of whether the person can see it. */
+  private shown = true
+  private covering: ReturnType<typeof setTimeout> | undefined
   /** What we have asked the App and it has not answered. */
   private readonly asked = new Map<string, { answer: (message: Json) => void; giveUp: () => void }>()
   private asks = 0
@@ -119,6 +124,21 @@ export class AppBridge {
     else this.missed = { ...this.missed, ...patch }
   }
 
+  /**
+   * Whether the person can see the place it is in. A browser says nothing of that to a frame that another page only lies
+   * over, and goes on drawing it. Nor has the spec anything for it, so other hosts do not tell.
+   */
+  setShown(shown: boolean) {
+    clearTimeout(this.covering)
+    if (shown === this.shown) return
+    const tell = () => {
+      this.shown = shown
+      this.contextChanged({ "veynode/shown": shown })
+    }
+    if (shown) tell()
+    else this.covering = setTimeout(tell, COVERED_MS)
+  }
+
   /** Its frame loads again: it hears nothing until it has shaken hands. */
   restart() {
     this.load++
@@ -128,6 +148,7 @@ export class AppBridge {
   /** Before its frame goes: done when the App says so, or does not answer. */
   teardown(): Promise<void> {
     const { ready } = this
+    clearTimeout(this.covering)
     this.silence()
     if (!ready) return Promise.resolve()
     return this.ask("ui/resource-teardown", {}, TEARDOWN_MS).then(
@@ -262,7 +283,12 @@ export class AppBridge {
             sandbox: { permissions: this.handlers.given?.() ?? {} },
             ...(kept && { viewState: { maxBytes: kept.maxBytes } }),
           },
-          hostContext: { ...this.context(), ...toolInfoOf(this.app), ...(kept && { viewState: kept.state }) },
+          hostContext: {
+            ...this.context(),
+            "veynode/shown": this.shown,
+            ...toolInfoOf(this.app),
+            ...(kept && { viewState: kept.state }),
+          },
         }
       }
       case "ui/set-view-state": {

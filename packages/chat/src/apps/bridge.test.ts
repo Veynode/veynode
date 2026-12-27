@@ -274,6 +274,27 @@ test("what changes while the App shakes hands is told once it listens", async ()
   expect(posted.at(-1)).toMatchObject({ method: "ui/notifications/host-context-changed", params: { theme: "dark" } })
 })
 
+test("an App is told that it is covered only once that lasts, at once when it is seen again, and as it starts", async () => {
+  const { bridge, posted, request, start } = setup()
+  const told = () => posted.flatMap(({ params }) => (params as Record<string, unknown>)?.["veynode/shown"] ?? [])
+  await start()
+  bridge.setShown(false)
+  jest.advanceTimersByTime(900)
+  bridge.setShown(true)
+  jest.runAllTimers()
+  expect(told()).toEqual([])
+  bridge.setShown(false)
+  jest.runAllTimers()
+  bridge.setShown(false)
+  jest.runAllTimers()
+  expect(told()).toEqual([false])
+  expect((await request("ui/initialize"))?.result).toMatchObject({ hostContext: { "veynode/shown": false } })
+  await start()
+  bridge.setShown(true)
+  bridge.setShown(true)
+  expect(told()).toEqual([false, true])
+})
+
 test("an App gets back what it kept, also what another device kept since", async () => {
   let kept = null as State
   const state = new ViewState({ read: async () => kept, write: async (next) => void (kept = next) })

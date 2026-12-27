@@ -11,6 +11,8 @@ export type AppSlotProps = {
   onClose?: (() => void) | undefined
   /** In the conversation: what brings the App beside it. */
   onExpand?: (() => void) | undefined
+  /** Another page lies over the one this is on. The App hears of it, and may rest. */
+  covered?: boolean | undefined
   /** It is over the conversation, and not in it. */
   floats?: boolean
 }
@@ -19,7 +21,7 @@ export type AppSlotProps = {
  * The place an App runs in. It starts here, and goes on out of sight when this goes, until its host is stopped. It has
  * all of the place, to the edge of the screen, and is told what it has to keep clear of there.
  */
-export function AppSlot({ host, onMessage, onClose, onExpand, floats = false }: AppSlotProps) {
+export function AppSlot({ host, onMessage, onClose, onExpand, covered = false, floats = false }: AppSlotProps) {
   const box = useRef<HTMLDivElement>(null)
   const foot = useRef<HTMLDivElement>(null)
   const inline = onExpand !== undefined
@@ -48,6 +50,10 @@ export function AppSlot({ host, onMessage, onClose, onExpand, floats = false }: 
       detach()
     }
   }, [host, inline, floats])
+  // After the one above, for the App is in this place then.
+  useLayoutEffect(() => {
+    if (box.current) host.setShown(box.current, !covered)
+  }, [host, inline, floats, covered])
   const { status, error } = useSyncExternalStore(host.subscribe, host.read, host.read)
   return (
     <div data-slot="app-slot" className="relative size-full">

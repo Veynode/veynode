@@ -142,6 +142,8 @@ export class AppHost {
   /** What an App needs to run, loaded with it. */
   private live: Live | undefined
   private bridge: AppBridge | undefined
+  /** Somebody can see it. Kept here for a bridge that is made later. */
+  private shown = true
   private state: ViewState | undefined
   /** What this App is told besides what the spec has. */
   private more: Record<string, unknown> = {}
@@ -249,6 +251,7 @@ export class AppHost {
       }),
     )
     this.bridge = bridge
+    bridge.setShown(this.shown)
   }
 
   /** The agent uses a tool that the App has in itself. */
@@ -328,9 +331,20 @@ export class AppHost {
       unsubscribe()
       if (this.slot !== slot) return
       this.slot = undefined
+      this.tellShown(false)
       // Runs while the leaving box is still in the document, so the frame can move, not load again.
       this.place()
     }
+  }
+
+  /** Another page has come over that of the slot with this box, or has gone. */
+  setShown(box: HTMLElement, shown: boolean) {
+    if (this.slot?.box === box) this.tellShown(shown)
+  }
+
+  private tellShown(shown: boolean) {
+    this.shown = shown
+    this.bridge?.setShown(shown)
   }
 
   start = () => {

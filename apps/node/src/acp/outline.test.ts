@@ -177,6 +177,24 @@ test("what still runs or waits, and a plan, stays whole", () => {
   expect(sizeOf(outline(log(running, asks, end), 0))).toBeLessThan(2000);
 });
 
+test("a file that a running call writes is in it once, and what no page reads is not", () => {
+  const diff = [{ type: "diff" as const, path: "/w/a.ts", oldText: LONG, newText: LONG }];
+  const rawInput = { file_path: "/w/a.ts", old_string: LONG, content: LONG, description: "Write it" };
+  const [edits, writes] = outline(
+    log(
+      call({ toolCallId: "e", kind: "edit", rawInput, content: diff, rawOutput: { text: LONG } }, "tool_call"),
+      call({ toolCallId: "w", kind: "edit", rawInput }, "tool_call"),
+    ),
+    0,
+  );
+  const { description, content } = rawInput;
+  expect(edits).toMatchObject({ update: { content: diff } });
+  expect((edits as { update: ToolCallUpdate }).update.rawInput).toEqual({ description });
+  expect(edits).not.toHaveProperty("update.rawOutput");
+  // There is no diff to show what it wrote.
+  expect((writes as { update: ToolCallUpdate }).update.rawInput).toEqual({ description, content });
+});
+
 test("of what a command printed bit by bit the beginning is there, also for a page that has some of it", () => {
   const bits = Array.from({ length: 300 }, (_, i) => call({ toolCallId: "t", ...printed(`line ${i}\n`) }));
   const events = log(call({ toolCallId: "t", kind: "execute", title: "ls" }, "tool_call"), ...bits, end);

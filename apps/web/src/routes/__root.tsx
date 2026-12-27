@@ -24,6 +24,7 @@ import { createAppNavigator, NOT_FOUND } from "../navigation"
 import { overlays } from "../overlays"
 import { unsavedCode } from "../shell/account"
 import { useAppMicrophones } from "../shell/app-microphones"
+import { saveFromApp } from "../shell/save-from-app"
 import { AppError } from "../shell/Page"
 import { later, loadTheRest } from "../shell/later"
 import { Shell } from "../shell/Shell"
@@ -135,6 +136,7 @@ function Live({ isSeen }: { isSeen: boolean }) {
   useEffect(() => {
     for (const { node } of places) {
       node.apps.onLink = (url, sessionId, server) => askWhere({ url, sessionId, server })
+      node.apps.onSave = saveFromApp
       node.apps.onFail = (message) => toast.error(message)
       node.onAppearance = setAppearance
     }

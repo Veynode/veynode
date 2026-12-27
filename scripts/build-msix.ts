@@ -4,7 +4,7 @@
  * `electron`: its unpacked release for Windows. The Store signs it.
  */
 import { cpSync, mkdirSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, parse, resolve } from "node:path";
 
 import { version } from "../apps/node/package.json";
 import { published } from "../apps/node/src/bench/web/electron";
@@ -17,6 +17,14 @@ const { VEYNODE_MSIX_PUBLISHER: PUBLISHER = "CN=019199A2-6740-4CB8-9DD0-944AF28D
 /** The Store wants 0 at the end. */
 export const msixVersion = `${process.env.VEYNODE_MSIX_VERSION ?? version.split("-")[0]}.0`;
 
+/**
+ * What Chromium says by itself, such as in the menu of a page, is there in these: all of them take 51 MB. Elsewhere it is
+ * English. Web pages get the languages of Windows all the same.
+ */
+const LANGUAGES = new Set(
+  "en-US en-GB zh-CN zh-TW ja ko de fr es es-419 pt-BR pt-PT it nl pl ru uk tr vi id".split(" "),
+);
+
 type Parts = { runtime: string; code: string; electron: string };
 
 export async function buildMsix(out: string, { runtime, code, electron }: Parts, kind: "x64" | "arm64"): Promise<void> {
@@ -26,7 +34,11 @@ export async function buildMsix(out: string, { runtime, code, electron }: Parts,
   rmSync(join(out, "package.json"), { force: true });
   cpSync(code, join(out, "code"), { recursive: true });
   const browser = join(out, "electron", published(`win32-${kind}`)!.version);
-  cpSync(electron, browser, { recursive: true });
+  cpSync(electron, browser, {
+    recursive: true,
+    filter: (file) =>
+      !file.endsWith(".pak") || basename(dirname(file)) !== "locales" || LANGUAGES.has(parse(file).name),
+  });
   for (const file of ["package.json", "main.js"])
     cpSync(join(code, "window/starter", file), join(browser, "resources/app", file));
 

@@ -13,6 +13,7 @@ import {
 } from "@veynode/ui"
 
 import type { Slot } from "../navigation"
+import { Logo } from "./Logo"
 import { Overlays } from "./Overlays"
 import { NotFound } from "./Lost"
 import { PageError } from "./Page"
@@ -74,6 +75,16 @@ function PhoneFrame() {
   )
 }
 
+/** The bar of the window on Windows, on the glass above the list and the sheet. Shown only there (app.css). */
+function WindowBar() {
+  return (
+    <div data-slot="window-bar" aria-hidden="true">
+      <Logo size={16} />
+      Veynode
+    </div>
+  )
+}
+
 /** `children` goes on the sidebar's edge; the rest is the sidebar's state. */
 function WideFrame({ children, ...sidebar }: ComponentProps<typeof SidebarProvider>) {
   const { notFound } = useStackState()
@@ -84,6 +95,7 @@ function WideFrame({ children, ...sidebar }: ComponentProps<typeof SidebarProvid
       layout={({ list, main, bench }: { [slot in Slot]?: ReactNode }, entries) => (
         // `h-full`, not a screen height: the view gives the keyboard its room, and this follows.
         <SidebarProvider className="h-full min-h-0" {...sidebar}>
+          <WindowBar />
           <Sidebar variant="inset" collapsible="icon">
             {list}
             {children}

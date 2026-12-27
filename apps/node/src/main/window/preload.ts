@@ -1,8 +1,15 @@
 import type { Notice, WindowBridge, WindowSaid } from "@veynode/protocol";
 import { contextBridge, ipcRenderer } from "electron";
 
+const isWindowsGlass = process.platform === "win32" && Number(process.getSystemVersion().split(".")[2] ?? 0) >= 22621;
+
+// Whether there is glass right now: without it the page has a ground of its own (app.css of the web app).
+ipcRenderer.on("glass", (_event, isThere: boolean) =>
+  document.documentElement.toggleAttribute("data-glass-rests", !isThere),
+);
+
 const bridge: WindowBridge = {
-  isGlass: process.platform === "darwin",
+  isGlass: process.platform === "darwin" || isWindowsGlass,
   // Under Wayland nobody hears them, nor gets a picture of a single window.
   shotKeys: process.platform === "darwin" ? "⌘" : process.env.WAYLAND_DISPLAY ? undefined : "Ctrl",
   setTheme: (theme) => ipcRenderer.send("theme", theme),

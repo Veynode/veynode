@@ -30,6 +30,14 @@ import { answerLogin, showsLogins } from "./logins";
 import { openContextMenu } from "./menus";
 
 const IS_MAC = process.platform === "darwin";
+/** Windows 11 22H2, the first that draws glass behind a window by itself. preload.ts asks the same. */
+const IS_WINDOWS_GLASS = process.platform === "win32" && Number(process.getSystemVersion().split(".")[2] ?? 0) >= 22621;
+/** The bar with the buttons of Windows. The page shows through it, and they stand out from that. */
+const windowsBar = () => ({
+  height: 36,
+  color: "#00000000",
+  symbolColor: nativeTheme.shouldUseDarkColors ? "#ffffff" : "#1b1b1f",
+});
 const USUAL = { width: 1280, height: 860 };
 /** The colours of the app's paper, until it is drawn (`theme.css` of packages/ui). */
 const PAPER = { light: "#f2f2f3", dark: "#0c0c0e" };
@@ -135,7 +143,15 @@ export async function openWindow(url: string, onTell: Tell): Promise<void> {
       ...{ vibrancy: "hud", visualEffectState: "active", backgroundColor: "#00000000" },
     }),
     ...(!IS_MAC && { icon: join(HERE, "icon.png") }),
-    ...(!IS_MAC && { backgroundColor: nativeTheme.shouldUseDarkColors ? PAPER.dark : PAPER.light }),
+    ...(IS_WINDOWS_GLASS
+      ? {
+          titleBarStyle: "hidden" as const,
+          titleBarOverlay: windowsBar(),
+          // Not Mica, which only has the colour of the wallpaper: through this one the windows behind are seen.
+          backgroundMaterial: "acrylic" as const,
+          backgroundColor: "#00000000",
+        }
+      : !IS_MAC && { backgroundColor: nativeTheme.shouldUseDarkColors ? PAPER.dark : PAPER.light }),
     webPreferences: { preload: join(HERE, "preload.js"), webviewTag: true },
   });
   window = opened;
@@ -170,6 +186,16 @@ export async function openWindow(url: string, onTell: Tell): Promise<void> {
   page.on("input-event", (_event, { type }) => {
     if (type === "rawKeyDown") wrote();
   });
+  if (IS_WINDOWS_GLASS) {
+    // Windows draws a flat grey instead behind a window that is not in front, and wherever no graphics card draws.
+    const tellGlass = () => {
+      const isDrawn = app.getGPUFeatureStatus().gpu_compositing.startsWith("enabled");
+      if (!opened.isDestroyed()) page.send("glass", isDrawn && opened.isFocused());
+    };
+    page.on("dom-ready", tellGlass);
+    opened.on("focus", tellGlass);
+    opened.on("blur", tellGlass);
+  }
   opened.once("ready-to-show", () => opened.show());
   // Also when nothing covers it any more.
   opened.on("show", () => void goOnFor(async () => {}));
@@ -323,6 +349,8 @@ ipcMain.handle("notice-pressed", ({ senderFrame }) => {
 ipcMain.on("theme", ({ senderFrame }, theme: "system" | "light" | "dark") => {
   if (window !== undefined && senderFrame === window.webContents.mainFrame) nativeTheme.themeSource = theme;
 });
+// Also when the system changes.
+if (IS_WINDOWS_GLASS) nativeTheme.on("updated", () => window?.setTitleBarOverlay(windowsBar()));
 ipcMain.on("devtools", (event, id: number) => {
   const guest = guestOf(event, id);
   if (guest.isDevToolsOpened()) guest.devToolsWebContents?.focus();

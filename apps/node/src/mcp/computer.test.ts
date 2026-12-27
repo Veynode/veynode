@@ -31,6 +31,14 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     return say(id, { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "fake", version: "1" } });
   if (method !== "tools/call") return console.log(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32601, message: "No" } }));
   const { name, arguments: args } = params;
+  // What a test has it say, one after the other, and the last again and again.
+  const script = __dirname + "/say-" + name.replace("desktop_", "");
+  if (existsSync(script)) {
+    const [now, ...then] = JSON.parse(readFileSync(script, "utf8"));
+    if (then.length > 0) writeFileSync(script, JSON.stringify(then));
+    appendFileSync(__dirname + "/calls", name.replace("desktop_", "") + " " + JSON.stringify(args) + "\\n");
+    return say(id, { content: [{ type: "text", text: JSON.stringify(now) }] });
+  }
   if (name === "desktop_clipboard_set")
     writeFileSync(__dirname + "/copied", args.text + (process.argv.includes("--headed") ? " --headed" : ""));
   if (name === "desktop_screenshot") copyFileSync(__dirname + "/picture.png", args.output_path);
@@ -877,7 +885,7 @@ test("steps in a browser end where one has led to a page that is not for agents"
   ];
   const { text, isError } = await call("a", "computer_do", { app: "Brave Browser", steps });
   expect(isError).toBe(true);
-  expect(text).toStartWith('1. replace: Done\n2. wait: Done\n3. press: "Veynode is only');
+  expect(text).toStartWith("1. replace: Done\n2. wait: Done\n3. press: Veynode is only");
   expect(text).toContain("4. click: Not done");
   expect(readFileSync(join(folder, "batch"), "utf8")).not.toContain("press");
 });
@@ -985,4 +993,172 @@ test("an agent does nothing in the window that the person is using, and does els
   rested = 0;
   writeFileSync(join(folder, "windows"), JSON.stringify([{ ...NOTES, is_focused: false }]));
   expect(await click("a", "@s2:e1")).toMatchObject({ isError: false });
+});
+
+/** What agent-desktop says to these calls: an error has a `code`. */
+const says = (command: string, ...answers: object[]) =>
+  writeFileSync(
+    join(folder, `say-${command}`),
+    JSON.stringify(answers.map((one) => ("code" in one ? { ok: false, error: one } : { ok: true, data: one }))),
+  );
+const callsOf = (command: string) =>
+  existsSync(join(folder, "calls"))
+    ? readFileSync(join(folder, "calls"), "utf8")
+        .split("\n")
+        .filter((line) => line.startsWith(`${command} `))
+        .map((line) => JSON.parse(line.slice(command.length + 1)) as Record<string, unknown>)
+    : [];
+const UNPROVEN = { code: "ACTION_FAILED", message: "Post-action state does not match the requested change" };
+const type = (args: object = {}) => call("a", "computer_type", { ref: "@s2:e1", text: "Ada", ...args });
+
+test("what was typed counts as done once the field has it, and is never typed twice when nobody can say so", async () => {
+  says("type", UNPROVEN);
+  // Before, its states, and then as it says so a moment later.
+  says("get", { value: "Dear " }, { value: [] }, { value: "Dear " }, { value: "Dear Ada" });
+  expect(await type()).toMatchObject({ isError: false, text: expect.stringContaining("Done") });
+  expect(callsOf("type")).toHaveLength(1);
+  // An app that writes it in its own way.
+  says("get", { value: "Dear " }, { value: [] }, { value: "Dear ADA" });
+  expect(await type()).toMatchObject({ isError: true, text: expect.stringContaining('says "Dear ADA" now') });
+  says("get", { value: "" }, { value: ["secure"] });
+  expect(await type()).toMatchObject({ isError: true, text: expect.stringContaining("hides what is in it") });
+  expect(callsOf("type")).toHaveLength(3);
+});
+
+test("what surely did not get into a field is written in another way, once", async () => {
+  says("type", UNPROVEN);
+  says("set_value", UNPROVEN);
+  says("get", { value: "" }, { value: [] }, { value: "" }, { value: "" }, { value: "" }, { value: "Ada" });
+  expect((await type()).text).toContain("took a second way");
+  expect(callsOf("set_value")).toEqual([{ ref_id: "@s2:e1", value: "Ada" }]);
+  says("get", { value: "What is it about?" }, { value: [] }, { value: "What is it about?" });
+  const failed = await type();
+  expect(failed).toMatchObject({ isError: true, text: expect.stringContaining("did not get into the field") });
+  // These words may only be what the field shows while it is empty: key by key nothing of them is written.
+  expect(callsOf("type").at(-1)).toEqual({ ref_id: "@s2:e1", text: "Ada", interval_ms: 20 });
+  expect(callsOf("set_value")).toHaveLength(1);
+});
+
+test("steps go on after a text that the field got later than agent-desktop looked", async () => {
+  const done = { ok: true, data: { disposition: { delivery: "delivered_verified" } } };
+  says("batch", { results: [{ ok: false, error: UNPROVEN }] }, { results: [done, done] });
+  says("get", { value: "" }, { value: [] }, { value: "Ada" });
+  const steps = [
+    { do: "type", ref: "@s2:e1", text: "Ada" },
+    { do: "click", ref: "@s2:e2" },
+  ];
+  const { text, isError } = await call("a", "computer_do", { app: "Notes", steps });
+  expect({ isError, lines: text.split("\n").slice(0, 2) }).toEqual({
+    isError: false,
+    lines: ["1. type: Done: the field has it", "2. click: Done"],
+  });
+  expect(callsOf("batch").map(({ commands_json }) => String(commands_json).match(/"command":"(type|click)"/g))).toEqual(
+    [['"command":"type"', '"command":"click"'], ['"command":"click"']],
+  );
+});
+
+const found = (ref_id: string, role: string, name: string) => ({ ref_id, role, name });
+
+test("a thing is clicked by its name when only one is called so, and else nothing is", async () => {
+  screenOf(NOTES, []);
+  says("find", {
+    matches: [
+      found("@f1:e1", "statictext", "Save"),
+      found("@f1:e2", "button", "save"),
+      found("@f1:e3", "button", "Save as…"),
+    ],
+  });
+  says("click", { disposition: { delivery: "delivered_verified" } });
+  const press = (name: string) => call("a", "computer_click", { app: "Notes", name });
+  expect(await press("Save")).toMatchObject({ isError: false, text: expect.stringContaining("Done") });
+  expect(callsOf("click")).toMatchObject([{ ref_id: "@f1:e2" }]);
+  says("find", { matches: [found("@f2:e1", "button", "Delete"), found("@f2:e2", "button", "Delete")] });
+  const several = await press("Delete");
+  expect(several).toMatchObject({ isError: true, text: expect.stringContaining('@f2:e2 button "Delete"') });
+  says("find", { matches: [] });
+  expect(await press("Send")).toMatchObject({ isError: true, text: expect.stringContaining("Nothing in the window") });
+  expect(callsOf("click")).toHaveLength(1);
+});
+
+test("steps may name what only the step before brings up, and it is looked for when it is its turn", async () => {
+  const done = { ok: true, data: { disposition: { delivery: "delivered_verified" } } };
+  says("batch", { results: [done] });
+  says("find", { matches: [found("@f1:e1", "button", "OK")] });
+  const steps = [
+    { do: "click", ref: "@s2:e1" },
+    { do: "click", name: "OK" },
+  ];
+  expect(await call("a", "computer_do", { app: "Notes", steps })).toMatchObject({ isError: false });
+  const batches = callsOf("batch").map(({ commands_json }) => String(commands_json));
+  expect(batches).toHaveLength(2);
+  expect(batches[1]).toContain("@f1:e1");
+});
+
+test("a window with too much in it is searched by its parts, the main one first, and so at once the next time", async () => {
+  screenOf(NOTES, []);
+  const part = (ref_id: string, role: string, children_count: number) => ({ ref_id, role, children_count });
+  says("snapshot", { tree: { children: [part("@o:e1", "group", 90), part("@o:e2", "webarea", 40)] } });
+  const late = { code: "TIMEOUT", message: "Operation exceeded its deadline" };
+  says("find", late, { matches: [found("@f1:e1", "link", "Upload")] });
+  const known = knownNothing();
+  const search = async () => {
+    const { content } = await runTool(computerTools(computer, user("a"), known), "computer_find", {
+      app: "Notes",
+      text: "Upload",
+    });
+    return content[0]?.type === "text" ? content[0].text : "";
+  };
+  expect(await search()).toStartWith('@f1:e1 link "Upload"\n(Only a part');
+  await search();
+  expect(callsOf("find").map(({ root }) => root)).toEqual([undefined, "@o:e2", "@o:e2"]);
+});
+
+test("after a click an agent hears which window came, with what is in it", async () => {
+  screenOf(NOTES, []);
+  says("click", { disposition: { delivery: "delivered_verified" } });
+  const sheet = { ...NOTES, id: "w2", title: "Save as" };
+  says("list_windows", ...[NOTES]);
+  writeFileSync(
+    join(folder, "say-list_windows"),
+    JSON.stringify([[NOTES], [NOTES], [NOTES, sheet]].map((data) => ({ ok: true, data }))),
+  );
+  says("snapshot", { app: "Notes", window: sheet, tree: found("@n:e1", "textfield", "Name") });
+  const { text } = await call("a", "computer_press", { app: "Notes", keys: "return" });
+  expect(text).toContain('It opened the window w2 "Save as"\nIn w2:\nNotes\n@n:e1 textfield "Name"');
+});
+
+test("the real mouse acts only in a window that is in front, and the person gets back what they had there", async () => {
+  const did: string[] = [];
+  let isInFront = false;
+  const show = () => writeFileSync(join(folder, "windows"), JSON.stringify([{ ...NOTES, is_focused: isInFront }]));
+  computer = new Computer({
+    ...{ program: join(folder, "agent-desktop"), isOn: () => true, held: () => undefined, kept, onChange: () => {} },
+    patience: 0,
+    desk: {
+      take: async () => ({
+        isLeft: async () => true,
+        giveBack: async () => void did.push("gave back"),
+      }),
+      bring: async (app) => {
+        did.push(`brought ${app}`);
+        show();
+      },
+    },
+  });
+  screenOf(NOTES, [{ role: "button", name: "Save", ref_id: "@s2:e1" }]);
+  await call("a", "computer_look", { app: "Notes" });
+  says("double_click", { disposition: { delivery: "delivered_verified" } });
+  const act = (action: string) => call("a", "computer_mouse", { action, ref: "@s2:e1" });
+  expect(await act("double_click")).toMatchObject({ isError: true, text: expect.stringContaining("nothing was done") });
+  expect(callsOf("double_click")).toEqual([]);
+  isInFront = true;
+  expect(await act("double_click")).toMatchObject({ isError: false });
+  expect(did).toEqual(["brought Notes", "gave back", "brought Notes", "gave back"]);
+  // What it rests on would be gone at once.
+  show();
+  await act("hover");
+  expect(did).toHaveLength(4);
+  await call("a", "computer_press", { app: "Notes", keys: "escape" });
+  expect(did.at(-1)).toBe("gave back");
+  expect(did).toHaveLength(5);
 });

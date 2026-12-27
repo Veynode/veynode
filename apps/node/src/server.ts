@@ -51,6 +51,7 @@ import { isNothing, Scheduled } from "./acp/scheduled";
 import { Syncing } from "./acp/syncing";
 import { Sessions } from "./acp/sessions";
 import { InstalledApps } from "./bench/apps";
+import type { Desk } from "./bench/desk";
 import type { Desktop } from "./bench/desktop";
 import { hasDesktop } from "./bench/displays";
 import { news } from "./bench/news";
@@ -181,6 +182,7 @@ export type ServerOptions = {
   agentDesktop?: string | undefined;
   /** For how many ms the person has pressed and typed nothing on this computer. */
   rested?: (() => number) | undefined;
+  desk?: Desk | undefined;
   /** What macOS gives its permissions to, and starts that one. */
   holder?: PermissionHolder | undefined;
   /** The one it gives all others to, for the node, the agents and the terminals. */
@@ -302,6 +304,7 @@ export function serve(options: ServerOptions) {
     onPlace: () => desktop.follow(),
     onAllowed,
     rested: options.rested,
+    desk: options.desk,
   });
   desktop.agentsDisplay = () => computer.display();
   const entry = new McpEntry();

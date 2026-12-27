@@ -57,6 +57,26 @@ test("a call of Veynode's own tool has its title, what it is about, and the pict
   expect(calls.told({ toolCallId: "b", status: "failed", content: [] })).toMatchObject({ content: [] });
 });
 
+test("a click says what is clicked, by the name that the thing had in the look before", async () => {
+  const calls = new OwnCalls();
+  const computer = [tool("computer_look", "Look at a window"), tool("computer_click", "Click")];
+  const seen = { type: "text" as const, text: 'Notes\nwindow "Notes"\n  @s1:e2 button "Save \\"all\\""' };
+  const { call } = calls.of({ ...own, tools: computer, call: async () => ({ content: [seen] }) });
+  await call("computer_look", { window: "w-1" }, { toolCallId: "a" });
+  const told = calls.told({
+    toolCallId: "b",
+    title: "veynode: computer_click",
+    rawInput: { ref: "@s1:e2", doing: "Save it" },
+  });
+  expect(told).toMatchObject({
+    title: 'Click “Save "all"” in Notes',
+    _meta: { veynode: { uses: { app: "Notes", doing: "Save it" } } },
+  });
+  // The agent says its own name for it again when it is done.
+  const done = calls.told({ toolCallId: "b", title: "veynode: computer_click", status: "completed" });
+  expect(done.title).toBe('Click “Save "all"” in Notes');
+});
+
 test("what the agent shows is in the chat once, and the agent gets only the words", async () => {
   const link = { type: "resource_link" as const, uri: "file:///a.mp4", name: "a.mp4" };
   const calls = new OwnCalls();

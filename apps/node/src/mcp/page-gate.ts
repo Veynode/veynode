@@ -136,11 +136,15 @@ const reading = (site: string, isYours: boolean): Need => ({
   ...onSite(isYours ? `yours ${site}` : site, "Read", site, isYours),
   text: `The agent wants to see the pages of ${nameOf(site)} that are open in the tabs here, with all that is on them for you ${isYours ? "in your own browser, where you may be signed in" : "when you are signed in there"}.`,
   bypassed: true,
+  // In their own browser they are signed in to all they have.
+  ...(!isYours && { auto: true }),
 });
 const using = (site: string, isYours: boolean): Need => ({
   ...onSite(`use ${isYours ? "yours " : ""}${site}`, "Use", site, isYours),
   text: `The agent wants to see the pages of ${nameOf(site)} that are open in the tabs here, and to click, scroll and type in them, as you ${isYours ? "in your own browser, with your accounts" : "when you are signed in there"}. Before it buys, sends, publishes or deletes something it asks you again.`,
   bypassed: true,
+  // In their own browser they are signed in to all they have.
+  ...(!isYours && { auto: true }),
 });
 const controlling = (site: string, isYours: boolean): Need => ({
   ...onSite(`all ${isYours ? "yours " : ""}${site}`, "Control", site, isYours),

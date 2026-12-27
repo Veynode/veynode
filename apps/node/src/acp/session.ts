@@ -132,6 +132,7 @@ import {
   choose,
   configOfNew,
   configOfOpened,
+  isAuto,
   isBypassed,
   isBypassedByUs,
   isOfSubagent,
@@ -425,6 +426,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       },
     };
     this.#pages.consent.isBypassed = () => this.#asksNothing;
+    this.#pages.consent.isAuto = () => this.#asksLittle;
     this.#entry = around.entry;
     this.#keeper = around.keeper;
     this.#awake = around.awake;
@@ -1240,6 +1242,7 @@ export class AgentSession extends BaseSession implements Correspondent {
         always: { id: `chat ${id}`, title: `Read “${chat.title}”` },
         about: "chat",
         bypassed: true,
+        auto: true,
       });
     const told = transcriptOf(this.#logOf(id), (file) => this.store.keepFile(this.session.id, file).uri, {
       share: SHARE_OF_OTHERS,
@@ -2354,6 +2357,11 @@ export class AgentSession extends BaseSession implements Correspondent {
     return this.session.run ? this.#task?.changes === "allowed" : this.#isBypassed;
   }
 
+  /** Whether Veynode asks only before what buys, sends, deletes or gives more rights: the person lets it decide the rest. */
+  get #asksLittle(): boolean {
+    return !this.#cancelled && !this.#parent && !this.session.run && isAuto(this.record.state.config);
+  }
+
   /** Whether its agent changes nothing now: the person has it plan, or it was begun for that. */
   get #onlyReads(): boolean {
     const isPlanning = onlyReading(this.record.state.config)?.isSet === true;
@@ -2677,6 +2685,7 @@ export class AgentSession extends BaseSession implements Correspondent {
           ...[text, options, undefined, signal, does],
         ),
       isBypassed: () => this.#asksNothing,
+      isAuto: () => this.#asksLittle,
     };
   }
 

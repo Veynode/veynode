@@ -186,6 +186,8 @@ export type ToolItem = Base & {
   command?: string | undefined
   /** What that is for, in the agent's words. */
   purpose?: string | undefined
+  /** It does something in an app of a computer. `doing`: what that is for, in the agent's words. */
+  uses?: { app?: string; doing?: string } | undefined
   /** All it writes into a file, when it says so. */
   written?: string | undefined
   /** What the command printed. */
@@ -878,7 +880,7 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
     locations: [],
   }
   const toolKind = said.kind ?? old.toolKind
-  const { app: byApp, workflow, more } = metaOf(said._meta).veynode ?? {}
+  const { app: byApp, workflow, more, uses } = metaOf(said._meta).veynode ?? {}
   const card = askCardOf(said._meta) ?? old.card
   const { command, content: written, description } = inputOf(said.rawInput)
   const item: ToolItem = {
@@ -907,6 +909,7 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
     ...((known?.more !== undefined || more === true) && { more: base.seq }),
     ...(typeof byApp === "string" && { byApp }),
     ...(outlivesTurn(said) && { outlives: true }),
+    ...(typeof uses === "object" && uses !== null && { uses }),
     ...(workflow !== undefined && { workflow: workflow as Workflow }),
   }
   const { status, content } = item

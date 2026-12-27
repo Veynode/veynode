@@ -108,10 +108,15 @@ async function take(hands: string[], what: string, most: number, failed: string)
 let shrinker: string | undefined;
 export const shrinkWith = (program: string | undefined): void => void (shrinker = program);
 
-/** A PNG made smaller, and without the shadow a window has around it: a picture stays in the conversation for good. */
-export async function smallPicture(path: string, most: number): Promise<DesktopPicture> {
+/** A part of a window, from 0 to 1 of its size. */
+export type Part = { x: number; y: number; width: number; height: number };
+const partOf = (part: Part | undefined): string[] =>
+  part === undefined ? [] : [part.x, part.y, part.width, part.height].map((one) => one.toFixed(4));
+
+/** `part`: only that, where the program of a Mac makes it. A PNG made smaller, and without the shadow a window has around it: a picture stays in the conversation for good. */
+export async function smallPicture(path: string, most: number, part?: Part): Promise<DesktopPicture> {
   const small = path.replace(/png$/, "jpg");
-  if (shrinker) await answerOf([shrinker, "shrink", path, small, String(most)], process.env);
+  if (shrinker) await answerOf([shrinker, "shrink", path, small, String(most), ...partOf(part)], process.env);
   // Elsewhere a window comes without a shadow.
   if (!existsSync(small)) {
     const png = readFileSync(path);

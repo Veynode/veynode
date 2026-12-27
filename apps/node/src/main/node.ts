@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { version } from "../../package.json";
 import { AgentKeeper } from "../acp/agent-keeper";
+import { macDesk } from "../bench/desk";
 import { frontPath, restedMs } from "../bench/last-input";
 import { agentsIn } from "../acp/agents";
 import { KnownAgents } from "../acp/known-agents";
@@ -215,6 +216,7 @@ export async function runNode(here: Options): Promise<void> {
     updater: updaterFor(here, isBackground, () => web.hasWindow),
     agentDesktop: agentDesktopProgram,
     rested: restedMs,
+    desk: process.platform === "darwin" ? macDesk : undefined,
     holder: holder === undefined ? undefined : { program: holder, guide: join(brought, "permission-guide") },
     access:
       heldBy === undefined

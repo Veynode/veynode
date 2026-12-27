@@ -1,5 +1,6 @@
 import type { ComputerPermission, ComputerUse, ComputerUseStatus } from "@veynode/protocol";
 
+import type { Desk, Taken } from "../bench/desk";
 import { addressIn, type AskDesktop, isInside, type Kept, Limits, type Window } from "./computer-limits";
 import { type Envelope, type Pointer, Seat, type Seen } from "./computer-seat";
 import { Allowances } from "./allowances";
@@ -16,9 +17,9 @@ type User = {
 };
 /**
  * The session of this computer whose agent uses it, or another one. `isBypassed`: whether the person lets it do all
- * without a question now.
+ * without a question now. `isAuto`: whether it decides by itself what it asks about.
  */
-export type OwnUser = User & { ask: Ask; isBypassed?: () => boolean };
+export type OwnUser = User & { ask: Ask; isBypassed?: () => boolean; isAuto?: () => boolean };
 /**
  * One on another computer, where the person is asked, and where it waits. `at`: what this one is called there. `held`: why
  * it may use no screen now, for something there. `onHeld`: something keeps this one from it, there or here. `onAct`: from
@@ -49,6 +50,8 @@ export type Act = {
   real?: boolean;
   needs?: Need | undefined;
   many?: boolean;
+  /** Its window has to be in front, and the person gets back what they had there. */
+  inFront?: boolean;
   /** The window that is to get the keys. Without it: the one with the refs of the same `batch`. */
   keysTo?: string | undefined;
   /** The agent is told the titles of the windows it answers. */
@@ -78,6 +81,8 @@ type Options = {
   patience?: number;
   /** For how many ms the person has pressed and typed nothing on this computer. */
   rested?: (() => number) | undefined;
+  /** What the person has in front, where a window has to be there for a moment. */
+  desk?: Desk | undefined;
 };
 
 export const PATIENCE_MS = 20_000;
@@ -88,6 +93,17 @@ const RESTED_MS = 3_000;
 const BUSY =
   "The person is typing, and the browser would come to the front for a moment. Nothing was done. Do the same again: it " +
   "waits until they rest. open_page with `yours` does not disturb them";
+const MOUSE_BUSY =
+  "The person is using the mouse or the keyboard, and this needs both for a moment. Nothing was done. Do the same again: " +
+  "it waits until they rest";
+const NOT_IN_FRONT =
+  "The window did not come to the front, so the mouse was not used and nothing was done. It may be on another desktop of " +
+  "the person's, or something in front does not give way. Do it in the background with computer_click, or ask the person " +
+  "to bring the window to the front";
+/** How long a window has to come to the front, each time one asks. */
+const FRONT_MS = 700;
+/** What the mouse rests on is shown so long, or until the agent does the next thing. */
+const RESTS_MS = 15_000;
 const THEIRS =
   "The person is using that window now. Nothing was done. Do the same again: it waits until they leave it alone. Look at " +
   "the window before, for they may have changed it";
@@ -114,6 +130,7 @@ const useOf = (at = "this computer"): Need => ({
   text: `The agent wants to see the apps on ${at}, click in them and type. That holds for every app but Veynode, in this chat, until you press Stop.`,
   once: false,
   bypassed: true,
+  auto: true,
 });
 export const STOPPED = "The person stopped this";
 /** An agent that has waited for the screen long enough hears this. */
@@ -131,7 +148,10 @@ export class Computer {
    * Those at work, by session. `apps`: where they did something, in small letters, theirs until their turn ends. `at`:
    * where they did something or looked last. `cover`: whether something is over that window, as long as it is watched.
    */
-  readonly #using = new Map<string, { seat: Seat; apps: Set<string>; at?: Seen; watch?: Timer; cover?: Cover }>();
+  readonly #using = new Map<
+    string,
+    { seat: Seat; apps: Set<string>; at?: Seen; watch?: Timer; cover?: Cover; lent?: Lent }
+  >();
   /** Where a session was last, for its refs are there. */
   readonly #before = new Map<string, Seat>();
   readonly #limits = new Map<Seat, Limits>();
@@ -194,7 +214,7 @@ export class Computer {
 
   /** Does it once the person and the system let it, and answers what agent-desktop did. */
   async run(user: ComputerUser, act: Act): Promise<unknown> {
-    const { command, args, acts = false, sees, real, titled } = act;
+    const { command, args, acts = false, sees, real, titled, inFront = false } = act;
     const keysTo = act.keysTo ?? this.#windowOfRefs(args);
     return await this.#let(user, { ...act, at: this.#placeIn(args) }, this.#appsOf(args), async (signal, seat) => {
       const ask = this.#asker(seat, signal);
@@ -209,7 +229,10 @@ export class Computer {
       const isKept = isInside(command) && limits.isAny(acts);
       const call = async (args: Record<string, unknown>) => {
         if (isKept) await check(args);
-        return await this.#do(placeOf(user), signal, () => seat.call(command, args, signal, real));
+        const does = () => this.#do(placeOf(user), signal, () => seat.call(command, args, signal, real));
+        return inFront
+          ? await this.#inFront(user.sessionId, seat, this.#placeIn(args), command, signal, does)
+          : await does();
       };
       const isBrowser = (app: string) => limits.isBrowser(ask, app);
       this.#goTo(user.sessionId, this.#placeIn(args));
@@ -257,13 +280,77 @@ export class Computer {
       checkPages([url]);
       if (process.platform !== "darwin")
         throw new Error("Only a Mac can do this. Open it with the browser's own command");
-      const { rested = () => Infinity, patience = PATIENCE_MS } = this.#options;
-      for (const until = Date.now() + patience; rested() < RESTED_MS; await Bun.sleep(LOOK_MS)) {
-        if (Date.now() >= until) throw new Error(BUSY);
-        signal.throwIfAborted();
-      }
+      await this.#untilRested(signal, BUSY);
       await openBehind(app, url, signal);
     });
+  }
+
+  async #untilRested(signal: AbortSignal, busy: string): Promise<void> {
+    const { rested = () => Infinity, patience = PATIENCE_MS } = this.#options;
+    for (const until = Date.now() + patience; rested() < RESTED_MS; await Bun.sleep(LOOK_MS)) {
+      if (Date.now() >= until) throw new Error(busy);
+      signal.throwIfAborted();
+    }
+  }
+
+  /**
+   * Does something with the real mouse in a window, which has to be in front for that, once the person rests. They get
+   * back what they had in front, and their pointer where it was: at once, but for what the mouse only rests on.
+   */
+  async #inFront<T>(
+    sessionId: string,
+    seat: Seat,
+    at: Seen | undefined,
+    command: string,
+    signal: AbortSignal,
+    does: () => Promise<T>,
+  ): Promise<T> {
+    const lent = this.#using.get(sessionId)?.lent;
+    // It is still the agent's from the last time.
+    if (!lent) await this.#untilRested(signal, MOUSE_BUSY);
+    clearTimeout(lent?.timer);
+    const taken = lent?.taken ?? (await this.#options.desk?.take());
+    try {
+      await this.#bring(seat, at, signal);
+      return await does();
+    } finally {
+      const using = this.#using.get(sessionId);
+      if (using) delete using.lent;
+      if (taken && using && command === "hover" && !signal.aborted) {
+        await taken.isLeft();
+        using.lent = { taken, timer: setTimeout(() => void this.#giveBack(sessionId), RESTS_MS) };
+        using.lent.timer.unref();
+      } else await taken?.giveBack();
+    }
+  }
+
+  /** The person has their desktop again, unless they have gone on with something else by themselves. */
+  async #giveBack(sessionId: string): Promise<void> {
+    const using = this.#using.get(sessionId);
+    const lent = using?.lent;
+    if (!using || !lent) return;
+    delete using.lent;
+    clearTimeout(lent.timer);
+    if (await lent.taken.isLeft()) await lent.taken.giveBack();
+  }
+
+  /** Nothing is sent before the window is seen to be in front: a click would go into another one. */
+  async #bring(seat: Seat, at: Seen | undefined, signal: AbortSignal): Promise<void> {
+    const ask = this.#asker(seat, signal);
+    const find = async () => (at === undefined ? undefined : windowAt(at, (await ask("list_windows", {})) as Placed[]));
+    const window = await find();
+    if (!window) return;
+    for (let n = 0; ; n++) {
+      if (n > 0) await this.#options.desk?.bring(window.app_name);
+      // Whether it did is seen below: it says that it did not also when it only took long.
+      await seat.call("focus_window", { window_id: window.id }, signal, true);
+      for (const until = Date.now() + FRONT_MS; ; await Bun.sleep(LOOK_MS / 2)) {
+        signal.throwIfAborted();
+        if ((await find())?.is_focused) return;
+        if (Date.now() >= until) break;
+      }
+      if (n > 0) throw new Error(NOT_IN_FRONT);
+    }
   }
 
   /**
@@ -324,8 +411,9 @@ export class Computer {
       needs,
       many = false,
       ms = ACT_MS,
+      inFront = false,
       at: goal,
-    }: Pick<Act, "acts" | "needs" | "many" | "ms"> & { at?: Seen | undefined },
+    }: Pick<Act, "acts" | "needs" | "many" | "ms" | "inFront"> & { at?: Seen | undefined },
     apps: string[],
     how: (signal: AbortSignal, seat: Seat) => Promise<T>,
   ): Promise<T> {
@@ -347,6 +435,7 @@ export class Computer {
     const { stop, seat } = await this.#take(user, granted, acts, apps);
     const { signal } = stop;
     return await seat.during(async () => {
+      if (acts && !inFront) await this.#giveBack(user.sessionId);
       if (acts) await this.#untilLeft(seat, goal, signal);
       if (acts) {
         if (await this.#isCoveredNow(user.sessionId, seat, goal)) seat.hidePointer();
@@ -478,11 +567,12 @@ export class Computer {
     return this.#consents.get(sessionId);
   }
 
-  #grantedTo({ sessionId, ask, isBypassed = () => false }: OwnUser): Granted {
+  #grantedTo({ sessionId, ask, isBypassed = () => false, isAuto = () => false }: OwnUser): Granted {
     const consent =
       this.#consents.get(sessionId) ?? new Consent(new Allowances(() => this.#options.onAllowed?.(sessionId)));
     this.#consents.set(sessionId, consent);
     consent.isBypassed = isBypassed;
+    consent.isAuto = isAuto;
     return { get: (need) => consent.get(ask, need), has: (id) => consent.has(id) };
   }
 
@@ -548,13 +638,21 @@ export class Computer {
   async #keysOf(ask: AskDesktop, limits: Limits, given: Command, keysTo: string | undefined): Promise<Seen[]> {
     const places: Seen[] = [];
     for (const { command, args } of commandsOf(given)) {
-      if (command !== "press" || typeof args.app !== "string") continue;
-      const { app } = args;
+      // Typed key by key they are keys as well.
+      const isTyped = command === "type" && args.interval_ms !== undefined;
+      const app = isTyped ? this.appOf(String(args.ref_id)) : command === "press" ? args.app : undefined;
+      if (typeof app !== "string") continue;
       const window = await limits.keyWindow(ask, app);
       if (window && keysTo !== undefined && window.id !== keysTo) throw new Error(keysElsewhere(app, window, keysTo));
       places.push({ app, window_id: window?.id });
     }
     return places;
+  }
+
+  /** The app that a ref or a window is of, as far as is known. */
+  appOf(id: string | undefined): string | undefined {
+    if (id === undefined) return undefined;
+    return this.#placeOf.get(id.startsWith("@") ? snapshotOf(id) : id)?.app;
   }
 
   /** The window that a ref is in, as far as is known. */
@@ -726,6 +824,7 @@ export class Computer {
 
   #letGo(sessionId: string): void {
     const using = this.#using.get(sessionId);
+    void this.#giveBack(sessionId);
     this.#using.delete(sessionId);
     clearTimeout(using?.watch);
     using?.seat.hidePointer();
@@ -743,6 +842,8 @@ type Placed = {
   bounds?: Box;
 };
 type Display = { id: string; bounds: Box };
+/** What the person had in front, until the agent has seen what its mouse rests on. */
+type Lent = { taken: Taken; timer: Timer };
 
 /** What was found of a window, and until when it is looked at again and again. */
 type Cover = { at: Seen; isCovered: boolean; until: number };
@@ -810,6 +911,23 @@ const MAY_BE_ELSEWHERE =
 
 /** What to do about an error of agent-desktop's, which knows neither these tools nor the person. */
 const ADVICE: [RegExp, string][] = [
+  [
+    /another Space/,
+    "No picture can be taken of it there, but computer_look, computer_find and clicks work as ever: go on with these",
+  ],
+  [
+    /takes key focus|"focus_steal"/,
+    "It opens something that comes to the front, such as a menu or a dialog. For an option use computer_select, for a " +
+      "menu's item click that with `part` menubar of computer_look, or else computer_mouse. Do not click it again",
+  ],
+  [
+    /window covers that point/,
+    "A place can only be clicked where nothing is over it. Click a ref or a `name` instead: that works behind other windows",
+  ],
+  [
+    /exceeded its deadline|deadline exhausted/,
+    "The app is slow, or has very much in it. Read only a part: computer_look with `outline`, and then one with `inside`",
+  ],
   [/"WINDOW_NOT_FOUND"|"window_without_accessibility_element"/, MAY_BE_ELSEWHERE],
   [
     /"target_disabled_app_inactive"/,
@@ -820,10 +938,7 @@ const ADVICE: [RegExp, string][] = [
     /live offscreen state/,
     "It could not be scrolled into view. It may be in a tab, a menu or a part that is folded up: open that first",
   ],
-  [
-    /Post-action state does not match/,
-    "Look whether the text is there now. If not, computer_type with `replace` writes it in another way, or ask the person",
-  ],
+  [/Post-action state does not match/, "Look whether it is as it should be now, and do not do it again before"],
 ];
 export function explained(error: string): string {
   const [, advice] = ADVICE.find(([about]) => about.test(error)) ?? [];

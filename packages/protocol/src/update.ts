@@ -11,6 +11,8 @@ export type Update = {
   stage: "found" | "coming" | "ready" | "starting";
   /** While it is `coming`: how much of it is here, from 0 to 1. */
   share?: number | undefined;
+  /** It came from the Microsoft Store, which has a version later than npm. An update ends the terminals there. */
+  fromStore?: true | undefined;
   /** It cannot do it itself. */
   byHand?: ByHand | undefined;
   /** What went wrong with that version. `isBack`: it did not start, and the one before runs again. */

@@ -16,7 +16,7 @@ export type Updater = {
   byHand?: ByHand | undefined;
   /** A version that did not start, so that this one was put back. */
   refused?: { version: string; why: string } | undefined;
-  /** The terminals, and what runs in them, end with this program: elsewhere they go on. */
+  /** Of the Microsoft Store: the terminals, and what runs in them, end with this program. Elsewhere they go on. */
   endsAll?: true;
   /** The newest there is, if it is newer than this one. */
   newest(): Promise<string | undefined>;
@@ -57,8 +57,8 @@ export class Updates {
 
   constructor(options: Options) {
     this.#options = options;
-    const { version, byHand } = options.updater;
-    this.#now = { version, byHand, stage: "found" };
+    const { version, byHand, endsAll } = options.updater;
+    this.#now = { version, byHand, fromStore: endsAll, stage: "found" };
     this.#timer = setInterval(() => this.#look(), LOOK_MS).unref();
   }
 
@@ -84,8 +84,9 @@ export class Updates {
       await this.check().catch((error: Error) => {
         throw new Error(`Nobody could be asked for a newer version: ${error.message}`);
       });
-    const { next, byHand } = this.#now;
-    if (next === undefined) throw new Error("There is no newer version");
+    const { next, byHand, fromStore } = this.#now;
+    if (next === undefined)
+      throw new Error(fromStore ? "The Microsoft Store has no newer version yet" : "There is no newer version");
     if (byHand) throw new Error("This computer cannot update itself");
     if (this.#now.stage === "starting") return [];
     const interrupted = anyway ? [] : await this.#broken();

@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query"
-import type { ByHand, Interrupted } from "@veynode/protocol"
+import type { ByHand, Interrupted, Update } from "@veynode/protocol"
 import { atom, useAtom } from "jotai"
 
 import { hasUpdate, type Place, placeKey, tooOld } from "../../data/nodes"
@@ -41,12 +41,16 @@ export const canStart = (step: Step | undefined): boolean => step?.is === "found
 export const isUnderWay = (step: Step | undefined): boolean =>
   step?.is === "asking" || step?.is === "coming" || step?.is === "starting"
 
+/** What a computer says that has the newest version for it. The Store gets one some days after npm. */
+export const upToDate = ({ version, fromStore }: Update): string =>
+  `${version} · ${fromStore ? "Newest in the Microsoft Store" : "Up to date"}`
+
 /** What a computer says of it in its row. */
 export function wordsOf({ view }: Place, step: Step): string {
-  const { version, next } = view.update ?? {}
+  const { version, next, fromStore } = view.update ?? {}
   switch (step.is) {
     case "found":
-      return next ? `${version} → ${next}` : "Update available"
+      return next ? `${version} → ${next}${fromStore ? " · Ends terminals" : ""}` : "Update available"
     case "asking":
       return "Updating"
     case "coming":

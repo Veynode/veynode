@@ -10,7 +10,7 @@ import { ComputerIcon } from "../../shell/ComputerIcon"
 import { stateOf } from "../../shell/reach"
 import { Row, Rows } from "./Rows"
 import { UpdateMark } from "./UpdateMark"
-import { canStart, isUnderWay, type Step, useUpdating, wordsOf } from "./updating"
+import { canStart, isUnderWay, type Step, upToDate, useUpdating, wordsOf } from "./updating"
 
 /** The computers with a newer version, and what each says of it. */
 export const UpdateDialog: OverlayComponent = () => {
@@ -83,7 +83,7 @@ function ComputerUpdate({ place, step, hasButton, onStart, onShow }: ComputerUpd
     <Row
       icon={<ComputerIcon place={place} size="row" />}
       name={name}
-      detail={step ? wordsOf(place, step) : isDone ? `${view.update?.version} · Up to date` : stateOf(place)}
+      detail={step ? wordsOf(place, step) : isDone && view.update ? upToDate(view.update) : stateOf(place)}
     >
       <UpdateMark step={step} />
       {isDone && <CheckIcon aria-hidden className="size-5 text-muted-foreground" />}

@@ -21,7 +21,7 @@ import { diskQuery } from "./queries"
 import { Row, RowActions, Rows } from "./Rows"
 import { UpdateMark } from "./UpdateMark"
 import { whyByHand } from "./updates"
-import { canStart, isUnderWay, useUpdating, wordsOf } from "./updating"
+import { canStart, isUnderWay, upToDate, useUpdating, wordsOf } from "./updating"
 
 /** What is set on one computer. */
 export function ComputerSettings({ place }: { place: Place }) {
@@ -131,7 +131,7 @@ function AutoUpdate({ place: { node, view } }: { place: Place }) {
   return (
     <SwitchAction
       name="Update automatically"
-      detail="Installs when idle"
+      detail={view.update?.fromStore ? "Installs when idle, and ends open terminals" : "Installs when idle"}
       checked={view.config.autoUpdate}
       onChange={(autoUpdate) => set.mutate({ autoUpdate })}
     />
@@ -142,11 +142,12 @@ function Version({ place }: { place: Place }) {
   const { step: stepOf, start, show } = useUpdating()
   const check = useMutation(nodeMutation("update/check", place.node))
   const step = stepOf(place)
-  const { version, byHand } = place.view.update ?? {}
+  const { update } = place.view
+  const byHand = update?.byHand
   return (
     <Row
       name="Version"
-      detail={step ? wordsOf(place, step) : check.isSuccess ? `${version} · Up to date` : version}
+      detail={step ? wordsOf(place, step) : check.isSuccess && update ? upToDate(update) : update?.version}
       problem={byHand && "By hand"}
       reason={byHand && whyByHand[byHand.why]}
     >

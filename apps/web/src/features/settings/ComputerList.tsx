@@ -41,6 +41,8 @@ function Updates({ places }: { places: Place[] }) {
   const [next, ...otherNext] = new Set(found.map(({ view }) => view.update?.next))
   const versions = new Set(places.flatMap(({ view }) => (view.status === "online" && view.update?.version) || []))
   const known = versions.size === 1 ? [...versions] : []
+  // The Store gets a version some days after npm.
+  const newest = places.some(({ view }) => view.update?.fromStore) ? "Each has the newest it can get" : "Up to date"
   if (found.length > 0)
     return (
       <Rows>
@@ -79,7 +81,7 @@ function Updates({ places }: { places: Place[] }) {
     )
   return (
     <Rows>
-      <Row name="Updates" detail={[...known, ...(check.isSuccess ? ["Up to date"] : [])].join(" · ")}>
+      <Row name="Updates" detail={[...known, ...(check.isSuccess ? [newest] : [])].join(" · ")}>
         <Button size="sm" variant="outline" busy={check.isPending} onClick={() => check.mutate(places)}>
           Check
         </Button>

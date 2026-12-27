@@ -6,7 +6,7 @@ import type { Place } from "../../data/nodes"
 import { Missing } from "../../shell/Missing"
 import { usePlaceOf } from "../../shell/use-place-of"
 import { ONCE_BY_HAND, whyByHand } from "./updates"
-import { type Step, useUpdating, wordsOf } from "./updating"
+import { type Step, upToDate, useUpdating, wordsOf } from "./updating"
 
 /** What only the person can answer or do before a computer updates. */
 export const UpdateComputerDialog: OverlayComponent = ({ overlay, close }) => {
@@ -24,13 +24,15 @@ export const UpdateComputerDialog: OverlayComponent = ({ overlay, close }) => {
 
 function Question({ place, step, onGo }: { place: Place; step: Step | undefined; onGo: (anyway: boolean) => void }) {
   const { name, view } = place
-  const { version, next } = view.update ?? {}
-  if (!step) return <Head title={`${name} is up to date`}>{version}</Head>
+  const { version, next, fromStore } = view.update ?? {}
+  if (!step) return <Head title={`${name} is up to date`}>{view.update && upToDate(view.update)}</Head>
   switch (step.is) {
     case "breaks":
       return (
         <>
-          <Head title={`Stop and update ${name}?`}>This stops what is still at work there:</Head>
+          <Head title={`Stop and update ${name}?`}>
+            {fromStore && "All terminals there end. "}This stops what is still at work there:
+          </Head>
           <ul className="flex list-disc flex-col gap-1 pl-5 text-sm wrap-anywhere">
             {step.chats.map(({ sessionId, title }) => (
               <li key={sessionId}>{title}</li>

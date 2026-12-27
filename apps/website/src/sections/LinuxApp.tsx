@@ -141,7 +141,8 @@ export function LinuxApp() {
         Run the same line over SSH, and then <code>vn login</code>. It shows a page to open on any device, which puts
         the server into your account. After that you start chats on it from your laptop or{" "}
         <a href="/claude-code-on-phone">your phone</a>, and they go on when you disconnect. If Veynode says that it ends
-        when you log out, run the line with <code>loginctl</code> that it shows, once.
+        when you log out, run the line with <code>loginctl</code> that it shows, once.{" "}
+        <a href="/claude-code-codex-on-server">All ways to use agents on a server</a>.
       </p>
 
       <h2>What does not work, or not well</h2>

@@ -1,16 +1,20 @@
 import { SHELL_LINE } from "../../parts/Command";
 import {
+  AGENTS,
   AG_CLOUD,
   AG_MOBILE,
   AG_REMOTE,
-  AGENTS,
   CHATGPT_LINUX,
   CHATGPT_REMOTE,
+  CHATGPT_SSH,
   CLAUDE_LINUX,
   CLAUDE_SSH,
   CLOUD,
   CODEX_ASKED,
+  HAND_OFF,
   LIMIT,
+  RC,
+  RC_LIMITS,
   WAIT,
 } from "../../parts/sources";
 import type { LocalizedPages } from "./types";
@@ -391,6 +395,7 @@ export const FR_PAGES: LocalizedPages = {
       ],
     },
     moreLinks: [
+      ["/fr/claude-code-codex-on-server", "Claude Code et Codex sur un serveur"],
       ["/fr/claude-code-on-phone", "Piloter Claude Code à distance"],
       ["/fr/remote-desktop", "Contrôler son PC ou Mac depuis son téléphone"],
       ["/fr/mac-mini-server", "Contrôler un Mac mini à distance"],
@@ -1051,6 +1056,287 @@ export const FR_PAGES: LocalizedPages = {
         asks: "Est-ce que cela fonctionne avec Wayland ?",
         answer:
           "Les conversations, les terminaux, Git et les pages web de Veynode, oui. Seuls l'affichage et le contrôle de tout l'écran depuis un autre appareil demandent X11.",
+      },
+    ],
+    cta: CTA,
+  },
+  "claude-code-codex-on-server": {
+    title: "Claude Code et Codex sur un serveur : SSH, VPS, téléphone",
+    description:
+      "Utilisez Claude Code et Codex sur un VPS ou votre serveur, depuis un portable ou un téléphone : tmux, Remote Control, l'application ChatGPT et Veynode comparés, avec des solutions pour SSH, les images à coller et Codex qui ne se connecte pas.",
+    headline: "Claude Code et Codex sur un serveur, depuis un portable ou un téléphone",
+    lead: "Si vous aimez le terminal, SSH et tmux suffisent. Pour Claude Code seul, Remote Control d'Anthropic marche aussi sur un serveur. Pour Codex, l'application mobile d'OpenAI passe par un Mac ou un PC Windows. Veynode s'installe sur le serveur même, avec les deux agents, et s'ouvre dans n'importe quel navigateur.",
+    disclosure:
+      "Nous développons Veynode. Les informations sur les autres viennent de la documentation d'Anthropic et d'OpenAI (consultée le 28 décembre 2026).",
+    comparison: {
+      heading: "Les quatre méthodes comparées",
+      label: "Quatre façons d'utiliser des agents de code sur un serveur",
+      names: ["Veynode", "SSH et tmux", "Claude Code seul", "Application ChatGPT en SSH"],
+      rows: [
+        [
+          "Agents",
+          "Claude Code, Codex, OpenCode et d'autres, dans une liste",
+          "Tous ceux qui marchent dans un terminal",
+          "Claude Code",
+          "Codex",
+        ],
+        [
+          "Depuis un téléphone",
+          "Oui, dans le navigateur",
+          "Avec une application SSH, dans un terminal",
+          ["Oui, avec Remote Control", RC],
+          ["Seulement via un Mac ou un PC Windows où l'application ChatGPT est ouverte", CHATGPT_REMOTE],
+        ],
+        [
+          "Quand vous vous déconnectez",
+          "Il continue",
+          "Il continue, dans tmux",
+          ["Il continue ; lancez Remote Control dans tmux", RC_LIMITS],
+          "Le guide ne le dit pas",
+        ],
+        [
+          "Ports et VPN",
+          "Rien à ouvrir",
+          "Le serveur doit être joignable en SSH",
+          ["Rien pour Remote Control ; SSH pour Claude Desktop", RC],
+          ["Le serveur doit être joignable en SSH", CHATGPT_SSH],
+        ],
+        [
+          "Coller une image",
+          "Oui, dans le message",
+          "Échoue souvent : le serveur n'a pas votre presse-papiers",
+          "Oui, dans l'application Claude",
+          "Le guide ne le dit pas",
+        ],
+      ],
+    },
+    setup: {
+      heading: "Avec Veynode",
+      command: SHELL_LINE,
+      steps: [
+        "Sur le serveur, installez la CLI de Claude Code ou de Codex et connectez-vous. Pour Codex sans navigateur : codex login --device-auth.",
+        "Toujours en SSH, lancez la commande ci-dessus.",
+        "Lancez ensuite vn login. Il affiche une page à ouvrir sur n'importe quel appareil, pour créer un compte gratuit et ajouter le serveur.",
+        "Ouvrez app.veynode.com sur le portable ou le téléphone, appuyez sur New, puis choisissez le serveur, le dossier et l'agent.",
+      ],
+      outro:
+        "Vous pouvez fermer la connexion SSH. Si Veynode prévient qu'il s'arrêtera à la fermeture de session, lancez une fois la commande loginctl qu'il affiche.",
+      picture: { shows: "home", says: "Un serveur et d'autres ordinateurs dans une seule liste" },
+    },
+    more: [
+      {
+        heading: "Avec SSH et tmux",
+        intro: "Connectez-vous au serveur et ouvrez une session qui reste active :",
+        command: "tmux new -s work",
+        items: [
+          ["Démarrer.", "Lancez-y claude ou codex."],
+          ["Quitter.", "Appuyez sur Ctrl+B, puis sur D. Le travail continue."],
+          ["Revenir.", "Lancez tmux attach -t work, aussi depuis une application SSH sur le téléphone."],
+          ["Dans l'application Claude.", "Lancez claude remote-control dans cette session tmux."],
+        ],
+      },
+      {
+        heading: "Si coller une image en SSH ne marche pas",
+        intro:
+          "Ctrl+V lit le presse-papiers de l'ordinateur où tourne Claude Code. En SSH, c'est le serveur, alors que votre capture est sur le portable.",
+        items: [
+          [
+            "Copier le fichier.",
+            "Lancez scp shot.png you@server:/tmp/ sur le portable, puis écrivez /tmp/shot.png dans le message.",
+          ],
+          [
+            "Écrire depuis un navigateur ou une application.",
+            "Dans Veynode, collez l'image dans le message : elle part avec lui sur le serveur. Depuis le téléphone, vous pouvez ajouter une photo.",
+          ],
+        ],
+      },
+      {
+        heading: "Si Codex ne se connecte pas en SSH",
+        intro: "Quand l'application ChatGPT n'atteint pas le serveur, vérifiez dans l'ordre, selon le guide d'OpenAI :",
+        items: [
+          ["SSH.", "La commande ssh doit marcher dans un terminal de l'ordinateur qui a l'application."],
+          [
+            "La configuration.",
+            "Le serveur doit avoir sa propre entrée dans ~/.ssh/config. Les entrées avec des jokers sont ignorées.",
+          ],
+          [
+            "Codex sur le serveur.",
+            "Il doit être installé et connecté, et codex doit être dans le PATH du shell de connexion.",
+          ],
+        ],
+      },
+      {
+        heading: "Avant de laisser un agent seul",
+        intro: "",
+        items: [
+          ["Utilisateur.", "Donnez-lui le sien, pas root, avec les seules clés utiles."],
+          ["SSH.", "N'acceptez que les clés, pas les mots de passe."],
+          ["Git.", "Poussez souvent : c'est votre retour en arrière."],
+        ],
+      },
+    ],
+    limits: {
+      heading: "Limites",
+      items: [
+        "Veynode a besoin d'un Linux avec glibc, comme Ubuntu, Debian ou Fedora. Alpine ne convient pas.",
+        "Un serveur sans bureau n'a pas d'écran à montrer. Conversations, terminaux, Git et pages web fonctionnent.",
+        "Veynode est une application web, absente de l'App Store et de Google Play.",
+      ],
+    },
+    moreLinks: [
+      ["/fr/several-computers", "Continuer une conversation sur un autre ordinateur"],
+      ["/fr/codex-from-phone", "Codex depuis un téléphone"],
+      ["/fr/claude-code-laptop-closed", "Claude Code continue-t-il si le PC portable est fermé ?"],
+    ],
+    faqHeading: "Questions fréquentes",
+    faqs: [
+      {
+        asks: "Peut-on utiliser Codex sur un serveur Linux depuis un téléphone, sans Mac ni PC au milieu ?",
+        answer:
+          "Avec Veynode, oui : il tourne sur le serveur et s'ouvre dans le navigateur du téléphone. L'application mobile ChatGPT se connecte à un Mac ou à un PC Windows, qui joint le serveur en SSH. Le support d'OpenAI a confirmé en octobre 2026 qu'il n'y a pas de connexion directe.",
+      },
+      {
+        asks: "Combien de mémoire faut-il ?",
+        answer:
+          "Anthropic demande au moins 4 Go pour Claude Code, en x64 ou ARM64. Ajoutez ce qu'il faut pour vos builds et vos tests.",
+      },
+      {
+        asks: "Claude Code s'arrête-t-il si SSH se coupe ?",
+        answer:
+          "Dans une session SSH ordinaire, oui : il se termine avec le terminal. Lancez-le dans tmux ou screen, ou dans Veynode, qui tourne en arrière-plan.",
+      },
+      {
+        asks: "Comment se connecter sur un serveur sans navigateur ?",
+        answer:
+          "Claude Code affiche une adresse à ouvrir sur n'importe quel appareil, puis demande le code obtenu. Pour Codex, lancez codex login --device-auth, après avoir activé les codes d'appareil dans la sécurité de votre compte ChatGPT.",
+      },
+      {
+        asks: "Faut-il un VPS ?",
+        answer: "Non. Tout ordinateur qui reste allumé convient, comme un vieux portable sous Linux ou un Mac mini.",
+      },
+    ],
+    cta: CTA,
+  },
+  "several-computers": {
+    title: "Continuer Claude Code et Codex sur un autre ordinateur",
+    description:
+      "Comment reprendre une conversation Claude Code ou Codex sur un autre ordinateur ? Remote Control, Hand off de Codex, outils de synchronisation et Veynode comparés, avec les étapes pour déplacer une session à la main.",
+    headline: "Continuer une conversation Claude Code ou Codex sur un autre ordinateur",
+    lead: "Une conversation reste sur l'ordinateur où elle a commencé. Le plus simple pour la reprendre ailleurs est de l'ouvrir à distance, pas de la copier. Claude Code et Codex le font chacun pour leurs propres conversations. Veynode le fait pour les deux, avec tous vos ordinateurs dans une seule liste.",
+    disclosure:
+      "Nous développons Veynode. Les informations sur les autres viennent de la documentation d'Anthropic et d'OpenAI (consultée le 28 décembre 2026).",
+    comparison: {
+      heading: "Les quatre méthodes comparées",
+      label: "Quatre façons de continuer une conversation sur un autre ordinateur",
+      names: ["Veynode", "Claude Code", "Codex dans ChatGPT", "Outils de synchronisation"],
+      rows: [
+        [
+          "Comment continuer",
+          "Vous l'ouvrez depuis l'autre ordinateur ; elle ne bouge pas",
+          ["Idem, avec Remote Control", RC],
+          ["Idem, ou Hand off la déplace", HAND_OFF],
+          "Ses fichiers sont copiés",
+        ],
+        [
+          "Le premier ordinateur doit être allumé",
+          "Oui",
+          ["Oui", RC],
+          ["Oui ; plus après Hand off", CHATGPT_REMOTE],
+          "Plus après la copie",
+        ],
+        [
+          "Le code sur le second",
+          "Inutile",
+          "Inutile",
+          ["Pour Hand off seulement : le même dépôt Git", HAND_OFF],
+          "Nécessaire, de préférence au même chemin",
+        ],
+        ["Agents", "Claude Code, Codex, OpenCode et d'autres, dans une liste", "Claude Code", "Codex", "Selon l'outil"],
+        [
+          "Ordinateurs",
+          "Mac (Apple silicon), Windows 11, Linux",
+          "Mac, Windows, Linux",
+          ["Mac et Windows, les autres en SSH", CHATGPT_REMOTE],
+          "Selon l'outil",
+        ],
+        ["Aussi depuis un téléphone", "Oui", ["Oui", RC], ["Oui", CHATGPT_REMOTE], "Non"],
+      ],
+    },
+    setup: {
+      heading: "Avec Veynode",
+      command: SHELL_LINE,
+      steps: [
+        "Créez un compte gratuit sur app.veynode.com, pour autant d'ordinateurs que vous voulez.",
+        "Sur le premier, sous Mac ou Linux, lancez la commande ci-dessus, puis vn login. Sur Windows 11, installez Veynode depuis le Microsoft Store et connectez-vous.",
+        "Faites de même sur les autres. Un serveur sans bureau convient aussi.",
+        "Commencez une conversation sur un ordinateur, puis ouvrez la même sur un autre ou sur le téléphone.",
+      ],
+      outro:
+        "L'agent continue là où se trouve le code, avec le forfait et les connexions de cet ordinateur. Les échanges entre vos appareils sont chiffrés de bout en bout.",
+      picture: { shows: "home", says: "Les conversations de trois ordinateurs dans une liste" },
+    },
+    more: [
+      {
+        heading: "Déplacer une session Claude Code à la main",
+        intro: "Quand le premier ordinateur sera éteint ou remplacé. Trouvez-y le fichier de la session :",
+        command: "ls -t ~/.claude/projects/*/*.jsonl",
+        items: [
+          ["Terminez d'abord la session.", "Apportez le code avec Git : le fichier ne le contient pas."],
+          ["Gardez la même version.", "Le format du fichier change d'une version de Claude Code à l'autre."],
+          [
+            "Copiez et reprenez.",
+            "Copiez le fichier, puis lancez claude --resume dans le dossier du projet, suivi du chemin complet du fichier.",
+          ],
+          ["Ne le publiez pas.", "Il contient tout ce qui a été dit et lu dans la session : pas de dépôt public."],
+        ],
+      },
+      {
+        heading: "Ce que vous avez aussi de chaque ordinateur",
+        intro: "",
+        items: [
+          ["Des onglets à côté de la conversation.", "Terminaux, Git, fichiers et pages web de son localhost."],
+          ["Tout son bureau.", "À voir et à utiliser, s'il en a un."],
+          [
+            "Ses logiciels, pour un agent d'un autre ordinateur.",
+            "Nommez-le avec @ dans la conversation. L'agent vous demande d'abord.",
+          ],
+        ],
+      },
+    ],
+    limits: {
+      heading: "Limites",
+      items: [
+        "Veynode ne copie ni conversations ni code d'un ordinateur à l'autre. Pour le code, Git reste l'outil.",
+        "Un ordinateur doit être allumé et en ligne pour ouvrir ses conversations.",
+        "Les Mac à processeur Intel et les Linux sans glibc, comme Alpine, ne sont pas pris en charge.",
+      ],
+    },
+    moreLinks: [
+      ["/fr/claude-code-codex-on-server", "Claude Code et Codex sur un serveur"],
+      ["/fr/claude-code-laptop-closed", "Claude Code continue-t-il si le PC portable est fermé ?"],
+      ["/fr/claude-code-on-phone", "Claude Code depuis un téléphone"],
+    ],
+    faqHeading: "Questions fréquentes",
+    faqs: [
+      {
+        asks: "Claude Code synchronise-t-il les sessions entre ordinateurs ?",
+        answer:
+          "Pas les sessions locales : elles restent dans le dossier .claude de l'ordinateur. Avec Remote Control, vous les ouvrez depuis un autre appareil tant que le premier est allumé. Les sessions cloud sont sur les serveurs d'Anthropic, donc sur tous vos appareils.",
+      },
+      {
+        asks: "Codex synchronise-t-il les conversations entre ordinateurs ?",
+        answer:
+          "Une conversation locale reste sur son ordinateur. Dans l'application ChatGPT, vous pouvez l'ouvrir depuis un autre appareil, ou la déplacer avec Hand off vers un ordinateur connecté qui a le même dépôt Git.",
+      },
+      {
+        asks: "Peut-on reprendre une session Claude Code commencée dans le terminal ?",
+        answer:
+          "Oui. Dans Veynode, appuyez sur New, puis sur Continue an earlier chat, et choisissez-la. Vous pourrez ensuite l'ouvrir sur vos autres appareils. Fermez-la d'abord dans le terminal, pour ne pas écrire à deux dedans.",
+      },
+      {
+        asks: "Faut-il ouvrir un port ou installer un VPN ?",
+        answer:
+          "Pas avec Veynode. Chaque ordinateur se connecte lui-même à la passerelle, qui ne peut pas lire ce qu'elle transmet.",
       },
     ],
     cta: CTA,

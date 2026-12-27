@@ -172,6 +172,7 @@ export default defineConfig({
         },
         { path: "/antigravity-from-phone", prerender: { outputPath: "/antigravity-from-phone.html" } },
         { path: "/claude-code-linux-app", prerender: { outputPath: "/claude-code-linux-app.html" } },
+        { path: "/claude-code-codex-on-server", prerender: { outputPath: "/claude-code-codex-on-server.html" } },
         { path: "/mac-mini-server", prerender: { outputPath: "/mac-mini-server.html" } },
         { path: "/happy-coder-alternative", prerender: { outputPath: "/happy-coder-alternative.html" } },
         { path: "/ios-simulator-remote", prerender: { outputPath: "/ios-simulator-remote.html" } },

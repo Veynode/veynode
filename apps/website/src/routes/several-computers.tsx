@@ -10,12 +10,13 @@ export const Route = createFileRoute("/several-computers")({
   head: () =>
     topicHead({
       path: "/several-computers",
-      title: "Run Claude Code and Codex on multiple computers",
+      title: "Continue Claude Code and Codex on another computer",
       description:
-        "One list for the coding agents on your Mac, Mac mini, Windows and Linux computers. Four ways compared, with sources: Veynode, Claude Desktop over SSH, the ChatGPT app, tmux.",
-      headline: "Coding agents on multiple computers, in one place",
+        "How to go on with a Claude Code or Codex chat on another computer: Remote Control, Codex Hand off, sync tools and Veynode compared, and the steps to move a Claude Code session by hand.",
+      headline: "Continue Claude Code and Codex chats on another computer",
       written: "2026-12-26",
       changed: "2026-12-28",
+      alternates: "several-computers",
       faqs: SEVERAL_FAQS,
     }),
   component: Page,

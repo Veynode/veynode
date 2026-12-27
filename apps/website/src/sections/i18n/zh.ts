@@ -1,16 +1,20 @@
 import { SHELL_LINE } from "../../parts/Command";
 import {
+  AGENTS,
   AG_CLOUD,
   AG_MOBILE,
   AG_REMOTE,
-  AGENTS,
   CHATGPT_LINUX,
   CHATGPT_REMOTE,
+  CHATGPT_SSH,
   CLAUDE_LINUX,
   CLAUDE_SSH,
   CLOUD,
   CODEX_ASKED,
+  HAND_OFF,
   LIMIT,
+  RC,
+  RC_LIMITS,
   WAIT,
 } from "../../parts/sources";
 import type { LocalizedPages } from "./types";
@@ -362,6 +366,7 @@ export const ZH_PAGES: LocalizedPages = {
       ],
     },
     moreLinks: [
+      ["/zh/claude-code-codex-on-server", "在服务器上跑 Claude Code 和 Codex"],
       ["/zh/claude-code-on-phone", "Claude Code 手机远程控制"],
       ["/zh/remote-desktop", "用手机远程控制整台电脑"],
       ["/zh/mac-mini-server", "远程控制 Mac mini"],
@@ -897,6 +902,244 @@ export const ZH_PAGES: LocalizedPages = {
         asks: "Wayland 能用吗？",
         answer: "Veynode 的对话、终端、Git 和网页都能用。只有从别的设备看和操作整个屏幕需要 X11。",
       },
+    ],
+    cta: CTA,
+  },
+  "claude-code-codex-on-server": {
+    title: "服务器上跑 Claude Code、Codex：SSH、VPS、手机连接",
+    description:
+      "在云服务器或 VPS 上跑 Claude Code 和 Codex，用电脑或手机连：对比 tmux、Remote Control、ChatGPT 应用和 Veynode，附 SSH 断线、不能粘贴图片、Codex SSH 连接失败的解决办法。",
+    headline: "在服务器上跑 Claude Code 和 Codex，用电脑或手机连",
+    lead: "习惯用终端，SSH 加 tmux 就够了。只用 Claude Code，官方的 Remote Control 在服务器上也能用。Codex 要用官方手机 App 连，中间得有一台 Mac 或 Windows 电脑。Veynode 直接装在服务器上，两个 Agent 都能跑，用浏览器就能打开。",
+    disclosure: "我们开发了 Veynode。其他工具的信息来自 Anthropic 和 OpenAI 的官方文档（2026 年 12 月 28 日查阅）。",
+    comparison: {
+      heading: "四种方法对比",
+      label: "在服务器上使用编程 Agent 的四种方法",
+      names: ["Veynode", "SSH + tmux", "Claude Code 自带功能", "ChatGPT 应用 + SSH"],
+      rows: [
+        ["支持的 Agent", "Claude Code、Codex、OpenCode 等在同一个列表", "能在终端里运行的都行", "Claude Code", "Codex"],
+        [
+          "用手机连",
+          "支持，用浏览器打开",
+          "用 SSH App，在终端里操作",
+          ["支持（Remote Control）", RC],
+          ["要经过一台开着 ChatGPT 应用的 Mac 或 Windows 电脑", CHATGPT_REMOTE],
+        ],
+        [
+          "断开连接后",
+          "继续跑",
+          "在 tmux 里会继续跑",
+          ["继续跑，Remote Control 要在 tmux 里启动", RC_LIMITS],
+          "文档没有说明",
+        ],
+        [
+          "端口和 VPN",
+          "不用开端口",
+          "SSH 要能连到服务器",
+          ["Remote Control 不用开端口；Claude Desktop 要用 SSH", RC],
+          ["SSH 要能连到服务器", CHATGPT_SSH],
+        ],
+        [
+          "粘贴图片",
+          "支持，直接粘贴到消息里",
+          "经常失败，服务器读不到你的剪贴板",
+          "在 Claude 应用里可以",
+          "文档没有说明",
+        ],
+      ],
+    },
+    setup: {
+      heading: "用 Veynode 设置",
+      command: SHELL_LINE,
+      steps: [
+        "在服务器上装好 Claude Code 或 Codex 的 CLI 并登录。Codex 没有浏览器时用 codex login --device-auth。",
+        "还在 SSH 里，运行上面的命令。",
+        "再运行 vn login。它会给出一个网页，在任意设备上打开，免费注册并添加这台服务器。",
+        "在电脑或手机上打开 app.veynode.com，点 New，选服务器、文件夹和 Agent。",
+      ],
+      outro: "现在可以断开 SSH 了。如果 Veynode 提示退出登录后会停止，把它给出的 loginctl 命令运行一次。",
+      picture: { shows: "home", says: "服务器和其他电脑在一个列表里" },
+    },
+    more: [
+      {
+        heading: "用 SSH + tmux",
+        intro: "先连上服务器，开一个断线也不会结束的会话：",
+        command: "tmux new -s work",
+        items: [
+          ["启动。", "在里面运行 claude 或 codex。"],
+          ["离开。", "先按 Ctrl+B，再按 D，它会继续跑。"],
+          ["回来。", "运行 tmux attach -t work，手机上的 SSH App 也可以。"],
+          ["用 Claude 手机 App 连。", "在这个 tmux 会话里运行 claude remote-control。"],
+        ],
+      },
+      {
+        heading: "SSH 里不能粘贴图片",
+        intro: "Ctrl+V 读的是 Claude Code 所在电脑的剪贴板。用 SSH 时那是服务器，而截图在你自己的电脑上。",
+        items: [
+          ["把文件传过去。", "在自己的电脑上运行 scp shot.png you@server:/tmp/，再在消息里写 /tmp/shot.png。"],
+          ["改用浏览器或 App。", "在 Veynode 里直接把图片粘贴到消息里，它会一起传到服务器。手机上可以加照片。"],
+        ],
+      },
+      {
+        heading: "Codex SSH 连接失败",
+        intro: "ChatGPT 应用连不上服务器时，按 OpenAI 的指南依次检查：",
+        items: [
+          ["SSH 本身。", "在装了应用的电脑上，终端里要能用 ssh 连上服务器。"],
+          ["配置。", "服务器要在 ~/.ssh/config 里有单独的一条。带通配符的条目会被忽略。"],
+          ["服务器上的 Codex。", "要装好并登录，而且登录 shell 的 PATH 里能找到 codex。"],
+        ],
+      },
+      {
+        heading: "让 Agent 自己跑之前",
+        intro: "",
+        items: [
+          ["账号。", "给它单独的用户，不要用 root，只放工作需要的密钥。"],
+          ["SSH。", "只允许密钥登录，关掉密码登录。"],
+          ["Git。", "经常推送，Agent 改坏了还能回退。"],
+        ],
+      },
+    ],
+    limits: {
+      heading: "限制",
+      items: [
+        "Veynode 需要使用 glibc 的 Linux，如 Ubuntu、Debian、Fedora，不支持 Alpine。",
+        "没有桌面的服务器就没有屏幕可看，对话、终端、Git 和网页都能用。",
+        "Veynode 是网页应用，App Store 和 Google Play 里没有。",
+      ],
+    },
+    moreLinks: [
+      ["/zh/several-computers", "在另一台电脑上接着聊"],
+      ["/zh/codex-from-phone", "用手机远程控制 Codex"],
+      ["/zh/claude-code-laptop-closed", "合上笔记本，Claude Code 还会继续跑吗？"],
+    ],
+    faqHeading: "常见问题",
+    faqs: [
+      {
+        asks: "不经过 Mac 或 Windows，手机能直接连 Linux 服务器上的 Codex 吗？",
+        answer:
+          "用 Veynode 可以：它就装在服务器上，手机用浏览器打开。ChatGPT 手机 App 只能连 Mac 或 Windows 电脑，再由那台电脑通过 SSH 连服务器。OpenAI 客服在 2026 年 10 月确认过，目前不能直接连。",
+      },
+      {
+        asks: "服务器要多大内存？",
+        answer: "Anthropic 对 Claude Code 的要求是 4 GB 以上，x64 或 ARM64。你自己的构建和测试要另算。",
+      },
+      {
+        asks: "SSH 断开，Claude Code 会停吗？",
+        answer:
+          "直接在 SSH 里运行会停，它随终端一起结束。放在 tmux 或 screen 里，或者用在后台运行的 Veynode，就会继续。",
+      },
+      {
+        asks: "服务器没有浏览器，怎么登录？",
+        answer:
+          "Claude Code 会显示一个网址，在任意设备上打开，再把得到的代码粘贴回来。Codex 运行 codex login --device-auth，要先在 ChatGPT 账号的安全设置里打开设备代码登录。",
+      },
+      { asks: "一定要租 VPS 吗？", answer: "不用。一直开着的电脑都行，比如装了 Linux 的旧笔记本或 Mac mini。" },
+    ],
+    cta: CTA,
+  },
+  "several-computers": {
+    title: "Claude Code、Codex 换电脑接着聊：多设备同步对话的方法",
+    description:
+      "换一台电脑，怎么接着用 Claude Code 或 Codex 的对话？对比 Remote Control、Codex 的 Hand off、同步工具和 Veynode，附手动迁移 Claude Code 会话的步骤。",
+    headline: "换一台电脑，接着聊 Claude Code 和 Codex",
+    lead: "对话留在开始它的那台电脑上。想在另一台上接着聊，最省事的办法是远程打开它，不用把文件拷过来。Claude Code 和 Codex 都能这样打开自己的对话；Veynode 两个都行，所有电脑的对话在一个列表里。",
+    disclosure: "我们开发了 Veynode。其他工具的信息来自 Anthropic 和 OpenAI 的官方文档（2026 年 12 月 28 日查阅）。",
+    comparison: {
+      heading: "四种方法对比",
+      label: "换电脑接着聊的四种方法",
+      names: ["Veynode", "Claude Code", "ChatGPT 应用里的 Codex", "文件同步工具"],
+      rows: [
+        [
+          "怎么接着聊",
+          "从另一台电脑打开，对话留在原处",
+          ["一样，用 Remote Control", RC],
+          ["一样，也可以用 Hand off 搬过去", HAND_OFF],
+          "把对话文件拷过去",
+        ],
+        ["原来的电脑要开着", "要", ["要", RC], ["要；用 Hand off 搬走后不用", CHATGPT_REMOTE], "拷完就不用"],
+        [
+          "第二台电脑上要有代码",
+          "不用",
+          "不用",
+          ["只有 Hand off 要：同一个 Git 仓库", HAND_OFF],
+          "要，最好放在相同的路径",
+        ],
+        ["支持的 Agent", "Claude Code、Codex、OpenCode 等在同一个列表", "Claude Code", "Codex", "看工具"],
+        [
+          "支持的电脑",
+          "Mac（Apple 芯片）、Windows 11、Linux",
+          "Mac、Windows、Linux",
+          ["Mac 和 Windows，其他的用 SSH", CHATGPT_REMOTE],
+          "看工具",
+        ],
+        ["手机上也能接着聊", "支持", ["支持", RC], ["支持", CHATGPT_REMOTE], "不支持"],
+      ],
+    },
+    setup: {
+      heading: "用 Veynode 设置",
+      command: SHELL_LINE,
+      steps: [
+        "在 app.veynode.com 免费注册，电脑数量不限。",
+        "第一台电脑：Mac 或 Linux 运行上面的命令，再运行 vn login；Windows 11 从 Microsoft Store 安装并登录。",
+        "其他电脑也这样做，没有桌面的服务器也行。",
+        "在一台电脑上开始对话，在另一台或手机上打开同一个对话。",
+      ],
+      outro: "Agent 在代码所在的电脑上继续跑，用那台电脑上的套餐和登录。设备之间的通信端到端加密。",
+      picture: { shows: "home", says: "三台电脑的对话在一个列表里" },
+    },
+    more: [
+      {
+        heading: "手动迁移 Claude Code 会话",
+        intro: "适合原来的电脑要关机或换掉的时候。先在旧电脑上找到会话文件：",
+        command: "ls -t ~/.claude/projects/*/*.jsonl",
+        items: [
+          ["先结束会话。", "代码用 Git 带到新电脑，会话文件里没有代码。"],
+          ["版本要一样。", "两台电脑用同一个版本的 Claude Code，文件格式会随版本变。"],
+          ["拷过去再恢复。", "把文件拷到新电脑，在项目文件夹里运行 claude --resume，后面写这个文件的完整路径。"],
+          ["别公开。", "文件里有会话中说过和读过的所有内容，不要放进公开仓库。"],
+        ],
+      },
+      {
+        heading: "每台电脑上还能用什么",
+        intro: "",
+        items: [
+          ["对话旁的标签页。", "终端、Git、文件，还有那台电脑 localhost 上的网页。"],
+          ["整个桌面。", "有桌面的电脑，可以远程看和操作。"],
+          ["让 Agent 用另一台电脑的应用。", "在对话里用 @ 选那台电脑，它会先问你。"],
+        ],
+      },
+    ],
+    limits: {
+      heading: "限制",
+      items: [
+        "Veynode 不会把对话或代码拷到另一台电脑，代码还是用 Git 同步。",
+        "电脑要开着并联网，才能打开上面的对话。",
+        "不支持 Intel 芯片的 Mac，也不支持没有 glibc 的 Linux，如 Alpine。",
+      ],
+    },
+    moreLinks: [
+      ["/zh/claude-code-codex-on-server", "在服务器上跑 Claude Code 和 Codex"],
+      ["/zh/claude-code-laptop-closed", "合上笔记本，Claude Code 还会继续跑吗？"],
+      ["/zh/claude-code-on-phone", "Claude Code 手机远程控制"],
+    ],
+    faqHeading: "常见问题",
+    faqs: [
+      {
+        asks: "Claude Code 会在电脑之间同步会话吗？",
+        answer:
+          "本地会话不会，它们存在那台电脑的 .claude 文件夹里。原来的电脑开着时，可以用 Remote Control 从别的设备打开。云端会话在 Anthropic 的服务器上，所有设备都能看到。",
+      },
+      {
+        asks: "Codex 会在电脑之间同步聊天记录吗？",
+        answer:
+          "本地对话留在原来的电脑上。在 ChatGPT 应用里，可以从别的设备打开它，也可以用 Hand off 搬到另一台已连接、有同一个 Git 仓库的电脑。",
+      },
+      {
+        asks: "终端里开始的 Claude Code 会话能接着用吗？",
+        answer:
+          "能。在 Veynode 里点 New，再点 Continue an earlier chat 选它，之后别的设备也能打开。先在终端里结束它，避免两边同时写。",
+      },
+      { asks: "要开端口或装 VPN 吗？", answer: "用 Veynode 不需要。每台电脑自己连到网关，网关看不到转发的内容。" },
     ],
     cta: CTA,
   },

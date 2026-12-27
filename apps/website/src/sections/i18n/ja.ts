@@ -1,16 +1,20 @@
 import { SHELL_LINE } from "../../parts/Command";
 import {
+  AGENTS,
   AG_CLOUD,
   AG_MOBILE,
   AG_REMOTE,
-  AGENTS,
   CHATGPT_LINUX,
   CHATGPT_REMOTE,
+  CHATGPT_SSH,
   CLAUDE_LINUX,
   CLAUDE_SSH,
   CLOUD,
   CODEX_ASKED,
+  HAND_OFF,
   LIMIT,
+  RC,
+  RC_LIMITS,
   WAIT,
 } from "../../parts/sources";
 import type { LocalizedPages } from "./types";
@@ -410,6 +414,7 @@ export const JA_PAGES: LocalizedPages = {
       ],
     },
     moreLinks: [
+      ["/ja/claude-code-codex-on-server", "サーバーの Claude Code と Codex を使う"],
       ["/ja/claude-code-on-phone", "Claude Code をスマホから操作する"],
       ["/ja/remote-desktop", "スマホからパソコンを遠隔操作"],
       ["/ja/mac-mini-server", "Mac mini をリモート操作"],
@@ -1140,6 +1145,279 @@ export const JA_PAGES: LocalizedPages = {
         asks: "Wayland でも使えますか？",
         answer:
           "Veynode のチャット、ターミナル、Git、Web ページは使えます。他の端末から画面全体を見て操作する機能だけは X11 が必要です。",
+      },
+    ],
+    cta: CTA,
+  },
+  "claude-code-codex-on-server": {
+    title: "Claude Code・Codex をサーバーで動かす：SSH・VPS・スマホ接続",
+    description:
+      "VPS や自宅サーバーで Claude Code と Codex を動かし、PC やスマホから使う方法を比較。SSH が切れたとき、画像を貼り付けできないとき、Codex の SSH 接続ができないときの対処法も。",
+    headline: "サーバーの Claude Code と Codex を PC やスマホから使う",
+    lead: "ターミナルに慣れているなら、SSH と tmux で十分です。Claude Code だけなら、公式の Remote Control がサーバーでも使えます。Codex を公式のスマホアプリから使うには、間に Mac か Windows PC が必要です。Veynode はサーバーに直接入れて両方を動かし、ブラウザから開けます。",
+    disclosure:
+      "私たちは Veynode を開発しています。他のツールに関する記載は Anthropic と OpenAI の公式ドキュメントに基づいています（2026 年 12 月 28 日確認）。",
+    comparison: {
+      heading: "4 つの方法の比較",
+      label: "サーバーでコーディングエージェントを使う 4 つの方法",
+      names: ["Veynode", "SSH と tmux", "Claude Code の標準機能", "ChatGPT アプリと SSH"],
+      rows: [
+        [
+          "エージェント",
+          "Claude Code・Codex・OpenCode などを 1 つの一覧で",
+          "ターミナルで動くものすべて",
+          "Claude Code",
+          "Codex",
+        ],
+        [
+          "スマホから",
+          "ブラウザで使える",
+          "SSH アプリのターミナルで操作",
+          ["Remote Control で使える", RC],
+          ["ChatGPT アプリを開いた Mac か Windows PC を経由", CHATGPT_REMOTE],
+        ],
+        [
+          "接続を切ったあと",
+          "動き続ける",
+          "tmux の中なら動き続ける",
+          ["動き続ける。Remote Control は tmux の中で起動", RC_LIMITS],
+          "ドキュメントに記載なし",
+        ],
+        [
+          "ポートと VPN",
+          "開放は不要",
+          "SSH でサーバーに届くこと",
+          ["Remote Control は不要。Claude Desktop は SSH", RC],
+          ["SSH でサーバーに届くこと", CHATGPT_SSH],
+        ],
+        [
+          "画像の貼り付け",
+          "メッセージに貼り付けできる",
+          "失敗しやすい。サーバーから手元のクリップボードは見えない",
+          "Claude アプリでは可",
+          "ドキュメントに記載なし",
+        ],
+      ],
+    },
+    setup: {
+      heading: "Veynode での設定",
+      command: SHELL_LINE,
+      steps: [
+        "サーバーに Claude Code か Codex の CLI を入れてサインインします。ブラウザなしで Codex にサインインするには codex login --device-auth を使います。",
+        "SSH のまま、上のコマンドを実行します。",
+        "続けて vn login を実行します。表示されたページを手元の端末で開き、無料アカウントを作ってサーバーを追加します。",
+        "PC かスマホで app.veynode.com を開き、New からサーバー・フォルダ・エージェントを選びます。",
+      ],
+      outro:
+        "これで SSH を切っても大丈夫です。ログアウトで終了すると表示されたら、案内された loginctl のコマンドを一度実行します。",
+      picture: { shows: "home", says: "サーバーと他の PC を 1 つの一覧で確認" },
+    },
+    more: [
+      {
+        heading: "SSH と tmux を使う",
+        intro: "サーバーに接続し、切断しても残るセッションを開きます。",
+        command: "tmux new -s work",
+        items: [
+          ["起動:", "その中で claude か codex を実行します。"],
+          ["離れる:", "Ctrl+B のあとに D を押します。作業は続きます。"],
+          ["戻る:", "tmux attach -t work を実行します。スマホの SSH アプリからも戻れます。"],
+          ["Claude のスマホアプリから使う:", "この tmux の中で claude remote-control を実行します。"],
+        ],
+      },
+      {
+        heading: "SSH で画像を貼り付けできないとき",
+        intro:
+          "Ctrl+V が読むのは、Claude Code が動いているマシンのクリップボードです。SSH ではサーバーのものになり、手元のスクリーンショットは見えません。",
+        items: [
+          [
+            "ファイルを送る:",
+            "手元の PC で scp shot.png you@server:/tmp/ を実行し、メッセージに /tmp/shot.png と書きます。",
+          ],
+          [
+            "ブラウザやアプリから送る:",
+            "Veynode ではメッセージに画像を貼り付けると、一緒にサーバーへ送られます。スマホからは写真を追加できます。",
+          ],
+        ],
+      },
+      {
+        heading: "Codex の SSH 接続ができないとき",
+        intro: "ChatGPT アプリからサーバーにつながらないときは、OpenAI のガイドに沿って順に確認します。",
+        items: [
+          ["SSH:", "アプリを入れた PC のターミナルから、ssh でサーバーに入れる。"],
+          ["設定:", "~/.ssh/config にそのサーバー専用の項目がある。ワイルドカードの項目は無視されます。"],
+          ["サーバー側の Codex:", "インストールとサインインが済んでいて、ログインシェルの PATH に codex がある。"],
+        ],
+      },
+      {
+        heading: "エージェントに任せる前に",
+        intro: "",
+        items: [
+          ["ユーザー:", "root ではなく専用のユーザーを使い、必要な鍵だけを置きます。"],
+          ["SSH:", "パスワードではなく鍵だけでログインできるようにします。"],
+          ["Git:", "こまめに push しておくと、壊れても戻せます。"],
+        ],
+      },
+    ],
+    limits: {
+      heading: "制限事項",
+      items: [
+        "Veynode には Ubuntu、Debian、Fedora など glibc の Linux が必要です。Alpine では動きません。",
+        "デスクトップのないサーバーには表示できる画面がありません。チャット、ターミナル、Git、Web ページは使えます。",
+        "Veynode は Web アプリです。App Store と Google Play にはありません。",
+      ],
+    },
+    moreLinks: [
+      ["/ja/several-computers", "別の PC で会話の続きをする"],
+      ["/ja/codex-from-phone", "Codex をスマホから操作する"],
+      ["/ja/claude-code-laptop-closed", "PC を閉じても Claude Code は動き続ける？"],
+    ],
+    faqHeading: "よくある質問",
+    faqs: [
+      {
+        asks: "Mac や Windows を経由せず、スマホから Linux サーバーの Codex を使えますか？",
+        answer:
+          "Veynode なら使えます。サーバーで動かし、スマホのブラウザで開きます。ChatGPT のスマホアプリがつながるのは Mac か Windows PC で、そこから SSH でサーバーに接続します。直接つなぐ方法がないことは、2026 年 10 月に OpenAI のサポートが回答しています。",
+      },
+      {
+        asks: "サーバーのメモリはどのくらい必要ですか？",
+        answer: "Claude Code の要件は 4 GB 以上、x64 か ARM64 です。ビルドやテストの分は別に見込んでください。",
+      },
+      {
+        asks: "SSH が切れると Claude Code は止まりますか？",
+        answer:
+          "SSH で直接起動した場合は、ターミナルと一緒に終了します。tmux か screen の中で起動するか、裏で動く Veynode を使えば続きます。",
+      },
+      {
+        asks: "ブラウザのないサーバーではどうサインインしますか？",
+        answer:
+          "Claude Code は URL を表示します。手元の端末で開き、表示されたコードを貼り付けます。Codex は codex login --device-auth を実行します。先に ChatGPT のセキュリティ設定でデバイスコードを有効にしてください。",
+      },
+      {
+        asks: "VPS は必須ですか？",
+        answer: "いいえ。つけたままにできる PC なら使えます。Linux を入れた古いノート PC や Mac mini でも構いません。",
+      },
+    ],
+    cta: CTA,
+  },
+  "several-computers": {
+    title: "Claude Code・Codex の会話を別の PC で続ける：複数端末で同期",
+    description:
+      "Claude Code や Codex の会話を別の PC で続けるには？Remote Control、Codex の Hand off、同期ツール、Veynode を比較し、Claude Code のセッションを手動で移す手順も説明します。",
+    headline: "Claude Code と Codex の会話を別の PC で続ける",
+    lead: "会話は、始めた PC に残ります。別の PC で続けるには、ファイルをコピーするより、離れた場所から開くのが簡単です。Claude Code も Codex も、自分の会話ならこれができます。Veynode は両方に対応し、すべての PC の会話を 1 つの一覧で開けます。",
+    disclosure:
+      "私たちは Veynode を開発しています。他のツールに関する記載は Anthropic と OpenAI の公式ドキュメントに基づいています（2026 年 12 月 28 日確認）。",
+    comparison: {
+      heading: "4 つの方法の比較",
+      label: "会話を別の PC で続ける 4 つの方法",
+      names: ["Veynode", "Claude Code", "ChatGPT アプリの Codex", "ファイル同期ツール"],
+      rows: [
+        [
+          "続け方",
+          "別の PC から開く。会話は元の PC のまま",
+          ["同じ（Remote Control）", RC],
+          ["同じ。Hand off で移すこともできる", HAND_OFF],
+          "会話のファイルをコピー",
+        ],
+        [
+          "元の PC をつけておく",
+          "必要",
+          ["必要", RC],
+          ["必要。Hand off のあとは不要", CHATGPT_REMOTE],
+          "コピー後は不要",
+        ],
+        [
+          "2 台目のコード",
+          "不要",
+          "不要",
+          ["Hand off のときだけ、同じ Git リポジトリが必要", HAND_OFF],
+          "必要。同じパスが望ましい",
+        ],
+        ["エージェント", "Claude Code・Codex・OpenCode などを 1 つの一覧で", "Claude Code", "Codex", "ツールによる"],
+        [
+          "対応 PC",
+          "Mac（Apple シリコン）・Windows 11・Linux",
+          "Mac・Windows・Linux",
+          ["Mac と Windows。他は SSH", CHATGPT_REMOTE],
+          "ツールによる",
+        ],
+        ["スマホからも続ける", "できる", ["できる", RC], ["できる", CHATGPT_REMOTE], "できない"],
+      ],
+    },
+    setup: {
+      heading: "Veynode での設定",
+      command: SHELL_LINE,
+      steps: [
+        "app.veynode.com で無料アカウントを作ります。PC の台数に制限はありません。",
+        "1 台目：Mac・Linux は上のコマンドを実行し、続けて vn login を実行します。Windows 11 は Microsoft Store から入れてサインインします。",
+        "他の PC でも同じようにします。デスクトップのないサーバーも使えます。",
+        "1 台でチャットを始め、別の PC かスマホで同じチャットを開きます。",
+      ],
+      outro:
+        "エージェントはコードのある PC で動き続け、その PC のプランとサインインを使います。端末間の通信はエンドツーエンドで暗号化されます。",
+      picture: { shows: "home", says: "3 台の PC の会話を 1 つの一覧で確認" },
+    },
+    more: [
+      {
+        heading: "Claude Code のセッションを手動で移す",
+        intro: "元の PC を止めるときや買い替えるときの方法です。まず元の PC でセッションのファイルを探します。",
+        command: "ls -t ~/.claude/projects/*/*.jsonl",
+        items: [
+          [
+            "先に終了する:",
+            "セッションを終え、コードは Git で新しい PC に移します。ファイルにコードは入っていません。",
+          ],
+          ["バージョンをそろえる:", "ファイル形式はバージョンで変わるため、両方の PC で同じ Claude Code を使います。"],
+          [
+            "コピーして再開する:",
+            "ファイルを新しい PC に置き、プロジェクトのフォルダで claude --resume に続けてファイルのフルパスを指定します。",
+          ],
+          ["公開しない:", "会話と読み込んだ内容がすべて入っているため、公開リポジトリには置かないでください。"],
+        ],
+      },
+      {
+        heading: "それぞれの PC でできること",
+        intro: "",
+        items: [
+          ["チャットの横のタブ:", "ターミナル、Git、ファイル、その PC の localhost の Web ページ。"],
+          ["デスクトップ全体:", "画面のある PC なら、見て操作できます。"],
+          ["別の PC のアプリをエージェントが使う:", "チャットで @ に続けて PC を選びます。先に確認が出ます。"],
+        ],
+      },
+    ],
+    limits: {
+      heading: "制限事項",
+      items: [
+        "Veynode は会話もコードも別の PC にコピーしません。コードはこれまでどおり Git で移します。",
+        "会話を開くには、その PC が起動してネットにつながっている必要があります。",
+        "Intel 版の Mac と、Alpine など glibc のない Linux には対応していません。",
+      ],
+    },
+    moreLinks: [
+      ["/ja/claude-code-codex-on-server", "サーバーの Claude Code と Codex を使う"],
+      ["/ja/claude-code-laptop-closed", "PC を閉じても Claude Code は動き続ける？"],
+      ["/ja/claude-code-on-phone", "Claude Code をスマホから操作する"],
+    ],
+    faqHeading: "よくある質問",
+    faqs: [
+      {
+        asks: "Claude Code のセッションは PC 間で同期されますか？",
+        answer:
+          "PC で動くセッションは同期されず、その PC の .claude フォルダに残ります。元の PC がついていれば、Remote Control で他の端末から開けます。クラウドのセッションは Anthropic のサーバーにあり、どの端末からも開けます。",
+      },
+      {
+        asks: "Codex のチャットは複数の PC で同期されますか？",
+        answer:
+          "ローカルのチャットは元の PC に残ります。ChatGPT アプリで他の端末から開くか、同じ Git リポジトリのある接続済みの PC へ Hand off で移せます。",
+      },
+      {
+        asks: "ターミナルで始めた Claude Code のセッションを続けられますか？",
+        answer:
+          "はい。Veynode で New、Continue an earlier chat の順に進んで選ぶと、他の端末からも開けます。同時に書き込まないよう、先にターミナル側を終了してください。",
+      },
+      {
+        asks: "ポート開放や VPN は必要ですか？",
+        answer: "Veynode では不要です。各 PC が自分からゲートウェイに接続し、ゲートウェイは中身を読めません。",
       },
     ],
     cta: CTA,

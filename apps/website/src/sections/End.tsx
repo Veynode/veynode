@@ -72,10 +72,11 @@ const COLUMNS: { title: string; links: [href: string, name: string][] }[] = [
     title: "Read",
     links: [
       ["/claude-code-linux-app", "Claude Code on Linux"],
+      ["/claude-code-codex-on-server", "On a server"],
       ["/mac-mini-server", "Mac mini from anywhere"],
       ["/claude-code-laptop-closed", "With the laptop closed"],
       ["/claude-code-auto-resume-after-limit", "After a usage limit"],
-      ["/several-computers", "Multiple computers"],
+      ["/several-computers", "On another computer"],
       ["/compare", "vs Orca & T3 Code"],
       ["/happy-coder-alternative", "vs Happy Coder & VibeTunnel"],
     ],

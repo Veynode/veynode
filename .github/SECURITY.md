@@ -32,7 +32,7 @@ A fault in an agent, an MCP server or an App by somebody else is best reported t
 These are known, and not vulnerabilities by themselves:
 
 - In the mode Bypass permissions an agent acts without asking. That is what the mode is for.
-- Whoever serves the web app could change it. [A gateway of your own](https://veynode.com/self-hosting) is the answer to that.
+- Whoever serves the web app could change it. [A gateway of your own](https://veynode.com/self-hosting) is the answer to that. What a gateway can do besides, and what not: [GATEWAY.md](GATEWAY.md).
 - Programs that run as you on your computer can read what you can, also the files in `~/.veynode`.
 
 ## Testing

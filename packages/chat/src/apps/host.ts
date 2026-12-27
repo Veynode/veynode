@@ -195,10 +195,11 @@ export class AppHost {
           this.mustBeTouched()
           source.onSave(files, this.isPressed())
         },
-        onMessage: (text) => {
+        onMessage: async (text, pictures) => {
           this.mustBeTouched()
-          source.onMessage(text)
+          const added = source.onMessage(text, pictures)
           this.slot?.onMessage()
+          await added
         },
         onFiles:
           source.onFiles &&

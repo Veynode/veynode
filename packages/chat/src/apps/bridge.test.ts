@@ -22,7 +22,7 @@ function setup(over: Partial<AppHandlers> = {}, of: ChatApp = app) {
       onCall: async (tool, args) => (did.push([tool, args]), { content: [] }),
       onRead: async (uri) => ({ contents: [{ uri }] }),
       onNote: (text) => did.push(text),
-      onMessage: (text) => did.push(text),
+      onMessage: (text) => void did.push(text),
       onLink: (url) => did.push(url),
       onSave: (files) => did.push(...files),
       ...over,
@@ -152,6 +152,17 @@ test("only web addresses are opened, and only words are said", async () => {
     result: { isError: true },
   })
   expect(did).toEqual(["https://example.com/a", "Go on"])
+})
+
+test("an App's message brings its pictures, also without words, and nothing that is none", async () => {
+  const given: [string, File[]][] = []
+  const { request } = setup({ onMessage: (text, pictures) => void given.push([text, pictures]) })
+  const picture = { type: "image", data: btoa("png"), mimeType: "image/png" }
+  const content = [picture, { ...picture, mimeType: "image/svg+xml" }, { ...picture, data: "%" }]
+  expect(await request("ui/message", { role: "user", content })).toMatchObject({ result: {} })
+  const [[text, pictures] = ["none", []]] = given
+  expect([text, pictures.map(({ name, type }) => [name, type])]).toEqual(["", [["A.png", "image/png"]]])
+  expect(await pictures[0]!.text()).toBe("png")
 })
 
 test("files are saved with their content, under a name that leads nowhere else", async () => {

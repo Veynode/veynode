@@ -150,10 +150,12 @@ export class AppStore {
       onRead: (uri) => this.#request("app/read", { ...at, uri }),
       onNote: (text, pressed) => void this.#request("app/note", { ...at, text, pressed }).catch(() => {}),
       // In the composer, where the person reads it, changes it and sends it. Without an agent that is a new chat's.
-      onMessage: (text) => {
-        if (this.#hasAgent(at.sessionId)) return unsent.add(at.sessionId, text)
-        if (host.parked) throw new Error("The person does not look at the App now")
-        unsent.add(NEW_CHAT, text)
+      onMessage: async (text, pictures) => {
+        const hasAgent = this.#hasAgent(at.sessionId)
+        if (!hasAgent && host.parked) throw new Error("The person does not look at the App now")
+        const chat = hasAgent ? at.sessionId : NEW_CHAT
+        if (text) unsent.add(chat, text)
+        await Promise.all(pictures.map((picture) => unsent.addMade(chat, picture)))
       },
       onFiles: own
         ? (files) => {

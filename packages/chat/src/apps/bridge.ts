@@ -6,7 +6,7 @@
  */
 import type { AppResult, FileSelection } from "@veynode/protocol"
 
-import { downloadsOf, fileOfResource } from "./downloads"
+import { downloadsOf, fileOfResource, picturesOf } from "./downloads"
 
 export type ChatApp = {
   id: string
@@ -39,8 +39,8 @@ export type AppHandlers = {
   onRead: (uri: string) => Promise<AppResult>
   /** What the agent should know with the next message; each one replaces the last. */
   onNote: (text: string | null) => void
-  /** The App wants to say something for the person. */
-  onMessage: (text: string) => void
+  /** The App wants to say something for the person, or to show it: one of the two may be empty. */
+  onMessage: (text: string, pictures: File[]) => void | Promise<void>
   /** Only ever an http or https address. */
   onLink: (url: string) => void
   /** The App has files for the person to keep. */
@@ -198,7 +198,7 @@ export class AppBridge {
             openLinks: {},
             downloadFile: {},
             updateModelContext: { text: {}, structuredContent: {} },
-            message: { text: {} },
+            message: { text: {}, image: {} },
             sandbox: { permissions: this.handlers.given?.() ?? {} },
           },
           hostContext: { ...this.context(), ...toolInfoOf(this.app) },
@@ -217,8 +217,9 @@ export class AppBridge {
       }
       case "ui/message": {
         const text = textOf(params.content).trim()
-        if (!text) return { isError: true }
-        this.handlers.onMessage(text)
+        const pictures = picturesOf(params.content, this.app.title)
+        if (!text && pictures.length === 0) return { isError: true }
+        await this.handlers.onMessage(text, pictures)
         return {}
       }
       case "ui/open-link": {

@@ -31,6 +31,18 @@ export function fileOfResource(resource: unknown): File | undefined {
   return new File([content], nameOf(uri), { type: typeof mimeType === "string" ? mimeType : "" })
 }
 
+/** The pictures in a message, which have no names of their own. What is none is left out. */
+export function picturesOf(content: unknown, name: string): File[] {
+  if (!Array.isArray(content)) return []
+  return content.slice(0, MOST_FILES).flatMap((one: unknown) => {
+    if (!isObject(one) || one.type !== "image" || typeof one.data !== "string") return []
+    const type = typeof one.mimeType === "string" ? one.mimeType : ""
+    const ending = /^image\/(png|jpeg|gif|webp)$/.exec(type)?.[1]
+    const bytes = ending && bytesOf(one.data)
+    return bytes ? [new File([bytes], `${name}.${ending}`, { type })] : []
+  })
+}
+
 function bytesOf(base64: string): Uint8Array<ArrayBuffer> | undefined {
   try {
     return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))

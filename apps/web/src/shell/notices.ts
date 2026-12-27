@@ -1,4 +1,4 @@
-import type { NoticesLet } from "@veynode/protocol"
+import { type NoticesLet, untilPulse } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 import { getDefaultStore, useAtomValue } from "jotai"
 import { useEffect } from "react"
@@ -138,7 +138,15 @@ function attend(): () => void {
   }
   // The focus may only have gone into an App on the page.
   const blurred = () => setTimeout(look)
-  const holding = isHeld() ? setInterval(look, 2 * SAY_MS) : undefined
+  let holding: ReturnType<typeof setTimeout> | undefined
+  // With the pulses of the connections, as the radio is up then anyway.
+  const hold = () => {
+    holding = setTimeout(() => {
+      look()
+      hold()
+    }, untilPulse())
+  }
+  if (isHeld()) hold()
   for (const type of USES) window.addEventListener(type, use, { capture: true, passive: true })
   window.addEventListener("focus", look)
   window.addEventListener("blur", blurred)
@@ -146,7 +154,7 @@ function attend(): () => void {
   look()
   return () => {
     clearTimeout(later)
-    clearInterval(holding)
+    clearTimeout(holding)
     for (const type of USES) window.removeEventListener(type, use, { capture: true })
     window.removeEventListener("focus", look)
     window.removeEventListener("blur", blurred)

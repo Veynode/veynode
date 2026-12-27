@@ -1,5 +1,5 @@
 import { createIdentity } from "@veynode/crypto";
-import { expect, setSystemTime, spyOn, test } from "bun:test";
+import { expect, jest, setSystemTime, spyOn, test } from "bun:test";
 import { randomBytes } from "node:crypto";
 
 import { Connection, type Events, MOST_AT_ONCE, type Stream, type Wire } from "./connection";
@@ -232,21 +232,57 @@ test("a connection that ends takes its streams with it", async () => {
 
 test("a tab whose timers hardly run stays connected", async () => {
   const pings: (() => void)[] = [];
-  const timers = spyOn(globalThis, "setInterval").mockImplementation(((ping: () => void) => pings.push(ping)) as never);
+  const later = setTimeout;
+  // At this time of the clock the next pulse is that far away, and nothing else is.
+  setSystemTime(15_000 * 100_000_000);
+  const timers = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms?: number) =>
+    ms === 15_000 ? pings.push(run) : later(run, ms)) as never);
   try {
     const { a, b, seen } = connect();
     await Promise.all([a.until("ready Server"), b.until("ready Laptop")]);
     // The computer that was called has its session first, and only its timer runs.
-    const [ofServer] = pings;
+    let [ofServer] = pings;
     for (let at = 1; at <= 6; at++) {
       setSystemTime(Date.now() + 15_000);
       const before = seen.length;
       ofServer!();
-      while (seen.length < before + 2) await new Promise((resolve) => setTimeout(resolve));
+      ofServer = pings.at(-1);
+      while (seen.length < before + 2) await new Promise((resolve) => later(resolve));
     }
     expect([...a.said, ...b.said].filter((what) => what.startsWith("closed"))).toEqual([]);
   } finally {
     timers.mockRestore();
     setSystemTime();
+  }
+});
+
+test("connections begun at different times say at the same moment that they are there, and notice a silence", async () => {
+  jest.useFakeTimers();
+  try {
+    setSystemTime(15_000 * 100_000_000 + 2000);
+    const pairs: ReturnType<typeof connect>[] = [];
+    for (let i = 0; i < 2; i++) {
+      const pair = connect();
+      await Promise.all([pair.a.until("ready Server"), pair.b.until("ready Laptop")]);
+      pairs.push(pair);
+      jest.advanceTimersByTime(5000);
+    }
+    const before = pairs.map(({ seen }) => seen.length);
+    jest.advanceTimersByTime(2999);
+    expect(pairs.map(({ seen }) => seen.length)).toEqual(before);
+    jest.advanceTimersByTime(1);
+    // Both ends, and one of them answers.
+    while (pairs.some(({ seen }, i) => seen.length < before[i]! + 3))
+      await new Promise((resolve) => setImmediate(resolve));
+
+    const { a, one } = pairs[0]!;
+    one.hear = () => {};
+    jest.advanceTimersByTime(44_000);
+    expect(a.said).toEqual(["ready Server"]);
+    jest.advanceTimersByTime(1000);
+    expect(a.said.at(-1)).toBe("closed: The other computer has gone quiet");
+  } finally {
+    setSystemTime();
+    jest.useRealTimers();
   }
 });

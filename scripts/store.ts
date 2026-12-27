@@ -54,9 +54,12 @@ async function pack(kinds: readonly (typeof KINDS)[number][]): Promise<void> {
     if (!isWindows) return;
     const kit = readdirSync(KITS)
       .filter((one) => one.startsWith("10."))
-      .sort(Bun.semver.order)
+      .sort((one, other) => one.localeCompare(other, "en", { numeric: true }))
       .at(-1)!;
-    await $`${join(KITS, kit, "x64/makeappx.exe")} pack /o /d ${folder} /p ${join(OUT, `Veynode_${msixVersion}_${kind}.msix`)}`.quiet();
+    const file = join(OUT, `Veynode_${msixVersion}_${kind}.msix`);
+    const made = await $`${join(KITS, kit, "x64/makeappx.exe")} pack /o /d ${folder} /p ${file}`.quiet().nothrow();
+    // It names every file, and what went wrong last.
+    if (made.exitCode) throw new Error(`makeappx: ${made.stdout.toString().slice(-2000)}${made.stderr.toString()}`);
     rmSync(folder, { recursive: true });
   };
   await Promise.all(kinds.map(packOne));

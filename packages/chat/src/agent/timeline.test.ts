@@ -545,10 +545,16 @@ test.each([{ app: "a1" }, { server: "dice" }])("what %p asks outlives the turn, 
 })
 
 test("a prompt says which Apps' words went with it, also of one from before the timeline", () => {
-  const events = log(prompt, shown(), returned, end, { ...prompt, apps: ["Price preview"] })
+  const events = log(prompt, shown(), returned, end, {
+    ...prompt,
+    apps: ["Price preview"],
+    appTexts: ["20% is chosen"],
+  })
   const earlier = { seq: 5, at: 5, running: false, apps: [["Price preview", "prices"]] satisfies [string, string][] }
   for (const part of [{ events }, { events: events.slice(4), earlier }])
-    expect(partOf(part).items.at(-1)).toMatchObject({ files: [{ name: "Price preview", app: "prices" }] })
+    expect(partOf(part).items.at(-1)).toMatchObject({
+      files: [{ name: "Price preview", app: "prices", opens: { text: "20% is chosen" } }],
+    })
 })
 
 test("a call lets go of its long texts when it ends, and they are in the log of it", () => {

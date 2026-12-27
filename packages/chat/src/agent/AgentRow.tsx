@@ -244,7 +244,14 @@ function Prompt({ item, time, unsent, onPicture }: PromptProps) {
             const shows = place === undefined ? undefined : item.images[place]
             const picture = shows && <CardPicture id={pictureId(item.id, place)} image={shows} onOpen={onPicture} />
             const file = opens ? (
-              <SentTextPart key={i} id={`${item.id} ${i}`} name={sent.name} picture={picture} {...opens} />
+              <SentTextPart
+                key={i}
+                id={`${item.id} ${i}`}
+                name={sent.name}
+                app={sent.app}
+                picture={picture}
+                {...opens}
+              />
             ) : (
               <SentFileCard key={i} id={`${item.id} ${i}`} picture={picture} {...sent} />
             )

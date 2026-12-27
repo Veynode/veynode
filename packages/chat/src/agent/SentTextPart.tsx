@@ -15,13 +15,13 @@ import { useKept } from "../parts/kept"
 import { AttachedFile } from "./AttachedFile"
 import type { SentText } from "./timeline"
 
-type SentTextPartProps = SentText & { id: string; name: string; picture?: ReactNode }
+type SentTextPartProps = SentText & { id: string; name: string; app?: string | undefined; picture?: ReactNode }
 
 /**
  * A text that went with a message, such as an element of a page. It is a file of the message, and opens to the text.
- * `picture`: what shows it, in place of its sticker, with a press of its own.
+ * `app`: as in `AttachedFile`. `picture`: what shows it, in place of its sticker, with a press of its own.
  */
-export function SentTextPart({ id, name, as, sticker, detail, text, picture }: SentTextPartProps) {
+export function SentTextPart({ id, name, app, as, sticker, detail, text, picture }: SentTextPartProps) {
   const [open, setOpen] = useKept(`${id} open`, false)
   const card = useRef<HTMLDivElement>(null)
   const width = useRef<number>(undefined)
@@ -52,7 +52,13 @@ export function SentTextPart({ id, name, as, sticker, detail, text, picture }: S
           tabIndex={-1}
           className="group/sent flex min-w-0 flex-1 items-center justify-between gap-2 pr-3 text-left outline-none"
         >
-          <AttachedFile name={name} detail={detail} sticker={picture ? null : sticker} className="py-2 pl-2.5" />
+          <AttachedFile
+            name={name}
+            app={app}
+            detail={detail}
+            sticker={picture ? null : sticker}
+            className="py-2 pl-2.5"
+          />
           <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground transition-transform group-data-panel-open/sent:rotate-180" />
         </CollapsibleTrigger>
       </div>

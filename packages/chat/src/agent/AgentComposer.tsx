@@ -12,7 +12,6 @@ import {
   type ReactNode,
 } from "react"
 
-import { useElsewhere } from "../apps/AppCard"
 import { Composer } from "../composer/Composer"
 import { AddMenu, type Source } from "./AddMenu"
 import { shellIn } from "./asked"
@@ -25,6 +24,7 @@ import { apartFrom, erasedAt, farIn, MentionIconContext, mentionsIn, PathIcon } 
 import { isPictured, shownOf, unsentId } from "./pictures"
 import { CardPicture } from "./PictureTiles"
 import { askedAside } from "./prompt-text"
+import { SharedNotes } from "./SharedNotes"
 import { getsSmaller } from "./smaller"
 import { wordsThatShine } from "./ultracode"
 import { haveRead, nothingUnsent, promptOf, replaced, sendAll, type Unsent } from "./unsent"
@@ -175,7 +175,6 @@ export function AgentComposer({
     icon: one ? one.icon : <PathIcon path={path} size={20} />,
   }))
   const marks: ComponentProps<typeof Composer>["marks"] = [...names, ...inWords]
-  const elsewhere = useElsewhere()
   const recall = useRecall(onRecall, (words) => {
     menu.close(words)
     put(words, words.length)
@@ -374,108 +373,91 @@ export function AgentComposer({
             />
           )}
           top={
-            attached.length + state.notes.length + reading.length + shells.length > 0 && (
-              // 8px from the capsule's edge, so a corner of 14px runs along its 22px.
-              <div className="flex flex-wrap gap-2 p-1 pb-2">
-                {shells.map(({ command }, i) => (
-                  <AttachedFile
-                    key={i}
-                    name={command}
-                    detail="Running"
-                    sticker="terminal"
-                    className="h-14 max-w-56 rounded-lg border pr-3 pl-2.5"
-                  />
-                ))}
-                {state.notes.map(({ appId, title, server }) => (
-                  <div key={appId} className="relative max-w-full min-w-0">
+            <>
+              <SharedNotes notes={state.notes} onForget={onForget} />
+              {attached.length + reading.length + shells.length > 0 && (
+                // 8px from the capsule's edge, so a corner of 14px runs along its 22px.
+                <div className="flex flex-wrap gap-2 p-1 pb-2">
+                  {shells.map(({ command }, i) => (
                     <AttachedFile
-                      app={server}
-                      name={title}
-                      detail={elsewhere(server) && `App on ${elsewhere(server)}`}
-                      className="h-14 max-w-56 rounded-lg border pr-6 pl-2.5"
+                      key={i}
+                      name={command}
+                      detail="Running"
+                      sticker="terminal"
+                      className="h-14 max-w-56 rounded-lg border pr-3 pl-2.5"
                     />
-                    <button
-                      type="button"
-                      data-slot="composer-remove"
-                      aria-label={`Leave out ${title}`}
-                      // Whoever is writing goes on.
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => onForget?.(appId)}
-                    >
-                      <XIcon className="size-3" />
-                    </button>
-                  </div>
-                ))}
-                {attached.map((one, i) => (
-                  <div key={i} data-attached={i} className="relative max-w-full min-w-0">
-                    {one.content.type === "image" ? (
-                      <button
-                        type="button"
-                        data-picture={unsentId(i)}
-                        aria-label={`Open ${one.name}`}
-                        className="block rounded-lg outline-none"
-                        onClick={() => onPicture?.(unsentId(i))}
-                      >
-                        <img
-                          src={shownOf(one.content).src}
-                          alt={one.name}
-                          // Dragged and let go, it would be there twice.
-                          draggable={false}
-                          className="block size-14 rounded-lg border object-cover"
-                        />
-                      </button>
-                    ) : one.pictures?.[0] ? (
-                      <div data-slot="composer-pictured">
-                        <CardPicture id={unsentId(i)} image={one.pictures[0]} onOpen={onPicture} />
-                        <AttachedFile
+                  ))}
+                  {attached.map((one, i) => (
+                    <div key={i} data-attached={i} className="relative max-w-full min-w-0">
+                      {one.content.type === "image" ? (
+                        <button
+                          type="button"
+                          data-picture={unsentId(i)}
+                          aria-label={`Open ${one.name}`}
+                          className="block rounded-lg outline-none"
+                          onClick={() => onPicture?.(unsentId(i))}
+                        >
+                          <img
+                            src={shownOf(one.content).src}
+                            alt={one.name}
+                            // Dragged and let go, it would be there twice.
+                            draggable={false}
+                            className="block size-14 rounded-lg border object-cover"
+                          />
+                        </button>
+                      ) : one.pictures?.[0] ? (
+                        <div data-slot="composer-pictured">
+                          <CardPicture id={unsentId(i)} image={one.pictures[0]} onOpen={onPicture} />
+                          <AttachedFile
+                            name={one.name}
+                            detail={reading.some(({ to }) => to === one) ? "Reading its text…" : one.detail}
+                            sticker={null}
+                            className="pr-6 pl-2.5"
+                          />
+                        </div>
+                      ) : (
+                        <FileCard
+                          onOpen={isPictured(one) && onPicture ? () => onPicture(unsentId(i)) : undefined}
                           name={one.name}
-                          detail={reading.some(({ to }) => to === one) ? "Reading its text…" : one.detail}
-                          sticker={null}
-                          className="pr-6 pl-2.5"
+                          {...(one.content.type === "path" ? { path: one.content.path } : { size: one.size })}
+                          detail={one.detail}
+                          sticker={one.sticker}
+                          className="h-14 max-w-56 rounded-lg border pr-6 pl-2.5"
                         />
-                      </div>
-                    ) : (
-                      <FileCard
-                        onOpen={isPictured(one) && onPicture ? () => onPicture(unsentId(i)) : undefined}
-                        name={one.name}
-                        {...(one.content.type === "path" ? { path: one.content.path } : { size: one.size })}
-                        detail={one.detail}
-                        sticker={one.sticker}
-                        className="h-14 max-w-56 rounded-lg border pr-6 pl-2.5"
-                      />
-                    )}
-                    <button
-                      type="button"
-                      data-slot="composer-remove"
-                      aria-label={`Remove ${one.name}`}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => change((now) => replaced(now, one))}
-                    >
-                      <XIcon className="size-3" />
-                    </button>
-                  </div>
-                ))}
-                {reading.map((one, i) =>
-                  one.to ? null : (
-                    <div key={i} className="relative grid size-14 place-items-center rounded-lg border bg-muted">
-                      <Spinner aria-label={`Reading ${one.name}`} />
+                      )}
                       <button
                         type="button"
                         data-slot="composer-remove"
-                        aria-label={`Leave out ${one.name}`}
+                        aria-label={`Remove ${one.name}`}
                         onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => {
-                          one.giveUp()
-                          change((now) => haveRead(now, one))
-                        }}
+                        onClick={() => change((now) => replaced(now, one))}
                       >
                         <XIcon className="size-3" />
                       </button>
                     </div>
-                  ),
-                )}
-              </div>
-            )
+                  ))}
+                  {reading.map((one, i) =>
+                    one.to ? null : (
+                      <div key={i} className="relative grid size-14 place-items-center rounded-lg border bg-muted">
+                        <Spinner aria-label={`Reading ${one.name}`} />
+                        <button
+                          type="button"
+                          data-slot="composer-remove"
+                          aria-label={`Leave out ${one.name}`}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => {
+                            one.giveUp()
+                            change((now) => haveRead(now, one))
+                          }}
+                        >
+                          <XIcon className="size-3" />
+                        </button>
+                      </div>
+                    ),
+                  )}
+                </div>
+              )}
+            </>
           }
         />
       </div>

@@ -973,6 +973,75 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     }
   }
 }
+/* What the Apps tell the agent with the next message: quiet lines above the words, along the round corner. */
+[data-slot="shared-notes"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 4px 6px;
+
+  > li {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+    height: 28px;
+    border-radius: var(--corner-round);
+    background: var(--muted);
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    line-height: 16px;
+    white-space: nowrap;
+
+    > :first-child {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      padding-left: 8px;
+      border-radius: inherit;
+      > :is(b, span) {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      > b {
+        color: var(--foreground);
+        font-weight: 500;
+      }
+      > span:first-of-type {
+        flex: none;
+        margin-left: 2px;
+      }
+      /* On a phone the name is what has to be read. */
+      > span:last-of-type {
+        flex-shrink: 9999;
+      }
+    }
+    @media (hover: hover) {
+      > button:hover {
+        color: var(--foreground);
+      }
+    }
+  }
+}
+[data-slot="shared-note-remove"] {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  border-radius: var(--corner-round);
+  /* As large as a finger. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -6px -6px -6px 0;
+  }
+}
+[data-slot="shared-note-text"] {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
 /* The talk fades from its upper edge on, and is gone where it always is, a little way down the composer: beside it too
    the words go on to that. */
 [data-slot="chat-compose"]:has([data-slot="background-shelf"][data-shown]) {

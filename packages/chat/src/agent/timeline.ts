@@ -562,6 +562,9 @@ export function saidIn(content: ContentBlock[]): Pick<PromptItem, "text" | "shor
   }
 }
 
+/** Under the name of an App, on what it told the agent with a message. */
+const DONE_THERE = "What you did there"
+
 function add(timeline: Growing, event: SessionEvent): void {
   const base = { id: String(event.seq), seq: event.seq }
   switch (event.type) {
@@ -576,7 +579,18 @@ function add(timeline: Growing, event: SessionEvent): void {
       if (putOutput(timeline, said)) return
       // What an App said went along with it.
       const fixed = said.files.some(({ ran }) => ran) || event.content.some(isLetter)
-      const files = [...said.files, ...(event.apps ?? []).map((name) => ({ name, app: serverOf(timeline, name) }))]
+      const files = [
+        ...said.files,
+        ...(event.apps ?? []).map((name, i): SentFile => {
+          const text = event.appTexts?.[i]
+          return {
+            name,
+            app: serverOf(timeline, name),
+            detail: DONE_THERE,
+            ...(text && { opens: { as: "text", detail: DONE_THERE, text } }),
+          }
+        }),
+      ]
       return push(
         timeline,
         {

@@ -9,7 +9,7 @@ export type AttachedFileProps = {
   name: string
   size?: number | undefined
   path?: string | undefined
-  /** Not a file, but what this App said: the `serverKey` of the MCP server it is from. */
+  /** Not a file, but what this App said: the `serverKey` of the MCP server it is from. `detail` says what. */
   app?: string | undefined
   /** Not a file: what it is, and its sticker. */
   detail?: string | undefined
@@ -37,8 +37,7 @@ export function AttachedFile(props: AttachedFileProps) {
         </span>
         <span className="truncate text-muted-foreground">
           {detail ??
-            ([ending?.toUpperCase(), size !== undefined && sizeOf(size)].filter(Boolean).join(" · ") ||
-              (app === undefined ? "File" : "App"))}
+            ([ending?.toUpperCase(), size !== undefined && sizeOf(size)].filter(Boolean).join(" · ") || "File")}
         </span>
       </span>
     </div>

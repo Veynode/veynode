@@ -1674,7 +1674,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       asking: undefined,
       updatedAt: Date.now(),
     });
-    const { titles, blocks, putBack } = this.apps.takeNotes();
+    const { shown, blocks, putBack } = this.apps.takeNotes();
     let missed: ContentBlock | undefined;
     let failed: { error: unknown } | undefined;
     try {
@@ -1691,7 +1691,11 @@ export class AgentSession extends BaseSession implements Correspondent {
         ...(prompt.id !== undefined && { id: prompt.id }),
         // It is in the log already.
         content: how === "again" ? [] : prompt.content,
-        ...(titles.length > 0 && i === prompts.length - 1 && { apps: titles }),
+        ...(shown.length > 0 &&
+          i === prompts.length - 1 && {
+            apps: shown.map(({ title }) => title),
+            appTexts: shown.map(({ text = "" }) => text),
+          }),
         ...(how && { [how]: true }),
       });
     if (this.record.agentSessionId)

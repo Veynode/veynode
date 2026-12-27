@@ -164,4 +164,6 @@ export type AppNote = {
   title: string;
   /** As in `AppCall`. */
   server: string;
+  /** What the agent will read, for the person to see. The beginning of it, when it is long. */
+  text?: string | undefined;
 };

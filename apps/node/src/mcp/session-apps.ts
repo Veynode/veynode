@@ -67,6 +67,8 @@ const optionsFor = (session: string): PermissionOption[] => [
 ];
 /** What the log has of each text that an App sent or got, and what the agent is told of each call. */
 const TOLD = 4000;
+/** So much of a note goes to the pages, which hear of it at each move in the App. */
+const SHOWN = 1000;
 const MOST_TOLD = 20;
 /** No word is as long: it is a file, in letters. */
 const LONGEST_WORD = 1000;
@@ -103,7 +105,11 @@ export class SessionApps {
   }
 
   get notes(): AppNote[] {
-    return [...this.#notes].map(([appId, { title, server }]) => ({ appId, title, server }));
+    return [...this.#notes].map(([appId, note]) => {
+      const { title, server } = note;
+      const text = inWords(note);
+      return { appId, title, server, text: text.length > SHOWN ? `${beginning(text, SHOWN)}…` : text };
+    });
   }
 
   /**
@@ -345,13 +351,14 @@ export class SessionApps {
   }
 
   /** What goes with the next prompt, for the agent. After this it is told: `putBack` is for when it did not hear it. */
-  takeNotes(): { titles: string[]; blocks: ContentBlock[]; putBack: () => void } {
+  takeNotes(): { shown: AppNote[]; blocks: ContentBlock[]; putBack: () => void } {
+    const shown = this.notes;
     const taken = [...this.#notes];
     const notes = taken.map(([, note]) => note);
     this.#notes.clear();
     if (notes.length > 0) this.#session.onNotes([]);
     return {
-      titles: notes.map(({ title }) => title),
+      shown,
       blocks: notes.map((note) => ({ type: "text", text: tell(note, this.#whereIs(note.server, "one that is gone")) })),
       putBack: () => {
         if (taken.length === 0) return;
@@ -544,12 +551,15 @@ function brief(text: string): string {
 }
 
 /** In marks of its own, so that the agent does not take it for the person's words. */
-function tell({ title, server, said, did }: Note, computer?: string): string {
-  const parts = [
-    ...(said === null ? [] : [said]),
-    ...(did.length > 0 ? ["In this App the person had these tools run:", ...did] : []),
-  ];
+function tell(note: Note, computer?: string): string {
+  const { title, server } = note;
   const name = (text: string) => text.replace(/["<>]/g, "");
   const on = computer === undefined ? "" : ` computer="${name(computer)}"`;
-  return `<app name="${name(title)}" server="${name(serverOfKey(server).name)}"${on}>\n${parts.join("\n")}\n</app>`;
+  return `<app name="${name(title)}" server="${name(serverOfKey(server).name)}"${on}>\n${inWords(note)}\n</app>`;
 }
+
+const inWords = ({ said, did }: Note): string =>
+  [
+    ...(said === null ? [] : [said]),
+    ...(did.length > 0 ? ["In this App the person had these tools run:", ...did] : []),
+  ].join("\n");

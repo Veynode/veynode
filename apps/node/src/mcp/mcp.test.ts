@@ -404,11 +404,15 @@ test("an App calls only its own tools, and the person is asked before one that c
 
   // The agent hears of it once.
   await ask("app/note", { sessionId, appId, text: "20% is chosen", pressed: true });
+  // And the person can read before what it will hear.
+  const [shown] = (await ask("session/open", { sessionId, after: 0 })).state.notes;
   const [words, note] = (await turn(sessionId, "prompt")) as string[];
   expect(words).toBe("prompt");
   expect(note).toStartWith('<app name="Price preview" server="prices">\n20% is chosen\n');
   expect(note!.match(/apply\(/g)).toHaveLength(1);
-  expect(await entry("prompt")).toMatchObject({ apps: ["Price preview"] });
+  expect(shown!.text).toStartWith("20% is chosen\n");
+  expect(note).toContain(shown!.text!);
+  expect(await entry("prompt")).toMatchObject({ apps: ["Price preview"], appTexts: [shown!.text] });
   expect(await turn(sessionId, "prompt")).toEqual(["prompt"]);
 });
 

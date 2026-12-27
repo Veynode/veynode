@@ -51,7 +51,7 @@ export function Gate() {
             ) : link.is === "phone" ? (
               // Loaded again, the page would not know any more what it has scanned.
               <div data-unfinished="" className="contents">
-                <Scanned of={link.key} onDone={() => setLink(undefined)} />
+                <Scanned of={link.scan} onDone={() => setLink(undefined)} />
               </div>
             ) : link.is === "login" ? (
               // Loaded again, the page would not know any more which computer waits.

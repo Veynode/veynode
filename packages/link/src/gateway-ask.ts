@@ -17,6 +17,9 @@ const WORDS: Record<string, string> = {
 };
 const BROKEN = "The gateway has a problem. Try again later";
 
+/** What a gateway says ends up in a terminal too, where some characters are commands. */
+export const wordsOnly = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]+/gu, " ").slice(0, 300);
+
 /** The gateway said no. */
 export class Refused extends Error {
   constructor(
@@ -85,7 +88,11 @@ export class Ask {
       ((answer.status === 401 && code !== "INVALID_LOGIN_CODE") || (answer.status === 403 && path === "/api/devices"));
     if (isSignedOut) this.signedOut();
     throw new Refused(
-      wordsFor(answer.status, code, typeof error === "string" ? error : message),
+      wordsFor(
+        answer.status,
+        code,
+        typeof error === "string" ? wordsOnly(error) : typeof message === "string" ? wordsOnly(message) : undefined,
+      ),
       answer.status,
       code,
       isSignedOut,

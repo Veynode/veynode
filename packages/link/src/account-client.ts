@@ -58,8 +58,9 @@ import {
   type SignedInAs,
 } from "@veynode/protocol";
 
-import { type Answer, Ask, Refused } from "./gateway-ask";
+import { type Answer, Ask, Refused, wordsOnly } from "./gateway-ask";
 import { type LoginCode, readControlled, readGateway, readLogin, writeControlled, writeLogin } from "./login-line";
+import type { Asking } from "./page-address";
 import { readAsker, SCAN_MS, scanPage } from "./page-login";
 
 /** What a device keeps of the account it is signed in to. */
@@ -111,6 +112,13 @@ type Pending = { ask: Ask; email: string; keys: PasswordKeys } & (
 );
 type User = { user: { id: string; email: string } };
 
+type Shown = {
+  until: number;
+  secret: string;
+  open: (sealed: string, secret: string) => Promise<string | undefined>;
+  asker?: string;
+};
+
 /** What a computer that is only controlled gets, by its code. `root`: the public half. */
 type Invited = Pick<SignedIn, "account" | "email" | "root" | "certificate"> & {
   identity: { publicKey: string; privateKey: string };
@@ -137,8 +145,8 @@ export class AccountClient {
   #joinedAt = 0;
   /** How often the relay has said which devices there are. */
   #news = 0;
-  /** What was shown to be scanned, by its key. */
-  readonly #shown = new Map<string, { until: number; open: (sealed: string) => Promise<string | undefined> }>();
+  /** What was shown to be scanned, by its key. `asker`: the key of the phone that has scanned it. */
+  readonly #shown = new Map<string, Shown>();
   #names: { from: string; key: Promise<CryptoKey> } | undefined;
 
   constructor(private readonly options: AccountClientOptions) {}
@@ -293,7 +301,9 @@ export class AccountClient {
     const { code, secret } = halvesOfLogin(short);
     const sealed = await sealForLogin(await this.#root(), secret);
     const { said } = await ask.post<{ code: string; expiresAt: number }>("/api/auth/login-code", { sealed, code });
-    // A gateway that is too old for that makes a code of its own: then both halves have to be carried.
+    // A gateway that is too old for that makes a code of its own: then both halves have to be carried. The person pastes
+    // it into a terminal, so it is a code and nothing else.
+    if (!/^vn_[A-Z2-7]{32}$/.test(said.code)) throw new Error("The gateway did not answer with a login code");
     const login = { code: said.code, secret, gateway };
     return { login, short: said.code === code ? short : undefined, until: said.expiresAt };
   }
@@ -320,10 +330,11 @@ export class AccountClient {
   async showScan(): Promise<Results["account/show_scan"]> {
     const { gateway } = this.#whole();
     const { publicKey: key, open } = await createHandedKey();
+    const secret = createLoginSecret();
     for (const [shown, { until }] of this.#shown) if (until < Date.now()) this.#shown.delete(shown);
     const until = Date.now() + SCAN_MS;
-    this.#shown.set(key, { until, open });
-    return { page: scanPage(gateway, key), key, until };
+    this.#shown.set(key, { until, secret, open });
+    return { page: scanPage(gateway, { key, secret }), key, until };
   }
 
   /** The phone that has scanned it. Null: none yet. */
@@ -336,14 +347,23 @@ export class AccountClient {
         if (!(error instanceof Refused && error.status === 404)) throw error;
         throw new Error("This gateway is too old for that. It has to be updated first", { cause: error });
       });
-    return (said && readAsker(await shown.open(said.sealed))) ?? null;
+    if (!said) return null;
+    // The gateway knows the key too, but not what else was scanned: it cannot take the place of the phone.
+    const asker = readAsker(await shown.open(said.sealed, shown.secret));
+    if (!asker) throw new Error("Something else than your phone has answered. Show a new code");
+    shown.asker = asker.key;
+    return asker;
   }
 
   /** Lets in the device that asks with this key, where `vn login` or a phone waits: see `askOnPage` and `askByScan`. */
-  async letIn({ key, controlled = false }: { key: string; controlled?: boolean }): Promise<void> {
+  async letIn({ key, secret, controlled = false }: Omit<Asking, "name">): Promise<void> {
+    const scanned = [...this.#shown.values()].find(({ asker }) => asker === key);
     // Nobody sees it, and the one that waits may be too old for a short one.
     const code = controlled ? (await this.controlledCode()).code : writeLogin((await this.#makeLogin()).login);
-    await this.#whole().ask.post("/api/login/hand", { to: key, sealed: await sealHanded(code, key) });
+    await this.#whole().ask.post("/api/login/hand", {
+      to: key,
+      sealed: await sealHanded(code, key, scanned?.secret ?? secret),
+    });
   }
 
   async peek({ code, gateway }: Params<"account/peek">): Promise<Results["account/peek"]> {
@@ -765,7 +785,7 @@ export class AccountClient {
     );
     const root = said.sealed && (await openForLogin(said.sealed, login.secret));
     if (!root) throw new Error("This login code is not whole. Copy all of it");
-    return { ask, account: said.accountId, email: said.email, root, login: login.code };
+    return { ask, account: said.accountId, email: wordsOnly(said.email), root, login: login.code };
   }
 }
 

@@ -12,11 +12,11 @@ import { OnlyControlled } from "../../shell/OnlyControlled"
 type LetInProps = { asking: Asking; email: string; onDone: () => void }
 
 /** `vn login` has led here. Anybody can send such a link, so the person looks whether it is of their own terminal. */
-export function LetIn({ asking: { key, name, controlled: asked }, email, onDone }: LetInProps) {
+export function LetIn({ asking: { key, name, secret, controlled: asked }, email, onDone }: LetInProps) {
   const [controlled, setControlled] = useState(asked === true)
   const queries = useQueryClient()
   const adding = useMutation({
-    mutationFn: () => account.letIn({ key, controlled }),
+    mutationFn: () => account.letIn({ key, secret, controlled }),
     onSuccess: () => queries.invalidateQueries(accountQuery),
   })
   if (adding.isSuccess)

@@ -166,13 +166,13 @@ test("a computer that asks on the page gets a login code that no other one can o
   const eve = "eve-on-page@example.com";
   await phone.client.signUp({ email: eve, password });
   const { page, code } = await askOnPage(url, "Mini & co", false, 5);
-  const { key, name } = readAsking(new URL(page).hash)!;
+  const { key, name, secret } = readAsking(new URL(page).hash)!;
   expect(name).toBe("Mini & co");
-  await phone.client.letIn({ key });
+  await phone.client.letIn({ key, secret });
   const { sealed } = (await (
     await globalThis.fetch(`${url}/api/login/take`, { method: "POST", body: JSON.stringify({ to: key }) })
   ).json()) as { sealed: string };
-  expect(await (await createHandedKey()).open(sealed)).toBeUndefined();
+  expect(await (await createHandedKey()).open(sealed, secret)).toBeUndefined();
   const handed = await code();
   // A computer that was not updated reads no short one.
   expect(handed).toMatch(/^vn_[A-Z2-7]{32}\./);

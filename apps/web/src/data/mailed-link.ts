@@ -1,17 +1,17 @@
-import { type Asking, readAsking, readScanned } from "@veynode/link"
+import { type Asking, readAsking, readScanned, type Scan } from "@veynode/link"
 import { atom, getDefaultStore } from "jotai"
 
 import { BASE, HOSTED, MOVED_TO } from "./hosted"
 
 /**
  * What a link in a mail of the gateway was for. `reset`: its token lets the person choose a new password. `login` is of no
- * mail: `vn login` has opened it, and waits to be let in. Nor is `phone`: this one has scanned it on a computer, and `key` is that computer's.
+ * mail: `vn login` has opened it, and waits to be let in. Nor is `phone`: this one has scanned it on a computer, and `scan` is what was in that.
  */
 type MailedLink =
   | { is: "verified" | "expired" }
   | { is: "reset"; token: string }
   | { is: "login"; asking: Asking }
-  | { is: "phone"; key: string }
+  | { is: "phone"; scan: Scan }
 
 /** The one that led here, until the person goes on. No page of the stack: it is there before anybody is signed in. */
 export const mailedLink = atom<MailedLink>()
@@ -26,8 +26,8 @@ export function takeLink(): void {
     history.replaceState(history.state, "", BASE)
   }
   if (page === "phone") {
-    const key = readScanned(location.hash)
-    getDefaultStore().set(mailedLink, key ? { is: "phone", key } : { is: "expired" })
+    const scan = readScanned(location.hash)
+    getDefaultStore().set(mailedLink, scan ? { is: "phone", scan } : { is: "expired" })
     history.replaceState(history.state, "", BASE)
   }
   if (page !== "verified" && page !== "reset") return

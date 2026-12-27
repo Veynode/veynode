@@ -125,10 +125,10 @@ import {
   askingFirst,
   askingNothing,
   BYPASS,
+  choose,
   configOf,
   isBypassed,
   isOfSubagent,
-  MODE,
   modelOf,
   modelsIn,
   ONLY_ANSWERS,
@@ -2238,19 +2238,8 @@ export class AgentSession extends BaseSession implements Correspondent {
     bypassed: boolean | undefined,
   ): Promise<void> {
     const value = bypassed ? (this.#program.bypassIn ?? chosen) : chosen;
-    if (configId === MODE && !this.#hasSettings) {
-      await agent.request(methods.agent.session.setMode, { sessionId, modeId: String(value) });
-      this.#setState(
-        stateChange({ sessionUpdate: "current_mode_update", currentModeId: String(value) }, this.state) ?? {},
-        bypassed,
-      );
-      return;
-    }
-    const { configOptions } = await agent.request(
-      methods.agent.session.setConfigOption,
-      typeof value === "boolean" ? { sessionId, configId, type: "boolean", value } : { sessionId, configId, value },
-    );
-    this.#setState({ config: configOptions }, bypassed);
+    const config = await choose(agent, sessionId, () => this.record.state.config, [configId, value]);
+    this.#setState({ config }, bypassed);
   }
 
   /**
@@ -2279,12 +2268,6 @@ export class AgentSession extends BaseSession implements Correspondent {
   #withBypass(config: SessionConfigOption[], isOn = this.#isBypassed): SessionConfigOption[] {
     const { bypassIn } = this.#program;
     return bypassIn === undefined || this.#parent ? config : withBypass(config, bypassIn, isOn);
-  }
-
-  /** False for an agent whose only setting is the mode we made one of. */
-  get #hasSettings(): boolean {
-    const [only, ...others] = this.record.state.config;
-    return others.length > 0 || only?.id !== MODE;
   }
 
   #update(update: SessionUpdate): void {

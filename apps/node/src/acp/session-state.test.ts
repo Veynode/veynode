@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { SessionState } from "@veynode/protocol";
 
 import {
+  choose,
   configOf,
   isBypassed,
   sameModel,
@@ -35,6 +36,39 @@ test("an agent with modes only gets them as a setting, and a mode update changes
   };
   expect(stateChange({ sessionUpdate: "current_mode_update", currentModeId: "code" }, state)?.config).toMatchObject([
     { id: "mode", currentValue: "code" },
+  ]);
+});
+
+test("an agent is told of a choice in the way it knows: by its mode or model, or as one of its settings", async () => {
+  const asked: [string, unknown][] = [];
+  const agent = {
+    request: (async (method: string, params: unknown) => {
+      asked.push([method, params]);
+      return { configOptions: [] };
+    }) as never,
+  };
+  const models = {
+    currentModelId: "auto",
+    availableModels: [
+      { modelId: "auto", name: "Auto" },
+      { modelId: "pro", name: "Pro" },
+    ],
+  };
+  const older = configOf({ modes, models } as Parameters<typeof configOf>[0]);
+  expect(older.map(({ category, currentValue }) => [category, currentValue])).toEqual([
+    ["mode", "ask"],
+    ["model", "auto"],
+  ]);
+  const chosen = await choose(agent, "s", () => older, ["model", "pro"]);
+  expect(chosen.map(({ currentValue }) => currentValue)).toEqual(["ask", "pro"]);
+  await choose(agent, "s", () => older, ["mode", "code"]);
+  // One that has settings may call one of them the same.
+  const own = configOf({ configOptions: older.map(({ _meta, ...option }) => option), modes });
+  await choose(agent, "s", () => own, ["mode", "code"]);
+  expect(asked).toEqual([
+    ["session/set_model", { sessionId: "s", modelId: "pro" }],
+    ["session/set_mode", { sessionId: "s", modeId: "code" }],
+    ["session/set_config_option", { sessionId: "s", configId: "mode", value: "code" }],
   ]);
 });
 

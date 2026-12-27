@@ -5,7 +5,7 @@ import type { AgentProgram } from "./agents";
 import { failureOf, sentenceOf } from "./failures";
 import { transcriptOf } from "./handoff";
 import { plain } from "./last-words";
-import { configOf, onlyReading, sameModel, type Setting } from "./session-state";
+import { choose, configOf, onlyReading, sameModel, type Setting } from "./session-state";
 import { NOBODY, visit } from "./visit";
 
 const ANSWER_MS = 60_000;
@@ -45,9 +45,9 @@ export async function suggestTitle(
       });
       const { sessionId } = begun;
       try {
-        for (const [configId, value] of program.small ? [] : modest(configOf(begun), model))
-          if (typeof value === "string")
-            await agent.request(methods.agent.session.setConfigOption, { sessionId, configId, value });
+        const config = configOf(begun);
+        for (const setting of program.small ? [] : modest(config, model))
+          await choose(agent, sessionId, () => config, setting);
         const text = `${QUESTION}\n\n<conversation>\n${told.text}\n</conversation>`;
         await agent.request(methods.agent.session.prompt, { sessionId, prompt: [{ type: "text", text }] });
       } finally {

@@ -1,4 +1,10 @@
-import type { SessionModeState, SessionUpdate, ToolCallUpdate } from "@agentclientprotocol/sdk";
+import {
+  type ClientContext,
+  methods,
+  type SessionModeState,
+  type SessionUpdate,
+  type ToolCallUpdate,
+} from "@agentclientprotocol/sdk";
 import {
   type AvailableCommand,
   type Command,
@@ -45,29 +51,68 @@ export function withModels(config: SessionConfigOption[], offered: SessionConfig
   );
 }
 
-/** Older agents have modes instead of settings. They are shown as the setting they are. */
-export const MODE = "mode";
+type Offer = { id: string; name: string; description?: string | null | undefined };
 
+/** Not in ACP any more, and so not in its library. */
+type Models = {
+  currentModelId: string;
+  availableModels: { modelId: string; name: string; description?: string | null }[];
+};
+
+const OLDER = { veynode: { isOlder: true } };
+
+const olderOption = (
+  id: "mode" | "model",
+  name: string,
+  currentValue: string,
+  offers: Offer[],
+): SessionConfigOption => ({
+  ...{ id, name, category: id, type: "select", currentValue, _meta: OLDER },
+  options: offers.map((offer) => ({ value: offer.id, name: offer.name, description: offer.description ?? null })),
+});
+
+/** Older agents have modes and models instead of settings. They are shown as the settings they are. */
 export function configOf(answer: {
   configOptions?: SessionConfigOption[] | null;
   modes?: SessionModeState | null;
 }): SessionConfigOption[] {
   if (answer.configOptions?.length) return answer.configOptions;
-  if (!answer.modes) return [];
+  const { modes, models } = answer as typeof answer & { models?: Models | null };
   return [
-    {
-      id: MODE,
-      name: "Mode",
-      category: "mode",
-      type: "select",
-      currentValue: answer.modes.currentModeId,
-      options: answer.modes.availableModes.map(({ id, name, description }) => ({
-        value: id,
-        name,
-        description: description ?? null,
-      })),
-    },
+    ...(modes ? [olderOption("mode", "Mode", modes.currentModeId, modes.availableModes)] : []),
+    ...(models?.availableModels.length
+      ? [
+          olderOption(
+            ...(["model", "Model", models.currentModelId] as const),
+            models.availableModels.map(({ modelId: id, name, description }) => ({ id, name, description })),
+          ),
+        ]
+      : []),
   ];
+}
+
+/** Sets one setting of a session, in the way its agent knows, and says how all of them are then. */
+export async function choose(
+  agent: Pick<ClientContext, "request">,
+  sessionId: string,
+  config: () => SessionConfigOption[],
+  [configId, value]: Setting,
+): Promise<SessionConfigOption[]> {
+  const option = config().find(({ id }) => id === configId);
+  if (!(option?._meta?.veynode as { isOlder?: true } | undefined)?.isOlder) {
+    const { configOptions } = await agent.request(
+      methods.agent.session.setConfigOption,
+      typeof value === "boolean" ? { sessionId, configId, type: "boolean", value } : { sessionId, configId, value },
+    );
+    return configOptions;
+  }
+  if (option?.category === "mode")
+    await agent.request(methods.agent.session.setMode, { sessionId, modeId: String(value) });
+  else await agent.request("session/set_model", { sessionId, modelId: String(value) });
+  // The agent may have said something of the others meanwhile.
+  return config().map((one) =>
+    one.id === configId && one.type === "select" ? { ...one, currentValue: String(value) } : one,
+  );
 }
 
 /** The mode in which Veynode says yes for the person (`bypassIn` of an agent). Claude Code calls its own the same. */

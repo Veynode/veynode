@@ -44,7 +44,7 @@ For your phone, press Set up beside Your phone in the list on the computer, or t
 
 From then on every browser that you sign in there reaches all of your computers, and they reach one another.
 
-What they say to each other is encrypted from end to end, with keys that only your password or a passkey opens: the gateway between them can neither read along nor let another device in. It sees when they talk and roughly how much, never what. So keep the recovery code that comes with the account. `vn logout` takes a computer out again.
+What they say to each other is encrypted from end to end, with keys that only your password or a passkey opens: the gateway between them can neither read along nor let another device in. It sees when they talk and roughly how much, never what. [Check it yourself](.github/GATEWAY.md): there are the attacks we tried, and the limits. So keep the recovery code that comes with the account. `vn logout` takes a computer out again.
 
 ## A gateway of your own
 

@@ -97,7 +97,7 @@ If `vn` is not found, use `~/.local/bin/vn`. Leave `vn login` to me.
 
 ## From anywhere
 
-Make an account at [app.veynode.com](https://app.veynode.com). It shows a line to paste on each of your computers; your phone comes in by scanning a code. What your devices say to each other is encrypted from end to end: the gateway between them cannot read it. You can also [run your own](https://veynode.com/self-hosting):
+Make an account at [app.veynode.com](https://app.veynode.com). It shows a line to paste on each of your computers; your phone comes in by scanning a code. What your devices say to each other is encrypted from end to end: the gateway between them cannot read it ([check it yourself](https://github.com/Veynode/veynode/blob/main/.github/GATEWAY.md)). You can also [run your own](https://veynode.com/self-hosting):
 
 ```bash
 vn start --gateway --gateway-url https://gateway.example.com

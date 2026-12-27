@@ -72,14 +72,16 @@ export function LivePicture({
     return () => clearTimeout(timer)
   }, [wanted, drawn])
   const { kind, id: tabId } = tab
+  // A screen comes in one size: its stream need not begin again for another place.
+  const size = kind === "web" ? drawn : 0
   const isOnline = place.view.status === "online"
   useEffect(() => {
     const now = eye.current
     if (!isLive || !isOnline || !now) return
     if (kind !== "web") return peekScreen(node.desktop, now)
     // Its place is not measured yet.
-    if (!drawn) return
-    const width = Math.ceil(Math.min(drawn * Math.min(devicePixelRatio, MOST_DENSITY), MOST_PIXELS))
+    if (!size) return
+    const width = Math.ceil(Math.min(size * Math.min(devicePixelRatio, MOST_DENSITY), MOST_PIXELS))
     const see = (view: View) => {
       views.set(id, view)
       setView(view)
@@ -97,7 +99,7 @@ export function LivePicture({
         if (top !== view.top) see({ ...view, top })
       },
     })
-  }, [isLive, isOnline, node, kind, tabId, sessionId, hand, id, drawn])
+  }, [isLive, isOnline, node, kind, tabId, sessionId, hand, id, size])
 
   const crop = view && room && cropOf(view.sight, room)
   return (

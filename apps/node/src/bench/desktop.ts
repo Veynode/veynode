@@ -13,6 +13,8 @@ import { listWindows, pictureOfScreen, pictureOfWindow } from "./windows";
 /** An engine nobody watches this long is stopped, and the computer stops recording its screen. */
 const IDLE_MS = 30_000;
 const START_MS = 8_000;
+/** Small windows left alone get fewer pictures again only after this long: the person may go back to all of the screen. */
+const ALONE_MS = 30_000;
 /**
  * So long a page still has the control after its stream has ended by itself, for it asks for the next one. It hears of
  * the end only after the pictures that were on their way, which on a slow line takes some seconds.
@@ -98,6 +100,8 @@ export class Desktop {
   readonly #large = new Set<Watching>();
   /** The engine was started while there were only small windows. */
   #isForSmall = false;
+  /** Since nobody wants all of the screen any more. */
+  #alone: Timer | undefined;
   /** Those whose engine was ended for another one, with another display or more pictures. */
   readonly #turned = new WeakSet<WebSocket>();
   /** The last picture of the screen. */
@@ -174,7 +178,7 @@ export class Desktop {
    * `opened` fails when there is nothing to see. `sound`: the form in which it comes, if it is to come. `after`: what the
    * same page had before, which has ended. Then it does not take the control from another one, and neither does one to
    * which the control `comesBack` without the person asking for it. That without the control is a small window over the
-   * talk: alone it gets fewer pictures, and the next stream once somebody wants all of the screen.
+   * talk: alone it gets fewer pictures, and the next stream once somebody wants all of the screen, or has long left.
    */
   watch(
     control: boolean,
@@ -270,7 +274,10 @@ export class Desktop {
       leave: () => {
         left = true;
         speech.end();
-        this.#large.delete(watching);
+        if (this.#large.delete(watching) && this.#large.size === 0)
+          this.#alone = setTimeout(() => {
+            if (this.#engine && !this.#isForSmall && this.#sockets.size > 0) this.#turnTo(this.#display);
+          }, ALONE_MS);
         this.#controls.delete(watching);
         if (this.#last === watching) {
           // One that went before it had the control has not taken it from the one that has it, or is waited for.
@@ -280,7 +287,10 @@ export class Desktop {
         socket?.close();
       },
     };
-    if (isLarge) this.#large.add(watching);
+    if (isLarge) {
+      this.#large.add(watching);
+      clearTimeout(this.#alone);
+    }
     if (control && !isTooLate) {
       this.#last = watching;
       this.#controls.add(watching);
@@ -292,6 +302,7 @@ export class Desktop {
     // A page may have asked just before, and its displays are still being listed.
     this.#isOver = true;
     clearTimeout(this.#following);
+    clearTimeout(this.#alone);
     this.#stopEngine();
   }
 

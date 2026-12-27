@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, jest, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -293,10 +293,17 @@ test("small windows alone get fewer pictures, and all of them once somebody want
     const next = open(first, "small");
     expect(await next.rate).toBe("all");
     expect(tab.page.ended).toBeUndefined();
+    jest.useFakeTimers();
     tab.watching.leave();
     expect(await open(first, "small").rate).toBe("all");
     expect(next.page.ended).toBeUndefined();
+    // Nobody has come back to the whole screen for a while.
+    jest.advanceTimersByTime(60_000);
+    jest.useRealTimers();
+    while (!next.page.ended) await Bun.sleep(1);
+    expect(await open(first, "small").rate).toBe("30");
   } finally {
+    jest.useRealTimers();
     first.stop();
   }
   const second = new Desktop(home, () => engine);

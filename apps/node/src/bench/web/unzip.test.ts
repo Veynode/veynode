@@ -112,6 +112,18 @@ test("rejects symlinks that point outside the destination folder or loop", async
       { name: "dir/out", content: "up/../outside.txt", mode: link },
     ],
     [
+      { name: "dir/up", content: "..", mode: link },
+      { name: "dir/l", content: "UP/../outside.txt", mode: link },
+    ],
+    [
+      { name: "dir/\u00e9", content: "..", mode: link },
+      { name: "dir/l", content: "e\u0301/../outside.txt", mode: link },
+    ],
+    [
+      { name: "dir/e\u0301", content: "..", mode: link },
+      { name: "dir/l", content: "\u00e9/../outside.txt", mode: link },
+    ],
+    [
       { name: "a", content: "b", mode: link },
       { name: "b", content: "a", mode: link },
     ],

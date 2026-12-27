@@ -15,6 +15,7 @@ const LINK = 0o120000;
 const MOST_LINKS = 32;
 
 const isExternal = (path: string) => path.includes("\0") || /^([\\/]|[a-z]:)/i.test(path);
+const keyOf = (path: string) => path.normalize("NFC").toLowerCase();
 
 const isWithin = (root: string, path: string, allowRoot = false): boolean => {
   const way = relative(root, path);
@@ -36,7 +37,7 @@ async function mustStayInside(root: string, path: string, target: string, links:
       continue;
     }
     const next = join(here, part);
-    const to = links.get(next) ?? (await readlink(next).catch(() => undefined));
+    const to = links.get(keyOf(next)) ?? (await readlink(next).catch(() => undefined));
     if (to === undefined) here = next;
     else if (++hops > MOST_LINKS || isExternal(to)) throw new Error("This zip is broken");
     else left.unshift(...to.replaceAll("\\", "/").split("/"));
@@ -95,8 +96,9 @@ export async function unzip(zip: Uint8Array, folder: string): Promise<void> {
   }
   const byPath = new Map<string, string>();
   for (const [target, path] of links) {
-    if (byPath.has(path)) throw new Error("This zip is broken");
-    byPath.set(path, target);
+    const key = keyOf(path);
+    if (byPath.has(key)) throw new Error("This zip is broken");
+    byPath.set(key, target);
   }
   for (const [target, path] of links) await mustStayInside(root, path, target, byPath);
   // Last, so that nothing is written through one.

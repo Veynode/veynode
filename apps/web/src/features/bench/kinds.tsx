@@ -11,6 +11,7 @@ import { FilesTab } from "./files/FilesTab"
 import { ownApps, type Tab } from "./look"
 import { SignInTab } from "./SignInTab"
 import { TabTakeover } from "./TabTakeover"
+import { BackToTerminal, PageToSignIn } from "./terminal/PageToSignIn"
 import { TerminalTab } from "./terminal/TerminalTab"
 
 const WebTab = later(
@@ -35,6 +36,7 @@ const contents: { [K in BenchTab["kind"]]: (tab: Tab<K>, session: Session, fromA
   web: (tab, session) => (
     <>
       <TabTakeover session={session} tabId={tab.id} />
+      <BackToTerminal session={session} tabId={tab.id} />
       {tab.signIn && <SignInTab session={session} tab={tab} signIn={tab.signIn} />}
       {(!tab.signIn || tab.signIn.is === "going") && (
         <WebTab key={`${session.id}-${tab.id}`} session={session} tab={tab} />
@@ -49,6 +51,7 @@ const contents: { [K in BenchTab["kind"]]: (tab: Tab<K>, session: Session, fromA
   terminal: (tab, session) => (
     <>
       <TabTakeover session={session} tabId={tab.id} />
+      <PageToSignIn session={session} terminal={tab.id} />
       <TerminalTab key={tab.id} session={session} tab={tab} />
     </>
   ),

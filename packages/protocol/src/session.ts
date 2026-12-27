@@ -349,7 +349,12 @@ export type Bench = {
   tabs: BenchTab[];
   /** A tab was closed a moment ago and can come back. */
   canReopen: boolean;
+  /** Commands that wait for the person to sign in on a page, by the terminal they run in. */
+  signIns?: TerminalSignIn[] | undefined;
 };
+
+/** `terminal`: the id of its tab, or of `SessionState.terminal`. `code`: to be written on the page. */
+export type TerminalSignIn = { terminal: string; url: string; code?: string | undefined };
 
 export type BenchTab =
   /** Empty: the person has yet to say what it shall be. */

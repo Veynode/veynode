@@ -1,4 +1,10 @@
-import { addressOf, type Bench as BenchState, type BenchTab, type PageIcon } from "@veynode/protocol";
+import {
+  addressOf,
+  type Bench as BenchState,
+  type BenchTab,
+  type PageIcon,
+  type TerminalSignIn,
+} from "@veynode/protocol";
 
 /** How long a closed tab can come back, as it was. */
 const REOPEN_MS = 60_000;
@@ -13,6 +19,8 @@ const siteOf = (url: string): string => (URL.canParse(url) ? new URL(url).host :
 export class Bench {
   #tabs: BenchTab[];
   #closed: Closed[] = [];
+  /** They are never saved: such an address can have a secret in it. */
+  #signIns: TerminalSignIn[] = [];
   readonly #onChange: (tabs: BenchTab[]) => void;
   readonly #onGone: (tab: BenchTab) => void;
 
@@ -24,7 +32,8 @@ export class Bench {
   }
 
   get state(): BenchState {
-    return { tabs: this.#tabs, canReopen: this.#closed.length > 0 };
+    const signIns = this.#signIns;
+    return { tabs: this.#tabs, canReopen: this.#closed.length > 0, ...(signIns.length > 0 && { signIns }) };
   }
 
   /** Also the closed ones that can come back. */
@@ -70,6 +79,15 @@ export class Bench {
     if (tab?.kind !== "web" || tab.icon?.png === icon?.png) return;
     const { icon: _, ...rest } = tab;
     this.change(id, () => ({ ...rest, ...(icon !== null && { icon }) }));
+  }
+
+  /** Undefined: the command in that terminal waits for none any more. */
+  setSignIn(terminal: string, page: Omit<TerminalSignIn, "terminal"> | undefined): void {
+    const before = this.#signIns.find((one) => one.terminal === terminal);
+    if (before?.url === page?.url && before?.code === page?.code) return;
+    const others = this.#signIns.filter((one) => one !== before);
+    this.#signIns = page ? [...others, { terminal, ...page }] : others;
+    this.#onChange(this.#tabs);
   }
 
   close(ids: string[]): void {

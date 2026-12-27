@@ -4,6 +4,7 @@ import { Spinner } from "@veynode/ui"
 import { useOfSession, usePlace } from "../../../data/node"
 import { NotConnected } from "../../../shell/NotConnected"
 import { InstallBar } from "./InstallBar"
+import { PageToSignIn } from "./PageToSignIn"
 import { SignInBar } from "./SignInBar"
 import { TerminalTab } from "./TerminalTab"
 
@@ -22,6 +23,7 @@ export function SessionTerminal({ session }: { session: Session }) {
     <>
       {session.installs && <InstallBar sessionId={session.id} installs={session.installs} ended={terminal.ended} />}
       {session.signsInTo && <SignInBar sessionId={session.id} agent={session.signsInTo} />}
+      <PageToSignIn session={session} terminal={terminal.id} />
       <TerminalTab key={terminal.id} session={session} tab={terminal} main />
     </>
   )

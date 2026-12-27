@@ -13,6 +13,10 @@ export const openOutside = (url: string) => void window.open(url, "_blank", "noo
 /** Without what everybody knows: a browser shows an address so too. */
 export const shortAddress = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "").replace(/^([^/?#]+)\/$/, "$1")
 
+/** Whether a page to sign in on sends the person on to an address that only the computer has which asked for it. */
+export const leadsToLocal = (url: string): boolean =>
+  URL.canParse(url) && [...new URL(url).searchParams.values()].some((one) => isLocalAddress(one) || leadsToLocal(one))
+
 /** Where a link of a session, or of an App in it, can be opened. */
 export function useWaysOut({ sessionId, url, server }: AskedLink) {
   const place = usePlace(sessionId)

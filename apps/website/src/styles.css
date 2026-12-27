@@ -287,6 +287,10 @@ nav .btn {
   z-index: 5;
   pointer-events: none;
 }
+/* Over the tabs that some of them become. */
+#fly {
+  z-index: 8;
+}
 /* What moves is the box around it, so that the shadow is painted once, and not for each picture on the screen. */
 :is(#fly, .fly) .st {
   width: 128px;
@@ -374,23 +378,324 @@ nav .btn {
   --dot: var(--lit);
   inset: -16px;
 }
-/* hero */
+/* hero: what it is, and under it the thing itself */
 .hero {
+  --size: clamp(44px, min(8.1vw, 13.2svh), 122px);
   min-height: calc(100svh - 78px);
   display: grid;
-  place-content: center;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: space-evenly;
   justify-items: center;
-  text-align: center;
-  gap: 28px;
-  padding-block: 20px 90px;
+  gap: 16px;
+  padding-block: 8px 24px;
   position: relative;
 }
+.hero .say {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 22px;
+  max-width: 100%;
+}
 .hero h1 {
-  max-width: 8.4em;
+  font-size: var(--size);
+  /* In two lines also as long as its font is not there: nothing moves then. */
+  white-space: nowrap;
+  margin-inline: -16px;
+}
+.hero .soft a {
+  display: inline-block;
 }
 .hero > :not(.dots) {
   position: relative;
   z-index: 6;
+}
+.hero .lead {
+  max-width: 38em;
+}
+/* What falls onto the desk falls behind the words. */
+.hero > .desk-view {
+  z-index: 5;
+}
+/* Smaller than the heading is wide, or as there is room under the words. */
+.desk-view {
+  width: min(100vw - 48px, 880px, calc((100svh - 78px - 2 * var(--size) - 236px) * 3.034));
+}
+/* The things stand one behind the other in the room, each drawn as large as it would be without: scene/desk.ts turns it. */
+.desk-things {
+  position: relative;
+  aspect-ratio: 1760 / 580;
+  transform: perspective(1300px);
+  transform-style: preserve-3d;
+}
+.thing {
+  position: absolute;
+  inset: 0;
+  transform: translateZ(calc(var(--z) * 1px)) scale(calc((1300 - var(--z)) / 1300));
+  pointer-events: none;
+}
+.thing > i {
+  position: absolute;
+  background: 0 0/100% 100%;
+  pointer-events: auto;
+  transform-origin: 50% 100%;
+}
+.thing > b {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+/* Each has its shadow behind all of them. */
+.shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform: translate(calc((var(--z) + 100) * var(--across, 0) * 1px), calc((var(--z) + 100) * var(--down, 0) * 1px))
+    translateZ(-100px) scale(calc(1400 / 1300));
+}
+.shade > i {
+  position: absolute;
+  background: 0 0/100% 100%;
+}
+.s-monitor > i {
+  background-image: url(/pictures/desk/light-monitor-shadow.webp);
+}
+.s-laptop > i {
+  background-image: url(/pictures/desk/light-laptop-shadow.webp);
+}
+.s-server > i {
+  background-image: url(/pictures/desk/light-server-shadow.webp);
+}
+.s-mini > i {
+  background-image: url(/pictures/desk/light-mini-shadow.webp);
+}
+.s-figure > i {
+  background-image: url(/pictures/desk/light-figure-shadow.webp);
+}
+.s-phone > i {
+  background-image: url(/pictures/desk/light-phone-shadow.webp);
+}
+.t-monitor > i {
+  background-image: url(/pictures/desk/light-monitor.webp);
+}
+.t-laptop > i {
+  background-image: url(/pictures/desk/light-laptop.webp);
+}
+.t-server > i {
+  background-image: url(/pictures/desk/light-server.webp);
+}
+.t-mini > i {
+  background-image: url(/pictures/desk/light-mini.webp);
+}
+.t-figure > i {
+  background-image: url(/pictures/desk/light-figure.webp);
+}
+.t-phone > i {
+  background-image: url(/pictures/desk/light-phone.webp);
+}
+[data-theme="dark"] .s-monitor > i {
+  background-image: url(/pictures/desk/dark-monitor-shadow.webp);
+}
+[data-theme="dark"] .s-laptop > i {
+  background-image: url(/pictures/desk/dark-laptop-shadow.webp);
+}
+[data-theme="dark"] .s-server > i {
+  background-image: url(/pictures/desk/dark-server-shadow.webp);
+}
+[data-theme="dark"] .s-mini > i {
+  background-image: url(/pictures/desk/dark-mini-shadow.webp);
+}
+[data-theme="dark"] .s-figure > i {
+  background-image: url(/pictures/desk/dark-figure-shadow.webp);
+}
+[data-theme="dark"] .s-phone > i {
+  background-image: url(/pictures/desk/dark-phone-shadow.webp);
+}
+[data-theme="dark"] .t-monitor > i {
+  background-image: url(/pictures/desk/dark-monitor.webp);
+}
+[data-theme="dark"] .t-laptop > i {
+  background-image: url(/pictures/desk/dark-laptop.webp);
+}
+[data-theme="dark"] .t-server > i {
+  background-image: url(/pictures/desk/dark-server.webp);
+}
+[data-theme="dark"] .t-mini > i {
+  background-image: url(/pictures/desk/dark-mini.webp);
+}
+[data-theme="dark"] .t-figure > i {
+  background-image: url(/pictures/desk/dark-figure.webp);
+}
+[data-theme="dark"] .t-phone > i {
+  background-image: url(/pictures/desk/dark-phone.webp);
+}
+:is(.t-phone, .s-phone) {
+  opacity: calc(1 - var(--gone, 0));
+}
+/* The laptop's screen without the app. */
+.empty {
+  position: absolute;
+  left: 2.168%;
+  top: 1.957%;
+  width: 82.33%;
+  height: 73.04%;
+  background: 0 0/100% 100%;
+  opacity: var(--gone, 0);
+}
+/* Nobody sees it at first. */
+.there .empty {
+  background-image: url(/pictures/desk/light-screen.webp);
+}
+[data-theme="dark"] .there .empty {
+  background-image: url(/pictures/desk/dark-screen.webp);
+}
+/* They fall onto it one by one, the small one last with its phone, or as their pictures come. A light one jumps higher. */
+.waits .desk-things > :not(.in) {
+  visibility: hidden;
+}
+/* The script beside the desk says which is fetched first. */
+.waits .desk-things > :not(.in) i {
+  background-image: none !important;
+}
+:is(.thing, .shade) {
+  --tilt: 2.5deg;
+  --jump: 9px;
+}
+:is(.t-monitor, .t-server) {
+  --tilt: -2.5deg;
+}
+.t-mini {
+  --tilt: -9deg;
+  --jump: 20px;
+}
+:is(.t-figure, .t-phone, .s-figure, .s-phone) {
+  --tilt: -4deg;
+  --jump: 13px;
+}
+/* It stays in the hand: both turn around the same point. */
+.t-phone > i {
+  transform-origin: -150.7% 98.6%;
+}
+/* It stays when it is over, so that nothing is painted again for its end. */
+.moves .in.thing > i {
+  animation: desk-drop 0.78s both;
+}
+.moves .in.shade > i {
+  animation: desk-shade 0.78s both;
+}
+.moves .in.hop > i {
+  animation:
+    desk-drop 0.78s both,
+    desk-hop 0.5s;
+}
+/* As things fall: faster and faster, then up again slower and slower, and less each time. */
+@keyframes desk-drop {
+  0% {
+    transform: translateY(-100vh) rotate(var(--tilt));
+    animation-timing-function: cubic-bezier(0.45, 0.08, 0.85, 0.62);
+  }
+  48% {
+    transform: rotate(calc(var(--tilt) * 0.3));
+    animation-timing-function: ease-out;
+  }
+  54% {
+    transform: scale(1.035, 0.95);
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.5, 1);
+  }
+  70% {
+    transform: translateY(calc(var(--jump) * -1)) rotate(calc(var(--tilt) * -0.15)) scale(0.992, 1.012);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.5);
+  }
+  86% {
+    transform: scale(1.01, 0.985);
+    animation-timing-function: ease-out;
+  }
+  100% {
+    transform: none;
+  }
+}
+/* A shadow is wide and faint while the thing is high, and there when it lands. */
+@keyframes desk-shade {
+  0%,
+  22% {
+    opacity: 0;
+    transform: scale(1.25);
+    animation-timing-function: ease-in;
+  }
+  50% {
+    opacity: 1;
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+  70% {
+    opacity: 0.72;
+    transform: scale(1.03);
+    animation-timing-function: ease-in;
+  }
+  86%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes desk-hop {
+  18% {
+    transform: scale(1.025, 0.96);
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.5, 1);
+  }
+  50% {
+    transform: translateY(-14px) scale(0.99, 1.015);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.4);
+  }
+  80% {
+    transform: scale(1.015, 0.98);
+  }
+}
+/* The part of the picture that its layers were cut from, PART in key.py, in the box of the small computer. */
+.face {
+  position: absolute;
+  left: 24.57%;
+  top: 22.94%;
+  width: 57.98%;
+  height: 46.12%;
+}
+.face i {
+  position: absolute;
+  inset: 0;
+  background: 0 0/100% 100%;
+  transition: transform 0.22s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.face .eyes {
+  background-image: url(/pictures/desk/light-eyes.webp);
+  transform: translate(var(--x, 0), var(--y, 0));
+  transform-origin: 50% 51.4%;
+}
+.face .mouth {
+  background-image: url(/pictures/desk/light-mouth.webp);
+  transform: translate(calc(var(--x, 0%) * 0.7), calc(var(--y, 0%) * 0.7));
+}
+.face .happy {
+  background-image: url(/pictures/desk/light-happy.webp);
+  visibility: hidden;
+}
+[data-theme="dark"] .face .eyes {
+  background-image: url(/pictures/desk/dark-eyes.webp);
+}
+[data-theme="dark"] .face .mouth {
+  background-image: url(/pictures/desk/dark-mouth.webp);
+}
+[data-theme="dark"] .face .happy {
+  background-image: url(/pictures/desk/dark-happy.webp);
+}
+.face.blink .eyes {
+  transform: translate(var(--x, 0), var(--y, 0)) scaleY(0.1);
+  transition-duration: 0.06s;
+}
+.face.glad :is(.eyes, .mouth) {
+  visibility: hidden;
+}
+.face.glad .happy {
+  visibility: visible;
 }
 #bench {
   height: 320vh;
@@ -459,8 +764,17 @@ nav .btn {
 .moves .slot:not(.in) .st {
   visibility: hidden;
 }
+/* On its way out of the screens on the desk the app lies over them. */
+#bench .pin {
+  overflow: visible;
+  z-index: 7;
+}
 .persp {
-  perspective: 1500px;
+  position: relative;
+  z-index: 1;
+}
+:is(.screen, .stage .phone) {
+  transform-origin: 0 0;
 }
 .stage {
   position: relative;
@@ -521,6 +835,12 @@ nav .btn {
   background: none;
   cursor: pointer;
 }
+.live .tap span {
+  transition: opacity 0.2s;
+}
+.flying .tap span {
+  opacity: 0;
+}
 .done {
   position: fixed;
   z-index: 20;
@@ -577,7 +897,7 @@ nav .btn {
   container-type: inline-size;
   position: relative;
 }
-.moves :is(.stage .phone, .board) {
+.moves .board {
   will-change: transform;
 }
 .body {
@@ -679,6 +999,25 @@ nav .btn {
   right: 0;
   bottom: 0;
   width: 19.2%;
+}
+/* The blue of the phone on the desk: what is outside goes behind it, what lies on its frame fades. */
+.stage .phone:before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -3.6cqw;
+  border-radius: 21cqw;
+  background: #3f92ff;
+  transform: scale(calc(0.925 + 0.075 * var(--case, 0)));
+}
+.stage .body:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.3cqw solid #3f92ff;
+  border-radius: 17.4cqw;
+  opacity: var(--case, 0);
+  pointer-events: none;
 }
 .cap {
   margin: clamp(40px, 5vw, 72px) auto 0;
@@ -2572,8 +2911,31 @@ footer li a:hover {
     place-content: center stretch;
   }
   .hero {
-    padding-block: 96px 156px;
-    gap: 22px;
+    padding-block: 28px 12px;
+    place-content: space-evenly stretch;
+  }
+  /* Here only the phone comes out. */
+  .empty {
+    display: none;
+  }
+  .hero .say {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .hero h1 {
+    font-size: clamp(44px, 13vw, 92px);
+  }
+  .desk-view {
+    --h: clamp(200px, calc(100svh - 78px - 480px), 250px);
+    width: 100vw;
+    min-width: 0;
+    height: var(--h);
+    overflow-x: clip;
+  }
+  .desk-things {
+    width: calc(var(--h) * 3.034);
+    /* The middle between the two. */
+    margin-left: calc(50vw - var(--h) * 3.034 * var(--middle, 0.57));
   }
   #end {
     padding-block: 120px 160px;
@@ -2931,6 +3293,19 @@ footer li a:hover {
     padding-inline: 16px 24px;
     -webkit-mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 28px), transparent);
     mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 28px), transparent);
+  }
+}
+/* In two lines, with the stickers at its sides. */
+@media (max-width: 599px) {
+  .hero p.soft {
+    max-width: 15em;
+    justify-self: center;
+  }
+}
+@media (min-width: 600px) and (max-width: 899px) {
+  .desk-view {
+    --h: 29vw;
+    --middle: 0.495;
   }
 }
 /* not found */

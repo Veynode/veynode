@@ -32,6 +32,18 @@ export const TerminalWindow = ({ system, typed, printed }: { system: System; typ
   </figure>
 );
 
+/** The page of the Microsoft Store in a browser, but for what is around these. */
+export const StorePage = () => (
+  <figure className="store" role="img" aria-label="Veynode in the Microsoft Store, with the button Install">
+    <img src="/icon-192.png" alt="" width="72" height="72" loading="lazy" />
+    <div>
+      <b>Veynode</b>
+      <span>Developer tools</span>
+    </div>
+    <i>Install</i>
+  </figure>
+);
+
 const MENU = ["Disk Management", "Computer Management", "Terminal", "Terminal (Admin)", "Task Manager", "Settings"];
 
 /** What a right click on the Start button of Windows 11 opens, but for the lines above and under these. */

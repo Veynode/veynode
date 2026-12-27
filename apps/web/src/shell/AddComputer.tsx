@@ -1,5 +1,5 @@
 import { queryOptions, useQuery } from "@tanstack/react-query"
-import { type ComputerLook, type MyAccount, writeLook } from "@veynode/protocol"
+import { type ComputerLook, currentGateway, GATEWAY, type MyAccount, writeLook } from "@veynode/protocol"
 import {
   Button,
   Collapsible,
@@ -39,6 +39,8 @@ const LONG_MS = 60_000
 
 /** With pictures, for whoever has never used a terminal. */
 const GUIDE = "https://veynode.com/install"
+
+const STORE = "https://apps.microsoft.com/detail/9N4Q3KRLMJ65"
 
 /**
  * In quotes only where a shell would make something else of it: of a gateway's address such as http://[::1], or of a name
@@ -94,6 +96,11 @@ export function AddComputer() {
   const [now, setNow] = useState(Date.now)
   const [copiedAt, setCopiedAt] = useState<number>()
   const [first] = useState(() => (/Windows/.test(navigator.userAgent) ? "windows" : "unix"))
+  const [system, setSystem] = useState<string>(first)
+  const [wantsLine, setWantsLine] = useState(false)
+  // What is from the Store asks for veynode.com, and a line says which gateway it is.
+  const isInStore = !!account && currentGateway(account.gateway) === GATEWAY
+  const hasLine = system !== "windows" || !isInStore || wantsLine
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
@@ -103,7 +110,7 @@ export function AddComputer() {
   const way = { code, onCopied: () => setCopiedAt(Date.now()) }
   return (
     <div className="flex w-full min-w-0 flex-col gap-4">
-      <Tabs defaultValue={first} className="gap-4">
+      <Tabs value={system} onValueChange={setSystem} className="gap-4">
         <TabsList className="w-full">
           <TabsTrigger value="unix">Mac, Linux</TabsTrigger>
           <TabsTrigger value="windows">Windows</TabsTrigger>
@@ -115,9 +122,20 @@ export function AddComputer() {
           </Way>
         </TabsContent>
         <TabsContent value="windows">
-          <Way {...way} around={onWindows} guide="windows">
-            In <b>PowerShell</b> on that computer
-          </Way>
+          <div className="flex flex-col gap-3">
+            {hasLine ? (
+              <Way {...way} around={onWindows} guide="windows">
+                In <b>PowerShell</b> on that computer
+              </Way>
+            ) : (
+              <FromStore email={account.email} />
+            )}
+            {isInStore && (
+              <Button variant="ghost" className="w-full text-muted-foreground" onClick={() => setWantsLine(!wantsLine)}>
+                Use {wantsLine ? "the Microsoft Store" : "PowerShell"} instead
+              </Button>
+            )}
+          </div>
         </TabsContent>
         <TabsContent value="agent">
           <Way {...way} button="Copy prompt" around={(it) => forAgent(it, account?.email ?? "")}>
@@ -125,7 +143,7 @@ export function AddComputer() {
           </Way>
         </TabsContent>
       </Tabs>
-      {error && code === undefined ? (
+      {!hasLine ? null : error && code === undefined ? (
         <div role="alert" className="flex items-center justify-between gap-3 pl-3 text-sm text-muted-foreground">
           <p className="min-w-0 wrap-anywhere">{error.message}</p>
           <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
@@ -151,35 +169,54 @@ export function AddComputer() {
           </div>
         )
       )}
-      <Collapsible>
-        <CollapsibleTrigger render={<Button variant="ghost" className="group w-full text-muted-foreground" />}>
-          Options
-          <ChevronDownIcon className="transition-transform group-aria-expanded:rotate-180" />
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <div className="flex flex-col gap-3 pt-3">
-            <Look
-              look={look}
-              onChange={(changed) => {
-                setLook(changed)
-                // The line copied before does not say it.
-                setCopiedAt(undefined)
-              }}
-            />
-            <OnlyControlled
-              checked={controlled}
-              onChange={(is) => {
-                setControlled(is)
-                // The line copied before is of the other kind.
-                setCopiedAt(undefined)
-              }}
-            />
-          </div>
-        </CollapsibleContent>
-      </Collapsible>
+      {hasLine && (
+        <Collapsible>
+          <CollapsibleTrigger render={<Button variant="ghost" className="group w-full text-muted-foreground" />}>
+            Options
+            <ChevronDownIcon className="transition-transform group-aria-expanded:rotate-180" />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="flex flex-col gap-3 pt-3">
+              <Look
+                look={look}
+                onChange={(changed) => {
+                  setLook(changed)
+                  // The line copied before does not say it.
+                  setCopiedAt(undefined)
+                }}
+              />
+              <OnlyControlled
+                checked={controlled}
+                onChange={(is) => {
+                  setControlled(is)
+                  // The line copied before is of the other kind.
+                  setCopiedAt(undefined)
+                }}
+              />
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
+      )}
     </div>
   )
 }
+
+/** Without a line there is no code: whoever signs in there has the computer in the account. */
+const FromStore = ({ email }: { email: string }) => (
+  <>
+    <Button
+      size="lg"
+      className="w-full"
+      nativeButton={false}
+      render={<a href={STORE} target="_blank" rel="noreferrer" />}
+    >
+      Get it from the Microsoft Store
+    </Button>
+    <p className="px-3 text-sm text-muted-foreground [&_b]:font-medium [&_b]:wrap-anywhere [&_b]:text-foreground">
+      Install it on that computer. Then sign in there under <b>Settings, Account</b> as <b>{email}</b>.
+    </p>
+  </>
+)
 
 /** What the computer is to be called and look like. Left alone, it is called as its system says. */
 function Look({ look, onChange }: { look: ComputerLook; onChange: (look: ComputerLook) => void }) {

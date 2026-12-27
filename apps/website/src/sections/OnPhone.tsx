@@ -72,8 +72,9 @@ export function OnPhone() {
               On the phone or the computer, make an account at <a href={APP}>app.veynode.com</a>. It is free.
             </li>
             <li>
-              It shows a line for your computer. Paste it into a terminal there, or into PowerShell on Windows. It
-              installs Veynode and puts the computer into your account. <a href="/install">Never used a terminal?</a>
+              It shows a line for your computer. Paste it into a terminal there: it installs Veynode and puts the
+              computer into your account. On Windows, get Veynode from the Microsoft Store and sign in there.{" "}
+              <a href="/install">Never used a terminal?</a>
             </li>
             <li>
               On the phone, open the same address and sign in. Share, then Add to Home Screen, gives it an icon and the

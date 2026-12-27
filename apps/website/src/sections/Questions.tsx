@@ -18,7 +18,7 @@ export const QUESTIONS = [
   {
     asks: "Does it run on Windows?",
     answer:
-      "Yes, on Windows 11, with a processor from Intel, AMD or ARM. It is the newest of the three systems. The others are macOS 13 or later with Apple silicon, and Linux. veynode.com/install shows each step, also if you have never used PowerShell.",
+      "Yes, on Windows 11, with a processor from Intel, AMD or ARM. It is the newest of the three systems. The others are macOS 13 or later with Apple silicon, and Linux. On Windows you get it from the Microsoft Store, and veynode.com/install shows each step for all three.",
   },
   {
     asks: "What does Veynode learn about me?",

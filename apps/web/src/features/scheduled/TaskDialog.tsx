@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
-import type { ScheduledConfig, ScheduledTask } from "@veynode/protocol"
+import { type ScheduledConfig, type ScheduledTask, TASKS_IN_CHATS_SINCE } from "@veynode/protocol"
 import {
   Actions,
   Button,
@@ -32,6 +32,7 @@ import { scheduledOn } from "../../shell/scheduled"
 import { usePageHere } from "../../shell/use-fit"
 import { ComputerPicker } from "../agents/ComputerPicker"
 import { FolderPicker } from "../agents/FolderPicker"
+import { ChatPicker } from "./ChatPicker"
 import { draftFrom, draftsAtom, type Draft, EVERY, EXAMPLES, nameFrom, repeatFrom } from "./draft"
 import { CHANGES } from "./words"
 
@@ -66,6 +67,12 @@ function Form({ able, at, task, close }: FormProps) {
   const agent = draft.agent ?? recent?.agent
   const agentId = task || agents.some(({ id }) => id === agent) ? agent : agents[0]?.id
   const cwd = draft.cwd === undefined ? (recent?.noFolder ? undefined : recent?.cwd) : (draft.cwd ?? undefined)
+  const chats =
+    place.view.protocol < TASKS_IN_CHATS_SINCE
+      ? []
+      : sessions.filter((one) => one.agent !== undefined && one.archivedAt === undefined)
+  // Also one that was put away since. One that was deleted is not chosen any more.
+  const chat = draft.chat === undefined ? undefined : sessions.find(({ id }) => id === draft.chat)
   const folders = new Set(sessions.flatMap((session) => (session.noFolder ? [] : [session.cwd])))
   const save = useMutation({
     ...nodeMutation("scheduled/set", place.node),
@@ -76,12 +83,14 @@ function Form({ able, at, task, close }: FormProps) {
     },
   })
   const submit = () => {
-    if (agentId === undefined) return
+    // Of a chat they are its own, which its computer knows best.
+    const by = chat?.agent ?? agentId
+    if (by === undefined) return
     const text = draft.text.trim()
     const config: ScheduledConfig = {
-      ...{ text, name: draft.name.trim() || nameFrom(text), agent: agentId, changes: draft.changes },
+      ...{ text, name: draft.name.trim() || nameFrom(text), agent: by, changes: draft.changes },
       ...{ when: repeatFrom(draft), zone: draft.zone },
-      ...(cwd !== undefined && { cwd }),
+      ...(chat ? { chat: chat.id } : cwd !== undefined && { cwd }),
     }
     save.mutate({ ...(task && { id: task.id }), task: config })
   }
@@ -147,32 +156,44 @@ function Form({ able, at, task, close }: FormProps) {
               places={able}
               value={place}
               // The folder there is another one.
-              onChange={(id) => set({ on: id ?? placeKey(able[0]!), cwd: undefined, agent: undefined })}
+              onChange={(id) =>
+                set({ on: id ?? placeKey(able[0]!), cwd: undefined, agent: undefined, chat: undefined })
+              }
             />
           </Part>
         )}
         {/* Its button has room around it that a select has not. */}
-        <Part name="Folder" className="-mr-3">
-          <FolderPicker
-            place={place}
-            value={cwd}
-            recent={[...folders].slice(0, 5)}
-            onChange={(path) => set({ cwd: path ?? null })}
-          />
-        </Part>
-        <Choice
-          name="Agent"
-          of={Object.fromEntries(agents.map(({ id, name }) => [id, name]))}
-          value={agentId ?? ""}
-          onChange={(id) => set({ agent: id })}
-        />
-        <Choice name="Changes" of={CHANGES} value={draft.changes} onChange={(changes) => set({ changes })} />
+        {(chats.length > 0 || chat) && (
+          <Part name="Chat" className="-mr-3">
+            <ChatPicker chats={chats} value={chat} onChange={(id) => set({ chat: id })} />
+          </Part>
+        )}
+        {!chat && (
+          <>
+            <Part name="Folder" className="-mr-3">
+              <FolderPicker
+                place={place}
+                value={cwd}
+                recent={[...folders].slice(0, 5)}
+                onChange={(path) => set({ cwd: path ?? null })}
+              />
+            </Part>
+            <Choice
+              name="Agent"
+              of={Object.fromEntries(agents.map(({ id, name }) => [id, name]))}
+              value={agentId ?? ""}
+              onChange={(id) => set({ agent: id })}
+            />
+            <Choice name="Changes" of={CHANGES} value={draft.changes} onChange={(changes) => set({ changes })} />
+          </>
+        )}
       </Actions>
       <div className="flex flex-col gap-2">
         <Button size="lg" busy={save.isPending} disabled={!draft.text.trim() || agentId === undefined} onClick={submit}>
           {task ? "Save" : "Schedule"}
         </Button>
         <p className="text-center text-xs text-muted-foreground">
+          {chat && "Sent as if you wrote it then, after what the chat is doing. "}
           If the computer is asleep or off then, it runs once it is back.
         </p>
       </div>

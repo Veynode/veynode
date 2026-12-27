@@ -25,6 +25,8 @@ export type Draft = {
   agent: string | undefined
   /** Null: none. Undefined: the person did not say. */
   cwd: string | null | undefined
+  /** The chat it goes on in. Without one each run is a new one. */
+  chat: string | undefined
   /** The computer, by its `placeKey`. */
   on: string | undefined
 }
@@ -60,7 +62,7 @@ export function draftFrom(task: ScheduledTask | undefined, now: number): Draft {
     return {
       ...{ name: "", text: "", every: "weekdays", day: 1, at: at.getTime(), minute: 0, changes: "ask" },
       zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      ...{ agent: undefined, cwd: undefined, on: undefined },
+      ...{ agent: undefined, cwd: undefined, chat: undefined, on: undefined },
     }
   const { when } = task
   if (when.kind !== "hourly") {
@@ -71,7 +73,7 @@ export function draftFrom(task: ScheduledTask | undefined, now: number): Draft {
   const days = when.kind === "daily" ? when.days : []
   return {
     ...{ name: task.name, text: task.text, zone: task.zone, changes: task.changes, agent: task.agent },
-    ...{ cwd: task.cwd ?? null, on: undefined, at: at.getTime() },
+    ...{ cwd: task.cwd ?? null, chat: task.chat, on: undefined, at: at.getTime() },
     minute: when.kind === "hourly" ? when.minute : 0,
     day: days.length === 1 ? (days[0] as Draft["day"]) : 1,
     every: when.kind !== "daily" ? when.kind : days.length === 7 ? "daily" : days.length === 1 ? "weekly" : "weekdays",

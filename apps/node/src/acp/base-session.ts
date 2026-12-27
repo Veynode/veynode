@@ -90,7 +90,18 @@ export type Around = {
   /** What agents do at set times. */
   scheduled: Pick<
     Scheduled,
-    "all" | "find" | "set" | "remove" | "pause" | "run" | "resultOf" | "allow" | "waitsFor" | "rests" | "noteFor"
+    | "all"
+    | "find"
+    | "set"
+    | "remove"
+    | "pause"
+    | "run"
+    | "resultOf"
+    | "allow"
+    | "waitsFor"
+    | "rests"
+    | "gone"
+    | "noteFor"
   >;
   /** Changes how the pages look that have this session open. How many there are. */
   appear: (sessionId: string, appearance: Appearance) => number;

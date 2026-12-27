@@ -466,9 +466,20 @@ export function serve(options: ServerOptions) {
 
   const scheduled = new Scheduled({
     store: options.scheduled,
-    begin: (task) => sessions.beginRun(task),
-    outcomeOf: (id) => (sessions.find(id) ? sessions.withAgent(id).outcome(MOST_READ) : null),
-    isAtWork: (id) => sessions.find(id) !== undefined && sessions.withAgent(id).isAtWork,
+    begin: (task, run) =>
+      task.chat === undefined ? sessions.beginRun(task, run) : sessions.goOnIn(task.chat, task.text, run),
+    outcomeOf: (id, run) => {
+      if (!sessions.find(id)) return null;
+      const chat = sessions.withAgent(id);
+      // One of its own has nothing else in it, until the person goes on with it.
+      return chat.session.run ? chat.outcome(MOST_READ) : chat.outcomeOf(run, MOST_READ);
+    },
+    isAtWork: (id, run) => {
+      const chat = sessions.find(id) && sessions.withAgent(id);
+      return chat !== undefined && (chat.isAtWork || chat.isToSend(run));
+    },
+    take: (chat) => sessions.takeForTask(chat),
+    hasChat: (id) => sessions.find(id) !== undefined,
     drop: (id) => sessions.dropRun(id),
     // No chat says it: there is none.
     onFailed: ({ id, name }, why) => sendNotice({ sessionId: "", title: name, body: why, task: id }, true),
@@ -1261,7 +1272,11 @@ export function serve(options: ServerOptions) {
     },
     "notices/allow": async ({ ask }) => ({ let: await (ask ? systemNotices.ask() : systemNotices.status()) }),
     "notices/show": ({ notice }) => done(systemNotices.show(notice)),
-    "scheduled/set": ({ id, task }) => scheduled.set(task, id),
+    "scheduled/set": async ({ id, task }) => {
+      const unread = task.chat === undefined ? undefined : sessions.unread(task.chat);
+      if (unread) await following.fill(unread);
+      return scheduled.set(task, id);
+    },
     "scheduled/remove": ({ id }) => {
       scheduled.remove(id);
       return null;

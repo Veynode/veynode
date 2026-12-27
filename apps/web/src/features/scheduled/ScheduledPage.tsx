@@ -147,9 +147,11 @@ function TaskRow(one: Extract<Line, { kind: "task" }>) {
       ? (newsOf(place) ?? "Working")
       : task.paused === "failures"
         ? `Paused after 3 failures: ${run?.said ?? ""}`
-        : look
-          ? run?.said
-          : plan
+        : task.paused === "chat"
+          ? "Paused: its chat was deleted"
+          : look
+            ? run?.said
+            : plan
   return (
     <ActionsRow part={part}>
       <Action

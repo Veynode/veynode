@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 103;
+export const PROTOCOL_VERSION = 104;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -22,6 +22,8 @@ export const DISK_SINCE = 88;
 export const KEPT_FOLDERS_SINCE = 102;
 /** Since when it asks in the chat for what macOS wants before an agent can use its apps: `AskCard.system`. */
 export const ASKS_TO_PERMIT_SINCE = 102;
+/** Since when a scheduled task can go on in a chat that is there: `ScheduledConfig.chat`. */
+export const TASKS_IN_CHATS_SINCE = 104;
 /** From here on what an agent asks the person to do by hand can be refused, and not only skipped. */
 export const REFUSALS_SINCE = 90;
 /**

@@ -71,8 +71,8 @@ export type House = {
     /** All that was said last in a run. */
     resultOf(id: string, run: string): string | null;
   };
-  /** The agent that asks, and the folder it works in, if somebody chose one. */
-  here: { agent: string; folder: string | undefined };
+  /** The agent that asks, its chat, and the folder it works in, if somebody chose one. */
+  here: { agent: string; chat: string; folder: string | undefined };
   consent: Consent;
   ask: Ask;
 };
@@ -351,15 +351,16 @@ const CHANGES = {
   allowed: "It may change things without asking",
 };
 
-function scheduleTask({ scheduled, agents, here, consent, ask }: House): OwnTool {
+function scheduleTask({ chats, scheduled, agents, here, consent, ask }: House): OwnTool {
+  const titleOf = (id: string) => chats.list().find((one) => one.id === id)?.title ?? "one that was deleted";
   return define({
     name: SCHEDULE,
     title: "Schedule a task",
     description:
-      "Sets up a task that an agent does by itself at set times, each time in a new chat: a brief in the morning, a look " +
-      "at the tests every night. The person is asked, and finds it in Scheduled, where they can change it and read what " +
+      "Sets up a task that an agent does by itself at set times: a brief in the morning, a look at the tests every " +
+      "night. Each time in a new chat, or in this one with `chat`. The person is asked, and finds it in Scheduled, where they can change it and read what " +
       "came of it. They hear when there is something to tell. With `change` it changes one that is there, which keeps its " +
-      "results, and with `remove` it deletes one with them. `pause`, `resume` and `run` one that is there, or read its last `result`. With nothing given it says which there are. For something that goes on in this conversation there is send_later.",
+      "results, and with `remove` it deletes one with them. `pause`, `resume` and `run` one that is there, or read its last `result`. With nothing given it says which there are. To go on in this conversation only once there is send_later.",
     reads: false,
     destroys: true,
     input: z.object({
@@ -378,6 +379,14 @@ function scheduleTask({ scheduled, agents, here, consent, ask }: House): OwnTool
         .describe("In the time of this computer: 09:00. Without it 09:00. For hourly the minute counts: 00:15"),
       day: z.enum(DAY_NAMES).optional().describe("For weekly"),
       date: z.string().optional().describe("For once: 2026-01-31"),
+      chat: z
+        .enum(["new", "this"])
+        .optional()
+        .describe(
+          "Where it is done: each time in a new chat, which is best for what stands by itself, or in this conversation, " +
+            "for what goes on with it. There you have all that was said, and the folder, agent and changes are those of " +
+            "this chat, so give none. Without it new",
+        ),
       folder: z.string().optional().describe("The whole path. Without it the folder of this chat"),
       agent: z.string().optional().describe("Its id, from read_settings. Without it the one you are"),
       changes: z
@@ -393,7 +402,7 @@ function scheduleTask({ scheduled, agents, here, consent, ask }: House): OwnTool
       run: z.string().optional().describe("The id of one to run now"),
       result: z.string().optional().describe("The id of one whose last result you want to read"),
     }),
-    run: async ({ task, name, folder, agent, changes, change, remove, pause, resume, run, result, ...time }) => {
+    run: async ({ task, name, chat, folder, agent, changes, change, remove, pause, resume, run, result, ...time }) => {
       const doing = [change, remove, pause, resume, run, result].filter((one) => one !== undefined);
       if (doing.length > 1) throw new Error("One thing at a time: change, remove, pause, resume, run or result");
       const other = pause ?? resume ?? run ?? result;
@@ -440,38 +449,51 @@ function scheduleTask({ scheduled, agents, here, consent, ask }: House): OwnTool
       }
       const before = scheduled.all().find(({ id }) => id === change);
       if (change !== undefined && !before) throw new Error("There is no task with this id");
-      const isAnyGiven = [task, name, folder, agent, changes, ...Object.values(time)].some((one) => one !== undefined);
+      const isAnyGiven = [task, name, chat, folder, agent, changes, ...Object.values(time)].some(
+        (one) => one !== undefined,
+      );
       if (!isAnyGiven)
         return JSON.stringify({
           now: whenIs(Date.now()),
           tasks: scheduled
             .all()
-            .map(({ id, name: called, when, text, next, paused, agent: by, cwd, changes: may, runs }) => ({
-              ...{ id, name: called, when: repeatText(when), task: text, agent: by, folder: cwd, changes: may },
-              ...{ next: next && whenIs(next), paused: paused !== undefined || undefined, last: runs[0]?.said },
-            })),
+            .map(
+              ({ id, name: called, when, text, next, paused, agent: by, cwd, chat: goesOnIn, changes: may, runs }) => ({
+                ...{ id, name: called, when: repeatText(when), task: text, agent: by, folder: cwd },
+                ...(goesOnIn === undefined
+                  ? { changes: may }
+                  : { chat: goesOnIn === here.chat ? "this" : `another one: ${titleOf(goesOnIn)}` }),
+                ...{ next: next && whenIs(next), paused: paused !== undefined || undefined, last: runs[0]?.said },
+              }),
+            ),
         });
       const text = task ?? before?.text;
       const called = name ?? before?.name;
       if (text === undefined || called === undefined) throw new Error("Give it a `task` and a `name`");
-      const by = agent ?? before?.agent ?? here.agent;
+      const goesOnIn = chat === "this" ? here.chat : chat === "new" ? undefined : before?.chat;
+      if (goesOnIn !== undefined && [folder, agent, changes].some((one) => one !== undefined))
+        throw new Error("In a chat that is there, the folder, the agent and the changes are those of the chat");
+      const by = chat === "this" ? here.agent : (agent ?? before?.agent ?? here.agent);
       const agentName = agents.installed().find(({ id }) => id === by)?.name;
       if (agentName === undefined) throw new Error(`There is no agent ${by} here. read_settings has those there are`);
-      const cwd = folder ?? (before ? before.cwd : here.folder);
+      const cwd = chat === "this" ? here.folder : (folder ?? (before ? before.cwd : here.folder));
       const may = changes ?? before?.changes ?? "ask";
       const isSameTime = before && Object.values(time).every((one) => one === undefined);
       const config = scheduledConfig.parse({
         ...{ name: called, text, agent: by, changes: may, ...(cwd !== undefined && { cwd }) },
+        ...(goesOnIn !== undefined && { chat: goesOnIn }),
         zone: isSameTime ? before.zone : Intl.DateTimeFormat().resolvedOptions().timeZone,
         when: isSameTime ? before.when : repeatOf(time, before?.when),
       });
       const when = repeatText(config.when);
+      const where =
+        goesOnIn === undefined
+          ? `with ${agentName}${cwd === undefined ? "" : ` in ${cwd}`}. ${CHANGES[may]}`
+          : `in ${goesOnIn === here.chat ? "this chat" : `the chat “${titleOf(goesOnIn)}”`}, as if you wrote it then. It may do what it may in that chat`;
       await consent.get(ask, {
         id: `schedule ${change ?? ""} ${JSON.stringify(config)}`,
         title: before ? `Change the task ${before.name}` : `Schedule ${called}`,
-        text:
-          (before && called !== before.name ? `Its new name is ${called}. ` : "") +
-          `${when}, with ${agentName}${cwd === undefined ? "" : ` in ${cwd}`}. ${CHANGES[may]}.\n\n${text}`,
+        text: (before && called !== before.name ? `Its new name is ${called}. ` : "") + `${when}, ${where}.\n\n${text}`,
         once: "always",
         bypassed: true,
         yes: before ? "Change" : "Schedule",

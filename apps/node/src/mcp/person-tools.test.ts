@@ -87,7 +87,7 @@ function setup(answer = "once", shownOn = 1) {
     },
     web: { engines: { found: [], own: { isInstalled: false } } } as unknown as House["web"],
     consent: new Consent(),
-    here: { agent: "claude", folder: "/shop" },
+    here: { agent: "claude", chat: "own", folder: "/shop" },
     scheduled: {
       all: () => tasks,
       set: (task, id) => {
@@ -253,6 +253,20 @@ test("schedules a task as the person reads it, and nothing without their yes", a
   expect((await yes.call("schedule_task", { ...tests, time: "8.30" })).isError).toBe(true);
   expect((await yes.call("schedule_task", { ...tests, agent: "nobody" })).isError).toBe(true);
   expect(yes.did).toHaveLength(1);
+});
+
+test("a task goes on in this chat only when that is said, and stays there when its time changes", async () => {
+  const { call, asked, task } = setup();
+  const now = task({
+    ...{ id: "t1", name: "Tests", text: "Run the tests", agent: "codex", cwd: "/cart", changes: "allowed" },
+    ...{ when: { kind: "daily", days: [1], time: "08:30" }, zone: "UTC", createdAt: 1, allowed: [], runs: [] },
+  });
+  expect((await call("schedule_task", { change: "t1", chat: "this", folder: "/cart" })).isError).toBe(true);
+  await call("schedule_task", { change: "t1", chat: "this" });
+  expect(now()).toMatchObject({ chat: "own", agent: "claude", cwd: "/shop" });
+  expect(asked[0]).toContain("in this chat, as if you wrote it then");
+  await call("schedule_task", { change: "t1", time: "08:00" });
+  expect(now().chat).toBe("own");
 });
 
 test("changes of a task only what is said, and nothing without their yes", async () => {

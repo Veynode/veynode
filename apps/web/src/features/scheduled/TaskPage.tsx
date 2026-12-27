@@ -63,7 +63,7 @@ export function TaskPage() {
             size="icon"
             aria-label="Run now"
             title="Run now"
-            disabled={isRunning || run.isPending}
+            disabled={isRunning || run.isPending || one.task.paused === "chat"}
             onClick={() => run.mutate({ id: one.task.id })}
           >
             <PlayIcon />
@@ -259,16 +259,19 @@ function Setup({ place, task }: Scheduled) {
   const forbid = useMutation(nodeMutation("scheduled/forbid", node))
   const edit = () => navigator.openOverlay("task", { param: task.id })
   const agent = [...view.agents, ...view.removedAgents].find(({ id }) => id === task.agent)?.name ?? task.agent
+  const { chat } = task
+  const title = [...view.sessions, ...view.sides].find(({ id }) => id === chat)?.title
   const isOver = task.next === undefined && !task.paused
   return (
     <>
       <Group title="Settings">
         <PageRow name="Task" value={task.text} onClick={edit} />
         <PageRow name="When" value={repeatOf(task.when)} onClick={edit} />
+        {chat !== undefined && <PageRow name="Chat" value={title ?? "Deleted. Choose another one"} onClick={edit} />}
         <PageRow name="Folder" value={whereOf(place, task) || NO_FOLDER} onClick={edit} />
         <PageRow name="Agent" value={agent} onClick={edit} />
-        <PageRow name="Changes" value={CHANGES[task.changes]} onClick={edit} />
-        {!isOver && (
+        {chat === undefined && <PageRow name="Changes" value={CHANGES[task.changes]} onClick={edit} />}
+        {!isOver && task.paused !== "chat" && (
           <SwitchAction
             name="On"
             // From the press on.
@@ -277,7 +280,7 @@ function Setup({ place, task }: Scheduled) {
           />
         )}
       </Group>
-      {task.allowed.length > 0 && (
+      {chat === undefined && task.allowed.length > 0 && (
         <Group title="Always allowed">
           {task.allowed.map(({ id, text }) => (
             <div key={id} role="listitem">

@@ -587,6 +587,13 @@ export class AgentSession extends BaseSession implements Correspondent {
     return this.record.synced === true;
   }
 
+  /** It is one of the person's here, and does not go when its agent has not used it for long. */
+  keep(): void {
+    if (!this.isSynced) return;
+    this.record.synced = undefined;
+    this.save();
+  }
+
   /** What was said in it is not here yet. */
   get isUnread(): boolean {
     return this.isSynced && this.events.length === 0;
@@ -1029,6 +1036,30 @@ export class AgentSession extends BaseSession implements Correspondent {
     return { how: isStopped ? "stopped" : "done", text: lastMessage(events, most) };
   }
 
+  /**
+   * The same for what a scheduled task sent here, by the id of that prompt. What did not get its turn is taken back: it
+   * is not to be done at some other time, beside the next run.
+   */
+  outcomeOf(promptId: string, most: number): Outcome | undefined {
+    if (this.isToSend(promptId)) return undefined;
+    const outcome = this.outcome(most);
+    if (this.#queue.some(({ id }) => id === promptId)) {
+      // After a restart what waits does not go by itself.
+      if (!outcome && this.isAtWork) return undefined;
+      this.unqueue(promptId);
+      if (outcome?.how === "failed") return outcome;
+      return { how: outcome ? "stopped" : "failed", text: "The chat stopped before it was its turn" };
+    }
+    if (!outcome) return undefined;
+    const isAsked = [...this.events.only(["prompt"])].some((one) => one.type === "prompt" && one.id === promptId);
+    return isAsked ? outcome : { how: "stopped", text: "It was taken back in the chat before it was its turn" };
+  }
+
+  /** Whether it is still to go into the queue, such as after a limit. That holds over a restart. */
+  isToSend(promptId: string): boolean {
+    return this.#later.prompts.some(({ id }) => id === promptId);
+  }
+
   /** Where its log ends, once it has nothing left to do but a command in the background. Undefined before that. */
   get #restsAt(): number | undefined {
     if (this.#draft || this.over || this.#works || this.#goesOn) return undefined;
@@ -1177,6 +1208,11 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (this.hasHeard(id)) return;
     if (this.#draft) throw new Error("This chat has not begun yet");
     this.#later.add({ id, content: this.#kept(content), at });
+  }
+
+  /** Sends what is due now, as if it had waited for this time: after what is going on, and after a limit. */
+  promptDue(content: PromptContent[], id: string): void {
+    this.promptLater(content, id, Date.now());
   }
 
   /** Their time has come. */
@@ -1932,7 +1968,11 @@ export class AgentSession extends BaseSession implements Correspondent {
               },
               appear: (appearance: Appearance) => this.#appear(this.session.id, appearance),
               ...{ servers: this.servers, agents: this.#agents, scheduled: this.#scheduled },
-              here: { agent: this.#program.id, folder: this.session.noFolder ? undefined : this.session.cwd },
+              here: {
+                agent: this.#program.id,
+                chat: this.session.id,
+                folder: this.session.noFolder ? undefined : this.session.cwd,
+              },
               ...{ consent: this.#pages.consent, ask: this.#pages.ask },
             },
           },

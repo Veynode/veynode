@@ -387,18 +387,35 @@ export class Sessions {
     return prompts.reverse();
   }
 
-  /** Starts a run of a scheduled task. What it may do is the task's, which the chat asks for by itself. */
-  beginRun({ id: task, agent, cwd, name, text }: ScheduledTask): string {
+  /** Starts a run of a scheduled task, whose id its prompt has. What it may do is the task's, which the chat asks for by itself. */
+  beginRun({ id: task, agent, cwd, name, text }: ScheduledTask, run: string): string {
     const { id } = this.create(agent, cwd, [], { run: { task } });
     const chat = this.withAgent(id);
     try {
-      chat.prompt([{ type: "text", text }]);
+      chat.prompt([{ type: "text", text }], run);
       chat.rename(name);
     } catch (error) {
       this.dropDraft(id);
       throw error;
     }
     return id;
+  }
+
+  /** Has a scheduled task go on in a chat that is there. `run`: the id of what is sent. */
+  goOnIn(chat: string, text: string, run: string): string {
+    this.withAgent(chat).promptDue([{ type: "text", text }], run);
+    return chat;
+  }
+
+  /** A task is to go on in this chat: it is among the person's from now on, whatever its agent does with its own list. */
+  takeForTask(id: string): { agent: string; cwd: string | undefined } {
+    const chat = this.withAgent(id);
+    const { parentSessionId, run, cwd, noFolder } = chat.session;
+    // What a run may do is said by its own task, and that would not hold any more.
+    if (run) throw new Error("This chat is a run of another task. Write in it first, then a task can go on in it");
+    if (chat.draft || parentSessionId !== undefined) throw new Error("A task cannot go on in this chat");
+    chat.keep();
+    return { agent: chat.session.agent!, cwd: noFolder ? undefined : cwd };
   }
 
   /** Lets go of a run, unless the person went on with it. */
@@ -818,7 +835,7 @@ export class Sessions {
     this.#store.remove(id);
     this.#onRemoved(id);
     // It may be a run that was not over: its own end tells nobody.
-    this.#around.scheduled.rests(id);
+    this.#around.scheduled.gone(id);
     for (const [side, { session: one }] of this.#sessions) if (one.parentSessionId === id) this.remove(side);
   }
 

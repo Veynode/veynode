@@ -960,6 +960,36 @@ test("a scheduled run that may only read cannot ask the person to delete chats",
   expect(await said("hand_over")).toBe("Answer: yes");
 });
 
+test("a task that goes on in a chat waits for its turn there, is taken back when that is stopped, and leaves the chat", async () => {
+  const { ask, begin, until } = await browser();
+  const sessionId = await begin("wait");
+  await ask("session/open", { sessionId, after: 0 });
+  const task = {
+    ...{ name: "Go on", text: "said", agent: "other", chat: sessionId, zone: "UTC", changes: "ask" as const },
+    when: { kind: "daily" as const, days: [1], time: "09:00" },
+  };
+  const id = await ask("scheduled/set", { task });
+  const isOver = (runs: number) =>
+    until((m) => {
+      const one = "event" in m && m.event === "scheduled" ? m.scheduled[0] : undefined;
+      return one?.runs.length === runs && one.runs[0]?.state !== "running" ? one : undefined;
+    });
+  await ask("scheduled/run", { id });
+  await until((m) => ("event" in m && m.event === "state" && m.state.queue?.length ? true : undefined));
+  await ask("session/cancel", { sessionId, stay: true });
+  const stopped = await isOver(1);
+  expect(stopped).toMatchObject({ agent: "fake", runs: [{ state: "stopped", sessionId }] });
+  expect((await ask("session/open", { sessionId, after: 0 })).state.queue).toEqual([]);
+
+  await ask("scheduled/run", { id });
+  expect((await isOver(2)).runs[0]).toMatchObject({
+    ...{ state: "done", sessionId },
+    said: expect.stringContaining("Before:"),
+  });
+  await ask("scheduled/remove", { id });
+  expect((await browser()).hello.sessions.map((one) => one.id)).toEqual([sessionId]);
+});
+
 test("a run that leaves a command running is over after a while, and the next one can begin", async () => {
   await withoutModes();
   const { ask, until } = await browser();

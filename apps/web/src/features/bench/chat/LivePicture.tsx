@@ -57,6 +57,12 @@ export function LivePicture({
     }
   }, [id])
 
+  // The picture of a page comes as large as it is shown, but that of a screen is as large as the screen.
+  const width = tab.kind === "web" ? undefined : room?.width
+  useEffect(() => {
+    if (width !== undefined) eye.current?.player.fit(width)
+  }, [id, width])
+
   const { node } = place
   const wanted = Math.ceil((room?.width ?? 0) / STEP) * STEP
   // Each one is a video of its own: not while it is being pulled larger.

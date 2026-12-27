@@ -88,6 +88,8 @@ export function Desktop({
   const field = useRef<HTMLTextAreaElement>(null)
   const pointer = useRef<HTMLDivElement>(null)
   const screen = useRef<DesktopScreen>(undefined)
+  /** Of the picture, in px of its own: the canvas can have fewer. */
+  const size = useRef<Size>(null)
   const [pad, setPad] = useState<HTMLDivElement | null>(null)
   /** Of the picture, its width by its height. */
   const [ratio, setRatio] = useState(1.6)
@@ -143,12 +145,14 @@ export function Desktop({
 
   /** The canvas is as large as the frame, with the whole picture in the middle. */
   const show = (box: Size, view: View | undefined) => {
-    const picture = canvas.current
-    if (!picture) return
+    const [picture, of] = [canvas.current, size.current]
+    if (!picture || !of) return
+    const whole = wholeScale(box, of)
+    // A page that is not seen has no size.
+    if (whole > 0) screen.current?.fit(of.width * (view?.scale ?? whole))
     if (!view) return void (picture.style.transform = "")
-    const whole = wholeScale(box, picture)
     const by = view.scale / whole
-    const [emptyX, emptyY] = [box.width - picture.width * whole, box.height - picture.height * whole]
+    const [emptyX, emptyY] = [box.width - of.width * whole, box.height - of.height * whole]
     picture.style.transform = `translate(${view.left - (emptyX / 2) * by}px, ${view.top - (emptyY / 2) * by}px) scale(${by})`
   }
   // The keyboard takes from the trackpad and not from the picture, which has its share of the height there is without it.
@@ -165,7 +169,16 @@ export function Desktop({
     observer.observe(el)
     return () => observer.disconnect()
   }, [error, online, shown])
-  const view = useView({ frame, picture: canvas, pointer, active: looksActive, show })
+  const view = useView({ frame, picture: size, pointer, active: looksActive, show })
+  const showAnew = useEffectEvent(() => {
+    if (frame.current) show(frame.current.getBoundingClientRect(), view.now())
+  })
+  useEffect(() => {
+    if (!frame.current) return
+    const observer = new ResizeObserver(() => showAnew())
+    observer.observe(frame.current)
+    return () => observer.disconnect()
+  }, [error, online, shown, isMirror])
   /** The display of the last picture. */
   const pictured = useRef<string>(undefined)
   const lookAnew = useEffectEvent((of: string | undefined) => {
@@ -201,10 +214,14 @@ export function Desktop({
       picture,
       { control, comesBack, display },
       {
+        sized: (now) => {
+          size.current = now
+          showAnew()
+        },
         shown: () => {
           setShown(true)
           setStream("live")
-          setRatio(picture.width / picture.height)
+          if (size.current) setRatio(size.current.width / size.current.height)
           lookAnew(shows)
         },
         paused: () => setStream("paused"),
@@ -254,6 +271,7 @@ export function Desktop({
 
   const { held, hold, press, keepDown, roll } = useHands({
     canvas,
+    size,
     pad,
     field,
     active,
@@ -307,7 +325,7 @@ export function Desktop({
               },
               windows: hasWindows ? async () => await opened().windows() : undefined,
               seen: () => {
-                const [box, picture] = [frame.current?.getBoundingClientRect(), canvas.current]
+                const [box, picture] = [frame.current?.getBoundingClientRect(), size.current]
                 if (!box || !picture) return undefined
                 const { part, place } = seenOf(box, picture, viewNow())
                 return { part, place: { ...place, x: box.x + place.x, y: box.y + place.y } }

@@ -4,7 +4,9 @@ import {
   type McpServer as AcpMcpServer,
   methods,
   type NewSessionRequest,
+  type LoadSessionResponse,
   type NewSessionResponse,
+  type ResumeSessionResponse,
   type PromptRequest,
   type PromptResponse,
   RequestError,
@@ -1770,7 +1772,7 @@ export class AgentSession extends BaseSession implements Correspondent {
           this.save();
         }
         // It could not go back to there, and begins anew: that shows only once it is asked to.
-        const all = missed ?? (this.record.seen === 0 ? this.#handoff(this.events.entries(0, start)) : undefined);
+        const all = this.record.seen === 0 ? this.#handoff(this.events.entries(0, start)) : missed;
         const request: PromptRequest = { sessionId, prompt: all ? prompt.toSpliced(place, 0, all) : prompt };
         const result = await current.agent.request(methods.agent.session.prompt, request).catch((error: unknown) => {
           if (isUnheard(error)) {
@@ -2087,7 +2089,8 @@ export class AgentSession extends BaseSession implements Correspondent {
     // Of a chat that was begun from another one, or where the person changed what they had sent.
     const isBack = back !== undefined && (await this.#goBack(agent, place, back));
     if (isBack) this.#agentSessionId = this.record.agentSessionId!;
-    else if (!sessionId || back) {
+    else if (sessionId && !back && (await this.#goOn(connection, place, sessionId))) this.#agentSessionId = sessionId;
+    else {
       const created = from
         ? // Still a proposal in ACP, so not among its SDK's methods. It also works while the parent has a turn.
           await agent.request<NewSessionResponse>("session/fork", { sessionId: from, ...place })
@@ -2095,27 +2098,7 @@ export class AgentSession extends BaseSession implements Correspondent {
           (await agent.request(methods.agent.session.new, place)));
       this.#agentSessionId = created.sessionId;
       this.#setState({ config: configOfNew(created) });
-    } else if (capabilities.sessionCapabilities?.resume)
-      this.#setState({
-        config: configOfOpened(
-          await onceFree(() => agent.request(methods.agent.session.resume, { sessionId, ...place })),
-          this.record.state.config,
-        ),
-      });
-    else if (capabilities.loadSession) {
-      this.#loading = true;
-      try {
-        this.#setState({
-          config: configOfOpened(
-            await onceFree(() => agent.request(methods.agent.session.load, { sessionId, ...place })),
-            this.record.state.config,
-          ),
-        });
-      } finally {
-        this.#loading = false;
-      }
-    } else throw new Error(`${this.#program.name} cannot go on with an earlier session. Start a new chat.`);
-    if (sessionId && !back) this.#agentSessionId = sessionId;
+    }
     // A new chat begins with the model of the last one, if there still is that. What was chosen for this one comes after.
     const model =
       sessionId || from || copied || back
@@ -2137,6 +2120,40 @@ export class AgentSession extends BaseSession implements Correspondent {
       // After the mode: Claude Code takes another model than Haiku when it is to plan.
       if (name !== undefined) await this.#useModel(agent, name);
       this.#toBegin = undefined;
+    }
+  }
+
+  /**
+   * Opens the session that the agent had here before. False: it does not have it any more, as Claude Code deletes those
+   * that are a month old. Then it is told with the next prompt all that was said.
+   */
+  async #goOn({ agent, capabilities }: AgentConnection, place: NewSessionRequest, sessionId: string): Promise<boolean> {
+    const resumes = capabilities.sessionCapabilities?.resume != null;
+    if (!resumes && !capabilities.loadSession)
+      throw new Error(`${this.#program.name} cannot go on with an earlier session. Start a new chat.`);
+    const { resume, load } = methods.agent.session;
+    const open = () =>
+      onceFree<NewSessionResponse | LoadSessionResponse | ResumeSessionResponse>(() =>
+        resumes ? agent.request(resume, { sessionId, ...place }) : agent.request(load, { sessionId, ...place }),
+      );
+    this.#loading = !resumes;
+    try {
+      // Claude's adapter says the same of a Claude Code that ended as it started: only the second time it is believed.
+      const opened = await open().catch((error: unknown) => {
+        if (!isGone(error)) throw error;
+        return open();
+      });
+      this.#setState({ config: configOfOpened(opened, this.record.state.config) });
+      return true;
+    } catch (error) {
+      if (!isGone(error)) throw error;
+      console.warn(`${this.#program.name} is told what was said in chat ${this.session.id}:`, error);
+      // Its id stays until the new one was asked something.
+      this.record.seen = 0;
+      this.save();
+      return false;
+    } finally {
+      this.#loading = false;
     }
   }
 
@@ -2931,5 +2948,9 @@ const isForm = (request: CreateElicitationRequest): request is Form => request.m
 // The words are those of Claude's adapter, for a Claude Code that ended: before it was asked, and at work.
 const isUnheard = (error: unknown): boolean =>
   error instanceof RequestError && (error.code === NOT_FOUND || error.message.includes("session has ended"));
+// Codex says it in words of its own.
+const isGone = (error: unknown): boolean =>
+  error instanceof RequestError &&
+  (error.code === NOT_FOUND || (error.message + JSON.stringify(error.data ?? "")).includes("no rollout found"));
 const hasDied = (error: unknown): boolean =>
   error instanceof RequestError && error.message.includes("process exited unexpectedly");

@@ -178,6 +178,11 @@ agent({ name: "fake" })
   .onRequest(methods.agent.session.resume, () => {
     // As the real ones: without a prompt there is nothing to go on with.
     if (!existsSync(PROMPTED)) throw new Error("no such session");
+    const gone = join(dirname(process.argv[1]), "gone");
+    if (existsSync(gone)) {
+      if (readFileSync(gone, "utf8") === "once") rmSync(gone);
+      throw new RequestError(-32002, "Resource not found");
+    }
     return {};
   })
   .onRequest("_session/async_task/stop", { parse: (params) => params }, async ({ params, client }) => {
@@ -2135,6 +2140,36 @@ test("another agent goes on with a chat, and each hears once what it has not see
   expect(back).toMatch(/know by it\.\n\nPerson:\nsecond\n.*You said third\n<\/veynode_context>, fourth$/s);
   const { events } = await after.ask("session/open", { sessionId, after: 0 });
   expect(events.flatMap((one) => (one.type === "agent" ? [one.name] : []))).toEqual(["Other", "Fake"]);
+});
+
+test.each(["for good", "once"])("a chat goes on when its agent says that the session is gone: %s", async (gone) => {
+  const before = await browser();
+  const sessionId = await before.begin("title");
+  await before.ask("session/open", { sessionId, after: 0 });
+  await before.entry("turn_end");
+  // What another agent did since is not all that it does not know then.
+  await before.ask("session/agent", { sessionId, agent: "other" });
+  await before.ask("session/prompt", { sessionId, prompt: text("second") });
+  await before.entry("turn_end", 2);
+  await node.stop();
+  writeFileSync(join(home, "gone"), gone);
+  node = start();
+  const { ask } = await browser();
+  await ask("session/agent", { sessionId, agent: "fake" });
+  const say = async (words: string, nth: number) => {
+    await ask("session/prompt", { sessionId, prompt: text(words) });
+    const { events } = await answer({ ask } as typeof before, sessionId, nth);
+    expect(kinds(events)).not.toContain("error");
+    const last = events.findLast((one) => one.type === "update")?.update;
+    return last?.sessionUpdate === "agent_message_chunk" && last.content.type === "text" ? last.content.text : "";
+  };
+  const told = await say("third", 3);
+  expect(told).toEndWith("</veynode_context>, third");
+  // What the other one was told of the beginning is in what that said.
+  expect(told).toMatch(gone === "once" ? /know by it\.\n\nPerson:\nsecond\n/ : /know by it\.\n\nPerson:\ntitle\n/);
+  expect(told).toContain("Person:\nsecond\n");
+  // Once is enough.
+  expect(await say("fourth", 4)).toBe("You said fourth");
 });
 
 test("an agent has missed nothing when the person only took back a right while another one had the chat", async () => {

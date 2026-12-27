@@ -74,6 +74,33 @@ export const promptOf = ({ text, attached, named = [] }: Omit<Sending, "failed">
   ...attached.flatMap(({ content, pictures = [] }) => [content, ...pictures]),
 ]
 
+/** Whether both are the same words with the same files, as this page has them. */
+export const isSamePrompt = (one: PromptContent[], other: PromptContent[]): boolean =>
+  one.length === other.length &&
+  one.every((part, i) => {
+    const same = other[i]!
+    return part === same || (part.type === "text" && same.type === "text" && part.text === same.text)
+  })
+
+/** What came back had arrived after all: it goes, and what was written behind it since stays. */
+export function hadArrived(now: Unsent, prompt: PromptContent[]): Unsent {
+  const waits = now.sending.find((one) => one.failed && isSamePrompt(promptOf(one), prompt))
+  if (waits) return { ...now, sending: now.sending.filter((one) => one !== waits) }
+  const [first] = prompt
+  const words = first?.type === "text" ? first.text : ""
+  const isAll = now.text.trim() === words
+  if (!isAll && words && !now.text.startsWith(`${words}\n`)) return now
+  const files = words ? prompt.slice(1) : prompt
+  let count = 0
+  for (let parts = 0; parts < files.length; count++) {
+    const one = now.attached[count]
+    if (!one) return now
+    for (const part of promptOf({ text: "", attached: [one] })) if (part !== files[parts++]) return now
+  }
+  const text = isAll ? "" : words ? now.text.slice(words.length + 1) : now.text
+  return { ...now, text, attached: now.attached.slice(count) }
+}
+
 /** Sends what is in the composer, which is empty from then on. It is there again when it did not arrive. */
 export async function sendAll(
   change: (change: (now: Unsent) => Unsent) => void,

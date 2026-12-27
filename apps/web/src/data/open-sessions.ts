@@ -219,6 +219,8 @@ type Needs = {
   canPause: () => boolean
   /** What its tabs are now: what runs in one that is gone ends. */
   onTabs: (sessionId: string, state: SessionState) => void
+  /** More prompts are in its log or wait there. `isHere`: whether the one with this id is among them. */
+  onPrompts: (sessionId: string, isHere: (id: string) => boolean) => void
 }
 
 /** What was said in the sessions of a computer that the pages show, or showed last: read, kept up to date and let go. */
@@ -519,7 +521,11 @@ export class OpenSessions {
     if (!opened?.ready) return
     opened.view = { ...opened.view, state: { ...opened.view.state, ...state } }
     // The agent was at work after all, so it waits there.
-    if (state.queue) opened.view = without(opened.view, (id) => state.queue!.some((one) => one.id === id), false)
+    if (state.queue) {
+      const waits = (id: string) => state.queue!.some((one) => one.id === id)
+      opened.view = without(opened.view, waits, false)
+      this.needs.onPrompts(sessionId, waits)
+    }
     this.#draw()
     this.needs.onTabs(sessionId, opened.view.state)
   }
@@ -749,6 +755,7 @@ export class OpenSessions {
       const { coming } = opened.view
       const isHere = (id: string) => isIn(all.items, id) || state.queue.some((one) => one.id === id)
       opened.view = without({ timeline, coming, state, loaded: true, readable: true, history }, isHere, false)
+      this.needs.onPrompts(sessionId, isHere)
       // Or the reader has set out for another part since this was asked for.
       if (opened.going === going) {
         delete opened.from
@@ -802,6 +809,7 @@ export class OpenSessions {
         if (changesBefore(opened.base, view.timeline, timeline)) delete opened.base
         const here = promptsIn(entries)
         opened.view = without({ ...view, timeline }, (id) => here.has(id))
+        if (here.size > 0) this.needs.onPrompts(sessionId, (id) => here.has(id))
       }
       for (const listener of opened.listeners) listener()
       if (opened.listeners.size > 0 && isToRead(sessionId, opened)) void this.#open(sessionId, opened, true)

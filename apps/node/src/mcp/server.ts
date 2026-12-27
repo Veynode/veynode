@@ -58,6 +58,15 @@ export type McpServerOptions = {
   signIn?: SignIn | undefined;
 };
 
+/**
+ * A server with an address was restarted, or let go of our session, and wants a new one. It says so before it does
+ * anything. 404 is what it should answer, and many answer 400.
+ */
+function isForgotten(error: unknown): boolean {
+  const { status, message } = error as { status?: unknown; message?: unknown };
+  return status === 404 || (status === 400 && /session|not initialized/i.test(String(message)));
+}
+
 /** One MCP server, for all sessions. It starts when it is first needed, and again after it was lost. */
 export class McpServer {
   readonly name: string;
@@ -80,6 +89,8 @@ export class McpServer {
   readonly #keepEntries: McpServerOptions["keepEntries"];
   #logo: string | null | undefined;
   readonly #keepLogo: McpServerOptions["keepLogo"];
+  /** Who works with a connection now, and what ends it after the last one. */
+  readonly #uses = new Map<Promise<Client>, { count: number; end?: (() => Promise<void>) | undefined }>();
   /** What is asked of it now. */
   #asked = 0;
   #idle: Timer | undefined;
@@ -230,7 +241,14 @@ export class McpServer {
     this.#asked++;
     clearTimeout(this.#idle);
     try {
-      return await work(await this.client());
+      const client = this.client();
+      try {
+        return await this.#workWith(client, work);
+      } catch (error) {
+        if (!isForgotten(error)) throw error;
+        this.#forget(client);
+        return await this.#workWith(this.client(), work);
+      }
     } catch (error) {
       if (!this.signIn?.isNeeded) throw error;
       // It let us in before, and does not any more.
@@ -240,6 +258,31 @@ export class McpServer {
       this.#asked--;
       this.#restLater();
     }
+  }
+
+  async #workWith<T>(client: Promise<Client>, work: (client: Client) => Promise<T>): Promise<T> {
+    const use = this.#uses.get(client) ?? { count: 0 };
+    this.#uses.set(client, use);
+    use.count++;
+    try {
+      return await work(await client);
+    } finally {
+      if (--use.count === 0) {
+        this.#uses.delete(client);
+        void use.end?.();
+      }
+    }
+  }
+
+  /** The next one who needs it makes another connection. This one ends once the others have their answers, too. */
+  #forget(client: Promise<Client>): void {
+    // Another call may have done it.
+    if (this.#client !== client) return;
+    this.#client = undefined;
+    const end = this.#end;
+    const use = this.#uses.get(client);
+    if (use) use.end = end;
+    else void end?.();
   }
 
   /** The time until it rests begins again. */

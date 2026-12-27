@@ -36,6 +36,8 @@ type Hosting<T> = {
   begin: () => T;
   onMessage: (client: Bun.ServerWebSocket<T>, message: string | Buffer) => void;
   onClose: (client: Bun.ServerWebSocket<T>) => void;
+  /** What waited to go to it has gone. */
+  onDrain?: (client: Bun.ServerWebSocket<T>) => void;
   /** There is still something to do. */
   isNeeded: () => boolean;
   /** Ends what runs in it. */
@@ -44,7 +46,7 @@ type Hosting<T> = {
 
 /** Waits at `path` for the node, until it is not needed any more. `check` looks at once whether it is. */
 export function serveAt<T>(path: string, hosting: Hosting<T>): { check: () => void; stop: () => never } {
-  const { version, most, begin, onMessage, onClose, isNeeded, onStop } = hosting;
+  const { version, most, begin, onMessage, onClose, onDrain, isNeeded, onStop } = hosting;
   // One that was killed has left its own.
   rmSync(path, { force: true });
   // Whoever can write to the socket can run programs here. What is started gets the usual mask back.
@@ -61,9 +63,12 @@ export function serveAt<T>(path: string, hosting: Hosting<T>): { check: () => vo
     websocket: {
       idleTimeout: 0,
       maxPayloadLength: most,
+      // Above this Bun throws away what is sent, and only the result of `send` says so.
+      backpressureLimit: most,
       open: (client) => void client.send(JSON.stringify({ version })),
       message: onMessage,
       close: onClose,
+      ...(onDrain && { drain: onDrain }),
     },
   });
   process.umask(mask);

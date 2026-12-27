@@ -324,6 +324,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   #work: Promise<void> | undefined;
   /** The agent runs with other MCP servers than there are now. */
   #outdated = false;
+  /** Until when it may begin a turn about what has ended in the background: before that, it does not end for new tools. */
+  #tellsUntil = 0;
   #worksElsewhere = false;
   /** By its name, what takes back the question about a server the agent wants. */
   readonly #offered = new Map<string, AbortController>();
@@ -2606,6 +2608,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#use();
     this.#connection = undefined;
     this.#outdated = false;
+    this.#tellsUntil = 0;
     this.#agentSessionId = undefined;
     this.#questions.drop("agent");
     this.#setUnlisted(NONE);
@@ -2628,6 +2631,11 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#use();
     // One that is being taken back may do something in the background that is not known here yet.
     if (!this.#connection || this.#isBusy || this.#goesOn) return;
+    const tells = this.#tellsUntil - Date.now();
+    if (this.#outdated && tells > 0) {
+      this.#idle = setTimeout(() => this.#restWhenIdle(), tells);
+      return;
+    }
     if (this.#outdated && !this.#timers.hasWakeup) {
       this.#disconnect();
       if (this.#timers.hasTasks) this.prepare();
@@ -2737,7 +2745,10 @@ export class AgentSession extends BaseSession implements Correspondent {
   #setTasks(tasks: BackgroundTask[]): void {
     if (!this.#background.set(tasks)) return;
     // Not when its process is gone: that says nothing more.
-    if (tasks.length === 0 && this.#connection && !this.#works) this.#waitAnew(true);
+    if (tasks.length === 0 && this.#connection) {
+      this.#tellsUntil = Date.now() + WAITING_MS;
+      if (!this.#works) this.#waitAnew(true);
+    }
     const background = this.#worksBeside || undefined;
     if (background !== this.session.background)
       this.setSession({ background, ...(!background && this.session.status === "idle" && endedNow()) });
@@ -2749,7 +2760,10 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#unlisted = now;
     const does = now.turns > 0;
     if (did !== does) {
-      if (does) this.#waitAnew(false);
+      if (does) {
+        this.#waitAnew(false);
+        this.#tellsUntil = 0;
+      }
       if (!this.#working) {
         clearTimeout(this.#overdue);
         // Stop was said to what is over now, or to a turn before this one.

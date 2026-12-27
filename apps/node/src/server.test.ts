@@ -1872,6 +1872,17 @@ test("a chat is done only once what its agent does in the background is over, to
   expect((await rested(undefined)).endedAt).toBeNumber();
 });
 
+test("an agent whose tools changed still says what came of its task in the background, and ends only then", async () => {
+  const { ask, begin, entry, until } = await browser();
+  const sessionId = await begin("tests");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  await ask("session/folders", { sessionId, folders: [home] });
+  await ask("session/stop_task", { sessionId, taskId: "t1" });
+  await until((m) => (JSON.stringify(m).includes("All tests passed") ? true : undefined));
+  await eventually(() => !pids().some(runs));
+});
+
 test("what a chat did in the background is over after a restart, and the chat is done", async () => {
   const { begin, until } = await browser();
   const sessionId = await begin("background");
@@ -2611,8 +2622,16 @@ test("another MCP server does not end what an agent does in the background", asy
   await entry("turn_end");
   await ask("server/add", { name: "notes", config: { command: "true", env: {} } });
   expect((await ask("session/open", { sessionId, after: 0 })).state.tasks).toHaveLength(2);
-  // It learns of the server when it starts again.
-  await ask("session/stop_task", { sessionId, taskId: "t1" });
+  // It learns of the server when it starts again, once it had its while to say what came of the task.
+  jest.useFakeTimers();
+  try {
+    await ask("session/stop_task", { sessionId, taskId: "t1" });
+    expect((await ask("session/open", { sessionId, after: 0 })).state.tasks).toEqual([]);
+    expect(pids().every(runs)).toBe(true);
+    jest.advanceTimersByTime(60_000);
+  } finally {
+    jest.useRealTimers();
+  }
   await eventually(() => !pids().some(runs));
 });
 

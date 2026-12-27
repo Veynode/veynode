@@ -3401,6 +3401,66 @@ test("terminal sessions and bench terminal tabs update their title from OSC sequ
   }
 });
 
+test("a terminal session restores its default title when cleared after a node restart", async () => {
+  const shell = process.env.SHELL ?? LINE_SHELL;
+  process.env.SHELL = LINE_SHELL;
+  try {
+    const page = await browser();
+    const { id: sessionId, title: initial } = await page.ask("terminal/create", { cwd: home });
+    expect(initial).toBe("Terminal");
+    const mainTab = (await page.ask("session/open", { sessionId, after: 0 })).state.terminal!.id;
+    const benchTab = await page.ask("bench/open", { sessionId, kind: "terminal" });
+    const grid = { after: 0, cols: 200, rows: 30 };
+    await page.ask("terminal/open", { sessionId, tabId: mainTab, channel: 1, ...grid });
+    await page.ask("terminal/open", { sessionId, tabId: benchTab, channel: 2, ...grid });
+
+    page.type(1, "printf '\\033]0;🏃 Working\\007'\n");
+    page.type(2, "printf '\\033]2;vitest watch\\007'\n");
+    await page.until((m) =>
+      "event" in m && m.event === "session" && m.session.id === sessionId && m.session.title === "🏃 Working"
+        ? true
+        : undefined,
+    );
+    await page.until((m) => {
+      if (!("event" in m) || m.event !== "state" || m.sessionId !== sessionId) return undefined;
+      const tab = m.state.bench?.tabs.find((one) => one.id === benchTab && one.kind === "terminal");
+      return tab?.kind === "terminal" && tab.title === "vitest watch" ? true : undefined;
+    });
+
+    // Restart before the settle timer fires: shutdown flushes both the current title and defaultTitle to disk.
+    page.close();
+    await node.stop();
+    node = start();
+
+    const later = await browser();
+    expect(later.hello.sessions.find(({ id }) => id === sessionId)?.title).toBe("🏃 Working");
+    const { bench } = (await later.ask("session/open", { sessionId, after: 0 })).state;
+    expect(bench.tabs.find(({ id }) => id === benchTab)).toMatchObject({ title: "vitest watch" });
+
+    // Clearing the title after restart restores the original default title ("Terminal") for both session and bench tab.
+    await later.ask("terminal/open", { sessionId, tabId: mainTab, channel: 1, ...grid });
+    await later.ask("terminal/open", { sessionId, tabId: benchTab, channel: 2, ...grid });
+    later.type(1, "printf '\\033]0;\\007'\n");
+    later.type(2, "printf '\\033]2;\\007'\n");
+    const restoredSession = await later.until((m) =>
+      "event" in m && m.event === "session" && m.session.id === sessionId && m.session.title === "Terminal"
+        ? m.session.title
+        : undefined,
+    );
+    const restoredTab = await later.until((m) => {
+      if (!("event" in m) || m.event !== "state" || m.sessionId !== sessionId) return undefined;
+      const tab = m.state.bench?.tabs.find((one) => one.id === benchTab && one.kind === "terminal");
+      return tab?.kind === "terminal" && tab.title === "Terminal" ? tab.title : undefined;
+    });
+    expect(restoredSession).toBe("Terminal");
+    expect(restoredTab).toBe("Terminal");
+
+    await later.ask("session/remove", { sessionId });
+  } finally {
+    process.env.SHELL = shell;
+  }
+});
+
 test("an install goes on over a restart of the node, and nothing that runs once it is done counts as one", async () => {
   const shell = process.env.SHELL ?? LINE_SHELL;
   process.env.SHELL = LINE_SHELL;

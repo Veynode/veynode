@@ -65,6 +65,8 @@ export type SessionRecord = AgentRecord & {
   session: Session;
   /** The person gave it its title. */
   renamed?: true;
+  /** What a terminal session was called before any program set its title, to return to when one clears it. */
+  defaultTitle?: string | undefined;
   /** The agents that worked in it before this one, by id. One that gets it back goes on where it was. */
   earlier?: Record<string, AgentRecord>;
   /** Not there until the person changes them. */

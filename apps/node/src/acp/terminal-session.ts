@@ -5,7 +5,6 @@ import { QuietSession } from "./quiet-session";
 /** A shell that has a line in the list, and a bench beside it. */
 export class TerminalSession extends QuietSession {
   readonly #agents: Around["agents"];
-  readonly #defaultTitle: string;
 
   /** `first`: typed into it once its shell is there. */
   constructor(around: Around, record: SessionRecord, first?: string) {
@@ -16,7 +15,6 @@ export class TerminalSession extends QuietSession {
       onReturn: () => this.#onReturn(),
     });
     this.#agents = around.agents;
-    this.#defaultTitle = record.session.title;
     if (record.session.installs?.runs) void this.#goOn();
   }
 
@@ -29,9 +27,10 @@ export class TerminalSession extends QuietSession {
   /** Updates the session's title from the terminal unless the person named it or it has a fixed purpose. */
   #onTitle(raw: string): void {
     if (this.over || this.record.renamed || this.session.installs || this.session.signsInTo) return;
-    const title = raw || this.#defaultTitle;
+    const title = raw || this.record.defaultTitle || this.session.title;
     if (!title || title === this.session.title) return;
-    this.setSession({ title });
+    if (raw) this.record.defaultTitle ??= this.session.title;
+    this.setSession({ title }, { deferSave: true });
   }
 
   /** Once the agent is there, whatever runs here does not install it. */

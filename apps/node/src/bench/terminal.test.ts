@@ -15,8 +15,9 @@ function start(
   shortest?: number,
   folder = tmpdir(),
   onTitle?: (title: string) => void,
+  titleMs?: number,
 ) {
-  const terminal = new Terminal(folder, onEnd, command, shortest, onTitle);
+  const terminal = new Terminal(folder, onEnd, command, shortest, onTitle, titleMs);
   running.push(terminal);
   return terminal;
 }
@@ -213,6 +214,7 @@ test("OSC titles are reported, throttled to the last one, cleaned of secrets, an
       titles.push(title);
       heard();
     },
+    200,
   );
   const untilTitle = async (expected: string) => {
     while (titles.at(-1) !== expected) await new Promise<void>((resolve) => (heard = resolve));
@@ -221,9 +223,14 @@ test("OSC titles are reported, throttled to the last one, cleaned of secrets, an
   shown.type("printf '\\033]0;🏃 Determine next development steps\\007'\n");
   await untilTitle("🏃 Determine next development steps");
   expect(terminal.title).toBe("🏃 Determine next development steps");
-  // Rapid updates within the throttle window coalesce and still deliver the last one.
-  shown.type("printf '\\033]2;step 1\\007\\033]2;step 2\\007'; printf '\\033]2;✅ Done\\033\\\\'\n");
+  // Rapid spinner updates within the throttle window coalesce and still deliver the last one.
+  const before = titles.length;
+  shown.type(
+    "for i in 1 2 3 4 5; do printf '\\033]2;frame %d\\007' \"$i\"; sleep 0.01; done; printf '\\033]2;✅ Done\\033\\\\'\n",
+  );
   await untilTitle("✅ Done");
+  expect(titles.length - before).toBeLessThanOrEqual(2);
+  expect(titles.at(-1)).toBe("✅ Done");
   // Secrets entered via `enter` are scrubbed from OSC titles as well.
   shown.type("stty -echo; printf 'Password: '; read secret; stty echo; printf '\\033]2;using %s\\007' \"$secret\"\n");
   await shown.until(() => shown.text().includes("Password: "));

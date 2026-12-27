@@ -59,6 +59,8 @@ import type { State } from "./session-state";
 
 /** What is known of a log that nobody asked for in this long is let go of. To read through one of 30 MB takes some 50 ms. */
 const FORGET_MS = 30 * 60_000;
+/** A terminal title that keeps changing (as with a spinner) is saved once it stays still for this long. */
+const SETTLE_SAVE_MS = 3000;
 
 /** Who hears what happens in a session. */
 export type SessionListener = {
@@ -161,6 +163,7 @@ export abstract class BaseSession {
   /** Files outside its folder that its agent wrote, linked to or named, of those a page has asked for. */
   readonly #given = new Set<string>();
   #forget: Timer | undefined;
+  #saving: Timer | undefined;
 
   /** `main`: the terminal it is, what is typed into that first, and what hears its title and Return key. */
   constructor(
@@ -189,9 +192,9 @@ export abstract class BaseSession {
       .map((tab) => (tab.kind === "terminal" ? { ...tab, ended: false } : tab));
     this.bench = new Bench(
       tabs,
-      (now) => {
+      (now, quiet) => {
         this.apps.keep(now);
-        this.#keepBench(now);
+        this.#keepBench(now, quiet);
       },
       (tab) => {
         if (tab.kind === "chat") listener.onSideGone(tab.sessionId);
@@ -312,6 +315,7 @@ export abstract class BaseSession {
 
   rename(title: string): void {
     this.record.renamed = true;
+    this.record.defaultTitle = undefined;
     this.setSession({ title });
   }
 
@@ -489,8 +493,12 @@ export abstract class BaseSession {
   end(): void {
     this.over = true;
     clearTimeout(this.#forget);
-    // What could not be written is tried once more.
+    // What could not be written, or waited for a title to settle, is written now.
     if (!this.draft) this.write();
+    else {
+      clearTimeout(this.#saving);
+      this.#saving = undefined;
+    }
     this.bench.end();
   }
 
@@ -546,31 +554,43 @@ export abstract class BaseSession {
 
   /** Writes the log, after the record: without that nobody would find it. */
   write(): void {
-    if (this.store.isSaved(this.session.id)) this.#events?.write();
-    else this.save();
+    if (this.#saving || !this.store.isSaved(this.session.id)) this.save();
+    else this.#events?.write();
   }
 
   /** Writes the record, and what the disk did not take of the log before. */
   protected save(): void {
+    clearTimeout(this.#saving);
+    this.#saving = undefined;
     if (this.store.save(this.record)) this.#events?.write();
   }
 
-  protected setSession(change: Partial<Session>): void {
+  /** Writes the record once a changing title has settled, or when the session ends. */
+  protected saveSoon(): void {
+    clearTimeout(this.#saving);
+    this.#saving = setTimeout(() => this.over || this.save(), SETTLE_SAVE_MS).unref();
+  }
+
+  protected setSession(change: Partial<Session>, { deferSave = false } = {}): void {
     const next = { ...this.session, ...change };
     const works = next.status !== "idle" || next.background;
     this.record.session = { ...next, busySince: works ? (next.busySince ?? Date.now()) : undefined };
     // Nobody would see there what it does, or that it waits.
     if (isBusy(this.session)) this.record.session.archivedAt = undefined;
     if (this.draft || this.over) return;
-    this.save();
+    if (deferSave) this.saveSoon();
+    else this.save();
     this.listener.onSession(this.session);
     if (this.session.archivedAt === undefined && this.record.putAway) this.#bringTabsBack();
   }
 
-  #keepBench(tabs: BenchTab[]): void {
+  #keepBench(tabs: BenchTab[], deferSave = false): void {
     if (this.over) return;
     this.record.bench = tabs;
-    if (!this.draft) this.save();
+    if (!this.draft) {
+      if (deferSave) this.saveSoon();
+      else this.save();
+    }
     this.listener.onState(this.session.id, { bench: this.bench.state });
   }
 }

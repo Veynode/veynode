@@ -331,7 +331,7 @@ export class Terminals {
     if (tab?.kind !== "terminal") return;
     const title = raw ? this.#clean(raw) : this.#fallbackTitle(tabId);
     if (!title || tab.title === title) return;
-    this.#bench.change(tabId, (one) => (one.kind === "terminal" ? { ...one, title } : one));
+    this.#bench.change(tabId, (one) => (one.kind === "terminal" ? { ...one, title } : one), true);
   }
 
   #fallbackTitle(tabId: string): string {

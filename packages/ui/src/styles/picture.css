@@ -222,7 +222,7 @@
   padding: 4px 12px;
   border-radius: var(--corner-round);
 }
-[data-slot="picture-bar"] svg {
+[data-slot="picture-bar"] :is(svg, [data-slot="spinner"]) {
   width: 22px;
   height: 22px;
 }

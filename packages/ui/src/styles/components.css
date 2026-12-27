@@ -85,6 +85,10 @@
 :is([data-slot="button"], [data-slot="toggle"])[data-size^="icon"] {
   width: var(--control);
 }
+/* Its box is squeezed beside a long label, unlike an icon. */
+[data-slot="button"] [data-slot="spinner"] {
+  flex-shrink: 0;
+}
 [data-slot="button"] {
   box-shadow: none;
 }

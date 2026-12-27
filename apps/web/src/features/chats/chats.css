@@ -10,6 +10,29 @@
   [data-slot="chats-page"] > [data-slot="sidebar-content"]:not(:has(~ [data-slot="sidebar-footer"])) {
     --foot: calc(var(--stack-inset-bottom, 0px) + 8px);
     margin-bottom: -8px;
+
+    /* At its top nothing is under its fade. A mask that hides nothing is work for the graphics chip in each picture in
+       which a spinner turns in the list, so there is none until it is scrolled. Not on a coarse screen: there Windows
+       and Linux may smooth letters with colours, but not under a mask, and they would change as the list moves. */
+    @supports (animation-timeline: scroll()) {
+      @media (resolution >= 1.5x) {
+        --list-fade: var(--is-scrolled) var(--scroll-fade-mask);
+        isolation: isolate; /* as with the mask */
+        mask-image: var(--list-fade, none);
+        animation-name: scroll-fade-reveal-t, list-scrolls;
+      }
+    }
+  }
+}
+/* Empty once the list is scrolled. Until then it has no value, and so nothing that is made with it. */
+@property --is-scrolled {
+  syntax: "*";
+  inherits: false;
+}
+@keyframes list-scrolls {
+  0.1%,
+  to {
+    --is-scrolled: ;
   }
 }
 

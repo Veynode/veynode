@@ -28,6 +28,7 @@ import { isEnding } from "./ending";
 import { withGoalTurns } from "./codex-goal";
 import { withElsewhere } from "./codex-shared";
 import { FAILURES, NotStarted } from "./failures";
+import { glmBridge } from "./glm-usage";
 import { type Cursor, withoutCursors } from "./going-back";
 import { Wire, type WireState } from "./wire";
 
@@ -121,7 +122,7 @@ export async function connectAgent(
   const wire = new Wire(ndJsonStream(process.input, process.output), held?.wire);
   const contexts = new Map<string, ClaudeContext>();
   const provider = new McpOverAcpProvider();
-  const { writable, readable } = bridged(wire.stream, program.bridge ?? {});
+  const { writable, readable } = bridged(wire.stream, program.bridge ?? glmBridge);
   const connection = client({ name: "veynode" })
     .onNotification(methods.client.session.update, ({ params: { sessionId, update } }) => {
       handlers.onUpdate(sessionId, update);

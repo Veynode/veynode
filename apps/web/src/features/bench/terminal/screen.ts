@@ -6,7 +6,7 @@ import type { TerminalOutput } from "@veynode/protocol"
 
 import type { Grid, Terminal, TerminalScreen } from "../../../data/terminals"
 import { Finger } from "./finger"
-import { HeldText } from "./held-text"
+import { type DrawnRow, HeldText } from "./held-text"
 import { KeptRows } from "./kept-rows"
 import { tellMovedRows } from "./moved-rows"
 import { usedRows } from "./used-rows"
@@ -22,7 +22,16 @@ const HOLD_MS = 200
 /** Nor is the cursor followed before a program has been quiet for so long: it draws in pieces, with the cursor here and there. */
 const FOLLOW_MS = 40
 /** The box around the text that is selected, in the terminal's place, and how high that is. */
-export type Selected = { top: number; bottom: number; left: number; height: number }
+export type Selected = {
+  top: number
+  bottom: number
+  left: number
+  height: number
+  isAll?: boolean
+  address?: string | undefined
+}
+
+const BAR = '[data-slot="selection-bar"]'
 
 /** A wheel that was still for this long starts anew. */
 const REST_MS = 150
@@ -329,14 +338,34 @@ export class Screen implements TerminalScreen {
     this.#element.querySelector("textarea")?.dispatchEvent(event)
   }
 
-  /** What is selected: a line that was wrapped is one line. */
+  /** What is selected: a line that was wrapped is one line, and so is an address that a program broke. */
   get selectedText(): string {
-    return this.#wterm?.getSelectionText() ?? ""
+    return this.#heldText?.address ?? this.#wterm?.getSelectionText() ?? ""
   }
 
-  /** wterm's own listener says what is copied. */
-  copy(): boolean {
-    const isCopied = document.execCommand("copy")
+  /** The line, then what stands around it, then all: a finger does not have to drag that far. */
+  selectMore(): void {
+    if (!this.#heldText?.widen(this.#core.getScrollbackCount() + this.#core.getRows())) void this.#wterm?.selectAll()
+  }
+
+  #drawnRows(): DrawnRow[] {
+    const core = this.#core
+    const before = core.getScrollbackCount()
+    return [...(this.#wterm?.["renderer"]?.searchRows() ?? [])].map(({ row, element }) => {
+      const known =
+        row < before ? core.getScrollbackRowMetadata?.(before - row - 1) : core.getRowMetadata?.(row - before)
+      return { row, element, text: element.textContent, wraps: known?.wrapsToNext ?? false }
+    })
+  }
+
+  /** Without a clipboard, as on a page that did not come over HTTPS, wterm's own listener says what is copied. */
+  async copy(): Promise<boolean> {
+    const isCopied = isSecureContext
+      ? await navigator.clipboard.writeText(this.selectedText).then(
+          () => true,
+          () => false,
+        )
+      : document.execCommand("copy")
     if (isCopied) this.deselect()
     return isCopied
   }
@@ -361,6 +390,20 @@ export class Screen implements TerminalScreen {
       this.#tellSoon()
     }
     this.#element.addEventListener("pointerdown", start, { signal })
+    // wterm lets go of all of it with a press anywhere, also one on what there is to do with it.
+    const spare = (event: PointerEvent) =>
+      event.target instanceof Element && this.#host?.contains(event.target) && event.target.closest(BAR)
+        ? event.stopPropagation()
+        : undefined
+    // The browser's own Copy, before wterm.
+    const give = (event: ClipboardEvent) => {
+      const address = this.#heldText?.address
+      if (address === undefined) return
+      event.clipboardData?.setData("text/plain", address)
+      event.preventDefault()
+    }
+    document.addEventListener("copy", give, { capture: true, signal })
+    window.addEventListener("pointerdown", spare, { capture: true, signal })
     for (const kind of ["pointerup", "pointercancel"]) document.addEventListener(kind, end, { signal })
     for (const kind of ["selectionchange", "keyup"]) document.addEventListener(kind, () => this.#tellSoon(), { signal })
     this.#element.addEventListener("scroll", () => this.#tellSoon(), { signal })
@@ -378,13 +421,21 @@ export class Screen implements TerminalScreen {
   #tell(): void {
     const host = this.#host
     if (!host || this.#isSelecting) return
-    if (!this.selectedText.trim()) return this.#onSelected(undefined)
+    const text = this.selectedText.trim()
+    if (!text) return this.#onSelected(undefined)
     const { top, left, height } = host.getBoundingClientRect()
     const selection = document.getSelection()
     // All of it, or a rectangle: that is not the browser's selection.
-    if (!selection || selection.isCollapsed) return this.#onSelected({ top: 0, bottom: height, left: 0, height })
+    if (!selection || selection.isCollapsed)
+      return this.#onSelected({ top: 0, bottom: height, left: 0, height, isAll: true })
     const box = selection.getRangeAt(0).getBoundingClientRect()
-    this.#onSelected({ top: box.top - top, bottom: box.bottom - top, left: box.left - left, height })
+    this.#onSelected({
+      top: box.top - top,
+      bottom: box.bottom - top,
+      left: box.left - left,
+      height,
+      address: /^https?:\/\/\S+$/.test(text) && URL.canParse(text) ? text : undefined,
+    })
   }
 
   async #start(): Promise<WTerm> {
@@ -405,7 +456,13 @@ export class Screen implements TerminalScreen {
     field?.removeAttribute("aria-description")
     for (const kind of ["keydown", "input"])
       field?.addEventListener(kind, ({ isTrusted }) => isTrusted && this.#stopMoving())
-    if (field) this.#heldText = new HeldText(this.#element, field)
+    if (field)
+      this.#heldText = new HeldText(
+        this.#element,
+        field,
+        () => this.#drawnRows(),
+        () => this.#core.getCols(),
+      )
     this.#listenToSelection()
     // On a phone its own listener, which is before this one, goes to the end to take the focus. Typing goes there too.
     this.#element.addEventListener("click", () => {

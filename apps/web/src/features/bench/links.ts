@@ -58,22 +58,28 @@ const waysOut = (hasWeb: boolean, isHere: boolean, url = "") => ({
  * place to go goes there at once, and with a key held down it is the browser's, as anywhere.
  */
 export function useLinks(sessionId: string) {
-  const { isHere, view } = usePlace(sessionId)
-  const open = useOpenTab(sessionId)
-  const ask = useSetAtom(askedLinkAtom)
+  const openLink = useOpenLink(sessionId)
   return (event: MouseEvent) => {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     const link = (event.target as Element).closest<HTMLAnchorElement>("a[target=_blank]")
     if (!link || !/^https?:/.test(link.href)) return
-    const url = link.href
-    const { inside, outside } = waysOut(view.webEngines !== undefined, isHere, url)
-    if (!inside) return
-    event.preventDefault()
-    if (!outside) return open({ kind: "web", url })
     // A long link takes several lines. With the keyboard none of them was pressed.
     const { clientX: x, clientY: y } = event
     const line = [...link.getClientRects()].find((one) => y >= one.top && y <= one.bottom && x >= one.left)
     const at = line ? new DOMRect(x, line.top, 0, line.height) : link.getBoundingClientRect()
-    ask({ sessionId, url, at })
+    if (openLink(link.href, at)) event.preventDefault()
+  }
+}
+
+/** Opens an address where the person says. `at`: the line it is in. False: only their own browser can. */
+export function useOpenLink(sessionId: string) {
+  const { isHere, view } = usePlace(sessionId)
+  const open = useOpenTab(sessionId)
+  const ask = useSetAtom(askedLinkAtom)
+  return (url: string, at: DOMRect): boolean => {
+    const { inside, outside } = waysOut(view.webEngines !== undefined, isHere, url)
+    if (inside && outside) ask({ sessionId, url, at })
+    else if (inside) open({ kind: "web", url })
+    return inside
   }
 }

@@ -9,8 +9,14 @@ import { Terminal } from "./terminal";
 const running: Terminal[] = [];
 afterEach(() => running.splice(0).forEach((terminal) => terminal.end()));
 
-function start(onEnd = () => {}, command = ["/bin/sh"], shortest?: number, folder = tmpdir()) {
-  const terminal = new Terminal(folder, onEnd, command, shortest);
+function start(
+  onEnd = () => {},
+  command = ["/bin/sh"],
+  shortest?: number,
+  folder = tmpdir(),
+  onTitle?: (title: string) => void,
+) {
+  const terminal = new Terminal(folder, onEnd, command, shortest, onTitle);
   running.push(terminal);
   return terminal;
 }
@@ -193,4 +199,38 @@ test("a shell or an editor that prints itself what is typed does not ask for a s
   };
   expect(await ask("$ ")).toBeUndefined();
   expect(await ask("[sudo] password for me: ")).toBeNumber();
+});
+
+test("OSC titles are reported, throttled to the last one, cleaned of secrets, and cleared when a new shell starts", async () => {
+  const titles: string[] = [];
+  let heard = () => {};
+  const terminal = start(
+    () => {},
+    ["/bin/sh"],
+    0,
+    tmpdir(),
+    (title) => {
+      titles.push(title);
+      heard();
+    },
+  );
+  const untilTitle = async (expected: string) => {
+    while (titles.at(-1) !== expected) await new Promise<void>((resolve) => (heard = resolve));
+  };
+  const shown = page(terminal);
+  shown.type("printf '\\033]0;🏃 Determine next development steps\\007'\n");
+  await untilTitle("🏃 Determine next development steps");
+  expect(terminal.title).toBe("🏃 Determine next development steps");
+  // Rapid updates within the throttle window coalesce and still deliver the last one.
+  shown.type("printf '\\033]2;step 1\\007\\033]2;step 2\\007'; printf '\\033]2;✅ Done\\033\\\\'\n");
+  await untilTitle("✅ Done");
+  // Secrets entered via `enter` are scrubbed from OSC titles as well.
+  shown.type("stty -echo; printf 'Password: '; read secret; stty echo; printf '\\033]2;using %s\\007' \"$secret\"\n");
+  await shown.until(() => shown.text().includes("Password: "));
+  expect(terminal.enter("top-secret", terminal.asksAt!)).toBe(true);
+  await untilTitle("using [hidden]");
+  // Exiting starts a fresh shell and clears the old shell's title.
+  shown.type("exit\n");
+  await untilTitle("");
+  expect(terminal.title).toBe("");
 });

@@ -162,11 +162,11 @@ export abstract class BaseSession {
   readonly #given = new Set<string>();
   #forget: Timer | undefined;
 
-  /** `main`: the terminal it is, what is typed into that first, and what hears that Return was pressed in it. */
+  /** `main`: the terminal it is, what is typed into that first, and what hears its title and Return key. */
   constructor(
     { store, servers, others, config, terminals, web, secrets, listener }: Around,
     record: SessionRecord,
-    main?: { id: string; first: string | undefined; onReturn: () => void },
+    main?: { id: string; first: string | undefined; onTitle?: (title: string) => void; onReturn: () => void },
   ) {
     this.store = store;
     this.servers = servers;
@@ -205,6 +205,7 @@ export abstract class BaseSession {
       this.bench,
       terminals,
       main && { ...main, onChange: (terminal) => this.over || listener.onState(id, { terminal }) },
+      (text) => this.hidden.clean(text),
     );
     const kept = {
       events: (...types: SessionEvent["type"][]) => this.events.only(types),

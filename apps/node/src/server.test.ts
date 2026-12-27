@@ -3349,6 +3349,58 @@ test("a session can be a terminal that starts an agent's own program once, and i
   }
 });
 
+test("terminal sessions and bench terminal tabs update their title from OSC sequences unless renamed or fixed", async () => {
+  const shell = process.env.SHELL ?? LINE_SHELL;
+  process.env.SHELL = LINE_SHELL;
+  try {
+    const page = await browser();
+    const { id: sessionId } = await page.ask("terminal/create", { cwd: home });
+    const mainTab = (await page.ask("session/open", { sessionId, after: 0 })).state.terminal!.id;
+    const grid = { after: 0, cols: 200, rows: 30 };
+    await page.ask("terminal/open", { sessionId, tabId: mainTab, channel: 1, ...grid });
+    page.type(1, "printf '\\033]0;🏃 Determine next development steps\\007'\n");
+    const updated = await page.until((m) =>
+      "event" in m && m.event === "session" && m.session.id === sessionId && m.session.title.startsWith("🏃")
+        ? m.session.title
+        : undefined,
+    );
+    expect(updated).toBe("🏃 Determine next development steps");
+
+    // Once the person manually renames the terminal, further OSC titles do not overwrite it.
+    await page.ask("session/rename", { sessionId, title: "Pinned Name" });
+    page.type(1, "printf '\\033]2;Overwritten?\\007'; echo do''ne\n");
+    await page.prints(1, "done");
+    expect((await browser()).hello.sessions.find(({ id }) => id === sessionId)?.title).toBe("Pinned Name");
+
+    // A bench terminal tab updates its title too.
+    const benchTab = await page.ask("bench/open", { sessionId, kind: "terminal" });
+    await page.ask("terminal/open", { sessionId, tabId: benchTab, channel: 2, ...grid });
+    page.type(2, "printf '\\033]2;vitest watch\\033\\\\'\n");
+    const tabTitle = await page.until((m) => {
+      if (!("event" in m) || m.event !== "state" || m.sessionId !== sessionId) return undefined;
+      const tab = m.state.bench?.tabs.find((one) => one.id === benchTab && one.kind === "terminal");
+      return tab?.kind === "terminal" && tab.title === "vitest watch" ? tab.title : undefined;
+    });
+    expect(tabTitle).toBe("vitest watch");
+
+    // Fixed-purpose terminals (install / sign-in) keep their title even if a program emits OSC titles.
+    const cli = join(home, "sign-in-cli");
+    writeFileSync(cli, "#!/bin/sh\nprintf '\\033]0;Ignored\\007'\necho signed-in\n", { mode: 0o755 });
+    program.cli = cli;
+    program.signInWith = { here: "login" };
+    const signIn = (await page.ask("agent/sign_in", { id: "fake" }))!;
+    const signInTab = (await page.ask("session/open", { sessionId: signIn.id, after: 0 })).state.terminal!.id;
+    await page.ask("terminal/open", { sessionId: signIn.id, tabId: signInTab, channel: 3, ...grid });
+    await page.prints(3, "signed-in");
+    expect((await browser()).hello.sessions.find(({ id }) => id === signIn.id)?.title).toBe("Sign in to Fake");
+
+    await page.ask("session/remove", { sessionId });
+    await page.ask("session/remove", { sessionId: signIn.id });
+  } finally {
+    process.env.SHELL = shell;
+  }
+});
+
 test("an install goes on over a restart of the node, and nothing that runs once it is done counts as one", async () => {
   const shell = process.env.SHELL ?? LINE_SHELL;
   process.env.SHELL = LINE_SHELL;

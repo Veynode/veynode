@@ -35,6 +35,8 @@ export type HostRequest = { id?: number } & (
  */
 type HostAnswer = {
   ended?: boolean;
+  title?: string;
+  titles?: Record<string, string>;
   output?: string | null;
   askedAt?: number | null;
   reader?: number | null;
@@ -42,7 +44,11 @@ type HostAnswer = {
   busy?: string[];
 };
 /** What is printed comes as a frame. `ended` in an answer: how the terminal is, elsewhere: which one it is. */
-export type HostMessage = { version: number } | ({ id: number; error?: string } & HostAnswer) | { ended: string };
+export type HostMessage =
+  | { version: number }
+  | ({ id: number; error?: string } & HostAnswer)
+  | { ended: string }
+  | { terminal: string; title: string };
 
 const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
 
@@ -60,7 +66,14 @@ export function hostTerminals(path: string): void {
 
   const terminalOf = (id: string, cwd: string) => {
     const terminal =
-      terminals.get(id) ?? new Terminal(cwd, () => clients.forEach((client) => say(client, { ended: id })));
+      terminals.get(id) ??
+      new Terminal(
+        cwd,
+        () => clients.forEach((client) => say(client, { ended: id })),
+        undefined,
+        undefined,
+        (title) => clients.forEach((client) => say(client, { terminal: id, title })),
+      );
     terminals.set(id, terminal);
     return terminal;
   };
@@ -80,7 +93,7 @@ export function hostTerminals(path: string): void {
           (output) => void client.send(packFrame(channel, packOutput(output))),
         );
         channels.set(channel, watching);
-        return { ended: one.ended };
+        return { ended: one.ended, ...(one.title !== undefined && { title: one.title }) };
       }
       case "resize":
         channels.get(request.channel)?.resize({ cols: request.cols, rows: request.rows });
@@ -108,9 +121,12 @@ export function hostTerminals(path: string): void {
       case "end":
         end(request.terminal);
         return {};
-      case "keep":
+      case "keep": {
         for (const id of [...terminals.keys()]) if (!request.terminals.includes(id)) end(id);
-        return {};
+        const titles: Record<string, string> = {};
+        for (const [id, { title }] of terminals) if (title !== undefined) titles[id] = title;
+        return { titles };
+      }
       case "stop":
         return host.stop();
     }

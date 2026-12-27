@@ -133,3 +133,26 @@ test("over a port, as on Windows, only who can read the file gets in", async () 
   first.close();
   expect(await (await show(connect(), "a")).pid("$$")).toBe(kept);
 });
+
+test("the host pushes title updates with no page watching and syncs current titles after a node restarts", async () => {
+  const { connect } = setup();
+  const first = connect();
+  const seen: string[] = [];
+  first.onTitle("a", (title) => void seen.push(title));
+  const { watching, opened } = first
+    .get("a", tmpdir(), () => {})
+    .watch(0, GRID, (output) => watching.ack(readOutput(output).bytes.length));
+  await opened;
+  // Leave before the delayed command emits its OSC title: the node must still hear it.
+  watching.type(new TextEncoder().encode("sleep 0.1 && printf '\\033]0;🏃 Background task\\007'\n"));
+  watching.leave();
+  await until(() => seen.at(-1) === "🏃 Background task");
+  first.close();
+
+  // A new node connects via `keep` and learns the terminal's current title without opening it.
+  const second = connect();
+  const synced: string[] = [];
+  second.onTitle("a", (title) => void synced.push(title));
+  await second.keep(["a"]);
+  expect(synced).toEqual(["🏃 Background task"]);
+});

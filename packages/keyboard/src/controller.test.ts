@@ -2094,6 +2094,40 @@ describe("drawn by the browser", () => {
     expect(cssVar("--stack-keyboard")).toBe("");
   });
 
+  test("a window that iOS scrolls as the page is laid out for the way down is put back before anything is measured", async () => {
+    let windowY = 72;
+    Object.defineProperty(window, "scrollY", { get: () => windowY, configurable: true });
+    window.scrollTo = ((_x: number, y: number) => void (windowY = y)) as typeof window.scrollTo;
+    setBleed({ top: 72, bottom: 145 });
+    try {
+      const { title, bar, field } = chat();
+      for (const el of [title, bar]) {
+        const inWindow = el.getBoundingClientRect.bind(el);
+        el.getBoundingClientRect = () => {
+          const { top, bottom, height } = inWindow();
+          return { top: top + 72 - windowY, bottom: bottom + 72 - windowY, height } as DOMRect;
+        };
+      }
+      field.focus();
+      viewport.set(384);
+      await landed();
+      slides = [];
+      field.blur();
+      const { removeProperty } = root().style;
+      root().style.removeProperty = function (name: string) {
+        windowY = 72 + 145;
+        return removeProperty.call(this, name);
+      };
+      advance(16);
+      root().style.removeProperty = removeProperty;
+      expect(windowY).toBe(72);
+      expect(slides.map((s) => s.el.id)).toEqual(["rows", "bar"]);
+      expect(slides.map((s) => s.from)).toEqual(["translateY(-330px)", "translateY(-330px)"]);
+    } finally {
+      setBleed({ top: 0, bottom: 0 });
+    }
+  });
+
   test("put away while the field in it keeps the focus, an area stays where it is scrolled to", async () => {
     const { list, rows } = chat();
     const line = input("line", rows);

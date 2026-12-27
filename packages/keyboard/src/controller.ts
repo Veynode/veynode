@@ -220,8 +220,11 @@ export function fieldMiddle(): number | undefined {
  * The move sets off that much later, or the first of it to be seen would be a jump.
  */
 const SETUP_MS = 24;
-/** The same when the field has lost the focus already: iOS holds that frame up (see `lower`). */
-const SETUP_AFTER_BLUR_MS = 48;
+/**
+ * The same when the field has lost the focus already: iOS holds that frame up (see `lower`). Read off recordings of
+ * the simulator (iOS 27.3): with 48 the first frame seen was up to 66 px on its way.
+ */
+const SETUP_AFTER_BLUR_MS = 80;
 /** iOS raises the keyboard for a field that gets the focus this soon after a tap, not for one that gets it later. */
 const GESTURE_MS = 1000;
 /** A finger that rests this long before it moves is after the text under it, not the keyboard. */
@@ -697,6 +700,9 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     const low = Math.min(shown, to);
     const hidden = [...behind]; // laid out without the keyboard, for a look, it would be forgotten
     write(low);
+    // Laid out right after the field lost the focus, iOS at times scrolls the window to the end of a page that runs
+    // under its bars. Measured there, the whole page would leap down by that much and glide back.
+    holdPan();
     const laid = placesAgain(seen);
     let end = laid;
     if (to > low) {

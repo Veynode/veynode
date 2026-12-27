@@ -6,6 +6,8 @@
  */
 import type { AppResult, FileSelection } from "@veynode/protocol"
 
+import { downloadsOf, fileOfResource } from "./downloads"
+
 export type ChatApp = {
   id: string
   /** What a person calls it ("Price preview"), and the MCP server it comes from. Drawn by us, never by the App. */
@@ -41,6 +43,8 @@ export type AppHandlers = {
   onMessage: (text: string) => void
   /** Only ever an http or https address. */
   onLink: (url: string) => void
+  /** The App has files for the person to keep. */
+  onSave: (files: File[]) => void
   /** So many px high is what it shows. It says so again whenever that changes. */
   onSize?: ((height: number) => void) | undefined
   /** It wants all the room there is. Whether it gets that. */
@@ -178,6 +182,7 @@ export class AppBridge {
             serverTools: {},
             serverResources: {},
             openLinks: {},
+            downloadFile: {},
             updateModelContext: { text: {}, structuredContent: {} },
             message: { text: {} },
             sandbox: { permissions: this.handlers.given?.() ?? {} },
@@ -203,11 +208,14 @@ export class AppBridge {
         return {}
       }
       case "ui/open-link": {
-        const url = typeof params.url === "string" ? URL.parse(params.url) : null
-        if (!url || !/^https?:$/.test(url.protocol)) throw new RpcError(INVALID, "Only http and https addresses")
-        this.handlers.onLink(url.href)
+        const url = webAddress(params.url)
+        if (!url) throw new RpcError(INVALID, "Only http and https addresses")
+        this.handlers.onLink(url)
         return {}
       }
+      case "ui/download-file":
+        await this.download(params.contents)
+        return {}
       case "tools/call":
         if (typeof params.name !== "string") throw new RpcError(INVALID, "Which tool?")
         return this.handlers.onCall(params.name, isObject(params.arguments) ? params.arguments : {})
@@ -233,6 +241,32 @@ export class AppBridge {
         throw new RpcError(NOT_FOUND, `Not supported: ${method}`)
     }
   }
+
+  private async download(contents: unknown) {
+    const all = downloadsOf(contents)
+    if (!all) throw new RpcError(INVALID, "Which files?")
+    // Another site does not let this page read its files: the browser opens the address, and that asks the person.
+    const links = all.flatMap((one) => (one instanceof File ? [] : (webAddress(one.uri) ?? [])))
+    if (links.length > 1 || (links.length === 1 && all.length > 1))
+      throw new RpcError(INVALID, "A web address has to come alone")
+    if (links[0] !== undefined) return this.handlers.onLink(links[0])
+    const files = await Promise.all(all.map(async (one) => (one instanceof File ? one : this.readFile(one.uri))))
+    this.handlers.onSave(files)
+  }
+
+  /** One that its server has. */
+  private async readFile(uri: string): Promise<File> {
+    const { contents } = await this.handlers.onRead(uri)
+    const file = Array.isArray(contents) ? fileOfResource({ uri, ...contents[0] }) : undefined
+    if (!file) throw new Error(`There is no file at ${uri}`)
+    return file
+  }
+}
+
+/** Undefined: it is no address of the web. */
+function webAddress(said: unknown): string | undefined {
+  const url = typeof said === "string" ? URL.parse(said) : null
+  return url && /^https?:$/.test(url.protocol) ? url.href : undefined
 }
 
 /** Which call an App is of: with it, one tells the agent which of several maps it speaks of. */

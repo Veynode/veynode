@@ -12,8 +12,10 @@ import { Route as rootRouteImport } from "./routes/__root";
 import { Route as IndexRouteImport } from "./routes/index";
 import { Route as R404RouteImport } from "./routes/404";
 import { Route as AgentRemoteDesktopRouteImport } from "./routes/agent-remote-desktop";
+import { Route as AntigravityFromPhoneRouteImport } from "./routes/antigravity-from-phone";
 import { Route as ClaudeCodeAutoResumeAfterLimitRouteImport } from "./routes/claude-code-auto-resume-after-limit";
 import { Route as ClaudeCodeLaptopClosedRouteImport } from "./routes/claude-code-laptop-closed";
+import { Route as ClaudeCodeLinuxAppRouteImport } from "./routes/claude-code-linux-app";
 import { Route as ClaudeCodeOnPhoneRouteImport } from "./routes/claude-code-on-phone";
 import { Route as ClaudeCodeRemoteControlNotWorkingRouteImport } from "./routes/claude-code-remote-control-not-working";
 import { Route as CodexFromPhoneRouteImport } from "./routes/codex-from-phone";
@@ -46,6 +48,11 @@ const AgentRemoteDesktopRoute = AgentRemoteDesktopRouteImport.update({
   path: "/agent-remote-desktop",
   getParentRoute: () => rootRouteImport,
 } as any);
+const AntigravityFromPhoneRoute = AntigravityFromPhoneRouteImport.update({
+  id: "/antigravity-from-phone",
+  path: "/antigravity-from-phone",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const ClaudeCodeAutoResumeAfterLimitRoute =
   ClaudeCodeAutoResumeAfterLimitRouteImport.update({
     id: "/claude-code-auto-resume-after-limit",
@@ -55,6 +62,11 @@ const ClaudeCodeAutoResumeAfterLimitRoute =
 const ClaudeCodeLaptopClosedRoute = ClaudeCodeLaptopClosedRouteImport.update({
   id: "/claude-code-laptop-closed",
   path: "/claude-code-laptop-closed",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const ClaudeCodeLinuxAppRoute = ClaudeCodeLinuxAppRouteImport.update({
+  id: "/claude-code-linux-app",
+  path: "/claude-code-linux-app",
   getParentRoute: () => rootRouteImport,
 } as any);
 const ClaudeCodeOnPhoneRoute = ClaudeCodeOnPhoneRouteImport.update({
@@ -143,8 +155,10 @@ export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
   "/404": typeof R404Route;
   "/agent-remote-desktop": typeof AgentRemoteDesktopRoute;
+  "/antigravity-from-phone": typeof AntigravityFromPhoneRoute;
   "/claude-code-auto-resume-after-limit": typeof ClaudeCodeAutoResumeAfterLimitRoute;
   "/claude-code-laptop-closed": typeof ClaudeCodeLaptopClosedRoute;
+  "/claude-code-linux-app": typeof ClaudeCodeLinuxAppRoute;
   "/claude-code-on-phone": typeof ClaudeCodeOnPhoneRoute;
   "/claude-code-remote-control-not-working": typeof ClaudeCodeRemoteControlNotWorkingRoute;
   "/codex-from-phone": typeof CodexFromPhoneRoute;
@@ -166,8 +180,10 @@ export interface FileRoutesByTo {
   "/": typeof IndexRoute;
   "/404": typeof R404Route;
   "/agent-remote-desktop": typeof AgentRemoteDesktopRoute;
+  "/antigravity-from-phone": typeof AntigravityFromPhoneRoute;
   "/claude-code-auto-resume-after-limit": typeof ClaudeCodeAutoResumeAfterLimitRoute;
   "/claude-code-laptop-closed": typeof ClaudeCodeLaptopClosedRoute;
+  "/claude-code-linux-app": typeof ClaudeCodeLinuxAppRoute;
   "/claude-code-on-phone": typeof ClaudeCodeOnPhoneRoute;
   "/claude-code-remote-control-not-working": typeof ClaudeCodeRemoteControlNotWorkingRoute;
   "/codex-from-phone": typeof CodexFromPhoneRoute;
@@ -190,8 +206,10 @@ export interface FileRoutesById {
   "/": typeof IndexRoute;
   "/404": typeof R404Route;
   "/agent-remote-desktop": typeof AgentRemoteDesktopRoute;
+  "/antigravity-from-phone": typeof AntigravityFromPhoneRoute;
   "/claude-code-auto-resume-after-limit": typeof ClaudeCodeAutoResumeAfterLimitRoute;
   "/claude-code-laptop-closed": typeof ClaudeCodeLaptopClosedRoute;
+  "/claude-code-linux-app": typeof ClaudeCodeLinuxAppRoute;
   "/claude-code-on-phone": typeof ClaudeCodeOnPhoneRoute;
   "/claude-code-remote-control-not-working": typeof ClaudeCodeRemoteControlNotWorkingRoute;
   "/codex-from-phone": typeof CodexFromPhoneRoute;
@@ -215,8 +233,10 @@ export interface FileRouteTypes {
     | "/"
     | "/404"
     | "/agent-remote-desktop"
+    | "/antigravity-from-phone"
     | "/claude-code-auto-resume-after-limit"
     | "/claude-code-laptop-closed"
+    | "/claude-code-linux-app"
     | "/claude-code-on-phone"
     | "/claude-code-remote-control-not-working"
     | "/codex-from-phone"
@@ -238,8 +258,10 @@ export interface FileRouteTypes {
     | "/"
     | "/404"
     | "/agent-remote-desktop"
+    | "/antigravity-from-phone"
     | "/claude-code-auto-resume-after-limit"
     | "/claude-code-laptop-closed"
+    | "/claude-code-linux-app"
     | "/claude-code-on-phone"
     | "/claude-code-remote-control-not-working"
     | "/codex-from-phone"
@@ -261,8 +283,10 @@ export interface FileRouteTypes {
     | "/"
     | "/404"
     | "/agent-remote-desktop"
+    | "/antigravity-from-phone"
     | "/claude-code-auto-resume-after-limit"
     | "/claude-code-laptop-closed"
+    | "/claude-code-linux-app"
     | "/claude-code-on-phone"
     | "/claude-code-remote-control-not-working"
     | "/codex-from-phone"
@@ -285,8 +309,10 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
   R404Route: typeof R404Route;
   AgentRemoteDesktopRoute: typeof AgentRemoteDesktopRoute;
+  AntigravityFromPhoneRoute: typeof AntigravityFromPhoneRoute;
   ClaudeCodeAutoResumeAfterLimitRoute: typeof ClaudeCodeAutoResumeAfterLimitRoute;
   ClaudeCodeLaptopClosedRoute: typeof ClaudeCodeLaptopClosedRoute;
+  ClaudeCodeLinuxAppRoute: typeof ClaudeCodeLinuxAppRoute;
   ClaudeCodeOnPhoneRoute: typeof ClaudeCodeOnPhoneRoute;
   ClaudeCodeRemoteControlNotWorkingRoute: typeof ClaudeCodeRemoteControlNotWorkingRoute;
   CodexFromPhoneRoute: typeof CodexFromPhoneRoute;
@@ -328,6 +354,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AgentRemoteDesktopRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/antigravity-from-phone": {
+      id: "/antigravity-from-phone";
+      path: "/antigravity-from-phone";
+      fullPath: "/antigravity-from-phone";
+      preLoaderRoute: typeof AntigravityFromPhoneRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/claude-code-auto-resume-after-limit": {
       id: "/claude-code-auto-resume-after-limit";
       path: "/claude-code-auto-resume-after-limit";
@@ -340,6 +373,13 @@ declare module "@tanstack/react-router" {
       path: "/claude-code-laptop-closed";
       fullPath: "/claude-code-laptop-closed";
       preLoaderRoute: typeof ClaudeCodeLaptopClosedRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/claude-code-linux-app": {
+      id: "/claude-code-linux-app";
+      path: "/claude-code-linux-app";
+      fullPath: "/claude-code-linux-app";
+      preLoaderRoute: typeof ClaudeCodeLinuxAppRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/claude-code-on-phone": {
@@ -461,8 +501,10 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   R404Route: R404Route,
   AgentRemoteDesktopRoute: AgentRemoteDesktopRoute,
+  AntigravityFromPhoneRoute: AntigravityFromPhoneRoute,
   ClaudeCodeAutoResumeAfterLimitRoute: ClaudeCodeAutoResumeAfterLimitRoute,
   ClaudeCodeLaptopClosedRoute: ClaudeCodeLaptopClosedRoute,
+  ClaudeCodeLinuxAppRoute: ClaudeCodeLinuxAppRoute,
   ClaudeCodeOnPhoneRoute: ClaudeCodeOnPhoneRoute,
   ClaudeCodeRemoteControlNotWorkingRoute:
     ClaudeCodeRemoteControlNotWorkingRoute,

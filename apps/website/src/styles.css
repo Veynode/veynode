@@ -225,7 +225,7 @@ nav .btn {
   align-items: center;
   gap: 14px;
   min-height: 48px;
-  padding: 0 6px 0 18px;
+  padding: 6px 6px 6px 18px;
   border-radius: 16px;
   background: var(--sheet);
   color: var(--ink);
@@ -2924,7 +2924,7 @@ footer {
 }
 footer > div {
   display: grid;
-  grid-template-columns: 2fr repeat(3, 1fr);
+  grid-template-columns: 1.5fr repeat(4, auto);
   gap: 32px 40px;
   padding-block: 48px 64px;
   border-top: 1px solid var(--line);

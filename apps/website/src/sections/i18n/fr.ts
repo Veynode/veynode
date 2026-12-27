@@ -1,5 +1,18 @@
 import { SHELL_LINE } from "../../parts/Command";
-import { AGENTS, CLOUD, CODEX_ASKED, LIMIT, WAIT } from "../../parts/sources";
+import {
+  AG_CLOUD,
+  AG_MOBILE,
+  AG_REMOTE,
+  AGENTS,
+  CHATGPT_LINUX,
+  CHATGPT_REMOTE,
+  CLAUDE_LINUX,
+  CLAUDE_SSH,
+  CLOUD,
+  CODEX_ASKED,
+  LIMIT,
+  WAIT,
+} from "../../parts/sources";
 import type { LocalizedPages } from "./types";
 
 const CHROME = "https://support.google.com/chrome/answer/1649523";
@@ -771,6 +784,273 @@ export const FR_PAGES: LocalizedPages = {
         asks: "Comment faire tourner Claude Code 24/7 ?",
         answer:
           "Sur un ordinateur toujours allumé, comme un Mac mini, un vieux PC sous Linux ou un serveur loué, que vous retrouvez depuis le portable ou le téléphone. Les limites de votre abonnement ne changent pas.",
+      },
+    ],
+    cta: CTA,
+  },
+  "antigravity-from-phone": {
+    title: "Contrôler Google Antigravity depuis un mobile, même en France",
+    description:
+      "Trois façons de contrôler Antigravity depuis un téléphone : l'application de Google, indisponible dans l'UE et en Suisse, Remote Control dans le navigateur, ou Veynode. Ce qu'il faut pour chacune, et que faire si l'ordinateur n'apparaît pas.",
+    headline: "Contrôler Google Antigravity depuis un téléphone",
+    lead: "Google a une application, Antigravity Mobile, mais ne la propose pas dans l'UE, au Royaume-Uni ni en Suisse. Depuis la France, utilisez son Remote Control dans le navigateur du téléphone. Choisissez Veynode pour réunir Antigravity, Claude Code et Codex dans une seule liste, et voir tout l'écran de l'ordinateur sur le téléphone.",
+    disclosure:
+      "Nous développons Veynode. Les informations sur Antigravity viennent de la documentation de Google (consultée le 28 décembre 2026).",
+    comparison: {
+      heading: "Les trois méthodes comparées",
+      label: "Trois façons de contrôler Antigravity depuis un téléphone",
+      names: ["Veynode", "Antigravity Mobile", "Remote Control dans le navigateur"],
+      rows: [
+        [
+          "Téléphones",
+          "iPhone et Android, dans le navigateur",
+          ["Android 14 ou iOS 26, ou plus récent", AG_MOBILE],
+          ["Tous ceux qui ont un navigateur", AG_REMOTE],
+        ],
+        [
+          "Dans l'UE, au Royaume-Uni, en Suisse",
+          "Oui",
+          ["L'application n'y est pas proposée", AG_MOBILE],
+          ["Google indique que le web y est pris en charge", AG_MOBILE],
+        ],
+        [
+          "Sur l'ordinateur",
+          "Veynode et la CLI Antigravity",
+          ["L'application ou la CLI Antigravity, avec Remote Control activé", AG_REMOTE],
+          ["Idem", AG_REMOTE],
+        ],
+        [
+          "Ce qui doit rester ouvert",
+          "Rien : Veynode tourne en arrière-plan",
+          ["L'application ou le terminal ; rien avec agy remote-control start", AG_REMOTE],
+          ["Idem", AG_REMOTE],
+        ],
+        [
+          "Vous prévient quand il attend",
+          "Oui, depuis l'écran d'accueil",
+          ["Oui", AG_REMOTE],
+          ["Oui, depuis l'écran d'accueil", AG_REMOTE],
+        ],
+        [
+          "Autres agents",
+          "Claude Code, Codex, OpenCode et d'autres, dans la même liste",
+          "Antigravity seulement",
+          "Antigravity seulement",
+        ],
+        ["Agents dans le cloud", "Non", ["Oui, Remote Agents", AG_CLOUD], ["Oui, Remote Agents", AG_CLOUD]],
+        ["Tout l'écran de l'ordinateur", "Oui", "La documentation ne le dit pas", "La documentation ne le dit pas"],
+      ],
+    },
+    setup: {
+      heading: "Avec Veynode",
+      command: SHELL_LINE,
+      steps: [
+        "Installez la CLI Antigravity sur l'ordinateur et connectez-vous avec agy login.",
+        "Créez un compte gratuit sur app.veynode.com.",
+        "Sur Mac ou Linux, lancez la commande ci-dessus, puis vn login. Sur Windows 11, installez Veynode depuis le Microsoft Store et connectez-vous.",
+        "Ouvrez app.veynode.com sur le téléphone, connectez-vous et ajoutez-le à l'écran d'accueil.",
+        "Appuyez sur New, puis choisissez l'ordinateur, le dossier et Antigravity.",
+      ],
+      outro: "Le code reste sur votre ordinateur, et les échanges entre vos appareils sont chiffrés de bout en bout.",
+      picture: { shows: "home", says: "Les agents de tous vos ordinateurs, dans une seule liste" },
+    },
+    more: [
+      {
+        heading: "Avec Remote Control de Google",
+        intro: "Antigravity suffit, sans rien installer d'autre.",
+        items: [
+          [
+            "Dans l'application de bureau :",
+            "ouvrez Settings → Environments et activez Enable Remote Control. Avec Antigravity Mobile, scannez le QR code affiché.",
+          ],
+          [
+            "Sans l'application mobile :",
+            "ouvrez le tableau de bord Remote Control de Google dans le navigateur du téléphone, avec le même compte Google.",
+          ],
+          [
+            "Avec la CLI seule :",
+            "tapez /remote-control dans une session. Pour joindre l'ordinateur sans terminal ouvert, lancez une fois agy remote-control start.",
+          ],
+        ],
+      },
+      {
+        heading: "Si l'ordinateur n'apparaît pas",
+        intro: "Selon Google, vérifiez ces points :",
+        items: [
+          ["Réglage.", "Enable Remote Control est activé sur l'ordinateur."],
+          ["Réseau et veille.", "L'ordinateur est connecté à Internet et n'est pas en veille."],
+          ["Compte.", "Le téléphone et l'ordinateur utilisent le même compte Google."],
+          [
+            "Terminal.",
+            "La connexion ouverte par /remote-control se ferme avec le terminal ; celle d'agy remote-control start reste active.",
+          ],
+        ],
+      },
+    ],
+    limits: {
+      heading: "Limites",
+      items: [
+        "Veynode utilise la CLI Antigravity, pas l'application ni l'éditeur. Les Remote Agents du cloud de Google n'y sont pas.",
+        "L'ordinateur doit être allumé et éveillé. Un portable fermé se met en veille.",
+        "Veynode est une application web, absente de l'App Store et de Google Play.",
+        "Les Mac à processeur Intel ne sont pas pris en charge.",
+      ],
+    },
+    moreLinks: [
+      ["/fr/claude-code-on-phone", "Claude Code depuis un téléphone"],
+      ["/fr/codex-from-phone", "Codex depuis un téléphone"],
+      ["/fr/remote-desktop", "Contrôler un PC ou un Mac depuis un téléphone"],
+    ],
+    faqHeading: "Questions fréquentes",
+    faqs: [
+      {
+        asks: "Existe-t-il une application mobile Antigravity ?",
+        answer:
+          "Oui, Antigravity Mobile, depuis décembre 2026, à partir d'Android 14 ou d'iOS 26. Google ne la propose pas dans l'Espace économique européen, au Royaume-Uni ni en Suisse.",
+      },
+      {
+        asks: "Comment utiliser Antigravity sur mobile en France ?",
+        answer:
+          "Dans le navigateur : activez Remote Control sur l'ordinateur et ouvrez le tableau de bord de Google sur le téléphone, ou utilisez la CLI Antigravity dans Veynode. Aucune des deux solutions ne demande d'application à télécharger.",
+      },
+      {
+        asks: "Peut-on contrôler Antigravity sur un serveur Linux ?",
+        answer:
+          "Oui. Google propose agy remote-control start, qui démarre avec le système sous Linux. Avec Veynode, installez la CLI Antigravity et Veynode sur le serveur. Aucun environnement de bureau n'est nécessaire.",
+      },
+      {
+        asks: "Veynode utilise-t-il mon forfait Google ?",
+        answer:
+          "Oui. Il lance la CLI Antigravity que vous avez installée, avec sa propre connexion. Les limites de votre forfait ne changent pas.",
+      },
+    ],
+    cta: CTA,
+  },
+  "claude-code-linux-app": {
+    title: "Claude Code et Codex sous Linux : applis pour Ubuntu, Fedora, Arch",
+    description:
+      "Existe-t-il une application de bureau Claude Code ou Codex pour Linux ? Les distributions prises en charge par Claude Desktop, l'application ChatGPT et Veynode, ce qui manque sous Linux, et la solution pour un serveur sans écran.",
+    headline: "Claude Code et Codex sous Linux, avec une interface graphique",
+    lead: "Les deux ont désormais une application officielle pour Linux. Pour Claude sous Ubuntu ou Debian, prenez Claude Desktop, en bêta. Pour Codex sous Ubuntu, Debian, Fedora ou Arch, l'application ChatGPT, en préversion. Prenez Veynode pour Claude Code sous Fedora ou Arch, pour réunir les deux agents, ou pour un serveur sans écran.",
+    disclosure:
+      "Nous développons Veynode. Les informations sur Claude Desktop et ChatGPT viennent de leur documentation officielle (consultée le 28 décembre 2026).",
+    comparison: {
+      heading: "Les trois applications comparées",
+      label: "Trois applications pour les agents de code sous Linux",
+      names: ["Veynode", "Claude Desktop", "ChatGPT"],
+      rows: [
+        [
+          "Distributions",
+          "Celles qui ont glibc, comme Ubuntu, Debian, Fedora et Arch",
+          ["Ubuntu 22.04 et Debian 12 ou plus récent ; ni Fedora ni Arch", CLAUDE_LINUX],
+          ["Ubuntu 24.04 et 26.04, Debian 13, Fedora 43 et 44, Arch", CHATGPT_LINUX],
+        ],
+        ["Agents", "Claude Code, Codex, OpenCode, Antigravity et d'autres", "Claude Code", "Codex"],
+        [
+          "Ce que c'est",
+          "Une page dans le navigateur, ou une fenêtre à part",
+          ["Application de bureau, en bêta", CLAUDE_LINUX],
+          ["Application de bureau, en préversion", CHATGPT_LINUX],
+        ],
+        [
+          "Serveur sans écran",
+          "S'installe dessus et s'ouvre de partout",
+          ["En SSH, depuis l'application d'un autre ordinateur", CLAUDE_SSH],
+          ["En SSH, depuis l'application d'un autre ordinateur", CHATGPT_REMOTE],
+        ],
+        [
+          "Les agents utilisent d'autres logiciels",
+          "Oui, avec X11",
+          ["Pas encore sous Linux", CLAUDE_LINUX],
+          ["Pas encore sous Linux", CHATGPT_LINUX],
+        ],
+        [
+          "Depuis un téléphone",
+          "Oui",
+          ["Claude Code, avec Remote Control", REMOTE_CONTROL],
+          ["Le guide d'OpenAI cite Mac et Windows", CHATGPT_REMOTE],
+        ],
+      ],
+    },
+    setup: {
+      heading: "Installer Veynode sous Linux",
+      command: SHELL_LINE,
+      steps: [
+        "Installez la CLI de Claude Code ou de Codex et connectez-vous.",
+        "Lancez la commande ci-dessus. C'est la même pour toutes les distributions, en x64 et arm64.",
+        "Ouvrez l'adresse affichée. Pour une fenêtre à part, lancez vn desktop.",
+        "Cliquez sur New, puis choisissez le dossier et l'agent.",
+        "Pour y accéder depuis d'autres appareils, créez un compte gratuit sur app.veynode.com et lancez vn login.",
+      ],
+      outro:
+        "Sur un seul ordinateur, aucun compte n'est nécessaire. À côté de chaque conversation : Git, terminaux, fichiers et pages web créées par l'agent.",
+      picture: { shows: "desk", says: "Tout le bureau d'un ordinateur sur le téléphone" },
+    },
+    more: [
+      {
+        heading: "Quelle application pour votre distribution",
+        intro: "",
+        items: [
+          ["Ubuntu et Debian.", "Les trois, avec une version récente."],
+          ["Linux Mint.", "Absente des listes officielles, mais basée sur Ubuntu."],
+          ["Fedora.", "L'application ChatGPT pour Codex. Pour Claude Code, la CLI ou Veynode."],
+          ["Arch et CachyOS.", "L'application ChatGPT prend en charge Arch. Pour Claude Code, la CLI ou Veynode."],
+          ["Alpine.", "Aucune des trois : Veynode a besoin de glibc et Alpine utilise musl."],
+        ],
+      },
+      {
+        heading: "Sur un serveur sans écran",
+        intro: "Tout se fait en SSH.",
+        items: [
+          [
+            "Installation.",
+            "Lancez la même commande, puis vn login. Ouvrez la page indiquée sur n'importe quel appareil pour ajouter le serveur à votre compte.",
+          ],
+          [
+            "Utilisation.",
+            "Démarrez des conversations depuis le portable ou le téléphone. Elles continuent après la déconnexion.",
+          ],
+          [
+            "Après la fermeture de session.",
+            "Si Veynode prévient qu'il s'arrêtera, lancez une fois la commande loginctl qu'il affiche.",
+          ],
+        ],
+      },
+    ],
+    limits: {
+      heading: "Limites",
+      items: [
+        "Voir tout l'écran depuis un autre appareil demande X11. Les versions récentes de GNOME, comme dans Fedora 43 et Ubuntu 26.04, n'ont plus de session X11.",
+        "À partir d'Ubuntu 24.04, le navigateur fourni avec Veynode peut demander une autorisation, une seule fois. Veynode affiche la commande.",
+        "Les distributions sans glibc ne sont pas prises en charge.",
+      ],
+    },
+    moreLinks: [
+      ["/fr/claude-code-on-phone", "Claude Code depuis un téléphone"],
+      ["/fr/codex-from-phone", "Codex depuis un téléphone"],
+      ["/fr/claude-code-laptop-closed", "Claude Code continue-t-il si le PC portable est fermé ?"],
+    ],
+    faqHeading: "Questions fréquentes",
+    faqs: [
+      {
+        asks: "Claude Desktop existe-t-il pour Linux ?",
+        answer:
+          "Oui, en bêta, à partir d'Ubuntu 22.04 et de Debian 12, avec Claude Code intégré. Pour Fedora, Arch et les autres, Anthropic renvoie vers la CLI.",
+      },
+      {
+        asks: "Existe-t-il une application Codex pour Linux ?",
+        answer:
+          "Oui. Codex se trouve dans l'application de bureau ChatGPT, en préversion pour Ubuntu 24.04 et 26.04, Debian 13, Fedora 43 et 44, et Arch.",
+      },
+      {
+        asks: "Peut-on installer Claude Desktop sous Fedora ou Arch ?",
+        answer:
+          "Au 28 décembre 2026, Anthropic ne prend en charge que les distributions basées sur Debian ; les autres paquets viennent de tiers. Vous pouvez aussi utiliser la CLI Claude Code, seule ou dans Veynode.",
+      },
+      {
+        asks: "Est-ce que cela fonctionne avec Wayland ?",
+        answer:
+          "Les conversations, les terminaux, Git et les pages web de Veynode, oui. Seuls l'affichage et le contrôle de tout l'écran depuis un autre appareil demandent X11.",
       },
     ],
     cta: CTA,

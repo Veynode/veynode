@@ -11,6 +11,8 @@ const CORE_SLUGS = [
   "mac-mini-server",
   "claude-code-auto-resume-after-limit",
   "claude-code-laptop-closed",
+  "antigravity-from-phone",
+  "claude-code-linux-app",
 ] as const;
 export type CoreSlug = (typeof CORE_SLUGS)[number];
 const REMOTE_CONTROL_FIX = "claude-code-remote-control-not-working";

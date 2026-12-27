@@ -18,7 +18,7 @@ export const QUESTIONS = [
   {
     asks: "Is there a GUI for Claude Code and Codex on Linux?",
     answer:
-      "Yes. Veynode runs on Linux, on x64 and arm64 with glibc, and shows both in the browser, with Git, terminals and web pages beside the chat. On a server without a screen, you open it from another computer or your phone.",
+      "Yes. Veynode runs on Linux, on x64 and arm64 with glibc, and shows both in the browser, with Git, terminals and web pages beside the chat. On a server without a screen, you open it from another computer or your phone. See veynode.com/claude-code-linux-app.",
   },
   {
     asks: "Does it replace the Claude Code or Codex CLI?",

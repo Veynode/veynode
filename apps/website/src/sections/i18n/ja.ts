@@ -1,5 +1,18 @@
 import { SHELL_LINE } from "../../parts/Command";
-import { AGENTS, CLOUD, CODEX_ASKED, LIMIT, WAIT } from "../../parts/sources";
+import {
+  AG_CLOUD,
+  AG_MOBILE,
+  AG_REMOTE,
+  AGENTS,
+  CHATGPT_LINUX,
+  CHATGPT_REMOTE,
+  CLAUDE_LINUX,
+  CLAUDE_SSH,
+  CLOUD,
+  CODEX_ASKED,
+  LIMIT,
+  WAIT,
+} from "../../parts/sources";
 import type { LocalizedPages } from "./types";
 
 const CHROME = "https://support.google.com/chrome/answer/1649523";
@@ -875,6 +888,258 @@ export const JA_PAGES: LocalizedPages = {
         asks: "Claude Code を 24時間動かすには？",
         answer:
           "Mac mini、Linux を入れた古い PC、レンタルサーバーなど、つけっぱなしの PC で動かし、ノート PC やスマホからつなぎます。プランの利用制限は変わりません。",
+      },
+    ],
+    cta: CTA,
+  },
+  "antigravity-from-phone": {
+    title: "Google Antigravity をスマホから操作する 3 つの方法 · Veynode",
+    description:
+      "PC の Antigravity をスマホから操作する方法を比較。公式アプリ、ブラウザ版の Remote Control、Veynode それぞれの対応 OS、通知、つけておくもの、PC が一覧に出ないときの確認点をまとめました。",
+    headline: "Google Antigravity をスマホから操作する",
+    lead: "Antigravity だけを使うなら、Google 公式アプリの Antigravity Mobile が向いています。アプリを入れたくない場合や OS が古い場合は、ブラウザから Google の Remote Control を使えます。Claude Code や Codex と同じ一覧で使いたい、スマホで PC の画面全体も見たいなら Veynode です。",
+    disclosure:
+      "私たちは Veynode を開発しています。Antigravity に関する記載は Google の公式ドキュメントに基づいています（2026 年 12 月 28 日確認）。",
+    comparison: {
+      heading: "3 つの方法の比較",
+      label: "スマホから Antigravity を操作する 3 つの方法",
+      names: ["Veynode", "Antigravity Mobile", "ブラウザの Remote Control"],
+      rows: [
+        [
+          "対応するスマホ",
+          "iPhone と Android（ブラウザ）",
+          ["Android 14 以降、iOS 26 以降", AG_MOBILE],
+          ["ブラウザがあれば可", AG_REMOTE],
+        ],
+        ["EU・英国・スイス", "使える", ["アプリの提供なし", AG_MOBILE], ["Google によると Web 版は対応", AG_MOBILE]],
+        [
+          "PC に必要なもの",
+          "Veynode と Antigravity CLI",
+          ["Antigravity アプリか CLI。Remote Control をオンにする", AG_REMOTE],
+          ["同じ", AG_REMOTE],
+        ],
+        [
+          "開いておくもの",
+          "なし。Veynode は裏で動作",
+          ["アプリかターミナル。agy remote-control start なら不要", AG_REMOTE],
+          ["同じ", AG_REMOTE],
+        ],
+        [
+          "確認が必要なときの通知",
+          "対応（ホーム画面に追加後）",
+          ["対応", AG_REMOTE],
+          ["対応（ホーム画面に追加後）", AG_REMOTE],
+        ],
+        ["他のエージェント", "Claude Code・Codex・OpenCode なども同じ一覧", "Antigravity のみ", "Antigravity のみ"],
+        ["クラウドのエージェント", "非対応", ["対応（Remote Agents）", AG_CLOUD], ["対応（Remote Agents）", AG_CLOUD]],
+        ["PC の画面全体", "見られる", "ドキュメントに記載なし", "ドキュメントに記載なし"],
+      ],
+    },
+    setup: {
+      heading: "Veynode での接続方法",
+      command: SHELL_LINE,
+      steps: [
+        "PC に Antigravity CLI を入れ、agy login でサインインします。",
+        "app.veynode.com で無料アカウントを作成します。",
+        "Mac・Linux は上のコマンドを実行し、続けて vn login を実行します。Windows 11 は Microsoft Store から入れてサインインします。",
+        "スマホのブラウザで app.veynode.com を開いてサインインし、ホーム画面に追加します。",
+        "New から PC・フォルダ・Antigravity を選びます。",
+      ],
+      outro: "コードは PC に残り、端末間の通信はエンドツーエンドで暗号化されます。",
+      picture: { shows: "home", says: "すべての PC のエージェントを 1 つの一覧で確認" },
+    },
+    more: [
+      {
+        heading: "Google の Remote Control を使う",
+        intro: "Antigravity だけで設定できます。",
+        items: [
+          [
+            "デスクトップアプリ:",
+            "Settings → Environments で Enable Remote Control をオンにし、表示された QR コードを Antigravity Mobile で読み取ります。",
+          ],
+          [
+            "スマホにアプリを入れない場合:",
+            "スマホのブラウザで Google の Remote Control ダッシュボードを開き、同じ Google アカウントでサインインします。",
+          ],
+          [
+            "CLI だけの場合:",
+            "セッションで /remote-control と入力します。ターミナルを開いていなくてもつなげるようにするには、agy remote-control start を一度実行します。",
+          ],
+        ],
+      },
+      {
+        heading: "PC が一覧に出ないとき",
+        intro: "Google の案内に沿って、次の点を確認します。",
+        items: [
+          ["設定:", "PC の Enable Remote Control がオンになっている。"],
+          ["ネットワークとスリープ:", "PC がネットにつながっていて、スリープしていない。"],
+          ["アカウント:", "スマホと PC が同じ Google アカウントを使っている。"],
+          [
+            "ターミナル:",
+            "/remote-control の接続は、ターミナルを閉じると切れます。agy remote-control start なら残ります。",
+          ],
+        ],
+      },
+    ],
+    limits: {
+      heading: "制限事項",
+      items: [
+        "Veynode が動かすのは Antigravity CLI です。デスクトップアプリやエディタ、Google のクラウドで動く Remote Agents には対応していません。",
+        "PC が起動していて、スリープしていない必要があります。ノート PC は蓋を閉じるとスリープします。",
+        "Veynode は Web アプリです。App Store と Google Play にはありません。",
+        "Intel 版の Mac には対応していません。",
+      ],
+    },
+    moreLinks: [
+      ["/ja/claude-code-on-phone", "Claude Code をスマホから操作する"],
+      ["/ja/codex-from-phone", "Codex をスマホから操作する"],
+      ["/ja/remote-desktop", "スマホからパソコンを遠隔操作"],
+    ],
+    faqHeading: "よくある質問",
+    faqs: [
+      {
+        asks: "Antigravity のスマホアプリはありますか？",
+        answer:
+          "はい。Antigravity Mobile が 2026 年 12 月に出ました。Android 14 以降か iOS 26 以降が必要です。欧州経済領域、英国、スイスでは提供されていません。",
+      },
+      {
+        asks: "アプリなしでスマホから操作できますか？",
+        answer:
+          "できます。PC で Remote Control をオンにして、スマホのブラウザで Google のダッシュボードを開きます。Veynode で Antigravity CLI を使う方法もあります。",
+      },
+      {
+        asks: "Linux サーバーの Antigravity もスマホから操作できますか？",
+        answer:
+          "できます。Google の方法は agy remote-control start で、Linux では起動時に自動で始まります。Veynode なら、サーバーに Antigravity CLI と Veynode を入れます。どちらもデスクトップ環境は不要です。",
+      },
+      {
+        asks: "Veynode では Google のプランがそのまま使えますか？",
+        answer: "はい。自分で入れた Antigravity CLI を、そのサインイン状態で動かします。プランの制限は変わりません。",
+      },
+    ],
+    cta: CTA,
+  },
+  "claude-code-linux-app": {
+    title: "Claude Code と Codex の Linux 版アプリ：Ubuntu・Fedora・Arch",
+    description:
+      "Claude Code と Codex に Linux 版のデスクトップアプリはある？Claude Desktop、ChatGPT アプリ、Veynode の対応ディストリビューション、Linux でまだ使えない機能、画面のないサーバーで GUI を使う方法をまとめました。",
+    headline: "Linux で Claude Code と Codex を GUI で使う",
+    lead: "今はどちらにも公式の Linux 版があります。Ubuntu か Debian で Claude を使うなら Claude Desktop（ベータ版）、Ubuntu・Debian・Fedora・Arch で Codex を使うなら ChatGPT デスクトップアプリ（プレビュー版）です。Fedora や Arch で Claude Code を GUI で使いたい、両方を 1 か所で使いたい、画面のないサーバーで使いたいなら Veynode が向いています。",
+    disclosure:
+      "私たちは Veynode を開発しています。Claude Desktop と ChatGPT に関する記載は公式ドキュメントに基づいています（2026 年 12 月 28 日確認）。",
+    comparison: {
+      heading: "3 つのアプリの比較",
+      label: "Linux で使えるコーディングエージェントのアプリ 3 つ",
+      names: ["Veynode", "Claude Desktop", "ChatGPT"],
+      rows: [
+        [
+          "ディストリビューション",
+          "glibc を使うもの（Ubuntu・Debian・Fedora・Arch など）",
+          ["Ubuntu 22.04 以降、Debian 12 以降。Fedora と Arch は非対応", CLAUDE_LINUX],
+          ["Ubuntu 24.04・26.04、Debian 13、Fedora 43・44、Arch", CHATGPT_LINUX],
+        ],
+        ["エージェント", "Claude Code・Codex・OpenCode・Antigravity など", "Claude Code", "Codex"],
+        [
+          "形式",
+          "ブラウザの画面、または専用ウィンドウ",
+          ["デスクトップアプリ（ベータ版）", CLAUDE_LINUX],
+          ["デスクトップアプリ（プレビュー版）", CHATGPT_LINUX],
+        ],
+        [
+          "画面のないサーバー",
+          "サーバーで動かし、どこからでも開ける",
+          ["別の PC のアプリから SSH で接続", CLAUDE_SSH],
+          ["別の PC のアプリから SSH で接続", CHATGPT_REMOTE],
+        ],
+        [
+          "エージェントによる他のアプリの操作",
+          "対応（X11 が必要）",
+          ["Linux ではまだ非対応", CLAUDE_LINUX],
+          ["Linux ではまだ非対応", CHATGPT_LINUX],
+        ],
+        [
+          "スマホから",
+          "操作できる",
+          ["Claude Code は Remote Control で可", REMOTE_CONTROL],
+          ["OpenAI のガイドの対象は Mac と Windows", CHATGPT_REMOTE],
+        ],
+      ],
+    },
+    setup: {
+      heading: "Linux に Veynode を入れる",
+      command: SHELL_LINE,
+      steps: [
+        "Claude Code か Codex の CLI を入れてサインインします。",
+        "上のコマンドを実行します。どのディストリビューションでも同じで、x64 と arm64 に対応しています。",
+        "表示されたアドレスを開きます。専用ウィンドウで使うなら vn desktop を実行します。",
+        "New からフォルダとエージェントを選びます。",
+        "他の端末からも使うなら、app.veynode.com で無料アカウントを作り、vn login を実行します。",
+      ],
+      outro:
+        "1 台だけで使うならアカウントは不要です。チャットの横で Git、ターミナル、ファイル、エージェントが作った Web ページを開けます。",
+      picture: { shows: "desk", says: "PC のデスクトップ全体をスマホで表示" },
+    },
+    more: [
+      {
+        heading: "ディストリビューション別の選び方",
+        intro: "",
+        items: [
+          ["Ubuntu・Debian:", "新しいバージョンなら 3 つとも使えます。"],
+          ["Fedora:", "Codex は ChatGPT アプリ、Claude Code は CLI か Veynode。"],
+          ["Arch:", "Codex は ChatGPT アプリ、Claude Code は CLI か Veynode。"],
+          ["Alpine:", "3 つとも使えません。Veynode には glibc が必要ですが、Alpine は musl です。"],
+        ],
+      },
+      {
+        heading: "画面のないサーバーで使う",
+        intro: "SSH だけで設定できます。",
+        items: [
+          [
+            "インストール:",
+            "同じコマンドを実行してから vn login を実行し、表示されたページを手元の端末で開いてサーバーをアカウントに追加します。",
+          ],
+          ["使い方:", "ノート PC やスマホからチャットを始めます。接続を切っても作業は続きます。"],
+          [
+            "ログアウト後も動かす:",
+            "ログアウトで終了すると表示されたら、案内された loginctl のコマンドを一度実行します。",
+          ],
+        ],
+      },
+    ],
+    limits: {
+      heading: "制限事項",
+      items: [
+        "他の端末から画面全体を見るには X11 が必要です。Fedora 43 や Ubuntu 26.04 の新しい GNOME には X11 のセッションがありません。",
+        "Ubuntu 24.04 以降では、Veynode 付属のブラウザに一度だけ許可が必要な場合があります。コマンドは Veynode が表示します。",
+        "glibc のないディストリビューションには対応していません。",
+      ],
+    },
+    moreLinks: [
+      ["/ja/claude-code-on-phone", "Claude Code をスマホから操作する"],
+      ["/ja/codex-from-phone", "Codex をスマホから操作する"],
+      ["/ja/claude-code-laptop-closed", "PC を閉じても Claude Code は動き続ける？"],
+    ],
+    faqHeading: "よくある質問",
+    faqs: [
+      {
+        asks: "Claude Desktop の Linux 版はありますか？",
+        answer:
+          "はい、ベータ版です。Ubuntu 22.04 以降と Debian 12 以降に対応し、Claude Code も入っています。Fedora や Arch では、Anthropic は CLI を案内しています。",
+      },
+      {
+        asks: "Codex の Linux 版アプリはありますか？",
+        answer:
+          "はい。Codex は ChatGPT デスクトップアプリに入っています。Linux 版はプレビューで、Ubuntu 24.04・26.04、Debian 13、Fedora 43・44、Arch に対応しています。",
+      },
+      {
+        asks: "Fedora や Arch に Claude Desktop を入れられますか？",
+        answer:
+          "2026 年 12 月 28 日の時点で、公式の対応は Debian 系だけです。他のパッケージは第三者が作ったものです。Claude Code CLI をそのまま使うか、Veynode で使う方法があります。",
+      },
+      {
+        asks: "Wayland でも使えますか？",
+        answer:
+          "Veynode のチャット、ターミナル、Git、Web ページは使えます。他の端末から画面全体を見て操作する機能だけは X11 が必要です。",
       },
     ],
     cta: CTA,

@@ -1,5 +1,18 @@
 import { SHELL_LINE } from "../../parts/Command";
-import { AGENTS, CLOUD, CODEX_ASKED, LIMIT, WAIT } from "../../parts/sources";
+import {
+  AG_CLOUD,
+  AG_MOBILE,
+  AG_REMOTE,
+  AGENTS,
+  CHATGPT_LINUX,
+  CHATGPT_REMOTE,
+  CLAUDE_LINUX,
+  CLAUDE_SSH,
+  CLOUD,
+  CODEX_ASKED,
+  LIMIT,
+  WAIT,
+} from "../../parts/sources";
 import type { LocalizedPages } from "./types";
 
 const CHROME = "https://support.google.com/chrome/answer/1649523";
@@ -655,6 +668,234 @@ export const ZH_PAGES: LocalizedPages = {
         asks: "怎么让 Claude Code 24 小时运行？",
         answer:
           "放在一台一直开着的电脑上，比如 Mac mini、装了 Linux 的旧电脑或租来的服务器，再用笔记本或手机连。套餐的额度限制不变。",
+      },
+    ],
+    cta: CTA,
+  },
+  "antigravity-from-phone": {
+    title: "手机远程控制 Google Antigravity：官方 App、浏览器和 Veynode",
+    description:
+      "怎么用手机控制电脑上的 Antigravity？对比官方手机 App、浏览器版 Remote Control 和 Veynode：系统要求、哪些地区不能用、要不要一直开着窗口、通知，以及电脑没出现在列表里怎么办。",
+    headline: "用手机远程控制 Google Antigravity",
+    lead: "只用 Antigravity，就用 Google 官方的手机 App：Antigravity Mobile。欧盟、英国和瑞士不提供这个 App，可以在浏览器里用 Google 的 Remote Control。想把 Antigravity 和 Claude Code、Codex 放在一个列表里，还要在手机上看整个电脑屏幕，用 Veynode。",
+    disclosure: "我们开发了 Veynode。Antigravity 的信息来自 Google 官方文档（2026 年 12 月 28 日查阅）。",
+    comparison: {
+      heading: "三种方法对比",
+      label: "手机控制 Antigravity 的三种方法",
+      names: ["Veynode", "Antigravity Mobile", "浏览器里的 Remote Control"],
+      rows: [
+        [
+          "手机要求",
+          "iPhone 和 Android，用浏览器打开",
+          ["Android 14 或 iOS 26 及以上", AG_MOBILE],
+          ["有浏览器就行", AG_REMOTE],
+        ],
+        ["欧盟、英国、瑞士", "可以用", ["不提供 App", AG_MOBILE], ["Google 说明当地支持网页版", AG_MOBILE]],
+        [
+          "电脑上要装什么",
+          "Veynode 和 Antigravity CLI",
+          ["Antigravity 桌面版或 CLI，并打开 Remote Control", AG_REMOTE],
+          ["同左", AG_REMOTE],
+        ],
+        [
+          "要一直开着什么",
+          "不用，Veynode 在后台运行",
+          ["桌面版或终端；用 agy remote-control start 就不用", AG_REMOTE],
+          ["同左", AG_REMOTE],
+        ],
+        ["需要你时通知手机", "支持，要先添加到主屏幕", ["支持", AG_REMOTE], ["支持，要先添加到主屏幕", AG_REMOTE]],
+        ["其他 Agent", "Claude Code、Codex、OpenCode 等在同一个列表", "只有 Antigravity", "只有 Antigravity"],
+        ["云端 Agent", "不支持", ["支持（Remote Agents）", AG_CLOUD], ["支持（Remote Agents）", AG_CLOUD]],
+        ["看整个电脑屏幕", "支持", "文档没有说明", "文档没有说明"],
+      ],
+    },
+    setup: {
+      heading: "用 Veynode 设置",
+      command: SHELL_LINE,
+      steps: [
+        "在电脑上装好 Antigravity CLI，运行 agy login 登录。",
+        "在 app.veynode.com 免费注册账号。",
+        "Mac 或 Linux：运行上面的命令，再运行 vn login。Windows 11：从 Microsoft Store 安装并登录。",
+        "手机浏览器打开 app.veynode.com 登录，再「添加到主屏幕」。",
+        "点 New，选电脑、文件夹和 Antigravity。",
+      ],
+      outro: "代码留在你的电脑上，设备之间的通信端到端加密。",
+      picture: { shows: "home", says: "所有电脑上的 Agent 在一个列表里" },
+    },
+    more: [
+      {
+        heading: "用 Google 的 Remote Control",
+        intro: "不装别的软件，也能用手机控制。",
+        items: [
+          [
+            "桌面版。",
+            "打开 Settings → Environments，开启 Enable Remote Control，再用 Antigravity Mobile 扫旁边的二维码。",
+          ],
+          ["没有手机 App。", "在手机浏览器里打开 Google 的 Remote Control 面板，用同一个 Google 账号登录。"],
+          ["只用 CLI。", "在会话里输入 /remote-control。想在没开终端时也能连，运行一次 agy remote-control start。"],
+        ],
+      },
+      {
+        heading: "电脑没有出现在列表里",
+        intro: "按 Google 的说明，先检查这几项：",
+        items: [
+          ["开关。", "电脑上的 Enable Remote Control 已打开。"],
+          ["网络和休眠。", "电脑已联网，没有休眠。"],
+          ["账号。", "手机和电脑登录的是同一个 Google 账号。"],
+          ["终端。", "用 /remote-control 开的连接，关掉终端就断了；agy remote-control start 会一直在。"],
+        ],
+      },
+    ],
+    limits: {
+      heading: "限制",
+      items: [
+        "Veynode 运行的是 Antigravity CLI，不是桌面版或编辑器，也没有 Google 云端的 Remote Agents。",
+        "电脑要开着、没有休眠，合上的笔记本会休眠。",
+        "Veynode 是网页应用，App Store 和 Google Play 里没有。",
+        "不支持 Intel 芯片的 Mac。",
+      ],
+    },
+    moreLinks: [
+      ["/zh/claude-code-on-phone", "Claude Code 手机远程控制"],
+      ["/zh/codex-from-phone", "用手机远程控制 Codex"],
+      ["/zh/remote-desktop", "用手机远程控制整台电脑"],
+    ],
+    faqHeading: "常见问题",
+    faqs: [
+      {
+        asks: "Antigravity 有手机 App 吗？",
+        answer:
+          "有，叫 Antigravity Mobile，2026 年 12 月推出，需要 Android 14 或 iOS 26 以上。欧洲经济区、英国和瑞士不提供。",
+      },
+      {
+        asks: "不装 App 能用手机控制 Antigravity 吗？",
+        answer:
+          "能。在电脑上打开 Remote Control，再用手机浏览器打开 Google 的面板；或者在 Veynode 里运行 Antigravity CLI。",
+      },
+      {
+        asks: "Linux 服务器上的 Antigravity 能用手机控制吗？",
+        answer:
+          "能。Google 的办法是 agy remote-control start，在 Linux 上开机就启动。用 Veynode 的话，在服务器上装好 Antigravity CLI 和 Veynode。两种都不需要桌面环境。",
+      },
+      {
+        asks: "Veynode 会用我的 Google 套餐吗？",
+        answer: "会。它运行你自己装的 Antigravity CLI，用它原来的登录，套餐额度不变。",
+      },
+    ],
+    cta: CTA,
+  },
+  "claude-code-linux-app": {
+    title: "Claude Code、Codex Linux 桌面版：Ubuntu、Fedora、Arch 怎么装",
+    description:
+      "Claude Code 和 Codex 有 Linux 桌面版吗？Claude Desktop、ChatGPT 桌面版和 Veynode 各支持哪些发行版，Linux 上还缺什么功能，没有显示器的服务器怎么用图形界面。",
+    headline: "在 Linux 上用图形界面跑 Claude Code 和 Codex",
+    lead: "现在两家都有官方 Linux 应用。在 Ubuntu 或 Debian 上用 Claude，选 Claude Desktop（测试版）；在 Ubuntu、Debian、Fedora 或 Arch 上用 Codex，选 ChatGPT 桌面版（预览版）。想在 Fedora 或 Arch 上给 Claude Code 配图形界面、两个 Agent 放在一起用，或者用在没有显示器的服务器上，选 Veynode。",
+    disclosure: "我们开发了 Veynode。Claude Desktop 和 ChatGPT 的信息来自官方文档（2026 年 12 月 28 日查阅）。",
+    comparison: {
+      heading: "三个应用对比",
+      label: "Linux 上三个编程 Agent 应用对比",
+      names: ["Veynode", "Claude Desktop", "ChatGPT"],
+      rows: [
+        [
+          "支持的发行版",
+          "使用 glibc 的发行版，如 Ubuntu、Debian、Fedora、Arch",
+          ["Ubuntu 22.04、Debian 12 及以上；不支持 Fedora 和 Arch", CLAUDE_LINUX],
+          ["Ubuntu 24.04 和 26.04、Debian 13、Fedora 43 和 44、Arch", CHATGPT_LINUX],
+        ],
+        ["Agent", "Claude Code、Codex、OpenCode、Antigravity 等", "Claude Code", "Codex"],
+        [
+          "形式",
+          "浏览器页面，也可以用独立窗口",
+          ["桌面应用，测试版", CLAUDE_LINUX],
+          ["桌面应用，预览版", CHATGPT_LINUX],
+        ],
+        [
+          "没有显示器的服务器",
+          "直接装在服务器上，从哪里都能打开",
+          ["在另一台电脑的应用里用 SSH 连", CLAUDE_SSH],
+          ["在另一台电脑的应用里用 SSH 连", CHATGPT_REMOTE],
+        ],
+        [
+          "Agent 操作屏幕上的其他应用",
+          "支持，需要 X11",
+          ["Linux 上还没有", CLAUDE_LINUX],
+          ["Linux 上还没有", CHATGPT_LINUX],
+        ],
+        [
+          "用手机控制",
+          "支持",
+          ["Claude Code 可用 Remote Control", REMOTE_CONTROL],
+          ["OpenAI 的指南只列了 Mac 和 Windows", CHATGPT_REMOTE],
+        ],
+      ],
+    },
+    setup: {
+      heading: "在 Linux 上安装 Veynode",
+      command: SHELL_LINE,
+      steps: [
+        "装好 Claude Code 或 Codex 的 CLI 并登录。",
+        "运行上面的命令。各发行版都是这一条，x64 和 arm64 通用。",
+        "打开终端里显示的地址。想要独立窗口，运行 vn desktop。",
+        "点 New，选文件夹和 Agent。",
+        "想从别的设备连，在 app.veynode.com 免费注册，再运行 vn login。",
+      ],
+      outro: "只在一台电脑上用，不需要账号。每个对话旁边都有 Git、终端、文件和 Agent 做的网页。",
+      picture: { shows: "desk", says: "在手机上看整个电脑桌面" },
+    },
+    more: [
+      {
+        heading: "你的发行版该选哪个",
+        intro: "",
+        items: [
+          ["Ubuntu、Debian。", "版本够新的话三个都行。"],
+          ["Fedora。", "Codex 用 ChatGPT 桌面版；Claude Code 用 CLI 或 Veynode。"],
+          ["Arch。", "Codex 用 ChatGPT 桌面版；Claude Code 用 CLI 或 Veynode。"],
+          ["Alpine。", "三个都不行。Veynode 需要 glibc，Alpine 用的是 musl。"],
+        ],
+      },
+      {
+        heading: "没有显示器的服务器",
+        intro: "全程用 SSH 就能装好。",
+        items: [
+          ["安装。", "运行同一条命令，再运行 vn login，在任意设备上打开它给出的网页，把服务器加进账号。"],
+          ["使用。", "之后在笔记本或手机上开对话，断开连接也会继续。"],
+          ["退出登录后也要运行。", "如果 Veynode 提示退出登录后会停止，把它给出的 loginctl 命令运行一次。"],
+        ],
+      },
+    ],
+    limits: {
+      heading: "限制",
+      items: [
+        "从别的设备看整个屏幕需要 X11。Fedora 43、Ubuntu 26.04 等自带的新版 GNOME 已经没有 X11 会话。",
+        "在 Ubuntu 24.04 及以上，Veynode 自带的浏览器可能要授权一次，Veynode 会给出命令。",
+        "不支持没有 glibc 的发行版。",
+      ],
+    },
+    moreLinks: [
+      ["/zh/claude-code-on-phone", "Claude Code 手机远程控制"],
+      ["/zh/codex-from-phone", "用手机远程控制 Codex"],
+      ["/zh/claude-code-laptop-closed", "合上笔记本，Claude Code 还会继续跑吗？"],
+    ],
+    faqHeading: "常见问题",
+    faqs: [
+      {
+        asks: "Claude 有 Linux 桌面版吗？",
+        answer:
+          "有，目前是测试版，支持 Ubuntu 22.04 及以上和 Debian 12 及以上，里面带 Claude Code。Fedora、Arch 等，Anthropic 建议用 CLI。",
+      },
+      {
+        asks: "Codex 有 Linux 桌面版吗？",
+        answer:
+          "有。Codex 在 ChatGPT 桌面版里，Linux 上是预览版，支持 Ubuntu 24.04 和 26.04、Debian 13、Fedora 43 和 44 以及 Arch。",
+      },
+      {
+        asks: "Fedora 或 Arch 能装 Claude Desktop 吗？",
+        answer:
+          "截至 2026 年 12 月 28 日，官方只支持基于 Debian 的发行版，其他的包都是第三方做的。也可以直接用 Claude Code CLI，或者在 Veynode 里用它。",
+      },
+      {
+        asks: "Wayland 能用吗？",
+        answer: "Veynode 的对话、终端、Git 和网页都能用。只有从别的设备看和操作整个屏幕需要 X11。",
       },
     ],
     cta: CTA,

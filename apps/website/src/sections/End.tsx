@@ -56,15 +56,22 @@ const COLUMNS: { title: string; links: [href: string, name: string][] }[] = [
       ["/self-hosting", "Self-hosting"],
       ["/remote-desktop", "Remote desktop"],
       ["/agent-remote-desktop", "Agent remote desktop"],
+    ],
+  },
+  {
+    title: "On a phone",
+    links: [
+      ["/claude-code-on-phone", "Claude Code"],
+      ["/codex-from-phone", "Codex"],
+      ["/antigravity-from-phone", "Antigravity"],
+      ["/localhost-on-phone", "localhost"],
       ["/ios-simulator-remote", "iOS Simulator"],
-      ["/localhost-on-phone", "localhost on a phone"],
     ],
   },
   {
     title: "Read",
     links: [
-      ["/claude-code-on-phone", "Claude Code on a phone"],
-      ["/codex-from-phone", "Codex on a phone"],
+      ["/claude-code-linux-app", "Claude Code on Linux"],
       ["/mac-mini-server", "Mac mini from anywhere"],
       ["/claude-code-laptop-closed", "With the laptop closed"],
       ["/claude-code-auto-resume-after-limit", "After a usage limit"],

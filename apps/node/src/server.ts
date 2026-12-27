@@ -1036,6 +1036,23 @@ export function serve(options: ServerOptions) {
       socket.data.channels.set(channel, watching);
       return await opened;
     },
+    "web/watch": async ({ sessionId, tabId, channel, width, height }, socket) => {
+      const { data } = socket;
+      if (!sessions.get(sessionId).bench.all.some(({ id, kind }) => id === tabId && kind === "web"))
+        throw new Error("This tab is closed");
+      const { watching, opened } = pages.watch(
+        tabId,
+        { width, height },
+        {
+          send: (kind, payload) => void socket.send(packFrame(channel, Buffer.concat([Buffer.of(kind), payload]))),
+          closed: (taken, why) => send(socket, { event: "web_closed", channel, taken, why }),
+        },
+      );
+      data.channels.get(channel)?.leave();
+      data.channels.set(channel, watching);
+      await opened;
+      return null;
+    },
     "web/moved": ({ sessionId, tabId, url, title }) => {
       sessions.get(sessionId).bench.moveWeb(tabId, url, title);
       return null;

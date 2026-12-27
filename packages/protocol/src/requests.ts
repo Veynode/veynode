@@ -485,6 +485,15 @@ const requestSchemas = {
    * at it too.
    */
   "web/open": z.object({ sessionId, tabId: z.string(), channel, here: z.number().int().optional() }),
+  /**
+   * Only looks at the page of a tab, on a channel: `WEB.picture`, no larger than this, `Veynode.sight` and
+   * `Veynode.pointer`. Whoever has the page keeps it, and so does the page its size. There each picture is confirmed with
+   * `Veynode.drawn`. It fails where no page runs for the tab, and `web_closed` says that it does not any more.
+   */
+  "web/watch": z.object({
+    ...{ sessionId, tabId: z.string(), channel },
+    ...{ width: z.number().int().min(1).max(4000), height: z.number().int().min(1).max(4000) },
+  }),
   /** Where the page of a tab is now, by who shows it. */
   "web/moved": z.object({ sessionId, tabId: z.string(), url: webAddress, title: z.string().max(500) }),
   /** What size the person has chosen for it, for who shows it next. Without one it is as large as there is room. */

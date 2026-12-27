@@ -4,7 +4,27 @@ import { painterOn } from "./painter"
 export const MAGIC = 0x4e534c31
 export const HEAD = 20
 const FRAME = 1
+const ACK = 2
 const FRAME_HEAD = 12
+
+/** A message that goes to it, with room for `size` bytes after the head. */
+export function messageOf(type: number, generation: number, sequence: number, size: number): DataView<ArrayBuffer> {
+  const view = new DataView(new ArrayBuffer(HEAD + size))
+  view.setUint32(0, MAGIC)
+  view.setUint8(4, 1)
+  view.setUint8(5, type)
+  view.setUint32(8, generation)
+  view.setUint32(12, sequence)
+  view.setUint32(16, size)
+  return view
+}
+
+/** The frame is drawn, or dropped. `waited`: how many ms after it came. */
+export function ackOf(generation: number, sequence: number, waited: number): Uint8Array {
+  const view = messageOf(ACK, generation, sequence, 4)
+  view.setUint32(HEAD, Math.max(0, Math.round(waited * 1000)))
+  return new Uint8Array(view.buffer)
+}
 
 export type Frame = {
   type: "frame"

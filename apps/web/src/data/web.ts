@@ -32,10 +32,23 @@ export class WebStore {
 
   /** `here`: the id of the webview in this window that has the page. The node only has to know that. */
   open(sessionId: string, tabId: string, here: number | undefined, viewer: WebViewer) {
+    return this.#on(sessionId, tabId, viewer, (channel) =>
+      this.request("web/open", { sessionId, tabId, channel, here }),
+    )
+  }
+
+  /** Only looks at it, in pictures no larger than this. Whoever shows it keeps it. */
+  watch(sessionId: string, tabId: string, size: { width: number; height: number }, viewer: WebViewer) {
+    return this.#on(sessionId, tabId, viewer, (channel) =>
+      this.request("web/watch", { sessionId, tabId, channel, ...size }),
+    )
+  }
+
+  #on<T>(sessionId: string, tabId: string, viewer: WebViewer, ask: (channel: number) => Promise<T>) {
     const channel = ++this.#lastChannel
     this.#viewers.set(channel, { sessionId, tabId, viewer })
     return {
-      opened: this.request("web/open", { sessionId, tabId, channel, here }),
+      opened: ask(channel),
       send: (text: string) => {
         const bytes = encoder.encode(text)
         const payload = new Uint8Array(bytes.length + 1)

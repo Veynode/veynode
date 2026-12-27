@@ -9,17 +9,12 @@ export const cameUp = new Map<string, ShownItem | string>()
 
 /**
  * Whether something may come up beside the talk by itself: not over what the person looks at there, and not while they
- * write. `isAnew`: also where they have closed the bench since something came up.
+ * write, nor where they have closed the bench since something came up.
  */
-export function mayComeUp(
-  sessionId: string,
-  tabs: BenchTab[],
-  { stack, search }: StackState,
-  isAnew: boolean,
-): boolean {
+export function mayComeUp(sessionId: string, tabs: BenchTab[], { stack, search }: StackState): boolean {
   if (isWriting()) return false
   const before = cameUp.get(sessionId)
-  if (!stack.some(isBench)) return isAnew || before === undefined
+  if (!stack.some(isBench)) return before === undefined
   const id = new URLSearchParams(search).get("tab")
   // It may be gone meanwhile, as another one of the same App has come.
   if (id !== null && id === before) return true

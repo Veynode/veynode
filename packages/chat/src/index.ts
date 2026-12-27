@@ -43,6 +43,8 @@ export { AppCard, AppIconContext, AppsContext, ComputerNameContext } from "./app
 export { MentionIconContext } from "./agent/mentions"
 export { AppSlot } from "./apps/AppSlot"
 export { InlineApp } from "./apps/InlineApp"
+export { WatchedCard } from "./apps/WatchedCard"
+export type { Watched } from "./agent/rows"
 
 // For the trial with Bots and the mockups, which are not in Git.
 /** @public */

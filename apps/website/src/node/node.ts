@@ -978,6 +978,7 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
   "web/moved": () => null,
   "web/icon": () => null,
   "web/size": () => null,
+  "web/watch": () => refuse(),
   "web/sites": () => [],
   "channel/close": ({ channel }, _, c) => {
     c.sounds.get(channel)?.stop();

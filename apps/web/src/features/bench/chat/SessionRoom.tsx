@@ -12,6 +12,7 @@ import {
   type Takeovers,
   SystemContext,
   TakeoversContext,
+  type Watched,
   wordsThatShine,
   openModels,
 } from "@veynode/chat"
@@ -68,6 +69,8 @@ import { useEditing, useWritingIn } from "./use-editing"
 import { useMentions } from "./use-mentions"
 import { useRowParts } from "./use-row-parts"
 import { useShownBeside } from "./use-shown-beside"
+import { useWatchedCards } from "./watched-cards"
+import { WatchedCard } from "./WatchedCard"
 
 /** The talk of a session, and where the person writes. */
 export function SessionRoom({ session, action }: { session: Session; action?: ReactNode }) {
@@ -346,6 +349,11 @@ function SessionTalk({
   useShownBeside(sessionId, loaded ? timeline : undefined, talk.onShown)
   useAtWorkBeside(sessionId)
   const height = inTalk?.height
+  const watched = useWatchedCards(sessionId, loaded ? timeline : undefined)
+  const drawWatched = useCallback(
+    ({ id, isOpen }: Watched) => <WatchedCard sessionId={sessionId} id={id} isOpen={isOpen} />,
+    [sessionId],
+  )
   return (
     <AppInTalkContext value={inTalk}>
       <Talk
@@ -359,6 +367,8 @@ function SessionTalk({
         onLater={(around) => void node.readLater(sessionId, around)}
         onToEnd={() => node.toEnd(sessionId)}
         earlierComes={view.status === "online"}
+        watched={watched}
+        drawWatched={drawWatched}
         inline={inTalk && height !== undefined ? { id: inTalk.app.id, height } : undefined}
       />
     </AppInTalkContext>

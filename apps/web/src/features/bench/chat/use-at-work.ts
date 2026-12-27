@@ -14,9 +14,6 @@ import { cameUp, mayComeUp } from "./coming-up"
 export const watchedAtom = atom<string[]>([])
 export const watchedKey = (sessionId: string, tabId: string) => `${sessionId}/${tabId}`
 
-/** The sessions where something has come up in this turn: once the person has closed it, nothing else does. */
-const cameInTurn = new Set<string>()
-
 /** Whoever sits at a computer sees its screen anyway. */
 function isToWatch(tab: BenchTab, place: Place): boolean {
   if (tab.kind !== "desktop" && tab.kind !== "screen") return true
@@ -25,7 +22,7 @@ function isToWatch(tab: BenchTab, place: Place): boolean {
 }
 
 /** The tab with what the agent uses now, if there is something to watch in it. */
-function useAtWork(sessionId: string): BenchTab | undefined {
+export function useAtWork(sessionId: string): BenchTab | undefined {
   const place = usePlace(sessionId)
   const tab = useOfSession(sessionId, ({ loaded, state: { atWork, bench } }) =>
     loaded && atWork ? bench.tabs.find(({ id }) => id === atWork) : undefined,
@@ -33,28 +30,27 @@ function useAtWork(sessionId: string): BenchTab | undefined {
   return tab && isToWatch(tab, place) ? tab : undefined
 }
 
-/** It comes up beside the talk as the agent begins with it, where there is room and it is in nobody's way. */
+/**
+ * Where the bench is open, it comes to the front there as the agent begins with it, if it is in nobody's way. Where it
+ * is not, the talk itself shows it: see watched-cards.ts.
+ */
 export function useAtWorkBeside(sessionId: string) {
   const { active } = usePage()
   const wide = useMode() !== "stack"
   const navigator = useAppNavigator()
   const bringTab = useBringTab(sessionId)
   const tabs = useOfSession(sessionId, ({ state }) => state.bench.tabs)
-  const isOver = useOfSession(sessionId, ({ loaded, state }) => loaded && !state.atWork)
   const tab = useAtWork(sessionId)
   const watch = useSetAtom(watchedAtom)
   const closeInTalk = useSetAtom(closeInTalkAtom)
   /** Apps the agent has used in a tab. Without it they would go on in the talk. */
   const apps = useRef(new Map<string, string>())
   const come = useEffectEvent((id: string) => {
-    if (!active || !wide || !mayComeUp(sessionId, tabs, navigator.getState(), !cameInTurn.has(sessionId))) return
+    const now = navigator.getState()
+    if (!active || !wide || !now.stack.some(isBench) || !mayComeUp(sessionId, tabs, now)) return
     cameUp.set(sessionId, id)
-    cameInTurn.add(sessionId)
     bringTab()(id)
   })
-  useEffect(() => {
-    if (isOver) cameInTurn.delete(sessionId)
-  }, [isOver, sessionId])
   useEffect(() => {
     if (!tab) return
     if (tab.kind === "app") apps.current.set(tab.id, tab.appId)

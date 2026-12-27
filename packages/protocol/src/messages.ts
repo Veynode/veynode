@@ -115,6 +115,7 @@ export type Results = {
   /** `isYours`: see `yoursOf`. */
   /** `size`: what somebody has chosen for it, before who asks now. */
   "web/open": { engine: string; isYours: boolean; size?: WebSize | undefined };
+  "web/watch": null;
   "web/size": null;
   "web/moved": null;
   "web/icon": null;

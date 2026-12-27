@@ -1,9 +1,8 @@
-import { Button } from "@veynode/ui"
-import { ArrowUpRightIcon, XIcon } from "lucide-react"
 import { type ReactNode, use, useEffect, useRef, useState } from "react"
 
 import { AppCard, AppIconContext, useOrigin } from "./AppCard"
 import { AppSlot } from "./AppSlot"
+import { CardBar } from "./CardBar"
 import type { ChatApp } from "./bridge"
 import type { AppHost } from "./host"
 import { TRIAL } from "./inline"
@@ -47,38 +46,15 @@ export const InlineAppFrame = ({ app }: { app: ChatApp }) => (
 
 type BarProps = { app: ChatApp; problem?: string | undefined; onOpen?: () => void; onClose?: () => void }
 
-const Bar = ({ app, problem, onOpen, onClose }: BarProps) => {
-  const { title, server } = app
-  const from = useOrigin(app)
-  return (
-    <div data-slot="app-bar">
-      {use(AppIconContext)(server, 20)}
-      <span className="min-w-0 flex-1 truncate">
-        <span className="font-medium">{title}</span>
-        {from !== undefined && <span className="text-muted-foreground"> · {from}</span>}
-        {problem !== undefined && <span className="text-(--waiting)"> · {problem}</span>}
-      </span>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className="text-muted-foreground"
-        aria-label={`Open ${title} beside the chat`}
-        onClick={onOpen}
-      >
-        <ArrowUpRightIcon />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className="text-muted-foreground"
-        aria-label={`Close ${title}`}
-        onClick={onClose}
-      >
-        <XIcon />
-      </Button>
-    </div>
-  )
-}
+const Bar = ({ app, problem, ...does }: BarProps) => (
+  <CardBar
+    icon={use(AppIconContext)(app.server, 20)}
+    title={app.title}
+    detail={useOrigin(app)}
+    problem={problem}
+    {...does}
+  />
+)
 
 /**
  * A finger that scrolls the conversation goes over the App, which would keep it. So on a touch screen the App has the

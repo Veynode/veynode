@@ -683,6 +683,26 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 [data-slot="app-room"] {
   position: relative;
 }
+/* A page or a screen that the agent uses. The line parts it from its picture only where there is one, and the picture is
+   as high as `pictureRoom` says, whatever comes. */
+[data-watched] {
+  margin-top: 8px;
+
+  [data-slot="app-bar"] {
+    border-bottom: 0;
+  }
+}
+[data-slot="watched-room"] {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  max-height: 480px;
+  overflow: clip;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+  cursor: pointer;
+}
 /* Out of sight, but where the browser draws it: it has to start, and to say how high it is. */
 [data-slot="app-inline"]:not([data-shown]) > [data-slot="app-room"] {
   position: absolute;

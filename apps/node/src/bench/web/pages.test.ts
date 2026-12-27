@@ -441,3 +441,25 @@ test.if(published() !== undefined)(
     expect((await open().opened).size).toBeUndefined();
   },
 );
+
+test.if(published() !== undefined)(
+  "who only looks at a page takes it from nobody, and hears when it has ended",
+  async () => {
+    const takenFrom: boolean[] = [];
+    const { watching, opened } = open((taken) => takenFrom.push(taken));
+    await opened;
+    const ended = Promise.withResolvers<boolean>();
+    const look = pages.watch("tab", { width: 640, height: 400 }, { send: () => {}, closed: ended.resolve });
+    await look.opened;
+    expect(takenFrom).toEqual([]);
+    expect(ofPages()).toContain("Page.startScreencast");
+    watching.type(command("Test.end"));
+    expect(await ended.promise).toBe(false);
+  },
+);
+
+test.if(published() !== undefined)("a look at a tab whose page does not run opens none", async () => {
+  const { opened } = pages.watch("other", { width: 640, height: 400 }, { send: () => {}, closed: () => {} });
+  await expect(opened).rejects.toThrow("not open");
+  expect(pages.isOpen("other")).toBe(false);
+});

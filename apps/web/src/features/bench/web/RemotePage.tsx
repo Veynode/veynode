@@ -3,13 +3,13 @@ import { KeyboardIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 
 import { playerOn, readFrame } from "../../../shell/frames"
+import { LastPictures } from "../../../shell/last-pictures"
 import { Pointer } from "../../../shell/pad/Pointer"
 import { TouchPad } from "../../../shell/pad/TouchPad"
 import { useView } from "../../../shell/pad/use-view"
 import { ZoomHint } from "../../../shell/pad/hints"
 import { useIsDark } from "../../../shell/theme"
 import { AgentPointer } from "./AgentPointer"
-import { keepLast, lastOf } from "./last-pictures"
 import { isVideo, type LivePage, pictureOf } from "./page"
 import { usePagePad } from "./use-page-pad"
 import { useRemoteInput } from "./use-remote-input"
@@ -17,6 +17,8 @@ import { usePageView } from "./use-page"
 
 /** So long the last picture stays over the first one of now. */
 const SETTLED_MS = 200
+/** By their tabs, some 100 KB each. */
+const lasts = new LastPictures(6)
 
 /**
  * The picture of a page that runs on the session's computer, with the person's pointer, fingers and keys on it. `pads`:
@@ -43,7 +45,7 @@ export function RemotePage({
   const isDark = useIsDark()
   /** What a picture of it has to be like to stand in for it. */
   const look = `${width} ${isDark ? "dark" : "light"}`
-  const [before] = useState(() => (pads ? undefined : lastOf(tabId, look)))
+  const [before] = useState(() => (pads ? undefined : lasts.of(tabId, look)))
   const lookNow = useEffectEvent(() => (pads || !shown ? undefined : look))
   const isOpen = active && status === "open"
   const { offersKeys, writes } = useRemoteInput({ page, canvas, field, scale, active: isOpen, pads })
@@ -102,7 +104,7 @@ export function RemotePage({
       clearTimeout(showing)
       const look = lookNow()
       // It is read at once, and only made into a file later.
-      if (look !== undefined) void keepLast(tabId, look, player.copy())
+      if (look !== undefined) void lasts.keep(tabId, look, player.copy())
       player.close()
     }
   }, [page, tabId, before])

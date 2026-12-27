@@ -21,6 +21,7 @@ import {
   type WebPointer,
   type WebPopup,
   type WebShow,
+  type WebSight,
   type WebSize,
   type WindowSaid,
   YOURS_ENGINE,
@@ -47,6 +48,7 @@ import { agentOf } from "./headless";
 import { CRASHED, Hangs, Look, type PageSize } from "./look";
 import { Names } from "./names";
 import { loadRecorder, RecordedCast, recorderSwitches } from "./recorder";
+import { Peek } from "./peek";
 import { NotLinked, YourBrowser } from "./yours";
 
 /** Who shows the page of a tab. */
@@ -129,6 +131,8 @@ type Tab = {
   uses?: number;
   /** It is only for a look of an agent, and nobody sees it. */
   isApart?: boolean;
+  /** Those who only look at it. Each is told once that its page has ended. */
+  peeks?: Set<Viewer>;
   /** An agent makes a video of it now. */
   film?: Film | undefined;
   /** Where its hand was last. */
@@ -468,6 +472,65 @@ export class WebPages {
     };
   }
 
+  /** Lets somebody look at the page of a tab beside whoever has it, wherever it runs. None is opened for that. */
+  watch(tabId: string, size: WebSight, viewer: Viewer): { watching: Watching; opened: Promise<void> } {
+    let peek: Peek | undefined;
+    let isOver = false;
+    const tab = this.#tabs.get(tabId);
+    const leave = () => {
+      isOver = true;
+      tab?.peeks?.delete(told);
+      peek?.end();
+    };
+    const told: Viewer = {
+      send: (kind, payload) => void (isOver || viewer.send(kind, payload)),
+      closed: (taken, why) => {
+        if (isOver) return;
+        leave();
+        viewer.closed(taken, why);
+      },
+    };
+    const open = async () => {
+      if (!tab || !this.isOpen(tabId)) throw new Error("This page is not open");
+      (tab.peeks ??= new Set()).add(told);
+      const [{ process }, targetId] = await this.#placeOf(tab);
+      // It may be drawn for nobody else.
+      const used = this.#use(tab);
+      try {
+        const said = await process.send("Target.attachToTarget", { targetId, flatten: true });
+        const sessionId = said.sessionId as string;
+        const now = new Peek(process, sessionId, told.send, () => {
+          this.#looks.delete(sessionId);
+          used();
+        });
+        this.#looks.set(sessionId, now);
+        peek = now;
+        // They have gone meanwhile, or the page has.
+        if (isOver) return now.end();
+        await this.#drawn(tab);
+        await now.begin(size.width, size.height);
+      } catch (error) {
+        if (!peek) used();
+        throw error;
+      }
+    };
+    const opened = open().catch((error: unknown) => {
+      leave();
+      throw error;
+    });
+    const watching: Watching = {
+      type: (bytes) => {
+        if (bytes[0] !== WEB.text) return;
+        const { method } = JSON.parse(decoder.decode(bytes.subarray(1))) as { method: string };
+        if (method === "Veynode.drawn") peek?.drawn();
+      },
+      ack: () => {},
+      resize: () => {},
+      leave: () => void (isOver || leave()),
+    };
+    return { watching, opened };
+  }
+
   /** The person has chosen this size for the page, or wants it as large as there is room. */
   keepSize(tabId: string, size: WebSize | undefined): void {
     const tab = this.#tabs.get(tabId);
@@ -490,7 +553,9 @@ export class WebPages {
   }
 
   #leaveHere(tab: Tab): void {
-    if (tab.here) tab.here.stopped = GONE;
+    if (!tab.here) return;
+    this.#endPeeks(tab);
+    tab.here.stopped = GONE;
     tab.here = undefined;
   }
 
@@ -591,10 +656,9 @@ export class WebPages {
     const tab: Tab = this.#tabs.get(tabId) ?? {};
     this.#tabs.set(tabId, tab);
     const show: Held["show"] = (pointer) => {
-      const said = { method: "Veynode.pointer", params: { ...pointer, ...who } satisfies WebPointer };
-      tab.viewer?.send(WEB.text, encoder.encode(JSON.stringify(said)));
+      tellPointer(tab, { ...pointer, ...who });
       tab.film?.point(pointer);
-      return tab.viewer !== undefined || tab.film !== undefined;
+      return tab.viewer !== undefined || tab.film !== undefined || !!tab.peeks?.size;
     };
     let isBegun = false;
     tab.hands = (tab.hands ?? 0) + 1;
@@ -691,8 +755,7 @@ export class WebPages {
     const point = ({ type, x, y }: Fields) => {
       if (type === "mouseWheel") return;
       const at = { x: Number(x), y: Number(y), by: "mouse" as const, isDown: type === "mousePressed", ms: 0 };
-      const said = { method: "Veynode.pointer", params: { ...at, ...who } satisfies WebPointer };
-      tab.viewer?.send(WEB.text, encoder.encode(JSON.stringify(said)));
+      tellPointer(tab, { ...at, ...who });
       tab.film?.point(at);
     };
     return {
@@ -1356,10 +1419,16 @@ export class WebPages {
     }
   }
 
+  /** Who only looks asks again, and finds the page where it is then. */
+  #endPeeks(tab: Tab): void {
+    for (const peek of [...(tab.peeks ?? [])]) peek.closed(false, GONE);
+  }
+
   /** `stays`: it goes on in the person's own browser, and only Veynode has nothing to do with it any more. */
   #endPage(tab: Tab, stays = false): void {
     const { page } = tab;
     tab.page = undefined;
+    this.#endPeeks(tab);
     this.#files.gone(tab);
     for (const [id, { popup, viewer }] of this.#tabs) {
       if (popup?.of !== tab) continue;
@@ -1723,6 +1792,11 @@ function ask(state: State, { method, params }: BrowserEvent): void {
 
 const tellOf = ({ viewer }: Tab, method: string, params: object): void =>
   viewer?.send(WEB.text, encoder.encode(JSON.stringify({ method, params })));
+
+function tellPointer(tab: Tab, pointer: WebPointer): void {
+  tellOf(tab, "Veynode.pointer", pointer);
+  for (const peek of tab.peeks ?? []) tellOf({ viewer: peek }, "Veynode.pointer", pointer);
+}
 
 /**
  * Starts a browser of the person's without a window, and with nothing of what they have in it. `records`: with what. None

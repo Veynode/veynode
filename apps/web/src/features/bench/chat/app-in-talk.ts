@@ -4,8 +4,9 @@ import { usePage } from "@veynode/navigation/react"
 import { atom, useAtomValue } from "jotai"
 import { createContext, use, useEffect, useState, useSyncExternalStore } from "react"
 
-import { useOfSession, usePlace } from "../../../data/node"
+import { usePlace } from "../../../data/node"
 import { savedAtom, strings } from "../../../shell/use-saved"
+import { useBenchTabs } from "../use-tabs"
 
 type AppInTalk = { app: ChatApp; host: AppHost; height: number | undefined }
 
@@ -21,8 +22,8 @@ export const closeInTalkAtom = atom(null, (get, set, appId: string) =>
 )
 
 /**
- * It is the last one that the agent brought, unless it is beside the chat, was closed, or is not for a place as small as
- * this. Without a timeline the chat is not read yet.
+ * It is the last one that the agent brought, unless it is seen beside the chat, was closed, or is not for a place as small
+ * as this. Without a timeline the chat is not read yet.
  */
 export function useAppInTalk(sessionId: string, timeline: Timeline | undefined): AppInTalk | undefined {
   const { apps } = usePlace(sessionId).node
@@ -45,9 +46,23 @@ export function useAppInTalk(sessionId: string, timeline: Timeline | undefined):
   useEffect(() => {
     if (draws && isKnown) apps.setInTalk(sessionId, app?.id)
   }, [apps, draws, isKnown, sessionId, app?.id])
-  const hasTab = useOfSession(sessionId, ({ state }) =>
-    state.bench.tabs.some((tab) => tab.kind === "app" && tab.appId === app?.id),
-  )
-  if (!app || !seen || hasTab) return undefined
+  const { panes } = useBenchTabs(sessionId)
+  const isBeside = useLeaving(panes.some(({ front }) => front?.kind === "app" && front.appId === app?.id))
+  if (!app || !seen || isBeside) return undefined
   return { app, host: apps.host(sessionId, app), height: height ?? undefined }
+}
+
+/** The bench slides away. Until then the App is in it, and would be gone from there. */
+const LEAVES_MS = 450
+
+/** True a while longer than what it is given. */
+function useLeaving(is: boolean): boolean {
+  const [was, setWas] = useState(is)
+  if (is && !was) setWas(true)
+  useEffect(() => {
+    if (is || !was) return
+    const timer = setTimeout(() => setWas(false), LEAVES_MS)
+    return () => clearTimeout(timer)
+  }, [is, was])
+  return is || was
 }

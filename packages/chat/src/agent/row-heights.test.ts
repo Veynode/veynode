@@ -27,6 +27,7 @@ const by: Parameters<typeof agentRowHeight>[2] = {
   workflow: (phases) => 600 + phases,
   app: 500,
   appFrame: 40,
+  watched: 45,
   turnEnd: 32,
 }
 const heightOf = (item: object, more: object = {}) =>
@@ -149,4 +150,12 @@ test("what is open above a question is drawn", () => {
   expect(heightOf(tool({ content: [text], ask }))).toBeUndefined()
   expect(heightOf(tool({ content: [diff], ask }))).toBeUndefined()
   expect(heightOf(tool(), { nested: [tool({ ask })] })).toBeUndefined()
+})
+
+test("a card under a row is as high as its line, and its picture as wide as the talk allows", () => {
+  const thought = { kind: "thought", endedAt: 1 }
+  const at = (isOpen: boolean) => ({ watched: [{ id: "", at: "", isOpen }] })
+  const line = heightOf(thought, at(false))!
+  expect(line - heightOf(thought)!).toBe(45)
+  expect(heightOf(thought, at(true))! - line).toBeLessThanOrEqual(480)
 })

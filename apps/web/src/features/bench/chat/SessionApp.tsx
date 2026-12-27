@@ -1,11 +1,12 @@
 import { AppCard, InlineApp } from "@veynode/chat"
 import { type ChatApp } from "@veynode/chat/log"
 import { useSetAtom } from "jotai"
-import { type ComponentProps, use } from "react"
+import { type ComponentProps, use, useRef } from "react"
 
 import { useServerNews } from "../server-news"
 import { useBenchTabs } from "../use-tabs"
 import { AppInTalkContext, closeInTalkAtom } from "./app-in-talk"
+import { useSight } from "./use-sight"
 
 type SessionAppProps = {
   sessionId: string
@@ -35,5 +36,11 @@ export function SessionApp({ sessionId, app, onLeave }: SessionAppProps) {
 }
 
 function InTalk({ sessionId, ...app }: { sessionId: string } & ComponentProps<typeof InlineApp>) {
-  return <InlineApp {...app} problem={useServerNews(sessionId, app.app.server)?.short} />
+  const box = useRef<HTMLDivElement>(null)
+  useSight(box, app.app.id)
+  return (
+    <div ref={box}>
+      <InlineApp {...app} problem={useServerNews(sessionId, app.app.server)?.short} />
+    </div>
+  )
 }

@@ -22,6 +22,8 @@ export const DISK_SINCE = 88;
 export const KEPT_FOLDERS_SINCE = 102;
 /** Since when it asks in the chat for what macOS wants before an agent can use its apps: `AskCard.system`. */
 export const ASKS_TO_PERMIT_SINCE = 102;
+/** Since when somebody can look at a web page that another one has: `web/watch`. */
+export const WATCHES_SINCE = 104;
 /** Since when a scheduled task can go on in a chat that is there: `ScheduledConfig.chat`. */
 export const TASKS_IN_CHATS_SINCE = 104;
 /** From here on what an agent asks the person to do by hand can be refused, and not only skipped. */

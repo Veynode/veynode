@@ -21,7 +21,7 @@ export function AgentPointer({
   page,
   drawn: { width, height, scale },
 }: {
-  page: LivePage
+  page: Pick<LivePage, "onPointer">
   drawn: { width: number; height: number; scale: number }
 }) {
   const [pointer, setPointer] = useState<WebPointer>()

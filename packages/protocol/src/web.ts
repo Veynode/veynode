@@ -110,6 +110,9 @@ export type WebListen = { form?: "opus" | "pcm" | undefined };
 /** A size that somebody has chosen for a page, in its own px. `mobile`: as a phone or a tablet has it, with fingers. */
 export type WebSize = { width: number; height: number; mobile: boolean };
 
+/** How large a page is that somebody only looks at (`web/watch`), in its own px: the event `Veynode.sight`. */
+export type WebSight = { width: number; height: number };
+
 /** How the page is shown to who watches it. */
 export type WebShow = {
   /** Of the page, in its own px. */

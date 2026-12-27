@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { fileId, isStill, isUnanswered, openedIn, roomHeldFor, rowsOf } from "./rows"
+import { fileId, isStill, isUnanswered, openedIn, roomHeldFor, rowsOf, withWatched } from "./rows"
 import type { Timeline, TimelineItem } from "./timeline"
 
 const HOUR = 60 * 60 * 1000
@@ -255,4 +255,16 @@ test("the talk keeps its height anew for each card that goes in a turn", () => {
   expect(held([prompt("1"), answered, item("n", { kind: "notice", past: true })]).by).not.toBe(first.by)
   expect(held([prompt("1"), answered, prompt("2")])).toEqual({ turn: "2", by: undefined })
   expect(held([prompt("1"), answered], { cut: [item("b")] })).toEqual({})
+})
+
+test("the card of what the agent uses is under the line that its call is in, and stays the same one", () => {
+  const card = { id: "page", at: "b", isOpen: true }
+  const items = [tool("a"), tool("b"), item("c"), tool("d")]
+  const rows = withWatched(read(items), [card])
+  expect(rows.map(({ id, watched }) => [id, watched])).toEqual([
+    ["a", [card]],
+    ["c", undefined],
+    ["d", undefined],
+  ])
+  expect(withWatched(read([...items, item("e")]), [{ ...card }])[0]!.watched).toBe(rows[0]!.watched!)
 })

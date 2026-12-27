@@ -97,11 +97,15 @@ If `vn` is not found, use `~/.local/bin/vn`. Leave `vn login` to me.
 
 ## From anywhere
 
-Make an account at [app.veynode.com](https://app.veynode.com). It shows how to add each of your computers: with a line to paste, or on Windows from the Microsoft Store. Your phone comes in by scanning a code. What your devices say to each other is encrypted from end to end: the gateway between them cannot read it ([check it yourself](https://github.com/Veynode/veynode/blob/main/.github/GATEWAY.md)). You can also [run your own](https://veynode.com/self-hosting):
+Make an account at [app.veynode.com](https://app.veynode.com). It shows how to add each of your computers: with a line to paste, or on Windows from the Microsoft Store. Your phone comes in by scanning a code. What your devices say to each other is encrypted from end to end: the gateway between them cannot read it ([check it yourself](https://github.com/Veynode/veynode/blob/main/.github/GATEWAY.md)).
 
-```bash
-vn start --gateway --gateway-url https://gateway.example.com
-```
+You can also [run your own gateway](https://veynode.com/self-hosting):
+
+| Where | How | Good to know |
+| --- | --- | --- |
+| Cloudflare | [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Veynode/veynode/tree/main/deploy/cloudflare) | The easiest one: no server, no domain, and it starts on the free plan |
+| Docker | [`compose.yaml`](deploy/docker) with Caddy, which brings the https | For a server and a domain of yours |
+| A computer that runs Veynode | `vn start --gateway --gateway-url https://gateway.example.com` | Needs something in front that brings the https |
 
 ## More
 

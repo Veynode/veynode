@@ -1,6 +1,6 @@
 # @veynode/relay
 
-The gateway: where the devices of an account meet. It has the accounts, the list of each one's devices, and the relay between them. It opens no port and no database itself, so it runs anywhere: `apps/relay-cf` is the one at app.veynode.com, `vn start --gateway` one of your own (`apps/node/src/main/gateway.ts`).
+The gateway: where the devices of an account meet. It has the accounts, the list of each one's devices, and the relay between them. It opens no port and no database itself, so it runs anywhere: `vn start --gateway` runs it on a computer (`apps/node/src/main/gateway.ts`), `apps/relay-cf` is the Worker for Cloudflare, and `deploy/` packs both for Cloudflare and Docker.
 
 It can read the email address, what the passkeys are called (by default as the browser that adds them), which devices there are, from where they sign in, which of them connect, when, and how much they say. It cannot read the password, the account's root key, the names of the devices, or anything they say to each other. It can keep a device away, but let none in: the root key signs a certificate for each device and the list of those that were removed, and the devices look at both themselves (`packages/crypto`). Who runs a gateway also serves the web app of it, though, and a browser does what that says. [What a gateway can do to you](../../.github/GATEWAY.md) has the attacks on this that `apps/node/src/main/hostile-gateway.test.ts` tries, and what they do not show.
 
@@ -128,3 +128,5 @@ And at both a device or a passkey that it added while it was in the account stay
 - `src/devices.ts`: the devices and passkeys. A device is there with one session, and no other one can take its place. A device goes when its session ends, when it is removed, or when the account has another root key.
 - `src/relay.ts`: the relay for one account, on the sockets that the host has. A computer that wants to be reached keeps one open, its line. A device that calls it waits until it has opened another one for the call; from then on each message goes from one to the other as it is.
 - `src/database.ts`: the little it needs of SQLite, and the tables.
+- `src/d1.ts`: the same over Cloudflare's D1. It makes any missing tables itself, and keeps the session secret with them.
+- `src/light-passwords.ts`: salted SHA-256 for Cloudflare's free plan (10 ms CPU budget), safe because the client already stretched the password with Argon2id.

@@ -27,13 +27,9 @@ on:
           - Testers (npm next)
           - Everybody (npm latest)
       npm:
-        description: "The program: npm, install.sh and the updates"
+        description: "The program: npm, install.sh, updates, and the self-hosted gateway package + image"
         type: boolean
         default: true
-      gateway:
-        description: "The gateway: app.veynode.com/api and veynode.com/next/api, with its tables"
-        type: boolean
-        default: false
       app:
         description: "The web app: app.veynode.com, with install.sh, and veynode.com/next"
         type: boolean
@@ -52,7 +48,7 @@ on:
         default: false
 
 run-name: >-
-  ${{ inputs.for }}:${{ inputs.npm && ' npm' || '' }}${{ inputs.gateway && ' gateway' || '' }}${{ inputs.app && ' app' || '' }}${{ inputs.website && ' website' || '' }}${{ inputs.git && ' git' || '' }}${{ inputs.store && ' store' || '' }}
+  ${{ inputs.for }}:${{ inputs.npm && ' npm' || '' }}${{ inputs.app && ' app' || '' }}${{ inputs.website && ' website' || '' }}${{ inputs.git && ' git' || '' }}${{ inputs.store && ' store' || '' }}
 
 permissions:
   contents: read
@@ -82,10 +78,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Something is ticked
-        if: ${{ !(inputs.npm || inputs.gateway || inputs.app || inputs.website || inputs.git || inputs.store) }}
+        if: ${{ !(inputs.npm || inputs.app || inputs.website || inputs.git || inputs.store) }}
         run: echo "::error::Tick what is to go out"; exit 1
       - name: Only npm is prepared
-        if: startsWith(inputs.for, 'Prepare') && (!inputs.npm || inputs.gateway || inputs.app || inputs.website || inputs.git || inputs.store)
+        if: startsWith(inputs.for, 'Prepare') && (!inputs.npm || inputs.app || inputs.website || inputs.git || inputs.store)
         run: echo "::error::Prepare is for npm alone"; exit 1
       # Each computer takes the newest there is, whichever Veynode it has.
       - name: Git goes to everybody
@@ -420,43 +416,6 @@ jobs:
     steps:
       - run: echo "It works on all of them"
 
-  gateway:
-    needs: ready
-    if: inputs.gateway
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    environment: ${{ inputs.for != 'Only try' && 'release' || '' }}
-    permissions: *looks
-    env:
-      BEFORE: checked ${{ inputs.npm && (inputs.for == 'Only try' && 'tried' || !needs.ready.outputs.packed && 'make') || '' }}
-    steps: &deploy
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .tool-versions
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - run: bun install --frozen-lockfile
-      # While it waits for its turn. The gateway has nothing to build ahead.
-      - name: Build
-        run: |
-          case $GITHUB_JOB in
-            app) bun run --cwd apps/web build:hosted && bun run --cwd apps/web build:next ;;
-            website) bun run --cwd apps/website demo && bun run --cwd apps/website build ;;
-          esac
-      - *turn
-      - name: Deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          PLACE: ${{ github.job == 'gateway' && 'relay-cf' || github.job == 'app' && 'web' || 'website' }}
-        # What is live already is left alone.
-        run: |
-          bun scripts/deploy.ts "$PLACE"
-          # The address before, whose pages lead to that one.
-          if [ "$PLACE" = web ]; then bun scripts/deploy.ts web next; fi
-
   # The programs, which npm takes minutes to show. Nobody gets them before `publish` has sent the package that names them,
   # so they go as soon as they are packed and checked. With Prepare it ends here.
   programs:
@@ -503,7 +462,7 @@ jobs:
       # Says to npm which workflow and which commit this is.
       id-token: write
     env:
-      BEFORE: checked programs ${{ inputs.gateway && 'gateway' || '' }}
+      BEFORE: checked programs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -533,6 +492,48 @@ jobs:
           done
           tar -xzOf "dist/veynode-cli-$version.tgz" package/code/sbom.cdx.json > "sbom-code-$version.cdx.json"
           gh release create "v$version" sbom-*.cdx.json --target "$GITHUB_SHA" --generate-notes "$kind"
+
+  # The Docker image of a gateway of one's own, built from @veynode/gateway on npm.
+  image:
+    needs: ready
+    if: inputs.npm && inputs.for != 'Only try' && !startsWith(inputs.for, 'Prepare')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: release
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    env:
+      BEFORE: publish
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *turn
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build and push the gateway image
+        env:
+          IS_LATEST: ${{ startsWith(inputs.for, 'Everybody') }}
+        run: |
+          version=$(jq -r .version apps/node/package.json)
+          # npm takes minutes to serve a newly published package.
+          ready=
+          for _ in {1..120}; do
+            if curl -sfo /dev/null "https://registry.npmjs.org/@veynode/gateway/-/gateway-$version.tgz"; then ready=1; break; fi
+            sleep 10
+          done
+          if [ -z "$ready" ]; then echo "::error::npm does not serve @veynode/gateway@$version"; exit 1; fi
+          tags=(--tag "ghcr.io/veynode/gateway:$version")
+          if [ "$IS_LATEST" = true ]; then tags+=(--tag ghcr.io/veynode/gateway:latest); fi
+          docker buildx build deploy/docker --push --platform linux/amd64,linux/arm64 \
+            --build-arg "GATEWAY=$version" \
+            --label "org.opencontainers.image.source=https://github.com/Veynode/veynode" \
+            "${tags[@]}"
 
   # The Git App without the program, which computers then get by themselves.
   git:
@@ -645,8 +646,33 @@ jobs:
     environment: ${{ inputs.for != 'Only try' && 'release' || '' }}
     permissions: *looks
     env:
-      BEFORE: checked ${{ inputs.gateway && 'gateway' || '' }} ${{ inputs.npm && (inputs.for == 'Only try' && 'tried' || 'publish') || '' }}
-    steps: *deploy
+      BEFORE: checked ${{ inputs.npm && (inputs.for == 'Only try' && 'tried' || 'publish') || '' }}
+    steps: &deploy
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .tool-versions
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - name: Build
+        run: |
+          case $GITHUB_JOB in
+            app) bun run --cwd apps/web build:hosted && bun run --cwd apps/web build:next ;;
+            website) bun run --cwd apps/website demo && bun run --cwd apps/website build ;;
+          esac
+      - *turn
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PLACE: ${{ github.job == 'app' && 'web' || 'website' }}
+        # What is live already is left alone.
+        run: |
+          bun scripts/deploy.ts "$PLACE"
+          # The address before, whose pages lead to that one.
+          if [ "$PLACE" = web ]; then bun scripts/deploy.ts web next; fi
 
   website:
     needs: ready

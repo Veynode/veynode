@@ -1,5 +1,5 @@
 /**
- * Puts a Worker at veynode.com, once it is built: `bun scripts/deploy.ts relay-cf | web | website`. release.yml runs it.
+ * Puts a Worker at veynode.com, once it is built: `bun scripts/deploy.ts web | website`. release.yml runs it.
  * A second word is one of `env` in its wrangler.jsonc: `bun scripts/deploy.ts web next`.
  *
  * What is there already is left alone, as each deployment of the gateway ends all connections. The version that is live
@@ -15,7 +15,7 @@ import { $ } from "bun";
 const [place = "", environment = ""] = process.argv.slice(2);
 const app = resolve(import.meta.dir, "../apps", place);
 const configFile = join(app, "wrangler.jsonc");
-if (!place || !existsSync(configFile)) throw new Error("Which: relay-cf, web or website?");
+if (!place || !existsSync(configFile)) throw new Error("Which: web or website?");
 const { GOES_OUT, GITHUB_SHA, GITHUB_RUN_ATTEMPT = "1" } = process.env;
 
 type Config = {

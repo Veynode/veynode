@@ -128,6 +128,11 @@ export type Shape = {
   /** Nobody has chosen that: a page that stands as on a computer stays so until the person has said. */
   isOpen?: boolean
   dark: boolean
+  /**
+   * In the dark a page that knows only light is darkened by the browser. Undefined: unless it is of that computer itself,
+   * where the person and the agent are to see what they have made.
+   */
+  darkens?: boolean | undefined
 }
 
 const EMPTY = "about:blank"
@@ -287,6 +292,8 @@ export class LivePage {
     if (this.#hears) this.listen(this.#hears)
     if (this.#isMuted) this.mute(true)
     // A new one is empty, and whoever shows it leads it to its address. So they do where it only says why there is none.
+    this.#at = frameTree.frame.url
+    this.#isDarkened = undefined
     const isNone = frameTree.frame.url === EMPTY || frameTree.frame.unreachableUrl !== undefined
     if (!isNone && !this.#isGiven && this.#shape?.isOpen && this.#shape.mobile) await this.#readStood()
     if (this.#shape && !this.#isLeft(this.#shape)) await this.#apply()
@@ -843,9 +850,23 @@ export class LivePage {
     })()
     return this.#applying
   }
+  /** The address of the document that is there now, also of the empty one before the first page. */
+  #at = EMPTY
+  #isDarkened: boolean | undefined
+  /** The empty page is darkened too, and with it what is seen between two pages: else each would begin with a white one. */
+  async #darken({ send }: Wire): Promise<void> {
+    if (!this.#shape) return
+    const { dark, darkens = !isLocalAddress(this.#at) } = this.#shape
+    const enabled = dark && darkens
+    if (enabled === (this.#isDarkened ?? false)) return
+    this.#isDarkened = enabled
+    // A browser that is too old for it shows the page as it is.
+    await send("Emulation.setAutoDarkModeOverride", { enabled }).catch(() => {})
+  }
   /** The last `Veynode.show`, as JSON. Each one starts the video anew. */
   #shown: string | undefined
-  async #give({ width, height: clear, foot, scale, mobile, fits, dark }: Shape, { send }: Wire): Promise<void> {
+  async #give({ width, height: clear, foot, scale, mobile, fits, dark }: Shape, wire: Wire): Promise<void> {
+    const { send } = wire
     const bottom = this.#isWhole ? foot : 0
     const height = clear + bottom
     const form = this.#form && (this.#canPlay ? this.#form : "pictures")
@@ -866,6 +887,7 @@ export class LivePage {
       send("Emulation.setEmulatedMedia", {
         features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }],
       }),
+      this.#darken(wire),
       // At once, and not after the answers: from far away these alone take as long as the picture itself.
       ...(isNew
         ? [
@@ -955,6 +977,8 @@ export class LivePage {
     "Page.frameNavigated": ({ frame }: { frame: Frame }) => {
       if (frame.parentId !== undefined) return
       this.#mainFrame = frame.id
+      this.#at = frame.url
+      if (this.#isReady && this.#opened) void this.#darken(this.#opened.wire)
       this.#document = frame.unreachableUrl === undefined ? frame.loaderId : undefined
       this.#isLeftAlone = false
       this.#fields = []

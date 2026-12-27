@@ -27,6 +27,7 @@ async function open(
   const reloads: string[] = []
   const standing = { isLive: false, isWritten: false }
   const insets: number[] = []
+  const darkened: boolean[] = []
   /** How long each answer about the time had to wait there. */
   const waits = [300, 40, 200]
   const answers: Record<string, (params: never) => unknown> = {
@@ -49,6 +50,7 @@ async function open(
     "Veynode.show": ({ height, form }: WebShow) => void (shows.push(height), forms.push(form)),
     "Emulation.setSafeAreaInsetsOverride": ({ insets: { bottom } }: { insets: { bottom: number } }) =>
       void insets.push(bottom),
+    "Emulation.setAutoDarkModeOverride": ({ enabled }: { enabled: boolean }) => void darkened.push(enabled),
   }
   const web = new WebStore(
     async () => ({ engine: "Brave", size }) as never,
@@ -70,7 +72,9 @@ async function open(
     jest.advanceTimersByTime(1_000)
     await answered()
   }
-  return { page, shows, forms, insets, comes, reloads, standing }
+  const says = (method: string, params: object) =>
+    web.hear(channel, new Uint8Array([WEB.text, ...new TextEncoder().encode(JSON.stringify({ method, params }))]))
+  return { page, shows, forms, insets, comes, reloads, standing, darkened, says }
 }
 /** All answers are there after this turn. */
 const answered = () => new Promise((done) => setImmediate(done))
@@ -241,6 +245,18 @@ test("what is said of an address that failed is not said of the next one while t
   await answered()
   page.close()
   expect(seen()).toEqual({ problem: refused, isLeaving: false })
+})
+
+test("in the dark a page is darkened, but not one of the computer itself unless the person wants that", async () => {
+  const dark = { ...PHONE, dark: true }
+  const { page, darkened, says } = await open(false, dark)
+  expect(darkened).toEqual([true])
+  says("Page.frameNavigated", { frame: { id: "main", url: "http://localhost:3000/", loaderId: "2" } })
+  expect(darkened).toEqual([true, false])
+  await page.shape({ ...dark, darkens: true }, "video")
+  expect(darkened).toEqual([true, false, true])
+  await page.shape(PHONE, "video")
+  expect(darkened).toEqual([true, false, true, false])
 })
 
 test("a swipe has the time it was made at, by the clock of its computer and the quickest answer", async () => {

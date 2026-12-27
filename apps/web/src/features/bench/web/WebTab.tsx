@@ -157,6 +157,8 @@ function Shown({
   const [chosenDark, setDark] = useState<boolean>()
   const appDark = useIsDark()
   const dark = chosenDark ?? appDark
+  const [chosenDarkens, setDarkens] = useState<boolean>()
+  const darkens = chosenDarkens ?? !isLocalAddress(url)
   const body = useRef<HTMLDivElement>(null)
   // A session that is a terminal has nobody to tell.
   const hasAgent = session.agent !== undefined
@@ -236,6 +238,9 @@ function Shown({
         ]),
     ...(page.prints && !isEmpty ? [{ name: "Save as PDF", onClick: () => void page.print().catch(tell) }] : []),
     { name: dark ? "Show in light" : "Show in dark", onClick: () => setDark(!dark) },
+    ...(dark && !isEmpty
+      ? [{ name: darkens ? "Show its own colors" : "Darken this page", onClick: () => setDarkens(!darkens) }]
+      : []),
     { name: "Reload without cache", onClick: () => page.reload(true) },
     // That would sign them out where they are signed in for everything else.
     ...(yours ? [] : [{ name: "Clear this site's data", onClick: () => void page.clearSite().catch(tell) }]),
@@ -357,7 +362,15 @@ function Shown({
         />
       )}
       <div ref={body} className="flex min-h-0 flex-1 flex-col">
-        <Stage tabId={tab.id} page={page} isHere={isHere} isSeen={isSeen} isPicking={isPicking} dark={dark}>
+        <Stage
+          tabId={tab.id}
+          page={page}
+          isHere={isHere}
+          isSeen={isSeen}
+          isPicking={isPicking}
+          dark={dark}
+          darkens={chosenDarkens}
+        >
           {(drawn) => (
             <>
               {isEmpty && (

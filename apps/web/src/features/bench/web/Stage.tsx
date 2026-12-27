@@ -77,6 +77,7 @@ export function Stage({
   isPicking = false,
   isTools = false,
   dark,
+  darkens,
   children,
 }: {
   tabId: string
@@ -88,6 +89,8 @@ export function Stage({
   isTools?: boolean
   /** What the page is told of the person's taste. Undefined: what is so on its computer. */
   dark: boolean
+  /** As `Shape` has it. */
+  darkens?: boolean | undefined
   children: (drawn: Box & { scale: number }) => ReactNode
 }) {
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
@@ -140,7 +143,17 @@ export function Stage({
   const isFirst = useRef(true)
   const shape = useEffectEvent(() => {
     const shaped = page.shape(
-      { width, height, foot, scale: sharpOf(scale), mobile, fits: !size, isOpen: isOpen && !asks, dark },
+      {
+        width,
+        height,
+        foot,
+        scale: sharpOf(scale),
+        mobile,
+        fits: !size,
+        isOpen: isOpen && !asks,
+        dark,
+        darkens: isTools ? false : darkens,
+      },
       isHere ? undefined : canDecode() ? "video" : "pictures",
     )
     // The keyboard took of the room, and what the person writes in may be under it.
@@ -154,7 +167,7 @@ export function Stage({
     }
     const timer = setTimeout(shape, isHere ? 0 : SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [page, isHere, watches, width, height, foot, scale, mobile, isOpen, dark])
+  }, [page, isHere, watches, width, height, foot, scale, mobile, isOpen, dark, darkens])
   useEffect(() => {
     if (isHere || !watches) return
     return () => {

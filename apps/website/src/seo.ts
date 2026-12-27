@@ -1,9 +1,11 @@
-import { APP, GITHUB, NPM, ORIGIN, X, YOUTUBE } from "./links";
+import { APP, GITHUB, NPM, ORIGIN, STORE, X, YOUTUBE } from "./links";
+import type { Faq } from "./parts/FaqList";
+import { alternatesFor, LOCALE_INFO, type Locale, type LocalizedSlug } from "./parts/locales";
 import { QUESTIONS } from "./sections/Questions";
 
-const TITLE = "Veynode: run Claude Code and Codex on all your computers";
+const TITLE = "Claude Code and Codex GUI for Mac, Windows and Linux · Veynode";
 const DESCRIPTION =
-  "Run Claude Code, Codex and other coding agents on your Mac, Windows and Linux computers, and work with all of them from any browser or your phone. Free and open source.";
+  "A free, open-source GUI for Claude Code, Codex and other coding agents. It runs them on your Mac, Windows and Linux computers, and you use all of them from any browser or your phone.";
 /** Search engines take us for others with nearly the same name. */
 const NOT_THEM =
   "The open-source app for coding agents at veynode.com. Not veynode.app, a hosting service for client websites, and not Veynod.";
@@ -44,7 +46,15 @@ const ABOUT = {
       operatingSystem: "macOS, Windows, Linux",
       browserRequirements: "The interface runs in any current browser, also on phones",
       installUrl: `${ORIGIN}/install`,
-      sameAs: APP,
+      sameAs: [APP, STORE],
+      featureList: [
+        "Run Claude Code, Codex, OpenCode and ACP coding agents across Mac, Windows and Linux in one list",
+        "Browser remote desktop with a dedicated phone trackpad and Esc, Ctrl and arrow keys",
+        "Instant handover when an agent uses desktop apps, plus cross-computer app control with @",
+        "Side-by-side tabs for terminals, Git diffs, files, localhost web previews and MCP Apps",
+        "Remote Xcode iOS Simulator and Android emulator streaming via MCP Apps",
+        "End-to-end encryption, zero usage telemetry, and a one-command self-hosted gateway",
+      ],
       license: "https://www.gnu.org/licenses/agpl-3.0.html",
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
       publisher: { "@id": `${ORIGIN}/#organization` },
@@ -85,26 +95,67 @@ export const homeHead = () => ({
     { name: "twitter:image", content: PICTURE },
     { name: "twitter:image:alt", content: PICTURE_ALT },
   ],
-  links: [{ rel: "canonical", href: `${ORIGIN}/` }],
+  links: [
+    { rel: "canonical", href: `${ORIGIN}/` },
+    { rel: "alternate", type: "text/plain", href: `${ORIGIN}/llms.txt`, title: "LLMs summary" },
+  ],
   scripts: [{ type: "application/ld+json", children: JSON.stringify(ABOUT) }],
 });
 
-type Topic = { path: string; title: string; description: string; headline: string; written?: string; changed?: string };
+type Topic = {
+  path: string;
+  title: string;
+  description: string;
+  headline: string;
+  written?: string;
+  changed?: string;
+  faqs?: readonly Faq[];
+  lang?: Locale;
+  alternates?: LocalizedSlug;
+};
 
 /** The same for a page about one thing. */
-export const topicHead = ({ path, title, description, headline, written = "2026-12-25", changed = written }: Topic) => {
+export const topicHead = ({
+  path,
+  title,
+  description,
+  headline,
+  written = "2026-12-25",
+  changed = written,
+  faqs,
+  lang,
+  alternates,
+}: Topic) => {
   const url = ORIGIN + path;
-  const about = {
-    "@context": "https://schema.org",
-    "@type": "TechArticle",
-    headline,
-    description,
-    url,
-    image: PICTURE,
-    datePublished: written,
-    dateModified: changed,
-    author: { "@type": "Organization", name: "Veynode", url: `${ORIGIN}/` },
-  };
+  const graph: Record<string, unknown>[] = [
+    {
+      "@type": "TechArticle",
+      "@id": `${url}#article`,
+      headline,
+      description,
+      url,
+      image: PICTURE,
+      inLanguage: lang ? LOCALE_INFO[lang].htmlLang : "en",
+      datePublished: written,
+      dateModified: changed,
+      author: { "@id": `${ORIGIN}/#organization`, "@type": "Organization", name: "Veynode", url: `${ORIGIN}/` },
+      publisher: { "@id": `${ORIGIN}/#organization`, "@type": "Organization", name: "Veynode", url: `${ORIGIN}/` },
+      about: { "@id": `${ORIGIN}/#software`, "@type": "SoftwareApplication", name: "Veynode", url: `${ORIGIN}/` },
+      isPartOf: { "@id": `${ORIGIN}/#website` },
+    },
+  ];
+  if (faqs?.length) {
+    graph.push({
+      "@type": "FAQPage",
+      "@id": `${url}#questions`,
+      mainEntity: faqs.map(({ asks, answer }) => ({
+        "@type": "Question",
+        name: asks,
+        acceptedAnswer: { "@type": "Answer", text: answer },
+      })),
+    });
+  }
+  const about = { "@context": "https://schema.org", "@graph": graph };
   return {
     meta: [
       { title },
@@ -112,6 +163,7 @@ export const topicHead = ({ path, title, description, headline, written = "2026-
       { name: "robots", content: "index, follow, max-image-preview:large, max-snippet:-1" },
       { property: "og:type", content: "article" },
       { property: "og:site_name", content: "Veynode" },
+      { property: "og:locale", content: lang ? LOCALE_INFO[lang].ogLocale : "en_US" },
       { property: "og:title", content: title },
       { property: "og:description", content: description },
       { property: "og:url", content: url },
@@ -119,7 +171,13 @@ export const topicHead = ({ path, title, description, headline, written = "2026-
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@veynode" },
     ],
-    links: [{ rel: "canonical", href: url }],
+    links: [
+      { rel: "canonical", href: url },
+      { rel: "alternate", type: "text/plain", href: `${ORIGIN}/llms.txt`, title: "LLMs summary" },
+      ...(alternates
+        ? alternatesFor(alternates).map(({ hreflang, href }) => ({ rel: "alternate", hrefLang: hreflang, href }))
+        : []),
+    ],
     scripts: [{ type: "application/ld+json", children: JSON.stringify(about) }],
   };
 };

@@ -11,16 +11,25 @@
 import { Route as rootRouteImport } from "./routes/__root";
 import { Route as IndexRouteImport } from "./routes/index";
 import { Route as R404RouteImport } from "./routes/404";
+import { Route as AgentRemoteDesktopRouteImport } from "./routes/agent-remote-desktop";
+import { Route as ClaudeCodeAutoResumeAfterLimitRouteImport } from "./routes/claude-code-auto-resume-after-limit";
+import { Route as ClaudeCodeLaptopClosedRouteImport } from "./routes/claude-code-laptop-closed";
 import { Route as ClaudeCodeOnPhoneRouteImport } from "./routes/claude-code-on-phone";
+import { Route as ClaudeCodeRemoteControlNotWorkingRouteImport } from "./routes/claude-code-remote-control-not-working";
+import { Route as CodexFromPhoneRouteImport } from "./routes/codex-from-phone";
 import { Route as CompareRouteImport } from "./routes/compare";
+import { Route as HappyCoderAlternativeRouteImport } from "./routes/happy-coder-alternative";
 import { Route as InstallRouteImport } from "./routes/install";
+import { Route as IosSimulatorRemoteRouteImport } from "./routes/ios-simulator-remote";
 import { Route as LocalhostOnPhoneRouteImport } from "./routes/localhost-on-phone";
+import { Route as MacMiniServerRouteImport } from "./routes/mac-mini-server";
 import { Route as McpAppsRouteImport } from "./routes/mcp-apps";
 import { Route as PrivacyRouteImport } from "./routes/privacy";
 import { Route as RemoteDesktopRouteImport } from "./routes/remote-desktop";
 import { Route as SelfHostingRouteImport } from "./routes/self-hosting";
 import { Route as SeveralComputersRouteImport } from "./routes/several-computers";
 import { Route as WebAppRouteImport } from "./routes/web-app";
+import { Route as LangSlugRouteImport } from "./routes/$lang.$slug";
 
 const IndexRoute = IndexRouteImport.update({
   id: "/",
@@ -32,9 +41,36 @@ const R404Route = R404RouteImport.update({
   path: "/404",
   getParentRoute: () => rootRouteImport,
 } as any);
+const AgentRemoteDesktopRoute = AgentRemoteDesktopRouteImport.update({
+  id: "/agent-remote-desktop",
+  path: "/agent-remote-desktop",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const ClaudeCodeAutoResumeAfterLimitRoute =
+  ClaudeCodeAutoResumeAfterLimitRouteImport.update({
+    id: "/claude-code-auto-resume-after-limit",
+    path: "/claude-code-auto-resume-after-limit",
+    getParentRoute: () => rootRouteImport,
+  } as any);
+const ClaudeCodeLaptopClosedRoute = ClaudeCodeLaptopClosedRouteImport.update({
+  id: "/claude-code-laptop-closed",
+  path: "/claude-code-laptop-closed",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const ClaudeCodeOnPhoneRoute = ClaudeCodeOnPhoneRouteImport.update({
   id: "/claude-code-on-phone",
   path: "/claude-code-on-phone",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const ClaudeCodeRemoteControlNotWorkingRoute =
+  ClaudeCodeRemoteControlNotWorkingRouteImport.update({
+    id: "/claude-code-remote-control-not-working",
+    path: "/claude-code-remote-control-not-working",
+    getParentRoute: () => rootRouteImport,
+  } as any);
+const CodexFromPhoneRoute = CodexFromPhoneRouteImport.update({
+  id: "/codex-from-phone",
+  path: "/codex-from-phone",
   getParentRoute: () => rootRouteImport,
 } as any);
 const CompareRoute = CompareRouteImport.update({
@@ -42,14 +78,29 @@ const CompareRoute = CompareRouteImport.update({
   path: "/compare",
   getParentRoute: () => rootRouteImport,
 } as any);
+const HappyCoderAlternativeRoute = HappyCoderAlternativeRouteImport.update({
+  id: "/happy-coder-alternative",
+  path: "/happy-coder-alternative",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const InstallRoute = InstallRouteImport.update({
   id: "/install",
   path: "/install",
   getParentRoute: () => rootRouteImport,
 } as any);
+const IosSimulatorRemoteRoute = IosSimulatorRemoteRouteImport.update({
+  id: "/ios-simulator-remote",
+  path: "/ios-simulator-remote",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const LocalhostOnPhoneRoute = LocalhostOnPhoneRouteImport.update({
   id: "/localhost-on-phone",
   path: "/localhost-on-phone",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const MacMiniServerRoute = MacMiniServerRouteImport.update({
+  id: "/mac-mini-server",
+  path: "/mac-mini-server",
   getParentRoute: () => rootRouteImport,
 } as any);
 const McpAppsRoute = McpAppsRouteImport.update({
@@ -82,108 +133,176 @@ const WebAppRoute = WebAppRouteImport.update({
   path: "/web-app",
   getParentRoute: () => rootRouteImport,
 } as any);
+const LangSlugRoute = LangSlugRouteImport.update({
+  id: "/$lang/$slug",
+  path: "/$lang/$slug",
+  getParentRoute: () => rootRouteImport,
+} as any);
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
   "/404": typeof R404Route;
+  "/agent-remote-desktop": typeof AgentRemoteDesktopRoute;
+  "/claude-code-auto-resume-after-limit": typeof ClaudeCodeAutoResumeAfterLimitRoute;
+  "/claude-code-laptop-closed": typeof ClaudeCodeLaptopClosedRoute;
   "/claude-code-on-phone": typeof ClaudeCodeOnPhoneRoute;
+  "/claude-code-remote-control-not-working": typeof ClaudeCodeRemoteControlNotWorkingRoute;
+  "/codex-from-phone": typeof CodexFromPhoneRoute;
   "/compare": typeof CompareRoute;
+  "/happy-coder-alternative": typeof HappyCoderAlternativeRoute;
   "/install": typeof InstallRoute;
+  "/ios-simulator-remote": typeof IosSimulatorRemoteRoute;
   "/localhost-on-phone": typeof LocalhostOnPhoneRoute;
+  "/mac-mini-server": typeof MacMiniServerRoute;
   "/mcp-apps": typeof McpAppsRoute;
   "/privacy": typeof PrivacyRoute;
   "/remote-desktop": typeof RemoteDesktopRoute;
   "/self-hosting": typeof SelfHostingRoute;
   "/several-computers": typeof SeveralComputersRoute;
   "/web-app": typeof WebAppRoute;
+  "/$lang/$slug": typeof LangSlugRoute;
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
   "/404": typeof R404Route;
+  "/agent-remote-desktop": typeof AgentRemoteDesktopRoute;
+  "/claude-code-auto-resume-after-limit": typeof ClaudeCodeAutoResumeAfterLimitRoute;
+  "/claude-code-laptop-closed": typeof ClaudeCodeLaptopClosedRoute;
   "/claude-code-on-phone": typeof ClaudeCodeOnPhoneRoute;
+  "/claude-code-remote-control-not-working": typeof ClaudeCodeRemoteControlNotWorkingRoute;
+  "/codex-from-phone": typeof CodexFromPhoneRoute;
   "/compare": typeof CompareRoute;
+  "/happy-coder-alternative": typeof HappyCoderAlternativeRoute;
   "/install": typeof InstallRoute;
+  "/ios-simulator-remote": typeof IosSimulatorRemoteRoute;
   "/localhost-on-phone": typeof LocalhostOnPhoneRoute;
+  "/mac-mini-server": typeof MacMiniServerRoute;
   "/mcp-apps": typeof McpAppsRoute;
   "/privacy": typeof PrivacyRoute;
   "/remote-desktop": typeof RemoteDesktopRoute;
   "/self-hosting": typeof SelfHostingRoute;
   "/several-computers": typeof SeveralComputersRoute;
   "/web-app": typeof WebAppRoute;
+  "/$lang/$slug": typeof LangSlugRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   "/": typeof IndexRoute;
   "/404": typeof R404Route;
+  "/agent-remote-desktop": typeof AgentRemoteDesktopRoute;
+  "/claude-code-auto-resume-after-limit": typeof ClaudeCodeAutoResumeAfterLimitRoute;
+  "/claude-code-laptop-closed": typeof ClaudeCodeLaptopClosedRoute;
   "/claude-code-on-phone": typeof ClaudeCodeOnPhoneRoute;
+  "/claude-code-remote-control-not-working": typeof ClaudeCodeRemoteControlNotWorkingRoute;
+  "/codex-from-phone": typeof CodexFromPhoneRoute;
   "/compare": typeof CompareRoute;
+  "/happy-coder-alternative": typeof HappyCoderAlternativeRoute;
   "/install": typeof InstallRoute;
+  "/ios-simulator-remote": typeof IosSimulatorRemoteRoute;
   "/localhost-on-phone": typeof LocalhostOnPhoneRoute;
+  "/mac-mini-server": typeof MacMiniServerRoute;
   "/mcp-apps": typeof McpAppsRoute;
   "/privacy": typeof PrivacyRoute;
   "/remote-desktop": typeof RemoteDesktopRoute;
   "/self-hosting": typeof SelfHostingRoute;
   "/several-computers": typeof SeveralComputersRoute;
   "/web-app": typeof WebAppRoute;
+  "/$lang/$slug": typeof LangSlugRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
   fullPaths:
     | "/"
     | "/404"
+    | "/agent-remote-desktop"
+    | "/claude-code-auto-resume-after-limit"
+    | "/claude-code-laptop-closed"
     | "/claude-code-on-phone"
+    | "/claude-code-remote-control-not-working"
+    | "/codex-from-phone"
     | "/compare"
+    | "/happy-coder-alternative"
     | "/install"
+    | "/ios-simulator-remote"
     | "/localhost-on-phone"
+    | "/mac-mini-server"
     | "/mcp-apps"
     | "/privacy"
     | "/remote-desktop"
     | "/self-hosting"
     | "/several-computers"
-    | "/web-app";
+    | "/web-app"
+    | "/$lang/$slug";
   fileRoutesByTo: FileRoutesByTo;
   to:
     | "/"
     | "/404"
+    | "/agent-remote-desktop"
+    | "/claude-code-auto-resume-after-limit"
+    | "/claude-code-laptop-closed"
     | "/claude-code-on-phone"
+    | "/claude-code-remote-control-not-working"
+    | "/codex-from-phone"
     | "/compare"
+    | "/happy-coder-alternative"
     | "/install"
+    | "/ios-simulator-remote"
     | "/localhost-on-phone"
+    | "/mac-mini-server"
     | "/mcp-apps"
     | "/privacy"
     | "/remote-desktop"
     | "/self-hosting"
     | "/several-computers"
-    | "/web-app";
+    | "/web-app"
+    | "/$lang/$slug";
   id:
     | "__root__"
     | "/"
     | "/404"
+    | "/agent-remote-desktop"
+    | "/claude-code-auto-resume-after-limit"
+    | "/claude-code-laptop-closed"
     | "/claude-code-on-phone"
+    | "/claude-code-remote-control-not-working"
+    | "/codex-from-phone"
     | "/compare"
+    | "/happy-coder-alternative"
     | "/install"
+    | "/ios-simulator-remote"
     | "/localhost-on-phone"
+    | "/mac-mini-server"
     | "/mcp-apps"
     | "/privacy"
     | "/remote-desktop"
     | "/self-hosting"
     | "/several-computers"
-    | "/web-app";
+    | "/web-app"
+    | "/$lang/$slug";
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
   R404Route: typeof R404Route;
+  AgentRemoteDesktopRoute: typeof AgentRemoteDesktopRoute;
+  ClaudeCodeAutoResumeAfterLimitRoute: typeof ClaudeCodeAutoResumeAfterLimitRoute;
+  ClaudeCodeLaptopClosedRoute: typeof ClaudeCodeLaptopClosedRoute;
   ClaudeCodeOnPhoneRoute: typeof ClaudeCodeOnPhoneRoute;
+  ClaudeCodeRemoteControlNotWorkingRoute: typeof ClaudeCodeRemoteControlNotWorkingRoute;
+  CodexFromPhoneRoute: typeof CodexFromPhoneRoute;
   CompareRoute: typeof CompareRoute;
+  HappyCoderAlternativeRoute: typeof HappyCoderAlternativeRoute;
   InstallRoute: typeof InstallRoute;
+  IosSimulatorRemoteRoute: typeof IosSimulatorRemoteRoute;
   LocalhostOnPhoneRoute: typeof LocalhostOnPhoneRoute;
+  MacMiniServerRoute: typeof MacMiniServerRoute;
   McpAppsRoute: typeof McpAppsRoute;
   PrivacyRoute: typeof PrivacyRoute;
   RemoteDesktopRoute: typeof RemoteDesktopRoute;
   SelfHostingRoute: typeof SelfHostingRoute;
   SeveralComputersRoute: typeof SeveralComputersRoute;
   WebAppRoute: typeof WebAppRoute;
+  LangSlugRoute: typeof LangSlugRoute;
 }
 
 declare module "@tanstack/react-router" {
@@ -202,11 +321,46 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof R404RouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/agent-remote-desktop": {
+      id: "/agent-remote-desktop";
+      path: "/agent-remote-desktop";
+      fullPath: "/agent-remote-desktop";
+      preLoaderRoute: typeof AgentRemoteDesktopRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/claude-code-auto-resume-after-limit": {
+      id: "/claude-code-auto-resume-after-limit";
+      path: "/claude-code-auto-resume-after-limit";
+      fullPath: "/claude-code-auto-resume-after-limit";
+      preLoaderRoute: typeof ClaudeCodeAutoResumeAfterLimitRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/claude-code-laptop-closed": {
+      id: "/claude-code-laptop-closed";
+      path: "/claude-code-laptop-closed";
+      fullPath: "/claude-code-laptop-closed";
+      preLoaderRoute: typeof ClaudeCodeLaptopClosedRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/claude-code-on-phone": {
       id: "/claude-code-on-phone";
       path: "/claude-code-on-phone";
       fullPath: "/claude-code-on-phone";
       preLoaderRoute: typeof ClaudeCodeOnPhoneRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/claude-code-remote-control-not-working": {
+      id: "/claude-code-remote-control-not-working";
+      path: "/claude-code-remote-control-not-working";
+      fullPath: "/claude-code-remote-control-not-working";
+      preLoaderRoute: typeof ClaudeCodeRemoteControlNotWorkingRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/codex-from-phone": {
+      id: "/codex-from-phone";
+      path: "/codex-from-phone";
+      fullPath: "/codex-from-phone";
+      preLoaderRoute: typeof CodexFromPhoneRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/compare": {
@@ -216,6 +370,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof CompareRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/happy-coder-alternative": {
+      id: "/happy-coder-alternative";
+      path: "/happy-coder-alternative";
+      fullPath: "/happy-coder-alternative";
+      preLoaderRoute: typeof HappyCoderAlternativeRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/install": {
       id: "/install";
       path: "/install";
@@ -223,11 +384,25 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof InstallRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/ios-simulator-remote": {
+      id: "/ios-simulator-remote";
+      path: "/ios-simulator-remote";
+      fullPath: "/ios-simulator-remote";
+      preLoaderRoute: typeof IosSimulatorRemoteRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/localhost-on-phone": {
       id: "/localhost-on-phone";
       path: "/localhost-on-phone";
       fullPath: "/localhost-on-phone";
       preLoaderRoute: typeof LocalhostOnPhoneRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/mac-mini-server": {
+      id: "/mac-mini-server";
+      path: "/mac-mini-server";
+      fullPath: "/mac-mini-server";
+      preLoaderRoute: typeof MacMiniServerRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/mcp-apps": {
@@ -272,22 +447,39 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof WebAppRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/$lang/$slug": {
+      id: "/$lang/$slug";
+      path: "/$lang/$slug";
+      fullPath: "/$lang/$slug";
+      preLoaderRoute: typeof LangSlugRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   R404Route: R404Route,
+  AgentRemoteDesktopRoute: AgentRemoteDesktopRoute,
+  ClaudeCodeAutoResumeAfterLimitRoute: ClaudeCodeAutoResumeAfterLimitRoute,
+  ClaudeCodeLaptopClosedRoute: ClaudeCodeLaptopClosedRoute,
   ClaudeCodeOnPhoneRoute: ClaudeCodeOnPhoneRoute,
+  ClaudeCodeRemoteControlNotWorkingRoute:
+    ClaudeCodeRemoteControlNotWorkingRoute,
+  CodexFromPhoneRoute: CodexFromPhoneRoute,
   CompareRoute: CompareRoute,
+  HappyCoderAlternativeRoute: HappyCoderAlternativeRoute,
   InstallRoute: InstallRoute,
+  IosSimulatorRemoteRoute: IosSimulatorRemoteRoute,
   LocalhostOnPhoneRoute: LocalhostOnPhoneRoute,
+  MacMiniServerRoute: MacMiniServerRoute,
   McpAppsRoute: McpAppsRoute,
   PrivacyRoute: PrivacyRoute,
   RemoteDesktopRoute: RemoteDesktopRoute,
   SelfHostingRoute: SelfHostingRoute,
   SeveralComputersRoute: SeveralComputersRoute,
   WebAppRoute: WebAppRoute,
+  LangSlugRoute: LangSlugRoute,
 };
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

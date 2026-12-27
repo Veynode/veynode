@@ -826,6 +826,10 @@ nav .btn {
 .live.ready iframe {
   opacity: 1;
 }
+.live.ready > img {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
 .live .tap {
   position: absolute;
   inset: 0;
@@ -1314,11 +1318,17 @@ section {
 :is(#pwa, #own) h1 {
   font-size: clamp(38px, 5.4vw, 76px);
 }
-#apps h1 {
+#apps h1,
+#desktop h1,
+#across h1 {
   font-size: clamp(42px, 6.4vw, 80px);
 }
-#apps {
+#apps,
+:is(#desktop, #across).solo {
   padding-top: clamp(32px, 6vw, 80px);
+}
+#across.solo {
+  padding-bottom: 0;
 }
 #pwa {
   height: 660vh;
@@ -3640,11 +3650,34 @@ main > section > #topic:last-child {
   margin: 0;
   color: var(--soft);
 }
-#topic details {
+:is(#versus, #topic) details {
   margin-top: 0;
 }
-#topic h2 + details {
+:is(#versus, #topic) h2 + details {
   margin-top: 20px;
+}
+.langs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 56px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--soft);
+}
+.langs a {
+  text-decoration: none;
+}
+.langs a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.langs a[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
 }
 .shot {
   margin: 0;
@@ -4513,4 +4546,13 @@ kbd {
     overflow-wrap: anywhere;
     padding-block: 10px;
   }
+}
+
+/* Names of settings can be longer than a phone is wide. */
+#topic :is(p, li) {
+  overflow-wrap: anywhere;
+}
+:lang(ja) :is(h1, h2, summary) {
+  overflow-wrap: anywhere;
+  word-break: auto-phrase;
 }

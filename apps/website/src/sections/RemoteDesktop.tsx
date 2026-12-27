@@ -1,5 +1,40 @@
 import { APP } from "../links";
-import { PhonePicture } from "../parts/PhonePicture";
+import { FaqList, type FaqItem } from "../parts/FaqList";
+import { LangBar } from "../parts/LangBar";
+import { type Row, Ways } from "../parts/Ways";
+
+export const REMOTE_DESKTOP_FAQS: readonly FaqItem[] = [
+  {
+    asks: "Why is there a trackpad under the screen instead of just tapping?",
+    answer:
+      "Desktop buttons and window controls are too small for a fingertip, and your finger hides what you are trying to hit. With a trackpad underneath, one finger moves the pointer accurately while the whole screen stays visible, and Esc, Ctrl and the arrow keys sit right below when you need a keyboard shortcut.",
+  },
+  {
+    asks: "Is it safe?",
+    answer:
+      "The picture and what you type are encrypted between your devices, and the gateway between them cannot read them. Only devices in your account get in. See veynode.com/privacy for what we can see, and what not.",
+    body: (
+      <>
+        The picture and what you type are encrypted between your devices, and the gateway between them cannot read them.
+        Only devices in your account get in. <a href="/privacy">What we can see, and what not</a>.
+      </>
+    ),
+  },
+  {
+    asks: "Do I have to open a port or set up a VPN?",
+    answer: "No. Your devices meet through our gateway, or one that you run yourself (see veynode.com/self-hosting).",
+    body: (
+      <>
+        No. Your devices meet through our gateway, or <a href="/self-hosting">one that you run yourself</a>.
+      </>
+    ),
+  },
+  {
+    asks: "What if the computer is locked, or asleep?",
+    answer:
+      "A locked Mac can be unlocked from the phone. A computer that sleeps cannot be reached: turn that off in its settings if you want to get to it at any time. While an agent works it stays awake by itself.",
+  },
+];
 
 /** As the app says it: features/desktop/GuideDialog.tsx of apps/web. */
 const HANDS: [does: string, how: string][] = [
@@ -13,39 +48,54 @@ const HANDS: [does: string, how: string][] = [
 ];
 
 const CHROME = "https://support.google.com/chrome/answer/1649523";
+const RUSTDESK = "https://rustdesk.com/";
+
+const ROWS: Row[] = [
+  [
+    "On a phone",
+    "Browser web app with trackpad under the screen, no app store",
+    ["Mobile app with trackpad mode", CHROME],
+    ["Mobile app", RUSTDESK],
+    "VNC client app",
+  ],
+  ["Coding agents beside the screen", "Yes: Claude Code, Codex, terminals, Git and localhost", "No", "No", "No"],
+  ["Step in while an agent uses the desktop", "Yes: touch it and the agent pauses", "No", "No", "No"],
+  [
+    "Network setup",
+    "Built-in E2E encrypted gateway, or self-host in one command",
+    "Google account relay",
+    "Public or self-hosted relay",
+    "Needs VPN such as Tailscale",
+  ],
+  ["Open source", "AGPL-3.0", "No", "AGPL-3.0", "Varies"],
+];
 
 export function RemoteDesktop() {
   return (
-    <main className="wrap" id="topic">
-      <h1>Your computer's screen, on your phone</h1>
-      <p className="lead">
-        With Veynode you control the whole desktop of your Mac, Windows or Linux computer from the browser of an iPhone
-        or Android phone, and Claude Code, Codex and other coding agents on it from the same page. It is free and open
-        source, and there is nothing to install on the phone. It is made for the moment when an agent works at home and
-        you have to look, press or type something there yourself.
+    <section className="wrap" id="topic">
+      <h2>Why a trackpad works better on a phone</h2>
+      <p>
+        The screen is on top and a trackpad is under it, so your finger never covers what you want to press. Under that
+        are the keys a phone does not have, such as Esc, Ctrl and the arrows.
+      </p>
+      <dl>
+        {HANDS.map(([does, how]) => (
+          <div key={does}>
+            <dt>{does}</dt>
+            <dd>{how}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="soft">
+        On another computer it is simpler: your mouse and your keyboard work there, also in full screen.
       </p>
 
-      <div className="beside">
-        <div>
-          <h2>How it works on a phone</h2>
-          <p>
-            The screen is on top and a trackpad is under it, so your finger never covers what you want to press. Under
-            that are the keys a phone does not have, such as Esc, Ctrl and the arrows.
-          </p>
-          <dl>
-            {HANDS.map(([does, how]) => (
-              <div key={does}>
-                <dt>{does}</dt>
-                <dd>{how}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="soft">
-            On another computer it is simpler: your mouse and your keyboard work there, also in full screen.
-          </p>
-        </div>
-        <PhonePicture shows="desk" says="The desktop of a Mac on a phone, with the trackpad under it" />
-      </div>
+      <h2>How it compares</h2>
+      <Ways
+        label="Veynode compared with Chrome Remote Desktop, RustDesk and VNC"
+        names={["Veynode", "Chrome Remote Desktop", "RustDesk", "VNC / Screen Sharing"]}
+        rows={ROWS}
+      />
 
       <h2>Set it up</h2>
       <ol>
@@ -77,7 +127,8 @@ export function RemoteDesktop() {
         A screen alone tells you nothing until you look. In Veynode it stands beside the chats of your agents. When
         Claude Code or Codex needs something that only you can do, such as a sign-in, your phone tells you and leads you
         to the right place. The agents can use the apps on that screen too, if you let them, and you can watch them do
-        it. <a href="/claude-code-on-phone">Claude Code on a phone, step by step</a>.
+        it. <a href="/agent-remote-desktop">Remote desktop for coding agents</a>, or{" "}
+        <a href="/claude-code-on-phone">Claude Code on a phone, step by step</a>.
       </p>
 
       <h2>What does not work</h2>
@@ -100,26 +151,8 @@ export function RemoteDesktop() {
       </p>
 
       <h2>Questions</h2>
-      <details open>
-        <summary>Is it safe?</summary>
-        <p>
-          The picture and what you type are encrypted between your devices, and the gateway between them cannot read
-          them. Only devices in your account get in. <a href="/privacy">What we can see, and what not</a>.
-        </p>
-      </details>
-      <details>
-        <summary>Do I have to open a port or set up a VPN?</summary>
-        <p>
-          No. Your devices meet through our gateway, or <a href="/self-hosting">one that you run yourself</a>.
-        </p>
-      </details>
-      <details>
-        <summary>What if the computer is locked, or asleep?</summary>
-        <p>
-          A locked Mac can be unlocked from the phone. A computer that sleeps cannot be reached: turn that off in its
-          settings if you want to get to it at any time. While an agent works it stays awake by itself.
-        </p>
-      </details>
-    </main>
+      <FaqList items={REMOTE_DESKTOP_FAQS} />
+      <LangBar slug="remote-desktop" />
+    </section>
   );
 }

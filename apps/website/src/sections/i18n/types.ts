@@ -1,0 +1,42 @@
+import type { Faq } from "../../parts/FaqList";
+import type { CoreSlug, LocalizedSlug } from "../../parts/locales";
+import type { Row } from "../../parts/Ways";
+
+export type LocalizedPageData = {
+  title: string;
+  description: string;
+  headline: string;
+  lead: string;
+  /** For remote-desktop and agent-remote-desktop live interactive headers. */
+  hero?: "desktop" | "across";
+  facts?: readonly { title: string; text: string }[];
+  tryLabel?: string;
+  disclosure?: string;
+  /** Optional gesture dl list (used on remote-desktop). */
+  gestures?: { heading: string; intro: string; items: readonly [string, string][]; foot: string };
+  /** Optional pain-point bullet list (used on agent-remote-desktop). */
+  walls?: { heading: string; intro: string; items: readonly [bold: string, text: string][] };
+  comparison: { heading: string; label: string; names: string[]; rows: Row[]; note?: string };
+  setup: {
+    heading: string;
+    command?: string;
+    steps: readonly string[];
+    outro: string;
+    picture?: { shows: string; says: string };
+  };
+  /** Further lists, after the setup. */
+  more?: readonly {
+    heading: string;
+    intro: string;
+    command?: string;
+    items: readonly [bold: string, text: string][];
+  }[];
+  limits: { heading: string; items: readonly string[] };
+  moreLinks: readonly [href: string, label: string][];
+  faqHeading: string;
+  faqs: readonly Faq[];
+  cta: { openApp: string; installGuide: string };
+};
+
+/** Each language has the core pages; `localesOf` says which has the others. */
+export type LocalizedPages = Record<CoreSlug, LocalizedPageData> & Partial<Record<LocalizedSlug, LocalizedPageData>>;

@@ -16,6 +16,16 @@ export const QUESTIONS = [
       "Claude Code, Codex, OpenCode and Antigravity, with their own sign-in, and more from the public registry of agents that speak ACP.",
   },
   {
+    asks: "Is there a GUI for Claude Code and Codex on Linux?",
+    answer:
+      "Yes. Veynode runs on Linux, on x64 and arm64 with glibc, and shows both in the browser, with Git, terminals and web pages beside the chat. On a server without a screen, you open it from another computer or your phone.",
+  },
+  {
+    asks: "Does it replace the Claude Code or Codex CLI?",
+    answer:
+      "No. It runs the agents on your computer, with your plan or your key and their own sign-in. You can go on using them in a terminal as well.",
+  },
+  {
     asks: "Does it run on Windows?",
     answer:
       "Yes, on Windows 11, with a processor from Intel, AMD or ARM. It is the newest of the three systems. The others are macOS 13 or later with Apple silicon, and Linux. On Windows you get it from the Microsoft Store, and veynode.com/install shows each step for all three.",

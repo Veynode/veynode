@@ -1,5 +1,6 @@
 import { APP } from "../links";
 import { Command } from "../parts/Command";
+import { FaqList, type FaqItem } from "../parts/FaqList";
 import { PhonePicture } from "../parts/PhonePicture";
 import { type Row, Ways } from "../parts/Ways";
 
@@ -31,6 +32,40 @@ const ROWS: Row[] = [
     ["200 requests at once, no Server-Sent Events, a new address each time", QUICK],
     ["Free: 1 GB and 20,000 requests a month, and a warning page first", NGROK],
   ],
+];
+
+export const LOCALHOST_FAQS: readonly FaqItem[] = [
+  {
+    asks: 'Vite says "Blocked request. This host is not allowed"',
+    answer:
+      "Vite answers to localhost and IP addresses only, and a tunnel comes with a name of its own. Add that name to server.allowedHosts, such as .ts.net or .trycloudflare.com. Do not set it to true: Vite warns that any website could then send requests to your dev server.",
+    body: (
+      <>
+        Vite answers to localhost and IP addresses only, and a tunnel comes with a name of its own. Add that name to{" "}
+        <a href={VITE}>server.allowedHosts</a>, such as <code>.ts.net</code> or <code>.trycloudflare.com</code>. Do not
+        set it to <code>true</code>: Vite warns that any website could then send requests to your dev server.
+      </>
+    ),
+  },
+  {
+    asks: "The phone does not reach the IP address. Why?",
+    answer:
+      "Most often the server listens on localhost only, the computer's firewall asks and nobody answered, or the phone is in a guest network or on mobile data.",
+  },
+  {
+    asks: "Is a public address dangerous?",
+    answer:
+      "A dev server is not made for strangers: it can show source code and error pages. Close the tunnel when you are done, and take a way that only you can open when nobody else has to see it.",
+  },
+  {
+    asks: "Can I use Claude Code from the phone as well?",
+    answer: "Yes. Three ways, step by step, at veynode.com/claude-code-on-phone.",
+    body: (
+      <>
+        Yes. <a href="/claude-code-on-phone">Three ways, step by step</a>.
+      </>
+    ),
+  },
 ];
 
 /** What it says of the others is from their docs: read them again before it changes. */
@@ -129,34 +164,7 @@ export function LocalhostOnPhone() {
       </ul>
 
       <h2>Questions</h2>
-      <details open>
-        <summary>Vite says "Blocked request. This host is not allowed"</summary>
-        <p>
-          Vite answers to localhost and IP addresses only, and a tunnel comes with a name of its own. Add that name to{" "}
-          <a href={VITE}>server.allowedHosts</a>, such as <code>.ts.net</code> or <code>.trycloudflare.com</code>. Do
-          not set it to <code>true</code>: Vite warns that any website could then send requests to your dev server.
-        </p>
-      </details>
-      <details>
-        <summary>The phone does not reach the IP address. Why?</summary>
-        <p>
-          Most often the server listens on localhost only, the computer's firewall asks and nobody answered, or the
-          phone is in a guest network or on mobile data.
-        </p>
-      </details>
-      <details>
-        <summary>Is a public address dangerous?</summary>
-        <p>
-          A dev server is not made for strangers: it can show source code and error pages. Close the tunnel when you are
-          done, and take a way that only you can open when nobody else has to see it.
-        </p>
-      </details>
-      <details>
-        <summary>Can I use Claude Code from the phone as well?</summary>
-        <p>
-          Yes. <a href="/claude-code-on-phone">Three ways, step by step</a>.
-        </p>
-      </details>
+      <FaqList items={LOCALHOST_FAQS} />
     </main>
   );
 }

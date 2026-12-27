@@ -1,6 +1,25 @@
 import type { ReactNode } from "react";
 
 import { GITHUB, NPM } from "../links";
+import { FaqList, type FaqItem } from "../parts/FaqList";
+
+export const COMPARE_FAQS: readonly FaqItem[] = [
+  {
+    asks: "What is the main difference between Veynode, Orca and T3 Code?",
+    answer:
+      "Veynode connects multiple Mac, Windows and Linux computers in one browser interface and includes full remote desktop with a phone trackpad, zero usage data, end-to-end encryption and a one-command self-hosted gateway. Orca focuses on a local desktop app with many agents in worktrees and Slack/Linear bots. T3 Code focuses on a single server with native iOS and Android apps and real Android phone debugging.",
+  },
+  {
+    asks: "Which one is free for unlimited computers with no telemetry?",
+    answer:
+      "Veynode is free for any number of computers and collects no usage data or crash reports. T3 Connect's free tier includes up to 3 host computers (more require a paid T3 Chat plan), and both Orca and T3 Code have telemetry on by default until turned off.",
+  },
+  {
+    asks: "When should I pick Orca or T3 Code instead of Veynode?",
+    answer:
+      "Pick Orca if you work at one desktop with many worktrees or want Slack, Discord, GitHub and Linear bots. Pick T3 Code if you want native iOS and Android apps from the app stores or test on physical Android devices. Both also support Intel Macs and use the MIT licence, while Veynode requires Apple silicon on macOS and uses AGPL-3.0.",
+  },
+];
 
 /** The versions that were read. The links below lead to exactly these. */
 const ORCA = "https://github.com/stablyai/orca/blob/v1.4.322";
@@ -204,10 +223,17 @@ export function Versus() {
         </li>
       </ul>
 
+      <h2>Questions</h2>
+      <FaqList items={COMPARE_FAQS} />
+
       <h2>Something is wrong here?</h2>
       <p>
         All three change every week. If a cell is out of date or unfair, <a href={`${GITHUB}/issues`}>tell us</a>, also
         if you work on Orca or T3 Code, and we will correct it.
+      </p>
+      <p>
+        Comparing mobile and browser wrappers instead? See{" "}
+        <a href="/happy-coder-alternative">Veynode compared with Happy Coder and VibeTunnel</a>.
       </p>
       <p>
         To try Veynode, <a href="/install">install it step by step</a>, or read <a href={GITHUB}>its code</a> and{" "}

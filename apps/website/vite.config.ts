@@ -7,6 +7,8 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
+import { LOCALES, LOCALIZED_SLUGS, localesOf } from "./src/parts/locales";
+
 const DEMO = fileURLToPath(new URL("dist/demo", import.meta.url));
 const TYPES: Record<string, string> = {
   ".html": "text/html",
@@ -41,12 +43,13 @@ const PAGE = [
 /** Cloudflare leaves out a longer line of `_headers`, and then there is no policy. */
 const MOST_OF_A_LINE = 2000;
 
-/** The scripts that are in these pages, by their hashes. */
+/** The scripts that are in these pages, by their hashes. Data blocks such as JSON-LD are never executed. */
 async function scriptsIn(files: string[]): Promise<string> {
   const found = new Set<string>();
   for (const file of files)
-    for (const [, script] of (await readFile(file, "utf8")).matchAll(/<script\b[^>]*>(.*?)<\/script>/gs))
-      if (script) found.add(`'sha256-${createHash("sha256").update(script).digest("base64")}'`);
+    for (const [, attrs = "", script] of (await readFile(file, "utf8")).matchAll(/<script\b([^>]*)>(.*?)<\/script>/gs))
+      if (script && !/\btype=["']?application\/ld\+json\b/i.test(attrs))
+        found.add(`'sha256-${createHash("sha256").update(script).digest("base64")}'`);
   return [...found].join(" ");
 }
 
@@ -62,6 +65,15 @@ const rule = (path: string, policy: string) => {
 async function policiesOf(out: string, appPolicy: string): Promise<string> {
   const pages = (await readdir(out)).filter((name) => name.endsWith(".html")).map((name) => join(out, name));
   const rules = [rule("/*", [...PAGE, `script-src 'self' ${COUNTING} ${await scriptsIn(pages)}`].join("; "))];
+  for (const lang of LOCALES) {
+    const dir = join(out, lang);
+    if (!existsSync(dir)) continue;
+    const localized = (await readdir(dir)).filter((name) => name.endsWith(".html")).map((name) => join(dir, name));
+    if (localized.length)
+      rules.push(
+        rule(`/${lang}/*`, [...PAGE, `script-src 'self' ${COUNTING} ${await scriptsIn(localized)}`].join("; ")),
+      );
+  }
   const demo = join(out, "demo");
   if (existsSync(join(demo, "start.html")))
     rules.push(
@@ -145,11 +157,34 @@ export default defineConfig({
         { path: "/mcp-apps", prerender: { outputPath: "/mcp-apps.html" } },
         { path: "/self-hosting", prerender: { outputPath: "/self-hosting.html" } },
         { path: "/claude-code-on-phone", prerender: { outputPath: "/claude-code-on-phone.html" } },
+        { path: "/codex-from-phone", prerender: { outputPath: "/codex-from-phone.html" } },
+        {
+          path: "/claude-code-remote-control-not-working",
+          prerender: { outputPath: "/claude-code-remote-control-not-working.html" },
+        },
+        {
+          path: "/claude-code-auto-resume-after-limit",
+          prerender: { outputPath: "/claude-code-auto-resume-after-limit.html" },
+        },
+        {
+          path: "/claude-code-laptop-closed",
+          prerender: { outputPath: "/claude-code-laptop-closed.html" },
+        },
+        { path: "/mac-mini-server", prerender: { outputPath: "/mac-mini-server.html" } },
+        { path: "/happy-coder-alternative", prerender: { outputPath: "/happy-coder-alternative.html" } },
+        { path: "/ios-simulator-remote", prerender: { outputPath: "/ios-simulator-remote.html" } },
+        { path: "/agent-remote-desktop", prerender: { outputPath: "/agent-remote-desktop.html" } },
         { path: "/localhost-on-phone", prerender: { outputPath: "/localhost-on-phone.html" } },
         { path: "/several-computers", prerender: { outputPath: "/several-computers.html" } },
         { path: "/remote-desktop", prerender: { outputPath: "/remote-desktop.html" } },
         { path: "/privacy", prerender: { outputPath: "/privacy.html" } },
         { path: "/404", prerender: { outputPath: "/404.html" } },
+        ...LOCALIZED_SLUGS.flatMap((slug) =>
+          localesOf(slug).map((lang) => ({
+            path: `/${lang}/${slug}`,
+            prerender: { outputPath: `/${lang}/${slug}.html` },
+          })),
+        ),
       ],
       router: { quoteStyle: "double", semicolons: true },
     }),

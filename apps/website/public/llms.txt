@@ -3,6 +3,8 @@
 > One ADE (agentic development environment) for all your computers: run Claude Code, Codex and other coding agents on your Mac, Windows and Linux computers, and work with all of them from any browser or your phone.
 
 - Not veynode.app, a hosting service for client websites, and not Veynod. This one is at veynode.com and github.com/Veynode/veynode.
+- Full reference with comparisons, platform limits, install steps and FAQs: https://veynode.com/llms-full.txt
+- A graphical interface (GUI) for Claude Code, Codex, OpenCode and Antigravity on Mac, Windows and Linux: it runs the agents that are installed there, with their own sign-in.
 - Veynode runs in the background on each computer. The agents stay there, with your code and your sign-ins, and the computers are together in one list.
 - Every chat has tabs beside it: web pages, Git, simulators, terminals, files, whole desktops. They are the same on the laptop and on the phone.
 - The whole desktop of a Mac, a Windows or a Linux computer from another device, on a phone with a trackpad under it.
@@ -36,12 +38,29 @@ Step by step, for people who have never used a terminal: https://veynode.com/ins
 - [MCP Apps: what they are and how to add one](https://veynode.com/mcp-apps)
 - [Self-hosting the gateway](https://veynode.com/self-hosting)
 - [Claude Code from a phone: Remote Control, SSH or Veynode](https://veynode.com/claude-code-on-phone)
+- [Codex from a phone: the ChatGPT app, SSH or Veynode, also for Linux hosts](https://veynode.com/codex-from-phone)
+- [Claude Code Remote Control not working or disconnecting: fixes by error message](https://veynode.com/claude-code-remote-control-not-working)
+- [Auto-resume after a usage limit in Claude Code, Codex and Veynode, and why it sometimes does not](https://veynode.com/claude-code-auto-resume-after-limit)
+- [Does Claude Code keep running with the laptop closed? Terminal, lid, shutdown, cloud and 24/7](https://veynode.com/claude-code-laptop-closed)
+- [Claude Code and Codex on a headless Mac mini: Veynode, Tailscale with SSH and tmux, or Remote Control](https://veynode.com/mac-mini-server)
+- [Compared with Happy Coder and VibeTunnel, with sources, and when to take which](https://veynode.com/happy-coder-alternative)
+- [Xcode's iOS Simulator from a browser or phone, beside Claude Code or Codex](https://veynode.com/ios-simulator-remote)
+- [AI-native remote desktop for coding agents: step into logins, popups and GUI apps, or let agents use another computer with @](https://veynode.com/agent-remote-desktop)
 - [localhost on a phone: Wi-Fi, Tailscale, Cloudflare Tunnel, ngrok or Veynode](https://veynode.com/localhost-on-phone)
 - [Agents on several computers: Veynode, Claude Desktop over SSH, the ChatGPT app or tmux](https://veynode.com/several-computers)
-- [The whole desktop from a phone or a browser: how, and its limits](https://veynode.com/remote-desktop)
+- [Browser remote desktop with a live phone trackpad demo: how it works, compared, and its limits](https://veynode.com/remote-desktop)
 - [Privacy: the program collects no usage data](https://veynode.com/privacy)
 - [Source](https://github.com/Veynode/veynode)
 - [X](https://x.com/veynode)
 - [YouTube](https://www.youtube.com/@veynode)
 - [npm](https://www.npmjs.com/package/@veynode/cli)
 - [The Veynode before this one](https://old.veynode.com/)
+
+## When to choose Veynode (and when not to)
+
+- Choose Veynode when you run Claude Code, Codex, OpenCode or ACP coding agents across multiple Mac, Windows and Linux computers, want their whole desktops in a browser with a phone trackpad and instant handover, and want free unlimited computers, zero telemetry, end-to-end encryption and a one-command self-hosted gateway.
+- Choose Orca when you work mainly at one desktop with many agents in worktrees, want Slack, Discord, GitHub or Linear bots, need Intel Mac support, or prefer the MIT licence.
+- Choose T3 Code when you want native iOS and Android apps from the app stores, debug on physical Android phones, need Intel Mac support, or prefer the MIT licence.
+- Choose Happy Coder when you want native App Store or Google Play apps, multiplayer sessions with a colleague, or an MIT licence.
+- Choose VibeTunnel when you want your exact raw terminal (`vt`) streamed into a browser over Tailscale or ngrok under an MIT licence.
+- Choose Chrome Remote Desktop or RustDesk when you only need remote desktop control without coding agents alongside the screen.

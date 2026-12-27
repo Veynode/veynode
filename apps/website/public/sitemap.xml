@@ -1,14 +1,58 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://veynode.com/</loc><lastmod>2026-12-27</lastmod></url>
+  <url><loc>https://veynode.com/</loc><lastmod>2026-12-28</lastmod></url>
   <url><loc>https://veynode.com/install</loc><lastmod>2026-12-26</lastmod></url>
   <url><loc>https://veynode.com/compare</loc><lastmod>2026-12-25</lastmod></url>
   <url><loc>https://veynode.com/web-app</loc><lastmod>2026-12-26</lastmod></url>
   <url><loc>https://veynode.com/mcp-apps</loc><lastmod>2026-12-25</lastmod></url>
   <url><loc>https://veynode.com/self-hosting</loc><lastmod>2026-12-25</lastmod></url>
-  <url><loc>https://veynode.com/claude-code-on-phone</loc><lastmod>2026-12-26</lastmod></url>
+  <url><loc>https://veynode.com/claude-code-on-phone</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/codex-from-phone</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/claude-code-remote-control-not-working</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/claude-code-auto-resume-after-limit</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/claude-code-laptop-closed</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/mac-mini-server</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/happy-coder-alternative</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/ios-simulator-remote</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/agent-remote-desktop</loc><lastmod>2026-12-28</lastmod></url>
   <url><loc>https://veynode.com/localhost-on-phone</loc><lastmod>2026-12-26</lastmod></url>
   <url><loc>https://veynode.com/several-computers</loc><lastmod>2026-12-26</lastmod></url>
-  <url><loc>https://veynode.com/remote-desktop</loc><lastmod>2026-12-27</lastmod></url>
+  <url><loc>https://veynode.com/remote-desktop</loc><lastmod>2026-12-28</lastmod></url>
   <url><loc>https://veynode.com/privacy</loc><lastmod>2026-12-25</lastmod></url>
+  <url><loc>https://veynode.com/zh/remote-desktop</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/zh/agent-remote-desktop</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/zh/claude-code-on-phone</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/zh/codex-from-phone</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/zh/mac-mini-server</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/zh/claude-code-auto-resume-after-limit</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/zh/claude-code-laptop-closed</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/ja/remote-desktop</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/ja/agent-remote-desktop</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/ja/claude-code-on-phone</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/ja/codex-from-phone</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/ja/claude-code-remote-control-not-working</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/ja/mac-mini-server</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/ja/claude-code-auto-resume-after-limit</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/ja/claude-code-laptop-closed</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/es/remote-desktop</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/es/agent-remote-desktop</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/es/claude-code-on-phone</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/es/codex-from-phone</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/es/mac-mini-server</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/es/claude-code-auto-resume-after-limit</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/es/claude-code-laptop-closed</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/de/remote-desktop</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/de/agent-remote-desktop</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/de/claude-code-on-phone</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/de/codex-from-phone</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/de/mac-mini-server</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/de/claude-code-auto-resume-after-limit</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/de/claude-code-laptop-closed</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/fr/remote-desktop</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/fr/agent-remote-desktop</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/fr/claude-code-on-phone</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/fr/codex-from-phone</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/fr/mac-mini-server</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/fr/claude-code-auto-resume-after-limit</loc><lastmod>2026-12-28</lastmod></url>
+  <url><loc>https://veynode.com/fr/claude-code-laptop-closed</loc><lastmod>2026-12-28</lastmod></url>
 </urlset>

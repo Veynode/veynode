@@ -1,6 +1,7 @@
-import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Scripts, useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import { htmlLangOf } from "../parts/locales";
 import styles from "../styles.css?raw";
 
 /** In the page itself: nothing has to be fetched before it can be drawn. */
@@ -34,8 +35,9 @@ export const Route = createRootRoute({
 });
 
 function Document({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={htmlLangOf(pathname)} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: DRESS }} />
         <style dangerouslySetInnerHTML={{ __html: STYLES }} />

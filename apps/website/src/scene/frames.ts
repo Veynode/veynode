@@ -1,5 +1,5 @@
 import { demo } from "../node/node";
-import { $, $$, root, small, touch } from "./dom";
+import { $, $$, narrow, root, touch } from "./dom";
 
 /** The app in a frame: `demo/build.ts` makes it. */
 type AppWindow = Window & typeof globalThis & { __go?: (path: string) => void };
@@ -25,13 +25,27 @@ export type Live = {
   isWanted: boolean;
 };
 
+const isSmall = () => narrow.matches;
+const pathOfKey = (key: string) =>
+  key === "across" ? (isSmall() ? "/s/across" : "/s/across/bench?tab=screen-linux") : PATHS[key]!;
+const sizeOf = (id: string, isPhone: boolean): [number, number] =>
+  isPhone
+    ? [390, 844]
+    : isSmall() && (id === "apps" || id === "across")
+      ? [390, 640]
+      : // Between a phone and a desktop: three computers beside each other, and still to be read.
+        isSmall() && id === "overview"
+        ? [720, 820]
+        : id === "across"
+          ? [1440, 790]
+          : [1440, 900];
+
 const PATHS: Record<string, string> = {
   publish: "/s/publish",
   overview: "/overview",
   home: "/",
   desk: "/s/tide/computers/mini",
   grid: "/s/tide/bench?tab=git",
-  across: small ? "/s/across" : "/s/across/bench?tab=screen-linux",
 };
 for (const k of ["web-1", "git", "app-ios", "app-android"])
   PATHS[k.replace(/^app-|-1$/g, "")] = `/s/tide/bench?tab=${k}`;
@@ -41,16 +55,7 @@ for (const k of ["scene", "music", "shader", "plan", "ios", "android"])
 const all: Live[] = $$("[data-live]").map((el) => {
   const id = el.dataset.live!;
   const isPhone = el.classList.contains("tall");
-  const [w, h] = isPhone
-    ? [390, 844]
-    : small && (id === "apps" || id === "across")
-      ? [390, 640]
-      : // Between a phone and a desktop: three computers beside each other, and still to be read.
-        small && id === "overview"
-        ? [720, 820]
-        : id === "across"
-          ? [1440, 790]
-          : [1440, 900];
+  const [w, h] = sizeOf(id, isPhone);
   return {
     id,
     key: (id === "apps" ? "app-" : "") + el.dataset.key,
@@ -69,7 +74,7 @@ const all: Live[] = $$("[data-live]").map((el) => {
 });
 export const lives = Object.fromEntries(all.map((l) => [l.id, l])) as Record<string, Live>;
 /** Not in a window as narrow as a phone's: that shows it on the phone. */
-const canRun = (l: Live) => l.isPhone || l.w < 1440 || !small;
+const canRun = (l: Live) => l.isPhone || l.w < 1440 || !isSmall();
 
 const appIn = (l: Live) => l.frame?.contentWindow as AppWindow | null | undefined;
 const isReady = (l: Live) => l.el.classList.contains("ready");
@@ -180,13 +185,13 @@ function mount(l: Live) {
   if (l.key === "across") {
     demo.bringAcross();
     // On the phone the chat stays: there the question to answer is in it.
-    if (!small) demo.onUse = (tab) => appIn(l)?.__go?.(`/s/across/bench?tab=${tab}`);
+    demo.onUse = isSmall() ? () => {} : (tab) => appIn(l)?.__go?.(`/s/across/bench?tab=${tab}`);
   }
   const frame = (l.frame = document.createElement("iframe"));
   frame.title = l.el.getAttribute("aria-label")!;
   frame.width = String(l.w);
   frame.height = String(l.h);
-  const to = PATHS[l.key]!;
+  const to = pathOfKey(l.key);
   frame.src = `/demo/start?theme=${root.dataset.theme}&${l.isPhone ? "on=phone&" : ""}to=${encodeURIComponent(to)}`;
   l.at = l.key;
   l.img.after(frame);
@@ -201,7 +206,7 @@ function mount(l: Live) {
     // Until it is seen it may be asked for something else, and then goes there first.
     const show = () => {
       if (l.frame !== frame) return;
-      if (l.at !== l.key) w.__go!(PATHS[l.key]!);
+      if (l.at !== l.key) w.__go!(pathOfKey(l.key));
       const at = (l.at = l.key);
       settle(l);
       wear(l);
@@ -247,7 +252,7 @@ export const turn = (l: Live, key: string, again = false) => {
   const w = appIn(l);
   if (!w?.__go || !isReady(l)) return;
   l.at = key;
-  w.__go(PATHS[key]!);
+  w.__go(pathOfKey(key));
   settle(l);
 };
 
@@ -269,6 +274,24 @@ export const dress = () => {
 export function startFrames() {
   dress();
   new ResizeObserver(() => all.forEach(fit)).observe(document.body);
+  narrow.addEventListener("change", () => {
+    for (const l of all) {
+      const [w, h] = sizeOf(l.id, l.isPhone);
+      const resized = w !== l.w || h !== l.h;
+      l.w = w;
+      l.h = h;
+      picture(l);
+      if (l.frame && (!canRun(l) || resized)) {
+        const keep = l.isNear && (l.isWanted || !touch);
+        unmount(l);
+        if (keep && canRun(l)) mount(l);
+      } else if (!l.frame && l.isNear && canRun(l) && touch) {
+        cover(l);
+      } else {
+        fit(l);
+      }
+    }
+  });
   // Another tab of this page may wear the other theme, and the frames hear of it too.
   window.addEventListener("storage", (e) => {
     if (e.key === "veynode-demo-theme") setTimeout(() => all.forEach(wear), 60);

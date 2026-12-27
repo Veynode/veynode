@@ -1,6 +1,22 @@
 import { APP } from "../links";
+import { FaqList, type FaqItem } from "../parts/FaqList";
 import { PhonePicture } from "../parts/PhonePicture";
 import { type Row, Ways } from "../parts/Ways";
+
+export const SEVERAL_FAQS: readonly FaqItem[] = [
+  {
+    asks: "Can Claude Code and Codex work on different computers at once?",
+    answer: "Yes. Each chat has its computer and its agent, and they all go on at the same time.",
+  },
+  {
+    asks: "Do I have to open a port or set up a VPN?",
+    answer: "No. Each computer connects to the gateway by itself, and the gateway cannot read what it passes on.",
+  },
+  {
+    asks: "Does it work with one computer only?",
+    answer: "Yes, and then without an account, as long as you use it on that computer.",
+  },
+];
 
 const CLAUDE_SSH = "https://code.claude.com/docs/en/desktop-ssh";
 const CHATGPT = "https://learn.chatgpt.com/docs/remote-connections";
@@ -111,18 +127,7 @@ export function Several() {
       </ul>
 
       <h2>Questions</h2>
-      <details open>
-        <summary>Can Claude Code and Codex work on different computers at once?</summary>
-        <p>Yes. Each chat has its computer and its agent, and they all go on at the same time.</p>
-      </details>
-      <details>
-        <summary>Do I have to open a port or set up a VPN?</summary>
-        <p>No. Each computer connects to the gateway by itself, and the gateway cannot read what it passes on.</p>
-      </details>
-      <details>
-        <summary>Does it work with one computer only?</summary>
-        <p>Yes, and then without an account, as long as you use it on that computer.</p>
-      </details>
+      <FaqList items={SEVERAL_FAQS} />
     </main>
   );
 }

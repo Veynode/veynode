@@ -102,6 +102,11 @@ const KEPT: [what: string, why: string, until: string][] = [
     "As long as Cloudflare Web Analytics keeps them. We get counts, not who you are",
   ],
   [
+    "How often an install command is copied on this website, and how often the install script is fetched",
+    "To see whether people get as far as installing it (legitimate interest)",
+    "Three months, as totals: without an IP address or anything else that says who it was",
+  ],
+  [
     "What you write to us by mail",
     "To answer you (legitimate interest)",
     "Until it is settled, and for as long as the law may ask for it",
@@ -246,6 +251,12 @@ export function Privacy() {
       <p>
         veynode.com counts visits with Cloudflare Web Analytics: which page, from which site, with what kind of browser,
         and how fast it was. It sets no cookies. The app at app.veynode.com does not let that script run.
+      </p>
+      <p>
+        We also count two things ourselves, at Cloudflare. When you press Copy beside an install command: which command,
+        on which page, and the name of the post or site if the link you came by has one in it (<code>utm_source</code>).
+        And when the install script is fetched: whether it was the one for Windows or the one for Mac and Linux. No IP
+        address, cookie or ID is kept with either, and the program itself still counts nothing.
       </p>
 
       <h2>If this changes</h2>

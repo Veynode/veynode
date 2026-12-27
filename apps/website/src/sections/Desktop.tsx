@@ -56,15 +56,37 @@ const Layer = ({ name, box = [0, 0, 100, 100] }: { name: string; box?: Box }) =>
   ));
 
 /** The computer that stays at home, and the phone that shows its desktop: scene/desktop.ts makes them one. */
-export function Desktop() {
+export function Desktop({
+  standalone = false,
+  title,
+  lead,
+  facts,
+}: {
+  standalone?: boolean;
+  title?: string | undefined;
+  lead?: string | undefined;
+  facts?: readonly { title: string; text: string }[] | undefined;
+}) {
   return (
-    <section className="wrap" id="desktop">
+    <section className={standalone ? "wrap solo" : "wrap"} id="desktop">
       <div className="head">
-        <h2>Your computer stays at home. Its desktop comes with you.</h2>
-        <p className="lead">
-          The whole screen on your phone, with a trackpad under it. This one is live: move the pointer, and watch the
-          computer.
-        </p>
+        {standalone ? (
+          <>
+            <h1>{title ?? "Control your Mac or PC from your phone"}</h1>
+            <p className="lead">
+              {lead ??
+                "Veynode opens the whole desktop of your Mac, Windows or Linux computer in the browser of your iPhone, iPad or Android phone, with a trackpad under the screen, Esc and Ctrl keys, end-to-end encryption, and Claude Code or Codex right beside it. This one is live: move the pointer on the phone's trackpad and watch the computer."}
+            </p>
+          </>
+        ) : (
+          <>
+            <h2>Your computer stays at home. Its desktop comes with you.</h2>
+            <p className="lead">
+              The whole screen on your phone, with a trackpad under it. This one is live: move the pointer, and watch
+              the computer.
+            </p>
+          </>
+        )}
       </div>
       <div className="far">
         <div className="room" aria-hidden="true">
@@ -94,16 +116,18 @@ export function Desktop() {
         </Phone>
       </div>
       <dl>
-        {FACTS.map(({ title, text }) => (
+        {(facts ?? FACTS).map(({ title, text }) => (
           <div key={title}>
             <dt>{title}</dt>
             <dd>{text}</dd>
           </div>
         ))}
       </dl>
-      <p className="how">
-        <a href="/remote-desktop">How the remote desktop works, and what it needs</a>
-      </p>
+      {!standalone && (
+        <p className="how">
+          <a href="/remote-desktop">How the remote desktop works, and what it needs</a>
+        </p>
+      )}
     </section>
   );
 }

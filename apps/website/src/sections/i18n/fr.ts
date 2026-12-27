@@ -1,0 +1,778 @@
+import { SHELL_LINE } from "../../parts/Command";
+import { AGENTS, CLOUD, CODEX_ASKED, LIMIT, WAIT } from "../../parts/sources";
+import type { LocalizedPages } from "./types";
+
+const CHROME = "https://support.google.com/chrome/answer/1649523";
+const RUSTDESK = "https://rustdesk.com/";
+const CODEX = "https://learn.chatgpt.com/docs/remote-connections";
+const REMOTE_CONTROL = "https://code.claude.com/docs/en/remote-control";
+
+const CTA = { openApp: "Ouvrir app.veynode.com", installGuide: "Guide étape par étape (Mac / Windows / Linux)" };
+
+export const FR_PAGES: LocalizedPages = {
+  "remote-desktop": {
+    title: "Contrôler son PC ou Mac à distance depuis son téléphone · Veynode",
+    description:
+      "Contrôlez votre PC ou Mac à distance depuis un iPhone, un iPad ou un téléphone Android : tout s'ouvre dans le navigateur, sans application ni port à ouvrir. Pavé tactile sous l'écran, touches Esc et Ctrl, chiffrement de bout en bout.",
+    headline: "Contrôlez votre PC ou Mac depuis votre téléphone",
+    lead: "Ouvrez le bureau de votre Mac, Windows ou Linux dans le navigateur de votre téléphone et utilisez-le à distance. Veynode place un pavé tactile sous l'écran, avec Esc, Ctrl et les flèches. Tout est chiffré de bout en bout, et Claude Code ou Codex sont juste à côté. Testez-le en direct.",
+    hero: "desktop",
+    facts: [
+      { title: "Sans app à installer", text: "Ouvrez Safari ou Chrome sur téléphone et touchez votre ordinateur." },
+      {
+        title: "Pavé tactile et touches",
+        text: "Votre doigt ne cache rien. Esc, Ctrl, flèches et zoom sont intégrés.",
+      },
+      { title: "Reprenez la main", text: "Si un agent utilise l'écran, touchez le pavé tactile : il se met en pause." },
+      {
+        title: "Chiffré & auto-hébergé",
+        text: "Sans télémétrie ni VPN — passerelle auto-hébergeable en une commande.",
+      },
+    ],
+    gestures: {
+      heading: "Pourquoi un pavé tactile est plus pratique sur téléphone",
+      intro:
+        "Veynode place l'écran en haut et le pavé tactile en bas : votre doigt ne masque jamais les petits boutons. Les touches absentes du clavier mobile (Esc, Ctrl, flèches) se trouvent juste dessous.",
+      items: [
+        ["Déplacer le curseur", "Un doigt sur le pavé tactile (plus vite = plus loin)"],
+        ["Clic", "Touchez directement l'écran ou le pavé tactile"],
+        ["Clic droit", "Touchez avec deux doigts"],
+        ["Défiler", "Deux doigts ou maintenez la boule et poussez"],
+        ["Glisser", "Touchez et déplacez aussitôt"],
+        ["Zoomer", "Pincez l'écran"],
+        ["Changer d'espace sur Mac", "Trois doigts vers le haut ou sur le côté"],
+      ],
+      foot: "Depuis un autre ordinateur, votre souris et votre clavier fonctionnent normalement, y compris en plein écran.",
+    },
+    comparison: {
+      heading: "Comparé aux autres bureaux à distance",
+      label: "Veynode comparé à Chrome Remote Desktop, RustDesk et VNC",
+      names: ["Veynode", "Chrome Remote Desktop", "RustDesk", "VNC / Partage d'écran"],
+      rows: [
+        [
+          "Sur téléphone",
+          "Web app dans le navigateur avec pavé tactile, sans app store",
+          ["App mobile avec mode pavé tactile", CHROME],
+          ["App mobile", RUSTDESK],
+          "Client VNC",
+        ],
+        [
+          "Agents de code à côté de l'écran",
+          "Oui : Claude Code, Codex, terminaux, Git et localhost",
+          "Non",
+          "Non",
+          "Non",
+        ],
+        ["Reprise en main immédiate", "Oui : touchez et l'agent attend", "Non", "Non", "Non"],
+        [
+          "Réseau et relais",
+          "Passerelle E2EE incluse ou auto-hébergée en 1 commande",
+          "Relais Google",
+          "Relais public ou propre",
+          "Souvent VPN type Tailscale",
+        ],
+        ["Open source et télémétrie", "AGPL-3.0, sans télémétrie", "Propriétaire", "AGPL-3.0", "Variable"],
+      ],
+    },
+    setup: {
+      heading: "Configurer en 3 étapes",
+      command: SHELL_LINE,
+      steps: [
+        "Créez un compte gratuit sur app.veynode.com et collez la commande ci-dessus sur Mac ou Linux (Windows 11 via le Microsoft Store).",
+        "Une seule fois sur l'ordinateur : sur Mac, autorisez Accessibilité et Enregistrement de l'écran dans Veynode → Settings → Computers. Rien à ajouter sous Windows ; X11 / Xorg sous Linux.",
+        "Ouvrez app.veynode.com sur votre téléphone, connectez-vous et touchez votre ordinateur.",
+      ],
+      outro:
+        "Veynode ne collecte aucune donnée d'usage ni rapport de plantage. L'image, les touches et les chats sont chiffrés de bout en bout.",
+    },
+    limits: {
+      heading: "Limites actuelles",
+      items: [
+        "Après un redémarrage, il faut se connecter localement une première fois (l'écran de session et FileVault ne sont pas affichés).",
+        "Sous Windows, les boîtes d'administration (UAC) ne s'affichent pas à distance.",
+        "Linux Wayland n'est pas encore géré (utilisez X11 / Xorg ; terminaux et agents fonctionnent sans bureau).",
+        "Uniquement Mac Apple silicon (macOS 13+), pas de Mac Intel ; Linux requiert glibc (pas Alpine).",
+        "Pas de glisser-déposer de fichiers ; micro transmis uniquement vers Linux.",
+      ],
+    },
+    moreLinks: [
+      ["/fr/agent-remote-desktop", "Bureau à distance pour agents de code"],
+      ["/fr/claude-code-on-phone", "Utiliser Claude Code sur téléphone"],
+      ["/fr/mac-mini-server", "Mac mini headless pour Claude Code"],
+      ["/self-hosting", "Auto-héberger la passerelle en une commande"],
+      ["/compare", "Veynode vs Orca vs T3 Code"],
+      ["/privacy", "Confidentialité (sans télémétrie)"],
+    ],
+    faqHeading: "Questions fréquentes",
+    faqs: [
+      {
+        asks: "Pourquoi un pavé tactile sous l'écran plutôt que toucher directement ?",
+        answer:
+          "Les boutons de bureau sont trop petits pour un doigt et restent masqués au toucher. Avec le pavé tactile de Veynode, tout l'écran reste visible et Esc, Ctrl et les flèches sont juste dessous.",
+      },
+      {
+        asks: "Est-ce sécurisé sans application dédiée ?",
+        answer:
+          "Oui. Tout est chiffré de bout en bout entre vos appareils : la passerelle ne peut ni lire vos chats ni voir l'écran. Vous pouvez aussi l'auto-héberger en une commande.",
+      },
+      {
+        asks: "Faut-il ouvrir un port ou configurer Tailscale ?",
+        answer:
+          "Non. Chaque ordinateur se connecte vers l'extérieur à la passerelle chiffrée, sans redirection de port ni VPN.",
+      },
+      {
+        asks: "Que se passe-t-il si l'ordinateur est verrouillé ou en veille ?",
+        answer:
+          "Un Mac verrouillé peut être déverrouillé depuis le téléphone. Un ordinateur en veille est injoignable ; pendant qu'un agent travaille, Veynode empêche la mise en veille.",
+      },
+    ],
+    cta: CTA,
+  },
+  "agent-remote-desktop": {
+    title: "Bureau à distance pour agents de code (Claude Code & Codex) · Veynode",
+    description:
+      "Quand Claude Code ou Codex bloque sur un login OAuth, une popup système ou une app native, Veynode ouvre le bureau directement sur votre téléphone — ou laisse l'agent piloter un autre ordinateur avec @.",
+    headline: "Bureau à distance pour agents de code",
+    lead: "Lorsque Claude Code ou Codex rencontre une connexion OAuth, une boîte système ou une application graphique native, Veynode vous fait basculer sur le bureau depuis votre téléphone — ou mentionner un autre ordinateur avec @ et suivre l'agent en direct. Essayez ci-dessous.",
+    hero: "across",
+    tryLabel: "Essayez un bouton ou tapez @ dans le champ :",
+    walls: {
+      heading: "Quand le chat et SSH ne suffisent plus",
+      intro:
+        "Lire des messages sur téléphone est simple ; tout se complique dès qu'une interface graphique intervient :",
+      items: [
+        ["Connexions OAuth, 2FA et CAPTCHA :", "quand l'agent ouvre un navigateur et attend votre action humaine."],
+        ["Fenêtres système macOS / Windows :", "une demande d'autorisation ou de trousseau bloque la suite."],
+        ["Oubli de lancer la session distante :", "Claude Code tourne à la maison sans /remote-control."],
+        ["Apps natives et simulateurs :", "un tunnel localhost couvre le web, pas SwiftUI, Electron ou Unity."],
+        ["Relais pendant le computer use :", "observer l'agent et reprendre la main au pavé tactile s'il dérape."],
+      ],
+    },
+    comparison: {
+      heading: "Trois façons de gérer les tâches graphiques",
+      label: "Veynode comparé à Remote Control plus Chrome Remote Desktop et SSH plus VNC",
+      names: ["Veynode", "Remote Control + Chrome Remote Desktop", "SSH + VNC"],
+      rows: [
+        ["Apps ouvertes sur téléphone", "1 web app dans le navigateur", "2 apps distinctes", "Client SSH + client VNC"],
+        [
+          "En cas de login ou popup",
+          "Touchez l'alerte, onglet bureau à côté du chat",
+          "Changer d'app et chercher la fenêtre",
+          "Ouvrir VPN puis VNC",
+        ],
+        ["Passage de relais partagé", "Oui : toucher met l'agent en pause", "Non", "Non"],
+        ["Piloter un autre PC avec @", "Oui : demande la permission avant", "Non", "Non"],
+        [
+          "Si vous avez oublié le mode distant",
+          "Veynode tourne déjà en arrière-plan",
+          "Se connecter d'abord en bureau distant",
+          "Se connecter d'abord en SSH",
+        ],
+        ["Réseau", "Passerelle E2EE incluse ou auto-hébergée", "Relais éditeur", "VPN type Tailscale requis"],
+      ],
+    },
+    setup: {
+      heading: "Mise en place",
+      steps: [
+        "Créez un compte gratuit sur app.veynode.com et ajoutez vos ordinateurs (nombre illimité).",
+        "Sur chaque Mac, autorisez Accessibilité et Enregistrement de l'écran dans Settings → Computers (rien à ajouter sur Windows ni Linux X11).",
+        "Ouvrez app.veynode.com sur téléphone, iPad ou ordinateur : utilisez l'onglet bureau pour reprendre la main ou tapez @ dans le chat.",
+      ],
+      outro:
+        "Un agent ne pilote jamais un autre ordinateur sans demander d'abord. Vous voyez son curseur en direct à côté du chat et pouvez l'arrêter à tout moment.",
+      picture: { shows: "desk", says: "Le bureau complet à côté du chat de l'agent" },
+    },
+    limits: {
+      heading: "Limites actuelles",
+      items: [
+        "Connexion locale requise une première fois après un redémarrage.",
+        "Les dialogues administrateur (UAC) Windows ne s'affichent pas.",
+        "Linux Wayland n'est pas encore supporté (utilisez X11 / Xorg).",
+        "Mac Intel non supportés (Apple silicon requis).",
+      ],
+    },
+    moreLinks: [
+      ["/fr/remote-desktop", "Tester le pavé tactile en direct"],
+      ["/fr/mac-mini-server", "Mac mini headless avec Claude Code"],
+      ["/ios-simulator-remote", "Simulateur iOS dans le navigateur"],
+      ["/fr/claude-code-on-phone", "Utiliser Claude Code sur téléphone"],
+      ["/compare", "Veynode vs Orca vs T3 Code"],
+    ],
+    faqHeading: "Questions fréquentes",
+    faqs: [
+      {
+        asks: "Comment terminer un login OAuth ou passkey à distance ?",
+        answer:
+          "Ouvrez l'onglet bureau dans Veynode sur votre téléphone, utilisez le pavé tactile pour vous connecter dans le navigateur, puis revenez au chat.",
+      },
+      {
+        asks: "Et si j'ai oublié de lancer /remote-control avant de partir ?",
+        answer:
+          "Veynode tourne déjà en arrière-plan : ouvrez le bureau, démarrez un nouveau chat ou reprenez une session locale quand vous voulez.",
+      },
+      {
+        asks: "Un agent agit-il sur un autre ordinateur sans accord ?",
+        answer: "Non. Avec @ il demande toujours votre confirmation, et s'arrête dès que vous intervenez.",
+      },
+      {
+        asks: "Puis-je afficher seulement le simulateur iOS Xcode ?",
+        answer: "Oui, via la MCP App iOS Simulator depuis le Marketplace de Veynode.",
+      },
+    ],
+    cta: CTA,
+  },
+  "claude-code-on-phone": {
+    title: "Piloter Claude Code à distance depuis son téléphone · Veynode",
+    description:
+      "Trois façons d'utiliser Claude Code à distance depuis un téléphone : Remote Control, SSH avec tmux ou Veynode. Ce qu'il faut, comment l'installer, si une clé API suffit et ce qui se passe quand le terminal se ferme. iPhone et Android.",
+    headline: "Pilotez Claude Code à distance depuis votre téléphone",
+    lead: "Claude Code continue de tourner sur votre ordinateur. Depuis le téléphone, vous suivez son travail, validez ses actions et lui donnez des consignes. Trois solutions : Remote Control avec un abonnement Claude et un seul ordinateur, SSH et tmux si vous aimez le terminal, ou Veynode pour plusieurs machines, Codex, une clé API, l'aperçu localhost et le bureau complet.",
+    disclosure:
+      "Nous créons Veynode. Les informations sur Remote Control et Codex proviennent de leur documentation officielle (décembre 2026).",
+    comparison: {
+      heading: "Les trois méthodes comparées",
+      label: "Trois façons d'utiliser Claude Code sur téléphone",
+      names: ["Veynode", "Remote Control", "SSH et tmux"],
+      rows: [
+        ["Ce que vous voyez", "Chat avec localhost, Git, terminaux et bureau", "Le chat seul", "Un terminal"],
+        ["Agents", "Claude Code, Codex, OpenCode et plus", "Claude Code seul", "Tout agent CLI"],
+        [
+          "Prérequis",
+          "Veynode et compte gratuit (clés API incluses)",
+          ["Pro, Max, Ultra, Team ou Enterprise (pas de clé API)", REMOTE_CONTROL],
+          "Serveur SSH, client SSH et VPN type Tailscale",
+        ],
+        [
+          "Fermeture du terminal",
+          "Les agents continuent",
+          ["La session passe hors ligne", `${REMOTE_CONTROL}#limitations`],
+          "Continue dans tmux",
+        ],
+        [
+          "Notifications d'attente",
+          "Oui (sur l'écran d'accueil)",
+          ["Oui", `${REMOTE_CONTROL}#mobile-push-notifications`],
+          "Pas intégré",
+        ],
+        ["Bureau complet", "Oui (avec pavé tactile)", "Non", "Non"],
+        [
+          "Plusieurs ordinateurs",
+          "Tous dans une seule liste",
+          "Nom de la machine par session",
+          "Une connexion par machine",
+        ],
+      ],
+    },
+    setup: {
+      heading: "Installer avec Veynode",
+      command: SHELL_LINE,
+      steps: [
+        "Créez un compte gratuit sur app.veynode.com.",
+        "Exécutez la commande ci-dessus sur Mac ou Linux puis vn login (Windows 11 via le Microsoft Store).",
+        "Ouvrez app.veynode.com sur votre téléphone et ajoutez-le à l'écran d'accueil.",
+        "Activez Settings → Notifications pour être prévenu quand un agent attend.",
+        "Appuyez sur New, choisissez la machine, le dossier et Claude Code ou Codex.",
+      ],
+      outro:
+        "Votre code reste sur votre ordinateur. Veynode consomme environ 87 Mo (macOS, décembre 2026), sans télémétrie et avec chiffrement de bout en bout.",
+      picture: { shows: "publish", says: "Approuvez les actions de Claude Code depuis votre téléphone" },
+    },
+    limits: {
+      heading: "Limites à connaître",
+      items: [
+        "L'ordinateur doit rester allumé (fermer le capot d'un portable le met en veille).",
+        "Pas d'app sur l'App Store ni Google Play : c'est une web app (PWA).",
+        "Les longs diffs restent plus lisibles sur grand écran ; le mobile excelle pour valider et ajuster.",
+      ],
+    },
+    moreLinks: [
+      ["/fr/codex-from-phone", "Codex depuis un téléphone : 3 solutions"],
+      ["/fr/remote-desktop", "Tester le bureau à distance avec pavé tactile"],
+      ["/fr/agent-remote-desktop", "Reprendre la main sur un agent bloqué"],
+      ["/fr/mac-mini-server", "Mac mini headless pour Claude Code"],
+      ["/localhost-on-phone", "5 façons d'ouvrir localhost sur téléphone"],
+      ["/happy-coder-alternative", "Veynode vs Happy Coder vs VibeTunnel"],
+    ],
+    faqHeading: "Questions fréquentes",
+    faqs: [
+      {
+        asks: "Est-ce compatible avec les clés API ?",
+        answer: "Oui. Veynode pilote le CLI Claude Code déjà installé avec votre abonnement ou votre clé API.",
+      },
+      {
+        asks: "Puis-je aussi utiliser Codex ?",
+        answer: "Oui. Claude Code, Codex et OpenCode apparaissent dans la même liste avec les mêmes alertes.",
+      },
+      {
+        asks: "Est-ce adapté à l'iPad ?",
+        answer:
+          "Oui. Ajouté à l'écran d'accueil depuis Safari, Veynode affiche chat et onglets côte à côte et prend en charge les claviers externes.",
+      },
+      {
+        asks: "Puis-je reprendre une session commencée dans le terminal ?",
+        answer: "Oui via New → Continue an earlier chat (fermez-la d'abord dans le terminal).",
+      },
+    ],
+    cta: CTA,
+  },
+  "codex-from-phone": {
+    title: "Utiliser Codex depuis son téléphone : Mac, Windows, Linux · Veynode",
+    description:
+      "Trois façons de piloter Codex à distance depuis un téléphone : l'app ChatGPT, SSH avec tmux ou Veynode. Ordinateurs pris en charge, serveurs Linux compris, connexion pas à pas et que vérifier si ça ne marche pas.",
+    headline: "Pilotez Codex depuis votre téléphone",
+    lead: "Codex continue de tourner sur votre ordinateur. Depuis le téléphone, vous suivez son travail, validez ses actions et lui donnez des consignes. Avec l'app de bureau ChatGPT sur Mac ou Windows, l'app ChatGPT est la solution la plus simple. Pour joindre directement un serveur Linux, n'utiliser que le CLI de Codex ou avoir aussi Claude Code, prenez Veynode. Si vous aimez le terminal, SSH avec tmux.",
+    disclosure:
+      "Nous créons Veynode. Les informations sur l'app ChatGPT viennent de la documentation d'OpenAI (lue le 28 décembre 2026).",
+    comparison: {
+      heading: "Les trois solutions comparées",
+      label: "Trois façons d'utiliser Codex depuis un téléphone",
+      names: ["Veynode", "App ChatGPT", "SSH + tmux"],
+      rows: [
+        [
+          "Ordinateurs",
+          "Mac (Apple silicon), Windows 11 et Linux, même sans écran",
+          ["Mac et Windows avec l'app de bureau ChatGPT", CODEX],
+          "Tout ordinateur accessible en SSH",
+        ],
+        [
+          "À installer sur l'ordinateur",
+          "Veynode et le CLI de Codex",
+          ["L'app de bureau ChatGPT ; le CLI seul ne suffit pas", CODEX],
+          "Serveur SSH, tmux et le CLI de Codex",
+        ],
+        [
+          "Ce qui doit rester ouvert",
+          "L'ordinateur seulement ; Veynode tourne en arrière-plan",
+          ["L'ordinateur connecté et l'app de bureau", CODEX],
+          "L'ordinateur et la session tmux",
+        ],
+        ["Vous prévient quand il attend", "Oui", ["Oui", CODEX], "Pas tout seul"],
+        [
+          "Autres agents",
+          "Claude Code, OpenCode et d'autres dans la même liste",
+          "Codex seulement",
+          "Tous ceux du terminal",
+        ],
+      ],
+    },
+    setup: {
+      heading: "Connecter Codex avec Veynode",
+      command: SHELL_LINE,
+      steps: [
+        "Installez le CLI de Codex sur l'ordinateur et connectez-vous.",
+        "Créez un compte gratuit sur app.veynode.com.",
+        "Sur Mac ou Linux, lancez la commande ci-dessus, puis vn login. Sur Windows 11, installez Veynode depuis le Microsoft Store et connectez-vous.",
+        "Ouvrez app.veynode.com sur le téléphone, connectez-vous et ajoutez-le à l'écran d'accueil.",
+        "Activez les notifications dans Settings → Notifications, puis New : choisissez l'ordinateur, le dossier et Codex.",
+      ],
+      outro:
+        "Codex reste celui que vous avez installé, avec sa propre connexion. Le code reste sur votre ordinateur et les échanges sont chiffrés de bout en bout.",
+      picture: { shows: "home", says: "Les chats Codex et Claude Code de tous vos ordinateurs dans une liste" },
+    },
+    limits: {
+      heading: "Limites",
+      items: [
+        "L'ordinateur doit être allumé. Veynode empêche la mise en veille pendant qu'un agent travaille, mais un portable fermé s'endort.",
+        "Veynode est une web app : elle n'est ni sur l'App Store ni sur Google Play.",
+        "Les Mac à processeur Intel ne sont pas pris en charge.",
+      ],
+    },
+    moreLinks: [
+      ["/fr/claude-code-on-phone", "Piloter Claude Code à distance"],
+      ["/fr/remote-desktop", "Contrôler son PC ou Mac depuis son téléphone"],
+      ["/fr/mac-mini-server", "Contrôler un Mac mini à distance"],
+    ],
+    faqHeading: "Questions fréquentes",
+    faqs: [
+      {
+        asks: "Peut-on piloter Codex sur un serveur Linux depuis un téléphone ?",
+        answer:
+          "Avec Veynode, oui : installez le CLI de Codex et Veynode sur le serveur, et le téléphone s'y connecte directement, sans environnement de bureau. Le guide d'OpenAI ne cite comme ordinateurs pilotables que les Mac et PC Windows avec l'app de bureau ChatGPT ; un Linux peut y être ajouté comme hôte SSH.",
+      },
+      {
+        asks: "Que faire si le téléphone ne se connecte pas à Codex ?",
+        answer:
+          "Avec l'app ChatGPT, vérifiez que l'ordinateur est éveillé et en ligne, que l'app de bureau est ouverte, que « Allow other devices to connect » est activé et que le compte et l'espace de travail sont les mêmes. Sinon, refaites l'association avec le code QR.",
+      },
+      {
+        asks: "Faut-il ouvrir un port ou installer un VPN ?",
+        answer:
+          "Pas avec Veynode. Vos appareils passent par une passerelle chiffrée, que vous pouvez aussi héberger vous-même.",
+      },
+      {
+        asks: "Puis-je aussi utiliser Claude Code ?",
+        answer: "Oui. Codex et Claude Code sont dans la même liste, avec les mêmes notifications et validations.",
+      },
+    ],
+    cta: CTA,
+  },
+  "mac-mini-server": {
+    title: "Contrôler un Mac mini à distance depuis un iPhone ou PC · Veynode",
+    description:
+      "Contrôlez à distance un Mac mini sans écran depuis le navigateur d'un iPhone, d'un iPad ou d'un PC, et laissez-y tourner Claude Code et Codex 24h/24. Mise en veille, autorisations, adaptateur HDMI et trois solutions comparées.",
+    headline: "Contrôlez votre Mac mini à distance",
+    lead: "Même sans écran, un Mac mini se contrôle depuis le navigateur d'un iPhone, d'un iPad ou d'un autre ordinateur : son bureau, Claude Code et Codex, les pages localhost et le simulateur iOS. Avec Veynode, pas de VPN ni de port à ouvrir. Voici trois solutions comparées, puis l'installation étape par étape.",
+    disclosure:
+      "Nous créons Veynode. Les détails sur Remote Control proviennent de la documentation Anthropic (décembre 2026).",
+    comparison: {
+      heading: "Trois façons d'accéder au Mac mini",
+      label: "Trois façons d'exécuter des agents sur un Mac mini headless",
+      names: ["Veynode", "Tailscale, SSH et tmux", "Remote Control"],
+      rows: [
+        ["Agents", "Claude Code, Codex, OpenCode et plus", "Tout agent CLI", ["Claude Code seul", REMOTE_CONTROL]],
+        [
+          "Interface",
+          "Chats, terminaux, Git, localhost, simulateur iOS et bureau",
+          "Terminal seul",
+          ["Chat seul", REMOTE_CONTROL],
+        ],
+        ["Réseau", "Passerelle E2EE incluse / auto-hébergée", "Tailscale et SSH", "Aucun"],
+        [
+          "Portable fermé",
+          "Continue sur le Mac mini",
+          "Continue dans tmux",
+          ["Continue tant que le terminal reste ouvert", REMOTE_CONTROL],
+        ],
+        ["Bureau macOS complet", "Oui (pavé tactile mobile)", "Non (ajouter VNC)", "Non"],
+        ["Notifications", "Oui", "Non intégré", ["Oui", `${REMOTE_CONTROL}#mobile-push-notifications`]],
+      ],
+    },
+    setup: {
+      heading: "Préparer le Mac mini",
+      command: "sudo pmset -a sleep 0 displaysleep 10",
+      steps: [
+        "Désactivez la veille dans Réglages Système → Énergie ou avec la commande ci-dessus.",
+        "Installez Claude Code, Codex CLI et Xcode si nécessaire.",
+        "Installez Veynode : curl -fsSL https://app.veynode.com/install.sh | sh (service d'arrière-plan).",
+        "Créez un compte gratuit sur app.veynode.com et lancez vn login sur le Mac mini.",
+        "Pour le bureau à distance, autorisez Accessibilité et Enregistrement de l'écran dans Settings → Computers.",
+      ],
+      outro: "Sans télémétrie, chiffré de bout en bout et auto-hébergeable en une commande (`vn start --gateway`).",
+      picture: { shows: "desk", says: "Votre Mac mini headless accessible depuis votre téléphone" },
+    },
+    limits: {
+      heading: "Limites",
+      items: [
+        "Apple silicon et macOS 13+ requis (Mac mini Intel non supporté).",
+        "Connexion locale requise une fois après chaque redémarrage.",
+        "Les tâches planifiées s'exécutent une fois qu'une personne a ouvert sa session macOS. Pour un script qui doit tourner avant, utilisez launchd.",
+      ],
+    },
+    moreLinks: [
+      ["/fr/remote-desktop", "Tester le pavé tactile à distance"],
+      ["/fr/agent-remote-desktop", "Reprendre la main sur un agent bloqué"],
+      ["/ios-simulator-remote", "Simulateur iOS depuis le navigateur"],
+      ["/fr/claude-code-on-phone", "Utiliser Claude Code sur téléphone"],
+      ["/self-hosting", "Auto-héberger la passerelle"],
+    ],
+    faqHeading: "Questions fréquentes",
+    faqs: [
+      {
+        asks: "Comment contrôler un Mac mini depuis un iPhone ou un iPad ?",
+        answer:
+          "Installez Veynode sur le Mac mini et connectez-vous, autorisez Accessibilité et Enregistrement de l'écran dans Settings → Computers, puis ouvrez app.veynode.com dans le navigateur de l'iPhone ou de l'iPad. Choisissez le Mac mini : son bureau s'affiche. Après un redémarrage, il faut ouvrir une session macOS une fois.",
+      },
+      {
+        asks: "Pourquoi utiliser un Mac mini plutôt que mon ordinateur portable ?",
+        answer:
+          "Les tâches longues continuent portable fermé, vos fichiers personnels restent isolés et macOS offre Xcode et le simulateur iOS en local.",
+      },
+      {
+        asks: "Faut-il un dongle HDMI dummy ?",
+        answer:
+          "Pas pour les agents, terminaux, Git ou localhost. Utile parfois pour garder une résolution de bureau actif sans écran.",
+      },
+      {
+        asks: "Puis-je gérer mon Mac mini et mon portable ensemble ?",
+        answer: "Oui, dans une même liste gratuite, et avec @ pour laisser un agent accéder à l'autre machine.",
+      },
+      {
+        asks: "Puis-je piloter le simulateur iOS depuis Windows ou un iPad ?",
+        answer: "Oui, via la MCP App iOS Simulator ouverte à côté du chat.",
+      },
+    ],
+    cta: CTA,
+  },
+  "claude-code-auto-resume-after-limit": {
+    title: "Limite d'utilisation Claude Code et Codex : reprise automatique",
+    description:
+      "Claude Code peut reprendre seul quand la limite d'utilisation se réinitialise. Comment l'activer, pourquoi il ne reprend pas toujours, le cas de la limite hebdomadaire, la solution pour Codex et le réglage depuis un téléphone.",
+    headline: "Reprendre Claude Code et Codex après la limite d'utilisation",
+    lead: "Claude Code sait le faire seul : depuis la version 2.1.234, il attend dans le terminal ouvert et reprend quand la limite se réinitialise. Dans Codex, nous n'avons pas trouvé cette option. Dans Veynode, c'est un seul interrupteur pour les deux, accessible aussi depuis le téléphone, sans fenêtre à garder ouverte.",
+    disclosure:
+      "Nous développons Veynode. Les informations sur Claude Code et Codex viennent de leur documentation officielle (consultée le 28 décembre 2026).",
+    comparison: {
+      heading: "Ce qui reprend tout seul",
+      label: "Ce qui reprend tout seul après une limite d'utilisation",
+      names: ["Veynode", "Claude Code dans le terminal", "Claude Desktop", "Codex CLI"],
+      rows: [
+        [
+          "Reprise après la réinitialisation",
+          "Oui, une fois activée dans la conversation",
+          ["Oui, par défaut depuis la 2.1.234", WAIT],
+          ["Oui, avec une case à cocher sur la carte", LIMIT],
+          ["Option introuvable ; elle est demandée", CODEX_ASKED],
+        ],
+        [
+          "Réinitialisation dans plusieurs jours",
+          "Le même interrupteur",
+          ["Seulement si vous lancez l'attente", WAIT],
+          "La documentation ne le dit pas",
+          "–",
+        ],
+        [
+          "Si vous fermez la fenêtre",
+          "L'attente continue en arrière-plan",
+          ["L'attente s'arrête avec Claude Code", WAIT],
+          "La documentation ne le dit pas",
+          "–",
+        ],
+        [
+          "Si l'ordinateur était en veille",
+          "Reprise au réveil",
+          ["Après environ 30 minutes de veille, il faut appuyer sur Entrée", WAIT],
+          "La documentation ne le dit pas",
+          "–",
+        ],
+        ["Combien de fois de suite", "Trois", ["Trois", WAIT], "La documentation ne le dit pas", "–"],
+        [
+          "Réglage depuis le téléphone",
+          "Oui",
+          ["Pas avec Remote Control, seulement dans le terminal", WAIT],
+          "La documentation ne le dit pas",
+          "–",
+        ],
+      ],
+    },
+    setup: {
+      heading: "Avec Veynode",
+      steps: [
+        "Installez Veynode sur l'ordinateur où se trouve Claude Code ou Codex, puis ouvrez une conversation.",
+        "Quand l'agent atteint sa limite, une carte indique l'heure de réinitialisation. Activez « Continue at … » ; l'option est désactivée au départ.",
+        "Pour envoyer une autre consigne, écrivez-la puis choisissez Send later → When the limit resets dans le menu +.",
+        "Vous pouvez fermer la page. Veynode attend en arrière-plan et l'envoie à l'heure prévue.",
+      ],
+      outro: "Sur le téléphone, la même carte s'affiche et s'utilise de la même façon.",
+      picture: {
+        shows: "home",
+        says: "Les conversations Claude Code et Codex de tous vos ordinateurs, dans une seule liste",
+      },
+    },
+    more: [
+      {
+        heading: "Pourquoi Claude Code ne reprend pas",
+        intro:
+          "Vérifiez que claude --version indique au moins 2.1.234 et que « Continue automatically at usage limit » est activé dans /config. Sinon, la cause est souvent l'une de celles-ci :",
+        items: [
+          [
+            "Le terminal a été fermé.",
+            "L'attente ne recommence pas avec claude --resume. Envoyez un message pour reprendre.",
+          ],
+          ["C'est une session en arrière-plan ou claude -p.", "L'attente n'y existe pas."],
+          [
+            "Vous passez par Remote Control.",
+            "Quelqu'un doit lancer /rate-limit-options dans le terminal de cet ordinateur.",
+          ],
+          [
+            "C'est la limite hebdomadaire.",
+            "À plus de 24 heures de la réinitialisation, lancez /rate-limit-options et choisissez « Wait here, then continue automatically ».",
+          ],
+          [
+            "Il attend une autorisation.",
+            "Claude Code pose ses questions comme d'habitude et s'arrête jusqu'à votre réponse.",
+          ],
+          [
+            "Vous utilisez une clé API.",
+            "La facturation se fait à l'usage : il n'y a pas de réinitialisation à attendre.",
+          ],
+        ],
+      },
+      {
+        heading: "Dans Codex, sans Veynode",
+        intro:
+          "Regardez l'heure de réinitialisation avec /status, puis lancez codex resume --last à ce moment-là. Vous pouvez aussi laisser une commande patienter. Celle-ci, pour Mac, attend trois heures puis reprend la dernière session de ce dossier.",
+        command: "caffeinate -i sh -c 'sleep 10800; codex exec resume --last \"Continue\"'",
+        items: [
+          [
+            "Attention aux droits.",
+            "Elle s'exécute sans rien demander, avec les droits de codex exec dans vos réglages.",
+          ],
+        ],
+      },
+    ],
+    limits: {
+      heading: "Limites",
+      items: [
+        "L'interrupteur n'apparaît que si l'agent indique l'heure de réinitialisation. Tous ne le font pas.",
+        "L'ordinateur doit être allumé et éveillé à ce moment-là. Sinon, la reprise se fait au réveil.",
+        "Si l'agent demande une autorisation la nuit, il attend votre réponse.",
+      ],
+    },
+    moreLinks: [
+      ["/fr/claude-code-laptop-closed", "Claude Code continue-t-il si le PC portable est fermé ?"],
+      ["/fr/claude-code-on-phone", "Claude Code depuis un téléphone"],
+      ["/fr/codex-from-phone", "Codex depuis un téléphone"],
+    ],
+    faqHeading: "Questions fréquentes",
+    faqs: [
+      {
+        asks: "Claude Code reprend-il automatiquement après la limite ?",
+        answer:
+          "Oui, depuis la version 2.1.234, dans une session de terminal ouverte avec un abonnement claude.ai. Pas dans les sessions en arrière-plan, ni avec claude -p ou une clé API. À plus de 24 heures de la réinitialisation, lancez l'attente avec /rate-limit-options.",
+      },
+      {
+        asks: "Codex reprend-il automatiquement après la limite ?",
+        answer:
+          "Au 28 décembre 2026, nous n'avons pas trouvé cette option dans la documentation d'OpenAI, et la demande sur GitHub est toujours ouverte. Vous pouvez reprendre à la main avec codex resume, ou activer l'interrupteur dans Veynode.",
+      },
+      {
+        asks: "Est-ce un moyen de contourner la limite ?",
+        answer:
+          "Non, cela ne donne pas plus d'utilisation. L'agent attend la réinitialisation, puis consomme le nouveau quota, même pendant votre sommeil.",
+      },
+      {
+        asks: "Comment le désactiver dans Claude Code ?",
+        answer:
+          "Appuyez sur Échap dans un champ vide pour annuler une attente. Pour le désactiver complètement, ouvrez /config et désactivez « Continue automatically at usage limit ».",
+      },
+    ],
+    cta: CTA,
+  },
+  "claude-code-laptop-closed": {
+    title: "Claude Code continue-t-il quand le PC portable est fermé ?",
+    description:
+      "Capot fermé, l'ordinateur se met en veille, et Claude Code comme Codex s'arrêtent. Ce qui se passe quand on ferme le terminal, le capot ou l'ordinateur, et trois façons de les laisser tourner, même 24/7.",
+    headline: "Claude Code continue-t-il si le PC portable est fermé ?",
+    lead: "Sur ce portable, non. Sans réglage particulier, il se met en veille quand on ferme le capot, et Claude Code ou Codex reste à l'arrêt jusqu'au réveil. Pour que le travail continue, lancez l'agent là où rien ne se met en veille : dans le cloud, ou sur un autre ordinateur à vous qui reste allumé, accessible depuis le portable et le téléphone.",
+    disclosure:
+      "Nous développons Veynode, qui sert à la deuxième solution. Les informations sur les autres outils viennent de leur documentation officielle (consultée le 28 décembre 2026).",
+    comparison: {
+      heading: "Ce qui se passe selon ce que vous fermez",
+      label: "Ce que fait l'agent quand on ferme le terminal, le capot ou l'ordinateur",
+      names: ["Veynode", "claude dans le terminal", "claude --bg", "Claude Code dans le cloud"],
+      rows: [
+        [
+          "Vous fermez le terminal ou la page",
+          "Continue",
+          ["S'arrête", AGENTS],
+          ["Continue", AGENTS],
+          ["Continue", CLOUD],
+        ],
+        [
+          "Vous fermez le portable",
+          "En pause jusqu'au réveil",
+          "En pause jusqu'au réveil",
+          ["En pause jusqu'au réveil", AGENTS],
+          ["Continue", CLOUD],
+        ],
+        [
+          "Vous éteignez l'ordinateur",
+          "S'arrête ; la conversation est conservée",
+          "S'arrête",
+          ["S'arrête", AGENTS],
+          ["Continue", CLOUD],
+        ],
+        [
+          "Où il travaille",
+          "Sur votre ordinateur, avec ses fichiers et ses programmes",
+          "Sur votre ordinateur",
+          "Sur votre ordinateur",
+          ["Sur les serveurs d'Anthropic, avec une copie depuis GitHub", CLOUD],
+        ],
+        ["Agents", "Claude Code, Codex, OpenCode et d'autres", "Claude Code", "Claude Code", "Claude Code"],
+      ],
+      note: "Codex a aussi un cloud : selon OpenAI, une tâche peut y continuer pendant que votre ordinateur est en veille.",
+    },
+    setup: {
+      heading: "Sur un ordinateur qui reste allumé, avec Veynode",
+      command: SHELL_LINE,
+      steps: [
+        "Prenez un ordinateur qui peut rester allumé : un Mac mini, un vieux PC sous Linux ou un serveur loué. Installez-y Claude Code ou Codex et connectez-vous.",
+        "Sur Mac ou Linux, y compris en SSH, lancez la commande ci-dessus, puis vn login. Sur Windows 11, installez Veynode depuis le Microsoft Store.",
+        "Ouvrez app.veynode.com sur le portable et démarrez une conversation sur cet ordinateur.",
+        "Fermez le portable. L'agent continue, et vous retrouvez la même conversation sur le téléphone.",
+      ],
+      outro:
+        "Tant qu'un agent travaille, Veynode empêche la mise en veille automatique de cet ordinateur. Dans Settings → Computers, Prevent sleep peut aussi être réglé sur Always.",
+      picture: { shows: "home", says: "Les conversations de tous vos ordinateurs, y compris celui qui reste allumé" },
+    },
+    more: [
+      {
+        heading: "Si vous n'avez que ce portable",
+        intro: "Empêchez sa mise en veille. Laissez-le sur un bureau et non dans un sac, car il chauffe.",
+        items: [
+          [
+            "Capot ouvert et branché.",
+            "Veynode empêche la veille tant qu'un agent travaille. Dans un simple terminal sur Mac, lancez caffeinate -i claude.",
+          ],
+          ["MacBook fermé.", "Branchez-le sur secteur, avec un écran externe, un clavier et une souris."],
+          [
+            "PC portable Windows fermé.",
+            "Panneau de configuration → Options d'alimentation → Choisir l'action qui suit la fermeture du capot : réglez « Sur secteur » sur « Ne rien faire ».",
+          ],
+          [
+            "PC portable Linux fermé.",
+            "Mettez HandleLidSwitch=ignore dans logind.conf et redémarrez. GNOME ou KDE peuvent avoir leur propre réglage en plus.",
+          ],
+        ],
+      },
+      {
+        heading: "Tâches à heure fixe",
+        intro: "Là aussi, tout dépend de l'ordinateur éveillé à ce moment-là.",
+        items: [
+          [
+            "Claude Desktop :",
+            "une tâche locale ne s'exécute que si l'application est ouverte et l'ordinateur éveillé ; une tâche dans le cloud, même ordinateur éteint.",
+          ],
+          ["Codex :", "une tâche qui utilise des fichiers locaux exige l'ordinateur allumé et l'application ouverte."],
+          [
+            "Veynode :",
+            "dans Scheduled, vous choisissez l'ordinateur, le dossier et l'agent. Une exécution manquée pendant la veille est rattrapée une fois au réveil.",
+          ],
+        ],
+      },
+    ],
+    limits: {
+      heading: "Limites",
+      items: [
+        "Veynode ne peut ni garder éveillé un portable fermé, ni réveiller un ordinateur en veille.",
+        "Si l'agent demande une autorisation, il attend votre réponse. Le téléphone peut vous prévenir.",
+        "Après le redémarrage d'un Mac, quelqu'un doit ouvrir sa session une fois avant que Veynode se relance.",
+      ],
+    },
+    moreLinks: [
+      ["/fr/mac-mini-server", "Contrôler un Mac mini à distance"],
+      ["/fr/claude-code-auto-resume-after-limit", "Reprise automatique après la limite"],
+      ["/fr/claude-code-on-phone", "Claude Code depuis un téléphone"],
+    ],
+    faqHeading: "Questions fréquentes",
+    faqs: [
+      {
+        asks: "Claude Code continue-t-il si je ferme mon PC portable ?",
+        answer:
+          "Pas sur ce portable : il se met en veille et Claude Code s'arrête jusqu'au réveil. Une session dans le cloud continue, tout comme Claude Code sur un autre ordinateur qui reste allumé.",
+      },
+      {
+        asks: "Codex continue-t-il si je ferme mon PC portable ?",
+        answer:
+          "En local, non, pour la même raison. Selon OpenAI, une tâche dans le cloud peut continuer pendant la veille. La CLI Codex sur un ordinateur qui reste allumé continue aussi.",
+      },
+      {
+        asks: "caffeinate fonctionne-t-il capot fermé ?",
+        answer:
+          "Non. caffeinate -i empêche la veille due à l'inactivité. Fermer le capot met quand même le Mac en veille.",
+      },
+      {
+        asks: "Et si je verrouille seulement l'écran ?",
+        answer:
+          "Tout continue tant que l'ordinateur n'est pas en veille. Un écran verrouillé ou éteint n'arrête pas un agent.",
+      },
+      {
+        asks: "Comment faire tourner Claude Code 24/7 ?",
+        answer:
+          "Sur un ordinateur toujours allumé, comme un Mac mini, un vieux PC sous Linux ou un serveur loué, que vous retrouvez depuis le portable ou le téléphone. Les limites de votre abonnement ne changent pas.",
+      },
+    ],
+    cta: CTA,
+  },
+};

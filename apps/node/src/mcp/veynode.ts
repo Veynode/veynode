@@ -354,7 +354,8 @@ function handOverTool({ bench }: Beside, handOver: HandOver): OwnTool {
     description:
       "Asks the person to do what only they can: sign in, use a passkey, enter a code, answer a prompt of the system. For " +
       "a password or a key alone there is ask_secret, for a command offer_command. It does not wait for them. End your " +
-      "turn after it: their next message says how it went, and then you check it yourself before you go on.",
+      "turn after it: their next message says how it went, and then you check it yourself before you go on. Until then no " +
+      "agent can use that place, so do first what else you need there.",
     reads: false,
     input: z.strictObject({
       task: words(200).describe("What to do, short, as the person reads it: Sign in to the shop"),
@@ -370,7 +371,7 @@ function handOverTool({ bench }: Beside, handOver: HandOver): OwnTool {
       else if (tab?.kind === "terminal") handOver({ ...said, terminal: { tabId: tab.id, title: titleOf(tab) } });
       else if (tab) throw new Error("Only a web page or a terminal can be handed over");
       else handOver(said);
-      return `The person sees it now${tab?.kind === "web" ? ", with that page, and it is theirs until they are done" : ""}. End your turn`;
+      return `The person sees it now${tab?.kind === "web" ? ", with that page, and it is theirs until they press Done or write to you" : ""}. End your turn`;
     },
   });
 }

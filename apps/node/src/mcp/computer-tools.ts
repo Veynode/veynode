@@ -7,6 +7,7 @@ import { z } from "zod";
 import { smallPicture } from "../bench/windows";
 import { tidyAway } from "../store/held";
 import { type Act, type Computer, type ComputerUser, on, placeOf } from "./computer";
+import { isBar } from "./computer-limits";
 import type { Need } from "./consent";
 import type { SecretTarget } from "./secret";
 import { define, type OwnTool } from "./tool";
@@ -92,6 +93,8 @@ const STEPS_MS = 40_000;
 const SETTLE_MS = 300;
 /** Behind another agent's click one waits longer than for its own, and here nobody tries again. */
 const STEP_CLICK_MS = 4000;
+/** Until the title of a page that was opened says which it is. */
+const LOADS_MS = 1500;
 const opens = z.enum(["window", "menu", "sheet", "popover", "alert"]);
 const step = z.object({
   do: z.enum(["click", "right_click", "type", "replace", "press", "select", "scroll", "wait"]),
@@ -144,8 +147,11 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
   const at = placeOf(user);
   const look = (command: string, args: Record<string, unknown>, more: Pick<Act, "ms" | "sees" | "titled"> = {}) =>
     computer.run(user, { command, args, ...more });
-  const act = async (command: string, args: Record<string, unknown>, more: { real?: true; needs?: Need } = {}) =>
-    outcomeOf(await computer.run(user, { command, args, acts: true, ...more }));
+  const act = async (
+    command: string,
+    args: Record<string, unknown>,
+    more: Pick<Act, "real" | "needs" | "keysTo"> = {},
+  ) => outcomeOf(await computer.run(user, { command, args, acts: true, ...more }));
   /** An app that was too busy for that gets the whole time, once it is sure that nothing was clicked. */
   const click = (command: string, args: Record<string, unknown>) =>
     act(command, { ...args, timeout_ms: CLICK_MS }).catch((error: unknown) => {
@@ -160,7 +166,7 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
     return all.length <= MOST_TEXT ? all : `${await outline()}\n${TOO_MUCH}`;
   };
   const windows = async (args: Record<string, unknown>, more: Pick<Act, "titled"> = {}) =>
-    (await look("list_windows", args, more)) as Window[];
+    ((await look("list_windows", args, more)) as Window[]).filter((window) => !isBar(window));
   const clickAt = async (window: string, at: Place) => {
     const seen = pictured.get(window);
     if (!seen) throw new Error("`at` is a place in the picture of a window: take one with computer_screenshot first");
@@ -333,7 +339,7 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
         const said = await computer.run(user, {
           command: "batch",
           args: { commands_json: JSON.stringify(entries), stop_on_error: true, timeout_ms: STEPS_MS },
-          ...{ acts: true, many: true, ms: STEPS_MS + 5000 },
+          ...{ acts: true, many: true, ms: STEPS_MS + 5000, keysTo: window_id },
         });
         const { text, isDone, opened } = stepsOf(said, steps);
         const seen = await see(opened === undefined ? { app, window_id } : { window_id: opened }).catch(
@@ -342,6 +348,30 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
         const all = `${text}\n\n${seen}`;
         if (!isDone) throw new Error(all);
         return all;
+      },
+    }),
+    define({
+      name: "computer_go",
+      title: "Open an address in a browser",
+      description:
+        "Opens an address as a tab of a browser that the person uses, in the background. For the next page use the links " +
+        "in the tab you have, or this with `instead_of`, and never open a window for each page with a command.",
+      reads: false,
+      input: z.object({
+        app: app.describe("The browser, as in computer_windows"),
+        address: z.string().min(1).max(4000),
+        instead_of: ref
+          .optional()
+          .describe("The Close button of the tab you opened before and are done with. Never of one of the person's"),
+      }),
+      run: async ({ app, address, instead_of }) => {
+        await computer.openPage(user, app, address);
+        const closed = instead_of === undefined ? undefined : await click("click", { ref_id: instead_of });
+        await look("wait", { ms: LOADS_MS });
+        const all = windowsOf(await windows({ app }, { titled: true }));
+        return [`It is open as a tab in one of these`, closed && `The other tab: ${closed}`, all]
+          .filter(Boolean)
+          .join("\n");
       },
     }),
     define({
@@ -364,8 +394,12 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
         "Presses a key or a combination in an app: return, escape, tab, down, shift+tab, cmd+s. One with cmd, ctrl or alt " +
         "only reaches the app in front. In another one click the menu's item instead: computer_look with `part` menubar.",
       reads: false,
-      input: z.object({ app, keys: z.string().min(1) }),
-      run: ({ app, keys }) => act("press", { app, combo: keys }),
+      input: z.object({
+        app,
+        window: where.window.describe("Of a browser: nothing is pressed when the keys would go to another one"),
+        keys: z.string().min(1),
+      }),
+      run: ({ app, window, keys }) => act("press", { app, combo: keys }, { keysTo: window }),
     }),
     define({
       name: "computer_select",

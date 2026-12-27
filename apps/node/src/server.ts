@@ -270,8 +270,10 @@ export function serve(options: ServerOptions) {
 
   /** Why agents have to leave the screens alone now. `acts`: one that wants to do more than look. */
   const held = (acts: boolean) => {
-    if (desktop.isControlled || sessions.list().some(({ takeover }) => takeover && isOnScreen(takeover)))
-      return "The person has taken over the screen";
+    if (desktop.isControlled) return "The person has taken over the screen";
+    const theirs = sessions.list().find(({ takeover }) => takeover && isOnScreen(takeover));
+    if (theirs)
+      return `The person has the screen for what the chat “${theirs.title}” asked of them, until they press Done or write there`;
     // Else an agent could press the answer itself.
     if (acts && sessions.isAsking((id) => [...sockets].some(isOpen(id))))
       return "A question in Veynode waits for the person's answer";

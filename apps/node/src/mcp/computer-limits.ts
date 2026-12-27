@@ -24,6 +24,7 @@ export type Window = {
   is_focused?: boolean;
   visible?: boolean;
   minimized?: boolean;
+  bounds?: { width: number; height: number };
 };
 type Part = { ref_id?: string; role?: string; value?: unknown; children?: Part[] };
 
@@ -43,12 +44,17 @@ const FIELD = /^(textfield|combobox)$/;
 /** So deep the field is in a window, where groups that say nothing do not count. */
 const FIELD_DEPTH = 8;
 const READ_MS = 1500;
-/** The next time for one that did not answer by then: a browser that has just begun may need this. */
+/** For one that did not answer by then: a browser that has just begun, or a large page, may need this. */
 const LATE_MS = 10_000;
 /** For the titles of all windows together. */
 const TITLES_MS = 3000;
 /** A window without such a field is looked through again after this long: it may have been in full screen. */
 const AGAIN_MS = 30_000;
+
+/** In full screen macOS has the bars of a window as windows of their own, without a title. */
+const BAR = 60;
+export const isBar = ({ title, app_name, bounds }: Window): boolean =>
+  bounds !== undefined && Math.min(bounds.width, bounds.height) < BAR && (!title || title === app_name);
 
 /** What is done with a window or an app as such, and with nothing in it. */
 const AROUND =
@@ -57,6 +63,9 @@ export const isInside = (command: string): boolean => !AROUND.test(command);
 
 const OURS = "Veynode is only the person's to use. You may look at it, but not click, press or type in it";
 const LATE = "The browser did not say in time which page it shows. Try again";
+const keysAnywhere = (app: string) =>
+  `${app} is not in front and has several windows, so the keys could go to the wrong one. Nothing was pressed. Click a ` +
+  "button, a link or a suggestion instead. computer_go opens an address";
 const HIDDEN = "(The person keeps this page from agents)";
 const UNREAD = "(Not known yet: look at the window)";
 
@@ -122,6 +131,18 @@ export class Limits {
     return told;
   }
 
+  /**
+   * The window of a browser that gets the keys. Undefined for other apps. A browser with several that is not in front may
+   * send them to any of these, whatever has the focus: return then sends off a form in the wrong one.
+   */
+  async keyWindow(ask: AskDesktop, app: string): Promise<Window | undefined> {
+    if (!(await this.isBrowser(ask, app))) return undefined;
+    const windows = await listed(ask, app);
+    const front = windows.find(({ is_focused }) => is_focused);
+    if (!front && windows.length > 1) throw new Error(keysAnywhere(app));
+    return front ?? windows[0];
+  }
+
   /** By the name that an agent gave, and by the one it has. */
   async isBrowser(ask: AskDesktop, app: string, window_id?: string): Promise<boolean> {
     return isBrowser(app) || (await this.#named(ask, app, window_id)).some(({ app_name = "" }) => isBrowser(app_name));
@@ -182,7 +203,9 @@ export class Limits {
     } else if (isFresh && known.ref === undefined && !known.isLate) return await judge("");
     const ms = timeFor(known?.isLate ? LATE_MS : READ_MS);
     if (until !== undefined && (ms <= 0 || (known?.isLate && isFresh))) return LATE;
-    const text = await this.#find(ask, window.id, ms);
+    let text = await this.#find(ask, window.id, ms);
+    // An agent that hears of it opens the page once more, in another window.
+    if (text === undefined && until === undefined && ms < LATE_MS) text = await this.#find(ask, window.id, LATE_MS);
     return text === undefined ? LATE : await judge(text);
   }
 
@@ -240,7 +263,7 @@ function titleIn(title: string, app = ""): string {
 
 const listed = async (ask: AskDesktop, app: string | undefined): Promise<Window[]> => {
   const said = await ask("list_windows", app === undefined ? {} : { app });
-  return Array.isArray(said) ? (said as Window[]) : [];
+  return Array.isArray(said) ? (said as Window[]).filter((window) => !isBar(window)) : [];
 };
 const textOf = (value: unknown): string => (typeof value === "string" ? value : "");
 

@@ -11,8 +11,6 @@ import { tell } from "../../shell/tell"
 import { useAppNavigator } from "../../navigation"
 import { useOpenSession } from "./session-link"
 
-/** Who used the chat that is open not longer ago than this means that one. */
-const JUST_NOW_MS = 60_000
 /** By then the node has given up on the words in the window. */
 const TEXT_MS = 15_000
 
@@ -28,21 +26,18 @@ async function land(shot: string, chat: string, one: Attachment): Promise<void> 
 
 /**
  * Both Command or Ctrl keys were pressed in another app: the window there goes along with the next words. In the chat that is
- * open if the person was just at it, or else in a new one.
+ * open, however long the person was in the other app, or else in a new one.
  */
 export function useFrontWindow(startNew: () => void) {
   const navigator = useAppNavigator()
   const open = useOpenSession()
-  const usedAt = useRef(Number.NEGATIVE_INFINITY)
   /** Who waits for the words of which picture. */
   const waiting = useRef(new Map<string, (text: string | undefined) => void>())
 
   const take = useEffectEvent(({ shot, app, picture, problem }: WindowShot) => {
     if (!picture) return void toast.error(problem)
-    const isJustNow = performance.now() - usedAt.current < JUST_NOW_MS
     const isChat = nodes.view().sessions.some(({ id, agent }) => id === open && agent !== undefined)
-    const chat = open !== undefined && isChat && isJustNow ? open : NEW_CHAT
-    usedAt.current = performance.now()
+    const chat = open !== undefined && isChat ? open : NEW_CHAT
     if (chat === NEW_CHAT) startNew()
     else {
       if (navigator.getState().overlays.length > 0) navigator.closeOverlay()
@@ -71,18 +66,10 @@ export function useFrontWindow(startNew: () => void) {
   useEffect(() => {
     const bridge = windowBridge()
     if (!bridge) return
-    const use = () => void (usedAt.current = performance.now())
-    window.addEventListener("pointerdown", use, true)
-    window.addEventListener("keydown", use, true)
-    const unlisten = bridge.listen((said: WindowSaid) => {
+    return bridge.listen((said: WindowSaid) => {
       if (!("command" in said)) return
       if (said.command === "shot") take(said)
       else if (said.command === "shot-text") waiting.current.get(said.shot)?.(said.text)
     })
-    return () => {
-      window.removeEventListener("pointerdown", use, true)
-      window.removeEventListener("keydown", use, true)
-      unlisten()
-    }
   }, [])
 }

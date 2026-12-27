@@ -292,6 +292,8 @@ export function precede(timeline: Timeline, part: LogPart): Timeline {
 
 function handedBack(answer: Given): TakeoverItem["answer"] {
   if (answer.kind === "decline" && answer.refused) return "declined"
+  // They went on in words, or it was stopped.
+  if (answer.kind === "cancelled") return "ended"
   if (answer.kind !== "handed_back") return "skipped"
   if ("ended" in answer) return "ended"
   return answer.done ? "done" : "failed"

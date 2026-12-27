@@ -919,7 +919,10 @@ export class AgentSession extends BaseSession implements Correspondent {
       this.#keepCut(undefined);
       this.#background.goOn();
       // Nor is it when they only gave what it asked for, or ran a command.
-      if (!kept.every((block) => isAgentsWords(block) || isOfShell(block))) this.#letGoOfQueue();
+      if (!kept.every((block) => isAgentsWords(block) || isOfShell(block))) {
+        this.#letGoOfQueue();
+        this.#questions.handBack();
+      }
     }
     // It is one of theirs here from now on.
     this.record.synced = undefined;

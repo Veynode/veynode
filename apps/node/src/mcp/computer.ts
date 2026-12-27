@@ -1,6 +1,6 @@
 import type { ComputerPermission, ComputerUse, ComputerUseStatus } from "@veynode/protocol";
 
-import { type AskDesktop, isInside, type Kept, Limits, type Window } from "./computer-limits";
+import { addressIn, type AskDesktop, isInside, type Kept, Limits, type Window } from "./computer-limits";
 import { type Envelope, type Pointer, Seat, type Seen } from "./computer-seat";
 import { Allowances } from "./allowances";
 import { permit, PERMISSION_NAMES, systemNeed, type SystemSettings } from "./permit";
@@ -48,6 +48,8 @@ export type Act = {
   real?: boolean;
   needs?: Need | undefined;
   many?: boolean;
+  /** The window that is to get the keys. Without it: the one with the refs of the same `batch`. */
+  keysTo?: string | undefined;
   /** The agent is told the titles of the windows it answers. */
   titled?: boolean;
   /** How long it may take. */
@@ -182,11 +184,13 @@ export class Computer {
   /** Does it once the person and the system let it, and answers what agent-desktop did. */
   async run(user: ComputerUser, act: Act): Promise<unknown> {
     const { command, args, acts = false, sees, real, titled } = act;
+    const keysTo = act.keysTo ?? this.#windowOfRefs(args);
     return await this.#let(user, { ...act, at: this.#placeIn(args) }, this.#appsOf(args), async (signal, seat) => {
       const ask = this.#asker(seat, signal);
       const limits = this.#limits.get(seat)!;
       const check = async (inside: Record<string, unknown>) => {
         const places = await this.#placesOf(ask, limits, inside);
+        if (acts) places.push(...(await this.#keysOf(ask, limits, { command, args: inside }, keysTo)));
         const each = new Map(places.map((place) => [`${place.app} ${place.window_id}`, place]));
         for (const place of each.values()) await limits.check(ask, place, acts);
         signal.throwIfAborted();
@@ -214,14 +218,35 @@ export class Computer {
   /** Lets it do something in an app by another way, by the same rules. `signal` ends it. */
   async let<T>(
     user: ComputerUser,
-    { app, needs, ms }: { app: string; needs: Need; ms: number },
-    how: (signal: AbortSignal, checkPages: (urls: string[]) => void) => Promise<T>,
+    { app, needs, ms }: { app: string; needs?: Need; ms: number },
+    how: (signal: AbortSignal, checkPages: (urls: string[]) => void, isBrowser: () => Promise<boolean>) => Promise<T>,
   ): Promise<T> {
     return await this.#let(user, { acts: true, many: true, needs, ms, at: { app } }, [app], async (signal, seat) => {
       const limits = this.#limits.get(seat)!;
-      await limits.checkApp(this.#asker(seat, signal), app);
+      const ask = this.#asker(seat, signal);
+      await limits.checkApp(ask, app);
       this.#goTo(user.sessionId, { app });
-      return await how(signal, (urls) => limits.checkPages(urls));
+      return await how(
+        signal,
+        (urls) => limits.checkPages(urls),
+        () => limits.isBrowser(ask, app),
+      );
+    });
+  }
+
+  /** Opens an address as a tab of a browser, which stays where it is: in the background no keys are sure to get there. */
+  async openPage(user: ComputerUser, app: string, address: string): Promise<void> {
+    const url = addressIn(address)?.href;
+    if (url === undefined) throw new Error("This is not the address of a web page");
+    await this.let(user, { app, ms: ACT_MS }, async (signal, checkPages, isBrowser) => {
+      if (!(await isBrowser())) throw new Error(`${app} is not known as a browser`);
+      checkPages([url]);
+      if (process.platform !== "darwin")
+        throw new Error("Only a Mac can do this. Open it with the browser's own command");
+      signal.throwIfAborted();
+      const opening = Bun.spawn(["open", "-g", "-a", app, url], { stdout: "ignore", stderr: "pipe", signal });
+      const why = (await new Response(opening.stderr).text()).trim();
+      if (why !== "") throw new Error(`${app} did not open it: ${why}`);
     });
   }
 
@@ -465,8 +490,8 @@ export class Computer {
     { commands_json, ...args }: Record<string, unknown>,
   ): Promise<Seen[]> {
     const { app, window_id, ms, window: title } = args;
-    // It only waits: for some time, or for a window that is not there yet.
-    if (ms !== undefined || title !== undefined) return [];
+    // It only waits: for some time, or for a window that is not there yet. Where keys go is found out by itself.
+    if (ms !== undefined || title !== undefined || args.combo !== undefined) return [];
     const places: Seen[] = [];
     for (const one of entriesOf(commands_json)) places.push(...(await this.#placesOf(ask, limits, one)));
     for (const ref of refsOf(args)) {
@@ -485,6 +510,25 @@ export class Computer {
     } else if (typeof app === "string") places.push({ app });
     else if (commands_json === undefined && refsOf(args).length === 0) places.push({});
     return places;
+  }
+
+  /** Where the keys of these commands go: agent-desktop sends them to an app, and not to one of its windows. */
+  async #keysOf(ask: AskDesktop, limits: Limits, given: Command, keysTo: string | undefined): Promise<Seen[]> {
+    const places: Seen[] = [];
+    for (const { command, args } of commandsOf(given)) {
+      if (command !== "press" || typeof args.app !== "string") continue;
+      const { app } = args;
+      const window = await limits.keyWindow(ask, app);
+      if (window && keysTo !== undefined && window.id !== keysTo) throw new Error(keysElsewhere(app, window, keysTo));
+      places.push({ app, window_id: window?.id });
+    }
+    return places;
+  }
+
+  /** The window that the last ref in it is of. */
+  #windowOfRefs(args: Record<string, unknown>): string | undefined {
+    const refs = [args, ...entriesOf(args.commands_json)].flatMap(refsOf);
+    return refs.map((ref) => this.#placeOf.get(snapshotOf(ref))?.window_id).findLast(Boolean);
   }
 
   /** Where a command does something or looks, as far as is known: of several the last one. */
@@ -535,7 +579,8 @@ export class Computer {
     if (said.ok) return said.data;
     // Taken back in the system's settings since.
     if (said.error?.code === "PERM_DENIED") this.#isPermitted = false;
-    throw new Error(JSON.stringify(said.error));
+    const error = JSON.stringify(said.error);
+    throw new Error(NOT_THERE.test(error) ? `${error}\n${MAY_BE_ELSEWHERE}` : error);
   }
 
   /** Passes once the system permits it. */
@@ -707,11 +752,23 @@ type Snapshot = { app?: string; window?: { id?: string } };
 const snapshotOf = (ref: string): string => ref.slice(1).split(":")[0]!;
 const refsOf = ({ ref_id, from, to, element, root }: Record<string, unknown>): string[] =>
   [ref_id, from, to, element, root].filter((ref) => typeof ref === "string");
+type Command = { command: string; args: Record<string, unknown> };
+/** Those of a `batch`, or the one there is. */
+const commandsOf = (one: Command): Command[] =>
+  typeof one.args.commands_json === "string" ? (JSON.parse(one.args.commands_json) as Command[]) : [one];
 /** What each command of a `batch` is given. */
 const entriesOf = (commands_json: unknown): Record<string, unknown>[] =>
-  typeof commands_json === "string"
-    ? (JSON.parse(commands_json) as { args: Record<string, unknown> }[]).map(({ args }) => args)
-    : [];
+  typeof commands_json === "string" ? (JSON.parse(commands_json) as Command[]).map(({ args }) => args) : [];
+
+const keysElsewhere = (app: string, { id, title = "" }: Window, keysTo: string) =>
+  `The keys of ${app} go to its window ${id} ${JSON.stringify(title)} now, and not to ${keysTo}. Nothing was pressed. ` +
+  `Click a button or a link in ${keysTo} instead`;
+
+/** agent-desktop does not find a window, or nothing in it. */
+const NOT_THERE = /"WINDOW_NOT_FOUND"|"window_without_accessibility_element"/;
+const MAY_BE_ELSEWHERE =
+  "It may still be there, on another desktop of the person's or behind an app in full screen. Look at computer_windows " +
+  "again in a while or ask them, and do not open the same once more";
 
 /** Behind what happens on another computer than the agent's. */
 export const on = (at: string | undefined): string => (at === undefined ? "" : ` on ${at}`);

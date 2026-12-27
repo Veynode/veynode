@@ -954,6 +954,14 @@ test("what only the person can do is there after the turn, and how it went is th
     await until("idle");
   }
 
+  // Who writes is done there too, and need not press Done.
+  await handOver();
+  forget();
+  await ask("session/prompt", { sessionId, id: crypto.randomUUID(), prompt: [{ type: "text", text: "Go on" }] });
+  await entry("answer", ({ answer }) => answer.kind === "cancelled");
+  await entry("turn_end");
+  expect((await until("idle")).takeover).toBeUndefined();
+
   // Another one takes the place of the first, and Stop ends it without a word to the agent.
   await handOver();
   await handOver();
@@ -961,7 +969,7 @@ test("what only the person can do is there after the turn, and how it went is th
   await ask("session/cancel", { sessionId });
   expect((await until("idle")).takeover).toBeUndefined();
   const { events } = await ask("session/open", { sessionId, after: 0 });
-  expect(events.filter(({ type }) => type === "prompt")).toHaveLength(8);
+  expect(events.filter(({ type }) => type === "prompt")).toHaveLength(10);
   expect(events.at(-1)).toMatchObject({ type: "answer", answer: { kind: "cancelled" } });
 });
 

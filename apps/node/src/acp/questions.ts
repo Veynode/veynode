@@ -1,4 +1,4 @@
-import { withAskCard } from "@veynode/protocol";
+import { isOnScreen, withAskCard } from "@veynode/protocol";
 import type {
   Answer,
   Asking,
@@ -200,6 +200,12 @@ export class Questions {
         asked.takeover = { ...asked.takeover!, runs: undefined };
         this.needs.onRuns();
       });
+  }
+
+  /** The person writes: they are done on the screen or the page, whatever they say. The agent hears it from them. */
+  handBack(): void {
+    for (const { takeover, give } of [...this.#asked.values()])
+      if (takeover && (takeover.web || isOnScreen(takeover))) give({ kind: "cancelled" });
   }
 
   /** How it went with the server that the person is to sign in to, once that is known. */

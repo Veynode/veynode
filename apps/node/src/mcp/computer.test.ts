@@ -869,6 +869,37 @@ test("steps in a browser end where one has led to a page that is not for agents"
   expect(readFileSync(join(folder, "batch"), "utf8")).not.toContain("press");
 });
 
+test("keys go only where they are sure to arrive, and are kept from a page of Veynode there alone", async () => {
+  browse("news.example");
+  const [front] = JSON.parse(readFileSync(join(folder, "windows"), "utf8")) as object[];
+  const other = { ...front, id: "b2", title: "Checkout", is_focused: false };
+  const have = (...windows: object[]) => writeFileSync(join(folder, "windows"), JSON.stringify(windows));
+  const press = (window?: string) => call("a", "computer_press", { app: "Brave Browser", window, keys: "return" });
+  have(front!, other);
+  expect(await press("b1")).toMatchObject({ isError: false });
+  expect((await press("b2")).text).toContain("and not to b2. Nothing was pressed");
+  // The bars that a window in full screen has are no windows.
+  const bar = { ...other, title: "Brave Browser", bounds: { width: 1400, height: 40 } };
+  const behind = { ...front, is_focused: false };
+  have(behind, bar);
+  expect(await press()).toMatchObject({ isError: false });
+  expect((await call("a", "computer_windows")).text).not.toContain("b2");
+  have(behind, other);
+  const steps = [{ do: "press", keys: "return" }];
+  expect((await call("a", "computer_do", { app: "Brave Browser", steps })).text).toContain("could go to the wrong one");
+});
+
+test("an address is only opened in a browser, and none that is kept from agents", async () => {
+  browse("news.example");
+  closed = ["bank.example"];
+  const go = async (app: string, address: string) => (await call("a", "computer_go", { app, address })).text;
+  expect(await go("Brave Browser", "bank.example/pay")).toContain("The person keeps");
+  expect(await go("Brave Browser", "localhost:4480")).toContain("only the person's to use");
+  expect(await go("Brave Browser", "file:///etc/hosts")).toContain("not the address of a web page");
+  writeFileSync(join(folder, "windows"), "[]");
+  expect(await go("No such app", "news.example")).toContain("not known as a browser");
+});
+
 test("a window is told in lines, without what is only around other things", () => {
   const button = { role: "button", name: "7", ref_id: "@s1:e2", available_actions: ["Click"] };
   const list = { role: "list", ref_id: "@s1:e3", children_count: 40 };

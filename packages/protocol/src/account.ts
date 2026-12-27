@@ -39,11 +39,15 @@ export type MyAccount = {
  * What came of signing in. `verify`: the person has to open the link in a mail first. `taken`: no mail will come, as the
  * address has an account with another password. `key-lost`: the password was reset
  * by mail and does not open the root key: a recovery code does, or the person starts over. `recoveryCode`: a new one, to
- * be shown now and never again. `codeLost`: there should be one, and it did not get here, so the person has to make one.
+ * be shown now and never again. `email`: of the account, where Google or GitHub said it. `locked`: Google or GitHub said who it is, and the code or the password has to open the account. `codeLost`: there should be one, and it did not get here, so the person has to make one.
  */
 export type SignedInAs =
-  | { state: "in"; recoveryCode?: string; codeLost?: true }
-  | { state: "verify" | "taken" | "key-lost" };
+  | { state: "in"; recoveryCode?: string; email?: string; codeLost?: true }
+  | { state: "verify" | "taken" | "key-lost" | "locked" };
+
+/** Who can say whose an account is, instead of the password. They open nothing. */
+export const provider = z.enum(["google", "github"]);
+export type Provider = z.infer<typeof provider>;
 
 export const accountEmail = z.email().max(254);
 

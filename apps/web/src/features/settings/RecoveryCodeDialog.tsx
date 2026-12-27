@@ -4,7 +4,7 @@ import { Button, DialogDescription, DialogHeader, DialogTitle } from "@veynode/u
 import { useSetAtom } from "jotai"
 
 import { accountQuery, newRecoveryCode } from "../../shell/account"
-import { PasswordField } from "../../shell/Labeled"
+import { CodeToo, PasswordField } from "../../shell/Labeled"
 import { useAccountChange } from "./InAccount"
 import { passwordIn, Whose } from "../../shell/Whose"
 
@@ -34,6 +34,7 @@ export const RecoveryCodeDialog: OverlayComponent = ({ close }) => {
       >
         <Whose email={email} />
         <PasswordField autoComplete="current-password" enterKeyHint="done" required />
+        <CodeToo />
         <Button type="submit" size="lg" busy={making.isPending}>
           Make one
         </Button>

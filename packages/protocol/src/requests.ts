@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { accountEmail } from "./account";
+import { accountEmail, provider } from "./account";
 import { MOST_APP_TOOLS, MOST_VIEW_STATE, OWN_APPS, viewStateSize } from "./apps";
 import { LONGEST_COPY } from "./channels";
 import { COMPUTER_PERMISSIONS } from "./computer-use";
@@ -773,6 +773,9 @@ const requestSchemas = {
   "account/remove_device": z.object({ id: z.string() }),
   /** One is added only by a page of the gateway: a passkey belongs to an address. */
   "account/remove_passkey": z.object({ id: z.string() }),
+  /** Which are connected to the account. One is connected only by a page of the gateway, as it leads back there. */
+  "account/providers": z.object({}),
+  "account/disconnect": z.object({ provider }),
   "account/sign_out": z.object({}),
   "account/delete": z.object({ password }),
   /**

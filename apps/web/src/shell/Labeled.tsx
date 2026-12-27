@@ -2,6 +2,8 @@ import { Button, Input } from "@veynode/ui"
 import { EyeIcon, EyeOffIcon } from "lucide-react"
 import { type ComponentProps, type ReactNode, useId, useState } from "react"
 
+import { PROVIDER_NAMES } from "../data/social"
+
 /** A field with its name above it. */
 export function Labeled({ label, children }: { label: string; children: (id: string) => ReactNode }) {
   const id = useId()
@@ -14,6 +16,11 @@ export function Labeled({ label, children }: { label: string; children: (id: str
     </div>
   )
 }
+
+/** Under a field for the password of who is signed in. */
+export const CodeToo = () => (
+  <p className="-mt-2 text-sm text-muted-foreground">Signed up with {PROVIDER_NAMES}? Type your recovery code.</p>
+)
 
 type PasswordFieldProps = Omit<ComponentProps<typeof Input>, "id" | "type"> & {
   label?: string

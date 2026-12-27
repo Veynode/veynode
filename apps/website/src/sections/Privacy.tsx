@@ -40,6 +40,7 @@ const ASKS: [who: string, when: string, sees: string][] = [
 
 const SEES = [
   "Your email address, and a proof of your password, never the password itself",
+  "Whether you sign in with Google or GitHub, and the number that your account has there",
   "Where you sign in from: the IP address and the kind of browser",
   "Which devices are in the account, but not what they are called",
   "What your passkeys are called",
@@ -63,6 +64,11 @@ const KEPT: [what: string, why: string, until: string][] = [
   [
     "Your email address, the proof of your password and the locked copies of your account’s key",
     "To give you the account you asked for (contract, Article 6(1)(b) GDPR)",
+    "Until you delete the account",
+  ],
+  [
+    "If you sign in with Google or GitHub: which of them, and the number of your account there",
+    "To know you again when you come back with it (contract)",
     "Until you delete the account",
   ],
   [
@@ -182,17 +188,23 @@ export function Privacy() {
         this to run the service and to keep others out of your account, and we do not sell it or show you ads.
       </p>
       <p>
+        You can sign in with Google or GitHub. They tell us your email address and whether it is verified. What else
+        they send, such as your name or picture, we do not keep, nor anything that would let us into your account there.
+        They learn that you sign in to Veynode, and when, under their own terms. Neither they nor we can open your data
+        with it: that takes your recovery code or your password.
+      </p>
+      <p>
         One thing to know about any app in a browser: whoever serves the page could change it. If you would rather not
         trust us with that, <a href="/self-hosting">run a gateway of your own</a>. Then none of this reaches us.
       </p>
       <p>
-        You can delete your account in Settings, with your password and a link that we then mail you. That signs out all
-        your devices and deletes the account. The chats stay on your computers. Backups of the database are written over
-        within 30 days.
+        You can delete your account in Settings, with your password or recovery code and a link that we then mail you.
+        That signs out all your devices and deletes the account. The chats stay on your computers. Backups of the
+        database are written over within 30 days.
       </p>
       <p>
-        You need an email address and a password for an account, and no account to use Veynode on one computer. Nothing
-        about you is decided by a machine alone.
+        You need an email address and a password for an account, or Google or GitHub, and no account to use Veynode on
+        one computer. Nothing about you is decided by a machine alone.
       </p>
 
       <h2>Why we keep it, and how long</h2>
@@ -243,7 +255,7 @@ export function Privacy() {
         <a href={GITHUB}>the code is open</a>, and if you find something that is not as it says here, write to{" "}
         {mail("privacy")}. A hole in the security goes to {mail("security")}, not into a public issue.
       </p>
-      <p className="soft">Last changed on 26 December 2026.</p>
+      <p className="soft">Last changed on 28 December 2026.</p>
     </main>
   );
 }

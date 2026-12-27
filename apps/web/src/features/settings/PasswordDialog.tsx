@@ -6,7 +6,7 @@ import { useRef, useState } from "react"
 
 import { HOSTED } from "../../data/hosted"
 import { accountQuery } from "../../shell/account"
-import { PasswordField } from "../../shell/Labeled"
+import { CodeToo, PasswordField } from "../../shell/Labeled"
 import { NewPassword } from "../../shell/NewPassword"
 import { useShake } from "../../shell/use-shake"
 import { useAccountChange } from "./InAccount"
@@ -76,6 +76,7 @@ export const PasswordDialog: OverlayComponent = ({ close }) => {
             }
           />
         )}
+        {!isForgotten && <CodeToo />}
         <NewPassword ref={newField} label="New password" email={email} enterKeyHint="done" />
         {!isForgotten && (
           <label className="flex items-center gap-2.5 py-1 text-sm">

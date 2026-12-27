@@ -1,4 +1,4 @@
-import type { AskingDevice, MyAccount, SignedInAs } from "./account";
+import type { AskingDevice, MyAccount, Provider, SignedInAs } from "./account";
 import type {
   AppPage,
   AppResult,
@@ -203,6 +203,8 @@ export type Results = {
   "account/recovery_code": { code: string };
   "account/remove_device": null;
   "account/remove_passkey": null;
+  "account/providers": Provider[];
+  "account/disconnect": null;
   "account/sign_out": null;
   /** `mailed`: it goes with the link in a mail. Else it is gone. */
   "account/delete": { mailed: boolean };

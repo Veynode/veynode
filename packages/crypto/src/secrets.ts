@@ -22,7 +22,7 @@ import {
 
 const { subtle } = globalThis.crypto;
 
-/** Part of the keys that come of it: never change it. About half a second on a laptop, and 64 MiB. */
+/** Part of the keys that come of it: never change it. 64 MiB, and a fraction of a second on a laptop. */
 const COST = { m: 65_536, t: 3, p: 1, dkLen: 64, asyncTick: 50 };
 const ROOT = bytesOf("veynode-root-wrap-2");
 const CODE = bytesOf("veynode-code-seal-1");
@@ -38,9 +38,18 @@ const wayOf = (salt: Bytes, info: string) => ({ name: "HKDF", hash: "SHA-256", s
 const keyFrom = async (secret: Bytes, salt: Bytes, info: string): Promise<CryptoKey> =>
   subtle.deriveKey(wayOf(salt, info), await materialOf(secret), { name: "AES-GCM", length: 256 }, false, usages);
 
+/** Only who types a password loads it. */
+const stretch = async (password: string, salt: Bytes) => (await import("./argon")).stretchFast(password, salt, COST);
+
 export async function keysOfPassword(email: string, password: string): Promise<PasswordKeys> {
   const salt = await hashOf(bytesOf(`veynode-account-salt-1\n${email.trim().toLowerCase()}`));
-  const stretched = concat(await argon2idAsync(password.normalize("NFKC"), salt, COST));
+  const plain = password.normalize("NFKC");
+  const stretched = concat(
+    await stretch(plain, salt).catch(async (error: unknown) => {
+      console.warn("No WebAssembly here, so this takes longer:", error);
+      return await argon2idAsync(plain, salt, COST);
+    }),
+  );
   const material = await materialOf(stretched);
   const part = async (info: string) =>
     toBase64Url(new Uint8Array(await subtle.deriveBits(wayOf(salt, info), material, 256)));
@@ -129,10 +138,15 @@ const random = (length: number, letters: string): string =>
 /** Without the letters that look like others: it is read off paper. */
 const RECOVERY_LETTERS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const createRecoveryCode = (): string => random(24, RECOVERY_LETTERS).replace(/(.{4})(?!$)/g, "$1-");
+/** As it was made, however it was typed. Undefined for what is no such code. */
+export function readRecoveryCode(typed: string): string | undefined {
+  const plain = typed.toUpperCase().replace(/[\s-]/g, "").replaceAll("O", "0").replace(/[IL]/g, "1");
+  return /^[0-9A-HJKMNP-TV-Z]{24}$/.test(plain) ? plain.replace(/(.{4})(?!$)/g, "$1-") : undefined;
+}
 /** The key that a recovery code opens the root key's second copy with. Undefined for what is no such code. */
 export async function keyOfRecoveryCode(code: string, account: string): Promise<CryptoKey | undefined> {
-  const plain = code.toUpperCase().replace(/[\s-]/g, "").replaceAll("O", "0").replace(/[IL]/g, "1");
-  if (!/^[0-9A-HJKMNP-TV-Z]{24}$/.test(plain)) return undefined;
+  const plain = readRecoveryCode(code)?.replaceAll("-", "");
+  if (plain === undefined) return undefined;
   return await keyFrom(bytesOf(plain), bytesOf(`veynode-recovery-1\n${account}`), "veynode-recovery-wrap-1");
 }
 

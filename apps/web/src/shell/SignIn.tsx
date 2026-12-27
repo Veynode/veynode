@@ -3,13 +3,14 @@ import { readGateway } from "@veynode/link"
 import type { SignedInAs } from "@veynode/protocol"
 import { Button, Input, Spinner, toast } from "@veynode/ui"
 import { useAtom, useSetAtom } from "jotai"
-import { type ComponentProps, type ReactNode, useState } from "react"
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react"
 
 import { HOSTED } from "../data/hosted"
 import { node } from "../data/node"
+import { type FromProvider, PROVIDER_NAMES } from "../data/social"
 import { accountQuery, newRecoveryCode, unsavedCode } from "./account"
 import { Heading } from "./Heading"
-import { Labeled, PasswordField } from "./Labeled"
+import { CodeToo, Labeled, PasswordField } from "./Labeled"
 import { later } from "./later"
 import { NewPassword } from "./NewPassword"
 import { RecoveryCode } from "./RecoveryCode"
@@ -18,14 +19,15 @@ import { useShake } from "./use-shake"
 /** While somebody waits here, it is soon seen that they opened the link, which may be on another device. The gateway answers 20 times a minute. */
 const LOOK_MS = 4000
 
-const PasskeyButton = HOSTED && later(async () => (await import("./PasskeyButton")).PasskeyButton, null)
+const OtherWays = HOSTED && later(async () => (await import("./OtherWays")).OtherWays, null)
 
 /**
  * `up`: makes an account. `verify`: its address has to be confirmed, with a link in a mail. `forgot`: asks for a link to
  * choose a new password, and `mailed` says that there is one. `reset`: the person came with that. `lost`: the new
- * password does not open the account's key. `over`: whether they want a new key.
+ * password does not open the account's key. `back`: they come from Google or GitHub, and `locked`: these said who it is, and
+ * the recovery code or the password has to open the account. `over`: whether they want a new key.
  */
-type Step = "in" | "up" | "verify" | "forgot" | "mailed" | "reset" | "lost" | "over"
+type Step = "in" | "up" | "verify" | "forgot" | "mailed" | "reset" | "lost" | "back" | "locked" | "over"
 
 /** What the fields say, by their names. */
 type Written = { email?: string; password?: string; gateway?: string; code?: string }
@@ -33,6 +35,10 @@ type Written = { email?: string; password?: string; gateway?: string; code?: str
 /** Only a gateway's page can be asked for it, as the mailed link leads there. So the others never load it. */
 const resetPassword = async (chosen: { token: string; email: string; password: string }) =>
   await (await import("../data/far/account")).account.reset(chosen)
+
+const signInFrom = async (from: FromProvider) =>
+  await (await import("../data/far/account")).account.signInWithProvider(from)
+const unlock = async (secret: string) => await (await import("../data/far/account")).account.unlock({ secret })
 
 /** Empty, it is the usual one. */
 const at = ({ gateway }: Written) => (gateway?.trim() ? { gateway: readGateway(gateway.trim()) } : {})
@@ -47,12 +53,16 @@ type SignInProps = {
   onDone: () => void
   /** Of the mailed link that led here: first the person chooses a new password. */
   token?: string | undefined
+  /** From Google or GitHub, or why that did not work. */
+  from?: FromProvider | string
 }
 
 /** The way into the person's account, from the first field to the end, for a computer and for a browser alike. */
-export function SignIn({ onDone, token }: SignInProps) {
+export function SignIn({ onDone, token, from }: SignInProps) {
   const queries = useQueryClient()
-  const [step, setStep] = useState<Step>(token === undefined ? "in" : "reset")
+  const [step, setStep] = useState<Step>(token !== undefined ? "reset" : typeof from === "object" ? "back" : "in")
+  /** What starting over is the way out of. */
+  const [stuck, setStuck] = useState<"lost" | "locked">("lost")
   /** It goes along to the next step. */
   const [written, setWritten] = useState<Written>({})
   const write = (more: Written) => setWritten((was) => ({ ...was, ...more }))
@@ -67,8 +77,13 @@ export function SignIn({ onDone, token }: SignInProps) {
     if (said.state === "taken") {
       toast.error("This email has an account already. Sign in to it")
       setStep("in")
-    } else if (said.state !== "in") setStep(said.state === "verify" ? "verify" : "lost")
-    else if (said.recoveryCode !== undefined) setRecoveryCode({ code: said.recoveryCode, email: written.email ?? "" })
+    } else if (said.state === "verify") setStep("verify")
+    else if (said.state !== "in") {
+      const next = said.state === "locked" ? "locked" : "lost"
+      setStuck(next)
+      setStep(next)
+    } else if (said.recoveryCode !== undefined)
+      setRecoveryCode({ code: said.recoveryCode, email: said.email ?? written.email ?? "" })
     else {
       if (said.codeLost) setUnsaved(written.email)
       ending.mutate()
@@ -77,6 +92,14 @@ export function SignIn({ onDone, token }: SignInProps) {
   const entering = useMutation({
     mutationFn: async (enter: () => Promise<SignedInAs>) => await enter(),
     onSuccess: goOn,
+  })
+  const isBegun = useRef(false)
+  useEffect(() => {
+    // The code is good for one time.
+    if (from === undefined || isBegun.current) return
+    isBegun.current = true
+    if (typeof from === "string") toast.error(from)
+    else entering.mutate(() => signInFrom(from), { onError: () => setStep("in") })
   })
   const asking = useMutation({
     mutationFn: askForLink,
@@ -157,7 +180,7 @@ export function SignIn({ onDone, token }: SignInProps) {
             />
             {gateway}
           </Form>
-          {PasskeyButton && <PasskeyButton disabled={entering.isPending} onSignedIn={goOn} />}
+          {OtherWays ? <OtherWays disabled={entering.isPending} onSignedIn={goOn} /> : <CodeToo />}
           <Other ask="New to Veynode?" onClick={() => setStep("up")}>
             Create an account
           </Other>
@@ -184,6 +207,7 @@ export function SignIn({ onDone, token }: SignInProps) {
             <NewPassword ref={field} label="Password" email={written.email} />
             {gateway}
           </Form>
+          {OtherWays && <OtherWays isNew disabled={entering.isPending} onSignedIn={goOn} />}
           <Other ask="Have an account?" onClick={() => setStep("in")}>
             Sign in
           </Other>
@@ -275,6 +299,26 @@ export function SignIn({ onDone, token }: SignInProps) {
           </Others>
         </Column>
       )
+    case "back":
+      return <Spinner className="mx-auto" />
+    case "locked":
+      return (
+        <Column key={step}>
+          <Heading title="Enter your recovery code">
+            Your data is encrypted, and {PROVIDER_NAMES} cannot open it. If your account has a password, that works too.
+          </Heading>
+          <Form {...formOf("Continue", async ({ password = "" }) => await unlock(password))}>
+            <PasswordField ref={field} label="Recovery code or password" autoComplete="current-password" required />
+          </Form>
+          <p className="text-center text-sm text-balance text-muted-foreground">
+            On a phone you can also scan the code that a signed-in computer shows under Your phone.
+          </p>
+          <Others>
+            <Quiet onClick={() => setStep("over")}>I have no code</Quiet>
+            {back}
+          </Others>
+        </Column>
+      )
     case "over":
       return (
         <Column key={step}>
@@ -284,7 +328,7 @@ export function SignIn({ onDone, token }: SignInProps) {
           </Heading>
           <Form destructive {...formOf("Start over", async () => await node.request("account/start_over", {}))} />
           <Others>
-            <Quiet onClick={() => setStep("lost")}>Back</Quiet>
+            <Quiet onClick={() => setStep(stuck)}>Back</Quiet>
           </Others>
         </Column>
       )

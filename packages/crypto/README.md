@@ -1,6 +1,6 @@
 # @veynode/crypto
 
-The keys of an account and its devices, and the end-to-end encryption between two of them. On WebCrypto alone, but for Argon2id, which that does not have (`@noble/hashes`).
+The keys of an account and its devices, and the end-to-end encryption between two of them. On WebCrypto alone, but for Argon2id, which that does not have: `hash-wasm`, and where a browser runs no WebAssembly `@noble/hashes`, which is much slower and makes the same keys.
 
 - `src/keys.ts`: a device's identity is an Ed25519 key pair; its public key is also its id. A browser keeps the private one as a key that no script can read.
 - `src/secrets.ts`: an account has one root key, and the gateway has only copies of it that the person can open: with the password, a recovery code, a login code or a passkey. Argon2id makes two keys of the password: one the gateway gets in its place, and one that opens the root key and that it never gets. A password that many people use is refused here (`src/common-passwords.ts`), as the gateway cannot tell. The names of the devices are encrypted too. What one device hands to another over the gateway (`sealHanded`) is sealed for a key that the gateway knows, so it is also sealed with a secret that it does not: else it could hand over something of its own. The accounts are those of the Veynode before, so not a salt, a cost or a word in here can change.

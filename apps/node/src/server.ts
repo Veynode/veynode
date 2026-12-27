@@ -1304,6 +1304,8 @@ export function serve(options: ServerOptions) {
     "account/recovery_code": (params) => account.recoveryCode(params),
     "account/remove_device": (params) => done(account.removeDevice(params)),
     "account/remove_passkey": (params) => done(account.removePasskey(params)),
+    "account/providers": () => account.providers(),
+    "account/disconnect": (params) => done(account.disconnect(params)),
     "account/sign_out": () => done(account.signOut()),
     "account/delete": (params) => account.delete(params),
     "file/read": ({ sessionId, ...file }, socket) =>

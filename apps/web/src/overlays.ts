@@ -59,6 +59,12 @@ export const overlays = {
     paged: true,
     bare: true,
   },
+  "connect-provider": {
+    view: later(async () => (await import("./features/settings/ProviderDialogs")).ConnectDialog, WAITING),
+  },
+  "disconnect-provider": {
+    view: later(async () => (await import("./features/settings/ProviderDialogs")).DisconnectDialog, WAITING),
+  },
   "disk-access": {
     view: later(async () => (await import("./features/settings/DiskAccessDialog")).DiskAccessDialog, WAITING),
   },

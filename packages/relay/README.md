@@ -66,7 +66,7 @@ There are no others, and each needs one thing only: there is no second factor ye
 | Link in a mail | Only lets the person choose another password. The root key then still needs the recovery code, or the person starts over | once, 1 hour |
 | Recovery code | 120 random bits, after a new password. It counts once: the person gets another one | until it is used or replaced |
 
-The password is asked for once more to change it, to add a passkey, to make a recovery code and to delete the account. The email address cannot be changed.
+The password is asked for once more to change it, to add a passkey, to connect Google or GitHub, to make a recovery code and to delete the account. The email address cannot be changed.
 
 A computer that is signed in keeps the root key, so it can set a new password without the one before, the mail or the recovery code (`root-password`): the root key signs it, once for the copy that is there. Every session and login code ends with that, and the other devices sign in again with the new password. So whoever can use such a computer can do this too. At veynode.com a mail tells the person. No browser can: `AccountClient` refuses it, and no device can ask it of another one's node.
 

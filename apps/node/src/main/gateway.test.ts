@@ -433,3 +433,57 @@ test("a computer that is only controlled has nothing that lets it, or another on
   expect(await mini.client.read()).toBeNull();
   expect(await mini.client.join({ code }).catch((error: Error) => error.message)).toContain("not valid any more");
 });
+
+test("an account from Google or GitHub opens with its recovery code alone, also typed as the password", async () => {
+  const kim = "kim@example.com";
+  const secret = "a password nobody knows";
+  const post = async (path: string, body: object, token = "") =>
+    await globalThis.fetch(`${url}/api/auth/${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    });
+  // The accounts at veynode.com answer these two. Here a password of before stands for what GitHub says.
+  let password = secret.padEnd(43, "x");
+  await post("sign-up/email", { name: "kim", email: kim, password });
+  const before = globalThis.fetch;
+  globalThis.fetch = (async (at: string, init: RequestInit) => {
+    if (at.endsWith("/social/redeem")) return await post("sign-in/email", { email: kim, password });
+    if (at.endsWith("/change-password"))
+      password = (JSON.parse(init.body as string) as { newPassword: string }).newPassword;
+    if (!at.endsWith("/social/password")) return await before(at, init);
+    const next = (JSON.parse(init.body as string) as { password: string }).password;
+    const token = new Headers(init.headers).get("authorization")!.slice("Bearer ".length);
+    const answer = await post("change-password", { currentPassword: password, newPassword: next }, token);
+    password = next;
+    return answer;
+  }) as typeof fetch;
+  try {
+    const back = { code: "c", verifier: "v" };
+    const [laptop, phone, mac] = [device("browser", "Laptop"), device("browser", "Phone"), device("computer", "Mac")];
+    const made = await laptop.client.signInWithProvider(back);
+    const { recoveryCode: code } = made as { recoveryCode: string };
+    expect(made).toEqual({ state: "in", recoveryCode: expect.any(String) as string, email: kim });
+
+    expect(await phone.client.signInWithProvider(back)).toEqual({ state: "locked" });
+    expect(await phone.client.unlock({ secret: "something else" }).catch(String)).toContain("does not open");
+    // It is not spent.
+    for (let time = 0; time < 2; time++) {
+      await phone.client.signInWithProvider(back);
+      expect(await phone.client.unlock({ secret: code.toLowerCase().replaceAll("-", " ") })).toEqual({ state: "in" });
+    }
+    expect(await mac.client.signIn({ email: kim, password: code.toLowerCase() })).toEqual({ state: "in" });
+
+    const { code: next } = await laptop.client.recoveryCode({ password: code });
+    await phone.client.signInWithProvider(back);
+    expect(await phone.client.unlock({ secret: code }).catch(String)).toContain("does not open");
+    expect(await phone.client.unlock({ secret: next })).toEqual({ state: "in" });
+
+    await phone.client.signInWithProvider(back);
+    const over = (await phone.client.startOver()) as { recoveryCode: string };
+    expect(await phone.client.delete({ password: next }).catch(String)).toContain("not right");
+    expect(await phone.client.delete({ password: over.recoveryCode })).toEqual({ mailed: false });
+  } finally {
+    globalThis.fetch = before;
+  }
+});

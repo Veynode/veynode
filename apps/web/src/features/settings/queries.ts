@@ -2,7 +2,9 @@ import { queryOptions } from "@tanstack/react-query"
 import { DISK_SINCE, type Results } from "@veynode/protocol"
 
 import { HOSTED } from "../../data/hosted"
+import { node } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
+import { accountQuery } from "../../shell/account"
 
 /** What makes a passkey, where one can be made: it belongs to an address, so only on a page of the gateway. */
 export const addPasskeyQuery = queryOptions({
@@ -13,6 +15,12 @@ export const addPasskeyQuery = queryOptions({
     return hasPasskeys() ? addPasskey : null
   },
   staleTime: Infinity,
+})
+
+/** Under the account's key, so that a change of that asks for it again. */
+export const providersQuery = queryOptions({
+  queryKey: [...accountQuery.queryKey, "providers"],
+  queryFn: () => node.request("account/providers", {}),
 })
 
 /** The sites that may know who the person is, in the browser of a computer. It may have to start for that. */

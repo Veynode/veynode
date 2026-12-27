@@ -11,6 +11,7 @@
   "dependencies": {
     "@noble/hashes": "2.5.1",
     "@veynode/protocol": "workspace:*",
+    "hash-wasm": "4.13.0",
     "zod": "^4.6.7"
   }
 }

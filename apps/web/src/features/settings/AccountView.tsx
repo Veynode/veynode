@@ -1,15 +1,20 @@
 import { useQuery } from "@tanstack/react-query"
 import { currentGateway, type Device, GATEWAY, type MyAccount } from "@veynode/protocol"
-import { Button, DropdownMenuItem, Sticker, dateOf } from "@veynode/ui"
+import { Button, DropdownMenuItem, Sticker, dateOf, toast } from "@veynode/ui"
+import { useAtom } from "jotai"
 import { GlobeIcon, KeyRoundIcon, PlusIcon, SmartphoneIcon, UserIcon } from "lucide-react"
+import { useEffect } from "react"
 
 import { HOSTED } from "../../data/hosted"
+import { connected } from "../../data/mailed-link"
 import { useNodes } from "../../data/node"
+import { hasProviders, PROVIDERS } from "../../data/social"
 import { useAppNavigator } from "../../navigation"
 import { ONLY_CONTROLLED } from "../../shell/account"
 import { ComputerIcon } from "../../shell/ComputerIcon"
+import { ProviderMark } from "../../shell/ProviderMark"
 import { InAccount, useAccountChange } from "./InAccount"
-import { addPasskeyQuery } from "./queries"
+import { addPasskeyQuery, providersQuery } from "./queries"
 import { Row, RowActions, Rows, Section } from "./Rows"
 
 /** The person's account and where they are signed in, or the way in. */
@@ -86,6 +91,7 @@ function SignedIn({ email, gateway, devices, here, passkeys }: MyAccount) {
           ))}
         </Rows>
       </Section>
+      <Providers />
       <Passkeys passkeys={passkeys} />
     </div>
   )
@@ -126,6 +132,52 @@ function DeviceRow({ device, isThis }: { device: Device; isThis: boolean }) {
         </RowActions>
       )}
     </Row>
+  )
+}
+
+/** Google and GitHub, for whoever has a password too. They are connected on a page of the gateway, and let go of anywhere. */
+function Providers() {
+  const navigator = useAppNavigator()
+  const { data: linked } = useQuery(providersQuery)
+  const [back, setBack] = useAtom(connected)
+  useEffect(() => {
+    if (!back) return
+    setBack(undefined)
+    if (back.problem) toast.error(`${back.name} is not connected`, { detail: back.problem })
+  }, [back, setBack])
+  const shown = PROVIDERS.filter(({ id }) => hasProviders() || linked?.includes(id))
+  if (!linked || shown.length === 0) return null
+  return (
+    <Section name="Other ways to sign in">
+      <Rows>
+        {shown.map(({ id, name }) => {
+          const isLinked = linked.includes(id)
+          return (
+            <Row key={id} icon={<ProviderMark of={id} />} name={name} detail={isLinked ? "Connected" : "Not connected"}>
+              {isLinked ? (
+                <RowActions of={name}>
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() => navigator.openOverlay("disconnect-provider", { param: id })}
+                  >
+                    Disconnect
+                  </DropdownMenuItem>
+                </RowActions>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Connect ${name}`}
+                  onClick={() => navigator.openOverlay("connect-provider", { param: id })}
+                >
+                  Connect
+                </Button>
+              )}
+            </Row>
+          )
+        })}
+      </Rows>
+    </Section>
   )
 }
 

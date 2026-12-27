@@ -1,6 +1,13 @@
 /** What is asked so often, or says so little, that only a refusal is written down. */
 const QUIET = new Set([
-  ...["/api/devices", "/api/keys/anchor", "/api/login/take", "/api/login/asked", "/api/passkeys/open"],
+  ...[
+    "/api/devices",
+    "/api/keys/anchor",
+    "/api/login/take",
+    "/api/login/asked",
+    "/api/passkeys/open",
+    "/api/auth/social/linked",
+  ],
   ...["/api/auth/login-code/peek", "/api/auth/login-code/guest", "/api/controlled"],
 ]);
 

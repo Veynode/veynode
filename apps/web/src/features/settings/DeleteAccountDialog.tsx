@@ -3,7 +3,7 @@ import type { OverlayComponent } from "@veynode/navigation/react"
 import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle } from "@veynode/ui"
 
 import { accountQuery } from "../../shell/account"
-import { PasswordField } from "../../shell/Labeled"
+import { CodeToo, PasswordField } from "../../shell/Labeled"
 import { useShake } from "../../shell/use-shake"
 import { useAccountChange } from "./InAccount"
 import { passwordIn, Whose } from "../../shell/Whose"
@@ -40,6 +40,7 @@ export const DeleteAccountDialog: OverlayComponent = ({ close }) => {
       </DialogHeader>
       <Whose email={email} />
       <PasswordField ref={field} autoComplete="current-password" enterKeyHint="done" required />
+      <CodeToo />
       <DialogAnswers>
         <Button type="submit" variant="destructive" size="lg" busy={deleting.isPending}>
           Delete

@@ -24,6 +24,7 @@ import {
   openName,
   openSignIn,
   passwordProblem,
+  readRecoveryCode,
   placeOfInvited,
   readKeyOfNames,
   type PasswordKeys,
@@ -54,6 +55,7 @@ import {
   type MyAccount,
   type OpenedPasskey,
   type Params,
+  type Provider,
   type Results,
   type SignedInAs,
 } from "@veynode/protocol";
@@ -105,11 +107,11 @@ type Anchor = {
 };
 /** Who is signing in: between the password and the root key. */
 type Entering = { ask: Ask; account: string; email: string; keys: PasswordKeys };
-/** What it waits for: that the person opens the link in the mail, or that the root key is found. */
-type Pending = { ask: Ask; email: string; keys: PasswordKeys } & (
-  | { state: "verify" }
-  | { state: "key-lost"; account: string }
-);
+/** What it waits for: that the person opens the link in the mail, or that the root key is found or opened. */
+type Pending =
+  | ({ ask: Ask; email: string; keys: PasswordKeys } & ({ state: "verify" } | { state: "key-lost"; account: string }))
+  // Google or GitHub said who it is, and nothing was typed yet.
+  | ({ state: "locked" } & Omit<Entering, "keys">);
 type User = { user: { id: string; email: string } };
 
 type Shown = {
@@ -143,6 +145,8 @@ export class AccountClient {
   #hearing = Promise.resolve();
   /** When this device signed in. More than one part of a page reads the account then. */
   #joinedAt = 0;
+  /** Whether a page has read the account since. The person may take their time with the recovery code before that. */
+  #isRead = true;
   /** How often the relay has said which devices there are. */
   #news = 0;
   /** What was shown to be scanned, by its key. `asker`: the key of the phone that has scanned it. */
@@ -158,7 +162,8 @@ export class AccountClient {
    */
   async read({ toShow = false } = {}): Promise<MyAccount | null> {
     if (!this.#now) return null;
-    const isKnown = toShow && Date.now() - this.#joinedAt < JUST_MS;
+    const isKnown = toShow && (!this.#isRead || Date.now() - this.#joinedAt < JUST_MS);
+    this.#isRead = true;
     try {
       if (!isKnown) await this.#register();
     } catch (error) {
@@ -226,7 +231,14 @@ export class AccountClient {
   }
 
   async signIn({ email, password, gateway }: Params<"account/sign_in">): Promise<SignedInAs> {
-    return await this.#signIn({ email, ...(await this.#begin(email, password, gateway)) });
+    const { ask, keys } = await this.#begin(email, password, gateway);
+    return await this.#signIn({ ask, email, keys }).catch(async (error: unknown) => {
+      // The recovery code of an account from Google or GitHub, written another way than it was shown.
+      const code = readRecoveryCode(password);
+      const isWrong = error instanceof Refused && error.code === "INVALID_EMAIL_OR_PASSWORD";
+      if (!isWrong || code === undefined || code === password) throw error;
+      return await this.#signIn({ ask, email, keys: await keysOfPassword(email, code) });
+    });
   }
 
   async verified(): Promise<SignedInAs | null> {
@@ -261,6 +273,7 @@ export class AccountClient {
   }
 
   async startOver(): Promise<SignedInAs> {
+    if (this.#pending?.state === "locked") return await this.#beginWithCode(this.#pending, "/api/keys/reset");
     const { ask, account, email, keys } = this.#lost();
     const { privateKey: root, publicKey } = await createRoot();
     const wrappedRoot = await wrapRoot(root, await importWrapKey(keys.wrapKey));
@@ -288,6 +301,60 @@ export class AccountClient {
       // The link may be spent because it has set this very password, and only the answer was lost.
       throw spent && error instanceof Refused && error.code === "INVALID_EMAIL_OR_PASSWORD" ? spent : error;
     });
+  }
+
+  /**
+   * After Google or GitHub. `code`: what the gateway led back with. `verifier`: what this page had made before. They say
+   * who it is, and the gateway could say the same: so what opens the account is still only the person's.
+   */
+  async signInWithProvider(back: { code: string; verifier: string }): Promise<SignedInAs> {
+    this.#pending = undefined;
+    await this.#look();
+    const ask = this.#ask();
+    const { said, token } = await ask.post<User>("/api/auth/social/redeem", back);
+    const entering = { ask: ask.with(token), account: said.user.id, email: said.user.email };
+    if (!(await anchorIfAny(entering.ask))) return await this.#beginWithCode(entering, "/api/keys/bootstrap");
+    this.#pending = { state: "locked", ...entering };
+    return { state: "locked" };
+  }
+
+  /** `secret`: the recovery code, which stays good, or the password. */
+  async unlock({ secret }: { secret: string }): Promise<SignedInAs> {
+    if (this.#pending?.state !== "locked") throw new Error(SIGNED_OUT);
+    const { ask, account, email } = this.#pending;
+    const anchor = await anchorOf(ask);
+    const key = await keyOfRecoveryCode(secret, account);
+    const root = key && anchor.recoveryWrappedRoot && (await unwrapRoot(anchor.recoveryWrappedRoot, key));
+    if (root && (await isRoot(root, anchor.rootPublicKey)))
+      return await this.#join({ ask, account, email }, root, anchor.rootPublicKey);
+    const typed = await openTyped(ask, email, secret).catch((error: unknown) => {
+      throw error instanceof NotOpened ? new Error("This does not open your account") : error;
+    });
+    return await this.#join({ ask, account, email, keys: typed.keys }, typed.root, anchor.rootPublicKey);
+  }
+
+  /**
+   * A new root key under a recovery code, which is the password too: so whatever asks for one takes the code, also on a
+   * computer, where there is no Google or GitHub.
+   */
+  async #beginWithCode(
+    entering: Omit<Entering, "keys">,
+    path: "/api/keys/bootstrap" | "/api/keys/reset",
+  ): Promise<SignedInAs> {
+    const { ask, account, email } = entering;
+    const recoveryCode = createRecoveryCode();
+    const keys = await keysOfPassword(email, recoveryCode);
+    const { privateKey: root, publicKey } = await createRoot();
+    const wrappedRoot = await wrapRoot(root, await importWrapKey(keys.wrapKey));
+    // The key first: cut off in between, the person has seen no code, and starts over.
+    await ask.post(path, { rootPublicKey: publicKey, wrappedRoot });
+    await Promise.all([
+      ask.post("/api/auth/social/password", { password: keys.authKey }),
+      // Without this copy the code still opens the other one.
+      keepRecovery(ask, account, root, recoveryCode).catch((error: unknown) => console.warn(NOT_IN_PLACE, error)),
+    ]);
+    const joined = await this.#join({ ...entering, keys }, root, publicKey);
+    return { ...joined, recoveryCode, email };
   }
 
   async loginCode(): Promise<Results["account/login_code"]> {
@@ -389,8 +456,7 @@ export class AccountClient {
     const { ask, email } = this.#whole();
     const problem = await passwordProblem(password, email);
     if (problem) throw new Error(problem);
-    const before = await keysOfPassword(email, current);
-    const root = await openTyped(ask, email, before);
+    const { root, keys: before } = await openTyped(ask, email, current);
     const keys = await keysOfPassword(email, password);
     // The new copy lies beside the old one until the password is changed: so one of the two always opens.
     await reseal(ask, root, keys, async () => {
@@ -440,9 +506,21 @@ export class AccountClient {
   async recoveryCode({ password }: Params<"account/recovery_code">): Promise<{ code: string }> {
     const { ask, account, email } = this.#whole();
     if (password === undefined) throw new Error("This page is too old for that. Reload it");
-    const root = await openTyped(ask, email, await keysOfPassword(email, password));
-    const anchor = await anchorOf(ask);
-    return { code: await replaceRecovery(ask, account, root, anchor.recoveryWrappedRoot) };
+    const { root, keys: before, isCode } = await openTyped(ask, email, password);
+    const code = createRecoveryCode();
+    if (isCode) {
+      // It is the password too, and the old one is to open nothing any more.
+      const keys = await keysOfPassword(email, code);
+      await reseal(ask, root, keys, async () => {
+        const change = { currentPassword: before.authKey, newPassword: keys.authKey, revokeOtherSessions: false };
+        await ask.post("/api/auth/change-password", change);
+      });
+      await this.#keepKeys(root, keys);
+    }
+    const kept = keepRecovery(ask, account, root, code, (await anchorOf(ask)).recoveryWrappedRoot);
+    // The new one is the password by now, so the person has to see it.
+    await (isCode ? kept.catch((error: unknown) => console.warn(NOT_IN_PLACE, error)) : kept);
+    return { code };
   }
 
   async removeDevice({ id }: Params<"account/remove_device">): Promise<void> {
@@ -477,8 +555,8 @@ export class AccountClient {
 
   async delete({ password }: Params<"account/delete">): Promise<{ mailed: boolean }> {
     const { ask, email } = this.#whole();
-    const { authKey } = await keysOfPassword(email, password);
-    const { said } = await ask.post<{ message: string }>("/api/auth/delete-user", { password: authKey });
+    const { keys } = await openTyped(ask, email, password);
+    const { said } = await ask.post<{ message: string }>("/api/auth/delete-user", { password: keys.authKey });
     const mailed = /sent/i.test(said.message);
     if (!mailed) this.options.store.set(undefined);
     return { mailed };
@@ -487,8 +565,7 @@ export class AccountClient {
   /** `secret`: what the passkey answers to `PASSKEY_INPUT`. `credential`: its id. */
   async addPasskey(passkey: { secret: Uint8Array<ArrayBuffer>; credential: string; name: string; password: string }) {
     const { ask, email } = this.#whole();
-    const keys = await keysOfPassword(email, passkey.password);
-    const root = await openTyped(ask, email, keys);
+    const { root, keys } = await openTyped(ask, email, passkey.password);
     const { id, key } = await keysOfPasskey(passkey.secret);
     await this.#tell(ask, "/api/passkeys/add", {
       ...{ id, credential: passkey.credential, name: passkey.name },
@@ -499,6 +576,30 @@ export class AccountClient {
 
   async removePasskey({ id }: Params<"account/remove_passkey">): Promise<void> {
     await this.#tell(this.#whole().ask, "/api/passkeys/remove", { credential: id });
+  }
+
+  /** Which of Google and GitHub sign in to the account. A gateway of one's own has none. */
+  async providers(): Promise<Provider[]> {
+    const now = this.#signedIn();
+    if (isControlled(now)) return [];
+    try {
+      return (await now.ask.post<{ providers: Provider[] }>("/api/auth/social/linked", {})).said.providers;
+    } catch (error) {
+      if (error instanceof Refused && error.status === 404) return [];
+      throw error;
+    }
+  }
+
+  /** What the gateway goes on with when the page leaves for the provider: `/api/auth/social/begin?link=`. */
+  async connect({ provider, password }: { provider: Provider; password: string }): Promise<string> {
+    const { ask, email } = this.#whole();
+    const { keys } = await openTyped(ask, email, password);
+    const { said } = await ask.post<{ code: string }>("/api/auth/social/link", { provider, password: keys.authKey });
+    return said.code;
+  }
+
+  async disconnect({ provider }: Params<"account/disconnect">): Promise<void> {
+    await this.#whole().ask.post("/api/auth/social/unlink", { provider });
   }
 
   async signInWithPasskey(passkey: { secret: Uint8Array<ArrayBuffer>; account: string }): Promise<SignedInAs> {
@@ -587,10 +688,7 @@ export class AccountClient {
     const code = this.options.kind === "computer" ? codeOfComputer(ask) : undefined;
     // Whoever waits for it hears of it. It may also go wrong before, or nobody wants it any more.
     code?.catch(() => {});
-    const anchor = await anchorOf(ask).catch((error: unknown) => {
-      if (error instanceof Refused && error.status === 404) return undefined;
-      throw error;
-    });
+    const anchor = await anchorIfAny(ask);
     if (!anchor) {
       const { privateKey: root, publicKey } = await createRoot();
       const wrappedRoot = await wrapRoot(root, await importWrapKey(keys.wrapKey));
@@ -666,6 +764,7 @@ export class AccountClient {
           : { ...(await sealedHere(root)), names },
     });
     this.#joinedAt = Date.now();
+    this.#isRead = false;
     this.#pending = undefined;
     // It was signed in already: there it would stay in the list, with a session that is good for a month.
     if (before) await leave(before);
@@ -845,6 +944,12 @@ const openWith = async (anchor: Anchor, key: CryptoKey): Promise<{ root: string;
   return pending ? { root: pending, isPending: true } : undefined;
 };
 const anchorOf = async (ask: Ask): Promise<Anchor> => (await ask.get<Anchor>("/api/keys/anchor")).said;
+/** Undefined for an account that has none yet. */
+const anchorIfAny = (ask: Ask): Promise<Anchor | undefined> =>
+  anchorOf(ask).catch((error: unknown) => {
+    if (error instanceof Refused && error.status === 404) return undefined;
+    throw error;
+  });
 /** `keys`: those of the password now, as the gateway has said. Undefined: they open nothing. */
 async function openAnchor(ask: Ask, { wrapKey }: PasswordKeys, anchor: Anchor): Promise<string | undefined> {
   const opened = await openWith(anchor, await importWrapKey(wrapKey));
@@ -854,16 +959,35 @@ async function openAnchor(ask: Ask, { wrapKey }: PasswordKeys, anchor: Anchor): 
   return opened.root;
 }
 
-/** The root key, by the password that the person types while they are signed in. */
-async function openTyped(ask: Ask, email: string, keys: PasswordKeys): Promise<string> {
+class NotOpened extends Error {}
+
+/**
+ * The root key, by the password that the person types while they are signed in. `isCode`: they have none, and typed the
+ * recovery code that stands for it.
+ */
+async function openTyped(
+  ask: Ask,
+  email: string,
+  typed: string,
+): Promise<{ root: string; keys: PasswordKeys; isCode: boolean }> {
   const anchor = await anchorOf(ask);
+  const code = readRecoveryCode(typed);
+  for (const password of new Set([code ?? typed, typed])) {
+    const keys = await keysOfPassword(email, password);
+    if (!(await openWith(anchor, await importWrapKey(keys.wrapKey)))) continue;
+    return { root: await openPassword(ask, email, keys, anchor), keys, isCode: password === code };
+  }
+  throw new NotOpened("The password is not right");
+}
+
+async function openPassword(ask: Ask, email: string, keys: PasswordKeys, anchor: Anchor): Promise<string> {
   if (anchor.pendingWrappedRoot) {
     // A change of the password was cut off. Which of the two it is now, and which copy may go, only the gateway knows.
     const { token } = await ask.with(undefined).post("/api/auth/sign-in/email", { email, password: keys.authKey });
     await ask.with(token).post("/api/auth/sign-out", {});
   }
   const root = await openAnchor(ask, keys, anchor);
-  if (!root) throw new Error("The password is not right");
+  if (!root) throw new NotOpened("The password is not right");
   return root;
 }
 
@@ -882,10 +1006,15 @@ const commit = (ask: Ask) => ask.post("/api/keys/wrapped-root/commit", {});
 
 async function replaceRecovery(ask: Ask, account: string, root: string, before = ""): Promise<string> {
   const code = createRecoveryCode();
+  await keepRecovery(ask, account, root, code, before);
+  return code;
+}
+
+/** `before`: the copy that it takes the place of. */
+async function keepRecovery(ask: Ask, account: string, root: string, code: string, before = ""): Promise<void> {
   const wrappedRoot = await wrapRoot(root, (await keyOfRecoveryCode(code, account))!);
   const signature = await sign(root, wordsOfRecoveryCopy(account, before, wrappedRoot));
   await ask.post("/api/keys/recovery-root", { wrappedRoot, signature });
-  return code;
 }
 
 /** Only the devices that the root key vouches for and did not remove. An older list of the removed does not count. */

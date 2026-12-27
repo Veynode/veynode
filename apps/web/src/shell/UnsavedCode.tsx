@@ -3,6 +3,7 @@ import { Button } from "@veynode/ui"
 import { useSetAtom } from "jotai"
 
 import { nodeMutation } from "../data/queries"
+import { PROVIDER_NAMES } from "../data/social"
 import { accountQuery, newRecoveryCode, unsavedCode } from "./account"
 import { Heading } from "./Heading"
 import { PasswordField } from "./Labeled"
@@ -23,8 +24,8 @@ export function UnsavedCode({ email }: { email: string }) {
   return (
     <div className="mx-auto flex w-full max-w-sm flex-col gap-4 py-4">
       <Heading title="Did you save your recovery code?">
-        If you forget your password, only this code opens your account again. It cannot be shown a second time, but you
-        can make a new one with your password. The old one then stops working.
+        You need it on each new device if you sign in with {PROVIDER_NAMES}, and if you forget your password. It cannot
+        be shown a second time, but you can make a new one with your password. The old one then stops working.
       </Heading>
       <form
         className="flex flex-col gap-4"

@@ -36,6 +36,7 @@ const ASKED = new Set([
     ...["sign-up/email", "sign-in/email", "sign-out", "email-verified"],
     ...["request-password-reset", "reset-password", "root-password", "change-password", "delete-user"],
     ...["login-code", "login-code/guest", "login-code/peek", "login-code/redeem"],
+    ...["social/redeem", "social/password", "social/linked", "social/link", "social/unlink"],
   ].map((path) => `/api/auth/${path}`),
   ...["anchor", "bootstrap", "reset", "wrapped-root/pending", "wrapped-root/commit", "recovery-root"].map(
     (path) => `/api/keys/${path}`,

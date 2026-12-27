@@ -2,19 +2,25 @@ import { type Asking, readAsking, readScanned, type Scan } from "@veynode/link"
 import { atom, getDefaultStore } from "jotai"
 
 import { BASE, HOSTED, MOVED_TO } from "./hosted"
+import { type Connected, type FromProvider, readConnected, readProvider } from "./social"
 
 /**
  * What a link in a mail of the gateway was for. `reset`: its token lets the person choose a new password. `login` is of no
  * mail: `vn login` has opened it, and waits to be let in. Nor is `phone`: this one has scanned it on a computer, and `scan` is what was in that.
+ * `social`: from Google or GitHub. `from`: what signs in with it, or why it did not work.
  */
 type MailedLink =
   | { is: "verified" | "expired" }
   | { is: "reset"; token: string }
   | { is: "login"; asking: Asking }
   | { is: "phone"; scan: Scan }
+  | { is: "social"; from: FromProvider | string }
 
 /** The one that led here, until the person goes on. No page of the stack: it is there before anybody is signed in. */
 export const mailedLink = atom<MailedLink>()
+
+/** Said once in the Settings of the account, where the person had left from. */
+export const connected = atom<Connected>()
 
 /** Takes it out of the address, where others could read the token. To be called before the stack reads that. */
 export function takeLink(): void {
@@ -28,6 +34,14 @@ export function takeLink(): void {
   if (page === "phone") {
     const scan = readScanned(location.hash)
     getDefaultStore().set(mailedLink, scan ? { is: "phone", scan } : { is: "expired" })
+    history.replaceState(history.state, "", BASE)
+  }
+  const back = page === "social" && readConnected(location.hash)
+  if (back) {
+    getDefaultStore().set(connected, back)
+    history.replaceState(history.state, "", `${BASE}settings/account`)
+  } else if (page === "social") {
+    getDefaultStore().set(mailedLink, { is: "social", from: readProvider(location.hash) })
     history.replaceState(history.state, "", BASE)
   }
   if (page !== "verified" && page !== "reset") return

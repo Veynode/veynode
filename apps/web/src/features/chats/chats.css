@@ -20,6 +20,30 @@
         isolation: isolate; /* as with the mask */
         mask-image: var(--list-fade, none);
         animation-name: scroll-fade-reveal-t, list-scrolls;
+
+        /* Where the paper cannot be seen through, a strip of it lies over the rows as much as the mask would take from
+           them: that looks the same, also with its dots, and the list below is no work while a spinner turns in it. */
+        html:not([data-glass]) & {
+          mask-image: none;
+          animation-name: none;
+
+          &::before {
+            position: sticky;
+            z-index: 3; /* over a row that is dragged too */
+            top: 0;
+            flex: none;
+            height: 1.5rem;
+            margin-block: calc(-1 * var(--head)) calc(var(--head) - 1.5rem - 8px); /* 8px: the gap to the first row */
+            content: "";
+            background: var(--paper);
+            background-position: calc(-8px - var(--stack-inset-left, 0px)) -8px; /* its dots begin in the corner */
+            mask-image: linear-gradient(#000, transparent var(--scroll-fade-t));
+            animation: scroll-fade-reveal-t 1ms ease-in-out both;
+            animation-timeline: scroll();
+            animation-range: 0 var(--scroll-fade-reveal);
+            pointer-events: none;
+          }
+        }
       }
     }
   }
@@ -125,14 +149,15 @@
     > span {
       max-width: 100%;
     }
-    /* What there is to say about one, at the corner of its icon. */
-    > span + span {
+    /* What there is to say about one, at the corner of its icon. With `span + span` a browser would style anew whatever
+       follows a new element, all over the page: each line of a terminal, each word of a talk. */
+    > [data-part="label"] + span {
       position: absolute;
       top: 3px;
       left: calc(50% + 8px);
       margin: 0;
     }
-    > span + span:not([role="img"]) {
+    > [data-part="label"] + span:not([role="img"]) {
       min-width: 18px;
       padding: 0 5px;
       border-radius: 9px;

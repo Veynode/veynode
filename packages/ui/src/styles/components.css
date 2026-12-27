@@ -347,17 +347,18 @@ html[data-pressed] :where(a, button):focus-visible {
 [data-slot="bubble"][data-variant="default"] [data-slot="shine"] {
   -webkit-text-stroke: 0.5px transparent;
 }
-/* What was looked for in a text. The browser draws it over that by itself: see `markWords` of the web app. */
-::highlight(found) {
+/* What was looked for in a text. The browser draws it over that by itself: see `markWords` of the web app. `data-marks`:
+   something was. Chromium works out each of these for every element there is, which doubles all it does for styles. */
+[data-marks] ::highlight(found) {
   background: color-mix(in oklab, var(--primary) 15%, transparent);
 }
-::highlight(found-now) {
+[data-marks] ::highlight(found-now) {
   background: color-mix(in oklab, var(--primary) 42%, transparent);
 }
-[data-slot="bubble"][data-variant="default"] ::highlight(found) {
+[data-marks] [data-slot="bubble"][data-variant="default"] ::highlight(found) {
   background: color-mix(in oklab, var(--primary-foreground) 24%, transparent);
 }
-[data-slot="bubble"][data-variant="default"] ::highlight(found-now) {
+[data-marks] [data-slot="bubble"][data-variant="default"] ::highlight(found-now) {
   color: var(--primary);
   background: var(--primary-foreground);
 }

@@ -228,7 +228,8 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
 }
 /* Also in a tab: then the chat beside it goes, and the tabs. */
 [data-sheet] {
-  > * {
+  /* Asked first whether it is one of those: `:has(~ …)` after a plain `>` is looked at for every box there is. */
+  > :is([data-sheet] > *) {
     @variant before-bare {
       display: none;
     }

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { afterEach, beforeEach, expect, jest, test } from "bun:test"
 
 import { AppBridge, type AppHandlers, type ChatApp } from "./bridge"
 
@@ -9,6 +9,9 @@ const app: ChatApp = {
   input: { discount: 20 },
   result: { content: [{ type: "text", text: "ok" }] },
 }
+
+beforeEach(() => void jest.useFakeTimers())
+afterEach(() => void jest.useRealTimers())
 
 function setup(over: Partial<AppHandlers> = {}, of: ChatApp = app) {
   const posted: Record<string, unknown>[] = []
@@ -35,6 +38,7 @@ function setup(over: Partial<AppHandlers> = {}, of: ChatApp = app) {
   const start = async () => {
     await request("ui/initialize")
     await notify("ui/notifications/initialized")
+    jest.runAllTimers()
   }
   const said = () => posted.map((m) => m.method ?? "reply")
   return { bridge, posted, did, request, notify, start, said }
@@ -47,6 +51,27 @@ test("says nothing before the App is initialized, then input before result", asy
   await start()
   await notify("ui/notifications/initialized")
   expect(said()).toEqual(["reply", "ui/notifications/tool-input", "ui/notifications/tool-result"])
+})
+
+test("an App that listens only a moment after it is initialized misses nothing", async () => {
+  const { bridge, request, notify, said } = setup()
+  await request("ui/initialize")
+  await notify("ui/notifications/initialized")
+  bridge.update({ ...app })
+  bridge.contextChanged({ theme: "dark" })
+  expect(said()).toEqual(["reply"])
+  jest.runAllTimers()
+  const all = ["tool-input", "tool-result", "host-context-changed"].map((name) => `ui/notifications/${name}`)
+  expect(said().slice(1)).toEqual(all)
+})
+
+test("a page that loads again before it listens is told nothing of the one before", async () => {
+  const { bridge, request, notify, said } = setup()
+  await request("ui/initialize")
+  await notify("ui/notifications/initialized")
+  bridge.restart()
+  jest.runAllTimers()
+  expect(said()).toEqual(["reply"])
 })
 
 test("an App is told which call it is of", async () => {
@@ -79,6 +104,7 @@ test("an App can be looked at once it has shaken hands, each time it starts", as
   expect(did).toEqual([])
   await notify("ui/notifications/initialized")
   await notify("ui/notifications/initialized")
+  jest.runAllTimers()
   expect(did).toEqual(["ready"])
   bridge.restart()
   await start()
@@ -232,5 +258,6 @@ test("what changes while the App shakes hands is told once it listens", async ()
   await request("ui/initialize")
   bridge.contextChanged({ theme: "dark" })
   await notify("ui/notifications/initialized")
+  jest.runAllTimers()
   expect(posted.at(-1)).toMatchObject({ method: "ui/notifications/host-context-changed", params: { theme: "dark" } })
 })

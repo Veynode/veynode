@@ -71,10 +71,14 @@ const FAILED = -32000
 const TEARDOWN = "teardown"
 /** How long an App has to put its things away. */
 const TEARDOWN_MS = 500
+/** Many Apps say that they are initialized and only then, once React has drawn, begin to listen. */
+const LISTENS_MS = 100
 
 export class AppBridge {
   /** It has shaken hands, and listens. */
   ready = false
+  /** It has shaken hands, and is about to listen. */
+  private listening: ReturnType<typeof setTimeout> | undefined
   /** The result went out: there is one for each start of the App. */
   private told = false
   /** What changed after the App was told all and before it listens. */
@@ -106,13 +110,14 @@ export class AppBridge {
   /** Its frame loads again: it hears nothing until it has shaken hands. */
   restart() {
     this.load++
-    this.ready = false
+    this.silence()
   }
 
   /** Before its frame goes: done when the App says so, or does not answer. */
   teardown(): Promise<void> {
-    if (!this.ready) return Promise.resolve()
-    this.ready = false
+    const { ready } = this
+    this.silence()
+    if (!ready) return Promise.resolve()
     return new Promise((resolve) => {
       this.tornDown = resolve
       setTimeout(resolve, TEARDOWN_MS)
@@ -156,15 +161,24 @@ export class AppBridge {
     if (method === "veynode/notifications/typing" && typeof typing === "boolean") this.handlers.onTyping?.(typing)
     if (method === "veynode/notifications/stored" && isTextOrNull(key) && isTextOrNull(value))
       this.handlers.onStored?.(key, value)
-    if (method === "ui/notifications/initialized" && !this.ready) {
-      this.ready = true
-      this.told = false
-      this.notify("ui/notifications/tool-input", { arguments: this.app.input })
-      this.tellResult()
-      if (Object.keys(this.missed).length > 0) this.contextChanged(this.missed)
-      this.missed = {}
-      this.handlers.onReady?.()
-    }
+    if (method === "ui/notifications/initialized" && !this.ready)
+      this.listening ??= setTimeout(() => this.tellAll(), LISTENS_MS)
+  }
+
+  private tellAll() {
+    this.ready = true
+    this.told = false
+    this.notify("ui/notifications/tool-input", { arguments: this.app.input })
+    this.tellResult()
+    if (Object.keys(this.missed).length > 0) this.contextChanged(this.missed)
+    this.missed = {}
+    this.handlers.onReady?.()
+  }
+
+  private silence() {
+    clearTimeout(this.listening)
+    this.listening = undefined
+    this.ready = false
   }
 
   private async answer(method: string, params: Json): Promise<unknown> {
@@ -173,7 +187,7 @@ export class AppBridge {
         return {}
       case "ui/initialize":
         // A reload shakes hands again.
-        this.ready = false
+        this.silence()
         this.missed = {}
         return {
           protocolVersion: "2026-01-26",

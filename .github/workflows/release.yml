@@ -258,7 +258,7 @@ jobs:
         env:
           KINDS: ${{ needs.ready.outputs.runtimes }}
         run: echo "kinds=$(tr ' ' '\n' <<< "$KINDS" | grep -v ^darwin- | xargs)" >> "$GITHUB_OUTPUT"
-      # The engines for Windows take many minutes, and are the same until the code in this file changes.
+      # The engines for Windows and Linux take many minutes, and are the same until the code in this file changes.
       - id: engine
         if: steps.others.outputs.kinds
         run: echo "code=$(bun build --no-bundle --minify-whitespace scripts/build-screen-relay.ts | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
@@ -267,7 +267,7 @@ jobs:
         if: steps.others.outputs.kinds
         with:
           path: node_modules/.cache/screen-relay
-          key: engines-windows-${{ steps.engine.outputs.code }}
+          key: engines-zig-${{ steps.engine.outputs.code }}
       - run: sudo apt-get update -q && sudo apt-get install -qy nasm ninja-build
         if: steps.others.outputs.kinds && steps.engines.outputs.cache-hit != 'true'
       # For those engines, and for the keys of windows, which are built each time.
@@ -351,6 +351,9 @@ jobs:
           run-id: ${{ needs.ready.outputs.packed || github.run_id }}
           # With one it looks in other runs too.
           github-token: ${{ needs.ready.outputs.packed && github.token || '' }}
+      # What each desktop has, and a server has not: the engine of the desktop takes it from the system.
+      - run: sudo apt-get update -q && sudo apt-get install -qy libpulse0 libxdamage1 libxfixes3 libxtst6
+        if: runner.os == 'Linux'
       - run: bun scripts/release.ts try
 
   # One name for all of them, for BEFORE.

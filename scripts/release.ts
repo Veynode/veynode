@@ -359,14 +359,12 @@ async function tryIt(): Promise<void> {
     for (const vn of installed) await updateItself(vn, env);
     // It was built on another system than it runs on, and is not started by the above.
     const engine = join(home, ".veynode/program", NEXT, `screen-relay/relay-engine${isWindows ? ".exe" : ""}`);
-    if (process.platform !== "linux") {
-      const its = isWindows ? "windows" : "macos";
-      const { exitCode, stdout, stderr } = await $`${engine} --help`.env(env).nothrow().quiet();
-      const said = stdout.toString() + stderr.toString();
-      if (exitCode !== 0 || !said.includes(`Compiled backends: ${its}`))
-        throw new Error(`The engine of the desktop does not start: ${exitCode} ${said}`);
-      console.log("The engine of the desktop starts");
-    }
+    const its = isWindows ? "windows" : process.platform === "darwin" ? "macos" : "x11";
+    const { exitCode, stdout, stderr } = await $`${engine} --help`.env(env).nothrow().quiet();
+    const said = stdout.toString() + stderr.toString();
+    if (exitCode !== 0 || !said.includes(`Compiled backends: ${its}`))
+      throw new Error(`The engine of the desktop does not start: ${exitCode} ${said}`);
+    console.log("The engine of the desktop starts");
     // Neither npm nor tar may have changed what is signed.
     if (process.platform === "darwin")
       for (const name of [

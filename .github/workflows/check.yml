@@ -30,7 +30,7 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.cache/screen-relay
-          key: engines-windows-${{ steps.engine.outputs.code }}
+          key: engines-zig-${{ steps.engine.outputs.code }}
 
   # The tests alone: all else is the same on a Mac. A release counts on it, by its name. This Mac is GitHub's, which costs
   # nothing but often has to be waited for: the few minutes that others give away are for releases.

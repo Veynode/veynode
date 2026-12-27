@@ -50,7 +50,8 @@ const TAKEN = 4001;
 
 /**
  * The engine the person put into Veynode's folder, the one that came with Veynode (`own`: the folder it is in), or the
- * one `screen-relay install` has built, of the version Veynode can speak with.
+ * one `screen-relay install` has built, of the version Veynode can speak with. On Linux that one goes before ours: built
+ * there, it can encode on the graphics card.
  */
 export function findEngine(home: string, own?: string): string | undefined {
   const built = join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "screen-relay", "engine");
@@ -58,11 +59,9 @@ export function findEngine(home: string, own?: string): string | undefined {
     .filter((version) => Bun.semver.satisfies(version, `~${VERSION}`))
     .sort(Bun.semver.order)
     .reverse();
-  return [
-    join(home, "screen-relay"),
-    ...(own === undefined ? [] : [own]),
-    ...versions.map((version) => join(built, version)),
-  ]
+  const ours = own === undefined ? [] : [own];
+  const theirs = versions.map((version) => join(built, version));
+  return [join(home, "screen-relay"), ...(process.platform === "linux" ? [...theirs, ...ours] : [...ours, ...theirs])]
     .map((folder) => join(folder, PROGRAM))
     .find((file) => existsSync(file));
 }
@@ -323,6 +322,9 @@ export class Desktop {
     let child: Bun.Subprocess | undefined;
     try {
       if (this.#isOver) throw new Error("Veynode ends there");
+      // The engine would show the black screen behind the few apps that still use X11 there.
+      if (process.platform === "linux" && process.env.WAYLAND_DISPLAY)
+        throw new Error("Remote desktop does not work under Wayland. Sign in there with a session that uses X11");
       const program = this.#find();
       if (!program)
         throw new Error(

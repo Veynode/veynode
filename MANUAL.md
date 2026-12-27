@@ -104,7 +104,9 @@ The first time, `vn desktop` gets Electron (121 MB, 271 MB on the disk), which a
 
 ## The screen of a Linux computer
 
-It needs X11 and one more program: run `npm install -g screen-relay@0.2.0 && screen-relay install` there.
+It needs X11, and nothing more to install. Under Wayland it does not work: where the login screen offers a session with X11 or "Xorg", choose that one.
+
+The engine that comes with Veynode encodes on the processor. To have the graphics card do it, build one there: `npm install -g screen-relay@0.2.0 && screen-relay install`. Veynode then takes that one.
 
 ## Notifications
 

@@ -1,5 +1,4 @@
 import { APP } from "../links";
-import { Command } from "../parts/Command";
 import { PhonePicture } from "../parts/PhonePicture";
 
 /** As the app says it: features/desktop/GuideDialog.tsx of apps/web. */
@@ -65,8 +64,8 @@ export function RemoteDesktop() {
               <b>Windows:</b> nothing more.
             </li>
             <li>
-              <b>Linux:</b> it needs a desktop with X11 and one more program:
-              <Command text="npm install -g screen-relay && screen-relay install" />
+              <b>Linux:</b> nothing more, if its desktop runs on X11. With Wayland, choose a session with X11 or “Xorg”
+              on the login screen, where it offers one.
             </li>
           </ul>
         </li>

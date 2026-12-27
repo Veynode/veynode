@@ -37,6 +37,8 @@ export class RepositoryWatch {
   #last = "";
   /** What has changed since the last look. Undefined: it has to be looked, whatever it was. */
   #names: Set<string> | undefined = new Set();
+  /** Something in `.git` may have changed since the last look, too. */
+  #isAll = true;
   #over = false;
 
   constructor(repository: Repository, say: (status: GitStatus) => void, pollMs = POLL_MS) {
@@ -62,12 +64,17 @@ export class RepositoryWatch {
   }
 
   /** How it is now. Whoever listens hears it too, when it is something new. */
-  async look(): Promise<GitStatus> {
+  look(): Promise<GitStatus> {
+    this.#isAll = true;
+    return this.#look();
+  }
+
+  async #look(): Promise<GitStatus> {
     // One that is under way may have missed the last change.
     await this.#looking?.catch(() => undefined);
     const from = performance.now();
     this.#lookedAt = from;
-    this.#looking ??= this.#repository.status().finally(() => {
+    this.#looking ??= this.#read().finally(() => {
       this.#looking = undefined;
       this.#took = performance.now() - from;
     });
@@ -80,13 +87,25 @@ export class RepositoryWatch {
     return status;
   }
 
+  async #read(): Promise<GitStatus> {
+    const isAll = this.#isAll;
+    this.#isAll = false;
+    try {
+      return await this.#repository.status(!isAll);
+    } catch (error) {
+      this.#isAll ||= isAll;
+      throw error;
+    }
+  }
+
   /** A log, a build or an install may write all the time where Git does not look. */
   async #lookIfSeen(): Promise<void> {
     const names = this.#names;
     this.#names = new Set();
     this.#lookedAt = performance.now();
     if (names && (await this.#repository.ignores([...names]))) return;
-    if (!this.#over) await this.look();
+    if (!names) this.#isAll = true;
+    if (!this.#over) await this.#look();
   }
 
   stop(): void {
@@ -99,7 +118,7 @@ export class RepositoryWatch {
   /** `name`: what has changed, if it is known. */
   #soon(name?: string): void {
     if (this.#over) return;
-    if (!name || name.startsWith(".git/") || this.#names?.size === MOST_NAMES) this.#names = undefined;
+    if (!name || /^\.git(\/|$)/.test(name) || this.#names?.size === MOST_NAMES) this.#names = undefined;
     else this.#names?.add(name);
     this.#timer ??= setTimeout(
       () => {

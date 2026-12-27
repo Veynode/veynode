@@ -117,8 +117,9 @@ export class Folders {
 
   async #follow(where: Where): Promise<Followed | undefined> {
     const key = keyOf(where);
-    if (this.#followed.get(key)?.working) return this.#followed.get(key);
-    // Also for one that is known: it may have gone, or there is another one now, further down.
+    const last = this.#followed.get(key);
+    // Also one that is known may have gone, or there is another one now, further down.
+    if (last && (last.working || last.repository.isStillAt(where.folder))) return last;
     const repository = await find(where).catch((error) => {
       this.#leave(where);
       throw error;

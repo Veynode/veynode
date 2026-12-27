@@ -288,6 +288,11 @@ test("what Git ignores is told from what it may show", async () => {
   put("own/.gitignore", "*\n");
   expect(await repository.ignores(["own/new.txt"])).toBe(true);
   expect(await repository.ignores(["own/.gitignore"])).toBe(false);
+  // What it said is remembered, but only until it is looked again: then other files may be ignored.
+  put(".gitignore", "dist\n");
+  expect((await repository.status()).uncommitted.files.map(({ path }) => path)).toEqual([".gitignore"]);
+  expect(await repository.ignores(["dist/new.txt"])).toBe(true);
+  expect(await repository.ignores(["dev.log"])).toBe(false);
 });
 
 test("a second worktree is watched where its branch is kept", async () => {

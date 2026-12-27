@@ -17,6 +17,8 @@ const ROOT_ENTRIES = [
   // For whoever gets the code or gives some, and for making a release.
   ...["LICENSE", "LICENSE-GPL", "NOTICE", "CLA.md", "RELEASES.md", ".github"],
   ...["apps", "packages", "scripts"],
+  // For a gateway of one's own: each folder is copied by itself, so it is no workspace.
+  "deploy",
 ];
 
 /** What every workspace has. */
@@ -30,8 +32,6 @@ const MORE: Record<string, string[]> = {
   "apps/git": ["vite.config.ts"],
   // `public`: what has an address of its own. `demo`: how the app is built that runs in the page.
   "apps/website": ["vite.config.ts", "public", "demo", "wrangler.jsonc"],
-  // Without the one it cannot be deployed, and the other makes its tables.
-  "apps/relay-cf": ["wrangler.jsonc", "migrations"],
   // Packages for other projects too: their manuals and the demo their manual tests run on.
   "packages/keyboard": ["CHANGELOG.md", "REFERENCE.md", "RULES.md", "TESTING.md", "demo"],
   "packages/navigation": ["CHANGELOG.md", "RULES.md", "demo"],
@@ -85,6 +85,7 @@ for (const group of ["apps", "packages"])
     }
   }
 walk("scripts", true);
+walk("deploy", false);
 
 if (errors.length > 0) {
   for (const e of errors) console.error(`error ${e}`);

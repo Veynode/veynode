@@ -57,6 +57,11 @@ export type OwnAccountsOptions = {
   origin: string;
   /** Whether anybody can make an account, or only the first one who comes. */
   signUp: "open" | "first";
+  /** How it keeps passwords, if not as better-auth does. An account knows only the way it was made with. */
+  passwords?: {
+    hash(password: string): Promise<string>;
+    verify(data: { hash: string; password: string }): Promise<boolean>;
+  };
   /** A gateway of one's own sends no mail: whoever runs it gets the link to a new password. */
   onReset: (email: string, link: string) => void;
   onDeleted: (account: string) => Promise<void>;
@@ -68,7 +73,7 @@ export class OwnAccounts implements Accounts {
   readonly #auth;
 
   constructor(private readonly options: OwnAccountsOptions) {
-    const { database, db, secret, origin, onReset, onDeleted } = options;
+    const { database, db, secret, origin, passwords, onReset, onDeleted } = options;
     this.#roots = new Roots(db);
     const signedByRoot = rootPassword(
       async (account, asked) => await this.#roots.keepFor(account, asked),
@@ -83,6 +88,7 @@ export class OwnAccounts implements Accounts {
       telemetry: { enabled: false },
       emailAndPassword: {
         enabled: true,
+        ...(passwords && { password: passwords }),
         revokeSessionsOnPasswordReset: true,
         onPasswordReset: async ({ user }) => await this.#endCodes(user.id),
         sendResetPassword: async ({ user, token }) => onReset(user.email, `${origin}/reset?token=${token}`),

@@ -1,0 +1,25 @@
+{
+  "name": "veynode-gateway",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@veynode/gateway": "latest"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "DEVICES": {
+        "description": "The accounts and the list of their devices"
+      },
+      "OPEN_SIGNUP": {
+        "description": "`0`: only the first account can be made, which is yours. `1`: anybody can make one"
+      }
+    }
+  }
+}

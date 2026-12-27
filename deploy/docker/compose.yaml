@@ -1,0 +1,26 @@
+# DOMAIN=gateway.example.com docker compose up -d
+#
+# The domain has to lead to this computer, with the ports 80 and 443 open: Caddy gets the certificate by itself.
+services:
+  gateway:
+    image: ghcr.io/veynode/gateway:latest
+    restart: unless-stopped
+    environment:
+      VEYNODE_GATEWAY_URL: https://${DOMAIN:?Say which one, such as DOMAIN=gateway.example.com}
+      # 0: only the first account can be made, which is yours. 1: anybody can make one.
+      VEYNODE_ACCOUNT_OPEN_SIGNUP: ${OPEN_SIGNUP:-0}
+      # Caddy says who asks. Nothing else reaches the port.
+      VEYNODE_ACCOUNT_TRUST_PROXY: 1
+    volumes:
+      - data:/data
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN} --to gateway:11480
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - certificates:/data
+    depends_on: [gateway]
+volumes:
+  data:
+  certificates:

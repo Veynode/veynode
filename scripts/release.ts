@@ -9,7 +9,8 @@
  * - `@veynode/cli-<kind>@<version>` has both in it, for the updates and installers of versions up to 0.2.1, which know no
  *   other. Only versions up to `LAST_WITH_BOTH` have them, put together from the other two, and nobody waits for them;
  * - `@veynode/git-mcp-app` is the Git App, with the version of apps/git/package.json. A node gets the newest
- *   that goes with it by itself, so one has to be on npm before. While that version is not raised, a release takes npm's.
+ *   that goes with it by itself, so one has to be on npm before. While that version is not raised, a release takes npm's;
+ * - `@veynode/gateway` is a gateway of one's own (Cloudflare Worker, Bun server and web app), for `deploy/`.
  *
  *     bun scripts/release.ts missing   says for which kinds of computer npm lacks the runtime
  *     bun scripts/release.ts runtime [kind …]   packs it for these into dist, or for all. The Mac's needs a Mac with Apple
@@ -50,6 +51,8 @@ const OUT = join(ROOT, "dist");
 const NAME = "@veynode/cli";
 /** Among the kinds, though it is the same for all of them. */
 const GIT = "git";
+/** For `deploy/`: a gateway alone, on Cloudflare or in Docker. */
+const GATEWAY = "gateway";
 const LICENCE = "AGPL-3.0-only";
 /** By the names npm has for them, and for what Bun compiles. The Mac's is last: development uses what is left in dist. */
 const KINDS = {
@@ -94,7 +97,13 @@ const STAYS_MS = 10_000;
 const isWindows = process.platform === "win32";
 
 const nameOf = (kind?: string) =>
-  kind === undefined ? NAME : kind === GIT ? "@veynode/git-mcp-app" : `${NAME}-${kind}`;
+  kind === undefined
+    ? NAME
+    : kind === GIT
+      ? "@veynode/git-mcp-app"
+      : kind === GATEWAY
+        ? "@veynode/gateway"
+        : `${NAME}-${kind}`;
 /** `its`: the version, where it is not the one that is released. */
 const archive = (kind?: string, its = version) => join(OUT, `${nameOf(kind).slice(1).replace("/", "-")}-${its}.tgz`);
 const sha256 = async (file: string) =>
@@ -180,6 +189,19 @@ async function whole(): Promise<void> {
       join(code, "sbom.cdx.json"),
       sbom({ name: NAME, version, licence: LICENCE, commit: COMMIT }, parts),
     );
+    const gateway = join(OUT, GATEWAY);
+    rmSync(gateway, { recursive: true, force: true });
+    await $`bun ${join(ROOT, "scripts/build-gateway.ts")} ${gateway}`.quiet();
+    await Bun.write(join(gateway, "THIRD_PARTY_NOTICES.txt"), text);
+    await Bun.write(
+      join(gateway, "sbom.cdx.json"),
+      sbom({ name: nameOf(GATEWAY), version, licence: LICENCE, commit: COMMIT }, parts),
+    );
+    await pack(gateway, GATEWAY, version, {
+      description: "A gateway of your own for Veynode: the accounts, the list of devices and the relay between them",
+      type: "module",
+      exports: { "./server": "./server.js", "./cloudflare": "./cloudflare.js" },
+    });
   };
   await Promise.all([
     build(),
@@ -579,7 +601,10 @@ async function publish(): Promise<void> {
     }
     console.log(`${nameOf(kind)}@${its}: npm gives it`);
   }
-  await give([{ its: version, tag }]);
+  await give([
+    { its: version, tag },
+    { kind: GATEWAY, its: version, tag },
+  ]);
 }
 
 const steps: Record<string, () => Promise<void>> = {

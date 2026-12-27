@@ -34,6 +34,11 @@ const PACKS = /\.(js|css|svg|wasm|webmanifest)$/;
 /** What was asked for, packed, by the hash of what it is: one file has many addresses, such as with `//`. */
 const packed = new Map<number | bigint, Uint8Array<ArrayBuffer>>();
 
+const GATEWAY = '<meta name="veynode-gateway">';
+/** Says in the document that a gateway serves it. In `@veynode/gateway` it says so already. */
+export const asGateway = (html: string): string =>
+  html.includes(GATEWAY) ? html : html.replace("<head>", `<head>${GATEWAY}`);
+
 /**
  * The same app for a page that has no computer of its own, but a gateway: see `hosted.ts` of apps/web. Phones ask for it
  * over the internet, so it goes packed to a browser that `accepts` it, which what stands in front may not do.
@@ -43,9 +48,7 @@ export async function gatewayApp(folder: string, pathname: string, accepts = "")
   const { headers } = response;
   const isPage = headers.get("content-type")?.startsWith("text/html");
   if (!response.ok || !(isPage || PACKS.test(pathname))) return response;
-  const body = isPage
-    ? (await response.text()).replace("<head>", '<head><meta name="veynode-gateway">')
-    : await response.bytes();
+  const body = isPage ? asGateway(await response.text()) : await response.bytes();
   headers.set("vary", "accept-encoding");
   if (!/\bgzip\b/.test(accepts)) return new Response(body, { headers });
   headers.set("content-encoding", "gzip");

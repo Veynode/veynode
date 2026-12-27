@@ -3,7 +3,7 @@
   // app.veynode.com: the web app, for a person who is not at their computer, and what is in `hosted`.
   "name": "veynode-app",
   "compatibility_date": "2026-12-01",
-  // Its /api/* is a route of apps/relay-cf, which comes before a custom domain.
+  // Its /api/* is a route of the hosted gateway Worker (`veynode-beta`), which comes before a custom domain.
   "routes": [{ "pattern": "app.veynode.com", "custom_domain": true }],
   "workers_dev": false,
   "assets": { "directory": "dist/app/client", "not_found_handling": "404-page" },

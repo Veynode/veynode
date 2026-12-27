@@ -15,6 +15,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, sep } from "node:path";
 
 import { nextTitle } from "../bench/terminals";
+import { wslLine } from "../bench/wsl";
 import { TABS_PAGE } from "../mcp/running-tools";
 import type { AppPageOpen } from "../mcp/open-apps";
 import { plainPath } from "../programs";
@@ -525,6 +526,11 @@ export class Sessions {
     const program = agent === undefined ? undefined : this.#programOf(agent);
     if (program && !isInTerminal(program)) throw new Error(`${program.name} is not installed for the terminal`);
     return this.#typeInTerminal(program?.name ?? "Terminal", program?.cli && `${lineOf(program.cli)}\r`, folder);
+  }
+
+  /** The shell of that Linux in WSL, in the same folder. */
+  createWslTerminal(distro: string, folder: string | undefined): Session {
+    return this.#typeInTerminal(distro, `${wslLine(distro, folder)}\r`, folder);
   }
 
   /** `line` installs the agent. The person starts it, who sees it first. One that is there for that already is enough. */

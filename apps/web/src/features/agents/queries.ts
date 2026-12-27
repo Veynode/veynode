@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query"
-import { type FoundChat, type SearchedUpTo, SEARCHES_CHATS } from "@veynode/protocol"
+import { type FoundChat, type SearchedUpTo, SEARCHES_CHATS, WSL_SINCE } from "@veynode/protocol"
 
 import { type Place, placeKey } from "../../data/nodes"
 
@@ -9,6 +9,14 @@ export const installedAgentsQuery = (place: Place) =>
     queryKey: ["installed-agents", placeKey(place)],
     queryFn: () => place.node.readAgents(true),
     refetchOnWindowFocus: true,
+  })
+
+/** The Linux systems that a Windows computer has in WSL. */
+export const wslQuery = ({ id, node, view }: Place) =>
+  queryOptions({
+    queryKey: ["wsl", id ?? null],
+    queryFn: () => node.request("terminal/wsl", {}),
+    enabled: view.status === "online" && view.system === "windows" && view.protocol >= WSL_SINCE,
   })
 
 /** How the person can sign in to an agent there. It starts for that. */

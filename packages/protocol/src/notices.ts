@@ -8,6 +8,8 @@ export type Notice = {
   task?: string | undefined;
   /** The id of the request to do something by hand, for the page to go right to where that is done. */
   take?: string | undefined;
+  /** No chat, but where one is begun, in this folder. `sessionId` is empty then. */
+  start?: { cwd?: string | undefined } | undefined;
 };
 
 /** Whether the system of a computer lets Veynode show notifications there. `unasked`: the person has not said yet. */

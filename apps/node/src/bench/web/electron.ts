@@ -10,6 +10,7 @@ import { answerOf } from "../../programs";
 import { hasDesktop } from "../displays";
 import { giveIcon, OPENS, placeApp, placed, placedApp, placeEntry, removePlaced, takeName, tellApp } from "./app-place";
 import { unzip } from "./unzip";
+import type { Line } from "./windows-shell";
 
 /**
  * The Electron the window and the pages run on, as its makers publish it: with an update of Veynode a new one is got.
@@ -102,14 +103,12 @@ export class OwnBrowser {
     return this.program?.slice(this.#folder.length + 1).split(/[\\/]/)[0];
   }
 
-  /** Puts it among the person's apps, who wants it there. `opens`: what it runs when they start it. */
-  async place(opens: string[] | undefined): Promise<void> {
+  /** Puts it among the person's apps, who wants it there. `opens`: what it runs when they start it. `shows`: see `Line`. */
+  async place(opens: string[] | undefined, shows?: Line): Promise<void> {
     const version = this.#version;
     if (!this.#apps || !opens || !version) throw new Error("This Veynode cannot be one of your apps");
     if (!IS_MAC) {
-      const icon = join(this.#folder, ICON);
-      await Bun.write(icon, Bun.file(join(this.#window, ICON)));
-      await placeEntry(this.#apps, opens, icon);
+      await placeEntry(this.#apps, opens, await this.keepIcon(), shows);
     } else {
       if (!placedApp(this.#apps, version)) {
         const [from, starter] = [join(this.#folder, version, APP), join(this.#window, "starter")];
@@ -121,12 +120,19 @@ export class OwnBrowser {
     this.#onChange();
   }
 
+  /** Puts its icon where it stays after an update, for what names the file. */
+  async keepIcon(): Promise<string> {
+    const icon = join(this.#folder, ICON);
+    await Bun.write(icon, Bun.file(join(this.#window, ICON)));
+    return icon;
+  }
+
   /** The new version and icon in the place of those there, before it starts. It starts all the same when that fails. */
-  async placeAnew(opens: string[] | undefined): Promise<void> {
+  async placeAnew(opens: string[] | undefined, shows?: Line): Promise<void> {
     if (IS_MAC) await this.#renewIcons().catch((error: Error) => console.error(`No new icon: ${error.message}`));
     if (!this.#apps || !opens || !placed(this.#apps)) return;
     await takeName(this.#apps).catch((error: Error) => console.error(`No new name: ${error.message}`));
-    await this.place(opens).catch((error: Error) =>
+    await this.place(opens, shows).catch((error: Error) =>
       console.error(`Veynode could not be put into ${this.#apps}: ${error.message}`),
     );
   }

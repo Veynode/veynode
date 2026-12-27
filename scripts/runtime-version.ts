@@ -19,6 +19,7 @@ const ONLY: Record<string, string[]> = {
   "build-mac-icon": ["darwin"],
   "build-notices": ["darwin"],
   "build-permission-guide": ["darwin"],
+  "build-tray": ["win32"],
   "build-window-keys": ["linux", "win32"],
 };
 /** Their licences go along, and the packages have their programs in them. */

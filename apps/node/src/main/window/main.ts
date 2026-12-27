@@ -2,12 +2,14 @@ import type { Notice } from "@veynode/protocol";
 import { app } from "electron";
 
 import { version } from "../../../package.json";
+import type { Outside } from "../../bench/web/pages";
 import { browsing, forget } from "./browsing";
 import { bringSignIns, keepSignIns } from "./kept";
 import { Pipe } from "./pipe";
 import { notify } from "./notices";
-import { closeWindow, isOpen, openNotice, openWindow, sayInWindow, setMenu } from "./seen";
+import { closeWindow, isOpen, keepPlace, openNotice, openWindow, sayInWindow, setMenu } from "./seen";
 import { forgetSites, signOut, sites } from "./sites";
+import { awaitStray, identify } from "./taskbar";
 import { Unseen } from "./unseen";
 
 /**
@@ -30,6 +32,7 @@ let over = false;
 async function end(): Promise<void> {
   if (over) return;
   over = true;
+  keepPlace();
   await keepSignIns().catch(console.error);
   browsing().flushStorageData();
   await browsing().cookies.flushStore();
@@ -55,12 +58,14 @@ const pipe: Pipe = new Pipe(
       await signOut((params as { site: string }).site);
       return void (await keepSignIns());
     }
+    if (method === "Veynode.outside") return void identify(params as Outside);
     if (method === "Veynode.openWindow") {
       const { url, notice } = params as { url: string; notice?: Notice };
       if (notice) openNotice(notice);
       return void (await openWindow(url, (method, params) => pipe.tell(method, params)));
     }
     if (method === "Veynode.notify") {
+      void awaitStray().catch(console.error);
       return void (await notify((params as { notice: Notice }).notice, (notice) => {
         openNotice(notice);
         pipe.tell("Veynode.windowWanted", {});

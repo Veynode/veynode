@@ -58,6 +58,7 @@ import { news } from "./bench/news";
 import type { Watching } from "./bench/terminal";
 import type { TerminalClient } from "./bench/terminal-client";
 import type { WebPages } from "./bench/web/pages";
+import { wslDistros } from "./bench/wsl";
 import { createFolder, listFolders } from "./folders";
 import { Computer } from "./mcp/computer";
 import {
@@ -85,6 +86,7 @@ import { isPushService, MOST_PUSHED, pushTo } from "./server/push";
 import { Others } from "./server/others";
 import { RelayLine } from "./server/relay-line";
 import type { AppPageOpen } from "./mcp/open-apps";
+import { Tray } from "./server/tray";
 import { type Updater, Updates } from "./server/updates";
 import { webApp } from "./server/web";
 import { windowFor } from "./server/window-for";
@@ -174,6 +176,8 @@ export type ServerOptions = {
   macApps?: string | undefined;
   /** The program that hears the keys which send a window to a chat. */
   windowKeys?: string | undefined;
+  /** What draws Veynode beside the clock of Windows. `openPage`: in the browser, while there is no window to open. */
+  tray?: { command: string[]; openPage: () => void } | undefined;
   /** How agent-desktop is started, where it can take pictures of windows. */
   hands?: string[] | undefined;
   /** The web pages in the tabs, and the window of `vn desktop` with this address in it. */
@@ -521,6 +525,8 @@ export function serve(options: ServerOptions) {
     if (sockets.size > 0 && sessionId !== sessions.global.session.id) running.look(sessionId);
   };
 
+  /** Later than the sessions, which may say something while they are read. */
+  let tray: Tray | undefined;
   const sessions = new Sessions(
     {
       agents,
@@ -558,6 +564,7 @@ export function serve(options: ServerOptions) {
         toAll({ event: "session", session });
         // With its first prompt it is a chat.
         lookAtRunning(session.id);
+        tray?.tell(sessions.list());
         // It may change the session once more.
         notices.hear(session);
       },
@@ -674,6 +681,19 @@ export function serve(options: ServerOptions) {
   };
   const watchKeys = () => shots.watch(pages.hasWindow && config.get().windowShots);
   pages.onWindow = watchKeys;
+
+  const openOutside = (notice?: Notice) => {
+    // It would get Electron first, with nobody to say so.
+    if (pages.engines.own.isInstalled) pages.openWindow(notice).catch(console.error);
+    else options.tray?.openPage();
+  };
+  tray =
+    options.tray &&
+    new Tray(options.tray.command, (pressed) => {
+      if (pressed === "quit") onStop?.(false);
+      else openOutside(pressed === "new" ? { sessionId: "", title: "", body: "", start: {} } : undefined);
+    });
+  tray?.tell(sessions.list());
 
   const updates =
     options.updater &&
@@ -1009,7 +1029,9 @@ export function serve(options: ServerOptions) {
     },
     "bench/send": (params) => sessions.sendTab(params.sessionId, params.tabId, params.to),
     "bench/reopen": (params) => sessions.get(params.sessionId).bench.reopen(params.tabId),
-    "terminal/create": (params) => sessions.createTerminal(params.agent, params.cwd),
+    "terminal/create": ({ agent, cwd, wsl }) =>
+      wsl === undefined ? sessions.createTerminal(agent, cwd) : sessions.createWslTerminal(wsl, cwd),
+    "terminal/wsl": async () => ({ distros: await wslDistros() }),
     "terminal/open": async (params, socket) => {
       const { data } = socket;
       const { channel, after, cols, rows } = params;
@@ -1499,6 +1521,7 @@ export function serve(options: ServerOptions) {
       drafts.close();
       notices.stop();
       shots.watch(false);
+      tray?.close();
       updates?.stop();
       scheduled.close();
       sessions.close();

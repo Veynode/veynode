@@ -1,3 +1,4 @@
+import { dlopen, ptr } from "bun:ffi";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -27,6 +28,28 @@ export async function wantsApp(home: string, somebody: Person | undefined): Prom
 }
 
 /**
+ * Lets the window come to the front, which is another program's. Windows does that only for the one that had the last
+ * input, and the person pressed something in the Explorer: so this gets one first, of a mouse that does not move.
+ */
+export function letToFront(): void {
+  if (!isWindows) return;
+  try {
+    const { symbols, close } = dlopen("user32.dll", {
+      SendInput: { args: ["u32", "ptr", "i32"], returns: "u32" },
+      AllowSetForegroundWindow: { args: ["u32"], returns: "bool" },
+    });
+    // An `INPUT` of a mouse, which is 0 in all of it.
+    const nothing = new Uint8Array(40);
+    symbols.SendInput(1, ptr(nothing), nothing.length);
+    symbols.AllowSetForegroundWindow(0xffffffff);
+    close();
+  } catch (error) {
+    // Its icon blinks then.
+    console.error("The window may stay behind the others:", error);
+  }
+}
+
+/**
  * `vn desktop`: has the node that runs here open its window. The first time it gets the browser for that. `isApp`: the
  * person wants it with their other apps. The window then runs from there, so that comes first.
  */
@@ -50,5 +73,6 @@ export async function openDesktop(ask: AskNode, isApp = false): Promise<void> {
         (error: Error) => console.error(`It could not be added: ${error.message}`),
       );
   told = false;
+  letToFront();
   await ask("window/open", {}, hear).finally(endLine);
 }

@@ -6,6 +6,7 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 import { answerOf, isWindows, ofWindows } from "../../programs";
 import { removeFolder } from "../../store/held";
 import { readJson, replaceFile } from "../../store/json-file";
+import { type Line, placeInMenus, takeFromMenus } from "./windows-shell";
 
 /**
  * Veynode among the person's other apps, for who does not want to type `vn desktop` each time. On a Mac that is the app
@@ -41,6 +42,7 @@ export function placed(apps: string): string | undefined {
 export const removePlaced = async (apps: string): Promise<void> => {
   const at = placed(apps);
   if (at) await removeFolder(at);
+  await takeFromMenus();
 };
 
 /** The app a Mac has there, if it runs on this version of Electron. */
@@ -130,9 +132,17 @@ StartupWMClass=com.veynode.desktop
 `;
 }
 
-/** Puts it into the menu of Linux or Windows. `icon`: a file that stays. */
-export async function placeEntry(apps: string, command: string[], icon: string): Promise<void> {
-  const at = join(apps, ENTRY);
+/** Its entry in the menu of Linux or Windows. */
+export const entryIn = (apps: string): string => join(apps, ENTRY);
+
+/** Puts it there, and on Windows into the menu of each folder too. `icon`: a file that stays. `shows`: see `Line`. */
+export async function placeEntry(
+  apps: string,
+  command: string[],
+  icon: string,
+  shows: Line | undefined,
+): Promise<void> {
+  const at = entryIn(apps);
   mkdirSync(dirname(at), { recursive: true });
   if (!isWindows) {
     const entry = desktopEntry(command, icon);
@@ -150,6 +160,7 @@ export async function placeEntry(apps: string, command: string[], icon: string):
     "$link.Save()",
   ].join("; ");
   await run(ofWindows("WindowsPowerShell\\v1.0\\powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", script);
+  if (shows) await placeInMenus(shows, icon);
 }
 
 async function run(...command: string[]): Promise<void> {

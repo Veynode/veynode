@@ -54,7 +54,7 @@ export function launchdPlist({ command, log }: Service): string {
  * What starts a program on Windows without a window. With no console at all, each program that it starts would open one:
  * this gives it one that nobody sees.
  */
-const unseen = (command: string[]): string[] => [ofWindows("conhost.exe"), "--headless", ...command];
+export const unseen = (command: string[]): string[] => [ofWindows("conhost.exe"), "--headless", ...command];
 
 /** A command as Windows keeps it, which is one text. No path there can have a quote in it. */
 export const windowsLine = (command: string[]): string =>

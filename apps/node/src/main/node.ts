@@ -30,11 +30,11 @@ import { SessionStore } from "../store/session-store";
 import { SuggestedApps } from "../store/suggested-apps";
 import { besideCode, besideProgram, isInstalled, isPackaged, isWindows, itself } from "../programs";
 import { hasFullDisk } from "./access";
-import { type Here, pageOf, portIsTaken, startBeside } from "./background";
+import { type Here, pageOf, portIsTaken, show, startBeside } from "./background";
 import { greet } from "./greeting";
 import { placeHolder } from "./holder";
 import { ownGateway, portTaken, usualGateway } from "./own-gateway";
-import { lasting } from "./service";
+import { lasting, unseen, windowsLine } from "./service";
 import { updaterFor } from "./updater";
 
 type Options = Here & {
@@ -158,13 +158,22 @@ export async function runNode(here: Options): Promise<void> {
     ? { program: noticesApp, command: isInstalled ? [...inFolder, lasting(program), ...words, "notice"] : undefined }
     : undefined;
 
+  // Of a package only its short name can be started from outside.
+  const vn = isPackaged
+    ? [join(process.env.LOCALAPPDATA ?? "", "Microsoft/WindowsApps/vn.exe")]
+    : [lasting(program), ...words];
+  const [headless = "", ...line] = unseen(vn);
+  const tray = built("tray.exe");
+  const windowCode = isInstalled ? besideCode("window") : built("window");
+
   const web = new WebPages({
     home,
     own: isPackaged ? besideProgram("electron") : join(root, "electron"),
-    program: isInstalled ? besideCode("window") : built("window"),
+    program: windowCode,
     icon: isInstalled ? besideProgram("icon.icns") : undefined,
     agentBrowser: agentBrowser(),
     command: isInstalled && !isPackaged ? [...inFolder, lasting(program), ...words, "desktop"] : undefined,
+    shows: isWindows && isInstalled && here.isUsual ? { program: headless, words: windowsLine(line) } : undefined,
     // Another one beside it, as in a trial, would take its place there.
     apps: here.isUsual && !isPackaged ? appsFolder() : undefined,
     alone: process.platform === "darwin" ? [program, ...words, "alone", "--"] : undefined,
@@ -210,6 +219,10 @@ export async function runNode(here: Options): Promise<void> {
       hands && { hands, ...(existsSync(displays) && { displays }) },
     ),
     macApps: existsSync(macApps) ? macApps : undefined,
+    tray:
+      isWindows && here.isUsual && hasDesktop() && existsSync(tray)
+        ? { command: [tray, join(windowCode, "icon.ico")], openPage: () => void show(pageOf(here)) }
+        : undefined,
     windowKeys: existsSync(keys) ? keys : undefined,
     hands,
     web,

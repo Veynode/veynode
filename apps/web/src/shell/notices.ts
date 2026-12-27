@@ -9,6 +9,7 @@ import { BravePushOff, endPush, pushAddress } from "../data/push"
 import { windowBridge } from "../data/web"
 import { sessionPages, useAppNavigator } from "../navigation"
 import { isIos } from "./install"
+import { startAt, writesAtOnceAtom } from "./new-chat"
 import { tell } from "./tell"
 import { usePageHere } from "./use-fit"
 import { oneOf, savedAtom } from "./use-saved"
@@ -195,7 +196,11 @@ export function Notices(): null {
     if (here)
       for (const { node } of places)
         node.onNotice = (notice) => void here.node.request("notices/show", { notice }).catch(console.warn)
-    const unlisten = bridge?.onNoticePressed(({ sessionId, take, task }) => {
+    const unlisten = bridge?.onNoticePressed(({ sessionId, take, task, start }) => {
+      if (start && here) {
+        getDefaultStore().set(writesAtOnceAtom, true)
+        startAt(navigator, here, start.cwd)
+      }
       if (sessionId !== "" || task !== undefined) open(sessionId, take, task)
     })
     // One was pressed: see service-worker.ts.

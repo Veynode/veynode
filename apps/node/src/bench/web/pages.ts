@@ -41,6 +41,7 @@ import { develop, Film, type Filmed, type FilmRights } from "./film";
 import { type FilmMaker, filmPage } from "./film-page";
 import { type Cast, OwnCast, PictureCast, type SendPicture, VideoCast } from "./casts";
 import { type BrowserEvent, type BrowserLink, BrowserProcess, type Fields } from "./cdp";
+import { entryIn } from "./app-place";
 import { AgentBrowser, type AgentBrowserProgram, type Reached } from "./agent-browser";
 import { OwnBrowser } from "./electron";
 import { type FoundBrowser, foundBrowsers } from "./engines";
@@ -49,6 +50,7 @@ import { CRASHED, Hangs, Look, type PageSize } from "./look";
 import { Names } from "./names";
 import { loadRecorder, RecordedCast, recorderSwitches } from "./recorder";
 import { Peek } from "./peek";
+import { ACTIVATOR, APP_ID, type Line, nameApp } from "./windows-shell";
 import { letsIn, NotLinked, usedAt, YourBrowser } from "./yours";
 
 /** Who shows the page of a tab. */
@@ -224,6 +226,8 @@ export type WebOptions = {
   icon?: string | undefined;
   /** What opens the window when the person starts it from the Dock. */
   command?: string[] | undefined;
+  /** On Windows: what runs when something was pressed outside of the window. */
+  shows?: Line | undefined;
   /** Where the person's apps are, if the window is to be one of them. */
   apps?: string | undefined;
   /** On a Mac: what starts Veynode's own browser so that macOS asks the person in its name (main/alone.ts). */
@@ -239,6 +243,9 @@ export type WebOptions = {
   /** Where the app is that this computer has in front. */
   front?: (() => Promise<string | undefined>) | undefined;
 };
+
+/** What the window has to know of Windows around it. `own`: undefined where the package of the Store says it. */
+export type Outside = Line & { own: { id: string; activator: string; icon: string; entry: string } | undefined };
 
 /** The web pages in the tabs beside the sessions, the browsers that show them, and the window of `vn desktop`. */
 export class WebPages {
@@ -1127,7 +1134,7 @@ export class WebPages {
     return this.#hasWindow ? this.#ownPid : undefined;
   }
 
-  /** Opens the window with the web app, or brings it to the front. `notice`: the notification whose chat it is to show. */
+  /** Opens the window with the web app, or brings it to the front. `notice`: what was pressed outside of it. */
   async openWindow(notice?: Notice): Promise<void> {
     if (!hasDesktop())
       throw new Error("Veynode was started without a desktop. In a terminal on the desktop, run: vn restart");
@@ -1165,12 +1172,28 @@ export class WebPages {
   async place(on: boolean): Promise<void> {
     if (on) {
       await this.install();
-      return await this.#own.place(this.#options.command);
+      await this.#own.place(this.#options.command, this.#options.shows);
+      const running = await this.#browsers.get(OWN_ENGINE);
+      return running && (await this.#tellOutside(running.process));
     }
     // Elsewhere that is only an entry in the menu. Here the browser runs from it.
     if (process.platform !== "darwin") return await this.#own.takeAway();
     if (this.#hasWindow) throw new Error("Close Veynode's window first: it is that app");
     await this.#endBrowser(OWN_ENGINE, () => this.#own.takeAway());
+  }
+
+  /** Says to the window what Windows is to know of it. It goes on without: only what is around it is missing then. */
+  async #tellOutside(process: BrowserLink): Promise<void> {
+    const { shows, apps } = this.#options;
+    if (!shows) return;
+    try {
+      const icon = apps && (await this.#own.keepIcon());
+      if (icon) await nameApp(icon);
+      const own = icon && { id: APP_ID, activator: ACTIVATOR, icon, entry: entryIn(apps) };
+      await process.send("Veynode.outside", { ...shows, own: own || undefined } satisfies Outside);
+    } catch (error) {
+      console.error("Windows does not show all of Veynode:", error);
+    }
   }
 
   async stop(): Promise<void> {
@@ -1761,7 +1784,7 @@ export class WebPages {
     const { program, command: opens, alone = [] } = this.#options;
     const found = this.#found().find((one) => one.id === id);
     const records = this.#noRecorder.has(id) ? undefined : program;
-    if (isOwn) await this.#own.placeAnew(opens);
+    if (isOwn) await this.#own.placeAnew(opens, this.#options.shows);
     const command = isOwn ? this.#own.command(opens) : found && headless(found.program, records);
     if (!command) throw new Error("This browser is not installed any more");
     let isGivenUp = false;
@@ -1787,6 +1810,7 @@ export class WebPages {
       });
       this.#tellBlocked(false);
       await process.send("Veynode.downloads", { folder: this.#files.downloads });
+      await this.#tellOutside(process);
       return running;
     }
     try {

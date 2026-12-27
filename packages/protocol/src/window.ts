@@ -24,14 +24,19 @@ export type WindowBridge = {
   openDevTools: (page: number) => void;
   /** Hears the events of all pages, and what the person chose in the menu. Returns what ends that. */
   listen: (hear: (said: WindowSaid) => void) => () => void;
-  /** Hears which notification was pressed, also the one that has opened this window. Returns what ends that. */
+  /** Hears what was pressed outside of the window, also what has opened it. Returns what ends that. */
   onNoticePressed: (open: (notice: Notice) => void) => () => void;
   /**
    * Where in the page the picture of a `shot` belongs: it flies there. Done when it is there, or if nothing
    * flies. Undefined: it has no place, and fades.
    */
   land: (shot: string, to: ScreenBox | undefined) => Promise<void>;
+  /** What the taskbar shows of the chats. Undefined: there is none that would. */
+  setChats: ((chats: TaskbarChats) => void) | undefined;
 };
+
+/** `waiting` and `done`: how many wait for the person, or were done unseen. `recent`: the menu of the icon has them. */
+export type TaskbarChats = { waiting: number; done: number; recent: { id: string; title: string }[] };
 
 /** A place on the screen, or in the page of the window. */
 export type ScreenBox = { x: number; y: number; width: number; height: number };

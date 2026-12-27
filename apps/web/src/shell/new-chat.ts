@@ -21,15 +21,21 @@ export function startIn(navigator: ReturnType<typeof useAppNavigator>, { view }:
   if (like) startLike(navigator, like.id)
 }
 
+/** The same for any folder of that computer, or for none, as when it was chosen outside of the app. */
+export const startAt = (navigator: ReturnType<typeof useAppNavigator>, place: Place, folder: string | undefined) =>
+  navigator.to("/new", {}, { search: folder === undefined ? {} : { folder, on: placeKey(place) } })
+
 /** What that is called in the menus of a folder. */
 export const NEW_CHAT_HERE = "New chat here"
 
 /** What `startLike` asked for. */
 export const likeIn = (search: string): string | null => new URLSearchParams(search).get("like")
 
-/** What `startWith` asked for. */
-export function wantedIn(search: string): { agent: string; on: string } | undefined {
+type Wanted = { agent?: string | undefined; folder?: string | undefined; on: string }
+
+/** What `startWith` or `startAt` asked for. */
+export function wantedIn(search: string): Wanted | undefined {
   const asked = new URLSearchParams(search)
-  const [agent, on] = [asked.get("agent"), asked.get("on")]
-  return agent && on !== null ? { agent, on } : undefined
+  const [agent, folder, on] = ["agent", "folder", "on"].map((name) => asked.get(name) ?? undefined)
+  return on !== undefined && (agent ?? folder) ? { agent, folder, on } : undefined
 }

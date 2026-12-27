@@ -26,6 +26,7 @@ const bridge: WindowBridge = {
     return () => void ipcRenderer.off("notice", take);
   },
   land: (shot, to) => ipcRenderer.invoke("land", shot, to),
+  setChats: process.platform === "win32" ? (chats) => ipcRenderer.send("chats", chats) : undefined,
   listen: (hear) => {
     const listener = (_event: unknown, said: WindowSaid) => hear(said);
     ipcRenderer.on("said", listener);

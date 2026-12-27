@@ -58,13 +58,13 @@ export function NewChatPage() {
   )
 }
 
-/** The last chat that the Marketplace or a folder led here for. Both can be beside this very page, which then begins anew. */
+/** The last chat that the Marketplace, a folder or the Explorer led here for. Both can be beside this very page, which then begins anew. */
 function useAsked(): string {
   const { active } = usePage()
   const { search } = useStackState()
   // While another page is over this one the address is that one's.
   const wanted = active ? wantedIn(search) : undefined
-  const now = wanted ? `${wanted.agent} ${wanted.on}` : active ? likeIn(search) : undefined
+  const now = wanted ? `${wanted.agent} ${wanted.folder} ${wanted.on}` : active ? likeIn(search) : undefined
   const [asked, setAsked] = useState(now ?? "")
   if (now && now !== asked) setAsked(now)
   return asked
@@ -74,7 +74,7 @@ function useAsked(): string {
 function Start() {
   const { places, sessions } = useNodes()
   const { search } = useStackState()
-  // The store leads here, for a chat with an agent of it.
+  // The store leads here, for a chat with an agent of it, and the Explorer, for one in a folder.
   const [wanted] = useState(() => wantedIn(search))
   // `/clear` in a chat leads here, for one like it, and so does a folder.
   const [like] = useState(() => {
@@ -98,7 +98,7 @@ function Start() {
       key={place.id ?? ""}
       place={place}
       like={like && place.node.has(like.id) ? like : undefined}
-      wanted={wanted && placeKey(place) === wanted.on ? wanted.agent : undefined}
+      wanted={wanted && placeKey(place) === wanted.on ? wanted : undefined}
       chosen={kind ?? ((wanted ?? like) && "chat")}
       onKind={setKind}
     >
@@ -111,8 +111,8 @@ type StartOnProps = {
   place: Place
   /** The chat whose agent and folder it begins with. Default: the last ones. */
   like: Session | undefined
-  /** The agent it begins with, before that. */
-  wanted: string | undefined
+  /** The agent or the folder it begins with, before that. */
+  wanted: { agent?: string | undefined; folder?: string | undefined } | undefined
   chosen: Kind | undefined
   onKind: (kind: Kind) => void
   children: ReactNode
@@ -144,9 +144,9 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
   // Who has just signed in to an agent wants to chat with it.
   const [agentId, setAgentId] = useState(() => {
     const recent = sessions.find(({ agent, signsInTo, installs }) => agent ?? signsInTo ?? installs)
-    return wanted ?? like?.agent ?? recent?.agent ?? recent?.signsInTo ?? recent?.installs?.agent
+    return wanted?.agent ?? like?.agent ?? recent?.agent ?? recent?.signsInTo ?? recent?.installs?.agent
   })
-  const [cwd, setCwd] = useState(last?.noFolder ? undefined : last?.cwd)
+  const [cwd, setCwd] = useState(wanted?.folder ?? (last?.noFolder ? undefined : last?.cwd))
   const [more, setMore] = useState(NO_MORE)
   /** Without one there are only terminals. */
   const offered = agents.find(({ id }) => id === agentId) ?? agents[0]

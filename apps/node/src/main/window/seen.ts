@@ -1,4 +1,4 @@
-import type { Notice, ScreenBox, WebAllow, WebLoginAnswer, WindowSaid } from "@veynode/protocol";
+import type { Notice, ScreenBox, TaskbarChats, WebAllow, WebLoginAnswer, WindowSaid } from "@veynode/protocol";
 import {
   app,
   BrowserWindow,
@@ -28,6 +28,7 @@ import { Flight } from "./flight";
 import { isActedOn, letGo, wrote } from "./hand";
 import { answerLogin, showsLogins } from "./logins";
 import { openContextMenu } from "./menus";
+import { giveDetails, setChats } from "./taskbar";
 
 const IS_MAC = process.platform === "darwin";
 /** Windows 11 22H2, the first that draws glass behind a window by itself. preload.ts asks the same. */
@@ -53,6 +54,8 @@ type Tell = (method: string, params: object) => void;
 const say = (said: WindowSaid) => window?.webContents.send("said", said);
 export const isOpen = () => window !== undefined;
 export const closeWindow = () => window?.close();
+/** For the next time, when all ends and the window is not closed first. */
+export const keepPlace = () => window && writePlace(window);
 
 function showWindow(opened: BrowserWindow): void {
   if (opened.isMinimized()) opened.restore();
@@ -66,10 +69,10 @@ function showAfterShot(opened: BrowserWindow): void {
   if (!opened.isVisible()) opened.showInactive();
 }
 
-/** A notification was pressed whose chat the app has not opened yet. */
+/** What was pressed outside of the window, and the app has not opened yet. */
 let pressed: Notice | undefined;
 
-/** Has the app open the chat of a notification, now or once there is a window. */
+/** Has the app open what was pressed, such as the chat of a notification, now or once there is a window. */
 export function openNotice(notice: Notice): void {
   pressed = notice;
   window?.webContents.send("notice");
@@ -130,8 +133,9 @@ export async function openWindow(url: string, onTell: Tell): Promise<void> {
   tell = onTell;
   origin = new URL(url).origin;
   if (IS_MAC) app.setActivationPolicy("regular");
+  const { isMaximized, ...place } = lastPlace();
   const opened = new BrowserWindow({
-    ...lastPlace(),
+    ...place,
     ...{ minWidth: 380, minHeight: 480, title: "Veynode", show: false },
     autoHideMenuBar: true,
     // The page goes up to the edge there, and leaves room for the buttons. Their line is in app.css of the web app too.
@@ -196,7 +200,11 @@ export async function openWindow(url: string, onTell: Tell): Promise<void> {
     opened.on("focus", tellGlass);
     opened.on("blur", tellGlass);
   }
-  opened.once("ready-to-show", () => opened.show());
+  opened.once("ready-to-show", () => (isMaximized ? opened.maximize() : opened.show()));
+  if (process.platform === "win32") {
+    giveDetails(opened);
+    opened.on("focus", () => opened.flashFrame(false));
+  }
   // Also when nothing covers it any more.
   opened.on("show", () => void goOnFor(async () => {}));
   opened.on("close", () => writePlace(opened));
@@ -346,6 +354,9 @@ ipcMain.handle("notice-pressed", ({ senderFrame }) => {
   pressed = undefined;
   return notice;
 });
+ipcMain.on("chats", ({ senderFrame }, chats: TaskbarChats) => {
+  if (window !== undefined && senderFrame === window.webContents.mainFrame) setChats(window, chats);
+});
 ipcMain.on("theme", ({ senderFrame }, theme: "system" | "light" | "dark") => {
   if (window !== undefined && senderFrame === window.webContents.mainFrame) nativeTheme.themeSource = theme;
 });
@@ -363,15 +374,20 @@ function openElsewhere(url: string): void {
 
 const placeFile = () => join(app.getPath("userData"), "window.json");
 
+/** A Mac has no such state: there it is only as large. */
+type WindowPlace = Rectangle & { isMaximized?: boolean };
+
 function writePlace(opened: BrowserWindow): void {
-  if (!opened.isFullScreen()) writeFileSync(placeFile(), JSON.stringify(opened.getNormalBounds()));
+  if (opened.isFullScreen()) return;
+  const place: WindowPlace = { ...opened.getNormalBounds(), isMaximized: !IS_MAC && opened.isMaximized() };
+  writeFileSync(placeFile(), JSON.stringify(place));
 }
 
 /** Where the window was, if that is still on a display. */
-function lastPlace(): Partial<Rectangle> {
+function lastPlace(): Partial<WindowPlace> {
   try {
     if (!existsSync(placeFile())) return USUAL;
-    const place = JSON.parse(readFileSync(placeFile(), "utf8")) as Rectangle;
+    const place = JSON.parse(readFileSync(placeFile(), "utf8")) as WindowPlace;
     const { workArea } = screen.getDisplayMatching(place);
     const isThere = place.x < workArea.x + workArea.width && place.x + place.width > workArea.x;
     return isThere && place.y >= workArea.y && place.y < workArea.y + workArea.height ? place : USUAL;

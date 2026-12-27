@@ -110,6 +110,7 @@ export type Results = {
   /** The id of the tab there. */
   "bench/send": string;
   "terminal/create": Session;
+  "terminal/wsl": { distros: string[] };
   "terminal/open": null;
   "terminal/resize": null;
   "terminal/install": null;

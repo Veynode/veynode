@@ -2,17 +2,18 @@ import { askOnPage } from "@veynode/link";
 import type { Notice } from "@veynode/protocol";
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, sep } from "node:path";
+import { join, resolve, sep } from "node:path";
 
 import { appsFolder, removePlaced } from "../bench/web/app-place";
+import { forgetApp } from "../bench/web/windows-shell";
 import { TerminalClient } from "../bench/terminal-client";
 import { hasDesktop } from "../bench/displays";
-import { isInstalled, isPackaged, isWindows, quoted } from "../programs";
+import { isInstalled, isPackaged, isWindows, plainPath, quoted } from "../programs";
 import { thisComputer } from "../server/devices";
 import { AccountStore } from "../store/account-store";
-import type { Command, Options } from "./arguments";
+import { type Command, type Options, Usage } from "./arguments";
 import { askNode } from "./ask-node";
-import { openDesktop, wantsApp } from "./desktop";
+import { letToFront, openDesktop, wantsApp } from "./desktop";
 import { erase, whatIsKept } from "./erase";
 import {
   begin,
@@ -90,7 +91,22 @@ export async function desktop(here: Here, run: () => Promise<void>): Promise<str
 /** A notification was pressed, whose chat the window is to show: see server/system-notices.ts. */
 export async function openNotice(here: Here, notice: string): Promise<void> {
   if (!(await find(here))) await startHere(here);
+  letToFront();
   await askNode(here)("window/open", { notice: JSON.parse(notice) as Notice });
+}
+
+/** What was pressed in the menu of its icon, or of a folder: `new`, `chat <id>` or `folder <path>`. */
+export async function showInWindow(here: Here, words: string[]): Promise<void> {
+  await openNotice(here, JSON.stringify(shownBy(words)));
+}
+
+export function shownBy([what, which = ""]: string[]): Notice {
+  const none = { sessionId: "", title: "", body: "" };
+  if (what === "new") return { ...none, start: {} };
+  if (what === "chat") return { ...none, sessionId: which };
+  // Windows is told to write `.` behind it: `C:\"` would take the quote into the path.
+  if (what === "folder") return { ...none, start: { cwd: plainPath(resolve(which)) } };
+  throw new Usage("Say what to show: new, chat or folder");
 }
 
 /** Each answers with what to say. */
@@ -183,6 +199,7 @@ export const COMMANDS = {
     if (here.isUsual) {
       await removeService();
       await removePlaced(appsFolder());
+      await forgetApp();
     }
     // They go on without it, and would do so for ever.
     await new TerminalClient(here.home, []).keep([]);

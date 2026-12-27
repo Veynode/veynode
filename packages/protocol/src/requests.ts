@@ -149,6 +149,7 @@ const notice = z.object({
   body: z.string(),
   task: z.string().optional(),
   take: z.string().optional(),
+  start: z.object({ cwd: z.string().optional() }).optional(),
 });
 const endpoint = z.url({ protocol: /^https$/ }).max(2000);
 const pushAddress = z.object({
@@ -445,9 +446,15 @@ const requestSchemas = {
   "bench/send": z.object({ sessionId, tabId: z.string(), to: sessionId }),
   /**
    * A session that is a terminal, in the list from the start. `agent`: its own program is started in it. Without `cwd`
-   * it is in the home folder.
+   * it is in the home folder. `wsl`: the shell of that Linux, one of `terminal/wsl`.
    */
-  "terminal/create": z.object({ agent: z.string().optional(), cwd: z.string().optional() }),
+  "terminal/create": z.object({
+    agent: z.string().optional(),
+    cwd: z.string().optional(),
+    wsl: z.string().min(1).max(200).optional(),
+  }),
+  /** Which Linux systems a Windows computer has in WSL. */
+  "terminal/wsl": z.object({}),
   /**
    * What the terminal in a tab prints, on a channel with a number this page has not used on this connection. `after`:
    * the position up to which it has it (0: nothing). The shell starts when its terminal is opened first, this large.
@@ -549,7 +556,7 @@ const requestSchemas = {
   "web/sign_out": z.object({ site: z.string().min(1).max(300) }),
   /** Connects with the person's own browser, which asks them there, or ends that. For the one chosen in the settings. */
   "web/link": z.object({ on: z.boolean() }),
-  /** Opens the window of `vn desktop`. `notice`: a notification was pressed, whose chat it is to show. */
+  /** Opens the window of `vn desktop`. `notice`: what was pressed outside of it, and is to be shown. */
   "window/open": z.object({ notice: notice.optional() }),
   /** Puts Veynode with the apps of the person at this computer, or takes it away there: only when they want it. */
   "window/place": z.object({ on: z.boolean() }),

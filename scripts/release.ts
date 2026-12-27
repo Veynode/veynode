@@ -78,6 +78,7 @@ const PARTS = [
   "mac-apps",
   "window-keys",
   "window-keys.exe",
+  "tray.exe",
   "holder",
   "screen-relay",
   "icon.icns",

@@ -33,6 +33,7 @@ import { tell } from "../shell/tell"
 import { followTheme, readTheme, setAppearance } from "../shell/theme"
 
 const Keys = later(async () => (await import("../features/agents/Keys")).Keys, null)
+const Taskbar = later(async () => (await import("../features/agents/Taskbar")).Taskbar, null)
 
 export const Route = createRootRoute({
   head: ({ matches }) => ({
@@ -199,6 +200,7 @@ function Live({ isSeen }: { isSeen: boolean }) {
           <>
             <Shell />
             <Keys />
+            {windowBridge()?.setChats && <Taskbar />}
           </>
         )}
         {windowBridge() && <WebViews />}

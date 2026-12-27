@@ -25,6 +25,7 @@ import { ScheduledStore } from "../store/scheduled-store";
 import { runningNode } from "../store/link-key";
 import { PushStore } from "../store/push-store";
 import { SessionStore } from "../store/session-store";
+import { SuggestedApps } from "../store/suggested-apps";
 import { besideCode, besideProgram, isInstalled, isPackaged, isWindows, itself } from "../programs";
 import { hasFullDisk } from "./access";
 import { type Here, pageOf, portIsTaken, startBeside } from "./background";
@@ -224,6 +225,7 @@ export async function runNode(here: Options): Promise<void> {
     account: new AccountStore(home),
     gateway: usualGateway(home),
     config: new ConfigStore(home),
+    suggested: new SuggestedApps(home),
     peers: { port: dev ? 11432 + 100 * nth : 11431 },
   };
   const startGateway = await loadGateway(home, client);

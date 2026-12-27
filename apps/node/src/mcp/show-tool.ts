@@ -12,7 +12,7 @@ import { define, type OwnTool, words } from "./tool";
 export const SHOW_RESULT = "show_result";
 
 export const SHOW_INSTRUCTIONS = `What the person asked for and can be looked at or listened to, show with \
-show_result, and do not only say where it is: the one that matters, not each file you wrote.`;
+show_result, and do not only say where it is: the one that matters.`;
 
 /** In the talk a picture stands as it is, and is in the log. A larger one, or one that is no photo or drawing, has a card. */
 const MOST_PICTURE = 4 * 1024 * 1024;

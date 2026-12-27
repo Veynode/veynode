@@ -51,6 +51,7 @@ import { ScheduledStore } from "./store/scheduled-store";
 import { runningNode } from "./store/link-key";
 import { PushStore } from "./store/push-store";
 import { fileName, SessionStore } from "./store/session-store";
+import { SuggestedApps } from "./store/suggested-apps";
 
 const ORIGIN = "http://127.0.0.1:5330";
 
@@ -422,6 +423,7 @@ const start = (port = 0, key = "", onStop?: () => void) =>
     gateway: "http://127.0.0.1:1",
     passing: [],
     config: new ConfigStore(join(home, "data")),
+    suggested: new SuggestedApps(join(home, "data")),
     peers: { port: 0 },
   });
 

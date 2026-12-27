@@ -110,7 +110,7 @@ class Computer {
       system: desk?.system ?? "mac",
       hasScreen: true,
       scheduled: [],
-      config: { ...recorded.hello.config, git: true, preventSleep: "waiting" },
+      config: { ...recorded.hello.config, git: true, suggestApps: true, preventSleep: "waiting" },
     };
     const last = Math.max(...recorded.hello.sessions.map((s: Any) => s.updatedAt)),
       by = now - 2 * MIN - last;

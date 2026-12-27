@@ -92,6 +92,7 @@ import { answerTo, keySaid, linkHeaders } from "./store/link-key";
 import type { PushBrowser, PushStore } from "./store/push-store";
 import type { ScheduledStore } from "./store/scheduled-store";
 import type { SessionStore } from "./store/session-store";
+import type { SuggestedApps } from "./store/suggested-apps";
 
 /** What one browser has open, the terminals by channel, and the session it is about to start. */
 type Browser = {
@@ -182,6 +183,7 @@ export type ServerOptions = {
   /** The folders whose sessions are no chats of the person's. Without it those for what is there for a while only. */
   passing?: string[] | undefined;
   config: ConfigStore;
+  suggested: SuggestedApps;
   /** Where the other computers in the local network connect. */
   peers: Pick<DevicesOptions, "port" | "addresses">;
   /** Undefined in development: there is nothing to put another version in the place of. */
@@ -525,6 +527,7 @@ export function serve(options: ServerOptions) {
         ...(options.key ? [options.key] : []),
       ],
       storeApps: async () => (await marketplace.apps()).filter(({ systems }) => !systems || systems.includes(SYSTEM)),
+      suggested: options.suggested,
       appear: (sessionId, appearance) => {
         toOpen(sessionId, { event: "appearance", appearance });
         return [...sockets].filter(isOpen(sessionId)).length;

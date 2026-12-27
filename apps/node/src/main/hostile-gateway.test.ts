@@ -48,6 +48,7 @@ import { FolderIconStore } from "../store/folder-icons";
 import { PushStore } from "../store/push-store";
 import { ScheduledStore } from "../store/scheduled-store";
 import { SessionStore } from "../store/session-store";
+import { SuggestedApps } from "../store/suggested-apps";
 import { serveGateway } from "./gateway";
 
 /*
@@ -202,6 +203,7 @@ function computer(name: string) {
     folderIcons: new FolderIconStore(home),
     scheduled: new ScheduledStore(home),
     pushes: new PushStore(home),
+    suggested: new SuggestedApps(home),
     mcpServers: new McpConfigStore(home),
     ownPrograms: { git: ["not-started"] },
     terminals: new TerminalClient(home, []),

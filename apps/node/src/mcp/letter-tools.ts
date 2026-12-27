@@ -45,10 +45,10 @@ const MOST_AT_WORK = 8;
 /** What the person allows with "always" for all chats that this one starts. */
 const ALL = { id: "start chats", title: "Start other chats" };
 
-export const OFFICE_INSTRUCTIONS = `When the person wants work given to other agents, also of another maker such as \
-Codex, start_chat begins a chat for it, several at once if need be, and send_to_chat writes to one that is there. \
-What it said last comes to you by itself as a message: do not look again and again, go on with something else or end \
-your turn. Two that change the same files get in each other's way: give each its own, or let one only read.`;
+export const OFFICE_INSTRUCTIONS = `When the person wants work given to other agents, such as Codex, start_chat \
+begins a chat for it, and send_to_chat writes to one that is there. What it said last comes to you by itself as a \
+message: do not look again and again, go on or end your turn. Two that change the same files get in each other's \
+way: give each its own, or let one only read.`;
 
 const CHANGES = {
   never: "It only reads and changes nothing",

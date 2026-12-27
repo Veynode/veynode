@@ -35,9 +35,9 @@ const HERE = "this one";
 const TOOL_NAME = /^[\w./-]{1,64}$/;
 const WHERE = "Files, paths and localhost are those of the computer that a tool is on, not of this one.";
 
-export const REMOTE_INSTRUCTIONS = `For something on another computer of the person's, such as an account or data that is \
-only there, look with ${LIST_REMOTE_TOOLS} first whether an MCP tool there does it, and use its apps only when none does. \
-${WHERE}`;
+export const REMOTE_INSTRUCTIONS = `For something on another computer of the person's, such as an account that is \
+only there, look with ${LIST_REMOTE_TOOLS} first whether an MCP tool there does it, and use its apps only when none \
+does.`;
 
 type User = {
   apps: Pick<SessionApps, "forAgent" | "run" | "stopElsewhere" | "restElsewhere">;

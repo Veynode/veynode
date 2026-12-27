@@ -43,6 +43,7 @@ import { SessionApps } from "../mcp/session-apps";
 import { plainPath } from "../programs";
 import type { ConfigStore } from "../store/config";
 import type { BackTo, SessionRecord, SessionStore } from "../store/session-store";
+import type { SuggestedApps } from "../store/suggested-apps";
 import type { Awake } from "./awake";
 import type { AgentKeeper } from "./agent-keeper";
 import type { IdleAgents } from "./idle-agents";
@@ -86,6 +87,8 @@ export type Around = {
   running: AllRunning;
   /** The Apps of the Marketplace that this computer can run. */
   storeApps: () => Promise<StoreApp[]>;
+  /** Which of them agents have named by themselves, or the person did not want. */
+  suggested: SuggestedApps;
   letters: Letters;
   /** What agents do at set times. */
   scheduled: Pick<

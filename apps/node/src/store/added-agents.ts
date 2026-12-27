@@ -36,7 +36,11 @@ export class AddedAgentStore {
 
   constructor(home: string) {
     this.#file = join(home, "agents.json");
-    this.#agents = readJson<Record<string, AddedAgent>>(this.#file) ?? {};
+    const kept = Object.entries(readJson<Record<string, AddedAgent>>(this.#file) ?? {});
+    // Up to 0.2.8 the host of the agents wrote its port and token here on Windows. It ends once the file is another.
+    const agents = kept.filter(([, agent]) => typeof agent === "object");
+    this.#agents = Object.fromEntries(agents);
+    if (agents.length < kept.length) replaceFile(this.#file, JSON.stringify(this.#agents));
   }
 
   all(): Record<string, AddedAgent> {

@@ -33,8 +33,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { version } from "../package.json";
-import { AgentKeeper } from "./acp/agent-keeper";
-import { meetingPlace } from "./bench/host";
+import { AgentKeeper, agentPlace } from "./acp/agent-keeper";
 import type { AgentProgram } from "./acp/agents";
 import { KnownAgents } from "./acp/known-agents";
 import { Desktop } from "./bench/desktop";
@@ -2624,7 +2623,7 @@ test("an agent that ended while no node was there is started again, to go on; on
   expect(runs(pid!)).toBe(true);
   process.kill(pid!, "SIGKILL");
   // Its host has noticed, and had no other. Before that the next node would still take it, and see it end.
-  await eventually(() => !existsSync(join(home, "data", meetingPlace("agents"))));
+  await eventually(() => !existsSync(join(home, "data", agentPlace())));
   node = start();
   await eventually(() => prompted().length === 2);
   await node.stop();
@@ -2640,7 +2639,7 @@ test("a chat whose agent is lost and that does not go on by itself is one the pe
   await written("prompted");
   await node.stop(true);
   process.kill(pids()[0]!, "SIGKILL");
-  await eventually(() => !existsSync(join(home, "data", meetingPlace("agents"))));
+  await eventually(() => !existsSync(join(home, "data", agentPlace())));
   // It went on once already.
   const file = join(home, "data", "sessions", sessionId, "session.json");
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), cut: "went on" }));

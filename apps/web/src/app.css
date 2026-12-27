@@ -197,7 +197,7 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
       @slot;
     }
   }
-  &:has([data-remote-screen="full"]) {
+  &:has([data-remote-screen="full"], [data-full-view]) {
     @slot;
   }
 }
@@ -208,7 +208,7 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
       @slot;
     }
   }
-  &:has(~ * [data-remote-screen="full"]) {
+  &:has(~ * [data-remote-screen="full"], ~ * [data-full-view]) {
     @slot;
   }
 }

@@ -1,6 +1,5 @@
 <h1 align="center">
-  <a href="https://veynode.com"><img src="https://raw.githubusercontent.com/Veynode/veynode/main/apps/web/public/icon-192.png" width="88" height="88" alt=""></a><br>
-  Veynode
+  <a href="https://veynode.com"><img src="https://raw.githubusercontent.com/Veynode/veynode/main/.github/readme/desk.webp" width="100%" alt="Veynode: one ADE for all your computers"></a>
 </h1>
 
 <p align="center">

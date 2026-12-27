@@ -34,6 +34,13 @@ See what an agent does while it does it: the web page it tries, the app it click
 
 It also works the other way round. When an agent needs you for a sign-in, a captcha or a decision, your phone can tell you and leads you right there. Press Done, and it goes on.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Veynode/veynode/main/.github/readme/takeover-dark.webp">
+    <img src="https://raw.githubusercontent.com/Veynode/veynode/main/.github/readme/takeover-light.webp" width="100%" alt="An agent asks for a sign-in on the phone, the person signs in there while the agent cannot see the page, and on the computer the agent goes on">
+  </picture>
+</p>
+
 ## The whole desktop, on your phone
 
 Not only the chats: [the screen of your Mac, Windows or Linux computer](https://veynode.com/remote-desktop) too, in the browser of an iPhone or Android phone, with a trackpad under it and the keys a phone does not have. There is nothing to install from an app store.

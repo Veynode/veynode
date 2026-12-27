@@ -27,6 +27,9 @@ export const overlays = {
   },
   chat: { view: later(async () => (await import("./features/agents/SessionDialog")).SessionDialog, WAITING) },
   "chat-agent": { view: later(async () => (await import("./features/agents/AgentDialog")).AgentDialog, WAITING) },
+  "clear-web-data": {
+    view: later(async () => (await import("./features/settings/ClearWebDataDialog")).ClearWebDataDialog, WAITING),
+  },
   computer: {
     view: later(async () => (await import("./features/settings/ComputerDialog")).ComputerDialog, WAITING),
   },
@@ -82,6 +85,9 @@ export const overlays = {
   "remove-device": {
     view: later(async () => (await import("./features/settings/RemoveDeviceDialog")).RemoveDeviceDialog, WAITING),
   },
+  "remove-passkey": {
+    view: later(async () => (await import("./features/settings/RemovePasskeyDialog")).RemovePasskeyDialog, WAITING),
+  },
   rename: { view: RenameDialog },
   report: { view: later(async () => (await import("./features/agents/ReportDialog")).ReportDialog, WAITING) },
   search: { view: later(async () => (await import("./features/agents/SearchDialog")).SearchDialog, WAITING) },
@@ -120,6 +126,9 @@ export const overlays = {
   tabs: { view: later(async () => (await import("./features/bench/grid/TabsOverlay")).TabsOverlay, null), bare: true },
   "update-computer": {
     view: later(async () => (await import("./features/settings/UpdateComputerDialog")).UpdateComputerDialog, WAITING),
+  },
+  "sign-out": {
+    view: later(async () => (await import("./features/settings/SignOutDialog")).SignOutDialog, WAITING),
   },
   update: { view: later(async () => (await import("./features/settings/UpdateDialog")).UpdateDialog, WAITING) },
   "terminal-icon": {

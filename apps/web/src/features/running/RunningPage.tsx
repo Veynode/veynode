@@ -211,7 +211,7 @@ function TaskRow({ part, sessionId, task, chat, agent, isStopping, onStopping }:
           variant="ghost"
           size="sm"
           aria-label={`Stop ${title}`}
-          disabled={isStopping}
+          busy={isStopping}
           onClick={() => {
             onStopping(true)
             void onStop(task.id).finally(() => onStopping(false))

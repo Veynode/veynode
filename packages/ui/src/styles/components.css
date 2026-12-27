@@ -1040,6 +1040,11 @@ html[data-stack-bleed] [data-slot="drawer-popup"] {
   grid-auto-rows: 1fr;
   gap: 0;
 }
+/* The usual ground of a bar is that of the card. */
+[data-slot="card"] > [data-slot="item-group"] [data-slot="progress-track"] {
+  height: 6px;
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
+}
 /* The whole row is what is pressed. */
 [data-slot="card"] > [data-slot="item-group"] > * {
   position: relative;

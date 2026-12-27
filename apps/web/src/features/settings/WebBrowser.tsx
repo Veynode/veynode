@@ -21,14 +21,13 @@ import {
   SelectTrigger,
   SelectValue,
   Switch,
-  useIsMobile,
 } from "@veynode/ui"
 import { AppWindowIcon, CookieIcon, DownloadIcon, GlobeIcon, LayoutGridIcon, LinkIcon } from "lucide-react"
-import { useState } from "react"
 
-import { type Place, yoursAt } from "../../data/nodes"
+import { type Place, placeKey, yoursAt } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { windowBridge } from "../../data/web"
+import { useAppNavigator } from "../../navigation"
 import { PerComputer } from "./PerComputer"
 import { sitesQuery } from "./queries"
 import { Row, RowActions, Rows, Section } from "./Rows"
@@ -115,7 +114,7 @@ function Browser({ place }: { place: Place }) {
       <OwnBrowser place={place} own={own} />
       {isHere && own.isInstalled && hasDesktop !== false && !windowBridge() && (
         <Row icon={<AppWindowIcon />} name="Veynode in a window" detail="Or type vn desktop">
-          <Button size="sm" variant="outline" disabled={open.isPending} onClick={() => open.mutate({})}>
+          <Button size="sm" variant="outline" busy={open.isPending} onClick={() => open.mutate({})}>
             Open
           </Button>
         </Row>
@@ -160,7 +159,8 @@ function YourBrowser({ place, name }: { place: Place; name: string }) {
       <Button
         size="sm"
         variant="outline"
-        disabled={connect.isPending || link === "asks"}
+        busy={connect.isPending}
+        disabled={link === "asks"}
         onClick={() => connect.mutate({ on: link !== "on" })}
       >
         {link === "on" ? "Disconnect" : "Connect"}
@@ -189,15 +189,15 @@ function OwnBrowser({ place, own }: { place: Place; own: WebEngines["own"] }) {
       detail={own.isInstalled && !isComing ? "Electron" : `Electron, ${sizeOf(own)}`}
     >
       {isComing ? (
-        <Progress aria-label="Installing" value={Math.round((own.coming ?? 0) * 100)} className="w-24" />
+        <Progress aria-label="Installing" value={Math.round((own.coming ?? 0) * 100)} className="w-20" />
       ) : own.isInstalled ? (
         !isInUse && (
-          <Button size="sm" variant="outline" disabled={remove.isPending} onClick={() => remove.mutate({})}>
+          <Button size="sm" variant="outline" busy={remove.isPending} onClick={() => remove.mutate({})}>
             Remove
           </Button>
         )
       ) : (
-        <Button size="sm" variant="outline" disabled={install.isPending} onClick={() => install.mutate({})}>
+        <Button size="sm" variant="outline" busy={install.isPending} onClick={() => install.mutate({})}>
           Install
         </Button>
       )}
@@ -205,36 +205,17 @@ function OwnBrowser({ place, own }: { place: Place; own: WebEngines["own"] }) {
   )
 }
 
-/** The second press of a double click is no answer. */
-const TWICE_MS = 600
-
 function ClearData({ place }: { place: Place }) {
-  /** Since when it asks whether it should. */
-  const [asked, setAsked] = useState<number>()
-  const asks = asked !== undefined
-  const phone = useIsMobile()
-  const queries = useQueryClient()
-  const clear = useMutation({
-    ...nodeMutation("web/clear", place.node),
-    onSuccess: () => queries.setQueryData(sitesQuery(place).queryKey, { sites: [] }),
-    onSettled: () => setAsked(undefined),
-  })
+  const navigator = useAppNavigator()
   const yours = yoursAt(place)
-  // The person's own browser is theirs to clear.
-  const detail = yours ? `Not those of your ${yours.name}` : phone && !asks ? undefined : "Signs you out of every site"
   return (
-    <Row icon={<CookieIcon />} name="Cookies and site data" detail={detail}>
+    <Row icon={<CookieIcon />} name="Cookies and site data" detail={yours && `Not those of your ${yours.name}`}>
       <Button
         size="sm"
-        variant={asks ? "destructive" : "outline"}
-        disabled={clear.isPending || clear.isSuccess}
-        onBlur={() => setAsked(undefined)}
-        onClick={({ timeStamp: now }) => {
-          if (!asks) setAsked(now)
-          else if (now - asked >= TWICE_MS) clear.mutate({})
-        }}
+        variant="outline"
+        onClick={() => navigator.openOverlay("clear-web-data", { param: placeKey(place) })}
       >
-        {clear.isSuccess ? "Cleared" : asks ? "Clear all" : "Clear"}
+        Clear
       </Button>
     </Row>
   )

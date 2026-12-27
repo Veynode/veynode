@@ -21,13 +21,13 @@ const gatewayOf = (gateway: string) => currentGateway(gateway) !== GATEWAY && ga
 
 /** What is left on a computer that is only controlled: the rest needs a device that may use the others. */
 function Controlled({ email, gateway }: MyAccount) {
-  const leaving = useAccountChange("account/sign_out")
+  const navigator = useAppNavigator()
   return (
     <div className="flex flex-col gap-1.5">
       <Rows>
         <Row icon={<UserIcon />} name={email} detail={gatewayOf(gateway)}>
           <RowActions of={email}>
-            <DropdownMenuItem onClick={() => leaving.mutate({})}>Sign out</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => navigator.openOverlay("sign-out")}>Sign out</DropdownMenuItem>
           </RowActions>
         </Row>
       </Rows>
@@ -43,10 +43,12 @@ function SignedIn({ email, gateway, devices, here, passkeys }: MyAccount) {
   const navigator = useAppNavigator()
   const leaving = useAccountChange("account/sign_out")
   const leave = () => {
+    // A computer leaves the account with it, and a browser only signs in again.
+    if (!HOSTED) return navigator.openOverlay("sign-out")
     leaving.mutate({})
     // The gate takes the place of every page, and whoever signs in there again begins with the chats. Not once it is
     // done: that waits for the gateway, and they may be in again by then.
-    if (HOSTED) navigator.reset("/")
+    navigator.reset("/")
   }
   return (
     <div className="flex flex-col gap-5">
@@ -130,7 +132,6 @@ function DeviceRow({ device, isThis }: { device: Device; isThis: boolean }) {
 function Passkeys({ passkeys }: Pick<MyAccount, "passkeys">) {
   const navigator = useAppNavigator()
   const canAdd = !!useQuery(addPasskeyQuery).data
-  const removing = useAccountChange("account/remove_passkey")
   if (!canAdd && passkeys.length === 0) return null
   return (
     <Section
@@ -156,7 +157,10 @@ function Passkeys({ passkeys }: Pick<MyAccount, "passkeys">) {
           {passkeys.map(({ id, name, made }) => (
             <Row key={id} icon={<KeyRoundIcon />} name={name} detail={`Added ${dayOf(made)}`}>
               <RowActions of={name}>
-                <DropdownMenuItem variant="destructive" onClick={() => removing.mutate({ id })}>
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => navigator.openOverlay("remove-passkey", { param: id })}
+                >
                   Remove
                 </DropdownMenuItem>
               </RowActions>

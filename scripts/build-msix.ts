@@ -1,69 +1,67 @@
 /**
  * Puts together what is in the MSIX package for Windows, as a folder that Microsoft's `makeappx pack /d <folder>` packs:
- * `bun scripts/build-msix.ts <folder> <runtime> <code> <electron> <arm64 | x64>`. `runtime`: the unpacked package
- * `@veynode/cli-win32-…`. `code`: what build-code.ts made. `electron`: its unpacked release for Windows. The Store signs it.
- * `VEYNODE_MSIX_NAME` and `VEYNODE_MSIX_PUBLISHER` are what Partner Center says of the app; without them it is a trial.
+ * scripts/store.ts does both. `runtime`: the unpacked package `@veynode/cli-win32-…`. `code`: what build-code.ts made.
+ * `electron`: its unpacked release for Windows. The Store signs it.
  */
 import { cpSync, mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { version } from "../apps/node/package.json";
+import { published } from "../apps/node/src/bench/web/electron";
 import { buildOutside } from "./build-outside";
 import { buildStarter } from "./build-store-starter";
 
-const [out, runtime, code, electron] = process.argv.slice(2, 6).map((path) => resolve(path)) as [
-  string,
-  string,
-  string,
-  string,
-];
-const kind = process.argv[6] === "x64" ? "x64" : "arm64";
-const name = process.env.VEYNODE_MSIX_NAME ?? "Veynode.Trial";
-const publisher = process.env.VEYNODE_MSIX_PUBLISHER ?? "CN=Veynode Trial";
-/** The one that bench/web/electron.ts wants. */
-const ELECTRON = "45.8.2";
+/** What Partner Center says of the app. A trial beside the installed one needs another name. */
+const { VEYNODE_MSIX_NAME: NAME = "Veynode.Veynode" } = process.env;
+const { VEYNODE_MSIX_PUBLISHER: PUBLISHER = "CN=019199A2-6740-4CB8-9DD0-944AF28DC88A" } = process.env;
+/** The Store wants 0 at the end. */
+export const msixVersion = `${process.env.VEYNODE_MSIX_VERSION ?? version.split("-")[0]}.0`;
 
-rmSync(out, { recursive: true, force: true });
-mkdirSync(join(out, "assets"), { recursive: true });
-cpSync(runtime, out, { recursive: true });
-rmSync(join(out, "package.json"), { force: true });
-cpSync(code, join(out, "code"), { recursive: true });
-const browser = join(out, "electron", ELECTRON);
-cpSync(electron, browser, { recursive: true });
-for (const file of ["package.json", "main.js"])
-  cpSync(join(code, "window/starter", file), join(browser, "resources/app", file));
+type Parts = { runtime: string; code: string; electron: string };
 
-await Promise.all(
-  Object.entries({ open: "desktop", background: "start", store: "start" }).map(([program, words]) =>
-    buildStarter(join(out, `${program}.exe`), words, kind),
-  ),
-);
+export async function buildMsix(out: string, { runtime, code, electron }: Parts, kind: "x64" | "arm64"): Promise<void> {
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(join(out, "assets"), { recursive: true });
+  cpSync(runtime, out, { recursive: true });
+  rmSync(join(out, "package.json"), { force: true });
+  cpSync(code, join(out, "code"), { recursive: true });
+  const browser = join(out, "electron", published(`win32-${kind}`)!.version);
+  cpSync(electron, browser, { recursive: true });
+  for (const file of ["package.json", "main.js"])
+    cpSync(join(code, "window/starter", file), join(browser, "resources/app", file));
 
-await Promise.all([
-  buildOutside(join(out, "outside.exe"), kind),
-  buildOutside(join(out, "outside-agent.exe"), kind, "VEYNODE_AGENT"),
-]);
+  await Promise.all(
+    Object.entries({ open: "desktop", background: "start", store: "start" }).map(([program, words]) =>
+      buildStarter(join(out, `${program}.exe`), words, kind),
+    ),
+  );
 
-const icon = resolve(import.meta.dir, "../apps/web/public/icon-512.png");
-for (const [file, size] of [
-  ["store", 50],
-  ["small", 44],
-  ["medium", 150],
-] as const)
-  await Bun.$`sips -z ${size} ${size} ${icon} --out ${join(out, "assets", `${file}.png`)}`.quiet();
+  await Promise.all([
+    buildOutside(join(out, "outside.exe"), kind),
+    buildOutside(join(out, "outside-agent.exe"), kind, "VEYNODE_AGENT"),
+  ]);
 
-// The Store wants 0 at the end.
-const number = `${process.env.VEYNODE_MSIX_VERSION ?? version.split("-")[0]}.0`;
-await Bun.write(
-  join(out, "AppxManifest.xml"),
-  `<?xml version="1.0" encoding="utf-8"?>
+  const icon = resolve(import.meta.dir, "../apps/web/public/icon-512.png");
+  for (const [file, size] of [
+    ["store", 50],
+    ["small", 44],
+    ["medium", 150],
+  ] as const)
+    await new Bun.Image(icon)
+      .resize(size, size)
+      .png()
+      .write(join(out, "assets", `${file}.png`));
+
+  await Bun.write(
+    join(out, "AppxManifest.xml"),
+    `<?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   IgnorableNamespaces="uap uap3 desktop rescap">
-  <Identity Name="${name}" Publisher="${publisher}" Version="${number}" ProcessorArchitecture="${kind}" />
+  <Identity Name="${NAME}" Publisher="${PUBLISHER}" Version="${msixVersion}" ProcessorArchitecture="${kind}" />
   <Properties>
     <DisplayName>Veynode</DisplayName>
     <PublisherDisplayName>Veynode</PublisherDisplayName>
@@ -93,4 +91,5 @@ await Bun.write(
   </Capabilities>
 </Package>
 `,
-);
+  );
+}

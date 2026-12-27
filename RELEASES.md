@@ -12,6 +12,8 @@ The gateway, the app and the website are there for everybody at once, whichever 
 
 So is the **Git App**. It goes out alone when only `git` is ticked, for Everybody, after its version in `apps/git/package.json` was raised: computers have it within some four hours, without a new Veynode, unless the person switched that off. The program brings a raised one too, also with Prepare, Beta and Testers, and everybody then gets that.
 
+The **Microsoft Store** gets the version that npm has, or gets in the same run, when `store` is ticked, for Everybody. [scripts/store.ts](scripts/store.ts) packs it from npm's packages and sends it in with the texts and pictures of the version before, which are changed in Partner Center. Microsoft looks at it for hours, or up to three days, and then it goes out by itself. Until then the Store takes no other: a release in between leaves `store` unticked. Never edit in Partner Center what the workflow has sent in: delete it there, and start the workflow again.
+
 ```sh
 gh workflow run release.yml -R Veynode/veynode -f for="Everybody (npm latest)" -f npm=true -f gateway=true -f app=true
 ```
@@ -47,6 +49,7 @@ None of it is in versions up to 0.2.0-beta.26, which were built on a computer of
 ## What GitHub needs, once
 
 - npm: each of the seven packages (`@veynode/git-mcp-app`, `@veynode/cli`, and `-darwin-arm64`, `-linux-x64`, `-linux-arm64`, `-win32-x64`, `-win32-arm64`) trusts this workflow. The account needs a second factor for it: `npm trust github @veynode/cli --repo Veynode/veynode --file release.yml --env release --allow-publish` with npm 12, and so for the others, or on npmjs.com in the settings of the package.
+- The Microsoft Store: in Partner Center a Microsoft Entra tenant, and in that an app with the role Manager. It has no secret, but a federated credential: issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`, subject `repo:Veynode@327060148/veynode@1508333265:environment:release`. The variables `STORE_TENANT_ID` and `STORE_CLIENT_ID` of the environment `release` name the two.
 - Macs of others, for when GitHub has none free: the variable `MACS` of the repository says which attempt runs where, such as `{"2": "blacksmith-6vcpu-macos-15", "3": "warp-macos-15-arm64-6x"}`. All others, and all without it, run on GitHub's. Whoever is named there builds the Mac's programs, so only name whom you trust, and give their GitHub App this one repository.
 - The environment `release`: only the branch `main` may use it, and what sends something out waits there until somebody named in it approves on GitHub, once for the whole run, as apps that may write to the repository could start a release too. Its secrets are `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, a token that may edit Workers scripts, D1, and the routes of veynode.com, and nothing else.
 

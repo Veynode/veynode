@@ -8,7 +8,7 @@ const item = (id: string, kind: string, more: object = {}) => ({ id, seq: 0, kin
 const page: WatchedTab = { id: "web-1", kind: "web", url: "https://example.com" }
 const desktop: WatchedTab = { id: "desktop", kind: "desktop" }
 
-test("what the agent uses has one card in a turn, at the call it began with, and another one in the next", () => {
+test("what the agent uses has one card, at the call it began with in the last turn", () => {
   const items = [item("p", "prompt"), item("a", "tool"), item("t", "text")]
   const first = withCard([], "s", page, items)
   expect(first.map(({ at }) => at)).toEqual(["a"])
@@ -20,7 +20,9 @@ test("what the agent uses has one card in a turn, at the call it began with, and
   const waited = [...later, item("w", "prompt", { waited: true }), item("c", "tool")]
   expect(withCard(both, "s", page, waited)).toBe(both)
   const next = [...later, item("q", "prompt"), item("d", "tool")]
-  expect(withCard(both, "s", page, next).map(({ at }) => at)).toEqual(["a", "b", "d"])
+  expect(withCard(both, "s", page, next).map(({ at }) => at)).toEqual(["b", "d"])
+  const again: WatchedTab = { id: "web-2", kind: "web", url: "https://example.com/cart" }
+  expect(withCard(both, "s", again, next).map(({ at }) => at)).toEqual(["b", "d"])
 })
 
 test("before the call is known there is no card, and that of a subagent is at the call that started it", () => {

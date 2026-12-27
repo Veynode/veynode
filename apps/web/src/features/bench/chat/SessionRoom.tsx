@@ -70,6 +70,7 @@ import { useMentions } from "./use-mentions"
 import { useRowParts } from "./use-row-parts"
 import { useShownBeside } from "./use-shown-beside"
 import { useWatchedCards } from "./watched-cards"
+import { useWithoutRepeats } from "./use-without-repeats"
 import { WatchedCard } from "./WatchedCard"
 
 /** The talk of a session, and where the person writes. */
@@ -341,10 +342,11 @@ function SessionTalk({
   const gone = isGone(place)
   // Its computer is away: what is here may be days old.
   const isOld = readable && (!loaded || gone)
-  const shown = useMemo(() => {
+  const all = useMemo(() => {
     const all = withComing(timeline, coming)
     return isOld ? atRest(all) : all
   }, [timeline, coming, isOld])
+  const shown = useWithoutRepeats(sessionId, all)
   const inTalk = useAppInTalk(sessionId, loaded ? timeline : undefined)
   useShownBeside(sessionId, loaded ? timeline : undefined, talk.onShown)
   useAtWorkBeside(sessionId)

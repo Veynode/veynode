@@ -8,6 +8,7 @@ import { useEffect } from "react"
 import { useOfSession, usePlace } from "../../../data/node"
 import { canDecode } from "../../../shell/frames"
 import { useBenchTabs } from "../use-tabs"
+import { isSameSite } from "./coming-up"
 import { useAtWork } from "./use-at-work"
 
 export type WatchedTab = Extract<BenchTab, { kind: "web" | "desktop" | "screen" }>
@@ -40,8 +41,9 @@ const DRAWN_MS = 600
 const NONE: WatchedCard[] = []
 
 /**
- * The cards once the agent uses this. Each thing has one in a turn, where that began: one that it comes back to goes on
- * there, and one that the person has closed stays closed.
+ * The cards once the agent uses this. Each thing has one, a site too, whatever page of it: where the agent began with it
+ * in the last turn that it did. One that it comes back to in a turn goes on there, and one that the person has closed
+ * stays closed.
  */
 export function withCard(
   cards: WatchedCard[],
@@ -56,8 +58,14 @@ export function withCard(
   // What a subagent does is in the call that started it.
   while (call?.parent !== undefined && byId.has(call.parent)) call = byId.get(call.parent)
   if (!call) return cards
-  return [...cards, { id: `${sessionId} ${tab.id} ${call.id}`, tab, at: call.id }].slice(-MOST)
+  return [
+    ...cards.filter((card) => !isSame(card.tab, tab)),
+    { id: `${sessionId} ${tab.id} ${call.id}`, tab, at: call.id },
+  ].slice(-MOST)
 }
+
+const isSame = (one: WatchedTab, other: WatchedTab): boolean =>
+  one.id === other.id || (one.kind === "web" && other.kind === "web" && isSameSite(one.url, other.url))
 
 const canWatch = (tab: BenchTab, protocol: number): tab is WatchedTab =>
   tab.kind === "web" ? protocol >= WATCHES_SINCE : (tab.kind === "desktop" || tab.kind === "screen") && canDecode()
@@ -97,10 +105,9 @@ export function useWatchedCards(sessionId: string, timeline: Timeline | undefine
   return cards
     .filter(({ isClosed }) => !isClosed)
     .map(({ id, at, tab }) => {
-      const isLast = cards.findLast((card) => card.tab.id === tab.id)?.id === id
       // One picture of it is enough. On a phone the bench lies over the talk, which is as it was afterwards.
-      const isBeside = !phone && isLast && fronts.includes(tab.id)
-      return { id, at, isOpen: !isBeside && (pictured[id] === true || (isLast && now?.id === tab.id)) }
+      const isBeside = !phone && fronts.includes(tab.id)
+      return { id, at, isOpen: !isBeside && (pictured[id] === true || now?.id === tab.id) }
     })
 }
 

@@ -78,13 +78,13 @@ On a Mac or Linux:
 curl -fsSL https://app.veynode.com/install.sh | sh
 ```
 
-On Windows, in PowerShell:
+On Windows, get it from the [Microsoft Store](https://apps.microsoft.com/detail/9N4Q3KRLMJ65), or in PowerShell:
 
 ```powershell
 irm https://app.veynode.com/install.ps1 | iex
 ```
 
-It starts Veynode and opens its page. Free, for macOS 13 or later with Apple silicon, Linux (x64 and arm64, with glibc) and Windows 11 (x64 and arm64). With npm it is `npm install -g @veynode/cli`, and then `vn`.
+A line starts Veynode and opens its page; what is from the Store is in the Start menu. Free, for macOS 13 or later with Apple silicon, Linux (x64 and arm64, with glibc) and Windows 11 (x64 and arm64). With npm it is `npm install -g @veynode/cli`, and then `vn`.
 
 Or let your agent do it:
 
@@ -97,7 +97,7 @@ If `vn` is not found, use `~/.local/bin/vn`. Leave `vn login` to me.
 
 ## From anywhere
 
-Make an account at [app.veynode.com](https://app.veynode.com). It shows a line to paste on each of your computers; your phone comes in by scanning a code. What your devices say to each other is encrypted from end to end: the gateway between them cannot read it ([check it yourself](https://github.com/Veynode/veynode/blob/main/.github/GATEWAY.md)). You can also [run your own](https://veynode.com/self-hosting):
+Make an account at [app.veynode.com](https://app.veynode.com). It shows how to add each of your computers: with a line to paste, or on Windows from the Microsoft Store. Your phone comes in by scanning a code. What your devices say to each other is encrypted from end to end: the gateway between them cannot read it ([check it yourself](https://github.com/Veynode/veynode/blob/main/.github/GATEWAY.md)). You can also [run your own](https://veynode.com/self-hosting):
 
 ```bash
 vn start --gateway --gateway-url https://gateway.example.com

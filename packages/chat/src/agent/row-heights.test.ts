@@ -152,10 +152,8 @@ test("what is open above a question is drawn", () => {
   expect(heightOf(tool(), { nested: [tool({ ask })] })).toBeUndefined()
 })
 
-test("a card under a row is as high as its line, and its picture as wide as the talk allows", () => {
+test("each line of what the agent used is under its row", () => {
   const thought = { kind: "thought", endedAt: 1 }
-  const at = (isOpen: boolean) => ({ watched: [{ id: "", at: "", isOpen }] })
-  const line = heightOf(thought, at(false))!
-  expect(line - heightOf(thought)!).toBe(45)
-  expect(heightOf(thought, at(true))! - line).toBeLessThanOrEqual(480)
+  const line = { id: "", at: "" }
+  expect(heightOf(thought, { watched: [line, line] })! - heightOf(thought)!).toBe(90)
 })

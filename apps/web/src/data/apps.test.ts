@@ -46,6 +46,15 @@ test("an App lives while it has a tab, or is the one in the conversation", () =>
   expect(store.host("s", app("a"))).not.toBe(a)
 })
 
+test("an App that floated over the conversation ends with that, though it has a tab, if it was only watched", () => {
+  const { store } = moving()
+  store.keep("s", [tab("a")])
+  store.setFloating("s", "a")
+  store.host("s", app("a"))
+  store.setFloating("s", undefined)
+  expect(store.running("s", "a")).toBeUndefined()
+})
+
 test("an App goes on when its tab goes to another session, and ends with it there", () => {
   const { store, hear } = moving()
   store.keep("s", [tab("a")])

@@ -44,7 +44,7 @@ export type AgentTranscriptProps = ReadingPlace &
     earlierComes?: boolean | undefined
     /** The App that runs in the conversation itself, by its id, and how high it is. */
     inline?: { id: string; height: number } | undefined
-    /** The pages and screens that the agent uses, with a card each. */
+    /** The pages and screens that the agent uses, with a line each. */
     watched?: Watched[] | undefined
     /** Draws that. Keep it the same function. */
     drawWatched?: ((card: Watched) => ReactNode) | undefined

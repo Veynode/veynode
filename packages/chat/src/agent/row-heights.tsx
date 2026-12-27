@@ -5,7 +5,7 @@ import { blockOf, linesOf, px, textIn, type TextReading, WORDS } from "@veynode/
 
 import { AppCard } from "../apps/AppCard"
 import { InlineAppFrame } from "../apps/InlineApp"
-import { pictureRoom, WatchedCard } from "../apps/WatchedCard"
+import { WatchedCard } from "../apps/WatchedCard"
 import type { ChatTakeover } from "../model"
 import { readTakeover } from "../parts/takeover-height"
 import { TakeoverCard } from "../parts/TakeoverCard"
@@ -395,7 +395,7 @@ export const agentRowHeight = (
 ): number | undefined =>
   sum([
     ...[row.above, heightInside(row, width, by, apps), row.ends ? by.turnEnd : 0],
-    ...(row.watched ?? []).map(({ isOpen }) => by.watched + (isOpen ? pictureRoom(width) : 0)),
+    (row.watched?.length ?? 0) * by.watched,
   ])
 
 type HeightOf = Readings<typeof agentSamples>["answer"]

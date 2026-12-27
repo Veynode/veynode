@@ -32,7 +32,7 @@ export function useAtWork(sessionId: string): BenchTab | undefined {
 
 /**
  * Where the bench is open, it comes to the front there as the agent begins with it, if it is in nobody's way. Where it
- * is not, the talk itself shows it: see watched-cards.ts.
+ * is not, a window over the talk shows it: see floating.ts.
  */
 export function useAtWorkBeside(sessionId: string) {
   const { active } = usePage()

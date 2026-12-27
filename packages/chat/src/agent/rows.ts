@@ -65,7 +65,7 @@ export type Row = {
 }
 
 /** The card of a page or a screen that the agent uses. `at`: the call it began that with. `isOpen`: with its picture. */
-export type Watched = { id: string; at: string; isOpen: boolean }
+export type Watched = { id: string; at: string }
 
 /** What is said or asked, not each step of the work. */
 const isNews = (item: TimelineItem) =>
@@ -323,8 +323,7 @@ export function withWatched(rows: Row[], watched: Watched[]): Row[] {
     const own = watched.filter(({ at }) => at === item.id || steps?.some((step) => step.item.id === at))
     if (own.length === 0) return row
     const last = cards.get(item)
-    const isSame =
-      last?.length === own.length && last.every(({ id, isOpen }, i) => own[i]!.id === id && own[i]!.isOpen === isOpen)
+    const isSame = last?.length === own.length && last.every(({ id }, i) => own[i]!.id === id)
     if (!isSame) cards.set(item, own)
     return { ...row, watched: isSame ? last : own }
   })

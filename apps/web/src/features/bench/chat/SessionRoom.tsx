@@ -58,6 +58,7 @@ import { useAtWorkBeside } from "./use-at-work"
 import { AppLooks } from "./AppLooks"
 import { AppInTalkContext, useAppInTalk } from "./app-in-talk"
 import { useOpenSteps } from "./StepsOverlay"
+import { FloatingWindow } from "./FloatingWindow"
 import { FindInstead, FindRoom } from "./FindRoom"
 import { backToComposer } from "./finding"
 import { Talk } from "./Talk"
@@ -352,10 +353,7 @@ function SessionTalk({
   useAtWorkBeside(sessionId)
   const height = inTalk?.height
   const watched = useWatchedCards(sessionId, loaded ? timeline : undefined)
-  const drawWatched = useCallback(
-    ({ id, isOpen }: Watched) => <WatchedCard sessionId={sessionId} id={id} isOpen={isOpen} />,
-    [sessionId],
-  )
+  const drawWatched = useCallback(({ id }: Watched) => <WatchedCard sessionId={sessionId} id={id} />, [sessionId])
   return (
     <AppInTalkContext value={inTalk}>
       <Talk
@@ -373,6 +371,7 @@ function SessionTalk({
         drawWatched={drawWatched}
         inline={inTalk && height !== undefined ? { id: inTalk.app.id, height } : undefined}
       />
+      <FloatingWindow sessionId={sessionId} timeline={loaded ? timeline : undefined} />
     </AppInTalkContext>
   )
 }

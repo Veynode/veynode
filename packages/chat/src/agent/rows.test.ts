@@ -258,7 +258,7 @@ test("the talk keeps its height anew for each card that goes in a turn", () => {
 })
 
 test("the card of what the agent uses is under the line that its call is in, and stays the same one", () => {
-  const card = { id: "page", at: "b", isOpen: true }
+  const card = { id: "page", at: "b" }
   const items = [tool("a"), tool("b"), item("c"), tool("d")]
   const rows = withWatched(read(items), [card])
   expect(rows.map(({ id, watched }) => [id, watched])).toEqual([

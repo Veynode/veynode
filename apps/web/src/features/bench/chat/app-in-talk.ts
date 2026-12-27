@@ -1,12 +1,13 @@
 import { AppsContext } from "@veynode/chat"
-import { type AppHost, type ChatApp, lastApp, type Timeline } from "@veynode/chat/log"
+import { type AppHost, appKey, type ChatApp, lastApp, type Timeline } from "@veynode/chat/log"
 import { usePage } from "@veynode/navigation/react"
 import { atom, useAtomValue } from "jotai"
 import { createContext, use, useEffect, useState, useSyncExternalStore } from "react"
 
-import { usePlace } from "../../../data/node"
+import { useOfSession, usePlace } from "../../../data/node"
 import { savedAtom, strings } from "../../../shell/use-saved"
 import { useBenchTabs } from "../use-tabs"
+import { useLasting } from "./use-without-repeats"
 
 type AppInTalk = { app: ChatApp; host: AppHost; height: number | undefined }
 
@@ -42,7 +43,14 @@ export function useAppInTalk(sessionId: string, timeline: Timeline | undefined):
     () => undefined,
   )
   const isClosed = useAtomValue(closedAppsAtom).includes(last?.id ?? "")
-  const app = height === null || isClosed ? undefined : last
+  // One that goes on by itself, such as a simulator, floats over the talk while the agent uses it. It is in the talk only
+  // where the agent brought it for the person, and that is known at the end of the turn.
+  const isLasting = useLasting(sessionId).has(last ? appKey(last.server, last.call?.tool ?? "") : "")
+  const hasTab = useOfSession(sessionId, ({ state }) =>
+    state.bench.tabs.some((tab) => tab.kind === "app" && tab.appId === last?.id),
+  )
+  const isOnlyCard = isLasting && (hasTab || timeline?.running === true)
+  const app = height === null || isClosed || isOnlyCard ? undefined : last
   useEffect(() => {
     if (draws && isKnown) apps.setInTalk(sessionId, app?.id)
   }, [apps, draws, isKnown, sessionId, app?.id])
@@ -56,7 +64,7 @@ export function useAppInTalk(sessionId: string, timeline: Timeline | undefined):
 const LEAVES_MS = 450
 
 /** True a while longer than what it is given. */
-function useLeaving(is: boolean): boolean {
+export function useLeaving(is: boolean): boolean {
   const [was, setWas] = useState(is)
   if (is && !was) setWas(true)
   useEffect(() => {

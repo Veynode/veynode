@@ -28,8 +28,8 @@ type Running = { at: { sessionId: string; appId: string }; server: string | unde
 export type Keeping = { load: () => Promise<AppStorage>; boxOf: (server: string) => string }
 
 /**
- * The Apps that run in this page, by session. One has its tab in the bench, or is the last that the agent brought and
- * runs in the conversation. It lives on while the person looks at something else, so that it is as they left it when
+ * The Apps that run in this page, by session. One has its tab in the bench, is the last that the agent brought and runs
+ * in the conversation, or floats over that while the agent uses it. It lives on while the person looks at something else, so that it is as they left it when
  * they come back, and ends with its tab, or when another one is the last.
  */
 export class AppStore {
@@ -53,6 +53,8 @@ export class AppStore {
   /** The Apps with a tab, by session, and the one that runs in its conversation. */
   readonly #tabs = new Map<string, Set<string>>()
   readonly #inTalk = new Map<string, string>()
+  /** The one that floats over it while the agent uses it, by session. */
+  readonly #floating = new Map<string, string>()
   /** How high an App is in its conversation. Null: it has only its card there. */
   readonly #heights = new Map<string, number | null>()
   readonly #listeners = new Set<() => void>()
@@ -76,6 +78,21 @@ export class AppStore {
     if (this.#inTalk.get(sessionId) === appId) return
     if (appId === undefined) this.#inTalk.delete(sessionId)
     else this.#inTalk.set(sessionId, appId)
+    this.#end(sessionId)
+  }
+
+  /**
+   * The App that floats over the session's conversation now. The one before ends also when it has a tab, if it was only
+   * watched there: a simulator would go on sending its screen to nobody.
+   */
+  setFloating(sessionId: string, appId: string | undefined): void {
+    const before = this.#floating.get(sessionId)
+    if (before === appId) return
+    const key = before === undefined ? undefined : keyOf(sessionId, before)
+    const host = key === undefined ? undefined : this.#hosts.get(key)?.host
+    if (key !== undefined && host?.onlyWatched && this.#inTalk.get(sessionId) !== before) this.#stop(key, host)
+    if (appId === undefined) this.#floating.delete(sessionId)
+    else this.#floating.set(sessionId, appId)
     this.#end(sessionId)
   }
 
@@ -191,7 +208,11 @@ export class AppStore {
   }
 
   #end(sessionId: string): void {
-    const kept = new Set([...(this.#tabs.get(sessionId) ?? []), this.#inTalk.get(sessionId)])
+    const kept = new Set([
+      ...(this.#tabs.get(sessionId) ?? []),
+      this.#inTalk.get(sessionId),
+      this.#floating.get(sessionId),
+    ])
     for (const [key, one] of this.#hosts)
       if (one.at.sessionId === sessionId && !kept.has(one.at.appId)) this.#stop(key, one.host)
   }

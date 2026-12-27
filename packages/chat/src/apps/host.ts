@@ -258,6 +258,11 @@ export class AppHost {
     return this.slot === undefined
   }
 
+  /** Nobody has done anything in it, or had it in front of them: nothing is lost with it. */
+  get onlyWatched(): boolean {
+    return this.frame === undefined || this.isUntouched()
+  }
+
   /** It has a place of its own on the page, and not one in the conversation. */
   get inFront(): boolean {
     return this.slot !== undefined && !this.slot.inline

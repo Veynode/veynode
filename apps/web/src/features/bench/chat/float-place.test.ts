@@ -1,9 +1,21 @@
 import { expect, test } from "bun:test"
 
-import { landing, readPlace, sizeOf, wayHome, widthOf } from "./float-place"
+import {
+  APP_WIDTH,
+  appHeight,
+  heightFor,
+  homeOf,
+  landing,
+  PICTURE,
+  readPlace,
+  sizeOf,
+  wayHome,
+  widthOf,
+} from "./float-place"
 
 const room = { left: 300, top: 50, width: 800, height: 600 }
 const box = (left: number, top: number) => ({ left, top, width: 320, height: 200 })
+const UPRIGHT = { kind: "app" as const, shape: APP_WIDTH / appHeight(undefined) }
 const still = { x: 0, y: 0 }
 
 test("a window that is let go goes to the nearer side at the height it has, or to where it was thrown", () => {
@@ -26,15 +38,29 @@ test("a throw puts it away only at the side where it was, and else to the other 
 })
 
 test("it takes the empty room beside the talk until the person chooses a size", () => {
-  expect(widthOf("picture", false, undefined, { width: 1000, height: 700 })).toBe(320)
-  expect(widthOf("picture", false, undefined, { width: 1600, height: 700 })).toBe(376)
-  expect(widthOf("picture", false, 1.5, { width: 1600, height: 700 })).toBe(480)
-  expect(sizeOf("picture", false, 480)).toBe(1.5)
+  expect(widthOf(PICTURE, false, undefined, { width: 1000, height: 700 })).toBe(320)
+  expect(widthOf(PICTURE, false, undefined, { width: 1600, height: 700 })).toBe(376)
+  expect(widthOf(PICTURE, false, 1.5, { width: 1600, height: 700 })).toBe(480)
+  expect(sizeOf(PICTURE, false, 480)).toBe(1.5)
 })
 
 test("it is never larger than its room", () => {
-  expect(widthOf("picture", true, 9, { width: 390, height: 700 })).toBe(366)
-  expect(widthOf("app", false, 9, { width: 1600, height: 393 })).toBe(300)
+  expect(widthOf(PICTURE, true, 9, { width: 390, height: 700 })).toBe(366)
+  expect(widthOf(UPRIGHT, false, 9, { width: 1600, height: 393 })).toBe(300)
+})
+
+test("an App is as high as it says, within bounds, and one that is wide gets the width of a screen", () => {
+  expect([undefined, null, 40, 250, 900].map(appHeight)).toEqual([480, 480, 160, 250, 480])
+  const wide = { kind: "app" as const, shape: APP_WIDTH / 250 }
+  expect(widthOf(UPRIGHT, true, undefined, { width: 390, height: 700 })).toBe(150)
+  expect(widthOf(wide, true, undefined, { width: 390, height: 700 })).toBe(180)
+})
+
+test("where it is at rest is where the page lays it out", () => {
+  const width = 200
+  const free = room.height - heightFor(width, PICTURE.shape)
+  expect(homeOf({ side: "left", at: 0 }, width, PICTURE, room)).toEqual({ x: 312, y: 50 })
+  expect(homeOf({ side: "right", at: 0.5 }, width, PICTURE, room)).toEqual({ x: 888, y: 50 + free / 2 })
 })
 
 test("what was saved may be anything", () => {

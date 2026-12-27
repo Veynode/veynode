@@ -21,6 +21,7 @@ import {
   useEffectEvent,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react"
 import { flushSync } from "react-dom"
 
@@ -33,7 +34,22 @@ import { TabIcon, titleOf } from "../look"
 import { useBringTab } from "../use-tabs"
 import { pagesHereAtom } from "../web/here"
 import { showsPages, usePageView } from "../web/use-page"
-import { fit, type FloatPlace, GAP, landing, readPlace, SHAPES, sizeOf, wayHome, widthOf } from "./float-place"
+import {
+  APP_WIDTH,
+  appHeight,
+  fit,
+  type FloatPlace,
+  type Form,
+  GAP,
+  heightFor,
+  homeOf,
+  landing,
+  PICTURE,
+  readPlace,
+  sizeOf,
+  wayHome,
+  widthOf,
+} from "./float-place"
 import { type Floated, type Leaves, useFloating } from "./floating"
 import { LivePicture } from "./LivePicture"
 import { PageOver } from "./PageOver"
@@ -41,8 +57,6 @@ import { type Size, useSize } from "./use-size"
 
 const placeAtom = savedAtom("float-place", readPlace)
 
-/** An App is drawn as large as in the talk itself, and then made smaller: so it has the room that it was made for. */
-const APP = { width: 400, height: 480 }
 /** A finger that trembles still presses. */
 const SLOP = 6
 /** How much an arrow key makes it larger, in px. */
@@ -60,6 +74,7 @@ export function FloatingWindow({ sessionId, timeline }: { sessionId: string; tim
   const room = useSize(area)
   const tab = what?.tab
   const out = place.side === "left" ? "-100%" : "100%"
+  const form = useForm(sessionId, what)
   return (
     // Clear of the title bar, and of the composer with the button to the end over it.
     <div
@@ -92,6 +107,7 @@ export function FloatingWindow({ sessionId, timeline }: { sessionId: string; tim
             key={what.tab.id}
             sessionId={sessionId}
             what={what}
+            form={form}
             isUsed={isUsed}
             place={place}
             area={area}
@@ -105,6 +121,22 @@ export function FloatingWindow({ sessionId, timeline }: { sessionId: string; tim
       </AnimatePresence>
     </div>
   )
+}
+
+/** The shape of what it shows. An App says how high it is; the next one of the same server is taken to be so too. */
+function useForm(sessionId: string, what: Floated | undefined): Form {
+  const { apps } = usePlace(sessionId).node
+  const app = what?.kind === "app" ? what.app : undefined
+  const said = useSyncExternalStore(
+    apps.subscribe,
+    () => app && apps.height(sessionId, app.id),
+    () => undefined,
+  )
+  const [last, setLast] = useState<{ server: string; said: number }>()
+  if (app && said && (last?.server !== app.server || last.said !== said)) setLast({ server: app.server, said })
+  if (!app) return PICTURE
+  const height = said ?? (last?.server === app.server ? last.said : undefined)
+  return { kind: "app", shape: APP_WIDTH / appHeight(height) }
 }
 
 /** At 0 its top is at the top, at 1 its bottom at the bottom, however high it is. */
@@ -125,16 +157,31 @@ const LOOKS = {
 type Point = { x: number; y: number }
 /**
  * What the fingers do. `drag`: from where they went down, and how far off its place it was then. `to`: how wide they have
- * made it, once they have moved.
+ * made it, once they have moved. `room`: where the window can be. `at`: the part of the window that is between the two
+ * fingers, which stays there, from 0 to 1.
  */
 type Hold =
   | { kind: "wait" | "drag"; down: Point; off: Point; speed: Speedometer }
-  | { kind: "pinch"; apart: number; width: number; to?: number }
-  | { kind: "resize"; x: number; width: number; to?: number }
+  | { kind: "pinch"; apart: number; width: number; to?: number; room: DOMRect; at: Point }
+  | { kind: "resize"; x: number; width: number; to?: number; room: DOMRect; from: DOMRect }
+
+/** It may still be on its way, or where a finger has it: it stays there. Answers where that is, and how far off its place. */
+function take(at: HTMLElement): { from: DOMRect; off: Point } {
+  const from = at.getBoundingClientRect()
+  for (const one of at.getAnimations()) one.cancel()
+  at.style.translate = ""
+  const home = at.getBoundingClientRect()
+  const off = { x: from.left - home.left, y: from.top - home.top }
+  at.style.translate = `${off.x}px ${off.y}px`
+  return { from, off }
+}
+
+const between = (one: Point, two: Point): Point => ({ x: (one.x + two.x) / 2, y: (one.y + two.y) / 2 })
 
 function Window({
   sessionId,
   what,
+  form,
   isUsed,
   place,
   area,
@@ -146,6 +193,7 @@ function Window({
 }: {
   sessionId: string
   what: Floated
+  form: Form
   isUsed: boolean
   place: FloatPlace
   /** Where it can be, and how large that is. */
@@ -166,19 +214,29 @@ function Window({
   const still = useReducedMotion()
   /** While it is made larger or smaller. */
   const [pulled, setPulled] = useState<number>()
-  const { tab, kind } = what
+  const { tab } = what
   const own = usePlace(sessionId)
   const title = tab.kind === "desktop" ? own.name : titleOf(sessionId, tab)
-  const width = pulled ?? widthOf(kind, isPhone, place.size, room)
+  const width = pulled ?? widthOf(form, isPhone, place.size, room)
   const { side } = place
-  const resize = (now: Extract<Hold, { width: number }>, to: number) => {
+  /** `corner`: where its corner at the top left is to be, that wide. */
+  const resize = (
+    now: Extract<Hold, { width: number }>,
+    to: number,
+    corner: (width: number, height: number) => Point,
+  ) => {
     if (!room) return
-    now.to = fit(kind, to, room)
-    setPulled(now.to)
+    const wide = fit(form, to, room)
+    now.to = wide
+    // Its size and its place in one picture, or it would tremble.
+    flushSync(() => setPulled(wide))
+    const home = homeOf(place, wide, form, now.room)
+    const { x, y } = corner(wide, heightFor(wide, form.shape))
+    box.current!.style.translate = `${x - home.x}px ${y - home.y}px`
   }
-  const keepSize = (to: number | undefined) => {
+  const keepSize = (to: number | undefined, where: Partial<FloatPlace> = {}) => {
     setPulled(undefined)
-    onPlace({ ...place, size: to === undefined ? undefined : sizeOf(kind, isPhone, to) })
+    onPlace({ ...place, ...where, size: to === undefined ? undefined : sizeOf(form, isPhone, to) })
   }
 
   const onPointerDown = (event: PointerEvent) => {
@@ -192,9 +250,16 @@ function Window({
     const [one, two] = [...fingers.current.values()]
     if (one && two && fingers.current.size === 2) {
       moved.current = true
-      box.current!.style.translate = ""
       for (const id of fingers.current.keys()) box.current!.setPointerCapture(id)
-      hold.current = { kind: "pinch", apart: Math.max(1, Math.hypot(one.x - two.x, one.y - two.y)), width }
+      const { from } = take(box.current!)
+      const mid = between(one, two)
+      hold.current = {
+        kind: "pinch",
+        apart: Math.max(1, Math.hypot(one.x - two.x, one.y - two.y)),
+        width,
+        room: area.current!.getBoundingClientRect(),
+        at: { x: (mid.x - from.left) / from.width, y: (mid.y - from.top) / from.height },
+      }
     } else if (!two) hold.current = { kind: "wait", down: { x, y }, off: { x: 0, y: 0 }, speed: new Speedometer() }
   }
   const onPointerMove = (event: PointerEvent) => {
@@ -211,10 +276,20 @@ function Window({
     fingers.current.set(event.pointerId, { x, y })
     if (now.kind === "pinch") {
       const [one, two] = [...fingers.current.values()]
-      if (one && two) resize(now, (now.width * Math.hypot(one.x - two.x, one.y - two.y)) / now.apart)
-      return
+      if (!one || !two) return
+      const mid = between(one, two)
+      const to = (now.width * Math.hypot(one.x - two.x, one.y - two.y)) / now.apart
+      return resize(now, to, (w, h) => ({ x: mid.x - now.at.x * w, y: mid.y - now.at.y * h }))
     }
-    if (now.kind === "resize") return resize(now, now.width + (side === "left" ? x - now.x : now.x - x))
+    if (now.kind === "resize") {
+      const { from, room: within } = now
+      const to = now.width + (side === "left" ? x - now.x : now.x - x)
+      // The corner across from the one that is pulled stays, as long as there is room.
+      return resize(now, to, (w, h) => ({
+        x: side === "left" ? from.left : from.right - w,
+        y: Math.max(within.top, isTop ? from.bottom - h : Math.min(from.top, within.bottom - h)),
+      }))
+    }
     if (now.kind === "wait") {
       // A quick one is off the window with its first step.
       if (event.type !== "pointerleave" && Math.hypot(x - now.down.x, y - now.down.y) < SLOP) return
@@ -223,11 +298,7 @@ function Window({
       // Not before: what is captured is not clicked.
       at.setPointerCapture(event.pointerId)
       at.dataset.held = ""
-      // It may still be on its way: it is taken from there.
-      const from = at.getBoundingClientRect()
-      for (const one of at.getAnimations()) one.cancel()
-      const home = at.getBoundingClientRect()
-      now.off = { x: from.left - home.left, y: from.top - home.top }
+      now.off = take(at).off
     }
     now.speed.add({ x, y }, event.timeStamp)
     at.style.translate = `${now.off.x + x - now.down.x}px ${now.off.y + y - now.down.y}px`
@@ -238,12 +309,17 @@ function Window({
     const at = box.current
     hold.current = undefined
     if (!now || !at || now.kind === "wait") return
+    delete at.dataset.held
     if ("width" in now) {
-      // Nothing was pulled: a press on the handle.
-      if (now.to !== undefined) keepSize(now.to)
+      const from = at.getBoundingClientRect()
+      // Undefined: nothing was pulled, as at a press on the handle.
+      if (now.to !== undefined) {
+        const { isAway: _, ...where } = landing(from, { x: 0, y: 0 }, now.room, side)
+        flushSync(() => keepSize(now.to, where))
+      }
+      goHome(at, from, { x: 0, y: 0 })
       return
     }
-    delete at.dataset.held
     const from = at.getBoundingClientRect()
     const isStopped = event.type === "pointercancel" || event.type === "lostpointercapture"
     const speed = isStopped ? { x: 0, y: 0 } : now.speed.at(event.timeStamp)
@@ -287,10 +363,10 @@ function Window({
     event.stopImmediatePropagation()
     hold.current = undefined
     fingers.current.clear()
-    setPulled(undefined)
-    if (now.kind !== "drag") return
     delete at.dataset.held
-    goHome(at, at.getBoundingClientRect(), { x: 0, y: 0 })
+    const from = at.getBoundingClientRect()
+    flushSync(() => setPulled(undefined))
+    goHome(at, from, { x: 0, y: 0 })
   })
   useEffect(() => {
     const listen = (event: globalThis.KeyboardEvent) => onEscape(event)
@@ -304,16 +380,22 @@ function Window({
     fingers.current = new Map([[event.pointerId, { x: event.clientX, y: event.clientY }]])
     // Not the window: the handle would not hear of a double click.
     event.currentTarget.setPointerCapture(event.pointerId)
-    hold.current = { kind: "resize", x: event.clientX, width }
+    hold.current = {
+      kind: "resize",
+      x: event.clientX,
+      width,
+      room: area.current!.getBoundingClientRect(),
+      from: take(box.current!).from,
+    }
   }
   const onKey = (event: KeyboardEvent) => {
     const by = { ArrowUp: KEY_STEP, ArrowRight: KEY_STEP, ArrowDown: -KEY_STEP, ArrowLeft: -KEY_STEP }[event.key]
     if (!by || !room) return
     event.preventDefault()
-    keepSize(fit(kind, width + by, room))
+    keepSize(fit(form, width + by, room))
   }
-  // The corner that is free to move: towards the talk, and away from the nearer end.
-  const isLow = place.at > 0.5
+  // The corner to pull: towards the talk, and away from the nearer end, but not where the button to hide it is.
+  const isTop = place.at > 0.5 && side === "right"
   return (
     <div
       ref={box}
@@ -349,7 +431,8 @@ function Window({
             <Button
               variant="ghost"
               size="icon-xs"
-              className="text-muted-foreground"
+              // For a finger it is larger than it looks, into what is around it.
+              className="text-muted-foreground pointer-coarse:relative pointer-coarse:z-1 pointer-coarse:after:absolute pointer-coarse:after:top-0 pointer-coarse:after:-right-1 pointer-coarse:after:-bottom-3 pointer-coarse:after:-left-2"
               aria-label={`Hide ${title}`}
               onMouseDown={(event) => event.preventDefault()}
               onClick={onClose}
@@ -361,7 +444,7 @@ function Window({
             type="button"
             aria-label={`Open ${title}`}
             className="relative block w-full overflow-clip border-t bg-(--surface-2)"
-            style={{ aspectRatio: SHAPES[kind] }}
+            style={{ aspectRatio: form.shape }}
             onMouseDown={(event) => event.preventDefault()}
             onClick={onOpen}
           >
@@ -371,7 +454,7 @@ function Window({
                 // The person uses it in its tab.
                 inert
                 className="pointer-events-none absolute top-0 left-0 block origin-top-left"
-                style={{ ...APP, scale: `${width / APP.width}` }}
+                style={{ width: APP_WIDTH, height: APP_WIDTH / form.shape, scale: `${width / APP_WIDTH}` }}
               >
                 <AppSlot host={what.host} covered={isCovered} onExpand={onOpen} floats />
               </span>
@@ -394,7 +477,7 @@ function Window({
           tabIndex={0}
           aria-label={`Size of ${title}`}
           aria-valuenow={width}
-          className={`absolute size-5 opacity-0 transition-opacity duration-(--dur-tint) group-hover/float:opacity-100 focus-visible:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100 ${isLow ? "-top-1.5 pointer-coarse:-top-3.5" : "-bottom-1.5 pointer-coarse:-bottom-3.5"} ${side === "left" ? "-right-1.5 pointer-coarse:-right-3.5" : "-left-1.5 pointer-coarse:-left-3.5"} ${isLow === (side === "left") ? "cursor-nesw-resize" : "cursor-nwse-resize"}`}
+          className={`absolute size-5 opacity-0 transition-opacity duration-(--dur-tint) group-hover/float:opacity-100 focus-visible:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100 ${isTop ? "-top-1.5 pointer-coarse:-top-3.5" : "-bottom-1.5 pointer-coarse:-bottom-3.5"} ${side === "left" ? "-right-1.5 pointer-coarse:-right-3.5" : "-left-1.5 pointer-coarse:-left-3.5"} ${isTop === (side === "left") ? "cursor-nesw-resize" : "cursor-nwse-resize"}`}
           onPointerDown={onHandle}
           onLostPointerCapture={onLost}
           onMouseDown={(event) => event.preventDefault()}
@@ -403,7 +486,7 @@ function Window({
           onKeyDown={onKey}
         >
           <span
-            className={`absolute size-3.5 border-(--muted-foreground) pointer-coarse:size-4.5 ${isLow ? "top-0.5 border-t-2 pointer-coarse:top-2 pointer-coarse:border-t-3" : "bottom-0.5 border-b-2 pointer-coarse:bottom-2 pointer-coarse:border-b-3"} ${side === "left" ? "right-0.5 border-r-2 pointer-coarse:right-2 pointer-coarse:border-r-3" : "left-0.5 border-l-2 pointer-coarse:left-2 pointer-coarse:border-l-3"} ${isLow ? (side === "left" ? "rounded-tr-xl" : "rounded-tl-xl") : side === "left" ? "rounded-br-xl" : "rounded-bl-xl"}`}
+            className={`absolute size-3.5 border-(--muted-foreground) pointer-coarse:size-4.5 ${isTop ? "top-0.5 border-t-2 pointer-coarse:top-2 pointer-coarse:border-t-3" : "bottom-0.5 border-b-2 pointer-coarse:bottom-2 pointer-coarse:border-b-3"} ${side === "left" ? "right-0.5 border-r-2 pointer-coarse:right-2 pointer-coarse:border-r-3" : "left-0.5 border-l-2 pointer-coarse:left-2 pointer-coarse:border-l-3"} ${isTop ? "rounded-tl-xl" : side === "left" ? "rounded-br-xl" : "rounded-bl-xl"}`}
           />
         </span>
       </motion.div>

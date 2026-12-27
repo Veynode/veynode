@@ -58,36 +58,58 @@ const BAR = 33
 const TALK = 800
 
 type Kind = "picture" | "app"
-/** Its width in px: a picture is as a screen is, an App upright. `fills`: as far as it grows by itself beside the talk. */
+/** What is shown, and its width by its height. */
+export type Form = { kind: Kind; shape: number }
+/** Its width in px: a picture is as a screen is, and so is an App that is wider than high; any other is upright. `fills`: as far as it grows by itself beside the talk. */
 const WIDTHS = {
   picture: { wide: 320, phone: 180, fills: 460, least: 160, most: 960 },
   app: { wide: 240, phone: 150, fills: 320, least: 130, most: 480 },
 }
-/** Width by height of what it shows. */
-export const SHAPES = { picture: 16 / 10, app: 400 / 480 }
+const widthsOf = ({ kind, shape }: Form) => WIDTHS[kind === "app" && shape > 1 ? "picture" : kind]
+
+/** An App is drawn as large as in the talk itself, and then made smaller: so it has the room that it was made for. */
+export const APP_WIDTH = 400
+const APP_HEIGHT = 480
+/** One that is lower than this has not drawn yet what it is for. */
+const APP_LEAST = 160
+
+/** How high an App is drawn, by what it says of itself, if it has. */
+export const appHeight = (said: number | null | undefined) => (said ? clamp(said, APP_LEAST, APP_HEIGHT) : APP_HEIGHT)
+export const PICTURE: Form = { kind: "picture", shape: 16 / 10 }
 
 /**
  * How wide the window is. Until the person chooses, it takes the empty room beside the talk where that is enough for it,
  * and so covers nothing.
  */
-export function widthOf(kind: Kind, isPhone: boolean, size: number | undefined, room: Size | undefined): number {
-  const of = WIDTHS[kind]
+export function widthOf(form: Form, isPhone: boolean, size: number | undefined, room: Size | undefined): number {
+  const of = widthsOf(form)
   const own = isPhone ? of.phone : of.wide
   if (!room) return own
   const beside = (room.width - TALK) / 2 - 2 * GAP
   const wanted = size !== undefined ? own * size : isPhone ? own : clamp(beside, own, of.fills)
-  return fit(kind, wanted, room)
+  return fit(form, wanted, room)
 }
 
 /** As near to this width as the room allows. */
-export function fit(kind: Kind, width: number, room: Size): number {
-  const { least, most } = WIDTHS[kind]
-  const fits = Math.min(most, room.width - 2 * GAP, (room.height - BAR) * SHAPES[kind])
+export function fit(form: Form, width: number, room: Size): number {
+  const { least, most } = widthsOf(form)
+  const fits = Math.min(most, room.width - 2 * GAP, (room.height - BAR) * form.shape)
   return Math.round(Math.max(Math.min(least, fits), Math.min(width, fits)))
 }
 
 /** The other way round: what is kept of a width that the person chose. */
-export const sizeOf = (kind: Kind, isPhone: boolean, width: number) => width / WIDTHS[kind][isPhone ? "phone" : "wide"]
+export const sizeOf = (form: Form, isPhone: boolean, width: number) =>
+  width / widthsOf(form)[isPhone ? "phone" : "wide"]
+
+/** Where it is at rest in its room, that wide: its corner at the top left. */
+export function homeOf({ side, at }: FloatPlace, width: number, { shape }: Form, room: Box): Point {
+  return {
+    x: side === "left" ? room.left + GAP : room.left + room.width - GAP - width,
+    y: room.top + at * (room.height - heightFor(width, shape)),
+  }
+}
+
+export const heightFor = (width: number, shape: number) => BAR + width / shape
 
 const FRAME_MS = 1000 / 60
 const PACE = 0.015

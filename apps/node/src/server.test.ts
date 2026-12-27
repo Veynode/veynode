@@ -1491,8 +1491,10 @@ test("whoever asked hears what a chat said that leaves a command running, after 
   try {
     await again.ask("session/cancel", { sessionId: worker });
     await again.entry("turn_end");
-    const state = async () => (await again.ask("session/open", { sessionId: worker, after: 0 })).state;
-    while (!(await state()).tasks?.length) continue;
+    const now = () => again.ask("session/open", { sessionId: worker, after: 0 });
+    while (!(await now()).state.tasks?.length) continue;
+    // The agent tells of the command before its turn is over, and only then does the while begin.
+    while (kinds((await now()).events).at(-1) !== "turn_end") continue;
     expect(await lettersTo(again, sessionId, 1)).toHaveLength(1);
     jest.advanceTimersByTime(60_000);
   } finally {

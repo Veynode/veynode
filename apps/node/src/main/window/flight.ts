@@ -102,6 +102,29 @@ async function run({ window, ready }: Pane, name: string, args: unknown[], ...bo
   await window.webContents.executeJavaScript(`${name}(${all.map((one) => JSON.stringify(one)).join()})`);
 }
 
+/** Made as the keys are pressed, before it is known where the window is: it takes as long as to find that out. */
+let spare: { pane: Pane; display: number; until: NodeJS.Timeout } | undefined;
+
+function forget(): void {
+  clearTimeout(spare?.until);
+  if (spare && !spare.pane.window.isDestroyed()) spare.pane.window.destroy();
+  spare = undefined;
+}
+
+function firstPane(from: ScreenBox): Pane {
+  if (spare?.display !== displayOf(from) || spare.pane.window.isDestroyed()) return paneOver(from);
+  const { pane, until } = spare;
+  clearTimeout(until);
+  spare = undefined;
+  return pane;
+}
+
+/** Whether the person wants things to move. */
+function isMoving(): boolean {
+  const { shouldRenderRichAnimation: moves, prefersReducedMotion: still } = systemPreferences.getAnimationSettings();
+  return moves && !still;
+}
+
 export class Flight {
   readonly #from: ScreenBox;
   readonly #first: Pane;
@@ -114,15 +137,27 @@ export class Flight {
     from: ScreenBox,
   ) {
     this.#from = from;
-    this.#first = paneOver(from);
+    this.#first = firstPane(from);
     this.#lost = setTimeout(() => this.end(), LOST_MS);
     void run(this.#first, "flash", [CORNER.window, FLASH_MS], from).catch(() => {});
   }
 
+  /** One is about to begin, most likely on the display with the mouse. */
+  static prepare(): void {
+    forget();
+    if (!isMoving()) return;
+    const { id, bounds } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const pane = paneOver(bounds);
+    pane.ready.catch(() => {});
+    spare = { pane, display: id, until: setTimeout(forget, LOST_MS) };
+  }
+
+  /** None has begun. */
+  static forget = forget;
+
   /** Undefined where the person wants things to stand still. */
   static begin(shot: string, from: ScreenBox): Flight | undefined {
-    const { shouldRenderRichAnimation: moves, prefersReducedMotion: still } = systemPreferences.getAnimationSettings();
-    return moves && !still ? new Flight(shot, inPoints(from)) : undefined;
+    return isMoving() ? new Flight(shot, inPoints(from)) : undefined;
   }
 
   /** The picture is there: it takes the place of the window, before Veynode comes over that. */

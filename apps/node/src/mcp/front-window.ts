@@ -83,16 +83,17 @@ export class FrontWindow {
     void this.#watcher.stdin.flush();
   }
 
-  /** One after the other: who presses twice wants one. */
+  /** One picture after the other: who presses twice wants one. The words of the one before may still be on their way. */
   async take({ pid, app, at, isFlat }: Front): Promise<void> {
     const { hands, windowPid, say } = this.#options;
     if (this.#isBusy || !hands || pid === windowPid()) return;
     this.#isBusy = true;
+    const shot = `${Date.now()}-${++this.#count}`;
+    let text: Promise<string | undefined>;
     try {
-      const shot = `${Date.now()}-${++this.#count}`;
-      let text: Promise<string | undefined>;
       try {
-        const window = await frontWindow(hands, pid);
+        if (!isFlat) void say({ command: "shot-pressed", shot }).catch(() => {});
+        const window = await frontWindow(hands, pid, app);
         if (!window) throw new Error(`${app} shows no window`);
         const { id, bounds = at } = window;
         // At the same time: a picture of a window has nothing in it that is drawn over that.
@@ -110,9 +111,9 @@ export class FrontWindow {
         await say({ command: "shot", shot, app, problem });
         return this.#bringToFront();
       }
-      await say({ command: "shot-text", shot, text: await text });
     } finally {
       this.#isBusy = false;
     }
+    await say({ command: "shot-text", shot, text: await text });
   }
 }

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Computer, type OwnUser } from "./computer";
-import { computerTools, secretField, treeOf } from "./computer-tools";
+import { computerTools, knownNothing, secretField, treeOf } from "./computer-tools";
 import { ForOthers } from "./for-others";
 import type { OtherComputer } from "./other-computer";
 import { Screens } from "./screens";
@@ -48,6 +48,19 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     const results = entries.slice(0, bad < 0 ? undefined : bad + 1).map((_, i) =>
       i === bad ? { ok: false, error: { code: "STALE_REF" } } : { ok: true, data: { disposition: { delivery: "delivered_verified" } } });
     return say(id, { content: [{ type: "text", text: JSON.stringify({ ok: true, data: { results } }) }] });
+  }
+  // This one is seen only after it was scrolled to twice.
+  const low = __dirname + "/low";
+  if (existsSync(low) && args.ref_id === "@s2:e1") {
+    const y = Number(readFileSync(low, "utf8"));
+    const say_ = (one) => say(id, { content: [{ type: "text", text: JSON.stringify(one) }] });
+    if (name === "desktop_get") return say_({ ok: true, data: { value: { x: 10, y, width: 50, height: 20 } } });
+    if (name === "desktop_scroll") {
+      writeFileSync(low, String(existsSync(__dirname + "/stuck") ? y : y - 400));
+      appendFileSync(__dirname + "/scrolled", args.direction + " ");
+    }
+    if (name === "desktop_click" && y > 600)
+      return say_({ ok: false, error: { code: "ACTION_FAILED", message: "Target is not actionable: visible (live offscreen state is true)", disposition: { delivery: "not_delivered" } } });
   }
   // This one never ends by itself.
   if (args.ref_id === "@s1:e9") return;
@@ -914,4 +927,62 @@ test("a window is told in lines, without what is only around other things", () =
       '  @s1:e4 textfield = "a" [focused]',
     ].join("\n"),
   );
+});
+
+const screenOf = (window: object, children: object[]) => {
+  writeFileSync(join(folder, "windows"), JSON.stringify([window]));
+  writeFileSync(join(folder, "field"), JSON.stringify({ app: "Notes", window, tree: { role: "window", children } }));
+};
+const NOTES = { id: "w1", app_name: "Notes", title: "Notes", bounds: { x: 0, y: 0, width: 800, height: 600 } };
+
+test("after a click an agent hears what is different, in a window that it has looked at", async () => {
+  const save = (ref_id: string, states: string[]) => ({ role: "button", name: "Save", ref_id, states });
+  screenOf(NOTES, [save("@s2:e1", ["collapsed"]), { role: "statictext", name: "Draft" }]);
+  const before = await click("a", "@s2:e1");
+  expect(before.text).not.toContain("different");
+  const known = knownNothing();
+  const run = async (name: string, args: Record<string, unknown>) => {
+    const { content } = await runTool(computerTools(computer, user("a"), known), name, args);
+    return content[0]?.type === "text" ? content[0].text : "";
+  };
+  await run("computer_look", { app: "Notes" });
+  expect(await run("computer_click", { ref: "@s2:e1" })).toContain("Nothing in the window is different yet");
+  screenOf(NOTES, [save("@s3:e1", ["focused"]), { role: "statictext", name: "Saved" }]);
+  const { text } = { text: await run("computer_click", { ref: "@s2:e1" }) };
+  expect(text.split("\n").slice(1)).toEqual([
+    "Different in the window now:",
+    '+ statictext "Saved"',
+    '- statictext "Draft"',
+  ]);
+});
+
+test("what an app does not bring into view is scrolled to, as long as that moves it", async () => {
+  screenOf(NOTES, [{ role: "button", name: "Save", ref_id: "@s2:e1" }]);
+  await call("a", "computer_look", { app: "Notes" });
+  writeFileSync(join(folder, "low"), "1300");
+  expect(await click("a", "@s2:e1")).toMatchObject({ isError: false });
+  expect(readFileSync(join(folder, "scrolled"), "utf8")).toBe("down down ");
+  writeFileSync(join(folder, "low"), "1300");
+  writeFileSync(join(folder, "stuck"), "");
+  expect(await click("a", "@s2:e1")).toMatchObject({ isError: true, text: expect.stringContaining("open that first") });
+});
+
+test("an agent does nothing in the window that the person is using, and does elsewhere", async () => {
+  let rested = 0;
+  computer = new Computer({
+    ...{ program: join(folder, "agent-desktop"), isOn: () => true, held: () => undefined, kept, onChange: () => {} },
+    ...{ patience: 0, rested: () => rested },
+  });
+  screenOf({ ...NOTES, is_focused: true }, [{ role: "button", name: "Save", ref_id: "@s2:e1" }]);
+  await call("a", "computer_look", { app: "Notes" });
+  expect(await click("a", "@s2:e1")).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("The person is using"),
+  });
+  expect(existsSync(join(folder, "screen")) && readFileSync(join(folder, "screen"), "utf8")).not.toContain("click");
+  rested = 5_000;
+  expect(await click("a", "@s2:e1")).toMatchObject({ isError: false });
+  rested = 0;
+  writeFileSync(join(folder, "windows"), JSON.stringify([{ ...NOTES, is_focused: false }]));
+  expect(await click("a", "@s2:e1")).toMatchObject({ isError: false });
 });

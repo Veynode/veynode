@@ -56,11 +56,19 @@ export function WebTab({ session, tab }: { session: Session; tab: Tab }) {
   const place = usePlace(session.id)
   const { webEngines, config, status } = place.view
   // The person's own is another program, also for the window on that computer.
-  const isHere = !yoursAt(place) && showsPages(place.isHere)
+  const isHere = !yoursAt(place, tab.engine) && showsPages(place.isHere)
   if (status !== "online" && !isHere) return <NotConnected place={place} />
   if (!isHere && webEngines && engineOf(webEngines, config.web) === undefined) return <NoBrowser place={place} />
   // Another browser has another page.
-  return <Browser key={isHere ? "here" : config.web.engine} session={session} tab={tab} place={place} isHere={isHere} />
+  return (
+    <Browser
+      key={isHere ? "here" : (tab.engine ?? config.web.engine)}
+      session={session}
+      tab={tab}
+      place={place}
+      isHere={isHere}
+    />
+  )
 }
 
 function Browser({ session, tab, place, isHere }: { session: Session; tab: Tab; place: Place; isHere: boolean }) {
@@ -76,8 +84,12 @@ function Browser({ session, tab, place, isHere }: { session: Session; tab: Tab; 
   useEffect(() => {
     if (isVisible) comeBack()
   }, [isVisible])
-  const yours = yoursAt(place)
+  const yours = yoursAt(place, tab.engine)
   const { link, own } = place.view.webEngines ?? {}
+  // The person has let Veynode in meanwhile, for an agent or in another tab.
+  useEffect(() => {
+    if (link === "on" && isVisible) comeBack()
+  }, [link, isVisible])
   if (!page || !view) return null
   if (yours && view.status === "opening" && link === "asks") return <YoursAsks place={place} yours={yours.name} />
   if (yours && view.status === "ended" && link === "off")
@@ -124,7 +136,7 @@ function Shown({
 }) {
   const view = usePageView(page)
   const { url, isLoading, canGoBack, canGoForward, problem, isLeaving, isAudible, uses } = view
-  const yours = yoursAt(place)
+  const yours = yoursAt(place, tab.engine)
   const isEmpty = url === ""
   const open = useOpenTab(session.id)
   const talk = useTalk()
@@ -164,8 +176,8 @@ function Shown({
   const hasAgent = session.agent !== undefined
 
   useEffect(() => {
-    page.onWindow = (url) => open({ kind: "web", url })
-  }, [page, open])
+    page.onWindow = (url) => open({ kind: "web", url, engine: tab.engine })
+  }, [page, open, tab.engine])
   const zoomNow = useEffectEvent(zoomBy)
   useEffect(() => {
     page.onFind = () => setFinds((count = 0) => count + 1)
@@ -432,7 +444,11 @@ function Shown({
                   onEnd={() => setPicking(false)}
                 />
               )}
-              <PageMenu page={page} isHere={place.isHere} onOpen={(url) => open({ kind: "web", url })} />
+              <PageMenu
+                page={page}
+                isHere={place.isHere}
+                onOpen={(url) => open({ kind: "web", url, engine: tab.engine })}
+              />
               <SentNote
                 session={session}
                 tabId={tab.id}

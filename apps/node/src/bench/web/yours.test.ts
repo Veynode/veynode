@@ -21,8 +21,16 @@ let targets: Page[];
 /** The person says whether a program may connect. */
 let allow: () => Promise<boolean>;
 let browser: Bun.Server<undefined>;
+/** The tabs that are to be in a browser of their own choice. */
+let engines: Record<string, string>;
 /** Whether the tab is there in Veynode. */
 let hasTab: boolean;
+/** Where the app is that is in front. */
+let front: string;
+/** For how long the person has done nothing, each time that is asked. */
+let rests: number[];
+/** The page has the focus by itself, or is only told so. */
+let focus: { is: boolean; told: boolean };
 let sockets: Set<Bun.ServerWebSocket<undefined>>;
 /** The last one of a page. */
 let session: string;
@@ -37,6 +45,11 @@ const answers: Record<string, (params: Fields, sessionId?: string) => object | v
     return { targetId };
   },
   "Target.attachToTarget": ({ targetId }) => ({ sessionId: (session = `of ${String(targetId)} ${asked.length}`) }),
+  "Emulation.setFocusEmulationEnabled": ({ enabled }) => void (focus.told = enabled === true),
+  "Runtime.evaluate": ({ expression }) =>
+    expression === "document.hasFocus()" ? { result: { value: focus.told || focus.is } } : {},
+  "Page.getFrameTree": () => ({ frameTree: { frame: { id: "f", url: "https://shop.example/", loaderId: "l" } } }),
+  "Page.createIsolatedWorld": () => ({ executionContextId: 1 }),
   "Target.getTargets": () => ({ targetInfos: targets }),
   "Target.closeTarget": ({ targetId }) => void (targets = targets.filter((one) => one.targetId !== targetId)),
   /** What a page does that somebody pressed something in. */
@@ -57,6 +70,8 @@ beforeEach(async () => {
   targets = [{ targetId: "bank", type: "page", url: "https://bank.example/" }];
   allow = () => Promise.resolve(true);
   hasTab = true;
+  engines = {};
+  [front, focus, rests] = ["/Applications/Brave.app", { is: false, told: false }, []];
   web = { engine: "yours/brave", closedToAgents: [] };
   browser = Bun.serve({
     port: 0,
@@ -78,14 +93,24 @@ beforeEach(async () => {
   });
   await Bun.write(join(folder, "DevToolsActivePort"), `${browser.port}\n/devtools/browser/1`);
   const found = () => [
-    { id: "brave", name: "Brave", program: "", folder },
+    { id: "brave", name: "Brave", program: "/Applications/Brave.app/Contents/MacOS/Brave", folder },
     { id: "arc", name: "Arc", program: "", folder: join(folder, "arc") },
   ];
-  pages = new WebPages({ home: folder, own: join(folder, "own"), program: "", page: "", found });
+  pages = new WebPages({
+    home: folder,
+    own: join(folder, "own"),
+    program: "",
+    page: "",
+    found,
+    rested: () => rests.shift() ?? 5_000,
+    front: () => Promise.resolve(front),
+  });
   pages.begin(
     () => web,
     () => void links.push(pages.engines.link),
     () => hasTab,
+    () => false,
+    (tabId) => engines[tabId],
   );
 });
 afterEach(async () => {
@@ -209,4 +234,43 @@ test("a page that is watched there hears that nobody does any more, before the c
   const before = asked.length;
   await pages.link(false);
   expect(asked.slice(before)).toEqual(["Page.addScriptToEvaluateOnNewDocument"]);
+});
+
+test("one tab is in their browser while all others are not, and ends with that tab's choice", async () => {
+  web = { ...web, engine: OWN_ENGINE };
+  engines = { bank: "yours/brave" };
+  expect([pages.isYours("bank"), pages.isYours("tab")]).toEqual([true, false]);
+  expect(await pages.linkFor("bank", 1000)).toBe("on");
+  expect(await watch("bank").opened).toEqual({ engine: "Brave", isYours: true });
+  // Something else in the settings of the browser does not end it.
+  await pages.configChanged();
+  expect([pages.engines.link, sockets.size]).toEqual(["on", 1]);
+});
+
+test("an agent that waits for the connection hears a no, and does not have the person asked again", async () => {
+  web = { ...web, engine: OWN_ENGINE };
+  engines = { bank: "yours/brave" };
+  let times = 0;
+  const answer = Promise.withResolvers<boolean>();
+  allow = () => (times++, answer.promise);
+  expect(await pages.linkFor("bank", 1)).toBe("asks");
+  answer.resolve(false);
+  while (pages.engines.link !== "refused") await new Promise(setImmediate);
+  expect(await pages.linkFor("bank", 1000, true)).toBe("refused");
+  expect(times).toBe(1);
+});
+
+test("an agent waits only while the person is in that very tab, which is told that it has the focus always", async () => {
+  /** How often it had to look whether they have left it. */
+  const waited = async () => {
+    rests = [2_990, 2_990, 2_990];
+    await pages.act("tab", "https://shop.example/", { name: "Agent", color: "#000000" }, (_look, hand) => hand.quiet());
+    return rests.length < 2;
+  };
+  expect(await waited()).toBe(false);
+  focus.is = true;
+  expect(await waited()).toBe(true);
+  expect(focus.told).toBe(true);
+  front = "/Applications/Notes.app";
+  expect(await waited()).toBe(false);
 });

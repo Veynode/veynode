@@ -60,6 +60,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { runOnce } from "../bench/run-once";
+import { type Sees, watchFor } from "../mcp/hand-over";
 import type { OwnUser } from "../mcp/computer";
 import { Consent } from "../mcp/consent";
 import type { McpEntry } from "../mcp/entry";
@@ -2006,7 +2007,7 @@ export class AgentSession extends BaseSession implements Correspondent {
         readChat: (id) => this.#readChat(id),
         nameOf: (of) => this.apps.nameOf(of),
         ...(!this.#parent && {
-          handOver: (takeover: Takeover) => this.#handOver(takeover),
+          handOver: (takeover: Takeover, sees?: Sees) => this.#handOver(takeover, sees),
           askSecret: {
             folder: this.session.cwd,
             field: this.#screens.fieldFor(this.#computerUser()),
@@ -2475,7 +2476,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /** Shows the person what only they can do. How it went is a prompt: it may take longer than any call of a tool. */
-  #handOver(takeover: Takeover): void {
+  #handOver(asked: Takeover, sees?: Sees): void {
+    const takeover = sees ? { ...asked, sees: true as const } : asked;
     // It asks for something else now.
     this.#questions.drop("takeover");
     void this.#questions
@@ -2488,6 +2490,12 @@ export class AgentSession extends BaseSession implements Correspondent {
           return this.#signedIn(takeover.server, answer.note);
         this.prompt(handedBack(takeover, answer));
       });
+    const requestId = this.#questions.takeover?.requestId;
+    if (!sees || requestId === undefined) return;
+    const isOpen = () => this.#questions.takeover?.requestId === requestId;
+    void watchFor(sees, isOpen).then((done) => {
+      if (done !== undefined) this.#questions.answer(requestId, { kind: "handed_back", done });
+    });
   }
 
   /** The agent goes on in a session it opened again, as only then it has the tools. */

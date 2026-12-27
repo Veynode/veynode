@@ -397,8 +397,17 @@ const requestSchemas = {
     /** The screen of another computer, beside a chat. */
     z.object({ sessionId, kind: z.literal("screen"), of: sessionId, name: z.string().max(200), instead }),
     z.object({ sessionId, kind: z.literal("file"), path: z.string().min(1), instead }),
-    /** Each is a new one, but not for a page that has a tab. Without `url` the person says it there. */
-    z.object({ sessionId, kind: z.literal("web"), url: webAddress.optional(), instead }),
+    /**
+     * Each is a new one, but not for a page that has a tab. Without `url` the person says it there. `engine`: as the tab
+     * has it that this one was opened from.
+     */
+    z.object({
+      sessionId,
+      kind: z.literal("web"),
+      url: webAddress.optional(),
+      engine: z.string().max(100).optional(),
+      instead,
+    }),
     z.object({ sessionId, kind: z.literal("app"), appId }),
     /**
      * One of a server's `entries`: its tool is called, without arguments, and the tab is there when that is done. With

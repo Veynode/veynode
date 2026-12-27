@@ -54,12 +54,17 @@ export class Bench {
     return tab.id;
   }
 
-  /** Opens a tab for a web page. An address that has one already goes there. */
-  openWeb(url = "", instead?: string): string {
+  /** Opens a tab for a web page. An address that has one already in that browser goes there. */
+  openWeb(url = "", instead?: string, engine?: string): string {
     // As the browser writes it, once it is there.
     const address = url && addressOf(url);
-    const there = this.#tabs.find((tab) => tab.kind === "web" && address !== "" && tab.url === address);
-    return this.open(there ?? { id: `web-${crypto.randomUUID()}`, kind: "web", url: address }, instead);
+    const there = this.#tabs.find(
+      (tab) => tab.kind === "web" && address !== "" && tab.url === address && tab.engine === engine,
+    );
+    return this.open(
+      there ?? { id: `web-${crypto.randomUUID()}`, kind: "web", url: address, ...(engine !== undefined && { engine }) },
+      instead,
+    );
   }
 
   /** The page of a tab is at another address now. Its icon stays while that is the same site. */

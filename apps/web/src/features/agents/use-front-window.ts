@@ -50,7 +50,14 @@ export function useFrontWindow(startNew: () => void) {
     const made = attach(file)
     // Until the words are there it is the window without them.
     const shown = made.then((pictures) => attachPictured({ app, text: "" }, pictures))
-    const isThere = unsent.addComing(chat, app, shown).then(async () => land(shot, chat, (await shown)[0]!), tell)
+    const isThere = unsent.addComing(chat, app, shown).then(async () => {
+      await land(shot, chat, (await shown)[0]!)
+      const title = nodes.view().sessions.find(({ id }) => id === chat)?.title
+      toast.offer(`${app} was added`, "Move", () => navigator.openOverlay("move-window", { param: chat }), {
+        sticker: "picture",
+        detail: title ? `To ${title}` : "To a new chat",
+      })
+    }, tell)
     const { promise, resolve } = Promise.withResolvers<string | undefined>()
     waiting.current.set(shot, resolve)
     setTimeout(resolve, TEXT_MS, undefined)

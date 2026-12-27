@@ -51,12 +51,22 @@ export async function listWindows(hands: string[]): Promise<DesktopWindow[]> {
   return (await windowsThere(hands)).map(({ id, app_name, title }) => ({ id, app: app_name, title: title ?? "" }));
 }
 
-/** The one that is in front of the others of a program, by its process. `bounds`: where it is on the screen. */
-export const frontWindow = async (hands: string[], pid: number): Promise<Pick<Window, "id" | "bounds"> | undefined> =>
-  (await windowsThere(hands)).find((window) => window.pid === pid);
+/**
+ * The one that is in front of the others of a program, by its process. `bounds`: where it is on the screen. To ask for
+ * those of its `app` alone takes a third of the time, but it may be called something else there.
+ */
+export async function frontWindow(
+  hands: string[],
+  pid: number,
+  app: string,
+): Promise<Pick<Window, "id" | "bounds"> | undefined> {
+  const isIts = (window: Window) => window.pid === pid;
+  const its = await windowsThere(hands, ["--app", app]).catch(() => []);
+  return its.find(isIts) ?? (await windowsThere(hands)).find(isIts);
+}
 
-async function windowsThere(hands: string[]): Promise<Window[]> {
-  const windows = (await ask(hands, ["list-windows"], "The windows there could not be listed")) as Window[];
+async function windowsThere(hands: string[], which: string[] = []): Promise<Window[]> {
+  const windows = (await ask(hands, ["list-windows", ...which], "The windows there could not be listed")) as Window[];
   return windows
     .filter(({ visible, minimized, bounds }) => {
       const side = bounds ? Math.min(bounds.width, bounds.height) : LEAST_SIDE;

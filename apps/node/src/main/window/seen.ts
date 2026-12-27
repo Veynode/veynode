@@ -72,6 +72,7 @@ let flight: Flight | undefined;
 
 /** The node has something for the web app. With `front` the person is to see it at once. */
 export async function sayInWindow({ said, front }: { said: WindowSaid; front: boolean }): Promise<void> {
+  if ("command" in said && said.command === "shot-pressed") return Flight.prepare();
   if ("command" in said && said.command === "shot-begins") {
     flight?.end();
     flight = window && Flight.begin(said.shot, said.at);
@@ -82,6 +83,7 @@ export async function sayInWindow({ said, front }: { said: WindowSaid; front: bo
     const { picture } = said;
     if (picture) await flight?.show(`data:${picture.mimeType};base64,${picture.data}`);
     else flight?.end();
+    Flight.forget();
   }
   if (front && window) (isShot ? showAfterShot : showWindow)(window);
   say(said);

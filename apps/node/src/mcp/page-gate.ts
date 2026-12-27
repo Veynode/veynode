@@ -12,7 +12,7 @@ export type PageUser = {
     WebPages,
     "isOpen" | "isClosed" | "isYours" | "look" | "lookApart" | "reload" | "act" | "asks" | "answer" | "reach"
   > &
-    Partial<Pick<WebPages, "agentBrowser" | "film" | "develop">>;
+    Partial<Pick<WebPages, "agentBrowser" | "film" | "develop" | "yours" | "linkFor" | "addressOf">>;
   /** The folder of the session, where files go that an agent has made of a page. */
   cwd: string;
   /** Keeps a file with the chat, such as a video of a page, and says its address. */

@@ -51,9 +51,9 @@ export const isPlaceHeld = ({ view, reach }: Place): boolean => isHeld({ ...view
 /** Whether its screen can be shown here: the person is not in front of it, and it has one. */
 export const showsDesktop = ({ isHere, view }: Place): boolean => !isHere && view.hasDesktop !== false
 
-/** The person's own browser on that computer, when they chose it to show the pages of the tabs. */
-export const yoursAt = ({ view }: Place): { id: string; name: string } | undefined =>
-  view.webEngines ? yoursOf(view.webEngines, view.config.web) : undefined
+/** The person's own browser on that computer, when they chose it to show the pages of the tabs, or this one is in it. */
+export const yoursAt = ({ view }: Place, engine = view.config.web.engine): { id: string; name: string } | undefined =>
+  view.webEngines ? yoursOf(view.webEngines, { ...view.config.web, engine }) : undefined
 
 /** Which of the two is too old for the other: the page, or Veynode there. Undefined while they understand each other. */
 export const tooOld = ({ status, protocol }: NodeView): "page" | "computer" | undefined =>

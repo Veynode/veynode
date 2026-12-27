@@ -246,6 +246,15 @@ export class Sessions {
     );
   }
 
+  /** The browser of the person's own that a tab is to be in, whichever shows the others. */
+  engineOfTab(tabId: string): string | undefined {
+    for (const { bench } of [this.global, ...this.#sessions.values()]) {
+      const tab = bench.all.find(({ id }) => id === tabId);
+      if (tab?.kind === "web" && tab.engine !== undefined) return tab.engine;
+    }
+    return undefined;
+  }
+
   /** Whether a side chat still has its tab. */
   #hasTab({ id, parentSessionId = "" }: Session): boolean {
     return this.#sessions.get(parentSessionId)?.hasSideChat(id) ?? false;
@@ -638,7 +647,7 @@ export class Sessions {
     const show = (appId: string, instead?: string) =>
       bench.open({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }, instead);
     if (params.kind === "app") return show(params.appId);
-    if (params.kind === "web") return bench.openWeb(params.url, params.instead);
+    if (params.kind === "web") return bench.openWeb(params.url, params.instead, params.engine);
     return apps.open(params).then((appId) => {
       const before = bench.all.find((tab) => tab.kind === "app" && apps.isAgain(appId, tab.appId));
       // The file may be another by now. It stays where the person has it.

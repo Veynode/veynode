@@ -67,6 +67,9 @@ export const overlays = {
   install: { view: later(async () => (await import("./features/settings/InstallDialog")).InstallDialog, WAITING) },
   link: { view: later(async () => (await import("./features/bench/LinkMenu")).LinkDialog, WAITING) },
   "move-tab": { view: later(async () => (await import("./features/agents/MoveTabDialog")).MoveTabDialog, WAITING) },
+  "move-window": {
+    view: later(async () => (await import("./features/agents/MoveWindowDialog")).MoveWindowDialog, WAITING),
+  },
   passkey: {
     view: later(async () => (await import("./features/settings/PasskeyDialog")).PasskeyDialog, WAITING),
   },

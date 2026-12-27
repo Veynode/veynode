@@ -1,7 +1,7 @@
 import type { Params, ScreenAnswer } from "@veynode/protocol";
 
 import { type Computer, type Granted, STOPPED, USE } from "./computer";
-import { computerTools, type Pictures } from "./computer-tools";
+import { computerTools, type Known, knownNothing } from "./computer-tools";
 import type { Need } from "./consent";
 import { runTool } from "./tool";
 
@@ -21,7 +21,7 @@ type Options<Line> = {
 export class ForOthers<Line> {
   readonly #options: Options<Line>;
   /** By session. */
-  readonly #users = new Map<string, { line: Line; stopped: AbortController; pictured: Pictures }>();
+  readonly #users = new Map<string, { line: Line; stopped: AbortController; known: Known }>();
   /**
    * Those that the person stopped here. The line their computer was told on may have been dead already: what the person
    * allowed before does not count any more, until it is known there.
@@ -41,7 +41,7 @@ export class ForOthers<Line> {
     const idOf = (id: string) => `${this.#run} ${id}`;
     if (this.#stopped.has(sessionId) && allowed.includes(idOf(USE))) return { stopped: true };
     this.#stopped.delete(sessionId);
-    const { stopped, pictured } = this.#userOn(line, sessionId);
+    const { stopped, known } = this.#userOn(line, sessionId);
     const { signal } = stopped;
     this.#options.onWork(sessionId, true);
     const first: { need?: Need; held?: string; acted?: boolean } = {};
@@ -57,7 +57,7 @@ export class ForOthers<Line> {
     const onHeld = (why: string) => void (first.held = why);
     const onAct = () => void (first.acted = true);
     const user = { sessionId, at, pointer, granted, held, onHeld, onAct };
-    const tools = computerTools(this.#options.computer, user, pictured);
+    const tools = computerTools(this.#options.computer, user, known);
     const { content, isError = false } = await runTool(tools, tool, args);
     if (isError && signal.aborted) return { stopped: true };
     // It is asked again after these, so not when something was done already.
@@ -99,7 +99,7 @@ export class ForOthers<Line> {
     if (known?.line === line) return known;
     // Its computer has connected anew, and the connection before has not ended yet.
     if (known) this.#end(sessionId);
-    const user = { line, stopped: new AbortController(), pictured: new Map() };
+    const user = { line, stopped: new AbortController(), known: knownNothing() };
     this.#users.set(sessionId, user);
     return user;
   }

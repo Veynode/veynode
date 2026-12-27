@@ -6,7 +6,8 @@ import { z } from "zod";
 
 import { smallPicture } from "../bench/windows";
 import { tidyAway } from "../store/held";
-import { type Act, type Computer, type ComputerUser, on, placeOf } from "./computer";
+import { type Act, type Computer, type ComputerUser, explained, on, placeOf } from "./computer";
+import { changesIn, isSameWindow, type Looked } from "./computer-changes";
 import { isBar } from "./computer-limits";
 import type { Need } from "./consent";
 import type { SecretTarget } from "./secret";
@@ -75,8 +76,9 @@ const copying = (at: string | undefined): Need => ({
 
 /** A window as it was when its picture was taken, and how large that is. */
 type Pictured = { picture: Size; bounds: Size };
-/** By the id of a window: the last picture the agent has of it. */
-export type Pictures = Map<string, Pictured>;
+/** By the id of a window: the last picture the agent has of it, and what it has read there. */
+export type Known = { pictured: Map<string, Pictured>; looked: Map<string, Looked> };
+export const knownNothing = (): Known => ({ pictured: new Map(), looked: new Map() });
 type Size = { width: number; height: number };
 
 /**
@@ -93,8 +95,16 @@ const STEPS_MS = 40_000;
 const SETTLE_MS = 300;
 /** Behind another agent's click one waits longer than for its own, and here nobody tries again. */
 const STEP_CLICK_MS = 4000;
-/** Until the title of a page that was opened says which it is. */
-const LOADS_MS = 1500;
+/** How long a page that was opened may take, and how often one looks whether it is there. */
+const LOADS_MS = 10_000;
+/** By then it has said something, or is called as the one before it. */
+const BEGINS_MS = 4_000;
+const AGAIN_MS = 500;
+/** A window that takes longer to read is not read again after each click. */
+const QUICK_MS = 2_500;
+/** So often one scrolls towards something, each time by this much. */
+const MOST_SCROLLS = 6;
+const SCROLL = 5;
 const opens = z.enum(["window", "menu", "sheet", "popover", "alert"]);
 const step = z.object({
   do: z.enum(["click", "right_click", "type", "replace", "press", "select", "scroll", "wait"]),
@@ -143,7 +153,8 @@ function waitOf({ ref, text, value, opens, closes, seconds = 5 }: Step, { app, w
 }
 
 /** The tools by which an agent sees and uses the apps of this computer: those of agent-desktop's it needs, in short. */
-export function computerTools(computer: Computer, user: ComputerUser, pictured: Pictures = new Map()): OwnTool[] {
+export function computerTools(computer: Computer, user: ComputerUser, known: Known = knownNothing()): OwnTool[] {
+  const { pictured, looked } = known;
   const at = placeOf(user);
   const look = (command: string, args: Record<string, unknown>, more: Pick<Act, "ms" | "sees" | "titled"> = {}) =>
     computer.run(user, { command, args, ...more });
@@ -153,20 +164,99 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
     more: Pick<Act, "real" | "needs" | "keysTo"> = {},
   ) => outcomeOf(await computer.run(user, { command, args, acts: true, ...more }));
   /** An app that was too busy for that gets the whole time, once it is sure that nothing was clicked. */
-  const click = (command: string, args: Record<string, unknown>) =>
-    act(command, { ...args, timeout_ms: CLICK_MS }).catch((error: unknown) => {
-      if (wasNotDone(error)) return act(command, args);
-      throw error;
+  const click = async (command: string, args: Record<string, unknown> & { ref_id: string }) => {
+    const once = () =>
+      act(command, { ...args, timeout_ms: CLICK_MS }).catch((error: unknown) => {
+        if (wasNotDone(error)) return act(command, args);
+        throw error;
+      });
+    return await once().catch(async (error: unknown) => {
+      if (!isOutOfSight(error)) throw error;
+      return await reach(args.ref_id, once, error);
     });
+  };
+  /** Scrolls towards something as a person does, where the app itself did not bring it into view. */
+  const reach = async (ref_id: string, does: () => Promise<string>, why: unknown): Promise<string> => {
+    const window = computer.windowOf(ref_id);
+    let before: string | undefined;
+    for (let n = 0; n < MOST_SCROLLS; n++) {
+      const [said, all] = await Promise.all([look("get", { ref_id, property: "bounds" }), windows({})]).catch(() => []);
+      const its = (said as { value?: Partial<Box> } | undefined)?.value;
+      const around = all?.find(({ id }) => id === window)?.bounds;
+      const direction = its && around && directionTo(its, around);
+      // It does not move, or nobody knows where it is.
+      if (!direction || JSON.stringify(its) === before) throw why;
+      before = JSON.stringify(its);
+      await act("scroll", { ref_id, direction, amount: SCROLL }).catch(() => {
+        throw why;
+      });
+      try {
+        return await does();
+      } catch (error) {
+        if (!isOutOfSight(error)) throw error;
+      }
+    }
+    throw why;
+  };
   /** With `skeleton` only what is around the rest, and that by itself for a window that is too much to read at once. */
   const see = async (args: Record<string, unknown>, more: Pick<Act, "sees"> = {}, skeleton = false) => {
     const outline = async () => treeOf(await look("snapshot", { ...args, compact: true, skeleton: true }, more));
     if (skeleton) return await outline();
-    const all = linesOf(await look("snapshot", { max_depth: 20, ...args, compact: true }, more));
+    const began = Date.now();
+    const said = await look("snapshot", { max_depth: 20, ...args, compact: true }, more);
+    const all = linesOf(said);
+    const id = (said as { window?: { id?: string } } | null)?.window?.id;
+    if (id !== undefined && args.root === undefined && (args.surface ?? "window") === "window")
+      looked.set(id, { args: { max_depth: 20, ...args }, lines: all.split("\n"), ms: Date.now() - began });
     return all.length <= MOST_TEXT ? all : `${await outline()}\n${TOO_MUCH}`;
   };
   const windows = async (args: Record<string, unknown>, more: Pick<Act, "titled"> = {}) =>
     ((await look("list_windows", args, more)) as Window[]).filter((window) => !isBar(window));
+  /** Does something in a window, and says what is another there then, if the agent has read it before. */
+  const andLook = async (window: string | undefined, does: () => Promise<string>): Promise<string> => {
+    const said = await does();
+    const before = window === undefined ? undefined : looked.get(window);
+    if (window === undefined || !before || before.ms > QUICK_MS) return said;
+    try {
+      await look("wait", { ms: SETTLE_MS });
+      const { app: _, ...args } = before.args;
+      await see({ ...args, window_id: window });
+      return `${said}\n${changesIn(before.lines, looked.get(window)!.lines)}`;
+    } catch (error) {
+      looked.delete(window);
+      return `${said}\nThe window cannot be read now: ${(error as Error).message}`;
+    }
+  };
+  /** Waits until what is in a window stays as it is. */
+  const settled = async (args: Record<string, unknown>, ms: number): Promise<string> => {
+    const until = Date.now() + ms;
+    const read = async () => linesOf(await look("snapshot", { max_depth: 20, ...args, compact: true }));
+    let before = (await read()).split("\n");
+    while (Date.now() < until) {
+      await look("wait", { ms: AGAIN_MS });
+      const now = (await read()).split("\n");
+      if (isSameWindow(before, now)) return "Nothing in it changes any more";
+      before = now;
+    }
+    return "It still changes";
+  };
+  /** The window that shows a page that was just opened, once it says which that is. Undefined: it may be any. */
+  const opened = async (app: string, before: Window[]): Promise<{ all: Window[]; id: string | undefined }> => {
+    const [until, begins] = [Date.now() + LOADS_MS, Date.now() + BEGINS_MS];
+    const titles = new Map(before.map(({ id, title }) => [id, title]));
+    let last = "";
+    for (;;) {
+      await look("wait", { ms: AGAIN_MS });
+      const all = await windows({ app }, { titled: true });
+      const others = all.filter(({ id, title }) => titles.get(id) !== title);
+      const now = JSON.stringify(others.map(({ id, title }) => [id, title]));
+      // The title of a page comes after the address it has at first.
+      const isThere = others.length > 0 ? now === last || Date.now() > until : Date.now() > begins;
+      const [one, ...more] = others.length > 0 ? others : all;
+      if (isThere) return { all, id: more.length === 0 ? one?.id : undefined };
+      last = now;
+    }
+  };
   const clickAt = async (window: string, at: Place) => {
     const seen = pictured.get(window);
     if (!seen) throw new Error("`at` is a place in the picture of a window: take one with computer_screenshot first");
@@ -277,9 +367,15 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
         value: z.string().optional(),
         title: z.string().optional().describe("Until a window with this in its title is open"),
         opens: z.enum(["menu", "sheet", "popover", "alert"]).optional().describe("Until the app has one open"),
+        still: z
+          .boolean()
+          .optional()
+          .describe(
+            "Until nothing changes in the app or `window` any more: for a page that loads, and not some seconds",
+          ),
         seconds: z.number().min(0.1).max(40).default(10).describe("How long at most"),
       }),
-      run: async ({ app, window: window_id, text, ref, value, title, opens, seconds }) => {
+      run: async ({ app, window: window_id, text, ref, value, title, opens, still, seconds }) => {
         if (value !== undefined && ref === undefined) throw new Error("Say which `ref` is to have the `value`");
         const ms = Math.round(seconds * 1000);
         const all = [
@@ -295,7 +391,12 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
           ...(title === undefined ? [] : [{ app, window: title }]),
           ...(opens === undefined ? [] : [{ app, window_id, surface: opens }]),
         ];
-        if (all.length > 1) throw new Error("Wait for one thing at a time: `text`, `ref`, `title` or `opens`");
+        if (all.length + (still ? 1 : 0) > 1)
+          throw new Error("Wait for one thing at a time: `text`, `ref`, `title`, `opens` or `still`");
+        if (still) {
+          if (app === undefined && window_id === undefined) throw new Error("Say which `app` or `window`");
+          return await settled({ app, window_id }, ms);
+        }
         await look("wait", all[0] ? { ...all[0], timeout: ms } : { ms }, { ms: ms + 10_000 });
         return all[0] ? "It is there" : "Waited";
       },
@@ -304,7 +405,8 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
       name: "computer_click",
       title: "Click",
       description:
-        "Clicks something, in the background: a ref, or where computer_look has none for it, such as in a drawing, a place.",
+        "Clicks something, in the background: a ref, or where computer_look has none for it, such as in a drawing, a " +
+        "place. It scrolls there, and says what is different in a window you have looked at: no other look is needed then.",
       reads: false,
       input: z.object({
         ref: ref.optional(),
@@ -317,11 +419,13 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
       }),
       run: ({ ref, window, at, button }) => {
         if (ref !== undefined && at === undefined)
-          return click(button === "right" ? "right_click" : "click", { ref_id: ref });
+          return andLook(computer.windowOf(ref), () =>
+            click(button === "right" ? "right_click" : "click", { ref_id: ref }),
+          );
         if (ref !== undefined || at === undefined || window === undefined)
           throw new Error("Say `ref`, or `window` and `at`");
         if (button === "right") throw new Error("A right click needs a `ref`: it does not work at a place");
-        return clickAt(window, at);
+        return andLook(window, () => clickAt(window, at));
       },
     }),
     define({
@@ -354,7 +458,8 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
       name: "computer_go",
       title: "Open an address in a browser",
       description:
-        "Opens an address as a tab of a browser that the person uses, in the background. For the next page use the links " +
+        "Opens an address as a tab of a browser that the person uses, and says what is on it once it has loaded. The " +
+        "browser comes to the front for a moment, so only when open_page with `yours` cannot do it. For the next page use the links " +
         "in the tab you have, or this with `instead_of`, and never open a window for each page with a command.",
       reads: false,
       input: z.object({
@@ -365,12 +470,18 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
           .describe("The Close button of the tab you opened before and are done with. Never of one of the person's"),
       }),
       run: async ({ app, address, instead_of }) => {
+        const before = await windows({ app }, { titled: true });
         await computer.openPage(user, app, address);
         const closed = instead_of === undefined ? undefined : await click("click", { ref_id: instead_of });
-        await look("wait", { ms: LOADS_MS });
-        const all = windowsOf(await windows({ app }, { titled: true }));
-        return [`It is open as a tab in one of these`, closed && `The other tab: ${closed}`, all]
-          .filter(Boolean)
+        const { all, id } = await opened(app, before);
+        const other = closed && `The other tab: ${closed}`;
+        if (id === undefined)
+          return ["It is open as a tab in one of these", other, windowsOf(all)].filter(Boolean).join("\n");
+        const seen = await see({ window_id: id }).catch(
+          (error: Error) => `The window cannot be read now: ${error.message}`,
+        );
+        return [`It is open as a tab in the window ${id}`, other, "", seen]
+          .filter((line) => line !== undefined)
           .join("\n");
       },
     }),
@@ -385,7 +496,9 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
         replace: z.boolean().default(false).describe("In place of what is there"),
       }),
       run: ({ ref, text, replace }) =>
-        replace ? act("set_value", { ref_id: ref, value: text }) : act("type", { ref_id: ref, text }),
+        andLook(computer.windowOf(ref), () =>
+          replace ? act("set_value", { ref_id: ref, value: text }) : act("type", { ref_id: ref, text }),
+        ),
     }),
     define({
       name: "computer_press",
@@ -399,7 +512,7 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
         window: where.window.describe("Of a browser: nothing is pressed when the keys would go to another one"),
         keys: z.string().min(1),
       }),
-      run: ({ app, window, keys }) => act("press", { app, combo: keys }, { keysTo: window }),
+      run: ({ app, window, keys }) => andLook(window, () => act("press", { app, combo: keys }, { keysTo: window })),
     }),
     define({
       name: "computer_select",
@@ -407,7 +520,7 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
       description: "Chooses an option of a list or a drop-down, by its name.",
       reads: false,
       input: z.object({ ref, option: z.string() }),
-      run: ({ ref, option }) => click("select", { ref_id: ref, value: option }),
+      run: ({ ref, option }) => andLook(computer.windowOf(ref), () => click("select", { ref_id: ref, value: option })),
     }),
     define({
       name: "computer_scroll",
@@ -574,9 +687,24 @@ type Window = {
   title?: string;
   is_focused?: boolean;
   minimized?: boolean;
-  bounds?: Size;
+  bounds?: Box;
 };
 type Place = { x: number; y: number };
+type Box = Size & Partial<Place>;
+
+/** agent-desktop has scrolled as far as the app lets a screen reader, and it is still not seen. */
+const isOutOfSight = (error: unknown) =>
+  error instanceof Error && error.message.includes("live offscreen state") && error.message.includes('"not_delivered"');
+
+/** Where to scroll so that something comes into a window. Undefined: it is in it already, or nobody knows. */
+function directionTo(its: Partial<Box>, around: Box): "up" | "down" | "left" | "right" | undefined {
+  const { x, y, width = 0, height = 0 } = its;
+  if (x === undefined || y === undefined || around.x === undefined || around.y === undefined) return undefined;
+  if (y + height / 2 > around.y + around.height) return "down";
+  if (y + height / 2 < around.y) return "up";
+  if (x + width / 2 > around.x + around.width) return "right";
+  return x + width / 2 < around.x ? "left" : undefined;
+}
 
 /** How large a picture is once it was made smaller. A PNG has its size at the same place always. */
 function sizeOf(path: string): Size {
@@ -627,7 +755,7 @@ function stepsOf(said: unknown, steps: Step[]): { text: string; isDone: boolean;
         ? what === "wait"
           ? "Done"
           : outcomeOf(one.data)
-        : JSON.stringify(one.error);
+        : explained(JSON.stringify(one.error));
     return `${i + 1}. ${what}: ${came}`;
   });
   const events = results.map(({ data }) => (data as { event?: { kind?: string; window_id?: string } } | null)?.event);

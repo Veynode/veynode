@@ -7,7 +7,7 @@ import {
   nothingUnsent,
   type Unsent,
 } from "@veynode/chat/log"
-import type { SentSelection } from "@veynode/protocol"
+import { readSelection, type SentSelection } from "@veynode/protocol"
 import { atom, getDefaultStore, useAtomValueRawSync } from "jotai"
 import { useCallback, useMemo } from "react"
 
@@ -91,11 +91,26 @@ export const unsent = {
   async addComing(chat: string, name: string, coming: Promise<Attachment[]>, to?: Attachment): Promise<void> {
     const one = { name, giveUp: () => {}, to }
     unsent.change(chat, (now) => (now.starting ? now : { ...now, reading: [...now.reading, one] }))
+    /** It may have been moved meanwhile. */
+    const where = () => [...unsent.all()].find(([, { reading }]) => reading.includes(one))?.[0] ?? chat
     const made = await coming.catch((error: unknown) => {
-      unsent.change(chat, (now) => haveRead(now, one))
+      unsent.change(where(), (now) => haveRead(now, one))
       throw error
     })
-    unsent.change(chat, (now) => haveRead(now, one, made))
+    unsent.change(where(), (now) => haveRead(now, one, made))
+  },
+
+  /** Goes along with the next words of another chat instead, with what is still being read for it. */
+  move(from: string, to: string, one: Attachment): void {
+    const { attached, reading } = unsent.of(from)
+    if (from === to || !attached.includes(one) || unsent.of(from).starting || unsent.of(to).starting) return
+    const its = reading.filter((other) => other.to === one)
+    unsent.change(from, (now) => ({
+      ...now,
+      attached: now.attached.filter((other) => other !== one),
+      reading: now.reading.filter((other) => !its.includes(other)),
+    }))
+    unsent.change(to, (now) => ({ ...now, attached: [...now.attached, one], reading: [...now.reading, ...its] }))
   },
 
   /** Something of the app was added, and not by the composer itself. Until the returned function is called. */
@@ -115,6 +130,13 @@ export const unsent = {
     return () => clears.delete(listener)
   },
 }
+
+/** The window of another app that was added last. */
+export const windowIn = ({ attached }: Unsent): Attachment | undefined =>
+  attached.findLast(({ content }) => {
+    const selection = content.type === "text" ? readSelection(content.text) : undefined
+    return selection !== undefined && "app" in selection
+  })
 
 /** The chat that is not started yet. A session's id is never this. */
 export const NEW_CHAT = "new"

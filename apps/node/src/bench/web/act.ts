@@ -49,7 +49,7 @@ export type Held = {
 };
 
 /** The person has the page for themselves until they were quiet for so long. */
-const QUIET_MS = 3_000;
+export const QUIET_MS = 3_000;
 const PATIENCE_MS = 15_000;
 const USED = "The person is using the page now. Try again later";
 

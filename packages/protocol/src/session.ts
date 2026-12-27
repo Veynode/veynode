@@ -175,6 +175,8 @@ export type Takeover = {
   terminal?: { tabId: string; title: string; command?: string | undefined } | undefined;
   /** The same, of a web page. `site`: where that was when the agent asked. */
   web?: { tabId: string; site: string } | undefined;
+  /** The node sees by itself when it is done. The person can say so all the same. */
+  sees?: true | undefined;
   /** They sign in to this MCP server of the session's computer. The node says itself when that is done. */
   server?: string | undefined;
 };
@@ -379,7 +381,8 @@ export type BenchTab =
   | { id: string; kind: "file"; path: string; brought?: true }
   /**
    * A web page in a browser of the session's computer. `url`: empty until the person says one. `title` and `icon`: the
-   * page's own. `signIn`: the person signs in to that MCP server there, see `server/sign_in_tab`.
+   * page's own. `signIn`: the person signs in to that MCP server there, see `server/sign_in_tab`. `engine`: it is in this
+   * browser of the person's own (`YOURS_ENGINE`), whichever shows the others.
    */
   | {
       id: string;
@@ -388,6 +391,7 @@ export type BenchTab =
       title?: string | undefined;
       icon?: PageIcon | undefined;
       signIn?: TabSignIn | undefined;
+      engine?: string | undefined;
     }
   /** One of the Apps that come with Veynode. Its id is its name. */
   | { id: string; kind: "own"; app: OwnApp }

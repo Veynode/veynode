@@ -3,6 +3,7 @@ import type { ComputerPermission, ComputerUse, ComputerUseStatus } from "@veynod
 import { addressIn, type AskDesktop, isInside, type Kept, Limits, type Window } from "./computer-limits";
 import { type Envelope, type Pointer, Seat, type Seen } from "./computer-seat";
 import { Allowances } from "./allowances";
+import { openBehind } from "./open-behind";
 import { permit, PERMISSION_NAMES, systemNeed, type SystemSettings } from "./permit";
 import { type Ask, Consent, type Need } from "./consent";
 
@@ -75,11 +76,21 @@ type Options = {
   onAllowed?: (sessionId: string) => void;
   /** How long an agent waits for the screen before it is told why it cannot have it. */
   patience?: number;
+  /** For how many ms the person has pressed and typed nothing on this computer. */
+  rested?: (() => number) | undefined;
 };
 
 export const PATIENCE_MS = 20_000;
 export const LOOK_MS = 200;
 const ACT_MS = 50_000;
+/** Who has done nothing for this long is not at it any more. */
+const RESTED_MS = 3_000;
+const BUSY =
+  "The person is typing, and the browser would come to the front for a moment. Nothing was done. Do the same again: it " +
+  "waits until they rest. open_page with `yours` does not disturb them";
+const THEIRS =
+  "The person is using that window now. Nothing was done. Do the same again: it waits until they leave it alone. Look at " +
+  "the window before, for they may have changed it";
 /** How long it waits for the person to answer a question of the system about one app. */
 const APP_MS = 20_000;
 /** Whether something is over the window of a pointer is looked at so often, until the pointer has faded by itself. */
@@ -234,7 +245,10 @@ export class Computer {
     });
   }
 
-  /** Opens an address as a tab of a browser, which stays where it is: in the background no keys are sure to get there. */
+  /**
+   * Opens an address as a tab of a browser: in the background no keys are sure to get there. The browser comes to the
+   * front for a moment, so not while the person types.
+   */
   async openPage(user: ComputerUser, app: string, address: string): Promise<void> {
     const url = addressIn(address)?.href;
     if (url === undefined) throw new Error("This is not the address of a web page");
@@ -243,10 +257,12 @@ export class Computer {
       checkPages([url]);
       if (process.platform !== "darwin")
         throw new Error("Only a Mac can do this. Open it with the browser's own command");
-      signal.throwIfAborted();
-      const opening = Bun.spawn(["open", "-g", "-a", app, url], { stdout: "ignore", stderr: "pipe", signal });
-      const why = (await new Response(opening.stderr).text()).trim();
-      if (why !== "") throw new Error(`${app} did not open it: ${why}`);
+      const { rested = () => Infinity, patience = PATIENCE_MS } = this.#options;
+      for (const until = Date.now() + patience; rested() < RESTED_MS; await Bun.sleep(LOOK_MS)) {
+        if (Date.now() >= until) throw new Error(BUSY);
+        signal.throwIfAborted();
+      }
+      await openBehind(app, url, signal);
     });
   }
 
@@ -331,6 +347,7 @@ export class Computer {
     const { stop, seat } = await this.#take(user, granted, acts, apps);
     const { signal } = stop;
     return await seat.during(async () => {
+      if (acts) await this.#untilLeft(seat, goal, signal);
       if (acts) {
         if (await this.#isCoveredNow(user.sessionId, seat, goal)) seat.hidePointer();
         else await seat.showPointer(user.pointer);
@@ -362,6 +379,21 @@ export class Computer {
         this.#watchCover(user.sessionId);
       }
     });
+  }
+
+  /** The person comes first: waits while they click and type in the window that an agent wants to do something in. */
+  async #untilLeft(seat: Seat, at: Seen | undefined, signal: AbortSignal): Promise<void> {
+    const { rested, patience = PATIENCE_MS } = this.#options;
+    if (!rested || !at) return;
+    const until = Date.now() + patience;
+    for (let left = RESTED_MS - rested(); left > 0; left = RESTED_MS - rested()) {
+      const ask = this.#asker(seat, AbortSignal.any([signal, AbortSignal.timeout(WATCH_MS)]));
+      const windows = (await ask("list_windows", {}).catch(() => [])) as Placed[];
+      if (signal.aborted) throw new Error(STOPPED);
+      if (!windowAt(at, windows)?.is_focused) return;
+      if (Date.now() + left > until) throw new Error(THEIRS);
+      await Bun.sleep(Math.min(left, LOOK_MS * 2));
+    }
   }
 
   /**
@@ -525,6 +557,11 @@ export class Computer {
     return places;
   }
 
+  /** The window that a ref is in, as far as is known. */
+  windowOf(ref: string): string | undefined {
+    return this.#placeOf.get(snapshotOf(ref))?.window_id || undefined;
+  }
+
   /** The window that the last ref in it is of. */
   #windowOfRefs(args: Record<string, unknown>): string | undefined {
     const refs = [args, ...entriesOf(args.commands_json)].flatMap(refsOf);
@@ -565,7 +602,10 @@ export class Computer {
     this.#keep(window?.id, app, window?.id);
     const [ref] = JSON.stringify(said)?.match(/@\w+:e\d+/) ?? [];
     const asked = typeof args.window_id === "string" ? args.window_id : undefined;
-    if (ref !== undefined) this.#keep(snapshotOf(ref), app, window?.id ?? asked);
+    if (ref === undefined) return;
+    // An answer about one thing does not say where that is.
+    const id = snapshotOf(ref);
+    this.#keep(id, app, window?.id ?? asked ?? this.#placeOf.get(id)?.window_id);
   }
 
   #read(text: string): unknown {
@@ -580,7 +620,7 @@ export class Computer {
     // Taken back in the system's settings since.
     if (said.error?.code === "PERM_DENIED") this.#isPermitted = false;
     const error = JSON.stringify(said.error);
-    throw new Error(NOT_THERE.test(error) ? `${error}\n${MAY_BE_ELSEWHERE}` : error);
+    throw new Error(explained(error));
   }
 
   /** Passes once the system permits it. */
@@ -764,11 +804,31 @@ const keysElsewhere = (app: string, { id, title = "" }: Window, keysTo: string) 
   `The keys of ${app} go to its window ${id} ${JSON.stringify(title)} now, and not to ${keysTo}. Nothing was pressed. ` +
   `Click a button or a link in ${keysTo} instead`;
 
-/** agent-desktop does not find a window, or nothing in it. */
-const NOT_THERE = /"WINDOW_NOT_FOUND"|"window_without_accessibility_element"/;
 const MAY_BE_ELSEWHERE =
   "It may still be there, on another desktop of the person's or behind an app in full screen. Look at computer_windows " +
   "again in a while or ask them, and do not open the same once more";
+
+/** What to do about an error of agent-desktop's, which knows neither these tools nor the person. */
+const ADVICE: [RegExp, string][] = [
+  [/"WINDOW_NOT_FOUND"|"window_without_accessibility_element"/, MAY_BE_ELSEWHERE],
+  [
+    /"target_disabled_app_inactive"/,
+    "It works only while its app is in front. computer_mouse does that, once the person allows it. Do not click it again",
+  ],
+  [/occluded by/, "Something is over it: close that first, or scroll it away. Do not click it again before"],
+  [
+    /live offscreen state/,
+    "It could not be scrolled into view. It may be in a tab, a menu or a part that is folded up: open that first",
+  ],
+  [
+    /Post-action state does not match/,
+    "Look whether the text is there now. If not, computer_type with `replace` writes it in another way, or ask the person",
+  ],
+];
+export function explained(error: string): string {
+  const [, advice] = ADVICE.find(([about]) => about.test(error)) ?? [];
+  return advice === undefined ? error : `${error}\n${advice}`;
+}
 
 /** Behind what happens on another computer than the agent's. */
 export const on = (at: string | undefined): string => (at === undefined ? "" : ` on ${at}`);

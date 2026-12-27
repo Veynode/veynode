@@ -36,7 +36,7 @@ import { hasDesktop } from "../displays";
 import type { Watching } from "../terminal";
 import { allowing, NotAllowed } from "./allow";
 import { PageFiles } from "./page-files";
-import { type Dialog, Hand, type Held } from "./act";
+import { type Dialog, Hand, type Held, QUIET_MS } from "./act";
 import { develop, Film, type Filmed, type FilmRights } from "./film";
 import { type FilmMaker, filmPage } from "./film-page";
 import { type Cast, OwnCast, PictureCast, type SendPicture, VideoCast } from "./casts";
@@ -49,7 +49,7 @@ import { CRASHED, Hangs, Look, type PageSize } from "./look";
 import { Names } from "./names";
 import { loadRecorder, RecordedCast, recorderSwitches } from "./recorder";
 import { Peek } from "./peek";
-import { NotLinked, YourBrowser } from "./yours";
+import { letsIn, NotLinked, usedAt, YourBrowser } from "./yours";
 
 /** Who shows the page of a tab. */
 export type Viewer = {
@@ -116,6 +116,8 @@ type Tab = {
   page?: Promise<Page> | undefined;
   /** The browser of that. */
   engine?: string;
+  /** The browser of the person's own that it is to be in, whichever shows the others. */
+  wants?: string | undefined;
   /** The tab in the person's own browser that it had last, which goes on there. */
   left?: string | undefined;
   /** It is in Veynode's own window, as the webview with this id. One of an earlier version did not say which. */
@@ -232,6 +234,10 @@ export type WebOptions = {
   page: string;
   /** The browsers that are installed, where a test has its own. */
   found?: () => FoundBrowser[];
+  /** For how many ms the person has done nothing on this computer. */
+  rested?: (() => number) | undefined;
+  /** Where the app is that this computer has in front. */
+  front?: (() => Promise<string | undefined>) | undefined;
 };
 
 /** The web pages in the tabs beside the sessions, the browsers that show them, and the window of `vn desktop`. */
@@ -270,6 +276,7 @@ export class WebPages {
   #linkedTo: string | undefined;
   #hasTab: (tabId: string) => boolean = () => true;
   #isAwaited: (tabId: string) => boolean = () => false;
+  #engineOfTab: (tabId: string) => string | undefined = () => undefined;
   #config: () => WebConfig = () => ({ engine: "", closedToAgents: [] });
   #onChange: () => void = () => {};
 
@@ -283,17 +290,20 @@ export class WebPages {
   /**
    * `onChange`: `engines` says something else. `hasTab`: whether a tab is still there, beside any session. `isAwaited`:
    * the person comes back to its page, as from their mail with a code, so it goes on however long nobody looks at it.
+   * `engineOfTab`: the browser of the person's own that a tab is to be in, where that is not the one for all.
    */
   begin(
     config: () => WebConfig,
     onChange: () => void,
     hasTab: (tabId: string) => boolean,
     isAwaited: (tabId: string) => boolean = () => false,
+    engineOfTab: (tabId: string) => string | undefined = () => undefined,
   ): void {
     this.#config = config;
     this.#onChange = onChange;
     this.#hasTab = hasTab;
     this.#isAwaited = isAwaited;
+    this.#engineOfTab = engineOfTab;
   }
 
   #found(): FoundBrowser[] {
@@ -302,9 +312,51 @@ export class WebPages {
 
   get engines(): WebEngines {
     const found = this.#found().map(({ id, name, onlyYours }) => ({ id, name, onlyYours }));
-    const link = yoursOf({ found }, this.#config()) && this.#link;
+    // Only of the one that is chosen or that a tab is in.
+    const link = this.#linkedTo !== undefined && this.#isWanted(this.#linkedTo, found) ? this.#link : undefined;
     const own = { ...this.#own.told, ...(this.#isBlocked && { isBlocked: true }) };
     return { found, own, ...(link && { link }) };
+  }
+
+  /** Whether the person's own browser with this id shows pages here, or is to: all of them, or those of a tab. */
+  #isWanted(id: string, found: { id: string }[] = this.#found()): boolean {
+    if (!found.some((one) => YOURS_ENGINE + one.id === id)) return false;
+    return this.#config().engine === id || [...this.#tabs.values()].some(({ wants }) => wants === id);
+  }
+
+  /**
+   * The browser of the person's own for a page that needs their sign-in: the one that shows all pages, one that lets
+   * programs in, or the one they used last.
+   */
+  get yours(): { engine: string; name: string } | undefined {
+    const found = this.#found();
+    const one =
+      found.find(({ id }) => YOURS_ENGINE + id === this.#config().engine) ??
+      found.find(({ folder }) => letsIn(folder)) ??
+      found.toSorted((a, b) => usedAt(b.folder) - usedAt(a.folder))[0];
+    return one && { engine: YOURS_ENGINE + one.id, name: one.name };
+  }
+
+  /**
+   * Connects with the person's own browser for the tab of an agent. It says how that stands after `ms`. `isAgain`: who
+   * has said no meanwhile is not asked once more.
+   */
+  async linkFor(tabId: string, ms: number, isAgain = false): Promise<WebLink> {
+    const engine = this.#engine(this.#tabFor(tabId));
+    if (!isYours(engine)) throw new Error("This page is not in the person's own browser");
+    if (isAgain && this.#linkedTo === engine && this.#link === "refused") return "refused";
+    const linked = this.#browser(engine).then(
+      (): WebLink => "on",
+      (error: unknown): WebLink => (error instanceof NotLinked ? error.link : "off"),
+    );
+    return await Promise.race([linked, Bun.sleep(ms).then((): WebLink => "asks")]);
+  }
+
+  #tabFor(tabId: string): Tab {
+    const tab: Tab = this.#tabs.get(tabId) ?? {};
+    this.#tabs.set(tabId, tab);
+    tab.wants = this.#engineOfTab(tabOf(tabId));
+    return tab;
   }
 
   /** What the person runs as root on this computer, once, so that its own browser may start. */
@@ -316,8 +368,8 @@ export class WebPages {
 
   /** Connects with the person's own browser, if that is chosen, or ends it. Their tabs there stay. */
   async link(on: boolean): Promise<void> {
-    const engine = this.#engine();
-    if (on && isYours(engine)) await this.#browser(engine);
+    const engine = on ? this.#engine() : "";
+    if (isYours(engine)) await this.#browser(engine);
     if (!on) await this.#unlink();
   }
 
@@ -325,12 +377,14 @@ export class WebPages {
   async configChanged(): Promise<void> {
     const id = yoursOf(this.engines, this.#config()) && this.#config().engine;
     // How it stood with the one before says nothing of this one.
-    if (id !== this.#linkedTo) this.#tellLink(undefined);
-    await this.#unlink(id);
+    if (this.#linkedTo === undefined || (id !== this.#linkedTo && !this.#isWanted(this.#linkedTo)))
+      this.#tellLink(undefined);
+    await this.#unlink(false);
   }
 
-  async #unlink(but?: string): Promise<void> {
-    const ids = [...this.#browsers.keys()].filter((id) => isYours(id) && id !== but);
+  /** `all`: also those that show pages here. */
+  async #unlink(all = true): Promise<void> {
+    const ids = [...this.#browsers.keys()].filter((id) => isYours(id) && (all || !this.#isWanted(id)));
     await Promise.all(ids.map((id) => this.#endBrowser(id)));
   }
 
@@ -350,7 +404,8 @@ export class WebPages {
   isYours(tabId: string): boolean {
     const { here, page, engine } = this.#tabs.get(tabId) ?? {};
     if (here) return false;
-    return page ? isYours(engine) : yoursOf(this.engines, this.#config()) !== undefined;
+    if (page) return isYours(engine);
+    return this.#engineOfTab(tabOf(tabId)) !== undefined || yoursOf(this.engines, this.#config()) !== undefined;
   }
 
   /** Also when nobody has asked for it: a new version comes by itself. */
@@ -430,8 +485,7 @@ export class WebPages {
     // An agent works in it by now, and would lose it.
     if (isWanted && this.isOpen(tabId)) throw new Error("This page is somewhere else by now");
     if (tabOf(tabId) !== tabId && !this.#tabs.has(tabId)) throw new Error("This window has closed");
-    const tab: Tab = this.#tabs.get(tabId) ?? {};
-    this.#tabs.set(tabId, tab);
+    const tab = this.#tabFor(tabId);
     this.#goOn(tab);
     const before = tab.viewer;
     tab.viewer = viewer;
@@ -690,21 +744,29 @@ export class WebPages {
     return page !== undefined || here !== undefined;
   }
 
+  /** Where the page of a tab is now, without a look at it. Undefined while it is not open. */
+  async addressOf(tabId: string): Promise<string | undefined> {
+    const tab = this.#tabs.get(tabId);
+    if (!tab || !this.isOpen(tabId)) return undefined;
+    const [{ process }, targetId] = await this.#placeOf(tab);
+    const { targetInfo } = await process.send("Target.getTargetInfo", { targetId });
+    return (targetInfo as { url: string }).url;
+  }
+
   /**
    * Has an agent look at the page of a tab, wherever that runs, and beside whoever watches it. One that nobody has
    * opened yet is opened for it at its address, and rests afterwards as one that somebody left.
    */
   async look<T>(tabId: string, url: string, does: (look: Look, state: State) => Promise<T>): Promise<T> {
-    const tab: Tab = this.#tabs.get(tabId) ?? {};
-    this.#tabs.set(tabId, tab);
+    const tab = this.#tabFor(tabId);
     this.#goOn(tab);
     const used = this.#use(tab);
     let state: State | undefined;
     try {
       await this.#beInWindow(tabId, url, tab);
       const at = await inTime(this.#placeOf(tab), () =>
-        this.#link === "asks" && isYours(this.#engine())
-          ? `${this.#nameOf(this.#engine())} asks the person on this computer whether Veynode may connect. Tell them to allow it there, and try again then`
+        this.#link === "asks" && isYours(this.#engine(tab))
+          ? `${this.#nameOf(this.#engine(tab))} asks the person on this computer whether Veynode may connect. Tell them to allow it there, and try again then`
           : "The browser of this tab does not answer",
       );
       state = at[2];
@@ -733,8 +795,7 @@ export class WebPages {
     who: Pick<WebPointer, "name" | "color" | "agent">,
     does: (look: Look, hand: Hand) => Promise<T>,
   ): Promise<T> {
-    const tab: Tab = this.#tabs.get(tabId) ?? {};
-    this.#tabs.set(tabId, tab);
+    const tab = this.#tabFor(tabId);
     const show: Held["show"] = (pointer) => {
       tellPointer(tab, { ...pointer, ...who });
       tab.film?.point(pointer);
@@ -746,10 +807,12 @@ export class WebPages {
       return await this.look(tabId, url, async (look, state) => {
         if (isBegun) throw new Error("The page was opened anew somewhere else meanwhile: read_page says how it is now");
         isBegun = true;
+        // They may do something in it there, which nobody tells this node.
+        const inFront = await this.#isPersonIn(tab, look);
         const held: Held = {
           show,
           dialog: () => state.dialog,
-          usedAt: () => tab.usedAt ?? 0,
+          usedAt: () => Math.max(tab.usedAt ?? 0, inFront ? Date.now() - (this.#options.rested?.() ?? Infinity) : 0),
           pressed: () => void tab.page?.then(pressed, () => {}),
           get last() {
             return tab.hand;
@@ -762,6 +825,27 @@ export class WebPages {
       });
     } finally {
       tab.hands--;
+    }
+  }
+
+  /** Whether the person does something in a tab in their own browser right now. */
+  async #isPersonIn(tab: Tab, look: Look): Promise<boolean> {
+    const { rested = () => Infinity, front } = this.#options;
+    if (!isYours(tab.engine) || rested() > QUIET_MS) return false;
+    const program = this.#found().find(({ id }) => YOURS_ENGINE + id === tab.engine)?.program;
+    const path = await front?.();
+    const page = await tab.page?.catch(() => undefined);
+    if (!page || path === undefined || !program?.startsWith(`${path}/`)) return false;
+    // It is told that it has the focus, always: see `attach`. The page notices, so only when it may be that one.
+    const pretend = (enabled: boolean) =>
+      page.browser.process.send("Emulation.setFocusEmulationEnabled", { enabled }, page.sessionId);
+    try {
+      await pretend(false);
+      return await look.value<boolean>("document.hasFocus()");
+    } catch {
+      return false;
+    } finally {
+      await pretend(true).catch(() => {});
     }
   }
 
@@ -941,7 +1025,11 @@ export class WebPages {
     const there = await beside?.page?.catch(() => undefined);
     const tab: Tab = { isApart: true };
     try {
-      const page = await this.#begin(beside?.here ? OWN_ENGINE : (there?.browser.id ?? this.#engine()), tab, size);
+      const page = await this.#begin(
+        beside?.here ? OWN_ENGINE : (there?.browser.id ?? this.#engine(this.#tabFor(tabId))),
+        tab,
+        size,
+      );
       return await this.#lookAt(page.browser, page.targetId, page, url, does);
     } finally {
       this.#endPage(tab);
@@ -988,7 +1076,7 @@ export class WebPages {
           throw new Error("This page is in Veynode's window, which has to be reloaded once: ask the person for it");
         return [browser, String(here.id), here];
       }
-      const page = (await tab.page?.catch(() => undefined)) ?? (await this.#begin(this.#engine(), tab));
+      const page = (await tab.page?.catch(() => undefined)) ?? (await this.#begin(this.#engine(tab), tab));
       return [page.browser, page.targetId, page];
     });
     tab.showing = found.then(
@@ -1091,7 +1179,14 @@ export class WebPages {
     await Promise.all([...this.#browsers.keys()].map((id) => this.#endBrowser(id)));
   }
 
-  #engine(): string {
+  /** `tab`: the one that it is for, which can be in another than all others. */
+  #engine(tab: Pick<Tab, "wants"> = {}): string {
+    const { wants } = tab;
+    if (wants !== undefined) {
+      if (!this.#found().some(({ id }) => YOURS_ENGINE + id === wants))
+        throw new Error("This browser is not installed any more");
+      return wants;
+    }
     const engine = engineOf(this.engines, this.#config());
     if (engine === undefined) throw new Error("There is no browser on this computer yet");
     return engine;
@@ -1108,7 +1203,7 @@ export class WebPages {
 
   /** The page of a tab for who watches it now: the one there is, or a new one. */
   async #show(tab: Tab): Promise<Opened> {
-    const engine = this.#engine();
+    const engine = this.#engine(tab);
     const there = await tab.page?.catch(() => undefined);
     if (there && there.browser.id !== engine) this.#endPage(tab);
     else if (there && tab.page) {

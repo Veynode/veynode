@@ -179,6 +179,8 @@ export type ServerOptions = {
   web: WebPages;
   /** The program agent-desktop, by which agents use the apps of this computer. */
   agentDesktop?: string | undefined;
+  /** For how many ms the person has pressed and typed nothing on this computer. */
+  rested?: (() => number) | undefined;
   /** What macOS gives its permissions to, and starts that one. */
   holder?: PermissionHolder | undefined;
   /** The one it gives all others to, for the node, the agents and the terminals. */
@@ -299,6 +301,7 @@ export function serve(options: ServerOptions) {
     onChange: (using) => toAll({ event: "computer_use", using }),
     onPlace: () => desktop.follow(),
     onAllowed,
+    rested: options.rested,
   });
   desktop.agentsDisplay = () => computer.display();
   const entry = new McpEntry();
@@ -649,6 +652,7 @@ export function serve(options: ServerOptions) {
     () => toAll({ event: "web_engines", webEngines: pages.engines }),
     (tabId) => sessions.hasWebTab(tabId),
     (tabId) => signInTabs.isGoing(tabId),
+    (tabId) => sessions.engineOfTab(tabId),
   );
 
   const shots = new FrontWindow({

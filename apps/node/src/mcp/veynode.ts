@@ -22,6 +22,7 @@ import { COMPUTER_INSTRUCTIONS, COMPUTER_RULES } from "./computer-tools";
 import { LIST_COMPUTERS } from "./screens";
 import { USE_OPEN_APP } from "./open-app-tool";
 import { LIST_REMOTE_TOOLS, REMOTE_INSTRUCTIONS, USE_REMOTE_TOOL } from "./remote-tools";
+import { arrives, type HandOver, isAt, linked } from "./hand-over";
 import { madeBy, type PageUser, siteOf } from "./page-gate";
 import { plainError, plainTarget } from "./plain-target";
 import { LOOK_INSTRUCTIONS, PAGE_INSTRUCTIONS, pageTools, reloadPage } from "./page-tools";
@@ -66,8 +67,7 @@ type Beside = {
   readChat: (id: string) => Promise<string>;
   /** What another computer is called, by its id. Undefined for one that is gone. */
   nameOf: (of: string) => string | undefined;
-  /** Shows the person what they are to do by hand. Their next prompt says how it went. */
-  handOver?: (takeover: Takeover) => void;
+  handOver?: HandOver;
   /** Asks the person for a secret the agent does not get to see. Their next prompt says whether it is in its place. */
   askSecret?: Pick<SecretPlaces, "folder" | "field"> & { show: Parameters<typeof askSecretTool>[1] };
   /** Asks the person whether this server is to be added. `app`: it is that one of the Marketplace. Their next prompt says how it went. */
@@ -222,11 +222,28 @@ export function veynodeServer(beside: Beside): OwnServer {
           .max(4000)
           .describe("Such as http://localhost:5173"),
         reload: z.boolean().default(false).describe("Gets one anew that is open already: after you changed it"),
+        ...(pages.web.linkFor && {
+          yours: z
+            .boolean()
+            .optional()
+            .describe(
+              "In the browser that the person uses themselves on this computer, where they are signed in: for a site " +
+                "that needs their account, and not to be tried first for any other. Better than clicking in its " +
+                "windows with the computer_* tools. They are asked before you see a site there",
+            ),
+        }),
       }),
-      run: async ({ url, reload }) => {
+      run: async ({ url, reload, yours = false }) => {
+        const own = yours === true ? pages.web.yours : undefined;
+        if (yours && !own)
+          throw new Error("There is no browser of theirs here that can be used: open it without yours");
         const before = bench.state.tabs;
-        const tab = tabOf(bench, bench.openWeb(url));
+        const tab = tabOf(bench, bench.openWeb(url, undefined, own?.engine));
         if (!before.some(({ id }) => id === tab.id)) pages.onOpen?.(tab.id);
+        if (own) {
+          const wait = await linkYours(beside, tab.id, own.name, siteOf(url));
+          if (wait !== undefined) return wait;
+        }
         if (reload) await reloadPage(pages, tab.id, url);
         return JSON.stringify(told(tab));
       },
@@ -342,10 +359,35 @@ export function veynodeServer(beside: Beside): OwnServer {
 
 const asking = ({ consent, ask }: House): Pick<House, "consent" | "ask"> => ({ consent, ask });
 
-type HandOver = NonNullable<Beside["handOver"]>;
+/** So long an agent waits for a connection that needs nobody. */
+const LINK_MS = 1_500;
+
+/** Connects with the person's own browser. What to tell the agent when that takes the person. */
+async function linkYours(
+  { pages: { web }, handOver }: Beside,
+  tabId: string,
+  name: string,
+  site: string,
+): Promise<string | undefined> {
+  const how = await web.linkFor!(tabId, LINK_MS);
+  if (how === "on") return undefined;
+  if (how === "refused")
+    throw new Error(`The person did not let Veynode into ${name}. Do not ask again: go on without it, or ask them how`);
+  if (!handOver) throw new Error(`Veynode is not connected to ${name}. The tab says how to change that`);
+  handOver(
+    {
+      task: how === "asks" ? `Allow Veynode in ${name}` : `Let Veynode into ${name}`,
+      reason: `To use ${site} with your account there`,
+      until: `${name} is connected`,
+      web: { tabId, site },
+    },
+    linked(() => web.linkFor!(tabId, LINK_MS, true)),
+  );
+  return `${name} lets Veynode in only once the person allows it there. They see now how, in the tab ${tabId}. End your turn: once it is connected you get a message by itself, and go on in that tab`;
+}
 
 /** Strict, as an agent may remember it from when it also took a command. */
-function handOverTool({ bench }: Beside, handOver: HandOver): OwnTool {
+function handOverTool({ bench, pages: { web } }: Beside, handOver: HandOver): OwnTool {
   const tab = z.string();
   const where = "The id of the tab where it is, a web page or a terminal";
   return define({
@@ -364,14 +406,28 @@ function handOverTool({ bench }: Beside, handOver: HandOver): OwnTool {
       tab: hasDesktop()
         ? tab.optional().describe(`${where}. Without it: the screen of this computer, for an app`)
         : tab.describe(where),
+      done_at: words(300)
+        .optional()
+        .describe(
+          "Only for a web page: a part of its host and path that it has only once it is done, such as " +
+            "shop.example/orders. Then you go on by yourself, and they need not press Done. Leave it out when you do not know",
+        ),
     }),
-    run: ({ tab: id, ...said }) => {
+    run: async ({ tab: id, done_at: part, ...said }) => {
       const tab = id === undefined ? undefined : tabOf(bench, id);
-      if (tab?.kind === "web") handOver({ ...said, web: { tabId: tab.id, site: siteOf(tab.url) } });
-      else if (tab?.kind === "terminal") handOver({ ...said, terminal: { tabId: tab.id, title: titleOf(tab) } });
+      if (part !== undefined && tab?.kind !== "web") throw new Error("done_at is only for a web page");
+      if (tab?.kind === "web") {
+        const address = async () => await web.addressOf?.(tab.id);
+        if (part !== undefined && isAt((await address().catch(() => undefined)) ?? tab.url, part))
+          throw new Error("The page is there already: done_at has to be where it is only once it is done");
+        handOver(
+          { ...said, web: { tabId: tab.id, site: siteOf(tab.url) } },
+          part === undefined ? undefined : arrives(address, part),
+        );
+      } else if (tab?.kind === "terminal") handOver({ ...said, terminal: { tabId: tab.id, title: titleOf(tab) } });
       else if (tab) throw new Error("Only a web page or a terminal can be handed over");
       else handOver(said);
-      return `The person sees it now${tab?.kind === "web" ? ", with that page, and it is theirs until they press Done or write to you" : ""}. End your turn`;
+      return `The person sees it now${tab?.kind === "web" ? `, with that page, and it is theirs until ${part === undefined ? "" : "it is there, or "}they press Done or write to you` : ""}. End your turn`;
     },
   });
 }

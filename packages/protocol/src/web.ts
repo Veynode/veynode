@@ -45,7 +45,7 @@ export type WebEngines = {
     isBlocked?: boolean | undefined;
     isPlaced?: boolean | undefined;
   };
-  /** How it stands with the person's own, when that is chosen. Undefined: nobody has wanted a page of it yet. */
+  /** How it stands with the person's own, when that is chosen, or has a tab. Undefined: nobody has wanted a page of it yet. */
   link?: WebLink | undefined;
 };
 

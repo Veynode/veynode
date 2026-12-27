@@ -39,7 +39,9 @@ export function TakeoverNotice({ session, onSettled }: { session: Session; onSet
             ? `${agent} goes on when it ends`
             : `${agent} can read this`
           : web
-            ? `${agent} cannot see this page`
+            ? takeover.sees
+              ? `${agent} goes on by itself once it is done`
+              : `${agent} cannot see this page`
             : "Computer use is paused"
       }
       onHandBack={(done, note) =>

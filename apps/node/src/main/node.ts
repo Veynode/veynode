@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { version } from "../../package.json";
 import { AgentKeeper } from "../acp/agent-keeper";
+import { frontPath, restedMs } from "../bench/last-input";
 import { agentsIn } from "../acp/agents";
 import { KnownAgents } from "../acp/known-agents";
 import { canHoldOffSleep, holdOffSleep } from "../acp/awake";
@@ -167,6 +168,8 @@ export async function runNode(here: Options): Promise<void> {
     apps: here.isUsual && !isPackaged ? appsFolder() : undefined,
     alone: process.platform === "darwin" ? [program, ...words, "alone", "--"] : undefined,
     page: pageOf(here),
+    rested: restedMs,
+    front: frontPath,
   });
   let server: ReturnType<typeof serve> | undefined;
   let gateway: { stop(): Promise<void> } | undefined;
@@ -211,6 +214,7 @@ export async function runNode(here: Options): Promise<void> {
     web,
     updater: updaterFor(here, isBackground, () => web.hasWindow),
     agentDesktop: agentDesktopProgram,
+    rested: restedMs,
     holder: holder === undefined ? undefined : { program: holder, guide: join(brought, "permission-guide") },
     access:
       heldBy === undefined

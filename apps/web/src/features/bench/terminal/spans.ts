@@ -65,23 +65,55 @@ export function wordSpan(rows: readonly Row[], { row, at }: Place, cols: number)
   return { from: placeOf(word.start, false), to: placeOf(word.end, true) }
 }
 
-/** The next larger one: the whole line, and then all lines around it up to a blank one. Undefined: only all is larger. */
-export function widerSpan(rows: readonly Row[], span: Span, total: number): Span | undefined {
+/**
+ * The next larger one: the whole word, the line, what is in the box with it, and then all lines around it up to a blank one. "cut": those go on in
+ * rows that are not drawn. Undefined: only all is larger.
+ */
+export function widerSpan(rows: readonly Row[], span: Span, total: number, cols: number): Span | "cut" | undefined {
+  const word = wordSpan(rows, span.from, cols)
+  if (word && isLarger(word, span) && !isLarger(span, word)) return word
   const line = lineOf(rows, span.from.row, span.to.row)
   const lines = trimmed(rows, line.first, line.last)
   if (isLarger(lines, span)) return lines
+  if (isInBox(rows[line.first]!)) {
+    let [top, end] = [line.first, line.last]
+    while (isNext(rows, top - 1) && isInBox(rows[top - 1]!)) top--
+    while (isNext(rows, end) && isInBox(rows[end + 1]!)) end++
+    const inside = trimmed(rows, top, end)
+    if (isLarger(inside, span)) return inside
+  }
   let { first, last } = line
   while (isNext(rows, first - 1) && !isBlank(rows[first - 1]!)) first--
   while (isNext(rows, last) && !isBlank(rows[last + 1]!)) last++
-  // It goes on in rows that are not drawn: a part of it would be taken for the whole.
+  // A part of it would be taken for the whole.
   const isCut =
     (!isNext(rows, first - 1) && rows[first]!.row > 0) || (!isNext(rows, last) && rows[last]!.row < total - 1)
   const block = trimmed(rows, first, last)
-  return !isCut && isLarger(block, span) ? block : undefined
+  if (isCut) return "cut"
+  return isLarger(block, span) ? block : undefined
+}
+
+const BOX_SIDE = /^\s*[│┃]|[│┃]\s*$/g
+const BOX_EDGE = /^\s*[╭┌┏╰└┗][─━]/
+
+/**
+ * Lines as they are wanted elsewhere: without the box around them, and without the margin that all of them have. `before`:
+ * what stands before the first in its row, which is a part of its margin where that is all it is.
+ */
+export function tidied(text: string, before: string): string {
+  if (!text.includes("\n") || !/^\s*[│┃]?\s*$/.test(before)) return text
+  let lines = (before + text).split("\n")
+  const inside = lines.filter((line) => !BOX_EDGE.test(line))
+  const isBox = inside.every((line) => /^\s*[│┃]/.test(line)) && inside.length > 0
+  if (isBox) lines = inside.map((line) => line.replace(BOX_SIDE, "").trimEnd())
+  const margin = Math.min(...lines.filter((line) => line.trim()).map((line) => line.search(/\S/)))
+  return Number.isFinite(margin) ? lines.map((line) => line.slice(margin)).join("\n") : text
 }
 
 /** Between what was printed before and the screen, rows may be missing. */
 const isNext = (rows: readonly Row[], at: number) => rows[at] !== undefined && rows[at + 1]?.row === rows[at].row + 1
+
+const isInBox = ({ text }: Row) => /^\s*[│┃].*[│┃]\s*$/.test(text)
 
 const isBlank = ({ text }: Row) => !text.trim()
 
@@ -93,8 +125,11 @@ function lineOf(rows: readonly Row[], from: number, to: number): { first: number
 }
 
 function trimmed(rows: readonly Row[], first: number, last: number): Span {
-  const at = rows[first]!.text.search(/\S|$/)
-  return { from: { row: first, at }, to: { row: last, at: rows[last]!.text.trimEnd().length } }
+  const [start, end] = [rows[first]!, rows[last]!]
+  // The sides of a box are not of its lines.
+  const side = isInBox(start) ? /(?<=[│┃]\s*)[^\s│┃]|$/ : /\S|$/
+  const text = isInBox(end) ? end.text.replace(/[│┃]\s*$/, "") : end.text
+  return { from: { row: first, at: start.text.search(side) }, to: { row: last, at: text.trimEnd().length } }
 }
 
 const isBefore = (one: Place, other: Place) => one.row < other.row || (one.row === other.row && one.at < other.at)

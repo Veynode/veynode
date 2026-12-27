@@ -1,4 +1,4 @@
-import { brokenAddress, isSame, joined, type Row, type Span, widerSpan, wordSpan } from "./spans"
+import { brokenAddress, isSame, joined, type Row, type Span, tidied, widerSpan, wordSpan } from "./spans"
 
 /** What a finger has to rest, and how far it may stray meanwhile, as for iOS's own. */
 const HOLD_MS = 500
@@ -11,6 +11,10 @@ const LEFT_MS = 300
 /** A finger this near to the edge scrolls, by up to so many px in a frame. */
 const EDGE_PX = 32
 const SCROLL_PX = 12
+
+/** So much of the row is seen over the finger, on each side of the end it drags, and so far from it. */
+const LOUPE_CHARS = 9
+const LOUPE_PX = 58
 
 /** A row that is drawn, and where. */
 export type DrawnRow = Row & { element: Element }
@@ -35,6 +39,7 @@ export class HeldText {
   #scrolling = 0
   /** A finger came down without the keyboard, and iOS may select there. `before`: what was selected then. */
   #touched: { before: Range | undefined; until: number } | undefined
+  readonly #loupe = document.createElement("div")
   readonly #ends = { start: this.#end("start"), end: this.#end("end") }
 
   constructor(element: HTMLElement, field: HTMLTextAreaElement, rows: () => DrawnRow[], cols: () => number) {
@@ -88,13 +93,25 @@ export class HeldText {
     return broken && isSame(broken, span) ? joined(rows, broken) : undefined
   }
 
-  /** Selects more around it. False: only all of it is more. `total`: how many rows there are. */
-  widen(total: number): boolean {
+  /** What is copied of this, which is selected. */
+  tidied(text: string): string {
     const rows = this.#rows()
     const span = spanOf(rows, selected(this.#element))
-    const wider = span && widerSpan(rows, span, total)
-    if (wider) select(rangeOf(rows, wider))
-    return !!wider
+    return span ? tidied(text, rows[span.from.row]!.text.slice(0, span.from.at)) : text
+  }
+
+  /**
+   * Selects more around it. "all": only all of it is more. A row: what is around that goes on in rows that are not drawn.
+   * `total`: how many rows there are.
+   */
+  widen(total: number): "done" | "all" | number {
+    const rows = this.#rows()
+    const span = spanOf(rows, selected(this.#element))
+    const wider = span && widerSpan(rows, span, total, this.#cols())
+    if (wider === "cut") return rows[span!.from.row]!.row
+    if (!wider) return "all"
+    select(rangeOf(rows, wider))
+    return "done"
   }
 
   end(): void {
@@ -144,6 +161,7 @@ export class HeldText {
     this.#scrolling = 0
     this.#finger = undefined
     this.#word = undefined
+    this.#loupe.remove()
   }
 
   #select(x: number, y: number): void {
@@ -177,12 +195,40 @@ export class HeldText {
     cancelAnimationFrame(this.#scrolling)
     if (!this.#word) return
     this.#extend(this.#word, x, y)
+    this.#look()
     const { top, bottom } = (this.#element.parentElement ?? this.#element).getBoundingClientRect()
     const beyond = Math.min(0, y - top - EDGE_PX) + Math.max(0, y - bottom + EDGE_PX)
     if (beyond === 0) return
     const before = this.#element.scrollTop
     this.#element.scrollTop += Math.sign(beyond) * Math.ceil(Math.min(1, Math.abs(beyond) / EDGE_PX) * SCROLL_PX)
     if (this.#element.scrollTop !== before) this.#scrolling = requestAnimationFrame(() => this.#dragTo(x, y))
+  }
+
+  /** The finger covers what it is at. */
+  #look(): void {
+    const selection = document.getSelection()
+    const range = selected(this.#element)
+    const [node, offset] = [selection?.focusNode, selection?.focusOffset ?? 0]
+    const row = this.#rows().find(({ element }) => node && element.contains(node))
+    if (!range || !node || !row) return
+    const at = offsetIn(row.element, node, offset)
+    const isStart = node === range.startContainer && offset === range.startOffset
+    const box = edgeOf(range, isStart ? "start" : "end")
+    const [before, after] = [document.createElement("span"), document.createElement("span")]
+    before.textContent = row.text.slice(Math.max(0, at - LOUPE_CHARS), at)
+    after.textContent = row.text.slice(at, at + LOUPE_CHARS)
+    this.#loupe.dataset.slot = "held-loupe"
+    this.#loupe.ariaHidden = "true"
+    this.#loupe.replaceChildren(before, after)
+    if (!this.#loupe.isConnected) this.#element.append(this.#loupe)
+    const room = (this.#element.parentElement ?? this.#element).getBoundingClientRect()
+    const own = this.#element.getBoundingClientRect()
+    const half = this.#loupe.offsetWidth / 2
+    const above = box.top - LOUPE_PX
+    const x = Math.max(room.left + half + 4, Math.min(box.x, room.right - half - 4))
+    const y = above > room.top + 4 ? above : box.top + box.height + LOUPE_PX
+    this.#loupe.style.left = `${x - half - own.left + this.#element.scrollLeft}px`
+    this.#loupe.style.top = `${y - own.top + this.#element.scrollTop}px`
   }
 
   /** From the word to the finger, whichever way that is. The word stays in it. */

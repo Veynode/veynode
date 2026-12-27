@@ -9,7 +9,7 @@ import { Finger } from "./finger"
 import { type DrawnRow, HeldText } from "./held-text"
 import { KeptRows } from "./kept-rows"
 import { tellMovedRows } from "./moved-rows"
-import { usedRows } from "./used-rows"
+import { rowsAround, usedRows } from "./used-rows"
 import { drag, follow } from "./window"
 
 const HISTORY_LINES = 5000
@@ -30,6 +30,14 @@ export type Selected = {
   isAll?: boolean
   address?: string | undefined
 }
+
+/** So much is printed at most while a finger selects, and so far it strays, before the terminal goes on. */
+const WAITING_BYTES = 1024 * 1024
+const STRAY_PX = 10
+/** As a finger leaves, iOS selects a moment later. */
+const LEFT_MS = 400
+/** wterm keeps no more of them drawn for a selection. */
+const MOST_ROWS = 1000
 
 const BAR = '[data-slot="selection-bar"]'
 
@@ -95,6 +103,13 @@ export class Screen implements TerminalScreen {
   /** The mouse is still at it. */
   #isSelecting = false
   #telling = 0
+  /**
+   * While a finger selects, nothing moves under it: what is printed meanwhile waits here. Drawn at once, a log would take
+   * the text away, and a program that has the whole screen would write over it.
+   */
+  #waiting: TerminalOutput[] | undefined
+  #isTouched = false
+  #going = 0
   readonly #listening = new AbortController()
 
   constructor(terminal: Terminal, core: GhosttyCore) {
@@ -169,6 +184,7 @@ export class Screen implements TerminalScreen {
 
   detach(): void {
     if (!this.#host) return
+    this.#goOn()
     this.#host = undefined
     this.#isPaused = false
     this.#resized.disconnect()
@@ -184,6 +200,44 @@ export class Screen implements TerminalScreen {
   }
 
   show(output: TerminalOutput): void {
+    if (!this.#waiting) return this.#print(output)
+    this.#waiting.push(output)
+    if (this.#waiting.reduce((sum, { bytes }) => sum + bytes.length, 0) > WAITING_BYTES) this.#goOn()
+  }
+
+  #goOn(): void {
+    clearTimeout(this.#going)
+    const waiting = this.#waiting
+    this.#waiting = undefined
+    for (const output of waiting ?? []) this.#print(output)
+  }
+
+  #listenToTouch(): void {
+    const init = { passive: true, signal: this.#listening.signal }
+    let from = { x: 0, y: 0 }
+    const start = ({ touches: [touch, second] }: TouchEvent) => {
+      if (!touch || second) return
+      clearTimeout(this.#going)
+      from = { x: touch.clientX, y: touch.clientY }
+      this.#isTouched = true
+      this.#waiting ??= []
+    }
+    // It scrolls, and what a program draws for that is to be seen.
+    const move = ({ touches: [touch] }: TouchEvent) => {
+      if (!this.#waiting || !touch || Math.hypot(touch.clientX - from.x, touch.clientY - from.y) < STRAY_PX) return
+      if (!this.selectedText) this.#goOn()
+    }
+    const end = () => {
+      this.#isTouched = false
+      clearTimeout(this.#going)
+      this.#going = window.setTimeout(() => this.selectedText || this.#goOn(), LEFT_MS)
+    }
+    this.#element.addEventListener("touchstart", start, init)
+    this.#element.addEventListener("touchmove", move, init)
+    for (const kind of ["touchend", "touchcancel"] as const) this.#element.addEventListener(kind, end, init)
+  }
+
+  #print(output: TerminalOutput): void {
     const wterm = this.#wterm
     if (!wterm) return
     this.#printing = true
@@ -249,6 +303,7 @@ export class Screen implements TerminalScreen {
 
   /** Otherwise its first lines or its last ones are out of sight. Where another page set the size, it stays. */
   fit({ cols, rows }: Grid): void {
+    this.#goOn()
     const wterm = this.#wterm
     if (!wterm || !this.#isOurs || (cols === wterm.cols && rows === wterm.rows)) return
     this.#printing = true
@@ -298,11 +353,9 @@ export class Screen implements TerminalScreen {
   press(key: string, code: string, held: { ctrlKey?: boolean; shiftKey?: boolean } = {}): void {
     const init = { key, code, ctrlKey: this.#control, cancelable: true, ...held }
     if (this.#control) this.holdControl(false)
-    this.#heldText?.release()
+    // With text selected Ctrl C would copy it, which on a phone the bar does.
+    this.deselect()
     this.#stopMoving()
-    // With text selected Ctrl C would copy it, which on a phone the menu beside the text does.
-    const selection = document.getSelection()
-    if (init.ctrlKey && selection && !selection.isCollapsed) selection.removeAllRanges()
     this.#key(key, init)
   }
 
@@ -323,6 +376,7 @@ export class Screen implements TerminalScreen {
 
   /** What is typed is in view again. */
   #stopMoving(): void {
+    this.#goOn()
     this.#finger.stop()
     if (!this.#isMoved) return
     this.#isMoved = false
@@ -340,12 +394,30 @@ export class Screen implements TerminalScreen {
 
   /** What is selected: a line that was wrapped is one line, and so is an address that a program broke. */
   get selectedText(): string {
-    return this.#heldText?.address ?? this.#wterm?.getSelectionText() ?? ""
+    const text = this.#wterm?.getSelectionText() ?? ""
+    const address = this.#heldText?.address
+    if (address !== undefined) return address
+    // With a mouse it is exactly what is marked.
+    return text && matchMedia("(pointer: coarse)").matches ? (this.#heldText?.tidied(text) ?? text) : text
   }
 
-  /** The line, then what stands around it, then all: a finger does not have to drag that far. */
+  /** The word, the line, then what stands around it, then all: a finger does not have to drag that far. */
   selectMore(): void {
-    if (!this.#heldText?.widen(this.#core.getScrollbackCount() + this.#core.getRows())) void this.#wterm?.selectAll()
+    const total = this.#core.getScrollbackCount() + this.#core.getRows()
+    let wider = this.#heldText?.widen(total)
+    if (typeof wider === "number" && this.#drawAround(wider)) wider = this.#heldText?.widen(total)
+    if (wider !== "done") void this.#wterm?.selectAll()
+  }
+
+  /** Once they are selected, wterm keeps them. */
+  #drawAround(row: number): boolean {
+    const [renderer, around] = [this.#wterm?.["renderer"], rowsAround(this.#core, row, MOST_ROWS)]
+    const viewport = renderer?.["viewport"]
+    if (!renderer?.["painted"] || !viewport || !around) return false
+    // With the blank ones, which say that it ends there.
+    const selectedRows = { start: around.start - 1, end: around.end + 1 }
+    renderer["syncScrollback"](this.#core, { ...viewport, selectedRows })
+    return true
   }
 
   #drawnRows(): DrawnRow[] {
@@ -397,9 +469,9 @@ export class Screen implements TerminalScreen {
         : undefined
     // The browser's own Copy, before wterm.
     const give = (event: ClipboardEvent) => {
-      const address = this.#heldText?.address
-      if (address === undefined) return
-      event.clipboardData?.setData("text/plain", address)
+      const text = this.selectedText
+      if (!text || text === this.#wterm?.getSelectionText()) return
+      event.clipboardData?.setData("text/plain", text)
       event.preventDefault()
     }
     document.addEventListener("copy", give, { capture: true, signal })
@@ -422,7 +494,10 @@ export class Screen implements TerminalScreen {
     const host = this.#host
     if (!host || this.#isSelecting) return
     const text = this.selectedText.trim()
-    if (!text) return this.#onSelected(undefined)
+    if (!text) {
+      if (!this.#isTouched) this.#goOn()
+      return this.#onSelected(undefined)
+    }
     const { top, left, height } = host.getBoundingClientRect()
     const selection = document.getSelection()
     // All of it, or a rectangle: that is not the browser's selection.
@@ -464,6 +539,7 @@ export class Screen implements TerminalScreen {
         () => this.#core.getCols(),
       )
     this.#listenToSelection()
+    this.#listenToTouch()
     // On a phone its own listener, which is before this one, goes to the end to take the focus. Typing goes there too.
     this.#element.addEventListener("click", () => {
       if (this.#place === undefined) return
@@ -589,6 +665,10 @@ export class Screen implements TerminalScreen {
   #drag(px: number, at: { x: number; y: number }): void {
     const host = this.#host
     if (!host) return
+    if (this.#waiting) {
+      this.deselect()
+      this.#goOn()
+    }
     let left = px
     if (this.#isShort) {
       const moved = drag({ top: this.#top, height: host.clientHeight, whole: this.#room.height }, px)

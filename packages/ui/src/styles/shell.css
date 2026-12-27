@@ -94,6 +94,30 @@
 [data-slot="held-end"][data-side="end"]::after {
   inset: 0 -17px -26px;
 }
+/* What is under the finger, above it: the end that it drags is in the middle. */
+[data-slot="held-loupe"] {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  padding: 6px 8px;
+  border-radius: var(--corner-notice);
+  font-size: 1.25em;
+  line-height: 1.4;
+  white-space: pre;
+  color: var(--popover-foreground);
+  background: var(--popover);
+  box-shadow: var(--shadow-float);
+  pointer-events: none;
+}
+[data-slot="held-loupe"] > span {
+  display: flex;
+  width: 9ch;
+  overflow: hidden;
+}
+[data-slot="held-loupe"] > span:first-child {
+  justify-content: flex-end;
+  border-right: 2px solid var(--primary);
+}
 [data-slot="shell"] .term-grid {
   min-width: max-content;
 }

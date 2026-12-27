@@ -36,6 +36,7 @@ import { useWork } from "./Choice"
 import { FullScreenBar } from "./FullScreenBar"
 import { cssOf, shapeOf } from "./pointer-shape"
 import { type DesktopScreen, openScreen } from "./screen"
+import { isSameComputer } from "./same-computer"
 import { ScrollStick } from "./ScrollStick"
 import { SoundPanel } from "./SoundPanel"
 import { type ChatBeside, openDesktopAtom, type OpenDesktop } from "./shortcuts"
@@ -46,6 +47,8 @@ import type { Audio } from "./wire"
 
 /** The display that was chosen on each computer, as long as the app is open. */
 const chosen = new Map<string | undefined, string>()
+/** Whether this page is on a computer's own screen, as long as the app is open. False too once the person wants to see it. */
+const mirrors = new Map<string | undefined, boolean>()
 
 /** Buttons on one ground. One that is on has its own. */
 const GROUP = "flex w-fit rounded-lg bg-muted [&>:not([data-on])]:bg-transparent"
@@ -123,6 +126,8 @@ export function Desktop({
   const [stream, setStream] = useState<Stream>("opening")
   const [error, setError] = useState<string>()
   const [attempt, setAttempt] = useState(0)
+  /** It would show itself in itself, without end. */
+  const [isMirror, setMirror] = useState(() => mirrors.get(place.id) === true)
   // With an error there is no button any more, for the microphone neither.
   const active = control && shown && online && error === undefined
   /** It looks so, also while the page slides away or is under another one: nothing is to jump then. */
@@ -134,7 +139,7 @@ export function Desktop({
   const { onSound, ...sounds } = useSound({ screen, there: audio, active })
   const hear = useEffectEvent(onSound)
 
-  const full = useFullScreen(isOpen && shown && error === undefined)
+  const full = useFullScreen(isOpen && shown && error === undefined && !isMirror)
 
   /** The canvas is as large as the frame, with the whole picture in the middle. */
   const show = (box: Size, view: View | undefined) => {
@@ -188,7 +193,7 @@ export function Desktop({
 
   useEffect(() => {
     // Unseen it would go on in both computers. The last picture stays until the next one.
-    if (!online || !isSeen || !canvas.current) return
+    if (!online || !isSeen || isMirror || !canvas.current) return
     const picture = canvas.current
     let shows: string | undefined
     const one = openScreen(
@@ -211,6 +216,12 @@ export function Desktop({
         opened: (there) => {
           shows = there.display
           setFacts(there)
+          if (!there.windows || mirrors.has(place.id)) return
+          mirrors.set(place.id, false)
+          void isSameComputer(there.system, one.windows).then((isSame) => {
+            mirrors.set(place.id, isSame)
+            setMirror(isSame)
+          })
         },
         audio: setAudio,
         sound: hear,
@@ -228,7 +239,7 @@ export function Desktop({
       setStream("opening")
       one.close()
     }
-  }, [there, online, isSeen, control, comesBack, display, attempt])
+  }, [there, place.id, online, isSeen, isMirror, control, comesBack, display, attempt])
 
   const isTab = beside !== undefined
   /** The person has asked for the screen. In a tab the control also comes back by itself, while they do something else. */
@@ -361,6 +372,28 @@ export function Desktop({
               Try again
             </Button>
           )}
+        </Empty>
+      </>
+    )
+  if (isMirror)
+    return (
+      <>
+        {bar()}
+        <Empty
+          title="You are at this computer"
+          detail="Its screen would show itself here, over and over. Open it on another device"
+          sticker="monitor"
+        >
+          {/* Such as another display of it, or a window that is about to be moved there. */}
+          <Button
+            variant="outline"
+            onClick={() => {
+              mirrors.set(place.id, false)
+              setMirror(false)
+            }}
+          >
+            Show it anyway
+          </Button>
         </Empty>
       </>
     )

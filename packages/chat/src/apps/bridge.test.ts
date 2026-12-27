@@ -328,3 +328,48 @@ test("while a state is written only the newest waits, and a new start reads afte
   await Promise.all(saves)
   expect(await opened).toMatchObject({ state: { n: 3 } })
 })
+
+test("an App draws while the agent still writes, and gets the input whole before the result", async () => {
+  const { result, ...working } = app
+  const { bridge, posted, start } = setup({}, { ...working, input: { discount: 2 }, partial: true })
+  await start()
+  bridge.update({ ...working, input: { discount: 20, on: ["sh"] }, partial: true })
+  bridge.update(working)
+  bridge.update({ ...working, result })
+  const told = posted.filter(({ method }) => method).map(({ method, params }) => [method, params])
+  expect(told).toEqual([
+    ["ui/notifications/tool-input-partial", { arguments: { discount: 2 } }],
+    ["ui/notifications/tool-input-partial", { arguments: { discount: 20, on: ["sh"] } }],
+    ["ui/notifications/tool-input", { arguments: { discount: 20 } }],
+    ["ui/notifications/tool-result", result],
+  ])
+})
+
+test("the tools an App has in itself are known while it runs, and answer or fail for whoever calls them", async () => {
+  const known: string[][] = []
+  const { bridge, posted, request, notify } = setup({ onTools: (tools) => known.push(tools.map(({ name }) => name)) })
+  await request("ui/initialize", { appCapabilities: { tools: { listChanged: true } } })
+  await notify("ui/notifications/initialized")
+  /** The App answers what it was asked last. */
+  const answer = async (method: string, said: object) => {
+    jest.runOnlyPendingTimers()
+    const asked = posted.findLast((message) => message.method === method)
+    await bridge.receive({ jsonrpc: "2.0", id: asked?.id, ...said })
+    for (let i = 0; i < 5; i++) await Promise.resolve()
+  }
+  jest.advanceTimersByTime(100)
+  const list = { result: { tools: [{ name: "zoom", inputSchema: { type: "object" } }, { name: 5 }] } }
+  await answer("tools/list", list)
+  expect(known).toEqual([["zoom"]])
+
+  const zoomed = bridge.callTool("zoom", { to: 2 })
+  expect(posted.at(-1)).toMatchObject({ method: "tools/call", params: { name: "zoom", arguments: { to: 2 } } })
+  await bridge.receive({ jsonrpc: "2.0", id: posted.at(-1)?.id, result: { content: [] } })
+  expect(await zoomed).toEqual({ content: [] })
+  await expect(bridge.callTool("wipe", {})).rejects.toThrow("does not have this tool")
+
+  const late = bridge.callTool("zoom", {})
+  bridge.restart()
+  await expect(late).rejects.toThrow("closed")
+  expect(known).toEqual([["zoom"], []])
+})

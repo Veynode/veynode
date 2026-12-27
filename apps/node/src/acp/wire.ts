@@ -193,7 +193,7 @@ export class Wire {
   #remember(message: Notification): void {
     if (message.method === CLAUDE_MESSAGE) {
       const { message: said } = message.params as ClaudeMessage;
-      if ("task_id" in said) return;
+      if ("task_id" in said || "event" in said) return;
       if (said.tasks) this.#lists.set("tasks", message);
       if (said.context_usage) this.#lists.set("context", message);
       return;

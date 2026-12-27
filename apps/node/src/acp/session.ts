@@ -68,6 +68,7 @@ import { modelNamed, type Office, type Outcome, type Work } from "../mcp/letter-
 import type { House } from "../mcp/person-tools";
 import type { PageUser } from "../mcp/page-gate";
 import type { OtherComputer } from "../mcp/other-computer";
+import { openAppTool } from "../mcp/open-app-tool";
 import { RemoteTools } from "../mcp/remote-tools";
 import type { Screens } from "../mcp/screens";
 import type { SecretTarget } from "../mcp/secret";
@@ -81,6 +82,7 @@ import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
 import { type Around, BaseSession } from "./base-session";
 import { STOP_TASK, stopItself, TASKS_WANTED, type Unlisted } from "./claude-tasks";
+import { ClaudeWriting, WRITING_WANTED } from "./claude-writing";
 import { ClaudeTimers } from "./claude-timers";
 import { GOAL_CONTROL, goalAfter, goalIn, suggestionIn } from "./goal";
 import { HOLD_MS } from "./agent-host";
@@ -235,6 +237,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   readonly #agents: KnownAgents;
   readonly #screens: Screens;
   readonly #remote: RemoteTools;
+  /** What its agent writes for the tools that bring an App, where it says that. */
+  readonly #writing: ClaudeWriting;
   readonly #house: Pick<House, "config" | "web"> & Pick<Around, "chats">;
   readonly #running: Around["running"];
   readonly #storeApps: Around["storeApps"];
@@ -385,6 +389,12 @@ export class AgentSession extends BaseSession implements Correspondent {
       onlyReads: () => this.#onlyReads,
       onAllowed: () => this.tellAllowed(),
     });
+    this.#writing = new ClaudeWriting(
+      this.apps.brings,
+      (id, tool, input) =>
+        // A side chat draws no Apps.
+        this.#parent || this.apps.writing(id, tool, this.#beside.hidden.clean(input)),
+    );
     this.#house = { chats: around.chats, config: around.config, web: around.web };
     this.#running = around.running;
     this.#storeApps = around.storeApps;
@@ -576,6 +586,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       starting: this.#starting,
       ...this.#background.shown,
       notes: this.apps.notes,
+      appsComing: this.apps.coming,
       ...this.#shownNext,
       retrying: this.#retrying,
       bench: this.bench.state,
@@ -1624,6 +1635,8 @@ export class AgentSession extends BaseSession implements Correspondent {
       this.#stayAwake();
       this.#screens.release(this.session.id);
       this.#remote.release();
+      this.#writing.stop();
+      this.apps.unwritten();
       this.#pages.consent.release();
       this.#restWhenIdle();
     }
@@ -1937,6 +1950,9 @@ export class AgentSession extends BaseSession implements Correspondent {
       onTask: (sessionId, news) => {
         if (!this.#agentSessionId || sessionId === this.#agentSessionId) this.#background.hear(news);
       },
+      onStream: (sessionId, piece) => {
+        if (sessionId === this.#agentSessionId) this.#writing.hear(piece);
+      },
       onUnlisted: (now) => this.#setUnlisted(now),
       onPermission: (request, signal) => this.#askPermission(request, signal),
       onQuestion: (request, signal) => this.#askQuestion(request, signal),
@@ -2031,7 +2047,16 @@ export class AgentSession extends BaseSession implements Correspondent {
           this.#screens.isOffered && {
             computer: this.#screens.tools(this.#computerUser(), (there) => this.#usesScreen(there)),
           }),
-        ...(!this.#parent && { remote: this.#remote.tools() }),
+        ...(!this.#parent && {
+          remote: this.#remote.tools(),
+          openApp: openAppTool({
+            apps: () => this.apps.withTools,
+            run: this.apps.callOpen,
+            allowanceOf: (app, tool) => this.apps.allowanceOf(app, tool),
+            ...{ consent: this.#pages.consent, ask: this.#pages.ask },
+            onlyReads: () => this.#onlyReads,
+          }),
+        }),
       }),
     );
     this.#known = { servers: {} };
@@ -2059,7 +2084,11 @@ export class AgentSession extends BaseSession implements Correspondent {
       mcpServers: await this.#serversFor(connection),
       _meta: {
         claudeCode: {
-          ...TASKS_WANTED.claudeCode,
+          emitRawSDKMessages: [
+            ...TASKS_WANTED.claudeCode.emitRawSDKMessages,
+            // Each word comes twice then: only where there is an App to draw from it.
+            ...(!this.#parent && this.servers.on().some(({ brings }) => brings?.length !== 0) ? [WRITING_WANTED] : []),
+          ],
           ...(this.#parent ? ONLY_ANSWERS : (this.#task?.changes === "never" || this.record.onlyTells) && ONLY_TELLS),
         },
       },
@@ -2382,6 +2411,8 @@ export class AgentSession extends BaseSession implements Correspondent {
       if (update.sessionUpdate === "tool_call") this.#tools.add(toolCallId);
       return;
     }
+    // Declined, or not to its liking: its App does not come.
+    this.apps.unwritten(toolCallId);
     this.#tools.delete(toolCallId);
     if (this.#tools.size === 0 && this.#queue.length > 0)
       this.#steering ??= this.#steer().finally(() => (this.#steering = undefined));

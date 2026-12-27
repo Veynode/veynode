@@ -1,4 +1,4 @@
-import { MOST_STORED } from "./bridge"
+import { MOST_STORED } from "./limits"
 
 /**
  * Where an App has no origin, a browser throws as soon as it touches `localStorage`. So it gets one of ours before its own

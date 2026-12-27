@@ -24,6 +24,7 @@ import {
   follow,
   goesBack,
   lastApp,
+  withAppsComing,
   loosePictures,
   partOf,
   precede,
@@ -515,6 +516,19 @@ test("the last App may run in the conversation, once its tool is done", () => {
   // A reader further up, for whom the page has let go of the end: it does not start one from up there instead.
   const all = read(prompt, shown("t"), returned, second, { ...returned, appId: "a2" }, say("One"), say("Two"))
   expect(lastApp(cutAfter(all, 2))).toMatchObject({ id: "a2" })
+})
+
+test("an App runs in the conversation from when the agent begins to write what it shows, and through its tool's work", () => {
+  const call: SessionEntry = {
+    type: "update",
+    update: { sessionUpdate: "tool_call", toolCallId: "t", title: "preview" },
+  }
+  const early = withAppsComing(read(prompt, call), [{ ...priceApp, toolCallId: "t", input: { part: 1 } }])
+  expect(lastApp(early)).toMatchObject({ id: "a1", partial: true, input: { part: 1 }, call: { id: "t" } })
+  // The log has it now.
+  const working = withAppsComing(read(prompt, call, shown("t")), [{ ...priceApp, toolCallId: "t" }])
+  expect(lastApp(working, (id) => id === "a1")).toMatchObject({ id: "a1", input: priceApp.input })
+  expect(lastApp(working, (id) => id === "a1")).not.toHaveProperty("partial")
 })
 
 test("an App that the person opened does not run in the conversation, nor end the one that does", () => {

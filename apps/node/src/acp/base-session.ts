@@ -237,6 +237,7 @@ export abstract class BaseSession {
         store.keepAppState(id, appId, state);
       },
       onNotes: (notes) => this.over || listener.onState(id, { notes }),
+      onComing: (appsComing) => this.over || listener.onState(id, { appsComing }),
       onUse: (appId) => this.atWork.uses({ id: `app-${appId}`, kind: "app", appId, ...this.apps.tab(appId) }),
       name: record.isSidebar ? "Tabs" : "this chat",
     });

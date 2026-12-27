@@ -16,6 +16,7 @@ import { isAbsolute, join, sep } from "node:path";
 
 import { nextTitle } from "../bench/terminals";
 import { TABS_PAGE } from "../mcp/running-tools";
+import type { AppPageOpen } from "../mcp/open-apps";
 import { plainPath } from "../programs";
 import type { SessionRecord, SessionStore } from "../store/session-store";
 import { type AgentProgram, isInTerminal, lineOf, signInLineOf, updateAgent } from "./agents";
@@ -386,6 +387,11 @@ export class Sessions {
     const session = this.find(id);
     if (!session) throw new Error("This chat does not exist");
     return session;
+  }
+
+  /** This page is gone, and with it the Apps that ran in it. */
+  leaveApps(page: AppPageOpen): void {
+    for (const { apps } of [this.global, ...this.#sessions.values()]) apps.leave(page);
   }
 
   /** For what only a conversation has. */

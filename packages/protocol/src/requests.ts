@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { accountEmail } from "./account";
-import { MOST_VIEW_STATE, OWN_APPS, viewStateSize } from "./apps";
+import { MOST_APP_TOOLS, MOST_VIEW_STATE, OWN_APPS, viewStateSize } from "./apps";
 import { LONGEST_COPY } from "./channels";
 import { COMPUTER_PERMISSIONS } from "./computer-use";
 import { type Config, PREVENT_SLEEP, SYNC_SINCE, TERMINAL_THEMES } from "./config";
@@ -579,6 +579,32 @@ const requestSchemas = {
     appId,
     text: z.string().max(100_000).nullable(),
     pressed: z.boolean().optional(),
+  }),
+  /**
+   * The tools that an App has in itself in this page, for the agent: `app_call` asks for one. None: it has ended here.
+   * The page where the person used it last says it last, and is the one that is asked.
+   */
+  "app/tools": z.object({
+    sessionId,
+    appId,
+    tools: z
+      .array(
+        z.object({
+          name: z.string().min(1).max(200),
+          title: z.string().optional(),
+          description: z.string().optional(),
+          inputSchema: z.record(z.string(), z.unknown()),
+          reads: z.boolean().optional(),
+        }),
+      )
+      .max(MOST_APP_TOOLS),
+  }),
+  /** What came of an `app_call`: a result as MCP has it, or why there is none. */
+  "app/answer": z.object({
+    sessionId,
+    call: z.string(),
+    result: z.record(z.string(), z.unknown()).optional(),
+    error: z.string().optional(),
   }),
   /** What the App had kept the last time, on whichever device: `ui/set-view-state` of the spec. Null: nothing. */
   "app/state": z.object({ sessionId, appId }),

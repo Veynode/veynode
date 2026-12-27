@@ -148,6 +148,8 @@ export type AppView = {
   csp?: AppCsp | undefined;
   mayCopy?: boolean | undefined;
   wantsMicrophone?: boolean | undefined;
+  /** It is made for all the room there is, such as an editor: its server says so (`_meta.ui` of the page). */
+  isLarge?: boolean | undefined;
 };
 
 /** What a node hears of a server on another computer. `id`: tells it from another one that gets its name later. */
@@ -166,7 +168,19 @@ export type AppPage = {
   mayCopy: boolean;
   /** It asks for the microphone, which it gets only from the person. */
   wantsMicrophone: boolean;
+  /** In the conversation it has only its card. Undefined from a node before 111. */
+  isLarge?: boolean | undefined;
 };
+
+/** A tool that an App has in itself, while it is open. `reads`: by its own word it changes nothing. */
+export type AppTool = {
+  name: string;
+  title?: string | undefined;
+  description?: string | undefined;
+  inputSchema: Record<string, unknown>;
+  reads?: boolean | undefined;
+};
+export const MOST_APP_TOOLS = 50;
 
 /** What an App may have kept of its state, in bytes of JSON. The spec wants 64 KB at least. */
 export const MOST_VIEW_STATE = 256 * 1024;

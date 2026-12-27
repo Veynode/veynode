@@ -1,4 +1,5 @@
 import type {
+  AppCall,
   ContentBlock,
   Earlier,
   LaterPart,
@@ -444,6 +445,22 @@ export function withComing(timeline: Timeline, coming: ComingPrompt[]): Timeline
   return { ...all, items }
 }
 
+/** With the Apps for which the agent still writes what they are to show, each at its call. */
+export function withAppsComing(timeline: Timeline, coming: AppCall[] = []): Timeline {
+  if (coming.length === 0) return timeline
+  const items = timeline.items.map((item) => {
+    const app = item.kind === "tool" && !item.app ? coming.find((one) => one.toolCallId === item.id) : undefined
+    return app ? { ...item, app: comingApp(app) } : item
+  })
+  return { ...timeline, items }
+}
+export const comingApp = (app: AppCall): ChatApp => ({ ...chatApp(app, app.toolCallId), partial: true })
+
+const chatApp = ({ id, title, server, input, tool }: AppCall, callId = id): ChatApp => ({
+  ...{ id, title, server, input },
+  call: { id: callId, tool },
+})
+
 /** With an answer of the person's that the log does not have yet. The same timeline where nothing here waits for it. */
 export function withAnswer(timeline: Timeline, requestId: string, answer: Answer): Timeline {
   if (!isWaiting(timeline, requestId)) return timeline
@@ -647,7 +664,7 @@ function add(timeline: Growing, event: SessionEvent): void {
       })
     }
     case "app": {
-      const { id, toolCallId, title, server, input, tool: name, file } = event.app
+      const { id, toolCallId, title, file } = event.app
       // The agent's call may come after its App, and then finds it here.
       const step = { toolCallId: toolCallId ?? id, title }
       if (placeOf(timeline, step.toolCallId) < 0) tool(timeline, step, base, event.at)
@@ -655,7 +672,7 @@ function add(timeline: Growing, event: SessionEvent): void {
         item.kind === "tool" && item.id === step.toolCallId
           ? {
               ...item,
-              app: { id, title, server, input, call: { id: item.id, tool: name } },
+              app: chatApp(event.app, item.id),
               ...(toolCallId === undefined && { byPerson: true }),
               ...(file !== undefined && { forFile: true }),
             }
@@ -704,9 +721,12 @@ function add(timeline: Growing, event: SessionEvent): void {
  * What a subagent brought is in the subagent's own steps. One that the person opened by themselves is no answer to
  * anything: it ends with its tab, and leaves its card.
  */
-export function lastApp({ items, cut }: Timeline): ChatApp | undefined {
-  const last = cut?.findLast(bringsApp) ?? items.findLast(bringsApp)
-  return last?.app?.result && !last.app.result.isError ? last.app : undefined
+export function lastApp({ items, cut }: Timeline, runs: (appId: string) => boolean = () => false): ChatApp | undefined {
+  const { app } = cut?.findLast(bringsApp) ?? items.findLast(bringsApp) ?? {}
+  if (!app) return undefined
+  // One that has begun to draw while the agent wrote stays there while its tool works.
+  if (app.result === undefined) return app.partial || runs(app.id) ? app : undefined
+  return app.result && !app.result.isError ? app : undefined
 }
 
 const bringsApp = (item: TimelineItem): item is ToolItem =>

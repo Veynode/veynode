@@ -1012,6 +1012,8 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
     return name ? JSON.parse(await pageOf(`${name}.json`)) : refuse();
   },
   "app/note": () => null,
+  "app/tools": () => null,
+  "app/answer": () => null,
   "app/state": () => null,
   "app/keep_state": () => null,
   "config/set": (p, pc) => {

@@ -1,6 +1,6 @@
 import { MOST_VIEW_STATE, viewStateSize } from "@veynode/protocol"
 
-import { RpcError } from "./bridge"
+import { RpcError } from "./rpc"
 
 export type State = Record<string, unknown> | null
 

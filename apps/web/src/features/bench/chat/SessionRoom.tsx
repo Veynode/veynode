@@ -16,7 +16,7 @@ import {
   wordsThatShine,
   openModels,
 } from "@veynode/chat"
-import { atRest, withComing } from "@veynode/chat/log"
+import { atRest, withAppsComing, withComing } from "@veynode/chat/log"
 import { usePage, useStackState } from "@veynode/navigation/react"
 import {
   type BenchTab,
@@ -339,7 +339,9 @@ function SessionTalk({
   ComponentProps<typeof Talk>,
   "timeline" | "readable" | "history" | "onEarlier" | "onLater" | "onToEnd" | "earlierComes" | "inline"
 >) {
-  const { timeline, coming, loaded, readable, history } = useSession(sessionId, usePage().active)
+  const { timeline: written, coming, state, loaded, readable, history } = useSession(sessionId, usePage().active)
+  const { appsComing } = state
+  const timeline = useMemo(() => withAppsComing(written, appsComing), [written, appsComing])
   const place = usePlace(sessionId)
   const { node, view } = place
   const gone = isGone(place)

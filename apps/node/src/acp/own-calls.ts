@@ -3,6 +3,7 @@ import { type ContentBlock, stepPicture, type ToolCallContent, type ToolCallUpda
 
 import { VEYNODE } from "../mcp/servers";
 import { RECORD_PAGE } from "../mcp/film-tool";
+import { USE_OPEN_APP } from "../mcp/open-app-tool";
 import { LIST_REMOTE_TOOLS, USE_REMOTE_TOOL } from "../mcp/remote-tools";
 import { SHOW_RESULT } from "../mcp/show-tool";
 import type { OwnServer } from "../mcp/veynode";
@@ -70,7 +71,7 @@ export class OwnCalls {
       const does = title === SCRIPT ? this.#titleOf(rawInput) : undefined;
       return does === undefined ? this.#read(call) : { ...call, title: does };
     }
-    const said = REMOTE.has(tool.name) ? aboutRemote(rawInput) : aboutOf(rawInput);
+    const said = (REMOTE.has(tool.name) ? aboutRemote : tool.name === USE_OPEN_APP ? aboutOpenApp : aboutOf)(rawInput);
     const about = said ?? known?.about;
     this.#calls.set(toolCallId, { tool, about });
     const mine: T = {
@@ -149,6 +150,12 @@ function aboutRemote(rawInput: unknown): string | undefined {
   const { computer, server, tool } = argumentsIn(rawInput);
   const what = [tool, server].filter((one) => typeof one === "string" && one).join(" of ");
   return `${what && `: ${what}`}${onComputer(computer)}` || undefined;
+}
+
+/** The id of an App says nothing to the person. */
+function aboutOpenApp(rawInput: unknown): string | undefined {
+  const { tool } = argumentsIn(rawInput);
+  return typeof tool === "string" && tool ? `: ${tool}` : undefined;
 }
 
 const record = (value: unknown): Record<string, unknown> =>

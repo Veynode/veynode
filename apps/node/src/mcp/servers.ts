@@ -304,6 +304,7 @@ export class McpServers {
       shared: config.shared,
       entries: config.entries,
       opens: config.opens,
+      brings: config.brings,
       keepEntries: (known) => this.#store.change(name, known),
       logo: config.logo,
       keepLogo: (logo) => this.#store.change(name, { logo }),

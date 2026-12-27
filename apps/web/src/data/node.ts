@@ -9,7 +9,6 @@ import {
   type Params,
   PAUSES_SINCE,
   PROMPT_IDS_SINCE,
-  VIEW_STATES_SINCE,
   type PromptContent,
   type Results,
   type Session,
@@ -120,7 +119,7 @@ export class NodeStore {
       (method, params) => this.request(method, params),
       (sessionId) => this.#agentOf(sessionId) !== undefined,
       keeping,
-      () => this.#known.protocol >= VIEW_STATES_SINCE,
+      (since) => this.#known.protocol >= since,
     )
     this.#sessions = new OpenSessions(
       {
@@ -599,6 +598,7 @@ export class NodeStore {
         if (isHidden()) this.#sessions.rest()
         void this.talks?.only(event.sessions.map(({ id }) => id))
         this.terminals.online()
+        this.apps.connected()
         for (const goOn of this.#waiting.splice(0)) goOn()
         return
       case "session_removed": {
@@ -621,6 +621,8 @@ export class NodeStore {
         return this.desktop.ended(event.channel, event.taken)
       case "web_closed":
         return this.web.ended(event.channel, event.taken, event.why)
+      case "app_call":
+        return void this.apps.use(event)
       case "web_wanted":
         return this.web.onWanted?.(event.sessionId, event.tabId, event.url)
       case "notice":

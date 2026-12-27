@@ -4,8 +4,11 @@
  *
  * What an App may do is not decided here: its handlers ask the node, which knows the tools.
  */
-import type { AppResult, FileSelection } from "@veynode/protocol"
+import type { AppResult, AppTool, FileSelection } from "@veynode/protocol"
 
+import { AppTools } from "./app-tools"
+import { downloadsOf, fileOfResource, picturesOf } from "./downloads"
+import { FAILED, INVALID, isObject, type Json, NOT_FOUND, RpcError, textOf } from "./rpc"
 import type { ViewState } from "./view-state"
 
 export type ChatApp = {
@@ -14,6 +17,8 @@ export type ChatApp = {
   title: string
   server: string
   input: Record<string, unknown>
+  /** The agent still writes `input`: this is as far as it has come. */
+  partial?: true | undefined
   /** The agent's call that brought it, and the tool. One of Veynode's own has none. */
   call?: { id: string; tool: string } | undefined
   /** Undefined while the tool works; null when it was stopped or failed. */
@@ -25,11 +30,6 @@ type GivenFile = { path: string; text?: undefined } | FileSelection
 
 /** An edit the agent made in the conversation: the part of a file it changed, or all of it. */
 export type ChatEdit = { oldText: string | null; newText: string }
-
-/** What an App may keep, in characters: names and texts together. */
-export const MOST_STORED = 1_000_000
-
-type Json = Record<string, unknown>
 
 export type AppHandlers = {
   /** The App has started, and can be looked at. Again each time its page loads. */
@@ -49,6 +49,12 @@ export type AppHandlers = {
   onSize?: ((height: number) => void) | undefined
   /** It wants all the room there is. Whether it gets that. */
   onExpand?: (() => boolean) | undefined
+  /** It says itself how it can be shown. Never empty. */
+  onModes?: ((modes: string[]) => void) | undefined
+  /** It wants to go. Whether it does is not its to say. */
+  onClose?: (() => void) | undefined
+  /** The tools it has in itself, for the agent. None: it has ended, or has taken them away. */
+  onTools?: ((tools: AppTool[]) => void) | undefined
   /** What its frame was given of what it asked for, by the spec's names. */
   given?: (() => Json) | undefined
   /** A field in it has got the focus, or lost it. Only Veynode's own Apps say so. */
@@ -63,17 +69,8 @@ export type AppHandlers = {
   onFiles?: ((files: GivenFile[]) => void) | undefined
 }
 
-/** Comes with the first App, and not with the page: the first script has no room for it. */
-const downloads = () => import("./downloads")
-
-const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v)
-
 const isTextOrNull = (v: unknown): v is string | null => v === null || typeof v === "string"
 
-const NOT_FOUND = -32601
-const INVALID = -32602
-const FAILED = -32000
-const TEARDOWN = "teardown"
 /** How long an App has to put its things away. */
 const TEARDOWN_MS = 500
 /** Many Apps say that they are initialized and only then, once React has drawn, begin to listen. */
@@ -84,11 +81,16 @@ export class AppBridge {
   ready = false
   /** It has shaken hands, and is about to listen. */
   private listening: ReturnType<typeof setTimeout> | undefined
-  /** The result went out: there is one for each start of the App. */
+  /** What the tool got went out whole, and its result: there is one of each for each start of the App. */
+  private toldInput = false
   private told = false
   /** What changed after the App was told all and before it listens. */
   private missed: Json = {}
-  private tornDown: (() => void) | undefined
+  /** What we have asked the App and it has not answered. */
+  private readonly asked = new Map<string, { answer: (message: Json) => void; giveUp: () => void }>()
+  private asks = 0
+  private readonly tools: AppTools
+  private hasTools = false
   /** Which start of its page this is. */
   load = 0
 
@@ -98,12 +100,17 @@ export class AppBridge {
     private readonly post: (message: Json) => void,
     /** theme, styles, displayMode, containerDimensions, … read when the App asks. */
     private readonly context: () => Json,
-  ) {}
+  ) {
+    this.tools = new AppTools(
+      (method, params, ms) => this.ask(method, params, ms),
+      (tools) => this.handlers.onTools?.(tools),
+    )
+  }
 
   /** The tool may still have been working when the App started. */
   update(app: ChatApp) {
     this.app = app
-    if (this.ready) this.tellResult()
+    if (this.ready) this.tellTool()
   }
 
   /** Only changed fields are sent; nothing goes out before the App says it is initialized. */
@@ -123,16 +130,48 @@ export class AppBridge {
     const { ready } = this
     this.silence()
     if (!ready) return Promise.resolve()
-    return new Promise((resolve) => {
-      this.tornDown = resolve
-      setTimeout(resolve, TEARDOWN_MS)
-      this.post({ jsonrpc: "2.0", id: TEARDOWN, method: "ui/resource-teardown", params: {} })
+    return this.ask("ui/resource-teardown", {}, TEARDOWN_MS).then(
+      () => {},
+      () => {},
+    )
+  }
+
+  /** The agent uses a tool that the App has in itself. */
+  callTool(name: string, args: Json): Promise<AppResult> {
+    return this.tools.call(name, args)
+  }
+
+  /** The person has used it on this page. */
+  used() {
+    this.tools.repeat()
+  }
+
+  /** Rejected when the App says no, does not answer in time, or its page goes. */
+  private ask(method: string, params: Json, ms: number): Promise<unknown> {
+    // An App has numbers for what it asks itself.
+    const id = `veynode-${++this.asks}`
+    return new Promise<unknown>((resolve, reject) => {
+      const end = (then: () => void) => {
+        clearTimeout(late)
+        this.asked.delete(id)
+        then()
+      }
+      const fail = (why: string) => end(() => reject(new Error(why)))
+      const late = setTimeout(() => fail("The App has not answered"), ms)
+      this.asked.set(id, {
+        answer: ({ result, error }) =>
+          error === undefined
+            ? end(() => resolve(result))
+            : fail(isObject(error) && typeof error.message === "string" ? error.message : "The App could not do this"),
+        giveUp: () => fail("The App was closed"),
+      })
+      this.post({ jsonrpc: "2.0", id, method, params })
     })
   }
 
   async receive(data: unknown): Promise<void> {
     if (!isObject(data) || data.jsonrpc !== "2.0") return
-    if (data.id === TEARDOWN && data.method === undefined) return this.tornDown?.()
+    if (data.method === undefined && typeof data.id === "string") return this.asked.get(data.id)?.answer(data)
     if (typeof data.method !== "string") return
     const params = isObject(data.params) ? data.params : {}
     const id = data.id
@@ -152,16 +191,23 @@ export class AppBridge {
     this.post({ jsonrpc: "2.0", method, params })
   }
 
-  private tellResult() {
-    const { result } = this.app
+  /** What the tool got, as far as it is known, and what it brought. */
+  private tellTool() {
+    const { input, partial, result } = this.app
+    if (!this.toldInput) this.notify(`ui/notifications/tool-input${partial ? "-partial" : ""}`, { arguments: input })
+    if (!partial) this.toldInput = true
     if (this.told || result === undefined) return
     this.told = true
     if (result) this.notify("ui/notifications/tool-result", result)
     else this.notify("ui/notifications/tool-cancelled", {})
   }
 
-  private notified(method: string, { typing, height, key, value }: Json) {
+  private notified(method: string, { typing, height, key, value, level, data }: Json) {
     if (method === "ui/notifications/size-changed" && typeof height === "number") this.handlers.onSize?.(height)
+    if (method === "ui/notifications/request-teardown") this.handlers.onClose?.()
+    if (method === "notifications/tools/list_changed" && this.hasTools && this.ready) this.tools.changed()
+    // For who makes the App: a browser shows them only when it is asked to.
+    if (method === "notifications/message") console.debug(`[${this.app.title}] ${String(level)}`, data)
     // Not of the spec: any other host takes no notice.
     if (method === "veynode/notifications/typing" && typeof typing === "boolean") this.handlers.onTyping?.(typing)
     if (method === "veynode/notifications/stored" && isTextOrNull(key) && isTextOrNull(value))
@@ -172,11 +218,12 @@ export class AppBridge {
 
   private tellAll() {
     this.ready = true
+    this.toldInput = false
     this.told = false
-    this.notify("ui/notifications/tool-input", { arguments: this.app.input })
-    this.tellResult()
+    this.tellTool()
     if (Object.keys(this.missed).length > 0) this.contextChanged(this.missed)
     this.missed = {}
+    if (this.hasTools) this.tools.read()
     this.handlers.onReady?.()
   }
 
@@ -184,6 +231,8 @@ export class AppBridge {
     clearTimeout(this.listening)
     this.listening = undefined
     this.ready = false
+    this.tools.end()
+    for (const { giveUp } of [...this.asked.values()]) giveUp()
   }
 
   private async answer(method: string, params: Json): Promise<unknown> {
@@ -194,8 +243,10 @@ export class AppBridge {
         // A reload shakes hands again.
         this.silence()
         this.missed = {}
-        // There by the time that the person presses something: a browser soon forgets a press.
-        void downloads().catch(() => {})
+        const can = isObject(params.appCapabilities) ? params.appCapabilities : {}
+        this.hasTools = isObject(can.tools)
+        const modes = Array.isArray(can.availableDisplayModes) ? can.availableDisplayModes : []
+        if (modes.length > 0) this.handlers.onModes?.(modes.filter((one) => typeof one === "string"))
         const kept = await this.handlers.state?.()?.open()
         return {
           protocolVersion: "2026-01-26",
@@ -207,6 +258,7 @@ export class AppBridge {
             downloadFile: {},
             updateModelContext: { text: {}, structuredContent: {} },
             message: { text: {}, image: {} },
+            logging: {},
             sandbox: { permissions: this.handlers.given?.() ?? {} },
             ...(kept && { viewState: { maxBytes: kept.maxBytes } }),
           },
@@ -233,7 +285,6 @@ export class AppBridge {
       }
       case "ui/message": {
         const text = textOf(params.content).trim()
-        const { picturesOf } = await downloads()
         const pictures = picturesOf(params.content, this.app.title)
         if (!text && pictures.length === 0) return { isError: true }
         await this.handlers.onMessage(text, pictures)
@@ -275,7 +326,6 @@ export class AppBridge {
   }
 
   private async download(contents: unknown) {
-    const { downloadsOf } = await downloads()
     const all = downloadsOf(contents)
     if (!all) throw new RpcError(INVALID, "Which files?")
     // Another site does not let this page read its files: the browser opens the address, and that asks the person.
@@ -289,7 +339,7 @@ export class AppBridge {
 
   /** One that its server has. */
   private async readFile(uri: string): Promise<File> {
-    const [{ contents }, { fileOfResource }] = await Promise.all([this.handlers.onRead(uri), downloads()])
+    const { contents } = await this.handlers.onRead(uri)
     const file = Array.isArray(contents) ? fileOfResource({ uri, ...contents[0] }) : undefined
     if (!file) throw new Error(`There is no file at ${uri}`)
     return file
@@ -314,18 +364,4 @@ function fileOf(said: unknown): GivenFile[] {
   const [first, last] = Array.isArray(lines) ? (lines as unknown[]) : []
   const numbers = Number.isInteger(first) && Number.isInteger(last) && ([first, last] as [number, number])
   return [{ path, text, ...(numbers && { lines: numbers }), ...(diff === true && { diff }) }]
-}
-
-export const textOf = (content: unknown): string =>
-  Array.isArray(content)
-    ? content.flatMap((c) => (isObject(c) && typeof c.text === "string" ? [c.text] : [])).join("\n")
-    : ""
-
-export class RpcError extends Error {
-  constructor(
-    readonly code: number,
-    message: string,
-  ) {
-    super(message)
-  }
 }

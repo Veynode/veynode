@@ -20,6 +20,7 @@ import type { Terminals } from "../bench/terminals";
 import { BROWSER_INSTRUCTIONS } from "./browser-tool";
 import { COMPUTER_INSTRUCTIONS, COMPUTER_RULES } from "./computer-tools";
 import { LIST_COMPUTERS } from "./screens";
+import { USE_OPEN_APP } from "./open-app-tool";
 import { LIST_REMOTE_TOOLS, REMOTE_INSTRUCTIONS, USE_REMOTE_TOOL } from "./remote-tools";
 import { madeBy, type PageUser, siteOf } from "./page-gate";
 import { plainError, plainTarget } from "./plain-target";
@@ -86,6 +87,8 @@ type Beside = {
   computer?: OwnTool[];
   /** Those for the MCP servers of the person's other computers, when there are any. */
   remote?: OwnTool[];
+  /** For the Apps that the person has open. */
+  openApp?: OwnTool;
 };
 
 const HAND_OVER = "hand_over";
@@ -115,6 +118,7 @@ export const ASKING_TOOLS = [
   LIST_COMPUTERS,
   LIST_REMOTE_TOOLS,
   USE_REMOTE_TOOL,
+  USE_OPEN_APP,
 ];
 
 /** `web` was one before there was open_page, and an agent may remember it. */
@@ -152,7 +156,7 @@ add_server. For a coding agent that is not in Settings, write a bridge that spea
 /** Veynode's own server, by which an agent knows where it works and has the tabs beside its session. */
 export function veynodeServer(beside: Beside): OwnServer {
   const { bench, terminals, servers, pages, onlyReads, hidden, readChat, nameOf, computer = [], remote = [] } = beside;
-  const { handOver, askSecret, offerServer, offerAgent, house, office, suggesting } = beside;
+  const { handOver, askSecret, offerServer, offerAgent, house, office, suggesting, openApp } = beside;
   const hasScreen = hasDesktop();
   /** A tab as the agent gets to know it, by the names `open_tab` has. */
   const told = (tab: BenchTab): { id: string; kind: string; title?: string; computer?: string } => {
@@ -306,6 +310,7 @@ export function veynodeServer(beside: Beside): OwnServer {
     ...(office ? officeTools(office) : []),
     ...computer,
     ...remote,
+    ...(openApp ? [openApp] : []),
   ];
   // Claude Code cuts them off after 4,096 characters: what no tool sees to comes first.
   const about = [

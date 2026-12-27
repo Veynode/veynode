@@ -368,7 +368,7 @@ function Window({
                 className="pointer-events-none absolute top-0 left-0 block origin-top-left"
                 style={{ ...APP, scale: `${width / APP.width}` }}
               >
-                <AppSlot host={what.host} onExpand={onOpen} />
+                <AppSlot host={what.host} onExpand={onOpen} floats />
               </span>
             ) : (
               <Picture key={what.tab.id} sessionId={sessionId} tab={what.tab} isUsed={isUsed} />

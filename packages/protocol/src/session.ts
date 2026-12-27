@@ -247,6 +247,11 @@ export type SessionState = {
   endedTasks?: EndedTask[] | undefined;
   /** What Apps want the agent to know. It goes with the next prompt. */
   notes: AppNote[];
+  /**
+   * The Apps for which the agent still writes what they are to show: `input` is as far as that has come. The log has each
+   * once it is written, with the same id. Undefined from a node before 111.
+   */
+  appsComing?: AppCall[] | undefined;
   /** What the person always allows here. Undefined: this computer does not say it yet. */
   allowed?: Allowed[] | undefined;
   /** The agent does not get through to its model, and tries again by itself. */

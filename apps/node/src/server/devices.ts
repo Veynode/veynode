@@ -9,7 +9,7 @@ import {
   type Stream,
   type Wire,
 } from "@veynode/link";
-import { type Computer, type Device, RelayEnd, withoutSecrets } from "@veynode/protocol";
+import { type Computer, type Device, type OnlyControlled, RelayEnd, withoutSecrets } from "@veynode/protocol";
 import { hostname, networkInterfaces } from "node:os";
 
 import type { AccountStore } from "../store/account-store";
@@ -93,6 +93,11 @@ export class Devices {
   /** What they know this one by. */
   get here(): string | undefined {
     return this.#me;
+  }
+
+  /** Undefined: it is not only controlled. */
+  get controlled(): OnlyControlled | undefined {
+    return this.options.store.isControlled ? { reached: this.#isTold } : undefined;
   }
 
   /** The account has other devices now, or it is another one. */
@@ -335,7 +340,7 @@ export class Devices {
         ...(device.controlled && { controlled: true as const }),
       }))
       .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-    const said = JSON.stringify([this.#me, this.#list]);
+    const said = JSON.stringify([this.#me, this.#list, this.controlled]);
     if (said === this.#said) return;
     this.#said = said;
     this.options.onChange();

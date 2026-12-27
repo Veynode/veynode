@@ -11,7 +11,7 @@ import type {
   StoreApp,
 } from "./apps";
 import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
-import type { Computer } from "./computers";
+import type { Computer, OnlyControlled } from "./computers";
 import type { Appearance, Config } from "./config";
 import type { Notice, NoticesLet } from "./notices";
 import type { Size } from "./pictures";
@@ -343,6 +343,8 @@ export type NodeMessage =
       computers: Computer[];
       /** The id that those know this one by. Undefined as `computers` is empty, and from a node before 91. */
       here?: string | undefined;
+      /** Only where this computer itself is only controlled, and told only to a page on it. */
+      controlled?: OnlyControlled | undefined;
     }
   /** A session is new or its line in the list changed. */
   | { event: "session"; session: Session }
@@ -365,7 +367,12 @@ export type NodeMessage =
   | { event: "scheduled"; scheduled: ScheduledTask[] }
   /** The agent of a chat that this page has open changes how the page looks, as the person asked it to. */
   | { event: "appearance"; appearance: Appearance }
-  | { event: "computers"; computers: Computer[]; here?: string | undefined }
+  | {
+      event: "computers";
+      computers: Computer[];
+      here?: string | undefined;
+      controlled?: OnlyControlled | undefined;
+    }
   /** An agent began to use this computer's apps, or is done with it. */
   | { event: "computer_use"; using: ComputerUse | null }
   /** The person at that computer ended what the agent of this session does there. For the computer the session is on. */

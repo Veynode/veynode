@@ -600,12 +600,13 @@ export function serve(options: ServerOptions) {
     name,
     serve: serveRemote,
     onChange: () => {
-      const told: NodeMessage = { event: "computers", computers: devices.list(), here: devices.here };
+      const told: NodeMessage = { event: "computers", ...devicesNow() };
       for (const socket of sockets) if (!socket.data.remote) send(socket, told);
       toolsMayChange();
     },
     onOff: confirm,
   });
+  const devicesNow = () => ({ computers: devices.list(), here: devices.here, controlled: devices.controlled });
   /** Agents have tools for the apps of this computer where they may use it, and can name another one where there is one. */
   const toolsNow = () => `${computer.isOffered} ${devices.list().length > 0}`;
   let toolsWere = toolsNow();
@@ -1387,7 +1388,7 @@ export function serve(options: ServerOptions) {
       webEngines: pages.engines,
       update: updates?.now,
       scheduled: scheduled.told(),
-      ...(socket.data.remote ? { computers: [] } : { computers: devices.list(), here: devices.here }),
+      ...(socket.data.remote ? { computers: [] } : devicesNow()),
     });
   }
 

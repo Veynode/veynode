@@ -242,3 +242,17 @@ test("no computer lets in one that is only controlled, whatever that one and the
   expect(await page(eve, mac, "hello").first).toBe("closed");
   expect(mac.heard).toEqual([]);
 });
+
+test("a page on a computer that is only controlled hears so, and whether the others reach it", async () => {
+  const { add } = await account();
+  const [mac, box] = [await add("Mac"), await add("Box", "computer", true)];
+  await tell([mac, box], [mac, box]);
+  expect(mac.devices.controlled).toBeUndefined();
+  box.store.set({ ...box.store.now()!, certificate: box.certificate });
+  await box.devices.changed();
+  expect(box.devices.controlled).toEqual({ reached: true });
+  const before = box.told();
+  await box.devices.told(false);
+  expect(box.devices.controlled).toEqual({ reached: false });
+  expect(box.told()).toBe(before + 1);
+});

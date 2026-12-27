@@ -20,7 +20,7 @@ import { nodes, useNode, useNodes } from "../data/node"
 import { windowBridge } from "../data/web"
 import { createQueryClient } from "../data/queries"
 import { askedLinkAtom } from "../features/bench/asked-link"
-import { createAppNavigator, NOT_FOUND } from "../navigation"
+import { createAppNavigator, HOME, NOT_FOUND } from "../navigation"
 import { overlays } from "../overlays"
 import { unsavedCode } from "../shell/account"
 import { useAppMicrophones } from "../shell/app-microphones"
@@ -116,6 +116,12 @@ function App() {
 /** Only a gateway's page has it: there the person may not be signed in, or have no computer yet. */
 const Gate = HOSTED && later(async () => (await import("../features/gate/Gate")).Gate, <div data-slot="waiting-page" />)
 
+/** A computer that is only controlled begins with this in place of the chats. */
+const ControlledPage = later(
+  async () => (await import("../features/gate/ControlledPage")).ControlledPage,
+  <div data-slot="waiting-page" />,
+)
+
 const CarriedTab = later(async () => (await import("../features/bench/CarriedTab")).CarriedTab, null)
 
 const LinkMenu = later(async () => (await import("../features/bench/LinkMenu")).LinkMenu, null)
@@ -152,7 +158,14 @@ function Live({ isSeen }: { isSeen: boolean }) {
       }),
     [],
   )
-  const { computers } = useNode()
+  const { computers, controlled, status } = useNode()
+  // Any other address was opened for what is there.
+  const [isAtStart, setAtStart] = useState(() => ["/", HOME].includes(navigator.getState().path))
+  // Nor does it take the place of the app where that is in use already.
+  const isFree = status === "online" && !controlled
+  useEffect(() => {
+    if (isFree) setAtStart(false)
+  }, [isFree])
   // Each has to be seen to its end, also by whoever is signed in and has computers.
   const isLed = useAtomValue(mailedLink) !== undefined
   // Shown now, or never seen to be saved.
@@ -180,6 +193,8 @@ function Live({ isSeen }: { isSeen: boolean }) {
       >
         {Gate && isAtGate ? (
           <Gate />
+        ) : isAtStart && controlled ? (
+          <ControlledPage {...controlled} onOpen={() => setAtStart(false)} />
         ) : (
           <>
             <Shell />

@@ -8,6 +8,9 @@ export type Computer = {
   controlled?: true | undefined;
 };
 
+/** Said of a computer that is only controlled. `reached`: it has its line to the relay, by which the others come from anywhere. */
+export type OnlyControlled = { reached: boolean };
+
 /**
  * What these are called where one has to know which is meant: of those with the same name each has the start of its id
  * too. All of them, so that a name never comes to mean another one when a computer joins or leaves.

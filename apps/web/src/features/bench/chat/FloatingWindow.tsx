@@ -201,8 +201,12 @@ function Window({
     const now = hold.current
     const at = box.current
     if (!now || !at || !fingers.current.has(event.pointerId)) return
-    // It was let go unseen, such as over the menu of a right click: it must not stick to the pointer.
-    if (event.buttons === 0) return letGo(event)
+    // It was let go unseen, such as over the menu of a right click: it must not stick to the pointer. Only a mouse can be:
+    // of a finger that the window takes over from what it went down on, Safari says there that no button is held.
+    if (event.buttons === 0) {
+      if (event.pointerType === "mouse") letGo(event)
+      return
+    }
     const { clientX: x, clientY: y } = event
     fingers.current.set(event.pointerId, { x, y })
     if (now.kind === "pinch") {
@@ -243,7 +247,7 @@ function Window({
     const from = at.getBoundingClientRect()
     const isStopped = event.type === "pointercancel" || event.type === "lostpointercapture"
     const speed = isStopped ? { x: 0, y: 0 } : now.speed.at(event.timeStamp)
-    const { isAway, ...to } = landing(from, speed, area.current!.getBoundingClientRect())
+    const { isAway, ...to } = landing(from, speed, area.current!.getBoundingClientRect(), side)
     if (isAway && !isStopped) {
       const { x, y } = { x: now.off.x + event.clientX - now.down.x, y: now.off.y + event.clientY - now.down.y }
       const edge = area.current!.getBoundingClientRect()
@@ -378,7 +382,7 @@ function Window({
         </div>
         <span
           aria-hidden
-          className={`absolute inset-y-0 w-2.5 cursor-ew-resize ${side === "left" ? "-right-1.5" : "-left-1.5"}`}
+          className={`absolute inset-y-0 w-2.5 cursor-ew-resize pointer-coarse:hidden ${side === "left" ? "-right-1.5" : "-left-1.5"}`}
           onPointerDown={onHandle}
           onLostPointerCapture={onLost}
           onMouseDown={(event) => event.preventDefault()}
@@ -390,7 +394,7 @@ function Window({
           tabIndex={0}
           aria-label={`Size of ${title}`}
           aria-valuenow={width}
-          className={`absolute size-5 opacity-0 transition-opacity duration-(--dur-tint) group-hover/float:opacity-100 focus-visible:opacity-100 ${isLow ? "-top-1.5" : "-bottom-1.5"} ${side === "left" ? "-right-1.5" : "-left-1.5"} ${isLow === (side === "left") ? "cursor-nesw-resize" : "cursor-nwse-resize"}`}
+          className={`absolute size-5 opacity-0 transition-opacity duration-(--dur-tint) group-hover/float:opacity-100 focus-visible:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100 ${isLow ? "-top-1.5 pointer-coarse:-top-3.5" : "-bottom-1.5 pointer-coarse:-bottom-3.5"} ${side === "left" ? "-right-1.5 pointer-coarse:-right-3.5" : "-left-1.5 pointer-coarse:-left-3.5"} ${isLow === (side === "left") ? "cursor-nesw-resize" : "cursor-nwse-resize"}`}
           onPointerDown={onHandle}
           onLostPointerCapture={onLost}
           onMouseDown={(event) => event.preventDefault()}
@@ -399,7 +403,7 @@ function Window({
           onKeyDown={onKey}
         >
           <span
-            className={`absolute size-3.5 border-(--muted-foreground) ${isLow ? "top-0.5 border-t-2" : "bottom-0.5 border-b-2"} ${side === "left" ? "right-0.5 border-r-2" : "left-0.5 border-l-2"} ${isLow ? (side === "left" ? "rounded-tr-xl" : "rounded-tl-xl") : side === "left" ? "rounded-br-xl" : "rounded-bl-xl"}`}
+            className={`absolute size-3.5 border-(--muted-foreground) pointer-coarse:size-4.5 ${isLow ? "top-0.5 border-t-2 pointer-coarse:top-2 pointer-coarse:border-t-3" : "bottom-0.5 border-b-2 pointer-coarse:bottom-2 pointer-coarse:border-b-3"} ${side === "left" ? "right-0.5 border-r-2 pointer-coarse:right-2 pointer-coarse:border-r-3" : "left-0.5 border-l-2 pointer-coarse:left-2 pointer-coarse:border-l-3"} ${isLow ? (side === "left" ? "rounded-tr-xl" : "rounded-tl-xl") : side === "left" ? "rounded-br-xl" : "rounded-bl-xl"}`}
           />
         </span>
       </motion.div>

@@ -7,16 +7,22 @@ const box = (left: number, top: number) => ({ left, top, width: 320, height: 200
 const still = { x: 0, y: 0 }
 
 test("a window that is let go goes to the nearer side at the height it has, or to where it was thrown", () => {
-  expect(landing(box(760, 250), still, room)).toEqual({ side: "right", at: 0.5, isAway: false })
-  expect(landing(box(320, 65), still, room)).toEqual({ side: "left", at: 0, isAway: false })
-  expect(landing(box(320, 440), still, room).at).toBe(1)
-  expect(landing(box(760, 60), { x: -2, y: 5 }, room)).toEqual({ side: "left", at: 1, isAway: false })
+  expect(landing(box(760, 250), still, room, "right")).toEqual({ side: "right", at: 0.5, isAway: false })
+  expect(landing(box(320, 65), still, room, "right")).toEqual({ side: "left", at: 0, isAway: false })
+  expect(landing(box(320, 440), still, room, "right").at).toBe(1)
+  expect(landing(box(760, 60), { x: -2, y: 5 }, room, "right")).toEqual({ side: "left", at: 1, isAway: false })
 })
 
 test("one that is pushed over the edge is put away there", () => {
-  expect(landing(box(1000, 60), still, room)).toMatchObject({ side: "right", isAway: true })
-  expect(landing(box(120, 60), still, room)).toMatchObject({ side: "left", isAway: true })
-  expect(landing(box(880, 60), still, room).isAway).toBe(false)
+  expect(landing(box(1000, 60), still, room, "right")).toMatchObject({ side: "right", isAway: true })
+  expect(landing(box(120, 60), still, room, "right")).toMatchObject({ side: "left", isAway: true })
+  expect(landing(box(880, 60), still, room, "right").isAway).toBe(false)
+})
+
+test("a throw puts it away only at the side where it was, and else to the other side", () => {
+  const thrown = { x: -3, y: 0 }
+  expect(landing(box(500, 60), thrown, room, "right")).toMatchObject({ side: "left", isAway: false })
+  expect(landing(box(500, 60), thrown, room, "left")).toMatchObject({ side: "left", isAway: true })
 })
 
 test("it takes the empty room beside the talk until the person chooses a size", () => {

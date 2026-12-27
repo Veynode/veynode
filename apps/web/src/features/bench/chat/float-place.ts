@@ -28,16 +28,25 @@ const NEAR = 28
 
 /**
  * Where a window goes that is let go: to the side that is nearest to where it was on its way to, at the height it had
- * there. `isAway`: it was pushed over the edge, with more than half of it. `speed`: in px a ms.
+ * there. `isAway`: it was pushed over the edge, with more than half of it. A throw is enough for that at the side where it
+ * was (`side`): one from the other side ends at this one. `speed`: in px a ms.
  */
-export function landing(box: Box, speed: Point, room: Box): { side: "left" | "right"; at: number; isAway: boolean } {
-  const x = box.left + box.width / 2 + speed.x * GLIDES - room.left
+export function landing(
+  box: Box,
+  speed: Point,
+  room: Box,
+  side: "left" | "right",
+): { side: "left" | "right"; at: number; isAway: boolean } {
+  const now = box.left + box.width / 2 - room.left
+  const x = now + speed.x * GLIDES
+  const to = x < room.width / 2 ? "left" : "right"
+  const isOver = (at: number) => at < 0 || at > room.width
   const free = Math.max(1, room.height - box.height)
   const y = clamp(box.top + speed.y * GLIDES - room.top, 0, free)
   return {
-    side: x < room.width / 2 ? "left" : "right",
+    side: to,
     at: y < NEAR ? 0 : y > free - NEAR ? 1 : y / free,
-    isAway: x < 0 || x > room.width,
+    isAway: isOver(x) && (to === side || isOver(now)),
   }
 }
 

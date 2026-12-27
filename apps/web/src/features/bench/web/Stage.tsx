@@ -11,7 +11,7 @@ import { AgentPointer } from "./AgentPointer"
 import { anchorOf, type Corners, drawHere, overAtom } from "./here"
 import type { LivePage } from "./page"
 import { RemotePage } from "./RemotePage"
-import { type Size, sizesAtom, within, zoomsAtom } from "./sizes"
+import { evenIn, type Size, sizesAtom, within, zoomsAtom } from "./sizes"
 import { usePageView } from "./use-page"
 import { usePageSound } from "./use-page-sound"
 
@@ -110,8 +110,11 @@ export function Stage({
   }
 
   const larger = (px: number) => Math.round(px / zoom)
+  const sharpOf = (scale: number) => Math.min(SHARPEST * Math.max(1, scale), Math.max(1, devicePixelRatio * scale))
+  /** One that is elsewhere may be a little larger than its room, which cuts it. */
+  const filling = (px: number) => (isHere ? larger(px) : evenIn(larger(px), sharpOf(zoom)))
   const { width, height } =
-    size ?? (room ? { width: larger(room.width), height: larger(room.height) } : { width: 0, height: 0 })
+    size ?? (room ? { width: filling(room.width), height: filling(room.height) } : { width: 0, height: 0 })
   const scale =
     pads && room
       ? Math.min(1, fullScale({ width: room.width, height: room.whole * OVER_PAD }, size))
@@ -136,9 +139,8 @@ export function Stage({
   /** Nothing is on its way that it would have to wait for. */
   const isFirst = useRef(true)
   const shape = useEffectEvent(() => {
-    const sharp = Math.min(SHARPEST * Math.max(1, scale), Math.max(1, devicePixelRatio * scale))
     const shaped = page.shape(
-      { width, height, foot, scale: sharp, mobile, fits: !size, isOpen: isOpen && !asks, dark },
+      { width, height, foot, scale: sharpOf(scale), mobile, fits: !size, isOpen: isOpen && !asks, dark },
       isHere ? undefined : canDecode() ? "video" : "pictures",
     )
     // The keyboard took of the room, and what the person writes in may be under it.

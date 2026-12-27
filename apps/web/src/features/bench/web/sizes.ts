@@ -43,3 +43,12 @@ export const nameOfSize = (size: Size | undefined): string | undefined =>
           ((width === size.width && height === size.height) || (width === size.height && height === size.width)),
       )?.id
     : FIT
+
+/**
+ * This length of a page, or a few px more, of which a picture with so many px for each has an even number. A browser that
+ * records a page with an odd one makes all of it a little smaller, and every letter blurs.
+ */
+export function evenIn(length: number, sharp: number): number {
+  for (let more = 0; more < 8; more++) if (Math.round((length + more) * sharp) % 2 === 0) return length + more
+  return length
+}

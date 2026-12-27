@@ -72,6 +72,17 @@ export function RemotePage({
   useLayoutEffect(() => redraw(), [width, height, scale])
   usePagePad({ page, canvas, pad, field, size: { width, height }, view, active: pads && isOpen, onDrag: setDrags })
 
+  // On a screen with 1.25 px for each it may begin between two of them, and all of it would blur.
+  useLayoutEffect(() => {
+    const picture = canvas.current
+    if (!picture || pads) return
+    picture.style.transform = ""
+    const { left, top } = picture.getBoundingClientRect()
+    const toNext = (at: number) => `${Math.ceil(at * devicePixelRatio - 0.01) / devicePixelRatio - at}px`
+    // Not `left` and `top`, which are rounded to a 64th of a px: that is enough to blur it.
+    picture.style.transform = `translate(${toNext(left)}, ${toNext(top)})`
+  }, [width, height, scale, pads, shown])
+
   useEffect(() => {
     if (!canvas.current) return
     let newest = 0
@@ -136,8 +147,9 @@ export function RemotePage({
           <canvas
             ref={canvas}
             // As high as the picture is: until one of another size comes, this one is cut, or the color goes on under it.
-            className="relative block w-full touch-none select-none"
-            style={{ cursor: shown ? cursor : undefined }}
+            className="relative block touch-none select-none"
+            // And not as wide as the room, which may be a px less: made to fit, it would blur.
+            style={{ cursor: shown ? cursor : undefined, width: width * scale }}
           />
           {pads && <AgentPointer page={page} drawn={drawn} />}
         </div>

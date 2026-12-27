@@ -17,8 +17,9 @@ type View = { sight: WebSight; top: number }
 /** It is asked for anew, sharper, each time its place has grown by so much, in px. */
 const STEP = 160
 const SETTLE_MS = 300
-/** A page is as sharp as this at most: a picture of it is some 100 KB. */
-const MOST_PIXELS = 1280
+/** A page is as sharp as this at most: it is only looked at, and who wants to read it opens its tab. */
+const MOST_DENSITY = 1.5
+const MOST_PIXELS = 960
 
 /**
  * A page or a screen that the agent uses: live while `isLive`, and as it was last after that. Only to be looked at: it
@@ -72,7 +73,7 @@ export function LivePicture({
     if (kind !== "web") return peekScreen(node.desktop, now)
     // Its place is not measured yet.
     if (!drawn) return
-    const width = Math.ceil(Math.min(drawn * devicePixelRatio, MOST_PIXELS))
+    const width = Math.ceil(Math.min(drawn * Math.min(devicePixelRatio, MOST_DENSITY), MOST_PIXELS))
     const see = (view: View) => {
       views.set(id, view)
       setView(view)

@@ -27,6 +27,8 @@ const DETAIL = 0.08;
 const LEAST_RATE = 10;
 const MOST_SILENT = 60;
 const LEAST_BITRATE = 4_000_000;
+/** A small picture does with less than that: so many bits a second for each px. */
+const SMALL = 8;
 const MOST_BITRATE = 40_000_000;
 
 let sequence = 0;
@@ -115,13 +117,14 @@ async function encodeAll({ stream, rate: wanted, generation: before, send }: Rec
   const prepare = async (width: number, height: number) => {
     encoder?.close();
     encoder = undefined;
+    const least = Math.min(LEAST_BITRATE, width * height * SMALL);
     const blocks = Math.ceil(width / 16) * Math.ceil(height / 16);
     for (; rate >= LEAST_RATE; rate = Math.round(rate / 2)) {
       const level = LEVELS.find(({ picture, second }) => blocks <= picture && blocks * rate <= second);
       if (!level) continue;
       const config: VideoEncoderConfig = {
         ...{ codec: level.codec, width, height, framerate: rate, latencyMode: "realtime", avc: { format: "annexb" } },
-        bitrate: Math.min(MOST_BITRATE, Math.max(LEAST_BITRATE, width * height * rate * DETAIL)),
+        bitrate: Math.min(MOST_BITRATE, Math.max(least, width * height * rate * DETAIL)),
       };
       if (!(await VideoEncoder.isConfigSupported(config).catch(() => undefined))?.supported) continue;
       encoder = new VideoEncoder({ output: pack, error: fail });

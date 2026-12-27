@@ -25,7 +25,7 @@ function startStill() {
   );
 }
 /** What the phone in the hand shows, step by step. */
-export const HAND = ["desk", "web", "ios", "grid"];
+export const HAND = ["web", "ios", "grid"];
 
 /** The page itself, with the scroll or without. `ask`: brings the tab of the web page, where a change is seen. */
 export function startParts(ask: () => void) {

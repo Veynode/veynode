@@ -124,6 +124,7 @@ code,
 .names .lead,
 .hero .lead,
 #across .lead,
+#desktop .lead,
 .steps small,
 .further p {
   text-wrap: balance;
@@ -1049,6 +1050,109 @@ section {
   gap: clamp(32px, 6vw, 96px);
   align-items: center;
 }
+/* desktop */
+#desktop {
+  position: relative;
+}
+#desktop .head {
+  position: relative;
+  max-width: 900px;
+  margin-bottom: clamp(20px, 2.6vw, 40px);
+}
+/* The computer at home, and before it the phone. */
+.far {
+  position: relative;
+  width: min(100%, 1180px, calc((100svh - 285px) * 1.87));
+  margin-inline: auto;
+  aspect-ratio: 1180/630;
+}
+/* It is wider than its place: at its sides are only shadows. */
+.room {
+  position: absolute;
+  left: -7.2%;
+  top: 0;
+  width: 111.8%;
+  aspect-ratio: 1900/999;
+  pointer-events: none;
+}
+.room img {
+  position: absolute;
+  max-width: none;
+}
+.room b {
+  position: absolute;
+}
+.room .face i {
+  background: none !important;
+}
+/* Its screen is painted by the page: scene/desktop.ts lays it on the one in the picture. */
+.lit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  overflow: hidden;
+  border-radius: 1.6cqw;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.lit.on {
+  opacity: 1;
+}
+.lit canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.arrow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 3%;
+  overflow: visible;
+}
+.arrow path {
+  fill: #0b0b0d;
+  stroke: #fff;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 2px 2px #0006);
+  transform-origin: 2px 2px;
+}
+.arrow.press path {
+  animation: press 0.26s;
+}
+@keyframes press {
+  40% {
+    transform: scale(0.8);
+  }
+}
+.far .phone {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 21.6%;
+  transform-origin: 50% 100%;
+}
+#desktop dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 26px 36px;
+  max-width: 1180px;
+  margin: clamp(36px, 4vw, 60px) auto 0;
+}
+#desktop dl dt {
+  font-size: 20px;
+}
+#desktop dl dd {
+  font-size: 16px;
+  text-wrap: pretty;
+}
+#desktop .how {
+  margin-top: 26px;
+  text-align: center;
+  font-size: 15px;
+}
 /* computers */
 #computers {
   height: 260vh;
@@ -1110,7 +1214,7 @@ section {
 }
 /* away */
 #away {
-  height: 320vh;
+  height: 250vh;
   overflow: clip;
 }
 .steps {
@@ -2316,6 +2420,7 @@ dd {
 #across {
   padding-bottom: clamp(72px, 9vw, 130px);
 }
+#desktop .head,
 #across .head,
 #further .head {
   justify-items: center;
@@ -2977,6 +3082,39 @@ footer li a:hover {
     font-size: 14px;
     min-height: 40px;
   }
+  #desktop {
+    overflow-x: clip;
+  }
+  /* The computer above, as wide as the window with the small one beside it, and the phone under it. */
+  .far {
+    display: grid;
+    justify-items: center;
+    width: 100%;
+    aspect-ratio: auto;
+  }
+  .room {
+    --w: min(136vw, 720px);
+    position: relative;
+    left: auto;
+    justify-self: start;
+    width: var(--w);
+    margin: 0 0 calc(var(--w) * -0.115) calc(50% - var(--w) * 0.42);
+  }
+  .far .phone {
+    position: relative;
+    width: min(62%, 260px);
+  }
+  #desktop dl {
+    grid-template-columns: 1fr 1fr;
+    gap: 22px 24px;
+  }
+  #desktop dl dt {
+    font-size: 18px;
+  }
+  #desktop dl dd {
+    font-size: 15px;
+    line-height: 1.4;
+  }
   #computers .pin {
     align-content: stretch;
   }
@@ -3517,8 +3655,8 @@ main > section > #topic:last-child {
   color: var(--soft);
   text-align: center;
 }
-:root[data-theme="dark"] .shot .light,
-:root:not([data-theme="dark"]) .shot .dark {
+:root[data-theme="dark"] :is(.shot, .room) .light,
+:root:not([data-theme="dark"]) :is(.shot, .room) .dark {
   display: none;
 }
 @media (max-width: 760px) {

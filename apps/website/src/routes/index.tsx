@@ -6,6 +6,7 @@ import { Away } from "../sections/Away";
 import { Belt } from "../sections/Belt";
 import { Bench } from "../sections/Bench";
 import { Computers } from "../sections/Computers";
+import { Desktop } from "../sections/Desktop";
 import { End, Footer } from "../sections/End";
 import { Further } from "../sections/Further";
 import { Header } from "../sections/Header";
@@ -25,6 +26,7 @@ function Home() {
       <main>
         <Hero />
         <Bench />
+        <Desktop />
         <Computers />
         <Across />
         <Away />

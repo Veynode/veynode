@@ -45,7 +45,7 @@ export function RemoteDesktop() {
             On another computer it is simpler: your mouse and your keyboard work there, also in full screen.
           </p>
         </div>
-        <PhonePicture shows="desk" says="A Linux desktop on a phone, with the trackpad under it" />
+        <PhonePicture shows="desk" says="The desktop of a Mac on a phone, with the trackpad under it" />
       </div>
 
       <h2>Set it up</h2>

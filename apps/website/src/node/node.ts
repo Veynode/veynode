@@ -166,7 +166,11 @@ const recorded = (data as Any).computers;
 const copied = new Map<string, string>();
 const SCREENS = ["linux", "mini", "mac"];
 const desks: Record<string, Desk> = {};
+/** Who shows a desktop beside the app, by its key. */
+type Look = (what: "paint" | "move" | "press") => void;
+const looks: Record<string, Look[]> = {};
 const painted = (key: string) => () => {
+  for (const look of looks[key] ?? []) look("paint");
   for (const c of computers[key]?.conns ?? []) for (const paint of c.screens.values()) paint();
 };
 const computers: Record<string, Computer> = {};
@@ -1129,6 +1133,11 @@ export const demo = {
   publish: () => mac.sessions.get("publish").status,
   waits: () => !!mac.sessions.get("publish").asking,
   desk: (key: string) => desks[key]!.shown(),
+  /** Wakes a desktop, and tells when it is painted, its pointer moves or something on it is pressed. */
+  look: (key: string, look: Look) => {
+    (looks[key] ??= []).push(look);
+    void desks[key]!.wake();
+  },
   pointer: (key: string) => desks[key]!.at(),
   spot: (key: string, name: string) => desks[key]!.spot(name),
   unknown: [] as string[],
@@ -1186,6 +1195,7 @@ export const demo = {
           if (type === 4) sound?.tick("press");
           else if (type === 1 || type === 8) sound?.tick("key");
           if ((type === 1 || type === 2) && (code === 225 || code === 229)) return pc.desk.shift(type === 1);
+          for (const look of (type >= 3 && type <= 5 && looks[pc.key]) || []) look(type === 4 ? "press" : "move");
           if (type === 3) pc.desk.move(x, y);
           else if (type === 4 || type === 5) pc.desk.button(type === 4, code, x, y);
           else if (type === 6 && !code) pc.desk.wheel(value / 120);

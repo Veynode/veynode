@@ -2,14 +2,15 @@ import { demo } from "../node/node";
 import { $ } from "./dom";
 import { isIdle, lives } from "./frames";
 
-/** What it presses on the Linux desktop, over and over but for the first. */
-const GOALS = ["dock", "1", "remind", "0", "remind"];
+/** What it presses on the desktop, over and over: at last the window goes into the Dock, and comes back. */
+const GOALS = ["dock", "1", "remind", "mini-tide", "dock", "0", "remind", "mini-tide"];
+const KEY = "mini";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** A finger on the trackpad, until the visitor's own is there. It really moves the pointer of the desktop in the phone. */
 export async function startFinger() {
-  const dot = $("#away .finger");
-  const hand = lives.hand!;
+  const dot = $("#desktop .finger");
+  const hand = lives.desk!;
   for (let n = 0; ;) {
     await sleep(500);
     if (!isIdle(hand)) {
@@ -22,18 +23,19 @@ export async function startFinger() {
     const box = pad.getBoundingClientRect();
     const k = hand.el.clientWidth / hand.w;
     const at = { x: box.left + box.width * 0.5, y: box.top + box.height * 0.42 };
-    const place = () => (dot.style.transform = `translate(${at.x * k}px,${at.y * k}px)`);
+    // As `translate`: it is smaller while it presses, and a `transform` would become shorter with it.
+    const place = () => (dot.style.translate = `${at.x * k}px ${at.y * k}px`);
     const say = (type: "pointerdown" | "pointermove" | "pointerup") => {
       place();
       const event = { bubbles: true, cancelable: true, pointerId: 77, pointerType: "touch", isPrimary: true };
       const [button, buttons] = [type === "pointermove" ? -1 : 0, type === "pointerup" ? 0 : 1];
       pad.dispatchEvent(new w.PointerEvent(type, { ...event, clientX: at.x, clientY: at.y, button, buttons }));
     };
-    const goal = demo.spot("linux", GOALS[n]!);
+    const goal = demo.spot(KEY, GOALS[n]!);
     dot.classList.add("on");
     for (let tries = 0; tries < 6 && isIdle(hand); tries++) {
-      const pointer = demo.pointer("linux");
-      if (Math.hypot(goal.x - pointer.x, goal.y - pointer.y) < 0.012) break;
+      const pointer = demo.pointer(KEY);
+      if (Math.hypot(goal.x - pointer.x, goal.y - pointer.y) < 0.004) break;
       at.x = box.left + box.width * (goal.x > pointer.x ? 0.3 : 0.7);
       at.y = box.top + box.height * 0.42;
       place();
@@ -41,11 +43,11 @@ export async function startFinger() {
       dot.classList.add("down");
       say("pointerdown");
       for (let i = 0; i < 150 && isIdle(hand); i++) {
-        const now = demo.pointer("linux");
+        const now = demo.pointer(KEY);
         const [dx, dy] = [(goal.x - now.x) * 390, (goal.y - now.y) * 244];
         const far = Math.hypot(dx, dy);
-        if (far < 3) break;
-        const by = Math.min(4, Math.max(0.7, far * 0.09)) / far;
+        if (far < 1) break;
+        const by = Math.min(6.5, Math.max(0.5, far * 0.1)) / far;
         at.x += dx * by;
         at.y += dy * by;
         // At the edge of the trackpad it is lifted, and put down again.
@@ -65,8 +67,8 @@ export async function startFinger() {
       await sleep(70);
       say("pointerup");
       dot.classList.remove("down");
-      await sleep(1300);
+      await sleep(1000);
     }
-    n = n + 1 < GOALS.length ? n + 1 : 1;
+    n = (n + 1) % GOALS.length;
   }
 }

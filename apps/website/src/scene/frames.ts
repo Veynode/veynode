@@ -29,7 +29,7 @@ const PATHS: Record<string, string> = {
   publish: "/s/publish",
   overview: "/overview",
   home: "/",
-  desk: "/s/tide/computers/linux",
+  desk: "/s/tide/computers/mini",
   grid: "/s/tide/bench?tab=git",
   across: small ? "/s/across" : "/s/across/bench?tab=screen-linux",
 };
@@ -84,7 +84,7 @@ const picture = (l: Live) => (l.img.src = pictureOf(l, l.key));
 const NEXT: Record<string, string[]> = {
   bench: ["git", "ios", "android"],
   "bench-phone": ["git", "ios", "android"],
-  hand: ["web", "ios", "grid"],
+  hand: ["ios", "grid"],
   pwa: ["publish"],
 };
 const fetched = new Set<string>();
@@ -299,7 +299,7 @@ export function startFrames() {
     { passive: true },
   );
   const inView = new Set<Live>();
-  const byItself = all.filter(({ id }) => id === "hand" || (id === "apps" && !touch));
+  const byItself = all.filter(({ id }) => id === "desk" || (id === "apps" && !touch));
   const look = new IntersectionObserver(
     (seen) => {
       for (const { target, isIntersecting } of seen) {

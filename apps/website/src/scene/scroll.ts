@@ -1,11 +1,12 @@
 import type { StickerName } from "../parts/Sticker";
 import { $, $$, moves, scrollInto } from "./dom";
 import { emptyDesk, landed, screenOf, things, turnDesk, watch } from "./desk";
+import { drawDesktop } from "./desktop";
 import { fly } from "./flight";
 import { lives, pathOf, turn } from "./frames";
 import { add, hide, layerIn, put, readLayers } from "./fly";
 import { startLamp } from "./lamp";
-import { isSeen, redraw, startLoop, through } from "./loop";
+import { isSeen, makeWeight, redraw, startLoop, through } from "./loop";
 import { back, clamp, ease, middle, mix, part } from "./maths";
 import { HAND } from "./parts";
 import type { Quad, Rect } from "./quad";
@@ -173,18 +174,9 @@ export function startScroll() {
     el.style.transform = fly(name, partOf(el, inner), home, screenOf(name), things.getBoundingClientRect(), t);
   }
 
-  /** How far the app is out of the screens on the desk. It has a weight: it comes a little after the scroll. */
+  /** How far the app is out of the screens on the desk. */
   let out = 0;
-  let drawn = 0;
-  const follow = (to: number, now: number) => {
-    // Somebody may be further down already when the script comes.
-    if (!drawn) out = to;
-    const since = Math.min(now - drawn, 50);
-    drawn = now;
-    out += (to - out) * (1 - Math.exp(-since / 110));
-    if (Math.abs(to - out) < 0.0008) out = to;
-    else redraw();
-  };
+  const weigh = makeWeight(110);
 
   /** The first screen, and the app that comes out of what stands there. */
   function drawBench(box: DOMRect, now: number) {
@@ -192,7 +184,7 @@ export function startScroll() {
     rest = null;
     readLayers();
     if (box.bottom <= 0) return FLOATING.forEach(hide);
-    follow(part(h - box.top, 0, h * 0.94), now);
+    out = weigh(part(h - box.top, 0, h * 0.94), now);
     const screens = { laptop: screenOf("laptop"), phone: screenOf("phone") };
     const home = stage.getBoundingClientRect();
     takeOut("laptop", screen, screen, home, out);
@@ -331,6 +323,7 @@ export function startScroll() {
   startLoop(
     [
       { el: bench, draw: drawBench },
+      { el: $("#desktop"), draw: drawDesktop },
       { el: pcs, draw: drawComputers },
       { el: away, draw: drawAway },
       { el: belt, draw: drawBelt },

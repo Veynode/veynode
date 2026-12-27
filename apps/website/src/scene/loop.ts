@@ -13,6 +13,21 @@ export type Scene = { el: HTMLElement; draw: (box: DOMRect, now: number) => void
 let isDirty = true;
 export const redraw = () => (isDirty = true);
 
+/** What has a weight comes a little after the scroll. Gives where it is now, on its way to `to`. */
+export function makeWeight(ms: number) {
+  let [at, drawn] = [0, 0];
+  return (to: number, now: number) => {
+    // Somebody may be further down already when the script comes.
+    if (!drawn) at = to;
+    const since = Math.min(now - drawn, 50);
+    drawn = now;
+    at += (to - at) * (1 - Math.exp(-since / ms));
+    if (Math.abs(to - at) < 0.0008) at = to;
+    else redraw();
+    return at;
+  };
+}
+
 /** `between`: for what never rests, while the page stands still. */
 export function startLoop(scenes: Scene[], between?: (now: number) => void) {
   const pins = scenes.map(({ el }) => (el.classList.contains("scene") ? $(".pin", el) : undefined));

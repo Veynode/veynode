@@ -12,8 +12,8 @@ export function Hero() {
           your computers
         </h1>
         <p className="lead">
-          Run Claude Code, Codex and other coding agents on your Mac, Windows and Linux computers. Work with all of them
-          from any browser, or from your phone.
+          Run Claude Code, Codex and other coding agents on your Mac, Windows and Linux computers. Use them, and the
+          whole desktop, from any browser or your phone.
         </p>
         <InstallCommand />
         <p className="soft" style={{ fontSize: 15 }}>

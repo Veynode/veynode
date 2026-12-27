@@ -13,7 +13,7 @@ const ROOT = resolve(import.meta.dir, "..");
 const ROOT_ENTRIES = [
   ...[".gitignore", ".oxfmtrc.json", ".oxlintrc.json", ".tool-versions", "knip.json"],
   ...["package.json", "bun.lock", "tsconfig.base.json", "tsconfig.json"],
-  ...["AGENTS.md", "CLAUDE.md", "README.md", "ARCHITECTURE.md", "TASKS.md"],
+  ...["AGENTS.md", "CLAUDE.md", "README.md", "MANUAL.md", "ARCHITECTURE.md", "TASKS.md"],
   // For whoever gets the code or gives some, and for making a release.
   ...["LICENSE", "LICENSE-GPL", "NOTICE", "CLA.md", "RELEASES.md", ".github"],
   ...["apps", "packages", "scripts"],

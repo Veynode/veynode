@@ -37,24 +37,35 @@ function WebView({ tabId, live }: PageHere) {
       webview.removeEventListener("render-process-gone", broken)
     }
   }, [bridge, live])
-  const { width = 1280, height = 800, scale = 1, corners, isTouched = false } = drawn ?? {}
+  const { width = 1280, height = 800, scale = 1, corners, isTouched = false, floats } = drawn ?? {}
   const corner = (isIn: boolean | undefined) => (isIn ? "var(--corner-sheet)" : "0px")
   const anchor = anchorOf(tabId)
   return (
     <div
       data-webview=""
-      inert={!drawn}
+      inert={!drawn || floats !== undefined}
       // Over the pages of a narrow window, which lie on each other by their depth, and under what stands on a page.
       className="fixed z-5 overflow-clip"
       style={
-        {
-          positionAnchor: anchor,
-          borderRadius: `0px 0px ${corner(corners?.right)} ${corner(corners?.left)}`,
-          ...(drawn
-            ? { top: "anchor(top)", left: "anchor(left)", width: "anchor-size(width)", height: "anchor-size(height)" }
-            : // It goes on, and a page that is not drawn at all does not.
-              { top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }),
-        } as CSSProperties
+        floats
+          ? {
+              ...{ top: 0, left: 0, width: floats.room.width, height: floats.room.height, pointerEvents: "none" },
+              ...{ transformOrigin: "0 0", transform: "var(--at)", opacity: "var(--fade, 0)" },
+              borderRadius: "0 0 var(--radius-xl) var(--radius-xl)",
+            }
+          : ({
+              positionAnchor: anchor,
+              borderRadius: `0px 0px ${corner(corners?.right)} ${corner(corners?.left)}`,
+              ...(drawn
+                ? {
+                    top: "anchor(top)",
+                    left: "anchor(left)",
+                    width: "anchor-size(width)",
+                    height: "anchor-size(height)",
+                  }
+                : // It goes on, and a page that is not drawn at all does not.
+                  { top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }),
+            } as CSSProperties)
       }
     >
       <webview
@@ -64,7 +75,14 @@ function WebView({ tabId, live }: PageHere) {
         partition={bridge.partition}
         // React has it as a boolean, and then does not write it.
         allowpopups={"true" as never}
-        style={{ display: "inline-flex", width, height, transformOrigin: "0 0", scale: `${scale}` }}
+        style={{
+          display: "inline-flex",
+          width,
+          height,
+          transformOrigin: "0 0",
+          scale: `${scale}`,
+          translate: `${floats?.left ?? 0}px ${floats?.top ?? 0}px`,
+        }}
       />
       {isTouched && <Finger live={live} scale={scale} onPress={() => frame.current?.focus()} />}
       <div ref={(over) => setOver((all) => ({ ...all, [tabId]: over ?? undefined }))} className="contents" />

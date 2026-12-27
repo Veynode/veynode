@@ -15,7 +15,7 @@ type Props = { mention: Mention; beside: string; size: number }
 export function MentionIcon({ mention, beside, size }: Props) {
   const { kind, name, of, on } = mention
   if (kind === "server") return <SessionAppIcon sessionId={beside} server={serverKey(of ?? name, on)} size={size} />
-  if (kind === "chat") return <AgentIcon agent={of} size={size} />
+  if (kind === "chat" || kind === "agent") return <AgentIcon agent={of} size={size} />
   if (kind === "computer") return <NamedComputer name={name} on={on} size={size} />
   if (kind === "app" && on !== undefined) return <NamedElsewhere id={of} on={on} size={size} />
   if (kind === "app") return <DesktopAppIcon place={nodes.of(beside)} id={of ?? ""} size={size} />

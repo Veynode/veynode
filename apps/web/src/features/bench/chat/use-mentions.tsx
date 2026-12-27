@@ -10,6 +10,7 @@ import {
   elsewhereMentionOf,
   type FarMention,
   mentionOf,
+  NAMES_AGENTS_SINCE,
   SERVERS_ELSEWHERE_SINCE,
 } from "@veynode/protocol"
 import { Sticker } from "@veynode/ui"
@@ -24,7 +25,7 @@ import { useLastFront } from "../front-tab"
 import { TabIcon } from "../look"
 import { lentServers } from "../offered-apps"
 import { splitPath } from "../paths"
-import { appsQuery, foundQuery, listingQuery } from "../queries"
+import { appsQuery, foundQuery, listingQuery, namedAgentsQuery } from "../queries"
 import { DesktopAppIcon } from "./DesktopAppIcon"
 import { withFolders } from "./mention-paths"
 
@@ -42,7 +43,7 @@ const farOf = (name: string, { device: on }: Place, what: Omit<FarMention, "name
   on === undefined ? undefined : { name: name.toLowerCase(), on, ...what }
 
 /**
- * What can be named with an @ in a chat: its Apps and MCP servers, its terminals and web pages, the computer's screen
+ * What can be named with an @ in a chat: the agents that can be given work and their models, its Apps and MCP servers, its terminals and web pages, the computer's screen
  * and its apps, the other computers and their servers that are open to agents, the apps of one whose screen is beside the
  * chat, the other chats on this one, and the files of its folder. The node tells the agent what a name is
  * (`acp/mentions.ts`). `sessionId`: also of a chat to be, once there is one. `beside`: the chat that has the tabs.
@@ -73,13 +74,28 @@ export function useMentions(
 
   const { servers, config } = view
   const { places } = useNodes()
-  const offered: Mentions["offered"] = servers
-    .filter(({ status, switchedOff }) => !switchedOff && status !== "sign_in" && status !== "failed")
-    .map(({ name, entries = [] }) => ({
-      name,
-      detail: entries.length > 0 ? "App" : "MCP server",
-      icon: <AppIcon place={place} server={name} size={SIZE} />,
-    }))
+  const { data: agents = [] } = useQuery({
+    ...namedAgentsQuery(place),
+    enabled: !isSide && view.protocol >= NAMES_AGENTS_SINCE && view.status === "online",
+  })
+  const agentRow = (called: string, detail: string, id: string) => {
+    const name = appMentionOf(called)
+    return name ? [{ name, detail, icon: <AgentIcon agent={id} size={SIZE} /> }] : []
+  }
+  const own = view.sessions.find(({ id }) => id === sessionId)?.agent
+  const offered: Mentions["offered"] = agents.flatMap(({ id, name, signedOut }) =>
+    id === own ? [] : agentRow(name, signedOut ? "Agent, not signed in" : "Agent", id),
+  )
+  const models = agents.flatMap(({ id, name: of, models: all, signedOut }) =>
+    (signedOut ? [] : all).flatMap(({ name }) => agentRow(name, `Model of ${of}`, id)),
+  )
+  for (const { name, status, switchedOff, entries = [] } of servers)
+    if (!switchedOff && status !== "sign_in" && status !== "failed" && !offered.some((one) => one.name === name))
+      offered.push({
+        name,
+        detail: entries.length > 0 ? "App" : "MCP server",
+        icon: <AppIcon place={place} server={name} size={SIZE} />,
+      })
   for (const tab of tabs ?? []) {
     const name = mentionOf(tab)
     // The agent gets all of that name.
@@ -154,7 +170,7 @@ export function useMentions(
       const far = farOf(name, its, { kind: "app", of: id, called })
       ;(isInFront ? first : last).push({ name, detail: "App on another computer", icon, far })
     }
-  const taken = new Set([...offered, ...chats].map(({ name }) => name.toLowerCase()))
+  const taken = new Set([...offered, ...models, ...chats].map(({ name }) => name.toLowerCase()))
   // Until it was heard of nobody knows which there are.
   const isKnown = view.understood
   return {
@@ -162,6 +178,7 @@ export function useMentions(
     chats: isKnown ? chats : [],
     // The agent hears of both when a chat, say, has the name of what is on another computer.
     apps: isKnown ? [...first, ...apps, ...last].filter(({ name, far }) => far || !taken.has(name.toLowerCase())) : [],
+    models: isKnown ? models : [],
     paths,
     onSearch: setWords,
   }

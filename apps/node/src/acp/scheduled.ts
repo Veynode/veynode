@@ -1,6 +1,7 @@
 import { type Allowance, repeatText, type ScheduledConfig, type ScheduledTask } from "@veynode/protocol";
 import { beginning } from "@veynode/protocol/printed";
 
+import type { Outcome } from "../mcp/letter-tools";
 import type { KeptRun, KeptTask, ScheduledStore } from "../store/scheduled-store";
 import { cut } from "./asking";
 import { plain } from "./last-words";
@@ -17,9 +18,6 @@ const MOST_RUNS = 15;
 const MOST_FAILURES = 3;
 /** Of what came of the last run, for the next one. */
 const LONGEST_BEFORE = 2000;
-
-/** How the work of a chat came out, once all of it is done. */
-export type Outcome = { how: "done" | "failed" | "stopped"; text: string | undefined };
 
 type Needs = {
   store: Pick<ScheduledStore, "all" | "set">;

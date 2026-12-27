@@ -9,8 +9,11 @@ const FRESH_MS = 3600_000;
 const ICON_MS = 5000;
 const LARGEST_ICON = 64 * 1024;
 
-/** Veynode knows these by itself, or they are only there for whoever has them from before. */
-const LEFT_OUT = new Set(["claude-acp", "codex-acp", "opencode", "opencode-v2", "antigravity-acp", "kimi"]);
+/**
+ * Veynode knows these by itself, or they are only there for whoever has them from before. Harn is not for talking to: it
+ * takes what one writes for code.
+ */
+const LEFT_OUT = new Set(["claude-acp", "codex-acp", "opencode", "opencode-v2", "antigravity-acp", "kimi", "harn"]);
 
 const run = { args: z.array(z.string()).default([]), env: z.record(z.string(), z.string()).default({}) };
 const target = z.object({

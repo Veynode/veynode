@@ -26,7 +26,18 @@ export {
   withAnswer,
   withComing,
 } from "./timeline"
-export { haveRead, haveSent, nothingUnsent, promptOf, replaced, sendAll, sendingBack, type Unsent } from "./unsent"
+export {
+  hadArrived,
+  haveRead,
+  haveSent,
+  isSamePrompt,
+  nothingUnsent,
+  promptOf,
+  replaced,
+  sendAll,
+  sendingBack,
+  type Unsent,
+} from "./unsent"
 export type { ChatApp, ChatEdit } from "../apps/bridge"
 export { AppHost } from "../apps/host"
 export { MOST_STORED } from "../apps/bridge"

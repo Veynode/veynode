@@ -20,6 +20,12 @@ export type Agent = {
   icon?: string | undefined;
 };
 
+/**
+ * What of an agent can stand after an @. `models`: as far as they are known, and none of one that has very many.
+ * `signedOut`: nobody is signed in to it, as far as that is known.
+ */
+export type NamedAgent = Pick<Agent, "id" | "name"> & { models: { id: string; name: string }[]; signedOut?: true };
+
 /** How an agent is on this computer. What it does not say is left out. */
 export type AgentInfo = Agent & {
   installed: boolean;
@@ -343,7 +349,12 @@ export type Bench = {
   tabs: BenchTab[];
   /** A tab was closed a moment ago and can come back. */
   canReopen: boolean;
+  /** Commands that wait for the person to sign in on a page, by the terminal they run in. */
+  signIns?: TerminalSignIn[] | undefined;
 };
+
+/** `terminal`: the id of its tab, or of `SessionState.terminal`. `code`: to be written on the page. */
+export type TerminalSignIn = { terminal: string; url: string; code?: string | undefined };
 
 export type BenchTab =
   /** Empty: the person has yet to say what it shall be. */

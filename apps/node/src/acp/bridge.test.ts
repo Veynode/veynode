@@ -1,7 +1,8 @@
-import type { AnyMessage } from "@agentclientprotocol/sdk";
+import { type AnyMessage, RequestError } from "@agentclientprotocol/sdk";
 import { expect, test } from "bun:test";
 
 import { bridged } from "./bridge";
+import { failureOf } from "./failures";
 
 /** An agent that says what it can do, and echoes every other request. */
 async function talk(agentCapabilities: object, quota: () => Promise<{ pools: [] }>) {
@@ -40,4 +41,52 @@ test("what goes wrong in a bridge is the answer to the request", async () => {
 test("an agent that has come to answer itself is asked itself", async () => {
   const said = await talk({ quota: {} }, () => Promise.reject(new Error("The bridge was asked")));
   expect(said.quota).toMatchObject({ id: 2, result: { heard: "quota/status" } });
+});
+
+/** What comes of a turn that fails, with an agent that can be asked `_left` for the time its limit is over. */
+async function fail(left: { resetsAt?: string } | null, fits = true) {
+  const { writable, readable } = new TransformStream<AnyMessage, AnyMessage>({
+    transform(message, controller) {
+      const { id = null, method } = message as { id?: number; method: string };
+      if (method === "initialize") controller.enqueue({ jsonrpc: "2.0", id, result: { agentCapabilities: {} } });
+      else if (method === "_left" && left) controller.enqueue({ jsonrpc: "2.0", id, result: left });
+      else
+        controller.enqueue({
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32603, message: "Failed", data: { details: "429" } },
+        });
+    },
+  });
+  const stream = bridged(
+    { writable, readable },
+    {
+      fits: () => fits,
+      quota: async () => ({ pools: [] }),
+      limit: async (ask) => (await ask("_left")) as { resetsAt?: string },
+    },
+  );
+  const [writer, reader] = [stream.writable.getWriter(), stream.readable.getReader()];
+  void writer.write({ jsonrpc: "2.0", id: 0, method: "initialize", params: {} });
+  await reader.read();
+  void writer.write({ jsonrpc: "2.0", id: 1, method: "session/prompt", params: {} });
+  const { value } = await reader.read();
+  const { id, error } = value as { id: number; error: { code: number; message: string; data: unknown } };
+  expect(id).toBe(1);
+  return failureOf(new RequestError(error.code, error.message, error.data), "GLM");
+}
+
+test("a turn that failed at a limit says so, and when that is over", async () => {
+  const resetsAt = "2026-12-27T12:00:00.000Z";
+  expect(await fail({ resetsAt })).toEqual({
+    kind: "limit",
+    agent: "GLM",
+    words: "429",
+    resetsAt: Date.parse(resetsAt),
+  });
+});
+
+test("a turn stays failed as it did when the agent knows of no limit, or is not one for the bridge", async () => {
+  expect(await fail(null)).toMatchObject({ kind: "other", words: "429" });
+  expect(await fail({}, false)).toMatchObject({ kind: "other", words: "429" });
 });

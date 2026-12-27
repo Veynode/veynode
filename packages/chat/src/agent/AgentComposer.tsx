@@ -122,7 +122,9 @@ export function AgentComposer({
   const [{ text, attached, named = [], starting, reading }, change] = unsent ?? own
   /** What the words ask on the side, if they do. */
   const asideIn = (words: string) => (onAside ? askedAside(words) : undefined)
-  const nameable = mentions ? [...mentions.offered, ...mentions.chats, ...mentions.apps] : []
+  const nameable = mentions
+    ? [...mentions.offered, ...mentions.chats, ...mentions.apps, ...(mentions.models ?? [])]
+    : []
   // A side chat has nothing of the other computers.
   const isNear = ({ far }: { far?: unknown }) => far === undefined
   const isAside = asideIn(text) !== undefined

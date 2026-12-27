@@ -10,6 +10,7 @@ import {
   type FileContent,
   type FileListing,
   type FoundFiles,
+  type NamedAgent,
   type Params,
   type PermissionOption,
   type Session,
@@ -31,7 +32,7 @@ import type { TerminalClient } from "../bench/terminal-client";
 import { Terminals } from "../bench/terminals";
 import type { WebPages } from "../bench/web/pages";
 import { writeFile } from "../bench/write-file";
-import type { Work } from "../mcp/letter-tools";
+import type { Outcome, Work } from "../mcp/letter-tools";
 import type { OtherComputer } from "../mcp/other-computer";
 import type { AllRunning } from "../mcp/running-tools";
 import type { House } from "../mcp/person-tools";
@@ -43,6 +44,7 @@ import { SessionApps } from "../mcp/session-apps";
 import { plainPath } from "../programs";
 import type { ConfigStore } from "../store/config";
 import type { BackTo, SessionRecord, SessionStore } from "../store/session-store";
+import type { SuggestedApps } from "../store/suggested-apps";
 import type { Awake } from "./awake";
 import type { AgentKeeper } from "./agent-keeper";
 import type { IdleAgents } from "./idle-agents";
@@ -79,6 +81,10 @@ export type Around = {
   chats: House["chats"] & {
     begin: (agent: string, folder: string, text: string, how: Work & { by: string }) => string;
     models: (agent: string) => { id: string; name: string }[];
+    /** How its work came out. Undefined while it goes on. */
+    outcome: (id: string, most: number) => Outcome | undefined;
+    /** Those that can be given work by name. */
+    named: () => NamedAgent[];
   };
   /** What Veynode itself keeps and no log is to have, as it is now: an agent may print a file with it. */
   secrets: () => readonly string[];
@@ -86,6 +92,8 @@ export type Around = {
   running: AllRunning;
   /** The Apps of the Marketplace that this computer can run. */
   storeApps: () => Promise<StoreApp[]>;
+  /** Which of them agents have named by themselves, or the person did not want. */
+  suggested: SuggestedApps;
   letters: Letters;
   /** What agents do at set times. */
   scheduled: Pick<

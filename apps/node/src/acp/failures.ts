@@ -26,7 +26,7 @@ type Said = {
 export class NotStarted extends Error {}
 
 export const AUTH_REQUIRED = -32000;
-const USED_UP = -32003;
+export const USED_UP = -32003;
 
 const saidIn = (meta: unknown): Said | undefined =>
   (meta as { jetbrains?: { air?: { sessionFailure?: Said } } } | null | undefined)?.jetbrains?.air?.sessionFailure;

@@ -21,3 +21,15 @@ test("a full-screen program is told of, not read", () => {
   expect(plainText(editor)).toEqual({ lines: ["$ vim"], fullScreen: true });
   expect(plainText(`${editor}\x1b[?1049l$ `)).toEqual({ lines: ["$ vim", "$"], fullScreen: false });
 });
+
+test("a cursor that is sent far away stays on the screen, and a small output asks for no more than there is memory", () => {
+  const far = (code: string) => plainText(`a\x1b[4000000000${code}b`).lines;
+  expect(far("B")).toHaveLength(500);
+  expect(far("C")).toEqual([`a${" ".repeat(998)}b`]);
+  expect(far("G")).toEqual([`a${" ".repeat(998)}b`]);
+  // The same place each time: it goes down only with a new line.
+  expect(plainText("\x1b[999Bx".repeat(1000)).lines).toHaveLength(500);
+  const { lines } = plainText("\x1b[999Cx\r\n".repeat(100_000));
+  expect(lines).toHaveLength(100_000);
+  expect(lines.reduce((all, line) => all + line.length, 0)).toBeLessThan(3_000_000);
+});

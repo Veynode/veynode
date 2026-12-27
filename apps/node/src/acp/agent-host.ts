@@ -37,13 +37,18 @@ type Kept = {
   process: AgentProcess;
   writer: WritableStreamDefaultWriter<Uint8Array>;
   client: Client | undefined;
-  /** What it said while nobody listened. Undefined: somebody does. */
-  waiting: Uint8Array[] | undefined;
+  /** What it said and the node does not have yet. */
+  waiting: Uint8Array[];
+  /** Somebody listens. */
+  flows: boolean;
+  /** Sends what waits, one after the other. */
+  sending: Promise<void> | undefined;
   state: string | undefined;
   late: Timer | undefined;
   isEnding: boolean;
 };
-type Client = Bun.ServerWebSocket<{ key?: string }>;
+/** `drained`: goes on once it has taken what was sent, or is gone. */
+type Client = Bun.ServerWebSocket<{ key?: string; drained?: () => void }>;
 
 /** Runs the agents in a process of their own, so that they go on when the node restarts. It ends when it has none. */
 export function hostAgents(path: string): void {
@@ -69,6 +74,21 @@ export function hostAgents(path: string): void {
     host.check();
   }
 
+  /** No faster than the node reads: a burst would be thrown away, and with it the answer that ends the turn. */
+  function send(kept: Kept): Promise<void> {
+    const all = async () => {
+      // `sending` is set first, and is gone in the moment there is nothing left.
+      await Promise.resolve();
+      while (kept.flows && kept.client && kept.waiting.length > 0) {
+        const { client } = kept;
+        if (client.send(kept.waiting.shift()!) !== -1) continue;
+        await new Promise<void>((resolve) => (client.data.drained = resolve));
+      }
+      kept.sending = undefined;
+    };
+    return (kept.sending ??= all());
+  }
+
   async function listen(key: string, kept: Kept) {
     let begun: Uint8Array[] = [];
     for await (const chunk of kept.process.output) {
@@ -79,10 +99,12 @@ export function hostAgents(path: string): void {
       }
       const lines = Buffer.concat([...begun, chunk.subarray(0, cut)]);
       begun = cut < chunk.length ? [chunk.slice(cut)] : [];
-      if (kept.waiting) kept.waiting.push(lines);
-      else kept.client?.send(lines);
+      kept.waiting.push(lines);
+      // The agent waits meanwhile, as it would with a pipe.
+      await send(kept);
     }
     await kept.process.exited;
+    await send(kept);
     await gone(key);
   }
 
@@ -90,7 +112,7 @@ export function hostAgents(path: string): void {
     const process = startAgent(command);
     const kept: Kept = {
       ...{ process, writer: process.input.getWriter(), client, isEnding: false },
-      ...{ waiting: undefined, state: undefined, late: undefined },
+      ...{ waiting: [], flows: true, sending: undefined, state: undefined, late: undefined },
     };
     agents.set(key, kept);
     client.data.key = key;
@@ -116,18 +138,15 @@ export function hostAgents(path: string): void {
     const kept = agents.get(key);
     if (!kept) return;
     switch (request.do) {
-      case "go": {
-        const { waiting = [] } = kept;
-        kept.waiting = undefined;
-        for (const lines of waiting) client.send(lines);
-        return;
-      }
+      case "go":
+        kept.flows = true;
+        return void send(kept);
       case "pause":
-        kept.waiting ??= [];
+        kept.flows = false;
         return say(client, { did: "pause" });
       case "hold":
         kept.state = request.state;
-        kept.waiting ??= [];
+        kept.flows = false;
         kept.client = undefined;
         delete client.data.key;
         kept.late = setTimeout(() => end(key), HOLD_MS);
@@ -137,7 +156,7 @@ export function hostAgents(path: string): void {
     }
   }
 
-  const host = serveAt<{ key?: string }>(path, {
+  const host = serveAt<Client["data"]>(path, {
     version: HOST_VERSION,
     most: MOST_BYTES,
     begin: () => ({}),
@@ -154,8 +173,10 @@ export function hostAgents(path: string): void {
         say(client, { failed: error instanceof Error ? error.message : String(error) });
       }
     },
+    onDrain: (client) => client.data.drained?.(),
     onClose(client) {
       clients.delete(client);
+      client.data.drained?.();
       const { key } = client.data;
       // The node broke down, and does not know any more what it was about.
       if (key !== undefined) {

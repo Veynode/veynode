@@ -15,7 +15,7 @@ const LEAST_MS = 10_000;
 const MOST_PIXELS = 1400;
 
 export const BROWSER_INSTRUCTIONS = `For the network requests, scripts, performance or React of such a \
-page there is agent_browser. Do not start agent-browser in a shell for that: it would open another browser.`;
+page use agent_browser, and not agent-browser in a shell: that opens another browser.`;
 
 /** It would take https for an address without either, which no dev server has. */
 const LOCAL = /^(localhost|127(\.\d+){3}|\[::1\])(:\d+)?([/?#]|$)/i;

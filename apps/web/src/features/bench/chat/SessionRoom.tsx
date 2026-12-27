@@ -52,9 +52,10 @@ import { contextQuery } from "../queries"
 import { useOpenFile } from "../use-open-file"
 import { useBringTab, useOpenTab } from "../use-tabs"
 import { useQuota } from "../use-quota"
-import { shownItemAtom, useTaskActions } from "../use-tasks"
+import { shownItemAtom, useTaskActions, useTaskChats } from "../use-tasks"
 import { useUsing } from "./use-using"
 import { useAtWorkBeside } from "./use-at-work"
+import { useHost } from "./use-host"
 import { AppLooks } from "./AppLooks"
 import { AppInTalkContext, useAppInTalk } from "./app-in-talk"
 import { useOpenSteps } from "./StepsOverlay"
@@ -117,6 +118,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   )
   const queries = useQueryClient()
   const { onStop: onStopTask, onSee: onSeeTasks, onGoal } = useTaskActions(sessionId)
+  const chats = useTaskChats(sessionId)
   const [shows, show] = useAtom(shownItemAtom)
   // A side chat is itself a tab beside its chat, and so is what it leads to.
   const beside = session.parentSessionId ?? sessionId
@@ -199,7 +201,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                 {!isSide && <SideChatNotice sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />}
                 <FindInstead session={session} />
                 <BackgroundShelf
-                  tasks={loaded && !gone ? state.tasks : undefined}
+                  tasks={loaded && !gone ? [...chats, ...(state.tasks ?? [])] : undefined}
                   endedTasks={loaded ? state.endedTasks : undefined}
                   works={works}
                   agentIcon={<AgentIcon agent={agentId} />}
@@ -351,6 +353,7 @@ function SessionTalk({
   const inTalk = useAppInTalk(sessionId, loaded ? timeline : undefined)
   useShownBeside(sessionId, loaded ? timeline : undefined, talk.onShown)
   useAtWorkBeside(sessionId)
+  useHost(sessionId)
   const height = inTalk?.height
   const watched = useWatchedCards(sessionId, loaded ? timeline : undefined)
   const drawWatched = useCallback(({ id }: Watched) => <WatchedCard sessionId={sessionId} id={id} />, [sessionId])

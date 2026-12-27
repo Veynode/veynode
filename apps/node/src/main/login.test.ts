@@ -78,7 +78,7 @@ test("a script joins with a code unasked, but does not leave another account for
   expect(stays.asked).toEqual(["account/read", "account/peek"]);
   const moves = other();
   await moves.login({ code, yes: true });
-  expect(moves.asked.slice(2)).toEqual(["account/sign_out", "account/join"]);
+  expect(moves.asked.slice(2)).toEqual(["account/join"]);
 });
 
 test("a person with a code is asked only before the computer leaves another account, and no is not taken for yes", async () => {
@@ -91,7 +91,7 @@ test("a person with a code is asked only before the computer leaves another acco
   expect(stays.asked).not.toContain("account/sign_out");
   const moves = fake(taken, ["y"]);
   await moves.login({ code });
-  expect(moves.asked.slice(2)).toEqual(["account/sign_out", "account/join"]);
+  expect(moves.asked.slice(2)).toEqual(["account/join"]);
 });
 
 test("without a code a page hands one over, but not to a computer that is in an account already", async () => {
@@ -124,7 +124,7 @@ test("a computer that is to be only controlled takes no code that gives it more,
   const full = { email: "ada@example.com", gateway: GATEWAY };
   const becomes = fake({ "account/read": full, "account/peek": peek }, ["y"]);
   expect(await becomes.login({ code: controlled, controlled: true })).toContain("only to be controlled");
-  expect(becomes.asked.slice(2)).toEqual(["account/sign_out", "account/join"]);
+  expect(becomes.asked.slice(2)).toEqual(["account/join"]);
   const stays = fake({ "account/read": { ...full, controlled: true } }, []);
   expect(await stays.login({})).toContain("already");
 });

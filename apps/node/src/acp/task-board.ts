@@ -14,6 +14,8 @@ type Needs = {
   tell: (shown: Shown) => void;
   /** The same without the secrets the person gave. */
   clean: <T>(said: T) => T;
+  /** No workflow runs any more. `isCut`: the last one did not come to its end. */
+  onOver: (isCut: boolean) => void;
 };
 
 /** What the agent of a session does in the background, with how each workflow among it goes, or went. */
@@ -22,6 +24,7 @@ export class TaskBoard {
   /** Also when they are over: what is said last may come late. */
   readonly #workflows = new Map<string, Workflow>();
   #telling: Timer | undefined;
+  #isClosed = false;
 
   constructor(private readonly needs: Needs) {}
 
@@ -82,6 +85,7 @@ export class TaskBoard {
 
   /** The log is about to end. */
   close(): void {
+    this.#isClosed = true;
     this.#endWorkflows([]);
   }
 
@@ -102,10 +106,12 @@ export class TaskBoard {
   }
 
   #log(workflow: Workflow): void {
-    const { toolCallId } = workflow;
+    const { toolCallId, status } = workflow;
     this.needs.log({
       type: "update",
       update: { sessionUpdate: "tool_call_update", toolCallId, _meta: { veynode: { workflow } } },
     });
+    if (!this.#isClosed && ![...this.#workflows.values()].some((one) => one.status === "running"))
+      this.needs.onOver(status !== "completed");
   }
 }

@@ -6,6 +6,8 @@
  */
 import type { AppResult, FileSelection } from "@veynode/protocol"
 
+import { downloadsOf, fileOfResource, picturesOf } from "./downloads"
+
 export type ChatApp = {
   id: string
   /** What a person calls it ("Price preview"), and the MCP server it comes from. Drawn by us, never by the App. */
@@ -37,10 +39,12 @@ export type AppHandlers = {
   onRead: (uri: string) => Promise<AppResult>
   /** What the agent should know with the next message; each one replaces the last. */
   onNote: (text: string | null) => void
-  /** The App wants to say something for the person. */
-  onMessage: (text: string) => void
+  /** The App wants to say something for the person, or to show it: one of the two may be empty. */
+  onMessage: (text: string, pictures: File[]) => void | Promise<void>
   /** Only ever an http or https address. */
   onLink: (url: string) => void
+  /** The App has files for the person to keep. */
+  onSave: (files: File[]) => void
   /** So many px high is what it shows. It says so again whenever that changes. */
   onSize?: ((height: number) => void) | undefined
   /** It wants all the room there is. Whether it gets that. */
@@ -67,10 +71,14 @@ const FAILED = -32000
 const TEARDOWN = "teardown"
 /** How long an App has to put its things away. */
 const TEARDOWN_MS = 500
+/** Many Apps say that they are initialized and only then, once React has drawn, begin to listen. */
+const LISTENS_MS = 100
 
 export class AppBridge {
   /** It has shaken hands, and listens. */
   ready = false
+  /** It has shaken hands, and is about to listen. */
+  private listening: ReturnType<typeof setTimeout> | undefined
   /** The result went out: there is one for each start of the App. */
   private told = false
   /** What changed after the App was told all and before it listens. */
@@ -102,13 +110,14 @@ export class AppBridge {
   /** Its frame loads again: it hears nothing until it has shaken hands. */
   restart() {
     this.load++
-    this.ready = false
+    this.silence()
   }
 
   /** Before its frame goes: done when the App says so, or does not answer. */
   teardown(): Promise<void> {
-    if (!this.ready) return Promise.resolve()
-    this.ready = false
+    const { ready } = this
+    this.silence()
+    if (!ready) return Promise.resolve()
     return new Promise((resolve) => {
       this.tornDown = resolve
       setTimeout(resolve, TEARDOWN_MS)
@@ -152,15 +161,24 @@ export class AppBridge {
     if (method === "veynode/notifications/typing" && typeof typing === "boolean") this.handlers.onTyping?.(typing)
     if (method === "veynode/notifications/stored" && isTextOrNull(key) && isTextOrNull(value))
       this.handlers.onStored?.(key, value)
-    if (method === "ui/notifications/initialized" && !this.ready) {
-      this.ready = true
-      this.told = false
-      this.notify("ui/notifications/tool-input", { arguments: this.app.input })
-      this.tellResult()
-      if (Object.keys(this.missed).length > 0) this.contextChanged(this.missed)
-      this.missed = {}
-      this.handlers.onReady?.()
-    }
+    if (method === "ui/notifications/initialized" && !this.ready)
+      this.listening ??= setTimeout(() => this.tellAll(), LISTENS_MS)
+  }
+
+  private tellAll() {
+    this.ready = true
+    this.told = false
+    this.notify("ui/notifications/tool-input", { arguments: this.app.input })
+    this.tellResult()
+    if (Object.keys(this.missed).length > 0) this.contextChanged(this.missed)
+    this.missed = {}
+    this.handlers.onReady?.()
+  }
+
+  private silence() {
+    clearTimeout(this.listening)
+    this.listening = undefined
+    this.ready = false
   }
 
   private async answer(method: string, params: Json): Promise<unknown> {
@@ -169,7 +187,7 @@ export class AppBridge {
         return {}
       case "ui/initialize":
         // A reload shakes hands again.
-        this.ready = false
+        this.silence()
         this.missed = {}
         return {
           protocolVersion: "2026-01-26",
@@ -178,8 +196,9 @@ export class AppBridge {
             serverTools: {},
             serverResources: {},
             openLinks: {},
+            downloadFile: {},
             updateModelContext: { text: {}, structuredContent: {} },
-            message: { text: {} },
+            message: { text: {}, image: {} },
             sandbox: { permissions: this.handlers.given?.() ?? {} },
           },
           hostContext: { ...this.context(), ...toolInfoOf(this.app) },
@@ -198,16 +217,20 @@ export class AppBridge {
       }
       case "ui/message": {
         const text = textOf(params.content).trim()
-        if (!text) return { isError: true }
-        this.handlers.onMessage(text)
+        const pictures = picturesOf(params.content, this.app.title)
+        if (!text && pictures.length === 0) return { isError: true }
+        await this.handlers.onMessage(text, pictures)
         return {}
       }
       case "ui/open-link": {
-        const url = typeof params.url === "string" ? URL.parse(params.url) : null
-        if (!url || !/^https?:$/.test(url.protocol)) throw new RpcError(INVALID, "Only http and https addresses")
-        this.handlers.onLink(url.href)
+        const url = webAddress(params.url)
+        if (!url) throw new RpcError(INVALID, "Only http and https addresses")
+        this.handlers.onLink(url)
         return {}
       }
+      case "ui/download-file":
+        await this.download(params.contents)
+        return {}
       case "tools/call":
         if (typeof params.name !== "string") throw new RpcError(INVALID, "Which tool?")
         return this.handlers.onCall(params.name, isObject(params.arguments) ? params.arguments : {})
@@ -233,6 +256,32 @@ export class AppBridge {
         throw new RpcError(NOT_FOUND, `Not supported: ${method}`)
     }
   }
+
+  private async download(contents: unknown) {
+    const all = downloadsOf(contents)
+    if (!all) throw new RpcError(INVALID, "Which files?")
+    // Another site does not let this page read its files: the browser opens the address, and that asks the person.
+    const links = all.flatMap((one) => (one instanceof File ? [] : (webAddress(one.uri) ?? [])))
+    if (links.length > 1 || (links.length === 1 && all.length > 1))
+      throw new RpcError(INVALID, "A web address has to come alone")
+    if (links[0] !== undefined) return this.handlers.onLink(links[0])
+    const files = await Promise.all(all.map(async (one) => (one instanceof File ? one : this.readFile(one.uri))))
+    this.handlers.onSave(files)
+  }
+
+  /** One that its server has. */
+  private async readFile(uri: string): Promise<File> {
+    const { contents } = await this.handlers.onRead(uri)
+    const file = Array.isArray(contents) ? fileOfResource({ uri, ...contents[0] }) : undefined
+    if (!file) throw new Error(`There is no file at ${uri}`)
+    return file
+  }
+}
+
+/** Undefined: it is no address of the web. */
+function webAddress(said: unknown): string | undefined {
+  const url = typeof said === "string" ? URL.parse(said) : null
+  return url && /^https?:$/.test(url.protocol) ? url.href : undefined
 }
 
 /** Which call an App is of: with it, one tells the agent which of several maps it speaks of. */

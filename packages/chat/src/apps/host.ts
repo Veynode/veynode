@@ -60,10 +60,12 @@ export type AppHostView = { status: "off" | "loading" | "ready" | "failed"; erro
 
 export type AppSource = Omit<
   AppHandlers,
-  "onReady" | "onCall" | "onNote" | "onEdits" | "onTyping" | "onSize" | "onExpand" | "given"
+  "onReady" | "onCall" | "onNote" | "onSave" | "onEdits" | "onTyping" | "onSize" | "onExpand" | "given"
 > & {
   /** What the agent is to know. `pressed`: the person has pressed something in the App since its page loaded. */
   onNote: (text: string | null, pressed: boolean) => void
+  /** `pressed`: the person has just pressed something in the App, so the files are what they asked for. */
+  onSave: (files: File[], pressed: boolean) => void
   /**
    * `pressed`: the person has just pressed something in the App, so it does not act by itself. `unasked`: it runs in
    * the conversation, and nobody has touched it yet. `starting`: since its page loaded the tool has not answered it.
@@ -189,10 +191,15 @@ export class AppHost {
           this.mustBeTouched()
           source.onLink(url)
         },
-        onMessage: (text) => {
+        onSave: (files) => {
           this.mustBeTouched()
-          source.onMessage(text)
+          source.onSave(files, this.isPressed())
+        },
+        onMessage: async (text, pictures) => {
+          this.mustBeTouched()
+          const added = source.onMessage(text, pictures)
           this.slot?.onMessage()
+          await added
         },
         onFiles:
           source.onFiles &&

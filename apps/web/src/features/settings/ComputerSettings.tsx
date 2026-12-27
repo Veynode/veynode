@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { type DiskAccess, PREVENT_SLEEP, type PreventSleep } from "@veynode/protocol"
+import { type DiskAccess, PREVENT_SLEEP, type PreventSleep, SUGGESTS_SINCE } from "@veynode/protocol"
 import {
   Button,
   DropdownMenuItem,
@@ -28,6 +28,7 @@ export function ComputerSettings({ place }: { place: Place }) {
     <Rows>
       {canPreventSleep && <Sleep place={place} />}
       <Disk place={place} />
+      {place.view.protocol >= SUGGESTS_SINCE && <SuggestApps place={place} />}
       {update && !update.byHand && <AutoUpdate place={place} />}
       {update && <Version place={place} />}
     </Rows>
@@ -103,6 +104,18 @@ function Disk({ place }: { place: Place }) {
       name="Full Disk Access"
       value={DISK[access.state]}
       onClick={() => navigator.openOverlay("disk-access", { param: placeKey(place) })}
+    />
+  )
+}
+
+function SuggestApps({ place: { node, view } }: { place: Place }) {
+  const set = useMutation(nodeMutation("config/set", node))
+  return (
+    <SwitchAction
+      name="Suggest Apps"
+      detail="Agents may name one that helps"
+      checked={view.config.suggestApps}
+      onChange={(suggestApps) => set.mutate({ suggestApps })}
     />
   )
 }

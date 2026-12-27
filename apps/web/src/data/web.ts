@@ -30,15 +30,23 @@ export class WebStore {
     private readonly sendTo: Send,
   ) {}
 
-  /** `here`: the id of the webview in this window that has the page. The node only has to know that. */
-  open(sessionId: string, tabId: string, here: number | undefined, viewer: WebViewer) {
+  /** An agent is about to use this page, and this window may have it: see `web/host`. */
+  onWanted: ((sessionId: string, tabId: string, url: string) => void) | undefined
+
+  /** `here`: the id of the webview in this window that has the page. The node only has to know that. `wanted`: it asked. */
+  open(sessionId: string, tabId: string, here: number | undefined, viewer: WebViewer, wanted?: true) {
     return this.#on(sessionId, tabId, viewer, (channel) =>
-      this.request("web/open", { sessionId, tabId, channel, here }),
+      this.request("web/open", { sessionId, tabId, channel, here, wanted }),
     )
   }
 
-  /** Only looks at it, in pictures no larger than this. Whoever shows it keeps it. */
-  watch(sessionId: string, tabId: string, size: { width: number; height: number }, viewer: WebViewer) {
+  /** Only looks at it, in pictures no larger than this, or with `form` in a video. Whoever shows it keeps it. */
+  watch(
+    sessionId: string,
+    tabId: string,
+    size: { width: number; height: number; form?: "video" | undefined },
+    viewer: WebViewer,
+  ) {
     return this.#on(sessionId, tabId, viewer, (channel) =>
       this.request("web/watch", { sessionId, tabId, channel, ...size }),
     )

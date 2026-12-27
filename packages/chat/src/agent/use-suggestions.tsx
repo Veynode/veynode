@@ -13,6 +13,8 @@ export type Mentions = {
   chats: Mention[]
   /** The apps of the computer, those that are open first. The same is true of them. */
   apps: Mention[]
+  /** The models of the agents. The same is true of them, and none is shown before there are words. */
+  models?: Mention[]
   /** The files and folders for the words that `onSearch` was told last. A folder ends with a slash. */
   paths: string[]
   /** What is written after the @. Undefined: nobody asks any more. */
@@ -87,6 +89,9 @@ export function useSuggestions({ text, caret, commands, named, mentions, onTake 
           ...best(mentions?.apps ?? [])
             .slice(0, words ? MOST : FEW)
             .map((app) => ({ ...mentionRow(app), id: `@app ${app.name}` })),
+          ...(words ? best(mentions?.models ?? []) : [])
+            .slice(0, MOST)
+            .map((model) => ({ ...mentionRow(model), id: `@model ${model.name}` })),
           // They may still be those for the letters before.
           ...(mentions?.paths ?? []).filter(has).map(pathRow),
         ]

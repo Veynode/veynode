@@ -24,14 +24,19 @@ export const choicesOf = (option: Select): SessionConfigSelectOption[] =>
 export const nameOf = (option: Select) =>
   choicesOf(option).find(({ value }) => value === option.currentValue)?.name ?? option.currentValue
 
-const ASKS_LESS = /permission|approv|access|bypass|yolo|(accept|auto)[ _-]?edit/i
+const ASKS_LESS = /permission|approv|access|bypass|yolo|\bauto\b|(accept|auto)[ _-]?edit/i
+/** Veynode gives this one to every agent, so it says nothing of the others. */
+const BYPASS = "bypassPermissions"
 
 /**
  * What its mode is called. Mostly that is how much an agent does without asking. With some it is a role, such as to plan
  * or to find errors, which says nothing of that.
  */
-export const modeTitleOf = (mode: Select) =>
-  choicesOf(mode).some(({ value, name }) => ASKS_LESS.test(`${value} ${name}`)) ? "Permissions" : "Mode"
+export function modeTitleOf(mode: Select): string {
+  const others = choicesOf(mode).filter(({ value }) => value !== BYPASS)
+  const isAboutAsking = others.length < 2 || others.some(({ value, name }) => ASKS_LESS.test(`${value} ${name}`))
+  return isAboutAsking ? "Permissions" : "Mode"
+}
 
 /** The mode that is chosen, beside that word: "Bypass permissions" does not say it again. */
 export const modeNameOf = (mode: Select) => nameOf(mode).replace(/ permissions$/i, "")

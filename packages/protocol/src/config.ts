@@ -45,6 +45,8 @@ export type Config = {
   syncChats: boolean;
   /** Of these only the ones used in that time. */
   syncSince: SyncSince;
+  /** Whether agents may name an App of the Marketplace by themselves. A node before `SUGGESTS_SINCE` does not say. */
+  suggestApps: boolean;
   /** Whether the person has the Git App here. It is called as in `OWN_APPS`. */
   git: boolean;
   /** Whether that gets new versions by itself, as long as `autoUpdate` lets Veynode do so. */
@@ -65,6 +67,7 @@ export const defaultConfig: Config = {
   preventSleep: "waiting",
   syncChats: false,
   syncSince: "month",
+  suggestApps: true,
   git: true,
   gitAutoUpdate: true,
   web: { engine: AUTO_ENGINE, closedToAgents: [] },

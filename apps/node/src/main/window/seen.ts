@@ -92,6 +92,8 @@ const REST_MS = 5000;
 let acting = 0;
 /** When an agent last did something in a page. */
 const actedOn = new WeakMap<WebContents, number>();
+/** Those in which the person has done something themselves. */
+const used = new WeakSet<WebContents>();
 let resting: NodeJS.Timeout | undefined;
 
 /**
@@ -203,6 +205,7 @@ function keepTab(guest: WebContents): void {
     if (isActedOn(guest)) return;
     // An agent lets the person go first.
     if (USES.test(type)) {
+      used.add(guest);
       tell("Veynode.used", { targetId: String(guest.id) });
       letGo(guest);
     }
@@ -214,6 +217,8 @@ function keepTab(guest: WebContents): void {
 function keep(page: WebContents, over: () => BrowserWindow | undefined): void {
   page.setWindowOpenHandler((wanted) => popup(page, wanted));
   page.on("will-prevent-unload", (event) => {
+    // What an agent alone has written there is nobody's to lose, and the person may not even see this page.
+    if (actedOn.has(page) && !used.has(page)) return event.preventDefault();
     const message = "Leave this page? What you changed on it may be lost.";
     const asks = { message, buttons: ["Leave", "Stay"], defaultId: 0, cancelId: 1 };
     const at = over();

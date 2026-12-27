@@ -11,9 +11,17 @@ import {
   transitions,
   useReducedMotion,
 } from "@veynode/ui"
-import { useAtom } from "jotai"
+import { useAtom, useAtomValue } from "jotai"
 import { XIcon } from "lucide-react"
-import { type KeyboardEvent, type PointerEvent, type RefObject, useRef, useState } from "react"
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react"
 import { flushSync } from "react-dom"
 
 import { usePlace, usePlaceWith } from "../../../data/node"
@@ -23,9 +31,12 @@ import { savedAtom } from "../../../shell/use-saved"
 import { useIsVisible } from "../../../shell/use-visible"
 import { TabIcon, titleOf } from "../look"
 import { useBringTab } from "../use-tabs"
+import { pagesHereAtom } from "../web/here"
+import { showsPages, usePageView } from "../web/use-page"
 import { fit, type FloatPlace, GAP, landing, readPlace, SHAPES, sizeOf, wayHome, widthOf } from "./float-place"
 import { type Floated, type Leaves, useFloating } from "./floating"
 import { LivePicture } from "./LivePicture"
+import { PageOver } from "./PageOver"
 import { type Size, useSize } from "./use-size"
 
 const placeAtom = savedAtom("float-place", readPlace)
@@ -112,11 +123,14 @@ const LOOKS = {
 }
 
 type Point = { x: number; y: number }
-/** What the fingers do. `drag`: from where they went down, and how far off its place it was then. */
+/**
+ * What the fingers do. `drag`: from where they went down, and how far off its place it was then. `to`: how wide they have
+ * made it, once they have moved.
+ */
 type Hold =
   | { kind: "wait" | "drag"; down: Point; off: Point; speed: Speedometer }
-  | { kind: "pinch"; apart: number; width: number }
-  | { kind: "resize"; x: number; width: number }
+  | { kind: "pinch"; apart: number; width: number; to?: number }
+  | { kind: "resize"; x: number; width: number; to?: number }
 
 function Window({
   sessionId,
@@ -156,7 +170,11 @@ function Window({
   const title = tab.kind === "desktop" ? own.name : titleOf(sessionId, tab)
   const width = pulled ?? widthOf(kind, isPhone, place.size, room)
   const { side } = place
-  const resize = (to: number) => room && setPulled(fit(kind, to, room))
+  const resize = (now: Extract<Hold, { width: number }>, to: number) => {
+    if (!room) return
+    now.to = fit(kind, to, room)
+    setPulled(now.to)
+  }
   const keepSize = (to: number | undefined) => {
     setPulled(undefined)
     onPlace({ ...place, size: to === undefined ? undefined : sizeOf(kind, isPhone, to) })
@@ -182,14 +200,16 @@ function Window({
     const now = hold.current
     const at = box.current
     if (!now || !at || !fingers.current.has(event.pointerId)) return
+    // It was let go unseen, such as over the menu of a right click: it must not stick to the pointer.
+    if (event.buttons === 0) return letGo(event)
     const { clientX: x, clientY: y } = event
     fingers.current.set(event.pointerId, { x, y })
     if (now.kind === "pinch") {
       const [one, two] = [...fingers.current.values()]
-      if (one && two) resize((now.width * Math.hypot(one.x - two.x, one.y - two.y)) / now.apart)
+      if (one && two) resize(now, (now.width * Math.hypot(one.x - two.x, one.y - two.y)) / now.apart)
       return
     }
-    if (now.kind === "resize") return resize(now.width + (side === "left" ? x - now.x : now.x - x))
+    if (now.kind === "resize") return resize(now, now.width + (side === "left" ? x - now.x : now.x - x))
     if (now.kind === "wait") {
       // A quick one is off the window with its first step.
       if (event.type !== "pointerleave" && Math.hypot(x - now.down.x, y - now.down.y) < SLOP) return
@@ -213,14 +233,14 @@ function Window({
     const at = box.current
     hold.current = undefined
     if (!now || !at || now.kind === "wait") return
-    if (now.kind !== "drag") {
+    if ("width" in now) {
       // Nothing was pulled: a press on the handle.
-      if (pulled !== undefined) keepSize(pulled)
+      if (now.to !== undefined) keepSize(now.to)
       return
     }
     delete at.dataset.held
     const from = at.getBoundingClientRect()
-    const isStopped = event.type === "pointercancel"
+    const isStopped = event.type === "pointercancel" || event.type === "lostpointercapture"
     const speed = isStopped ? { x: 0, y: 0 } : now.speed.at(event.timeStamp)
     const { isAway, ...to } = landing(from, speed, area.current!.getBoundingClientRect())
     if (isAway && !isStopped) {
@@ -239,12 +259,39 @@ function Window({
     flushSync(() => {
       if (!isStopped) onPlace({ ...place, ...to })
     })
+    goHome(at, from, speed)
+  }
+  const goHome = (at: HTMLElement, from: DOMRect, speed: Point) => {
     at.style.translate = ""
     if (still) return
     const home = at.getBoundingClientRect()
     const { translate, duration: ms } = wayHome({ x: from.left - home.left, y: from.top - home.top }, speed)
     at.animate({ translate }, ms)
   }
+  /** The system took the pointer away. One that goes from a part of the window to the window itself is still held. */
+  const onLost = (event: PointerEvent) => {
+    if (event.target !== event.currentTarget) return
+    if (event.currentTarget === box.current || hold.current?.kind === "resize") letGo(event)
+  }
+  /** Escape puts it back as it was, and does nothing else then. */
+  const onEscape = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    const now = hold.current
+    const at = box.current
+    if (event.key !== "Escape" || !now || !at || now.kind === "wait") return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    hold.current = undefined
+    fingers.current.clear()
+    setPulled(undefined)
+    if (now.kind !== "drag") return
+    delete at.dataset.held
+    goHome(at, at.getBoundingClientRect(), { x: 0, y: 0 })
+  })
+  useEffect(() => {
+    const listen = (event: globalThis.KeyboardEvent) => onEscape(event)
+    window.addEventListener("keydown", listen, true)
+    return () => window.removeEventListener("keydown", listen, true)
+  }, [])
   const onHandle = (event: PointerEvent) => {
     if (event.button !== 0 || !event.isPrimary) return
     event.stopPropagation()
@@ -266,6 +313,7 @@ function Window({
     <div
       ref={box}
       role="group"
+      data-float=""
       aria-label={isUsed ? `The agent uses ${title}` : title}
       className="group/float pointer-events-auto absolute touch-none select-none"
       style={{ ...heightOf(place), [side]: GAP, width }}
@@ -274,12 +322,14 @@ function Window({
       onPointerLeave={onPointerMove}
       onPointerUp={letGo}
       onPointerCancel={letGo}
+      onLostPointerCapture={onLost}
       // The one that ends a drag.
       onClickCapture={(event) => {
         if (moved.current && event.detail > 0) event.stopPropagation()
       }}
     >
       <motion.div
+        data-float-look=""
         variants={LOOKS}
         initial="away"
         animate="here"
@@ -329,7 +379,10 @@ function Window({
           aria-hidden
           className={`absolute inset-y-0 w-2.5 cursor-ew-resize ${side === "left" ? "-right-1.5" : "-left-1.5"}`}
           onPointerDown={onHandle}
+          onLostPointerCapture={onLost}
           onMouseDown={(event) => event.preventDefault()}
+          // As large as it is by itself.
+          onDoubleClick={() => keepSize(undefined)}
         />
         <span
           role="slider"
@@ -338,6 +391,7 @@ function Window({
           aria-valuenow={width}
           className={`absolute size-5 opacity-0 transition-opacity duration-(--dur-tint) group-hover/float:opacity-100 focus-visible:opacity-100 ${isLow ? "-top-1.5" : "-bottom-1.5"} ${side === "left" ? "-right-1.5" : "-left-1.5"} ${isLow === (side === "left") ? "cursor-nesw-resize" : "cursor-nwse-resize"}`}
           onPointerDown={onHandle}
+          onLostPointerCapture={onLost}
           onMouseDown={(event) => event.preventDefault()}
           // As large as it is by itself.
           onDoubleClick={() => keepSize(undefined)}
@@ -366,6 +420,10 @@ function Picture({
   const own = usePlace(sessionId)
   const other = usePlaceWith(tab.kind === "screen" ? tab.of : sessionId)
   const place = tab.kind === "screen" ? other : own
+  const pages = useAtomValue(pagesHereAtom)
+  const here = tab.kind === "web" && showsPages(own.isHere) ? pages.find(({ tabId }) => tabId === tab.id) : undefined
+  const isOpen = usePageView(here?.live)?.status === "open"
+  if (here && isOpen) return active && <PageOver tabId={tab.id} page={here.live} />
   return place && <LivePicture sessionId={sessionId} tab={tab} place={place} isLive={isUsed && active && isVisible} />
 }
 

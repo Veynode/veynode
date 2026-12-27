@@ -84,6 +84,8 @@ export type SessionRecord = AgentRecord & {
   linked?: string[];
   /** Those that wait to hear when it is done. */
   askers?: string[] | undefined;
+  /** Another chat began it, and the person has written in it since. */
+  joined?: true | undefined;
   /** The last entry of its log when they heard of it, while something it had left running went on. */
   toldAt?: number | undefined;
   /** Those that heard that it failed: they hear how it ends if it goes on with the same. */

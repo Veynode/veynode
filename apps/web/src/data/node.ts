@@ -1,4 +1,4 @@
-import type { Around } from "@veynode/chat/log"
+import { type Around, hadArrived, isSamePrompt } from "@veynode/chat/log"
 import {
   type Agent,
   type AgentInfo,
@@ -31,7 +31,7 @@ import { isOwnHost, Nodes, OWN, type Place } from "./nodes"
 import { awake, notLoaded, OpenSessions, type SessionView, UNSEEN_MS } from "./open-sessions"
 import { Parts } from "./parts"
 import { TerminalStore } from "./terminals"
-import { editOf, unsent } from "./unsent"
+import { editOf, NEW_CHAT, unsent } from "./unsent"
 import { WebStore } from "./web"
 
 /** What can be taken away, and brought back for a moment. */
@@ -55,6 +55,13 @@ type Listener = () => void
 
 /** A session that waits for its first prompt. */
 type Draft = { agent: string; cwd: string | undefined; beside: string; id: Promise<string> }
+
+/**
+ * A prompt that the person has back because the connection went, and that may have arrived. The same words go again under
+ * its id, by which the node knows them. `way`: how it was sent, and for a first one what its chat was to be.
+ */
+type Lost = { way: string; sessionId: string; id: string; prompt: PromptContent[] }
+const FIRST = "first "
 
 /** Everything the page knows of a computer's node, kept up to date by what the node sends. */
 export class NodeStore {
@@ -94,6 +101,7 @@ export class NodeStore {
   /** Until more is said of a connection that went. */
   #patience: ReturnType<typeof setTimeout> | undefined
   #draft: Draft | undefined
+  #lost: Lost[] = []
   /** What the person set for the next session, by agent: it holds when they choose another folder. */
   #chosen = new Map<string, Params<"session/create">["config"]>()
 
@@ -119,6 +127,7 @@ export class NodeStore {
         has: (sessionId) => this.has(sessionId),
         canPause: () => this.#known.protocol >= PAUSES_SINCE,
         onTabs: (sessionId, state) => this.#keepTabs(sessionId, state),
+        onPrompts: (sessionId, isHere) => this.#haveArrived(sessionId, isHere),
       },
       talks,
     )
@@ -245,19 +254,22 @@ export class NodeStore {
 
   /** Sends the first prompt. The session is read when this is done, so its page has it from its first moment. */
   async begin(agent: string, cwd: string | undefined, prompt: PromptContent[], folders = ALONE): Promise<string> {
-    let sessionId = await this.draft(agent, cwd, folders)
-    const id = madeId()
+    const way = FIRST + [agent, cwd, ...folders].join("\n")
+    const lost = this.#lost.find((one) => one.way === way && isSamePrompt(one.prompt, prompt))
+    let sessionId = lost?.sessionId ?? (await this.draft(agent, cwd, folders))
+    const id = lost?.id ?? madeId()
     const send = () => this.request("session/prompt", { sessionId, prompt, id, first: true })
-    await this.#surely(async (again) => {
+    const sent = this.#surely(async (again) => {
       try {
         return await send()
       } catch (error) {
-        if (!again || error instanceof Disconnected) throw error
+        if (!(again || lost) || error instanceof Disconnected) throw error
         // It never got there, and somebody else has that session by now, or it is gone.
         sessionId = await this.draft(agent, cwd, folders)
         return await send()
       }
     }, AWAY_MS)
+    await this.#orLost(sent, () => ({ way, sessionId, id, prompt }))
     this.#draft = undefined
     this.#chosen.delete(agent)
     await this.#sessions.read(sessionId)
@@ -314,12 +326,15 @@ export class NodeStore {
   }
 
   prompt(sessionId: string, prompt: PromptContent[]): Promise<void> {
-    const id = madeId()
+    const id = this.#idOf("now", sessionId, prompt)
     // From an older node it would be there twice.
     const knowsAgain = this.#known.protocol >= PROMPT_IDS_SINCE
     const takeAway = knowsAgain ? this.#sessions.expect(sessionId, id, prompt) : () => {}
     return this.#sessions.atEnd(sessionId, () =>
-      this.#surely(() => this.request("session/prompt", { sessionId, prompt, id }), AWAY_MS).catch((error: unknown) => {
+      this.#orLost(
+        this.#surely(() => this.request("session/prompt", { sessionId, prompt, id }), AWAY_MS),
+        () => ({ way: "now", sessionId, id, prompt }),
+      ).catch((error: unknown) => {
         takeAway()
         throw error
       }),
@@ -335,8 +350,36 @@ export class NodeStore {
 
   /** Has the node send it at that time. */
   async promptLater(sessionId: string, prompt: PromptContent[], at: number): Promise<void> {
-    const id = madeId()
-    await this.#surely(() => this.request("session/send_later", { sessionId, prompt, id, at }), AWAY_MS)
+    const id = this.#idOf("later", sessionId, prompt)
+    const sent = this.#surely(() => this.request("session/send_later", { sessionId, prompt, id, at }), AWAY_MS)
+    await this.#orLost(sent, () => ({ way: "later", sessionId, id, prompt }))
+  }
+
+  /** The one it had when it was sent before, if nobody knows whether that arrived. */
+  #idOf(way: string, sessionId: string, prompt: PromptContent[]): string {
+    const isIt = (one: Lost) => one.way === way && one.sessionId === sessionId && isSamePrompt(one.prompt, prompt)
+    return this.#lost.find(isIt)?.id ?? madeId()
+  }
+
+  /** Remembers what goes back to the person without an answer, until the node has said something of it. */
+  async #orLost(sent: Promise<unknown>, lost: () => Lost): Promise<void> {
+    const others = () => this.#lost.filter(({ id }) => id !== lost().id)
+    try {
+      await sent
+    } catch (error) {
+      this.#lost = error instanceof Disconnected ? [...others(), lost()] : others()
+      throw error
+    }
+    this.#lost = others()
+  }
+
+  /** What the person has back is there after all: a second time it would be done twice. */
+  #haveArrived(sessionId: string, isHere: (id: string) => boolean): void {
+    const arrived = this.#lost.filter((one) => one.sessionId === sessionId && isHere(one.id))
+    if (arrived.length === 0) return
+    this.#lost = this.#lost.filter((one) => !arrived.includes(one))
+    for (const { way, prompt } of arrived)
+      unsent.change(way.startsWith(FIRST) ? NEW_CHAT : sessionId, (now) => hadArrived(now, prompt))
   }
 
   /** Takes a prompt that waits back. It is nowhere else then, so its answer is waited for however long it takes. */
@@ -547,6 +590,9 @@ export class NodeStore {
         this.#tell(event)
         if (event.global) this.#keepBench(event.global.session.id, event.global.bench.tabs)
         this.#sessions.online()
+        // Its chat is in the list, though it may be there for what somebody else has sent.
+        for (const { way, sessionId } of this.#lost)
+          if (way.startsWith(FIRST) && this.has(sessionId)) void this.#sessions.readAhead(sessionId)
         // Also one that was opened behind another, or has a new connection there.
         if (isHidden()) this.#sessions.rest()
         void this.talks?.only(event.sessions.map(({ id }) => id))
@@ -573,6 +619,8 @@ export class NodeStore {
         return this.desktop.ended(event.channel, event.taken)
       case "web_closed":
         return this.web.ended(event.channel, event.taken, event.why)
+      case "web_wanted":
+        return this.web.onWanted?.(event.sessionId, event.tabId, event.url)
       case "notice":
         return this.onNotice(event.notice)
       case "appearance":

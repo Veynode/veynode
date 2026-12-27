@@ -92,10 +92,9 @@ const MOST_MINUTES = 366 * 24 * 60;
 /** An agent gives up a call after a minute, in which the person is asked too. */
 const INSTALL_MS = 50_000;
 
-export const HOUSE_INSTRUCTIONS = `You can look after Veynode itself when the person asks for it, instead of saying \
-where to click: their chats (list_chats and others), its settings (change_settings), its Marketplace \
-(install_app, install_agent), what runs and the page Tabs (list_running, move_tab), what comes later in this chat \
-(send_later), and what again and again (schedule_task).`;
+export const HOUSE_INSTRUCTIONS = `When the person asks for it, look after Veynode itself instead of saying \
+where to click: chats (list_chats), settings (change_settings), its Marketplace (install_app, install_agent), what runs \
+and the page Tabs (list_running, move_tab), what comes later (send_later) or again and again (schedule_task).`;
 
 const ONLY_THEIRS =
   "Only the person: the account, its devices and " +
@@ -557,6 +556,7 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
         preventSleep,
         syncChats,
         syncSince,
+        suggestApps,
         git,
         gitAutoUpdate,
         web: chosen,
@@ -574,6 +574,7 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
           preventSleep,
           syncChats,
           syncSince,
+          suggestApps,
           git,
           gitAutoUpdate,
           web: chosen,
@@ -625,6 +626,10 @@ const change = z.strictObject({
   syncSince: settings.shape.syncSince
     .optional()
     .describe("Of these only the ones used in the last 7 or 30 days, or all"),
+  suggestApps: z
+    .boolean()
+    .optional()
+    .describe("Whether agents may name an App of the Marketplace that would help, at the end of an answer"),
   git: z.boolean().optional().describe("Whether the Git App is installed. false removes it, true gets it again"),
   gitAutoUpdate: z
     .boolean()

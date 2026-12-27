@@ -13,7 +13,7 @@
     "./search": "./src/search.ts"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "2.15.0",
+    "@agentclientprotocol/sdk": "2.16.1",
     "zod": "^4.6.7"
   }
 }

@@ -113,8 +113,8 @@ export async function login(
     !(await agrees(person!, `Add this computer to ${email}'s account${controlled ? ", only to be controlled" : ""}?`))
   )
     throw new Error(NOTHING);
-  if (now) await ask("account/sign_out", {});
   await setLook();
+  // It leaves the other account itself, once it is in this one: a code can run out while the question is there.
   await ask("account/join", { code: handed, gateway });
   const how = controlled ? ", only to be controlled: it uses none of your other devices" : "";
   return `This computer is in ${email}'s account now${how}. Reach it at ${gateway}\nTo take it out again: vn logout`;

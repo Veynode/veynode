@@ -35,6 +35,8 @@ export type Keeping = { load: () => Promise<AppStorage>; boxOf: (server: string)
 export class AppStore {
   /** An App wants to lead somewhere. The app's root asks the person. `server`: the key of the App's. */
   onLink: (url: string, sessionId: string, server: string) => void = () => {}
+  /** An App has files for the person. `pressed`: they have just asked for them in it. `from`: what it is called. */
+  onSave: (files: File[], pressed: boolean, from: string) => void = () => {}
   /** Something the person pressed in one of Veynode's own Apps failed out of its sight. */
   onFail: (message: string) => void = () => {}
   /** Whether the person lets the Apps of a server use the microphone, by its key. Undefined: they were not asked. */
@@ -148,10 +150,12 @@ export class AppStore {
       onRead: (uri) => this.#request("app/read", { ...at, uri }),
       onNote: (text, pressed) => void this.#request("app/note", { ...at, text, pressed }).catch(() => {}),
       // In the composer, where the person reads it, changes it and sends it. Without an agent that is a new chat's.
-      onMessage: (text) => {
-        if (this.#hasAgent(at.sessionId)) return unsent.add(at.sessionId, text)
-        if (host.parked) throw new Error("The person does not look at the App now")
-        unsent.add(NEW_CHAT, text)
+      onMessage: async (text, pictures) => {
+        const hasAgent = this.#hasAgent(at.sessionId)
+        if (!hasAgent && host.parked) throw new Error("The person does not look at the App now")
+        const chat = hasAgent ? at.sessionId : NEW_CHAT
+        if (text) unsent.add(chat, text)
+        await Promise.all(pictures.map((picture) => unsent.addMade(chat, picture)))
       },
       onFiles: own
         ? (files) => {
@@ -161,6 +165,7 @@ export class AppStore {
           }
         : undefined,
       onLink: (url) => this.onLink(url, at.sessionId, server),
+      onSave: (files, pressed) => this.onSave(files, pressed, app.title),
       // Ours has its own.
       margin: own ? 0 : MARGIN,
       onHeight: setHeight,

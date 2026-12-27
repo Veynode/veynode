@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import type { Place } from "../../data/nodes"
-import { waysOutOf } from "./links"
+import { leadsToLocal, waysOutOf } from "./links"
 
 const place = (name: string, more: object = {}, view: object = {}) =>
   ({
@@ -22,4 +22,14 @@ test("an address on the computer of an App is opened there, and never on the one
   // The rest is the same wherever it is opened.
   expect(waysOutOf("https://example.com/", mac, true, undefined)).toMatchObject({ outside: true })
   expect(waysOutOf(url, mac, false, undefined)).toMatchObject({ inside: true })
+})
+
+test("a sign-in that comes back to the computer that asked is told from one that any device can do", () => {
+  const google = "https://accounts.google.com/o/oauth2/auth?redirect_uri="
+  expect(leadsToLocal(`${google}http%3A%2F%2Flocalhost%3A8085%2F`)).toBe(true)
+  expect(
+    leadsToLocal(`https://example.com/login?next=${encodeURIComponent(`${google}http%3A%2F%2F127.0.0.1%3A1%2F`)}`),
+  ).toBe(true)
+  expect(leadsToLocal(`${google}https%3A%2F%2Fexample.com%2Fcallback`)).toBe(false)
+  expect(leadsToLocal("https://github.com/login/device")).toBe(false)
 })

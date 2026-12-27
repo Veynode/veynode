@@ -11,7 +11,7 @@ import type {
   StoreApp,
 } from "./apps";
 import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
-import type { Computer } from "./computers";
+import type { Computer, OnlyControlled } from "./computers";
 import type { Appearance, Config } from "./config";
 import type { Notice, NoticesLet } from "./notices";
 import type { Size } from "./pictures";
@@ -20,6 +20,7 @@ import type {
   Agent,
   AgentInfo,
   AgentSignIn,
+  NamedAgent,
   SignInPage,
   Bench,
   ContextReport,
@@ -119,6 +120,7 @@ export type Results = {
   "desktop/capture": DesktopPicture;
   "desktop/picture": DesktopPicture;
   "desktop/apps": DesktopApp[];
+  "agent/named": NamedAgent[];
   /** A PNG in base64. Null: it has none, or is not there any more. */
   "desktop/app_icon": string | null;
   /** The name of the browser it is in. A page that is new there is empty, and has yet to go to its address. */
@@ -126,6 +128,7 @@ export type Results = {
   /** `size`: what somebody has chosen for it, before who asks now. */
   "web/open": { engine: string; isYours: boolean; size?: WebSize | undefined };
   "web/watch": null;
+  "web/host": null;
   "web/size": null;
   "web/moved": null;
   "web/icon": null;
@@ -340,6 +343,8 @@ export type NodeMessage =
       computers: Computer[];
       /** The id that those know this one by. Undefined as `computers` is empty, and from a node before 91. */
       here?: string | undefined;
+      /** Only where this computer itself is only controlled, and told only to a page on it. */
+      controlled?: OnlyControlled | undefined;
     }
   /** A session is new or its line in the list changed. */
   | { event: "session"; session: Session }
@@ -362,7 +367,12 @@ export type NodeMessage =
   | { event: "scheduled"; scheduled: ScheduledTask[] }
   /** The agent of a chat that this page has open changes how the page looks, as the person asked it to. */
   | { event: "appearance"; appearance: Appearance }
-  | { event: "computers"; computers: Computer[]; here?: string | undefined }
+  | {
+      event: "computers";
+      computers: Computer[];
+      here?: string | undefined;
+      controlled?: OnlyControlled | undefined;
+    }
   /** An agent began to use this computer's apps, or is done with it. */
   | { event: "computer_use"; using: ComputerUse | null }
   /** The person at that computer ended what the agent of this session does there. For the computer the session is on. */
@@ -372,6 +382,8 @@ export type NodeMessage =
   | { event: "web_engines"; webEngines: WebEngines }
   /** The page of a tab is not on this channel any more. `taken`: another page of the web app shows it now. */
   | { event: "web_closed"; channel: number; taken: boolean; why?: string | undefined }
+  /** An agent is about to use this page, which runs nowhere yet. For a window that shows its chat: see `web/host`. */
+  | { event: "web_wanted"; sessionId: string; tabId: string; url: string }
   /** For a connection that asked for it: see `notices/set`. */
   | { event: "notice"; notice: Notice }
   /** For the sessions this connection has open. */

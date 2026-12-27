@@ -13,11 +13,12 @@ import {
   type Update,
 } from "@veynode/protocol"
 
-import { withComing } from "@veynode/chat/log"
+import { nothingUnsent, sendAll, withComing } from "@veynode/chat/log"
 
 import type { KeptTalk, KeptTalks } from "./kept-talks"
 import { NodeStore } from "./node"
 import { opensAt, placeOf, readingPlace } from "./reading"
+import { NEW_CHAT, unsent } from "./unsent"
 
 const session: Session = {
   id: "s",
@@ -300,6 +301,98 @@ test("a prompt whose answer was lost is asked for again with the next connection
     jest.useRealTimers()
   }
 })
+
+/** Sends "deploy it", and the connection goes for so long that the person has the words back. */
+async function losing(first: boolean) {
+  const { store, sockets } = setup()
+  store.subscribe(() => {})
+  const last = () => sockets.at(-1)!
+  const chat = first ? NEW_CHAT : "s"
+  const prompt = [{ type: "text" as const, text: "deploy it" }]
+  const send = async () => {
+    const to = () => (first ? store.begin("claude", "/w", prompt) : store.prompt("s", prompt))
+    const sent = sendAll((change) => unsent.change(chat, change), { text: "deploy it", attached: [] }, to).then(
+      () => "arrived",
+      () => "did not",
+    )
+    await settled()
+    return sent
+  }
+  const prompts = () => last().sent.filter(({ method }) => method === "session/prompt")
+  const pass = async (ms: number) => {
+    for (let left = ms; left > 0; left -= 500) {
+      await settled()
+      jest.advanceTimersByTime(500)
+    }
+    await settled()
+  }
+  const hello = (sessions = [session]) => last().hello(PROTOCOL_VERSION, sessions)
+  hello()
+  const sent = send()
+  await settled()
+  if (first)
+    last().say({
+      id: last().sent.find(({ method }) => method === "session/create")!.id,
+      result: { ...session, id: "old" },
+    })
+  await settled()
+  const { params } = prompts()[0]!
+  last().onclose?.({ code: 1006 })
+  await pass(11_000)
+  expect(await sent).toBe("did not")
+  expect(unsent.of(chat).text).toBe("deploy it")
+  return { chat, last, hello, send, prompts, params, store }
+}
+
+test.each([false, true])(
+  "words that the person has back go again under their id. A first message: %p",
+  async (first) => {
+    jest.useFakeTimers()
+    try {
+      const { chat, last, hello, send, prompts, params } = await losing(first)
+      hello()
+      const again = send()
+      await settled()
+      // Also to the same chat: a second one would do the same work once more.
+      expect(prompts()).toMatchObject([{ params }])
+      last().say({ id: prompts()[0]!.id, result: null })
+      await settled()
+      for (const { id, method } of last().sent)
+        if (method === "session/open") last().say({ id, result: { state, events: [] } })
+      expect(await again).toBe("arrived")
+      // The same words later are another message.
+      void send()
+      await settled()
+      const next = prompts().at(-1)
+      if (!first) expect(next!.params.id).not.toBe(params.id)
+      unsent.drop(chat)
+    } finally {
+      jest.useRealTimers()
+    }
+  },
+)
+
+test.each([false, true])(
+  "words that the person has back go once their chat has them. A first message: %p",
+  async (first) => {
+    jest.useFakeTimers()
+    try {
+      const { chat, last, hello, params, store } = await losing(first)
+      const sessionId = params.sessionId as string
+      if (!first) store.subscribeSession(sessionId, () => {})
+      hello([session, { ...session, id: "old" }])
+      await settled()
+      const opened = last().sent.find((one) => one.method === "session/open" && one.params.sessionId === sessionId)!
+      const content = [{ type: "text" as const, text: "deploy it" }]
+      const events: SessionEvent[] = [{ seq: 1, at: 1, type: "prompt", id: params.id as string, content }]
+      last().say({ id: opened.id, result: { state, events } })
+      await settled()
+      expect(unsent.of(chat)).toEqual(nothingUnsent)
+    } finally {
+      jest.useRealTimers()
+    }
+  },
+)
 
 test("a first prompt that never arrived goes into a chat of its own when somebody else has that one", async () => {
   const { store, sockets } = setup()

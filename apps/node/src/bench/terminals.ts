@@ -3,6 +3,7 @@ import { type BenchTab, type MainTerminal, readOutput } from "@veynode/protocol"
 import type { Bench } from "../bench";
 import { isWindows } from "../programs";
 import { plainText } from "./plain-text";
+import { SignIns } from "./sign-ins";
 import type { Watching } from "./terminal";
 import type { TerminalClient } from "./terminal-client";
 
@@ -54,12 +55,14 @@ export class Terminals {
   readonly #mainShown = new Set<Watching>();
   /** What is typed into a terminal as soon as its shell is there, once. */
   readonly #first = new Map<string, string>();
+  readonly #signIns: SignIns;
 
   constructor(cwd: string, bench: Bench, client: TerminalClient, main?: Main) {
     this.#cwd = cwd;
     this.#bench = bench;
     this.#client = client;
     this.#main = main;
+    this.#signIns = new SignIns(bench, (id) => this.get(id).isAtPrompt());
     if (main?.first !== undefined) this.#first.set(main.id, main.first);
   }
 
@@ -124,6 +127,7 @@ export class Terminals {
     const { id } = tab;
     const first = from.#first.get(id);
     from.#first.delete(id);
+    from.#signIns.forget(id);
     if (first !== undefined) this.#first.set(id, first);
     const others = this.#bench.all.flatMap((one) => (one.kind === "terminal" && one.id !== id ? [one.title] : []));
     const title = others.includes(tab.title) ? nextTitle(NAME, others) : tab.title;
@@ -216,7 +220,10 @@ export class Terminals {
         let quiet: Timer | undefined;
         const { watching, opened } = terminal.watch(after, grid, (output) => {
           send(output);
-          if (!this.#first.has(id) || readOutput(output).bytes.length === 0) return;
+          const printed = readOutput(output);
+          if (printed.bytes.length === 0) return;
+          this.#signIns.hear(id, printed);
+          if (!this.#first.has(id)) return;
           clearTimeout(quiet);
           quiet = setTimeout(() => {
             const first = this.#first.get(id);
@@ -244,6 +251,7 @@ export class Terminals {
 
   /** The tab is gone for good, whatever was in it. */
   end(tabId: string): void {
+    this.#signIns.forget(tabId);
     if (tabId.startsWith(PREFIX)) this.#client.end(tabId);
   }
 

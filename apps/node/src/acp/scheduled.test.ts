@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { ScheduledConfig } from "@veynode/protocol";
 
 import type { KeptTask } from "../store/scheduled-store";
-import { type Outcome, Scheduled } from "./scheduled";
+import type { Outcome } from "../mcp/letter-tools";
+import { Scheduled } from "./scheduled";
 
 const MINUTE = 60_000;
 const START = Date.parse("2026-12-25T08:50:00Z");

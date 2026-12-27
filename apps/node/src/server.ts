@@ -85,6 +85,7 @@ import { Others } from "./server/others";
 import { RelayLine } from "./server/relay-line";
 import { type Updater, Updates } from "./server/updates";
 import { webApp } from "./server/web";
+import { windowFor } from "./server/window-for";
 import type { AccountStore } from "./store/account-store";
 import type { ConfigStore } from "./store/config";
 import type { FolderIconStore } from "./store/folder-icons";
@@ -92,6 +93,7 @@ import { answerTo, keySaid, linkHeaders } from "./store/link-key";
 import type { PushBrowser, PushStore } from "./store/push-store";
 import type { ScheduledStore } from "./store/scheduled-store";
 import type { SessionStore } from "./store/session-store";
+import type { SuggestedApps } from "./store/suggested-apps";
 
 /** What one browser has open, the terminals by channel, and the session it is about to start. */
 type Browser = {
@@ -113,6 +115,10 @@ type Browser = {
   notices?: { done: boolean } | undefined;
   /** See `notices/attend`. */
   attendedAt?: number | undefined;
+  /** The same, also once they have left it. */
+  usedAt?: number | undefined;
+  /** The chat whose pages it has itself: see `web/host`. */
+  hosts?: string | undefined;
 };
 /** A browser's socket here, or its stream from another computer. */
 type Socket = {
@@ -182,6 +188,7 @@ export type ServerOptions = {
   /** The folders whose sessions are no chats of the person's. Without it those for what is there for a while only. */
   passing?: string[] | undefined;
   config: ConfigStore;
+  suggested: SuggestedApps;
   /** Where the other computers in the local network connect. */
   peers: Pick<DevicesOptions, "port" | "addresses">;
   /** Undefined in development: there is nothing to put another version in the place of. */
@@ -525,6 +532,7 @@ export function serve(options: ServerOptions) {
         ...(options.key ? [options.key] : []),
       ],
       storeApps: async () => (await marketplace.apps()).filter(({ systems }) => !systems || systems.includes(SYSTEM)),
+      suggested: options.suggested,
       appear: (sessionId, appearance) => {
         toOpen(sessionId, { event: "appearance", appearance });
         return [...sockets].filter(isOpen(sessionId)).length;
@@ -592,12 +600,13 @@ export function serve(options: ServerOptions) {
     name,
     serve: serveRemote,
     onChange: () => {
-      const told: NodeMessage = { event: "computers", computers: devices.list(), here: devices.here };
+      const told: NodeMessage = { event: "computers", ...devicesNow() };
       for (const socket of sockets) if (!socket.data.remote) send(socket, told);
       toolsMayChange();
     },
     onOff: confirm,
   });
+  const devicesNow = () => ({ computers: devices.list(), here: devices.here, controlled: devices.controlled });
   /** Agents have tools for the apps of this computer where they may use it, and can name another one where there is one. */
   const toolsNow = () => `${computer.isOffered} ${devices.list().length > 0}`;
   let toolsWere = toolsNow();
@@ -643,6 +652,11 @@ export function serve(options: ServerOptions) {
     windowPid: () => pages.windowPid,
     say: (said) => pages.tellWindow(said, "command" in said && said.command === "shot"),
   });
+  pages.askWindow = (tabId, url) => {
+    const window = windowFor(sockets, (sessionId) => sessions.hasWebTab(tabId, sessionId));
+    if (window) send(window, { event: "web_wanted", sessionId: window.data.hosts!, tabId, url });
+    return window !== undefined;
+  };
   const watchKeys = () => shots.watch(pages.hasWindow && config.get().windowShots);
   pages.onWindow = watchKeys;
 
@@ -1030,7 +1044,7 @@ export function serve(options: ServerOptions) {
     "desktop/windows": () => desktop.windows(),
     "desktop/capture": ({ window }) => desktop.capture(window),
     "web/open": async (params, socket) => {
-      const { channel, tabId, here } = params;
+      const { channel, tabId, here, wanted } = params;
       if (!sessions.get(params.sessionId).bench.all.some(({ id, kind }) => id === tabOf(tabId) && kind === "web"))
         throw new Error("This tab is closed");
       const { watching, opened } = pages.open(
@@ -1042,12 +1056,19 @@ export function serve(options: ServerOptions) {
         },
         // On another computer it is one of a window there.
         socket.data.remote ? undefined : here,
+        wanted,
       );
       socket.data.channels.get(channel)?.leave();
       socket.data.channels.set(channel, watching);
       return await opened;
     },
-    "web/watch": async ({ sessionId, tabId, channel, width, height }, socket) => {
+    "web/host": ({ sessionId }, { data }) => {
+      data.hosts = data.remote ? undefined : (sessionId ?? undefined);
+      // They have just opened it, and it says only later that they use it.
+      data.usedAt ??= Date.now();
+      return null;
+    },
+    "web/watch": async ({ sessionId, tabId, channel, width, height, form }, socket) => {
       const { data } = socket;
       if (!sessions.get(sessionId).bench.all.some(({ id, kind }) => id === tabId && kind === "web"))
         throw new Error("This tab is closed");
@@ -1058,6 +1079,7 @@ export function serve(options: ServerOptions) {
           send: (kind, payload) => void socket.send(packFrame(channel, Buffer.concat([Buffer.of(kind), payload]))),
           closed: (taken, why) => send(socket, { event: "web_closed", channel, taken, why }),
         },
+        form !== undefined,
       );
       data.channels.get(channel)?.leave();
       data.channels.set(channel, watching);
@@ -1104,6 +1126,7 @@ export function serve(options: ServerOptions) {
     "window/place": ({ on }) => done(pages.place(on)),
     "desktop/picture": () => desktop.picture(),
     "desktop/apps": () => apps.list(),
+    "agent/named": () => sessions.namedForPage(),
     "desktop/app_icon": ({ id }) => apps.icon(id),
     "channel/ack": (params, { data }) => {
       data.channels.get(params.channel)?.ack(params.bytes);
@@ -1298,6 +1321,7 @@ export function serve(options: ServerOptions) {
     "notices/attend": ({ ago }, { data }) => {
       if (ago === null) notices.leave(data);
       data.attendedAt = ago === null ? undefined : Date.now() - ago;
+      data.usedAt = data.attendedAt ?? data.usedAt;
       if (ago !== null) updates?.used(Date.now() - ago);
       notices.look();
       return null;
@@ -1364,7 +1388,7 @@ export function serve(options: ServerOptions) {
       webEngines: pages.engines,
       update: updates?.now,
       scheduled: scheduled.told(),
-      ...(socket.data.remote ? { computers: [] } : { computers: devices.list(), here: devices.here }),
+      ...(socket.data.remote ? { computers: [] } : devicesNow()),
     });
   }
 

@@ -23,9 +23,9 @@ only: what needs a password on another one, the person does there by themselves.
 
 export const COMPUTER_INSTRUCTIONS = `The computer_* tools see and use the apps of this computer, or of another one \
 of the person's where they take a \`computer\`, in the background. Use them when the person asks for something in an \
-app, and not for what a command, a file or an API does. computer_look first: it gives each thing in a window a ref, \
-which stays good as long as that is there. When you know the next steps, do them in one computer_do, which also says \
-what is in the window then: much faster than one by one. After other clicks look again to see what came of them.`;
+app, and not for what a command, a file or an API does. computer_look first: it gives each thing in a window a ref. \
+When you know the next steps, do them in one computer_do, which also says what is in the window then: much faster. \
+After other clicks look again.`;
 
 const ref = z.string().describe("A ref from computer_look or computer_find");
 const app = z.string().min(1).describe("The app's name, as in computer_windows");
@@ -182,7 +182,8 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
       name: "computer_look",
       title: "Look at a window",
       description:
-        "What is in a window, as lines: ref, role, name, value and state of each thing. Say which app or window.",
+        "What is in a window, as lines: ref, role, name, value and state of each thing. A ref stays good as long as its " +
+        "thing is there. Say which app or window.",
       reads: true,
       input: z.object({
         ...where,

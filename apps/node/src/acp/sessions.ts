@@ -2,6 +2,7 @@ import {
   canRun,
   canSend,
   type Interrupted,
+  type NamedAgent,
   type Params,
   type PastSession,
   type PromptContent,
@@ -26,7 +27,7 @@ import { Letters } from "./letters";
 import { AgentSession, type Offer, type Start } from "./session";
 import { signInItself } from "./own-sign-in";
 import { searchChats } from "./search";
-import { modelsIn, onlyReading, readsNever, type Setting } from "./session-state";
+import { isOurs, modelsIn, onlyReading, readsNever, type Setting } from "./session-state";
 import { TerminalSession } from "./terminal-session";
 
 /** `onRemoved`: also for the side chats that went with a session, or with their tab. */
@@ -38,6 +39,9 @@ const APART_MS = 250;
 
 /** It takes a tenth of a second, unless something hangs. */
 const HOLDING_MS = 5000;
+
+/** An agent with more models than this has none that can be named. */
+const MOST_NAMED = 30;
 
 /** So many prompts come back with the arrows, from this chat and so many others. */
 const MOST_RECALLED = 100;
@@ -102,6 +106,8 @@ export class Sessions {
         remove: (id) => this.remove(id),
         pin: (id, pinned) => this.get(id).pin(pinned),
         models: (agent) => this.#modelsOf(agent),
+        outcome: (id, most) => this.withAgent(id).outcome(most),
+        named: () => this.namedAgents(),
         begin: (agent, folder, text, { title, by, reports, model, changes }) => {
           const { id } = this.create(agent, folder, [], { startedBy: by }, { model, changes });
           try {
@@ -232,8 +238,11 @@ export class Sessions {
   }
 
   /** Whether a web page still has its tab, or can get it back. */
-  hasWebTab(tabId: string): boolean {
-    return [this.global, ...this.#sessions.values()].some(({ bench }) => bench.all.some(({ id }) => id === tabId));
+  /** `of`: only beside this session. */
+  hasWebTab(tabId: string, of?: string): boolean {
+    return [this.global, ...this.#sessions.values()].some(
+      ({ session, bench }) => (of === undefined || session.id === of) && bench.all.some(({ id }) => id === tabId),
+    );
   }
 
   /** Whether a side chat still has its tab. */
@@ -262,6 +271,23 @@ export class Sessions {
       .toSorted((a, b) => b.session.updatedAt - a.session.updatedAt)
       .find(({ state }) => modelsIn(state.config).length > 0);
     return modelsIn([this.#offerOf(agent).models ?? inChat?.state.config ?? []].flat());
+  }
+
+  /** Those that are installed. OpenCode, say, has hundreds of models: nobody finds anything among them. */
+  namedAgents(): NamedAgent[] {
+    return this.#agents.installed().map(({ id, name }) => {
+      const models = this.#modelsOf(id).filter((model) => model.id !== "default");
+      return { id, name, models: models.length > MOST_NAMED ? [] : models };
+    });
+  }
+
+  /** The same for a page, with those that nobody is signed in to. */
+  async namedForPage(): Promise<NamedAgent[]> {
+    return await Promise.all(
+      this.namedAgents().map(async (one) =>
+        (await this.#agents.isSignedOut(one.id)) ? { ...one, signedOut: true as const } : one,
+      ),
+    );
   }
 
   /** Puts a chat away with those that it began and that rest, or takes them back together. */
@@ -627,7 +653,8 @@ export class Sessions {
     const program = this.#agents.find(parent.agent ?? "");
     if (!program || parent.parentSessionId !== undefined) throw new Error("A side chat has none of its own");
     // Else it would fail with the first question. Until the agent has started nobody knows.
-    if (state.config.length > 0 && !onlyReading(state.config)) throw readsNever(program.name);
+    const told = state.config.filter((option) => !isOurs(option));
+    if (told.length > 0 && !onlyReading(told)) throw readsNever(program.name);
     const now = Date.now();
     const id = crypto.randomUUID();
     const record: SessionRecord = {

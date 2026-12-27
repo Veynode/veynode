@@ -40,6 +40,8 @@ vn login        # opens a page in the browser, where you sign in and add it
 vn login --host-only   # as above, only to be controlled: it can use none of your other devices
 ```
 
+On a computer that is only controlled, its own page says whether your other devices reach it, and has a button for the whole app.
+
 For your phone, press Set up beside Your phone in the list on the computer, or the phone in Settings, Account. Scan the code with its camera, and press Let in on the computer: there is nothing to type on the phone.
 
 From then on every browser that you sign in there reaches all of your computers, and they reach one another.

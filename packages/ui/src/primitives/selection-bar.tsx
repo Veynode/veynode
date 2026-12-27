@@ -1,4 +1,4 @@
-import { CopyIcon, MessageSquarePlusIcon, MessagesSquareIcon } from "lucide-react"
+import { CopyIcon, ExternalLinkIcon, MessageSquarePlusIcon, MessagesSquareIcon, UnfoldVerticalIcon } from "lucide-react"
 import type { CSSProperties } from "react"
 
 import type { SelectedAt } from "../hooks/use-selected"
@@ -15,6 +15,10 @@ type SelectionBarProps = {
   onCopy: () => void
   /** Without it there is no conversation. */
   onAdd?: (() => void) | undefined
+  /** It is an address. */
+  onOpen?: (() => void) | undefined
+  /** Selects more around it. */
+  onMore?: (() => void) | undefined
   /** Without it there is nowhere to ask on the side. */
   onAside?: (() => void) | undefined
 }
@@ -23,7 +27,7 @@ type SelectionBarProps = {
  * What to do with the text that is selected in a terminal, a file, a diff or a chat. It is under the text, or above it
  * where there is no room; for a finger in the corner, or in the place of the composer, as the browser's own menu is at the text.
  */
-export function SelectionBar({ at, isSeated, onCopy, onAdd, onAside }: SelectionBarProps) {
+export function SelectionBar({ at, isSeated, onCopy, onAdd, onOpen, onMore, onAside }: SelectionBarProps) {
   const last = at.height - HEIGHT - GAP
   const [under, above] = [at.bottom + GAP, at.top - HEIGHT - GAP]
   const top = under <= last ? Math.max(GAP, under) : above >= GAP ? Math.min(above, last) : last
@@ -45,6 +49,16 @@ export function SelectionBar({ at, isSeated, onCopy, onAdd, onAside }: Selection
       {onAside && (
         <Button variant="ghost" size="sm" onClick={onAside}>
           <MessagesSquareIcon /> Side chat
+        </Button>
+      )}
+      {onOpen && (
+        <Button variant="ghost" size="sm" onClick={onOpen}>
+          <ExternalLinkIcon /> Open
+        </Button>
+      )}
+      {onMore && (
+        <Button variant="ghost" size="sm" aria-label="Select more" onClick={onMore}>
+          <UnfoldVerticalIcon /> <span>More</span>
         </Button>
       )}
       <Button variant="ghost" size="sm" onClick={onCopy}>

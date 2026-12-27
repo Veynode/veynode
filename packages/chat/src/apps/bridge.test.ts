@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { afterEach, beforeEach, expect, jest, test } from "bun:test"
 
 import { AppBridge, type AppHandlers, type ChatApp } from "./bridge"
 
@@ -10,6 +10,9 @@ const app: ChatApp = {
   result: { content: [{ type: "text", text: "ok" }] },
 }
 
+beforeEach(() => void jest.useFakeTimers())
+afterEach(() => void jest.useRealTimers())
+
 function setup(over: Partial<AppHandlers> = {}, of: ChatApp = app) {
   const posted: Record<string, unknown>[] = []
   const did: unknown[] = []
@@ -19,8 +22,9 @@ function setup(over: Partial<AppHandlers> = {}, of: ChatApp = app) {
       onCall: async (tool, args) => (did.push([tool, args]), { content: [] }),
       onRead: async (uri) => ({ contents: [{ uri }] }),
       onNote: (text) => did.push(text),
-      onMessage: (text) => did.push(text),
+      onMessage: (text) => void did.push(text),
       onLink: (url) => did.push(url),
+      onSave: (files) => did.push(...files),
       ...over,
     },
     (m) => posted.push(m),
@@ -34,6 +38,7 @@ function setup(over: Partial<AppHandlers> = {}, of: ChatApp = app) {
   const start = async () => {
     await request("ui/initialize")
     await notify("ui/notifications/initialized")
+    jest.runAllTimers()
   }
   const said = () => posted.map((m) => m.method ?? "reply")
   return { bridge, posted, did, request, notify, start, said }
@@ -46,6 +51,27 @@ test("says nothing before the App is initialized, then input before result", asy
   await start()
   await notify("ui/notifications/initialized")
   expect(said()).toEqual(["reply", "ui/notifications/tool-input", "ui/notifications/tool-result"])
+})
+
+test("an App that listens only a moment after it is initialized misses nothing", async () => {
+  const { bridge, request, notify, said } = setup()
+  await request("ui/initialize")
+  await notify("ui/notifications/initialized")
+  bridge.update({ ...app })
+  bridge.contextChanged({ theme: "dark" })
+  expect(said()).toEqual(["reply"])
+  jest.runAllTimers()
+  const all = ["tool-input", "tool-result", "host-context-changed"].map((name) => `ui/notifications/${name}`)
+  expect(said().slice(1)).toEqual(all)
+})
+
+test("a page that loads again before it listens is told nothing of the one before", async () => {
+  const { bridge, request, notify, said } = setup()
+  await request("ui/initialize")
+  await notify("ui/notifications/initialized")
+  bridge.restart()
+  jest.runAllTimers()
+  expect(said()).toEqual(["reply"])
 })
 
 test("an App is told which call it is of", async () => {
@@ -78,6 +104,7 @@ test("an App can be looked at once it has shaken hands, each time it starts", as
   expect(did).toEqual([])
   await notify("ui/notifications/initialized")
   await notify("ui/notifications/initialized")
+  jest.runAllTimers()
   expect(did).toEqual(["ready"])
   bridge.restart()
   await start()
@@ -125,6 +152,59 @@ test("only web addresses are opened, and only words are said", async () => {
     result: { isError: true },
   })
   expect(did).toEqual(["https://example.com/a", "Go on"])
+})
+
+test("an App's message brings its pictures, also without words, and nothing that is none", async () => {
+  const given: [string, File[]][] = []
+  const { request } = setup({ onMessage: (text, pictures) => void given.push([text, pictures]) })
+  const picture = { type: "image", data: btoa("png"), mimeType: "image/png" }
+  const content = [picture, { ...picture, mimeType: "image/svg+xml" }, { ...picture, data: "%" }]
+  expect(await request("ui/message", { role: "user", content })).toMatchObject({ result: {} })
+  const [[text, pictures] = ["none", []]] = given
+  expect([text, pictures.map(({ name, type }) => [name, type])]).toEqual(["", [["A.png", "image/png"]]])
+  expect(await pictures[0]!.text()).toBe("png")
+})
+
+test("files are saved with their content, under a name that leads nowhere else", async () => {
+  const { did, request } = setup({
+    onRead: async (uri) => ({ contents: uri === "ui://s/empty" ? [] : [{ uri, text: "read" }] }),
+  })
+  const download = (...contents: unknown[]) => request("ui/download-file", { contents })
+  const file = (uri: string, more: object) => ({ type: "resource", resource: { uri, ...more } })
+  const saved = async () => {
+    const files = did.splice(0) as File[]
+    return Promise.all(files.map(async (one) => [one.name, await one.text()]))
+  }
+  expect(
+    await download(
+      file("file:///export%20a.csv?x=1", { text: "ä,b", mimeType: "text/csv" }),
+      file("file:///a/..%2F..%2F.zshrc", { blob: btoa("hi") }),
+      file("file:///", { text: "" }),
+      { type: "resource_link", uri: "ui://s/b.txt", name: "B" },
+    ),
+  ).toMatchObject({ result: {} })
+  expect(await saved()).toEqual([
+    ["export a.csv", "ä,b"],
+    ["-..-.zshrc", "hi"],
+    ["download", ""],
+    ["b.txt", "read"],
+  ])
+  await download(file(`file:///${"a".repeat(300)}.json`, { text: "" }))
+  expect((await saved())[0]![0]).toMatch(/^a{75}\.json$/)
+
+  const good = file("file:///a.txt", { text: "a" })
+  for (const bad of [[], [good, { type: "text", text: "a" }], [file("file:///a", { blob: "%" })], Array(17).fill(good)])
+    expect(await download(...bad)).toMatchObject({ error: { code: -32602 } })
+  expect(await download(good, { type: "resource_link", uri: "ui://s/empty" })).toMatchObject({ error: {} })
+  expect(did).toEqual([])
+})
+
+test("a file on the web is opened there, and only by itself", async () => {
+  const { did, request } = setup()
+  const link = { type: "resource_link", uri: "https://example.com/q4.pdf", name: "Q4" }
+  expect(await request("ui/download-file", { contents: [link] })).toMatchObject({ result: {} })
+  expect(await request("ui/download-file", { contents: [link, link] })).toMatchObject({ error: { code: -32602 } })
+  expect(did).toEqual(["https://example.com/q4.pdf"])
 })
 
 test("an App says how high it is, and gets more room only where there is some", async () => {
@@ -189,5 +269,6 @@ test("what changes while the App shakes hands is told once it listens", async ()
   await request("ui/initialize")
   bridge.contextChanged({ theme: "dark" })
   await notify("ui/notifications/initialized")
+  jest.runAllTimers()
   expect(posted.at(-1)).toMatchObject({ method: "ui/notifications/host-context-changed", params: { theme: "dark" } })
 })

@@ -154,18 +154,24 @@ export function updaterFor(here: Here, isBackground: boolean, hasWindow: () => b
   return updater;
 }
 
+/** For the version that runs next. On a full disk it does not hear why, but it does run: this never throws. */
+export function keepRefused(home: string, version: string, error: unknown): void {
+  const why = error instanceof Error ? error.message : String(error);
+  console.error(`Veynode ${version} did not take the place of ${own}: ${why}`);
+  try {
+    replaceFile(refusedFile(home), `${JSON.stringify({ version, why } satisfies Refused)}\n`);
+  } catch (failed) {
+    console.error("This could not be kept:", failed);
+  }
+}
+
 /**
  * Ends the node that runs, puts another version in its place and starts that. When it does not start, the old one is put
  * back and started again. It is a process beside the node: see `change` above.
  */
 export async function replace(here: Here, version: string, hasWindow: boolean): Promise<void> {
-  const file = refusedFile(here.home);
-  const refuse = (error: unknown) => {
-    const why = error instanceof Error ? error.message : String(error);
-    console.error(`Veynode ${version} did not take the place of ${own}: ${why}`);
-    replaceFile(file, `${JSON.stringify({ version, why } satisfies Refused)}\n`);
-  };
-  rmSync(file, { force: true });
+  const refuse = (error: unknown) => keepRefused(here.home, version, error);
+  rmSync(refusedFile(here.home), { force: true });
   let ready: Awaited<ReturnType<Place["prepare"]>>;
   try {
     const place = placeOf(process.execPath, here.root);

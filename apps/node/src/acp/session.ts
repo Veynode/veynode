@@ -4,7 +4,9 @@ import {
   type McpServer as AcpMcpServer,
   methods,
   type NewSessionRequest,
+  type LoadSessionResponse,
   type NewSessionResponse,
+  type ResumeSessionResponse,
   type PromptRequest,
   type PromptResponse,
   RequestError,
@@ -62,7 +64,7 @@ import type { OwnUser } from "../mcp/computer";
 import { Consent } from "../mcp/consent";
 import type { McpEntry } from "../mcp/entry";
 import { offer } from "../mcp/offer";
-import { modelNamed, type Office, type Work } from "../mcp/letter-tools";
+import { modelNamed, type Office, type Outcome, type Work } from "../mcp/letter-tools";
 import type { House } from "../mcp/person-tools";
 import type { PageUser } from "../mcp/page-gate";
 import type { OtherComputer } from "../mcp/other-computer";
@@ -70,6 +72,7 @@ import { RemoteTools } from "../mcp/remote-tools";
 import type { Screens } from "../mcp/screens";
 import type { SecretTarget } from "../mcp/secret";
 import { signInTo, veynodeServer } from "../mcp/veynode";
+import type { Suggesting } from "../mcp/suggest-tool";
 import { type BackTo, linkTo, type SessionRecord } from "../store/session-store";
 import { type AgentProgram, signInLineOf } from "./agents";
 import { kindOf } from "./asking";
@@ -119,15 +122,17 @@ import { readQuota } from "./quota";
 import { findInChat } from "./search";
 import { suggestTitle } from "./suggest-title";
 import { TaskBoard } from "./task-board";
-import type { Outcome } from "./scheduled";
 import {
   askingFirst,
   askingNothing,
   BYPASS,
-  configOf,
+  choose,
+  configOfNew,
+  configOfOpened,
   isBypassed,
+  isBypassedByUs,
   isOfSubagent,
-  MODE,
+  modeBehind,
   modelOf,
   modelsIn,
   ONLY_ANSWERS,
@@ -233,6 +238,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   readonly #house: Pick<House, "config" | "web"> & Pick<Around, "chats">;
   readonly #running: Around["running"];
   readonly #storeApps: Around["storeApps"];
+  readonly #suggested: Around["suggested"];
   readonly #letters: Around["letters"];
   readonly #scheduled: Around["scheduled"];
   /** Tells those who asked it for something that it waits for the person. Once for each time it is asked. */
@@ -249,6 +255,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   readonly #appear: Around["appear"];
   /** The chats the person named here with an @, since the node was started: the agent may read them. */
   readonly #named = new Set<string>();
+  /** The agents they named so in what they said last: chats with those begin without a question. */
+  readonly #namedAgents = new Set<string>();
   /** The web pages in the tabs, as far as the person lets its agent see them. */
   readonly #pages: PageUser;
   readonly #entry: McpEntry;
@@ -284,7 +292,13 @@ export class AgentSession extends BaseSession implements Correspondent {
     log: (entry) => this.log(entry),
     tell: (shown) => this.over || this.listener.onState(this.session.id, shown),
     clean: (said) => this.#beside.hidden.clean(said),
+    onOver: (isCut) => {
+      if (isCut) this.#letters.stopThose(this.session.id, this.#forScripts);
+      this.#forScripts.clear();
+    },
   });
+  /** The chats that agents in a workflow script wait for. */
+  readonly #forScripts = new Set<string>();
   /** What more its agent has: it is not to end meanwhile. */
   #unlisted: Unlisted = NONE;
   #draft: boolean;
@@ -319,6 +333,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   #work: Promise<void> | undefined;
   /** The agent runs with other MCP servers than there are now. */
   #outdated = false;
+  /** Until when it may begin a turn about what has ended in the background: before that, it does not end for new tools. */
+  #tellsUntil = 0;
   #worksElsewhere = false;
   /** By its name, what takes back the question about a server the agent wants. */
   readonly #offered = new Map<string, AbortController>();
@@ -372,6 +388,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#house = { chats: around.chats, config: around.config, web: around.web };
     this.#running = around.running;
     this.#storeApps = around.storeApps;
+    this.#suggested = around.suggested;
     this.#logOf = around.logOf;
     this.#originMoved = around.originMoved;
     this.#letters = around.letters;
@@ -884,6 +901,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     const isFromChat = content.some(isLetter);
     if (!isFromChat) {
       this.#letters.personWrote(this.session.id);
+      if (this.session.startedBy !== undefined && hasTheirWords(kept)) this.record.joined = true;
       // It is theirs now, also when it could not begin as the other agent wanted.
       this.#toBegin = undefined;
       this.#later.stay();
@@ -933,8 +951,15 @@ export class AgentSession extends BaseSession implements Correspondent {
       working: () => letters.workingFor(own),
       isLinked: (id) => letters.areLinked(own, id),
       link: (id) => letters.link(own, id),
+      isNamed: (agent) => this.#namedAgents.has(agent),
       isAlone: (id) => letters.areAlone(own, id),
       goOn: (id) => letters.personWrote(id),
+      hears: (id) => letters.isAwaited(id, own),
+      waitsInScript: (id) => {
+        this.#forScripts.add(id);
+        letters.release(id, own);
+      },
+      outcome: (id) => chats.outcome(id, LONGEST_REPORT),
       send: (id, text, reports) => letters.send(own, id, text, reports),
       ...{ consent: this.#pages.consent, ask: this.#pages.ask },
     };
@@ -952,6 +977,14 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   get askers(): readonly string[] {
     return this.record.askers ?? [];
+  }
+
+  get isJoined(): boolean {
+    return this.record.joined === true;
+  }
+
+  stop(): void {
+    this.cancel("stop").catch(() => {});
   }
 
   receive(words: string | string[], asker: string | undefined): void {
@@ -1145,11 +1178,12 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** What the names after an @ in it are, for the agent. A side chat has the tabs of the chat it is beside. */
   #mentionedIn(content: ContentBlock[]): ContentBlock[] {
     const letters = content.flatMap((block) => (block.type === "text" ? (readLetter(block.text) ?? []) : []));
-    const note = letters.length > 0 ? [{ type: "text" as const, text: noteOn(letters) }] : [];
+    const note = letters.length > 0 ? [{ type: "text" as const, text: noteOn(letters, this.record.onlyTells) }] : [];
     // All of it is what another agent wrote: it cannot name the person's chats to this one.
     if (letters.some(({ kind }) => kind === "began")) return note;
-    const { blocks, chats } = mentionedIn(content, this.#mentionable);
+    const { blocks, chats, agents } = mentionedIn(content, this.#mentionable);
     for (const id of chats) this.#named.add(id);
+    for (const id of agents) this.#namedAgents.add(id);
     return [...blocks, ...note];
   }
 
@@ -1173,6 +1207,8 @@ export class AgentSession extends BaseSession implements Correspondent {
       isAside,
       computers: others.map(({ id, name, offers }) => ({ id, name, offers: offers() })),
       chats: this.#house.chats.list().filter(({ id }) => id !== this.session.id),
+      agents: isAside ? [] : this.#house.chats.named(),
+      agent: this.#program.id,
     };
   }
 
@@ -1307,7 +1343,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (!this.#works && this.#shells.size > 0 && !stayed) return this.#endShells();
     if (how !== "again" && !sends) {
       this.#endShells();
-      this.#letters.forget(this.session.id);
+      this.#letters.stop(this.session.id);
     }
     if (how === "send") this.#letGoOfQueue();
     else if (how === "stop" && this.#working) {
@@ -1715,6 +1751,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       // Behind the person's words: a command of the agent's is only one at the start.
       const { run } = this.session;
       const note = run && this.#scheduled.noteFor(run.task);
+      if (hasTheirWords(content)) this.#namedAgents.clear();
       const prompt: ContentBlock[] = [
         ...content,
         ...this.#mentionedIn(content),
@@ -1735,7 +1772,7 @@ export class AgentSession extends BaseSession implements Correspondent {
           this.save();
         }
         // It could not go back to there, and begins anew: that shows only once it is asked to.
-        const all = missed ?? (this.record.seen === 0 ? this.#handoff(this.events.entries(0, start)) : undefined);
+        const all = this.record.seen === 0 ? this.#handoff(this.events.entries(0, start)) : missed;
         const request: PromptRequest = { sessionId, prompt: all ? prompt.toSpliced(place, 0, all) : prompt };
         const result = await current.agent.request(methods.agent.session.prompt, request).catch((error: unknown) => {
           if (isUnheard(error)) {
@@ -1777,7 +1814,10 @@ export class AgentSession extends BaseSession implements Correspondent {
       if (isAnew || (failure && isUnanswered(this.events, this.#askedAt))) putBack();
       if (isAnew) return this.#content;
       if (failure) this.#logFailure(failure);
-      else this.log({ type: "turn_end", stopReason });
+      else {
+        this.log({ type: "turn_end", stopReason });
+        if (!this.#cancelled) this.#agents.answered(this.#program.id, true);
+      }
       this.#endGoal(this.#cancelled ? "stopped" : failure || stopReason !== "end_turn" ? "failed" : "well");
     } catch (error) {
       isAnew = goesAnew();
@@ -1826,7 +1866,10 @@ export class AgentSession extends BaseSession implements Correspondent {
   #logFailure(why: Failure | string): void {
     const { id, name: agent, signIn: advice, isAdded: canSignIn } = this.#program;
     if (typeof why === "string") return this.log({ type: "error", message: why, failure: { kind: "other", agent } });
-    if (why.kind === "sign_in") this.#program.onSignedOut?.();
+    if (why.kind === "sign_in") {
+      this.#program.onSignedOut?.();
+      this.#agents.answered(this.#program.id, false);
+    }
     const failure = {
       ...why,
       ...(why.kind === "sign_in" && { advice }),
@@ -1932,6 +1975,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     // Not in the stable part of ACP yet.
     const { acp = false, http = false } = (capabilities.mcpCapabilities ?? {}) as { acp?: boolean; http?: boolean };
     const { bench, terminals, hidden } = this.#beside;
+    const suggesting = this.#suggesting();
     const own = this.#ownCalls.of(
       veynodeServer({
         bench,
@@ -1981,6 +2025,7 @@ export class AgentSession extends BaseSession implements Correspondent {
             },
           },
           office: this.#office(),
+          ...(suggesting && { suggesting }),
         }),
         ...(!this.#parent &&
           this.#screens.isOffered && {
@@ -2044,29 +2089,16 @@ export class AgentSession extends BaseSession implements Correspondent {
     // Of a chat that was begun from another one, or where the person changed what they had sent.
     const isBack = back !== undefined && (await this.#goBack(agent, place, back));
     if (isBack) this.#agentSessionId = this.record.agentSessionId!;
-    else if (!sessionId || back) {
+    else if (sessionId && !back && (await this.#goOn(connection, place, sessionId))) this.#agentSessionId = sessionId;
+    else {
       const created = from
         ? // Still a proposal in ACP, so not among its SDK's methods. It also works while the parent has a turn.
           await agent.request<NewSessionResponse>("session/fork", { sessionId: from, ...place })
         : ((copied === undefined ? undefined : await this.#copyOf(agent, place, copied)) ??
           (await agent.request(methods.agent.session.new, place)));
       this.#agentSessionId = created.sessionId;
-      this.#setState({ config: configOf(created) });
-    } else if (capabilities.sessionCapabilities?.resume)
-      this.#setState({
-        config: configOf(await onceFree(() => agent.request(methods.agent.session.resume, { sessionId, ...place }))),
-      });
-    else if (capabilities.loadSession) {
-      this.#loading = true;
-      try {
-        this.#setState({
-          config: configOf(await onceFree(() => agent.request(methods.agent.session.load, { sessionId, ...place }))),
-        });
-      } finally {
-        this.#loading = false;
-      }
-    } else throw new Error(`${this.#program.name} cannot go on with an earlier session. Start a new chat.`);
-    if (sessionId && !back) this.#agentSessionId = sessionId;
+      this.#setState({ config: configOfNew(created) });
+    }
     // A new chat begins with the model of the last one, if there still is that. What was chosen for this one comes after.
     const model =
       sessionId || from || copied || back
@@ -2088,6 +2120,40 @@ export class AgentSession extends BaseSession implements Correspondent {
       // After the mode: Claude Code takes another model than Haiku when it is to plan.
       if (name !== undefined) await this.#useModel(agent, name);
       this.#toBegin = undefined;
+    }
+  }
+
+  /**
+   * Opens the session that the agent had here before. False: it does not have it any more, as Claude Code deletes those
+   * that are a month old. Then it is told with the next prompt all that was said.
+   */
+  async #goOn({ agent, capabilities }: AgentConnection, place: NewSessionRequest, sessionId: string): Promise<boolean> {
+    const resumes = capabilities.sessionCapabilities?.resume != null;
+    if (!resumes && !capabilities.loadSession)
+      throw new Error(`${this.#program.name} cannot go on with an earlier session. Start a new chat.`);
+    const { resume, load } = methods.agent.session;
+    const open = () =>
+      onceFree<NewSessionResponse | LoadSessionResponse | ResumeSessionResponse>(() =>
+        resumes ? agent.request(resume, { sessionId, ...place }) : agent.request(load, { sessionId, ...place }),
+      );
+    this.#loading = !resumes;
+    try {
+      // Claude's adapter says the same of a Claude Code that ended as it started: only the second time it is believed.
+      const opened = await open().catch((error: unknown) => {
+        if (!isGone(error)) throw error;
+        return open();
+      });
+      this.#setState({ config: configOfOpened(opened, this.record.state.config) });
+      return true;
+    } catch (error) {
+      if (!isGone(error)) throw error;
+      console.warn(`${this.#program.name} is told what was said in chat ${this.session.id}:`, error);
+      // Its id stays until the new one was asked something.
+      this.record.seen = 0;
+      this.save();
+      return false;
+    } finally {
+      this.#loading = false;
     }
   }
 
@@ -2158,7 +2224,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       const { cursorId, capabilities } = cursor;
       if (capabilities?.rewind) await agent.request("session/rewind", { sessionId, cursorId });
       record.agentSessionId = capabilities?.rewind ? sessionId : await forkOf(sessionId, cursorId);
-      this.#setState({ config: configOf(loaded) });
+      this.#setState({ config: configOfOpened(loaded, this.record.state.config) });
     } catch (error) {
       if (hasDied(error)) throw error;
       console.warn(`${this.#program.name} is told what was said in chat ${this.session.id}:`, error);
@@ -2232,20 +2298,10 @@ export class AgentSession extends BaseSession implements Correspondent {
     chosen: SessionConfigOption["currentValue"],
     bypassed: boolean | undefined,
   ): Promise<void> {
-    const value = bypassed ? (this.#program.bypassIn ?? chosen) : chosen;
-    if (configId === MODE && !this.#hasSettings) {
-      await agent.request(methods.agent.session.setMode, { sessionId, modeId: String(value) });
-      this.#setState(
-        stateChange({ sessionUpdate: "current_mode_update", currentModeId: String(value) }, this.state) ?? {},
-        bypassed,
-      );
-      return;
-    }
-    const { configOptions } = await agent.request(
-      methods.agent.session.setConfigOption,
-      typeof value === "boolean" ? { sessionId, configId, type: "boolean", value } : { sessionId, configId, value },
-    );
-    this.#setState({ config: configOptions }, bypassed);
+    const option = this.record.state.config.find(({ id }) => id === configId);
+    const value = (bypassed ? modeBehind(option, this.#program.bypassIn) : undefined) ?? chosen;
+    const config = await choose(agent, sessionId, () => this.record.state.config, [configId, value]);
+    this.#setState({ config }, bypassed);
   }
 
   /**
@@ -2271,15 +2327,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     return isPlanning || this.#task?.changes === "never" || this.record.onlyTells === true;
   }
 
-  #withBypass(config: SessionConfigOption[], isOn = this.#isBypassed): SessionConfigOption[] {
-    const { bypassIn } = this.#program;
-    return bypassIn === undefined || this.#parent ? config : withBypass(config, bypassIn, isOn);
-  }
-
-  /** False for an agent whose only setting is the mode we made one of. */
-  get #hasSettings(): boolean {
-    const [only, ...others] = this.record.state.config;
-    return others.length > 0 || only?.id !== MODE;
+  /** Every agent can be let do everything. A side chat only reads. */
+  #withBypass(
+    config: SessionConfigOption[],
+    isOn = !this.#endsBypass && this.record.state.config.some(({ currentValue }) => currentValue === BYPASS),
+  ): SessionConfigOption[] {
+    return this.#parent ? config : withBypass(config, isOn, this.#program.bypassIn);
   }
 
   #update(update: SessionUpdate): void {
@@ -2344,7 +2397,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     const task = this.#task;
     const before = this.events.about(toolCall.toolCallId);
     // One with such a mode of its own asks in which mode to begin after a plan: a plain yes would end that mode.
-    const isPlan = this.#program.bypassIn === undefined && kindOf(toolCall, before) === "switch_mode";
+    const isPlan = !isBypassedByUs(this.record.state.config) && kindOf(toolCall, before) === "switch_mode";
     const decision = decide({ toolCall, options }, before, {
       isSideChat: this.#parent !== undefined,
       isBypassed: this.#isBypassed && !isPlan,
@@ -2446,6 +2499,16 @@ export class AgentSession extends BaseSession implements Correspondent {
       });
   }
 
+  /** Only where the person reads the answer: not in a run, nor for the agent that gave it the work. */
+  #suggesting(): Suggesting | undefined {
+    const isOn = () => this.#house.config.get().suggestApps;
+    if (!isOn() || this.session.run || this.session.startedBy !== undefined) return undefined;
+    return {
+      ...{ isOn, chat: this.session.id, apps: this.#storeApps, suggested: this.#suggested },
+      servers: () => this.servers.list(),
+    };
+  }
+
   #keepPlace({ path, name }: { path: string; name: string }): void {
     const others = (this.record.secrets ?? []).filter((one) => one.path !== path || one.name !== name);
     this.record.secrets = [...others, { path, name }];
@@ -2484,6 +2547,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     };
     const chosen = await this.#questions.askInStep(step, text, options, "server", replaced.signal);
     if (!chosen) return;
+    if (app && chosen === "no") this.#suggested.add(app.id, this.session.id);
     const went = chosen === "add" ? await this.#addServer(name, config) : `I do not want the MCP server ${name}`;
     await this.#work;
     if (this.#cancelled || this.over) return;
@@ -2594,6 +2658,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#use();
     this.#connection = undefined;
     this.#outdated = false;
+    this.#tellsUntil = 0;
     this.#agentSessionId = undefined;
     this.#questions.drop("agent");
     this.#setUnlisted(NONE);
@@ -2616,6 +2681,11 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#use();
     // One that is being taken back may do something in the background that is not known here yet.
     if (!this.#connection || this.#isBusy || this.#goesOn) return;
+    const tells = this.#tellsUntil - Date.now();
+    if (this.#outdated && tells > 0) {
+      this.#idle = setTimeout(() => this.#restWhenIdle(), tells);
+      return;
+    }
     if (this.#outdated && !this.#timers.hasWakeup) {
       this.#disconnect();
       if (this.#timers.hasTasks) this.prepare();
@@ -2725,7 +2795,10 @@ export class AgentSession extends BaseSession implements Correspondent {
   #setTasks(tasks: BackgroundTask[]): void {
     if (!this.#background.set(tasks)) return;
     // Not when its process is gone: that says nothing more.
-    if (tasks.length === 0 && this.#connection && !this.#works) this.#waitAnew(true);
+    if (tasks.length === 0 && this.#connection) {
+      this.#tellsUntil = Date.now() + WAITING_MS;
+      if (!this.#works) this.#waitAnew(true);
+    }
     const background = this.#worksBeside || undefined;
     if (background !== this.session.background)
       this.setSession({ background, ...(!background && this.session.status === "idle" && endedNow()) });
@@ -2737,7 +2810,10 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#unlisted = now;
     const does = now.turns > 0;
     if (did !== does) {
-      if (does) this.#waitAnew(false);
+      if (does) {
+        this.#waitAnew(false);
+        this.#tellsUntil = 0;
+      }
       if (!this.#working) {
         clearTimeout(this.#overdue);
         // Stop was said to what is over now, or to a turn before this one.
@@ -2798,7 +2874,7 @@ const windowOf = (state: SessionRecord["state"]) =>
 
 /** Until the agent finds a title, the first words of the first prompt are it, or the names of its files. */
 /** What its agent has to know of letters, whatever its maker. */
-function noteOn(letters: Letter[]): string {
+function noteOn(letters: Letter[], onlyTells = false): string {
   const [first] = letters;
   const isAsked = letters.some(({ kind }) => kind === "began" || kind === "message");
   return `<veynode_context>\n${
@@ -2809,6 +2885,10 @@ function noteOn(letters: Letter[]): string {
     isAsked
       ? "Do what it asks for as far as the person would want it. Your last message in this turn goes back to it by itself, so put the whole result in that one. Use send_to_chat only for what cannot wait until then."
       : "It is about work you gave away: check it as far as it matters, and go on with what the person asked for."
+  }${
+    onlyTells
+      ? " You are only to read here. If you have tools of your own to read, list and search files, use those and no commands: the person may have to allow each command, and you would wait for them."
+      : ""
   }\n</veynode_context>`;
 }
 
@@ -2868,5 +2948,9 @@ const isForm = (request: CreateElicitationRequest): request is Form => request.m
 // The words are those of Claude's adapter, for a Claude Code that ended: before it was asked, and at work.
 const isUnheard = (error: unknown): boolean =>
   error instanceof RequestError && (error.code === NOT_FOUND || error.message.includes("session has ended"));
+// Codex says it in words of its own.
+const isGone = (error: unknown): boolean =>
+  error instanceof RequestError &&
+  (error.code === NOT_FOUND || (error.message + JSON.stringify(error.data ?? "")).includes("no rollout found"));
 const hasDied = (error: unknown): boolean =>
   error instanceof RequestError && error.message.includes("process exited unexpectedly");

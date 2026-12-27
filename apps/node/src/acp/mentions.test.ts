@@ -230,3 +230,21 @@ test("the prompt itself notes what it names, for when that is gone", () => {
   ]);
   expect(second).toEqual({ type: "text", text: "Nothing" });
 });
+
+test("an agent and its models are named by what they are called or by their id, and only by the person", () => {
+  const agents = [
+    { id: "claude", name: "Claude Code", models: [{ id: "opus", name: "Opus 5.6" }] },
+    { id: "codex", name: "Codex", models: [] },
+  ];
+  const known = { ...none, chats: [], agents, agent: "claude", apps: [{ id: "x", name: "Codex", runs: true }] };
+  const inText = (text: string) => mentionedIn([{ type: "text", text }], known);
+  const { agents: named, mentions, blocks } = inText("让 @codex审一下, @Opus 5.6 writes it");
+  expect(named).toEqual(["codex", "claude"]);
+  expect(mentions).toEqual([
+    { name: "codex", kind: "agent", of: "codex" },
+    { name: "opus 5.6", kind: "agent", of: "claude" },
+  ]);
+  expect(JSON.stringify(blocks)).toContain("a subagent of your own");
+  expect(inText("@opus, and @openai/codex or @codex/src").agents).toEqual(["claude"]);
+  expect(mentionedIn([withAgentsWords("@codex")], known).agents).toEqual([]);
+});

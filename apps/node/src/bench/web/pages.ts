@@ -83,6 +83,8 @@ type Page = State & {
   agent?: Fields;
   /** What shows it to who watches. Without one nobody does. */
   cast?: Cast | undefined;
+  /** Who only looks at it has that. */
+  peek?: Viewer | undefined;
   /** Begins that once more. */
   showAgain?: () => Promise<void>;
   /** How they hear it. */
@@ -125,6 +127,8 @@ type Tab = {
   isHidden?: boolean;
   /** When the person last pressed, scrolled or wrote something in it. */
   usedAt?: number;
+  /** The window was asked to have it: until it does, or has not in time. */
+  coming?: { promise: Promise<void>; resolve: () => void } | undefined;
   /** So many agents do something in it now: those of more than one chat can. */
   hands?: number;
   /** So many need it to be drawn, though nobody may watch it. */
@@ -151,6 +155,10 @@ const IDLE_MS = 30_000;
 const NOTICE_MS = 60 * 60_000;
 /** An agent waits so long for the page of a tab, also when its browser has to start. */
 const PLACE_MS = 25_000;
+/** The window has a page long before this. */
+const COMES_MS = 4_000;
+/** Of the video for somebody who only looks: it is small, and may be on its way to a phone. */
+const PEEK_RATE = 30;
 /** A browser has the size of a page wrong some 20 ms after a key, and later when it is busy. */
 const RESIZED_MS = 100;
 /** The small windows that one page may have open in an installed browser. More than a few at once is no sign-in. */
@@ -249,6 +257,8 @@ export class WebPages {
   #hasWindow = false;
   /** When it last showed a notification. */
   #notifiedAt = -Infinity;
+  /** Asks the window to have the page of this tab. False: it does not show its chat, or there is none. */
+  askWindow: ((tabId: string, url: string) => boolean) | undefined;
   /** The window has come, or gone. */
   onWindow: (() => void) | undefined;
   /** Of its own browser, as long as that runs. */
@@ -405,9 +415,20 @@ export class WebPages {
   /**
    * Shows the page of a tab, on a channel. `here`: who asks has it itself, so none runs for it in this node. `opened`
    * says when the page is there. A new one is empty: who watches it prepares it, and then sends it to its address.
-   * `id`: which of the pages of Veynode's own window it is then.
+   * `id`: which of the pages of Veynode's own window it is then. `isWanted`: that was asked for it (`askWindow`).
    */
-  open(tabId: string, here: boolean, viewer: Viewer, id?: number): { watching: Watching; opened: Promise<Opened> } {
+  open(
+    tabId: string,
+    here: boolean,
+    viewer: Viewer,
+    id?: number,
+    isWanted = false,
+  ): {
+    watching: Watching;
+    opened: Promise<Opened>;
+  } {
+    // An agent works in it by now, and would lose it.
+    if (isWanted && this.isOpen(tabId)) throw new Error("This page is somewhere else by now");
     if (tabOf(tabId) !== tabId && !this.#tabs.has(tabId)) throw new Error("This window has closed");
     const tab: Tab = this.#tabs.get(tabId) ?? {};
     this.#tabs.set(tabId, tab);
@@ -421,6 +442,7 @@ export class WebPages {
       this.#endPage(tab);
       tab.here = { id };
     }
+    tab.coming?.resolve();
     const isShown = () => tab.viewer === viewer;
     // One after another: who comes and goes fast, or while an agent looks, would get a page of their own.
     const { size } = tab;
@@ -472,13 +494,19 @@ export class WebPages {
     };
   }
 
-  /** Lets somebody look at the page of a tab beside whoever has it, wherever it runs. None is opened for that. */
-  watch(tabId: string, size: WebSight, viewer: Viewer): { watching: Watching; opened: Promise<void> } {
+  /**
+   * Lets somebody look at the page of a tab beside whoever has it, wherever it runs. None is opened for that. `films`: a
+   * video will do too. A page has one at a time, which is for who has the page.
+   */
+  watch(tabId: string, size: WebSight, viewer: Viewer, films = false): { watching: Watching; opened: Promise<void> } {
     let peek: Peek | undefined;
     let isOver = false;
+    /** Ends its video. */
+    let cut: (() => void) | undefined;
     const tab = this.#tabs.get(tabId);
     const leave = () => {
       isOver = true;
+      cut?.();
       tab?.peeks?.delete(told);
       peek?.end();
     };
@@ -496,6 +524,21 @@ export class WebPages {
       const [{ process }, targetId] = await this.#placeOf(tab);
       // It may be drawn for nobody else.
       const used = this.#use(tab);
+      const page = films ? await tab.page : undefined;
+      if (page?.browser.films && !page.cast && !page.peek && !isOver) {
+        page.peek = told;
+        cut = () => {
+          used();
+          if (page.peek !== told) return;
+          page.peek = undefined;
+          void this.#picture(tab, page, undefined).then(
+            () => this.#drawn(tab),
+            () => {},
+          );
+        };
+        await this.#drawn(tab);
+        return await this.#filmFor(told, page, size);
+      }
       try {
         const said = await process.send("Target.attachToTarget", { targetId, flatten: true });
         const sessionId = said.sessionId as string;
@@ -521,14 +564,43 @@ export class WebPages {
     const watching: Watching = {
       type: (bytes) => {
         if (bytes[0] !== WEB.text) return;
-        const { method } = JSON.parse(decoder.decode(bytes.subarray(1))) as { method: string };
-        if (method === "Veynode.drawn") peek?.drawn();
+        const { method, params } = JSON.parse(decoder.decode(bytes.subarray(1))) as { method: string; params?: Fields };
+        if (method !== "Veynode.drawn") return;
+        if (peek) return peek.drawn();
+        void tab?.page?.then((page) => page.peek === told && page.cast?.drawn(Number(params?.number))).catch(() => {});
       },
       ack: () => {},
       resize: () => {},
       leave: () => void (isOver || leave()),
     };
     return { watching, opened };
+  }
+
+  /** A video for somebody who only looks. The page keeps its size. */
+  async #filmFor(told: Viewer, page: Page, most: WebSight): Promise<void> {
+    const { width = USUAL.width, height = USUAL.height, mobile = false } = page.size as Partial<PageSize>;
+    const sight: WebSight = { width, height };
+    told.send(WEB.text, encoder.encode(JSON.stringify({ method: "Veynode.sight", params: sight })));
+    const scale = Math.min(2, most.width / width, most.height / height);
+    const show: WebShow = { width, height, scale, mobile, form: "video", rate: PEEK_RATE };
+    const begin = async () => {
+      if (page.peek !== told) return;
+      page.showAgain = begin;
+      await page.cast?.end();
+      const send: SendPicture = (kind, payload) => void (kind === WEB.sound || told.send(kind, payload));
+      page.cast = this.#cast(page, show, send);
+      await page.cast.begin();
+    };
+    const turn = page.turn.then(begin);
+    page.turn = turn.catch(() => {});
+    await turn;
+  }
+
+  /** Who has the page wants its video, or it has another size: whoever only looks asks again. */
+  #endFilm(page: Page): void {
+    const { peek } = page;
+    page.peek = undefined;
+    peek?.closed(false, GONE);
   }
 
   /** The person has chosen this size for the page, or wants it as large as there is room. */
@@ -542,7 +614,14 @@ export class WebPages {
     const size: WebSize = { width: Number(width), height: Number(height), mobile: mobile === true };
     if (!(size.width > 0 && size.height > 0) || Bun.deepEquals(size, tab.size)) return;
     tab.size = size;
-    void tab.page?.then((page) => (page.size = { deviceScaleFactor: 0, ...page.size, ...size })).catch(() => {});
+    void tab.page
+      ?.then((page) => {
+        page.size = { deviceScaleFactor: 0, ...page.size, ...size };
+        if (!page.peek) return;
+        this.#endFilm(page);
+        void this.#picture(tab, page, undefined).catch(() => {});
+      })
+      .catch(() => {});
     tellOf(tab, "Veynode.size", size);
   }
 
@@ -622,6 +701,7 @@ export class WebPages {
     const used = this.#use(tab);
     let state: State | undefined;
     try {
+      await this.#beInWindow(tabId, url, tab);
       const at = await inTime(this.#placeOf(tab), () =>
         this.#link === "asks" && isYours(this.#engine())
           ? `${this.#nameOf(this.#engine())} asks the person on this computer whether Veynode may connect. Tell them to allow it there, and try again then`
@@ -883,6 +963,21 @@ export class WebPages {
     });
   }
 
+  /**
+   * Has the window of Veynode have a page from its start, if the person sees its chat there: they see the page itself
+   * then, and it is not loaded anew once they open its tab. Where nothing comes of it, it runs in this node.
+   */
+  async #beInWindow(tabId: string, url: string, tab: Tab): Promise<void> {
+    if (tab.coming) return await tab.coming.promise;
+    if (tab.page || tab.here || tab.popup || !this.#hasWindow || this.isYours(tabId)) return;
+    const coming = (tab.coming = Promise.withResolvers<void>());
+    const timer = setTimeout(coming.resolve, COMES_MS);
+    if (!this.askWindow?.(tabId, url)) coming.resolve();
+    await coming.promise;
+    clearTimeout(timer);
+    tab.coming = undefined;
+  }
+
   /** The page of a tab for an agent: the one there is, or a new one. One after another with those who watch. */
   #placeOf(tab: Tab): Promise<[Running, targetId: string, State]> {
     const found = (tab.showing ?? Promise.resolve()).then(async (): Promise<[Running, string, State]> => {
@@ -1048,6 +1143,7 @@ export class WebPages {
     // What was stopped for the session before does not wait any more.
     if (page.stoppedRequest !== undefined) page.login = page.stoppedRequest = undefined;
     // It is in the form and the size of who watched before.
+    this.#endFilm(page);
     await this.#picture(tab, page, undefined);
     try {
       page.sessionId = await attach(browser, targetId);
@@ -1160,10 +1256,13 @@ export class WebPages {
   #picture(tab: Tab, page: Page, show: WebShow | undefined): Promise<void> {
     const { viewer } = tab;
     const now = async () => {
+      if (show) this.#endFilm(page);
+      // Who only looks has it, and nobody else wants it.
+      if (page.peek) return;
       page.showAgain = now;
       await page.cast?.end();
       // Somebody else may have it by now, who asks for another one.
-      page.cast = show && tab.viewer === viewer ? this.#cast(tab, page, show) : undefined;
+      page.cast = show && tab.viewer === viewer ? this.#castFor(tab, page, show) : undefined;
       if (page.cast) await this.#drawNow(tab, page);
       page.cast?.listen(page.form);
       await page.cast?.begin();
@@ -1173,9 +1272,7 @@ export class WebPages {
     return turn;
   }
 
-  #cast(tab: Tab, page: Page, show: WebShow): Cast {
-    const { browser, sessionId, targetId } = page;
-    const { process } = browser;
+  #castFor(tab: Tab, page: Page, show: WebShow): Cast {
     const { viewer } = tab;
     page.unheard = 0;
     const send: SendPicture = (kind, payload) => {
@@ -1184,6 +1281,12 @@ export class WebPages {
       if (kind === WEB.sound && ++page.unheard > MOST_UNHEARD) return void page.unheard--;
       viewer?.send(kind, payload);
     };
+    return this.#cast(page, show, send);
+  }
+
+  #cast(page: Page, show: WebShow, send: SendPicture): Cast {
+    const { browser, sessionId, targetId } = page;
+    const { process } = browser;
     const pictures = (send: SendPicture) => new PictureCast(process, sessionId, show, send);
     if (show.form !== "video" || !browser.films) return pictures(send);
     const open = (url: string) => openIn(browser, { url, hidden: true });

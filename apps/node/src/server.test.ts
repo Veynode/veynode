@@ -51,6 +51,7 @@ import { ScheduledStore } from "./store/scheduled-store";
 import { runningNode } from "./store/link-key";
 import { PushStore } from "./store/push-store";
 import { fileName, SessionStore } from "./store/session-store";
+import { SuggestedApps } from "./store/suggested-apps";
 
 const ORIGIN = "http://127.0.0.1:5330";
 
@@ -177,6 +178,11 @@ agent({ name: "fake" })
   .onRequest(methods.agent.session.resume, () => {
     // As the real ones: without a prompt there is nothing to go on with.
     if (!existsSync(PROMPTED)) throw new Error("no such session");
+    const gone = join(dirname(process.argv[1]), "gone");
+    if (existsSync(gone)) {
+      if (readFileSync(gone, "utf8") === "once") rmSync(gone);
+      throw new RequestError(-32002, "Resource not found");
+    }
     return {};
   })
   .onRequest("_session/async_task/stop", { parse: (params) => params }, async ({ params, client }) => {
@@ -422,6 +428,7 @@ const start = (port = 0, key = "", onStop?: () => void) =>
     gateway: "http://127.0.0.1:1",
     passing: [],
     config: new ConfigStore(join(home, "data")),
+    suggested: new SuggestedApps(join(home, "data")),
     peers: { port: 0 },
   });
 
@@ -1870,6 +1877,17 @@ test("a chat is done only once what its agent does in the background is over, to
   expect((await rested(undefined)).endedAt).toBeNumber();
 });
 
+test("an agent whose tools changed still says what came of its task in the background, and ends only then", async () => {
+  const { ask, begin, entry, until } = await browser();
+  const sessionId = await begin("tests");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  await ask("session/folders", { sessionId, folders: [home] });
+  await ask("session/stop_task", { sessionId, taskId: "t1" });
+  await until((m) => (JSON.stringify(m).includes("All tests passed") ? true : undefined));
+  await eventually(() => !pids().some(runs));
+});
+
 test("what a chat did in the background is over after a restart, and the chat is done", async () => {
   const { begin, until } = await browser();
   const sessionId = await begin("background");
@@ -2122,6 +2140,36 @@ test("another agent goes on with a chat, and each hears once what it has not see
   expect(back).toMatch(/know by it\.\n\nPerson:\nsecond\n.*You said third\n<\/veynode_context>, fourth$/s);
   const { events } = await after.ask("session/open", { sessionId, after: 0 });
   expect(events.flatMap((one) => (one.type === "agent" ? [one.name] : []))).toEqual(["Other", "Fake"]);
+});
+
+test.each(["for good", "once"])("a chat goes on when its agent says that the session is gone: %s", async (gone) => {
+  const before = await browser();
+  const sessionId = await before.begin("title");
+  await before.ask("session/open", { sessionId, after: 0 });
+  await before.entry("turn_end");
+  // What another agent did since is not all that it does not know then.
+  await before.ask("session/agent", { sessionId, agent: "other" });
+  await before.ask("session/prompt", { sessionId, prompt: text("second") });
+  await before.entry("turn_end", 2);
+  await node.stop();
+  writeFileSync(join(home, "gone"), gone);
+  node = start();
+  const { ask } = await browser();
+  await ask("session/agent", { sessionId, agent: "fake" });
+  const say = async (words: string, nth: number) => {
+    await ask("session/prompt", { sessionId, prompt: text(words) });
+    const { events } = await answer({ ask } as typeof before, sessionId, nth);
+    expect(kinds(events)).not.toContain("error");
+    const last = events.findLast((one) => one.type === "update")?.update;
+    return last?.sessionUpdate === "agent_message_chunk" && last.content.type === "text" ? last.content.text : "";
+  };
+  const told = await say("third", 3);
+  expect(told).toEndWith("</veynode_context>, third");
+  // What the other one was told of the beginning is in what that said.
+  expect(told).toMatch(gone === "once" ? /know by it\.\n\nPerson:\nsecond\n/ : /know by it\.\n\nPerson:\ntitle\n/);
+  expect(told).toContain("Person:\nsecond\n");
+  // Once is enough.
+  expect(await say("fourth", 4)).toBe("You said fourth");
 });
 
 test("an agent has missed nothing when the person only took back a right while another one had the chat", async () => {
@@ -2609,8 +2657,16 @@ test("another MCP server does not end what an agent does in the background", asy
   await entry("turn_end");
   await ask("server/add", { name: "notes", config: { command: "true", env: {} } });
   expect((await ask("session/open", { sessionId, after: 0 })).state.tasks).toHaveLength(2);
-  // It learns of the server when it starts again.
-  await ask("session/stop_task", { sessionId, taskId: "t1" });
+  // It learns of the server when it starts again, once it had its while to say what came of the task.
+  jest.useFakeTimers();
+  try {
+    await ask("session/stop_task", { sessionId, taskId: "t1" });
+    expect((await ask("session/open", { sessionId, after: 0 })).state.tasks).toEqual([]);
+    expect(pids().every(runs)).toBe(true);
+    jest.advanceTimersByTime(60_000);
+  } finally {
+    jest.useRealTimers();
+  }
   await eventually(() => !pids().some(runs));
 });
 

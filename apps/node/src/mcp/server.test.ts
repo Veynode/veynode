@@ -164,3 +164,53 @@ test("a program is started once to know its icon, which is kept", async () => {
   expect(after.get("apps").info.status).toBe("off");
   await after.close();
 });
+
+test.each([404, 400])(
+  "a server with an address that was restarted gets a new session, and the call once: %i",
+  async (status) => {
+    let sessions = new Set<string>();
+    const calls: string[] = [];
+    const http = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      async fetch(request) {
+        if (request.method !== "POST") return new Response(null, { status: 405 });
+        const { id, method, params } = (await request.json()) as {
+          id?: number;
+          method: string;
+          params: { protocolVersion: string };
+        };
+        const say = (answer: object, headers = {}) => Response.json({ jsonrpc: "2.0", id, ...answer }, { headers });
+        if (method === "initialize") {
+          const session = crypto.randomUUID();
+          sessions.add(session);
+          const { protocolVersion } = params;
+          const serverInfo = { name: "http", version: "1" };
+          return say(
+            { result: { protocolVersion, capabilities: { tools: {} }, serverInfo } },
+            { "mcp-session-id": session },
+          );
+        }
+        const session = request.headers.get("mcp-session-id");
+        if (session !== null && !sessions.has(session)) return new Response("Session not found", { status });
+        if (id === undefined) return new Response(null, { status: 202 });
+        if (method !== "tools/call") return say({ error: { code: -32601, message: "Method not found" } });
+        calls.push(session!);
+        return say({ result: { content: [{ type: "text", text: "done" }] } });
+      },
+    });
+    const server = new McpServer("http", { url: `http://127.0.0.1:${http.port}/mcp`, headers: {} }, () => undefined);
+    try {
+      await server.call("work", {});
+      sessions = new Set();
+      const both = await Promise.all([server.call("work", {}), server.call("work", {})]);
+      expect(both).toMatchObject([{ content: [{ text: "done" }] }, { content: [{ text: "done" }] }]);
+      expect(calls).toHaveLength(3);
+      expect(new Set(calls).size).toBe(2);
+      expect(server.info.status).toBe("ready");
+    } finally {
+      await server.close();
+      await http.stop(true);
+    }
+  },
+);

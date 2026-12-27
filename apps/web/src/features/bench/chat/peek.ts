@@ -2,8 +2,8 @@ import { WEB, type WebPointer, type WebSight } from "@veynode/protocol"
 
 import type { DesktopStore } from "../../../data/desktop"
 import type { WebStore } from "../../../data/web"
-import { ackOf, type Player, playerOn, readFrame } from "../../../shell/frames"
-import { pictureOf } from "../web/page"
+import { ackOf, canDecode, type Player, playerOn, readFrame } from "../../../shell/frames"
+import { isVideo, pictureOf } from "../web/page"
 
 /** The page may be on its way to another place, such as the window of `vn desktop`. */
 const AGAIN_MS = 1_000
@@ -40,14 +40,19 @@ export function peekPage(
   web: WebStore,
   tab: { sessionId: string; id: string },
   size: { width: number; height: number },
-  { player }: Eye,
+  eye: Eye,
   on: OnPage,
 ): () => void {
+  const { player } = eye
+  let films = canDecode()
   let isOver = false
   let next: ReturnType<typeof setTimeout> | undefined
   let newest = 0
   let close = () => {}
   const begin = () => {
+    // What comes now may number its frames as what came before.
+    player.restart()
+    newest = 0
     let isGone = false
     const again = () => {
       if (isGone || isOver) return
@@ -55,29 +60,44 @@ export function peekPage(
       close()
       next = setTimeout(begin, AGAIN_MS)
     }
-    const link = web.watch(tab.sessionId, tab.id, size, {
-      hear: (kind, payload) => {
-        if (kind === WEB.text) {
-          const { method, params } = JSON.parse(decoder.decode(payload)) as { method: string; params: never }
-          if (method === "Veynode.sight") on.sight(params)
-          else if (method === "Veynode.pointer") on.pointer(params)
-        } else if (kind === WEB.picture)
-          pictureOf(payload).then(
-            ({ number, picture }) => {
-              if (isOver) return picture.close()
-              link.send(JSON.stringify({ method: "Veynode.drawn" }))
-              // Two are read side by side, and the simpler one is through first.
-              if (number < newest) return picture.close()
-              newest = number
-              player.draw(picture)
-            },
-            () => {},
-          )
+    const link = web.watch(
+      tab.sessionId,
+      tab.id,
+      { ...size, ...(films && { form: "video" as const }) },
+      {
+        hear: (kind, payload) => {
+          if (kind === WEB.text) {
+            const { method, params } = JSON.parse(decoder.decode(payload)) as { method: string; params: never }
+            if (method === "Veynode.sight") on.sight(params)
+            else if (method === "Veynode.pointer") on.pointer(params)
+          } else if (isVideo(kind)) {
+            const frame = isOver || isGone ? undefined : readFrame(payload)
+            if (frame) player.play(frame)
+          } else if (kind === WEB.picture)
+            pictureOf(payload).then(
+              ({ number, picture }) => {
+                if (isOver) return picture.close()
+                drawn(number)
+                // Two are read side by side, and the simpler one is through first.
+                if (number < newest) return picture.close()
+                newest = number
+                player.draw(picture)
+              },
+              () => {},
+            )
+        },
+        closed: again,
+        gone: () => void (isGone = true),
+        moved: () => {},
       },
-      closed: again,
-      gone: () => void (isGone = true),
-      moved: () => {},
-    })
+    )
+    const drawn = (number: number) => link.send(JSON.stringify({ method: "Veynode.drawn", params: { number } }))
+    eye.decoded = (_generation, sequence) => drawn(sequence)
+    // This browser cannot show it: pictures it can.
+    eye.failed = () => {
+      films = false
+      again()
+    }
     close = link.close
     link.opened.catch(again)
   }
@@ -85,7 +105,9 @@ export function peekPage(
   return () => {
     isOver = true
     clearTimeout(next)
+    eye.decoded = eye.failed = undefined
     close()
+    player.restart()
   }
 }
 

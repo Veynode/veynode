@@ -60,10 +60,7 @@ export type AgentProgram = Agent & {
   version?: () => Promise<string | undefined>;
   /** The version it has to have at least. */
   oldest?: string;
-  /**
-   * For an agent that names no mode in which it asks for nothing: Veynode adds one, and says yes for the person. The
-   * agent is in this mode of its own meanwhile.
-   */
+  /** The mode of its own it is in while Veynode says yes for the person, where that is not the one `modeBehind` finds. */
   bypassIn?: string;
   /** The person got it, from the Marketplace or as a program of their own. */
   isAdded?: true;

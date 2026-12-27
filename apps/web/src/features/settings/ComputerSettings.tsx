@@ -12,26 +12,32 @@ import {
   SwitchAction,
 } from "@veynode/ui"
 
-import { hasUpdate, isPlaceHeld, type Place, placeKey } from "../../data/nodes"
+import { isPlaceHeld, type Place, placeKey } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { stateOf, useWayBack } from "../../shell/reach"
+import { ComputerUse } from "./ComputerUse"
 import { diskQuery } from "./queries"
 import { Row, RowActions, Rows } from "./Rows"
+import { UpdateMark } from "./UpdateMark"
 import { whyByHand } from "./updates"
+import { canStart, isUnderWay, upToDate, useUpdating, wordsOf } from "./updating"
 
 /** What is set on one computer. */
 export function ComputerSettings({ place }: { place: Place }) {
   if (!isPlaceHeld(place)) return <Away place={place} />
   const { canPreventSleep, update } = place.view
   return (
-    <Rows>
-      {canPreventSleep && <Sleep place={place} />}
-      <Disk place={place} />
-      {place.view.protocol >= SUGGESTS_SINCE && <SuggestApps place={place} />}
-      {update && !update.byHand && <AutoUpdate place={place} />}
-      {update && <Version place={place} />}
-    </Rows>
+    <div className="flex flex-col gap-4">
+      <ComputerUse place={place} />
+      <Rows>
+        {canPreventSleep && <Sleep place={place} />}
+        <Disk place={place} />
+        {place.view.protocol >= SUGGESTS_SINCE && <SuggestApps place={place} />}
+        {update && !update.byHand && <AutoUpdate place={place} />}
+        {update && <Version place={place} />}
+      </Rows>
+    </div>
   )
 }
 
@@ -125,7 +131,7 @@ function AutoUpdate({ place: { node, view } }: { place: Place }) {
   return (
     <SwitchAction
       name="Update automatically"
-      detail="Installs when idle"
+      detail={view.update?.fromStore ? "Installs when idle, and ends open terminals" : "Installs when idle"}
       checked={view.config.autoUpdate}
       onChange={(autoUpdate) => set.mutate({ autoUpdate })}
     />
@@ -133,24 +139,33 @@ function AutoUpdate({ place: { node, view } }: { place: Place }) {
 }
 
 function Version({ place }: { place: Place }) {
-  const navigator = useAppNavigator()
+  const { step: stepOf, start, show } = useUpdating()
   const check = useMutation(nodeMutation("update/check", place.node))
-  const { version, next, byHand } = place.view.update ?? {}
+  const step = stepOf(place)
+  const { update } = place.view
+  const byHand = update?.byHand
   return (
     <Row
       name="Version"
-      detail={next ? `${version} → ${next}` : check.isSuccess ? `${version} · Up to date` : version}
+      detail={step ? wordsOf(place, step) : check.isSuccess && update ? upToDate(update) : update?.version}
       problem={byHand && "By hand"}
       reason={byHand && whyByHand[byHand.why]}
     >
-      {hasUpdate(place) ? (
-        <Button size="sm" variant="outline" onClick={() => navigator.openOverlay("update")}>
+      <UpdateMark step={step} />
+      {!step ? (
+        <Button size="sm" variant="outline" busy={check.isPending} onClick={() => check.mutate({})}>
+          Check
+        </Button>
+      ) : canStart(step) ? (
+        <Button size="sm" onClick={() => void start([place])}>
           Update
         </Button>
       ) : (
-        <Button size="sm" variant="outline" disabled={check.isPending} onClick={() => check.mutate({})}>
-          {check.isPending ? "Checking…" : "Check"}
-        </Button>
+        !isUnderWay(step) && (
+          <Button size="sm" variant="outline" onClick={() => show([place])}>
+            Show
+          </Button>
+        )
       )}
     </Row>
   )

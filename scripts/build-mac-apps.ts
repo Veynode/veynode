@@ -10,8 +10,8 @@ const SOURCE = String.raw`
 /*
  * mac-apps list: prints the apps there are as JSON, those that are open first.
  * mac-apps icon <path of an app> <pixels>: prints its icon as a PNG.
- * mac-apps shrink <png> <jpg> <pixels>: writes it as a JPEG whose longer side is not above that, and without the shadow
- * that a window has around it.
+ * mac-apps shrink <png> <jpg> <pixels> [<x> <y> <width> <height>]: writes it as a JPEG whose longer side is not above that, and without the shadow
+ * that a window has around it. With the last four only that part of the window, each from 0 to 1.
  * mac-apps watch: prints a line of JSON each time both Command keys are down, about the app in front. It ends with
  * its input, so not later than whoever has started it.
  */
@@ -105,11 +105,15 @@ static CGRect solid_part(CGImageRef picture) {
   return left < right && top < bottom ? CGRectMake(left, top, right - left, bottom - top) : all;
 }
 
-static int shrink(NSString *from, NSString *to, int most) {
+static int shrink(NSString *from, NSString *to, int most, CGRect part) {
   CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:from], NULL);
   CGImageRef picture = source ? CGImageSourceCreateImageAtIndex(source, 0, NULL) : NULL;
   if (!picture || most < 1) return 1;
-  CGImageRef window = CGImageCreateWithImageInRect(picture, solid_part(picture));
+  CGRect solid = solid_part(picture);
+  CGImageRef window = CGImageCreateWithImageInRect(picture, CGRectIntegral(CGRectMake(
+    solid.origin.x + part.origin.x * solid.size.width, solid.origin.y + part.origin.y * solid.size.height,
+    part.size.width * solid.size.width, part.size.height * solid.size.height)));
+  if (!window) return 1;
   double width = CGImageGetWidth(window), height = CGImageGetHeight(window), by = MIN(1, most / MAX(width, height));
   CGRect small = CGRectMake(0, 0, MAX(1, round(width * by)), MAX(1, round(height * by)));
   CGColorSpaceRef colors = CGImageGetColorSpace(window);
@@ -167,7 +171,9 @@ int main(int argc, char **argv) {
   @autoreleasepool {
     if (argc == 2 && strcmp(argv[1], "list") == 0) return list();
     if (argc == 4 && strcmp(argv[1], "icon") == 0) return icon(@(argv[2]), atoi(argv[3]));
-    if (argc == 5 && strcmp(argv[1], "shrink") == 0) return shrink(@(argv[2]), @(argv[3]), atoi(argv[4]));
+    if ((argc == 5 || argc == 9) && strcmp(argv[1], "shrink") == 0)
+      return shrink(@(argv[2]), @(argv[3]), atoi(argv[4]),
+        argc == 5 ? CGRectMake(0, 0, 1, 1) : CGRectMake(atof(argv[5]), atof(argv[6]), atof(argv[7]), atof(argv[8])));
     if (argc == 2 && strcmp(argv[1], "watch") == 0) return watch();
   }
   return 2;

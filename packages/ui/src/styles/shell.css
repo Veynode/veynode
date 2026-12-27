@@ -59,9 +59,11 @@
 [data-slot="shell"] .wterm ::selection {
   background: var(--term-selection-bg);
 }
-/* What is selected with the keyboard up, which iOS does not draw. */
-[data-slot="shell"] ::highlight(held-text) {
-  background: var(--term-selection-bg);
+/* What is selected with the keyboard up, which iOS does not draw. Only there: see `data-marks` in components.css. */
+@supports (-webkit-touch-callout: none) {
+  [data-slot="shell"] ::highlight(held-text) {
+    background: var(--term-selection-bg);
+  }
 }
 /* Its ends, which a finger drags: a line as high as the text, and a dot on it. The place to touch is larger. */
 [data-slot="held-end"] {
@@ -121,9 +123,10 @@
 [data-slot="shell"] .term-grid {
   min-width: max-content;
 }
-/* Without the blank rows at its end that it has only from a larger page. A picture takes more than its rows say. */
-[data-slot="shell"] .wterm:not(.has-image-flow) .term-grid {
-  height: var(--shell-grid, auto);
+/* It gets a height without the blank rows at its end that it has only from a larger page. A picture takes more than its
+   rows say. */
+[data-slot="shell"] .wterm.has-image-flow .term-grid {
+  height: auto !important;
 }
 /* What to do with the text that is selected: at the text, but never out of what it is in. */
 [data-slot="selection-bar"] {

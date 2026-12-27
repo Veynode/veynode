@@ -179,7 +179,7 @@ export class Screens {
 
   async #runThere(
     { id, name, look, run, system }: OtherComputer,
-    { sessionId, pointer, ask: askPerson, isBypassed = () => false }: OwnUser,
+    { sessionId, pointer, ask: askPerson, isBypassed = () => false, isAuto = () => false }: OwnUser,
     tool: { name: string; args: Record<string, unknown>; acts: boolean },
   ): Promise<CallToolResult["content"]> {
     const began = Date.now();
@@ -189,6 +189,7 @@ export class Screens {
     const consent = abroad.get(id) ?? new Consent(new Allowances(onAllowed));
     abroad.set(id, consent);
     consent.isBypassed = isBypassed;
+    consent.isAuto = isAuto;
     const isStopped = () => this.#abroad.get(sessionId)?.get(id) !== consent;
     const why = await look();
     if (why !== undefined) throw new Error(`${name} ${why}`);

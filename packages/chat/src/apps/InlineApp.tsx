@@ -14,6 +14,8 @@ export type InlineAppProps = {
   height: number | undefined
   /** Why its server cannot be asked now, in a few words. */
   problem?: string | undefined
+  /** As `AppSlot` has it. */
+  covered?: boolean | undefined
   /** Brings it beside the chat. */
   onOpen: () => void
   /** Ends it, and leaves its card. */
@@ -21,7 +23,7 @@ export type InlineAppProps = {
 }
 
 /** An App that runs in the conversation itself, under a line of ours that says which one it is, and from whom. */
-export function InlineApp({ app, host, height, problem, onOpen, onClose }: InlineAppProps) {
+export function InlineApp({ app, host, height, problem, covered, onOpen, onClose }: InlineAppProps) {
   const shown = height !== undefined
   return (
     <div data-slot="app-inline" data-shown={shown || undefined}>
@@ -31,7 +33,7 @@ export function InlineApp({ app, host, height, problem, onOpen, onClose }: Inlin
         <AppCard app={app} onOpen={onOpen} />
       )}
       <Room title={app.title} height={height ?? TRIAL} shown={shown}>
-        <AppSlot host={host} onExpand={onOpen} />
+        <AppSlot host={host} covered={covered} onExpand={onOpen} />
       </Room>
     </div>
   )

@@ -3,8 +3,8 @@ import type { BackgroundTask, SessionEntry, SessionState, Workflow } from "@veyn
 import { BackgroundTasks } from "./background-tasks";
 import { type ClaudeTaskNews, workflowAfter } from "./claude-workflow";
 
-/** A workflow says more often how it goes than anybody reads. */
-const TELL_MS = 500;
+/** A workflow says more often how it goes than anybody reads, and each time costs a phone some battery. */
+const TELL_MS = 1000;
 
 type Shown = Pick<SessionState, "tasks" | "endedTasks">;
 

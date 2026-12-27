@@ -4,6 +4,7 @@ import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "rea
 import { fingerEnds } from "../../shell/finger-ends"
 import { glide } from "../../shell/pad/glide"
 import { reachOf, trackpad, type Way } from "../../shell/pad/trackpad"
+import { type Size, wholeScale } from "../../shell/pad/view"
 import { isMac } from "../../shell/shortcuts"
 import { fillField, softKeyOf } from "../../shell/soft-keyboard"
 import { isModifier, LostKeys, Modifiers } from "./lost-keys"
@@ -27,10 +28,10 @@ const SWIPES: Record<Way, string> = { up: "ArrowUp", down: "ArrowDown", left: "A
 const between = (value: number) => Math.max(0, Math.min(1, value))
 
 /** Where the picture is in the canvas's box, which it does not fill. */
-function pictureIn(canvas: HTMLCanvasElement) {
+function pictureIn(canvas: HTMLCanvasElement, size: Size) {
   const box = canvas.getBoundingClientRect()
-  const scale = Math.min(box.width / canvas.width, box.height / canvas.height)
-  const [width, height] = [canvas.width * scale, canvas.height * scale]
+  const scale = wholeScale(box, size)
+  const [width, height] = [size.width * scale, size.height * scale]
   return { left: box.left + (box.width - width) / 2, top: box.top + (box.height - height) / 2, width, height }
 }
 
@@ -40,13 +41,14 @@ export type Stream = "opening" | "live" | "paused"
 /**
  * The person's mouse, fingers and keys on the picture of a screen. A mouse points where it is. Fingers use the picture
  * as a trackpad, and `pad` where there is one: then a tap on the picture clicks where the finger is. On a Mac three of
- * them do what they do on its own, and do not drag. `onPoint`: where the pointer is now. `onDrag`: a finger holds the
+ * them do what they do on its own, and do not drag. `size`: of the picture. `onPoint`: where the pointer is now. `onDrag`: a finger holds the
  * button, or lets it go. `onLeave`: the keys are to be this page's again. What it returns is for what
  * is on the page: `hold` keeps a key down until the next key or click, which it is for, `press` presses some together,
  * `keepDown` has them down until what it returns is called, as a finger on a real key does, and `roll` scrolls by px, as a finger does. `stream`: only a live one tells the computer.
  */
 export function useHands({
   canvas,
+  size,
   pad,
   field,
   active,
@@ -59,6 +61,7 @@ export function useHands({
   onLeave,
 }: {
   canvas: RefObject<HTMLCanvasElement | null>
+  size: RefObject<Size | null>
   pad: HTMLElement | null
   field: RefObject<HTMLTextAreaElement | null>
   active: boolean
@@ -205,7 +208,8 @@ export function useHands({
     point(at.current)
 
     const follow = (e: Pick<PointerEvent, "clientX" | "clientY">) => {
-      const picture = pictureIn(el)
+      if (!size.current) return
+      const picture = pictureIn(el, size.current)
       point({ x: (e.clientX - picture.left) / picture.width, y: (e.clientY - picture.top) / picture.height })
     }
     const button = (down: boolean, button: number) => {
@@ -231,7 +235,8 @@ export function useHands({
     }
     const rolls = glide((x, y) => scroll(x, y, LINE_PX))
     const movePointer = (x: number, y: number, reach: number) => {
-      const picture = pictureIn(el)
+      if (!size.current) return
+      const picture = pictureIn(el, size.current)
       point({ x: at.current.x + (x * reach) / picture.width, y: at.current.y + (y * reach) / picture.height })
       tell({ type: "move", at: at.current })
     }
@@ -356,7 +361,7 @@ export function useHands({
       }
       el.removeEventListener("wheel", wheel)
     }
-  }, [active, system, canvas, pad, field])
+  }, [active, system, canvas, size, pad, field])
 
   useEffect(() => {
     const el = field.current

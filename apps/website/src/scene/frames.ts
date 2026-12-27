@@ -365,6 +365,11 @@ function fetchApp() {
   });
 }
 
-/** Whether a finger may show itself on it: it shows the desktop, and nobody is using it. */
+/** Whether a finger may show itself on it: it shows the desktop, its part of the page is seen, and nobody is using it. */
 export const isIdle = (l: Live) =>
-  l.key === "desk" && isReady(l) && !l.isUsed && l.isNear && l.el.getBoundingClientRect().top < innerHeight;
+  l.key === "desk" &&
+  isReady(l) &&
+  !l.isUsed &&
+  l.isNear &&
+  l.el.getBoundingClientRect().top < innerHeight &&
+  l.zone.getBoundingClientRect().bottom > 0;

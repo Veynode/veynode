@@ -16,6 +16,8 @@ export type KeptServer = McpServerConfig & {
   /** What it said last, so that nobody has to start it to know. */
   entries?: AppEntry[] | undefined;
   opens?: FileApp[] | undefined;
+  /** The names of its tools that bring an App. */
+  brings?: string[] | undefined;
   /** Its own icon, as a data URL, or null when it has none. */
   logo?: string | null | undefined;
   signIn?: KeptSignIn | undefined;
@@ -64,7 +66,7 @@ export class McpConfigStore {
   /** Another thing about one of them. Nothing, when it is not there any more. */
   change(
     name: string,
-    change: Pick<KeptServer, "switchedOff" | "shared" | "entries" | "opens" | "logo" | "signIn">,
+    change: Pick<KeptServer, "switchedOff" | "shared" | "entries" | "opens" | "brings" | "logo" | "signIn">,
   ): void {
     const known = this.#configs[name];
     if (known) this.set(name, { ...known, ...change });

@@ -104,10 +104,10 @@ test.each(isBuilt ? [undefined, MAC_APPS] : [undefined])("a picture gets smaller
   const home = mkdtempSync(join(tmpdir(), "veynode-picture-"));
   try {
     shrinkWith(program);
-    const sizeOf = async (png: Buffer, most: number) => {
+    const sizeOf = async (png: Buffer, most: number, part?: Parameters<typeof smallPicture>[2]) => {
       const path = join(mkdtempSync(join(home, "one-")), "window.png");
       writeFileSync(path, png);
-      const { data } = await smallPicture(path, most);
+      const { data } = await smallPicture(path, most, part);
       const { width, height } = await new Bun.Image(Buffer.from(data, "base64")).metadata();
       return [width, height];
     };
@@ -118,6 +118,9 @@ test.each(isBuilt ? [undefined, MAC_APPS] : [undefined])("a picture gets smaller
     const isIn = (x: number, y: number) => x >= 30 && x < 430 && y >= 10 && y < 210;
     const inShadow = pictured(500, 300, (x, y) => (isIn(x, y) ? 255 : 100));
     if (program) expect(await sizeOf(inShadow, 2000)).toEqual([400, 200]);
+    // A part is one of the window, and not of its shadow.
+    const part = { x: 0.5, y: 0.25, width: 0.25, height: 0.5 };
+    if (program) expect(await sizeOf(inShadow, 2000, part)).toEqual([100, 100]);
   } finally {
     shrinkWith(undefined);
     rmSync(home, { recursive: true, force: true });

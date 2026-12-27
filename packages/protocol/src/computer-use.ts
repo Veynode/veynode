@@ -45,6 +45,8 @@ export type ScreenAnswer =
         once: boolean | "always";
         yes?: string;
         decline?: string;
+        /** Nobody is asked while the person lets the agent decide by itself. */
+        auto?: true;
         card?: AskCard;
       };
     }

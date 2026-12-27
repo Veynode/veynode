@@ -36,7 +36,7 @@ type Wanted =
   | { kind: "terminal"; instead?: string | undefined; for?: "browser"; signsInTo?: string }
   | { kind: "chat" | "details" | "files" | "desktop"; instead?: string | undefined }
   | { kind: "own"; app: OwnApp; instead?: string | undefined }
-  | { kind: "web"; url?: string | undefined; instead?: string | undefined }
+  | { kind: "web"; url?: string | undefined; engine?: string | undefined; instead?: string | undefined }
   | { kind: "app"; appId: string }
   | { kind: "screen"; of: string; name: string; instead?: string | undefined }
   | { kind: "entry"; server: string; of?: string | undefined; tool: string; instead?: string | undefined }

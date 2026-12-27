@@ -9,6 +9,7 @@ export {
   useMode,
   useNavigator,
   usePage,
+  usePageShown,
   useStackState,
 } from "./context";
 export { useBleed } from "./bleed";

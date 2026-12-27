@@ -12,7 +12,7 @@ export const Route = createFileRoute("/install")({
       path: "/install",
       title: "Install Veynode on Windows, Mac or Linux",
       description:
-        "Three steps with pictures, also if you have never opened PowerShell or a terminal: open it, paste one line, start Veynode.",
+        "On Windows from the Microsoft Store, on a Mac or Linux with one line. Each step with a picture, also if you have never opened a terminal.",
       headline: "Install Veynode",
     }),
   component: Page,

@@ -18,7 +18,7 @@ import {
 } from "react";
 import type { Entry } from "../match";
 import type { StackState } from "../navigator";
-import { PageProvider, renderPage, useNavigator, usePreparedPage, useStackState } from "./context";
+import { PageProvider, PageShownContext, renderPage, useNavigator, usePreparedPage, useStackState } from "./context";
 import { avoidKeyboard, getKeyboardState, isTextEntry, subscribeKeyboard } from "@veynode/keyboard";
 import type { BrowserInfo } from "@veynode/keyboard/window";
 import { BARS_AWAY } from "../bleed";
@@ -468,7 +468,9 @@ export function StackView(props: StackViewProps): ReactNode {
                 outline: "none",
               }}
             >
-              <Page entry={entry} render={props.renderPage ?? renderPage} />
+              <PageShownContext value={isVisible(entry)}>
+                <Page entry={entry} render={props.renderPage ?? renderPage} />
+              </PageShownContext>
             </div>
           );
         })}

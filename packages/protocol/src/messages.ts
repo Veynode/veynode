@@ -146,6 +146,10 @@ export type Results = {
   "app/call": AppResult;
   "app/read": AppResult;
   "app/note": null;
+  "app/tools": null;
+  "app/answer": null;
+  "app/state": Record<string, unknown> | null;
+  "app/keep_state": null;
   "config/set": null;
   "computer_use/status": ComputerUseStatus;
   "computer_use/settings": null;
@@ -387,6 +391,15 @@ export type NodeMessage =
   /** For a connection that asked for it: see `notices/set`. */
   | { event: "notice"; notice: Notice }
   /** For the sessions this connection has open. */
+  /** The agent uses a tool that an App has in itself, and this page has that open: `app/tools`. The answer is `app/answer`. */
+  | {
+      event: "app_call";
+      call: string;
+      sessionId: string;
+      appId: string;
+      tool: string;
+      arguments: Record<string, unknown>;
+    }
   | { event: "state"; sessionId: string; state: Partial<SessionState> }
   | { event: "log"; sessionId: string; entries: SessionEvent[] }
   /** Its log is gone from this entry on (`session/edit`): what a page has of it is to be read anew. */

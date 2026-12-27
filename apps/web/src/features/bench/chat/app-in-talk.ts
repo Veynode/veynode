@@ -34,7 +34,7 @@ export function useAppInTalk(sessionId: string, timeline: Timeline | undefined):
   const { active } = usePage()
   const [seen, setSeen] = useState(active)
   if (active && !seen) setSeen(true)
-  const last = draws && timeline ? lastApp(timeline) : undefined
+  const last = draws && timeline ? lastApp(timeline, (id) => apps.running(sessionId, id) !== undefined) : undefined
   // It may be in what the page has not read, or has let go of: then the one that runs goes on.
   const isKnown = last !== undefined || (timeline !== undefined && !timeline.earlier)
   const height = useSyncExternalStore(

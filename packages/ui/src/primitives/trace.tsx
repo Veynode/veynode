@@ -76,19 +76,21 @@ function TraceSpark() {
         })
       }
     >
-      <svg viewBox={`0 0 ${STARS.length * SIZE} ${SIZE}`} stroke="currentColor" strokeLinecap="round">
-        {STARS.map(([rays, reach, width, turn], i) => (
-          <path
-            key={i}
-            strokeWidth={width}
-            d={Array.from({ length: rays }, (_, ray) => {
-              const angle = ((ray / rays) * 360 + turn - 90) * (Math.PI / 180)
-              const to = [Math.cos(angle) * reach, Math.sin(angle) * reach].map((n) => n.toFixed(2))
-              return `M${(i + 0.5) * SIZE} ${SIZE / 2}l${to.join(" ")}`
-            }).join("")}
-          />
-        ))}
-      </svg>
+      <span>
+        <svg viewBox={`0 0 ${STARS.length * SIZE} ${SIZE}`} stroke="currentColor" strokeLinecap="round">
+          {STARS.map(([rays, reach, width, turn], i) => (
+            <path
+              key={i}
+              strokeWidth={width}
+              d={Array.from({ length: rays }, (_, ray) => {
+                const angle = ((ray / rays) * 360 + turn - 90) * (Math.PI / 180)
+                const to = [Math.cos(angle) * reach, Math.sin(angle) * reach].map((n) => n.toFixed(2))
+                return `M${(i + 0.5) * SIZE} ${SIZE / 2}l${to.join(" ")}`
+              }).join("")}
+            />
+          ))}
+        </svg>
+      </span>
     </span>
   )
 }

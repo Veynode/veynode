@@ -166,6 +166,10 @@ const ASKING_NOTHING = [...NAMED_AS_OURS, "yolo"];
 export const isBypassed = (config: SessionConfigOption[]): boolean =>
   config.some(({ category, currentValue }) => category === "mode" && ASKING_NOTHING.includes(plainName(currentValue)));
 
+/** Whether the agent decides by itself what it asks about, as Claude Code does in the mode of that name. */
+export const isAuto = (config: SessionConfigOption[]): boolean =>
+  config.some(({ category, currentValue }) => category === "mode" && plainName(currentValue) === "auto");
+
 /** Whether that is a mode of Veynode's, of which the agent knows nothing. */
 export const isBypassedByUs = (config: SessionConfigOption[]): boolean =>
   config.some(

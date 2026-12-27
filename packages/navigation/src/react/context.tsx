@@ -32,6 +32,8 @@ interface StackContextValue {
 
 const StackContext = createContext<StackContextValue | null>(null);
 const PageContext = createContext<Entry | null>(null);
+/** Said by the view that places the pages. */
+export const PageShownContext = createContext(true);
 
 export interface StackProviderProps {
   readonly navigator: Navigator;
@@ -138,6 +140,12 @@ export function usePage(): PageInfo {
   const active = inStack && (mode === "split" || entry.depth === state.stack.length - 1);
   return { entry, backTo, active, goBack: () => navigator.up({ from: entry }) };
 }
+
+/**
+ * Whether this page can be seen: unlike `active`, also while it slides, or a finger drags the one over it aside. For what
+ * has to be there again by then.
+ */
+export const usePageShown = (): boolean => useContext(PageShownContext);
 
 export function renderPage(entry: Entry): ReactNode {
   const View = entry.route.view as PageComponent | undefined;

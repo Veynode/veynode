@@ -24,6 +24,7 @@ import { bridged } from "./bridge";
 import { CLAUDE_MESSAGE, type ClaudeContext, type ClaudeMessage } from "./claude-context";
 import { TASKS, tasksOf, type Unlisted, withoutTaskUpdates } from "./claude-tasks";
 import type { ClaudeTaskNews } from "./claude-workflow";
+import type { ClaudeStream } from "./claude-writing";
 import { isEnding } from "./ending";
 import { withGoalTurns } from "./codex-goal";
 import { withElsewhere } from "./codex-shared";
@@ -44,6 +45,8 @@ export type AgentHandlers = {
   onTasks?: (sessionId: string, tasks: BackgroundTask[]) => void;
   /** How one of them goes, or how it ended. */
   onTask?: (sessionId: string, news: ClaudeTaskNews) => void;
+  /** What its model says, as it comes. */
+  onStream?: (sessionId: string, piece: ClaudeStream) => void;
   /** How many more tasks it has. */
   onUnlisted?: (now: Unlisted) => void;
   /** The page on which the person signs in, which it opens itself in the browser here. */
@@ -129,6 +132,7 @@ export async function connectAgent(
     })
     .onNotification(CLAUDE_MESSAGE, { parse: (params) => params as ClaudeMessage }, ({ params }) => {
       const { sessionId, message } = params;
+      if ("event" in message) return handlers.onStream?.(sessionId, message);
       if ("task_id" in message) return handlers.onTask?.(sessionId, message);
       if (message.context_usage) contexts.set(sessionId, message.context_usage);
       if (message.tasks) handlers.onTasks?.(sessionId, tasksOf(message.tasks));

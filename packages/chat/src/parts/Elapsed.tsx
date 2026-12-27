@@ -1,5 +1,5 @@
 import { TraceDescription } from "@veynode/ui"
-import { useEffect, useState } from "react"
+import { createContext, useContext, useLayoutEffect, useState } from "react"
 
 /** What is over sooner needs no number. */
 const LONG = 5
@@ -13,13 +13,18 @@ export const spent = (seconds: number) => {
   return minutes === 0 ? `${seconds}s` : `${minutes}m ${two(seconds % 60)}s`
 }
 
+/** Whether it can be seen what goes on: under another page nothing is counted. */
+export const IsSeenContext = createContext(true)
+
 /** How long it goes on already. Undefined for what does not. */
 export function useSeconds(since: number): number
 export function useSeconds(since: number | undefined): number | undefined
 export function useSeconds(since: number | undefined): number | undefined {
   const [seconds, setSeconds] = useState(0)
-  useEffect(() => {
-    if (since === undefined) return
+  const isSeen = useContext(IsSeenContext)
+  // Before the browser draws: once it is seen again it is right at once.
+  useLayoutEffect(() => {
+    if (since === undefined || !isSeen) return
     let timer: ReturnType<typeof setTimeout>
     const count = () => {
       const gone = Date.now() - since
@@ -29,7 +34,7 @@ export function useSeconds(since: number | undefined): number | undefined {
     }
     count()
     return () => clearTimeout(timer)
-  }, [since])
+  }, [since, isSeen])
   return since === undefined ? undefined : seconds
 }
 

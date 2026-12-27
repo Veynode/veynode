@@ -131,7 +131,7 @@ function Server({ place, server }: { place: Place; server: McpServerInfo }) {
           size="sm"
           variant="outline"
           aria-label={`Sign in to ${name}`}
-          disabled={isPending}
+          busy={isPending}
           onClick={() => signIn(server)}
         >
           Sign in

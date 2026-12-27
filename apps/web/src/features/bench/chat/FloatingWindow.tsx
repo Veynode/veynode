@@ -1,6 +1,6 @@
 import { AppSlot } from "@veynode/chat"
 import type { Timeline } from "@veynode/chat/log"
-import { useMode, usePage } from "@veynode/navigation/react"
+import { useMode, usePage, usePageShown } from "@veynode/navigation/react"
 import {
   AnimatePresence,
   Button,
@@ -157,6 +157,7 @@ function Window({
   onAway: () => void
 }) {
   const isPhone = useMode() === "stack"
+  const isCovered = !usePageShown()
   const box = useRef<HTMLDivElement>(null)
   const hold = useRef<Hold>(undefined)
   const fingers = useRef(new Map<number, Point>())
@@ -368,7 +369,7 @@ function Window({
                 className="pointer-events-none absolute top-0 left-0 block origin-top-left"
                 style={{ ...APP, scale: `${width / APP.width}` }}
               >
-                <AppSlot host={what.host} onExpand={onOpen} />
+                <AppSlot host={what.host} covered={isCovered} onExpand={onOpen} floats />
               </span>
             ) : (
               <Picture key={what.tab.id} sessionId={sessionId} tab={what.tab} isUsed={isUsed} />

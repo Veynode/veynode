@@ -9,13 +9,16 @@ import { FrontWindow } from "./front-window";
 /** Stands for agent-desktop: a picture is quick, and what is in a window is not known there. */
 const HANDS = `const [command, , path] = process.argv.slice(2);
 if (command === "list-windows")
-  console.log(JSON.stringify({ ok: true, data: [{ id: "w-6", app_name: "Mail", pid: 3 }, { id: "w-7", app_name: "Notes", pid: 2, is_focused: true, bounds: { x: -9, y: 20, width: 800, height: 600 } }] }));
+  console.log(JSON.stringify({ ok: true, data: [{ id: "w-8", app_name: "Slow", pid: 5 }, { id: "w-6", app_name: "Mail", pid: 3 }, { id: "w-7", app_name: "Notes", pid: 2, is_focused: true, bounds: { x: -9, y: 20, width: 800, height: 600 } }] }));
 else if (command === "screenshot") {
   await Bun.write(path, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
   console.log(JSON.stringify({ ok: true, data: {} }));
 } else if (process.argv.includes("--window-id=w-7"))
   console.log(JSON.stringify({ ok: true, data: { app: "Notes", tree: { ref_id: "@e1", role: "text", name: "Milk" } } }));
-else console.log(JSON.stringify({ ok: false, error: { code: "PERM_DENIED" } }));
+else if (process.argv.includes("--window-id=w-8")) {
+  while (!(await Bun.file(import.meta.dir + "/go").exists())) await Bun.sleep(5);
+  console.log(JSON.stringify({ ok: true, data: { app: "Slow", tree: {} } }));
+} else console.log(JSON.stringify({ ok: false, error: { code: "PERM_DENIED" } }));
 `;
 
 test("the window in front is sent as a picture, then with its words, and Veynode's own is not", async () => {
@@ -37,6 +40,7 @@ test("the window in front is sent as a picture, then with its words, and Veynode
     // The second press comes before the first is done.
     await Promise.all([1, 2].map(() => shots.take({ pid: 2, app: "Notes" })));
     expect(said).toMatchObject([
+      { command: "shot-pressed" },
       { command: "shot-begins", at: { x: -9, y: 20, width: 800, height: 600 } },
       { command: "shot", app: "Notes", picture: { data: expect.any(String) } },
       { command: "shot-text", text: 'Notes\ntext "Milk"' },
@@ -52,7 +56,19 @@ test("the window in front is sent as a picture, then with its words, and Veynode
     said.length = 0;
     const at = { x: -2, y: 20, width: 786, height: 593 };
     await shots.take({ pid: 2, app: "Notes", at });
-    expect(said[0]).toMatchObject({ command: "shot-begins", at });
+    expect(said[1]).toMatchObject({ command: "shot-begins", at });
+    // The next one does not wait for the words of a large window.
+    said.length = 0;
+    const slow = shots.take({ pid: 5, app: "Slow" });
+    while (!said.some((one) => "command" in one && one.command === "shot")) await Bun.sleep(1);
+    await Bun.sleep(0);
+    await shots.take({ pid: 2, app: "Notes" });
+    writeFileSync(join(folder, "go"), "");
+    await slow;
+    expect(said.flatMap((one) => ("command" in one && one.command === "shot-text" ? [one.text] : []))).toEqual([
+      'Notes\ntext "Milk"',
+      "Slow",
+    ]);
     await shots.take({ pid: 4, app: "Finder" });
     expect(said.at(-1)).toMatchObject({ command: "shot", problem: "Finder shows no window" });
   } finally {

@@ -22,7 +22,7 @@ export function ComputerUseNotice({
   const user = computerUsers(place).find((one) => one.sessionId === sessionId)
   const { sessions } = useNodes()
   const { stop, isStopping } = useStopComputerUse(place, sessionId)
-  const openSettings = useComputerUseSettings()
+  const openSettings = useComputerUseSettings(place)
   if (!user) return null
   const { isBlocked } = user
   const title = sessions.find(({ id }) => id === sessionId)?.title

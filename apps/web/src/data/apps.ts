@@ -1,11 +1,22 @@
 import { AppHost, type ChatApp } from "@veynode/chat/log"
-import { type BenchTab, type Method, type Params, type Results, serverOfKey, SHARED_SANDBOX } from "@veynode/protocol"
+import {
+  type BenchTab,
+  type Method,
+  type NodeMessage,
+  OPEN_APPS_SINCE,
+  type Params,
+  type Results,
+  serverOfKey,
+  SHARED_SANDBOX,
+  VIEW_STATES_SINCE,
+} from "@veynode/protocol"
 
 import { BASE, HOSTED } from "./hosted"
 import { Disconnected } from "./link"
 import type { AppStorage } from "./app-storage"
 import { isOwnHost } from "./nodes"
 import { NEW_CHAT, unsent } from "./unsent"
+import { windowBridge } from "./web"
 
 /** The tab with an App in it, by the App's id. */
 const appOf = (tab: BenchTab) => (tab.kind === "app" ? [tab.appId] : tab.kind === "own" ? [tab.app] : [])
@@ -18,6 +29,7 @@ const keyOf = (sessionId: string, appId: string) => `${sessionId} ${appId}`
 const MOST_PARKED = 6
 /** A node ends the program behind an App after five minutes in which nobody asked anything of it. */
 const STAY_MS = 2 * 60_000
+const NOT_OPEN = "The App is not open any more"
 /** As wide as the left edge of a phone's screen that the swipe back takes. */
 const MARGIN = 16
 
@@ -45,6 +57,8 @@ export class AppStore {
   onAskToListen: (server: string) => void = () => {}
   readonly #request: Request
   readonly #keeping: Keeping | undefined
+  /** What the node knows of: see `VIEW_STATES_SINCE` and the others. */
+  readonly #knows: (since: number) => boolean
   #loading: Promise<AppStorage> | undefined
   #storage: AppStorage | undefined
   /** Not a terminal, nor Global. */
@@ -61,7 +75,13 @@ export class AppStore {
   readonly #heights = new Map<string, number | null>()
   readonly #listeners = new Set<() => void>()
 
-  constructor(request: Request, hasAgent: (sessionId: string) => boolean, keeping?: Keeping) {
+  constructor(
+    request: Request,
+    hasAgent: (sessionId: string) => boolean,
+    keeping?: Keeping,
+    knows: (since: number) => boolean = () => false,
+  ) {
+    this.#knows = knows
     this.#keeping = keeping
     this.#request = request
     this.#hasAgent = hasAgent
@@ -130,6 +150,16 @@ export class AppStore {
       },
       stored: keeps ? () => this.#storage?.of(box) ?? {} : undefined,
       onStored: (key, value) => this.#storage?.change(box, key, value),
+      stateBox: own
+        ? undefined
+        : {
+            // The node may not have said hello yet as the App is made.
+            read: async () => {
+              if (!this.#knows(VIEW_STATES_SINCE)) throw new Error("This computer keeps no states")
+              return this.#request("app/state", { ...at })
+            },
+            write: async (state) => void (await this.#request("app/keep_state", { ...at, state })),
+          },
       // It is an address of this computer's own (`*.localhost`), on a phone too. The policy of the hosted page is also
       // that of what is put into a frame, so there the service has it.
       sandbox: (url) =>
@@ -164,10 +194,16 @@ export class AppStore {
               else unsent.addSelection(at.sessionId, file)
           }
         : undefined,
+      onTools: own
+        ? undefined
+        : (tools) => {
+            if (this.#knows(OPEN_APPS_SINCE)) void this.#request("app/tools", { ...at, tools }).catch(() => {})
+          },
       onLink: (url) => this.onLink(url, at.sessionId, server),
       onSave: (files, pressed) => this.onSave(files, pressed, app.title),
       // Ours has its own.
       margin: own ? 0 : MARGIN,
+      inWindow: windowBridge() !== undefined,
       onHeight: setHeight,
       mayListen: () => this.mayListen(server),
       onAskToListen: () => this.onAskToListen(server),
@@ -181,6 +217,22 @@ export class AppStore {
 
   /** The one that has started already, whatever the page knows of it. */
   running = (sessionId: string, appId: string): AppHost | undefined => this.#hosts.get(keyOf(sessionId, appId))?.host
+
+  /** The agent uses a tool that an App here has in itself. */
+  async use({ call, sessionId, appId, tool, arguments: args }: Extract<NodeMessage, { event: "app_call" }>) {
+    const said = await (
+      this.running(sessionId, appId)?.callTool(tool, args) ?? Promise.reject(new Error(NOT_OPEN))
+    ).then(
+      (result) => ({ result }),
+      ({ message }: Error) => ({ error: message }),
+    )
+    await this.#request("app/answer", { sessionId, call, ...said }).catch(() => {})
+  }
+
+  /** The node knows nothing of this page any more. */
+  connected(): void {
+    for (const { host } of this.#hosts.values()) host.repeatTools()
+  }
 
   /** These tabs are the session's now. An App that came with one from another session goes on, for this one. */
   adopt(sessionId: string, tabs: BenchTab[]): void {

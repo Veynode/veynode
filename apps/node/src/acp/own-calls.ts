@@ -3,9 +3,11 @@ import { type ContentBlock, stepPicture, type ToolCallContent, type ToolCallUpda
 
 import { VEYNODE } from "../mcp/servers";
 import { RECORD_PAGE } from "../mcp/film-tool";
+import { USE_OPEN_APP } from "../mcp/open-app-tool";
 import { LIST_REMOTE_TOOLS, USE_REMOTE_TOOL } from "../mcp/remote-tools";
 import { SHOW_RESULT } from "../mcp/show-tool";
 import type { OwnServer } from "../mcp/veynode";
+import { AppSteps } from "./app-steps";
 import { parentOf } from "./outline";
 
 /** As Claude Code and Codex call one, `veynode: read_page`, and as OpenCode does, `veynode_read_page`. */
@@ -21,8 +23,9 @@ const SCRIPT = "execute";
  */
 export class OwnCalls {
   #tools: Tool[] = [];
+  readonly #apps = new AppSteps();
   /** The calls that go on. */
-  readonly #calls = new Map<string, { tool: Tool; about: string | undefined }>();
+  readonly #calls = new Map<string, { tool: Tool; about: string | undefined; does: string | undefined }>();
   /** The calls that read a file and go on. Only their first word may say that they do. */
   readonly #reads = new Set<string>();
   /** What came of them, until the agent says so too. */
@@ -42,6 +45,7 @@ export class OwnCalls {
       call: async (name, args, calling) => {
         const { toolCallId } = calling ?? {};
         const result = await own.call(name, args, calling);
+        this.#apps.learn(name, args, result.content.map((one) => (one.type === "text" ? one.text : "")).join("\n"));
         if (name === SHOW_RESULT || name === RECORD_PAGE) {
           // The agent knows what it shows: a picture would only fill its context.
           const { content, ...rest } = result;
@@ -70,12 +74,18 @@ export class OwnCalls {
       const does = title === SCRIPT ? this.#titleOf(rawInput) : undefined;
       return does === undefined ? this.#read(call) : { ...call, title: does };
     }
-    const said = REMOTE.has(tool.name) ? aboutRemote(rawInput) : aboutOf(rawInput);
+    const said = (REMOTE.has(tool.name) ? aboutRemote : tool.name === USE_OPEN_APP ? aboutOpenApp : aboutOf)(rawInput);
     const about = said ?? known?.about;
-    this.#calls.set(toolCallId, { tool, about });
+    this.#calls.set(toolCallId, { tool, about, does: known?.does });
+    const step =
+      rawInput && this.#apps.isOne(tool.name) ? this.#apps.told(tool.name, argumentsIn(rawInput)) : undefined;
+    const does = step?.title && `${step.title}${onComputer(argumentsIn(rawInput).computer)}`;
+    if (does) this.#calls.set(toolCallId, { tool, about, does });
+    const words = does ?? known?.does ?? `${tool.title}${about ?? ""}`;
     const mine: T = {
       ...call,
-      ...((title || said) && { title: `${tool.title}${about ?? ""}` }),
+      ...((title || said || does) && { title: words }),
+      ...(step && { _meta: { ...call._meta, veynode: { ...record(call._meta?.veynode), uses: step.uses } } }),
       // To Codex each is a command.
       ...(kind && { kind: "other" }),
     };
@@ -149,6 +159,12 @@ function aboutRemote(rawInput: unknown): string | undefined {
   const { computer, server, tool } = argumentsIn(rawInput);
   const what = [tool, server].filter((one) => typeof one === "string" && one).join(" of ");
   return `${what && `: ${what}`}${onComputer(computer)}` || undefined;
+}
+
+/** The id of an App says nothing to the person. */
+function aboutOpenApp(rawInput: unknown): string | undefined {
+  const { tool } = argumentsIn(rawInput);
+  return typeof tool === "string" && tool ? `: ${tool}` : undefined;
 }
 
 const record = (value: unknown): Record<string, unknown> =>

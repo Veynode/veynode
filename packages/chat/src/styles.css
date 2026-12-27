@@ -846,7 +846,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   height: 20px;
   color: var(--muted-foreground);
 
-  > svg {
+  > :is(svg, [data-slot="spinner"]) {
     width: 15px;
     height: 15px;
   }

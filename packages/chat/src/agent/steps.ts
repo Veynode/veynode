@@ -122,6 +122,7 @@ const KINDS = {
   page: ["opened", "a page", "pages"],
   agent: ["ran", "a subagent", "subagents"],
   tool: ["used", "a tool", "tools"],
+  app: ["used", "an app", "apps"],
 } as const
 type Kind = keyof typeof KINDS
 
@@ -133,6 +134,13 @@ const LONGEST_NAME = 20
 function nameOf(path: string): string {
   const name = path.split(/[/\\]/).findLast(Boolean) ?? path
   return name.length > LONGEST_NAME ? `${name.slice(0, LONGEST_NAME - 11)}…${name.slice(-10)}` : name
+}
+
+/** Many small steps in an app are one thing to the person: "used Notes in 12 steps". */
+function appsIn(items: ToolItem[]): string {
+  const apps = [...new Set(items.flatMap(({ uses }) => uses?.app ?? []))]
+  const which = apps.length === 0 ? "an app" : apps.length > 2 ? `${apps.length} apps` : apps.join(" and ")
+  return `used ${which}${items.length > 1 ? ` in ${items.length} steps` : ""}`
 }
 
 /** What was done in a few words: "Edited store.ts, ran 4 commands". And what did not come about. */
@@ -151,6 +159,7 @@ export function summaryOf(steps: Step[], cwd: string): { did: string; failed: st
     const edits = editsOf({ item, nested })
     const file = item.locations[0]?.path ?? item
     if (nested.length > 0) add("agent", item)
+    else if (item.uses) add("app", item)
     else if (edits.length > 0) for (const { path } of edits) add("edit", path)
     else if (item.toolKind === "execute") add("command", item)
     else if (item.toolKind === "read") add("read", file)
@@ -169,6 +178,7 @@ export function summaryOf(steps: Step[], cwd: string): { did: string; failed: st
     .map(([kind, all]) => {
       const [first] = all
       const [did, one, several] = KINDS[kind]
+      if (kind === "app") return { name: undefined, count: all.size, words: appsIn([...all] as ToolItem[]) }
       const name = all.size === 1 && typeof first === "string" ? nameOf(first) : undefined
       return { name, count: all.size, words: `${did} ${name ?? (all.size === 1 ? one : `${all.size} ${several}`)}` }
     })
@@ -189,11 +199,26 @@ export function summaryOf(steps: Step[], cwd: string): { did: string; failed: st
 export const runs = ({ item }: Pick<Step, "item">) =>
   item.kind === "tool" ? item.status === "running" : item.endedAt === undefined
 
+/** What goes on in an app, and at which step it is there: "Fill in the description · Notes · step 3". */
+function inApp(steps: Step[], now: ToolItem): string | undefined {
+  if (!now.uses) return undefined
+  const calls = steps.flatMap(({ item }) => (item.kind === "tool" ? [item] : []))
+  const until = calls.indexOf(now) + 1
+  const from = calls.slice(0, until).findLastIndex(({ uses }) => !uses) + 1
+  const here = calls.slice(from, until)
+  const { app = here.findLast(({ uses }) => uses?.app)?.uses?.app } = now.uses
+  // It says that once, and not again with each step.
+  const doing = here.findLast(({ uses }) => uses?.doing)?.uses?.doing
+  const what = doing === undefined ? [now.title] : [doing, ...(app === undefined ? [] : [app])]
+  return [...what, ...(here.length > 1 ? [`step ${here.length}`] : [])].join(" · ")
+}
+
 /** What it is at, and since when, or what it was at last. Without words it thinks. */
 export function nowOf(steps: Step[], cwd: string): { words: string | undefined; since: number | undefined } {
   const last = steps.at(-1)
   if (last?.item.kind === "thought" && runs(last)) return { words: undefined, since: last.item.startedAt }
   const calls = steps.flatMap((step) => (step.item.kind === "tool" ? [{ item: step.item, busy: runs(step) }] : []))
   const { item, busy } = calls.findLast((call) => call.busy) ?? calls.at(-1) ?? {}
-  return { words: item ? wordsOf(item, cwd) : "", since: busy ? item?.startedAt : undefined }
+  const words = item && (inApp(steps, item) ?? wordsOf(item, cwd))
+  return { words: words ?? "", since: busy ? item?.startedAt : undefined }
 }

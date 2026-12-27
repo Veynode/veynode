@@ -85,6 +85,10 @@
 :is([data-slot="button"], [data-slot="toggle"])[data-size^="icon"] {
   width: var(--control);
 }
+/* Its box is squeezed beside a long label, unlike an icon. */
+[data-slot="button"] [data-slot="spinner"] {
+  flex-shrink: 0;
+}
 [data-slot="button"] {
   box-shadow: none;
 }
@@ -343,17 +347,18 @@ html[data-pressed] :where(a, button):focus-visible {
 [data-slot="bubble"][data-variant="default"] [data-slot="shine"] {
   -webkit-text-stroke: 0.5px transparent;
 }
-/* What was looked for in a text. The browser draws it over that by itself: see `markWords` of the web app. */
-::highlight(found) {
+/* What was looked for in a text. The browser draws it over that by itself: see `markWords` of the web app. `data-marks`:
+   something was. Chromium works out each of these for every element there is, which doubles all it does for styles. */
+[data-marks] ::highlight(found) {
   background: color-mix(in oklab, var(--primary) 15%, transparent);
 }
-::highlight(found-now) {
+[data-marks] ::highlight(found-now) {
   background: color-mix(in oklab, var(--primary) 42%, transparent);
 }
-[data-slot="bubble"][data-variant="default"] ::highlight(found) {
+[data-marks] [data-slot="bubble"][data-variant="default"] ::highlight(found) {
   background: color-mix(in oklab, var(--primary-foreground) 24%, transparent);
 }
-[data-slot="bubble"][data-variant="default"] ::highlight(found-now) {
+[data-marks] [data-slot="bubble"][data-variant="default"] ::highlight(found-now) {
   color: var(--primary);
   background: var(--primary-foreground);
 }
@@ -1039,6 +1044,11 @@ html[data-stack-bleed] [data-slot="drawer-popup"] {
   grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: 1fr;
   gap: 0;
+}
+/* The usual ground of a bar is that of the card. */
+[data-slot="card"] > [data-slot="item-group"] [data-slot="progress-track"] {
+  height: 6px;
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
 }
 /* The whole row is what is pressed. */
 [data-slot="card"] > [data-slot="item-group"] > * {

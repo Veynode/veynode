@@ -4,12 +4,12 @@ import { $, touch } from "./dom";
 const GRID = 16;
 
 /**
- * Makes the dots around the mouse darker, over a heading. Only two boxes are moved, the lamp and the dots against it, so nothing is painted again. The function it gives moves it on by so many ms.
+ * Makes the dots around the mouse darker, over a heading. Only two boxes are moved, the lamp and the dots against it, so nothing is painted again. The function it gives moves it on by so many ms, and says whether it goes on.
  */
-export function startLamp(words: HTMLElement): (ms: number) => void {
+export function startLamp(words: HTMLElement): (ms: number) => boolean {
   const lamp = $(".lamp", words);
   const dots = $("i", lamp);
-  if (touch) return () => {};
+  if (touch) return () => false;
   const at = { x: 0, y: 0 };
   let to: { x: number; y: number } | null = null;
   let isOn = false;
@@ -31,12 +31,13 @@ export function startLamp(words: HTMLElement): (ms: number) => void {
     lamp.classList.remove("on");
   });
   return (ms) => {
-    if (!to) return;
+    if (!to) return false;
     const by = 1 - Math.exp(-Math.min(ms, 50) / 90);
     at.x += (to.x - at.x) * by;
     at.y += (to.y - at.y) * by;
     lamp.style.transform = `translate3d(${at.x}px,${at.y}px,0)`;
     dots.style.transform = `translate3d(${-(at.x % GRID)}px,${-(at.y % GRID)}px,0)`;
     if (Math.abs(to.x - at.x) + Math.abs(to.y - at.y) < 0.2) to = null;
+    return to !== null;
   };
 }

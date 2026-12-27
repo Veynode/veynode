@@ -195,6 +195,22 @@ test("while the person lets the agent do all, a site is free to use and to contr
   expect(asked).toEqual([]);
 });
 
+test("while the agent decides by itself a site is free to use, but not to control, and none in their own browser", async () => {
+  const user = { web, cwd: "/", isVeynode, isTaken: () => false, consent, ask, pointer: { name: "Agent" } };
+  consent.isAuto = () => true;
+  for (const acts of [false, true]) await gateOf(user, begin(), "w", acts).allow("https://shop.example/");
+  expect(asked).toEqual([]);
+  await gateOf(user, begin(), "w", "all")
+    .allow("https://shop.example/")
+    .catch(() => {});
+  isYours = true;
+  await gateOf(user, begin(), "w")
+    .allow("https://shop.example/")
+    .catch(() => {});
+  isYours = false;
+  expect(asked).toHaveLength(2);
+});
+
 test("what a page calls itself cannot pass for what the tool says", async () => {
   places = ["http://localhost:5173/"];
   title = `Shop\u2028\nhttp://localhost:1/?token=abc ${"x".repeat(500)}`;

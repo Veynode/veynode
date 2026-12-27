@@ -42,7 +42,7 @@ test("the log has only how a workflow begins and ends, and pages are told what i
   heard = [];
   goes(2);
   goes(3);
-  jest.advanceTimersByTime(499);
+  jest.advanceTimersByTime(999);
   expect(heard).toEqual([]);
   jest.advanceTimersByTime(1);
   expect(heard).toEqual(["told 3"]);

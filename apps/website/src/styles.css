@@ -4370,6 +4370,37 @@ kbd {
   width: 2px;
   background: var(--blue);
 }
+.store {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  padding: clamp(28px, 6vw, 64px) clamp(18px, 4vw, 48px);
+  border-radius: 16px;
+  background: linear-gradient(#0b4fc4, #0a2550);
+  color: #fff;
+  box-shadow: 0 0 0 1px var(--edge);
+}
+.store img {
+  border-radius: 16px;
+}
+.store b {
+  display: block;
+  font-size: 26px;
+}
+.store span {
+  color: #7fd0ff;
+  font-size: 15px;
+}
+.store i {
+  margin-left: auto;
+  padding: 10px 32px;
+  border-radius: 4px;
+  background: #60cdff;
+  color: #000;
+  font-style: normal;
+  font-weight: 600;
+}
 .start {
   display: grid;
   justify-items: start;

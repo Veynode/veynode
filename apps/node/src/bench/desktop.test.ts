@@ -248,6 +248,72 @@ test("a page whose stream has ended by itself has the control until it comes bac
   rmSync(home, { recursive: true, force: true });
 });
 
+test("small windows alone get fewer pictures, and all of them once somebody wants the whole screen", async () => {
+  const home = mkdtempSync(join(tmpdir(), "veynode-desktop-"));
+  const [engine, slow, started] = [join(home, "engine"), join(home, "slow"), join(home, "started")];
+  // Says how many pictures it was started for. With few it can be too slow ever to get ready.
+  writeFileSync(
+    engine,
+    `#!${process.execPath}
+    const { existsSync, writeFileSync } = require("node:fs");
+    const at = process.argv.indexOf("--fps");
+    if (at > 0 && existsSync(${JSON.stringify(slow)})) {
+      writeFileSync(${JSON.stringify(started)}, "");
+      setInterval(() => {}, 1000);
+    } else Bun.serve({
+      hostname: "127.0.0.1",
+      port: Number(process.argv[process.argv.indexOf("--port") + 1]),
+      fetch: (request, server) => (server.upgrade(request) ? undefined : new Response("")),
+      websocket: { open: (socket) => void socket.send(Buffer.from(at < 0 ? "all" : process.argv[at + 1])), message() {} },
+    });`,
+    { mode: 0o755 },
+  );
+  const open = (desktop: Desktop, who: "small" | "watches" | "controls") => {
+    const said = Promise.withResolvers<string>();
+    const page: { ended?: boolean } = {};
+    const { opened, watching } = desktop.watch(
+      who === "controls",
+      {
+        send: (text) => said.resolve(new TextDecoder().decode(text)),
+        closed: (taken) => void (page.ended = taken),
+      },
+      { comesBack: who === "small" },
+    );
+    return { page, watching, rate: opened.then(() => said.promise) };
+  };
+  const first = new Desktop(home, () => engine);
+  try {
+    const small = open(first, "small");
+    expect(await small.rate).toBe("30");
+    const tab = open(first, "watches");
+    expect(await tab.rate).toBe("all");
+    // It hears that it is to ask for the next one, which changes nothing for the tab.
+    expect(small.page.ended).toBe(true);
+    small.watching.leave();
+    const next = open(first, "small");
+    expect(await next.rate).toBe("all");
+    expect(tab.page.ended).toBeUndefined();
+    tab.watching.leave();
+    expect(await open(first, "small").rate).toBe("all");
+    expect(next.page.ended).toBeUndefined();
+  } finally {
+    first.stop();
+  }
+  const second = new Desktop(home, () => engine);
+  try {
+    writeFileSync(slow, "");
+    const small = open(second, "small");
+    while (!existsSync(started)) await Bun.sleep(10);
+    expect(await open(second, "controls").rate).toBe("all");
+    // Its engine was ended before it was there.
+    expect(await small.rate).toBe("all");
+    expect(second.isControlled).toBe(true);
+  } finally {
+    second.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("a stream that does not open is only put down to other pages when there are as many as the engine takes", async () => {
   const home = mkdtempSync(join(tmpdir(), "veynode-desktop-"));
   const engine = join(home, "engine");

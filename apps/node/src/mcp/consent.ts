@@ -22,6 +22,7 @@ export type Ask = (
  * that allows it once, `longer` the other, and `decline` the one for a no. `single`: that is for one call, and not for all that wait beside each
  * other, and of those with the same `always` one is asked about at a time. `no`: what a no is for, when that is more
  * than this. `about`: without it, an app of a computer. `bypassed`: nobody is asked while the person lets the agent do all without a question.
+ * `auto`: also not while they let it decide by itself, for it buys, sends and deletes nothing, and they can stop it.
  * `card`: it is about something of Veynode's own. With one, `always` is not offered.
  * `does`: what a yes does at once, also when no call waits for it any more. It is then done, and nothing is kept for the next.
  */
@@ -38,6 +39,7 @@ export type Need = {
   no?: string;
   about?: Allowed["about"];
   bypassed?: true;
+  auto?: true;
   card?: AskCard;
   does?: Doing;
 };
@@ -70,8 +72,11 @@ export class Consent {
   readonly #asking = new Map<string, Asked>();
   /** Not asked for, as the person has chosen that. It holds for as long as they do. */
   readonly #bypassed = new Set<string>();
+  readonly #auto = new Set<string>();
   /** Whether they have chosen that now. */
   isBypassed: () => boolean = () => false;
+  /** Whether they let the agent decide by itself. */
+  isAuto: () => boolean = () => false;
   /** How many turns of the chat are over. */
   turns = 0;
 
@@ -86,12 +91,17 @@ export class Consent {
 
   /** By its ids, with what nobody is asked for now. */
   get ids(): string[] {
-    return [...this.allowed.map(({ id }) => id), ...(this.isBypassed() ? this.#bypassed : [])];
+    return [...this.allowed.map(({ id }) => id), ...this.#unasked];
   }
 
   /** Whether it is allowed in this chat, and not only once. */
   has(id: string): boolean {
-    return this.#allowances.has(id) || (this.isBypassed() && this.#bypassed.has(id));
+    return this.#allowances.has(id) || this.#unasked.includes(id);
+  }
+
+  /** What nobody is asked for now. */
+  get #unasked(): string[] {
+    return [...(this.isBypassed() ? this.#bypassed : []), ...(this.isAuto() ? this.#auto : [])];
   }
 
   /** Whether a no to this holds. */
@@ -109,6 +119,7 @@ export class Consent {
     if (always && this.has(always.id)) return;
     if (this.#allowances.has(id) || this.#kept.delete(id)) return;
     if (need.bypassed && this.isBypassed()) return void this.#bypassed.add(id);
+    if (need.auto && this.isAuto() && !this.#declined.has(need.no ?? id)) return void this.#auto.add(id);
     const declined = this.#declined.get(need.no ?? id);
     if (declined !== undefined) throw new Error(declined === id ? DECLINED : DECLINED_BEFORE);
     let asked = this.#asking.get(oneOf(need));
@@ -210,6 +221,7 @@ export class Consent {
   revoke(): void {
     for (const { id } of this.allowed) this.takeBack(id);
     this.#bypassed.clear();
+    this.#auto.clear();
     this.release();
   }
 }

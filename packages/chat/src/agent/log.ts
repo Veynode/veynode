@@ -24,6 +24,8 @@ export {
   wholeOf,
   isWaiting,
   withAnswer,
+  comingApp,
+  withAppsComing,
   withComing,
 } from "./timeline"
 export {
@@ -40,5 +42,5 @@ export {
 } from "./unsent"
 export type { ChatApp, ChatEdit } from "../apps/bridge"
 export { AppHost } from "../apps/host"
-export { MOST_STORED } from "../apps/bridge"
+export { MOST_STORED } from "../apps/limits"
 export type { Around, ReadingPlace } from "../transcript/MessageList"

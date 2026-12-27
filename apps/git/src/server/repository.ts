@@ -19,7 +19,7 @@ import type {
   Moved,
 } from "../git";
 import { BOTH_NEW, CONFLICTS, FOLLOWS, LEAVES, TAKES_ALONG } from "../git";
-import { existsSync, type Stats } from "node:fs";
+import { existsSync, realpathSync, type Stats } from "node:fs";
 import { lstat, mkdir, mkdtemp, readFile, readlink, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -65,6 +65,8 @@ const MOST_BYTES = 1024 * 1024;
 const BINARY_BYTES = 8000;
 /** Of so many files it is remembered whether they are. */
 const MOST_KNOWN = 20_000;
+/** Of so many files what a commit has of them is kept: as many as are open when there are few. */
+const MOST_COMMITTED = 8;
 /** For what a hook or the network has a part in. */
 const LONG_MS = 5 * 60_000;
 /** What Git says is read here. Not `LC_ALL=C`: a hook would take each text for ASCII then, and fail at an é. */
@@ -97,6 +99,16 @@ type Refs = Pick<GitStatus, "branches" | "remoteBranches" | "otherBranches" | "r
 /** As Git writes a path, also on Windows. */
 const slashed = (path: string) => (process.platform === "win32" ? path.replaceAll("\\", "/") : path);
 
+/** The nearest folder that starts a repository, from this one upwards. */
+function topOf(folder: string): string | undefined {
+  let at = realpathSync(folder);
+  while (!existsSync(join(at, ".git"))) {
+    if (dirname(at) === at) return undefined;
+    at = dirname(at);
+  }
+  return at;
+}
+
 /** One repository on this computer. */
 export class Repository {
   readonly #top: string;
@@ -111,6 +123,12 @@ export class Repository {
   readonly #known = new Map<string, { on: string; answer: Promise<unknown> }>();
   /** Files as Git keeps them, by their names there: whether one is too large never changes. */
   readonly #isLarge = new Map<string, boolean>();
+  /** What a commit has of the files that were looked at last, by both their names. */
+  readonly #committed = new Map<string, Buffer | "large">();
+  /** Paths that differed at the last look: Git does not ignore them. */
+  #differed = new Set<string>();
+  /** Files and folders that Git said it ignores since then. */
+  readonly #ignored = new Set<string>();
   /** The last thing that changes something: two at once would fail at Git's lock. */
   #last: Promise<unknown> = Promise.resolve();
 
@@ -125,6 +143,8 @@ export class Repository {
   static async of(cwd: string, own = false): Promise<Repository | null> {
     if (!existsSync(cwd)) throw new Error(`${cwd} is not there any more`);
     if (!Bun.which("git")) return null;
+    // While nobody makes one there this is asked every few seconds, and needs no Git.
+    if (own ? !existsSync(join(cwd, ".git")) : topOf(cwd) === undefined) return null;
     try {
       const said = await git(
         cwd,
@@ -143,6 +163,11 @@ export class Repository {
     }
   }
 
+  /** Whether Git would still find this one from there, as far as the files say. No: it has to be asked. */
+  isStillAt(cwd: string): boolean {
+    return existsSync(cwd) && existsSync(join(this.#folder, "HEAD")) && slashed(topOf(cwd) ?? "") === this.#top;
+  }
+
   /** Everything it was asked to change is done, or could not be. */
   get settled(): Promise<unknown> {
     return this.#last;
@@ -158,7 +183,8 @@ export class Repository {
    * out. What it has in a commit it does not ignore, nor a folder with such a file.
    */
   async ignores(paths: string[]): Promise<boolean> {
-    let left = paths;
+    if (paths.some((path) => this.#differed.has(path))) return false;
+    let left = paths.filter((path) => !this.#isIgnored(path));
     for (let times = 0; times < MOST_TIMES && left.length > 0; times++) {
       const asked = outermost(left, MOST_ASKED);
       // It does not take the option that all others get. That none is ignored is an error for it.
@@ -169,22 +195,35 @@ export class Repository {
       const isSeen = (path: string) =>
         (!ignored.has(path) || SAYS_WHAT_IS_IGNORED.test(path)) && !folders.some((folder) => path.startsWith(folder));
       const seen = left.filter(isSeen);
+      for (const name of ignored) if (!SAYS_WHAT_IS_IGNORED.test(name)) this.#ignored.add(name);
       if (seen.length === left.length || seen.some((path) => asked.has(path))) return false;
       left = seen;
     }
     return left.length === 0;
   }
 
-  /** An agent may write all the time, and this is asked again after each time: only what may be another is read. */
-  async status(): Promise<GitStatus> {
+  /** Git has said so of it, or of a folder that it is in. */
+  #isIgnored(path: string): boolean {
+    for (let name = path; name !== "."; name = dirname(name)) if (this.#ignored.has(name)) return true;
+    return false;
+  }
+
+  /**
+   * An agent may write all the time, and this is asked again after each time: only what may be another is read.
+   * `onlyFiles`: nothing in `.git` has changed since the last time, so the branches are the same.
+   */
+  async status(onlyFiles = false): Promise<GitStatus> {
+    // What it ignores may be told by a file elsewhere, too.
+    this.#ignored.clear();
     await freeFromDead(`${join(this.#folder, "index")}.lock`);
     const [head, { main, ...refs }, hasRemote, stashes] = await Promise.all([
       this.#head(),
-      this.#readRefs(),
+      (onlyFiles && (this.#known.get("refs")?.answer as Promise<Refs> | undefined)) || this.#readRefs(),
       this.#hasRemote(),
       this.#stashes(),
     ]);
     const { commit, branch, upstream } = head;
+    this.#differed = new Set([...head.changed, ...head.untracked]);
     const base = commit ?? (await this.#nothing());
     const left =
       commit && main && branch !== main.name
@@ -286,7 +325,7 @@ export class Repository {
     if (!this.#bases[side]) await this.status();
     const base = this.#bases[side];
     if (!base) throw new Error("There is nothing to compare this branch with");
-    return Promise.all([this.#blob(`${base}:${path}`), readWorking(join(this.#top, path))]);
+    return Promise.all([this.#committedOf(`${base}:${path}`), readWorking(join(this.#top, path))]);
   }
 
   /** Commits these files, whatever else is staged. */
@@ -1657,6 +1696,17 @@ export class Repository {
       }
     }
     return new Set(names.filter((name) => this.#isLarge.get(name)));
+  }
+
+  /** The same, for a file that is read again each time somebody writes to it. */
+  async #committedOf(name: string): Promise<Buffer | "large" | null> {
+    const found = this.#committed.get(name) ?? (await this.#blob(name));
+    if (found === null) return null;
+    this.#committed.delete(name);
+    this.#committed.set(name, found);
+    for (const oldest of this.#committed.keys())
+      if (this.#committed.size > MOST_COMMITTED) this.#committed.delete(oldest);
+    return found;
   }
 
   /** Null when there is none. */

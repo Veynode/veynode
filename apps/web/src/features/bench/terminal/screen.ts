@@ -100,6 +100,8 @@ export class Screen implements TerminalScreen {
   #isMoved = false
   #following = 0
   #onSelected: (at: Selected | undefined) => void = () => {}
+  /** It was told last that something is. */
+  #hasSelected = false
   /** The mouse is still at it. */
   #isSelecting = false
   #telling = 0
@@ -144,7 +146,10 @@ export class Screen implements TerminalScreen {
   ): Promise<void> {
     this.#host = host
     this.#onControl = onControl
-    this.#onSelected = onSelected
+    this.#onSelected = (at) => {
+      this.#hasSelected = at !== undefined
+      onSelected(at)
+    }
     onControl(this.#control)
     host.append(this.#element)
     const wterm = this.#wterm ?? (await this.#start())
@@ -253,7 +258,8 @@ export class Screen implements TerminalScreen {
     } finally {
       this.#printing = false
     }
-    this.#trim()
+    // What is printed is drawn with the next frame, and trimmed there.
+    if (!prints) this.#trim()
     this.#settle(wterm)
     if (this.#isFull !== this.#core.usingAltScreen()) this.#fullChanged()
     else if (this.#isShort) this.#followSoon()
@@ -264,12 +270,14 @@ export class Screen implements TerminalScreen {
    * where that does, so that whoever opens it or types in it sees that, not blank rows: see shell.css.
    */
   #trim(): void {
-    const { style } = this.#element
-    if (this.#isOurs || this.#core.usingAltScreen()) return void style.removeProperty("--shell-grid")
+    // Not with a variable: each row would be styled anew with every print.
+    const style = this.#element.querySelector<HTMLElement>(".term-grid")?.style
+    if (!style) return
+    if (this.#isOurs || this.#core.usingAltScreen()) return void style.removeProperty("height")
     const [used, all, before] = [usedRows(this.#core), this.#core.getRows(), this.#core.getScrollbackCount()].map(
       (rows) => `${rows} * var(--term-row-height)`,
     )
-    style.setProperty("--shell-grid", `calc(${before} + clamp(${used}, 100%, ${all}))`)
+    style.setProperty("height", `calc(${before} + clamp(${used}, 100%, ${all}))`)
     this.#stayAtEnd()
   }
 
@@ -478,7 +486,8 @@ export class Screen implements TerminalScreen {
     window.addEventListener("pointerdown", spare, { capture: true, signal })
     for (const kind of ["pointerup", "pointercancel"]) document.addEventListener(kind, end, { signal })
     for (const kind of ["selectionchange", "keyup"]) document.addEventListener(kind, () => this.#tellSoon(), { signal })
-    this.#element.addEventListener("scroll", () => this.#tellSoon(), { signal })
+    // With each line that is printed it scrolls: that is news only of a selection, or for what waits for the finger.
+    this.#element.addEventListener("scroll", () => (this.#hasSelected || this.#waiting) && this.#tellSoon(), { signal })
     // All of it is selected without the browser's selection, and only this says so.
     const marks = new MutationObserver(() => this.#tellSoon())
     marks.observe(this.#element, { attributeFilter: ["class"] })
@@ -523,7 +532,7 @@ export class Screen implements TerminalScreen {
       onData: (text) => this.#typed(text),
     })
     this.#wterm = wterm
-    keepScrolled(wterm)
+    keepScrolled(wterm, () => this.#trim())
     this.#look = this.#lookNow()
     await wterm.init()
     const field = this.#element.querySelector("textarea")
@@ -779,11 +788,13 @@ export class Screen implements TerminalScreen {
 
 /**
  * wterm goes to the top each time it draws one that has no history, as if that always fitted. One with the size of a
- * larger page does not: it would jump up from wherever it was scrolled to.
+ * larger page does not: it would jump up from wherever it was scrolled to. `onDrawn`: its rows are there, and it is not
+ * laid out yet. What changes its size here is done in one go with them.
  */
-function keepScrolled(wterm: WTerm): void {
+function keepScrolled(wterm: WTerm, onDrawn: () => void): void {
   const scroll = wterm["_scrollRender"]
   wterm["_scrollRender"] = (frame: { followOutput: boolean; restoreScroll: boolean }) => {
+    onDrawn()
     if (frame.followOutput || frame.restoreScroll) scroll.call(wterm, frame)
   }
 }

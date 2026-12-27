@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test"
 
 import { AppBridge, type AppHandlers, type ChatApp } from "./bridge"
+import { type State, ViewState } from "./view-state"
 
 const app: ChatApp = {
   id: "a",
@@ -271,4 +272,125 @@ test("what changes while the App shakes hands is told once it listens", async ()
   await notify("ui/notifications/initialized")
   jest.runAllTimers()
   expect(posted.at(-1)).toMatchObject({ method: "ui/notifications/host-context-changed", params: { theme: "dark" } })
+})
+
+test("an App is told that it is covered only once that lasts, at once when it is seen again, and as it starts", async () => {
+  const { bridge, posted, request, start } = setup()
+  const told = () => posted.flatMap(({ params }) => (params as Record<string, unknown>)?.["veynode/shown"] ?? [])
+  await start()
+  bridge.setShown(false)
+  jest.advanceTimersByTime(900)
+  bridge.setShown(true)
+  jest.runAllTimers()
+  expect(told()).toEqual([])
+  bridge.setShown(false)
+  jest.runAllTimers()
+  bridge.setShown(false)
+  jest.runAllTimers()
+  expect(told()).toEqual([false])
+  expect((await request("ui/initialize"))?.result).toMatchObject({ hostContext: { "veynode/shown": false } })
+  await start()
+  bridge.setShown(true)
+  bridge.setShown(true)
+  expect(told()).toEqual([false, true])
+})
+
+test("an App gets back what it kept, also what another device kept since", async () => {
+  let kept = null as State
+  const state = new ViewState({ read: async () => kept, write: async (next) => void (kept = next) })
+  const { request } = setup({ state: () => state })
+  expect(await request("ui/initialize")).toMatchObject({
+    result: { hostCapabilities: { viewState: { maxBytes: 256 * 1024 } }, hostContext: { viewState: null } },
+  })
+  expect(await request("ui/set-view-state", { state: { tab: 2 } })).toMatchObject({ result: {} })
+  expect(kept).toEqual({ tab: 2 })
+  kept = { tab: 3 }
+  expect(await request("ui/initialize")).toMatchObject({ result: { hostContext: { viewState: { tab: 3 } } } })
+  for (const bad of ["text", [1], undefined, { a: "é".repeat(130 * 1024) }])
+    expect(await request("ui/set-view-state", { state: bad })).toMatchObject({ error: { code: -32602 } })
+  expect(kept).toEqual({ tab: 3 })
+})
+
+test("an App that was not told what is kept cannot write over it", async () => {
+  const written: State[] = []
+  const state = new ViewState({
+    read: () => Promise.reject(new Error("away")),
+    write: async (next) => void written.push(next),
+  })
+  const { request } = setup({ state: () => state })
+  const { result } = (await request("ui/initialize")) as { result: Record<string, object> }
+  expect(result.hostCapabilities).not.toHaveProperty("viewState")
+  expect(result.hostContext).not.toHaveProperty("viewState")
+  expect(await request("ui/set-view-state", { state: { tab: 2 } })).toMatchObject({ error: { code: -32603 } })
+  expect(written).toEqual([])
+})
+
+test("while a state is written only the newest waits, and a new start reads after it", async () => {
+  const written: State[] = []
+  const ends: (() => void)[] = []
+  const state = new ViewState({
+    read: async () => written.at(-1) ?? null,
+    write: (next) =>
+      new Promise((resolve) => {
+        written.push(next)
+        ends.push(resolve)
+      }),
+  })
+  await state.open()
+  const saves = [1, 2, 3].map((n) => state.save({ n }))
+  state.prepare()
+  const opened = state.open()
+  expect(written).toEqual([{ n: 1 }])
+  ends[0]!()
+  await saves[0]
+  while (ends.length < 2) await Promise.resolve()
+  expect(written).toEqual([{ n: 1 }, { n: 3 }])
+  ends[1]!()
+  await Promise.all(saves)
+  expect(await opened).toMatchObject({ state: { n: 3 } })
+})
+
+test("an App draws while the agent still writes, and gets the input whole before the result", async () => {
+  const { result, ...working } = app
+  const { bridge, posted, start } = setup({}, { ...working, input: { discount: 2 }, partial: true })
+  await start()
+  bridge.update({ ...working, input: { discount: 20, on: ["sh"] }, partial: true })
+  bridge.update(working)
+  bridge.update({ ...working, result })
+  const told = posted.filter(({ method }) => method).map(({ method, params }) => [method, params])
+  expect(told).toEqual([
+    ["ui/notifications/tool-input-partial", { arguments: { discount: 2 } }],
+    ["ui/notifications/tool-input-partial", { arguments: { discount: 20, on: ["sh"] } }],
+    ["ui/notifications/tool-input", { arguments: { discount: 20 } }],
+    ["ui/notifications/tool-result", result],
+  ])
+})
+
+test("the tools an App has in itself are known while it runs, and answer or fail for whoever calls them", async () => {
+  const known: string[][] = []
+  const { bridge, posted, request, notify } = setup({ onTools: (tools) => known.push(tools.map(({ name }) => name)) })
+  await request("ui/initialize", { appCapabilities: { tools: { listChanged: true } } })
+  await notify("ui/notifications/initialized")
+  /** The App answers what it was asked last. */
+  const answer = async (method: string, said: object) => {
+    jest.runOnlyPendingTimers()
+    const asked = posted.findLast((message) => message.method === method)
+    await bridge.receive({ jsonrpc: "2.0", id: asked?.id, ...said })
+    for (let i = 0; i < 5; i++) await Promise.resolve()
+  }
+  jest.advanceTimersByTime(100)
+  const list = { result: { tools: [{ name: "zoom", inputSchema: { type: "object" } }, { name: 5 }] } }
+  await answer("tools/list", list)
+  expect(known).toEqual([["zoom"]])
+
+  const zoomed = bridge.callTool("zoom", { to: 2 })
+  expect(posted.at(-1)).toMatchObject({ method: "tools/call", params: { name: "zoom", arguments: { to: 2 } } })
+  await bridge.receive({ jsonrpc: "2.0", id: posted.at(-1)?.id, result: { content: [] } })
+  expect(await zoomed).toEqual({ content: [] })
+  await expect(bridge.callTool("wipe", {})).rejects.toThrow("does not have this tool")
+
+  const late = bridge.callTool("zoom", {})
+  bridge.restart()
+  await expect(late).rejects.toThrow("closed")
+  expect(known).toEqual([["zoom"], []])
 })

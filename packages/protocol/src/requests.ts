@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { accountEmail } from "./account";
-import { OWN_APPS } from "./apps";
+import { MOST_APP_TOOLS, MOST_VIEW_STATE, OWN_APPS, viewStateSize } from "./apps";
 import { LONGEST_COPY } from "./channels";
 import { COMPUTER_PERMISSIONS } from "./computer-use";
 import { type Config, PREVENT_SLEEP, SYNC_SINCE, TERMINAL_THEMES } from "./config";
@@ -397,8 +397,17 @@ const requestSchemas = {
     /** The screen of another computer, beside a chat. */
     z.object({ sessionId, kind: z.literal("screen"), of: sessionId, name: z.string().max(200), instead }),
     z.object({ sessionId, kind: z.literal("file"), path: z.string().min(1), instead }),
-    /** Each is a new one, but not for a page that has a tab. Without `url` the person says it there. */
-    z.object({ sessionId, kind: z.literal("web"), url: webAddress.optional(), instead }),
+    /**
+     * Each is a new one, but not for a page that has a tab. Without `url` the person says it there. `engine`: as the tab
+     * has it that this one was opened from.
+     */
+    z.object({
+      sessionId,
+      kind: z.literal("web"),
+      url: webAddress.optional(),
+      engine: z.string().max(100).optional(),
+      instead,
+    }),
     z.object({ sessionId, kind: z.literal("app"), appId }),
     /**
      * One of a server's `entries`: its tool is called, without arguments, and the tab is there when that is done. With
@@ -461,7 +470,7 @@ const requestSchemas = {
     control: z.boolean(),
     /**
      * The person has not asked for the control: it comes back to the page after it only watched, as while an agent worked.
-     * Then too it stays with a page that has it.
+     * Then too it stays with a page that has it. Without `control` it is a small window, for which fewer pictures do.
      */
     comesBack: z.boolean().optional(),
     /** How this page can play what that computer plays. Without it no sound comes. */
@@ -579,6 +588,46 @@ const requestSchemas = {
     appId,
     text: z.string().max(100_000).nullable(),
     pressed: z.boolean().optional(),
+  }),
+  /**
+   * The tools that an App has in itself in this page, for the agent: `app_call` asks for one. None: it has ended here.
+   * The page where the person used it last says it last, and is the one that is asked.
+   */
+  "app/tools": z.object({
+    sessionId,
+    appId,
+    tools: z
+      .array(
+        z.object({
+          name: z.string().min(1).max(200),
+          title: z.string().optional(),
+          description: z.string().optional(),
+          inputSchema: z.record(z.string(), z.unknown()),
+          reads: z.boolean().optional(),
+        }),
+      )
+      .max(MOST_APP_TOOLS),
+  }),
+  /** What came of an `app_call`: a result as MCP has it, or why there is none. */
+  "app/answer": z.object({
+    sessionId,
+    call: z.string(),
+    result: z.record(z.string(), z.unknown()).optional(),
+    error: z.string().optional(),
+  }),
+  /** What the App had kept the last time, on whichever device: `ui/set-view-state` of the spec. Null: nothing. */
+  "app/state": z.object({ sessionId, appId }),
+  /**
+   * Keeps it with the chat, in place of what was there. The last one counts, whichever device it comes from. No agent and no
+   * MCP server gets it: it may have what the person has not sent.
+   */
+  "app/keep_state": z.object({
+    sessionId,
+    appId,
+    state: z
+      .record(z.string(), z.unknown())
+      .nullable()
+      .refine((state) => viewStateSize(state) <= MOST_VIEW_STATE, "This is too much for an App to keep"),
   }),
   /**
    * Goes into `config.json`. What is not named stays. `icon`, `name`: null for the usual one. Without `git` its tab goes

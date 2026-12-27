@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 109;
+export const PROTOCOL_VERSION = 113;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -48,6 +48,10 @@ export const SUGGESTS_SINCE = 105;
 export const HOSTS_SINCE = 106;
 /** Since when an agent and its models can be named: `agent/named`. */
 export const NAMES_AGENTS_SINCE = 107;
+/** Since when a chat keeps what its Apps say of their state: `app/state`, `app/keep_state`. */
+export const VIEW_STATES_SINCE = 110;
+/** Since when a page says which tools the open Apps have in themselves: `app/tools`. */
+export const OPEN_APPS_SINCE = 111;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;
@@ -96,6 +100,7 @@ export * from "./messages";
 export * from "./notices";
 export * from "./paths";
 export * from "./pictures";
+export * from "./pulse";
 export * from "./relay";
 export * from "./requests";
 export * from "./scheduled";

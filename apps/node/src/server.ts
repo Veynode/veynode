@@ -51,6 +51,7 @@ import { isNothing, Scheduled } from "./acp/scheduled";
 import { Syncing } from "./acp/syncing";
 import { Sessions } from "./acp/sessions";
 import { InstalledApps } from "./bench/apps";
+import type { Desk } from "./bench/desk";
 import type { Desktop } from "./bench/desktop";
 import { hasDesktop } from "./bench/displays";
 import { news } from "./bench/news";
@@ -83,6 +84,7 @@ import { type NoticeProgram, SystemNotices } from "./server/system-notices";
 import { isPushService, MOST_PUSHED, pushTo } from "./server/push";
 import { Others } from "./server/others";
 import { RelayLine } from "./server/relay-line";
+import type { AppPageOpen } from "./mcp/open-apps";
 import { type Updater, Updates } from "./server/updates";
 import { webApp } from "./server/web";
 import { windowFor } from "./server/window-for";
@@ -119,6 +121,8 @@ type Browser = {
   usedAt?: number | undefined;
   /** The chat whose pages it has itself: see `web/host`. */
   hosts?: string | undefined;
+  /** It has Apps open that have tools in themselves: see `app/tools`. */
+  page?: AppPageOpen | undefined;
 };
 /** A browser's socket here, or its stream from another computer. */
 type Socket = {
@@ -176,6 +180,9 @@ export type ServerOptions = {
   web: WebPages;
   /** The program agent-desktop, by which agents use the apps of this computer. */
   agentDesktop?: string | undefined;
+  /** For how many ms the person has pressed and typed nothing on this computer. */
+  rested?: (() => number) | undefined;
+  desk?: Desk | undefined;
   /** What macOS gives its permissions to, and starts that one. */
   holder?: PermissionHolder | undefined;
   /** The one it gives all others to, for the node, the agents and the terminals. */
@@ -267,8 +274,10 @@ export function serve(options: ServerOptions) {
 
   /** Why agents have to leave the screens alone now. `acts`: one that wants to do more than look. */
   const held = (acts: boolean) => {
-    if (desktop.isControlled || sessions.list().some(({ takeover }) => takeover && isOnScreen(takeover)))
-      return "The person has taken over the screen";
+    if (desktop.isControlled) return "The person has taken over the screen";
+    const theirs = sessions.list().find(({ takeover }) => takeover && isOnScreen(takeover));
+    if (theirs)
+      return `The person has the screen for what the chat “${theirs.title}” asked of them, until they press Done or write there`;
     // Else an agent could press the answer itself.
     if (acts && sessions.isAsking((id) => [...sockets].some(isOpen(id))))
       return "A question in Veynode waits for the person's answer";
@@ -294,6 +303,8 @@ export function serve(options: ServerOptions) {
     onChange: (using) => toAll({ event: "computer_use", using }),
     onPlace: () => desktop.follow(),
     onAllowed,
+    rested: options.rested,
+    desk: options.desk,
   });
   desktop.agentsDisplay = () => computer.display();
   const entry = new McpEntry();
@@ -644,6 +655,7 @@ export function serve(options: ServerOptions) {
     () => toAll({ event: "web_engines", webEngines: pages.engines }),
     (tabId) => sessions.hasWebTab(tabId),
     (tabId) => signInTabs.isGoing(tabId),
+    (tabId) => sessions.engineOfTab(tabId),
   );
 
   const shots = new FrontWindow({
@@ -1139,18 +1151,38 @@ export function serve(options: ServerOptions) {
     },
     "app/open": async (params, { data }) => {
       const { server: its, view } = await sessions.get(params.sessionId).apps.view(params.appId);
-      const { html, csp, mayCopy = false, wantsMicrophone = false } = view;
+      const { html, csp, mayCopy = false, wantsMicrophone = false, isLarge } = view;
       const at = data.remote?.port || server.port;
       // As seen from the computer whose page it is: there the chats of all are on the same host names.
       const { name, of = devices.here } = serverOfKey(its);
       const key = of === (data.remote?.device ?? devices.here) ? name : serverKey(name, of);
-      return { url: sandboxUrl(`http://${appHost(key)}:${at}`, csp), html, mayCopy, wantsMicrophone };
+      return {
+        url: sandboxUrl(`http://${appHost(key)}:${at}`, csp),
+        html,
+        mayCopy,
+        wantsMicrophone,
+        ...(isLarge && { isLarge }),
+      };
     },
     "app/call": ({ sessionId, appId, tool, arguments: args, ...how }) =>
       sessions.get(sessionId).apps.call(appId, tool, args, how),
     "app/read": (params) => sessions.get(params.sessionId).apps.read(params.appId, params.uri),
     "app/note": (params) => {
       sessions.get(params.sessionId).apps.note(params.appId, params.text, params.pressed);
+      return null;
+    },
+    "app/tools": ({ sessionId, appId, tools }, socket) => {
+      const page = (socket.data.page ??= { ask: (call) => send(socket, { event: "app_call", ...call }) });
+      sessions.get(sessionId).apps.hasTools(appId, page, tools);
+      return null;
+    },
+    "app/answer": ({ sessionId, call, result, error = "The App could not do this" }, { data }) => {
+      if (data.page) sessions.get(sessionId).apps.answer(data.page, call, result ? { result } : { error });
+      return null;
+    },
+    "app/state": ({ sessionId, appId }) => sessions.get(sessionId).apps.state(appId),
+    "app/keep_state": ({ sessionId, appId, state }) => {
+      sessions.get(sessionId).apps.keepState(appId, state);
       return null;
     },
     "config/set": (params) => {
@@ -1425,6 +1457,7 @@ export function serve(options: ServerOptions) {
     forOthers.left(socket);
     serversForOthers.left(socket);
     drafts.leave(socket.data.draft);
+    if (socket.data.page) sessions.leaveApps(socket.data.page);
     socket.data.search?.abort();
     for (const find of socket.data.finds?.values() ?? []) find.abort();
     // Not `leave`: a line that broke may have been dead for a while, with what the agent said last never shown.

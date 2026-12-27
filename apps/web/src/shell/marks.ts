@@ -187,6 +187,7 @@ function highlight(isNow: boolean): Highlight | undefined {
   if (known) return known
   const made = new Highlight()
   CSS.highlights.set(name, made)
+  document.documentElement.toggleAttribute("data-marks", true)
   return made
 }
 

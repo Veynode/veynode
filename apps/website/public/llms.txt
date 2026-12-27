@@ -19,7 +19,9 @@ On a Mac or Linux. It installs Veynode and starts it:
 
     curl -fsSL https://app.veynode.com/install.sh | sh
 
-On Windows, in PowerShell: `irm https://app.veynode.com/install.ps1 | iex`
+On Windows 11, from the Microsoft Store: https://apps.microsoft.com/detail/9N4Q3KRLMJ65
+
+Or in PowerShell: `irm https://app.veynode.com/install.ps1 | iex`
 
 With npm: `npm i -g @veynode/cli && vn`
 

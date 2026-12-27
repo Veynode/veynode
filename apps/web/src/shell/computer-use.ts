@@ -3,7 +3,7 @@ import { useMode } from "@veynode/navigation/react"
 
 import { type Place, placeKey } from "../data/nodes"
 import { nodeMutation } from "../data/queries"
-import { useAppNavigator } from "../navigation"
+import { COMPUTER_SETTINGS, computerParam, useAppNavigator } from "../navigation"
 
 const LOOK_MS = 2_000
 
@@ -43,12 +43,13 @@ export function useStopComputerUse({ node: there }: Place, sessionId?: string) {
   return { stop: () => mutate(sessionId === undefined ? {} : { sessionId }), isStopping: isPending }
 }
 
-/** Goes to where Settings says how to give the permissions. */
-export function useComputerUseSettings(): () => void {
+/** Goes to the settings of that computer, which say how to give the permissions. */
+export function useComputerUseSettings(place: Place): () => void {
   const navigator = useAppNavigator()
   const phone = useMode() === "stack"
   return () => {
-    if (phone) navigator.to("/settings/computer-use", {})
-    else navigator.openOverlay("settings", { param: "computer-use" })
+    const computerId = placeKey(place)
+    if (phone) navigator.to(COMPUTER_SETTINGS, { computerId })
+    else navigator.openOverlay("settings", { param: computerParam(computerId) })
   }
 }

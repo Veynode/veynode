@@ -1,7 +1,8 @@
 import { AppCard, InlineApp } from "@veynode/chat"
 import { type ChatApp } from "@veynode/chat/log"
+import { usePageShown } from "@veynode/navigation/react"
 import { useSetAtom } from "jotai"
-import { type ComponentProps, use, useRef } from "react"
+import { type ComponentProps, use, useEffect, useRef } from "react"
 
 import { useServerNews } from "../server-news"
 import { useBenchTabs } from "../use-tabs"
@@ -38,9 +39,11 @@ export function SessionApp({ sessionId, app, onLeave }: SessionAppProps) {
 function InTalk({ sessionId, ...app }: { sessionId: string } & ComponentProps<typeof InlineApp>) {
   const box = useRef<HTMLDivElement>(null)
   useSight(box, app.app.id)
+  // The agent may still write what it shows, and its tool work.
+  useEffect(() => app.host.update(app.app), [app.host, app.app])
   return (
     <div ref={box}>
-      <InlineApp {...app} problem={useServerNews(sessionId, app.app.server)?.short} />
+      <InlineApp {...app} problem={useServerNews(sessionId, app.app.server)?.short} covered={!usePageShown()} />
     </div>
   )
 }

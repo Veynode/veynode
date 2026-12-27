@@ -278,6 +278,23 @@ test("an App that comes when its chat was deleted leaves nothing on the disk", a
   expect(existsSync(join(home, "data", "sessions", sessionId))).toBe(false);
 });
 
+test("what an App keeps of its state is there on another device, and after a restart", async () => {
+  const { ask, turn, sessionId, appId } = await withApp();
+  expect(await ask("app/state", { sessionId, appId })).toBeNull();
+  await ask("app/keep_state", { sessionId, appId, state: { draft: "not sent" } });
+  expect(await (await browser()).ask("app/state", { sessionId, appId })).toEqual({ draft: "not sent" });
+  expect(await refusal(ask("app/keep_state", { sessionId, appId: "../../x", state: {} }))).toContain("any more");
+  expect(await refusal(ask("app/keep_state", { sessionId, appId, state: { a: "a".repeat(300_000) } }))).toBeTruthy();
+  // The agent does not get it.
+  expect(JSON.stringify(await turn(sessionId, "tools"))).not.toContain("not sent");
+  await node.stop();
+  node = start();
+  const later = await browser();
+  expect(await later.ask("app/state", { sessionId, appId })).toEqual({ draft: "not sent" });
+  await later.ask("app/keep_state", { sessionId, appId, state: null });
+  expect(await later.ask("app/state", { sessionId, appId })).toBeNull();
+});
+
 test("a server is tried when it is added, and what is secret stays on the node", async () => {
   const { ask, find } = await browser();
   await addPrices(ask);
@@ -937,6 +954,14 @@ test("what only the person can do is there after the turn, and how it went is th
     await until("idle");
   }
 
+  // Who writes is done there too, and need not press Done.
+  await handOver();
+  forget();
+  await ask("session/prompt", { sessionId, id: crypto.randomUUID(), prompt: [{ type: "text", text: "Go on" }] });
+  await entry("answer", ({ answer }) => answer.kind === "cancelled");
+  await entry("turn_end");
+  expect((await until("idle")).takeover).toBeUndefined();
+
   // Another one takes the place of the first, and Stop ends it without a word to the agent.
   await handOver();
   await handOver();
@@ -944,7 +969,7 @@ test("what only the person can do is there after the turn, and how it went is th
   await ask("session/cancel", { sessionId });
   expect((await until("idle")).takeover).toBeUndefined();
   const { events } = await ask("session/open", { sessionId, after: 0 });
-  expect(events.filter(({ type }) => type === "prompt")).toHaveLength(8);
+  expect(events.filter(({ type }) => type === "prompt")).toHaveLength(10);
   expect(events.at(-1)).toMatchObject({ type: "answer", answer: { kind: "cancelled" } });
 });
 

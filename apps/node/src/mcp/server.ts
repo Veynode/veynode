@@ -50,7 +50,8 @@ export type McpServerOptions = {
   entries?: AppEntry[] | undefined;
   /** And with a file. */
   opens?: FileApp[] | undefined;
-  keepEntries?: ((known: { entries: AppEntry[]; opens: FileApp[] }) => void) | undefined;
+  brings?: string[] | undefined;
+  keepEntries?: ((known: { entries: AppEntry[]; opens: FileApp[]; brings: string[] }) => void) | undefined;
   /** The same of its own icon. Null: it has none. */
   logo?: string | null | undefined;
   keepLogo?: ((logo: string | null) => void) | undefined;
@@ -86,6 +87,7 @@ export class McpServer {
   #shared: boolean;
   #entries: AppEntry[];
   #opens: FileApp[];
+  #brings: string[] | undefined;
   readonly #keepEntries: McpServerOptions["keepEntries"];
   #logo: string | null | undefined;
   readonly #keepLogo: McpServerOptions["keepLogo"];
@@ -109,6 +111,7 @@ export class McpServer {
     this.#shared = options.shared ?? false;
     this.#entries = options.entries ?? [];
     this.#opens = options.opens ?? [];
+    this.#brings = options.brings;
     this.#keepEntries = options.keepEntries;
     this.#logo = options.logo;
     this.#keepLogo = options.keepLogo;
@@ -131,6 +134,11 @@ export class McpServer {
   }
 
   version = (): Promise<ServerVersion> => versionOf(this.config, environment());
+
+  /** The tools whose Apps come when an agent calls them. Undefined: it has not been asked yet. */
+  get brings(): string[] | undefined {
+    return this.#brings;
+  }
 
   get isOn(): boolean {
     return !this.#switchedOff;
@@ -190,10 +198,12 @@ export class McpServer {
       .filter(isEntry)
       .map((tool) => ({ tool: tool.name, title: titleOf(tool), alone: mayBeAlone(tool) }));
     const opens = tools.flatMap(opensOf);
-    if (!Bun.deepEquals([entries, opens], [this.#entries, this.#opens])) {
+    const brings = tools.filter((tool) => viewOf(tool) && isFor("model", tool)).map(({ name }) => name);
+    if (!Bun.deepEquals([entries, opens, brings], [this.#entries, this.#opens, this.#brings])) {
       this.#entries = entries;
       this.#opens = opens;
-      this.#keepEntries?.({ entries, opens });
+      this.#brings = brings;
+      this.#keepEntries?.({ entries, opens, brings });
       this.#onChange();
     }
     return tools;
@@ -387,7 +397,15 @@ async function viewIn(client: Client, uri: string): Promise<AppView> {
     ...(ui.csp !== undefined && { csp: record(ui.csp) as AppCsp }),
     ...(permissions.clipboardWrite !== undefined && { mayCopy: true }),
     ...(permissions.microphone !== undefined && { wantsMicrophone: true }),
+    ...(isLarge(ui) && { isLarge: true }),
   };
+}
+
+/** Whether a page is not made for the little room in a conversation, or wants to begin with more. */
+function isLarge({ availableDisplayModes: modes, preferredDisplayMode: wanted }: Record<string, unknown>): boolean {
+  const said = Array.isArray(modes) && modes.length > 0 ? (modes as unknown[]) : undefined;
+  if (said && !said.includes("inline")) return said.includes("fullscreen");
+  return wanted === "fullscreen" && (!said || said.includes(wanted));
 }
 
 async function transportTo(

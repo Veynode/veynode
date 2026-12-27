@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { AppAsk, AppSlot } from "@veynode/chat"
-import type { AppHost, ChatApp, ToolItem } from "@veynode/chat/log"
+import { type AppHost, type ChatApp, comingApp, type ToolItem } from "@veynode/chat/log"
 import type { BenchTab, OwnApp, Session } from "@veynode/protocol"
-import { usePage } from "@veynode/navigation/react"
+import { usePageShown } from "@veynode/navigation/react"
 import { Notice, Spinner } from "@veynode/ui"
-import { memo, useEffect, useRef } from "react"
+import { memo, useEffect, useMemo, useRef } from "react"
 
 import { Disconnected } from "../../data/link"
 import { nodes, useOfSession, usePlace } from "../../data/node"
@@ -18,16 +18,21 @@ import { wholeQuery } from "./queries"
 import { useServerNews } from "./server-news"
 import { useAll } from "./use-all"
 import { useTalk } from "./use-talk"
+import { useBenchTabs } from "./use-tabs"
 
 /** An App from the conversation. This is the one place it runs in, for as long as its tab is there. */
 export function AppTab({ session, tab }: { session: Session; tab: Extract<BenchTab, { kind: "app" }> }) {
   const { all, ready, error } = useAll(session.id, "apps")
   const { apps } = usePlace(session.id).node
   const call = all.items.find((item) => item.kind === "tool" && item.app?.id === tab.appId)
-  const app = call?.kind === "tool" ? call.app : undefined
+  // The agent may still write what it is to show.
+  const coming = useOfSession(session.id, ({ state }) => state.appsComing?.find(({ id }) => id === tab.appId))
+  const early = useMemo(() => coming && comingApp(coming), [coming])
+  const app = (call?.kind === "tool" ? call.app : undefined) ?? early
   // It may have come with its tab from another session, and is here before the node has said what it is.
   const host = app ? apps.host(session.id, app) : apps.running(session.id, tab.appId)
-  if (host) return <Running session={session} appId={tab.appId} server={tab.server} app={app} host={host} />
+  if (host)
+    return <Running session={session} appId={tab.appId} tabId={tab.id} server={tab.server} app={app} host={host} />
   if (ready || error)
     return (
       <Empty
@@ -64,13 +69,7 @@ export function OwnTab({
   const { cwd } = session
   const host = ownHost(session, tab.app, title)
   const queries = useQueryClient()
-  const { active } = usePage()
   const talk = useTalk()
-  // Out of sight it has nothing to keep up to date.
-  useEffect(() => {
-    host.tell({ "veynode/shown": active })
-    return () => host.tell({ "veynode/shown": false })
-  }, [host, active])
   // A session that is a terminal has nobody to tell.
   const hasAgent = session.agent !== undefined
   useEffect(() => host.tell({ "veynode/takes-files": hasAgent }), [host, hasAgent])
@@ -97,7 +96,7 @@ export function OwnTab({
   return (
     <div className="relative min-h-0 flex-1">
       {talk.mark}
-      <AppSlot host={host} onMessage={talk.show} />
+      <AppSlot host={host} covered={!usePageShown()} onMessage={talk.show} />
       <SwipeEdge />
     </div>
   )
@@ -114,12 +113,14 @@ function useSame(calls: ToolItem[]): ToolItem[] {
 const Running = memo(function Running({
   session,
   appId,
+  tabId,
   server,
   app,
   host,
 }: {
   session: Session
   appId: string
+  tabId: string
   /** The key of its server. */
   server: string
   app: ChatApp | undefined
@@ -127,8 +128,10 @@ const Running = memo(function Running({
 }) {
   const navigator = useAppNavigator()
   const talk = useTalk()
+  const { close } = useBenchTabs(session.id)
   const place = usePlace(session.id)
   const news = useServerNews(session.id, server)
+  const isCovered = !usePageShown()
   // The tool may still be working.
   useEffect(() => app && host.update(app), [host, app])
   const call = useOfSession(session.id, (view) => appAskIn(view, appId))
@@ -147,8 +150,10 @@ const Running = memo(function Running({
         {talk.mark}
         <AppSlot
           host={host}
+          covered={isCovered}
           // To the composer, where its words are now.
           onMessage={() => (hasAgent ? talk.show() : navigator.to("/new"))}
+          onClose={() => close([tabId])}
         />
         <SwipeEdge />
         {call && requestId !== undefined && (

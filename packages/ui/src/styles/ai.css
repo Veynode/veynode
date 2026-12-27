@@ -45,19 +45,24 @@
 
 /* The star before what an agent thinks. Its shapes lie side by side, and one of them is seen. They follow one another in
    steps, as the letters of a terminal would; here too only the transform moves. The steps are written out as places that
-   are held: with steps() Safari has the page move it, and not the compositor, for as long as an agent thinks. */
+   are held: with steps() Safari has the page move it, and not the compositor, for as long as an agent thinks. So has
+   Chromium with an svg, which is why the box around it moves. */
 [data-slot="trace-spark"] {
   flex: none;
   width: 16px;
   overflow: hidden;
   color: var(--link);
 
-  > svg {
+  > span {
     display: block;
     width: 600%;
     transform: translateX(calc(-100% * 5 / 6));
   }
-  [data-status="running"] > & > svg {
+  svg {
+    display: block;
+    width: 100%;
+  }
+  [data-status="running"] > & > span {
     animation: spark 0.72s linear infinite alternate;
   }
 }

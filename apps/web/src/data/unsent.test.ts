@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
-import { nothingUnsent } from "@veynode/chat/log"
+import { type Attachment, attachSelection, nothingUnsent } from "@veynode/chat/log"
 
-import { unsent } from "./unsent"
+import { unsent, windowIn } from "./unsent"
 
 const file = { name: "a.txt", size: 1, content: { type: "file" as const, name: "a.txt", data: "YQ==" } }
 
@@ -44,4 +44,16 @@ test("it is told what the app adds, once, and from where", async () => {
     ["a", "b.txt", undefined],
     ["a", "c.txt", { x: 1, y: 2 }],
   ])
+})
+
+test("a window goes to another chat, with its words when they come only then", async () => {
+  const [bare, whole] = ["", "What it says"].map((text) => attachSelection({ app: "Notes", text }))
+  unsent.addAll("a", [file, bare!])
+  const words = Promise.withResolvers<Attachment[]>()
+  const coming = unsent.addComing("a", "Notes", words.promise, bare)
+  unsent.move("a", "b", windowIn(unsent.of("a"))!)
+  words.resolve([whole!])
+  await coming
+  expect(unsent.of("a")).toEqual({ ...nothingUnsent, attached: [file] })
+  expect(unsent.of("b")).toEqual({ ...nothingUnsent, attached: [whole!] })
 })

@@ -1,29 +1,9 @@
 import { fieldMiddle, subscribeKeyboard, typingInFrame } from "@veynode/keyboard"
-import { type AppPage, sandboxDocument } from "@veynode/protocol"
+import { type AppPage, type AppResult, sandboxDocument } from "@veynode/protocol"
 
-import { AppBridge, type AppHandlers, type ChatApp, type ChatEdit, textOf } from "./bridge"
+import type { AppBridge, AppHandlers, ChatApp, ChatEdit } from "./bridge"
 import { firstHeight, heightInTalk, MOST } from "./inline"
-
-/** The spec's CSS variables, filled from our tokens, so an app that uses them looks at home. */
-const variables: Record<string, string> = {
-  "--color-background-primary": "--background",
-  "--color-background-secondary": "--muted",
-  "--color-background-tertiary": "--secondary",
-  "--color-background-inverse": "--primary",
-  "--color-text-primary": "--foreground",
-  "--color-text-secondary": "--muted-foreground",
-  "--color-text-inverse": "--primary-foreground",
-  "--color-text-info": "--primary",
-  "--color-text-danger": "--destructive",
-  "--color-border-primary": "--border",
-  "--color-ring-primary": "--ring",
-}
-const fixed: Record<string, string> = {
-  "--font-sans": '-apple-system, "PingFang SC", system-ui, sans-serif',
-  "--border-radius-sm": "8px",
-  "--border-radius-md": "10px",
-  "--border-radius-lg": "16px",
-}
+import type { StateBox, ViewState } from "./view-state"
 
 /** What an App draws as it starts is on the screen this long after it says that it has. */
 const DRAWN_MS = 100
@@ -38,12 +18,17 @@ const MUTE_MS = 2000
 
 const NO_ORIGIN = "null"
 
+const live = () => import("./live")
+type Live = Awaited<ReturnType<typeof live>>
+
 type Slot = {
   box: HTMLElement
   /** As tall as what lies over the foot of the box: the home indicator, a browser's bar. */
   foot: HTMLElement
   /** The App put something into the composer. */
   onMessage: () => void
+  /** The person is done with it. Not in the conversation: there its card stays. */
+  onClose?: (() => void) | undefined
   /** It is in the conversation, and not in a place of its own. */
   inline?: Inline | undefined
 }
@@ -53,6 +38,8 @@ type Inline = {
   isSeen: () => boolean
   /** The App wants to be seen beside the chat. */
   onExpand: () => void
+  /** It floats over the conversation while the agent uses it, whatever it is made for. */
+  floats: boolean
 }
 
 /** `ready`: the App has started. Until then its frame is not seen: it is blank, and white for a moment in the dark. */
@@ -60,7 +47,18 @@ export type AppHostView = { status: "off" | "loading" | "ready" | "failed"; erro
 
 export type AppSource = Omit<
   AppHandlers,
-  "onReady" | "onCall" | "onNote" | "onSave" | "onEdits" | "onTyping" | "onSize" | "onExpand" | "given"
+  | "onReady"
+  | "onCall"
+  | "onNote"
+  | "onSave"
+  | "onEdits"
+  | "onTyping"
+  | "onSize"
+  | "onExpand"
+  | "onModes"
+  | "onClose"
+  | "given"
+  | "state"
 > & {
   /** What the agent is to know. `pressed`: the person has pressed something in the App since its page loaded. */
   onNote: (text: string | null, pressed: boolean) => void
@@ -79,6 +77,8 @@ export type AppSource = Omit<
   onOpen: () => Promise<AppPage>
   /** What was kept for it (`onStored`), once it is open. Undefined: nothing is. */
   stored?: (() => Record<string, string>) | undefined
+  /** Where its state is kept (`ui/set-view-state`). Undefined: nowhere. */
+  stateBox?: StateBox | undefined
   /** Where the sandbox with that address is for this page. Undefined: nowhere, so the frame has it in itself. */
   sandbox: (url: string) => string | undefined
   /**
@@ -86,6 +86,8 @@ export type AppSource = Omit<
    * that fills its place, like a map, still does.
    */
   margin: number
+  /** This page is in the window of `vn desktop`. */
+  inWindow?: boolean | undefined
   /** How high it is in the conversation. Null: it is not to be shown there. */
   onHeight?: ((height: number | null) => void) | undefined
   /** Whether the person lets it use the microphone. Undefined: they were not asked. */
@@ -137,7 +139,12 @@ export class AppHost {
   private said: number | undefined
   private view: AppHostView = { status: "off" }
   private readonly listeners = new Set<() => void>()
-  private readonly bridge: AppBridge
+  /** What an App needs to run, loaded with it. */
+  private live: Live | undefined
+  private bridge: AppBridge | undefined
+  /** Somebody can see it. Kept here for a bridge that is made later. */
+  private shown = true
+  private state: ViewState | undefined
   /** What this App is told besides what the spec has. */
   private more: Record<string, unknown> = {}
   private onEdits: ((path: string) => Promise<ChatEdit[]>) | undefined
@@ -145,9 +152,15 @@ export class AppHost {
   constructor(
     private app: ChatApp,
     private readonly source: AppSource,
-  ) {
-    this.bridge = new AppBridge(
-      app,
+  ) {}
+
+  private connect(live: Live) {
+    const { source } = this
+    const { AppBridge, deviceNow, lookNow, textOf, ViewState } = live
+    this.live = live
+    if (source.stateBox) this.state = new ViewState(source.stateBox)
+    const bridge = new AppBridge(
+      this.app,
       {
         ...source,
         onReady: () => {
@@ -158,8 +171,22 @@ export class AppHost {
         onSize: (height) => {
           this.said = height
           if (!this.slot?.inline) return
-          if (this.measured) source.onHeight?.(heightInTalk(height) ?? MOST)
-          else this.measureIn(SETTLED_MS)
+          const known = heightInTalk(height)
+          // While the agent still writes what it is to draw it is seen as it grows, and never small for a moment.
+          if (this.measured) {
+            if (known !== null || this.app.result !== undefined) source.onHeight?.(known ?? MOST)
+          } else this.measureIn(this.app.partial ? 0 : SETTLED_MS)
+        },
+        onModes: (modes) => {
+          if (modes.includes("inline") || !this.page) return
+          this.page = { ...this.page, isLarge: true }
+          if (this.isOnlyCard) source.onHeight?.(null)
+        },
+        onClose: () => {
+          // One that nobody has used does not take itself out of sight.
+          if (this.isUntouched() || !(this.pressed ||= this.isPressed())) return
+          if (this.slot?.inline) source.onHeight?.(null)
+          else this.slot?.onClose?.()
         },
         onExpand: () => {
           const inline = this.slot?.inline
@@ -169,7 +196,7 @@ export class AppHost {
         },
         onCall: async (tool, args) => {
           const pressed = this.isPressed()
-          const { load } = this.bridge
+          const { load } = bridge
           this.calls++
           const result = await source
             .onCall(tool, args, {
@@ -178,8 +205,8 @@ export class AppHost {
               starting: !this.answered.has(tool),
             })
             .finally(() => this.calls--)
-          if (load === this.bridge.load) this.answered.add(tool)
-          if (pressed && result.isError && (this.parked || load !== this.bridge.load))
+          if (load === bridge.load) this.answered.add(tool)
+          if (pressed && result.isError && (this.parked || load !== bridge.load))
             source.onFail?.(textOf(result.content))
           return result
         },
@@ -210,19 +237,26 @@ export class AppHost {
         onEdits: (path) => this.onEdits?.(path),
         onTyping: (typing) => this.frame && typingInFrame(this.frame, typing),
         given: () => this.given,
+        state: () => this.state,
       },
       (message) => this.post(message),
       () => ({
-        theme: themeOf(),
+        ...lookNow(),
+        ...deviceNow(source.inWindow ?? false),
         locale: navigator.language,
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        platform: "web",
-        styles: { variables: readVariables() },
         ...this.room(),
         ...this.edges(),
         ...this.more,
       }),
     )
+    this.bridge = bridge
+    bridge.setShown(this.shown)
+  }
+
+  /** The agent uses a tool that the App has in itself. */
+  callTool(name: string, args: Record<string, unknown>): Promise<AppResult> {
+    return this.bridge?.callTool(name, args) ?? Promise.reject(new Error("The App is not open"))
   }
 
   /**
@@ -232,12 +266,17 @@ export class AppHost {
   tell(more: Record<string, unknown>, onEdits = this.onEdits) {
     this.more = { ...this.more, ...more }
     this.onEdits = onEdits
-    this.bridge.contextChanged(more)
+    this.bridge?.contextChanged(more)
+  }
+
+  /** Says once more which tools it has in itself: whoever knew them has forgotten. */
+  repeatTools() {
+    this.bridge?.used()
   }
 
   /** The page has gone from light to dark, or back, or has another accent. */
   themeChanged() {
-    this.bridge.contextChanged({ theme: themeOf(), styles: { variables: readVariables() } })
+    if (this.live) this.bridge?.contextChanged(this.live.lookNow())
   }
 
   /** The person has said whether it may use the microphone. A frame is given it only as it loads. */
@@ -257,7 +296,7 @@ export class AppHost {
   update(app: ChatApp) {
     if (app === this.app) return
     this.app = app
-    this.bridge.update(app)
+    this.bridge?.update(app)
   }
 
   /** Nobody shows it now. */
@@ -279,11 +318,11 @@ export class AppHost {
     this.slot = slot
     if (!slot.inline) this.used()
     // It comes from beside the chat, and says it again only if it is another height here.
-    else if (this.bridge.ready) this.measureIn(MUTE_MS)
+    else if (this.bridge?.ready) this.measureIn(MUTE_MS)
     if (this.view.status === "off" || this.view.status === "failed") this.start()
     this.place()
     // The foot goes as the keyboard comes, and changes as the phone is turned. After a keyboard its height is known.
-    const tell = () => this.bridge.contextChanged(this.edges())
+    const tell = () => this.bridge?.contextChanged(this.edges())
     const foot = new ResizeObserver(tell)
     foot.observe(slot.foot)
     const unsubscribe = subscribeKeyboard(tell)
@@ -292,9 +331,20 @@ export class AppHost {
       unsubscribe()
       if (this.slot !== slot) return
       this.slot = undefined
+      this.tellShown(false)
       // Runs while the leaving box is still in the document, so the frame can move, not load again.
       this.place()
     }
+  }
+
+  /** Another page has come over that of the slot with this box, or has gone. */
+  setShown(box: HTMLElement, shown: boolean) {
+    if (this.slot?.box === box) this.tellShown(shown)
+  }
+
+  private tellShown(shown: boolean) {
+    this.shown = shown
+    this.bridge?.setShown(shown)
   }
 
   start = () => {
@@ -302,7 +352,8 @@ export class AppHost {
     window.addEventListener("message", this.listen)
     window.addEventListener("blur", this.left)
     const open = async () => {
-      const page = await this.source.onOpen()
+      const [page, loaded] = await Promise.all([this.source.onOpen(), live()])
+      if (!this.bridge) this.connect(loaded)
       if (this.source.stored && this.source.sandbox(page.url) !== page.url)
         // Without it the App runs all the same, and keeps nothing.
         this.withStorage = await import("./storage").then(
@@ -328,7 +379,7 @@ export class AppHost {
     clearTimeout(this.late)
     clearTimeout(this.measuring)
     window.removeEventListener("blur", this.left)
-    await this.bridge.teardown()
+    await this.bridge?.teardown()
     window.removeEventListener("message", this.listen)
     this.frame?.remove()
   }
@@ -350,7 +401,7 @@ export class AppHost {
         method: "ui/notifications/sandbox-resource-ready",
         params: { html: this.html() },
       })
-    } else void this.bridge.receive(e.data)
+    } else void this.bridge?.receive(e.data)
   }
 
   /** With an origin of its own it has the browser's storage. */
@@ -362,6 +413,9 @@ export class AppHost {
 
   private place() {
     if (!this.page || this.stopped) return
+    if (this.isOnlyCard) return this.source.onHeight?.(null)
+    // Nobody has seen it yet, and nobody looks.
+    if (!this.slot && !this.frame) return
     if (!this.slot && !("moveBefore" in Element.prototype)) {
       this.unload()
       return this.show({ status: "loading" })
@@ -374,10 +428,14 @@ export class AppHost {
       if (box.moveBefore && frame?.isConnected && box.isConnected) box.moveBefore(frame, null)
       else this.load(box, this.page)
     }
-    if (this.slot) this.bridge.contextChanged(this.room())
+    if (this.slot) this.bridge?.contextChanged(this.room())
     if (this.inFront && this.canListen && this.source.mayListen() === undefined) this.source.onAskToListen()
   }
 
+  /** It is made for all the room there is, and here is little. */
+  private get isOnlyCard(): boolean {
+    return this.page?.isLarge === true && this.slot?.inline?.floats === false
+  }
   /** Only the node's address is an origin of this App alone. Elsewhere it would be ours, so there it has none. */
   private get isItsOwn(): boolean {
     return this.page !== undefined && this.source.sandbox(this.page.url) === this.page.url
@@ -392,6 +450,7 @@ export class AppHost {
 
   private load(box: HTMLElement, page: AppPage) {
     this.unload()
+    this.state?.prepare()
     this.awaited = true
     this.show({ status: "loading" })
     this.frame = this.create(page)
@@ -406,7 +465,7 @@ export class AppHost {
   }
 
   private unload() {
-    this.bridge.restart()
+    this.bridge?.restart()
     this.said = undefined
     this.answered.clear()
     this.untold = undefined
@@ -424,7 +483,7 @@ export class AppHost {
     const width = box?.clientWidth ?? 0
     return inline
       ? {
-          displayMode: "inline",
+          displayMode: this.page?.isLarge ? "fullscreen" : "inline",
           availableDisplayModes: ["inline", "fullscreen"],
           containerDimensions: { width, maxHeight: MOST },
         }
@@ -470,6 +529,7 @@ export class AppHost {
   /** From now on there is something in it to lose, and what it says is the person's doing. */
   private used() {
     this.frame?.removeAttribute("data-unused")
+    this.bridge?.used()
     const { untold } = this
     this.untold = undefined
     if (untold) this.source.onNote(untold.text, this.pressed)
@@ -516,7 +576,7 @@ export class AppHost {
     frame.style.cssText = "display:block;width:100%;height:100%;border:0"
     // First the sandbox has loaded, then the App in it. Or the browser's word that there is no sandbox.
     frame.addEventListener("load", () => {
-      if (this.awaited || this.stopped || this.bridge.ready || this.view.status !== "loading") return
+      if (this.awaited || this.stopped || this.bridge?.ready || this.view.status !== "loading") return
       this.revealIn(SILENT_MS)
     })
     return frame
@@ -547,17 +607,4 @@ function parking() {
   box.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;visibility:hidden"
   document.body.append(box)
   return box
-}
-
-/** As @veynode/ui has it. */
-const themeOf = () => (document.documentElement.classList.contains("dark") ? "dark" : "light")
-
-function readVariables() {
-  const root = getComputedStyle(document.documentElement)
-  return {
-    ...fixed,
-    ...Object.fromEntries(
-      Object.entries(variables).map(([name, token]) => [name, root.getPropertyValue(token).trim()]),
-    ),
-  }
 }

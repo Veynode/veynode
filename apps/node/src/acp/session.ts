@@ -60,6 +60,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { runOnce } from "../bench/run-once";
+import { type Sees, watchFor } from "../mcp/hand-over";
 import type { OwnUser } from "../mcp/computer";
 import { Consent } from "../mcp/consent";
 import type { McpEntry } from "../mcp/entry";
@@ -68,6 +69,7 @@ import { modelNamed, type Office, type Outcome, type Work } from "../mcp/letter-
 import type { House } from "../mcp/person-tools";
 import type { PageUser } from "../mcp/page-gate";
 import type { OtherComputer } from "../mcp/other-computer";
+import { openAppTool } from "../mcp/open-app-tool";
 import { RemoteTools } from "../mcp/remote-tools";
 import type { Screens } from "../mcp/screens";
 import type { SecretTarget } from "../mcp/secret";
@@ -81,6 +83,7 @@ import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
 import { type Around, BaseSession } from "./base-session";
 import { STOP_TASK, stopItself, TASKS_WANTED, type Unlisted } from "./claude-tasks";
+import { ClaudeWriting, WRITING_WANTED } from "./claude-writing";
 import { ClaudeTimers } from "./claude-timers";
 import { GOAL_CONTROL, goalAfter, goalIn, suggestionIn } from "./goal";
 import { HOLD_MS } from "./agent-host";
@@ -129,6 +132,7 @@ import {
   choose,
   configOfNew,
   configOfOpened,
+  isAuto,
   isBypassed,
   isBypassedByUs,
   isOfSubagent,
@@ -235,6 +239,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   readonly #agents: KnownAgents;
   readonly #screens: Screens;
   readonly #remote: RemoteTools;
+  /** What its agent writes for the tools that bring an App, where it says that. */
+  readonly #writing: ClaudeWriting;
   readonly #house: Pick<House, "config" | "web"> & Pick<Around, "chats">;
   readonly #running: Around["running"];
   readonly #storeApps: Around["storeApps"];
@@ -385,6 +391,12 @@ export class AgentSession extends BaseSession implements Correspondent {
       onlyReads: () => this.#onlyReads,
       onAllowed: () => this.tellAllowed(),
     });
+    this.#writing = new ClaudeWriting(
+      this.apps.brings,
+      (id, tool, input) =>
+        // A side chat draws no Apps.
+        this.#parent || this.apps.writing(id, tool, this.#beside.hidden.clean(input)),
+    );
     this.#house = { chats: around.chats, config: around.config, web: around.web };
     this.#running = around.running;
     this.#storeApps = around.storeApps;
@@ -414,6 +426,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       },
     };
     this.#pages.consent.isBypassed = () => this.#asksNothing;
+    this.#pages.consent.isAuto = () => this.#asksLittle;
     this.#entry = around.entry;
     this.#keeper = around.keeper;
     this.#awake = around.awake;
@@ -576,6 +589,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       starting: this.#starting,
       ...this.#background.shown,
       notes: this.apps.notes,
+      appsComing: this.apps.coming,
       ...this.#shownNext,
       retrying: this.#retrying,
       bench: this.bench.state,
@@ -908,7 +922,10 @@ export class AgentSession extends BaseSession implements Correspondent {
       this.#keepCut(undefined);
       this.#background.goOn();
       // Nor is it when they only gave what it asked for, or ran a command.
-      if (!kept.every((block) => isAgentsWords(block) || isOfShell(block))) this.#letGoOfQueue();
+      if (!kept.every((block) => isAgentsWords(block) || isOfShell(block))) {
+        this.#letGoOfQueue();
+        this.#questions.handBack();
+      }
     }
     // It is one of theirs here from now on.
     this.record.synced = undefined;
@@ -1225,6 +1242,7 @@ export class AgentSession extends BaseSession implements Correspondent {
         always: { id: `chat ${id}`, title: `Read “${chat.title}”` },
         about: "chat",
         bypassed: true,
+        auto: true,
       });
     const told = transcriptOf(this.#logOf(id), (file) => this.store.keepFile(this.session.id, file).uri, {
       share: SHARE_OF_OTHERS,
@@ -1624,6 +1642,8 @@ export class AgentSession extends BaseSession implements Correspondent {
       this.#stayAwake();
       this.#screens.release(this.session.id);
       this.#remote.release();
+      this.#writing.stop();
+      this.apps.unwritten();
       this.#pages.consent.release();
       this.#restWhenIdle();
     }
@@ -1937,6 +1957,9 @@ export class AgentSession extends BaseSession implements Correspondent {
       onTask: (sessionId, news) => {
         if (!this.#agentSessionId || sessionId === this.#agentSessionId) this.#background.hear(news);
       },
+      onStream: (sessionId, piece) => {
+        if (sessionId === this.#agentSessionId) this.#writing.hear(piece);
+      },
       onUnlisted: (now) => this.#setUnlisted(now),
       onPermission: (request, signal) => this.#askPermission(request, signal),
       onQuestion: (request, signal) => this.#askQuestion(request, signal),
@@ -1987,7 +2010,7 @@ export class AgentSession extends BaseSession implements Correspondent {
         readChat: (id) => this.#readChat(id),
         nameOf: (of) => this.apps.nameOf(of),
         ...(!this.#parent && {
-          handOver: (takeover: Takeover) => this.#handOver(takeover),
+          handOver: (takeover: Takeover, sees?: Sees) => this.#handOver(takeover, sees),
           askSecret: {
             folder: this.session.cwd,
             field: this.#screens.fieldFor(this.#computerUser()),
@@ -2031,7 +2054,16 @@ export class AgentSession extends BaseSession implements Correspondent {
           this.#screens.isOffered && {
             computer: this.#screens.tools(this.#computerUser(), (there) => this.#usesScreen(there)),
           }),
-        ...(!this.#parent && { remote: this.#remote.tools() }),
+        ...(!this.#parent && {
+          remote: this.#remote.tools(),
+          openApp: openAppTool({
+            apps: () => this.apps.withTools,
+            run: this.apps.callOpen,
+            allowanceOf: (app, tool) => this.apps.allowanceOf(app, tool),
+            ...{ consent: this.#pages.consent, ask: this.#pages.ask },
+            onlyReads: () => this.#onlyReads,
+          }),
+        }),
       }),
     );
     this.#known = { servers: {} };
@@ -2059,7 +2091,11 @@ export class AgentSession extends BaseSession implements Correspondent {
       mcpServers: await this.#serversFor(connection),
       _meta: {
         claudeCode: {
-          ...TASKS_WANTED.claudeCode,
+          emitRawSDKMessages: [
+            ...TASKS_WANTED.claudeCode.emitRawSDKMessages,
+            // Each word comes twice then: only where there is an App to draw from it.
+            ...(!this.#parent && this.servers.on().some(({ brings }) => brings?.length !== 0) ? [WRITING_WANTED] : []),
+          ],
           ...(this.#parent ? ONLY_ANSWERS : (this.#task?.changes === "never" || this.record.onlyTells) && ONLY_TELLS),
         },
       },
@@ -2321,6 +2357,11 @@ export class AgentSession extends BaseSession implements Correspondent {
     return this.session.run ? this.#task?.changes === "allowed" : this.#isBypassed;
   }
 
+  /** Whether Veynode asks only before what buys, sends, deletes or gives more rights: the person lets it decide the rest. */
+  get #asksLittle(): boolean {
+    return !this.#cancelled && !this.#parent && !this.session.run && isAuto(this.record.state.config);
+  }
+
   /** Whether its agent changes nothing now: the person has it plan, or it was begun for that. */
   get #onlyReads(): boolean {
     const isPlanning = onlyReading(this.record.state.config)?.isSet === true;
@@ -2382,6 +2423,8 @@ export class AgentSession extends BaseSession implements Correspondent {
       if (update.sessionUpdate === "tool_call") this.#tools.add(toolCallId);
       return;
     }
+    // Declined, or not to its liking: its App does not come.
+    this.apps.unwritten(toolCallId);
     this.#tools.delete(toolCallId);
     if (this.#tools.size === 0 && this.#queue.length > 0)
       this.#steering ??= this.#steer().finally(() => (this.#steering = undefined));
@@ -2441,7 +2484,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /** Shows the person what only they can do. How it went is a prompt: it may take longer than any call of a tool. */
-  #handOver(takeover: Takeover): void {
+  #handOver(asked: Takeover, sees?: Sees): void {
+    const takeover = sees ? { ...asked, sees: true as const } : asked;
     // It asks for something else now.
     this.#questions.drop("takeover");
     void this.#questions
@@ -2454,6 +2498,12 @@ export class AgentSession extends BaseSession implements Correspondent {
           return this.#signedIn(takeover.server, answer.note);
         this.prompt(handedBack(takeover, answer));
       });
+    const requestId = this.#questions.takeover?.requestId;
+    if (!sees || requestId === undefined) return;
+    const isOpen = () => this.#questions.takeover?.requestId === requestId;
+    void watchFor(sees, isOpen).then((done) => {
+      if (done !== undefined) this.#questions.answer(requestId, { kind: "handed_back", done });
+    });
   }
 
   /** The agent goes on in a session it opened again, as only then it has the tools. */
@@ -2635,6 +2685,7 @@ export class AgentSession extends BaseSession implements Correspondent {
           ...[text, options, undefined, signal, does],
         ),
       isBypassed: () => this.#asksNothing,
+      isAuto: () => this.#asksLittle,
     };
   }
 

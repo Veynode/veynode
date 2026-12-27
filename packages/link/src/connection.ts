@@ -1,4 +1,5 @@
 import { answerHandshake, concat, type Identity, type Session, startHandshake } from "@veynode/crypto";
+import { untilPulse } from "@veynode/protocol";
 import { z } from "zod";
 
 /** `host:port`, and nothing that could make another address of it. */
@@ -71,7 +72,6 @@ const MOST_PACKED = 4 * 1024 * 1024;
 const HANDSHAKE_MS = 10_000;
 /** Until there is a session the other side is a stranger, and has nothing long to say. */
 const MAX_FROM_STRANGER = 8000;
-const PING_MS = 15_000;
 const QUIET_MS = 40_000;
 
 const nothing = new Uint8Array();
@@ -100,7 +100,7 @@ export class Connection {
   #sealing = Promise.resolve();
   #hearing = Promise.resolve();
   readonly #late: ReturnType<typeof setTimeout>;
-  #ping: ReturnType<typeof setInterval> | undefined;
+  #ping: ReturnType<typeof setTimeout> | undefined;
 
   private constructor(
     private readonly wire: Wire,
@@ -180,10 +180,15 @@ export class Connection {
       0,
       encoder.encode(JSON.stringify({ ...this.me, unpacks: canUnpack() ? MOST_PACKED : undefined })),
     );
-    this.#ping = setInterval(() => {
-      if (Date.now() - this.#heardAt > QUIET_MS) this.#end(new Error("The other computer has gone quiet"));
-      else this.#send(Kind.ping, 0, nothing);
-    }, PING_MS);
+    this.#beat();
+  }
+
+  #beat(): void {
+    this.#ping = setTimeout(() => {
+      if (Date.now() - this.#heardAt > QUIET_MS) return this.#end(new Error("The other computer has gone quiet"));
+      this.#send(Kind.ping, 0, nothing);
+      this.#beat();
+    }, untilPulse());
   }
 
   async #take(frame: Uint8Array): Promise<void> {
@@ -315,7 +320,7 @@ export class Connection {
     if (this.#closed) return;
     this.#closed = true;
     clearTimeout(this.#late);
-    clearInterval(this.#ping);
+    clearTimeout(this.#ping);
     this.wire.close();
     const streams = [...this.#streams.values()];
     this.#streams.clear();

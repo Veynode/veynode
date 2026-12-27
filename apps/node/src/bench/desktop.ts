@@ -36,6 +36,11 @@ const PROGRAM = isWindows ? "relay-engine.exe" : "relay-engine";
  * connection. With less it may stay less sharp while things move, on a computer that is slow to encode.
  */
 const FOR_THE_LINE = process.platform === "linux" ? ["--behind-tls-proxy", "--bitrate-start", "2500000"] : [];
+/**
+ * For small windows half the pictures are enough, in a fifth of the bits at most. That spares the battery of a phone. With
+ * 4 Mbit/s the encoder leaves out most pictures of a large screen that scrolls.
+ */
+const FOR_SMALL = ["--fps", "30", "--bitrate-max", "8000000"];
 
 type Engine = { port: number; token: string };
 type Page = {
@@ -89,7 +94,11 @@ export class Desktop {
   readonly #displays: string | undefined;
   /** The one the engine shows, where there are some to choose from. */
   #display: string | undefined;
-  /** Those whose engine was ended for another display. */
+  /** Those who want all of the screen, and not only a small window with it: from when they ask until they leave. */
+  readonly #large = new Set<Watching>();
+  /** The engine was started while there were only small windows. */
+  #isForSmall = false;
+  /** Those whose engine was ended for another one, with another display or more pictures. */
   readonly #turned = new WeakSet<WebSocket>();
   /** The last picture of the screen. */
   #picture: { at: number; taken: Promise<DesktopPicture> } | undefined;
@@ -164,7 +173,8 @@ export class Desktop {
   /**
    * `opened` fails when there is nothing to see. `sound`: the form in which it comes, if it is to come. `after`: what the
    * same page had before, which has ended. Then it does not take the control from another one, and neither does one to
-   * which the control `comesBack` without the person asking for it.
+   * which the control `comesBack` without the person asking for it. That without the control is a small window over the
+   * talk: alone it gets fewer pictures, and the next stream once somebody wants all of the screen.
    */
   watch(
     control: boolean,
@@ -178,6 +188,7 @@ export class Desktop {
   ): { watching: Watching; opened: Promise<Omit<DesktopShown, "system">> } {
     const { sound, display, after, comesBack = false } = how;
     const isTooLate = control && (after !== undefined || comesBack) && this.#last !== undefined && this.#last !== after;
+    const isLarge = control || !comesBack;
     let socket: WebSocket | undefined;
     let left = false;
     const open = async (): Promise<Omit<DesktopShown, "system">> => {
@@ -193,11 +204,18 @@ export class Desktop {
       const wanted = displays.find(({ id }) => id === (agents ?? display))?.id;
       // Who only watches sees what is shown or where the agent is, and does not change it for the one that controls it.
       const chooses = control || (agents !== undefined && this.#isFree);
-      if (this.#engine && chooses && wanted !== undefined && wanted !== this.#display) this.#turnTo(wanted);
       if (!this.#engine) this.#display = wanted ?? main?.id;
+      else if (chooses && wanted !== undefined && wanted !== this.#display) this.#turnTo(wanted);
+      else if (isLarge && this.#isForSmall) this.#turnTo(this.#display);
+      if (!this.#engine) this.#isForSmall = this.#large.size === 0;
       clearTimeout(this.#idle);
       // Started a moment later: one that fails at once clears `#engine` before it is set, and would be kept for good.
-      const { port, token } = await (this.#engine ??= Promise.resolve().then(() => this.#start()));
+      const engine = (this.#engine ??= Promise.resolve().then(() => this.#start()));
+      const { port, token } = await engine.catch((error) => {
+        // Ended for somebody else before it was there: a small window takes what they get.
+        if (isLarge || !this.#engine) throw error;
+        return this.#engine;
+      });
       const shown = { displays, display: this.#display, windows: this.#looker !== undefined };
       if (left) {
         this.#rest();
@@ -252,6 +270,7 @@ export class Desktop {
       leave: () => {
         left = true;
         speech.end();
+        this.#large.delete(watching);
         this.#controls.delete(watching);
         if (this.#last === watching) {
           // One that went before it had the control has not taken it from the one that has it, or is waited for.
@@ -261,6 +280,7 @@ export class Desktop {
         socket?.close();
       },
     };
+    if (isLarge) this.#large.add(watching);
     if (control && !isTooLate) {
       this.#last = watching;
       this.#controls.add(watching);
@@ -284,8 +304,11 @@ export class Desktop {
     return await this.agentsDisplay?.().catch(() => undefined);
   }
 
-  /** Ends the engine, which shows one display only. The pages ask for the next stream, and that one shows this. */
-  #turnTo(display: string): void {
+  /**
+   * Ends the engine, which shows one display only, and so many pictures. The pages ask for the next stream, and that one
+   * shows this.
+   */
+  #turnTo(display: string | undefined): void {
     for (const other of this.#sockets) this.#turned.add(other);
     this.#stopEngine();
     this.#display = display;
@@ -349,6 +372,7 @@ export class Desktop {
         [
           ...[...this.#holder, program, "--bind", "127.0.0.1", "--port", String(port), "--token-file", at(tokenFile)],
           ...["--viewer-dir", at(folder), "--audio-attached", ...FOR_THE_LINE],
+          ...(this.#isForSmall ? FOR_SMALL : []),
           ...(this.#display === undefined ? [] : ["--output", this.#display]),
         ],
         {

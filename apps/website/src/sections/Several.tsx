@@ -71,8 +71,8 @@ export function Several() {
               Make an account at <a href={APP}>app.veynode.com</a>. It is free, for any number of computers.
             </li>
             <li>
-              It shows a line. Paste it into a terminal on the first computer, or into PowerShell on Windows.{" "}
-              <a href="/install">Step by step, for all three systems</a>.
+              On the first computer, paste the line it shows into a terminal. On Windows, get Veynode from the Microsoft
+              Store and sign in there. <a href="/install">Step by step, for all three systems</a>.
             </li>
             <li>Do the same on each of the others. A server without a desktop works too.</li>
             <li>Press New, choose the computer, the folder and the agent, and say what you want.</li>

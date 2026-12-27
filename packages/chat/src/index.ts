@@ -37,7 +37,7 @@ export {
   picturesOf,
   unsentPicturesOf,
 } from "./agent/pictures"
-export { spent, useSeconds } from "./parts/Elapsed"
+export { IsSeenContext, spent, useSeconds } from "./parts/Elapsed"
 export { TakeoverBar } from "./parts/TakeoverBar"
 export { AppCard, AppIconContext, AppsContext, ComputerNameContext } from "./apps/AppCard"
 export { MentionIconContext } from "./agent/mentions"

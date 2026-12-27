@@ -6,7 +6,7 @@ import { fly } from "./flight";
 import { lives, pathOf, turn } from "./frames";
 import { add, hide, layerIn, put, readLayers } from "./fly";
 import { startLamp } from "./lamp";
-import { isSeen, makeWeight, redraw, startLoop, through } from "./loop";
+import { isSeen, makeWeight, redraw, startLoop, through, wake } from "./loop";
 import { back, clamp, ease, middle, mix, part } from "./maths";
 import { HAND } from "./parts";
 import type { Quad, Rect } from "./quad";
@@ -111,6 +111,7 @@ export function startScroll() {
       if (e.pointerType !== "mouse") return;
       pointer.x = e.clientX / innerWidth - 0.5;
       pointer.y = e.clientY / innerHeight - 0.5;
+      wake();
     },
     { passive: true },
   );
@@ -301,24 +302,25 @@ export function startScroll() {
     rest(performance.now());
   }
 
-  /** The stickers around the two headings never rest. Everything else moves with the scroll. */
-  function between(now: number) {
+  /** The stickers around the two headings never rest while they are seen. Everything else moves with the scroll. */
+  function between(now: number): boolean {
     const [dx, dy] = [pointer.x - lean.x, pointer.y - lean.y];
     const isLeaning = Math.abs(dx) + Math.abs(dy) > 0.002;
     // 60 pictures a second are enough for them, also on a screen that has 120.
     const since = now - rested;
-    if (since < 12 && !isLeaning) return;
+    if (since < 12 && !isLeaning) return true;
     rested = now;
     const by = 1 - Math.exp(-Math.min(since, 50) / 230);
     lean.x += dx * by;
     lean.y += dy * by;
-    for (const lamp of lamps) lamp(since);
+    const isLit = lamps.map((lamp) => lamp(since)).includes(true);
     if (isLeaning && out < 1) {
       turnDesk(lean.x, lean.y);
       // What is on its way out of a screen goes with it.
       if (out > 0) redraw();
     }
     rest?.(now);
+    return isLeaning || isLit || rest !== null;
   }
   startLoop(
     [

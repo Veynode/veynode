@@ -10,7 +10,9 @@ import type { Office } from "./letter-tools";
 import type { House } from "./person-tools";
 import type { Market } from "./marketplace-tools";
 import type { AllRunning } from "./running-tools";
+import { RemoteTools } from "./remote-tools";
 import { McpServer } from "./server";
+import type { Suggesting } from "./suggest-tool";
 import { define } from "./tool";
 import { veynodeServer } from "./veynode";
 
@@ -87,6 +89,10 @@ function setup({ onlyReads = false, isWhole = false, output = undefined as strin
     ...(isWhole && {
       house: { all: {} as House, own: "s1", running: {} as AllRunning, market: {} as Market },
       office: {} as Office,
+      suggesting: {} as Suggesting,
+      remote: new RemoteTools({ others: () => [{}] } as unknown as ConstructorParameters<
+        typeof RemoteTools
+      >[0]).tools(),
       computer: [define({ name: "a", title: "A", description: "", reads: true, input: z.object({}), run: () => "" })],
     }),
   });

@@ -35,6 +35,7 @@ import {
   SEND_LATER,
 } from "./person-tools";
 import { INSTALL_APP, type Market, marketplaceTools, REMOVE_SERVER } from "./marketplace-tools";
+import { SUGGEST_INSTRUCTIONS, type Suggesting, suggestAppTool } from "./suggest-tool";
 import { type AllRunning, MOVE_TAB, runningTools, STOP_RUNNING } from "./running-tools";
 import { FILM_INSTRUCTIONS } from "./film-tool";
 import { SHOW_INSTRUCTIONS, showTool } from "./show-tool";
@@ -77,6 +78,8 @@ type Beside = {
   offerAgent?: (name: string, command: string) => Promise<string>;
   /** Veynode itself, for the agent to look after. `own`: the chat it is in. */
   house?: { all: House; own: string; running: AllRunning; market: Market };
+  /** For an agent that may name an App of the Marketplace by itself. */
+  suggesting?: Suggesting;
   /** The other chats, for it to give work to. */
   office?: Office;
   /** Those for the apps of this computer, when the agent may have them. */
@@ -136,20 +139,19 @@ a card that you do not see.`;
 const TABS = `Beside the conversation are tabs, the same on all the person's devices: terminals, web pages, Git, the \
 details of the session, side chats and Apps. Read a terminal of theirs when they speak of what it shows, such as an \
 error of their dev server. Your own commands do not run in these.`;
-const OPENING = "Open or close a tab only when the person asks for it or it clearly helps them.";
+const OPENING = "Open or close one only when the person asks or it clearly helps them.";
 
-const HANDING_OVER = `What only the person can do, such as a sign-in on a page, a passkey or a captcha, is for \
-hand_over. A command that they want to run themselves, or that goes on in a terminal of theirs, such as their dev \
-server, is for offer_command. Run all others yourself. For one to an MCP server call sign_in_server.`;
+const HANDING_OVER = `What only the person can do, such as a sign-in on a page, a passkey or a captcha, is \
+for hand_over, and one to an MCP server for sign_in_server. A command that they want to run themselves, or that goes \
+on in a terminal of theirs, such as their dev server, is for offer_command. Run all others yourself.`;
 
-const ADDING = `When the person wants an App or a tool of their own in Veynode, write an MCP server, try it, and call \
-add_server. For a coding agent that Settings, Agents does not offer, write a bridge that speaks ACP (Agent Client \
-Protocol), and call add_agent.`;
+const ADDING = `When the person wants an App or a tool of their own, write an MCP server, try it, and call \
+add_server. For a coding agent that is not in Settings, write a bridge that speaks ACP, and call add_agent.`;
 
 /** Veynode's own server, by which an agent knows where it works and has the tabs beside its session. */
 export function veynodeServer(beside: Beside): OwnServer {
   const { bench, terminals, servers, pages, onlyReads, hidden, readChat, nameOf, computer = [], remote = [] } = beside;
-  const { handOver, askSecret, offerServer, offerAgent, house, office } = beside;
+  const { handOver, askSecret, offerServer, offerAgent, house, office, suggesting } = beside;
   const hasScreen = hasDesktop();
   /** A tab as the agent gets to know it, by the names `open_tab` has. */
   const told = (tab: BenchTab): { id: string; kind: string; title?: string; computer?: string } => {
@@ -299,6 +301,7 @@ export function veynodeServer(beside: Beside): OwnServer {
           ...asking(house.all),
         })
       : []),
+    ...(suggesting ? [suggestAppTool(suggesting)] : []),
     ...(office ? officeTools(office) : []),
     ...computer,
     ...remote,
@@ -320,6 +323,7 @@ export function veynodeServer(beside: Beside): OwnServer {
     ...(remote.length > 0 ? [REMOTE_INSTRUCTIONS] : []),
     ...(office ? [OFFICE_INSTRUCTIONS] : []),
     ...(house ? [HOUSE_INSTRUCTIONS] : []),
+    ...(suggesting ? [SUGGEST_INSTRUCTIONS] : []),
     ...(offerServer ? [ADDING] : []),
   ];
   return {

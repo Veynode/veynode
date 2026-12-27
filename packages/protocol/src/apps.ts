@@ -85,6 +85,8 @@ export type StoreApp = {
   by: string;
   /** What it is for, in a few words. */
   what: string;
+  /** With what it helps, for the agents. Without it none names the App by itself. */
+  when?: string | undefined;
   website: string;
   license?: string | undefined;
   /** What the computer has to have for it, or the person. */

@@ -70,6 +70,7 @@ import { RemoteTools } from "../mcp/remote-tools";
 import type { Screens } from "../mcp/screens";
 import type { SecretTarget } from "../mcp/secret";
 import { signInTo, veynodeServer } from "../mcp/veynode";
+import type { Suggesting } from "../mcp/suggest-tool";
 import { type BackTo, linkTo, type SessionRecord } from "../store/session-store";
 import { type AgentProgram, signInLineOf } from "./agents";
 import { kindOf } from "./asking";
@@ -233,6 +234,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   readonly #house: Pick<House, "config" | "web"> & Pick<Around, "chats">;
   readonly #running: Around["running"];
   readonly #storeApps: Around["storeApps"];
+  readonly #suggested: Around["suggested"];
   readonly #letters: Around["letters"];
   readonly #scheduled: Around["scheduled"];
   /** Tells those who asked it for something that it waits for the person. Once for each time it is asked. */
@@ -372,6 +374,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#house = { chats: around.chats, config: around.config, web: around.web };
     this.#running = around.running;
     this.#storeApps = around.storeApps;
+    this.#suggested = around.suggested;
     this.#logOf = around.logOf;
     this.#originMoved = around.originMoved;
     this.#letters = around.letters;
@@ -1932,6 +1935,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     // Not in the stable part of ACP yet.
     const { acp = false, http = false } = (capabilities.mcpCapabilities ?? {}) as { acp?: boolean; http?: boolean };
     const { bench, terminals, hidden } = this.#beside;
+    const suggesting = this.#suggesting();
     const own = this.#ownCalls.of(
       veynodeServer({
         bench,
@@ -1981,6 +1985,7 @@ export class AgentSession extends BaseSession implements Correspondent {
             },
           },
           office: this.#office(),
+          ...(suggesting && { suggesting }),
         }),
         ...(!this.#parent &&
           this.#screens.isOffered && {
@@ -2446,6 +2451,16 @@ export class AgentSession extends BaseSession implements Correspondent {
       });
   }
 
+  /** Only where the person reads the answer: not in a run, nor for the agent that gave it the work. */
+  #suggesting(): Suggesting | undefined {
+    const isOn = () => this.#house.config.get().suggestApps;
+    if (!isOn() || this.session.run || this.session.startedBy !== undefined) return undefined;
+    return {
+      ...{ isOn, chat: this.session.id, apps: this.#storeApps, suggested: this.#suggested },
+      servers: () => this.servers.list(),
+    };
+  }
+
   #keepPlace({ path, name }: { path: string; name: string }): void {
     const others = (this.record.secrets ?? []).filter((one) => one.path !== path || one.name !== name);
     this.record.secrets = [...others, { path, name }];
@@ -2484,6 +2499,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     };
     const chosen = await this.#questions.askInStep(step, text, options, "server", replaced.signal);
     if (!chosen) return;
+    if (app && chosen === "no") this.#suggested.add(app.id, this.session.id);
     const went = chosen === "add" ? await this.#addServer(name, config) : `I do not want the MCP server ${name}`;
     await this.#work;
     if (this.#cancelled || this.over) return;

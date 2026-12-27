@@ -132,6 +132,7 @@ export const settings = z.object({
   preventSleep: z.enum(PREVENT_SLEEP),
   syncChats: z.boolean(),
   syncSince: z.enum(SYNC_SINCE),
+  suggestApps: z.boolean(),
   web: webConfig,
   git: z.boolean(),
   icon: chosenIcon.optional(),

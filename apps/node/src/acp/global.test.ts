@@ -12,6 +12,7 @@ import { McpEntry } from "../mcp/entry";
 import { McpServers } from "../mcp/servers";
 import { ConfigStore } from "../store/config";
 import { SessionStore } from "../store/session-store";
+import { SuggestedApps } from "../store/suggested-apps";
 import { Awake } from "./awake";
 import type { BaseSession } from "./base-session";
 import { IdleAgents } from "./idle-agents";
@@ -60,6 +61,7 @@ function start(): void {
       secrets: () => [],
       isTaken: () => false,
       storeApps: () => Promise.resolve([]),
+      suggested: new SuggestedApps(home),
       appear: () => 0,
       entry: new McpEntry(),
       awake: new Awake(

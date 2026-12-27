@@ -29,6 +29,7 @@ import { FolderIconStore } from "../store/folder-icons";
 import { ScheduledStore } from "../store/scheduled-store";
 import { PushStore } from "../store/push-store";
 import { SessionStore } from "../store/session-store";
+import { SuggestedApps } from "../store/suggested-apps";
 import { McpConfigStore } from "./config";
 
 // A computer with a desktop: on Linux it has one by this name.
@@ -158,6 +159,7 @@ const start = (kind = "new", data = join(home, "data")) =>
     account: new AccountStore(data),
     gateway: "http://127.0.0.1:1",
     config: new ConfigStore(data),
+    suggested: new SuggestedApps(data),
     peers: { port: 0 },
     mcpServers: new McpConfigStore(data),
   });

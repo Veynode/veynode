@@ -4,7 +4,11 @@ import type { SessionState } from "@veynode/protocol";
 import {
   choose,
   configOf,
+  configOfNew,
+  configOfOpened,
   isBypassed,
+  isBypassedByUs,
+  modeBehind,
   sameModel,
   stateChange,
   toldState,
@@ -106,15 +110,32 @@ test("a new chat gets the model chosen last, as long as the agent still has it",
 
 test("the mode that asks for nothing stays among the agent's own, until the person or the agent chooses another", () => {
   const now = (currentModeId: string, isOn: boolean) =>
-    withBypass(configOf({ modes: { ...modes, currentModeId } }), "code", isOn);
+    withBypass(configOf({ modes: { ...modes, currentModeId } }), isOn);
   const names = [{ value: "ask" }, { value: "code" }, { value: "bypassPermissions" }];
   const on = now("code", true);
   expect(on).toMatchObject([{ currentValue: "bypassPermissions", options: names }]);
-  expect(withBypass(on, "code", true)).toEqual(on);
-  expect(withBypass(on, "code", false)).toMatchObject([{ currentValue: "code", options: names }]);
+  expect(withBypass(on, true)).toEqual(on);
+  expect(withBypass(on, false)).toMatchObject([{ currentValue: "code", options: names }]);
   expect(now("ask", true)).toMatchObject([{ currentValue: "ask" }]);
-  // Without that mode of its own there is nothing to be in meanwhile.
-  expect(withBypass(configOf({ modes }), "auto", true)).toEqual(configOf({ modes }));
+});
+
+test("an agent with such a mode keeps its own, and one without any modes gets ours, of which it hears nothing", async () => {
+  const offers = (...ids: string[]) =>
+    configOf({ modes: { currentModeId: ids[0]!, availableModes: ids.map((id) => ({ id, name: id })) } });
+  for (const own of ["bypassPermissions", "bypass_permissions", "agent-full-access"])
+    expect(withBypass(offers("default", own), true)).toEqual(offers("default", own));
+  const behind = (...ids: string[]) => modeBehind(withBypass(offers(...ids), true)[0]);
+  expect(behind("plan", "default", "yolo")).toBe("default");
+  expect(behind("ask", "agent", "plan")).toBe("agent");
+  expect(behind("plan")).toBeUndefined();
+
+  const on = withBypass(configOfNew({}), true);
+  // Opened again it may tell nothing: then only ours is known.
+  expect(configOfOpened({}, [...offers("work"), ...on])).toEqual(on);
+  expect([isBypassed(on), isBypassedByUs(on)]).toEqual([true, true]);
+  const nobody = { request: () => Promise.reject(new Error("The agent was asked")) } as never;
+  const off = await choose(nobody, "s", () => on, ["veynode.mode", "default"]);
+  expect(isBypassed(withBypass(off, false))).toBe(false);
 });
 
 test("a session at rest shows the models its agent has now, if the chosen one is still there", () => {

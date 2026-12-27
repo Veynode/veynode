@@ -126,9 +126,12 @@ import {
   askingNothing,
   BYPASS,
   choose,
-  configOf,
+  configOfNew,
+  configOfOpened,
   isBypassed,
+  isBypassedByUs,
   isOfSubagent,
+  modeBehind,
   modelOf,
   modelsIn,
   ONLY_ANSWERS,
@@ -2056,16 +2059,22 @@ export class AgentSession extends BaseSession implements Correspondent {
         : ((copied === undefined ? undefined : await this.#copyOf(agent, place, copied)) ??
           (await agent.request(methods.agent.session.new, place)));
       this.#agentSessionId = created.sessionId;
-      this.#setState({ config: configOf(created) });
+      this.#setState({ config: configOfNew(created) });
     } else if (capabilities.sessionCapabilities?.resume)
       this.#setState({
-        config: configOf(await onceFree(() => agent.request(methods.agent.session.resume, { sessionId, ...place }))),
+        config: configOfOpened(
+          await onceFree(() => agent.request(methods.agent.session.resume, { sessionId, ...place })),
+          this.record.state.config,
+        ),
       });
     else if (capabilities.loadSession) {
       this.#loading = true;
       try {
         this.#setState({
-          config: configOf(await onceFree(() => agent.request(methods.agent.session.load, { sessionId, ...place }))),
+          config: configOfOpened(
+            await onceFree(() => agent.request(methods.agent.session.load, { sessionId, ...place })),
+            this.record.state.config,
+          ),
         });
       } finally {
         this.#loading = false;
@@ -2163,7 +2172,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       const { cursorId, capabilities } = cursor;
       if (capabilities?.rewind) await agent.request("session/rewind", { sessionId, cursorId });
       record.agentSessionId = capabilities?.rewind ? sessionId : await forkOf(sessionId, cursorId);
-      this.#setState({ config: configOf(loaded) });
+      this.#setState({ config: configOfOpened(loaded, this.record.state.config) });
     } catch (error) {
       if (hasDied(error)) throw error;
       console.warn(`${this.#program.name} is told what was said in chat ${this.session.id}:`, error);
@@ -2237,7 +2246,8 @@ export class AgentSession extends BaseSession implements Correspondent {
     chosen: SessionConfigOption["currentValue"],
     bypassed: boolean | undefined,
   ): Promise<void> {
-    const value = bypassed ? (this.#program.bypassIn ?? chosen) : chosen;
+    const option = this.record.state.config.find(({ id }) => id === configId);
+    const value = (bypassed ? modeBehind(option, this.#program.bypassIn) : undefined) ?? chosen;
     const config = await choose(agent, sessionId, () => this.record.state.config, [configId, value]);
     this.#setState({ config }, bypassed);
   }
@@ -2265,9 +2275,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     return isPlanning || this.#task?.changes === "never" || this.record.onlyTells === true;
   }
 
-  #withBypass(config: SessionConfigOption[], isOn = this.#isBypassed): SessionConfigOption[] {
-    const { bypassIn } = this.#program;
-    return bypassIn === undefined || this.#parent ? config : withBypass(config, bypassIn, isOn);
+  /** Every agent can be let do everything. A side chat only reads. */
+  #withBypass(
+    config: SessionConfigOption[],
+    isOn = !this.#endsBypass && this.record.state.config.some(({ currentValue }) => currentValue === BYPASS),
+  ): SessionConfigOption[] {
+    return this.#parent ? config : withBypass(config, isOn, this.#program.bypassIn);
   }
 
   #update(update: SessionUpdate): void {
@@ -2332,7 +2345,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     const task = this.#task;
     const before = this.events.about(toolCall.toolCallId);
     // One with such a mode of its own asks in which mode to begin after a plan: a plain yes would end that mode.
-    const isPlan = this.#program.bypassIn === undefined && kindOf(toolCall, before) === "switch_mode";
+    const isPlan = !isBypassedByUs(this.record.state.config) && kindOf(toolCall, before) === "switch_mode";
     const decision = decide({ toolCall, options }, before, {
       isSideChat: this.#parent !== undefined,
       isBypassed: this.#isBypassed && !isPlan,

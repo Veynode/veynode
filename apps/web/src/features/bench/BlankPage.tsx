@@ -5,7 +5,7 @@ import { useAtomValue, useSetAtom } from "jotai"
 import { Undo2Icon } from "lucide-react"
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useState } from "react"
 
-import { useSession } from "../../data/node"
+import { nodes, useOfSession } from "../../data/node"
 import type { Place } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { SessionAppIcon } from "../../shell/AppIcon"
@@ -279,13 +279,16 @@ const Rows = ({ choices }: { choices: Choice[] }) => (
 
 /** What the chat was about last: pages of the computer itself, and files. */
 function Recent({ session: { id, cwd }, hasWeb, onOpen }: { session: Session; hasWeb: boolean; onOpen: OnOpen }) {
-  const { timeline } = useSession(id)
   const { all } = useAll(id, "edits")
   const cleared = useAtomValue(clearedAtom).find(([sessionId]) => sessionId === id)?.[1] ?? 0
   const clear = useSetAtom(clearRecentAtom)
-  const pages = useMemo(
-    () => (hasWeb ? localPages(timeline.items.filter(({ seq }) => seq > cleared)).slice(0, MOST_PAGES) : []),
-    [hasWeb, timeline, cleared],
+  // One text, which is the same while they are: the chat grows with every word.
+  const pages = useOfSession(id, ({ timeline: { items } }) =>
+    hasWeb
+      ? localPages(items.filter(({ seq }) => seq > cleared))
+          .slice(0, MOST_PAGES)
+          .join("\n")
+      : "",
   )
   const files = useMemo(
     () =>
@@ -296,7 +299,7 @@ function Recent({ session: { id, cwd }, hasWeb, onOpen }: { session: Session; ha
     [all, cwd, cleared],
   )
   const choices = [
-    ...pages.map((url): Choice => ({
+    ...(pages ? pages.split("\n") : []).map((url): Choice => ({
       key: url,
       title: shortAddress(url),
       detail: "Web page",
@@ -315,7 +318,10 @@ function Recent({ session: { id, cwd }, hasWeb, onOpen }: { session: Session; ha
           size="sm"
           aria-label="Clear what is from this chat"
           // Of a long chat the end may not be here, but how far it is.
-          onClick={() => clear(id, Math.max(timeline.seq, timeline.missing ?? 0))}
+          onClick={() => {
+            const { seq, missing = 0 } = nodes.of(id).node.session(id).timeline
+            clear(id, Math.max(seq, missing))
+          }}
         >
           Clear
         </Button>

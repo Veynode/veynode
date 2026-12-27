@@ -167,6 +167,8 @@ export class LivePage {
   /** A page that wants another one: in a tab of its own. */
   onWindow: ((url: string) => void) | undefined
   onPicture: ((kind: number, bytes: Uint8Array) => void) | undefined
+  /** Each of these, for who only has to know that something may have moved. */
+  onDrawn: (() => void) | undefined
   /** What it plays, once somebody listens. Not of one that is in this window, which is heard as it is. */
   onSound: ((sound: Sound) => void) | undefined
   /** An agent's hand is on it. Here, and not in the view: nothing else of the tab has to be drawn anew for that. */
@@ -237,6 +239,7 @@ export class LivePage {
       picture: (kind: number, bytes: Uint8Array) => {
         if (kind === WEB.sound) return this.#play(bytes)
         this.onPicture?.(kind, bytes)
+        this.onDrawn?.()
         this.#changed()
       },
       closed: (taken: boolean, why?: string) => this.#end(taken ? "taken" : "ended", why),

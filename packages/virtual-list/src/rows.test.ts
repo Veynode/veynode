@@ -30,6 +30,16 @@ describe("Heights", () => {
     expect(asked).toBe(1001);
   });
 
+  test("a row that is measured as it is drawn is asked only once it is not any more", () => {
+    const asked: number[] = [];
+    const heights = new Heights<{ i: number }>((item) => asked.push(item.i), 300, 80);
+    const [first, written] = items as [{ i: number }, { i: number }];
+    expect(heights.fill([first, written], 1, 1000, (item) => item === written)).toBe(true);
+    expect(asked).toEqual([0]);
+    heights.fill([first, written], 1, 1000, () => false);
+    expect(asked).toEqual([0, 1]);
+  });
+
   test("without time it knows the row the reader is at, guesses the rest from it, and goes on from there", () => {
     const heights = new Heights<{ i: number }>(() => 30, 300, 80);
     expect(heights.fill(items, 500, -1)).toBe(false);

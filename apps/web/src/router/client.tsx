@@ -7,7 +7,6 @@ import { takeKey } from "../data/link-key"
 import { takeLink } from "../data/mailed-link"
 import { getRouter } from "../router"
 import { hearInstallOffer } from "../shell/install"
-import { offerLaunchImages } from "../shell/launch-image"
 import { keepApp } from "./keep-app"
 
 hearInstallOffer()
@@ -30,4 +29,11 @@ startTransition(() => {
 })
 keepApp()
 // The first page comes before what only a home screen needs.
-setTimeout(() => void offerLaunchImages(), 3000)
+setTimeout(() => {
+  // Only on iOS it is `false`: this is a tab there, and not yet the app.
+  if ((navigator as { standalone?: boolean }).standalone !== false) return
+  void import("../shell/launch-image").then(
+    ({ offerLaunchImages }) => offerLaunchImages(),
+    () => {},
+  )
+}, 3000)

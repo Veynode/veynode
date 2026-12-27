@@ -123,7 +123,13 @@
 }
 /* Without the blank rows at its end that it has only from a larger page. A picture takes more than its rows say. */
 [data-slot="shell"] .wterm:not(.has-image-flow) .term-grid {
+  --shell-grid: inherit;
   height: var(--shell-grid, auto);
+}
+/* It is set with each print: only the grid takes it, and not every letter in it. */
+@property --shell-grid {
+  syntax: "*";
+  inherits: false;
 }
 /* What to do with the text that is selected: at the text, but never out of what it is in. */
 [data-slot="selection-bar"] {

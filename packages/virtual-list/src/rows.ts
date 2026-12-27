@@ -122,17 +122,17 @@ export class Heights<T> {
 
   /**
    * Asks the items for their heights, those next to `from` first, and stops when `ms` are used up, but not before one
-   * was asked.
+   * was asked. Those that are `isMeasured` need no answer now, and are asked by a later call.
    * Returns whether all are known.
    */
-  fill(items: readonly T[], from: number, ms: number): boolean {
+  fill(items: readonly T[], from: number, ms: number, isMeasured?: (item: T) => boolean): boolean {
     const { height } = this;
     if (typeof height !== "function") return true;
     const until = performance.now() + ms;
     let asked = 0;
     const ask = (item: T): boolean => {
       const store = this.store(item);
-      if (store.has(item)) return true;
+      if (store.has(item) || isMeasured?.(item)) return true;
       // After every one: a single long answer can take all of the time.
       if (asked > 0 && performance.now() > until) return false;
       asked++;

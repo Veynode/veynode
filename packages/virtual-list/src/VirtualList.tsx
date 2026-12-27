@@ -521,7 +521,10 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     // Rows may have come before it.
     const now = mark.current ? indexOfKey(items.length, (i) => keyOf(items[i]!), mark.current.key, near) : -1;
     if (now > near) cameInFront.current = true;
-    const complete = heights.fill(items, Math.min(now < 0 ? near : now, items.length - 1), BUDGET_MS);
+    // One that keeps changing while it is drawn, as an answer being written, is measured as it is: to work its height out
+    // with every few words would be for nobody.
+    const isMeasured = (item: T): boolean => replaced.current.has(item) && drawn.current.has(keyOf(item));
+    const complete = heights.fill(items, Math.min(now < 0 ? near : now, items.length - 1), BUDGET_MS, isMeasured);
     // At another width or with another font what was measured does not count any more, except where nothing
     // better is known. The same for a row out of view that now gives its height.
     const measured = engine.current?.itemSizeCache;

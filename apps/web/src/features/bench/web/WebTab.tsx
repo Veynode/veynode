@@ -421,6 +421,7 @@ function Shown({
               {isPicking && !problem && (
                 <Picking
                   page={page}
+                  isHere={isHere}
                   sessionId={session.id}
                   drawn={drawn}
                   onAdded={added}

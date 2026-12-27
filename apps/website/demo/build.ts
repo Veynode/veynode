@@ -50,8 +50,7 @@ try {
   await change(
     "router/client.tsx",
     [/^keepApp\(\)$/m, ""],
-    [/^setTimeout.*offerLaunchImages.*$/m, ""],
-    ['import { offerLaunchImages } from "../shell/launch-image"\n', ""],
+    [/^setTimeout\([\s\S]*?launch-image[\s\S]*?^\}, 3000\)$/m, ""],
     ['import { keepApp } from "./keep-app"\n', ""],
   );
   // The page around it goes to other places in it.
@@ -60,7 +59,12 @@ try {
     "const [queries] =",
     `useEffect(() => void ((window as any).__go = ${go}), [navigator])\n  const [queries] =`,
   ]);
-  await change("features/bench/web/Picking.tsx", ["let withPicture = true", "let withPicture = false"]);
+  await change(
+    "features/bench/web/Picking.tsx",
+    ["let withPicture = true", "let withPicture = false"],
+    // No pictures come that would say when it moved.
+    ["isHere ? setInterval(again, FOLLOW_MS) : undefined", "setInterval(again, FOLLOW_MS)"],
+  );
   // A picture of the desktop is a number: which one of the node's.
   await change(
     "shell/frames.ts",

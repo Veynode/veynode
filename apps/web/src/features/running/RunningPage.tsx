@@ -25,6 +25,7 @@ import { AgentIcon } from "../../shell/AgentIcon"
 import { connected } from "../../shell/connected"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, Page } from "../../shell/Page"
+import { PageClock } from "../../shell/PageClock"
 import { hasRunning, type RunningGroup, runningOn } from "../../shell/running"
 import { SessionIcon } from "../agents/SessionIcon"
 import { useSessionLink } from "../agents/session-link"
@@ -93,7 +94,9 @@ export function RunningPage() {
         <Empty title="Nothing is running" detail="What agents do in the background is here" sticker="hourglass" main />
       ) : (
         <div className="mx-auto w-full max-w-3xl px-4 pt-5 pb-[calc(2rem+var(--stack-inset-bottom,0px))]">
-          <Lines lines={linesOf(groups, places.length > 1)} />
+          <PageClock>
+            <Lines lines={linesOf(groups, places.length > 1)} />
+          </PageClock>
         </div>
       )}
     </Page>

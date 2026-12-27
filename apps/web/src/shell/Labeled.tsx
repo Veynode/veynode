@@ -19,7 +19,7 @@ export function Labeled({ label, children }: { label: string; children: (id: str
 
 /** Under a field for the password of who is signed in. */
 export const CodeToo = () => (
-  <p className="-mt-2 text-sm text-muted-foreground">Signed up with {PROVIDER_NAMES}? Type your recovery code.</p>
+  <p className="-mt-2 text-sm text-muted-foreground">With {PROVIDER_NAMES}, type your recovery code.</p>
 )
 
 type PasswordFieldProps = Omit<ComponentProps<typeof Input>, "id" | "type"> & {

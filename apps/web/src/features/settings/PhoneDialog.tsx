@@ -26,7 +26,7 @@ export const PhoneDialog: OverlayComponent = ({ close }) => {
           <DialogDescription>Sign in here first. Your phone then only scans a code.</DialogDescription>
         )}
       </DialogHeader>
-      <InAccount>{(mine) => <AddPhone account={mine} close={close} />}</InAccount>
+      <InAccount isTitled>{(mine) => <AddPhone account={mine} close={close} />}</InAccount>
     </>
   )
 }

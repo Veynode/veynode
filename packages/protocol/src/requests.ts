@@ -768,6 +768,12 @@ const requestSchemas = {
   "account/scanned": z.object({ key: z.string() }),
   /** Lets in the phone that asked with this key, once the person has said yes. */
   "account/let_in": z.object({ key: z.string() }),
+  /**
+   * Has the person sign in on a page of the gateway, in their browser, and then whether they have let this computer in
+   * there: null until then. With what that answers, `account/join` signs in, once they have said yes here too.
+   */
+  "account/ask_page": z.object({ gateway }),
+  "account/page_answer": z.object({ key: z.string() }),
   /** Whose account a login code is of, and then signing in with it. */
   "account/peek": z.object({ code: loginCode, gateway }),
   "account/join": z.object({ code: loginCode, gateway }),

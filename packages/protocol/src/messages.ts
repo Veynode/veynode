@@ -197,6 +197,9 @@ export type Results = {
   "account/show_scan": { page: string; key: string; until: number };
   "account/scanned": AskingDevice | null;
   "account/let_in": null;
+  /** `word`: what the person compares with the page. `key`: how to ask for the answer. */
+  "account/ask_page": { page: string; word: string; key: string };
+  "account/page_answer": { code: string; email: string } | null;
   "account/peek": { email: string; controlled?: true };
   "account/join": null;
   "account/change_password": null;

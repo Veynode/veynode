@@ -180,6 +180,23 @@ test("a computer that asks on the page gets a login code that no other one can o
   expect((await phone.client.read())!.devices.map(({ name }) => name).toSorted()).toEqual(["Mini", "Phone"]);
 });
 
+test("the app on a computer leads to the page, hears whose account it is let into there, and joins that", async () => {
+  const [phone, mini] = [device("browser", "Phone"), device("computer", "Mini")];
+  const email = "ivy-on-page@example.com";
+  await phone.client.signUp({ email, password });
+  const { page, key, word } = await mini.client.askPage({});
+  expect(await mini.client.pageAnswer({ key })).toBeNull();
+  const asking = readAsking(new URL(page).hash)!;
+  expect([asking.name, asking.app, wordOfKey(asking.key)]).toEqual(["Mini", true, word]);
+  await phone.client.letIn(asking);
+  const answer = (await mini.client.pageAnswer({ key }))!;
+  expect(answer.email).toBe(email);
+  expect(await mini.client.read()).toBeNull();
+  await mini.client.join({ code: answer.code });
+  expect((await mini.client.read())!.email).toBe(email);
+  expect(await mini.client.pageAnswer({ key: "another" }).catch(String)).toContain("is over");
+});
+
 test("a phone that scanned a computer is let in there, and only that one", async () => {
   const [mac, phone] = [device("computer", "Mac"), device("browser", "Phone")];
   const gus = "reset-lost@example.com";

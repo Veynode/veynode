@@ -6,7 +6,7 @@ import type { Asking, Scan } from "./page-address";
 
 const LOOK_MS = 2000;
 /** Whoever makes an account on the way needs a while. */
-const PATIENCE_MS = 30 * 60_000;
+export const PATIENCE_MS = 30 * 60_000;
 
 export type PageLogin = {
   /**
@@ -18,6 +18,8 @@ export type PageLogin = {
   word: string;
   /** Waits for the login code. */
   code: () => Promise<string>;
+  /** Looks once whether it is there. */
+  look: () => Promise<string | undefined>;
 };
 
 /** The way into an account for a computer where nobody types a password: a page of the gateway hands it a login code. */
@@ -38,6 +40,7 @@ export async function askOnPage(
     // After the `#`, so that no server on the way hears of it, and the gateway least of all.
     page: `${gateway}/login#${new URLSearchParams({ key: publicKey, name, controlled: controlled ? "1" : "0", secret }).toString()}`,
     word: wordOfKey(publicKey),
+    look: () => lookWith(take),
     code: async () => {
       const code = await until(take, PATIENCE_MS, lookMs);
       if (code === undefined) throw new Error("Nobody let this computer in. Run vn login again");
@@ -66,15 +69,18 @@ async function waiting(ask: Ask, secret: string | undefined) {
   return { publicKey, take };
 }
 
+/** The network may be away for a moment, while the person is on the page. */
+const lookWith = async <T>(take: () => Promise<T | undefined>): Promise<T | undefined> =>
+  await take().catch((error: unknown) => {
+    if (error instanceof Unproven) throw error;
+    return undefined;
+  });
+
 async function until<T>(look: () => Promise<T | undefined>, ms: number, lookMs: number): Promise<T | undefined> {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     await new Promise((resolve) => setTimeout(resolve, lookMs));
-    // The network may be away for a moment, while the person is on the page.
-    const found = await look().catch((error: unknown) => {
-      if (error instanceof Unproven) throw error;
-      return undefined;
-    });
+    const found = await lookWith(look);
     if (found !== undefined) return found;
   }
   return undefined;
@@ -103,7 +109,7 @@ export async function askByScan(
   { key: to, secret }: Scan,
   name: string,
   lookMs = LOOK_MS,
-): Promise<Omit<PageLogin, "page">> {
+): Promise<Omit<PageLogin, "page" | "look">> {
   const ask = new Ask(gateway, at, undefined, () => {});
   const { publicKey, take } = await waiting(ask, secret);
   const asking = JSON.stringify({ key: publicKey, name });

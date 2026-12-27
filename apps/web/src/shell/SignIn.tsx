@@ -13,6 +13,7 @@ import { Heading } from "./Heading"
 import { CodeToo, Labeled, PasswordField } from "./Labeled"
 import { later } from "./later"
 import { NewPassword } from "./NewPassword"
+import { askedPage, PageSignIn, useAskPage } from "./PageSignIn"
 import { RecoveryCode } from "./RecoveryCode"
 import { useShake } from "./use-shake"
 
@@ -22,12 +23,15 @@ const LOOK_MS = 4000
 const OtherWays = HOSTED && later(async () => (await import("./OtherWays")).OtherWays, null)
 
 /**
- * `up`: makes an account. `verify`: its address has to be confirmed, with a link in a mail. `forgot`: asks for a link to
+ * `begin`: a computer leads to a page of the gateway, and `in` is with a password there and then. `up`: makes an account. `verify`: its address has to be confirmed, with a link in a mail. `forgot`: asks for a link to
  * choose a new password, and `mailed` says that there is one. `reset`: the person came with that. `lost`: the new
  * password does not open the account's key. `back`: they come from Google or GitHub, and `locked`: these said who it is, and
  * the recovery code or the password has to open the account. `over`: whether they want a new key.
  */
-type Step = "in" | "up" | "verify" | "forgot" | "mailed" | "reset" | "lost" | "back" | "locked" | "over"
+type Step = "begin" | "in" | "up" | "verify" | "forgot" | "mailed" | "reset" | "lost" | "back" | "locked" | "over"
+
+/** A gateway's page is where a computer leads to. */
+const FIRST: Step = HOSTED ? "in" : "begin"
 
 /** What the fields say, by their names. */
 type Written = { email?: string; password?: string; gateway?: string; code?: string }
@@ -55,12 +59,14 @@ type SignInProps = {
   token?: string | undefined
   /** From Google or GitHub, or why that did not work. */
   from?: FromProvider | string
+  /** What is above it says already that this is to sign in, as in a dialog with a title of its own. */
+  isTitled?: boolean | undefined
 }
 
 /** The way into the person's account, from the first field to the end, for a computer and for a browser alike. */
-export function SignIn({ onDone, token, from }: SignInProps) {
+export function SignIn({ onDone, token, from, isTitled = false }: SignInProps) {
   const queries = useQueryClient()
-  const [step, setStep] = useState<Step>(token !== undefined ? "reset" : typeof from === "object" ? "back" : "in")
+  const [step, setStep] = useState<Step>(token !== undefined ? "reset" : typeof from === "object" ? "back" : FIRST)
   /** What starting over is the way out of. */
   const [stuck, setStuck] = useState<"lost" | "locked">("lost")
   /** It goes along to the next step. */
@@ -70,6 +76,8 @@ export function SignIn({ onDone, token, from }: SignInProps) {
   const [recoveryCode, setRecoveryCode] = useAtom(newRecoveryCode)
 
   const setUnsaved = useSetAtom(unsavedCode)
+  const [asked, setAsked] = useAtom(askedPage)
+  const leading = useAskPage()
 
   const ending = useMutation({ mutationFn: () => queries.invalidateQueries(accountQuery), onSuccess: onDone })
   const goOn = (said: SignedInAs) => {
@@ -105,7 +113,7 @@ export function SignIn({ onDone, token, from }: SignInProps) {
     mutationFn: askForLink,
     onSuccess: () => setStep("mailed"),
   })
-  const field = useShake(entering.error ?? asking.error)
+  const field = useShake(entering.error ?? asking.error ?? leading.error)
 
   const formOf = (action: string, enter: (written: Written) => Promise<SignedInAs>) => ({
     action,
@@ -165,11 +173,47 @@ export function SignIn({ onDone, token, from }: SignInProps) {
       </Column>
     )
   if (ending.isPending) return <Spinner className="mx-auto" />
+  if (asked)
+    return (
+      <Column key="page">
+        <PageSignIn
+          onDone={() => ending.mutate()}
+          back={
+            <Others>
+              <Quiet onClick={() => setAsked(undefined)}>Cancel</Quiet>
+            </Others>
+          }
+        />
+      </Column>
+    )
+  // This page is from its own.
+  const others = !HOSTED && !hasGateway && <Quiet onClick={() => setHasGateway(true)}>Use another gateway</Quiet>
   switch (step) {
+    case "begin":
+      return (
+        <Column key={step} isFirst>
+          {!isTitled && <Heading title="Sign in to Veynode" />}
+          <Form
+            action="Continue in your browser"
+            busy={leading.isPending}
+            onSend={(next) => {
+              write(next)
+              leading.mutate(async () => at(next))
+            }}
+          >
+            {gateway}
+          </Form>
+          <p className="text-center text-sm text-muted-foreground">Sign in or create an account there.</p>
+          <Others>
+            <Quiet onClick={() => setStep("in")}>Use a password here</Quiet>
+            {others}
+          </Others>
+        </Column>
+      )
     case "in":
       return (
         <Column key={step} isFirst>
-          <Heading title="Sign in to Veynode" />
+          {!isTitled && <Heading title="Sign in to Veynode" />}
           <Form {...formOf("Sign in", signIn)}>
             {email()}
             <PasswordField
@@ -178,16 +222,18 @@ export function SignIn({ onDone, token, from }: SignInProps) {
               required
               aside={<Inline onClick={() => setStep("forgot")}>Forgot password?</Inline>}
             />
+            {/* A gateway's page has their buttons. */}
+            {!HOSTED && <CodeToo />}
             {gateway}
           </Form>
-          {OtherWays ? <OtherWays disabled={entering.isPending} onSignedIn={goOn} /> : <CodeToo />}
+          {OtherWays && <OtherWays disabled={entering.isPending} onSignedIn={goOn} />}
           <Other ask="New to Veynode?" onClick={() => setStep("up")}>
             Create an account
           </Other>
-          {/* This page is from its own. */}
-          {!HOSTED && !hasGateway && (
+          {!HOSTED && (
             <Others>
-              <Quiet onClick={() => setHasGateway(true)}>Use another gateway</Quiet>
+              <Quiet onClick={() => setStep("begin")}>Use your browser</Quiet>
+              {others}
             </Others>
           )}
         </Column>

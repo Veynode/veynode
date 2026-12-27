@@ -70,7 +70,10 @@ export function Gate() {
                 {link.is === "reset" ? (
                   <SignIn token={link.token} onDone={() => setLink(undefined)} />
                 ) : link.is === "social" ? (
-                  <SignIn from={link.from} onDone={() => setLink(undefined)} />
+                  <SignIn
+                    from={link.from}
+                    onDone={() => setLink(link.asking && { is: "login", asking: link.asking })}
+                  />
                 ) : (
                   <div className="flex flex-col items-center gap-6 py-4">
                     {link.is === "verified" ? (

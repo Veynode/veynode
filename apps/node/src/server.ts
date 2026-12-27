@@ -1322,6 +1322,8 @@ export function serve(options: ServerOptions) {
     "account/show_scan": () => account.showScan(),
     "account/scanned": (params) => account.scanned(params),
     "account/let_in": (params) => done(account.letIn(params)),
+    "account/ask_page": (params) => account.askPage(params),
+    "account/page_answer": (params) => account.pageAnswer(params),
     "account/peek": (params) => account.peek(params),
     "account/join": (params) => done(account.join(params)),
     "account/change_password": (params) => done(account.changePassword(params)),

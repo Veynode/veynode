@@ -63,7 +63,7 @@ import {
 import { type Answer, Ask, Refused, wordsOnly } from "./gateway-ask";
 import { type LoginCode, readControlled, readGateway, readLogin, writeControlled, writeLogin } from "./login-line";
 import type { Asking } from "./page-address";
-import { readAsker, SCAN_MS, scanPage } from "./page-login";
+import { askOnPage, type PageLogin, PATIENCE_MS, readAsker, SCAN_MS, scanPage } from "./page-login";
 
 /** What a device keeps of the account it is signed in to. */
 export type SignedIn = {
@@ -151,6 +151,8 @@ export class AccountClient {
   #news = 0;
   /** What was shown to be scanned, by its key. `asker`: the key of the phone that has scanned it. */
   readonly #shown = new Map<string, Shown>();
+  /** The pages where the person is to let this device in, by the key of each. */
+  readonly #pages = new Map<string, { look: PageLogin["look"]; gateway: string; until: number }>();
   #names: { from: string; key: Promise<CryptoKey> } | undefined;
 
   constructor(private readonly options: AccountClientOptions) {}
@@ -431,6 +433,24 @@ export class AccountClient {
       to: key,
       sealed: await sealHanded(code, key, scanned?.secret ?? secret),
     });
+  }
+
+  /** For the app, as `vn login` does it for the terminal. */
+  async askPage({ gateway = this.options.gateway }: Params<"account/ask_page">): Promise<Results["account/ask_page"]> {
+    const { page, word, look } = await askOnPage(gateway, this.options.name());
+    const key = crypto.randomUUID();
+    for (const [asked, { until }] of this.#pages) if (until < Date.now()) this.#pages.delete(asked);
+    this.#pages.set(key, { look, gateway, until: Date.now() + PATIENCE_MS });
+    return { page: `${page}&app=1`, word, key };
+  }
+
+  async pageAnswer({ key }: Params<"account/page_answer">): Promise<Results["account/page_answer"]> {
+    const asked = this.#pages.get(key);
+    if (!asked || asked.until < Date.now()) throw new Error("This sign-in is over. Begin it again");
+    const code = await asked.look();
+    if (code === undefined) return null;
+    const { email } = await this.peek({ code, gateway: asked.gateway });
+    return { code, email };
   }
 
   async peek({ code, gateway }: Params<"account/peek">): Promise<Results["account/peek"]> {

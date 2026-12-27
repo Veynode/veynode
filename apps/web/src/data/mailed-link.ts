@@ -1,23 +1,37 @@
 import { type Asking, readAsking, readScanned, type Scan } from "@veynode/link"
 import { atom, getDefaultStore } from "jotai"
 
-import { BASE, HOSTED, MOVED_TO } from "./hosted"
+import { BASE, HOSTED, KEPT_AS, MOVED_TO } from "./hosted"
 import { type Connected, type FromProvider, readConnected, readProvider } from "./social"
 
 /**
  * What a link in a mail of the gateway was for. `reset`: its token lets the person choose a new password. `login` is of no
  * mail: `vn login` has opened it, and waits to be let in. Nor is `phone`: this one has scanned it on a computer, and `scan` is what was in that.
- * `social`: from Google or GitHub. `from`: what signs in with it, or why it did not work.
+ * `social`: from Google or GitHub. `from`: what signs in with it, or why it did not work. `asking`: which computer waits.
  */
 type MailedLink =
   | { is: "verified" | "expired" }
   | { is: "reset"; token: string }
   | { is: "login"; asking: Asking }
   | { is: "phone"; scan: Scan }
-  | { is: "social"; from: FromProvider | string }
+  | { is: "social"; from: FromProvider | string; asking?: Asking | undefined }
 
 /** The one that led here, until the person goes on. No page of the stack: it is there before anybody is signed in. */
 export const mailedLink = atom<MailedLink>()
+
+const KEPT = `${KEPT_AS}asking`
+
+/** Google and GitHub leave the page: the computer that waits is still to be let in when they lead back to this tab. */
+export function keepAsking(): void {
+  const link = getDefaultStore().get(mailedLink)
+  if (link && "asking" in link && link.asking) sessionStorage.setItem(KEPT, JSON.stringify(link.asking))
+}
+
+function keptAsking(): Asking | undefined {
+  const kept = sessionStorage.getItem(KEPT)
+  sessionStorage.removeItem(KEPT)
+  return kept ? (JSON.parse(kept) as Asking) : undefined
+}
 
 /** Said once in the Settings of the account, where the person had left from. */
 export const connected = atom<Connected>()
@@ -41,7 +55,7 @@ export function takeLink(): void {
     getDefaultStore().set(connected, back)
     history.replaceState(history.state, "", `${BASE}settings/account`)
   } else if (page === "social") {
-    getDefaultStore().set(mailedLink, { is: "social", from: readProvider(location.hash) })
+    getDefaultStore().set(mailedLink, { is: "social", from: readProvider(location.hash), asking: keptAsking() })
     history.replaceState(history.state, "", BASE)
   }
   if (page !== "verified" && page !== "reset") return

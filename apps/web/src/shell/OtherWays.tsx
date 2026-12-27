@@ -1,8 +1,9 @@
 import { useMutation } from "@tanstack/react-query"
-import type { SignedInAs } from "@veynode/protocol"
+import type { Provider, SignedInAs } from "@veynode/protocol"
 import { Button } from "@veynode/ui"
 
 import { hasPasskeys } from "../data/far/passkeys"
+import { keepAsking } from "../data/mailed-link"
 import { goToProvider, hasProviders, PROVIDERS } from "../data/social"
 import { PasskeyButton } from "./PasskeyButton"
 import { ProviderMark } from "./ProviderMark"
@@ -12,7 +13,12 @@ type OtherWaysProps = { disabled: boolean; isNew?: boolean; onSignedIn: (said: S
 /** The ways in without a password. Only a gateway's page loads them: they belong to its address. `isNew`: makes an account. */
 export function OtherWays({ disabled, isNew = false, onSignedIn }: OtherWaysProps) {
   const isPasskeyOffered = !isNew && hasPasskeys()
-  const going = useMutation({ mutationFn: goToProvider })
+  const going = useMutation({
+    mutationFn: async (provider: Provider) => {
+      keepAsking()
+      await goToProvider(provider)
+    },
+  })
   if (!hasProviders() && !isPasskeyOffered) return null
   const button = ({ id, name }: (typeof PROVIDERS)[number]) => (
     <Button

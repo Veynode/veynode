@@ -7,9 +7,9 @@ import type { AskingDevice } from "@veynode/protocol";
 
 /**
  * `controlled`: whether it asks to be only controlled. `secret`: shows it that the answer is from who has the link, and
- * not from the gateway. Undefined: that Veynode does not know of it yet.
+ * not from the gateway. Undefined: that Veynode does not know of it yet. `app`: it waits in the app, not in a terminal.
  */
-export type Asking = AskingDevice & { controlled?: boolean | undefined; secret?: string | undefined };
+export type Asking = AskingDevice & { controlled?: boolean | undefined; secret?: string | undefined; app?: true };
 
 /** What a phone has scanned: the key of the computer, and what the gateway does not see. */
 export type Scan = Pick<Asking, "key" | "secret">;
@@ -26,7 +26,13 @@ export function readAsking(hash: string): Asking | undefined {
   const secret = asked.get("secret") ?? undefined;
   // Cut short it would let nobody in, and leaving it out would let the gateway answer.
   if (secret !== undefined && !SECRET.test(secret)) return undefined;
-  return { key, name: name || "Computer", ...(controlled !== undefined && { controlled }), ...(secret && { secret }) };
+  return {
+    key,
+    name: name || "Computer",
+    ...(controlled !== undefined && { controlled }),
+    ...(secret && { secret }),
+    ...(asked.has("app") && { app: true }),
+  };
 }
 
 /** What follows the `#` of a page that a phone has scanned. A computer that was not updated shows only its key. */

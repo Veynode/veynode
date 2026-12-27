@@ -1,0 +1,43 @@
+name: Something is wrong
+description: It does not do what it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what came instead. A picture or a short video helps.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: What `vn version` says, on the computer where it went wrong
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Computer
+      placeholder: macOS 27 on Apple silicon, Ubuntu 24.04, Windows 11
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Browser or phone
+      description: If you used it from another device
+      placeholder: Safari on an iPhone, added to the Home Screen
+  - type: input
+    id: agent
+    attributes:
+      label: Agent
+      description: If it is about one
+      placeholder: Claude Code, Codex
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log
+      description: The lines of `vn logs` from that moment. This page is public, so take out names, paths and keys first.
+      render: text

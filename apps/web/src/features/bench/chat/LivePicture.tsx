@@ -16,6 +16,7 @@ const views = new Map<string, View>()
 type View = { sight: WebSight; top: number }
 /** It is asked for anew, sharper, each time its place has grown by so much, in px. */
 const STEP = 160
+const SETTLE_MS = 300
 /** A page is as sharp as this at most: a picture of it is some 100 KB. */
 const MOST_PIXELS = 1280
 
@@ -56,7 +57,13 @@ export function LivePicture({
   }, [id])
 
   const { node } = place
-  const drawn = Math.ceil((room?.width ?? 0) / STEP) * STEP
+  const wanted = Math.ceil((room?.width ?? 0) / STEP) * STEP
+  // Each one is a video of its own: not while it is being pulled larger.
+  const [drawn, setDrawn] = useState(0)
+  useEffect(() => {
+    const timer = setTimeout(() => setDrawn(wanted), drawn ? SETTLE_MS : 0)
+    return () => clearTimeout(timer)
+  }, [wanted, drawn])
   const { kind, id: tabId } = tab
   const isOnline = place.view.status === "online"
   useEffect(() => {

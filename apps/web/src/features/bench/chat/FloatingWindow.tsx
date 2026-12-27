@@ -11,7 +11,7 @@ import {
   transitions,
   useReducedMotion,
 } from "@veynode/ui"
-import { useAtom } from "jotai"
+import { useAtom, useAtomValue } from "jotai"
 import { XIcon } from "lucide-react"
 import {
   type KeyboardEvent,
@@ -31,9 +31,12 @@ import { savedAtom } from "../../../shell/use-saved"
 import { useIsVisible } from "../../../shell/use-visible"
 import { TabIcon, titleOf } from "../look"
 import { useBringTab } from "../use-tabs"
+import { pagesHereAtom } from "../web/here"
+import { showsPages, usePageView } from "../web/use-page"
 import { fit, type FloatPlace, GAP, landing, readPlace, SHAPES, sizeOf, wayHome, widthOf } from "./float-place"
 import { type Floated, type Leaves, useFloating } from "./floating"
 import { LivePicture } from "./LivePicture"
+import { PageOver } from "./PageOver"
 import { type Size, useSize } from "./use-size"
 
 const placeAtom = savedAtom("float-place", readPlace)
@@ -310,6 +313,7 @@ function Window({
     <div
       ref={box}
       role="group"
+      data-float=""
       aria-label={isUsed ? `The agent uses ${title}` : title}
       className="group/float pointer-events-auto absolute touch-none select-none"
       style={{ ...heightOf(place), [side]: GAP, width }}
@@ -325,6 +329,7 @@ function Window({
       }}
     >
       <motion.div
+        data-float-look=""
         variants={LOOKS}
         initial="away"
         animate="here"
@@ -415,6 +420,10 @@ function Picture({
   const own = usePlace(sessionId)
   const other = usePlaceWith(tab.kind === "screen" ? tab.of : sessionId)
   const place = tab.kind === "screen" ? other : own
+  const pages = useAtomValue(pagesHereAtom)
+  const here = tab.kind === "web" && showsPages(own.isHere) ? pages.find(({ tabId }) => tabId === tab.id) : undefined
+  const isOpen = usePageView(here?.live)?.status === "open"
+  if (here && isOpen) return active && <PageOver tabId={tab.id} page={here.live} />
   return place && <LivePicture sessionId={sessionId} tab={tab} place={place} isLive={isUsed && active && isVisible} />
 }
 

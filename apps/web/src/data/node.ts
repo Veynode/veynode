@@ -573,6 +573,8 @@ export class NodeStore {
         return this.desktop.ended(event.channel, event.taken)
       case "web_closed":
         return this.web.ended(event.channel, event.taken, event.why)
+      case "web_wanted":
+        return this.web.onWanted?.(event.sessionId, event.tabId, event.url)
       case "notice":
         return this.onNotice(event.notice)
       case "appearance":

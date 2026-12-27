@@ -131,12 +131,14 @@ export function Stage({
   const mobile = size ? size.mobile : !isHere && !isTools && isTouched
   const inLeft = !size && room?.corners.left === true
   const inRight = !size && room?.corners.right === true
+  const undraw = useRef<() => void>(undefined)
   // Before the browser draws: the webview is where its tab was a moment ago.
   useLayoutEffect(() => {
     if (!isHere || !isSeen || width === 0) return
-    drawHere(tabId, { width, height, scale, corners: { left: inLeft, right: inRight }, isTouched: mobile })
+    const corners = { left: inLeft, right: inRight }
+    undraw.current = drawHere(tabId, { width, height, scale, corners, isTouched: mobile })
   }, [tabId, isHere, isSeen, width, height, scale, inLeft, inRight, mobile])
-  useLayoutEffect(() => (isHere && isSeen ? () => drawHere(tabId, undefined) : undefined), [tabId, isHere, isSeen])
+  useLayoutEffect(() => (isHere && isSeen ? () => undraw.current?.() : undefined), [tabId, isHere, isSeen])
 
   const isCramped = room !== undefined && room.height < room.whole
   /** Nothing is on its way that it would have to wait for. */

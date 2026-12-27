@@ -85,6 +85,7 @@ import { Others } from "./server/others";
 import { RelayLine } from "./server/relay-line";
 import { type Updater, Updates } from "./server/updates";
 import { webApp } from "./server/web";
+import { windowFor } from "./server/window-for";
 import type { AccountStore } from "./store/account-store";
 import type { ConfigStore } from "./store/config";
 import type { FolderIconStore } from "./store/folder-icons";
@@ -114,6 +115,10 @@ type Browser = {
   notices?: { done: boolean } | undefined;
   /** See `notices/attend`. */
   attendedAt?: number | undefined;
+  /** The same, also once they have left it. */
+  usedAt?: number | undefined;
+  /** The chat whose pages it has itself: see `web/host`. */
+  hosts?: string | undefined;
 };
 /** A browser's socket here, or its stream from another computer. */
 type Socket = {
@@ -646,6 +651,11 @@ export function serve(options: ServerOptions) {
     windowPid: () => pages.windowPid,
     say: (said) => pages.tellWindow(said, "command" in said && said.command === "shot"),
   });
+  pages.askWindow = (tabId, url) => {
+    const window = windowFor(sockets, (sessionId) => sessions.hasWebTab(tabId, sessionId));
+    if (window) send(window, { event: "web_wanted", sessionId: window.data.hosts!, tabId, url });
+    return window !== undefined;
+  };
   const watchKeys = () => shots.watch(pages.hasWindow && config.get().windowShots);
   pages.onWindow = watchKeys;
 
@@ -1033,7 +1043,7 @@ export function serve(options: ServerOptions) {
     "desktop/windows": () => desktop.windows(),
     "desktop/capture": ({ window }) => desktop.capture(window),
     "web/open": async (params, socket) => {
-      const { channel, tabId, here } = params;
+      const { channel, tabId, here, wanted } = params;
       if (!sessions.get(params.sessionId).bench.all.some(({ id, kind }) => id === tabOf(tabId) && kind === "web"))
         throw new Error("This tab is closed");
       const { watching, opened } = pages.open(
@@ -1045,12 +1055,19 @@ export function serve(options: ServerOptions) {
         },
         // On another computer it is one of a window there.
         socket.data.remote ? undefined : here,
+        wanted,
       );
       socket.data.channels.get(channel)?.leave();
       socket.data.channels.set(channel, watching);
       return await opened;
     },
-    "web/watch": async ({ sessionId, tabId, channel, width, height }, socket) => {
+    "web/host": ({ sessionId }, { data }) => {
+      data.hosts = data.remote ? undefined : (sessionId ?? undefined);
+      // They have just opened it, and it says only later that they use it.
+      data.usedAt ??= Date.now();
+      return null;
+    },
+    "web/watch": async ({ sessionId, tabId, channel, width, height, form }, socket) => {
       const { data } = socket;
       if (!sessions.get(sessionId).bench.all.some(({ id, kind }) => id === tabId && kind === "web"))
         throw new Error("This tab is closed");
@@ -1061,6 +1078,7 @@ export function serve(options: ServerOptions) {
           send: (kind, payload) => void socket.send(packFrame(channel, Buffer.concat([Buffer.of(kind), payload]))),
           closed: (taken, why) => send(socket, { event: "web_closed", channel, taken, why }),
         },
+        form !== undefined,
       );
       data.channels.get(channel)?.leave();
       data.channels.set(channel, watching);
@@ -1301,6 +1319,7 @@ export function serve(options: ServerOptions) {
     "notices/attend": ({ ago }, { data }) => {
       if (ago === null) notices.leave(data);
       data.attendedAt = ago === null ? undefined : Date.now() - ago;
+      data.usedAt = data.attendedAt ?? data.usedAt;
       if (ago !== null) updates?.used(Date.now() - ago);
       notices.look();
       return null;

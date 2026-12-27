@@ -126,6 +126,7 @@ export type Results = {
   /** `size`: what somebody has chosen for it, before who asks now. */
   "web/open": { engine: string; isYours: boolean; size?: WebSize | undefined };
   "web/watch": null;
+  "web/host": null;
   "web/size": null;
   "web/moved": null;
   "web/icon": null;
@@ -372,6 +373,8 @@ export type NodeMessage =
   | { event: "web_engines"; webEngines: WebEngines }
   /** The page of a tab is not on this channel any more. `taken`: another page of the web app shows it now. */
   | { event: "web_closed"; channel: number; taken: boolean; why?: string | undefined }
+  /** An agent is about to use this page, which runs nowhere yet. For a window that shows its chat: see `web/host`. */
+  | { event: "web_wanted"; sessionId: string; tabId: string; url: string }
   /** For a connection that asked for it: see `notices/set`. */
   | { event: "notice"; notice: Notice }
   /** For the sessions this connection has open. */

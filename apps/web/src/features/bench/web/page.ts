@@ -201,7 +201,13 @@ export class LivePage {
     changed: () => this.#show({ wants: this.#devices.wants, uses: this.#devices.used }),
   })
 
-  constructor(node: NodeStore, sessionId: string, tab: { id: string; url: string; title?: string | undefined }) {
+  /** `isWanted`: an agent waits for it, and leads it to its address itself. */
+  constructor(
+    node: NodeStore,
+    sessionId: string,
+    tab: { id: string; url: string; title?: string | undefined },
+    private readonly isWanted?: true,
+  ) {
     this.#node = node
     this.#sessionId = sessionId
     this.#tabId = tab.id
@@ -247,7 +253,7 @@ export class LivePage {
     const { web } = this.#node
     try {
       const opened = here
-        ? await openHere(here.bridge, here.page, web, this.#sessionId, this.#tabId, on)
+        ? await openHere(here.bridge, here.page, web, this.#sessionId, this.#tabId, on, this.isWanted)
         : await openThere(web, this.#sessionId, this.#tabId, on)
       if (this.#over) return opened.wire.close()
       this.#opened = opened
@@ -299,6 +305,7 @@ export class LivePage {
     if (this.#shape && !this.#isLeft(this.#shape)) await this.#apply()
     if (this.#over) return
     this.#show({ status: "open", why: undefined })
+    if (isNone && this.isWanted) return this.#look()
     if (isNone && this.#view.url) await this.#navigate(this.#view.url)
     else {
       this.#look()

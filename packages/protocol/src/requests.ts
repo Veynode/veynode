@@ -484,17 +484,28 @@ const requestSchemas = {
    * The page of a tab, on a channel (`WEB`). A tab has one page, and it is where it was opened last: whoever had it
    * before hears `web_closed`. `here`: that page of the web app has it itself, as the window of `vn desktop` can. Then
    * the channel is only for that. It is which one it is there, as `WindowBridge` counts them, so that an agent can look
-   * at it too.
+   * at it too. `wanted`: it is the answer to `web_wanted`, and comes to nothing if the page runs somewhere by now.
    */
-  "web/open": z.object({ sessionId, tabId: z.string(), channel, here: z.number().int().optional() }),
+  "web/open": z.object({
+    ...{ sessionId, tabId: z.string(), channel },
+    here: z.number().int().optional(),
+    wanted: z.literal(true).optional(),
+  }),
+  /**
+   * The window of `vn desktop` shows this chat, and can have the pages of its agent itself, from their start: it is asked
+   * for each with `web_wanted`. Null: it shows none now.
+   */
+  "web/host": z.object({ sessionId: sessionId.nullable() }),
   /**
    * Only looks at the page of a tab, on a channel: `WEB.picture`, no larger than this, `Veynode.sight` and
    * `Veynode.pointer`. Whoever has the page keeps it, and so does the page its size. There each picture is confirmed with
-   * `Veynode.drawn`. It fails where no page runs for the tab, and `web_closed` says that it does not any more.
+   * `Veynode.drawn`. It fails where no page runs for the tab, and `web_closed` says that it does not any more. `form`: a
+   * video (`WEB.frame`) will do too, where nobody else has one of that page. Until it comes there are pictures.
    */
   "web/watch": z.object({
     ...{ sessionId, tabId: z.string(), channel },
     ...{ width: z.number().int().min(1).max(4000), height: z.number().int().min(1).max(4000) },
+    form: z.literal("video").optional(),
   }),
   /** Where the page of a tab is now, by who shows it. */
   "web/moved": z.object({ sessionId, tabId: z.string(), url: webAddress, title: z.string().max(500) }),

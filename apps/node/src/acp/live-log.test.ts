@@ -163,3 +163,40 @@ test("what the pages show at once takes along what waits, and the order stays", 
   expect(after(0)).toEqual(["13"]);
   expect(after(2000)).toEqual([]);
 });
+
+test("how full the context is goes with what is said around it, once and as it was last", () => {
+  const log = new Log("/nowhere/events.jsonl");
+  const sent: [entries: number, used: number | undefined][] = [];
+  const live = new LiveLog(
+    (_, entries, usage) => void sent.push([entries.length, usage?.used]),
+    () => log,
+  );
+  const add = (entry: SessionEntry) => {
+    const event = { seq: log.seq + 1, at: 0, ...entry };
+    log.add(event);
+    live.add("s", event);
+  };
+  add(runs("a"));
+  live.use("s", { used: 1, size: 9 });
+  live.use("s", { used: 2, size: 9 });
+  add(prints("a", { status: "completed" }));
+  jest.advanceTimersByTime(100);
+  expect(sent).toEqual([[2, 2]]);
+  // By itself it does not wait for words.
+  live.use("s", { used: 3, size: 9 });
+  jest.advanceTimersByTime(100);
+  expect(sent.slice(1)).toEqual([[0, 3]]);
+  jest.advanceTimersByTime(5000);
+  expect(sent).toHaveLength(2);
+
+  // Nor is it lost where the pause after a thought ends just then.
+  add(thinks());
+  jest.advanceTimersByTime(64);
+  jest.advanceTimersByTime(960);
+  live.use("s", { used: 4, size: 9 });
+  jest.advanceTimersByTime(100);
+  expect(sent.slice(2)).toEqual([
+    [1, undefined],
+    [0, 4],
+  ]);
+});

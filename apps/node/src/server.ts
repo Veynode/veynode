@@ -448,11 +448,13 @@ export function serve(options: ServerOptions) {
   };
 
   const live = new LiveLog(
-    (sessionId, entries) => {
+    (sessionId, entries, usage) => {
       const there = [...sockets].filter(follows(sessionId));
-      if (there.length === 0) return;
-      const told = withoutPictures(entries, sessions.get(sessionId));
-      for (const socket of there) send(socket, { event: "log", sessionId, entries: told });
+      if (there.length > 0 && entries.length > 0) {
+        const told = withoutPictures(entries, sessions.get(sessionId));
+        for (const socket of there) send(socket, { event: "log", sessionId, entries: told });
+      }
+      if (usage) toOpen(sessionId, { event: "state", sessionId, state: { usage } });
     },
     (sessionId) => sessions.find(sessionId)?.written,
   );
@@ -560,8 +562,9 @@ export function serve(options: ServerOptions) {
         notices.hear(session);
       },
       onState: (sessionId, state) => {
+        const { usage, bench } = state;
+        if (usage && Object.keys(state).length === 1) return live.use(sessionId, usage);
         live.flush(sessionId);
-        const { bench } = state;
         const told = toldState(state);
         for (const socket of [...sockets].filter(isOpen(sessionId))) {
           const now = bench ? { ...told, bench: benchFor(socket, bench) } : told;

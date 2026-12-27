@@ -2817,6 +2817,9 @@ export class AgentSession extends BaseSession implements Correspondent {
     const model = modelOf(this.record.state);
     const known = this.#window?.model === model ? this.#window : undefined;
     this.#window = { model, size: Math.min(size, known?.size ?? size) };
+    const before = this.record.state.usage;
+    // It is said again with what a turn has cost.
+    if (used === before?.used && this.#window.size === before.size) return;
     this.#setState({ usage: { used, size: this.#window.size } });
   }
 

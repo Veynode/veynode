@@ -168,6 +168,10 @@ export type AppPage = {
   wantsMicrophone: boolean;
 };
 
+/** What an App may have kept of its state, in bytes of JSON. The spec wants 64 KB at least. */
+export const MOST_VIEW_STATE = 256 * 1024;
+export const viewStateSize = (state: unknown): number => new TextEncoder().encode(JSON.stringify(state)).length;
+
 /** What an App wants the agent to know with the next prompt. */
 export type AppNote = {
   appId: string;

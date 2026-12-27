@@ -46,6 +46,9 @@ export type AppsSession = {
   /** A page goes with the session it is in, so that an old conversation shows what it showed. */
   keepView: (view: AppView) => string;
   readView: (id: string) => AppView;
+  /** What an App had kept of its own state. It goes with the session too. */
+  readState: (appId: string) => ViewState;
+  keepState: (appId: string, state: ViewState) => void;
   onNotes: (notes: AppNote[]) => void;
   /** The agent does something in this App, which it has brought before. */
   onUse: (appId: string) => void;
@@ -54,6 +57,8 @@ export type AppsSession = {
   /** What the person calls it: "this chat". */
   name: string;
 };
+
+type ViewState = Record<string, unknown> | null;
 
 /** `said`: in the App's own words. `did`: what it had done since the agent last heard. `server`: its key. */
 type Note = { title: string; server: string; said: string | null; did: string[] };
@@ -225,6 +230,7 @@ export class SessionApps {
       this.#session.log({ type: "app", app: { ...app, toolCallId: undefined, view } });
       this.#session.log({ type: "app_result", appId, result: shown.result });
     }
+    this.#session.keepState(appId, from.#session.readState(appId));
     if (from.#pressed.has(appId)) this.#pressed.add(appId);
     const note = from.#notes.get(appId);
     if (!note) return;
@@ -337,6 +343,14 @@ export class SessionApps {
     // Whether it may was settled as it was opened. The chat it is in now may be another.
     if (app.file !== undefined && isFileOf(app.input, uri)) return readFor(app.file, uri);
     return this.#serverOf(app.server).read(uri);
+  }
+
+  /** See `app/state` in the protocol. */
+  state(appId: string): ViewState {
+    return this.#session.readState(this.#app(appId).id);
+  }
+  keepState(appId: string, state: ViewState): void {
+    this.#session.keepState(this.#app(appId).id, state);
   }
 
   /** See `app/note` in the protocol. */

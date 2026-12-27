@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { accountEmail } from "./account";
-import { OWN_APPS } from "./apps";
+import { MOST_VIEW_STATE, OWN_APPS, viewStateSize } from "./apps";
 import { LONGEST_COPY } from "./channels";
 import { COMPUTER_PERMISSIONS } from "./computer-use";
 import { type Config, PREVENT_SLEEP, SYNC_SINCE, TERMINAL_THEMES } from "./config";
@@ -579,6 +579,20 @@ const requestSchemas = {
     appId,
     text: z.string().max(100_000).nullable(),
     pressed: z.boolean().optional(),
+  }),
+  /** What the App had kept the last time, on whichever device: `ui/set-view-state` of the spec. Null: nothing. */
+  "app/state": z.object({ sessionId, appId }),
+  /**
+   * Keeps it with the chat, in place of what was there. The last one counts, whichever device it comes from. No agent and no
+   * MCP server gets it: it may have what the person has not sent.
+   */
+  "app/keep_state": z.object({
+    sessionId,
+    appId,
+    state: z
+      .record(z.string(), z.unknown())
+      .nullable()
+      .refine((state) => viewStateSize(state) <= MOST_VIEW_STATE, "This is too much for an App to keep"),
   }),
   /**
    * Goes into `config.json`. What is not named stays. `icon`, `name`: null for the usual one. Without `git` its tab goes

@@ -278,6 +278,23 @@ test("an App that comes when its chat was deleted leaves nothing on the disk", a
   expect(existsSync(join(home, "data", "sessions", sessionId))).toBe(false);
 });
 
+test("what an App keeps of its state is there on another device, and after a restart", async () => {
+  const { ask, turn, sessionId, appId } = await withApp();
+  expect(await ask("app/state", { sessionId, appId })).toBeNull();
+  await ask("app/keep_state", { sessionId, appId, state: { draft: "not sent" } });
+  expect(await (await browser()).ask("app/state", { sessionId, appId })).toEqual({ draft: "not sent" });
+  expect(await refusal(ask("app/keep_state", { sessionId, appId: "../../x", state: {} }))).toContain("any more");
+  expect(await refusal(ask("app/keep_state", { sessionId, appId, state: { a: "a".repeat(300_000) } }))).toBeTruthy();
+  // The agent does not get it.
+  expect(JSON.stringify(await turn(sessionId, "tools"))).not.toContain("not sent");
+  await node.stop();
+  node = start();
+  const later = await browser();
+  expect(await later.ask("app/state", { sessionId, appId })).toEqual({ draft: "not sent" });
+  await later.ask("app/keep_state", { sessionId, appId, state: null });
+  expect(await later.ask("app/state", { sessionId, appId })).toBeNull();
+});
+
 test("a server is tried when it is added, and what is secret stays on the node", async () => {
   const { ask, find } = await browser();
   await addPrices(ask);

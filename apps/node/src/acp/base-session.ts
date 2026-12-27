@@ -231,6 +231,11 @@ export abstract class BaseSession {
         return store.keepView(id, view);
       },
       readView: (view) => store.readView(id, view),
+      readState: (appId) => store.readAppState(id, appId),
+      keepState: (appId, state) => {
+        if (this.over) throw new Error("This chat does not exist any more");
+        store.keepAppState(id, appId, state);
+      },
       onNotes: (notes) => this.over || listener.onState(id, { notes }),
       onUse: (appId) => this.atWork.uses({ id: `app-${appId}`, kind: "app", appId, ...this.apps.tab(appId) }),
       name: record.isSidebar ? "Tabs" : "this chat",

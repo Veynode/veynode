@@ -146,6 +146,8 @@ export type Results = {
   "app/call": AppResult;
   "app/read": AppResult;
   "app/note": null;
+  "app/state": Record<string, unknown> | null;
+  "app/keep_state": null;
   "config/set": null;
   "computer_use/status": ComputerUseStatus;
   "computer_use/settings": null;

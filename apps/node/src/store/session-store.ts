@@ -247,7 +247,7 @@ export class SessionStore {
     return join(this.#folder, id, "events.jsonl");
   }
 
-  /** Lets go of the entries of a log that are not among these, and of the pages of Apps that no entry names any more. */
+  /** Lets go of the entries of a log that are not among these, and of what is kept of Apps that no entry names any more. */
   keepOnly(id: string, among: (events: SessionEvent[]) => SessionEvent[]): void {
     try {
       const file = this.logOf(id);
@@ -260,15 +260,21 @@ export class SessionStore {
       const folder = join(this.#folder, id, "views");
       for (const name of existsSync(folder) ? readdirSync(folder) : [])
         if (!views.has(name)) rmSync(join(folder, name), { force: true });
+      const apps = new Set(kept.flatMap((event) => (event.type === "app" ? [`${event.app.id}.json`] : [])));
+      const states = join(this.#folder, id, "app-states");
+      for (const name of existsSync(states) ? readdirSync(states) : [])
+        if (!apps.has(name)) rmSync(join(states, name), { force: true });
     } catch (error) {
       console.warn(`The log of ${id} cannot be made shorter:`, error);
     }
   }
 
-  /** Gives a new session the log of another one, with what that names: the pages of Apps, and what was sent. */
+  /** Gives a new session the log of another one, with what that names: the pages of Apps and their state, and what was sent. */
   copy(from: string, to: string, log: string): void {
-    const views = join(this.#folder, from, "views");
-    if (existsSync(views)) cpSync(views, join(this.#folder, to, "views"), { recursive: true });
+    for (const name of ["views", "app-states"]) {
+      const folder = join(this.#folder, from, name);
+      if (existsSync(folder)) cpSync(folder, join(this.#folder, to, name), { recursive: true });
+    }
     cpSync(this.filesOf(from), this.filesOf(to), { recursive: true });
     replaceFile(this.logOf(to), log.replaceAll(`/files/${from}/`, `/files/${to}/`));
   }
@@ -283,6 +289,21 @@ export class SessionStore {
 
   readView(id: string, name: string): AppView {
     return JSON.parse(readFileSync(join(this.#folder, id, "views", `${name}.json`), "utf8")) as AppView;
+  }
+
+  /** What an App keeps of its own state. `appId`: one that the log has, and no text of a page's. */
+  keepAppState(id: string, appId: string, state: Record<string, unknown> | null): void {
+    const file = this.#appStateOf(id, appId);
+    if (state) replaceFile(file, JSON.stringify(state));
+    else rmSync(file, { force: true });
+  }
+
+  readAppState(id: string, appId: string): Record<string, unknown> | null {
+    return readJson<Record<string, unknown>>(this.#appStateOf(id, appId)) ?? null;
+  }
+
+  #appStateOf(id: string, appId: string): string {
+    return join(this.#folder, id, "app-states", `${appId}.json`);
   }
 
   /** The sessions of agents, by their ids there, whose chats the person deleted here: they are not to come back. */

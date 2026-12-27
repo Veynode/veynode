@@ -6,7 +6,7 @@
  */
 import type { AppResult, FileSelection } from "@veynode/protocol"
 
-import { downloadsOf, fileOfResource, picturesOf } from "./downloads"
+import type { ViewState } from "./view-state"
 
 export type ChatApp = {
   id: string
@@ -55,11 +55,16 @@ export type AppHandlers = {
   onTyping?: ((typing: boolean) => void) | undefined
   /** It has no storage of its own, and this is a change to what we keep for it. Null: the text is gone, or all of them. */
   onStored?: ((key: string | null, value: string | null) => void) | undefined
+  /** Keeps its state with the chat, for every device. Undefined: nobody does. */
+  state?: (() => ViewState | undefined) | undefined
   /** The texts of what the agent changed in a file. Undefined: this App is told of no changes. */
   onEdits?: ((path: string) => Promise<ChatEdit[]> | undefined) | undefined
   /** The person gives these to the chat. Undefined: from this App they cannot. */
   onFiles?: ((files: GivenFile[]) => void) | undefined
 }
+
+/** Comes with the first App, and not with the page: the first script has no room for it. */
+const downloads = () => import("./downloads")
 
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v)
 
@@ -185,10 +190,13 @@ export class AppBridge {
     switch (method) {
       case "ping":
         return {}
-      case "ui/initialize":
+      case "ui/initialize": {
         // A reload shakes hands again.
         this.silence()
         this.missed = {}
+        // There by the time that the person presses something: a browser soon forgets a press.
+        void downloads().catch(() => {})
+        const kept = await this.handlers.state?.()?.open()
         return {
           protocolVersion: "2026-01-26",
           hostInfo: { name: "Veynode", version: "0.0.0" },
@@ -200,9 +208,17 @@ export class AppBridge {
             updateModelContext: { text: {}, structuredContent: {} },
             message: { text: {}, image: {} },
             sandbox: { permissions: this.handlers.given?.() ?? {} },
+            ...(kept && { viewState: { maxBytes: kept.maxBytes } }),
           },
-          hostContext: { ...this.context(), ...toolInfoOf(this.app) },
+          hostContext: { ...this.context(), ...toolInfoOf(this.app), ...(kept && { viewState: kept.state }) },
         }
+      }
+      case "ui/set-view-state": {
+        const state = this.handlers.state?.()
+        if (!state) throw new RpcError(NOT_FOUND, `Not supported: ${method}`)
+        await state.save(params.state)
+        return {}
+      }
       case "ui/request-display-mode":
         // Else it stays as it is, and hears that.
         if (params.mode === "fullscreen" && this.handlers.onExpand?.()) return { mode: "fullscreen" }
@@ -217,6 +233,7 @@ export class AppBridge {
       }
       case "ui/message": {
         const text = textOf(params.content).trim()
+        const { picturesOf } = await downloads()
         const pictures = picturesOf(params.content, this.app.title)
         if (!text && pictures.length === 0) return { isError: true }
         await this.handlers.onMessage(text, pictures)
@@ -258,6 +275,7 @@ export class AppBridge {
   }
 
   private async download(contents: unknown) {
+    const { downloadsOf } = await downloads()
     const all = downloadsOf(contents)
     if (!all) throw new RpcError(INVALID, "Which files?")
     // Another site does not let this page read its files: the browser opens the address, and that asks the person.
@@ -271,7 +289,7 @@ export class AppBridge {
 
   /** One that its server has. */
   private async readFile(uri: string): Promise<File> {
-    const { contents } = await this.handlers.onRead(uri)
+    const [{ contents }, { fileOfResource }] = await Promise.all([this.handlers.onRead(uri), downloads()])
     const file = Array.isArray(contents) ? fileOfResource({ uri, ...contents[0] }) : undefined
     if (!file) throw new Error(`There is no file at ${uri}`)
     return file
@@ -303,7 +321,7 @@ export const textOf = (content: unknown): string =>
     ? content.flatMap((c) => (isObject(c) && typeof c.text === "string" ? [c.text] : [])).join("\n")
     : ""
 
-class RpcError extends Error {
+export class RpcError extends Error {
   constructor(
     readonly code: number,
     message: string,

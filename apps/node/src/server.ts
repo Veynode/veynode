@@ -1153,6 +1153,11 @@ export function serve(options: ServerOptions) {
       sessions.get(params.sessionId).apps.note(params.appId, params.text, params.pressed);
       return null;
     },
+    "app/state": ({ sessionId, appId }) => sessions.get(sessionId).apps.state(appId),
+    "app/keep_state": ({ sessionId, appId, state }) => {
+      sessions.get(sessionId).apps.keepState(appId, state);
+      return null;
+    },
     "config/set": (params) => {
       config.set(params);
       return null;

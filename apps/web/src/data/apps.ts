@@ -45,6 +45,8 @@ export class AppStore {
   onAskToListen: (server: string) => void = () => {}
   readonly #request: Request
   readonly #keeping: Keeping | undefined
+  /** Whether the node keeps what Apps say of their state. */
+  readonly #keepsStates: () => boolean
   #loading: Promise<AppStorage> | undefined
   #storage: AppStorage | undefined
   /** Not a terminal, nor Global. */
@@ -61,7 +63,13 @@ export class AppStore {
   readonly #heights = new Map<string, number | null>()
   readonly #listeners = new Set<() => void>()
 
-  constructor(request: Request, hasAgent: (sessionId: string) => boolean, keeping?: Keeping) {
+  constructor(
+    request: Request,
+    hasAgent: (sessionId: string) => boolean,
+    keeping?: Keeping,
+    keepsStates = () => false,
+  ) {
+    this.#keepsStates = keepsStates
     this.#keeping = keeping
     this.#request = request
     this.#hasAgent = hasAgent
@@ -130,6 +138,16 @@ export class AppStore {
       },
       stored: keeps ? () => this.#storage?.of(box) ?? {} : undefined,
       onStored: (key, value) => this.#storage?.change(box, key, value),
+      stateBox: own
+        ? undefined
+        : {
+            // The node may not have said hello yet as the App is made.
+            read: async () => {
+              if (!this.#keepsStates()) throw new Error("This computer keeps no states")
+              return this.#request("app/state", { ...at })
+            },
+            write: async (state) => void (await this.#request("app/keep_state", { ...at, state })),
+          },
       // It is an address of this computer's own (`*.localhost`), on a phone too. The policy of the hosted page is also
       // that of what is put into a frame, so there the service has it.
       sandbox: (url) =>

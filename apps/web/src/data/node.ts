@@ -9,6 +9,7 @@ import {
   type Params,
   PAUSES_SINCE,
   PROMPT_IDS_SINCE,
+  VIEW_STATES_SINCE,
   type PromptContent,
   type Results,
   type Session,
@@ -119,6 +120,7 @@ export class NodeStore {
       (method, params) => this.request(method, params),
       (sessionId) => this.#agentOf(sessionId) !== undefined,
       keeping,
+      () => this.#known.protocol >= VIEW_STATES_SINCE,
     )
     this.#sessions = new OpenSessions(
       {

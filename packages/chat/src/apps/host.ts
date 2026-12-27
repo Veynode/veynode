@@ -3,6 +3,7 @@ import { type AppPage, sandboxDocument } from "@veynode/protocol"
 
 import { AppBridge, type AppHandlers, type ChatApp, type ChatEdit, textOf } from "./bridge"
 import { firstHeight, heightInTalk, MOST } from "./inline"
+import type { StateBox, ViewState } from "./view-state"
 
 /** The spec's CSS variables, filled from our tokens, so an app that uses them looks at home. */
 const variables: Record<string, string> = {
@@ -60,7 +61,7 @@ export type AppHostView = { status: "off" | "loading" | "ready" | "failed"; erro
 
 export type AppSource = Omit<
   AppHandlers,
-  "onReady" | "onCall" | "onNote" | "onSave" | "onEdits" | "onTyping" | "onSize" | "onExpand" | "given"
+  "onReady" | "onCall" | "onNote" | "onSave" | "onEdits" | "onTyping" | "onSize" | "onExpand" | "given" | "state"
 > & {
   /** What the agent is to know. `pressed`: the person has pressed something in the App since its page loaded. */
   onNote: (text: string | null, pressed: boolean) => void
@@ -79,6 +80,8 @@ export type AppSource = Omit<
   onOpen: () => Promise<AppPage>
   /** What was kept for it (`onStored`), once it is open. Undefined: nothing is. */
   stored?: (() => Record<string, string>) | undefined
+  /** Where its state is kept (`ui/set-view-state`). Undefined: nowhere. */
+  stateBox?: StateBox | undefined
   /** Where the sandbox with that address is for this page. Undefined: nowhere, so the frame has it in itself. */
   sandbox: (url: string) => string | undefined
   /**
@@ -138,6 +141,8 @@ export class AppHost {
   private view: AppHostView = { status: "off" }
   private readonly listeners = new Set<() => void>()
   private readonly bridge: AppBridge
+  /** Loaded with the App. */
+  private state: ViewState | undefined
   /** What this App is told besides what the spec has. */
   private more: Record<string, unknown> = {}
   private onEdits: ((path: string) => Promise<ChatEdit[]>) | undefined
@@ -210,6 +215,7 @@ export class AppHost {
         onEdits: (path) => this.onEdits?.(path),
         onTyping: (typing) => this.frame && typingInFrame(this.frame, typing),
         given: () => this.given,
+        state: () => this.state,
       },
       (message) => this.post(message),
       () => ({
@@ -302,7 +308,12 @@ export class AppHost {
     window.addEventListener("message", this.listen)
     window.addEventListener("blur", this.left)
     const open = async () => {
+      const { stateBox } = this.source
+      // Without it the App runs all the same, and keeps nothing.
+      const keeping = stateBox && import("./view-state").catch(() => undefined)
       const page = await this.source.onOpen()
+      const { ViewState } = (await keeping) ?? {}
+      if (stateBox && ViewState) this.state ??= new ViewState(stateBox)
       if (this.source.stored && this.source.sandbox(page.url) !== page.url)
         // Without it the App runs all the same, and keeps nothing.
         this.withStorage = await import("./storage").then(
@@ -392,6 +403,7 @@ export class AppHost {
 
   private load(box: HTMLElement, page: AppPage) {
     this.unload()
+    this.state?.prepare()
     this.awaited = true
     this.show({ status: "loading" })
     this.frame = this.create(page)

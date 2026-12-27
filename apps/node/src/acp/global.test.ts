@@ -113,7 +113,9 @@ test("an App goes to a chat with what it showed and what its agent is to know, a
   const { appId, tabId } = await openBoard();
   const beside = chat();
   global.apps.note(appId, "Three are open", true);
+  global.apps.keepState(appId, { filter: "open" });
   await sessions.sendTab(idOf(global), tabId, idOf(beside));
+  expect(beside.apps.state(appId)).toEqual({ filter: "open" });
   expect([global.bench.all, global.apps.notes]).toEqual([[], []]);
   expect(beside.bench.all).toMatchObject([{ id: tabId, kind: "app", appId, title: "board" }]);
   expect(last("app_result")).toMatchObject({ appId, result: { content: [{ text: "board is done" }] } });
@@ -121,7 +123,9 @@ test("an App goes to a chat with what it showed and what its agent is to know, a
   expect(beside.apps.takeNotes().blocks).toMatchObject([{ text: expect.stringContaining("Three are open") }]);
 
   const { length } = logged;
+  beside.apps.keepState(appId, { filter: "done" });
   await sessions.sendTab(idOf(beside), tabId, idOf(global));
+  expect(global.apps.state(appId)).toEqual({ filter: "done" });
   expect(global.bench.all.map(({ id }) => id)).toEqual([tabId]);
   // It knew the App already.
   expect(logged).toHaveLength(length);

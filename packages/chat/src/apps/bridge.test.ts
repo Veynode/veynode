@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test"
 
 import { AppBridge, type AppHandlers, type ChatApp } from "./bridge"
+import { type State, ViewState } from "./view-state"
 
 const app: ChatApp = {
   id: "a",
@@ -271,4 +272,59 @@ test("what changes while the App shakes hands is told once it listens", async ()
   await notify("ui/notifications/initialized")
   jest.runAllTimers()
   expect(posted.at(-1)).toMatchObject({ method: "ui/notifications/host-context-changed", params: { theme: "dark" } })
+})
+
+test("an App gets back what it kept, also what another device kept since", async () => {
+  let kept = null as State
+  const state = new ViewState({ read: async () => kept, write: async (next) => void (kept = next) })
+  const { request } = setup({ state: () => state })
+  expect(await request("ui/initialize")).toMatchObject({
+    result: { hostCapabilities: { viewState: { maxBytes: 256 * 1024 } }, hostContext: { viewState: null } },
+  })
+  expect(await request("ui/set-view-state", { state: { tab: 2 } })).toMatchObject({ result: {} })
+  expect(kept).toEqual({ tab: 2 })
+  kept = { tab: 3 }
+  expect(await request("ui/initialize")).toMatchObject({ result: { hostContext: { viewState: { tab: 3 } } } })
+  for (const bad of ["text", [1], undefined, { a: "é".repeat(130 * 1024) }])
+    expect(await request("ui/set-view-state", { state: bad })).toMatchObject({ error: { code: -32602 } })
+  expect(kept).toEqual({ tab: 3 })
+})
+
+test("an App that was not told what is kept cannot write over it", async () => {
+  const written: State[] = []
+  const state = new ViewState({
+    read: () => Promise.reject(new Error("away")),
+    write: async (next) => void written.push(next),
+  })
+  const { request } = setup({ state: () => state })
+  const { result } = (await request("ui/initialize")) as { result: Record<string, object> }
+  expect(result.hostCapabilities).not.toHaveProperty("viewState")
+  expect(result.hostContext).not.toHaveProperty("viewState")
+  expect(await request("ui/set-view-state", { state: { tab: 2 } })).toMatchObject({ error: { code: -32603 } })
+  expect(written).toEqual([])
+})
+
+test("while a state is written only the newest waits, and a new start reads after it", async () => {
+  const written: State[] = []
+  const ends: (() => void)[] = []
+  const state = new ViewState({
+    read: async () => written.at(-1) ?? null,
+    write: (next) =>
+      new Promise((resolve) => {
+        written.push(next)
+        ends.push(resolve)
+      }),
+  })
+  await state.open()
+  const saves = [1, 2, 3].map((n) => state.save({ n }))
+  state.prepare()
+  const opened = state.open()
+  expect(written).toEqual([{ n: 1 }])
+  ends[0]!()
+  await saves[0]
+  while (ends.length < 2) await Promise.resolve()
+  expect(written).toEqual([{ n: 1 }, { n: 3 }])
+  ends[1]!()
+  await Promise.all(saves)
+  expect(await opened).toMatchObject({ state: { n: 3 } })
 })

@@ -46,11 +46,15 @@
 /* The window of `vn desktop` has no bar on a Mac: its three buttons are over the page, in the list's corner, and what is
    empty at the top moves it. Everywhere else, and in full screen, there is no such area, and this does nothing. */
 :root {
-  --window-top: max(env(titlebar-area-height, 0px), env(safe-area-inset-top, 0px));
+  --window-top: max(var(--window-line), env(safe-area-inset-top, 0px));
   /* How far they reach from the left, with as much air after them as before. */
   --window-buttons: env(titlebar-area-x, 0px);
   /* How high the line is that the system keeps for them. */
   --window-line: env(titlebar-area-height, 0px);
+  /* Windows takes them away in full screen, and still tells their height. */
+  &:fullscreen {
+    --window-line: 0px;
+  }
 }
 @property --window-line {
   syntax: "<length>";
@@ -71,7 +75,7 @@
 @variant md {
   /* The list scrolls under them, not behind them. */
   [data-slot="sidebar-inner"] {
-    padding-top: env(titlebar-area-height, 0px);
+    padding-top: var(--window-line);
   }
   /* Folded, the list is as wide as they are, with its icons under the middle one. */
   [data-slot="sidebar-wrapper"] {
@@ -143,6 +147,12 @@
       &:has(~ [data-slot="sidebar"][data-collapsible="icon"]) {
         padding-left: 24px;
       }
+    }
+  }
+  /* Its usual scrollbars are wide, and a round corner cuts off their arrows. Below what a part says of its own. */
+  @layer base {
+    * {
+      scrollbar-width: thin;
     }
   }
   /* A picture that covers the page leaves the bar free: on its black they would not be seen. */

@@ -57,8 +57,8 @@ export function RemoteDesktop() {
           Do this once while you still sit at it:
           <ul>
             <li>
-              <b>Mac:</b> in Veynode, open Settings, Computer use, and allow Accessibility and Screen Recording. macOS
-              asks for both.
+              <b>Mac:</b> in Veynode, open Settings, Computers, choose the Mac, and allow Accessibility and Screen
+              Recording. macOS asks for both.
             </li>
             <li>
               <b>Windows:</b> nothing more.

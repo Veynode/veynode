@@ -1,18 +1,14 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import type { ComputerPermission, ComputerUseStatus } from "@veynode/protocol"
-import { Button, Spinner, Switch } from "@veynode/ui"
-import { AccessibilityIcon, CommandIcon, KeyboardIcon, MonitorIcon } from "lucide-react"
+import { Button, Switch, SwitchAction } from "@veynode/ui"
+import { AccessibilityIcon, MonitorIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
-import { useNodes } from "../../data/node"
-import { type Place, placeKey } from "../../data/nodes"
+import type { Place } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { windowBridge } from "../../data/web"
-import { ComputerIcon } from "../../shell/ComputerIcon"
-import { stateOf } from "../../shell/reach"
 import { allowComputerUse, computerUseQuery } from "../../shell/computer-use"
 import { Row, Rows } from "./Rows"
-import { otherVersion } from "./updates"
 
 const NAMES: Record<ComputerPermission, string> = {
   accessibility: "Accessibility",
@@ -23,72 +19,50 @@ const ICONS: Record<ComputerPermission, ReactNode> = {
   screen_recording: <MonitorIcon />,
 }
 
-/** On which computers agents may use the apps, and what macOS still wants for that. */
-export function ComputerUse() {
-  const { places } = useNodes()
+/** Whether agents may use the apps of this computer, and what macOS still wants for that. */
+export function ComputerUse({ place }: { place: Place }) {
   return (
-    <div className="flex flex-col gap-4">
+    <>
       <Rows>
-        {places.map((place) => (
-          <ComputerRow key={placeKey(place)} place={place} />
-        ))}
+        <UseApps place={place} />
+        {place.isHere && <WindowShots place={place} />}
       </Rows>
-      <p className="px-3 text-sm text-muted-foreground">
-        Agents can use the apps of every computer where this is on, also from another one. They ask in their chat first,
-        for each computer, and again before they open an app or move the mouse. In Veynode itself they can only look. On
-        each computer one chat does at a time.
-      </p>
-      <WindowShots />
-      {places.map((place) => (
-        <Permissions key={placeKey(place)} place={place} />
-      ))}
-    </div>
+      <Permissions place={place} />
+    </>
   )
 }
 
 /** The keys are heard on this computer, while this window is open. */
-function WindowShots() {
-  const here = useNodes().places.find(({ isHere }) => isHere)
-  const set = useMutation(nodeMutation("config/set", here?.node))
+function WindowShots({ place: { node, view } }: { place: Place }) {
+  const set = useMutation(nodeMutation("config/set", node))
   const key = windowBridge()?.shotKeys
-  if (!here || !key) return null
+  if (!key) return null
   return (
-    <Rows>
-      <Row
-        icon={key === "⌘" ? <CommandIcon /> : <KeyboardIcon />}
-        name="Send a window to a chat"
-        detail={`Press both ${key} keys in any app`}
-      >
-        <Switch
-          aria-label={`Both ${key === "⌘" ? "Command" : key} keys send a window to a chat`}
-          checked={here.view.config.windowShots}
-          onCheckedChange={(windowShots) => set.mutate({ windowShots })}
-        />
-      </Row>
-    </Rows>
+    <SwitchAction
+      name="Send a window to a chat"
+      detail={`Press both ${key} keys in any app`}
+      checked={view.config.windowShots}
+      onChange={(windowShots) => set.mutate({ windowShots })}
+    />
   )
 }
 
-function ComputerRow({ place }: { place: Place }) {
+function UseApps({ place }: { place: Place }) {
   const { isHere, name, node, view } = place
   const set = useMutation(nodeMutation("config/set", node))
   const { data: status, error } = useQuery(computerUseQuery(place))
-  const online = view.status === "online"
-  const isOn = view.config.computerUse
   const [problem, reason] = whatIsWrong(place, status, error)
   return (
     <Row
-      icon={<ComputerIcon place={place} size="row" />}
-      name={name}
-      detail={stateOf(place)}
-      value={online && !status && !error && <Spinner className="size-3.5" />}
+      name="Computer use"
+      detail={!problem && "Agents can use its apps, and ask first"}
       problem={problem}
       reason={reason}
     >
-      {online && status?.available !== false && (
+      {status?.available !== false && (
         <Switch
           aria-label={`Agents can use ${isHere ? "this computer" : name}`}
-          checked={isOn}
+          checked={view.config.computerUse}
           onCheckedChange={(computerUse) => set.mutate({ computerUse })}
         />
       )}
@@ -103,9 +77,6 @@ function whatIsWrong(
   error: Error | null,
 ): [problem: string, reason: string] | [] {
   const { view } = place
-  const other = otherVersion(place)
-  if (other) return [other.problem, other.reason]
-  if (view.status !== "online") return []
   if (error) return ["Not checked", error.message]
   if (!status) return []
   if (!status.available)

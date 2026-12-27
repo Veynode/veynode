@@ -500,9 +500,9 @@ const SessionRow = memo(function SessionRow(props: {
           <AnswerButton session={session} to={linkTo(session.id)} />
         </span>
       )}
-      {isBlocked && !asks && (
+      {isBlocked && uses && !asks && (
         <span data-part="allow" onPointerDown={(press) => press.stopPropagation()}>
-          <AllowComputerUse />
+          <AllowComputerUse place={uses} />
         </span>
       )}
       {props.started > 0 && (

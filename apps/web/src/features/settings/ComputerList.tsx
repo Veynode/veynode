@@ -1,10 +1,10 @@
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 import { Link, useMode } from "@veynode/navigation/react"
 import { Button } from "@veynode/ui"
 import { ChevronRightIcon, PlusIcon } from "lucide-react"
 
 import { useNodes } from "../../data/node"
-import { hasUpdate, type Place, placeKey, showsDesktop, tooOld } from "../../data/nodes"
+import { type Place, placeKey, showsDesktop, tooOld } from "../../data/nodes"
 import { COMPUTER_SETTINGS, computerParam, useAppNavigator } from "../../navigation"
 import { accountQuery, ONLY_CONTROLLED, useOnlyControlled } from "../../shell/account"
 import { ComputerIcon } from "../../shell/ComputerIcon"
@@ -12,6 +12,8 @@ import { stateOf } from "../../shell/reach"
 import { useScreenTab } from "../bench/use-global"
 import { ComputerActions, ComputerSettings } from "./ComputerSettings"
 import { Row, Rows } from "./Rows"
+import { UpdateMark } from "./UpdateMark"
+import { canStart, isUnderWay, useUpdating, wordsOf } from "./updating"
 
 /** The computer the page comes from and the others of the account, each leading to its settings. A single one has them here. */
 export function ComputerList() {
@@ -25,9 +27,73 @@ export function ComputerList() {
           <ComputerRow key={placeKey(place)} place={place} isOnly={place === only} />
         ))}
       </Rows>
-      {only && <ComputerSettings place={only} />}
+      {only ? <ComputerSettings place={only} /> : <Updates places={places} />}
     </div>
   )
+}
+
+/** Of all of them at once. How far each is stands in its row. */
+function Updates({ places }: { places: Place[] }) {
+  const { step, start, show } = useUpdating()
+  const check = useMutation({ mutationFn: checkAll })
+  const waiting = places.filter((place) => step(place) && !isUnderWay(step(place)))
+  const found = places.filter((place) => canStart(step(place)))
+  const [next, ...otherNext] = new Set(found.map(({ view }) => view.update?.next))
+  const versions = new Set(places.flatMap(({ view }) => (view.status === "online" && view.update?.version) || []))
+  const known = versions.size === 1 ? [...versions] : []
+  if (found.length > 0)
+    return (
+      <Rows>
+        <Row
+          name={next && otherNext.length === 0 ? `Veynode ${next}` : "New version"}
+          detail={found.length === 1 ? `For ${found[0]?.name}` : `For ${found.length} computers`}
+        >
+          <Button size="sm" onClick={() => void start(found)}>
+            {found.length === 1 ? "Update" : "Update all"}
+          </Button>
+        </Row>
+      </Rows>
+    )
+  if (places.some((place) => isUnderWay(step(place))))
+    return (
+      <Rows>
+        <Row name="Updates">
+          <Button size="sm" variant="outline" busy>
+            Updating
+          </Button>
+        </Row>
+      </Rows>
+    )
+  if (waiting.length > 0)
+    return (
+      <Rows>
+        <Row
+          name="Updates"
+          detail={waiting.length === 1 ? `${waiting[0]?.name} needs you` : `${waiting.length} computers need you`}
+        >
+          <Button size="sm" variant="outline" onClick={() => show(waiting)}>
+            Show
+          </Button>
+        </Row>
+      </Rows>
+    )
+  return (
+    <Rows>
+      <Row name="Updates" detail={[...known, ...(check.isSuccess ? ["Up to date"] : [])].join(" · ")}>
+        <Button size="sm" variant="outline" busy={check.isPending} onClick={() => check.mutate(places)}>
+          Check
+        </Button>
+      </Row>
+    </Rows>
+  )
+}
+
+/** Each looks by itself. One that cannot does not keep the others from it. */
+async function checkAll(places: Place[]): Promise<void> {
+  const online = places.filter(({ view }) => view.status === "online")
+  const answers = await Promise.allSettled(online.map(({ node }) => node.request("update/check", {})))
+  const failed = online.filter((_, index) => answers[index]?.status === "rejected")
+  if (failed.length > 0) throw new Error(`Could not check ${failed.map(({ name }) => name).join(", ")}`)
 }
 
 function ComputerRow({ place, isOnly }: { place: Place; isOnly: boolean }) {
@@ -36,10 +102,11 @@ function ComputerRow({ place, isOnly }: { place: Place; isOnly: boolean }) {
   const { data: account } = useQuery(accountQuery)
   const isControlled = place.isHere ? account?.controlled : account?.devices.find((one) => one.id === id)?.controlled
   const state = stateOf(place)
+  const step = useUpdating().step(place)
   // On a phone there is no room for more beside Control, which says too that it is connected.
   const detail =
-    hasUpdate(place) && !tooOld(view)
-      ? "Update available"
+    step && (!tooOld(view) || isUnderWay(step))
+      ? wordsOf(place, step)
       : isControlled
         ? online && !place.isHere
           ? ONLY_CONTROLLED
@@ -51,7 +118,8 @@ function ComputerRow({ place, isOnly }: { place: Place; isOnly: boolean }) {
       name={isOnly ? name : <ToComputer place={place} />}
       detail={detail}
     >
-      {online && showsDesktop(place) && <Control place={place} />}
+      <UpdateMark step={step} />
+      {online && showsDesktop(place) && !isUnderWay(step) && <Control place={place} />}
       {isOnly ? (
         <ComputerActions place={place} />
       ) : (

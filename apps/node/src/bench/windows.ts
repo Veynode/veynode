@@ -41,7 +41,7 @@ async function ask(hands: string[], args: string[], failed: string): Promise<unk
   if (ok) return data;
   throw new Error(
     error?.code === "PERM_DENIED"
-      ? "macOS does not let Veynode do this yet: open Settings, Computer use, on that computer"
+      ? "macOS does not let Veynode do this yet: open Settings, Computers, on that computer"
       : failed,
   );
 }

@@ -53,6 +53,7 @@ export function createAppNavigator(
   const navigator = createNavigator(defineRoutes(pages, { overlays }), {
     history: routerHistory(history, base.slice(0, -1)),
     // Up to 0.2.0-beta.6 a phone had what it opened from Overview at an address under that.
+    // Up to 0.2.7 computer use was a part of Settings, and is now on the page of each computer.
     // Up to 0.2.0-beta.8 the screen of a computer was a page under Overview and the list, and is now a tab.
     redirect: ({ path, search, notFound }) =>
       !notFound
@@ -61,7 +62,9 @@ export function createAppNavigator(
           ? path.slice(HOME.length) + (search && `?${search}`)
           : path.startsWith("/computers/")
             ? GLOBAL
-            : undefined,
+            : path === "/settings/computer-use"
+              ? settingsPages.computers
+              : undefined,
   })
   return navigator as unknown as AppNavigator
 }
@@ -96,7 +99,6 @@ export const settingsPages = {
   account: "/settings/account",
   computers: "/settings/computers",
   agents: "/settings/agents",
-  "computer-use": "/settings/computer-use",
   web: "/settings/web",
   servers: "/settings/servers",
 } as const satisfies Record<string, PageName>

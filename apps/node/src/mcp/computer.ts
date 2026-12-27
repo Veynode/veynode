@@ -733,4 +733,4 @@ const appNotPermitted = (at: string | undefined) =>
 
 const notPermitted = (missing: ComputerPermission[], at: string | undefined) =>
   `macOS does not let Veynode do this yet: ${missing.map((name) => PERMISSION_NAMES[name]).join(" and ")} is missing. ` +
-  `Tell the person to open Settings > Computer use in Veynode${on(at)}, which shows how to allow it. Do not try other ways`;
+  `Tell the person to open Settings > Computers in Veynode${on(at)} and choose that computer, which shows how to allow it. Do not try other ways`;

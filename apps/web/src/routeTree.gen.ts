@@ -21,7 +21,6 @@ import { Route as ScheduledTaskIdRouteImport } from "./routes/scheduled.$taskId"
 import { Route as SettingsAccountRouteImport } from "./routes/settings.account"
 import { Route as SettingsAgentsRouteImport } from "./routes/settings.agents"
 import { Route as SettingsAppearanceRouteImport } from "./routes/settings.appearance"
-import { Route as SettingsComputerUseRouteImport } from "./routes/settings.computer-use"
 import { Route as SettingsComputersRouteImport } from "./routes/settings.computers"
 import { Route as SettingsNotificationsRouteImport } from "./routes/settings.notifications"
 import { Route as SettingsRunningRouteImport } from "./routes/settings.running"
@@ -93,11 +92,6 @@ const SettingsAppearanceRoute = SettingsAppearanceRouteImport.update({
   path: "/appearance",
   getParentRoute: () => SettingsRoute,
 } as any)
-const SettingsComputerUseRoute = SettingsComputerUseRouteImport.update({
-  id: "/computer-use",
-  path: "/computer-use",
-  getParentRoute: () => SettingsRoute,
-} as any)
 const SettingsComputersRoute = SettingsComputersRouteImport.update({
   id: "/computers",
   path: "/computers",
@@ -164,7 +158,6 @@ export interface FileRoutesByFullPath {
   "/settings/account": typeof SettingsAccountRoute
   "/settings/agents": typeof SettingsAgentsRoute
   "/settings/appearance": typeof SettingsAppearanceRoute
-  "/settings/computer-use": typeof SettingsComputerUseRoute
   "/settings/computers": typeof SettingsComputersRouteWithChildren
   "/settings/notifications": typeof SettingsNotificationsRoute
   "/settings/running": typeof SettingsRunningRoute
@@ -189,7 +182,6 @@ export interface FileRoutesByTo {
   "/settings/account": typeof SettingsAccountRoute
   "/settings/agents": typeof SettingsAgentsRoute
   "/settings/appearance": typeof SettingsAppearanceRoute
-  "/settings/computer-use": typeof SettingsComputerUseRoute
   "/settings/computers": typeof SettingsComputersRouteWithChildren
   "/settings/notifications": typeof SettingsNotificationsRoute
   "/settings/running": typeof SettingsRunningRoute
@@ -215,7 +207,6 @@ export interface FileRoutesById {
   "/settings/account": typeof SettingsAccountRoute
   "/settings/agents": typeof SettingsAgentsRoute
   "/settings/appearance": typeof SettingsAppearanceRoute
-  "/settings/computer-use": typeof SettingsComputerUseRoute
   "/settings/computers": typeof SettingsComputersRouteWithChildren
   "/settings/notifications": typeof SettingsNotificationsRoute
   "/settings/running": typeof SettingsRunningRoute
@@ -242,7 +233,6 @@ export interface FileRouteTypes {
     | "/settings/account"
     | "/settings/agents"
     | "/settings/appearance"
-    | "/settings/computer-use"
     | "/settings/computers"
     | "/settings/notifications"
     | "/settings/running"
@@ -267,7 +257,6 @@ export interface FileRouteTypes {
     | "/settings/account"
     | "/settings/agents"
     | "/settings/appearance"
-    | "/settings/computer-use"
     | "/settings/computers"
     | "/settings/notifications"
     | "/settings/running"
@@ -292,7 +281,6 @@ export interface FileRouteTypes {
     | "/settings/account"
     | "/settings/agents"
     | "/settings/appearance"
-    | "/settings/computer-use"
     | "/settings/computers"
     | "/settings/notifications"
     | "/settings/running"
@@ -400,13 +388,6 @@ declare module "@tanstack/react-router" {
       path: "/appearance"
       fullPath: "/settings/appearance"
       preLoaderRoute: typeof SettingsAppearanceRouteImport
-      parentRoute: typeof SettingsRoute
-    }
-    "/settings/computer-use": {
-      id: "/settings/computer-use"
-      path: "/computer-use"
-      fullPath: "/settings/computer-use"
-      preLoaderRoute: typeof SettingsComputerUseRouteImport
       parentRoute: typeof SettingsRoute
     }
     "/settings/computers": {
@@ -520,7 +501,6 @@ interface SettingsRouteChildren {
   SettingsAccountRoute: typeof SettingsAccountRoute
   SettingsAgentsRoute: typeof SettingsAgentsRoute
   SettingsAppearanceRoute: typeof SettingsAppearanceRoute
-  SettingsComputerUseRoute: typeof SettingsComputerUseRoute
   SettingsComputersRoute: typeof SettingsComputersRouteWithChildren
   SettingsNotificationsRoute: typeof SettingsNotificationsRoute
   SettingsRunningRoute: typeof SettingsRunningRoute
@@ -533,7 +513,6 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsAccountRoute: SettingsAccountRoute,
   SettingsAgentsRoute: SettingsAgentsRoute,
   SettingsAppearanceRoute: SettingsAppearanceRoute,
-  SettingsComputerUseRoute: SettingsComputerUseRoute,
   SettingsComputersRoute: SettingsComputersRouteWithChildren,
   SettingsNotificationsRoute: SettingsNotificationsRoute,
   SettingsRunningRoute: SettingsRunningRoute,

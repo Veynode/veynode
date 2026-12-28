@@ -329,7 +329,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
             </VirtualList>
             {after}
             <div ref={low}>{foot}</div>
-            <FromWaiting area={area} foot={foot} rows={rows} />
+            <FromWaiting area={area} foot={foot} rows={rows} still={still} />
             {onNearEndChange && <Foot area={area} onSight={onNearEndChange} />}
             <div ref={end} className="h-[calc(var(--composer-inset,0px)+12px)]" />
           </div>

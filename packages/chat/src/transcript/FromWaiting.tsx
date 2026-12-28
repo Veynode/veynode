@@ -8,27 +8,32 @@ type FromWaitingProps = {
   /** What waits, and the rows: with another one of these something may have gone from the one to the other. */
   foot: ReactNode
   rows: readonly { id: string }[]
+  /** What comes is the past: nobody sees anything go. */
+  still: boolean
 }
 
 type Place = { x: number; y: number }
 type Places = ReadonlyMap<string, Place>
 
+const WAITING = '[data-slot="waiting-prompts"]'
+
 /**
- * What waited under the talk becomes a row. Until then it stood still on the screen while the talk glided, and the row
- * goes with the talk: it begins where it was seen last, or it would drop by what is left of the glide.
+ * What waits under the talk stays where it was seen, or glides from there, also as it becomes a row: until then it
+ * stands still on the screen while the talk glides, and would drop by what is left of that. In a talk that does not fill
+ * the view it is pushed down by each thing that comes.
  *
  * A class, as only that is asked just before the page changes.
  */
 export class FromWaiting extends Component<FromWaitingProps> {
-  /** Those that waited as one of them came just now, and where they were seen. */
-  #moved = new Map<string, { was: Place; came?: boolean; glide?: Animation | undefined }>()
   /** Where those that wait were in the last frame, once something changed after it. */
   #seen = new Map<string, Place>()
+  /** The same, of those that are being placed. */
+  #from = new Map<string, Place>()
   #watch: MutationObserver | undefined
   #frame = 0
 
   override getSnapshotBeforeUpdate(): Places | null {
-    const waits = this.props.area.current?.querySelectorAll<HTMLElement>('[data-slot="waiting-prompts"] [data-row]')
+    const waits = this.props.area.current?.querySelectorAll<HTMLElement>(`${WAITING} [data-row]`)
     if (!waits?.length) return null
     // Several come one by one before a frame is painted, and those that still wait move with each: nobody sees that.
     if (this.#seen.size === 0) requestAnimationFrame(() => this.#seen.clear())
@@ -41,17 +46,15 @@ export class FromWaiting extends Component<FromWaitingProps> {
 
   override componentDidUpdate(_: FromWaitingProps, __: unknown, places: Places | null) {
     const area = this.props.area.current
-    if (!places || !area || still()) return
-    if (!this.props.rows.some(({ id }) => places.has(id) && !this.#moved.get(id)?.came)) return
-    // Those that wait on are pushed down by the one that came, and may be the next in a moment.
-    for (const [id, was] of places) if (!this.#moved.has(id)) this.#moved.set(id, { was })
+    if (!places || !area || this.props.still || still()) return
+    for (const [id, was] of places) if (!this.#from.has(id)) this.#from.set(id, was)
     this.#place()
     // Until a frame with them was painted the list may place its rows anew: as the next one comes, and once it has
     // measured them, which is after the last moment that a frame could be asked for.
     this.#watch ??= new MutationObserver(this.#place)
     this.#watch.observe(area, { childList: true, subtree: true, attributeFilter: ["style"] })
     cancelAnimationFrame(this.#frame)
-    this.#frame = requestAnimationFrame(() => (this.#frame = requestAnimationFrame(this.#leave)))
+    this.#frame = requestAnimationFrame(() => setTimeout(this.#leave))
   }
 
   override componentWillUnmount() {
@@ -61,23 +64,25 @@ export class FromWaiting extends Component<FromWaitingProps> {
 
   #leave = () => {
     this.#watch?.disconnect()
-    this.#moved.clear()
+    this.#from.clear()
   }
 
   #place = () => {
-    for (const [id, one] of this.#moved) {
-      one.glide?.cancel()
-      const area = this.props.area.current
+    const placed = new Set<Element>()
+    for (const [id, was] of this.#from) {
       const name = `[data-row="${CSS.escape(id)}"]`
-      const came = area?.querySelector(`[role="listitem"] ${name}`)
-      one.came = Boolean(came)
-      const row = came ?? area?.querySelector(name)
-      const now = row && placeOf(row)
-      const [x, y] = now ? [one.was.x - now.x, one.was.y - now.y] : [0, 0]
-      one.glide =
-        row && Math.hypot(x, y) >= 1
-          ? animate(row, slide(`${x}px ${y}px`, curve(ease.out)), { ms: duration.glide * 1000 })
-          : undefined
+      const area = this.props.area.current
+      const row = area?.querySelector(`[role="listitem"] ${name}`) ?? area?.querySelector(`${WAITING} ${name}`)
+      // Those that wait go together, with what is under them.
+      const what = row?.closest(WAITING) ?? row
+      if (!row || !what || placed.has(what)) continue
+      placed.add(what)
+      // One that was just sent is still on its way out of the composer: the others would take that way with it.
+      if (what !== row && isFlying(what)) continue
+      for (const glide of what.getAnimations()) glide.cancel()
+      const now = placeOf(row)
+      const [x, y] = [was.x - now.x, was.y - now.y]
+      if (Math.hypot(x, y) >= 1) animate(what, slide(`${x}px ${y}px`, curve(ease.out)), { ms: duration.glide * 1000 })
     }
   }
 
@@ -85,6 +90,15 @@ export class FromWaiting extends Component<FromWaitingProps> {
     return null
   }
 }
+
+/** Something in it is moved by a script, as `lift` does. What CSS moves, as a skeleton, stays in its place. */
+const isFlying = (block: Element) =>
+  block
+    .getAnimations({ subtree: true })
+    .some(
+      ({ effect, constructor }) =>
+        constructor === Animation && effect instanceof KeyframeEffect && effect.target !== block,
+    )
 
 /** Of what was said: it may still be on its way out of the composer. The air above it is another one in the talk. */
 const placeOf = (row: Element): Place =>

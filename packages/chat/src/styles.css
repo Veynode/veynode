@@ -1749,6 +1749,10 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 [data-slot="transcript-viewport"] {
   scroll-padding: var(--title-inset, 0px) 0 calc(var(--composer-inset, 0px) + 56px);
 }
+/* No row reads it. As it changes in each frame while the shelf rises, all that is in the rows would get new styles. */
+[data-row] {
+  --composer-inset: initial;
+}
 
 /* What floats over the end of the talk: the button back to the end, and what can be done with the talk. Words of any
    length are behind them, so their line and their shadow are stronger than the composer's. */

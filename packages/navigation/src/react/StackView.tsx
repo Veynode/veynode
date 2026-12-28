@@ -6,27 +6,10 @@
  * them. The page that leaves on a pop is kept in the same render as the new state and removed
  * when its animation ends, so no frame ever shows a stack without it: that was the flash.
  */
-import {
-  type CSSProperties,
-  memo,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Entry } from "../match";
 import type { StackState } from "../navigator";
-import {
-  PageProvider,
-  PageShownContext,
-  renderPage,
-  useNavigator,
-  useMoves,
-  usePreparedPage,
-  useStackState,
-} from "./context";
+import { PageShownContext, renderPage, useNavigator, useMoves, usePreparedStack, Page, useStackState } from "./context";
 import { avoidKeyboard, getKeyboardState, isTextEntry, subscribeKeyboard } from "@veynode/keyboard";
 import type { BrowserInfo } from "@veynode/keyboard/window";
 import { BARS_AWAY } from "../bleed";
@@ -144,11 +127,6 @@ function shown(visible: boolean, next: boolean): CSSProperties {
   return next ? { visibility: "visible", opacity: 0, willChange: "opacity" } : { visibility: "hidden" };
 }
 
-/** Drawn again when its entry is another one, not each time the view is. */
-const Page = memo(({ entry, render }: { readonly entry: Entry; readonly render: (entry: Entry) => ReactNode }) => (
-  <PageProvider entry={entry}>{render(entry)}</PageProvider>
-));
-
 export function StackView(props: StackViewProps): ReactNode {
   const state = useStackState();
   const navigator = useNavigator();
@@ -230,7 +208,7 @@ export function StackView(props: StackViewProps): ReactNode {
   const below = inTransition && state.transition.kind === "push" ? state.transition.from.at(-1) : undefined;
 
   const rendered = [...state.stack, ...leaving];
-  const prepared = usePreparedPage();
+  const prepared = usePreparedStack().at(-1);
   if (prepared && !rendered.some(({ key }) => key === prepared.key)) rendered.push(prepared);
   const vars = insetVars(props.safeArea, bleed);
   const rootVars =

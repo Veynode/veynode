@@ -46,6 +46,8 @@ function Shell() {
 </StackProvider>
 ```
 
+A `Link` with `prepare` has its page built while it is still pressed, so that it is there on the click. `StackView` does so by itself, `SplitView` in the slots named in `prepares={["main"]}`: the page then lies over the box that the layout gives the slot, which has to be positioned and not sized by the page.
+
 `OverlayHost` draws a plain sheet or dialog. To use the dialog of your own design system, pass `render`: it gets `content`, `close`, `closing` and `onGone`. Draw it closed while `closing` is true and call `onGone` when it has left the screen; until then the host keeps it. A dialog that handles Escape itself also needs `closeOnEscape={false}`. The host gives the focus back.
 
 Page components call `usePage()`: `entry` (name, params, title), `backTo` (where the back button should go in the current layout; `undefined` means do not show it) and `goBack()`. Use `<PageScroll>` for the scroll container (for a chat, `<PageScroll anchor="end">`: it opens at the last message and stays there when the keyboard rises or falls and when the screen rotates; whether to scroll down when a new message arrives is up to the app). Use `<Link to={navigator.href(...)}>` for links.

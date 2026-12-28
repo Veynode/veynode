@@ -80,6 +80,9 @@ function WindowBar() {
   )
 }
 
+/** Not the bench: what is in its tabs begins by being mounted. */
+const PREPARED = ["main"]
+
 /** `children` goes on the sidebar's edge; the rest is the sidebar's state. */
 function WideFrame({ children, ...sidebar }: ComponentProps<typeof SidebarProvider>) {
   const { notFound } = useStackState()
@@ -87,6 +90,7 @@ function WideFrame({ children, ...sidebar }: ComponentProps<typeof SidebarProvid
     <SplitView
       style={{ height: "var(--stack-window)" }}
       renderPage={renderSafely}
+      prepares={PREPARED}
       layout={({ list, main, bench }: { [slot in Slot]?: ReactNode }, entries) => (
         // `h-full`, not a screen height: the view gives the keyboard its room, and this follows.
         <SidebarProvider className="h-full min-h-0" {...sidebar}>

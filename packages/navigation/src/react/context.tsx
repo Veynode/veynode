@@ -1,6 +1,7 @@
 import {
   type ComponentType,
   createContext,
+  memo,
   type ReactNode,
   useContext,
   useEffect,
@@ -111,14 +112,11 @@ export function useMode(): Mode {
   return useStackContext().mode;
 }
 
-/** Where a link that is pressed says which page to build: not where there is none to slide in. */
-export function useAhead(): Ahead | undefined {
-  const { ahead, mode } = useStackContext();
-  return mode === "stack" ? ahead : undefined;
-}
+/** Where a link that is pressed says which pages to build. */
+export const useAhead = (): Ahead => useStackContext().ahead;
 
-/** The page to build out of sight, if a link to one is pressed. */
-export function usePreparedPage(): Entry | undefined {
+/** The stack that a pressed link leads to, for its pages to be built out of sight. Empty when none is pressed. */
+export function usePreparedStack(): readonly Entry[] {
   const { ahead } = useStackContext();
   return useSyncExternalStore(ahead.subscribe, ahead.get, ahead.get);
 }
@@ -126,6 +124,13 @@ export function usePreparedPage(): Entry | undefined {
 export function PageProvider(props: { readonly entry: Entry; readonly children: ReactNode }): ReactNode {
   return <PageContext.Provider value={props.entry}>{props.children}</PageContext.Provider>;
 }
+
+/** Drawn again when its entry is another one, not each time the view is. */
+export const Page = memo(
+  ({ entry, render }: { readonly entry: Entry; readonly render: (entry: Entry) => ReactNode }) => (
+    <PageProvider entry={entry}>{render(entry)}</PageProvider>
+  ),
+);
 
 export interface PageInfo {
   readonly entry: Entry;

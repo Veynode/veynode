@@ -13,6 +13,7 @@
 - A move made while another still runs goes on from where the pages are; they jumped to the end of the last one first.
 - The first Back that the browser animated itself was animated again, and each after it went by the one before.
 - iOS: a tap on the status bar brings the page in front to its top again, in a Safari tab and in an app on the home screen.
+- `SplitView` has `prepares`: in these slots the page behind a `Link` with `prepare` is built while a mouse or a finger still presses it, as `StackView` does. `navigator.pageAt()` is now `stackAt()`.
 - `usePageShown()`: whether a page can be seen, also while it slides or a finger drags the one over it aside, when it is not `active` yet.
 - `navigator.reset(url)`: begins anew at an address, with no page before it to go back to.
 - `routerHistory(history, base)`: for an app that is not at the root of its host.

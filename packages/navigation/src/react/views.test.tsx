@@ -179,6 +179,7 @@ async function mount(mode: "stack" | "split" = "stack", initial = "/agents", hos
           <StackView />
         ) : (
           <SplitView
+            prepares={["main"]}
             layout={(slots) => (
               <>
                 {slots["list"]}
@@ -710,6 +711,39 @@ describe("OverlayHost", () => {
     await go(() => picture.click());
     expect(document.querySelector("#picture")).toBeNull();
   });
+});
+
+test("on a wide screen a page is built over the one that is there while its link is pressed", async () => {
+  jest.useFakeTimers();
+  try {
+    const { navigator } = await mount("split", "/agents/search");
+    const press = (type: string) =>
+      go(() => $("#link").dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "mouse" })));
+    const pass = (ms: number) => go(() => jest.advanceTimersByTime(ms));
+    const built = () => document.querySelector("#composer");
+    const query = $("#query");
+    await press("pointerdown");
+    await pass(20);
+    const before = built();
+    expect(before?.closest("[inert]") != null).toBe(true);
+    expect($("#query") === query).toBe(true);
+    // Let go elsewhere.
+    await press("pointerup");
+    await pass(1000);
+    expect(built() === null).toBe(true);
+    await press("pointerdown");
+    await pass(20);
+    const ready = built();
+    await press("pointerup");
+    await go(() => $("#link").click());
+    await pass(1000);
+    expect(navigator.getState().path).toBe("/agents/s/1");
+    expect(built() === ready).toBe(true);
+    expect(ready?.closest("[inert]") == null).toBe(true);
+    expect(document.querySelector("#query") === null).toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test('`<PageScroll anchor="end">` opens at its last row, and later where it was left', async () => {

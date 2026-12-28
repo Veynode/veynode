@@ -85,7 +85,7 @@ export interface Navigator<R extends Record<string, RouteConfig> = Record<string
   parentOf(entry: Entry): Entry | undefined;
   createHref(url: string): string;
   /** The page `navigate(url)` would show on top, without going there. */
-  pageAt(url: string): Entry | undefined;
+  stackAt(url: string): readonly Entry[];
   dispose(): void;
 }
 
@@ -306,7 +306,7 @@ export function createNavigator<R extends Record<string, RouteConfig>>(
     closeOverlay: (opts) => inTurn(() => closeOverlay(opts?.from)),
     parentOf: (entry) => (state.stack[entry.depth]?.key === entry.key ? state.stack[entry.depth - 1] : undefined),
     createHref: (url) => history.createHref(normalizeUrl(url)),
-    pageAt: (url) => resolveUrl(settle(url)).stack.at(-1),
+    stackAt: (url) => resolveUrl(settle(url)).stack,
     dispose: () => {
       unlisten();
       settled();

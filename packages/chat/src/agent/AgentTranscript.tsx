@@ -146,6 +146,9 @@ export function AgentTranscript({
 
   const known = useMemo(() => (tasks ? { all: tasks, onStop: onStopTask } : null), [tasks, onStopTask])
 
+  /** The row of the last turn that was stopped, once its end was seen. */
+  const [seenEnd, setSeenEnd] = useState<string>()
+
   const goTo = useRef<GoTo>(null)
   // Not what was asked for before it was here.
   const [showed] = useState(shows)
@@ -206,6 +209,7 @@ export function AgentTranscript({
               foot={end && waiting && <WaitingPrompts {...waiting} />}
             >
               {({
+                id,
                 item,
                 steps,
                 still,
@@ -239,7 +243,14 @@ export function AgentTranscript({
                   {watched?.map((card) => (
                     <Fragment key={card.id}>{drawWatched?.(card)}</Fragment>
                   ))}
-                  <TurnEnd words={ends} at={endedAt} latest={latest} />
+                  <TurnEnd
+                    words={ends}
+                    at={endedAt}
+                    latest={latest}
+                    // That a turn was stopped is a row of its own.
+                    isNew={latest && item.kind === "notice" && item.seq > opened && id !== seenEnd}
+                    onSeen={() => setSeenEnd(id)}
+                  />
                 </>
               )}
             </MessageList>

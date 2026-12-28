@@ -7,41 +7,68 @@
 /* In the sidebar the rows go on to the edge of the window, over the 8px that lie around the list, unless a notice is
    under it. At its end the last one stops as far from the edge as before. */
 @media (width >= 48rem) {
-  [data-slot="chats-page"] > [data-slot="sidebar-content"]:not(:has(~ [data-slot="sidebar-footer"])) {
-    --foot: calc(var(--stack-inset-bottom, 0px) + 8px);
-    margin-bottom: -8px;
+  [data-slot="chats-page"] > [data-slot="sidebar-content"] {
+    &:not(:has(~ [data-slot="sidebar-footer"])) {
+      --foot: calc(var(--stack-inset-bottom, 0px) + 8px);
+      margin-bottom: -8px;
+    }
 
-    /* At its top nothing is under its fade. A mask that hides nothing is work for the graphics chip in each picture in
-       which a spinner turns in the list, so there is none until it is scrolled. Not on a coarse screen: there Windows
-       and Linux may smooth letters with colours, but not under a mask, and they would change as the list moves. */
-    @supports (animation-timeline: scroll()) {
+    @supports (animation-timeline: scroll()) and (mask-clip: no-clip) {
       @media (resolution >= 1.5x) {
-        --list-fade: var(--is-scrolled) var(--scroll-fade-mask);
-        isolation: isolate; /* as with the mask */
-        mask-image: var(--list-fade, none);
-        animation-name: scroll-fade-reveal-t, list-scrolls;
+        /* At its top nothing is under its fade. A mask that hides nothing is work for the graphics chip in each picture
+           in which a spinner turns in the list, so there is none until it is scrolled. Not on a coarse screen: there
+           Windows and Linux may smooth letters with colours, but not under a mask, and they would change as the list
+           moves. */
+        &:not(:has(~ [data-slot="sidebar-footer"])) {
+          --list-fade: var(--is-scrolled) var(--scroll-fade-mask);
+          isolation: isolate; /* as with the mask */
+          mask-image: var(--list-fade, none);
+          animation-name: scroll-fade-reveal-t, list-scrolls;
+        }
 
         /* Where the paper cannot be seen through, a strip of it lies over the rows as much as the mask would take from
            them: that looks the same, also with its dots, and the list below is no work while a spinner turns in it. */
         html:not([data-glass]) & {
+          isolation: isolate;
           mask-image: none;
           animation-name: none;
 
-          &::before {
+          &::before,
+          &:has(~ [data-slot="sidebar-footer"])::after {
             position: sticky;
             z-index: 3; /* over a row that is dragged too */
-            top: 0;
             flex: none;
-            height: 1.5rem;
-            margin-block: calc(-1 * var(--head)) calc(var(--head) - 1.5rem - 8px); /* 8px: the gap to the first row */
             content: "";
             background: var(--paper);
-            background-position: calc(-8px - var(--stack-inset-left, 0px)) -8px; /* its dots begin in the corner */
+            background-position: var(--dots-x) -8px; /* its dots begin in the corner */
+            pointer-events: none;
+            --dots-x: calc(-8px - var(--stack-inset-left, 0px));
+          }
+          /* Both stick to the edges of the list itself: 0 would be where its padding ends. */
+          &::before {
+            top: calc(-1 * var(--head));
+            height: 1.5rem;
+            margin-block: calc(-1 * var(--head)) calc(var(--head) - 1.5rem - 8px); /* 8px: the gap to the first row */
             mask-image: linear-gradient(#000, transparent var(--scroll-fade-t));
             animation: scroll-fade-reveal-t 1ms ease-in-out both;
             animation-timeline: scroll();
             animation-range: 0 var(--scroll-fade-reveal);
-            pointer-events: none;
+          }
+          /* Another one over the notice. How far down the paper that is, is what the list is high. */
+          &:has(~ [data-slot="sidebar-footer"]) {
+            container-type: size;
+
+            &::after {
+              top: 100cqh; /* a short list does not reach down to it */
+              bottom: -2rem;
+              height: 2rem;
+              /* The gap again, and what is under the last row. No row is in the last 8px, but the shadow of the sheet. */
+              margin: -8px 8px -2rem 0;
+              background-position-y: calc(-8px - var(--head) - 100cqh);
+              /* The list may end within a pixel of the screen, which only the shadow covers. */
+              box-shadow: 0 1px var(--paper-color);
+              mask: linear-gradient(to top, #000 1px, transparent) 0 0 / 100% calc(100% + 1px) no-clip;
+            }
           }
         }
       }

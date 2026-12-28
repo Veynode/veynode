@@ -31,6 +31,7 @@ let online = true
 let isGateway = false
 const asked: string[] = []
 const shown: { title: string; tag: string; closed?: boolean }[] = []
+const badges: number[] = []
 let pages: { url: string; visibilityState: string; focus: () => Promise<void>; postMessage: (said: object) => void }[] =
   []
 const opened: string[] = []
@@ -67,7 +68,7 @@ beforeAll(async () => {
     caches,
     self: {
       location: { origin: HERE, href: `${BASE}sw.js` },
-      navigator: {},
+      navigator: { setAppBadge: async (count: number) => void badges.push(count) },
       registration: {
         showNotification: async (title: string, { tag }: { tag: string }) => void shown.push({ title, tag }),
         getNotifications: async () => shown,
@@ -158,6 +159,13 @@ test("each push is shown, also one that cannot be read", async () => {
     { title: "Fix it", tag: "a" },
     { title: "Veynode", tag: "" },
   ])
+})
+
+test("what the browser shows by itself is only counted, and not shown twice", async () => {
+  shown.splice(0, shown.length, { title: "Fix it", tag: "a" })
+  for (const tag of ["a", "b"]) await tell("push", { data: null, notification: { tag } })
+  expect(shown).toHaveLength(1)
+  expect(badges.slice(-2)).toEqual([1, 2])
 })
 
 test("a press on a notification opens its chat, in the app's page if there is one", async () => {

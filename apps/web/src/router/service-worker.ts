@@ -23,6 +23,8 @@ interface WorkerFetch extends WorkerEvent {
 }
 interface WorkerPush extends WorkerEvent {
   readonly data: { json(): unknown } | null
+  /** What the browser shows by itself, of a declarative message. */
+  readonly notification?: Notification | null
 }
 interface WorkerClick extends WorkerEvent {
   readonly notification: Notification
@@ -170,7 +172,12 @@ worker.addEventListener("fetch", (event) => {
 })
 
 /** A computer says something of a chat (`Notice` of the protocol). A browser wants to see something for each push. */
-async function show({ data }: WorkerPush) {
+async function show({ data, notification }: WorkerPush) {
+  if (notification) {
+    // It is not among them yet, and takes the place of the one before with its tag.
+    const others = (await worker.registration.getNotifications()).filter(({ tag }) => tag !== notification.tag)
+    return void (await worker.navigator.setAppBadge?.(others.length + 1))
+  }
   let said: { sessionId?: string; title?: string; body?: string; take?: string; task?: string } = {}
   try {
     said = (data?.json() ?? {}) as typeof said

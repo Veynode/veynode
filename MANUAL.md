@@ -112,7 +112,7 @@ The engine that comes with Veynode encodes on the processor. To have the graphic
 
 ## Notifications
 
-Settings, Notifications has a device tell you when an agent waits for you or is done, also while Veynode is closed there. On an iPhone or iPad, add Veynode to the Home Screen first: [step by step](https://veynode.com/web-app#add).
+Settings, Notifications has a device tell you when an agent waits for you or is done, also while Veynode is closed there. On an iPhone or iPad, add Veynode to the Home Screen first: [step by step](https://veynode.com/web-app#add). A press on one opens its chat, or what is to be done there.
 
 ## Working on it
 

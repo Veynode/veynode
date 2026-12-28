@@ -1,4 +1,4 @@
-import type { PushAddress } from "@veynode/protocol";
+import type { Notice, PushAddress } from "@veynode/protocol";
 import { createCipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
 
 import type { PushBrowser, PushStore } from "../store/push-store";
@@ -30,6 +30,29 @@ const AGAIN_MS = 30_000;
 
 const bytes = (text: string) => Buffer.from(text, "base64url");
 const info = (text: string) => Buffer.from(`${text}\0`);
+
+/**
+ * What a browser is sent. With `app` it is a declarative push message (Push API, 3.3): the browser shows it even when the
+ * service worker does not start, and a press opens the address. `mutable` has it wake the worker first, which counts.
+ */
+export function pushed(notice: Notice, app: string | undefined): string {
+  if (app === undefined) return JSON.stringify(notice);
+  const { sessionId, title, body, take, task } = notice;
+  // The same places as those of `open` in the service worker.
+  const path =
+    task !== undefined && take === undefined
+      ? `scheduled/${encodeURIComponent(task)}`
+      : `s/${encodeURIComponent(sessionId)}${take === undefined ? "" : `?take=${encodeURIComponent(take)}`}`;
+  const notification = {
+    title: title || "Veynode",
+    body,
+    navigate: new URL(path, app).href,
+    tag: task ?? sessionId,
+    renotify: true,
+    data: { sessionId, take, task },
+  };
+  return JSON.stringify({ web_push: 8030, mutable: true, notification });
+}
 
 /** Encrypts it for that browser alone, as Web Push has it (RFC 8291). `fixed`: for a test. */
 export function sealPush(

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { isPushService, sealPush } from "./push";
+import { isPushService, pushed, sealPush } from "./push";
 
 test("a notice is sealed as in the example of RFC 8291", () => {
   const sealed = sealPush(
@@ -32,4 +32,16 @@ test("only the push services of browsers are asked", () => {
     "not an address",
   ])
     expect(isPushService(endpoint)).toBe(false);
+});
+
+test("a browser that opens addresses by itself is told the one of the chat, the task or what is to be done", () => {
+  const notice = { sessionId: "a", title: "Fix it", body: "Done" };
+  const app = "https://veynode.test/next/";
+  const leadsTo = (more: object) => JSON.parse(pushed({ ...notice, ...more }, app)).notification.navigate;
+  expect(JSON.parse(pushed(notice, app))).toMatchObject({ web_push: 8030, mutable: true, notification: { tag: "a" } });
+  expect(leadsTo({})).toBe(`${app}s/a`);
+  expect(leadsTo({ take: "t&1" })).toBe(`${app}s/a?take=t%261`);
+  expect(leadsTo({ sessionId: "", task: "daily" })).toBe(`${app}scheduled/daily`);
+  expect(leadsTo({ task: "daily", take: "t" })).toBe(`${app}s/a?take=t`);
+  expect(JSON.parse(pushed(notice, undefined))).toEqual(notice);
 });

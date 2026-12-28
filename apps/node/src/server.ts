@@ -84,7 +84,7 @@ import { isWindows, responsibleProgram, toAllow } from "./programs";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { Notices } from "./server/notices";
 import { type NoticeProgram, SystemNotices } from "./server/system-notices";
-import { isPushService, MOST_PUSHED, pushTo } from "./server/push";
+import { isPushService, MOST_PUSHED, pushed, pushTo } from "./server/push";
 import { Others } from "./server/others";
 import { RelayLine } from "./server/relay-line";
 import type { AppPageOpen } from "./mcp/open-apps";
@@ -489,11 +489,11 @@ export function serve(options: ServerOptions) {
     const { window } = pushes;
     if (window && (window.done || !isDone))
       systemNotices.show(notice).catch((error: Error) => console.error(`No notification: ${error.message}`));
-    const text = JSON.stringify(notice);
-    if (Buffer.byteLength(text) > MOST_PUSHED) return;
-    for (const browser of pushes.all())
-      if (mayHear(browser) && (browser.done || !isDone))
-        void pushTo(pushes, browser, text, notice.task ?? notice.sessionId);
+    for (const browser of pushes.all()) {
+      if (!mayHear(browser) || (isDone && !browser.done)) continue;
+      const text = pushed(notice, browser.push.app);
+      if (Buffer.byteLength(text) <= MOST_PUSHED) void pushTo(pushes, browser, text, notice.task ?? notice.sessionId);
+    }
   }
 
   const scheduled = new Scheduled({

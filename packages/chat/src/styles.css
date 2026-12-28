@@ -368,8 +368,23 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 [data-later="sent"] {
   animation-delay: var(--dur-travel);
 }
+/* When the last word is there, and what the agent was said to do is gone. */
+[data-later="end"] {
+  animation-delay: var(--dur-tint);
+}
 @keyframes chat-later {
   from {
+    opacity: 0;
+  }
+}
+[data-slot="trace-line"][data-goes] {
+  position: absolute;
+  bottom: 0;
+  height: 1lh;
+  animation: chat-goes var(--dur-tint) var(--ease-out) forwards;
+}
+@keyframes chat-goes {
+  to {
     opacity: 0;
   }
 }

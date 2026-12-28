@@ -239,7 +239,7 @@ export function AgentTranscript({
                   {watched?.map((card) => (
                     <Fragment key={card.id}>{drawWatched?.(card)}</Fragment>
                   ))}
-                  {ends && <TurnEnd words={ends} at={endedAt} latest={latest} />}
+                  <TurnEnd words={ends} at={endedAt} latest={latest} />
                 </>
               )}
             </MessageList>

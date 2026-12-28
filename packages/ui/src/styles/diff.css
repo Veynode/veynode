@@ -366,11 +366,7 @@ button[data-slot="diff-sign"] {
   margin-block: 2px;
   background: var(--muted);
   color: var(--muted-foreground);
-  font:
-    14px/20px -apple-system,
-    "PingFang SC",
-    system-ui,
-    sans-serif;
+  font: 14px/20px var(--font-sans);
   transition:
     background var(--dur-tint) var(--ease-out),
     color var(--dur-tint) var(--ease-out);

@@ -57,7 +57,7 @@ const sizes = (kind: string, all: Record<string, number[]>) =>
 const fixed: Record<string, string> = {
   "--color-background-ghost": "transparent",
   "--color-border-ghost": "transparent",
-  "--font-sans": '-apple-system, "PingFang SC", system-ui, sans-serif',
+  "--font-sans": '-apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif',
   // The App has no font of ours: this is what its computer has.
   "--font-mono": 'ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace',
   "--font-weight-normal": "400",

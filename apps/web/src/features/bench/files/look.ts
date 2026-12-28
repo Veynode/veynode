@@ -1,11 +1,11 @@
-import { atom, useAtom } from "jotai"
+import { atom, getDefaultStore, useAtom } from "jotai"
 import { useCallback, useMemo } from "react"
 
 /** How the files of a session are looked at. It outlasts the tab, which is only there while it is in front. */
 type Look = {
   /** The open folders, by path. */
   open: ReadonlySet<string>
-  /** The file that is shown. */
+  /** The file that is shown, by its path in the folder of the session. */
   file: string | undefined
   /** What is looked for. */
   text: string
@@ -13,6 +13,9 @@ type Look = {
 
 const FIRST: Look = { open: new Set(), file: undefined, text: "" }
 const looksAtom = atom<ReadonlyMap<string, Look>>(new Map())
+
+/** The file that is shown there, also while the tab is not in front. */
+export const shownIn = (sessionId: string): string | undefined => getDefaultStore().get(looksAtom).get(sessionId)?.file
 
 export function useLook(sessionId: string): [Look, (change: Partial<Look>) => void] {
   const [look, change] = useAtom(

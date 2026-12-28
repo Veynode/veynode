@@ -107,7 +107,7 @@ Checked against `apps/web` and `packages/*` on 2026-12-22.
 | --- | --- | --- | --- |
 | 1 | C3 | An answer being written on a question card, and the agent and folder chosen on the New page, are still kept in the component | They are lost on going back and when the layout changes |
 | 2 | C5 | Menus and pickers have no part in the history | Back with a menu open leaves the page |
-| 3 | A1, A3, E1, E2, E7 | Only written down here; for A4 and TanStack's own navigation the linter has rules in `apps/web` | Nothing in `bun run check` notices when they are broken |
+| 3 | A1, A3, E7 | Only written down here. For A4 and TanStack's own navigation the linter has rules in `apps/web`; E1, E2 and E3 are looked for by `scripts/check-pages.ts` | Nothing in `bun run check` notices when they are broken |
 | 4 | E7 | `SplitView` does not run under Safari's bars | None seen on a phone in landscape (iPhone 18 Pro, iOS 27.3): Safari has a toolbar of its own at the top there, and behind the view is the same paper |
 
 ## 4. Acceptance

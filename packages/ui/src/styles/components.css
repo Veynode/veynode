@@ -485,6 +485,10 @@ html[data-pressed] :where(a, button):focus-visible {
     font-weight: 600;
   }
 }
+/* Edge has an eye of its own in the field of a password, beside ours. */
+::-ms-reveal {
+  display: none;
+}
 /* A field is a soft ground with a light line where that ends, which also shows on a grey card. It has its name over it, so
    it need not be the darkest thing on a page. The one that is written in is white, with a line in the accent. */
 :is([data-slot="input"], [data-slot="textarea"]) {

@@ -84,7 +84,7 @@ function whatIsWrong(
       "Not available",
       view.hasDesktop === false
         ? "Veynode was not started in a desktop there, but on a server or over SSH."
-        : "Veynode has nothing for this on this kind of computer.",
+        : "The program that does this is missing there. Installing Veynode again brings it.",
     ]
   if (!view.config.computerUse || status.missing.length === 0) return []
   return [

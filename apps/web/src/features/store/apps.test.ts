@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import type { StoreApp } from "@veynode/protocol"
 
 import type { Place } from "../../data/nodes"
-import { foundApps, serverOf } from "./apps"
+import { foundApps, GIT, serverOf, stateOf } from "./apps"
 
 const app = (id: string, name: string, by: string) => ({ id, name, by, what: "", website: "", hasPicture: false })
 const apps: StoreApp[] = [
@@ -40,4 +40,16 @@ test("an App that no computer there can run is not offered, unless one has it", 
   // One before 0.2.0-beta.22 does not say what it runs.
   expect(foundApps(ios, "", [computer()])).toEqual(ios)
   expect(foundApps(ios, "", [computer("linux", "npx -y @veynode/ios-simulator-mcp-app@latest")])).toEqual(ios)
+})
+
+test("Git is there as its computer says", () => {
+  const having = (git: boolean, is: unknown) =>
+    ({ view: { config: { git }, ownApps: { git: is } } }) as unknown as Place
+  expect(serverOf(GIT, having(false, { is: "ready" }))).toBeUndefined()
+  expect(stateOf(serverOf(GIT, having(true, { is: "ready" }))!)).toBe("Installed")
+  expect(stateOf(serverOf(GIT, having(true, { is: "coming" }))!)).toBe("Starting")
+  expect(serverOf(GIT, having(true, { is: "failed", error: "offline" }))).toMatchObject({
+    status: "failed",
+    error: "offline",
+  })
 })

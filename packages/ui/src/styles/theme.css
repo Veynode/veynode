@@ -30,7 +30,8 @@
 
 @theme inline {
   --font-heading: var(--font-sans);
-  --font-sans: -apple-system, "PingFang SC", system-ui, sans-serif;
+  /* Chromium knows only the second name of the Mac's font, and would write Latin letters in PingFang. */
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);

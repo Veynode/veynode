@@ -1,4 +1,4 @@
-import { plainPath } from "../programs";
+import { mediaType } from "@veynode/protocol";
 import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -6,12 +6,13 @@ import { z } from "zod";
 
 import { isElsewhere } from "../bench/elsewhere";
 import { readFile } from "../bench/file";
+import { plainPath } from "../programs";
 import { define, type OwnTool, words } from "./tool";
 
 export const SHOW_RESULT = "show_result";
 
 export const SHOW_INSTRUCTIONS = `What the person asked for and can be looked at or listened to, show with \
-show_result, and do not only say where it is: the one that matters, not each file you wrote.`;
+show_result, and do not only say where it is: the one that matters.`;
 
 /** In the talk a picture stands as it is, and is in the log. A larger one, or one that is no photo or drawing, has a card. */
 const MOST_PICTURE = 4 * 1024 * 1024;
@@ -50,15 +51,17 @@ export function showTool(folder: string): OwnTool {
         throw new Error("The person would see its code. Serve it at localhost and give the url");
       const found = (await readFile(path))!;
       if (found.kind === "missing") throw new Error(`There is no file ${path}`);
-      if (found.kind === "other")
+      // The person's page plays a large video or sound in parts.
+      const plays = found.kind === "media" || (found.kind === "other" && found.why === "size" && !!mediaType(path));
+      if (found.kind === "other" && !plays)
         throw new Error(
           found.why === "size"
-            ? "It is too large to be shown: 64 MB for a video or a sound, 16 MB for a picture. Make a smaller one"
+            ? "It is too large to be shown: 16 MB for a picture. Make a smaller one"
             : "Veynode cannot show this kind of file. Tell the person where it is",
         );
       if (found.kind === "picture" && DRAWN.includes(found.mimeType) && found.data.length <= (MOST_PICTURE * 4) / 3)
         return [{ type: "image", data: found.data, mimeType: found.mimeType }, said("The person sees it")];
-      const size = found.kind === "media" ? found.bytes : undefined;
+      const size = plays && "bytes" in found ? found.bytes : undefined;
       return [
         {
           type: "resource_link",

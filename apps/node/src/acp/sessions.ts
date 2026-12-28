@@ -1,21 +1,38 @@
-import type { Params, PromptContent, ScheduledTask, Session, SessionEvent, SessionState } from "@veynode/protocol";
+import {
+  canRun,
+  canSend,
+  type Interrupted,
+  type NamedAgent,
+  type Params,
+  type PastSession,
+  type PromptContent,
+  type ScheduledTask,
+  type Session,
+  type SessionEvent,
+  type SessionState,
+  type SignInPage,
+} from "@veynode/protocol";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { nextTitle } from "../bench/terminals";
+import { wslLine } from "../bench/wsl";
+import { TABS_PAGE } from "../mcp/running-tools";
+import type { AppPageOpen } from "../mcp/open-apps";
 import { plainPath } from "../programs";
 import type { SessionRecord, SessionStore } from "../store/session-store";
-import { type AgentProgram, isInTerminal, lineOf, signInLineOf } from "./agents";
+import { type AgentProgram, isInTerminal, lineOf, signInLineOf, updateAgent } from "./agents";
 import { type Around, isBusy, type SessionListener } from "./base-session";
 import { Global } from "./global";
 import type { Told } from "./history";
 import type { KnownAgents } from "./known-agents";
 import { Letters } from "./letters";
 import { AgentSession, type Offer, type Start } from "./session";
+import { signInItself } from "./own-sign-in";
 import { searchChats } from "./search";
-import { modelsIn, onlyReading, readsNever, type Setting } from "./session-state";
+import { isOurs, modelsIn, onlyReading, readsNever, type Setting } from "./session-state";
 import { TerminalSession } from "./terminal-session";
 
 /** `onRemoved`: also for the side chats that went with a session, or with their tab. */
@@ -27,6 +44,9 @@ const APART_MS = 250;
 
 /** It takes a tenth of a second, unless something hangs. */
 const HOLDING_MS = 5000;
+
+/** An agent with more models than this has none that can be named. */
+const MOST_NAMED = 30;
 
 /** So many prompts come back with the arrows, from this chat and so many others. */
 const MOST_RECALLED = 100;
@@ -50,6 +70,8 @@ export class Sessions {
   readonly #store: SessionStore;
   readonly #around: Around;
   readonly #listener: SessionListener;
+  /** What the agents still have of chats that were deleted here. */
+  readonly #deleted: Set<string>;
   readonly #onRemoved: Listener["onRemoved"];
   readonly #sessions = new Map<string, AgentSession | TerminalSession>();
   readonly global: Global;
@@ -57,12 +79,13 @@ export class Sessions {
   readonly #offers = new Map<string, Offer>();
 
   constructor(
-    around: Omit<Around, "listener" | "chats" | "logOf" | "originMoved" | "letters">,
+    around: Omit<Around, "listener" | "chats" | "running" | "logOf" | "originMoved" | "letters">,
     { onRemoved, ...listener }: Listener,
   ) {
     const { agents, store, servers, terminals } = around;
     this.#agents = agents;
     this.#store = store;
+    this.#deleted = store.deleted();
     this.#onRemoved = onRemoved;
     this.#listener = {
       ...listener,
@@ -86,7 +109,10 @@ export class Sessions {
         archive: (id, archived) => this.archive(id, archived),
         rename: (id, title) => this.get(id).rename(title),
         remove: (id) => this.remove(id),
+        pin: (id, pinned) => this.get(id).pin(pinned),
         models: (agent) => this.#modelsOf(agent),
+        outcome: (id, most) => this.withAgent(id).outcome(most),
+        named: () => this.namedAgents(),
         begin: (agent, folder, text, { title, by, reports, model, changes }) => {
           const { id } = this.create(agent, folder, [], { startedBy: by }, { model, changes });
           try {
@@ -101,15 +127,33 @@ export class Sessions {
           return id;
         },
       },
+      running: {
+        all: () =>
+          [this.global, ...this.#sessions.values()]
+            .filter(({ draft }) => !draft)
+            .map((one) => ({
+              chat: one === this.global ? TABS_PAGE : one.session.id,
+              title: one.session.title,
+              tasks: one.state.tasks,
+              tabs: one.bench.state.tabs.filter((tab) => canRun(tab) || canSend(tab)),
+            })),
+        stopTask: (chat, task) => this.withAgent(this.#placeOf(chat)).stopTask(task),
+        close: (chat, tabs) => this.get(this.#placeOf(chat)).bench.close(tabs),
+        send: (chat, tab, to) => this.sendTab(this.#placeOf(chat), tab, this.#placeOf(to)),
+      },
       logOf: (id) => this.withAgent(id).events.entries(0),
       originMoved: (from, backTo) => agentsOf().forEach((one) => one.originMoved(from, backTo)),
       letters,
     };
     servers.onChange((which) => {
       if (which === "servers") this.serversChanged();
+      for (const session of this.#agentSessions()) session.lookAtSignIn();
     });
     agents.onChange((stale) => {
-      for (const one of agentsOf()) if (stale !== undefined && one.session.agent === stale) one.agentChanged();
+      if (stale === undefined) return;
+      const isHere = agents.find(stale)?.installed?.() !== false;
+      if (isHere) this.#begunAnew(stale);
+      else for (const one of agentsOf()) if (one.session.agent === stale) one.agentChanged();
     });
     const records = store.all();
     this.global = new Global(this.#around, records.find(({ isSidebar }) => isSidebar) ?? this.#newGlobal());
@@ -147,6 +191,11 @@ export class Sessions {
       .slice(0, SHOWN)
       .filter(({ session }) => session.said === undefined);
     for (const [i, session] of silent.entries()) setTimeout(() => session.tellWords(), (i + 1) * APART_MS).unref();
+  }
+
+  /** The id of what an agent calls by it. */
+  #placeOf(chat: string): string {
+    return chat === TABS_PAGE ? this.global.session.id : chat;
   }
 
   #newGlobal(): SessionRecord {
@@ -194,14 +243,25 @@ export class Sessions {
   }
 
   /** Whether a web page still has its tab, or can get it back. */
-  hasWebTab(tabId: string): boolean {
-    return [this.global, ...this.#sessions.values()].some(({ bench }) => bench.all.some(({ id }) => id === tabId));
+  /** `of`: only beside this session. */
+  hasWebTab(tabId: string, of?: string): boolean {
+    return [this.global, ...this.#sessions.values()].some(
+      ({ session, bench }) => (of === undefined || session.id === of) && bench.all.some(({ id }) => id === tabId),
+    );
+  }
+
+  /** The browser of the person's own that a tab is to be in, whichever shows the others. */
+  engineOfTab(tabId: string): string | undefined {
+    for (const { bench } of [this.global, ...this.#sessions.values()]) {
+      const tab = bench.all.find(({ id }) => id === tabId);
+      if (tab?.kind === "web" && tab.engine !== undefined) return tab.engine;
+    }
+    return undefined;
   }
 
   /** Whether a side chat still has its tab. */
   #hasTab({ id, parentSessionId = "" }: Session): boolean {
-    const tabs = this.#sessions.get(parentSessionId)?.bench.all ?? [];
-    return tabs.some((tab) => tab.kind === "chat" && tab.sessionId === id);
+    return this.#sessions.get(parentSessionId)?.hasSideChat(id) ?? false;
   }
 
   /** The tab of a side chat has its title, once it has one. */
@@ -227,11 +287,31 @@ export class Sessions {
     return modelsIn([this.#offerOf(agent).models ?? inChat?.state.config ?? []].flat());
   }
 
+  /** Those that are installed. OpenCode, say, has hundreds of models: nobody finds anything among them. */
+  namedAgents(): NamedAgent[] {
+    return this.#agents.installed().map(({ id, name }) => {
+      const models = this.#modelsOf(id).filter((model) => model.id !== "default");
+      return { id, name, models: models.length > MOST_NAMED ? [] : models };
+    });
+  }
+
+  /** The same for a page, with those that nobody is signed in to. */
+  async namedForPage(): Promise<NamedAgent[]> {
+    return await Promise.all(
+      this.namedAgents().map(async (one) =>
+        (await this.#agents.isSignedOut(one.id)) ? { ...one, signedOut: true as const } : one,
+      ),
+    );
+  }
+
   /** Puts a chat away with those that it began and that rest, or takes them back together. */
   archive(id: string, archived: boolean, at = Date.now()): void {
     const chat = this.withAgent(id);
     const { archivedAt } = chat.session;
-    chat.archive(archived, at);
+    chat.archive(archived, at, (side) => {
+      const session = this.find(side)?.session;
+      return session !== undefined && (isBusy(session) || session.background === true);
+    });
     for (const { session, draft } of this.#agentSessions()) {
       if (session.startedBy !== id || draft) continue;
       const goesAlong = archived
@@ -242,6 +322,12 @@ export class Sessions {
   }
 
   /** The agents get other tools from now on. */
+  /** Whether other programs can be at work in the sessions of an agent, where it can be shared. */
+  sharingChanged(): void {
+    for (const session of this.#sessions.values())
+      if (session instanceof AgentSession && session.canBeShared) session.serversChanged();
+  }
+
   serversChanged(): void {
     for (const session of [this.global, ...this.#sessions.values()]) session.serversChanged();
   }
@@ -275,6 +361,20 @@ export class Sessions {
     return this.#pagesOf(this.#agentSessions().filter(({ breaksOff }) => breaksOff));
   }
 
+  /** Where these terminals are, in the words that a person knows them by. */
+  withTerminals(ids: string[]): Interrupted {
+    return [this.global, ...this.#sessions.values()].flatMap((one) =>
+      one.terminals.ids.some((id) => ids.includes(id))
+        ? [
+            {
+              sessionId: one.session.id,
+              title: one === this.global ? "Terminal in Tabs" : `Terminal in ${one.session.title || "New chat"}`,
+            },
+          ]
+        : [],
+    );
+  }
+
   get isAtWork(): boolean {
     return this.#agentSessions().some(({ isAtWork }) => isAtWork);
   }
@@ -302,6 +402,11 @@ export class Sessions {
     return session;
   }
 
+  /** This page is gone, and with it the Apps that ran in it. */
+  leaveApps(page: AppPageOpen): void {
+    for (const { apps } of [this.global, ...this.#sessions.values()]) apps.leave(page);
+  }
+
   /** For what only a conversation has. */
   withAgent(id: string): AgentSession {
     const session = this.get(id);
@@ -327,18 +432,35 @@ export class Sessions {
     return prompts.reverse();
   }
 
-  /** Starts a run of a scheduled task. What it may do is the task's, which the chat asks for by itself. */
-  beginRun({ id: task, agent, cwd, name, text }: ScheduledTask): string {
+  /** Starts a run of a scheduled task, whose id its prompt has. What it may do is the task's, which the chat asks for by itself. */
+  beginRun({ id: task, agent, cwd, name, text }: ScheduledTask, run: string): string {
     const { id } = this.create(agent, cwd, [], { run: { task } });
     const chat = this.withAgent(id);
     try {
-      chat.prompt([{ type: "text", text }]);
+      chat.prompt([{ type: "text", text }], run);
       chat.rename(name);
     } catch (error) {
       this.dropDraft(id);
       throw error;
     }
     return id;
+  }
+
+  /** Has a scheduled task go on in a chat that is there. `run`: the id of what is sent. */
+  goOnIn(chat: string, text: string, run: string): string {
+    this.withAgent(chat).promptDue([{ type: "text", text }], run);
+    return chat;
+  }
+
+  /** A task is to go on in this chat: it is among the person's from now on, whatever its agent does with its own list. */
+  takeForTask(id: string): { agent: string; cwd: string | undefined } {
+    const chat = this.withAgent(id);
+    const { parentSessionId, run, cwd, noFolder } = chat.session;
+    // What a run may do is said by its own task, and that would not hold any more.
+    if (run) throw new Error("This chat is a run of another task. Write in it first, then a task can go on in it");
+    if (chat.draft || parentSessionId !== undefined) throw new Error("A task cannot go on in this chat");
+    chat.keep();
+    return { agent: chat.session.agent!, cwd: noFolder ? undefined : cwd };
   }
 
   /** Lets go of a run, unless the person went on with it. */
@@ -409,6 +531,11 @@ export class Sessions {
     return this.#typeInTerminal(program?.name ?? "Terminal", program?.cli && `${lineOf(program.cli)}\r`, folder);
   }
 
+  /** The shell of that Linux in WSL, in the same folder. */
+  createWslTerminal(distro: string, folder: string | undefined): Session {
+    return this.#typeInTerminal(distro, `${wslLine(distro, folder)}\r`, folder);
+  }
+
   /** `line` installs the agent. The person starts it, who sees it first. One that is there for that already is enough. */
   install(agent: string, line: string): Session {
     const there = this.list().find(({ installs }) => installs?.agent === agent);
@@ -428,6 +555,46 @@ export class Sessions {
 
   signIn(agent: string, line: string): Session {
     return this.#typeInTerminal(`Sign in to ${this.#nameOf(agent)}`, line, undefined, { signsInTo: agent });
+  }
+
+  /** Its own program updates it. A page where a chat is to begin with it then hears what that can be set to. */
+  async update(agent: string): Promise<void> {
+    await updateAgent(this.#programOf(agent));
+    this.#begunAnew(agent);
+  }
+
+  /** The same for one that somebody has signed in to, with nothing to see but the page for that. */
+  async signInUnseen(
+    agent: string,
+    isAway: boolean,
+    attempt: string,
+    onPage: (page: SignInPage) => void,
+  ): Promise<void> {
+    const program = this.#programOf(agent);
+    await this.#agents.going.run(agent, isAway ? "away" : "here", attempt, onPage, (told) =>
+      signInItself(program, isAway, told),
+    );
+    this.#begunAnew(agent);
+  }
+
+  #begunAnew(agent: string): void {
+    for (const session of this.#sessions.values()) {
+      if (!(session instanceof AgentSession) || session.session.agent !== agent) continue;
+      session.agentChanged();
+      if (session.draft) session.prepare();
+    }
+  }
+
+  /** The same with the agent's own program. `isAway`: for somebody who is not at this computer. */
+  signInWithItself(agent: string, isAway: boolean): Session {
+    return this.signIn(agent, this.#signInLine(agent, isAway));
+  }
+
+  #signInLine(agent: string, isAway: boolean): string {
+    const program = this.#programOf(agent);
+    const line = signInLineOf(program, isAway);
+    if (line === undefined) throw new Error(`Nobody knows here how to sign in to ${program.name}`);
+    return `${line}\r`;
   }
 
   #nameOf(agent: string): string {
@@ -469,31 +636,28 @@ export class Sessions {
     if (params.kind === "blank") return bench.open({ id: `blank-${crypto.randomUUID()}`, kind: "blank" });
     if (params.kind === "own") {
       const { app, instead } = params;
-      this.#around.servers.own(app);
+      this.#around.servers.mustHaveOwn(app);
       return bench.open({ id: app, kind: "own", app }, instead);
     }
     if (params.kind === "details" || params.kind === "files" || params.kind === "desktop")
       return bench.open({ id: params.kind, kind: params.kind }, params.instead);
     if (params.kind === "screen") {
-      const { of, name } = params;
-      return bench.open({ id: `screen-${of}`, kind: "screen", of, name });
+      const { of, name, instead } = params;
+      return bench.open({ id: `screen-${of}`, kind: "screen", of, name }, instead);
     }
     if (params.kind === "file") return session.openFile(params.path, params.instead);
     if (params.kind === "terminal") {
       const { instead, signsInTo } = params;
       if (signsInTo === undefined)
         return terminals.add(instead, params.for === "browser" ? this.#around.web.allowing : undefined);
-      const program = this.#programOf(signsInTo);
-      const line = signInLineOf(program, isAway);
-      if (line === undefined) throw new Error(`Nobody knows here how to sign in to ${program.name}`);
-      return terminals.add(instead, `${line}\r`);
+      return terminals.add(instead, this.#signInLine(signsInTo, isAway));
     }
     if (params.kind === "chat") return this.openSide(params.sessionId, params);
     const show = (appId: string, instead?: string) =>
       bench.open({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }, instead);
     if (params.kind === "app") return show(params.appId);
-    if (params.kind === "web") return bench.openWeb(params.url, params.instead);
-    return apps.open(params.server, params.tool, params.file).then((appId) => {
+    if (params.kind === "web") return bench.openWeb(params.url, params.instead, params.engine);
+    return apps.open(params).then((appId) => {
       const before = bench.all.find((tab) => tab.kind === "app" && apps.isAgain(appId, tab.appId));
       // The file may be another by now. It stays where the person has it.
       if (before) bench.change(before.id, () => ({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }));
@@ -513,7 +677,8 @@ export class Sessions {
     const program = this.#agents.find(parent.agent ?? "");
     if (!program || parent.parentSessionId !== undefined) throw new Error("A side chat has none of its own");
     // Else it would fail with the first question. Until the agent has started nobody knows.
-    if (state.config.length > 0 && !onlyReading(state.config)) throw readsNever(program.name);
+    const told = state.config.filter((option) => !isOurs(option));
+    if (told.length > 0 && !onlyReading(told)) throw readsNever(program.name);
     const now = Date.now();
     const id = crypto.randomUUID();
     const record: SessionRecord = {
@@ -663,6 +828,55 @@ export class Sessions {
     return undefined;
   }
 
+  /** Those that another program may go on with: of these, and those where something waits until it rests. */
+  toFollow(open: Set<string>): AgentSession[] {
+    return [...this.#sessions.values()].filter(
+      (one): one is AgentSession =>
+        one instanceof AgentSession && (open.has(one.session.id) || one.toFollow?.waits === true),
+    );
+  }
+
+  /** One of which only the title is known here yet. */
+  unread(id: string): AgentSession | undefined {
+    const one = this.get(id);
+    return one instanceof AgentSession && one.isUnread ? one : undefined;
+  }
+
+  /** Has these sessions of an agent among the chats, as they are now. */
+  sync(agent: string, past: PastSession[]): void {
+    const program = this.#programOf(agent);
+    const known = new Map(this.#agentSessions().map((one) => [one.idIn(agent), one]));
+    for (const { id: agentSessionId, title, cwd, updatedAt } of past) {
+      const one = known.get(agentSessionId);
+      if (one?.isSynced) one.resync(title, updatedAt);
+      if (one || this.#deleted.has(agentSessionId)) continue;
+      const id = crypto.randomUUID();
+      const record: SessionRecord = {
+        session: { id, agent, cwd, title: title || "Untitled chat", status: "idle", createdAt: updatedAt, updatedAt },
+        agentSessionId,
+        state: { config: [], commands: [], usage: null },
+        synced: true,
+      };
+      this.#store.save(record);
+      this.#listener.onSession(this.#add(program, record).session);
+    }
+  }
+
+  /** Something was written in these a moment ago. */
+  wentOn(agent: string, agentSessionIds: string[]): void {
+    if (agentSessionIds.length === 0) return;
+    const those = new Set(agentSessionIds);
+    for (const one of this.#agentSessions())
+      if (one.isSynced && those.has(one.idIn(agent) ?? "")) one.resync("", Date.now());
+  }
+
+  /** Takes away those last used before then that are only here because an agent has them. The agents keep them. */
+  dropSynced(before = Infinity): void {
+    for (const one of this.#agentSessions())
+      if (one.isSynced && one.session.pinnedAt === undefined && one.session.updatedAt < before)
+        this.#drop(one.session.id);
+  }
+
   /** Makes a session of one that its agent told. */
   add(agent: string, { past, entries, config }: Told): Session {
     const known = this.of(agent, past.id);
@@ -678,7 +892,7 @@ export class Sessions {
     };
     this.#store.save(record);
     const added = this.#add(program, record);
-    entries.forEach((entry, i) => added.events.add({ seq: i + 1, at: updatedAt, ...entry }));
+    added.withoutSecrets(entries).forEach((entry, i) => added.events.add({ seq: i + 1, at: updatedAt, ...entry }));
     added.write();
     this.#listener.onSession(added.session);
     return added.session;
@@ -713,6 +927,15 @@ export class Sessions {
 
   remove(id: string): void {
     const session = this.get(id);
+    const known = session instanceof AgentSession ? session.idsInAgents : [];
+    this.#drop(id);
+    if (known.length === 0) return;
+    for (const one of known) this.#deleted.add(one);
+    this.#store.saveDeleted(this.#deleted);
+  }
+
+  #drop(id: string): void {
+    const session = this.get(id);
     if (session === this.global) throw new Error("Tabs cannot be removed");
     this.#sessions.delete(id);
     if (session instanceof AgentSession) session.reportGone();
@@ -722,7 +945,7 @@ export class Sessions {
     this.#store.remove(id);
     this.#onRemoved(id);
     // It may be a run that was not over: its own end tells nobody.
-    this.#around.scheduled.rests(id);
+    this.#around.scheduled.gone(id);
     for (const [side, { session: one }] of this.#sessions) if (one.parentSessionId === id) this.remove(side);
   }
 

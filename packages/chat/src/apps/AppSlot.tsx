@@ -7,38 +7,53 @@ export type AppSlotProps = {
   host: AppHost
   /** The App put words into the composer. */
   onMessage?: (() => void) | undefined
+  /** The person is done with the App, which says so. */
+  onClose?: (() => void) | undefined
   /** In the conversation: what brings the App beside it. */
   onExpand?: (() => void) | undefined
+  /** Another page lies over the one this is on. The App hears of it, and may rest. */
+  covered?: boolean | undefined
+  /** It is over the conversation, and not in it. */
+  floats?: boolean
 }
 
 /**
  * The place an App runs in. It starts here, and goes on out of sight when this goes, until its host is stopped. It has
  * all of the place, to the edge of the screen, and is told what it has to keep clear of there.
  */
-export function AppSlot({ host, onMessage, onExpand }: AppSlotProps) {
+export function AppSlot({ host, onMessage, onClose, onExpand, covered = false, floats = false }: AppSlotProps) {
   const box = useRef<HTMLDivElement>(null)
   const foot = useRef<HTMLDivElement>(null)
   const inline = onExpand !== undefined
-  const latest = useRef({ onMessage, onExpand })
+  const latest = useRef({ onMessage, onClose, onExpand })
   useEffect(() => {
-    latest.current = { onMessage, onExpand }
+    latest.current = { onMessage, onClose, onExpand }
   })
   useLayoutEffect(() => {
     if (!box.current || !foot.current) return
-    const slot = { box: box.current, foot: foot.current, onMessage: () => latest.current.onMessage?.() }
+    const slot = {
+      box: box.current,
+      foot: foot.current,
+      onMessage: () => latest.current.onMessage?.(),
+      onClose: () => latest.current.onClose?.(),
+    }
     if (!inline) return host.attach(slot)
     let seen = false
     const watch = new IntersectionObserver((looks) => (seen = looks.at(-1)?.isIntersecting ?? false))
     watch.observe(slot.box)
     const detach = host.attach({
       ...slot,
-      inline: { isSeen: () => seen, onExpand: () => latest.current.onExpand?.() },
+      inline: { isSeen: () => seen, onExpand: () => latest.current.onExpand?.(), floats },
     })
     return () => {
       watch.disconnect()
       detach()
     }
-  }, [host, inline])
+  }, [host, inline, floats])
+  // After the one above, for the App is in this place then.
+  useLayoutEffect(() => {
+    if (box.current) host.setShown(box.current, !covered)
+  }, [host, inline, floats, covered])
   const { status, error } = useSyncExternalStore(host.subscribe, host.read, host.read)
   return (
     <div data-slot="app-slot" className="relative size-full">

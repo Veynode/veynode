@@ -27,8 +27,8 @@ export interface HistoryAdapter {
   read(): HistoryLocation;
   push(url: string, state: HistoryState): void;
   replace(url: string, state: HistoryState): void;
-  /** Goes back one entry. It may land later, as a browser does; `listen` reports the landing. */
-  back(): void;
+  /** Goes back one entry, or `steps` at once. It may land later, as a browser does; `listen` reports the landing. */
+  back(steps?: number): void;
   /** Called when the location changes from outside: browser back and forward, or `back()`. */
   listen(listener: (change?: HistoryChange) => void): () => void;
   /** The `href` an anchor should carry for an app URL. */
@@ -36,6 +36,15 @@ export interface HistoryAdapter {
 }
 
 const KEY = "__veynodeStack";
+
+/**
+ * Of the event being handled now. Not from a listener of our own: on `window` they run in the order they were added,
+ * the router's first, and ours would tell of the move before this one.
+ */
+function animatedByBrowser(): boolean {
+  const event = typeof window === "undefined" ? undefined : window.event;
+  return event?.type === "popstate" && (event as PopStateEvent).hasUAVisualTransition;
+}
 
 /**
  * Such a history as the stack's. It may be a router's own: both then always see the same page. `base`: what comes before
@@ -57,29 +66,20 @@ export function routerHistory(history: RouterHistory, base = ""): HistoryAdapter
     read: () => ({ url: history.location.pathname.slice(base.length) + history.location.search, state: stateOf() }),
     push: (url, state) => write("push", base + url, state),
     replace: (url, state) => write("replace", base + url, state),
-    back: () => {
+    back: (steps = 1) => {
       // The router writes to the browser a moment late; a back must not overtake that.
       history.flush();
-      history.back();
+      history.go(-steps);
     },
     listen: (listener) => {
-      let animated = false;
-      const onPop = (e: PopStateEvent) => (animated = e.hasUAVisualTransition);
-      const page = typeof window === "undefined" ? undefined : window;
-      page?.addEventListener("popstate", onPop, { capture: true });
-      const unsubscribe = history.subscribe(({ location, action }) => {
+      return history.subscribe(({ location, action }) => {
         if (own) return;
         // The router replaced the page itself, as a redirect in a loader does: same place in the history.
         if (action.type === "REPLACE" && stateOf() === null && last !== null) write("replace", location.href, last);
         last = stateOf();
-        listener({ animated });
+        listener({ animated: animatedByBrowser() });
         last = stateOf();
-        animated = false;
       });
-      return () => {
-        page?.removeEventListener("popstate", onPop, { capture: true });
-        unsubscribe();
-      };
     },
     createHref: (url) => history.createHref(base + url),
   };

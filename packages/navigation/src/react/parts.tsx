@@ -9,35 +9,56 @@ import {
 } from "react";
 import { INSET_SPACER_ATTRIBUTE, isTextEntry, restsAtEnd, scrollersOf } from "@veynode/keyboard";
 import type { Navigator } from "../navigator";
-import { useAhead, useNavigator, usePage } from "./context";
+import { useAhead, useMode, useNavigator, usePage } from "./context";
 
 export interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> {
   /** An app URL, best from `navigator.href(name, params)`. */
   readonly to: string;
   readonly replace?: boolean | undefined;
   /**
-   * `StackView` builds the page while the link is still pressed, out of sight, so that a page that takes a while
-   * slides in at once on the click. Without a click it goes again: not for a page that does something by being opened.
+   * The page is built while the link is still pressed, out of sight, so that one that takes a while is there at once on
+   * the click: by `StackView`, and by `SplitView` in the slots it `prepares`. Without a click it goes again: not for a page that does something by being opened.
    */
   readonly prepare?: boolean | undefined;
+}
+
+/**
+ * `data-followed` of a link is `there` as long as the page it led to is open over it, and `back` from the moment that
+ * leaves: a list shows with it which row one came from, as iOS does. Not through React, which draws the list later.
+ */
+function follow(link: HTMLElement, navigator: Navigator, go: () => void): void {
+  const before = navigator.getState().stack.length;
+  go();
+  const { stack } = navigator.getState();
+  const page = stack.at(-1);
+  if (stack.length <= before || !page) return;
+  link.dataset["followed"] = "there";
+  const unlisten = navigator.subscribe(() => {
+    if (navigator.getState().stack.some(({ key }) => key === page.key)) return;
+    unlisten();
+    link.dataset["followed"] = "back";
+  });
 }
 
 /** A real anchor: middle click and Cmd-click open a new tab, a plain click navigates in place. */
 export function Link({ to, replace, prepare, onClick, onPointerDown, ...rest }: LinkProps): ReactNode {
   const navigator = useNavigator();
   const ahead = useAhead();
+  const mode = useMode();
   const press = (e: PointerEvent<HTMLAnchorElement>): void => {
     onPointerDown?.(e);
     if (!prepare || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    const page = navigator.pageAt(to);
-    if (page) ahead?.press(page, e);
+    ahead.press(navigator.stackAt(to), e);
   };
   const handle = (e: MouseEvent<HTMLAnchorElement>): void => {
     onClick?.(e);
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if ((rest.target && rest.target !== "_self") || rest.download !== undefined) return;
     e.preventDefault();
-    navigator.navigate(to, { replace });
+    const go = (): void => navigator.navigate(to, { replace });
+    // Only where the page comes over the link.
+    if (mode === "stack") follow(e.currentTarget, navigator, go);
+    else go();
   };
   return <a {...rest} href={navigator.createHref(to)} onClick={handle} onPointerDown={press} />;
 }

@@ -155,13 +155,37 @@ export async function begin(here: Here): Promise<Begun> {
   return { note };
 }
 
+/**
+ * Starts a command of Veynode that ends the one that runs here, and starts it again. So it is none of its children: it
+ * goes on like the terminals do. Not for Windows. It writes into the log.
+ */
+export function startBeside({ home, root, isUsual }: Here, command: string[]): Bun.Subprocess {
+  const log = openSync(logOf(home), "a", 0o600);
+  const { VEYNODE_HOME: _, ...env } = process.env;
+  const child = Bun.spawn(command, {
+    cwd: homedir(),
+    // The person's shell may name another folder than the one this runs on.
+    env: isUsual ? env : { ...env, VEYNODE_HOME: root },
+    stdio: ["ignore", log, log],
+    detached: true,
+  });
+  child.unref();
+  closeSync(log);
+  return child;
+}
+
 /** Ends it, and leaves its terminals. `again`: it starts again at once, so it leaves its agents that are at work too. */
 export async function stop(here: Here, { pid, version: its }: Running, again = false): Promise<void> {
   const { port, origin, key } = here;
   if (pid === undefined) throw new Error(`Veynode ${its} runs in a terminal of yours. End it there, with Ctrl+C`);
   const ask = async () => {
-    const at = `http://127.0.0.1:${port}/link?key=${key}${again ? "&again" : ""}`;
-    return (await fetch(at, { method: "POST", headers: { origin } }).catch(() => undefined))?.ok === true;
+    const tell = async (query: string) => {
+      const headers = { origin, authorization: `Bearer ${key}` };
+      const at = `http://127.0.0.1:${port}/link?${query}${again ? "&again" : ""}`;
+      return (await fetch(at, { method: "POST", headers }).catch(() => undefined))?.ok === true;
+    };
+    // Versions up to 0.2.0-beta.27 look for it in the address only.
+    return (await tell("")) || (await tell(`key=${key}`));
   };
   // On Windows one that does not take it is killed below.
   if (!((isWindows || again) && (await ask())) && !isWindows) process.kill(pid, "SIGTERM");

@@ -47,6 +47,18 @@ test("what is asked each time is not allowed by an answer from before, nor by on
   expect(answers).toHaveLength(2);
 });
 
+test("while the agent decides by itself nobody is asked for what it can do no harm with, and for all else as ever", async () => {
+  const { consent, answers } = setup();
+  const ask: Ask = () => new Promise((resolve) => answers.push(resolve));
+  let isOn = true;
+  consent.isAuto = () => isOn;
+  await consent.get(ask, { ...need, bypassed: true, auto: true });
+  expect([consent.has(need.id), answers.length]).toEqual([true, 0]);
+  await expect(consent.get(ask, { ...need, id: "pay", bypassed: true }, 0)).rejects.toThrow("has not answered yet");
+  isOn = false;
+  expect(consent.has(need.id)).toBe(false);
+});
+
 test("while the person lets the agent do all, only what is meant by that is not asked, and it ends with that", async () => {
   const { consent, answers } = setup();
   const ask: Ask = () => new Promise((resolve) => answers.push(resolve));

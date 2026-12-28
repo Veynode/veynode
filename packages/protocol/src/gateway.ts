@@ -4,10 +4,21 @@
  */
 
 /** The gateway for whoever has none of their own. */
-export const GATEWAY = "https://veynode.com/next";
+export const GATEWAY = "https://app.veynode.com";
+/** Where that was up to 0.2.3. The same one still answers there. */
+export const GATEWAY_BEFORE = "https://veynode.com/next";
+
+/** For a computer, which can ask either: a page asks only where it is from. */
+export const currentGateway = (gateway: string): string => (gateway === GATEWAY_BEFORE ? GATEWAY : gateway);
 
 /** Where the relay is, under the address of the gateway. */
 export const RELAY = "/api/relay";
+
+/**
+ * Before what a device asks of the relay and has signed, in base64url, as the protocols of its socket: a browser sets no
+ * other header, and an address ends up in logs. Versions up to 0.2.0-beta.27 have it in the address.
+ */
+export const RELAY_PROTOCOL = "veynode-relay";
 
 /**
  * Why the relay closes a socket. Refusing one with a status would tell a browser nothing, so it takes each and closes it.

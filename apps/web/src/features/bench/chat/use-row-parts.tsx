@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query"
-import type { DrawLinkedPicture, DrawPicture, RowParts } from "@veynode/chat"
+import type { DrawLinkedPicture, DrawPicture, DrawPoster, DrawVideo, RowParts } from "@veynode/chat"
 import { isWaiting, type ShownItem, type ToolItem } from "@veynode/chat/log"
-import { type Answer, mediaType, type Session } from "@veynode/protocol"
+import { type Answer, mediaType, type Session, SIGN_IN_WAYS_SINCE } from "@veynode/protocol"
 import { useCallback, useMemo } from "react"
 
 import { Disconnected } from "../../../data/link"
@@ -9,6 +9,7 @@ import { useOfSession, usePlace } from "../../../data/node"
 import { placeKey } from "../../../data/nodes"
 import { useMode } from "@veynode/navigation/react"
 import { useAppNavigator } from "../../../navigation"
+import { signInParam } from "../../../shell/agent-sign-in"
 import { tell } from "../../../shell/tell"
 import { useOpenMedia } from "../file/FileMedia"
 import { wholeQuery } from "../queries"
@@ -16,6 +17,8 @@ import { useOpenTab } from "../use-tabs"
 import { LinkedPicture } from "./LinkedPicture"
 import { NamedPicture } from "./NamedPicture"
 import { useOpenPicture } from "./PictureOverlay"
+import { Poster } from "./Poster"
+import { VideoInPlace } from "./VideoInPlace"
 
 /** What the rows of a session need of this page, in its talk and in the dialog of a line of steps. */
 export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Session): RowParts {
@@ -46,12 +49,17 @@ export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Sess
   const placeId = placeKey(place)
   // What a side chat shows is beside the same chat, whose page may not read all of its files.
   const openTab = useOpenTab(parentSessionId ?? sessionId)
+  const saysWays = place.view.protocol >= SIGN_IN_WAYS_SINCE
   const signIn = useCallback(
-    (inTerminal?: string) =>
-      inTerminal === undefined
-        ? navigator.openOverlay("agent-sign-in", { param: `${agent}:${placeId}` })
-        : openTab({ kind: "terminal", signsInTo: inTerminal }),
-    [navigator, agent, placeId, openTab],
+    ({ itself, hasKey }: Parameters<NonNullable<RowParts["onSignIn"]>>[0]) => {
+      const id = itself ?? agent
+      if (itself !== undefined && !saysWays) openTab({ kind: "terminal", signsInTo: itself })
+      else if (id !== undefined)
+        navigator.openOverlay("agent-sign-in", { param: signInParam(place, id, hasKey ? "key" : "chat") })
+    },
+    // Another place when anything of its computer changes: only which one it is counts.
+    // oxlint-disable-next-line react/exhaustive-deps
+    [navigator, agent, placeId, saysWays, openTab],
   )
   const goesOnAt = useOfSession(sessionId, ({ state }) => state.goesOnAt)
   const goOn = useMemo(
@@ -70,6 +78,11 @@ export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Sess
   )
   const drawLinked = useCallback<DrawLinkedPicture>(
     (picture) => <LinkedPicture {...picture} chat={sessionId} />,
+    [sessionId],
+  )
+  const drawPoster = useCallback<DrawPoster>((path) => <Poster key={path} chat={sessionId} path={path} />, [sessionId])
+  const drawVideo = useCallback<DrawVideo>(
+    (path, pressed) => <VideoInPlace key={path} chat={sessionId} path={path} pressed={pressed} />,
     [sessionId],
   )
   const onMedia = useOpenMedia(sessionId)
@@ -95,5 +108,7 @@ export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Sess
     readWhole,
     drawPicture,
     drawLinked,
+    drawPoster,
+    drawVideo,
   }
 }

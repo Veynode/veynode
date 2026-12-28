@@ -24,6 +24,7 @@ export interface Bleed {
 
 export const NO_BLEED: Bleed = { top: 0, bottom: 0 };
 let bleed = NO_BLEED;
+let room = 0;
 let panned = 0;
 const listeners = new Set<() => void>();
 
@@ -47,16 +48,27 @@ export function setBleed(next: Bleed): void {
   holdWindow();
 }
 
+/** What an app that does not run past its window has over it: there the window rests `px` down the document. */
+export function setRoomAbove(px: number): void {
+  room = px;
+  holdWindow();
+}
+
+/** Where the window rests in the document. */
+export function restingAt(): number {
+  return bleed.top || room;
+}
+
 /** How far the window is scrolled from its resting place. */
 export function windowPan(): number {
-  return window.scrollY - bleed.top;
+  return window.scrollY - restingAt();
 }
 
 /** Moves the window `px` from its resting place, and has it stay there. */
 export function panWindow(px: number, force = false): void {
   panned = px;
   // On its way a px is not worth a scroll; at rest it would be left over.
-  if (force || Math.abs(windowPan() - px) > (px === 0 ? 0.5 : 1)) window.scrollTo(0, bleed.top + px);
+  if (force || Math.abs(windowPan() - px) > (px === 0 ? 0.5 : 1)) window.scrollTo(0, restingAt() + px);
 }
 
 /** Puts the window back to where `panWindow` left it, after something else moved it. */

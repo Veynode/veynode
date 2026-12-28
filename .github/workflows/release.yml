@@ -1,43 +1,240 @@
 name: Release
 
-# Packs a version, tries it on each kind of computer, and gives it to npm. A tag starts it: see RELEASES.md. Started by
-# hand it does all but the last.
+# Started by hand: what is ticked goes out, from the commit it is started on. RELEASES.md says in which order. A version
+# goes out once its checks went well. "Only try" also installs and starts it on each kind of computer.
 #
-# Only v* tags may use the environment `release`. npm needs no secret: its packages name this file as the one that may
-# publish them. With APPLE_CODESIGN_P12 there, the "Developer ID Application" certificate in base64, and
-# APPLE_CODESIGN_P12_PASSWORD, the Mac's programs are signed.
+# What sends something out asks for its approval at the start, all of it at once, so that one yes is enough. Then each
+# job waits by itself, in the step "Its turn", until the jobs named in BEFORE went well: were that `needs`, GitHub would
+# ask again for each, after hours if nobody looks. When one of them fails, so do those that wait for it.
+#
+# Only `main` may use the environment `release`. npm needs no secret: its packages name this file as the one that may
+# publish them. The Workers need CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID there. Each job that sends
+# something out waits there for an approval, the others do not. With APPLE_CODESIGN_P12, the "Developer ID Application"
+# certificate in base64, and APPLE_CODESIGN_P12_PASSWORD the Mac's programs are signed: `make` then has to name the
+# environment that they are in.
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      for:
+        description: For whom. "Only try" builds and tries what is ticked, and nothing goes out. "Prepare" does the slow part of npm ahead
+        type: choice
+        default: Only try
+        options:
+          - Only try
+          - Prepare (npm gets the programs, nobody the version)
+          - Beta (npm beta)
+          - Testers (npm next)
+          - Everybody (npm latest)
+      npm:
+        description: "The program: npm, install.sh, updates, and the self-hosted gateway package + image"
+        type: boolean
+        default: true
+      app:
+        description: "The web app: app.veynode.com, with install.sh, and veynode.com/next"
+        type: boolean
+        default: false
+      website:
+        description: "The website: veynode.com"
+        type: boolean
+        default: false
+      git:
+        description: "The Git App alone, for everybody at once. The program brings it by itself"
+        type: boolean
+        default: false
+      store:
+        description: "The Microsoft Store: the version that npm has, or gets in this run"
+        type: boolean
+        default: false
+
+run-name: >-
+  ${{ inputs.for }}:${{ inputs.npm && ' npm' || '' }}${{ inputs.app && ' app' || '' }}${{ inputs.website && ' website' || '' }}${{ inputs.git && ' git' || '' }}${{ inputs.store && ' store' || '' }}
 
 permissions:
   contents: read
 
+concurrency:
+  group: release
+
+env:
+  GOES_OUT: ${{ inputs.for != 'Only try' }}
+
 jobs:
-  make:
-    # The one job that needs a Mac: some of its programs are built with what only Apple has.
-    runs-on: macos-15
-    timeout-minutes: 45
-    environment: ${{ github.event_name == 'push' && 'release' || '' }}
+  # What would stop it later is known in seconds.
+  ready:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: &looks
+      contents: read
+      actions: read
+    outputs:
+      # The run that packed this commit.
+      packed: ${{ steps.packed.outputs.run }}
+      # The kinds of computer whose runtime npm lacks. It changes seldom: see scripts/release.ts.
+      runtimes: ${{ steps.runtimes.outputs.kinds }}
+      # Those that need no Mac, for a matrix, and the jobs that make all of them, for BEFORE.
+      others: ${{ steps.runtimes.outputs.others }}
+      makers: ${{ steps.runtimes.outputs.makers }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Something is ticked
+        if: ${{ !(inputs.npm || inputs.app || inputs.website || inputs.git || inputs.store) }}
+        run: echo "::error::Tick what is to go out"; exit 1
+      - name: Only npm is prepared
+        if: startsWith(inputs.for, 'Prepare') && (!inputs.npm || inputs.app || inputs.website || inputs.git || inputs.store)
+        run: echo "::error::Prepare is for npm alone"; exit 1
+      # Each computer takes the newest there is, whichever Veynode it has.
+      - name: Git goes to everybody
+        if: inputs.git && !startsWith(inputs.for, 'Everybody') && inputs.for != 'Only try'
+        run: echo "::error::The Git App has no testers. Choose Everybody or Only try"; exit 1
+      - name: The Store goes to everybody
+        if: inputs.store && !startsWith(inputs.for, 'Everybody') && inputs.for != 'Only try'
+        run: echo "::error::The Store has no testers. Choose Everybody or Only try"; exit 1
+      - name: The Store gets what npm has
+        if: inputs.store && !(inputs.npm && env.GOES_OUT == 'true')
+        run: |
+          version=$(jq -r .version apps/node/package.json)
+          if [ -z "$(npm view "@veynode/cli@$version" version 2>/dev/null)" ]; then
+            echo "::error::npm has no $version, which the Store's packages are made of: release that first, or with it"; exit 1
+          fi
+      - name: The version of Git is a new one
+        if: inputs.git && !inputs.npm && env.GOES_OUT == 'true'
+        run: |
+          version=$(jq -r .version apps/git/package.json)
+          if [ -n "$(npm view "@veynode/git-mcp-app@$version" version 2>/dev/null)" ]; then
+            echo "::error::npm has Git $version already: raise it in apps/git/package.json"; exit 1
+          fi
+      - name: The version is a new one
+        if: inputs.npm && env.GOES_OUT == 'true'
+        run: |
+          version=$(jq -r .version apps/node/package.json)
+          if [ -n "$(npm view "@veynode/cli@$version" version 2>/dev/null)" ]; then
+            echo "::error::npm has $version already: raise it in apps/node/package.json"; exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "v$version"; then echo "::error::There is a tag v$version"; exit 1; fi
+      # A version has its commit in it, so each commit is packed, but only once: a release takes what a trial of the same
+      # commit has packed, or a release that broke off. So it can go on with a version that npm has a part of.
+      - name: Is it packed already?
+        id: packed
+        if: inputs.npm
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=packages&per_page=100" --jq ".artifacts[]
+            | select((.expired | not) and .workflow_run.head_sha == \"$GITHUB_SHA\"
+              and .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id" |
+          while read -r run; do
+            # Only this workflow is trusted with it.
+            its=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.path + " " + .event')
+            [ "$its" = ".github/workflows/release.yml workflow_dispatch" ] || continue
+            echo "Packed in run $run"
+            echo "run=$run" >> "$GITHUB_OUTPUT"
+            break
+          done
+      - name: npm has no programs of another commit under this version
+        if: inputs.npm && env.GOES_OUT == 'true' && !steps.packed.outputs.run
+        run: |
+          version=$(jq -r .version apps/node/package.json)
+          for kind in linux-x64 linux-arm64 win32-x64 win32-arm64 darwin-arm64; do
+            if curl -fsS -o /dev/null "https://registry.npmjs.org/@veynode%2fcli-$kind/$version" 2>/dev/null; then
+              echo "::error::npm has the program of $version for $kind, from another commit: raise it in apps/node/package.json"
+              exit 1
+            fi
+          done
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: inputs.npm
         with:
           bun-version-file: .tool-versions
-      - uses: actions/setup-node@v4
+      - name: Which runtimes are new?
+        id: runtimes
+        if: inputs.npm
+        run: |
+          kinds=$(bun scripts/release.ts missing)
+          echo "New: ${kinds:-none}"
+          {
+            echo "kinds=$kinds"
+            echo "others=$(jq -cn --arg kinds "$kinds" '$kinds | split(" ") | map(select(startswith("darwin-") | not))')"
+            echo "makers=${kinds/darwin-arm64/mac}"
+          } >> "$GITHUB_OUTPUT"
+
+  # check.yml looks at each commit that is pushed, on Linux and on a Mac: that counts. What it did not do on Linux, or
+  # what failed there, is done here.
+  checks:
+    needs: ready
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions: *looks
+    outputs:
+      mac: ${{ steps.push.outputs.mac }}
+    steps:
+      - name: Look at the checks of the push
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=1"
+          until run=$(gh api "$runs" --jq '.workflow_runs[0].id // "none"'); do sleep 5; done
+          if [ "$run" = none ]; then echo "It was not pushed to main"; exit 0; fi
+          # A Mac that works is waited for, but not one that is still to come.
+          until said=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" \
+            --jq '.jobs[] | select(.name == "check" or .name == "mac") | "\(.name)=\(.conclusion // .status)"') &&
+            grep -q ^check= <<< "$said" && ! grep -qE '^check=(queued|waiting|pending)|=in_progress' <<< "$said"; do
+            sleep 5
+          done
+          echo "$said" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.push.outputs.check != 'success'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.push.outputs.check != 'success'
+        with:
+          bun-version-file: .tool-versions
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.push.outputs.check != 'success'
         with:
           node-version: 24
-      - name: The tag is the version
-        if: github.event_name == 'push'
-        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version apps/node/package.json)"
-      # For the engine of the desktop on Windows: scripts/build-screen-relay.ts.
-      - run: brew install zig@0.15 nasm ninja
       - run: bun install --frozen-lockfile
+        if: steps.push.outputs.check != 'success'
       - run: bun run check
+        if: steps.push.outputs.check != 'success'
+
+  # The tests on a Mac are those of the push, on GitHub's own: none runs here for them. When GitHub had no Mac for that, the
+  # release goes out without; when they failed there, it does not.
+  checked:
+    needs: checks
+    if: ${{ !(inputs.npm || inputs.git) || needs.checks.outputs.mac != 'failure' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "All is well"
+
+  # Only the runtime for a Mac, and only when it is a new one: some of its programs are built with what only Apple has, and
+  # Macs are few and cost. GitHub often has none free: again.yml then starts this once more, on the Mac that the variable
+  # MACS names for that attempt, if it does.
+  mac:
+    needs: ready
+    if: inputs.npm && !needs.ready.outputs.packed && contains(needs.ready.outputs.runtimes, 'darwin-arm64')
+    runs-on: ${{ fromJSON(vars.MACS || '{}')[github.run_attempt] || 'macos-15' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .tool-versions
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      # The engine of the desktop is the same until the code in this file changes, whatever its comments say.
+      - id: engine
+        run: echo "code=$(bun build --no-bundle --minify-whitespace scripts/build-screen-relay.ts | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: engines
+        with:
+          path: node_modules/.cache/screen-relay
+          key: engines-mac-${{ steps.engine.outputs.code }}
+      # Also in a trial, as a release may take what that has packed.
       - name: Certificate
-        if: github.event_name == 'push'
         env:
           P12: ${{ secrets.APPLE_CODESIGN_P12 }}
           P12_PASSWORD: ${{ secrets.APPLE_CODESIGN_P12_PASSWORD }}
@@ -55,62 +252,445 @@ jobs:
           security list-keychains -d user -s "$keychain" login.keychain-db
           rm "$RUNNER_TEMP/signing.p12"
           echo "VEYNODE_SIGN_IDENTITY=Developer ID Application" >> "$GITHUB_ENV"
-      - run: bun scripts/release.ts make
-      - run: bun scripts/release.ts try
-      - uses: actions/upload-artifact@v4
+      - run: bun scripts/release.ts runtime darwin-arm64
+        env:
+          # For the licences it reads from other repositories: without it GitHub answers only a few questions an hour.
+          GITHUB_TOKEN: ${{ github.token }}
+      - if: steps.engines.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.cache/screen-relay
+          key: ${{ steps.engines.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-darwin-arm64
+          path: dist/veynode-cli-darwin-arm64-*.tgz
+          if-no-files-found: error
+          compression-level: 0
+
+  # The other runtimes, where they are new, all at the same time. The name is for BEFORE.
+  others:
+    name: ${{ matrix.kind }}
+    needs: ready
+    if: inputs.npm && !needs.ready.outputs.packed && needs.ready.outputs.others != '[]'
+    strategy:
+      matrix:
+        kind: ${{ fromJSON(needs.ready.outputs.others) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .tool-versions
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      # The engine for Windows and Linux takes minutes, and is the same until the code in this file changes.
+      - id: engine
+        run: echo "code=$(bun build --no-bundle --minify-whitespace scripts/build-screen-relay.ts | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: engines
+        with:
+          path: node_modules/.cache/screen-relay
+          key: engines-${{ matrix.kind }}-${{ steps.engine.outputs.code }}
+      - run: sudo apt-get update -q && sudo apt-get install -qy nasm ninja-build
+        if: steps.engines.outputs.cache-hit != 'true'
+      # For that engine, and for the keys of windows, which are built each time.
+      - name: Zig
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/zig.tar.xz" https://ziglang.org/download/0.15.2/zig-x86_64-linux-0.15.2.tar.xz
+          echo "02aa270f183da276e5b5920b1dac44a63f1a49e55050ebde3aecc9eb82f93239  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/zig"
+          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components 1
+          echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
+      - run: bun scripts/release.ts runtime ${{ matrix.kind }}
+        env:
+          # For the licences it reads from other repositories: without it GitHub answers only a few questions an hour.
+          GITHUB_TOKEN: ${{ github.token }}
+      - if: steps.engines.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.cache/screen-relay
+          key: ${{ steps.engines.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-${{ matrix.kind }}
+          path: dist/veynode-cli-${{ matrix.kind }}-*.tgz
+          if-no-files-found: error
+          compression-level: 0
+
+  # The code, which each release packs, and with it all the runtimes that are new.
+  make:
+    needs: ready
+    if: inputs.npm && !needs.ready.outputs.packed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: *looks
+    env:
+      BEFORE: ${{ needs.ready.outputs.makers }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .tool-versions
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - &turn
+        name: Its turn
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for job in $BEFORE; do
+            while :; do
+              # Nothing while it runs, and while GitHub does not answer.
+              said=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+                --jq ".jobs[] | select(.name == \"$job\") | .conclusion // empty") || said=
+              case $said in
+                success) echo "$job went well"; break ;;
+                "") sleep 10 ;;
+                *) echo "::error::Nothing goes out here, as $job is $said"; exit 1 ;;
+              esac
+            done
+          done
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.ready.outputs.runtimes
+        with:
+          pattern: runtime-*
+          path: dist
+          merge-multiple: true
+      - run: bun scripts/release.ts whole
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
           path: dist/*.tgz
           if-no-files-found: error
           compression-level: 0
 
+  # Only when it is asked for: a release goes out by the checks alone. Its Mac is GitHub's own, which costs nothing.
   try:
-    needs: make
+    needs: [ready, make]
+    if: >-
+      ${{ !failure() && !cancelled() && inputs.for == 'Only try'
+      && (needs.make.result == 'success' || needs.ready.outputs.packed) }}
+    permissions: *looks
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .tool-versions
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - uses: actions/download-artifact@v4
+      # It asks the program to update itself as the page does, with what that is built from.
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packages
           path: dist
+          run-id: ${{ needs.ready.outputs.packed || github.run_id }}
+          # With one it looks in other runs too.
+          github-token: ${{ needs.ready.outputs.packed && github.token || '' }}
+      # What each desktop has, and a server has not: the engine of the desktop takes it from the system.
+      - run: sudo apt-get update -q && sudo apt-get install -qy libpulse0 libxdamage1 libxfixes3 libxtst6
+        if: runner.os == 'Linux'
       - run: bun scripts/release.ts try
 
-  publish:
+  # One name for all of them, for BEFORE.
+  tried:
     needs: try
-    if: github.event_name == 'push'
+    if: ${{ !failure() && !cancelled() && needs.try.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
+    steps:
+      - run: echo "It works on all of them"
+
+  # The programs, which npm takes minutes to show. Nobody gets them before `publish` has sent the package that names them,
+  # so they go as soon as they are packed and checked. With Prepare it ends here.
+  programs:
+    needs: ready
+    if: inputs.npm && inputs.for != 'Only try'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: release
+    permissions:
+      contents: read
+      actions: read
+      # Says to npm which workflow and which commit this is.
+      id-token: write
+    env:
+      BEFORE: checked ${{ !needs.ready.outputs.packed && 'make' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .tool-versions
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - *turn
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: dist
+          run-id: ${{ needs.ready.outputs.packed || github.run_id }}
+          # With one it looks in other runs too.
+          github-token: ${{ needs.ready.outputs.packed && github.token || '' }}
+      - run: bun scripts/release.ts programs
+
+  publish:
+    needs: ready
+    if: inputs.npm && inputs.for != 'Only try' && !startsWith(inputs.for, 'Prepare')
+    runs-on: ubuntu-24.04
+    # It waits for its turn, and npm takes its time before it gives what it has got.
+    timeout-minutes: 90
     environment: release
     permissions:
       contents: write
-      # Says to npm which workflow this is.
+      actions: read
+      # Says to npm which workflow and which commit this is.
       id-token: write
+    env:
+      BEFORE: checked programs
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .tool-versions
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - uses: actions/download-artifact@v4
+      - *turn
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packages
           path: dist
-      - run: bun scripts/release.ts publish
+          run-id: ${{ needs.ready.outputs.packed || github.run_id }}
+          # With one it looks in other runs too.
+          github-token: ${{ needs.ready.outputs.packed && github.token || '' }}
+      - run: bun scripts/release.ts publish ${{ startsWith(inputs.for, 'Everybody') && 'latest' || startsWith(inputs.for, 'Testers') && 'next' || 'beta' }}
       - name: Say it on GitHub
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          case $GITHUB_REF_NAME in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes "$kind"
+          version=$(jq -r .version apps/node/package.json)
+          case $version in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
+          for package in dist/veynode-cli-*-0.0.0-runtime.*.tgz; do
+            name=${package#dist/veynode-cli-}
+            tar -xzOf "$package" package/sbom.cdx.json > "sbom-${name%%-0.0.0-*}-$version.cdx.json"
+          done
+          tar -xzOf "dist/veynode-cli-$version.tgz" package/code/sbom.cdx.json > "sbom-code-$version.cdx.json"
+          gh release create "v$version" sbom-*.cdx.json --target "$GITHUB_SHA" --generate-notes "$kind"
+
+  # The Docker image of a gateway of one's own, built from @veynode/gateway on npm.
+  image:
+    needs: ready
+    if: inputs.npm && inputs.for != 'Only try' && !startsWith(inputs.for, 'Prepare')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: release
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    env:
+      BEFORE: publish
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *turn
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build and push the gateway image
+        env:
+          IS_LATEST: ${{ startsWith(inputs.for, 'Everybody') }}
+        run: |
+          version=$(jq -r .version apps/node/package.json)
+          # npm takes minutes to serve a newly published package.
+          ready=
+          for _ in {1..120}; do
+            if curl -sfo /dev/null "https://registry.npmjs.org/@veynode/gateway/-/gateway-$version.tgz"; then ready=1; break; fi
+            sleep 10
+          done
+          if [ -z "$ready" ]; then echo "::error::npm does not serve @veynode/gateway@$version"; exit 1; fi
+          tags=(--tag "ghcr.io/veynode/gateway:$version")
+          if [ "$IS_LATEST" = true ]; then tags+=(--tag ghcr.io/veynode/gateway:latest); fi
+          docker buildx build deploy/docker --push --platform linux/amd64,linux/arm64 \
+            --build-arg "GATEWAY=$version" \
+            --label "org.opencontainers.image.source=https://github.com/Veynode/veynode" \
+            "${tags[@]}"
+
+  # The Git App without the program, which computers then get by themselves.
+  git:
+    needs: ready
+    if: inputs.git && !inputs.npm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: ${{ inputs.for != 'Only try' && 'release' || '' }}
+    permissions:
+      contents: read
+      actions: read
+      # Says to npm which workflow and which commit this is.
+      id-token: write
+    env:
+      BEFORE: checked
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .tool-versions
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - run: bun scripts/release.ts git
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - *turn
+      - run: bun scripts/release.ts publish-git
+        if: env.GOES_OUT == 'true'
+
+  # The packages for the Microsoft Store, which only Windows can pack. Nothing secret is here.
+  msix:
+    needs: ready
+    if: inputs.store
+    runs-on: windows-2025
+    timeout-minutes: 120
+    permissions: *looks
+    defaults:
+      run:
+        shell: bash
+    env:
+      BEFORE: ${{ inputs.npm && inputs.for != 'Only try' && 'publish' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .tool-versions
+      - run: bun install --frozen-lockfile
+      - name: Zig
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 5 --retry-all-errors -o zig.zip https://ziglang.org/download/0.15.2/zig-x86_64-windows-0.15.2.zip
+          echo "3a0ed1e8799a2f8ce2a6e6290a9ff22e6906f8227865911fb7ddedc3cc14cb0c  zig.zip" | sha256sum -c
+          /c/Windows/System32/tar.exe -xf zig.zip
+          cygpath -w "$PWD/zig-x86_64-windows-0.15.2" >> "$GITHUB_PATH"
+      - *turn
+      - name: npm serves it
+        run: |
+          version=$(jq -r .version apps/node/package.json)
+          npm=https://registry.npmjs.org/@veynode
+          # npm shows a version minutes before its package can be downloaded, and the runtimes may be new too.
+          serves() {
+            local page kind its
+            page=$(curl -fsS "$npm/cli/$version") && curl -fsSIo /dev/null "$npm/cli/-/cli-$version.tgz" || return 1
+            for kind in win32-x64 win32-arm64; do
+              its=$(jq -r ".vn[\"runtime-$kind\"]" <<< "$page" | tr -d '\r')
+              curl -fsSIo /dev/null "$npm/cli-$kind/-/cli-$kind-$its.tgz" || return 1
+            done
+          }
+          for _ in {1..120}; do
+            if serves; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::npm does not serve @veynode/cli@$version and its runtimes"; exit 1
+      - run: bun scripts/store.ts pack
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store
+          path: dist/store/*.msix
+          if-no-files-found: error
+          compression-level: 0
+
+  # Microsoft then looks at it, for hours or days, and it goes out by itself.
+  store:
+    needs: ready
+    if: inputs.store && inputs.for != 'Only try'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    environment: release
+    permissions:
+      contents: read
+      actions: read
+      # Says to Microsoft which repository and environment this is: there is no secret for it.
+      id-token: write
+    env:
+      BEFORE: checked msix
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .tool-versions
+      - run: bun install --frozen-lockfile
+      - *turn
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: store
+          path: dist/store
+      - run: bun scripts/store.ts submit
+        env:
+          STORE_TENANT_ID: ${{ vars.STORE_TENANT_ID }}
+          STORE_CLIENT_ID: ${{ vars.STORE_CLIENT_ID }}
+
+  # After npm, as its button to update a computer finds nothing before.
+  app:
+    needs: ready
+    if: inputs.app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: ${{ inputs.for != 'Only try' && 'release' || '' }}
+    permissions: *looks
+    env:
+      BEFORE: checked ${{ inputs.npm && (inputs.for == 'Only try' && 'tried' || 'publish') || '' }}
+    steps: &deploy
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .tool-versions
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - name: Build
+        run: |
+          case $GITHUB_JOB in
+            app) bun run --cwd apps/web build:hosted && bun run --cwd apps/web build:next ;;
+            website) bun run --cwd apps/website demo && bun run --cwd apps/website build ;;
+          esac
+      - *turn
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PLACE: ${{ github.job == 'app' && 'web' || 'website' }}
+        # What is live already is left alone.
+        run: |
+          bun scripts/deploy.ts "$PLACE"
+          # The address before, whose pages lead to that one.
+          if [ "$PLACE" = web ]; then bun scripts/deploy.ts web next; fi
+
+  website:
+    needs: ready
+    if: inputs.website
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: ${{ inputs.for != 'Only try' && 'release' || '' }}
+    permissions: *looks
+    env:
+      BEFORE: checked
+    steps: *deploy

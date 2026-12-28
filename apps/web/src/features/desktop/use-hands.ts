@@ -4,6 +4,7 @@ import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "rea
 import { fingerEnds } from "../../shell/finger-ends"
 import { glide } from "../../shell/pad/glide"
 import { reachOf, trackpad, type Way } from "../../shell/pad/trackpad"
+import { type Size, wholeScale } from "../../shell/pad/view"
 import { isMac } from "../../shell/shortcuts"
 import { fillField, softKeyOf } from "../../shell/soft-keyboard"
 import { isModifier, LostKeys, Modifiers } from "./lost-keys"
@@ -11,6 +12,12 @@ import { codeOf, type Input, KEYS, keyThere, LINE_PX, MOST_NOTCHES, notchesOf, t
 
 /** A finger on a button of the trackpad moves the pointer when it has gone so far. */
 const STILL_PX = 6
+/** A tap so soon after one on the picture, and so near, is a double click: at the same place, however the finger shook. */
+const TWICE_MS = 500
+const TWICE_PX = 40
+
+/** A key that is held repeats so often, as on a keyboard. */
+const REPEAT_MS = 80
 
 const pressed: Record<number, number> = { 0: 1, 1: 2, 2: 3 }
 /**
@@ -21,10 +28,10 @@ const SWIPES: Record<Way, string> = { up: "ArrowUp", down: "ArrowDown", left: "A
 const between = (value: number) => Math.max(0, Math.min(1, value))
 
 /** Where the picture is in the canvas's box, which it does not fill. */
-function pictureIn(canvas: HTMLCanvasElement) {
+function pictureIn(canvas: HTMLCanvasElement, size: Size) {
   const box = canvas.getBoundingClientRect()
-  const scale = Math.min(box.width / canvas.width, box.height / canvas.height)
-  const [width, height] = [canvas.width * scale, canvas.height * scale]
+  const scale = wholeScale(box, size)
+  const [width, height] = [size.width * scale, size.height * scale]
   return { left: box.left + (box.width - width) / 2, top: box.top + (box.height - height) / 2, width, height }
 }
 
@@ -33,14 +40,15 @@ export type Stream = "opening" | "live" | "paused"
 
 /**
  * The person's mouse, fingers and keys on the picture of a screen. A mouse points where it is. Fingers use the picture
- * as a trackpad, and `pad` where there is one. On a Mac three of them do what they do on its own, and do not drag.
- * `onPoint`: where the pointer is now. `onDrag`: a finger holds the button, or lets it go. `onLeave`: the keys
- * are to be this page's again. What it returns is for what
+ * as a trackpad, and `pad` where there is one: then a tap on the picture clicks where the finger is. On a Mac three of
+ * them do what they do on its own, and do not drag. `size`: of the picture. `onPoint`: where the pointer is now. `onDrag`: a finger holds the
+ * button, or lets it go. `onLeave`: the keys are to be this page's again. What it returns is for what
  * is on the page: `hold` keeps a key down until the next key or click, which it is for, `press` presses some together,
- * and `roll` scrolls by px, as a finger does. `stream`: only a live one tells the computer.
+ * `keepDown` has them down until what it returns is called, as a finger on a real key does, and `roll` scrolls by px, as a finger does. `stream`: only a live one tells the computer.
  */
 export function useHands({
   canvas,
+  size,
   pad,
   field,
   active,
@@ -53,6 +61,7 @@ export function useHands({
   onLeave,
 }: {
   canvas: RefObject<HTMLCanvasElement | null>
+  size: RefObject<Size | null>
   pad: HTMLElement | null
   field: RefObject<HTMLTextAreaElement | null>
   active: boolean
@@ -67,6 +76,7 @@ export function useHands({
   held: readonly string[]
   hold: (code: string) => void
   press: (codes: readonly string[]) => void
+  keepDown: (codes: readonly string[]) => () => void
   roll: (x: number, y: number) => void
 } {
   const at = useRef<Place>({ x: 0.5, y: 0.5 })
@@ -83,6 +93,10 @@ export function useHands({
     holding.current = codes
     setHeld(codes)
   }
+  /** Under a finger, each with what repeats it. */
+  const [under, setUnder] = useState<readonly (readonly string[])[]>([])
+  const fingersOn = useRef(new Map<readonly string[], ReturnType<typeof setInterval> | undefined>())
+  const showUnder = () => setUnder([...fingersOn.current.keys()])
   const key = (code: string, down: boolean) => send({ type: "key", down, key: KEYS[code]! })
   const letGo = () => {
     if (holding.current.length === 0) return
@@ -103,10 +117,33 @@ export function useHands({
     key(code, !isHeld)
     keep(isHeld ? holding.current.filter((one) => one !== code) : [...holding.current, code])
   }
+  const keepDown = (codes: readonly string[]) => {
+    const last = codes.at(-1)
+    if (last === undefined || !lost.counts(live)) return () => {}
+    // From now on they are the finger's.
+    keep(holding.current.filter((code) => !codes.includes(code)))
+    for (const code of codes) key(code, true)
+    const own = [...codes]
+    const again = () => {
+      for (const down of tellsOf({ repeat: true, metaKey: false }, false, system)) key(last, down)
+    }
+    fingersOn.current.set(own, isModifier(last) ? undefined : setInterval(again, REPEAT_MS))
+    showUnder()
+    return () => {
+      // The computer may have let go of all by then.
+      if (!fingersOn.current.has(own)) return
+      clearInterval(fingersOn.current.get(own))
+      fingersOn.current.delete(own)
+      showUnder()
+      for (const code of own.toReversed()) key(code, false)
+      if (!isModifier(last)) letGo()
+    }
+  }
   const type = (text: string) => {
     if (!lost.counts(live)) return
     // As a key and not as a character: only a key goes together with the ones that are held.
-    const code = holding.current.length > 0 ? codeOf(text) : undefined
+    const isHeld = holding.current.length > 0 || [...fingersOn.current.keys()].flat().some(isModifier)
+    const code = isHeld ? codeOf(text) : undefined
     if (code) return press([code])
     letGo()
     for (const character of text) send({ type: "text", character: character.codePointAt(0)! })
@@ -115,6 +152,10 @@ export function useHands({
     send({ type: "release" })
     modifiers.released()
     if (holding.current.length > 0) keep([])
+    if (fingersOn.current.size === 0) return
+    for (const timer of fingersOn.current.values()) clearInterval(timer)
+    fingersOn.current.clear()
+    showUnder()
   }
   const scrollBy = (x: number, y: number, notch: number) => {
     for (const [axis, by] of [["x", x] as const, ["y", y] as const]) {
@@ -166,8 +207,9 @@ export function useHands({
     if (!el || !active) return
     point(at.current)
 
-    const follow = (e: PointerEvent) => {
-      const picture = pictureIn(el)
+    const follow = (e: Pick<PointerEvent, "clientX" | "clientY">) => {
+      if (!size.current) return
+      const picture = pictureIn(el, size.current)
       point({ x: (e.clientX - picture.left) / picture.width, y: (e.clientY - picture.top) / picture.height })
     }
     const button = (down: boolean, button: number) => {
@@ -178,9 +220,23 @@ export function useHands({
       button(true, which)
       button(false, which)
     }
+    /** Where the first finger came down, if on the picture while there is a trackpad to be exact with. */
+    let touched: { x: number; y: number } | undefined
+    let tapped: { x: number; y: number; at: number } | undefined
+    const tap = (which: number) => {
+      const again =
+        touched &&
+        tapped &&
+        performance.now() - tapped.at < TWICE_MS &&
+        Math.hypot(touched.x - tapped.x, touched.y - tapped.y) < TWICE_PX
+      if (touched && !again) follow({ clientX: touched.x, clientY: touched.y })
+      tapped = touched && { ...touched, at: performance.now() }
+      click(which)
+    }
     const rolls = glide((x, y) => scroll(x, y, LINE_PX))
     const movePointer = (x: number, y: number, reach: number) => {
-      const picture = pictureIn(el)
+      if (!size.current) return
+      const picture = pictureIn(el, size.current)
       point({ x: at.current.x + (x * reach) / picture.width, y: at.current.y + (y * reach) / picture.height })
       tell({ type: "move", at: at.current })
     }
@@ -197,7 +253,7 @@ export function useHands({
       },
       scroll: rolls.by,
       zoom,
-      click,
+      click: tap,
       hold: (down: boolean) => {
         button(down, 1)
         drag(down)
@@ -242,6 +298,8 @@ export function useHands({
           if (which === 1) drag(true)
           return
         }
+        if (e.isPrimary)
+          touched = e.currentTarget === el && pad?.checkVisibility() ? { x: e.clientX, y: e.clientY } : undefined
         return fingers.down(e.pointerId, { x: e.clientX, y: e.clientY })
       }
       // The field keeps the focus.
@@ -303,7 +361,7 @@ export function useHands({
       }
       el.removeEventListener("wheel", wheel)
     }
-  }, [active, system, canvas, pad, field])
+  }, [active, system, canvas, size, pad, field])
 
   useEffect(() => {
     const el = field.current
@@ -395,5 +453,5 @@ export function useHands({
       blur()
     }
   }, [active, system, field, lost, modifiers])
-  return { held, hold, press, roll }
+  return { held: [...held, ...under.flat()], hold, press, keepDown, roll }
 }

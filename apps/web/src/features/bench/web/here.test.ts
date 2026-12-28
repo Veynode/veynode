@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, jest, test } from "bun:test"
 import { getDefaultStore } from "jotai"
 
 import type { NodeStore } from "../../../data/node"
-import { drawHere, pageHere, pagesHereAtom } from "./here"
+import { drawHere, drawnNow, pageHere, pagesHereAtom } from "./here"
 
 beforeEach(() => void jest.useFakeTimers())
 afterEach(() => void jest.useRealTimers())
@@ -22,13 +22,12 @@ test("a page in this window ends once nobody has looked at it for a while, and n
   const live = pageHere({} as NodeStore, "session", { id: "a", url: "https://a.test/" })
   let isInUse = true
   live.isInUse = async () => isInUse
-  drawHere("a", DRAWN)
+  const undraw = drawHere("a", DRAWN)
   await later(2 * PAGE_RESTS_MS)
-  drawHere("a", undefined)
+  undraw()
   await later(PAGE_RESTS_MS - 1)
   // Seen in between, so it begins anew.
-  drawHere("a", DRAWN)
-  drawHere("a", undefined)
+  drawHere("a", { ...DRAWN })()
   await later(PAGE_RESTS_MS - 1)
   expect(isThere("a")).toBe(true)
   await later(1)
@@ -36,4 +35,12 @@ test("a page in this window ends once nobody has looked at it for a while, and n
   isInUse = false
   await later(PAGE_RESTS_MS)
   expect(isThere("a")).toBe(false)
+})
+
+test("a page that is drawn in its tab by now stays there when the small window goes", () => {
+  const leave = drawHere("b", { ...DRAWN })
+  const inTab = { ...DRAWN }
+  drawHere("b", inTab)
+  leave()
+  expect(drawnNow("b")).toBe(inTab)
 })

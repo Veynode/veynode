@@ -10,9 +10,15 @@ const WORDS: Record<string, string> = {
   INVALID_LOGIN_CODE: "This login code is not valid any more. Make a new one",
   RESET_EMAIL_MISMATCH: "This link is of another email",
   INVALID_TOKEN: "This link is not good any more. Ask for a new one",
+  ROOT_PASSWORD_REFUSED: "The password was changed meanwhile. Try again",
+  TOO_MANY_PASSWORDS: "Too many wrong passwords for this email. Try again in an hour, or set a new password",
+  MAIL_ASKED_TOO_OFTEN: "Too many mails were asked for from your network today. Try again tomorrow",
   "fresh-required": "Sign in again, and then start over",
 };
 const BROKEN = "The gateway has a problem. Try again later";
+
+/** What a gateway says ends up in a terminal too, where some characters are commands. */
+export const wordsOnly = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]+/gu, " ").slice(0, 300);
 
 /** The gateway said no. */
 export class Refused extends Error {
@@ -82,7 +88,11 @@ export class Ask {
       ((answer.status === 401 && code !== "INVALID_LOGIN_CODE") || (answer.status === 403 && path === "/api/devices"));
     if (isSignedOut) this.signedOut();
     throw new Refused(
-      wordsFor(answer.status, code, typeof error === "string" ? error : message),
+      wordsFor(
+        answer.status,
+        code,
+        typeof error === "string" ? wordsOnly(error) : typeof message === "string" ? wordsOnly(message) : undefined,
+      ),
       answer.status,
       code,
       isSignedOut,

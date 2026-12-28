@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Vulnerability
+    url: https://github.com/Veynode/veynode/security/advisories/new
+    about: Only we see it. Please do not open an issue for it.
+  - name: How do I …?
+    url: https://github.com/Veynode/veynode/blob/main/MANUAL.md
+    about: The manual has all that Veynode does.

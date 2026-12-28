@@ -9,10 +9,11 @@ type Way = [does: string, how: string]
 
 const WAYS: Way[] = [
   ["Move the pointer", "One finger. A fast one goes further"],
-  ["Click", "Tap, or press Click"],
+  ["Click", "Tap the picture where you want it, or tap the trackpad to click at the pointer"],
   ["Right click", "Tap with two fingers, or press Right click"],
   ["Scroll", "Two fingers, or hold the ball and push it"],
   ["Zoom", "Pinch"],
+  ["Hold a key", "Keep the finger on it. A tap on ⌘, ctrl and the like holds it for the next key or click"],
 ]
 const DRAG: Way = ["Drag", "Hold Click and move, tap and move at once, or use three fingers"]
 /** What three fingers do depends on it. */
@@ -45,7 +46,8 @@ export const GuideDialog: OverlayComponent = () => {
           ))}
         </dl>
         <p className="text-muted-foreground">
-          A phone on its side has no room for the trackpad: there the picture is the trackpad.
+          A phone on its side has no room for the trackpad: there the picture is the trackpad, and a tap clicks at the
+          pointer.
         </p>
       </div>
     </>

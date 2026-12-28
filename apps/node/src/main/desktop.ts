@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { appsFolder, placed } from "../bench/web/app-place";
+import { letToFront } from "../bench/web/front";
 import { isWindows } from "../programs";
 import { replaceFile } from "../store/json-file";
 import type { AskNode } from "./ask-node";
@@ -50,5 +51,6 @@ export async function openDesktop(ask: AskNode, isApp = false): Promise<void> {
         (error: Error) => console.error(`It could not be added: ${error.message}`),
       );
   told = false;
+  letToFront();
   await ask("window/open", {}, hear).finally(endLine);
 }

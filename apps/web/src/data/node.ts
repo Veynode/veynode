@@ -1,4 +1,4 @@
-import type { Around } from "@veynode/chat/log"
+import { type Around, hadArrived, isSamePrompt } from "@veynode/chat/log"
 import {
   type Agent,
   type AgentInfo,
@@ -13,28 +13,30 @@ import {
   type Results,
   type Session,
   type SessionState,
+  serverOfKey,
+  type OwnApp,
 } from "@veynode/protocol"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 
-import { AppStore } from "./apps"
+import { AppStore, type Keeping } from "./apps"
 import { DesktopStore } from "./desktop"
 import { HOSTED } from "./hosted"
 import { earlyOf } from "./early"
 import type { KeptChats } from "./kept-chats"
-import type { AppStorage } from "./app-storage"
 import { type KeptTalks, talksOf } from "./kept-talks"
 import { Disconnected, isHidden, Link, type LinkSocket, type LinkStatus, type NodeEvent, PageSocket } from "./link"
-import { judgeKey, linkAddress } from "./link-key"
+import { judgeKey, openLink } from "./link-key"
 import { type NodeView, nothingYet, told } from "./node-view"
 import { isOwnHost, Nodes, OWN, type Place } from "./nodes"
 import { awake, notLoaded, OpenSessions, type SessionView, UNSEEN_MS } from "./open-sessions"
 import { Parts } from "./parts"
 import { TerminalStore } from "./terminals"
-import { editOf, unsent } from "./unsent"
+import { editOf, NEW_CHAT, unsent } from "./unsent"
 import { WebStore } from "./web"
 
 /** What can be taken away, and brought back for a moment. */
-export type Leaving = "session" | "server" | "agent"
+/** `own`: an App of Veynode's own. */
+export type Leaving = "session" | "server" | "agent" | "own"
 
 const LAPSE_MS = 1500
 const PATIENCE_MS = 20_000
@@ -43,16 +45,23 @@ const PATIENCE_MS = 20_000
 const ALONE: string[] = []
 const REFUSED_STATE: SessionState = { ...notLoaded.state, starting: false }
 /** How long a prompt waits for a new connection, before the person has its words back. */
-const AWAY_MS = 10_000
+const AWAY_MS = 60_000
 /** One that is what the connection breaks at would come again and again. */
 const MOST_TRIES = 3
 /** `randomUUID` is only there over HTTPS. */
-const madeId = () => crypto.getRandomValues(new Uint32Array(4)).join("-")
+export const madeId = () => crypto.getRandomValues(new Uint32Array(4)).join("-")
 
 type Listener = () => void
 
 /** A session that waits for its first prompt. */
 type Draft = { agent: string; cwd: string | undefined; beside: string; id: Promise<string> }
+
+/**
+ * A prompt that the person has back because the connection went, and that may have arrived. The same words go again under
+ * its id, by which the node knows them. `way`: how it was sent, and for a first one what its chat was to be.
+ */
+type Lost = { way: string; sessionId: string; id: string; prompt: PromptContent[] }
+const FIRST = "first "
 
 /** Everything the page knows of a computer's node, kept up to date by what the node sends. */
 export class NodeStore {
@@ -92,23 +101,25 @@ export class NodeStore {
   /** Until more is said of a connection that went. */
   #patience: ReturnType<typeof setTimeout> | undefined
   #draft: Draft | undefined
+  #lost: Lost[] = []
   /** What the person set for the next session, by agent: it holds when they choose another folder. */
   #chosen = new Map<string, Params<"session/create">["config"]>()
 
   /**
    * `kept`: its chats as they were when it was last connected, until it says what there is now. `talks`: what was said in
-   * some of them. `storage`: what its Apps keep in this browser.
+   * some of them. `keeping`: what its Apps keep in this browser.
    */
   constructor(
     connect: () => LinkSocket,
     kept?: KeptChats,
     private readonly talks?: KeptTalks,
-    storage?: () => Promise<AppStorage>,
+    keeping?: Keeping,
   ) {
     this.apps = new AppStore(
       (method, params) => this.request(method, params),
       (sessionId) => this.#agentOf(sessionId) !== undefined,
-      storage,
+      keeping,
+      (since) => this.#known.protocol >= since,
     )
     this.#sessions = new OpenSessions(
       {
@@ -117,6 +128,7 @@ export class NodeStore {
         has: (sessionId) => this.has(sessionId),
         canPause: () => this.#known.protocol >= PAUSES_SINCE,
         onTabs: (sessionId, state) => this.#keepTabs(sessionId, state),
+        onPrompts: (sessionId, isHere) => this.#haveArrived(sessionId, isHere),
       },
       talks,
     )
@@ -243,23 +255,31 @@ export class NodeStore {
 
   /** Sends the first prompt. The session is read when this is done, so its page has it from its first moment. */
   async begin(agent: string, cwd: string | undefined, prompt: PromptContent[], folders = ALONE): Promise<string> {
-    let sessionId = await this.draft(agent, cwd, folders)
-    const id = madeId()
-    const send = () => this.request("session/prompt", { sessionId, prompt, id, first: true })
-    await this.#surely(async (again) => {
+    const way = FIRST + [agent, cwd, ...folders].join("\n")
+    const lost = this.#lost.find((one) => one.way === way && isSamePrompt(one.prompt, prompt))
+    let sessionId = lost?.sessionId
+    const id = lost?.id ?? madeId()
+    const send = async () => {
+      sessionId ??= await this.draft(agent, cwd, folders)
+      await this.request("session/prompt", { sessionId, prompt, id, first: true })
+      return sessionId
+    }
+    const sent = this.#surely(async (again) => {
       try {
         return await send()
       } catch (error) {
-        if (!again || error instanceof Disconnected) throw error
+        if (!(again || lost) || error instanceof Disconnected) throw error
         // It never got there, and somebody else has that session by now, or it is gone.
-        sessionId = await this.draft(agent, cwd, folders)
+        sessionId = undefined
         return await send()
       }
     }, AWAY_MS)
+    // Without a chat it was sent nowhere.
+    const begun = await this.#orLost(sent, () => sessionId && { way, sessionId, id, prompt })
     this.#draft = undefined
     this.#chosen.delete(agent)
-    await this.#sessions.read(sessionId)
-    return sessionId
+    await this.#sessions.read(begun)
+    return begun
   }
 
   /** What is said in the sessions, for the pages that show them: each of these is explained in `OpenSessions`. */
@@ -312,12 +332,15 @@ export class NodeStore {
   }
 
   prompt(sessionId: string, prompt: PromptContent[]): Promise<void> {
-    const id = madeId()
+    const id = this.#idOf("now", sessionId, prompt)
     // From an older node it would be there twice.
     const knowsAgain = this.#known.protocol >= PROMPT_IDS_SINCE
     const takeAway = knowsAgain ? this.#sessions.expect(sessionId, id, prompt) : () => {}
     return this.#sessions.atEnd(sessionId, () =>
-      this.#surely(() => this.request("session/prompt", { sessionId, prompt, id }), AWAY_MS).catch((error: unknown) => {
+      this.#orLost(
+        this.#surely(() => this.request("session/prompt", { sessionId, prompt, id }), AWAY_MS),
+        () => ({ way: "now", sessionId, id, prompt }),
+      ).catch((error: unknown) => {
         takeAway()
         throw error
       }),
@@ -333,8 +356,40 @@ export class NodeStore {
 
   /** Has the node send it at that time. */
   async promptLater(sessionId: string, prompt: PromptContent[], at: number): Promise<void> {
-    const id = madeId()
-    await this.#surely(() => this.request("session/send_later", { sessionId, prompt, id, at }), AWAY_MS)
+    const id = this.#idOf("later", sessionId, prompt)
+    const sent = this.#surely(() => this.request("session/send_later", { sessionId, prompt, id, at }), AWAY_MS)
+    await this.#orLost(sent, () => ({ way: "later", sessionId, id, prompt }))
+  }
+
+  /** The one it had when it was sent before, if nobody knows whether that arrived. */
+  #idOf(way: string, sessionId: string, prompt: PromptContent[]): string {
+    const isIt = (one: Lost) => one.way === way && one.sessionId === sessionId && isSamePrompt(one.prompt, prompt)
+    return this.#lost.find(isIt)?.id ?? madeId()
+  }
+
+  /** Remembers what goes back to the person without an answer, until the node has said something of it. */
+  async #orLost<T>(sent: Promise<T>, lost: () => Lost | "" | undefined): Promise<T> {
+    const remember = (isLost: boolean) => {
+      const one = lost()
+      if (one) this.#lost = [...this.#lost.filter(({ id }) => id !== one.id), ...(isLost ? [one] : [])]
+    }
+    try {
+      const result = await sent
+      remember(false)
+      return result
+    } catch (error) {
+      remember(error instanceof Disconnected)
+      throw error
+    }
+  }
+
+  /** What the person has back is there after all: a second time it would be done twice. */
+  #haveArrived(sessionId: string, isHere: (id: string) => boolean): void {
+    const arrived = this.#lost.filter((one) => one.sessionId === sessionId && isHere(one.id))
+    if (arrived.length === 0) return
+    this.#lost = this.#lost.filter((one) => !arrived.includes(one))
+    for (const { way, prompt } of arrived)
+      unsent.change(way.startsWith(FIRST) ? NEW_CHAT : sessionId, (now) => hadArrived(now, prompt))
   }
 
   /** Takes a prompt that waits back. It is nowhere else then, so its answer is waited for however long it takes. */
@@ -349,21 +404,33 @@ export class NodeStore {
 
   /**
    * Asks for what a node does once, however often it is asked: when the connection goes before the answer, nobody knows
-   * whether it arrived. Without a new one within `most` ms it fails, and so it does where there was none to begin with.
+   * whether it arrived. With `most` it also waits where there is none to begin with, as on a phone that has just come
+   * back to the page, and fails without a new one within so many ms. Without `most` it then fails at once.
    */
   async #surely<T>(ask: (again: boolean) => Promise<T>, most?: number): Promise<T> {
-    for (let tried = 1; ; tried++) {
+    let tried = 0
+    for (let again = false; ; again = true) {
       const wasOnline = this.#link.status === "online"
       try {
-        return await ask(tried > 1)
+        return await ask(again)
       } catch (error) {
-        if (!(error instanceof Disconnected) || !wasOnline || this.#isOver) throw error
+        if (!(error instanceof Disconnected) || this.#isOver) throw error
+        if (wasOnline) tried++
+        // Its computer is known to be off.
+        else if (most === undefined || this.#link.away) throw error
         if (most !== undefined && tried === MOST_TRIES) throw error
         const isBack = new Promise<true>((resolve) => this.#waiting.push(() => resolve(true)))
-        const isThere = most === undefined ? await isBack : await Promise.race([isBack, awake(most)])
+        const isThere = most === undefined ? await isBack : await Promise.race([isBack, this.#hope(most)])
         if (!isThere) throw error
       }
     }
+  }
+
+  /** Until so many ms are over in which the page runs, or no new connection will be of use. */
+  async #hope(ms: number): Promise<false> {
+    const isOfNoUse = () => this.#isOver || this.#link.status === "outdated" || this.#link.status === "locked"
+    for (let left = ms; left > 0 && !isOfNoUse(); left -= 500) await awake(500)
+    return false
   }
 
   /** What the person changes with it shows at once, and is as it was when it fails. */
@@ -415,11 +482,13 @@ export class NodeStore {
     }
     const isThere = () => {
       if (kind === "session") return this.has(id)
-      const { servers, agents } = this.#known
+      const { servers, agents, config } = this.#known
+      if (kind === "own") return config[id as OwnApp]
       return kind === "server" ? servers.some(({ name }) => name === id) : agents.some((agent) => agent.id === id)
     }
     const remove = () => {
       if (kind === "session") return this.request("session/remove", { sessionId: id })
+      if (kind === "own") return this.request("config/set", { [id]: false })
       return kind === "server" ? this.request("server/remove", { name: id }) : this.request("agent/remove", { id })
     }
     const ask = async (): Promise<void> => {
@@ -543,10 +612,14 @@ export class NodeStore {
         this.#tell(event)
         if (event.global) this.#keepBench(event.global.session.id, event.global.bench.tabs)
         this.#sessions.online()
+        // Its chat is in the list, though it may be there for what somebody else has sent.
+        for (const { way, sessionId } of this.#lost)
+          if (way.startsWith(FIRST) && this.has(sessionId)) void this.#sessions.readAhead(sessionId)
         // Also one that was opened behind another, or has a new connection there.
         if (isHidden()) this.#sessions.rest()
         void this.talks?.only(event.sessions.map(({ id }) => id))
         this.terminals.online()
+        this.apps.connected()
         for (const goOn of this.#waiting.splice(0)) goOn()
         return
       case "session_removed": {
@@ -569,6 +642,10 @@ export class NodeStore {
         return this.desktop.ended(event.channel, event.taken)
       case "web_closed":
         return this.web.ended(event.channel, event.taken, event.why)
+      case "app_call":
+        return void this.apps.use(event)
+      case "web_wanted":
+        return this.web.onWanted?.(event.sessionId, event.tabId, event.url)
       case "notice":
         return this.onNotice(event.notice)
       case "appearance":
@@ -610,7 +687,7 @@ export class NodeStore {
 
   #show(change: Partial<NodeView>): void {
     this.#known = { ...this.#known, ...change }
-    const { sessions, servers, agents, removedAgents } = this.#known
+    const { sessions, servers, agents, removedAgents, config } = this.#known
     const isLeaving = ({ id }: Agent) => this.#leaving.has(`agent ${id}`)
     const view =
       this.#leaving.size === 0
@@ -620,6 +697,7 @@ export class NodeStore {
             sessions: sessions.filter(({ id }) => !this.#leaving.has(`session ${id}`)),
             servers: servers.filter(({ name }) => !this.#leaving.has(`server ${name}`)),
             agents: agents.filter((agent) => !isLeaving(agent)),
+            config: { ...config, git: config.git && !this.#leaving.has("own git") },
             // Its chats still show its name and its mark.
             removedAgents: [...removedAgents, ...agents.filter(isLeaving)],
           }
@@ -628,26 +706,37 @@ export class NodeStore {
   }
 }
 
+/** As that computer said last. */
+const mayGoStraight = (computerId: string): boolean =>
+  nodes.view().places.find(({ id }) => id === computerId)?.view.config.directLines !== false
+
 /** Opens the way to the node this page comes from, or to that of another computer. */
 const connectTo = (computerId?: string) => (): LinkSocket => {
-  if (!HOSTED) return new WebSocket(linkAddress(computerId))
+  if (!HOSTED) return openLink(computerId)
   const socket = new PageSocket()
   // Loaded only here: a page of a computer has no use for it.
   const play = async () => {
     if (computerId === undefined) (await import("./far/own-node")).playOwn(socket)
-    else (await import("./far/far-socket")).playFar(socket, computerId)
+    else (await import("./far/far-socket")).playFar(socket, computerId, () => mayGoStraight(computerId))
   }
   play().catch(() => socket.lose())
   return socket
 }
 
-const storageOf = (computerId: string) => async () => (await import("./app-storage")).storageOf(computerId)
+/** For the chats on a computer. An App finds what it kept wherever it is opened: it goes by the computer of its server. */
+const keepingOf = (computerId: string): Keeping => ({
+  load: async () => (await import("./app-storage")).appStorage,
+  boxOf: (server) => {
+    const { name, of = computerId } = serverOfKey(server)
+    return `${of === node.view().here ? OWN : of} ${name}`
+  },
+})
 
 /**
  * The node that serves this page, or in development the one behind Vite: whose settings the pages show. A gateway's page
  * has none, and plays it itself.
  */
-export const node = new NodeStore(connectTo(), undefined, talksOf(OWN), storageOf(OWN))
+export const node = new NodeStore(connectTo(), undefined, talksOf(OWN), keepingOf(OWN))
 // A phone drops the connections of a page nobody looks at: they are made again at once, not with the next try.
 if (typeof window !== "undefined") {
   const back = () => {
@@ -673,7 +762,7 @@ if (typeof window !== "undefined") {
 /** That one and the other computers', whose chats the pages show too. */
 export const nodes = new Nodes(
   node,
-  (computerId, kept) => new NodeStore(connectTo(computerId), kept, talksOf(computerId), storageOf(computerId)),
+  (computerId, kept) => new NodeStore(connectTo(computerId), kept, talksOf(computerId), keepingOf(computerId)),
   HOSTED ? undefined : () => isOwnHost(location.hostname),
 )
 
@@ -712,6 +801,20 @@ export function usePlaceWith(sessionId: string): Place | undefined {
     return place.node.has(sessionId) ? place : undefined
   }
   return useSyncExternalStore(nodes.subscribe, read, read)
+}
+
+/** The computer that others know by this id. `of`: as in an App. Undefined for none, and for one that is gone. */
+export function usePlaceAt(of: string | undefined): Place | undefined {
+  const read = () => (of === undefined ? undefined : nodes.at(of))
+  return useSyncExternalStore(nodes.subscribe, read, read)
+}
+
+const namesNow = () => JSON.stringify(nodes.view().places.map(({ device, name }) => [device, name]))
+/** What the computers are called, by the ids that others know them by. Another one only when a name is. */
+export function useNameOf(): (of: string) => string | undefined {
+  const names = useSyncExternalStore(nodes.subscribe, namesNow, namesNow)
+  const all = new Map(JSON.parse(names) as [string | null, string][])
+  return (of) => all.get(of)
 }
 
 /** A chat by its id, also one that is in no list. */

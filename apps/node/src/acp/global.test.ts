@@ -12,6 +12,7 @@ import { McpEntry } from "../mcp/entry";
 import { McpServers } from "../mcp/servers";
 import { ConfigStore } from "../store/config";
 import { SessionStore } from "../store/session-store";
+import { SuggestedApps } from "../store/suggested-apps";
 import { Awake } from "./awake";
 import type { BaseSession } from "./base-session";
 import { IdleAgents } from "./idle-agents";
@@ -54,9 +55,13 @@ function start(): void {
       config: new ConfigStore(home),
       terminals: new TerminalClient(home, []),
       screens: {} as Screens,
+      others: () => [],
       web: {} as WebPages,
       isVeynode: () => false,
+      secrets: () => [],
       isTaken: () => false,
+      storeApps: () => Promise.resolve([]),
+      suggested: new SuggestedApps(home),
       appear: () => 0,
       entry: new McpEntry(),
       awake: new Awake(
@@ -99,7 +104,7 @@ async function openBoard(): Promise<{ appId: string; tabId: string }> {
   const { apps, bench } = sessions.global;
   if (servers.all().length === 0)
     servers.add("board", { command: `"${process.execPath}" "${join(home, "server.cjs")}"`, env: {} });
-  const appId = await apps.open("board", "board");
+  const appId = await apps.open({ server: "board", tool: "board" });
   return { appId, tabId: bench.open({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }) };
 }
 
@@ -108,7 +113,9 @@ test("an App goes to a chat with what it showed and what its agent is to know, a
   const { appId, tabId } = await openBoard();
   const beside = chat();
   global.apps.note(appId, "Three are open", true);
+  global.apps.keepState(appId, { filter: "open" });
   await sessions.sendTab(idOf(global), tabId, idOf(beside));
+  expect(beside.apps.state(appId)).toEqual({ filter: "open" });
   expect([global.bench.all, global.apps.notes]).toEqual([[], []]);
   expect(beside.bench.all).toMatchObject([{ id: tabId, kind: "app", appId, title: "board" }]);
   expect(last("app_result")).toMatchObject({ appId, result: { content: [{ text: "board is done" }] } });
@@ -116,7 +123,9 @@ test("an App goes to a chat with what it showed and what its agent is to know, a
   expect(beside.apps.takeNotes().blocks).toMatchObject([{ text: expect.stringContaining("Three are open") }]);
 
   const { length } = logged;
+  beside.apps.keepState(appId, { filter: "done" });
   await sessions.sendTab(idOf(beside), tabId, idOf(global));
+  expect(global.apps.state(appId)).toEqual({ filter: "done" });
   expect(global.bench.all.map(({ id }) => id)).toEqual([tabId]);
   // It knew the App already.
   expect(logged).toHaveLength(length);

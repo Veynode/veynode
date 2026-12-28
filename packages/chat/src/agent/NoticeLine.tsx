@@ -27,6 +27,7 @@ import {
 } from "lucide-react"
 import { createContext, use, useState } from "react"
 
+import { Elapsed } from "../parts/Elapsed"
 import { useKept } from "../parts/kept"
 import { TalkCard, TalkCardFoot } from "../parts/TalkCard"
 import { canRetry, type Trouble } from "./failures"
@@ -37,8 +38,8 @@ import { useIsPast } from "./use-is-past"
 export type OnRetry = () => Promise<void>
 export const RetryContext = createContext<OnRetry | null>(null)
 
-/** Leads to where the person signs in to the agent. `inTerminal`: to the one with this id, by its own program. */
-export type OnSignIn = (inTerminal?: string) => void
+/** Leads to where the person signs in to the agent. `itself`: to the one with this id, by its own program. `hasKey`: with a key. */
+export type OnSignIn = (how: { itself?: string | undefined; hasKey?: boolean | undefined }) => void
 export const SignInContext = createContext<OnSignIn | null>(null)
 
 /** Goes to another chat, by its id. */
@@ -85,6 +86,12 @@ export function NoticeLine({ item }: { item: NoticeItem }) {
     return (
       <Marker variant="separator" data-status={item.summary} className="py-2 text-sm tabular-nums">
         <MarkerContent>{detail ? `${title} · ${detail}` : title}</MarkerContent>
+        {item.startedAt !== undefined && (
+          // With its room from the beginning, or the words would move as it comes.
+          <span className="min-w-[3ch] flex-none">
+            <Elapsed since={item.startedAt} />
+          </span>
+        )}
       </Marker>
     )
   if (chat)
@@ -172,9 +179,9 @@ export function FailureCard({ item }: { item: NoticeItem }) {
                 data-way-on={changesModel ? undefined : ""}
                 variant="ghost"
                 size="lg"
-                onClick={() => signIn(item.signsInTo)}
+                onClick={() => signIn({ itself: item.signsInTo, hasKey: item.hasKey })}
               >
-                Sign in
+                {item.hasKey ? "Change key" : "Sign in"}
               </Button>
             )}
             {changesModel && (

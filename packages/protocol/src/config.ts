@@ -26,20 +26,39 @@ export type Appearance = {
 export const PREVENT_SLEEP = ["never", "working", "waiting", "always"] as const;
 export type PreventSleep = (typeof PREVENT_SLEEP)[number];
 
+export const SYNC_SINCE = ["week", "month", "all"] as const;
+export type SyncSince = (typeof SYNC_SINCE)[number];
+
 /** What the person set in `config.json`, in Settings or by hand. */
 export type Config = {
   terminal: TerminalConfig;
   /** Whether agents may ask to use this computer's apps. */
   computerUse: boolean;
-  /** Whether both Command keys send the window in front to a chat, while the window of `vn desktop` is open on a Mac. */
+  /** Whether both Command keys, or both Ctrl keys, send the window in front to a chat, while `vn desktop` is open. */
   windowShots: boolean;
+  /** Only Windows and a Mac have these three. Whether the taskbar or the Dock says which chats wait, and has the last ones in a menu. */
+  taskbar: boolean;
+  /** Whether Veynode has an icon beside the clock, or in the menu bar. */
+  trayIcon: boolean;
+  /** Whether the menu of a folder has "Open in Veynode", as long as Veynode is with the person's other apps. */
+  folderMenu: boolean;
   /** The browser that is a tab beside a session. */
   web: WebConfig;
   /** Whether it changes to a new version by itself, while nobody and no agent uses it. */
   autoUpdate: boolean;
   preventSleep: PreventSleep;
-  /** Whether the Git App that comes with Veynode is used here. It is called as in `OWN_APPS`. */
+  /** Whether all sessions of its agents are chats here, also those begun elsewhere. */
+  syncChats: boolean;
+  /** Of these only the ones used in that time. */
+  syncSince: SyncSince;
+  /** Whether agents may name an App of the Marketplace by themselves. A node before `SUGGESTS_SINCE` does not say. */
+  suggestApps: boolean;
+  /** Whether it and another device may reach each other without the relay. A node before `ROUTES_SINCE` does not say. */
+  directLines: boolean;
+  /** Whether the person has the Git App here. It is called as in `OWN_APPS`. */
   git: boolean;
+  /** Whether that gets new versions by itself, as long as `autoUpdate` lets Veynode do so. */
+  gitAutoUpdate: boolean;
   /** This computer's, wherever it is shown. Without one it has the usual one of its kind. */
   icon?: ChosenIcon | undefined;
   /** What the person calls this computer, wherever it is shown. Without it, it is called as its system says. */
@@ -52,8 +71,16 @@ export const defaultConfig: Config = {
   terminal: { theme: "Default", fontFamily: "JetBrains Mono", fontSize: 13 },
   computerUse: true,
   windowShots: true,
+  taskbar: true,
+  trayIcon: true,
+  folderMenu: true,
   autoUpdate: true,
   preventSleep: "waiting",
+  syncChats: false,
+  syncSince: "month",
+  suggestApps: true,
+  directLines: true,
   git: true,
+  gitAutoUpdate: true,
   web: { engine: AUTO_ENGINE, closedToAgents: [] },
 };

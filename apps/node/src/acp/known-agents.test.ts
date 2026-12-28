@@ -5,7 +5,9 @@ import { join } from "node:path";
 
 import { checkAgent } from "./agents";
 import { install } from "./install";
-import { commandOf, KnownAgents, signInFile } from "./known-agents";
+import { KnownAgents, signInFile } from "./known-agents";
+import { commandOf } from "./sign-in-ways";
+import { NOBODY, visit } from "./visit";
 
 /** It is signed in once there is a file `signed-in` beside it, which its sign-in in the browser makes. */
 const AGENT = `
@@ -19,15 +21,17 @@ agent({ name: "fake" })
     authMethods: [
       { id: "browser", name: "In the browser" },
       { id: "yes", name: "Says yes" },
+      { id: "waits", name: "Waits for the person" },
+      { id: "key", name: "Key", type: "env_var", vars: [{ name: "FAKE_KEY" }] },
       { id: "terminal", name: "In a terminal", type: "terminal", args: ["--login"], env: { HOW: "it's me" } },
     ],
   }))
   .onRequest("authenticate", ({ params }) => {
     if (params.methodId === "browser") writeFileSync(file, "");
-    return {};
+    return params.methodId === "waits" ? new Promise(() => {}) : {};
   })
   .onRequest("session/new", () => {
-    if (!existsSync(file)) throw RequestError.authRequired();
+    if (!existsSync(file) && process.env.FAKE_KEY !== "right") throw RequestError.authRequired();
     return { sessionId: "s" };
   })
   .connect(ndJsonStream(
@@ -67,6 +71,22 @@ test("an agent of one's own is there from then on, and is signed in to in the br
   await expect(agents.signIn(id, "yes", () => {})).rejects.toThrow("nobody is signed in");
   expect(await agents.signIn(id, "browser", () => {})).toBeNull();
   expect((await only()).signedIn).toBeUndefined();
+});
+
+test("a sign-in in the browser ends at once when it is stopped, or the person takes another way", async () => {
+  await add();
+  const { id } = await only();
+  const begin = () => agents.signIn(id, "waits", () => {}).catch((error: Error) => error.message);
+  await agents.signIns(id);
+  const first = begin();
+  // Before the agent runs.
+  await Promise.resolve();
+  agents.going.stop(id);
+  expect(await first).toContain("was stopped");
+  const second = begin();
+  await Promise.resolve();
+  await agents.signIn(id, "terminal", () => {});
+  expect(await second).toContain("was stopped");
 });
 
 test("which agents there are is known without starting any", async () => {
@@ -227,4 +247,43 @@ test("a sign-in on Windows keeps its quotes and is no script that has to be allo
   expect(line("C:/o'n/sign-in.ps1")).toContain(
     "Invoke-Expression (Get-Content -Raw -Encoding UTF8 -LiteralPath 'C:/o''n/",
   );
+});
+
+test("what an agent runs on may come only when it starts, and is then what starts it", async () => {
+  let runtime = "";
+  const program = {
+    ...{ id: "late", name: "Late", signIn: "" },
+    env: async () => {
+      runtime = process.execPath;
+      return {};
+    },
+    command: () => [runtime, join(home, "agent.ts")],
+  };
+  const ways = await visit(program, 20_000, NOBODY, ({ signIns }) => Promise.resolve(signIns.length));
+  expect(ways).toBe(5);
+});
+
+test("a key is kept once the agent takes it, for each start and over an update, and goes with the agent", async () => {
+  await add();
+  const { id } = await only();
+  const kept = () => readFileSync(join(home, "agents.json"), "utf8");
+  await expect(agents.signIn(id, "key", () => {})).rejects.toThrow("FAKE_KEY is missing");
+  await expect(agents.signIn(id, "key", () => {}, { FAKE_KEY: "wrong" })).rejects.toThrow("does not take it");
+  expect(kept()).not.toContain("wrong");
+  expect(await agents.signIn(id, "key", () => {}, { FAKE_KEY: "right" })).toBeNull();
+  expect((await only()).signedIn).toBeUndefined();
+  expect(await new KnownAgents([], home).find(id)!.env!()).toEqual({ FAKE_KEY: "right" });
+  agents.remove(id);
+  expect(kept()).not.toContain("FAKE_KEY");
+});
+
+test("one that cannot be asked is signed out from when it said so in a chat until it answers in one", async () => {
+  const own = { id: "own", name: "Own", command: () => [], signIn: "" };
+  const known = new KnownAgents([own], home);
+  expect(await known.isSignedOut("own")).toBe(false);
+  known.answered("own", false);
+  expect(await known.isSignedOut("own")).toBe(true);
+  known.answered("own", true);
+  expect(await known.isSignedOut("own")).toBe(false);
+  known.close();
 });

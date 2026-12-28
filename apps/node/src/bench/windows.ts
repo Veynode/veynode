@@ -1,4 +1,4 @@
-import type { DesktopPicture, DesktopWindow } from "@veynode/protocol";
+import type { DesktopPicture, DesktopWindow, ScreenBox } from "@veynode/protocol";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +15,7 @@ type Window = {
   is_focused?: boolean;
   visible?: boolean;
   minimized?: boolean;
-  bounds?: { width: number; height: number };
+  bounds?: ScreenBox;
 };
 
 type Permissions = { screen_recording?: { state: string } };
@@ -41,7 +41,7 @@ async function ask(hands: string[], args: string[], failed: string): Promise<unk
   if (ok) return data;
   throw new Error(
     error?.code === "PERM_DENIED"
-      ? "macOS does not let Veynode do this yet: open Settings, Computer use, on that computer"
+      ? "macOS does not let Veynode do this yet: open Settings, Computers, on that computer"
       : failed,
   );
 }
@@ -51,12 +51,22 @@ export async function listWindows(hands: string[]): Promise<DesktopWindow[]> {
   return (await windowsThere(hands)).map(({ id, app_name, title }) => ({ id, app: app_name, title: title ?? "" }));
 }
 
-/** The one that is in front of the others of a program, by its process. */
-export const frontWindow = async (hands: string[], pid: number): Promise<string | undefined> =>
-  (await windowsThere(hands)).find((window) => window.pid === pid)?.id;
+/**
+ * The one that is in front of the others of a program, by its process. `bounds`: where it is on the screen. To ask for
+ * those of its `app` alone takes a third of the time, but it may be called something else there.
+ */
+export async function frontWindow(
+  hands: string[],
+  pid: number,
+  app: string,
+): Promise<Pick<Window, "id" | "bounds"> | undefined> {
+  const isIts = (window: Window) => window.pid === pid;
+  const its = await windowsThere(hands, ["--app", app]).catch(() => []);
+  return its.find(isIts) ?? (await windowsThere(hands)).find(isIts);
+}
 
-async function windowsThere(hands: string[]): Promise<Window[]> {
-  const windows = (await ask(hands, ["list-windows"], "The windows there could not be listed")) as Window[];
+async function windowsThere(hands: string[], which: string[] = []): Promise<Window[]> {
+  const windows = (await ask(hands, ["list-windows", ...which], "The windows there could not be listed")) as Window[];
   return windows
     .filter(({ visible, minimized, bounds }) => {
       const side = bounds ? Math.min(bounds.width, bounds.height) : LEAST_SIDE;
@@ -94,16 +104,25 @@ async function take(hands: string[], what: string, most: number, failed: string)
   }
 }
 
-/** A PNG made smaller: a picture stays in the conversation for good. */
-export async function smallPicture(path: string, most: number): Promise<DesktopPicture> {
+/** The program that does it on a Mac: scripts/build-mac-apps.ts. */
+let shrinker: string | undefined;
+export const shrinkWith = (program: string | undefined): void => void (shrinker = program);
+
+/** A part of a window, from 0 to 1 of its size. */
+export type Part = { x: number; y: number; width: number; height: number };
+const partOf = (part: Part | undefined): string[] =>
+  part === undefined ? [] : [part.x, part.y, part.width, part.height].map((one) => one.toFixed(4));
+
+/** `part`: only that, where the program of a Mac makes it. A PNG made smaller, and without the shadow a window has around it: a picture stays in the conversation for good. */
+export async function smallPicture(path: string, most: number, part?: Part): Promise<DesktopPicture> {
   const small = path.replace(/png$/, "jpg");
-  // A PNG has its size at the same place always. By itself sips would make a small picture larger.
-  const png = readFileSync(path);
-  const side = Math.min(most, Math.max(png.readUInt32BE(16), png.readUInt32BE(20)));
-  const how = ["-s", "format", "jpeg", "-s", "formatOptions", "70", "-Z", String(side)];
-  // sips leaves the see-through corners of a window white, Bun makes them black. Elsewhere windows have none.
-  if (process.platform === "darwin") await answerOf(["/usr/bin/sips", ...how, path, "--out", small], process.env);
-  else await new Bun.Image(path).resize(side, side, { fit: "inside" }).jpeg({ quality: 70 }).write(small);
-  const [file, mimeType] = existsSync(small) ? [small, "image/jpeg"] : [path, "image/png"];
-  return { data: readFileSync(file).toString("base64"), mimeType };
+  if (shrinker) await answerOf([shrinker, "shrink", path, small, String(most), ...partOf(part)], process.env);
+  // Elsewhere a window comes without a shadow.
+  if (!existsSync(small)) {
+    const png = readFileSync(path);
+    // A PNG has its size at the same place always.
+    const side = Math.min(most, Math.max(png.readUInt32BE(16), png.readUInt32BE(20)));
+    await new Bun.Image(png).resize(side, side, { fit: "inside" }).jpeg({ quality: 70 }).write(small);
+  }
+  return { data: readFileSync(small).toString("base64"), mimeType: "image/jpeg" };
 }

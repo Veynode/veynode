@@ -32,6 +32,7 @@ navigator.openOverlay("rename", { param: "42" }); // ?sheet=rename:42; the view 
 navigator.up();                                  // up one level
 navigator.back();                                // browser back
 navigator.backTo(url);                           // the same if url is the page before, otherwise replaces
+navigator.reset(url);                            // begins anew there, with nothing to go back to, such as after signing out
 
 function Shell() {
   return useMode() === "stack"
@@ -44,6 +45,8 @@ function Shell() {
   <OverlayHost />
 </StackProvider>
 ```
+
+A `Link` with `prepare` has its page built while it is still pressed, so that it is there on the click. `StackView` does so by itself, `SplitView` in the slots named in `prepares={["main"]}`: the page then lies over the box that the layout gives the slot, which has to be positioned and not sized by the page.
 
 `OverlayHost` draws a plain sheet or dialog. To use the dialog of your own design system, pass `render`: it gets `content`, `close`, `closing` and `onGone`. Draw it closed while `closing` is true and call `onGone` when it has left the screen; until then the host keeps it. A dialog that handles Escape itself also needs `closeOnEscape={false}`. The host gives the focus back.
 
@@ -76,12 +79,20 @@ In a normal Safari tab the browser's own toolbar is at the bottom and `env(safe-
 
 Since iOS 26 the status bar and the address bar float over the page, but Safari still lays the page out only between them, and `env()` also reports 0. By default this leaves a blank strip at the top and bottom that page scrolling and transitions cannot reach. `StackView` extends into them by itself (turn it off with `edgeToEdge={false}`):
 
-- How it works: Safari paints the part of the document that is scrolled out of the window under the two bars. So the document is made taller at the top and bottom (padding on `<body>`), a script holds the window in the middle and fingers cannot scroll it, and the page layer extends by the same amount at the top and bottom. The size and position of the app's own layout do not change.
+- How it works: Safari paints the part of the document that is scrolled out of the window under the two bars. So the document is made taller at the top and bottom (padding on `<body>`), a script holds the window in the middle and fingers cannot scroll it (`touch-action` on `<html>`), and the page layer extends by the same amount at the top and bottom. The size and position of the app's own layout do not change.
 - The extended distance is already included in `--stack-inset-top` / `--stack-inset-bottom`, so pages need no changes. A page that is in no stack, such as an error in place of the app, goes in `LonePage`, which does the same and needs no provider. For anything else there are `--stack-bleed-top` / `--stack-bleed-bottom` and `useBleed()`. They run a little past the screen; `--stack-edge-top` / `--stack-edge-bottom` say how far its edges are from the window, for what has to end there, such as a picture. They go by measured phones and are 0 where the bars are not the usual ones.
 - The person can hide the toolbar (in the menu of Safari's address bar): a small address is left and the window is taller. `--stack-inset-bottom` is less by as much (`--stack-bars-away`), so what rests at the foot of a page glides down with it.
 - Safari clips `position: fixed` to the area between the two bars, so it cannot extend. `OverlayHost` is the exception: `fixed` inside it is relative to the whole screen, so the backdrop and sheets can fill it. The same goes for a custom `render`; just keep clear with `--stack-inset-*`.
 - It is only on when all of these are true: a Safari tab on iOS 26 or later, the view exactly fills the window, and the document itself does not scroll. PWAs, older systems and other browsers are unchanged. `SplitView` (including a phone in landscape) does not do this yet.
 - Pages can no longer rely on `window.scrollY` being 0. The address bar also does not shrink on scroll, because what scrolls is an area inside the page (same as before).
+
+### A tap on the status bar
+
+It brings the page in front to its top, in a Safari tab and in an app on the home screen, as in every app on iOS. Pages need nothing for it: what scrolls in the middle of the screen goes up, of one area in another the outer one, and a long list only flies over its first screens.
+
+- How it works: iOS tells a page nothing of the tap, it only scrolls the window to the top. So the window rests a little way down the document (in an app 1px, in a tab the room under the status bar), and goes up without a finger only for a tap. In a tab the view moves along with an `animation-timeline: scroll()`, so nothing is seen of it. Once iOS is done, after about a second, the window is put back.
+- Because of that animation `position: fixed` inside a view means the view and not the window, in a tab.
+- Nothing happens with the keyboard up, behind a sheet, or where an `<iframe>` outside that area is in view: a finger in a frame that is at its own top moves the window just like the tap does.
 
 ### An app on an iPhone's home screen
 
@@ -115,7 +126,7 @@ Handled by [`@veynode/keyboard`](../keyboard/README.md), which `StackProvider` i
 - `StackView` / `SplitView` end above the keyboard by themselves. Pages need no layout for the keyboard; just make sure the font size of inputs is at least 16px.
 - Sheets and dialogs in `OverlayHost` are lifted above the keyboard as a whole. When the keyboard rises for an overlay, the page behind does not move, and it does not jump when the overlay closes.
 - On a pop, when an overlay closes, or when a page becomes `inert`, inputs in the hidden page lose focus. On return, focus is not restored to an input, so the keyboard does not pop up again.
-- The edge swipe back never starts inside an input, so selecting text or dragging the cursor handle there does not trigger it. Browser tabs on iOS have their own swipe back, so by default it is left to the browser there; otherwise both would move the page at once. When there is no previous page to go back to (a deep link opened directly in a new tab), and when installed to the home screen, `StackView` does it. `swipeBack` can force it on or off.
+- The edge swipe back never starts inside an input, so selecting text or dragging the cursor handle there does not trigger it. Browser tabs on iOS have their own swipe back, so by default it is left to the browser there; otherwise both would move the page at once. On Android it is always left to the system. On iOS, when there is no previous page to go back to (a deep link opened directly in a new tab), and when installed to the home screen, `StackView` does it; on the home screen from anywhere on the page, as in iOS's own apps. `swipeBack` can force it on or off.
 - When `PageScroll` is at the bottom, it stays at the bottom as the keyboard rises and falls. For a chat, use `anchor="end"`.
 
 Before writing inputs and overlays, read the [keyboard rules](../keyboard/RULES.md). The manual regression checklist is in [TESTING.md](../keyboard/TESTING.md) and is shared by both packages.

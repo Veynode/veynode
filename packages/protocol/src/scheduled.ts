@@ -36,6 +36,11 @@ export const scheduledConfig = z.object({
   agent: z.string().min(1).max(200),
   /** The folder it works in. Without one each run gets an empty one of its own. */
   cwd: z.string().min(1).max(4000).optional(),
+  /**
+   * The chat it goes on in, each time. Its agent, its folder and what it may change are those of the chat then. Without
+   * one each run is a new chat. Since `TASKS_IN_CHATS_SINCE`.
+   */
+  chat: z.string().min(1).max(200).optional(),
   /** `never`: it only reads. `ask`: the person is asked before it changes anything. */
   changes: z.enum(["never", "ask", "allowed"]),
 });
@@ -69,8 +74,8 @@ export type ScheduledTask = ScheduledConfig & {
   createdAt: number;
   /** When it runs next. Not there once it is over, or while it is paused. */
   next?: number | undefined;
-  /** By whom: the person, or Veynode after several runs in a row that failed. */
-  paused?: "person" | "failures" | undefined;
+  /** By whom: the person, or Veynode after several runs in a row that failed, or as the chat it went on in is deleted. */
+  paused?: "person" | "failures" | "chat" | undefined;
   allowed: Allowance[];
   /** The newest first. */
   runs: ScheduledRun[];

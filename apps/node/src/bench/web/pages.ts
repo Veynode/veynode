@@ -1,10 +1,13 @@
 import {
+  type Config,
+  defaultConfig,
   engineOf,
   HAS_WORK,
   isLocalAddress,
   isOfSite,
   isSmallWindow,
   LENT,
+  type Notice,
   OWN_ENGINE,
   PAGE_RESTS_MS,
   phoneAgent,
@@ -20,6 +23,8 @@ import {
   type WebPointer,
   type WebPopup,
   type WebShow,
+  type WebSight,
+  type WebSize,
   type WindowSaid,
   YOURS_ENGINE,
   yoursOf,
@@ -28,16 +33,18 @@ import { beginning, isRead, plainText } from "@veynode/protocol/printed";
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
+import { isWindows } from "../../programs";
 import { removeFolder } from "../../store/held";
 import { hasDesktop } from "../displays";
 import type { Watching } from "../terminal";
 import { allowing, NotAllowed } from "./allow";
 import { PageFiles } from "./page-files";
-import { type Dialog, Hand, type Held } from "./act";
+import { type Dialog, Hand, type Held, QUIET_MS } from "./act";
 import { develop, Film, type Filmed, type FilmRights } from "./film";
 import { type FilmMaker, filmPage } from "./film-page";
 import { type Cast, OwnCast, PictureCast, type SendPicture, VideoCast } from "./casts";
 import { type BrowserEvent, type BrowserLink, BrowserProcess, type Fields } from "./cdp";
+import { entryIn } from "./app-place";
 import { AgentBrowser, type AgentBrowserProgram, type Reached } from "./agent-browser";
 import { OwnBrowser } from "./electron";
 import { type FoundBrowser, foundBrowsers } from "./engines";
@@ -45,7 +52,9 @@ import { agentOf } from "./headless";
 import { CRASHED, Hangs, Look, type PageSize } from "./look";
 import { Names } from "./names";
 import { loadRecorder, RecordedCast, recorderSwitches } from "./recorder";
-import { NotLinked, YourBrowser } from "./yours";
+import { Peek } from "./peek";
+import { ACTIVATOR, APP_ID, type Line, nameApp } from "./windows-shell";
+import { letsIn, NotLinked, usedAt, YourBrowser } from "./yours";
 
 /** Who shows the page of a tab. */
 export type Viewer = {
@@ -79,6 +88,8 @@ type Page = State & {
   agent?: Fields;
   /** What shows it to who watches. Without one nobody does. */
   cast?: Cast | undefined;
+  /** Who only looks at it has that. */
+  peek?: Viewer | undefined;
   /** Begins that once more. */
   showAgain?: () => Promise<void>;
   /** How they hear it. */
@@ -95,9 +106,9 @@ type Page = State & {
   /** What waits for that in an installed browser, which knows no `Veynode.login`: a request that it has stopped. */
   stoppedRequest?: string | undefined;
 };
-type Target = { targetId: string; type: string; openerId?: string };
+type Target = { targetId: string; type: string; url?: string; openerId?: string };
 /** `opener`: the page that has opened it. */
-type Popup = { targetId: string; opener: string; width: number; height: number };
+type Popup = { targetId: string; opener: string; width: number; height: number; isTools?: boolean };
 /** How a browser says it of a download. */
 type Progress = {
   guid: string;
@@ -110,6 +121,8 @@ type Tab = {
   page?: Promise<Page> | undefined;
   /** The browser of that. */
   engine?: string;
+  /** The browser of the person's own that it is to be in, whichever shows the others. */
+  wants?: string | undefined;
   /** The tab in the person's own browser that it had last, which goes on there. */
   left?: string | undefined;
   /** It is in Veynode's own window, as the webview with this id. One of an earlier version did not say which. */
@@ -121,16 +134,22 @@ type Tab = {
   isHidden?: boolean;
   /** When the person last pressed, scrolled or wrote something in it. */
   usedAt?: number;
+  /** The window was asked to have it: until it does, or has not in time. */
+  coming?: { promise: Promise<void>; resolve: () => void } | undefined;
   /** So many agents do something in it now: those of more than one chat can. */
   hands?: number;
   /** So many need it to be drawn, though nobody may watch it. */
   uses?: number;
   /** It is only for a look of an agent, and nobody sees it. */
   isApart?: boolean;
+  /** Those who only look at it. Each is told once that its page has ended. */
+  peeks?: Set<Viewer>;
   /** An agent makes a video of it now. */
   film?: Film | undefined;
   /** Where its hand was last. */
   hand?: Held["last"];
+  /** What somebody has chosen for it: the person, or an agent. Who shows it next keeps to that. */
+  size?: WebSize | undefined;
   /** It is a small window that the page of this tab has opened. */
   popup?: { of: Tab; told: WebPopup };
 };
@@ -139,8 +158,14 @@ type Tab = {
 const USED_MS = 30_000;
 /** A browser without a page is ended after this. */
 const IDLE_MS = 30_000;
+/** After a notification it stays for longer: only while it runs does a press lead to the chat. */
+const NOTICE_MS = 60 * 60_000;
 /** An agent waits so long for the page of a tab, also when its browser has to start. */
 const PLACE_MS = 25_000;
+/** The window has a page long before this. */
+const COMES_MS = 4_000;
+/** Of the video for somebody who only looks: it is small, and may be on its way to a phone. */
+const PEEK_RATE = 30;
 /** A browser has the size of a page wrong some 20 ms after a key, and later when it is busy. */
 const RESIZED_MS = 100;
 /** The small windows that one page may have open in an installed browser. More than a few at once is no sign-in. */
@@ -151,6 +176,25 @@ const MOST_UNHEARD = 50;
 const LEAVES = { source: `globalThis.${LENT}?.leave()`, runImmediately: true };
 /** A page that hangs never says that it has heard so, nor that it draws or does not. */
 const LEAVE_MS = 1000;
+/** Of the developer tools until who watches them gives them theirs. */
+const TOOLS_SIZE = { width: 1000, height: 600 };
+/**
+ * Has the developer tools stand by themselves and not beside a page, and draw their menus themselves: those of the system
+ * would come up on this computer. Its modules are there a moment after its window.
+ */
+const TOOLS_APART = `(async () => {
+  for (let tries = 0; tries < 100; tries++) {
+    try {
+      const { DockController } = await import("./ui/legacy/legacy.js");
+      const dock = DockController.DockController.instance();
+      InspectorFrontendAPI.setUseSoftMenu(true);
+      if (dock.canDock() && dock.dockSide() !== "undocked") dock.setDockSide("undocked");
+      return;
+    } catch {
+      await new Promise((done) => setTimeout(done, 50));
+    }
+  }
+})()`;
 /** What a page opens there is there a moment after it says so. */
 const OPENED = { tries: 20, ms: 50 };
 /** Of a page until who watches it gives it theirs. */
@@ -159,6 +203,7 @@ const USUAL: PageSize = { width: 1280, height: 800, mobile: false };
 const GONE = "The page was closed";
 const RESTED = "The page was closed, as nobody looked at it for a while";
 const isYours = (engine: string | undefined): boolean => engine?.startsWith(YOURS_ENGINE) === true;
+const isMac = process.platform === "darwin";
 /** An installed browser that was started for Veynode alone. */
 const isEmpty = (engine: string): boolean => engine !== OWN_ENGINE && !isYours(engine);
 /** A page may open a window some time after it was pressed: browsers let it do so for as long. */
@@ -181,8 +226,12 @@ export type WebOptions = {
   own: string;
   /** The folder with what that one runs: see main/window/. */
   program: string;
+  /** What the app has as its icon on a Mac, where that is not in there. */
+  icon?: string | undefined;
   /** What opens the window when the person starts it from the Dock. */
   command?: string[] | undefined;
+  /** On Windows and a Mac: what runs when something was pressed outside of the window. */
+  shows?: Line | undefined;
   /** Where the person's apps are, if the window is to be one of them. */
   apps?: string | undefined;
   /** On a Mac: what starts Veynode's own browser so that macOS asks the person in its name (main/alone.ts). */
@@ -193,11 +242,25 @@ export type WebOptions = {
   page: string;
   /** The browsers that are installed, where a test has its own. */
   found?: () => FoundBrowser[];
+  /** For how many ms the person has done nothing on this computer. */
+  rested?: (() => number) | undefined;
+  /** Where the app is that this computer has in front. */
+  front?: (() => Promise<string | undefined>) | undefined;
 };
+
+/** What the window has to know of Windows. `own`: undefined where the package of the Store says it. */
+export type AroundWindows = Line & {
+  own: { id: string; activator: string; icon: string; entry: string } | undefined;
+};
+/** What is to be around the window. `taskbar`: or the Dock, on a Mac, which has to know no more. */
+export type Outside = { taskbar: boolean; windows?: AroundWindows };
 
 /** The web pages in the tabs beside the sessions, the browsers that show them, and the window of `vn desktop`. */
 export class WebPages {
   readonly #options: WebOptions;
+  /** What the system is to show around the window: see `Config`. */
+  around = (): Pick<Config, "taskbar" | "folderMenu"> => defaultConfig;
+  #telling = Promise.resolve();
   readonly #own: OwnBrowser;
   readonly #tabs = new Map<string, Tab>();
   readonly #browsers = new Map<string, Promise<Running>>();
@@ -216,6 +279,10 @@ export class WebPages {
   /** Linux did not let its own browser start. */
   #isBlocked = false;
   #hasWindow = false;
+  /** When it last showed a notification. */
+  #notifiedAt = -Infinity;
+  /** Asks the window to have the page of this tab. False: it does not show its chat, or there is none. */
+  askWindow: ((tabId: string, url: string) => boolean) | undefined;
   /** The window has come, or gone. */
   onWindow: (() => void) | undefined;
   /** Of its own browser, as long as that runs. */
@@ -227,6 +294,7 @@ export class WebPages {
   #linkedTo: string | undefined;
   #hasTab: (tabId: string) => boolean = () => true;
   #isAwaited: (tabId: string) => boolean = () => false;
+  #engineOfTab: (tabId: string) => string | undefined = () => undefined;
   #config: () => WebConfig = () => ({ engine: "", closedToAgents: [] });
   #onChange: () => void = () => {};
 
@@ -234,23 +302,26 @@ export class WebPages {
     this.#options = options;
     this.#files = new PageFiles(join(options.home, "web-files"));
     this.agentBrowser = options.agentBrowser && new AgentBrowser(options.agentBrowser);
-    this.#own = new OwnBrowser(options.own, options.program, () => this.#onChange(), options.apps);
+    this.#own = new OwnBrowser(options.own, options.program, () => this.#onChange(), options.apps, options.icon);
   }
 
   /**
    * `onChange`: `engines` says something else. `hasTab`: whether a tab is still there, beside any session. `isAwaited`:
    * the person comes back to its page, as from their mail with a code, so it goes on however long nobody looks at it.
+   * `engineOfTab`: the browser of the person's own that a tab is to be in, where that is not the one for all.
    */
   begin(
     config: () => WebConfig,
     onChange: () => void,
     hasTab: (tabId: string) => boolean,
     isAwaited: (tabId: string) => boolean = () => false,
+    engineOfTab: (tabId: string) => string | undefined = () => undefined,
   ): void {
     this.#config = config;
     this.#onChange = onChange;
     this.#hasTab = hasTab;
     this.#isAwaited = isAwaited;
+    this.#engineOfTab = engineOfTab;
   }
 
   #found(): FoundBrowser[] {
@@ -259,9 +330,51 @@ export class WebPages {
 
   get engines(): WebEngines {
     const found = this.#found().map(({ id, name, onlyYours }) => ({ id, name, onlyYours }));
-    const link = yoursOf({ found }, this.#config()) && this.#link;
+    // Only of the one that is chosen or that a tab is in.
+    const link = this.#linkedTo !== undefined && this.#isWanted(this.#linkedTo, found) ? this.#link : undefined;
     const own = { ...this.#own.told, ...(this.#isBlocked && { isBlocked: true }) };
     return { found, own, ...(link && { link }) };
+  }
+
+  /** Whether the person's own browser with this id shows pages here, or is to: all of them, or those of a tab. */
+  #isWanted(id: string, found: { id: string }[] = this.#found()): boolean {
+    if (!found.some((one) => YOURS_ENGINE + one.id === id)) return false;
+    return this.#config().engine === id || [...this.#tabs.values()].some(({ wants }) => wants === id);
+  }
+
+  /**
+   * The browser of the person's own for a page that needs their sign-in: the one that shows all pages, one that lets
+   * programs in, or the one they used last.
+   */
+  get yours(): { engine: string; name: string } | undefined {
+    const found = this.#found();
+    const one =
+      found.find(({ id }) => YOURS_ENGINE + id === this.#config().engine) ??
+      found.find(({ folder }) => letsIn(folder)) ??
+      found.toSorted((a, b) => usedAt(b.folder) - usedAt(a.folder))[0];
+    return one && { engine: YOURS_ENGINE + one.id, name: one.name };
+  }
+
+  /**
+   * Connects with the person's own browser for the tab of an agent. It says how that stands after `ms`. `isAgain`: who
+   * has said no meanwhile is not asked once more.
+   */
+  async linkFor(tabId: string, ms: number, isAgain = false): Promise<WebLink> {
+    const engine = this.#engine(this.#tabFor(tabId));
+    if (!isYours(engine)) throw new Error("This page is not in the person's own browser");
+    if (isAgain && this.#linkedTo === engine && this.#link === "refused") return "refused";
+    const linked = this.#browser(engine).then(
+      (): WebLink => "on",
+      (error: unknown): WebLink => (error instanceof NotLinked ? error.link : "off"),
+    );
+    return await Promise.race([linked, Bun.sleep(ms).then((): WebLink => "asks")]);
+  }
+
+  #tabFor(tabId: string): Tab {
+    const tab: Tab = this.#tabs.get(tabId) ?? {};
+    this.#tabs.set(tabId, tab);
+    tab.wants = this.#engineOfTab(tabOf(tabId));
+    return tab;
   }
 
   /** What the person runs as root on this computer, once, so that its own browser may start. */
@@ -273,8 +386,8 @@ export class WebPages {
 
   /** Connects with the person's own browser, if that is chosen, or ends it. Their tabs there stay. */
   async link(on: boolean): Promise<void> {
-    const engine = this.#engine();
-    if (on && isYours(engine)) await this.#browser(engine);
+    const engine = on ? this.#engine() : "";
+    if (isYours(engine)) await this.#browser(engine);
     if (!on) await this.#unlink();
   }
 
@@ -282,12 +395,14 @@ export class WebPages {
   async configChanged(): Promise<void> {
     const id = yoursOf(this.engines, this.#config()) && this.#config().engine;
     // How it stood with the one before says nothing of this one.
-    if (id !== this.#linkedTo) this.#tellLink(undefined);
-    await this.#unlink(id);
+    if (this.#linkedTo === undefined || (id !== this.#linkedTo && !this.#isWanted(this.#linkedTo)))
+      this.#tellLink(undefined);
+    await this.#unlink(false);
   }
 
-  async #unlink(but?: string): Promise<void> {
-    const ids = [...this.#browsers.keys()].filter((id) => isYours(id) && id !== but);
+  /** `all`: also those that show pages here. */
+  async #unlink(all = true): Promise<void> {
+    const ids = [...this.#browsers.keys()].filter((id) => isYours(id) && (all || !this.#isWanted(id)));
     await Promise.all(ids.map((id) => this.#endBrowser(id)));
   }
 
@@ -307,7 +422,8 @@ export class WebPages {
   isYours(tabId: string): boolean {
     const { here, page, engine } = this.#tabs.get(tabId) ?? {};
     if (here) return false;
-    return page ? isYours(engine) : yoursOf(this.engines, this.#config()) !== undefined;
+    if (page) return isYours(engine);
+    return this.#engineOfTab(tabOf(tabId)) !== undefined || yoursOf(this.engines, this.#config()) !== undefined;
   }
 
   /** Also when nobody has asked for it: a new version comes by itself. */
@@ -372,12 +488,22 @@ export class WebPages {
   /**
    * Shows the page of a tab, on a channel. `here`: who asks has it itself, so none runs for it in this node. `opened`
    * says when the page is there. A new one is empty: who watches it prepares it, and then sends it to its address.
-   * `id`: which of the pages of Veynode's own window it is then.
+   * `id`: which of the pages of Veynode's own window it is then. `isWanted`: that was asked for it (`askWindow`).
    */
-  open(tabId: string, here: boolean, viewer: Viewer, id?: number): { watching: Watching; opened: Promise<Opened> } {
+  open(
+    tabId: string,
+    here: boolean,
+    viewer: Viewer,
+    id?: number,
+    isWanted = false,
+  ): {
+    watching: Watching;
+    opened: Promise<Opened>;
+  } {
+    // An agent works in it by now, and would lose it.
+    if (isWanted && this.isOpen(tabId)) throw new Error("This page is somewhere else by now");
     if (tabOf(tabId) !== tabId && !this.#tabs.has(tabId)) throw new Error("This window has closed");
-    const tab: Tab = this.#tabs.get(tabId) ?? {};
-    this.#tabs.set(tabId, tab);
+    const tab = this.#tabFor(tabId);
     this.#goOn(tab);
     const before = tab.viewer;
     tab.viewer = viewer;
@@ -388,14 +514,17 @@ export class WebPages {
       this.#endPage(tab);
       tab.here = { id };
     }
+    tab.coming?.resolve();
     const isShown = () => tab.viewer === viewer;
     // One after another: who comes and goes fast, or while an agent looks, would get a page of their own.
-    const opened = here
+    const { size } = tab;
+    const shown = here
       ? Promise.resolve(this.#shownIn(OWN_ENGINE))
       : (tab.showing ?? Promise.resolve()).then(() => {
           if (this.#tabs.get(tabId) !== tab) throw new Error("This tab is closed");
           return this.#show(tab);
         });
+    const opened = shown.then((said): Opened => ({ ...said, ...(size && { size }) }));
     // One that goes on from before has told of these already.
     void opened.then(() => isShown() && this.#tellAgain(tab)).catch(() => {});
     tab.showing = opened.then(
@@ -437,6 +566,137 @@ export class WebPages {
     };
   }
 
+  /**
+   * Lets somebody look at the page of a tab beside whoever has it, wherever it runs. None is opened for that. `films`: a
+   * video will do too. A page has one at a time, which is for who has the page.
+   */
+  watch(tabId: string, size: WebSight, viewer: Viewer, films = false): { watching: Watching; opened: Promise<void> } {
+    let peek: Peek | undefined;
+    let isOver = false;
+    /** Ends its video. */
+    let cut: (() => void) | undefined;
+    const tab = this.#tabs.get(tabId);
+    const leave = () => {
+      isOver = true;
+      cut?.();
+      tab?.peeks?.delete(told);
+      peek?.end();
+    };
+    const told: Viewer = {
+      send: (kind, payload) => void (isOver || viewer.send(kind, payload)),
+      closed: (taken, why) => {
+        if (isOver) return;
+        leave();
+        viewer.closed(taken, why);
+      },
+    };
+    const open = async () => {
+      if (!tab || !this.isOpen(tabId)) throw new Error("This page is not open");
+      (tab.peeks ??= new Set()).add(told);
+      const [{ process }, targetId] = await this.#placeOf(tab);
+      // It may be drawn for nobody else.
+      const used = this.#use(tab);
+      const page = films ? await tab.page : undefined;
+      if (page?.browser.films && !page.cast && !page.peek && !isOver) {
+        page.peek = told;
+        cut = () => {
+          used();
+          if (page.peek !== told) return;
+          page.peek = undefined;
+          void this.#picture(tab, page, undefined).then(
+            () => this.#drawn(tab),
+            () => {},
+          );
+        };
+        await this.#drawn(tab);
+        return await this.#filmFor(told, page, size);
+      }
+      try {
+        const said = await process.send("Target.attachToTarget", { targetId, flatten: true });
+        const sessionId = said.sessionId as string;
+        const now = new Peek(process, sessionId, told.send, () => {
+          this.#looks.delete(sessionId);
+          used();
+        });
+        this.#looks.set(sessionId, now);
+        peek = now;
+        // They have gone meanwhile, or the page has.
+        if (isOver) return now.end();
+        await this.#drawn(tab);
+        await now.begin(size.width, size.height);
+      } catch (error) {
+        if (!peek) used();
+        throw error;
+      }
+    };
+    const opened = open().catch((error: unknown) => {
+      leave();
+      throw error;
+    });
+    const watching: Watching = {
+      type: (bytes) => {
+        if (bytes[0] !== WEB.text) return;
+        const { method, params } = JSON.parse(decoder.decode(bytes.subarray(1))) as { method: string; params?: Fields };
+        if (method !== "Veynode.drawn") return;
+        if (peek) return peek.drawn();
+        void tab?.page?.then((page) => page.peek === told && page.cast?.drawn(Number(params?.number))).catch(() => {});
+      },
+      ack: () => {},
+      resize: () => {},
+      leave: () => void (isOver || leave()),
+    };
+    return { watching, opened };
+  }
+
+  /** A video for somebody who only looks. The page keeps its size. */
+  async #filmFor(told: Viewer, page: Page, most: WebSight): Promise<void> {
+    const { width = USUAL.width, height = USUAL.height, mobile = false } = page.size as Partial<PageSize>;
+    const sight: WebSight = { width, height };
+    told.send(WEB.text, encoder.encode(JSON.stringify({ method: "Veynode.sight", params: sight })));
+    const scale = Math.min(2, most.width / width, most.height / height);
+    const show: WebShow = { width, height, scale, mobile, form: "video", rate: PEEK_RATE };
+    const begin = async () => {
+      if (page.peek !== told) return;
+      page.showAgain = begin;
+      await page.cast?.end();
+      const send: SendPicture = (kind, payload) => void (kind === WEB.sound || told.send(kind, payload));
+      page.cast = this.#cast(page, show, send);
+      await page.cast.begin();
+    };
+    const turn = page.turn.then(begin);
+    page.turn = turn.catch(() => {});
+    await turn;
+  }
+
+  /** Who has the page wants its video, or it has another size: whoever only looks asks again. */
+  #endFilm(page: Page): void {
+    const { peek } = page;
+    page.peek = undefined;
+    peek?.closed(false, GONE);
+  }
+
+  /** The person has chosen this size for the page, or wants it as large as there is room. */
+  keepSize(tabId: string, size: WebSize | undefined): void {
+    const tab = this.#tabs.get(tabId);
+    if (tab) tab.size = size;
+  }
+
+  /** An agent has given it this size. Who watches it would give it their own again with the next px that their window has. */
+  #sized(tab: Tab, { width, height, mobile }: Fields): void {
+    const size: WebSize = { width: Number(width), height: Number(height), mobile: mobile === true };
+    if (!(size.width > 0 && size.height > 0) || Bun.deepEquals(size, tab.size)) return;
+    tab.size = size;
+    void tab.page
+      ?.then((page) => {
+        page.size = { deviceScaleFactor: 0, ...page.size, ...size };
+        if (!page.peek) return;
+        this.#endFilm(page);
+        void this.#picture(tab, page, undefined).catch(() => {});
+      })
+      .catch(() => {});
+    tellOf(tab, "Veynode.size", size);
+  }
+
   #tellAgain(tab: Tab): void {
     for (const { popup } of this.#tabs.values()) if (popup?.of === tab) tellOf(tab, "Veynode.popup", popup.told);
     for (const download of this.#files.of(tab)) tellOf(tab, "Veynode.download", download);
@@ -444,7 +704,9 @@ export class WebPages {
   }
 
   #leaveHere(tab: Tab): void {
-    if (tab.here) tab.here.stopped = GONE;
+    if (!tab.here) return;
+    this.#endPeeks(tab);
+    tab.here.stopped = GONE;
     tab.here = undefined;
   }
 
@@ -500,20 +762,29 @@ export class WebPages {
     return page !== undefined || here !== undefined;
   }
 
+  /** Where the page of a tab is now, without a look at it. Undefined while it is not open. */
+  async addressOf(tabId: string): Promise<string | undefined> {
+    const tab = this.#tabs.get(tabId);
+    if (!tab || !this.isOpen(tabId)) return undefined;
+    const [{ process }, targetId] = await this.#placeOf(tab);
+    const { targetInfo } = await process.send("Target.getTargetInfo", { targetId });
+    return (targetInfo as { url: string }).url;
+  }
+
   /**
    * Has an agent look at the page of a tab, wherever that runs, and beside whoever watches it. One that nobody has
    * opened yet is opened for it at its address, and rests afterwards as one that somebody left.
    */
   async look<T>(tabId: string, url: string, does: (look: Look, state: State) => Promise<T>): Promise<T> {
-    const tab: Tab = this.#tabs.get(tabId) ?? {};
-    this.#tabs.set(tabId, tab);
+    const tab = this.#tabFor(tabId);
     this.#goOn(tab);
     const used = this.#use(tab);
     let state: State | undefined;
     try {
+      await this.#beInWindow(tabId, url, tab);
       const at = await inTime(this.#placeOf(tab), () =>
-        this.#link === "asks" && isYours(this.#engine())
-          ? `${this.#nameOf(this.#engine())} asks the person on this computer whether Veynode may connect. Tell them to allow it there, and try again then`
+        this.#link === "asks" && isYours(this.#engine(tab))
+          ? `${this.#nameOf(this.#engine(tab))} asks the person on this computer whether Veynode may connect. Tell them to allow it there, and try again then`
           : "The browser of this tab does not answer",
       );
       state = at[2];
@@ -539,16 +810,14 @@ export class WebPages {
   async act<T>(
     tabId: string,
     url: string,
-    who: Pick<WebPointer, "name" | "color">,
+    who: Pick<WebPointer, "name" | "color" | "agent">,
     does: (look: Look, hand: Hand) => Promise<T>,
   ): Promise<T> {
-    const tab: Tab = this.#tabs.get(tabId) ?? {};
-    this.#tabs.set(tabId, tab);
+    const tab = this.#tabFor(tabId);
     const show: Held["show"] = (pointer) => {
-      const said = { method: "Veynode.pointer", params: { ...pointer, ...who } satisfies WebPointer };
-      tab.viewer?.send(WEB.text, encoder.encode(JSON.stringify(said)));
+      tellPointer(tab, { ...pointer, ...who });
       tab.film?.point(pointer);
-      return tab.viewer !== undefined || tab.film !== undefined;
+      return tab.viewer !== undefined || tab.film !== undefined || !!tab.peeks?.size;
     };
     let isBegun = false;
     tab.hands = (tab.hands ?? 0) + 1;
@@ -556,10 +825,12 @@ export class WebPages {
       return await this.look(tabId, url, async (look, state) => {
         if (isBegun) throw new Error("The page was opened anew somewhere else meanwhile: read_page says how it is now");
         isBegun = true;
+        // They may do something in it there, which nobody tells this node.
+        const inFront = await this.#isPersonIn(tab, look);
         const held: Held = {
           show,
           dialog: () => state.dialog,
-          usedAt: () => tab.usedAt ?? 0,
+          usedAt: () => Math.max(tab.usedAt ?? 0, inFront ? Date.now() - (this.#options.rested?.() ?? Infinity) : 0),
           pressed: () => void tab.page?.then(pressed, () => {}),
           get last() {
             return tab.hand;
@@ -572,6 +843,27 @@ export class WebPages {
       });
     } finally {
       tab.hands--;
+    }
+  }
+
+  /** Whether the person does something in a tab in their own browser right now. */
+  async #isPersonIn(tab: Tab, look: Look): Promise<boolean> {
+    const { rested = () => Infinity, front } = this.#options;
+    if (!isYours(tab.engine) || rested() > QUIET_MS) return false;
+    const program = this.#found().find(({ id }) => YOURS_ENGINE + id === tab.engine)?.program;
+    const path = await front?.();
+    const page = await tab.page?.catch(() => undefined);
+    if (!page || path === undefined || !program?.startsWith(`${path}/`)) return false;
+    // It is told that it has the focus, always: see `attach`. The page notices, so only when it may be that one.
+    const pretend = (enabled: boolean) =>
+      page.browser.process.send("Emulation.setFocusEmulationEnabled", { enabled }, page.sessionId);
+    try {
+      await pretend(false);
+      return await look.value<boolean>("document.hasFocus()");
+    } catch {
+      return false;
+    } finally {
+      await pretend(true).catch(() => {});
     }
   }
 
@@ -618,7 +910,7 @@ export class WebPages {
   /** The page of a tab that is open, for a program that speaks the DevTools protocol itself. `who`: whose pointer it has. */
   async reach(
     tabId: string,
-    who: Pick<WebPointer, "name" | "color">,
+    who: Pick<WebPointer, "name" | "color" | "agent">,
     hear: (event: BrowserEvent) => void,
   ): Promise<Reached> {
     const tab = this.#tabs.get(tabId);
@@ -645,8 +937,7 @@ export class WebPages {
     const point = ({ type, x, y }: Fields) => {
       if (type === "mouseWheel") return;
       const at = { x: Number(x), y: Number(y), by: "mouse" as const, isDown: type === "mousePressed", ms: 0 };
-      const said = { method: "Veynode.pointer", params: { ...at, ...who } satisfies WebPointer };
-      tab.viewer?.send(WEB.text, encoder.encode(JSON.stringify(said)));
+      tellPointer(tab, { ...at, ...who });
       tab.film?.point(at);
     };
     return {
@@ -664,12 +955,18 @@ export class WebPages {
         if (!sessions.has(sessionId)) throw new Error("There is no such session");
         if (isYours(id) && NOT_OF_YOURS.test(method)) throw new Error("This is not for the person's own browser");
         if (method === "Input.dispatchMouseEvent") point(params);
-        return await process.send(method, params, sessionId);
+        const done = await process.send(method, params, sessionId);
+        if (method === "Emulation.setDeviceMetricsOverride" && own.has(sessionId)) this.#sized(tab, params);
+        return done;
       },
       leave: () => {
         for (const sessionId of [...sessions]) drop(sessionId);
-        for (const sessionId of own) void process.send("Target.detachFromTarget", { sessionId }).catch(() => {});
+        const left = [...own].map((sessionId) =>
+          process.send("Target.detachFromTarget", { sessionId }).catch(() => {}),
+        );
         own.clear();
+        // With its session goes the size that the agent gave it there.
+        if (left.length > 0) void Promise.all(left).then(() => tab.page?.then(sizeAgain, () => {}));
       },
     };
   }
@@ -704,7 +1001,7 @@ export class WebPages {
   }
 
   /** Makes a video file of what was filmed. `who`: whose hand is in it. */
-  async develop(tabId: string, { shots, end }: Filmed, who: FilmMaker): Promise<Uint8Array> {
+  async develop(tabId: string, filmed: Filmed, who: FilmMaker): Promise<Uint8Array> {
     const headers = { "Content-Type": "text/html; charset=utf-8" };
     // Only a page from an address has what makes videos, and Veynode's own browser opens no file.
     const server = Bun.serve({
@@ -712,7 +1009,7 @@ export class WebPages {
       fetch: () => new Response(`<!doctype html>\n<script>(${String(filmPage)})()</script>\n`, { headers }),
     });
     try {
-      return await this.lookApart(tabId, server.url.href, USUAL, (look) => develop(look, shots, end, who));
+      return await this.lookApart(tabId, server.url.href, USUAL, (look) => develop(look, filmed, who));
     } finally {
       await server.stop(true);
     }
@@ -746,7 +1043,11 @@ export class WebPages {
     const there = await beside?.page?.catch(() => undefined);
     const tab: Tab = { isApart: true };
     try {
-      const page = await this.#begin(beside?.here ? OWN_ENGINE : (there?.browser.id ?? this.#engine()), tab, size);
+      const page = await this.#begin(
+        beside?.here ? OWN_ENGINE : (there?.browser.id ?? this.#engine(this.#tabFor(tabId))),
+        tab,
+        size,
+      );
       return await this.#lookAt(page.browser, page.targetId, page, url, does);
     } finally {
       this.#endPage(tab);
@@ -768,6 +1069,21 @@ export class WebPages {
     });
   }
 
+  /**
+   * Has the window of Veynode have a page from its start, if the person sees its chat there: they see the page itself
+   * then, and it is not loaded anew once they open its tab. Where nothing comes of it, it runs in this node.
+   */
+  async #beInWindow(tabId: string, url: string, tab: Tab): Promise<void> {
+    if (tab.coming) return await tab.coming.promise;
+    if (tab.page || tab.here || tab.popup || !this.#hasWindow || this.isYours(tabId)) return;
+    const coming = (tab.coming = Promise.withResolvers<void>());
+    const timer = setTimeout(coming.resolve, COMES_MS);
+    if (!this.askWindow?.(tabId, url)) coming.resolve();
+    await coming.promise;
+    clearTimeout(timer);
+    tab.coming = undefined;
+  }
+
   /** The page of a tab for an agent: the one there is, or a new one. One after another with those who watch. */
   #placeOf(tab: Tab): Promise<[Running, targetId: string, State]> {
     const found = (tab.showing ?? Promise.resolve()).then(async (): Promise<[Running, string, State]> => {
@@ -778,7 +1094,7 @@ export class WebPages {
           throw new Error("This page is in Veynode's window, which has to be reloaded once: ask the person for it");
         return [browser, String(here.id), here];
       }
-      const page = (await tab.page?.catch(() => undefined)) ?? (await this.#begin(this.#engine(), tab));
+      const page = (await tab.page?.catch(() => undefined)) ?? (await this.#begin(this.#engine(tab), tab));
       return [page.browser, page.targetId, page];
     });
     tab.showing = found.then(
@@ -829,20 +1145,32 @@ export class WebPages {
     return this.#hasWindow ? this.#ownPid : undefined;
   }
 
-  /** Opens the window with the web app, or brings it to the front. */
-  async openWindow(): Promise<void> {
+  /** Opens the window with the web app, or brings it to the front. `notice`: what was pressed outside of it. */
+  async openWindow(notice?: Notice): Promise<void> {
     if (!hasDesktop())
       throw new Error("Veynode was started without a desktop. In a terminal on the desktop, run: vn restart");
     await this.install();
     const { process } = await this.#browser(OWN_ENGINE);
     this.#setWindow(true);
     this.#keep(OWN_ENGINE);
-    await process.send("Veynode.openWindow", { url: this.#options.page });
+    await process.send("Veynode.openWindow", { url: this.#options.page, notice });
   }
 
   /** Tells the web app in the window, if there is one. With `front` the window comes to the front first. */
   async tellWindow(said: WindowSaid, front: boolean): Promise<void> {
     if (this.#hasWindow) await (await this.#browsers.get(OWN_ENGINE))?.process.send("Veynode.say", { said, front });
+  }
+
+  /**
+   * Shows a notification where the system needs no program of its own for that (server/system-notices.ts), also while the
+   * window is closed. Not where its browser is not installed: nothing is got for this.
+   */
+  async notify(notice: Notice): Promise<void> {
+    if (!hasDesktop() || !this.#own.told.isInstalled) return;
+    const { process } = await this.#browser(OWN_ENGINE);
+    this.#notifiedAt = Date.now();
+    this.#rest(OWN_ENGINE);
+    await process.send("Veynode.notify", { notice });
   }
 
   #setWindow(isOpen: boolean): void {
@@ -855,12 +1183,50 @@ export class WebPages {
   async place(on: boolean): Promise<void> {
     if (on) {
       await this.install();
-      return await this.#own.place(this.#options.command);
+      await this.#own.place(this.#options.command, this.#inMenus);
+      const running = await this.#browsers.get(OWN_ENGINE);
+      return running && (await this.#tellOutside(running.process));
     }
     // Elsewhere that is only an entry in the menu. Here the browser runs from it.
-    if (process.platform !== "darwin") return await this.#own.takeAway();
+    if (!isMac) return await this.#own.takeAway();
     if (this.#hasWindow) throw new Error("Close Veynode's window first: it is that app");
     await this.#endBrowser(OWN_ENGINE, () => this.#own.takeAway());
+  }
+
+  get #inMenus(): Line | undefined {
+    return this.around().folderMenu ? this.#options.shows : undefined;
+  }
+
+  /** `around` says something else. One change after the other: the last one holds. */
+  aroundChanged(): Promise<void> {
+    return (this.#telling = this.#telling.then(async () => {
+      try {
+        if (this.#own.told.isPlaced) await this.#own.placeMenus(this.#options.command, this.#inMenus);
+        const running = await this.#browsers.get(OWN_ENGINE);
+        if (running) await this.#tellOutside(running.process);
+      } catch (error) {
+        console.error("The system does not show Veynode as it is set:", error);
+      }
+    }));
+  }
+
+  /** Says to the window what the system is to know of it. It goes on without: only what is around it is missing then. */
+  async #tellOutside(process: BrowserLink): Promise<void> {
+    const { shows, apps } = this.#options;
+    const { taskbar } = this.around();
+    try {
+      if (isMac) await process.send("Veynode.outside", { taskbar } satisfies Outside);
+      if (!isWindows || !shows) return;
+      const icon = apps && (await this.#own.keepIcon());
+      if (icon) await nameApp(icon);
+      const own = icon && { id: APP_ID, activator: ACTIVATOR, icon, entry: entryIn(apps) };
+      await process.send("Veynode.outside", {
+        taskbar,
+        windows: { ...shows, own: own || undefined },
+      } satisfies Outside);
+    } catch (error) {
+      console.error("The system does not show all of Veynode:", error);
+    }
   }
 
   async stop(): Promise<void> {
@@ -869,7 +1235,14 @@ export class WebPages {
     await Promise.all([...this.#browsers.keys()].map((id) => this.#endBrowser(id)));
   }
 
-  #engine(): string {
+  /** `tab`: the one that it is for, which can be in another than all others. */
+  #engine(tab: Pick<Tab, "wants"> = {}): string {
+    const { wants } = tab;
+    if (wants !== undefined) {
+      if (!this.#found().some(({ id }) => YOURS_ENGINE + id === wants))
+        throw new Error("This browser is not installed any more");
+      return wants;
+    }
     const engine = engineOf(this.engines, this.#config());
     if (engine === undefined) throw new Error("There is no browser on this computer yet");
     return engine;
@@ -886,7 +1259,7 @@ export class WebPages {
 
   /** The page of a tab for who watches it now: the one there is, or a new one. */
   async #show(tab: Tab): Promise<Opened> {
-    const engine = this.#engine();
+    const engine = this.#engine(tab);
     const there = await tab.page?.catch(() => undefined);
     if (there && there.browser.id !== engine) this.#endPage(tab);
     else if (there && tab.page) {
@@ -921,6 +1294,7 @@ export class WebPages {
     // What was stopped for the session before does not wait any more.
     if (page.stoppedRequest !== undefined) page.login = page.stoppedRequest = undefined;
     // It is in the form and the size of who watched before.
+    this.#endFilm(page);
     await this.#picture(tab, page, undefined);
     try {
       page.sessionId = await attach(browser, targetId);
@@ -980,7 +1354,7 @@ export class WebPages {
     if (!page) throw new Error("This page is not open any more");
     // These are for all of the browser, and not for one page.
     if (
-      /^(Browser|Extensions|Target)\.|^Veynode\.(?!(drawn|show|hide|listen|heard|login|file|choose|part|drop|print)$)/.test(
+      /^(Browser|Extensions|Target)\.|^Veynode\.(?!(drawn|show|hide|listen|heard|login|file|choose|part|drop|print|tools)$)/.test(
         method,
       )
     )
@@ -1014,6 +1388,7 @@ export class WebPages {
       page.form = (params as WebListen).form;
       page.cast?.listen(page.form);
     } else if (method === "Veynode.heard") page.unheard = Math.max(0, page.unheard - Number(params.count));
+    else if (method === "Veynode.tools") await this.#setTools(tab, page, params.open === true);
     else if (method === "Veynode.show") await this.#picture(tab, page, params as WebShow);
     else if (method === "Veynode.hide") {
       await this.#picture(tab, page, undefined);
@@ -1032,10 +1407,13 @@ export class WebPages {
   #picture(tab: Tab, page: Page, show: WebShow | undefined): Promise<void> {
     const { viewer } = tab;
     const now = async () => {
+      if (show) this.#endFilm(page);
+      // Who only looks has it, and nobody else wants it.
+      if (page.peek) return;
       page.showAgain = now;
       await page.cast?.end();
       // Somebody else may have it by now, who asks for another one.
-      page.cast = show && tab.viewer === viewer ? this.#cast(tab, page, show) : undefined;
+      page.cast = show && tab.viewer === viewer ? this.#castFor(tab, page, show) : undefined;
       if (page.cast) await this.#drawNow(tab, page);
       page.cast?.listen(page.form);
       await page.cast?.begin();
@@ -1045,9 +1423,7 @@ export class WebPages {
     return turn;
   }
 
-  #cast(tab: Tab, page: Page, show: WebShow): Cast {
-    const { browser, sessionId, targetId } = page;
-    const { process } = browser;
+  #castFor(tab: Tab, page: Page, show: WebShow): Cast {
     const { viewer } = tab;
     page.unheard = 0;
     const send: SendPicture = (kind, payload) => {
@@ -1056,6 +1432,12 @@ export class WebPages {
       if (kind === WEB.sound && ++page.unheard > MOST_UNHEARD) return void page.unheard--;
       viewer?.send(kind, payload);
     };
+    return this.#cast(page, show, send);
+  }
+
+  #cast(page: Page, show: WebShow, send: SendPicture): Cast {
+    const { browser, sessionId, targetId } = page;
+    const { process } = browser;
     const pictures = (send: SendPicture) => new PictureCast(process, sessionId, show, send);
     if (show.form !== "video" || !browser.films) return pictures(send);
     const open = (url: string) => openIn(browser, { url, hidden: true });
@@ -1171,13 +1553,39 @@ export class WebPages {
     if (!goesOn && state === "inProgress") cancelDownload(browser, guid);
   }
 
+  /** The developer tools that the browser itself has for a page, for who watches that. */
+  async #setTools(tab: Tab, { browser, targetId, sessionId }: Page, open: boolean): Promise<void> {
+    if (tab.popup) throw new Error("A small window has no developer tools here");
+    const there = [...this.#tabs.values()].find(({ popup }) => popup?.of === tab && popup.told.isTools)?.popup;
+    if (!open) return there && this.#drop(there.told.id);
+    if (there) return tellOf(tab, "Veynode.popup", there.told);
+    const { id, process, known } = browser;
+    const begin = async () => {
+      browser.opening++;
+      try {
+        const [method, params] = id === OWN_ENGINE ? ["Veynode.tools", {}] : ["Target.openDevTools", { targetId }];
+        const said = await process.send(method, params, id === OWN_ENGINE ? sessionId : undefined);
+        known.add(said.targetId as string);
+        return said.targetId as string;
+      } finally {
+        browser.opening--;
+      }
+    };
+    if (isYours(id)) {
+      // The person sits there, and has them as they have set them.
+      await process.send("Target.activateTarget", { targetId });
+      return void (await begin());
+    }
+    await this.#popup(browser, { targetId: await begin(), opener: targetId, ...TOOLS_SIZE, isTools: true });
+  }
+
   /** A page has opened a small window, for who watches that. */
-  async #popup(browser: Running, { targetId, opener, width, height }: Popup): Promise<void> {
+  async #popup(browser: Running, { targetId, opener, width, height, isTools }: Popup): Promise<void> {
     const of = this.#pageOf(browser, opener)?.tab;
     const [tabId] = [...this.#tabs].find(([, tab]) => tab === of) ?? [];
     if (!of?.viewer || tabId === undefined)
       return void browser.process.send("Target.closeTarget", { targetId }).catch(() => {});
-    const told = { id: `${tabOf(tabId)}/${targetId}`, width, height };
+    const told = { id: `${tabOf(tabId)}/${targetId}`, width, height, ...(isTools && { isTools }) };
     const tab: Tab = { popup: { of, told }, engine: browser.id };
     this.#tabs.set(told.id, tab);
     const size = { width, height, deviceScaleFactor: 0, mobile: false };
@@ -1187,7 +1595,11 @@ export class WebPages {
       return page;
     });
     try {
-      await tab.page;
+      const page = await tab.page;
+      if (isTools) {
+        const apart = { expression: TOOLS_APART, awaitPromise: true };
+        await browser.process.send("Runtime.evaluate", apart, page.sessionId).catch(() => {});
+      }
       tellOf(of, "Veynode.popup", told);
     } catch {
       // It has closed itself already.
@@ -1240,6 +1652,8 @@ export class WebPages {
   #sendAway(browser: Running, target: Target): void {
     const { targetId, type, openerId } = target;
     if (type !== "page" || browser.known.has(targetId)) return;
+    // The developer tools have windows of their own for some of what they show.
+    if (target.url?.startsWith("devtools:")) return;
     if (browser.opening > 0) return void setTimeout(() => this.#sendAway(browser, target), 50);
     // `#opened` sees to it. Should that miss it, nobody else would know of it.
     if (openerId !== undefined && this.#pageOf(browser, openerId)?.tab.viewer)
@@ -1259,10 +1673,16 @@ export class WebPages {
     }
   }
 
+  /** Who only looks asks again, and finds the page where it is then. */
+  #endPeeks(tab: Tab): void {
+    for (const peek of [...(tab.peeks ?? [])]) peek.closed(false, GONE);
+  }
+
   /** `stays`: it goes on in the person's own browser, and only Veynode has nothing to do with it any more. */
   #endPage(tab: Tab, stays = false): void {
     const { page } = tab;
     tab.page = undefined;
+    this.#endPeeks(tab);
     this.#files.gone(tab);
     for (const [id, { popup, viewer }] of this.#tabs) {
       if (popup?.of !== tab) continue;
@@ -1294,9 +1714,10 @@ export class WebPages {
     if (isYours(id)) return;
     const isBusy = [...this.#pages.values()].some(({ page }) => page.browser.id === id);
     if (isBusy || (id === OWN_ENGINE && this.#hasWindow)) return;
+    const pressable = id === OWN_ENGINE ? this.#notifiedAt + NOTICE_MS - Date.now() : 0;
     this.#idle.set(
       id,
-      setTimeout(() => void this.#endBrowser(id), IDLE_MS),
+      setTimeout(() => void this.#endBrowser(id), Math.max(IDLE_MS, pressable)),
     );
   }
 
@@ -1396,7 +1817,7 @@ export class WebPages {
     const { program, command: opens, alone = [] } = this.#options;
     const found = this.#found().find((one) => one.id === id);
     const records = this.#noRecorder.has(id) ? undefined : program;
-    if (isOwn) await this.#own.placeAnew(opens);
+    if (isOwn) await this.#own.placeAnew(opens, this.#inMenus);
     const command = isOwn ? this.#own.command(opens) : found && headless(found.program, records);
     if (!command) throw new Error("This browser is not installed any more");
     let isGivenUp = false;
@@ -1422,6 +1843,7 @@ export class WebPages {
       });
       this.#tellBlocked(false);
       await process.send("Veynode.downloads", { folder: this.#files.downloads });
+      await this.#tellOutside(process);
       return running;
     }
     try {
@@ -1625,6 +2047,11 @@ function ask(state: State, { method, params }: BrowserEvent): void {
 
 const tellOf = ({ viewer }: Tab, method: string, params: object): void =>
   viewer?.send(WEB.text, encoder.encode(JSON.stringify({ method, params })));
+
+function tellPointer(tab: Tab, pointer: WebPointer): void {
+  tellOf(tab, "Veynode.pointer", pointer);
+  for (const peek of tab.peeks ?? []) tellOf({ viewer: peek }, "Veynode.pointer", pointer);
+}
 
 /**
  * Starts a browser of the person's without a window, and with nothing of what they have in it. `records`: with what. None

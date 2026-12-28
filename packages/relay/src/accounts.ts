@@ -3,7 +3,9 @@ import { bearer } from "better-auth/plugins";
 
 import type { Database } from "./database";
 import { endsBrowsers, LOGIN_CODE_OF, loginCodes, VIA } from "./login-codes";
+import { passwordTries } from "./password-tries";
 import { Refusal } from "./refusal";
+import { rootPassword } from "./root-password";
 import { Roots } from "./roots";
 
 /** Who is signed in, and with which session. */
@@ -19,7 +21,7 @@ export interface Accounts {
   /** Null: signed out. */
   session(request: Request, ip: string): Promise<Pick<Session, "account" | "id"> | null>;
   /** The ids of all sessions that whoever asks has, on any device. Null: nobody knows them all. */
-  sessions(request: Request, ip: string): Promise<string[] | null>;
+  sessions(request: Request, account: string, ip: string): Promise<string[] | null>;
   /** Ends those of devices that are removed, and what else it can tell nobody should have. Refuses if it cannot find one. */
   end(request: Request, account: string, sessions: Ending, ip: string): Promise<void>;
   /** The public half of the account's root key. Null while it has none. */
@@ -32,8 +34,9 @@ export interface Accounts {
 const ASKED = new Set([
   ...[
     ...["sign-up/email", "sign-in/email", "sign-out", "email-verified"],
-    ...["request-password-reset", "reset-password", "change-password", "delete-user"],
+    ...["request-password-reset", "reset-password", "root-password", "change-password", "delete-user"],
     ...["login-code", "login-code/guest", "login-code/peek", "login-code/redeem"],
+    ...["social/redeem", "social/password", "social/linked", "social/link", "social/unlink"],
   ].map((path) => `/api/auth/${path}`),
   ...["anchor", "bootstrap", "reset", "wrapped-root/pending", "wrapped-root/commit", "recovery-root"].map(
     (path) => `/api/keys/${path}`,
@@ -54,6 +57,11 @@ export type OwnAccountsOptions = {
   origin: string;
   /** Whether anybody can make an account, or only the first one who comes. */
   signUp: "open" | "first";
+  /** How it keeps passwords, if not as better-auth does. An account knows only the way it was made with. */
+  passwords?: {
+    hash(password: string): Promise<string>;
+    verify(data: { hash: string; password: string }): Promise<boolean>;
+  };
   /** A gateway of one's own sends no mail: whoever runs it gets the link to a new password. */
   onReset: (email: string, link: string) => void;
   onDeleted: (account: string) => Promise<void>;
@@ -65,8 +73,12 @@ export class OwnAccounts implements Accounts {
   readonly #auth;
 
   constructor(private readonly options: OwnAccountsOptions) {
-    const { database, db, secret, origin, onReset, onDeleted } = options;
+    const { database, db, secret, origin, passwords, onReset, onDeleted } = options;
     this.#roots = new Roots(db);
+    const signedByRoot = rootPassword(
+      async (account, asked) => await this.#roots.keepFor(account, asked),
+      async (account) => await this.#endCodes(account),
+    );
     this.#auth = betterAuth({
       appName: "Veynode",
       database: database as D1Like,
@@ -76,17 +88,18 @@ export class OwnAccounts implements Accounts {
       telemetry: { enabled: false },
       emailAndPassword: {
         enabled: true,
+        ...(passwords && { password: passwords }),
         revokeSessionsOnPasswordReset: true,
+        onPasswordReset: async ({ user }) => await this.#endCodes(user.id),
         sendResetPassword: async ({ user, token }) => onReset(user.email, `${origin}/reset?token=${token}`),
       },
-      // `freshAge`: else it would not say which sessions there are to who signed in more than a day ago.
-      session: { expiresIn: 30 * DAY_S, updateAge: DAY_S, freshAge: 0, additionalFields: VIA },
+      session: { expiresIn: 30 * DAY_S, updateAge: DAY_S, additionalFields: VIA },
       user: { deleteUser: { enabled: true, afterDelete: async ({ id }) => await onDeleted(id) } },
-      plugins: [bearer(), loginCodes(), endsBrowsers()],
+      plugins: [bearer(), loginCodes(), endsBrowsers(), passwordTries(), signedByRoot],
       rateLimit: {
         enabled: true,
         storage: "database",
-        customRules: { "/get-session": false, "/list-sessions": false },
+        customRules: { "/get-session": false },
       },
       // `defaultFindManyLimit`: how many sessions of an account it finds. Its own 100 leave out the newest.
       advanced: { ipAddress: { ipAddressHeaders: [IP] }, database: { defaultFindManyLimit: 1000 } },
@@ -123,10 +136,12 @@ export class OwnAccounts implements Accounts {
     return { account: found.user.id, id, made: Date.parse(createdAt), byPassword: !via };
   }
 
-  async sessions(request: Request, ip: string): Promise<string[]> {
-    const answer = await this.#ask(request, "/api/auth/list-sessions", ip, "GET");
-    if (!answer.ok) throw new Error(`better-auth: ${answer.status}`);
-    return ((await answer.json()) as { id: string }[]).map(({ id }) => id);
+  async sessions(_: Request, account: string): Promise<string[]> {
+    const found = await this.options.db.all<{ id: string }>(
+      'SELECT id FROM session WHERE "userId" = ? AND "expiresAt" > ?',
+      ...[account, new Date().toISOString()],
+    );
+    return found.map(({ id }) => id);
   }
 
   /**
@@ -135,11 +150,16 @@ export class OwnAccounts implements Accounts {
    */
   async end(_: Request, account: string, { kept }: Ending): Promise<void> {
     const { db } = this.options;
-    await db.run(`DELETE FROM verification WHERE ${LOGIN_CODE_OF} = ?`, account);
+    await this.#endCodes(account);
     await db.run(
       'DELETE FROM session WHERE "userId" = ? AND id NOT IN (SELECT value FROM json_each(?))',
       ...[account, JSON.stringify(kept)],
     );
+  }
+
+  /** Whoever was in the account may have made one, to come back with. */
+  async #endCodes(account: string): Promise<void> {
+    await this.options.db.run(`DELETE FROM verification WHERE ${LOGIN_CODE_OF} = ?`, account);
   }
 
   async root(_: Request, account: string): Promise<string | null> {

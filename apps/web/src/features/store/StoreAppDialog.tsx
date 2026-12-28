@@ -1,28 +1,38 @@
 import type { OverlayComponent } from "@veynode/navigation/react"
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { McpServerInfo, StoreApp } from "@veynode/protocol"
-import { Button, DialogSubject, Spinner } from "@veynode/ui"
+import {
+  Button,
+  DialogSubject,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Spinner,
+} from "@veynode/ui"
+import { EllipsisIcon } from "lucide-react"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
+import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { useServerSignIn, whyNoSignIn } from "../../shell/server-sign-in"
 import { takeAway } from "../../shell/take-away"
-import { neededSystem, runsOn, serverOf, stateOf, wantsSignIn } from "./apps"
+import { GIT, neededSystem, runsOn, serverOf, stateOf, wantsSignIn } from "./apps"
 import { StoreAppIcon, StoreAppPicture } from "./AppShelf"
 import { Facts } from "./parts"
-import { appsQuery } from "./queries"
+import { appsQuery, versionQuery } from "./queries"
 import { useInstallApp } from "./use-install-app"
 
 /** One App of the Marketplace, `overlay.param`, and the computers it can be on. */
 export const StoreAppDialog: OverlayComponent = ({ overlay }) => {
   const there = useNodes().places.filter(({ view }) => view.status === "online")
   const { data, error, isLoading } = useQuery(appsQuery(there))
-  const app = data?.find(({ id }) => id === overlay.param)
+  const app = overlay.param === GIT.id ? GIT : data?.find(({ id }) => id === overlay.param)
   if (there.length === 0) return <DialogSubject icon={null} name="Not connected" />
-  if (isLoading) return <DialogSubject icon={null} name={<Spinner />} />
-  if (error) return <DialogSubject icon={null} name={error.message} />
+  if (!app && isLoading) return <DialogSubject icon={null} name={<Spinner />} />
+  if (!app && error) return <DialogSubject icon={null} name={error.message} />
   if (!app) return <DialogSubject icon={null} name="This App is not in the Marketplace any more" />
   const { name, by, what, hasPicture, website, license, needs } = app
   const isProgram = app.npm !== undefined
@@ -38,7 +48,9 @@ export const StoreAppDialog: OverlayComponent = ({ overlay }) => {
         ))}
       </div>
       {servers.some((server) => server && stateOf(server) === "Installed") && (
-        <p className="text-sm text-muted-foreground">Ask an agent for it in a chat.</p>
+        <p className="text-sm text-muted-foreground">
+          {app === GIT ? "Open it as a tab beside a chat." : "Ask an agent for it in a chat."}
+        </p>
       )}
       <Facts>
         {needs && (
@@ -75,6 +87,19 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
   const { install, isInstalling } = useInstallApp(app, place)
   const server = serverOf(app, place)
   const canRun = runsOn(app, place)
+  const queries = useQueryClient()
+  const { data: ofServer } = useQuery(versionQuery(place, app === GIT ? undefined : server))
+  // Of its own the computer says it by itself.
+  const { git } = place.view.ownApps
+  const ofGit = git.is === "ready" ? { installed: git.version, newest: git.newest } : undefined
+  const { installed, newest } = (app === GIT ? ofGit : ofServer) ?? {}
+  const { mutate: update, isPending: isUpdating } = useMutation({
+    ...nodeMutation("server/update", place.node),
+    onSettled: () => queries.invalidateQueries({ queryKey: ["app-version", placeKey(place)] }),
+  })
+  const updateGit = useMutation(nodeMutation("own_app/update", place.node))
+  const isOld = installed !== undefined && newest !== undefined && installed !== newest
+  const hasUpdate = server !== undefined && !server.switchedOff && (isOld || isUpdating || updateGit.isPending)
   const why =
     server?.status === "failed" ? server.error : server && wantsSignIn(server) ? whyNoSignIn(place) : undefined
   if (isOnly && !server && canRun)
@@ -83,16 +108,16 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
         Install
       </Button>
     )
-  // On a phone three buttons, or a reason beside two, would leave no room for the name.
-  const wraps = server && stateOf(server) !== "Installed" && stateOf(server) !== "Starting"
+  const versions = isOld ? `${installed} → ${newest}` : installed
+  const state = server && [stateOf(server) === "Installed" && isOld ? undefined : stateOf(server), versions]
   return (
-    <div className={`flex min-h-11 items-center gap-2.5 text-sm max-md:text-base ${wraps ? "max-md:flex-wrap" : ""}`}>
+    <div className="flex min-h-11 items-center gap-2.5 text-sm max-md:text-base">
       <ComputerIcon place={place} size={24} />
-      <div className={`min-w-0 flex-1 ${wraps ? "max-md:basis-[calc(100%-34px)]" : ""}`}>
+      <div className="min-w-0 flex-1">
         <span className="block truncate">{place.name}</span>
         {server && (
           <span className="block text-muted-foreground wrap-anywhere max-md:text-sm" aria-live="polite">
-            {stateOf(server)}
+            {state?.filter(Boolean).join(" · ")}
             {server.switchedOff ? " in Settings, MCP servers" : why && `: ${why}`}
           </span>
         )}
@@ -101,8 +126,18 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
         )}
       </div>
       {server && (
-        <div className={`flex flex-none gap-2.5 ${wraps ? "max-md:w-full max-md:pl-[34px]" : ""}`}>
-          <Manage place={place} server={server} />
+        <div className="flex flex-none items-center gap-1">
+          {hasUpdate && (
+            <Button
+              size="sm"
+              aria-label={`Update on ${place.name}`}
+              busy={isUpdating || updateGit.isPending}
+              onClick={() => (app === GIT ? updateGit.mutate({ app: "git" }) : update({ name: server.name }))}
+            >
+              Update
+            </Button>
+          )}
+          <Manage place={place} server={server} isGit={app === GIT} />
         </div>
       )}
       {!server && canRun && (
@@ -120,7 +155,7 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
   )
 }
 
-function Manage({ place, server }: { place: Place; server: McpServerInfo }) {
+function Manage({ place, server, isGit }: { place: Place; server: McpServerInfo; isGit: boolean }) {
   const navigator = useAppNavigator()
   const { signIn, isPending } = useServerSignIn(place)
   const { name } = server
@@ -131,22 +166,35 @@ function Manage({ place, server }: { place: Place; server: McpServerInfo }) {
           Sign in
         </Button>
       )}
-      <Button
-        size="sm"
-        variant="outline"
-        aria-label={`Edit on ${place.name}`}
-        onClick={() => navigator.openOverlay("server-edit", { param: `${placeKey(place)} ${name}` })}
-      >
-        Edit
-      </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        aria-label={`Remove from ${place.name}`}
-        onClick={() => takeAway("server", name, name, place.node)}
-      >
-        Remove
-      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              className="-mr-2 max-md:-mr-3"
+              aria-label={`More about it on ${place.name}`}
+            />
+          }
+        >
+          <EllipsisIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-48">
+          {!isGit && (
+            <DropdownMenuItem
+              onClick={() => navigator.openOverlay("server-edit", { param: `${placeKey(place)} ${name}` })}
+            >
+              Edit
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => takeAway(isGit ? "own" : "server", isGit ? GIT.id : name, name, place.node)}
+          >
+            Remove
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </>
   )
 }

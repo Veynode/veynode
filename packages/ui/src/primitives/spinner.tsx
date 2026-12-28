@@ -1,15 +1,18 @@
 import { cn } from "cn"
 import { Loader2Icon } from "lucide-react"
 
-function Spinner({ className, ...props }: React.ComponentProps<"svg">) {
+/** The box turns, and not the drawing in it: an svg that turns has Chromium draw the page anew for each picture. */
+function Spinner({ className, ...props }: React.ComponentProps<"span">) {
   return (
-    <Loader2Icon
+    <span
       data-slot="spinner"
       role="status"
       aria-label="Loading"
-      className={cn("size-4 animate-spin", className)}
+      className={cn("block size-4 animate-spin", className)}
       {...props}
-    />
+    >
+      <Loader2Icon className="size-full" />
+    </span>
   )
 }
 

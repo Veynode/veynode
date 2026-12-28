@@ -17,6 +17,7 @@ const OPTIONS = {
   server: text,
   "host-only": flag,
   "no-open": flag,
+  erase: flag,
   yes: { ...flag, short: "y" },
   help: { ...flag, short: "h" },
 } as const;
@@ -33,7 +34,7 @@ const COMMANDS = {
   desktop: [],
   login: ["name", "server", "host-only", "no-open", "yes"],
   logout: ["yes"],
-  uninstall: ["yes"],
+  uninstall: ["erase", "yes"],
   version: [],
   help: [],
   // Not for a person: see main.ts.
@@ -42,8 +43,11 @@ const COMMANDS = {
   environment: [],
   terminals: [],
   agents: [],
+  codex: [],
   alone: [],
   replace: [],
+  notice: [],
+  show: [],
 } satisfies Record<string, Option[]>;
 type Name = keyof typeof COMMANDS;
 /** The others take no words, only options. */
@@ -53,8 +57,11 @@ const WITH_WORDS: string[] = [
   "environment",
   "terminals",
   "agents",
+  "codex",
   "alone",
   "replace",
+  "notice",
+  "show",
 ] satisfies Name[];
 const SHORT: Record<string, Name> = { "--version": "version", "-v": "version", "--help": "help", "-h": "help" };
 

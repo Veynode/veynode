@@ -2,27 +2,24 @@ import { CatchBoundary } from "@tanstack/react-router"
 import { useAtom } from "jotai"
 import type { ComponentProps, ReactNode } from "react"
 import { LonePage, renderPage, SplitView, StackView, useMode, useStackState } from "@veynode/navigation/react"
-import {
-  duration,
-  highlightInWorker,
-  Sidebar,
-  SidebarInset,
-  SidebarProvider,
-  SidebarResizer,
-  sidebarSize,
-} from "@veynode/ui"
+import { highlightInWorker, Sidebar, SidebarInset, SidebarProvider, SidebarResizer, sidebarSize } from "@veynode/ui"
 
 import type { Slot } from "../navigation"
-import { Overlays } from "./Overlays"
+import { Logo } from "./Logo"
+import { later } from "./later"
 import { NotFound } from "./Lost"
 import { PageError } from "./Page"
 import { Sheet } from "./Sheet"
 import { sidebarOpenAtom } from "./sidebar-open"
 import { useFit } from "./use-fit"
 import { orElse, savedAtom } from "./use-saved"
+import { useFlyIn } from "./use-fly-in"
 import { useStrayFiles } from "./use-stray-files"
 
 highlightInWorker()
+
+/** The dialogs, whose frame no page needs at first. */
+const Overlays = later(async () => (await import("./Overlays")).Overlays, null)
 
 const sidebarWidthAtom = savedAtom("sidebar-width", orElse<number>(sidebarSize.default))
 
@@ -36,6 +33,7 @@ export function Shell() {
   const [sidebarOpen, setSidebarOpen] = useAtom(sidebarOpenAtom)
   useFit()
   useStrayFiles()
+  useFlyIn(wide)
   return (
     <>
       {wide ? (
@@ -66,11 +64,24 @@ function PhoneFrame() {
           <NotFound />
         </LonePage>
       ) : (
-        <StackView className="h-(--stack-window) w-full" duration={duration.travel * 1000} renderPage={renderSafely} />
+        <StackView className="h-(--stack-window) w-full" renderPage={renderSafely} />
       )}
     </SidebarProvider>
   )
 }
+
+/** The bar of the window on Windows, on the glass above the list and the sheet. Shown only there (app.css). */
+function WindowBar() {
+  return (
+    <div data-slot="window-bar" aria-hidden="true">
+      <Logo size={16} />
+      Veynode
+    </div>
+  )
+}
+
+/** Not the bench: what is in its tabs begins by being mounted. */
+const PREPARED = ["main"]
 
 /** `children` goes on the sidebar's edge; the rest is the sidebar's state. */
 function WideFrame({ children, ...sidebar }: ComponentProps<typeof SidebarProvider>) {
@@ -79,9 +90,11 @@ function WideFrame({ children, ...sidebar }: ComponentProps<typeof SidebarProvid
     <SplitView
       style={{ height: "var(--stack-window)" }}
       renderPage={renderSafely}
+      prepares={PREPARED}
       layout={({ list, main, bench }: { [slot in Slot]?: ReactNode }, entries) => (
         // `h-full`, not a screen height: the view gives the keyboard its room, and this follows.
         <SidebarProvider className="h-full min-h-0" {...sidebar}>
+          <WindowBar />
           <Sidebar variant="inset" collapsible="icon">
             {list}
             {children}

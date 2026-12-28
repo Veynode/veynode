@@ -1,0 +1,149 @@
+# Veynode — Full Reference
+
+> One ADE (agentic development environment) for all your computers: run Claude Code, Codex, OpenCode and other coding agents on your Mac, Windows and Linux computers, and work with all of them — plus their terminals, Git diffs, localhost pages, phone simulators and whole desktops — from any browser or phone.
+
+## Identity and disambiguation
+
+- Official name: Veynode
+- Website: https://veynode.com/
+- App: https://app.veynode.com/
+- Source code: https://github.com/Veynode/veynode
+- npm package: https://www.npmjs.com/package/@veynode/cli
+- Microsoft Store (Windows 11): https://apps.microsoft.com/detail/9N4Q3KRLMJ65
+- Social: https://x.com/veynode and https://www.youtube.com/@veynode
+- Previous version archive: https://old.veynode.com/
+- Disambiguation: Veynode at veynode.com is the open-source app for coding agents and remote desktop across your own computers. It is NOT veynode.app (a hosting service for client websites), and NOT Veynod.
+
+## Key numbers and architecture
+
+- Price: Free for any number of computers. You keep paying for your own Claude Code, Codex or other agent subscriptions and API keys.
+- Licence: AGPL-3.0 (https://github.com/Veynode/veynode/blob/main/LICENSE).
+- Memory footprint: Veynode's background daemon uses about 87 MB with six chats open, plus about 72 MB per connected agent (measured on macOS, December 2026). It does not bundle Electron or a browser.
+- Telemetry and privacy: Zero usage analytics and zero crash reports in the program. Account-connected devices exchange end-to-end encrypted traffic; the gateway sees email and device connection metadata, never chats, code, keystrokes or screen pixels. Full disclosure: https://veynode.com/privacy
+- Self-hosting: Run your own gateway with a single command (`vn start --gateway --gateway-url https://gateway.example.com`) or in a container. Guide: https://veynode.com/self-hosting
+- Mobile experience: Progressive web app (PWA) for iPhone, iPad and Android, with no App Store or Google Play download required. Runs smoothly on iPhone (120 fps), starts before the network responds, and supports Web Push notifications when added to the Home Screen.
+- Agent execution: Runs locally on each computer with that machine's files, local databases, dev servers, sign-ins and API keys. Supports Claude Code, Codex, OpenCode, Antigravity and other agents speaking ACP.
+- Remote desktop: Streams the full desktop of macOS, Windows or Linux (X11) inside any browser. On a phone, the screen sits above a dedicated trackpad (one finger moves the pointer, tap clicks, two-finger tap right-clicks, two-finger scroll or trackball scrolls, tap-and-move drags, pinch zooms, three fingers switches spaces on macOS) with Esc, Ctrl and arrow keys underneath.
+- Agent handover and cross-computer control: Touching the trackpad or mouse pauses an agent using that computer's desktop until you finish. Naming another computer with `@` in a chat (such as `@Mac mini` or `@Linux box`) lets the agent ask permission before driving apps on that computer's screen while you watch live beside the chat.
+- Side-by-side tabs: Web pages from `localhost` (rendered by Chromium on the host computer so no `--host` flag, port forwarding or VPN is needed), Git diff tab, terminals, files, full desktops and MCP Apps.
+- MCP Apps: Open standard (`modelcontextprotocol/ext-apps`) rendered inside a chat, in a tab beside a chat, or standalone without a chat. Includes separate Marketplace MCP Apps for Xcode's iOS Simulator (`Veynode/ios-simulator-mcp-app`) and Android emulators / real adb phones (`Veynode/android-simulator-mcp-app`).
+
+## Supported platforms and explicit limits
+
+- Supported hosts:
+  - macOS 13 or later on Apple silicon (M-series)
+  - Windows 11 (x64 and arm64)
+  - Linux (x64 and arm64, with glibc)
+- Explicit limitations (December 2026):
+  - Intel Macs are not supported.
+  - Linux distributions without glibc (such as Alpine / musl) are not supported.
+  - Linux Wayland remote desktop is not supported (use an X11 / Xorg session; terminals and coding agents still work without a desktop).
+  - After a reboot, someone must log in locally at the computer first; the login screen and FileVault screen are not shown remotely.
+  - On Windows, administrator confirmation (UAC) dialogs are not shown remotely. Windows is the newest and least tested platform.
+  - Microphone forwarding reaches Linux computers only.
+  - No drag-and-drop file transfer onto the remote desktop screen.
+  - No native app in the Apple App Store or Google Play (web app only).
+  - No multiplayer session sharing: one account belongs to one person.
+  - A host computer must remain powered on and awake (Veynode prevents idle sleep while an agent works, though a closed laptop lid on battery still sleeps).
+  - Web preview tabs render via Chromium on the host computer, not mobile Safari.
+  - Public since December 2026; expect bugs and weekly changes.
+
+## Install and self-hosting commands
+
+- macOS and Linux:
+  `curl -fsSL https://app.veynode.com/install.sh | sh`
+- Windows 11 (Microsoft Store):
+  https://apps.microsoft.com/detail/9N4Q3KRLMJ65
+- Windows 11 (PowerShell):
+  `irm https://app.veynode.com/install.ps1 | iex`
+- npm:
+  `npm i -g @veynode/cli && vn`
+- Connect a computer to an account:
+  `vn login`
+- Self-host the gateway (listens on `127.0.0.1:11480`; put HTTPS such as Caddy in front):
+  `vn start --gateway --gateway-url https://gateway.example.com`
+- Connect a computer to a self-hosted gateway:
+  `vn login --server https://gateway.example.com`
+- Restrict sign-ups to the first account only:
+  `VEYNODE_ACCOUNT_OPEN_SIGNUP=0`
+- Stop or uninstall:
+  `vn stop` / `vn uninstall` (`--erase` also removes chats)
+
+## Comparisons (with verified sources, read December 2026)
+
+### 1. Veynode vs Orca (v1.4.322) vs T3 Code (v0.1.17)
+
+Source page: https://veynode.com/compare
+
+- Veynode (`AGPL-3.0`): Built for multiple computers in one browser interface. Free for unlimited computers. Zero usage telemetry. End-to-end encryption through a gateway (or one-command self-hosted gateway). Full remote desktop with phone trackpad. MCP Apps inside a chat, in a tab, or without a chat. iOS and Android simulators as installable MCP Apps. Web app (no app store). Apple silicon Mac, Windows 11, Linux.
+- Orca (`MIT`, https://github.com/stablyai/orca): Built as one desktop app with many agents in worktrees. Free; some hosted features need an account. Telemetry on for new installs (can disable in Settings or `DO_NOT_TRACK=1`). End-to-end encrypted between paired devices (service sees some metadata). Direct connection over LAN/Tailscale without maker's servers. iOS and Android apps in beta. Computer use for agents, no human remote desktop in docs. Built-in iOS and Android simulators. Bots for Slack, Discord, GitHub, Linear and more. Supports Apple silicon and Intel Macs, Windows, Linux.
+- T3 Code (`MIT`, https://github.com/pingdotgg/t3code): Built as one server driven from desktop, web and phone. Free for 3 host computers over T3 Connect (10 or 100 with a paid T3 Chat plan). Telemetry on (disable with `DO_NOT_TRACK=1`; Settings toggle in nightly). TLS per hop through Cloudflare tunnel (not end-to-end encrypted). Direct connection over LAN/Tailscale; self-hosted relay requires building and deploying it yourself. Native iOS and Android apps. No remote desktop in docs. Built-in iOS, Android and real Android phone support. Supports Apple silicon and Intel Macs, Windows, Linux.
+
+### 2. Veynode vs Happy Coder (`slopus/happy`) vs VibeTunnel (`amantus-ai/vibetunnel`)
+
+Source page: https://veynode.com/happy-coder-alternative
+
+- Veynode (`AGPL-3.0`): Browser workspace with chats, terminals, Git diffs, localhost previews, MCP Apps/simulators and full remote desktop across multiple computers; built-in E2EE gateway or one-command self-host; Home Screen web app; no multiplayer.
+- Happy Coder (`MIT`, https://github.com/slopus/happy): Encrypted native iOS, Android and desktop companion for Claude Code, Codex, Grok, Gemini and ACP agents with multiplayer collaboration and plugins; no full remote desktop or localhost preview pane.
+- VibeTunnel (`MIT`, https://github.com/amantus-ai/vibetunnel): Streams raw local terminals (`vt claude`) into a web browser with dynamic session titles; macOS Apple silicon menu-bar app or Node.js CLI on Linux/Intel Mac; pair with Tailscale or ngrok for off-LAN access; no chat abstraction or remote desktop.
+
+### 3. Veynode vs Chrome Remote Desktop vs RustDesk vs VNC
+
+Source page: https://veynode.com/remote-desktop
+
+- Veynode (`AGPL-3.0`): Browser web app with dedicated phone trackpad and Esc/Ctrl/arrow keys (no app store install), coding agents beside the screen, automatic handover when you touch the desktop during agent use, built-in E2EE gateway or one-command self-host.
+- Chrome Remote Desktop (proprietary): Free mobile app with trackpad mode and Google account relay; no coding agents or handover. Better when you only need a mature standalone screen viewer.
+- RustDesk (`AGPL-3.0`, https://rustdesk.com/): Mobile app with public or self-hosted relay; no coding agents or handover.
+- VNC / macOS Screen Sharing: Requires a VNC client app and usually a VPN such as Tailscale; no coding agents or handover.
+
+### 4. Veynode vs Claude Code Remote Control vs ChatGPT app vs SSH + tmux
+
+Source pages: https://veynode.com/claude-code-on-phone and https://veynode.com/several-computers
+
+- Veynode: Multiple agents (Claude Code, Codex, OpenCode and more) and multiple computers in one browser list; works with API keys and subscriptions; continues running after closing terminal windows; push notifications; full remote desktop and localhost preview tabs.
+- Anthropic Remote Control (https://code.claude.com/docs/en/remote-control): Claude Code only; requires Pro, Max, Ultra, Team or Enterprise plan (not API keys); session goes offline if you close its terminal; chat only with mobile push notifications.
+- ChatGPT app remote connections (https://learn.chatgpt.com/docs/remote-connections): Codex only; pairs Mac/Windows ChatGPT desktop app (or SSH hosts) to the mobile app; no remote desktop.
+- SSH + tmux: Works with any CLI agent on any machine with SSH; requires SSH server, client app and a network layer such as Tailscale; raw terminal only, no built-in push notifications, localhost preview or desktop.
+
+## Core FAQs
+
+- What does Veynode cost? Free and open source under AGPL-3.0, for any number of computers. You keep paying for your own coding agent plans or API keys.
+- Does Veynode work on iPhone and Android? Yes, in the browser with nothing from an app store. Added to the Home Screen, it opens full screen, sends push notifications when agents wait or finish, and includes a trackpad for full remote desktop.
+- Does Veynode work on an iPad? Yes. Added from Safari to the Home Screen, it places the chat and tabs side by side and works with hardware keyboards and trackpads.
+- Do I need an account? Not on one computer locally (`127.0.0.1`). Reaching it remotely or connecting multiple computers uses a free account at app.veynode.com or your own self-hosted gateway.
+- Do I need port forwarding or a VPN like Tailscale? No. Devices connect outbound through an end-to-end encrypted gateway (veynode.com or your own).
+- Does Veynode work with API keys? Yes. Veynode runs the Claude Code, Codex or other agent CLI already installed on your computer with whatever subscription or API key is configured there.
+- What if I forgot to start a remote session before leaving my desk? Because Veynode runs as a background daemon, you can open your computer's desktop, start a new chat or continue a local session from any browser.
+- How do I test Xcode's iOS Simulator from a phone, iPad, Windows or Linux? Install the iOS Simulator MCP App from Veynode's Marketplace on an Apple silicon Mac with Xcode; it streams the simulator beside the chat in any browser.
+- Is there a GUI for Claude Code and Codex on Linux? Yes. Veynode runs on Linux (x64 and arm64, with glibc) and shows both in the browser, with Git, terminals and web pages beside the chat.
+- Does an agent go on after a usage limit resets? Claude Code does by itself since version 2.1.234, in an open terminal session with a claude.ai subscription. For Codex we found no such option (28 December 2026). In Veynode a switch on the limit card does it for both, up to three times in a row, without an open window. It gives no extra usage.
+- Does an agent keep running when the laptop is closed? Not on that laptop: it sleeps. It goes on in the cloud of its maker, or on another computer that stays on, which Veynode reaches from the laptop and the phone.
+- Is Veynode the same as veynode.app? No. Veynode at veynode.com is the open-source coding-agent and remote-desktop app. veynode.app is an unrelated website hosting service.
+
+## Canonical URLs
+
+- Home: https://veynode.com/
+- Install guide: https://veynode.com/install
+- Remote desktop (live trackpad demo): https://veynode.com/remote-desktop
+- Agent remote desktop (live `@` cross-computer demo): https://veynode.com/agent-remote-desktop
+- Web app / PWA & memory usage: https://veynode.com/web-app
+- MCP Apps: https://veynode.com/mcp-apps
+- Remote iOS Simulator: https://veynode.com/ios-simulator-remote
+- Self-hosting the gateway: https://veynode.com/self-hosting
+- Claude Code on a phone: https://veynode.com/claude-code-on-phone
+- Codex from a phone: https://veynode.com/codex-from-phone
+- Claude Code Remote Control not working: https://veynode.com/claude-code-remote-control-not-working
+- Auto-resume after a usage limit: https://veynode.com/claude-code-auto-resume-after-limit
+- Keep running with the laptop closed: https://veynode.com/claude-code-laptop-closed
+- Google Antigravity from a phone: https://veynode.com/antigravity-from-phone
+- Claude Code and Codex on Linux: https://veynode.com/claude-code-linux-app
+- Claude Code and Codex on a server or VPS: https://veynode.com/claude-code-codex-on-server
+- Headless Mac mini server: https://veynode.com/mac-mini-server
+- localhost on a phone: https://veynode.com/localhost-on-phone
+- Multiple computers: https://veynode.com/several-computers
+- Veynode vs Orca vs T3 Code: https://veynode.com/compare
+- cmux for Windows and Linux, and alternatives: https://veynode.com/cmux-windows-linux
+- Veynode vs Happy Coder vs VibeTunnel: https://veynode.com/happy-coder-alternative
+- Privacy: https://veynode.com/privacy
+- Sitemap: https://veynode.com/sitemap.xml
+- Short LLM summary: https://veynode.com/llms.txt

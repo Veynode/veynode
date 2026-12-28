@@ -1,17 +1,19 @@
-import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Scripts, useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import { htmlLangOf } from "../parts/locales";
 import styles from "../styles.css?raw";
 
 /** In the page itself: nothing has to be fetched before it can be drawn. */
 const STYLES = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
 
-/** Before anything is drawn: light or dark, which system the person has or asks for, and whether the page moves with the scroll (scene/dom.ts). */
+/** Before anything is drawn: light or dark, which system the person has or asks for, whether the page moves with the scroll (scene/dom.ts), and that the desk waits for its pictures (parts/Desk.tsx). */
 const DRESS = `{const r=document.documentElement;let t;try{t=localStorage.getItem("site-theme")}catch{}
 const n=navigator.userAgent
 r.dataset.os=(location.hash.match(/^#(windows|mac|linux)$/)||[])[1]||(/Windows/.test(n)?"windows":/Linux/.test(n)&&!/Android/.test(n)?"linux":"mac")
 r.dataset.theme=t||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")
-if(!matchMedia("(prefers-reduced-motion:reduce),(max-height:480px) and (pointer:coarse)").matches)r.classList.add("moves")}`;
+if(!matchMedia("(prefers-reduced-motion:reduce),(max-height:480px) and (pointer:coarse)").matches)r.classList.add("moves")
+r.classList.add("waits")}`;
 
 export const Route = createRootRoute({
   head: () => ({
@@ -33,8 +35,9 @@ export const Route = createRootRoute({
 });
 
 function Document({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={htmlLangOf(pathname)} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: DRESS }} />
         <style dangerouslySetInnerHTML={{ __html: STYLES }} />

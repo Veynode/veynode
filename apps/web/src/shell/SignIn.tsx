@@ -2,29 +2,37 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { readGateway } from "@veynode/link"
 import type { SignedInAs } from "@veynode/protocol"
 import { Button, Input, Spinner, toast } from "@veynode/ui"
-import { useAtom } from "jotai"
-import { type ComponentProps, type ReactNode, useState } from "react"
+import { useAtom, useSetAtom } from "jotai"
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react"
 
 import { HOSTED } from "../data/hosted"
 import { node } from "../data/node"
-import { accountQuery, newRecoveryCode } from "./account"
+import { type FromProvider } from "../data/social"
+import { PROVIDER_NAMES, wordsFor } from "../data/to-provider"
+import { accountQuery, newRecoveryCode, unsavedCode } from "./account"
 import { Heading } from "./Heading"
-import { Labeled, PasswordField } from "./Labeled"
+import { CodeToo, Labeled, PasswordField } from "./Labeled"
 import { later } from "./later"
+import { NewPassword } from "./NewPassword"
+import { askedPage, PageSignIn, useAskPage } from "./PageSignIn"
 import { RecoveryCode } from "./RecoveryCode"
 import { useShake } from "./use-shake"
 
-/** While somebody waits here, it is soon seen that they opened the link, which may be on another device. */
-const LOOK_MS = 10_000
+/** While somebody waits here, it is soon seen that they opened the link, which may be on another device. The gateway answers 20 times a minute. */
+const LOOK_MS = 4000
 
-const PasskeyButton = HOSTED && later(async () => (await import("./PasskeyButton")).PasskeyButton, null)
+const OtherWays = HOSTED && later(async () => (await import("./OtherWays")).OtherWays, null)
 
 /**
- * `up`: makes an account. `verify`: its address has to be confirmed, with a link in a mail. `forgot`: asks for a link to
+ * `begin`: a computer leads to a page of the gateway, and `in` is with a password there and then. `up`: makes an account. `verify`: its address has to be confirmed, with a link in a mail. `forgot`: asks for a link to
  * choose a new password, and `mailed` says that there is one. `reset`: the person came with that. `lost`: the new
- * password does not open the account's key. `over`: whether they want a new key.
+ * password does not open the account's key. `back`: they come from Google or GitHub, and `locked`: these said who it is, and
+ * the recovery code or the password has to open the account. `over`: whether they want a new key.
  */
-type Step = "in" | "up" | "verify" | "forgot" | "mailed" | "reset" | "lost" | "over"
+type Step = "begin" | "in" | "up" | "verify" | "forgot" | "mailed" | "reset" | "lost" | "back" | "locked" | "over"
+
+/** A gateway's page is where a computer leads to. */
+const FIRST: Step = HOSTED ? "in" : "begin"
 
 /** What the fields say, by their names. */
 type Written = { email?: string; password?: string; gateway?: string; code?: string }
@@ -33,27 +41,44 @@ type Written = { email?: string; password?: string; gateway?: string; code?: str
 const resetPassword = async (chosen: { token: string; email: string; password: string }) =>
   await (await import("../data/far/account")).account.reset(chosen)
 
+const signInFrom = async (from: FromProvider) =>
+  await (await import("../data/far/account")).account.signInWithProvider(from)
+const unlock = async (secret: string) => await (await import("../data/far/account")).account.unlock({ secret })
+
 /** Empty, it is the usual one. */
 const at = ({ gateway }: Written) => (gateway?.trim() ? { gateway: readGateway(gateway.trim()) } : {})
 const signIn = async ({ email = "", password = "", ...rest }: Written) =>
   await node.request("account/sign_in", { email, password, ...at(rest) })
+
+const askForLink = async ({ email = "", ...rest }: Written) =>
+  await node.request("account/forgot", { email, ...at(rest) })
 
 type SignInProps = {
   /** The account is there, or the person does not want the new password. */
   onDone: () => void
   /** Of the mailed link that led here: first the person chooses a new password. */
   token?: string | undefined
+  /** From Google or GitHub, or why that did not work. */
+  from?: FromProvider | string
+  /** What is above it says already that this is to sign in, as in a dialog with a title of its own. */
+  isTitled?: boolean | undefined
 }
 
 /** The way into the person's account, from the first field to the end, for a computer and for a browser alike. */
-export function SignIn({ onDone, token }: SignInProps) {
+export function SignIn({ onDone, token, from, isTitled = false }: SignInProps) {
   const queries = useQueryClient()
-  const [step, setStep] = useState<Step>(token === undefined ? "in" : "reset")
+  const [step, setStep] = useState<Step>(token !== undefined ? "reset" : typeof from === "object" ? "back" : FIRST)
+  /** What starting over is the way out of. */
+  const [stuck, setStuck] = useState<"lost" | "locked">("lost")
   /** It goes along to the next step. */
   const [written, setWritten] = useState<Written>({})
   const write = (more: Written) => setWritten((was) => ({ ...was, ...more }))
   const [hasGateway, setHasGateway] = useState(false)
   const [recoveryCode, setRecoveryCode] = useAtom(newRecoveryCode)
+
+  const setUnsaved = useSetAtom(unsavedCode)
+  const [asked, setAsked] = useAtom(askedPage)
+  const leading = useAskPage()
 
   const ending = useMutation({ mutationFn: () => queries.invalidateQueries(accountQuery), onSuccess: onDone })
   const goOn = (said: SignedInAs) => {
@@ -61,20 +86,35 @@ export function SignIn({ onDone, token }: SignInProps) {
     if (said.state === "taken") {
       toast.error("This email has an account already. Sign in to it")
       setStep("in")
-    } else if (said.state !== "in") setStep(said.state === "verify" ? "verify" : "lost")
-    else if (said.recoveryCode !== undefined) setRecoveryCode({ code: said.recoveryCode, email: written.email ?? "" })
-    else ending.mutate()
+    } else if (said.state === "verify") setStep("verify")
+    else if (said.state !== "in") {
+      const next = said.state === "locked" ? "locked" : "lost"
+      setStuck(next)
+      setStep(next)
+    } else if (said.recoveryCode !== undefined)
+      setRecoveryCode({ code: said.recoveryCode, email: said.email ?? written.email ?? "" })
+    else {
+      if (said.codeLost) setUnsaved(written.email)
+      ending.mutate()
+    }
   }
   const entering = useMutation({
     mutationFn: async (enter: () => Promise<SignedInAs>) => await enter(),
     onSuccess: goOn,
   })
+  const isBegun = useRef(false)
+  useEffect(() => {
+    // The code is good for one time.
+    if (from === undefined || isBegun.current) return
+    isBegun.current = true
+    if (typeof from === "string") toast.error(wordsFor(from))
+    else entering.mutate(() => signInFrom(from), { onError: () => setStep("in") })
+  })
   const asking = useMutation({
-    mutationFn: async ({ email = "", ...rest }: Written) =>
-      await node.request("account/forgot", { email, ...at(rest) }),
+    mutationFn: askForLink,
     onSuccess: () => setStep("mailed"),
   })
-  const field = useShake(entering.error ?? asking.error)
+  const field = useShake(entering.error ?? asking.error ?? leading.error)
 
   const formOf = (action: string, enter: (written: Written) => Promise<SignedInAs>) => ({
     action,
@@ -100,14 +140,6 @@ export function SignIn({ onDone, token }: SignInProps) {
         />
       )}
     </Labeled>
-  )
-  const newPassword = (label: string) => (
-    <div className="flex flex-col gap-1.5">
-      <PasswordField ref={field} label={label} autoComplete="new-password" required minLength={12} />
-      <p className="text-sm text-muted-foreground">
-        At least 12 characters, and not your email. It also encrypts your data, so nobody can look it up for you.
-      </p>
-    </div>
   )
   const gateway = hasGateway && (
     <Labeled label="Gateway">
@@ -142,11 +174,47 @@ export function SignIn({ onDone, token }: SignInProps) {
       </Column>
     )
   if (ending.isPending) return <Spinner className="mx-auto" />
+  if (asked)
+    return (
+      <Column key="page">
+        <PageSignIn
+          onDone={() => ending.mutate()}
+          back={
+            <Others>
+              <Quiet onClick={() => setAsked(undefined)}>Cancel</Quiet>
+            </Others>
+          }
+        />
+      </Column>
+    )
+  // This page is from its own.
+  const others = !HOSTED && !hasGateway && <Quiet onClick={() => setHasGateway(true)}>Use another gateway</Quiet>
   switch (step) {
+    case "begin":
+      return (
+        <Column key={step} isFirst>
+          {!isTitled && <Heading title="Sign in to Veynode" />}
+          <Form
+            action="Continue in your browser"
+            busy={leading.isPending}
+            onSend={(next) => {
+              write(next)
+              leading.mutate(async () => at(next))
+            }}
+          >
+            {gateway}
+          </Form>
+          <p className="text-center text-sm text-muted-foreground">Sign in or create an account there.</p>
+          <Others>
+            <Quiet onClick={() => setStep("in")}>Use a password here</Quiet>
+            {others}
+          </Others>
+        </Column>
+      )
     case "in":
       return (
         <Column key={step} isFirst>
-          <Heading title="Sign in to Veynode" />
+          {!isTitled && <Heading title="Sign in to Veynode" />}
           <Form {...formOf("Sign in", signIn)}>
             {email()}
             <PasswordField
@@ -155,16 +223,18 @@ export function SignIn({ onDone, token }: SignInProps) {
               required
               aside={<Inline onClick={() => setStep("forgot")}>Forgot password?</Inline>}
             />
+            {/* A gateway's page has their buttons. */}
+            {!HOSTED && <CodeToo />}
             {gateway}
           </Form>
-          {PasskeyButton && <PasskeyButton disabled={entering.isPending} onSignedIn={goOn} />}
+          {OtherWays && <OtherWays disabled={entering.isPending} onSignedIn={goOn} />}
           <Other ask="New to Veynode?" onClick={() => setStep("up")}>
             Create an account
           </Other>
-          {/* This page is from its own. */}
-          {!HOSTED && !hasGateway && (
+          {!HOSTED && (
             <Others>
-              <Quiet onClick={() => setHasGateway(true)}>Use another gateway</Quiet>
+              <Quiet onClick={() => setStep("begin")}>Use your browser</Quiet>
+              {others}
             </Others>
           )}
         </Column>
@@ -181,9 +251,10 @@ export function SignIn({ onDone, token }: SignInProps) {
             )}
           >
             {email()}
-            {newPassword("Password")}
+            <NewPassword ref={field} label="Password" email={written.email} />
             {gateway}
           </Form>
+          {OtherWays && <OtherWays isNew disabled={entering.isPending} onSignedIn={goOn} />}
           <Other ask="Have an account?" onClick={() => setStep("in")}>
             Sign in
           </Other>
@@ -194,7 +265,10 @@ export function SignIn({ onDone, token }: SignInProps) {
     case "forgot":
       return (
         <Column key={step}>
-          <Heading title="Forgot your password?">We email you a link to choose a new one.</Heading>
+          <Heading title="Forgot your password?">
+            Is a computer still signed in? Set a new password there, in Settings under Change password. If not, we email
+            you a link, and you also need your recovery code.
+          </Heading>
           <Form
             action="Send the link"
             busy={asking.isPending}
@@ -213,15 +287,21 @@ export function SignIn({ onDone, token }: SignInProps) {
       return (
         <Column key={step}>
           <Heading title="Check your email">
-            If {written.email} has an account, it got a link to choose a new password, which works for an hour.
+            If {written.email} has an account, it got a link to choose a new password, which works for an hour. No mail
+            after a minute? Look in your spam folder.
           </Heading>
-          <Others>{back}</Others>
+          <Others>
+            <SendAgain send={async () => void (await askForLink(written))} />
+            {back}
+          </Others>
         </Column>
       )
     case "reset":
       return (
         <Column key={step}>
-          <Heading title="Choose a new password" />
+          <Heading title="Choose a new password">
+            Every device is signed out and has to sign in again. Next you need your recovery code.
+          </Heading>
           <Form
             {...formOf(
               "Save",
@@ -229,7 +309,7 @@ export function SignIn({ onDone, token }: SignInProps) {
             )}
           >
             {email()}
-            {newPassword("New password")}
+            <NewPassword ref={field} label="New password" email={written.email} />
           </Form>
           <Others>
             <Quiet onClick={() => setStep("forgot")}>Send me a new link</Quiet>
@@ -266,6 +346,26 @@ export function SignIn({ onDone, token }: SignInProps) {
           </Others>
         </Column>
       )
+    case "back":
+      return <Spinner className="mx-auto" />
+    case "locked":
+      return (
+        <Column key={step}>
+          <Heading title="Enter your recovery code">
+            Your data is encrypted, and {PROVIDER_NAMES} cannot open it. If your account has a password, that works too.
+          </Heading>
+          <Form {...formOf("Continue", async ({ password = "" }) => await unlock(password))}>
+            <PasswordField ref={field} label="Recovery code or password" autoComplete="current-password" required />
+          </Form>
+          <p className="text-center text-sm text-balance text-muted-foreground">
+            On a phone you can also scan the code that a signed-in computer shows under Your phone.
+          </p>
+          <Others>
+            <Quiet onClick={() => setStep("over")}>I have no code</Quiet>
+            {back}
+          </Others>
+        </Column>
+      )
     case "over":
       return (
         <Column key={step}>
@@ -275,7 +375,7 @@ export function SignIn({ onDone, token }: SignInProps) {
           </Heading>
           <Form destructive {...formOf("Start over", async () => await node.request("account/start_over", {}))} />
           <Others>
-            <Quiet onClick={() => setStep("lost")}>Back</Quiet>
+            <Quiet onClick={() => setStep(stuck)}>Back</Quiet>
           </Others>
         </Column>
       )
@@ -284,12 +384,22 @@ export function SignIn({ onDone, token }: SignInProps) {
 
 type VerifyProps = { written: Written; onSignedIn: (said: SignedInAs) => void; back: ReactNode }
 
-/** Waits for the person to open the link that was mailed. Signing in mails another one, as long as nobody did. */
+/** A phone shows one page at a time. On a computer the window may be there to be seen while the person is in another. */
+const isPersonHere = () =>
+  document.visibilityState === "visible" && (document.hasFocus() || matchMedia("(pointer: coarse)").matches)
+
+/**
+ * Waits for the person to open the link that was mailed. Signing in mails another one, as long as nobody did. It goes on
+ * only where they are: who signs in first gets the recovery code, and the link may have led them to another page.
+ */
 function Verify({ written, onSignedIn, back }: VerifyProps) {
   useQuery({
     queryKey: ["account-verified"],
     queryFn: async () => {
-      const said = await node.request("account/verified", {})
+      if (!isPersonHere()) return false
+      // They went on in another tab, which has the recovery code.
+      const isIn = (await node.request("account/read", {})) !== null
+      const said = isIn ? { state: "in" as const } : await node.request("account/verified", {})
       if (said) onSignedIn(said)
       return said !== null
     },
@@ -297,20 +407,27 @@ function Verify({ written, onSignedIn, back }: VerifyProps) {
     refetchOnWindowFocus: true,
     gcTime: 0,
   })
-  const again = useMutation({ mutationFn: signIn, onSuccess: onSignedIn })
   return (
     <Column>
       <Heading title="Check your email">
-        Open the link that was sent to {written.email}. This page then goes on by itself.
+        We sent a link to {written.email}. Open it on any device, then come back here. No mail after a minute? Look in
+        your spam folder.
       </Heading>
-      <Spinner className="mx-auto" />
       <Others>
-        <Quiet disabled={again.isPending} onClick={() => again.mutate(written)}>
-          {again.isSuccess ? "Sent again" : "Send it again"}
-        </Quiet>
+        <SendAgain send={async () => onSignedIn(await signIn(written))} />
         {back}
       </Others>
     </Column>
+  )
+}
+
+/** Once: only so many mails go to one address. */
+function SendAgain({ send }: { send: () => Promise<void> }) {
+  const again = useMutation({ mutationFn: send })
+  return (
+    <Quiet disabled={again.isPending || again.isSuccess} onClick={() => again.mutate()}>
+      {again.isSuccess ? "Sent again" : "Send it again"}
+    </Quiet>
   )
 }
 

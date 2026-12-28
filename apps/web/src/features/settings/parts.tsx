@@ -9,7 +9,6 @@ import { AccountView } from "./AccountView"
 import { AgentList, OpenStore } from "./AgentList"
 import { Appearance } from "./Appearance"
 import { ComputerList, OpenAddComputer } from "./ComputerList"
-import { ComputerUse } from "./ComputerUse"
 import { Notifications } from "./Notifications"
 import { OpenApps, ServerList } from "./ServerList"
 import { WebBrowser } from "./WebBrowser"
@@ -31,7 +30,6 @@ export const parts: Record<SettingsPart, Part> = {
   account: { title: "Account", sticker: ["person"], View: AccountView },
   computers: { title: "Computers", sticker: ["laptop", "steel"], View: ComputerList, Action: OpenAddComputer },
   agents: { title: "Agents", sticker: ["robot"], View: AgentList, Action: OpenStore },
-  "computer-use": { title: "Computer use", sticker: ["pointer"], View: ComputerUse },
   web: { title: "Browser", sticker: ["globe", "lagoon"], View: WebBrowser },
   servers: { title: "MCP servers", sticker: ["plug", "sand"], View: ServerList, Action: OpenApps },
 }

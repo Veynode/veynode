@@ -1,17 +1,22 @@
 import { askOnPage } from "@veynode/link";
+import type { Notice } from "@veynode/protocol";
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, sep } from "node:path";
+import { join, resolve, sep } from "node:path";
 
 import { appsFolder, removePlaced } from "../bench/web/app-place";
+import { forgetApp } from "../bench/web/windows-shell";
 import { TerminalClient } from "../bench/terminal-client";
 import { hasDesktop } from "../bench/displays";
-import { isWindows, quoted } from "../programs";
+import { BLACKHOLE_FILE, Voice } from "../bench/microphone";
+import { besideProgram, isInstalled, isPackaged, isWindows, plainPath, quoted } from "../programs";
 import { thisComputer } from "../server/devices";
 import { AccountStore } from "../store/account-store";
-import type { Command, Options } from "./arguments";
+import { type Command, type Options, Usage } from "./arguments";
 import { askNode } from "./ask-node";
+import { letToFront } from "../bench/web/front";
 import { openDesktop, wantsApp } from "./desktop";
+import { erase, whatIsKept } from "./erase";
 import {
   begin,
   end,
@@ -41,7 +46,7 @@ type Given = Pick<Command, "words" | "options">;
 export async function start(here: Here, options: Options): Promise<string | undefined> {
   const running = await find(here);
   // From its source it is not a program of its own that the system could start.
-  const isForeground = options.foreground || !Bun.isStandaloneExecutable;
+  const isForeground = options.foreground || !isInstalled;
   if (running && isForeground) throw new Error(`Veynode ${running.version} runs already. End it first: vn stop`);
   const isAnother = await keepGateway(here.home, options);
   if (isForeground) return undefined;
@@ -73,16 +78,37 @@ function hints({ home }: Here): Hint[] {
 /** `run`: in this terminal, as from its source it is not a program of its own that the system could start. */
 export async function desktop(here: Here, run: () => Promise<void>): Promise<string | undefined> {
   const running = await find(here);
-  const isForeground = !running && !Bun.isStandaloneExecutable;
+  const isForeground = !running && !isInstalled;
   if (isForeground) await run();
   else if (!running) console.log(await startHere(here));
   else if (older(running)) console.log(`Veynode ${running.version} runs here.${older(running)}`);
-  const isApp = here.isUsual && !isForeground && (await wantsApp(here.home, person()));
+  const isApp = here.isUsual && !isForeground && !isPackaged && (await wantsApp(here.home, person()));
   const opened = openDesktop(askNode(here), isApp);
   // What has just started in this terminal goes on without a window.
   if (isForeground) await opened.catch((error: Error) => console.error(error.message));
   else await opened;
   return isForeground ? undefined : "Opened its window";
+}
+
+/** A notification was pressed, whose chat the window is to show: see server/system-notices.ts. */
+export async function openNotice(here: Here, notice: string): Promise<void> {
+  if (!(await find(here))) await startHere(here);
+  letToFront();
+  await askNode(here)("window/open", { notice: JSON.parse(notice) as Notice });
+}
+
+/** What was pressed in the menu of its icon, or of a folder: `new`, `chat <id>` or `folder <path>`. */
+export async function showInWindow(here: Here, words: string[]): Promise<void> {
+  await openNotice(here, JSON.stringify(shownBy(words)));
+}
+
+export function shownBy([what, which = ""]: string[]): Notice {
+  const none = { sessionId: "", title: "", body: "" };
+  if (what === "new") return { ...none, start: {} };
+  if (what === "chat") return { ...none, sessionId: which };
+  // Windows is told to write `.` behind it: `C:\"` would take the quote into the path.
+  if (what === "folder") return { ...none, start: { cwd: plainPath(resolve(which)) } };
+  throw new Usage("Say what to show: new, chat or folder");
 }
 
 /** Each answers with what to say. */
@@ -149,14 +175,23 @@ export const COMMANDS = {
     if (!(await find(here))) throw new Error("Veynode does not run. Start it with vn, and then run vn logout again");
     return await logout(options.yes === true, person(), askNode(here));
   },
-  /** The program itself stays: whoever put it there takes it away. */
+  /** The program itself stays: whoever put it there takes it away. The chats too, but with `--erase`. */
   uninstall: async (here: Here, { options }: Given) => {
-    const question =
-      "Stop Veynode and its terminals for good, and take this computer out of your account? The chats here stay.";
+    const erases = options.erase === true;
+    const question = erases
+      ? `Stop Veynode and its terminals for good, take this computer out of your account, and delete all of ${here.home}?\n` +
+        `This cannot be undone. It has:\n${whatIsKept(here.home)
+          .map((one) => `- ${one}`)
+          .join("\n")}`
+      : "Stop Veynode and its terminals for good, and take this computer out of your account? The chats here stay.";
     const somebody = person();
-    if (!options.yes && !somebody) throw new Error("There is nobody to ask. To do it all the same: vn uninstall --yes");
+    if (!options.yes && !somebody)
+      throw new Error(`There is nobody to ask. To do it all the same: vn uninstall ${erases ? "--erase " : ""}--yes`);
     if (!options.yes && !(await agrees(somebody!, question))) throw new Error("Nothing was changed");
     const running = await find(here);
+    // One that hangs may still write there.
+    if (erases && !running && (await isTaken(here.port)))
+      throw new Error(`Nothing was deleted. ${await notRunning(here)}`);
     if (running) {
       const ask = askNode(here, true);
       // Else it would stay in the list of the others, where nobody could reach it.
@@ -166,11 +201,13 @@ export const COMMANDS = {
     if (here.isUsual) {
       await removeService();
       await removePlaced(appsFolder());
+      await forgetApp();
     }
     // They go on without it, and would do so for ever.
     await new TerminalClient(here.home, []).keep([]);
     // It did not run, so nobody could tell the account.
     const left = new AccountStore(here.home).now();
+    if (erases) await erase(here.home);
     const programs = join(here.root, "program");
     const gone = (...paths: string[]) =>
       `${isWindows ? "Remove-Item -Recurse -Force" : "rm -r"} ${paths.map((path) => quoted(path)).join(isWindows ? ", " : " ")}`;
@@ -180,10 +217,22 @@ export const COMMANDS = {
     const signIns = join(here.home, "web");
     // What macOS lets see and control this computer, and what the agents and updates needed.
     const holder = join(here.root, "computer-use");
-    const others = [holder, join(here.root, "claude-agent-sdk"), join(here.root, "update")].filter(existsSync);
-    const remove = isFromScript
-      ? gone(programs, ...(isWindows ? [] : [join(homedir(), ".local/bin/vn")]))
-      : `${isWindows ? "npm.cmd" : "npm"} uninstall -g @veynode/cli`;
+    const others = [
+      holder,
+      join(here.root, "access"),
+      join(here.root, "notices"),
+      join(here.root, "claude-agent-sdk"),
+      join(here.root, "update"),
+    ].filter(existsSync);
+    // It is of another maker, and other apps may use it too.
+    const voice = isInstalled && !process.env.SSH_CONNECTION ? besideProgram(isWindows ? "voice.exe" : "voice") : "";
+    const microphone = existsSync(voice) ? await new Voice(voice).look() : undefined;
+    const hasDriver = microphone && !("missing" in microphone && microphone.missing === "driver");
+    const remove = isPackaged
+      ? "Settings of Windows, Apps, Installed apps, Veynode, Uninstall"
+      : isFromScript
+        ? gone(programs, ...(isWindows ? [] : [join(homedir(), ".local/bin/vn")]))
+        : `${isWindows ? "npm.cmd" : "npm"} uninstall -g @veynode/cli`;
     return [
       "Veynode has stopped, and does not start by itself any more",
       ...(left ? [`${left.email}'s account still lists this computer: remove it there, in Settings`] : []),
@@ -196,7 +245,19 @@ export const COMMANDS = {
             "And if macOS allowed it to see and control this computer: remove Veynode Computer Use in System Settings, Privacy & Security, from Accessibility and Screen Recording",
           ]
         : []),
-      `Your chats stay in ${here.home}`,
+      ...(hasDriver
+        ? [
+            isWindows
+              ? "And the microphone, unless another app uses it: run VBCABLE_Setup_x64 of VB-CABLE as an administrator, Remove Driver"
+              : `And the microphone, unless another app uses it: sudo rm -r ${BLACKHOLE_FILE} && sudo killall coreaudiod`,
+          ]
+        : []),
+      ...(erases
+        ? [
+            `All that was in ${here.home} is deleted`,
+            `What is not there: a browser that you used it in keeps a copy of recent chats, until you delete the data of ${here.origin} in its settings. And agents such as Claude Code keep a history of their own`,
+          ]
+        : [`Your chats stay in ${here.home}. To delete them: ${gone(here.home)}`]),
     ].join("\n");
   },
 };

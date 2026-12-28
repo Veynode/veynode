@@ -1,6 +1,7 @@
 /** What a page knows of its chats while none is on it: an entry of its own, so that the first page draws without the rest. */
-export { attach, type Attachment, attachPath, attachSelection, sizeOf } from "./attachments"
+export { attach, type Attachment, attachPath, attachPictured, attachSelection, MOST_BYTES, sizeOf } from "./attachments"
 export { copySize } from "./picture-size"
+export { appKey, withoutRepeats } from "./repeats"
 export { hasSteps } from "./rows"
 export {
   atRest,
@@ -23,10 +24,23 @@ export {
   wholeOf,
   isWaiting,
   withAnswer,
+  comingApp,
+  withAppsComing,
   withComing,
 } from "./timeline"
-export { haveRead, haveSent, nothingUnsent, promptOf, sendAll, sendingBack, type Unsent } from "./unsent"
+export {
+  hadArrived,
+  haveRead,
+  haveSent,
+  isSamePrompt,
+  nothingUnsent,
+  promptOf,
+  replaced,
+  sendAll,
+  sendingBack,
+  type Unsent,
+} from "./unsent"
 export type { ChatApp, ChatEdit } from "../apps/bridge"
 export { AppHost } from "../apps/host"
-export { MOST_STORED } from "../apps/bridge"
+export { MOST_STORED } from "../apps/limits"
 export type { Around, ReadingPlace } from "../transcript/MessageList"

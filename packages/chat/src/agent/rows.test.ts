@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { fileId, isUnanswered, openedIn, rowsOf } from "./rows"
+import { fileId, isStill, isUnanswered, openedIn, roomHeldFor, rowsOf, withWatched } from "./rows"
 import type { Timeline, TimelineItem } from "./timeline"
 
 const HOUR = 60 * 60 * 1000
@@ -30,6 +30,11 @@ test("a question is in the place of the call that asks it", () => {
   expect(rows.map(({ id }) => id)).toEqual(["q"])
 })
 
+test("a card about Veynode itself stays by itself between the steps, also once it is answered", () => {
+  const card = tool("c", { card: { about: "task", line: "" }, ask: { requestId: "r", options: [], answer: "allowed" } })
+  expect(read([tool("a"), tool("b"), card, tool("d"), tool("e")]).map(({ id }) => id)).toEqual(["a", "c", "d"])
+})
+
 test("an answer is waited for until something came of the prompt, and not of one that was read on the way", () => {
   const waits = (...items: TimelineItem[]) => isUnanswered({ seq: 1, running: true, items } as Timeline)
   const waited = prompt("2", 0, { waited: true })
@@ -39,6 +44,16 @@ test("an answer is waited for until something came of the prompt, and not of one
   expect(waits(prompt("1"), item("a", { turnEndedAt: 1 }), waited)).toBe(true)
   expect(waits(prompt("1"), item("n", { kind: "notice", past: true }))).toBe(true)
   expect(isUnanswered({ seq: 1, running: false, items: [prompt("1")] } as Timeline)).toBe(false)
+})
+
+test("what runs says itself that the agent works, also a summary of its context", () => {
+  const still = (last: TimelineItem) => {
+    const timeline = { seq: 1, running: true, items: [prompt("1"), last] } as Timeline
+    return isStill(timeline, rowsOf(timeline).at(-1))
+  }
+  const summary = (state: string) => item("n", { kind: "notice", tone: "info", summary: state })
+  expect([still(tool("t", { status: "running" })), still(summary("running"))]).toEqual([false, false])
+  expect([still(tool("t")), still(summary("done"))]).toEqual([true, true])
 })
 
 test("a line of steps is found by the id it was opened with, whatever the row has become", () => {
@@ -113,8 +128,10 @@ test("a line of steps goes on between two of them, but not while the person is a
   expect(stillOf(steps, false)).toBeUndefined()
   expect(stillOf([...steps, tool("c", { status: "running" })])).toBeUndefined()
   expect(stillOf([tool("q", { ask: { requestId: "r", options: [] } }), ...steps])).toBeUndefined()
-  // What is under a single step, or under words, is not in their row.
-  expect(stillOf([tool("a")])).toBeUndefined()
+  // Also after one that is alone, or a thought, but not under words.
+  expect(stillOf([item("h", { kind: "thought", endedAt: 1 })])).toBe(7)
+  expect(stillOf([tool("a")])).toBe(7)
+  expect(stillOf([tool("a"), item("w")])).toBeUndefined()
 })
 
 test("a row of steps is the same until one of them changes", () => {
@@ -164,12 +181,12 @@ test("the air above a row goes by the one before it, once steps are one line", (
   const airOf = (items: TimelineItem[], more: object = {}) =>
     rowsOf({ seq: 1, running: false, items, ...more } as Timeline).map(({ above }) => above)
   const work = [item("t", { kind: "thought" }), tool("a"), tool("b")]
-  expect(airOf([prompt("1"), ...work, item("c"), tool("d"), item("e")])).toEqual([0, 20, 16, 16, 16])
+  expect(airOf([prompt("1"), ...work, item("c"), tool("d"), item("e")])).toEqual([0, 8, 16, 16, 16])
   // The next turn stands apart, by as much with the row at the end of an answer as without it.
-  expect(airOf([prompt("1"), item("a"), prompt("2"), tool("b"), prompt("3")])).toEqual([0, 20, 16, 20, 40])
+  expect(airOf([prompt("1"), item("a"), prompt("2"), tool("b"), prompt("3")])).toEqual([0, 20, 16, 8, 40])
   // The time above a prompt has some of that in it.
   expect(airOf([prompt("1"), item("a"), prompt("2", 2 * HOUR), tool("b"), prompt("3", 4 * HOUR)])).toEqual([
-    0, 20, 8, 20, 32,
+    0, 20, 8, 8, 32,
   ])
   // What is before the first one is not here.
   expect(airOf([item("a")], { earlier: { seq: 5, at: 0, running: true } })).toEqual([16])
@@ -219,4 +236,35 @@ test("the end of a turn is the same until its words change", () => {
   const before = read(items)[2]!.ends
   expect(read([...items, prompt("2")], true)[2]!.ends).toBe(before)
   expect(read([items[0]!, item("a"), items[2]!])[2]!.ends).not.toBe(before)
+})
+
+test("the talk keeps its height anew for each card that goes in a turn", () => {
+  const held = (items: TimelineItem[], more: object = {}) =>
+    roomHeldFor({ seq: 1, running: true, items, ...more } as Timeline)
+  const asks = tool("a", { status: "running", ask: { requestId: "r", options: [] } })
+  const answered = tool("a", { ask: { requestId: "r", options: [], answer: "allowed" } })
+  const question = item("q", { kind: "question", answer: null })
+  expect(held([prompt("1"), tool("t"), asks])).toEqual({ turn: "1", by: undefined })
+  const first = held([prompt("1"), answered])
+  expect(first).toEqual({ turn: "1", by: expect.any(String) })
+  // The work was stopped, and nobody waits for the answer.
+  expect(held([prompt("1"), { ...asks, status: "stopped" } as TimelineItem])).toEqual(first)
+  expect(held([prompt("1"), answered, item("b")])).toEqual(first)
+  expect(held([prompt("1"), answered, prompt("2", 0, { waited: true })])).toEqual(first)
+  expect(held([prompt("1"), answered, question]).by).not.toBe(first.by)
+  expect(held([prompt("1"), answered, item("n", { kind: "notice", past: true })]).by).not.toBe(first.by)
+  expect(held([prompt("1"), answered, prompt("2")])).toEqual({ turn: "2", by: undefined })
+  expect(held([prompt("1"), answered], { cut: [item("b")] })).toEqual({})
+})
+
+test("the card of what the agent uses is under the line that its call is in, and stays the same one", () => {
+  const card = { id: "page", at: "b" }
+  const items = [tool("a"), tool("b"), item("c"), tool("d")]
+  const rows = withWatched(read(items), [card])
+  expect(rows.map(({ id, watched }) => [id, watched])).toEqual([
+    ["a", [card]],
+    ["c", undefined],
+    ["d", undefined],
+  ])
+  expect(withWatched(read([...items, item("e")]), [{ ...card }])[0]!.watched).toBe(rows[0]!.watched!)
 })

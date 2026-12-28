@@ -1,14 +1,21 @@
 import { useQuery } from "@tanstack/react-query"
-import { type Device, GATEWAY, type MyAccount } from "@veynode/protocol"
-import { Button, DropdownMenuItem, Sticker, dateOf } from "@veynode/ui"
+import { currentGateway, type Device, GATEWAY, type MyAccount } from "@veynode/protocol"
+import { Button, DropdownMenuItem, Sticker, dateOf, toast } from "@veynode/ui"
+import { useAtom } from "jotai"
 import { GlobeIcon, KeyRoundIcon, PlusIcon, SmartphoneIcon, UserIcon } from "lucide-react"
+import { useEffect } from "react"
 
+import { HOSTED } from "../../data/hosted"
+import { connected } from "../../data/mailed-link"
 import { useNodes } from "../../data/node"
+import { PROVIDERS } from "../../data/social"
+import { hasProviders, wordsFor } from "../../data/to-provider"
 import { useAppNavigator } from "../../navigation"
 import { ONLY_CONTROLLED } from "../../shell/account"
 import { ComputerIcon } from "../../shell/ComputerIcon"
+import { ProviderMark } from "../../shell/ProviderMark"
 import { InAccount, useAccountChange } from "./InAccount"
-import { addPasskeyQuery } from "./queries"
+import { addPasskeyQuery, providersQuery } from "./queries"
 import { Row, RowActions, Rows, Section } from "./Rows"
 
 /** The person's account and where they are signed in, or the way in. */
@@ -16,17 +23,17 @@ export const AccountView = () => (
   <InAccount>{(account) => (account.controlled ? <Controlled {...account} /> : <SignedIn {...account} />)}</InAccount>
 )
 
-const gatewayOf = (gateway: string) => gateway !== GATEWAY && gateway.replace(/^https?:\/\//, "")
+const gatewayOf = (gateway: string) => currentGateway(gateway) !== GATEWAY && gateway.replace(/^https?:\/\//, "")
 
 /** What is left on a computer that is only controlled: the rest needs a device that may use the others. */
 function Controlled({ email, gateway }: MyAccount) {
-  const leaving = useAccountChange("account/sign_out")
+  const navigator = useAppNavigator()
   return (
     <div className="flex flex-col gap-1.5">
       <Rows>
         <Row icon={<UserIcon />} name={email} detail={gatewayOf(gateway)}>
           <RowActions of={email}>
-            <DropdownMenuItem onClick={() => leaving.mutate({})}>Sign out</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => navigator.openOverlay("sign-out")}>Sign out</DropdownMenuItem>
           </RowActions>
         </Row>
       </Rows>
@@ -41,6 +48,14 @@ function Controlled({ email, gateway }: MyAccount) {
 function SignedIn({ email, gateway, devices, here, passkeys }: MyAccount) {
   const navigator = useAppNavigator()
   const leaving = useAccountChange("account/sign_out")
+  const leave = () => {
+    // A computer leaves the account with it, and a browser only signs in again.
+    if (!HOSTED) return navigator.openOverlay("sign-out")
+    leaving.mutate({})
+    // The gate takes the place of every page, and whoever signs in there again begins with the chats. Not once it is
+    // done: that waits for the gateway, and they may be in again by then.
+    navigator.reset("/")
+  }
   return (
     <div className="flex flex-col gap-5">
       <Rows>
@@ -50,7 +65,7 @@ function SignedIn({ email, gateway, devices, here, passkeys }: MyAccount) {
             <DropdownMenuItem onClick={() => navigator.openOverlay("recovery-code")}>
               New recovery code
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => leaving.mutate({})}>Sign out</DropdownMenuItem>
+            <DropdownMenuItem onClick={leave}>Sign out</DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onClick={() => navigator.openOverlay("delete-account")}>
               Delete account
             </DropdownMenuItem>
@@ -77,6 +92,7 @@ function SignedIn({ email, gateway, devices, here, passkeys }: MyAccount) {
           ))}
         </Rows>
       </Section>
+      <Providers />
       <Passkeys passkeys={passkeys} />
     </div>
   )
@@ -120,10 +136,55 @@ function DeviceRow({ device, isThis }: { device: Device; isThis: boolean }) {
   )
 }
 
+/** Google and GitHub, for whoever has a password too. They are connected on a page of the gateway, and let go of anywhere. */
+function Providers() {
+  const navigator = useAppNavigator()
+  const { data: linked } = useQuery(providersQuery)
+  const [back, setBack] = useAtom(connected)
+  useEffect(() => {
+    if (!back) return
+    setBack(undefined)
+    if (back.problem !== undefined) toast.error(`${back.name} is not connected`, { detail: wordsFor(back.problem) })
+  }, [back, setBack])
+  const shown = PROVIDERS.filter(({ id }) => hasProviders() || linked?.includes(id))
+  if (!linked || shown.length === 0) return null
+  return (
+    <Section name="Other ways to sign in">
+      <Rows>
+        {shown.map(({ id, name }) => {
+          const isLinked = linked.includes(id)
+          return (
+            <Row key={id} icon={<ProviderMark of={id} />} name={name} detail={isLinked ? "Connected" : "Not connected"}>
+              {isLinked ? (
+                <RowActions of={name}>
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() => navigator.openOverlay("disconnect-provider", { param: id })}
+                  >
+                    Disconnect
+                  </DropdownMenuItem>
+                </RowActions>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Connect ${name}`}
+                  onClick={() => navigator.openOverlay("connect-provider", { param: id })}
+                >
+                  Connect
+                </Button>
+              )}
+            </Row>
+          )
+        })}
+      </Rows>
+    </Section>
+  )
+}
+
 function Passkeys({ passkeys }: Pick<MyAccount, "passkeys">) {
   const navigator = useAppNavigator()
   const canAdd = !!useQuery(addPasskeyQuery).data
-  const removing = useAccountChange("account/remove_passkey")
   if (!canAdd && passkeys.length === 0) return null
   return (
     <Section
@@ -149,7 +210,10 @@ function Passkeys({ passkeys }: Pick<MyAccount, "passkeys">) {
           {passkeys.map(({ id, name, made }) => (
             <Row key={id} icon={<KeyRoundIcon />} name={name} detail={`Added ${dayOf(made)}`}>
               <RowActions of={name}>
-                <DropdownMenuItem variant="destructive" onClick={() => removing.mutate({ id })}>
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => navigator.openOverlay("remove-passkey", { param: id })}
+                >
                   Remove
                 </DropdownMenuItem>
               </RowActions>

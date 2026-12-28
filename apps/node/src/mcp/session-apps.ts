@@ -5,6 +5,8 @@ import {
   type AppCall,
   type AppNote,
   type AppResult,
+  type AppTool,
+  type AppView,
   type BenchTab,
   type ContentBlock,
   opensFile,
@@ -14,19 +16,27 @@ import {
   type PermissionOption,
   type SessionEntry,
   type SessionEvent,
+  serverKey,
+  serverOfKey,
 } from "@veynode/protocol";
 import { beginning } from "@veynode/protocol/printed";
 import { basename } from "node:path";
 
-import type { AppView } from "../store/session-store";
 import { type Allowances, idOfTool, isOfServer } from "./allowances";
 import { inputFor, isFileOf, mustOpen, readFor } from "./file-apps";
+import { type AppPageOpen, OpenApps } from "./open-apps";
+import { type OpenApp, USE_OPEN_APP } from "./open-app-tool";
 import type { RunTool } from "./offer";
-import { isEntry, isFor, opensOf, titleOf, viewOf } from "./server";
+import type { OtherComputer } from "./other-computer";
+import { isEntry, isFor, type McpServer, opensOf, titleOf, viewOf } from "./server";
+import { type AppServer, ServerElsewhere } from "./server-elsewhere";
 import type { McpServers } from "./servers";
 
 /** What the Apps of a session need of it. */
 export type AppsSession = {
+  id: string;
+  /** The person's other computers, as they are now. */
+  others: () => OtherComputer[];
   /** Where Veynode's own Apps work. They are told, and cannot choose another. */
   where: { folder: string; alone: boolean };
   /** Where a file is that may be read here, without links. */
@@ -39,7 +49,12 @@ export type AppsSession = {
   /** A page goes with the session it is in, so that an old conversation shows what it showed. */
   keepView: (view: AppView) => string;
   readView: (id: string) => AppView;
+  /** What an App had kept of its own state. It goes with the session too. */
+  readState: (appId: string) => ViewState;
+  keepState: (appId: string, state: ViewState) => void;
   onNotes: (notes: AppNote[]) => void;
+  /** Those that the agent brings in a moment: see `SessionState.appsComing`. */
+  onComing: (apps: AppCall[]) => void;
   /** The agent does something in this App, which it has brought before. */
   onUse: (appId: string) => void;
   /** What the person allows in it without a question. */
@@ -48,7 +63,9 @@ export type AppsSession = {
   name: string;
 };
 
-/** `said`: in the App's own words. `did`: what it had done since the agent last heard. */
+type ViewState = Record<string, unknown> | null;
+
+/** `said`: in the App's own words. `did`: what it had done since the agent last heard. `server`: its key. */
 type Note = { title: string; server: string; said: string | null; did: string[] };
 
 const ALWAYS = "always";
@@ -60,11 +77,16 @@ const optionsFor = (session: string): PermissionOption[] => [
 ];
 /** What the log has of each text that an App sent or got, and what the agent is told of each call. */
 const TOLD = 4000;
+/** So much of a note goes to the pages, which hear of it at each move in the App. */
+const SHOWN = 1000;
 const MOST_TOLD = 20;
 /** No word is as long: it is a file, in letters. */
 const LONGEST_WORD = 1000;
 /** What a toast has room for. */
 const LONGEST_REASON = 200;
+
+/** `app`: once its page is there. `isCalled`: the call itself has come, and sees to the rest. */
+type Written = { id: string; input: Record<string, unknown>; view: Promise<string>; app?: AppCall; isCalled?: true };
 
 type How = Pick<Params<"app/call">, "pressed" | "unasked" | "starting">;
 
@@ -82,64 +104,200 @@ export class SessionApps {
   /** The one call of each App's tool that the person is asked about. */
   readonly #asked = new Map<string, { appId: string; args: string; run: Promise<AppResult>; gone: AbortController }>();
 
+  /** The servers on other computers that were needed here, for the agent and for the person. */
+  readonly #elsewhere = new Map<string, ServerElsewhere>();
+  /** Ends what the agent has under way on these. */
+  #stop = new AbortController();
+
   /** What the agent's calls bring to Apps that show already. */
   readonly #coming = new Map<string, Promise<CallToolResult | null>>();
+
+  /** By the agent's call, the Apps for which it still writes what they are to show. */
+  readonly #written = new Map<string, Written>();
+  readonly #open: OpenApps;
+  /** By App, the tools it has in itself that the agent was told of. */
+  readonly #toldTools = new Map<string, string>();
 
   constructor(servers: McpServers, session: AppsSession) {
     this.#servers = servers;
     this.#session = session;
+    this.#open = new OpenApps(session.id);
   }
 
   get notes(): AppNote[] {
-    return [...this.#notes].map(([appId, { title, server }]) => ({ appId, title, server }));
+    return [...this.#notes].map(([appId, note]) => {
+      const { title, server } = note;
+      const text = inWords(note);
+      return { appId, title, server, text: text.length > SHOWN ? `${beginning(text, SHOWN)}…` : text };
+    });
+  }
+
+  /**
+   * A server on another computer, for the agent to use with `run`. That computer refuses what the person has not opened
+   * to agents.
+   */
+  forAgent(of: string, name: string): ServerElsewhere {
+    return this.#serverOn(of, name, "agent");
+  }
+
+  /** The person has stopped the agent. A server of this computer hears it from the agent itself. */
+  stopElsewhere(): void {
+    this.#stop.abort(new Error("The person has stopped this"));
+    this.#stop = new AbortController();
+  }
+
+  /** The agent's work is over for now, and nothing there has to stay awake for it. */
+  restElsewhere(): void {
+    for (const server of this.#elsewhere.values()) server.rest();
   }
 
   /** The agent calls a tool. If it brings an App, that shows while the tool still works. */
   readonly run: RunTool = async (server, name, args, { signal, toolCallId, params, notify }) => {
+    // Of now: they may stop it before it gets to the call.
+    const stops = server.of === undefined ? [] : [this.#stop.signal];
     const tool = (await server.tools()).find((one) => one.name === name);
     if (!tool || !isFor("model", tool)) return failed(`There is no tool called ${name}`);
     server.hold(this);
     const progressToken = (params?._meta as { progressToken?: string | number } | undefined)?.progressToken;
+    const signals = [...(signal ? [signal] : []), ...stops];
     const calling = server.call(name, args, {
-      signal,
-      ...(progressToken !== undefined && {
-        onProgress: (progress) => void notify("notifications/progress", { progressToken, ...progress }).catch(() => {}),
-      }),
+      ...(signals.length > 0 && { signal: AbortSignal.any(signals) }),
+      ...(progressToken !== undefined &&
+        notify && {
+          onProgress: (progress) =>
+            void notify("notifications/progress", { progressToken, ...progress }).catch(() => {}),
+        }),
     });
     const uri = viewOf(tool);
     if (uri) {
-      const id = crypto.randomUUID();
+      const written = toolCallId === undefined ? undefined : this.#written.get(toolCallId);
+      if (written) written.isCalled = true;
+      const id = written?.id ?? crypto.randomUUID();
       const call = {
         id,
         // Without one it would be the person's.
         toolCallId: toolCallId ?? id,
-        server: server.name,
+        server: serverKey(server.name, server.of),
         tool: name,
         title: titleOf(tool),
         input: args,
       };
-      void this.#show(call, server.view(uri), calling);
+      const keep = async () => this.#session.keepView(await server.view(uri));
+      void this.#show(call, written ? written.view.catch(keep) : keep(), calling).finally(() =>
+        this.#forget(toolCallId),
+      );
     } else if (!tool.annotations?.readOnlyHint) {
-      const app = this.#broughtBy(server.name);
+      const app = this.#broughtBy(server);
       if (app) this.#session.onUse(app.id);
     }
     return calling;
   };
 
+  /** Whether this tool brings an App, as Claude Code calls it. */
+  brings = (called: string): boolean => this.#bringing(called) !== undefined;
+
+  /**
+   * The agent writes what a tool is to get: `input` is as far as that has come. The App of the tool is there from its
+   * beginning, and draws what there is. Its call comes later, or never.
+   */
+  writing(toolCallId: string, called: string, input: Record<string, unknown>): void {
+    const known = this.#written.get(toolCallId);
+    if (known) {
+      known.input = input;
+      if (!known.app || known.isCalled) return;
+      known.app = { ...known.app, input };
+      return this.#session.onComing(this.coming);
+    }
+    const [server, name] = this.#bringing(called) ?? [];
+    if (!server || name === undefined) return;
+    const id = crypto.randomUUID();
+    const begin = async (): Promise<string> => {
+      const tool = (await server.tools()).find((one) => one.name === name);
+      const uri = tool && viewOf(tool);
+      if (!uri) throw new Error(`${name} brings no App any more`);
+      const view = this.#session.keepView(await server.view(uri));
+      if (this.#written.get(toolCallId) === written && !written.isCalled) {
+        const { input } = written;
+        written.app = { id, toolCallId, server: server.name, tool: name, title: titleOf(tool), view, input };
+        this.#session.onComing(this.coming);
+      }
+      return view;
+    };
+    const written: Written = { id, input, view: Promise.resolve().then(begin) };
+    // Its call reads the page once more, and says why that does not work.
+    written.view.catch(() => {});
+    this.#written.set(toolCallId, written);
+  }
+
+  /** This call does not come any more, or none of them does. */
+  unwritten(toolCallId?: string): void {
+    for (const [id, { app, isCalled }] of [...this.#written]) {
+      if (isCalled || (toolCallId !== undefined && id !== toolCallId)) continue;
+      // The person has opened it already, and it stays with them.
+      if (app && this.#tabs.has(app.id)) {
+        this.#session.log({ type: "app", app });
+        this.#session.log({ type: "app_result", appId: app.id, result: null });
+      }
+      this.#forget(id);
+    }
+  }
+
+  get coming(): AppCall[] {
+    return [...this.#written.values()].flatMap(({ app }) => (app ? [app] : []));
+  }
+
+  /** An App in this page has these tools in itself now: `app/tools`. */
+  hasTools(appId: string, page: AppPageOpen, tools: AppTool[]): void {
+    // It may end after its chat has let go of it.
+    if (tools.length > 0) this.#app(appId);
+    this.#open.set(appId, page, tools);
+  }
+  leave(page: AppPageOpen): void {
+    this.#open.leave(page);
+  }
+  answer: OpenApps["answer"] = (...said) => this.#open.answer(...said);
+
+  /** Those that are open now and have tools in themselves. */
+  get withTools(): OpenApp[] {
+    return this.#open.all.flatMap(({ appId, tools }) => {
+      const app = this.#find(appId);
+      return app ? [{ id: appId, title: app.title, server: serverOfKey(app.server).name, tools }] : [];
+    });
+  }
+  callOpen: OpenApps["call"] = (...call) => {
+    // The person watches it where they have it. One in the talk needs no tab for that.
+    if (this.#tabs.has(call[0])) this.#session.onUse(call[0]);
+    return this.#open.call(...call);
+  };
+  /** What an "always" is kept as for a tool that the App has in itself, and not its server. */
+  allowanceOf({ id }: OpenApp, tool: string): Pick<Allowed, "id" | "title" | "server"> {
+    const { server, title } = this.#app(id);
+    return { id: idOfTool(this.#serverOf(server), `app:${tool}`), title: `${title}: ${tool}`, server };
+  }
+
   /**
    * The person opens one by themselves, or a file with it. Its id, once there is something to show: until then nothing is
    * in the chat.
    */
-  async open(name: string, toolName: string, path?: string): Promise<string> {
-    const server = this.#servers.get(name);
+  async open({
+    server: name,
+    of,
+    tool: toolName,
+    file: path,
+  }: {
+    server: string;
+    of?: string | undefined;
+    tool: string;
+    file?: string | undefined;
+  }): Promise<string> {
+    if (of !== undefined && path !== undefined) throw new Error("An App on another computer cannot open this file");
+    const key = serverKey(name, of);
+    const server = this.#serverOf(key);
     const file = path === undefined ? undefined : await this.#session.fileAt(path);
     if (file !== undefined) await mustOpen(file);
-    const tools = await server.tools().catch((error: unknown) => {
-      // What a program prints as it fails is long. Its row in Settings has it.
-      if (server.info.status === "failed") throw new Error(`${name} does not start. Settings, MCP servers, says why`);
-      if (server.info.status === "sign_in") throw new Error(`${name} needs you to sign in: Settings, MCP servers`);
-      throw error;
-    });
+    const tools = await (server instanceof ServerElsewhere
+      ? server.tools()
+      : this.#servers.get(name).toolsToOpen("Settings, MCP servers"));
     const tool = tools.find((one) => one.name === toolName);
     const uri = tool && viewOf(tool);
     const isThere = tool && (path === undefined ? isEntry(tool) : opensOf(tool).some((one) => opensFile(one, path)));
@@ -150,7 +308,7 @@ export class SessionApps {
     const id = crypto.randomUUID();
     const view = this.#session.keepView(page);
     const title = path === undefined ? titleOf(tool) : basename(path);
-    const app = { id, server: name, tool: toolName, title, input, view, ...(file !== undefined && { file }) };
+    const app = { id, server: key, tool: toolName, title, input, view, ...(file !== undefined && { file }) };
     // The agent is not told: to look at something is not to talk about it.
     this.#session.log({ type: "app", app });
     this.#session.log({ type: "app_result", appId: id, result });
@@ -174,6 +332,8 @@ export class SessionApps {
       this.#session.log({ type: "app", app: { ...app, toolCallId: undefined, view } });
       this.#session.log({ type: "app_result", appId, result: shown.result });
     }
+    this.#session.keepState(appId, from.#session.readState(appId));
+    from.#open.give(appId, this.#open);
     if (from.#pressed.has(appId)) this.#pressed.add(appId);
     const note = from.#notes.get(appId);
     if (!note) return;
@@ -194,12 +354,15 @@ export class SessionApps {
 
   /** The agent has ended, and with it what a server kept for it. */
   agentEnded(): void {
+    this.stopElsewhere();
     for (const server of this.#servers.all()) server.letGo(this);
+    for (const server of this.#elsewhere.values()) server.letGo();
   }
 
+  /** `server`: its `serverKey`. */
   async view(appId: string): Promise<{ server: string; view: AppView }> {
     if (isOwn(appId)) {
-      const own = this.#servers.own(appId);
+      const own = await this.#servers.own(appId, true);
       const uri = (await own.tools()).map(viewOf).find((one) => one !== undefined);
       if (!uri) throw new Error("This App has no page");
       return { server: own.name, view: await own.view(uri) };
@@ -209,7 +372,14 @@ export class SessionApps {
   }
 
   /** Whether the server is still there that this was allowed for, and not only one of its name. */
-  isThere({ about, id }: Allowed): boolean {
+  isThere({ about, id, server = "" }: Allowed): boolean {
+    const { name, of } = serverOfKey(server);
+    if (about === "app" && of !== undefined) {
+      if (!this.#session.others().some((one) => one.id === of)) return false;
+      const { id: now } = this.#serverOn(of, name, "person");
+      // Not before it was asked something.
+      return now === undefined || isOfServer(id, { name, of, id: now });
+    }
     return about !== "app" || this.#servers.all().some((server) => isOfServer(id, server));
   }
 
@@ -232,7 +402,7 @@ export class SessionApps {
     // Awaited here: Bun takes one that fails at once for an error nobody handles.
     if (isOwn(appId)) return await this.#callOwn(appId, name, args, pressed);
     const app = this.#app(appId);
-    const server = this.#servers.get(app.server);
+    const server = this.#serverOf(app.server);
     const tool = (await server.tools()).find((one) => one.name === name);
     if (!tool || !isFor("app", tool)) throw new Error("This App may not call that tool");
     // The server's own word. The person trusted it when they added the server.
@@ -262,6 +432,7 @@ export class SessionApps {
     const gone = new AbortController();
     const run = this.#callLogged(app, tool, args, {
       signal: gone.signal,
+      isMeant: () => idOfTool(this.#serverOf(app.server), name) === known,
       allow: () => allowances.allow({ id: known, title: titleOf(tool), about: "app", server: app.server }),
       decline: () => void this.#declined.add(mine),
     }).finally(() => this.#asked.delete(mine));
@@ -270,12 +441,19 @@ export class SessionApps {
   }
 
   async read(appId: string, uri: string): Promise<AppResult> {
-    if (isOwn(appId)) return this.#servers.own(appId).read(uri);
+    if (isOwn(appId)) return (await this.#servers.own(appId)).read(uri);
     const app = this.#app(appId);
     // Whether it may was settled as it was opened. The chat it is in now may be another.
     if (app.file !== undefined && isFileOf(app.input, uri)) return readFor(app.file, uri);
-    const server = this.#servers.get(app.server);
-    return server.read(uri);
+    return this.#serverOf(app.server).read(uri);
+  }
+
+  /** See `app/state` in the protocol. */
+  state(appId: string): ViewState {
+    return this.#session.readState(this.#app(appId).id);
+  }
+  keepState(appId: string, state: ViewState): void {
+    this.#session.keepState(this.#app(appId).id, state);
   }
 
   /** See `app/note` in the protocol. */
@@ -290,15 +468,20 @@ export class SessionApps {
   }
 
   /** What goes with the next prompt, for the agent. After this it is told: `putBack` is for when it did not hear it. */
-  takeNotes(): { titles: string[]; blocks: ContentBlock[]; putBack: () => void } {
+  takeNotes(): { shown: AppNote[]; blocks: ContentBlock[]; putBack: () => void } {
+    const shown = this.notes;
     const taken = [...this.#notes];
     const notes = taken.map(([, note]) => note);
     this.#notes.clear();
     if (notes.length > 0) this.#session.onNotes([]);
     return {
-      titles: notes.map(({ title }) => title),
-      blocks: notes.map((note) => ({ type: "text", text: tell(note) })),
+      shown,
+      blocks: [
+        ...notes.map((note) => tell(note, this.#whereIs(note.server, "one that is gone"))),
+        ...this.#newTools(),
+      ].map((text) => ({ type: "text", text })),
       putBack: () => {
+        this.#toldTools.clear();
         if (taken.length === 0) return;
         for (const [appId, note] of taken.splice(0)) {
           // The person may have gone on in it.
@@ -314,9 +497,38 @@ export class SessionApps {
     };
   }
 
+  /** An agent does not look by itself whether an App that is open has tools: it is told once of each. */
+  #newTools(): string[] {
+    return this.withTools.flatMap(({ id, title, server, tools }) => {
+      const names = tools.map(({ name }) => name).join(", ");
+      if (this.#toldTools.get(id) === names) return [];
+      this.#toldTools.set(id, names);
+      return [
+        inMarks(title, server, `The person has it open. ${USE_OPEN_APP} can use in it: ${beginning(names, SHOWN)}`),
+      ];
+    });
+  }
+
+  #forget(toolCallId: string | undefined): void {
+    if (toolCallId === undefined) return;
+    const known = this.#written.get(toolCallId);
+    if (!known) return;
+    this.#written.delete(toolCallId);
+    if (known.app) this.#session.onComing(this.coming);
+  }
+
+  /** The server and the tool. Claude Code puts another sign for what it does not take in a name. */
+  #bringing(called: string): [McpServer, string] | undefined {
+    const [, , server] = called.split("__", 3);
+    if (server === undefined) return undefined;
+    for (const one of this.#servers.on())
+      for (const tool of one.brings ?? []) if (called === `mcp__${plain(one.name)}__${plain(tool)}`) return [one, tool];
+    return undefined;
+  }
+
   /** It came with Veynode: what the person presses in it is done, as anywhere else in Veynode. */
   async #callOwn(app: OwnApp, name: string, args: Record<string, unknown>, pressed: boolean): Promise<AppResult> {
-    const server = this.#servers.own(app);
+    const server = await this.#servers.own(app);
     const tool = (await server.tools()).find((one) => one.name === name);
     if (!tool || !isFor("app", tool)) throw new Error("This App may not call that tool");
     if (!tool.annotations?.readOnlyHint && !pressed) throw new Error("Only a press in the App does this");
@@ -328,10 +540,12 @@ export class SessionApps {
     app: AppCall,
     tool: Tool,
     args: Record<string, unknown>,
-    question?: { signal: AbortSignal; allow: () => void; decline: () => void },
+    // `isMeant`: its server is still the one that was asked about.
+    question?: { signal: AbortSignal; isMeant: () => boolean; allow: () => void; decline: () => void },
   ): Promise<AppResult> {
     const toolCallId = `app-${crypto.randomUUID()}`;
-    const title = `${app.title}: ${titleOf(tool)}`;
+    const where = this.#whereIs(app.server, "another computer");
+    const title = `${app.title}${where === undefined ? "" : ` on ${where}`}: ${titleOf(tool)}`;
     const sent = JSON.stringify(args, null, 2);
     const step = {
       toolCallId,
@@ -358,7 +572,8 @@ export class SessionApps {
       }
     }
     try {
-      const result = await this.#servers.get(app.server).call(tool.name, args);
+      if (question && !question.isMeant()) throw new Error("Its server is another one now, so this was not done");
+      const result = await this.#serverOf(app.server).call(tool.name, args);
       log({ status: result.isError ? "failed" : "completed", content: [textBlock(brief(textOf(result)))] });
       this.#did(app, `${tool.name}(${JSON.stringify(args)}) returned: ${textOf(result)}`);
       return result;
@@ -385,13 +600,14 @@ export class SessionApps {
     return result && !result.isError ? result : undefined;
   }
 
-  async #show(call: Omit<AppCall, "view">, reading: Promise<AppView>, calling: Promise<CallToolResult>): Promise<void> {
+  /** `reading`: its page, which is then kept under that name. */
+  async #show(call: Omit<AppCall, "view">, reading: Promise<string>, calling: Promise<CallToolResult>): Promise<void> {
     // Its failure is the agent's to hear; here it only means that there is no result to show.
     const ended = calling.catch(() => null);
     this.#coming.set(call.id, ended);
     try {
-      const view = this.#session.keepView(await reading);
-      this.#session.log({ type: "app", app: { ...call, view } });
+      this.#session.log({ type: "app", app: { ...call, view: await reading } });
+      this.#forget(call.toolCallId);
     } catch (error) {
       this.#coming.delete(call.id);
       // Then the call is a line like any other.
@@ -402,17 +618,45 @@ export class SessionApps {
   }
 
   /** The last one of a server that the agent has brought. */
-  #broughtBy(server: string): AppCall | undefined {
+  #broughtBy({ name, of }: AppServer): AppCall | undefined {
+    const key = serverKey(name, of);
     let last: AppCall | undefined;
     for (const event of this.#session.events("app"))
-      if (event.type === "app" && event.app.server === server && event.app.toolCallId !== undefined) last = event.app;
+      if (event.type === "app" && event.app.toolCallId !== undefined && event.app.server === key) last = event.app;
     return last;
+  }
+
+  /** What an App of a server asks of it is for the person, whoever brought it: they are asked for the rest here. */
+  #serverOf(key: string): AppServer {
+    const { name, of } = serverOfKey(key);
+    return of === undefined ? this.#servers.get(name) : this.#serverOn(of, name, "person");
+  }
+
+  #serverOn(of: string, name: string, by: "agent" | "person"): ServerElsewhere {
+    const key = `${by} ${serverKey(name, of)}`;
+    const known = this.#elsewhere.get(key);
+    if (known) return known;
+    const { id: sessionId, others } = this.#session;
+    const server = new ServerElsewhere(name, of, { sessionId, by, others });
+    this.#elsewhere.set(key, server);
+    return server;
+  }
+
+  /** What another computer is called here. Undefined for this one, and for one that is gone. */
+  nameOf(of: string | undefined): string | undefined {
+    return of === undefined ? undefined : this.#session.others().find(({ id }) => id === of)?.name;
+  }
+
+  /** On which other computer a server is, in words. Undefined: on this one. */
+  #whereIs(key: string, gone: string): string | undefined {
+    const { of } = serverOfKey(key);
+    return of === undefined ? undefined : (this.nameOf(of) ?? gone);
   }
 
   #find(appId: string): AppCall | undefined {
     for (const event of this.#session.events("app"))
       if (event.type === "app" && event.app.id === appId) return event.app;
-    return undefined;
+    return this.coming.find(({ id }) => id === appId);
   }
 
   #app(appId: string): AppCall {
@@ -442,6 +686,8 @@ const isOwn = (appId: string): appId is OwnApp => (OWN_APPS as readonly string[]
  */
 const isLive = (tool: Tool): boolean => !isFor("model", tool) && tool._meta?.["veynode/live"] === true;
 
+const plain = (name: string): string => name.replace(/[^\w-]/g, "_");
+
 const failed = (text: string): CallToolResult => ({ content: [{ type: "text", text }], isError: true });
 
 const textBlock = (text: string) => ({ type: "content" as const, content: { type: "text" as const, text } });
@@ -458,11 +704,17 @@ function brief(text: string): string {
 }
 
 /** In marks of its own, so that the agent does not take it for the person's words. */
-function tell({ title, server, said, did }: Note): string {
-  const parts = [
+function tell(note: Note, computer?: string): string {
+  return inMarks(note.title, serverOfKey(note.server).name, inWords(note), computer);
+}
+function inMarks(title: string, server: string, text: string, computer?: string): string {
+  const name = (text: string) => text.replace(/["<>]/g, "");
+  const on = computer === undefined ? "" : ` computer="${name(computer)}"`;
+  return `<app name="${name(title)}" server="${name(server)}"${on}>\n${text}\n</app>`;
+}
+
+const inWords = ({ said, did }: Note): string =>
+  [
     ...(said === null ? [] : [said]),
     ...(did.length > 0 ? ["In this App the person had these tools run:", ...did] : []),
-  ];
-  const name = (text: string) => text.replace(/["<>]/g, "");
-  return `<app name="${name(title)}" server="${name(server)}">\n${parts.join("\n")}\n</app>`;
-}
+  ].join("\n");

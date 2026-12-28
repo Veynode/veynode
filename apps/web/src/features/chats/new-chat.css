@@ -1,0 +1,61 @@
+/* What is started, in one sentence: with whom, in which folder, on which computer. Its words are the buttons that change
+   it, as large as the others. */
+[data-slot="new-sentence"] {
+  max-width: 100%;
+  font-size: 27px;
+  line-height: 46px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+
+  /* A choice and the word before it, which goes to the next line with it. A long name ends in dots. */
+  > span {
+    display: inline-flex;
+    max-width: 100%;
+    gap: 7px;
+    vertical-align: top;
+    white-space: nowrap;
+  }
+  [data-slot="button"] {
+    display: inline-flex;
+    max-width: 100%;
+    height: 40px;
+    margin: 3px 0;
+    padding: 0 10px 0 8px;
+    gap: 8px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+    color: inherit;
+    font: inherit;
+    line-height: 40px;
+    letter-spacing: inherit;
+    vertical-align: top;
+
+    @media (hover: hover) {
+      &:hover {
+        background: color-mix(in srgb, var(--foreground) 10%, transparent);
+      }
+    }
+    /* Its icon, which has a size of its own. What it does, such as the arrow, is a quiet line at its end. */
+    > svg {
+      width: 25px !important;
+      height: 25px !important;
+    }
+    > svg.lucide {
+      width: 16px !important;
+      height: 16px !important;
+      opacity: 0.55;
+    }
+    /* One more folder: no word of the sentence yet. */
+    &:has(> svg:only-child) {
+      padding: 0 10px;
+
+      &:not(:hover, [aria-expanded="true"]) {
+        background: none;
+      }
+      > svg {
+        width: 20px !important;
+        height: 20px !important;
+      }
+    }
+  }
+}

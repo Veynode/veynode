@@ -1,4 +1,11 @@
-import type { SessionModeState, SessionUpdate, ToolCallUpdate } from "@agentclientprotocol/sdk";
+import {
+  type ClientContext,
+  methods,
+  type SessionConfigSelectOption,
+  type SessionModeState,
+  type SessionUpdate,
+  type ToolCallUpdate,
+} from "@agentclientprotocol/sdk";
 import {
   type AvailableCommand,
   type Command,
@@ -45,62 +52,177 @@ export function withModels(config: SessionConfigOption[], offered: SessionConfig
   );
 }
 
-/** Older agents have modes instead of settings. They are shown as the setting they are. */
-export const MODE = "mode";
+type Offer = { id: string; name: string; description?: string | null | undefined };
 
+/** Not in ACP any more, and so not in its library. */
+type Models = {
+  currentModelId: string;
+  availableModels: { modelId: string; name: string; description?: string | null }[];
+};
+
+const OLDER = { veynode: { isOlder: true } };
+
+const olderOption = (
+  id: "mode" | "model",
+  name: string,
+  currentValue: string,
+  offers: Offer[],
+): SessionConfigOption => ({
+  ...{ id, name, category: id, type: "select", currentValue, _meta: OLDER },
+  options: offers.map((offer) => ({ value: offer.id, name: offer.name, description: offer.description ?? null })),
+});
+
+/** Older agents have modes and models instead of settings. They are shown as the settings they are. */
 export function configOf(answer: {
   configOptions?: SessionConfigOption[] | null;
   modes?: SessionModeState | null;
 }): SessionConfigOption[] {
   if (answer.configOptions?.length) return answer.configOptions;
-  if (!answer.modes) return [];
+  const { modes, models } = answer as typeof answer & { models?: Models | null };
   return [
-    {
-      id: MODE,
-      name: "Mode",
-      category: "mode",
-      type: "select",
-      currentValue: answer.modes.currentModeId,
-      options: answer.modes.availableModes.map(({ id, name, description }) => ({
-        value: id,
-        name,
-        description: description ?? null,
-      })),
-    },
+    ...(modes ? [olderOption("mode", "Mode", modes.currentModeId, modes.availableModes)] : []),
+    ...(models?.availableModels.length
+      ? [
+          olderOption(
+            ...(["model", "Model", models.currentModelId] as const),
+            models.availableModels.map(({ modelId: id, name, description }) => ({ id, name, description })),
+          ),
+        ]
+      : []),
   ];
 }
 
-/** The mode in which Veynode says yes for the person (`bypassIn` of an agent). Claude Code calls its own the same. */
+/** The same for a new session: an agent that tells none then has none, and gets ours. */
+export function configOfNew(answer: Parameters<typeof configOf>[0]): SessionConfigOption[] {
+  const config = configOf(answer);
+  return config.length > 0 ? config : [OUR_MODE];
+}
+
+/** The same for one that is opened again. Some agents tell none then, though they have some. */
+export function configOfOpened(answer: Parameters<typeof configOf>[0], before: SessionConfigOption[]) {
+  const config = configOf(answer);
+  return config.length > 0 ? config : before.filter((option) => isOurs(option));
+}
+
+/** Sets one setting of a session, in the way its agent knows, and says how all of them are then. */
+export async function choose(
+  agent: Pick<ClientContext, "request">,
+  sessionId: string,
+  config: () => SessionConfigOption[],
+  [configId, value]: Setting,
+): Promise<SessionConfigOption[]> {
+  const option = config().find(({ id }) => id === configId);
+  const chosen = () =>
+    // The agent may have said something of the others meanwhile.
+    config().map((one) =>
+      one.id === configId && one.type === "select" ? { ...one, currentValue: String(value) } : one,
+    );
+  if (option && isOurs(option)) return chosen();
+  if (!(option?._meta?.veynode as { isOlder?: true } | undefined)?.isOlder) {
+    const { configOptions } = await agent.request(
+      methods.agent.session.setConfigOption,
+      typeof value === "boolean" ? { sessionId, configId, type: "boolean", value } : { sessionId, configId, value },
+    );
+    return configOptions;
+  }
+  if (option?.category === "mode")
+    await agent.request(methods.agent.session.setMode, { sessionId, modeId: String(value) });
+  else await agent.request("session/set_model", { sessionId, modelId: String(value) });
+  return chosen();
+}
+
+/** The mode in which Veynode says yes for the person. Claude Code calls its own the same. */
 export const BYPASS = "bypassPermissions";
 
+const OURS = { veynode: { isOurs: true } };
+/** Whether it is a setting, or a choice in one, that Veynode has made and the agent knows nothing of. */
+export const isOurs = ({ _meta }: { _meta?: { [key: string]: unknown } | null }): boolean =>
+  (_meta?.veynode as { isOurs?: true } | undefined)?.isOurs === true;
+
+const BYPASS_OPTION: SessionConfigSelectOption = {
+  value: BYPASS,
+  name: "Bypass permissions",
+  description: "Approve everything without asking, also what cannot be undone.",
+  _meta: OURS,
+};
+
+/** For an agent that has no modes: it hears nothing of this one. */
+const OUR_MODE: Extract<SessionConfigOption, { type: "select" }> = {
+  ...{ id: "veynode.mode", name: "Mode", category: "mode", type: "select", currentValue: "default", _meta: OURS },
+  options: [
+    { value: "default", name: "Default", description: "The agent asks when it wants to.", _meta: OURS },
+    BYPASS_OPTION,
+  ],
+};
+
+/** What agents call their own mode in which they ask for nothing: `bypass_permissions` is one too. */
+const plainName = (mode: unknown) =>
+  String(mode)
+    .toLowerCase()
+    .replace(/[^a-z]/g, "");
+const NAMED_AS_OURS = ["bypasspermissions", "agentfullaccess"];
+const ASKING_NOTHING = [...NAMED_AS_OURS, "yolo"];
+
 export const isBypassed = (config: SessionConfigOption[]): boolean =>
-  config.some(({ category, currentValue }) => category === "mode" && currentValue === BYPASS);
+  config.some(({ category, currentValue }) => category === "mode" && ASKING_NOTHING.includes(plainName(currentValue)));
+
+/** Whether the agent decides by itself what it asks about, as Claude Code does in the mode of that name. */
+export const isAuto = (config: SessionConfigOption[]): boolean =>
+  config.some(({ category, currentValue }) => category === "mode" && plainName(currentValue) === "auto");
+
+/** Whether that is a mode of Veynode's, of which the agent knows nothing. */
+export const isBypassedByUs = (config: SessionConfigOption[]): boolean =>
+  config.some(
+    (option) =>
+      option.category === "mode" && option.currentValue === BYPASS && choicesOf(option).some((one) => isOurs(one)),
+  );
+
+const choicesOf = (option: SessionConfigOption): SessionConfigSelectOption[] =>
+  option.type === "select" ? option.options.flatMap((one) => ("options" in one ? one.options : [one])) : [];
+
+/**
+ * The mode of its own that an agent is in while Veynode says yes: `wanted`, or else one in which it works and may ask.
+ * Undefined for one that needs none of ours, or has only modes that change nothing.
+ */
+export function modeBehind(option: SessionConfigOption | undefined, wanted?: string): string | undefined {
+  if (!option) return undefined;
+  const all = choicesOf(option);
+  const own = all.filter((one) => !isOurs(one)).map(({ value }) => value);
+  // Some are in a mode that they do not offer.
+  const known = own.length < all.length ? own : [...own, String(option.currentValue)];
+  if (known.some((value) => NAMED_AS_OURS.includes(plainName(value)))) return undefined;
+  const working = own.filter((value) => !ONLY_READING.includes(value) && !ASKING_NOTHING.includes(plainName(value)));
+  // For some it is a mode for questions about the code, for others the one in which they ask first.
+  return (
+    [wanted, "default", working.find((value) => value !== "ask")].find(
+      (value) => value !== undefined && working.includes(value),
+    ) ?? working[0]
+  );
+}
 
 /**
  * The settings with that mode after the agent's own, which knows nothing of it and is in its mode `behind` meanwhile.
- * `isOn`: the person has chosen it. An agent that goes to another mode by itself ends it.
+ * One with such a mode under that name keeps its own. `isOn`: the person has chosen ours. An agent that goes to another
+ * mode by itself ends it.
  */
-export function withBypass(config: SessionConfigOption[], behind: string, isOn: boolean): SessionConfigOption[] {
-  return config.map((option) => {
-    if (option.category !== "mode" || option.type !== "select") return option;
-    const own = option.options
-      .flatMap((one) => ("options" in one ? one.options : [one]))
-      .filter(({ value }) => value !== BYPASS);
-    if (!own.some(({ value }) => value === behind)) return option;
-    const now = option.currentValue === BYPASS ? behind : option.currentValue;
-    return {
-      ...option,
-      currentValue: isOn && now === behind ? BYPASS : now,
-      options: [
-        ...own,
-        {
-          value: BYPASS,
-          name: "Bypass permissions",
-          description: "Approve everything without asking, also what cannot be undone.",
+export function withBypass(config: SessionConfigOption[], isOn: boolean, wanted?: string): SessionConfigOption[] {
+  // It has not told them: that says nothing of its modes.
+  if (config.length === 0) return config;
+  const mode = config.find(({ category }) => category === "mode");
+  if (!mode || isOurs(mode))
+    return [...config.filter((one) => one !== mode), { ...OUR_MODE, currentValue: isOn ? BYPASS : "default" }];
+  const behind = modeBehind(mode, wanted);
+  if (behind === undefined) return config;
+  const now = mode.currentValue === BYPASS ? behind : String(mode.currentValue);
+  return config.map((one) =>
+    one !== mode || one.type !== "select"
+      ? one
+      : {
+          ...one,
+          currentValue: isOn && now === behind ? BYPASS : now,
+          options: [...choicesOf(one).filter(({ value }) => value !== BYPASS), BYPASS_OPTION],
         },
-      ],
-    };
-  });
+  );
 }
 
 /** What the agents call the mode in which they change nothing by themselves. */

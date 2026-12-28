@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { ScheduledConfig } from "@veynode/protocol";
 
 import type { KeptTask } from "../store/scheduled-store";
-import { type Outcome, Scheduled } from "./scheduled";
+import type { Outcome } from "../mcp/letter-tools";
+import { Scheduled } from "./scheduled";
 
 const MINUTE = 60_000;
 const START = Date.parse("2026-12-25T08:50:00Z");
@@ -23,14 +24,20 @@ let begins: () => void;
 const make = () => {
   const scheduled = new Scheduled({
     store: { all: () => kept, set: (tasks) => void (kept = tasks) },
-    begin: () => {
+    begin: ({ chat }) => {
       begins();
+      if (chat !== undefined) return chat;
       const id = `chat ${chats.size + 1}`;
       chats.set(id, undefined);
       return id;
     },
     outcomeOf: (id) => (chats.has(id) ? chats.get(id) : null),
     isAtWork: (id) => goesOn.has(id),
+    take: (chat) => {
+      if (!chats.has(chat)) throw new Error("This chat does not exist");
+      return { agent: "codex", cwd: "/cart" };
+    },
+    hasChat: (id) => chats.has(id),
     drop: (id) => void dropped.push(id),
     onFailed: (_task, why) => void failed.push(why),
     onChange: () => {},
@@ -167,4 +174,33 @@ test("what was allowed holds for the same folder and agent only", () => {
   expect(kept[0]!.allowed).toHaveLength(1);
   scheduled.set({ ...DAILY, cwd: "/else" }, id);
   expect(kept[0]!.allowed).toEqual([]);
+});
+
+test("a task goes on in its chat each time, and rests once that is deleted until it has another place", () => {
+  const scheduled = make();
+  chats.set("old", undefined);
+  const other = scheduled.set({ ...DAILY, chat: "old" });
+  const id = scheduled.set({ ...DAILY, chat: "old" });
+  expect(kept[1]).toMatchObject({ agent: "codex", cwd: "/cart" });
+  pass(11);
+  expect(kept.map(({ runs }) => runs[0]?.sessionId)).toEqual(["old", "old"]);
+  chats.set("old", { how: "done", text: "All fine" });
+  scheduled.rests("old");
+  expect(kept.map(({ runs }) => runs[0]?.state)).toEqual(["done", "done"]);
+
+  scheduled.pause(other, true);
+  chats.delete("old");
+  scheduled.gone("old");
+  expect(kept.map(({ paused, next }) => [paused, next])).toEqual([
+    ["chat", undefined],
+    ["chat", undefined],
+  ]);
+  // Not of the one that the person had paused.
+  expect(failed).toHaveLength(1);
+  expect(() => scheduled.pause(id, false)).toThrow("was deleted");
+  expect(() => scheduled.run(id)).toThrow("was deleted");
+  expect(() => scheduled.set({ ...DAILY, chat: "old" }, id)).toThrow("does not exist");
+  scheduled.set(DAILY, id);
+  expect([kept[1]!.paused, kept[1]!.chat]).toEqual([undefined, undefined]);
+  expect(kept[1]!.next).toBeGreaterThan(Date.now());
 });

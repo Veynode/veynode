@@ -1,30 +1,45 @@
 import {
   type About,
   Connection,
+  type Dial,
   type Events,
+  farWire,
   MOST_AT_ONCE,
-  relayed,
-  relayPath,
+  relaySocket,
   type SignedIn,
   type Stream,
   type Wire,
 } from "@veynode/link";
-import { type Computer, type Device, RelayEnd, withoutSecrets } from "@veynode/protocol";
+import {
+  type Computer,
+  type Device,
+  type OnlyControlled,
+  RelayEnd,
+  type Route,
+  withoutSecrets,
+} from "@veynode/protocol";
 import { hostname, networkInterfaces } from "node:os";
 
 import type { AccountStore } from "../store/account-store";
-import { nearWire } from "./near-wire";
+import { either, isByCable, LINE, nearElse, NearLines } from "./near-lines";
+import { nearWays } from "./near-wire";
 
 /** For all addresses in the local network together. Away from home nobody is there, or somebody else. */
 const NEAR_MS = 900;
 /** The relay waits ten seconds for the other computer. A network that swallows everything says nothing for minutes. */
 const FAR_MS = 20_000;
+/** An address by a name or by a cable has so long less than the others. */
+const SPARE_MS = 250;
+/** How often it looks whether this computer is in other networks, or at another cable. */
+const LOOK_MS = 3000;
 /** A page that is loaded again finds the connection still there. */
 const REST_MS = 60_000;
 /** Connections of which nobody knows yet who they are. Those in the local network leave room for those from the relay. */
 const MOST_STRANGERS = 32;
 /** What may wait for a computer that takes it slowly. */
 const MAX_WAITING_BYTES = 260 * 1024 * 1024;
+/** So long the name of this computer is not looked up again: a Mac has to be asked with a program. */
+const NAME_MS = 60_000;
 
 export type DevicesOptions = {
   store: AccountStore;
@@ -43,12 +58,40 @@ export type DevicesOptions = {
   onChange: () => void;
   /** The relay says that a computer is off, which the gateway tells nobody by itself. */
   onOff: () => void;
+  /** How a browser gets here without the relay, and a computer from another network. */
+  dial?: Dial | undefined;
+  /** Whether it may: the person can keep all to the relay, or to the network it is reached by. */
+  hasLines?: () => boolean;
   /** Where this computer can be reached, for others on its networks. */
   addresses?: (port: number) => string[];
 };
 
+/**
+ * What a Mac is called in its settings. `ask`: the answer of `scutil --get`, if it has one. Its host name is only the last
+ * choice: unless somebody set one it comes from the network, where a router may still have the name of the computer that
+ * had this address before.
+ */
+export const nameOfMac = (ask: (what: string) => string | undefined, host: string): string =>
+  ask("ComputerName") || ask("LocalHostName") || host;
+
+function askMac(what: string): string | undefined {
+  try {
+    const { success, stdout } = Bun.spawnSync(["/usr/sbin/scutil", "--get", what], { stderr: "ignore", timeout: 1000 });
+    return success ? stdout.toString().trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+let called: { name: string; at: number } | undefined;
+
 /** What its system calls this computer. */
-export const thisComputer = () => hostname().replace(/\.local$/, "");
+export function thisComputer(): string {
+  if (called && performance.now() - called.at < NAME_MS) return called.name;
+  const host = hostname().replace(/\.local$/, "");
+  called = { name: process.platform === "darwin" ? nameOfMac(askMac, host) : host, at: performance.now() };
+  return called.name;
+}
 
 /** The way to another computer, which all pages here share. `pages`: what the pages hear, by the names it knows them by. */
 type Call = {
@@ -56,6 +99,14 @@ type Call = {
   ready: Promise<Connection>;
   connection?: Connection;
   rest?: Timer;
+};
+const notFound = () => new Response("Not found", { status: 404 });
+/** What has come to the port: a connection, or a line of one. */
+type Came = {
+  line: ReturnType<NearLines["take"]>;
+  connection?: Connection | undefined;
+  hear?: (data: string | Uint8Array) => void;
+  hurry?: () => void;
 };
 type Try = { ready: Promise<Connection>; end: () => void };
 
@@ -71,7 +122,14 @@ export class Devices {
   readonly #calls = new Map<string, Call>();
   /** Once `list` has what this computer knew when it was stopped. */
   readonly listed: Promise<void>;
-  #listener: Bun.Server<{ connection?: Connection | undefined }> | undefined;
+  readonly #lines = new NearLines(() => this.#addresses());
+  /** What tells the ways to other computers that the networks are others now. */
+  readonly #hurries = new Set<() => void>();
+  /** The same for those that came to this one. */
+  readonly #answered = new Set<() => void>();
+  readonly #routes = new WeakMap<Connection, () => Route>();
+  #looks: Timer | undefined;
+  #listener: Bun.Server<Came> | undefined;
   /** This computer, as it is signed in now. */
   #me: string | undefined;
   #list: Computer[] = [];
@@ -88,6 +146,16 @@ export class Devices {
   /** The other computers, by name. */
   list(): Computer[] {
     return this.#list;
+  }
+
+  /** What they know this one by. */
+  get here(): string | undefined {
+    return this.#me;
+  }
+
+  /** Undefined: it is not only controlled. */
+  get controlled(): OnlyControlled | undefined {
+    return this.options.store.isControlled ? { reached: this.#isTold } : undefined;
   }
 
   /** The account has other devices now, or it is another one. */
@@ -110,14 +178,18 @@ export class Devices {
 
   /** A device calls through the relay, and this socket leads to it. */
   take(socket: WebSocket): void {
-    const { wire, hear } = relayed(socket as Wire);
+    const dial = this.#ifAllowed(either(this.#lines.answer, this.options.dial));
+    const { wire, hear, hurry } = farWire(socket as Wire, dial, () => connection);
     const connection = this.#answer({ ...wire, pack }, this.#strangers.far);
     if (!connection) return socket.close();
+    this.#answered.add(hurry);
     socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
-      const heard = hear(plain(data));
-      if (heard !== undefined) connection.hear(heard);
+      hear(plain(data));
     };
-    socket.onclose = () => connection.ended();
+    socket.onclose = () => {
+      this.#answered.delete(hurry);
+      connection.ended();
+    };
   }
 
   /**
@@ -164,8 +236,27 @@ export class Devices {
     return stream;
   }
 
+  /** How a page here reaches that computer now. Undefined: none does. */
+  route(id: string): Route | undefined {
+    const connection = this.#calls.get(id)?.connection;
+    return connection && this.#isLive(id, connection) ? this.#routes.get(connection)?.() : undefined;
+  }
+
+  /** `hasLines` says something else now. */
+  linesChanged(): void {
+    for (const hurry of [...this.#hurries, ...this.#answered]) hurry();
+  }
+
+  #ifAllowed =
+    (dial: Dial): Dial =>
+    (on, starts) => {
+      if (this.options.hasLines?.() === false) throw new Error("There are to be no lines");
+      return dial(on, starts);
+    };
+
   async stop(): Promise<void> {
     this.#isStopped = true;
+    clearInterval(this.#looks);
     for (const all of [...Object.values(this.#strangers), ...this.#live.values()])
       for (const connection of [...all]) connection.close();
     await this.#listener?.stop(true);
@@ -200,16 +291,17 @@ export class Devices {
       if (to) stream.onMessage = (data) => to.onMessage(data);
       else stream.close();
     };
-    const tryNear = (addresses: string[]) =>
-      first(
-        addresses.map((address) => this.#dial(id, now, `ws://${address}/peer`, aside)),
-        NEAR_MS,
-      );
+    const tryNear = (addresses: string[]) => {
+      const dial = (address: string) => this.#dial(id, now, [`ws://${address}/peer`], aside, address);
+      // A cable is pulled out more easily than a network goes. So it is only the first way where there is no other, and
+      // else a line beside it. A name may stand for either.
+      const [spare, usual] = [addresses.filter(isSpare), addresses.filter((address) => !isSpare(address))];
+      return first(usual.map(dial), NEAR_MS, spare.map(dial));
+    };
     const tried = store.addresses(id);
     const found = await tryNear(tried);
     if (found) return found;
-    const path = await relayPath(now.identity, { account: now.account, to: id });
-    const far = await first([this.#dial(id, now, now.gateway.replace(/^http/, "ws") + path, aside, relayed)], FAR_MS);
+    const far = await first([this.#dial(id, now, await relaySocket(now, { to: id }), aside)], FAR_MS);
     if (!far) throw new Error("The other computer cannot be reached");
     // It has just said where it is, which may be in the same room.
     const near = await tryNear(store.addresses(id).filter((address) => !tried.includes(address)));
@@ -218,25 +310,40 @@ export class Devices {
     return near ?? far;
   }
 
-  /** `over`: for a socket that does not lead there straight. */
-  #dial(id: string, { identity }: SignedIn, url: string, stream: Events["stream"], over?: typeof relayed): Try {
+  /** `near`: the address, for a socket that leads there straight. */
+  #dial(
+    id: string,
+    { identity }: SignedIn,
+    [url, protocols]: [url: string, protocols?: string[]],
+    stream: Events["stream"],
+    near?: string,
+  ): Try {
     const { promise: ready, resolve, reject } = Promise.withResolvers<Connection>();
-    const socket = new WebSocket(url);
+    const socket = new WebSocket(url, protocols);
     socket.binaryType = "arraybuffer";
-    const { wire, hear } = over?.(socket as Wire) ?? {
-      wire: nearWire(socket as Wire, () => socket.bufferedAmount),
-      hear: (data: string | Uint8Array) => data,
-    };
     let connection: Connection | undefined;
+    const nearer = this.#lines.dialTo(near);
+    // In different networks they reach each other as a browser does.
+    const dial = this.#ifAllowed(near === undefined ? nearElse(nearer, this.options.dial) : nearer);
+    const to = () => connection;
+    const { wire, hear, hurry, route } =
+      near === undefined
+        ? farWire(socket as Wire, dial, to)
+        : nearWays(socket as Wire, () => socket.bufferedAmount, dial, to);
     socket.onopen = () => {
       const on = this.#events(identity.publicKey, () => connection!, { stream, ready: resolve, closed: reject });
       connection = Connection.start(wire, identity, id, this.#about(), on);
+      this.#hurries.add(hurry);
+      this.#routes.set(connection, () => route(near === undefined ? "relay" : isByCable(near) ? "cable" : "network"));
+      if (this.#looks) return;
+      this.#networks = networksHere();
+      this.#looks = setInterval(this.#look, LOOK_MS);
     };
     socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
-      const heard = hear(plain(data));
-      if (heard !== undefined) connection?.hear(heard);
+      hear(plain(data));
     };
     socket.onclose = ({ code }) => {
+      this.#hurries.delete(hurry);
       if (code === RelayEnd.off) this.options.onOff();
       if (connection) connection.ended();
       else reject(new Error("Nobody is there"));
@@ -320,13 +427,30 @@ export class Devices {
       online || this.#live.has(id) || (!this.#isTold && this.options.store.addresses(id).length > 0);
     this.#list = devices
       .filter(({ id, kind }) => kind === "computer" && id !== this.#me)
-      .map((device) => ({ id: device.id, name: device.name, online: isThere(device) }))
+      .map((device) => ({
+        ...{ id: device.id, name: device.name, online: isThere(device) },
+        ...(device.controlled && { controlled: true as const }),
+      }))
       .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-    const said = JSON.stringify([this.#me, this.#list]);
+    const said = JSON.stringify([this.#me, this.#list, this.controlled]);
     if (said === this.#said) return;
     this.#said = said;
     this.options.onChange();
   }
+
+  #networks = "";
+  /** Whoever has a cable plugged in does not want to wait for the next try. */
+  #look = (): void => {
+    if (this.#hurries.size === 0) {
+      clearInterval(this.#looks);
+      this.#looks = undefined;
+      return;
+    }
+    const networks = networksHere();
+    if (networks === this.#networks) return;
+    this.#networks = networks;
+    for (const hurry of this.#hurries) hurry();
+  };
 
   #about = (): About => ({ name: this.options.name().slice(0, 100) || "Computer", addresses: this.#addresses() });
 
@@ -356,14 +480,19 @@ export class Devices {
   }
 
   #serve() {
-    return Bun.serve<{ connection?: Connection | undefined }>({
+    return Bun.serve<Came>({
       hostname: "0.0.0.0",
       port: this.options.port,
       fetch: (request, server) => {
         // A browser always says from which page it asks, and no page has business here.
-        if (new URL(request.url).pathname !== "/peer" || request.headers.has("origin"))
-          return new Response("Not found", { status: 404 });
-        return server.upgrade(request, { data: {} }) ? undefined : new Response("Not found", { status: 404 });
+        const { pathname, searchParams } = new URL(request.url);
+        const word = pathname === LINE && !request.headers.has("origin") ? searchParams.get("word") : null;
+        if (word && !request.headers.has("upgrade")) return this.#lines.load(word) ?? notFound();
+        const line = word ? this.#lines.take(word) : undefined;
+        const isMeant = (pathname === "/peer" || line) && !request.headers.has("origin");
+        if (isMeant && server.upgrade(request, { data: { line } })) return undefined;
+        line?.closed();
+        return notFound();
       },
       websocket: {
         maxPayloadLength: MOST_AT_ONCE,
@@ -375,22 +504,43 @@ export class Devices {
             send: (data: string | Uint8Array) => void socket.send(data),
             close: () => socket.close(),
           };
-          const wire = nearWire(bare, () => socket.getBufferedAmount());
-          socket.data.connection = this.#answer(wire, this.#strangers.near);
-          if (!socket.data.connection) socket.close();
+          const { data } = socket;
+          if (data.line) return data.line.open(bare);
+          const ahead = () => socket.getBufferedAmount();
+          const dial = this.#ifAllowed(this.#lines.answer);
+          const { wire, hear, hurry } = nearWays(bare, ahead, dial, () => data.connection);
+          data.hear = hear;
+          data.connection = this.#answer(wire, this.#strangers.near);
+          if (!data.connection) return socket.close();
+          data.hurry = hurry;
+          this.#answered.add(hurry);
         },
-        message: (socket, message) => socket.data.connection?.hear(plain(message)),
-        close: (socket) => socket.data.connection?.ended(),
+        message: ({ data }, message) => {
+          if (!data.line) data.hear?.(plain(message));
+          else if (typeof message !== "string") data.line.hear(new Uint8Array(message));
+        },
+        close: ({ data }) => {
+          if (data.hurry) this.#answered.delete(data.hurry);
+          if (data.line) data.line.closed();
+          else data.connection?.ended();
+        },
       },
     });
   }
 }
 
-/** The first that is there in time. The others are ended. */
-async function first(tries: Try[], ms: number): Promise<Connection | undefined> {
-  const end = (but?: Try) => tries.filter((one) => one !== but).forEach((one) => one.end());
+/** The first that is there in time. The others are ended. `spares`: only when none of `tries` is there soon after it. */
+async function first(tries: Try[], ms: number, spares: Try[] = []): Promise<Connection | undefined> {
+  const end = (but?: Try) => [...tries, ...spares].filter((one) => one !== but).forEach((one) => one.end());
   const late = setTimeout(end, ms);
-  const found = await Promise.any(tries.map((one) => one.ready.then(() => one))).catch(() => undefined);
+  const any = (of: Try[]) => Promise.any(of.map((one) => one.ready.then(() => one)));
+  const best = any(tries);
+  const spare = any(spares).then((one) => {
+    // It would end this one too.
+    clearTimeout(late);
+    return Promise.race([best.catch(() => one), Bun.sleep(SPARE_MS).then(() => one)]);
+  });
+  const found = await Promise.any([best, spare]).catch(() => undefined);
   clearTimeout(late);
   end(found);
   return await found?.ready;
@@ -414,14 +564,21 @@ const hasSecret = (url: string) => URL.canParse(url) && withoutSecrets(url) !== 
 const plain = (data: string | ArrayBuffer | Uint8Array) => (typeof data === "string" ? data : new Uint8Array(data));
 
 /** This computer's numbers in the networks it is in. */
-export const numbersHere = (): string[] =>
+export const numbersHere = (): string[] => allNumbers().filter((address) => !isByCable(address));
+const allNumbers = (): string[] =>
   Object.values(networkInterfaces())
     .flatMap((one) => one ?? [])
-    .filter(({ family, internal, address }) => family === "IPv4" && !internal && !address.startsWith("169.254."))
+    .filter(({ family, internal }) => family === "IPv4" && !internal)
     .map(({ address }) => address);
+
+const cablesHere = (): string[] => allNumbers().filter(isByCable);
+const networksHere = (): string => allNumbers().join();
+/** By a cable, or by a name. */
+const isSpare = (address: string) => isByCable(address) || !/^[\d.]+:/.test(address);
 
 /** Its name in the local network first: that stays when its number changes. */
 function addressesHere(port: number): string[] {
   const names = hostname().endsWith(".local") ? [hostname()] : [];
-  return [...names, ...numbersHere()].slice(0, 8).map((host) => `${host}:${port}`);
+  const all = [...[...names, ...numbersHere()].slice(0, 8), ...cablesHere().slice(0, 4)];
+  return all.map((host) => `${host}:${port}`);
 }

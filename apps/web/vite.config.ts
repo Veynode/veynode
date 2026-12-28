@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { copyFile, readdir, readFile, writeFile } from "node:fs/promises"
-import { join } from "node:path"
+import { join, posix } from "node:path"
 import { fileURLToPath } from "node:url"
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackStart } from "@tanstack/react-start/plugin/vite"
@@ -34,8 +34,8 @@ const oneVite: Plugin = {
 }
 
 /**
- * Each in a file of its own. A file's name is its content, and what imports it has that name in it: with all in one, a
- * word changed in the app gave nearly every file another name, and a new build was fetched whole.
+ * Each in a file of its own. A file's name is its content: with all in one, a word changed in the app gave the packages
+ * another name too, and an update fetched these again.
  */
 const codeSplitting: Rolldown.CodeSplittingOptions = {
   groups: [
@@ -48,8 +48,64 @@ const codeSplitting: Rolldown.CodeSplittingOptions = {
   ],
 }
 
+/**
+ * How a file calls what others take from it, by the hash of its name in the code. Rolldown's own are a, b, c and so on:
+ * one more in the first script moved those after it, and changed nearly every file. In full they make that script larger.
+ */
+function lastingNames(names: readonly string[]): Map<string, string> {
+  // A name can have `$` and `_`, and not begin with a digit.
+  const hashes = names.map((name) =>
+    createHash("sha256").update(name).digest("base64url").replaceAll("-", "$").replace(/^\d+/, ""),
+  )
+  // Longer only where another one begins the same.
+  const isAlone = (start: string) => hashes.filter((hash) => hash.startsWith(start)).length === 1
+  return new Map(
+    names.map((name, at) => {
+      let length = 2
+      while (!isAlone(hashes[at]!.slice(0, length))) length++
+      return [name, hashes[at]!.slice(0, length)]
+    }),
+  )
+}
+
+/** Writes those names into the files, before a file gets its own name from what is in it. */
+const lastingExports: Plugin = {
+  name: "veynode:lasting-exports",
+  apply: "build",
+  applyToEnvironment: ({ name }) => name === "client",
+  renderChunk(code, { fileName }, _, { chunks }) {
+    // What import() loads is read by its full names.
+    const loaded = new Set(Object.values(chunks).flatMap(({ dynamicImports }) => dynamicImports))
+    const namesOf = (file: string) => lastingNames((!loaded.has(file) && chunks[file]?.exports) || [])
+    const own = namesOf(fileName)
+    let renamed = ""
+    let end = 0
+    const write = (at: { start: number; end: number }, text: string) => {
+      renamed += code.slice(end, at.start) + text
+      end = at.end
+    }
+    for (const node of this.parse(code).body) {
+      if (node.type === "ImportDeclaration") {
+        const names = namesOf(posix.join(posix.dirname(fileName), node.source.value))
+        for (const one of node.specifiers) {
+          if (one.type !== "ImportSpecifier" || one.imported.type !== "Identifier") {
+            if (names.size) this.error(`${fileName} takes ${node.source.value} in a way that has no lasting names yet`)
+          } else if (names.has(one.imported.name)) write(one, `${names.get(one.imported.name)} as ${one.local.name}`)
+        }
+      } else if (own.size && node.type.startsWith("Export")) {
+        if (node.type !== "ExportNamedDeclaration" || node.source || node.declaration)
+          return this.error(`${fileName} exports in a way that has no lasting names yet`)
+        for (const one of node.specifiers)
+          if (one.local.type === "Identifier" && one.exported.type === "Identifier")
+            write(one, `${one.local.name} as ${own.get(one.exported.name)}`)
+      }
+    }
+    return { code: renamed + code.slice(end), map: null }
+  },
+}
+
 /** Every page waits for the first script and what it imports, and one import too many brings a whole chat there unseen. */
-const FIRST_SCRIPT_KB = 990
+const FIRST_SCRIPT_KB = 760
 const firstScript: Plugin = {
   name: "veynode:first-script",
   apply: "build",
@@ -74,18 +130,21 @@ const firstScript: Plugin = {
 }
 
 /**
- * Has the documents that a wide screen opens on Overview name the code of it: that is asked for together with the
- * first script then, and not after it. A phone never shows that page, and does without.
+ * Has every document name the code of what its first page shows and the first script does not have, so that all of the
+ * page is there at once. That is the list of chats, and on a wide screen what is around it and Overview. It is asked for
+ * as soon as the first script is there, while that still starts: together with it, it would hold that up on a slow line.
+ * Not where the person has to sign in first, which needs none of it.
  */
-const wideHome: Plugin = (() => {
+const firstPage: Plugin = (() => {
   let script = ""
   return {
-    name: "veynode:wide-home",
+    name: "veynode:first-page",
     enforce: "post",
     apply: "build",
     generateBundle(_, bundle) {
       if (this.environment.name !== "client") return
       const chunks = Object.values(bundle).filter((file) => file.type === "chunk")
+      const { base } = this.environment.config
       const filesOf = (name: string, found = new Set<string>()): Set<string> => {
         const chunk = bundle[name]
         if (chunk?.type !== "chunk" || found.has(name)) return found
@@ -94,30 +153,82 @@ const wideHome: Plugin = (() => {
         return found
       }
       const first = new Set(chunks.filter(({ isEntry }) => isEntry).flatMap(({ fileName }) => [...filesOf(fileName)]))
-      const page = chunks.find(({ facadeModuleId }) => facadeModuleId?.endsWith("/overview/OverviewPage.tsx"))
-      if (!page) return this.error("Overview has no script of its own: see src/routes/overview.tsx")
-      const names = [...filesOf(page.fileName)].filter((name) => !first.has(name))
-      const styles = names.flatMap((name) => {
-        const chunk = bundle[name]
-        return chunk?.type === "chunk" ? [...(chunk.viteMetadata?.importedCss ?? [])] : []
-      })
-      const { base } = this.environment.config
-      const files = JSON.stringify([...names, ...new Set(styles)].map((name) => base + name))
-      // `md` of the styles, from which on there is a list beside the page. Browsers do not heed `media` on such a link.
-      // `crossOrigin` as Vite asks for the styles, or they come twice.
-      script = `if(matchMedia("(min-width:768px)").matches)for(const href of ${files})document.head.append(Object.assign(document.createElement("link"),href.endsWith(".css")?{rel:"preload",as:"style",crossOrigin:"",href}:{rel:"modulepreload",href}))`
+      const linksOf = (...modules: string[]) => {
+        const names = modules.flatMap((module) => {
+          const chunk = chunks.find(({ facadeModuleId }) => facadeModuleId?.endsWith(`/src/features/${module}.tsx`))
+          if (!chunk) return this.error(`${module} has no script of its own: it has to be loaded with later()`)
+          return [...filesOf(chunk.fileName)].filter((name) => !first.has(name))
+        })
+        const styles = names.flatMap((name) => {
+          const chunk = bundle[name]
+          return chunk?.type === "chunk" ? [...(chunk.viteMetadata?.importedCss ?? [])] : []
+        })
+        return JSON.stringify([...new Set([...names, ...styles])].map((name) => base + name))
+      }
+      const list = linksOf("agents/SessionList")
+      const around = linksOf("chats/RunningRow", "chats/PhoneNotice")
+      const home = linksOf("overview/OverviewPage")
+      // Both as in src/data/hosted.ts, and the mark that src/data/far/kept.ts leaves.
+      const isGateway = base === "/" ? `document.querySelector('meta[name="veynode-gateway"]')` : "true"
+      const mark = `${base === "/" ? "veynode-" : "veynode-next-"}signed-in`
+      // `md` of the styles, from which on there is a list beside each page. Browsers do not heed `media` on such a link.
+      // `crossOrigin` as Vite asks for the styles, or they come twice. A link whose file is there says no more that it is.
+      script = `try{if(!${isGateway}||localStorage.getItem("${mark}")){const wide=matchMedia("(min-width:768px)").matches,at=location.pathname.slice(${base.length}).replace(/\\/$/,"")
+Promise.all([...document.querySelectorAll('link[rel="modulepreload"]')].map(link=>performance.getEntriesByName(link.href).length||new Promise(done=>link.onload=link.onerror=done))).then(()=>{
+for(const href of new Set([...(wide&&(!at||at==="overview")?${home}:[]),...(wide?${around}:[]),...(wide||!at?${list}:[])]))document.head.append(Object.assign(document.createElement("link"),{href},href.endsWith(".css")?{rel:"preload",as:"style",crossOrigin:""}:{rel:"modulepreload"}))})}}catch{}`
     },
     buildApp: {
-      // As in `policy`: the pages are written before.
+      // As in `policy`: the pages are written before. The same script in all, as each other one makes that longer.
       order: "post",
       async handler({ environments }) {
         const out = environments.client!.config.build.outDir
-        for (const page of ["index.html", "overview/index.html"]) {
-          const file = join(out, page)
+        for (const page of await readdir(out, { recursive: true })) {
+          if (!page.endsWith(".html")) continue
+          const html = await readFile(join(out, page), "utf8")
           await writeFile(
-            file,
-            (await readFile(file, "utf8")).replace("</head>", () => `<script>${script}</script></head>`),
+            join(out, page),
+            html.replace("</head>", () => `<script>${script}</script></head>`),
           )
+        }
+      },
+    },
+  }
+})()
+
+/**
+ * Writes into the pages which file each name in the files stands for now (`chunkImportMap`). So a file is another one only
+ * when its own code is, and not when one is that it imports: a phone gets half as much with an update.
+ */
+const importMap: Plugin = (() => {
+  let map = ""
+  return {
+    name: "veynode:import-map",
+    enforce: "post",
+    apply: "build",
+    generateBundle: {
+      // Vite's own plugins still write to it.
+      order: "post",
+      handler(_, bundle) {
+        const file = bundle["importmap.json"]
+        if (this.environment.name !== "client" || file?.type !== "asset") return
+        map = String(file.source)
+        delete bundle["importmap.json"]
+      },
+    },
+    buildApp: {
+      // As in `policy`, which comes after it and names it by its hash.
+      order: "post",
+      async handler({ environments }) {
+        const out = environments.client!.config.build.outDir
+        for (const page of await readdir(out, { recursive: true })) {
+          if (!page.endsWith(".html")) continue
+          const html = await readFile(join(out, page), "utf8")
+          // A browser heeds none that comes after the first script it is told of.
+          const [before, ...after] = html.split('<link rel="modulepreload"')
+          if (!map || !after.length || before!.includes('<script type="module"'))
+            this.error(`${page}: no place for the import map`)
+          const script = `<script type="importmap">${map}</script>`
+          await writeFile(join(out, page), [before + script, ...after].join('<link rel="modulepreload"'))
         }
       },
     },
@@ -151,17 +262,20 @@ const serviceWorker: Plugin = {
     const chunks = Object.values(bundle).filter((file) => file.type === "chunk")
     // The terminal's too: a page that is open while Veynode is updated finds its own only here.
     for (const chunk of chunks) if (chunk.isEntry || chunk.name === "screen") addTo(files, chunk.fileName)
-    // Also the button for a passkey: whoever is signed out on a page of the build before finds it only here.
-    for (const { isEntry, name, dynamicImports } of chunks)
-      if (isEntry || name === "SignIn") dynamicImports.forEach((name) => addTo(isHosted ? files : gatewayFiles, name))
+    // Also the other ways to sign in, and what makes the keys: whoever is signed out on a page of the build before finds
+    // them only here. By the modules, as the build puts several into a chunk and calls it after one of them.
+    const isForSignIn = (id: string) => /\/(shell\/SignIn\.tsx|crypto\/src\/secrets\.ts)$/.test(id)
+    for (const { isEntry, moduleIds, dynamicImports } of chunks)
+      if (isEntry || moduleIds.some(isForSignIn))
+        dynamicImports.forEach((name) => addTo(isHosted ? files : gatewayFiles, name))
     for (const chunk of chunks)
       if (!files.has(chunk.fileName)) chunk.viteMetadata?.importedCss.forEach((name) => files.delete(name))
     const FILES = [...files].toSorted()
     const GATEWAY_FILES = [...gatewayFiles].toSorted()
     const { code } = await transformWithOxc(await readFile(WORKER, "utf8"), WORKER.pathname)
     const BUILD = createHash("sha256")
-      // The policy too: the document is kept with the one it came with.
-      .update(JSON.stringify([FILES, GATEWAY_FILES, code, policyOf([])]))
+      // All the files, as the document says where each is, and none of FILES does. And the policy: it is kept with that.
+      .update(JSON.stringify([FILES, GATEWAY_FILES, Object.keys(bundle).toSorted(), code, policyOf([])]))
       .digest("hex")
       .slice(0, 12)
     const given = Object.entries({ BUILD, FILES, GATEWAY_FILES })
@@ -183,8 +297,8 @@ const policyOf = (scripts: Iterable<string>) =>
     "style-src 'self' 'unsafe-inline'",
     // Those in a chat, the logo as a phone's launch image, and the pointer of another computer.
     "img-src 'self' data: blob:",
-    // A video or a sound of a chat, once all of it is here.
-    "media-src blob:",
+    // A video or a sound of a chat: from the service worker in parts, or once all of it is here.
+    "media-src 'self' blob:",
     // Vite puts a small one into the styles.
     "font-src 'self' data:",
     // Also the relay: Chrome and Safari 16 take 'self' for wss too. A picture that is saved is read from where it is.
@@ -204,9 +318,15 @@ const MOST_OF_A_LINE = 2000
 /** What Cloudflare says of a file by itself. */
 const REVALIDATE = "public, max-age=0, must-revalidate"
 
+/** `bun run build:hosted`: the same app as on a computer, for app.veynode.com, which only sends files. */
+const isApp = process.env.VEYNODE_HOSTED === "1"
+/** What a gateway of one's own writes into a page as it sends it. And without https a browser gives the page no keys. */
+const MARK = `<meta name="veynode-gateway"><script>if(!isSecureContext)location.protocol="https:"</script>`
+
 /**
- * Writes that policy: for veynode.com/next/ into `_headers`, beside install.sh and install.ps1, which are there too. And else into
- * `gateway-policy`, for a gateway of one's own: it sends the same files as a computer (apps/node/src/server/web.ts).
+ * Writes that policy: for app.veynode.com, and for veynode.com/next/ where that was before, into `_headers`, beside
+ * install.sh and install.ps1, which are there too. And else into `gateway-policy`, for a gateway of one's own: it sends
+ * the same files as a computer (apps/node/src/server/web.ts).
  */
 const policy: Plugin = {
   name: "veynode:policy",
@@ -221,10 +341,16 @@ const policy: Plugin = {
       // Start's own script has the page's route in it, so it is another one in each.
       for (const file of await readdir(out, { recursive: true })) {
         if (!file.endsWith(".html")) continue
-        for (const [, script] of (await readFile(join(out, file), "utf8")).matchAll(/<script\b[^>]*>(.*?)<\/script>/gs))
+        let html = await readFile(join(out, file), "utf8")
+        if (isApp) {
+          html = html.replace("<head>", `<head>${MARK}`)
+          if (!html.includes(MARK)) this.error(`${file} has no <head> to mark`)
+          await writeFile(join(out, file), html)
+        }
+        for (const [, script] of html.matchAll(/<script\b[^>]*>(.*?)<\/script>/gs))
           if (script) scripts.add(`'sha256-${createHash("sha256").update(script).digest("base64")}'`)
       }
-      if (config.base === "/") return await writeFile(join(out, "gateway-policy"), policyOf(scripts))
+      if (config.base === "/" && !isApp) return await writeFile(join(out, "gateway-policy"), policyOf(scripts))
       const line = `  Content-Security-Policy: ${policyOf(scripts)}`
       if (line.length > MOST_OF_A_LINE)
         this.error(
@@ -234,15 +360,17 @@ const policy: Plugin = {
       const others = [
         "X-Content-Type-Options: nosniff",
         "Referrer-Policy: no-referrer",
+        // Search engines are for the website: here is nothing to read before the person signs in.
+        "X-Robots-Tag: noindex",
         "Strict-Transport-Security: max-age=31536000",
         // Else Cloudflare writes the script of its statistics into the pages, where the policy stops it.
         `Cache-Control: ${REVALIDATE}, no-transform`,
       ]
       // Cloudflare compresses nothing that has it, so the scripts and styles go without.
-      const assets = ["/next/assets/*", "  ! Cache-Control", `  Cache-Control: ${REVALIDATE}`]
+      const assets = [`${config.base}assets/*`, "  ! Cache-Control", `  Cache-Control: ${REVALIDATE}`]
       await writeFile(
         join(out, "_headers"),
-        ["/next/*", line, ...others.map((one) => `  ${one}`), ...assets, ""].join("\n"),
+        [`${config.base}*`, line, ...others.map((one) => `  ${one}`), ...assets, ""].join("\n"),
       )
       for (const script of ["install.sh", "install.ps1"]) await copyFile(join("hosted", script), join(out, script))
     },
@@ -268,7 +396,11 @@ const nth = Number(process.env.VEYNODE_DEV ?? 0)
 export default defineConfig({
   // Not `--outDir`: the pages are written by a second Vite, which only reads this file. See scripts/check.ts.
   build: { outDir: process.env.VEYNODE_WEB_OUT ?? "dist" },
-  environments: { client: { build: { rolldownOptions: { output: { codeSplitting } } } } },
+  environments: {
+    client: {
+      build: { chunkImportMap: true, rolldownOptions: { output: { codeSplitting, minifyInternalExports: false } } },
+    },
+  },
   plugins: [
     tanstackStart({
       client: { entry: "router/client.tsx" },
@@ -284,8 +416,10 @@ export default defineConfig({
     oneFormat,
     reloadOnRouteChange,
     oneVite,
+    lastingExports,
     firstScript,
-    wideHome,
+    importMap,
+    firstPage,
     serviceWorker,
     policy,
   ],
@@ -305,7 +439,7 @@ export default defineConfig({
     // The node of `bun run dev:node`. It checks which page asks, so the browser's Origin goes through as it is.
     proxy: {
       "/link": { target: `ws://127.0.0.1:${11422 + 100 * nth}`, ws: true },
-      // With `--base /next/`: a gateway, see README.md. One of one's own is not in a folder.
+      // With `--base /next/`: a gateway, see README.md. The one it asks is not in a folder.
       "/next/api": { target: "http://127.0.0.1:11480", ws: true, rewrite: (path) => path.slice("/next".length) },
     },
   },

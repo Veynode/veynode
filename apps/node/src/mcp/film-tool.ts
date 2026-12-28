@@ -5,12 +5,12 @@ import type { Bench } from "../bench";
 import type { Film } from "../bench/web/film";
 import { POINTER_COLOR } from "./computer-seat";
 import { begin, type Call, gateOf, type PageUser, webTabOf } from "./page-gate";
+import { badgePicture } from "./pointer-picture";
 import { define, type OwnTool, words } from "./tool";
 
 export const RECORD_PAGE = "record_page";
 
-export const FILM_INSTRUCTIONS = `What only shows in motion, such as an animation or a way through several steps, show the \
-person as a short video with ${RECORD_PAGE}.`;
+export const FILM_INSTRUCTIONS = `What only shows in motion, such as an animation, show as a short video with ${RECORD_PAGE}.`;
 
 /** What the tool needs beside a page. */
 export type Filming = {
@@ -46,11 +46,14 @@ export function filmTool(bench: Bench, user: PageUser, { web, keep, mustSee }: F
         await mustSee(tab, call);
         const gate = gateOf(user, call, tab);
         const { turns } = user.consent;
+        // It comes up now and not at the first step, which would change its size in the middle of the film.
+        user.onUse?.(tab);
         const film = await web.film(tab, url, {
           isFree: () => user.consent.turns === turns && !user.isTaken(tab),
           may: gate.isSeen,
         });
         films.set(tab, film);
+        await film.settle();
         return `It records. Now do what is to be seen, and then call ${RECORD_PAGE} with "stop"`;
       }
       const film = films.get(tab);
@@ -59,7 +62,8 @@ export function filmTool(bench: Bench, user: PageUser, { web, keep, mustSee }: F
       await film.rest();
       const filmed = await film.end();
       if (filmed.shots.length === 0) throw new Error("There is nothing in it that you may show");
-      const who = { name: user.pointer.name, color: user.pointer.color ?? POINTER_COLOR };
+      const { color = POINTER_COLOR, id, icon } = user.pointer;
+      const who = { color, badge: badgePicture(id, icon).toString("base64") };
       const data = await web.develop(tab, filmed, who);
       const name = `${title ?? "Recording"}.mp4`;
       const link = keep(name, data);

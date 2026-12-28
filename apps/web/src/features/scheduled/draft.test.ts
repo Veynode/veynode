@@ -19,6 +19,12 @@ test("how often a task runs is the same after its dialog, when nothing was chang
   }
 })
 
+test("a task that goes on in a chat still does after its dialog", () => {
+  const when: Repeat = { kind: "hourly", minute: 0 }
+  const task = { name: "a", text: "b", when, zone: "UTC", agent: "claude", changes: "ask", chat: "c1" } as ScheduledTask
+  expect(draftFrom(task, NOW).chat).toBe("c1")
+})
+
 test("a task is called by its first words", () => {
   expect(nameFrom("Run the tests. If something fails, find out why")).toBe("Run the tests")
   expect(nameFrom("看看昨天的提交。有错就告诉我")).toBe("看看昨天的提交")

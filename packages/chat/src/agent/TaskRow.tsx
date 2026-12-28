@@ -16,7 +16,7 @@ export type TaskActions = {
 export function TaskRow({
   task,
   agentIcon,
-  onStop,
+  onStop: stopTask,
   onSee,
   onOpen,
 }: TaskActions & {
@@ -26,7 +26,8 @@ export function TaskRow({
   /** Goes to what there is of it in the chat. */
   onOpen?: (() => void) | undefined
 }) {
-  const { id, kind, workflow, canStop, how, seen } = task
+  const { id, kind, workflow, canStop, how, seen, chat } = task
+  const onStop = chat ? chat.onStop : stopTask && (() => stopTask(id))
   const { title, state, line, since } = saidOf(task)
   const seconds = useSeconds(since)
   const [stopping, setStopping] = useState(false)
@@ -37,7 +38,9 @@ export function TaskRow({
   return (
     <div data-slot="task-row" data-state={state} title={title}>
       <span data-slot="task-icon">
-        {kind === "agent" ? (
+        {chat ? (
+          chat.icon
+        ) : kind === "agent" ? (
           agentIcon
         ) : (
           <Sticker kind={workflow ? "workflow" : kind === "command" ? "terminal" : "gear"} size={24} flat={false} />
@@ -62,7 +65,7 @@ export function TaskRow({
           disabled={stopping}
           onClick={() => {
             setStopping(true)
-            void onStop(id).finally(() => setStopping(false))
+            void onStop().finally(() => setStopping(false))
           }}
         >
           Stop

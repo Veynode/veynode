@@ -3,8 +3,11 @@ import { Button } from "@veynode/ui"
 import { useSetAtom } from "jotai"
 
 import { nodeMutation } from "../data/queries"
+import { PROVIDER_NAMES } from "../data/to-provider"
 import { accountQuery, newRecoveryCode, unsavedCode } from "./account"
 import { Heading } from "./Heading"
+import { PasswordField } from "./Labeled"
+import { passwordIn, Whose } from "./Whose"
 
 /** For whoever left before they had their recovery code. `SignIn` then shows the new one. */
 export function UnsavedCode({ email }: { email: string }) {
@@ -21,17 +24,25 @@ export function UnsavedCode({ email }: { email: string }) {
   return (
     <div className="mx-auto flex w-full max-w-sm flex-col gap-4 py-4">
       <Heading title="Did you save your recovery code?">
-        If you forget your password, only this code opens your account again. It cannot be shown a second time, but you
-        can make a new one. The old one then stops working.
+        You need it on each new device if you sign in with {PROVIDER_NAMES}, and if you forget your password. It cannot
+        be shown a second time, but you can make a new one with your password. The old one then stops working.
       </Heading>
-      <div className="flex flex-col gap-1">
-        <Button size="lg" busy={making.isPending} onClick={() => making.mutate({})}>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!making.isPending) making.mutate({ password: passwordIn(e.currentTarget) })
+        }}
+      >
+        <Whose email={email} />
+        <PasswordField autoComplete="current-password" enterKeyHint="done" required />
+        <Button type="submit" size="lg" busy={making.isPending}>
           Make a new code
         </Button>
         <Button variant="ghost" size="lg" disabled={making.isPending} onClick={() => setUnsaved(undefined)}>
           I saved it
         </Button>
-      </div>
+      </form>
     </div>
   )
 }

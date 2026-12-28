@@ -1,4 +1,6 @@
 import { APP } from "../links";
+import { FaqList, type FaqItem } from "../parts/FaqList";
+import { LangBar } from "../parts/LangBar";
 import { PhonePicture } from "../parts/PhonePicture";
 import { type Row, Ways } from "../parts/Ways";
 
@@ -27,15 +29,106 @@ const ROWS: Row[] = [
   ["On the phone", "Web app on the Home Screen", "The Claude app, or a browser", "An app for SSH"],
 ];
 
+export const ON_PHONE_FAQS: readonly FaqItem[] = [
+  {
+    asks: "Does this work with Codex too?",
+    answer:
+      "Yes. In Veynode, Codex stands in the same list, and the steps are the same. OpenAI has a way of its own as well: the ChatGPT app on the phone reaches Codex in the ChatGPT app on a Mac or a Windows computer.",
+    body: (
+      <>
+        Yes. In Veynode, Codex stands in the same list, and the steps are the same. OpenAI has{" "}
+        <a href={CODEX}>a way of its own</a> as well: the ChatGPT app on the phone reaches Codex in the ChatGPT app on a
+        Mac or a Windows computer. <a href="/codex-from-phone">The ways compared</a>.
+      </>
+    ),
+  },
+  {
+    asks: "How do I know that Claude Code waits for my approval?",
+    answer:
+      "Let the phone tell you. In Veynode, switch on Settings, Notifications: a press on the message leads to the question, and you answer it there, also for Codex and the other agents. Remote Control can send notifications through the Claude app.",
+    body: (
+      <>
+        Let the phone tell you. In Veynode, switch on Settings, Notifications: a press on the message leads to the
+        question, and you answer it there, also for Codex and the other agents. Remote Control can{" "}
+        <a href={`${REMOTE_CONTROL}#mobile-push-notifications`}>send notifications</a> through the Claude app.
+      </>
+    ),
+  },
+  {
+    asks: "Can I see the web page it is building?",
+    answer:
+      "Yes, beside the chat, straight from localhost on the computer. There are other ways too: five of them compared at veynode.com/localhost-on-phone.",
+    body: (
+      <>
+        Yes, beside the chat, straight from <code>localhost</code> on the computer. There are other ways too:{" "}
+        <a href="/localhost-on-phone">five of them compared</a>.
+      </>
+    ),
+  },
+  {
+    asks: "Can I go on with a session that I began in the terminal?",
+    answer:
+      "Yes, in Veynode: press New, then Continue an earlier chat, and choose one that Claude Code keeps on that computer. End it in the terminal first, so that two do not write in it at once.",
+  },
+  {
+    asks: "Can I use it on Windows and Linux?",
+    answer: "Yes. Veynode runs on Windows 11, on Linux, and on Macs with Apple silicon.",
+  },
+  {
+    asks: "Do I have to open a port or set up a VPN?",
+    answer:
+      "Not with Veynode. Your devices meet through a gateway, which passes on what it cannot read. You can use ours, or run your own (veynode.com/self-hosting).",
+    body: (
+      <>
+        Not with Veynode. Your devices meet through a gateway, which passes on what it cannot read. You can use ours, or{" "}
+        <a href="/self-hosting">run your own</a>.
+      </>
+    ),
+  },
+  {
+    asks: "What if I have more than one computer?",
+    answer:
+      "They stand in one list, with the chats of all of them. See veynode.com/several-computers for how to set that up.",
+    body: (
+      <>
+        They stand in one list, with the chats of all of them. <a href="/several-computers">How to set that up</a>.
+      </>
+    ),
+  },
+  {
+    asks: "Does it work on an iPad too?",
+    answer:
+      "Yes. Open app.veynode.com in Safari on iPad and add it to the Home Screen: it uses the wider screen to show the chat and your tabs side by side, with hardware keyboard support.",
+    body: (
+      <>
+        Yes. Open <code>app.veynode.com</code> in Safari on iPad and add it to the Home Screen: it uses the wider screen
+        to show the chat and your tabs side by side, with hardware keyboard support.
+      </>
+    ),
+  },
+  {
+    asks: "Can I also use the rest of the computer?",
+    answer:
+      "Yes, its whole screen, with a trackpad on the phone. Try it live at veynode.com/remote-desktop, or see how agents and remote desktop work together at veynode.com/agent-remote-desktop.",
+    body: (
+      <>
+        Yes, its whole screen, with a trackpad on the phone. <a href="/remote-desktop">Try it live</a>, or see{" "}
+        <a href="/agent-remote-desktop">how agents and remote desktop work together</a>.
+      </>
+    ),
+  },
+];
+
 /** What it says of Remote Control and of Codex is from their docs: read them again before it changes. */
 export function OnPhone() {
   return (
     <main className="wrap" id="topic">
-      <h1>Use Claude Code from your phone</h1>
+      <h1>Control Claude Code from your phone</h1>
       <p className="lead">
-        Claude Code goes on running on your computer, and the phone shows it. There are three good ways. With a Claude
-        plan and one computer, take Anthropic's own Remote Control. If you like terminals, take SSH with tmux. If you
-        have several agents or computers, or want to see what they built, take Veynode.
+        Claude Code goes on running on your computer. From the phone you see what it does, approve it and tell it what
+        is next. There are three good ways. With a Claude plan and one computer, take Anthropic's own Remote Control. If
+        you like terminals, take SSH with tmux. If you have several agents or computers, or want to see what they built,
+        take Veynode.
       </p>
       <p className="soft">
         We make Veynode. What we say about the others is from their docs, read on 25 December 2026.
@@ -63,21 +156,26 @@ export function OnPhone() {
           Leave the computer on and that terminal open. <a href={REMOTE_CONTROL}>Anthropic's guide</a> has the rest.
         </li>
       </ol>
+      <p>
+        Does it disconnect, or not start at all?{" "}
+        <a href="/claude-code-remote-control-not-working">What to do, by error message</a>.
+      </p>
 
       <h2>With Veynode</h2>
       <div className="beside">
         <div>
           <ol>
             <li>
-              On the phone or the computer, make an account at <a href={APP}>veynode.com/next</a>. It is free.
+              On the phone or the computer, make an account at <a href={APP}>app.veynode.com</a>. It is free.
             </li>
             <li>
-              It shows a line for your computer. Paste it into a terminal there, or into PowerShell on Windows. It
-              installs Veynode and puts the computer into your account. <a href="/install">Never used a terminal?</a>
+              It shows a line for your computer. Paste it into a terminal there: it installs Veynode and puts the
+              computer into your account. On Windows, get Veynode from the Microsoft Store and sign in there.{" "}
+              <a href="/install">Never used a terminal?</a>
             </li>
             <li>
               On the phone, open the same address and sign in. Share, then Add to Home Screen, gives it an icon and the
-              whole screen.
+              whole screen. <a href="/web-app#add">Each step</a>.
             </li>
             <li>
               In Settings, Notifications, switch them on. Now the phone tells you when an agent waits for you or is
@@ -103,10 +201,11 @@ export function OnPhone() {
       <h2>What does not work, or not well</h2>
       <ul>
         <li>
-          The computer has to be on. It does not go to sleep by itself while an agent works, but a closed laptop does.
+          The computer has to be on. It does not go to sleep by itself while an agent works, but{" "}
+          <a href="/claude-code-laptop-closed">a closed laptop does</a>.
         </li>
         <li>Veynode has no app in the App Store or on Google Play. It is a web app.</li>
-        <li>It is in beta. Expect bugs, and changes from week to week.</li>
+        <li>Expect bugs, and changes from week to week.</li>
         <li>
           Long code is still easier to read on a large screen. A phone is best for answers, checks and small
           corrections.
@@ -114,38 +213,8 @@ export function OnPhone() {
       </ul>
 
       <h2>Questions</h2>
-      <details open>
-        <summary>Does this work with Codex too?</summary>
-        <p>
-          Yes. In Veynode, Codex stands in the same list, and the steps are the same. OpenAI has{" "}
-          <a href={CODEX}>a way of its own</a> as well: the ChatGPT app on the phone reaches Codex in the ChatGPT app on
-          a Mac or a Windows computer.
-        </p>
-      </details>
-      <details>
-        <summary>Can I go on with a session that I began in the terminal?</summary>
-        <p>
-          Yes, in Veynode: press New, then Continue an earlier chat, and choose one that Claude Code keeps on that
-          computer. End it in the terminal first, so that two do not write in it at once.
-        </p>
-      </details>
-      <details>
-        <summary>Can I use it on Windows and Linux?</summary>
-        <p>Yes. Veynode runs on Windows 11, on Linux, and on Macs with Apple silicon.</p>
-      </details>
-      <details>
-        <summary>Do I have to open a port or set up a VPN?</summary>
-        <p>
-          Not with Veynode. Your devices meet through a gateway, which passes on what it cannot read. You can use ours,
-          or <a href="/self-hosting">run your own</a>.
-        </p>
-      </details>
-      <details>
-        <summary>Can I also use the rest of the computer?</summary>
-        <p>
-          Yes, its whole screen, with a trackpad on the phone. <a href="/remote-desktop">How that works</a>.
-        </p>
-      </details>
+      <FaqList items={ON_PHONE_FAQS} />
+      <LangBar slug="claude-code-on-phone" />
     </main>
   );
 }

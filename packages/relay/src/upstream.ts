@@ -69,7 +69,7 @@ export function accountsOf({ origin, pages, ask }: Upstream): Accounts {
       const found = await read<{ session: { id: string }; user: { id: string } } | null>(answer);
       return found && { account: found.user.id, id: found.session.id };
     },
-    sessions: async (request, ip) => {
+    sessions: async (request, _, ip) => {
       const found = await list(request, ip);
       return found.length < MOST_SESSIONS ? found.map(({ id }) => id) : null;
     },

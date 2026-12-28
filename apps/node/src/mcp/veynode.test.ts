@@ -8,7 +8,11 @@ import type { WebPages } from "../bench/web/pages";
 import { Consent } from "./consent";
 import type { Office } from "./letter-tools";
 import type { House } from "./person-tools";
+import type { Market } from "./marketplace-tools";
+import type { AllRunning } from "./running-tools";
+import { RemoteTools } from "./remote-tools";
 import { McpServer } from "./server";
+import type { Suggesting } from "./suggest-tool";
 import { define } from "./tool";
 import { veynodeServer } from "./veynode";
 
@@ -43,7 +47,7 @@ function setup({ onlyReads = false, isWhole = false, output = undefined as strin
       mustTakeSecrets: () => Promise.resolve(),
     },
     servers: {
-      own: () => {
+      mustHaveOwn: () => {
         throw new Error("This App is not installed");
       },
       all: () => [
@@ -73,6 +77,7 @@ function setup({ onlyReads = false, isWhole = false, output = undefined as strin
       ask: () => Promise.resolve("no"),
     },
     onlyReads,
+    nameOf: () => undefined,
     readChat: (id) => Promise.resolve(id),
     hidden,
     ...(!onlyReads && {
@@ -82,8 +87,12 @@ function setup({ onlyReads = false, isWhole = false, output = undefined as strin
     }),
     // What they do is tested elsewhere.
     ...(isWhole && {
-      house: { all: {} as House, own: "s1" },
+      house: { all: {} as House, own: "s1", running: {} as AllRunning, market: {} as Market },
       office: {} as Office,
+      suggesting: {} as Suggesting,
+      remote: new RemoteTools({ others: () => [{}] } as unknown as ConstructorParameters<
+        typeof RemoteTools
+      >[0]).tools(),
       computer: [define({ name: "a", title: "A", description: "", reads: true, input: z.object({}), run: () => "" })],
     }),
   });

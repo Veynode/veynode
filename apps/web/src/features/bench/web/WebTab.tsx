@@ -1,6 +1,6 @@
 import { useMode, usePage, useStackState } from "@veynode/navigation/react"
-import { type BenchTab, engineOf, isLocalAddress, type Session } from "@veynode/protocol"
-import { Button, Picker, Toggle } from "@veynode/ui"
+import { type BenchTab, engineOf, isLocalAddress, searchFor, type Session } from "@veynode/protocol"
+import { Button, Picker, SearchInput, Toggle } from "@veynode/ui"
 import { useAtom, useSetAtom } from "jotai"
 import {
   ArrowLeftIcon,
@@ -30,12 +30,11 @@ import { useOpenTab } from "../use-tabs"
 import { useTalk } from "../use-talk"
 import { AddressBar } from "./AddressBar"
 import { AllowBrowser } from "./AllowBrowser"
-import { Debug, type DebugPart } from "./Debug"
 import { FindBar } from "./FindBar"
 import { NoBrowser } from "./NoBrowser"
 import { hostOf, type LivePage, problemOf } from "./page"
 import { pictureOfPage } from "./pick"
-import { OverPage } from "./OverPage"
+import { OverPage, Tools } from "./OverPage"
 import { PageMenu } from "./PageMenu"
 import { Picking } from "./Picking"
 import { SentNote } from "./SentNote"
@@ -57,11 +56,19 @@ export function WebTab({ session, tab }: { session: Session; tab: Tab }) {
   const place = usePlace(session.id)
   const { webEngines, config, status } = place.view
   // The person's own is another program, also for the window on that computer.
-  const isHere = !yoursAt(place) && showsPages(place.isHere)
+  const isHere = !yoursAt(place, tab.engine) && showsPages(place.isHere)
   if (status !== "online" && !isHere) return <NotConnected place={place} />
   if (!isHere && webEngines && engineOf(webEngines, config.web) === undefined) return <NoBrowser place={place} />
   // Another browser has another page.
-  return <Browser key={isHere ? "here" : config.web.engine} session={session} tab={tab} place={place} isHere={isHere} />
+  return (
+    <Browser
+      key={isHere ? "here" : (tab.engine ?? config.web.engine)}
+      session={session}
+      tab={tab}
+      place={place}
+      isHere={isHere}
+    />
+  )
 }
 
 function Browser({ session, tab, place, isHere }: { session: Session; tab: Tab; place: Place; isHere: boolean }) {
@@ -77,8 +84,12 @@ function Browser({ session, tab, place, isHere }: { session: Session; tab: Tab; 
   useEffect(() => {
     if (isVisible) comeBack()
   }, [isVisible])
-  const yours = yoursAt(place)
+  const yours = yoursAt(place, tab.engine)
   const { link, own } = place.view.webEngines ?? {}
+  // The person has let Veynode in meanwhile, for an agent or in another tab.
+  useEffect(() => {
+    if (link === "on" && isVisible) comeBack()
+  }, [link, isVisible])
   if (!page || !view) return null
   if (yours && view.status === "opening" && link === "asks") return <YoursAsks place={place} yours={yours.name} />
   if (yours && view.status === "ended" && link === "off")
@@ -89,6 +100,7 @@ function Browser({ session, tab, place, isHere }: { session: Session; tab: Tab; 
     return (
       <Instead
         title={view.status === "taken" ? "This page is open on another device now" : (view.why ?? "The page has ended")}
+        isGone={view.status === "ended"}
       >
         <Button variant="outline" onClick={() => setAttempt(attempt + 1)}>
           {view.status === "taken" ? "Show it here" : "Open again"}
@@ -99,10 +111,10 @@ function Browser({ session, tab, place, isHere }: { session: Session; tab: Tab; 
 }
 
 /** In place of the page, in the middle of what the phone leaves free. */
-function Instead(said: { title: string; children?: ReactNode }) {
+function Instead({ isGone, ...said }: { title: string; isGone: boolean; children?: ReactNode }) {
   return (
     <div className="flex flex-1 pb-[var(--stack-inset-bottom,0px)]">
-      <Empty {...said} />
+      <Empty {...said} sticker="globe" state={isGone ? "gone" : undefined} />
     </div>
   )
 }
@@ -123,8 +135,9 @@ function Shown({
   isSeen: boolean
 }) {
   const view = usePageView(page)
-  const { url, isLoading, canGoBack, canGoForward, lines, loads, problem, isLeaving, isAudible, uses } = view
-  const yours = yoursAt(place)
+  const { url, isLoading, canGoBack, canGoForward, problem, isLeaving, isAudible, uses } = view
+  const yours = yoursAt(place, tab.engine)
+  const isEmpty = url === ""
   const open = useOpenTab(session.id)
   const talk = useTalk()
   const phone = useMode() === "stack"
@@ -141,23 +154,30 @@ function Shown({
   const box = useRef<HTMLDivElement>(null)
   useFinder(box, isSeen && url !== "", false, find)
   const [isPicking, setPicking] = useState(false)
+  /** What is written in the field of a tab that has no page yet. */
+  const [wanted, setWanted] = useState("")
   const setSent = useSetAtom(sentAtom)
-  const [part, setPart] = useState<DebugPart>()
+  const tools = view.popups.find(({ isTools }) => isTools)
+  // In the person's own browser they are in its window, which only who sits there sees.
+  const hasTools = page.hasTools && !isEmpty && (!yours || place.isHere)
+  const toggleTools = () => {
+    if (tools) page.closeTools(tools.id)
+    else void page.openTools().catch(tell)
+  }
   const [share, setShare] = useState(USUAL_SHARE)
   // As the app is, until the person wants to see it the other way.
   const [chosenDark, setDark] = useState<boolean>()
   const appDark = useIsDark()
   const dark = chosenDark ?? appDark
+  const [chosenDarkens, setDarkens] = useState<boolean>()
+  const darkens = chosenDarkens ?? !isLocalAddress(url)
   const body = useRef<HTMLDivElement>(null)
   // A session that is a terminal has nobody to tell.
   const hasAgent = session.agent !== undefined
-  const errors =
-    lines.reduce((sum, { level, times }) => sum + (level === "error" ? times : 0), 0) ||
-    loads.filter(({ status = 0 }) => status >= 400).length
 
   useEffect(() => {
-    page.onWindow = (url) => open({ kind: "web", url })
-  }, [page, open])
+    page.onWindow = (url) => open({ kind: "web", url, engine: tab.engine })
+  }, [page, open, tab.engine])
   const zoomNow = useEffectEvent(zoomBy)
   useEffect(() => {
     page.onFind = () => setFinds((count = 0) => count + 1)
@@ -166,7 +186,6 @@ function Shown({
       page.onFind = page.onZoom = undefined
     }
   }, [page])
-  const isEmpty = url === ""
   useEffect(() => {
     if (isEmpty && isSeen && !phone && areKeysFree()) address.current?.focus()
   }, [isEmpty, isSeen, phone])
@@ -206,18 +225,20 @@ function Shown({
     talk.show()
   }
   const picture = async () => {
-    await unsent.addMade(session.id, await pictureOfPage(page, page.view().title || "page"))
+    const made = await pictureOfPage(page, page.view().title || "page")
+    await unsent.addMade(session.id, made, body.current?.getBoundingClientRect())
     added()
   }
   const choose = (id: string) => {
     const size = SIZES.find((one) => one.id === id)
     const chosen = size && { width: size.width, height: size.height, mobile: size.mobile }
     setSizes((sizes) => ({ ...sizes, [tab.id]: chosen }))
+    page.keepSize(chosen)
   }
   const more = [
     ...(phone && yours && !isEmpty ? [{ name: "Reload", onClick: () => page.reload() }] : []),
     ...(phone && canGoForward ? [{ name: "Forward", onClick: () => void page.step(1) }] : []),
-    ...(phone ? [{ name: "Console and network", onClick: () => setPart(part ? undefined : "console") }] : []),
+    ...(phone && hasTools ? [{ name: tools ? "Close developer tools" : "Developer tools", onClick: toggleTools }] : []),
     ...(hasAgent && !isEmpty ? [{ name: "Add a picture to Context", onClick: () => void picture().catch(tell) }] : []),
     ...(isEmpty ? [] : [{ name: "Find in page", onClick: find }]),
     ...(isEmpty || sizes[tab.id]
@@ -229,6 +250,9 @@ function Shown({
         ]),
     ...(page.prints && !isEmpty ? [{ name: "Save as PDF", onClick: () => void page.print().catch(tell) }] : []),
     { name: dark ? "Show in light" : "Show in dark", onClick: () => setDark(!dark) },
+    ...(dark && !isEmpty
+      ? [{ name: darkens ? "Show its own colors" : "Darken this page", onClick: () => setDarkens(!darkens) }]
+      : []),
     { name: "Reload without cache", onClick: () => page.reload(true) },
     // That would sign them out where they are signed in for everything else.
     ...(yours ? [] : [{ name: "Clear this site's data", onClick: () => void page.clearSite().catch(tell) }]),
@@ -236,7 +260,6 @@ function Shown({
     ...(/^https?:/.test(url) && (place.isHere || !isLocalAddress(url))
       ? [{ name: OUTSIDE, onClick: () => openOutside(url) }]
       : []),
-    ...(isHere ? [{ name: "Developer tools", onClick: () => page.openTools() }] : []),
   ]
   return (
     <div ref={box} className="flex min-h-0 flex-1 flex-col">
@@ -315,17 +338,16 @@ function Shown({
         >
           <SmartphoneIcon />
         </Picker>
-        {!phone && (
+        {!phone && hasTools && (
           <Toggle
             size="sm"
-            className={`${errors > 0 ? "px-1.5 text-destructive" : "w-7 px-0"}`}
-            aria-label={errors > 0 ? `Console and network, ${errors} errors` : "Console and network"}
-            title="Console and network"
-            pressed={part !== undefined}
-            onPressedChange={(on) => setPart(on ? "console" : undefined)}
+            className="w-7 px-0"
+            aria-label="Developer tools"
+            title="Developer tools"
+            pressed={tools !== undefined}
+            onPressedChange={toggleTools}
           >
             <BugIcon />
-            {errors > 0 && <span className="text-xs tabular-nums">{errors > 99 ? "99+" : errors}</span>}
           </Toggle>
         )}
         <Picker
@@ -352,19 +374,58 @@ function Shown({
         />
       )}
       <div ref={body} className="flex min-h-0 flex-1 flex-col">
-        <Stage tabId={tab.id} page={page} isHere={isHere} isSeen={isSeen} isPicking={isPicking} dark={dark}>
+        <Stage
+          tabId={tab.id}
+          page={page}
+          isHere={isHere}
+          isSeen={isSeen}
+          isPicking={isPicking}
+          dark={dark}
+          darkens={chosenDarkens}
+        >
           {(drawn) => (
             <>
-              {isEmpty && <div className="absolute inset-0 bg-background" />}
+              {isEmpty && (
+                <div className="absolute inset-0 flex justify-center bg-background px-4 pt-[12%]">
+                  <form
+                    className="w-full max-w-xl"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      if (!wanted.trim()) return
+                      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+                      page.go(wanted)
+                      focusPage()
+                    }}
+                  >
+                    <SearchInput
+                      label="Search Google, or enter an address"
+                      enterKeyHint="go"
+                      autoComplete="off"
+                      value={wanted}
+                      onChange={(e) => setWanted(e.target.value)}
+                    />
+                  </form>
+                </div>
+              )}
               {problem !== undefined && (
                 <div className="absolute inset-0 flex bg-background pb-[var(--page-foot,0px)]">
                   {isLeaving ? (
                     <Empty title={`Loading ${hostOf(url)}`} />
                   ) : (
-                    <Empty title={problemOf(problem, url, place.isHere ? "this computer" : place.name)}>
+                    <Empty
+                      title={problemOf(problem, url, place.isHere ? "this computer" : place.name)}
+                      sticker="globe"
+                      state="failed"
+                    >
                       <Button variant="outline" onClick={() => page.reload()}>
                         Try again
                       </Button>
+                      {/* Such as "node.js", which is a name as well as an address. */}
+                      {problem.includes("NAME_NOT_RESOLVED") && (
+                        <Button variant="outline" onClick={() => page.go(searchFor(hostOf(url)))}>
+                          Search for {hostOf(url)}
+                        </Button>
+                      )}
                     </Empty>
                   )}
                 </div>
@@ -372,6 +433,7 @@ function Shown({
               {isPicking && !problem && (
                 <Picking
                   page={page}
+                  isHere={isHere}
                   sessionId={session.id}
                   drawn={drawn}
                   onAdded={added}
@@ -382,7 +444,11 @@ function Shown({
                   onEnd={() => setPicking(false)}
                 />
               )}
-              <PageMenu page={page} isHere={place.isHere} onOpen={(url) => open({ kind: "web", url })} />
+              <PageMenu
+                page={page}
+                isHere={place.isHere}
+                onOpen={(url) => open({ kind: "web", url, engine: tab.engine })}
+              />
               <SentNote
                 session={session}
                 tabId={tab.id}
@@ -401,30 +467,28 @@ function Shown({
             </>
           )}
         </Stage>
-        {part && (
+        {tools && (
           <>
             <Divider
-              label="Resize the console"
+              label="Resize the developer tools"
               upright={false}
-              share={share}
               shareAt={({ clientY }) => {
                 const box = body.current?.getBoundingClientRect()
                 return box && Math.min(0.8, Math.max(0.15, (box.bottom - clientY) / box.height))
               }}
               onDraw={setShare}
               onShare={setShare}
-              onStep={(by) => setShare(Math.min(0.8, Math.max(0.15, share - by * 0.05)))}
               onReset={() => setShare(USUAL_SHARE)}
             />
             <div className="flex min-h-0 flex-none" style={{ height: `${share * 100}%` }}>
-              <Debug
-                page={page}
+              <Tools
+                key={tools.id}
+                popup={tools}
+                node={place.node}
                 sessionId={session.id}
-                canAdd={hasAgent}
-                part={part}
-                onPart={setPart}
-                onAdded={added}
-                onClose={() => setPart(undefined)}
+                dark={dark}
+                takesKeys={() => areKeysFree()}
+                onEnd={() => page.dropPopup(tools.id)}
               />
             </div>
           </>

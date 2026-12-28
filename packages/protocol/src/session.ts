@@ -20,6 +20,12 @@ export type Agent = {
   icon?: string | undefined;
 };
 
+/**
+ * What of an agent can stand after an @. `models`: as far as they are known, and none of one that has very many.
+ * `signedOut`: nobody is signed in to it, as far as that is known.
+ */
+export type NamedAgent = Pick<Agent, "id" | "name"> & { models: { id: string; name: string }[]; signedOut?: true };
+
 /** How an agent is on this computer. What it does not say is left out. */
 export type AgentInfo = Agent & {
   installed: boolean;
@@ -27,7 +33,13 @@ export type AgentInfo = Agent & {
   signedIn?: boolean | undefined;
   /** How to sign in, in a terminal. */
   signIn: string;
-  /** It is not installed, and `agent/install` opens a terminal with what installs it. */
+  /** Its own program does that: `agent/sign_in` without a `way` opens a terminal with it. */
+  signsIn?: true | undefined;
+  /** It can update itself: `agent/update`. */
+  updates?: true | undefined;
+  /** Veynode does not work with a version this old. */
+  tooOld?: true | undefined;
+  /** It is not installed, and `agent/install` gets it with the command of its maker. */
   installs?: true | undefined;
   /** The person got it from the Marketplace, or added a program of their own. Then it can be removed, and `agent/sign_in` works. */
   added?: "store" | "own" | undefined;
@@ -46,8 +58,29 @@ export type StoreAgent = Pick<Agent, "id" | "name" | "icon"> & {
   canInstall: boolean;
 };
 
-/** A way to sign in to an agent. `browser`: the agent opens a page in the browser of its computer. */
-export type AgentSignIn = { id: string; name: string; detail?: string | undefined; place: "terminal" | "browser" };
+/** A way to sign in to an agent, of several the first is the one to take. `browser`: the agent opens a page in the browser of its computer. `key`: with a key. */
+export type AgentSignIn = {
+  id: string;
+  name: string;
+  detail?: string | undefined;
+  place: "terminal" | "browser" | "key";
+  /** What it wants for `key`. None: nobody knows what they are called. `isPlain`: it is no secret. */
+  variables?: { name: string; label?: string | undefined; isPlain?: true; isOptional?: true }[] | undefined;
+  /** As nearly everybody does it: it begins without a question. */
+  isUsual?: true | undefined;
+  /** The agent has a key from this one. */
+  isUsed?: true | undefined;
+};
+
+/** Where the person signs in to an agent. `words`: what it says of that. */
+export type SignInPage = {
+  url: string;
+  words?: string | undefined;
+  /** To be written there. */
+  code?: string | undefined;
+  /** The page may give one, for `agent/sign_in_code`. */
+  takesCode?: true | undefined;
+};
 
 /** `waiting`: it asked something and goes on once the person answers. */
 export type SessionStatus = "idle" | "running" | "waiting";
@@ -147,9 +180,16 @@ export type Takeover = {
   terminal?: { tabId: string; title: string; command?: string | undefined } | undefined;
   /** The same, of a web page. `site`: where that was when the agent asked. */
   web?: { tabId: string; site: string } | undefined;
+  /** The node sees by itself when it is done. The person can say so all the same. */
+  sees?: true | undefined;
+  /** They sign in to this MCP server of the session's computer. The node says itself when that is done. */
+  server?: string | undefined;
 };
-/** The tab where that is done. Undefined: on the screen. */
+/** The tab where that is done. Undefined: on the screen, or it is a sign-in to a server. */
 export const tabOfTakeover = ({ terminal, web }: Takeover): string | undefined => (terminal ?? web)?.tabId;
+/** Whether that is done on the screen of the session's computer, which is the person's until then. */
+export const isOnScreen = (takeover: Takeover): boolean =>
+  tabOfTakeover(takeover) === undefined && takeover.server === undefined;
 
 /** A password or a key the agent needs and does not get to see: the person gives it, and the node puts it in its place. */
 export type SecretAsk = {
@@ -214,6 +254,11 @@ export type SessionState = {
   endedTasks?: EndedTask[] | undefined;
   /** What Apps want the agent to know. It goes with the next prompt. */
   notes: AppNote[];
+  /**
+   * The Apps for which the agent still writes what they are to show: `input` is as far as that has come. The log has each
+   * once it is written, with the same id. Undefined from a node before 111.
+   */
+  appsComing?: AppCall[] | undefined;
   /** What the person always allows here. Undefined: this computer does not say it yet. */
   allowed?: Allowed[] | undefined;
   /** The agent does not get through to its model, and tries again by itself. */
@@ -223,6 +268,8 @@ export type SessionState = {
   bench: Bench;
   /** The tab with what the agent uses in this turn, such as a screen or a simulator. */
   atWork?: string | null | undefined;
+  /** Another program works in it, such as the agent's own in a terminal. What the person sends waits until that rests. */
+  worksElsewhere?: boolean | undefined;
 };
 
 /** What the person allowed with "Always in this chat", until they take it back (`session/disallow`). */
@@ -230,13 +277,16 @@ export type Allowed = {
   id: string;
   /** What may be done without a question: "Use example.com". Of an App it is the name of the tool. */
   title: string;
-  /** Who has it is the agent, but for an `app`. `computer`: something on the screen of this one or another. */
+  /**
+   * Who has it is the agent, but for an `app`. `computer`: something on the screen of this one or another, or with
+   * `server` what an MCP server on another one does.
+   */
   about: "app" | "site" | "chat" | "computer";
   /** Of a site: its host. */
   site?: string | undefined;
   /** That site in the person's own browser, where they are signed in. */
   isYours?: boolean | undefined;
-  /** The MCP server of that App. */
+  /** The `serverKey` of that server, or of the App's. */
   server?: string | undefined;
 };
 
@@ -311,7 +361,12 @@ export type Bench = {
   tabs: BenchTab[];
   /** A tab was closed a moment ago and can come back. */
   canReopen: boolean;
+  /** Commands that wait for the person to sign in on a page, by the terminal they run in. */
+  signIns?: TerminalSignIn[] | undefined;
 };
+
+/** `terminal`: the id of its tab, or of `SessionState.terminal`. `code`: to be written on the page. */
+export type TerminalSignIn = { terminal: string; url: string; code?: string | undefined };
 
 export type BenchTab =
   /** Empty: the person has yet to say what it shall be. */
@@ -331,7 +386,8 @@ export type BenchTab =
   | { id: string; kind: "file"; path: string; brought?: true }
   /**
    * A web page in a browser of the session's computer. `url`: empty until the person says one. `title` and `icon`: the
-   * page's own. `signIn`: the person signs in to that MCP server there, see `server/sign_in_tab`.
+   * page's own. `signIn`: the person signs in to that MCP server there, see `server/sign_in_tab`. `engine`: it is in this
+   * browser of the person's own (`YOURS_ENGINE`), whichever shows the others.
    */
   | {
       id: string;
@@ -340,9 +396,11 @@ export type BenchTab =
       title?: string | undefined;
       icon?: PageIcon | undefined;
       signIn?: TabSignIn | undefined;
+      engine?: string | undefined;
     }
   /** One of the Apps that come with Veynode. Its id is its name. */
   | { id: string; kind: "own"; app: OwnApp }
+  /** `server`: as in `AppCall`. */
   | { id: string; kind: "app"; appId: string; title: string; server: string }
   /** `sessionId`: the side chat in it, a session with this one as its parent. */
   | { id: string; kind: "chat"; title: string; sessionId: string }
@@ -435,16 +493,25 @@ export type Earlier = {
   running: boolean;
   /** When the person wrote last before it. */
   promptAt?: number | undefined;
-  /** The Apps shown before it: the title of each and its server. */
+  /** The Apps shown before it: the title of each and the `serverKey` of its server. */
   apps?: [title: string, server: string][] | undefined;
 };
 
 export type SessionEntry =
   /**
-   * `apps`: whose notes went with it, by title. `waited`: it was in the queue before. `again`: the turn that failed goes
-   * on (`session/retry`), and the person wrote nothing. `id`: the one it was sent with (`session/prompt`).
+   * `apps`: whose notes went with it, by title, and `appTexts`: the `text` of each `AppNote`, in the same order.
+   * `waited`: it was in the queue before. `again`: the turn that failed goes on (`session/retry`), and the person wrote
+   * nothing. `id`: the one it was sent with (`session/prompt`).
    */
-  | { type: "prompt"; id?: string | undefined; content: ContentBlock[]; apps?: string[]; waited?: true; again?: true }
+  | {
+      type: "prompt";
+      id?: string | undefined;
+      content: ContentBlock[];
+      apps?: string[];
+      appTexts?: string[];
+      waited?: true;
+      again?: true;
+    }
   | { type: "update"; update: SessionUpdate }
   | { type: "permission"; requestId: string; toolCall: ToolCallUpdate; options: PermissionOption[] }
   | {
@@ -504,6 +571,8 @@ export type Failure = {
   advice?: string | undefined;
   /** Nobody is signed in, or the model needs it, and `agent/sign_in` can change that. */
   canSignIn?: true | undefined;
+  /** The person gave the agent a key: that may be a wrong one. */
+  hasKey?: true | undefined;
   /** The same, but for the agent with this id a terminal beside the chat does it (`bench/open`). */
   signsInTo?: string | undefined;
   /** When there is more of what is used up. */

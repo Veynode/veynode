@@ -15,7 +15,7 @@ export function SideChatTab({ session, tab }: { session: Session; tab: Extract<B
   const side = usePlace(session.id).view.sides.find(({ id }) => id === tab.sessionId)
   const { timeline, loaded } = useSession(tab.sessionId)
   const answer = lastAnswer(timeline)
-  if (!side) return <Empty title="This side chat was removed" />
+  if (!side) return <Empty title="This side chat was removed" sticker="newChat" state="gone" />
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       {talk.mark}
@@ -27,10 +27,12 @@ export function SideChatTab({ session, tab }: { session: Session; tab: Extract<B
       <SessionRoom
         session={side}
         action={
-          answer !== undefined && (
+          timeline.items.length > 0 && (
             <ChatAction
               icon={<CornerDownLeftIcon />}
+              away={answer === undefined}
               onClick={() => {
+                if (answer === undefined) return
                 unsent.add(session.id, answer)
                 talk.show()
               }}

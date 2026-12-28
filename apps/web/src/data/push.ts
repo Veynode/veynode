@@ -1,6 +1,6 @@
 import type { PushAddress } from "@veynode/protocol"
 
-import { KEPT_AS } from "./hosted"
+import { BASE, KEPT_AS } from "./hosted"
 
 type Key = Pick<PushAddress, "publicKey" | "privateKey">
 
@@ -33,6 +33,13 @@ async function ownKey(): Promise<Key> {
 
 const manager = async () => (await navigator.serviceWorker.getRegistration())?.pushManager
 
+/** Brave comes with its push service off, and only the person can switch it on: the dialog `brave-push` says how. */
+export class BravePushOff extends Error {
+  constructor(options?: ErrorOptions) {
+    super("Brave still has its push service off. Switch it on in Brave's settings, and restart Brave", options)
+  }
+}
+
 /** A new browser takes some seconds. One whose push service it cannot reach may never answer. */
 const MOST_MS = 30_000
 
@@ -43,12 +50,9 @@ async function subscribe(push: PushManager, applicationServerKey: Uint8Array<Arr
   } catch (error) {
     console.warn(error)
     // What the browser says is an `AbortError`, as if the person had not wanted it.
-    throw new Error(
-      "brave" in navigator
-        ? "Brave has its push service off: switch on “Use Google services for push messaging” in its settings"
-        : "This browser cannot reach its push service",
-      { cause: error },
-    )
+    if ("brave" in navigator && error instanceof DOMException && error.name === "AbortError")
+      throw new BravePushOff({ cause: error })
+    throw new Error("This browser cannot reach its push service", { cause: error })
   }
 }
 
@@ -65,8 +69,10 @@ async function read(): Promise<PushAddress> {
   found ??= await subscribe(push, bytesOf(key.publicKey))
   const { endpoint, keys: { p256dh = "", auth = "" } = {} } = found.toJSON()
   if (!endpoint) throw new Error("This browser gave no address for notifications")
+  // Whether it takes declarative messages: these are what gave a notification an address.
+  const app = "navigate" in Notification.prototype ? location.origin + BASE : undefined
   // Some write the `=` at the end.
-  return { endpoint, p256dh: p256dh.replace(/=+$/, ""), auth: auth.replace(/=+$/, ""), ...key }
+  return { endpoint, p256dh: p256dh.replace(/=+$/, ""), auth: auth.replace(/=+$/, ""), ...key, app }
 }
 
 let last: Promise<unknown> = Promise.resolve()

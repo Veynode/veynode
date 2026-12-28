@@ -8,13 +8,15 @@ export { ChatRoom } from "./room/ChatRoom"
 export { bringPlace, type PlaceInRow, uncovered, useGoTo } from "./transcript/use-go-to"
 export { AgentComposer } from "./agent/AgentComposer"
 export { putBack } from "./agent/attachments"
+export { wordsIn } from "./agent/look"
+export { TextBody } from "./agent/TextBody"
 export { useIsPast } from "./agent/use-is-past"
 export { AppAsk } from "./agent/AppAsk"
 export { wordsThatShine } from "./agent/ultracode"
 export { AgentTranscript, type AgentTranscriptProps } from "./agent/AgentTranscript"
 export type { RowParts } from "./agent/RowContexts"
 export { StepsDialog } from "./agent/StepsDialog"
-export { saidOf, tasksOf } from "./agent/background"
+export { saidOf, type Task, tasksOf } from "./agent/background"
 export { EditingLine } from "./agent/EditingLine"
 export type { SentActions } from "./agent/SentEnd"
 export { BackgroundShelf, type Using } from "./agent/BackgroundShelf"
@@ -22,24 +24,30 @@ export { type GoalAction, GoalRow, WakeRow } from "./agent/NextRows"
 export { contextInWords, limitInWords } from "./agent/usage"
 export { TaskRow } from "./agent/TaskRow"
 export { type OnSecret, SecretContext } from "./agent/SecretCard"
+export { type SystemAt, SystemContext } from "./agent/AskedCard"
 export { type Takeovers, TakeoversContext } from "./agent/TakeoverStep"
 export { openModels, SettingButton } from "./agent/choices"
 export { modelNameOf } from "./agent/models"
 export {
   type DrawLinkedPicture,
+  type DrawPoster,
+  type DrawVideo,
   type DrawPicture,
+  drawnOver,
   isUnsent,
   type LinkedPicture,
   picturesOf,
   unsentId,
   unsentPicturesOf,
 } from "./agent/pictures"
-export { spent, useSeconds } from "./parts/Elapsed"
+export { IsSeenContext, spent, useSeconds } from "./parts/Elapsed"
 export { TakeoverBar } from "./parts/TakeoverBar"
-export { AppCard, AppIconContext, AppsContext } from "./apps/AppCard"
+export { AppCard, AppIconContext, AppsContext, ComputerNameContext } from "./apps/AppCard"
 export { MentionIconContext } from "./agent/mentions"
 export { AppSlot } from "./apps/AppSlot"
 export { InlineApp } from "./apps/InlineApp"
+export { WatchedCard } from "./apps/WatchedCard"
+export type { Watched } from "./agent/rows"
 
 // For the trial with Bots and the mockups, which are not in Git.
 /** @public */

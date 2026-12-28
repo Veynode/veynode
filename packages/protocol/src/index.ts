@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 89;
+export const PROTOCOL_VERSION = 121;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -18,8 +18,50 @@ export const PAUSES_SINCE = 85;
 export const APPS_SINCE = 86;
 /** Since when a Mac says whether its agents and terminals get at every file: `disk/status`. */
 export const DISK_SINCE = 88;
+/** Since when it starts again for that (`disk/restart`), and says which folders macOS keeps from it. */
+export const KEPT_FOLDERS_SINCE = 102;
+/** Since when it asks in the chat for what macOS wants before an agent can use its apps: `AskCard.system`. */
+export const ASKS_TO_PERMIT_SINCE = 102;
+/** Since when somebody can look at a web page that another one has: `web/watch`. */
+export const WATCHES_SINCE = 104;
+/** Since when a scheduled task can go on in a chat that is there: `ScheduledConfig.chat`. */
+export const TASKS_IN_CHATS_SINCE = 104;
+/** From here on what an agent asks the person to do by hand can be refused, and not only skipped. */
+export const REFUSALS_SINCE = 90;
+/**
+ * Since when an App beside a chat can be of a server on another computer. Both have to be this new: one from before does
+ * not know `of` in a request, and would take its own server of that name. Since then a node also knows what is meant
+ * by the name of an app or a server "on" another computer.
+ */
+export const SERVERS_ELSEWHERE_SINCE = 91;
+/** Since when every agent says how one signs in to it, and none needs a terminal for that which can do without. */
+export const SIGN_IN_WAYS_SINCE = 95;
+/** The answer about a sign-in to an agent that is not going on, and of whose end nothing is known. */
+export const NO_SIGN_IN = "This sign-in is over. Begin it again";
+/** Since when a computer says which version of an App it has, and gets a newer one: `server/version`, `server/update`. */
+export const APP_VERSIONS_SINCE = 94;
+/** Since when Git is a package of its own, with versions, `gitAutoUpdate` and `own_app/update`. */
+export const GIT_PACKAGE_SINCE = 104;
+/** Since when it can be set whether agents name an App of the Marketplace by themselves: `suggestApps`. */
+export const SUGGESTS_SINCE = 105;
+/** Since when the window of `vn desktop` has the page of an agent from its start: `web/host`. */
+export const HOSTS_SINCE = 106;
+/** Since when an agent and its models can be named: `agent/named`. */
+export const NAMES_AGENTS_SINCE = 107;
+/** Since when a chat keeps what its Apps say of their state: `app/state`, `app/keep_state`. */
+export const VIEW_STATES_SINCE = 110;
+/** Since when a page says which tools the open Apps have in themselves: `app/tools`. */
+export const OPEN_APPS_SINCE = 111;
+/** Since when a terminal can be one of WSL: `terminal/wsl`. */
+export const WSL_SINCE = 115;
+/** Since when it can be set what Windows or a Mac shows of Veynode around its window: `taskbar`, `trayIcon`, `folderMenu`. */
+export const AROUND_SINCE = 117;
+/** Since when a page can speak into a Mac and into Windows: `microphone/status`, `microphone/change`. */
+export const MICROPHONE_SINCE = 118;
+/** Since when a node says how it reaches another computer, and can be kept to the relay: `computer/route`, `directLines`. */
+export const ROUTES_SINCE = 120;
 /** Since when a chat can go on at another computer: `session/move`. */
-export const MOVES_SINCE = 89;
+export const MOVES_SINCE = 121;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;
@@ -29,6 +71,10 @@ export const SEARCHES_CHATS = 71;
 export const FINDS_IN_CHAT = 84;
 /** Since then a page that is watched from elsewhere takes files and gives them: `Veynode.file` and `Veynode.download`. */
 export const PAGE_FILES = 74;
+/** Since then a page that is watched from elsewhere has its browser's own developer tools beside it: `Veynode.tools`. */
+export const PAGE_TOOLS = 103;
+/** Since then the size that somebody has chosen for a page is known to who shows it next: `web/size`. */
+export const PAGE_SIZES = 103;
 /** Since then `computer_use` keeps to `closedToAgents` too, where a browser shows its address. */
 export const GUARDS_BROWSERS = 81;
 /** Since then a node has a sign-in to an MCP server go on in a tab of its own: `server/sign_in_tab`. */
@@ -41,10 +87,14 @@ export const SIGNS_IN_TABS = 81;
 export const NEVER_CHANGES: ReadonlySet<string> = new Set(["hello", "update", "update/check", "update/now"]);
 /** The code a node closes a socket with whose page did not say its key: it hears and says nothing. */
 export const LOCKED = 4001;
+/** Before that key, as the protocols of a page's socket: see `RELAY_PROTOCOL`. */
+export const LINK_PROTOCOL = "veynode-link";
 
 export * from "./account";
+export * from "./computer-look";
 export type * from "./acp";
 export * from "./apps";
+export * from "./ask-card";
 export * from "./channels";
 export * from "./computer-use";
 export * from "./computers";
@@ -60,6 +110,7 @@ export * from "./messages";
 export * from "./notices";
 export * from "./paths";
 export * from "./pictures";
+export * from "./pulse";
 export * from "./relay";
 export * from "./requests";
 export * from "./scheduled";

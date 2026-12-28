@@ -17,6 +17,7 @@ import { FolderIconStore } from "../store/folder-icons";
 import { ScheduledStore } from "../store/scheduled-store";
 import { PushStore } from "../store/push-store";
 import { SessionStore } from "../store/session-store";
+import { SuggestedApps } from "../store/suggested-apps";
 import { serveGateway } from "./gateway";
 
 const ORIGIN = "http://127.0.0.1:5330";
@@ -100,6 +101,7 @@ function computer(more: Partial<ServerOptions> = {}) {
     account: new AccountStore(home),
     gateway: url,
     config: new ConfigStore(home),
+    suggested: new SuggestedApps(home),
     // They meet only through the relay.
     peers: { port: 0, addresses: () => [] },
     ...more,

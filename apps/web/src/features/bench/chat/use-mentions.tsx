@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query"
 import type { AgentComposer } from "@veynode/chat"
 import {
   appMentionOf,
@@ -7,7 +7,11 @@ import {
   chatMentionOf,
   computerMentionOf,
   DESKTOP_MENTION,
+  elsewhereMentionOf,
+  type FarMention,
   mentionOf,
+  NAMES_AGENTS_SINCE,
+  SERVERS_ELSEWHERE_SINCE,
 } from "@veynode/protocol"
 import { Sticker } from "@veynode/ui"
 import { type ComponentProps, useMemo, useState } from "react"
@@ -17,9 +21,11 @@ import type { Place } from "../../../data/nodes"
 import { AgentIcon } from "../../../shell/AgentIcon"
 import { AppIcon } from "../../../shell/AppIcon"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
+import { useLastFront } from "../front-tab"
 import { TabIcon } from "../look"
+import { lentServers } from "../offered-apps"
 import { splitPath } from "../paths"
-import { appsQuery, foundQuery, listingQuery } from "../queries"
+import { appsQuery, foundQuery, listingQuery, namedAgentsQuery } from "../queries"
 import { DesktopAppIcon } from "./DesktopAppIcon"
 import { withFolders } from "./mention-paths"
 
@@ -29,9 +35,17 @@ const SIZE = 20
 /** Of those not used for longer nobody knows the name. */
 const MOST_CHATS = 100
 
+/** Its apps, for agents on the others too. */
+const lendsApps = ({ view }: Place) => view.hasDesktop !== false && view.config.computerUse
+
+/** What the node is told of it when it was chosen: it finds the computer by this, and not by its name. */
+const farOf = (name: string, { device: on }: Place, what: Omit<FarMention, "name" | "on">): FarMention | undefined =>
+  on === undefined ? undefined : { name: name.toLowerCase(), on, ...what }
+
 /**
- * What can be named with an @ in a chat: its Apps and MCP servers, its terminals and web pages, the computer's screen
- * and its apps, the other computers, the other chats on it, and the files of its folder. The node tells the agent what a name is
+ * What can be named with an @ in a chat: the agents that can be given work and their models, its Apps and MCP servers, its terminals and web pages, the computer's screen
+ * and its apps, the other computers and their servers that are open to agents, the apps of one whose screen is beside the
+ * chat, the other chats on this one, and the files of its folder. The node tells the agent what a name is
  * (`acp/mentions.ts`). `sessionId`: also of a chat to be, once there is one. `beside`: the chat that has the tabs.
  */
 export function useMentions(
@@ -60,13 +74,28 @@ export function useMentions(
 
   const { servers, config } = view
   const { places } = useNodes()
-  const offered: Mentions["offered"] = servers
-    .filter(({ status, switchedOff }) => !switchedOff && status !== "sign_in" && status !== "failed")
-    .map(({ name, entries = [] }) => ({
-      name,
-      detail: entries.length > 0 ? "App" : "MCP server",
-      icon: <AppIcon place={place} server={name} size={SIZE} />,
-    }))
+  const { data: agents = [] } = useQuery({
+    ...namedAgentsQuery(place),
+    enabled: !isSide && view.protocol >= NAMES_AGENTS_SINCE && view.status === "online",
+  })
+  const agentRow = (called: string, detail: string, id: string) => {
+    const name = appMentionOf(called)
+    return name ? [{ name, detail, icon: <AgentIcon agent={id} size={SIZE} /> }] : []
+  }
+  const own = view.sessions.find(({ id }) => id === sessionId)?.agent
+  const offered: Mentions["offered"] = agents.flatMap(({ id, name, signedOut }) =>
+    id === own ? [] : agentRow(name, signedOut ? "Agent, not signed in" : "Agent", id),
+  )
+  const models = agents.flatMap(({ id, name: of, models: all, signedOut }) =>
+    (signedOut ? [] : all).flatMap(({ name }) => agentRow(name, `Model of ${of}`, id)),
+  )
+  for (const { name, status, switchedOff, entries = [] } of servers)
+    if (!switchedOff && status !== "sign_in" && status !== "failed" && !offered.some((one) => one.name === name))
+      offered.push({
+        name,
+        detail: entries.length > 0 ? "App" : "MCP server",
+        icon: <AppIcon place={place} server={name} size={SIZE} />,
+      })
   for (const tab of tabs ?? []) {
     const name = mentionOf(tab)
     // The agent gets all of that name.
@@ -80,12 +109,25 @@ export function useMentions(
       detail: "Apps on the computer's screen",
       icon: <Sticker kind="monitor" size={SIZE} flat={false} />,
     })
-  for (const other of isSide ? [] : places) {
+  const others = isSide || place.isControlled ? [] : places.filter((one) => one.id !== place.id)
+  const knowsElsewhere = view.protocol >= SERVERS_ELSEWHERE_SINCE
+  for (const other of others) {
     const name = computerMentionOf(other.name)
-    const { status, hasDesktop, config: its } = other.view
-    const isReady = status === "online" && hasDesktop !== false && its.computerUse
-    if (!name || other.id === place.id || !isReady || offered.some((one) => one.name === name)) continue
-    offered.push({ name, detail: "Another computer", icon: <ComputerIcon place={other} size={SIZE} /> })
+    const open = lentServers(other, place)
+    const isReady = other.view.status === "online" && (open.length > 0 || lendsApps(other))
+    if (!name || !isReady) continue
+    if (!offered.some((one) => one.name === name))
+      offered.push({
+        ...{ name, detail: "Another computer", far: farOf(name, other, { kind: "computer" }) },
+        icon: <ComputerIcon place={other} size={SIZE} />,
+      })
+    for (const server of open) {
+      const its = elsewhereMentionOf(server.name, other.name)
+      if (!its || offered.some((one) => one.name === its)) continue
+      const icon = <AppIcon place={other} server={server.name} size={SIZE} />
+      const far = farOf(its, other, { kind: "server", of: server.name })
+      offered.push({ name: its, detail: "MCP server", icon, far })
+    }
   }
   const { sessions } = view
   const chats = useMemo(() => {
@@ -102,7 +144,7 @@ export function useMentions(
   const namesApps = config.computerUse && !isSide && view.protocol >= APPS_SINCE
   const { data: installed } = useQuery({ ...appsQuery(place), enabled: namesApps && view.status === "online" })
   const apps = useMemo(
-    () =>
+    (): Mentions["apps"] =>
       (namesApps ? (installed ?? []) : []).flatMap(({ id, name: called }) => {
         const name = appMentionOf(called)
         return name
@@ -111,13 +153,32 @@ export function useMentions(
       }),
     [namesApps, installed, place],
   )
-  const taken = new Set([...offered, ...chats].map(({ name }) => name.toLowerCase()))
+  const front = useLastFront(beside)
+  const screens = (tabs ?? []).flatMap((tab) => {
+    if (tab.kind !== "screen" || !knowsElsewhere) return []
+    const its = others.find((one) => one.view.global?.session.id === tab.of)
+    const canList = its && its.view.status === "online" && lendsApps(its) && its.view.protocol >= APPS_SINCE
+    return canList ? [{ its, isInFront: tab.id === front }] : []
+  })
+  const installedThere = useQueries({ queries: screens.map(({ its }) => appsQuery(its)) })
+  const [first, last]: [Mentions["apps"], Mentions["apps"]] = [[], []]
+  for (const [i, { its, isInFront }] of screens.entries())
+    for (const { id, name: called } of installedThere[i]?.data ?? []) {
+      const name = elsewhereMentionOf(called, its.name)
+      if (!name || [...first, ...last].some((one) => one.name === name)) continue
+      const icon = <DesktopAppIcon place={its} id={id} size={SIZE} />
+      const far = farOf(name, its, { kind: "app", of: id, called })
+      ;(isInFront ? first : last).push({ name, detail: "App on another computer", icon, far })
+    }
+  const taken = new Set([...offered, ...models, ...chats].map(({ name }) => name.toLowerCase()))
   // Until it was heard of nobody knows which there are.
   const isKnown = view.understood
   return {
     offered: isKnown ? offered : [],
     chats: isKnown ? chats : [],
-    apps: isKnown ? apps.filter(({ name }) => !taken.has(name.toLowerCase())) : [],
+    // The agent hears of both when a chat, say, has the name of what is on another computer.
+    apps: isKnown ? [...first, ...apps, ...last].filter(({ name, far }) => far || !taken.has(name.toLowerCase())) : [],
+    models: isKnown ? models : [],
     paths,
     onSearch: setWords,
   }

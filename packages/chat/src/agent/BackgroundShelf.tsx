@@ -1,10 +1,10 @@
-import type { BackgroundTask, EndedTask, Goal, Wake } from "@veynode/protocol"
+import type { EndedTask, Goal, Wake } from "@veynode/protocol"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, Popover, PopoverContent, useIsMobile } from "@veynode/ui"
 import { ClockIcon, TargetIcon } from "lucide-react"
 import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 
 import { StateMark } from "../parts/StateMark"
-import { countOf, tasksOf, wordsOf } from "./background"
+import { countOf, type Task, tasksOf, wordsOf } from "./background"
 import { goalInWords, GoalRow, type OnGoal, wakeInWords, WakeRow } from "./NextRows"
 import { type TaskActions, TaskRow } from "./TaskRow"
 
@@ -18,6 +18,8 @@ export type Using = {
   /** 18px. */
   icon: ReactNode
   name: string
+  /** What the line says when it has it for itself, in place of "Using" and the name. */
+  words?: string | undefined
   /** Goes there. */
   onShow?: (() => void) | undefined
   onStop?: (() => void) | undefined
@@ -27,7 +29,7 @@ const NEVER: Wake[] = []
 
 /** What the button says. `isShort`: without what can be told from the list. */
 type Line = {
-  mark: "running" | "failed" | "done" | "goal" | "wake"
+  mark: "waiting" | "running" | "failed" | "done" | "goal" | "wake"
   words: string
   isShort: boolean
   alsoFailed: number
@@ -51,7 +53,7 @@ export function BackgroundShelf({
   using = NOTHING,
   instead,
 }: TaskActions & {
-  tasks: BackgroundTask[] | undefined
+  tasks: Task[] | undefined
   /** What it did there since the person's last prompt. */
   endedTasks: EndedTask[] | undefined
   /** A turn is running. */
@@ -86,8 +88,8 @@ export function BackgroundShelf({
   const isSaid = areSaid || Boolean(goal) || next !== undefined || open
   const line: Line = areSaid
     ? {
-        mark: now.running > 0 ? "running" : now.failed > 0 ? "failed" : "done",
-        words: [wordsOf(now.running, now.failed), ...(goal ? [goalInWords(goal)] : [])].join(" · "),
+        mark: now.waiting > 0 ? "waiting" : now.running > 0 ? "running" : now.failed > 0 ? "failed" : "done",
+        words: [wordsOf(now.running, now.failed, now.waiting), ...(goal ? [goalInWords(goal)] : [])].join(" · "),
         isShort: Boolean(goal),
         alsoFailed: now.running > 0 ? now.failed : 0,
       }
@@ -114,8 +116,9 @@ export function BackgroundShelf({
   const used = isShown ? using : last.using
 
   const rows = tasks.map((task) => {
-    const { workflow } = task
-    const onOpen = workflow && (() => (setOpen(false), onWorkflow(workflow.toolCallId)))
+    const { workflow, chat } = task
+    const goes = chat?.onOpen ?? (workflow && (() => onWorkflow(workflow.toolCallId)))
+    const onOpen = goes && (() => (setOpen(false), goes()))
     return (
       <li key={task.id}>
         <TaskRow task={task} agentIcon={agentIcon} onStop={onStop} onSee={onSee} onOpen={onOpen} />
@@ -149,7 +152,17 @@ export function BackgroundShelf({
               onMouseDown={keepWriting}
               onClick={() => setOpen(!open)}
             >
-              {mark === "goal" ? <TargetIcon /> : mark === "wake" ? <ClockIcon /> : <StateMark state={mark} />}
+              {mark === "goal" ? (
+                <TargetIcon />
+              ) : mark === "wake" ? (
+                <ClockIcon />
+              ) : mark === "waiting" ? (
+                <span data-slot="state-mark">
+                  <span data-state-dot="waiting" />
+                </span>
+              ) : (
+                <StateMark state={mark} />
+              )}
               {/* The name of what is used needs the room, on a phone above all. */}
               <span>{used.length > 0 || said.isShort ? words.replace(" in background", "") : words}</span>
               {alsoFailed > 0 && <i />}
@@ -204,11 +217,18 @@ const isSame = (a: Using[], b: Using[]) =>
   a.length === b.length && a.every(({ id, name }, at) => id === b[at]!.id && name === b[at]!.name)
 
 /** `isAlone`: it has the line for itself, and room to say what it is. */
-function UsingItem({ icon, name, onShow, onStop, isAlone }: Using & { isAlone: boolean }) {
+function UsingItem({
+  icon,
+  name,
+  words: said = `Using ${name}`,
+  onShow,
+  onStop,
+  isAlone,
+}: Using & { isAlone: boolean }) {
   const words = (
     <>
       {icon}
-      {!isAlone && onShow ? <b>{name}</b> : <span>{isAlone ? `Using ${name}` : name}</span>}
+      {!isAlone && onShow ? <b>{name}</b> : <span>{isAlone ? said : name}</span>}
       {isAlone && onShow && <b>Show</b>}
     </>
   )

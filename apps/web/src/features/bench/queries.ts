@@ -67,9 +67,20 @@ export const listingQuery = (sessionId: string, folders: string[], node = nodes.
     },
   })
 
-/** The apps of a computer. Asked again whenever a composer comes: they are installed and opened meanwhile. */
+/**
+ * The apps of a computer. Asked again when a composer comes, as some are installed meanwhile, but at most once a minute:
+ * each time the computer starts a program that looks through all of them.
+ */
 export const appsQuery = (place: Place) =>
-  queryOptions({ queryKey: ["apps", placeKey(place)], queryFn: () => place.node.request("desktop/apps", {}) })
+  queryOptions({
+    queryKey: ["apps", placeKey(place)],
+    queryFn: () => place.node.request("desktop/apps", {}),
+    staleTime: 60_000,
+  })
+
+/** The agents that can be named, with their models. */
+export const namedAgentsQuery = (place: Place) =>
+  queryOptions({ queryKey: ["named-agents", placeKey(place)], queryFn: () => place.node.request("agent/named", {}) })
 
 /** As an address for an `<img>`. Null: it has none. */
 export const appIconQuery = (place: Place, id: string) =>

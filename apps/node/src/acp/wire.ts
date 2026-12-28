@@ -4,6 +4,7 @@ import { MCP_MESSAGE_METHOD, type McpMessageParams } from "@agentclientprotocol/
 import { CLAUDE_MESSAGE, type ClaudeMessage } from "./claude-context";
 import { ENDED, UNLISTED } from "./claude-tasks";
 import { goalNews } from "./codex-goal";
+import { subagentNews } from "./codex-subagents";
 
 type Id = string | number | null;
 type Request = Extract<AnyMessage, { id: unknown; method: string }>;
@@ -47,6 +48,8 @@ export class Wire {
   readonly #tasks = new Map<string, AnyMessage>();
   /** Of Claude Code the last of each kind, and of Codex whether it has a goal and works. */
   readonly #lists = new Map<string, AnyMessage>();
+  /** Of Codex, with the messages that they began and ended. */
+  readonly #subagents = new Map<string, { began: Notification; ended?: Notification }>();
   readonly #held: WireState | undefined;
   /** What the old node waited for. */
   readonly #awaited = new Map<string, ReturnType<typeof Promise.withResolvers<unknown>>>();
@@ -99,12 +102,15 @@ export class Wire {
   /** Undefined while the agent is not ready. */
   get state(): WireState | undefined {
     if (!this.#opened) return undefined;
+    const subagents = [...this.#subagents.values()];
+    const began = subagents.map((one) => one.began);
+    const ended = subagents.flatMap((one) => one.ended ?? []);
     return {
       base: this.#last + 1,
       opened: this.#opened,
       pending: [...this.#pending],
       asked: [...this.#asked.values()],
-      told: [...this.#tasks.values(), ...this.#lists.values()],
+      told: [...this.#tasks.values(), ...this.#lists.values(), ...began, ...ended],
       left: this.#left ?? [],
     };
   }
@@ -189,22 +195,35 @@ export class Wire {
     void this.#outgoing.write({ jsonrpc: "2.0", id, result: { result } }).catch(() => {});
   }
 
-  /** See claude-tasks.ts and codex-goal.ts. */
+  /** See claude-tasks.ts, codex-goal.ts and codex-subagents.ts. */
   #remember(message: Notification): void {
     if (message.method === CLAUDE_MESSAGE) {
       const { message: said } = message.params as ClaudeMessage;
-      if ("task_id" in said) return;
+      if ("task_id" in said || "event" in said) return;
       if (said.tasks) this.#lists.set("tasks", message);
       if (said.context_usage) this.#lists.set("context", message);
       return;
     }
     const news = goalNews(message);
     if (news) this.#lists.set(`${"works" in news ? "works" : "goal"} ${news.sessionId}`, message);
+    const subagent = subagentNews(message);
+    if (subagent) this.#rememberSubagent(subagent, message);
     const { update } = (message.params ?? {}) as { update?: Record<string, unknown> };
     if (!String(update?.sessionUpdate).startsWith("async_task_")) return;
     const id = String(update!.asyncTaskId);
     if (UNLISTED.has(String(update!.taskType))) this.#tasks.set(id, message);
     else if (ENDED.has(String(update!.state))) this.#tasks.delete(id);
+  }
+
+  /** One that is over is still needed while one that it began runs: only it says which chat that belongs to. */
+  #rememberSubagent({ id, runs }: { id: string; runs: boolean }, message: Notification): void {
+    if (runs) return void this.#subagents.set(id, { began: message });
+    const over = this.#subagents.get(id);
+    if (over) over.ended = message;
+    const parentOf = ({ began }: { began: Notification }) => (began.params as { sessionId?: string }).sessionId;
+    // From the last on: those that it began came after it.
+    for (const [one, { ended }] of [...this.#subagents].toReversed())
+      if (ended && ![...this.#subagents.values()].some((other) => parentOf(other) === one)) this.#subagents.delete(one);
   }
 }
 

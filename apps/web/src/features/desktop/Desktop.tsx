@@ -1,40 +1,55 @@
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 import { usePage } from "@veynode/navigation/react"
 import type { DesktopShown } from "@veynode/protocol"
 import { Button, Notice, Picker, Spinner } from "@veynode/ui"
-import { useSetAtom } from "jotai"
-import { ChevronLeft, CircleQuestionMarkIcon, CommandIcon, MaximizeIcon, MinimizeIcon, MonitorIcon } from "lucide-react"
-import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
+import { useAtomValue, useSetAtom } from "jotai"
+import {
+  CameraIcon,
+  ChevronLeft,
+  CircleQuestionMarkIcon,
+  ClipboardIcon,
+  CommandIcon,
+  MaximizeIcon,
+  MinimizeIcon,
+  MonitorIcon,
+} from "lucide-react"
+import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 
-import type { Place } from "../../data/nodes"
+import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
-import { computerUseQuery, computerUsers, useStopComputerUse } from "../../shell/computer-use"
+import { allowComputerUse, computerUseQuery, computerUsers, useStopComputerUse } from "../../shell/computer-use"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { areKeysFree } from "../../shell/keys-free"
+import { microphoneQuery } from "../../shell/microphone"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, TitleBar } from "../../shell/Page"
 import { LeaveHint, ZoomHint } from "../../shell/pad/hints"
 import { Pointer, type Shape } from "../../shell/pad/Pointer"
 import { TouchPad } from "../../shell/pad/TouchPad"
 import { useView } from "../../shell/pad/use-view"
-import { type Size, type View, wholeScale } from "../../shell/pad/view"
+import { seenOf, type Size, type View, wholeScale } from "../../shell/pad/view"
 import { newsOf } from "../../shell/reach"
 import { isMac, written } from "../../shell/shortcuts"
+import { useFullScreen } from "../../shell/use-full-screen"
 import { useIsVisible } from "../../shell/use-visible"
+import { addScreen } from "./add-screen"
+import { useWork } from "./Choice"
 import { FullScreenBar } from "./FullScreenBar"
 import { cssOf, shapeOf } from "./pointer-shape"
 import { type DesktopScreen, openScreen } from "./screen"
+import { isSameComputer } from "./same-computer"
 import { ScrollStick } from "./ScrollStick"
 import { SoundPanel } from "./SoundPanel"
 import { type ChatBeside, openDesktopAtom, type OpenDesktop } from "./shortcuts"
 import { TouchKeys } from "./TouchKeys"
-import { useFullScreen } from "./use-full-screen"
 import { type Stream, useHands } from "./use-hands"
 import { useSound } from "./use-sound"
 import type { Audio } from "./wire"
 
 /** The display that was chosen on each computer, as long as the app is open. */
 const chosen = new Map<string | undefined, string>()
+/** Whether this page is on a computer's own screen, as long as the app is open. False too once the person wants to see it. */
+const mirrors = new Map<string | undefined, boolean>()
 
 /** Buttons on one ground. One that is on has its own. */
 const GROUP = "flex w-fit rounded-lg bg-muted [&>:not([data-on])]:bg-transparent"
@@ -46,6 +61,7 @@ const GROUP = "flex w-fit rounded-lg bg-muted [&>:not([data-on])]:bg-transparent
 export function Desktop({
   place,
   beside,
+  chat,
   notice,
   onBack,
 }: {
@@ -57,9 +73,9 @@ export function Desktop({
     agentWorks: boolean
     /** It came up because the agent used it: control would keep all agents from it, so the person has to want that. */
     onlyWatches: boolean
-    /** What takes a picture of the screen along with the next words. A terminal has nobody to tell. */
-    chat: Pick<ChatBeside, "id" | "show"> | undefined
   }
+  /** What takes a picture of the screen along with the next words. A terminal has nobody to tell. */
+  chat: Pick<ChatBeside, "id" | "show"> | undefined
   /** Between the title and the screen, which a keyboard does not cover. */
   notice?: ReactNode
   onBack: (() => void) | undefined
@@ -73,6 +89,8 @@ export function Desktop({
   const field = useRef<HTMLTextAreaElement>(null)
   const pointer = useRef<HTMLDivElement>(null)
   const screen = useRef<DesktopScreen>(undefined)
+  /** Of the picture, in px of its own: the canvas can have fewer. */
+  const size = useRef<Size>(null)
   const [pad, setPad] = useState<HTMLDivElement | null>(null)
   /** Of the picture, its width by its height. */
   const [ratio, setRatio] = useState(1.6)
@@ -111,19 +129,74 @@ export function Desktop({
   const [stream, setStream] = useState<Stream>("opening")
   const [error, setError] = useState<string>()
   const [attempt, setAttempt] = useState(0)
+  /** It would show itself in itself, without end. */
+  const [isMirror, setMirror] = useState(() => mirrors.get(place.id) === true)
   // With an error there is no button any more, for the microphone neither.
   const active = control && shown && online && error === undefined
+  /** It looks so, also while the page slides away or is under another one: nothing is to jump then. */
+  const [looksActive, setLooksActive] = useState(active)
+  if (isSeen && looksActive !== active) setLooksActive(active)
   const agentUses = computerUsers(place).some((user) => !user.isBlocked)
   const { stop, isStopping } = useStopComputerUse(place)
   const navigator = useAppNavigator()
-  const { onSound, ...sounds } = useSound({ screen, there: audio, active })
+  const { data: driver } = useQuery(microphoneQuery(place))
+  const { onSound, ...sounds } = useSound({
+    screen,
+    there: audio && { ...audio, microphone: audio.microphone || (driver != null && "device" in driver) },
+    active,
+  })
   const hear = useEffectEvent(onSound)
 
-  const full = useFullScreen(isOpen && shown && error === undefined)
+  const full = useFullScreen(isOpen && shown && error === undefined && !isMirror)
+
+  /** The canvas is as large as the frame, with the whole picture in the middle. */
+  const show = (box: Size, view: View | undefined) => {
+    const [picture, of] = [canvas.current, size.current]
+    if (!picture || !of) return
+    const whole = wholeScale(box, of)
+    // A page that is not seen has no size.
+    if (whole > 0) screen.current?.fit(of.width * (view?.scale ?? whole))
+    if (!view) return void (picture.style.transform = "")
+    const by = view.scale / whole
+    const [emptyX, emptyY] = [box.width - of.width * whole, box.height - of.height * whole]
+    picture.style.transform = `translate(${view.left - (emptyX / 2) * by}px, ${view.top - (emptyY / 2) * by}px) scale(${by})`
+  }
+  // The keyboard takes from the trackpad and not from the picture, which has its share of the height there is without it.
+  useLayoutEffect(() => {
+    const el = root.current
+    if (!el) return
+    const room = { width: 0, height: 0 }
+    const observer = new ResizeObserver(() => {
+      const { clientWidth: width, clientHeight: height } = el
+      if (width === room.width && height <= room.height) return
+      Object.assign(room, { width, height })
+      el.style.setProperty("--room", `${height}px`)
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [error, online, shown])
+  const view = useView({ frame, picture: size, pointer, active: looksActive, show })
+  const showAnew = useEffectEvent(() => {
+    if (frame.current) show(frame.current.getBoundingClientRect(), view.now())
+  })
+  useEffect(() => {
+    if (!frame.current) return
+    const observer = new ResizeObserver(() => showAnew())
+    observer.observe(frame.current)
+    return () => observer.disconnect()
+  }, [error, online, shown, isMirror])
+  /** The display of the last picture. */
+  const pictured = useRef<string>(undefined)
+  const lookAnew = useEffectEvent((of: string | undefined) => {
+    // How far the person had gone into the other one means nothing here.
+    if (pictured.current !== undefined && pictured.current !== of) view.whole()
+    pictured.current = of
+  })
 
   // The engine needs the same permissions, and only says that it could not start.
   const { data: use } = useQuery({ ...computerUseQuery(place), enabled: error !== undefined && online })
   // The engine speaks of a terminal then, but it is Veynode that needs it.
+  const allow = useMutation(allowComputerUse)
   const isForbidden = use?.program !== undefined && use.missing.includes("screen_recording")
   const [wasForbidden, setWasForbidden] = useState(false)
   const tryAgain = () => {
@@ -139,17 +212,23 @@ export function Desktop({
 
   useEffect(() => {
     // Unseen it would go on in both computers. The last picture stays until the next one.
-    if (!online || !isSeen || !canvas.current) return
+    if (!online || !isSeen || isMirror || !canvas.current) return
     const picture = canvas.current
+    let shows: string | undefined
     const one = openScreen(
       there.desktop,
       picture,
       { control, comesBack, display },
       {
+        sized: (now) => {
+          size.current = now
+          showAnew()
+        },
         shown: () => {
           setShown(true)
           setStream("live")
-          setRatio(picture.width / picture.height)
+          if (size.current) setRatio(size.current.width / size.current.height)
+          lookAnew(shows)
         },
         paused: () => setStream("paused"),
         cursor: (cursor) => {
@@ -157,7 +236,16 @@ export function Desktop({
           setPointerShape(shape)
           if (control) picture.style.cursor = cssOf(shape)
         },
-        opened: setFacts,
+        opened: (there) => {
+          shows = there.display
+          setFacts(there)
+          if (!there.windows || mirrors.has(place.id)) return
+          mirrors.set(place.id, false)
+          void isSameComputer(there.system, one.windows).then((isSame) => {
+            mirrors.set(place.id, isSame)
+            setMirror(isSame)
+          })
+        },
         audio: setAudio,
         sound: hear,
         closed: (end) => {
@@ -174,7 +262,7 @@ export function Desktop({
       setStream("opening")
       one.close()
     }
-  }, [there, online, isSeen, control, comesBack, display, attempt])
+  }, [there, place.id, online, isSeen, isMirror, control, comesBack, display, attempt])
 
   const isTab = beside !== undefined
   /** The person has asked for the screen. In a tab the control also comes back by itself, while they do something else. */
@@ -187,19 +275,9 @@ export function Desktop({
     if (takesKeys && matchMedia("(pointer: fine)").matches) field.current?.focus({ preventScroll: true })
   }, [active, isTab])
 
-  /** The canvas is as large as the frame, with the whole picture in the middle. */
-  const show = (box: Size, view: View | undefined) => {
-    const picture = canvas.current
-    if (!picture) return
-    if (!view) return void (picture.style.transform = "")
-    const whole = wholeScale(box, picture)
-    const by = view.scale / whole
-    const [emptyX, emptyY] = [box.width - picture.width * whole, box.height - picture.height * whole]
-    picture.style.transform = `translate(${view.left - (emptyX / 2) * by}px, ${view.top - (emptyY / 2) * by}px) scale(${by})`
-  }
-  const view = useView({ frame, picture: canvas, pointer, active, show })
-  const { held, hold, press, roll } = useHands({
+  const { held, hold, press, keepDown, roll } = useHands({
     canvas,
+    size,
     pad,
     field,
     active,
@@ -218,8 +296,16 @@ export function Desktop({
   // The shortcuts are a dialog over this page, which only knows what is open.
   const setOpenDesktop = useSetAtom(openDesktopAtom)
   const pressThere = useEffectEvent(press)
-  const chatId = beside?.chat?.id
-  const showChat = useEffectEvent(() => beside?.chat?.show())
+  const chatId = chat?.id
+  const goToChat = () => {
+    // The picture covers it then.
+    if (full.on) full.toggle()
+    chat?.show()
+  }
+  const showChat = useEffectEvent(goToChat)
+  const viewNow = useEffectEvent(() => view.now())
+  const openChat = useAtomValue(openDesktopAtom)?.chat
+  const { busy: isAdding, act: add } = useWork(goToChat)
   const hasWindows = facts?.windows === true
   useEffect(() => {
     if (!active) return
@@ -244,6 +330,12 @@ export function Desktop({
                 return picture
               },
               windows: hasWindows ? async () => await opened().windows() : undefined,
+              seen: () => {
+                const [box, picture] = [frame.current?.getBoundingClientRect(), size.current]
+                if (!box || !picture) return undefined
+                const { part, place } = seenOf(box, picture, viewNow())
+                return { part, place: { ...place, x: box.x + place.x, y: box.y + place.y } }
+              },
               capture: async (window) => await opened().capture(window),
             },
     }
@@ -251,13 +343,14 @@ export function Desktop({
     return () => setOpenDesktop((now) => (now === own ? undefined : now))
   }, [active, name, system, chatId, hasWindows, setOpenDesktop])
 
-  const tool = (label: string, icon: ReactNode, onClick: () => void) => (
+  const tool = (label: string, icon: ReactNode, onClick: () => void, disabled = false) => (
     <Button
       variant="secondary"
       size="icon"
       className="flex-none [--control:40px]"
       aria-label={label}
       title={label}
+      disabled={disabled}
       // The field keeps the keyboard.
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
@@ -287,11 +380,43 @@ export function Desktop({
     return (
       <>
         {bar()}
-        <Empty title={isForbidden ? "macOS does not let Veynode show this screen yet" : error}>
+        <Empty
+          title={isForbidden ? "macOS does not let Veynode show this screen yet" : error}
+          sticker="monitor"
+          state={isForbidden ? undefined : "failed"}
+        >
           {/* Only the person at that computer can give them. */}
-          {use && use.missing.length > 0 && <p>On {name}, open Settings, Computer use, and allow what is missing.</p>}
-          <Button variant="outline" onClick={tryAgain}>
-            Try again
+          {isForbidden && !place.isHere && <p>Someone has to click this at {name}.</p>}
+          {isForbidden ? (
+            <Button busy={allow.isPending} onClick={() => allow.mutate(place)}>
+              {place.isHere ? "Allow" : `Open settings on ${name}`}
+            </Button>
+          ) : (
+            <Button variant="outline" onClick={tryAgain}>
+              Try again
+            </Button>
+          )}
+        </Empty>
+      </>
+    )
+  if (isMirror)
+    return (
+      <>
+        {bar()}
+        <Empty
+          title="You are at this computer"
+          detail="Its screen would show itself here, over and over. Open it on another device"
+          sticker="monitor"
+        >
+          {/* Such as another display of it, or a window that is about to be moved there. */}
+          <Button
+            variant="outline"
+            onClick={() => {
+              mirrors.set(place.id, false)
+              setMirror(false)
+            }}
+          >
+            Show it anyway
           </Button>
         </Empty>
       </>
@@ -304,12 +429,19 @@ export function Desktop({
       </>
     )
   const { displays = [], display: shownDisplay } = facts ?? {}
-  const tools = active && (
+  const tools = looksActive && (
     <>
       <span className="hidden self-center px-1 text-xs whitespace-nowrap text-muted-foreground group-has-[textarea:focus]/screen:pointer-fine:block">
         {leaving} to leave
       </span>
-      <SoundPanel {...sounds} name={name} field={field} inBar={full.on} />
+      <SoundPanel
+        {...sounds}
+        name={name}
+        driver={driver}
+        setUp={() => navigator.openOverlay("microphone", { param: placeKey(place) })}
+        field={field}
+        inBar={full.on}
+      />
       {displays.length > 1 && (
         <Picker
           title="Displays"
@@ -335,9 +467,20 @@ export function Desktop({
           <MonitorIcon />
         </Picker>
       )}
+      {chat &&
+        tool(
+          "Add a picture to Context",
+          <CameraIcon />,
+          () => {
+            if (openChat?.id === chat.id) add(() => addScreen(openChat, true))
+          },
+          isAdding,
+        )}
     </>
   )
-  const shortcuts = active && tool("Shortcuts", <CommandIcon />, () => navigator.openOverlay("desktop-shortcuts"))
+  const shortcuts = looksActive && tool("Shortcuts", <CommandIcon />, () => navigator.openOverlay("desktop-shortcuts"))
+  const clipboard =
+    looksActive && tool("Clipboard", <ClipboardIcon />, () => navigator.openOverlay("desktop-clipboard"))
   const toggleFull = () => {
     full.toggle()
     // Where the keys went may be gone with the chat.
@@ -367,7 +510,7 @@ export function Desktop({
       data-stack-keep-keyboard=""
       // On a phone on its side the rest of the app makes room: see app.css.
       data-remote-screen={full.on ? "full" : ""}
-      className={`group/screen relative flex min-h-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)] sideways:bg-black sideways:pb-0 ${
+      className={`group/screen @container-[size]/desk relative flex min-h-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)] sideways:bg-black sideways:pb-0 ${
         full.on ? "bg-black" : ""
       }`}
     >
@@ -377,6 +520,7 @@ export function Desktop({
             {notice}
             <FullScreenBar>
               {tools}
+              {clipboard}
               {shortcuts}
               {fullScreen}
             </FullScreenBar>
@@ -385,6 +529,7 @@ export function Desktop({
           bar(
             <div className="contents pointer-coarse:hidden">
               {tools}
+              {clipboard}
               {shortcuts}
               {fullScreen}
             </div>,
@@ -395,8 +540,8 @@ export function Desktop({
         ref={frame}
         className={`relative min-h-0 flex-1 overflow-clip [-webkit-touch-callout:none] select-none pointer-coarse:m-0 ${full.on ? "" : "mx-3 my-2"} ${
           // The trackpad gets the rest.
-          active
-            ? "pointer-coarse:aspect-(--picture) pointer-coarse:max-h-[60%] pointer-coarse:flex-none sideways:aspect-auto sideways:max-h-none sideways:flex-1"
+          looksActive
+            ? "pointer-coarse:aspect-(--picture) pointer-coarse:w-full pointer-coarse:max-h-[calc(var(--room,100%)*0.6)] pointer-coarse:flex-initial sideways:aspect-auto sideways:max-h-none sideways:flex-1"
             : ""
         }`}
         style={{ "--picture": ratio } as CSSProperties}
@@ -406,9 +551,9 @@ export function Desktop({
           aria-label={`Screen of ${name}`}
           className={`size-full origin-top-left object-contain ${shown ? "" : "invisible"} ${active ? "touch-none" : ""}`}
         />
-        {active && <Pointer ref={pointer} shape={pointerShape} drags={drags} />}
-        {active && shown && <ZoomHint />}
-        {active && full.on && <LeaveHint keys={leaving} />}
+        {looksActive && <Pointer ref={pointer} shape={pointerShape} drags={drags} />}
+        {looksActive && shown && <ZoomHint />}
+        {looksActive && full.on && <LeaveHint keys={leaving} />}
         {/* In the picture and not outside it: iOS moves the page to where the field is. */}
         <textarea
           ref={field}
@@ -460,23 +605,25 @@ export function Desktop({
           </Button>
         )}
       </Notice>
-      {active && (
-        <div className="hidden flex-none grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-3 pt-2.5 pointer-coarse:grid sideways:hidden">
+      {looksActive && (
+        <div className="hidden flex-none grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-3 pt-2.5 pointer-coarse:grid sideways:hidden in-data-stack-keyboard:[@container_desk_(max-height:480px)]:hidden">
           <div className={GROUP}>{tools}</div>
           <ScrollStick onScroll={roll} />
           <div className={`${GROUP} justify-self-end`}>
+            {clipboard}
             {tool("How to use", <CircleQuestionMarkIcon />, () => navigator.openOverlay("desktop-guide"))}
             {shortcuts}
           </div>
         </div>
       )}
-      {active && <TouchPad ref={setPad} drags={drags} />}
-      {active && (
+      {looksActive && <TouchPad ref={setPad} drags={drags} />}
+      {looksActive && (
         <TouchKeys
           system={system}
           held={held}
           onHold={hold}
           onPress={press}
+          onDown={keepDown}
           onKeyboard={() => field.current?.focus({ preventScroll: true })}
         />
       )}
@@ -494,6 +641,7 @@ export function Desktop({
           </Button>
         )}
         {tools}
+        {clipboard}
         {shortcuts}
       </div>
     </div>

@@ -8,10 +8,10 @@ import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "rea
 
 import { useOfSession, usePlace } from "../../../data/node"
 import { FindBar } from "../../../shell/FindBar"
-import { markWords, rangesIn } from "../../../shell/marks"
+import { markWords, placesOrLinks } from "../../../shell/marks"
 import { findQuery } from "../queries"
 import { beginAt, lastSaid, outOfView, stepFrom } from "./find-steps"
-import { backToComposer, type Finding } from "./finding"
+import { backToComposer, type Finding, leaveAt } from "./finding"
 import { goToEntry, rowOfEntry, stayIn } from "./go-to-entry"
 
 /** Until the person has stopped typing. */
@@ -41,8 +41,9 @@ export function FindInTalk({
   const { id: sessionId } = session
   const { node: there } = usePlace(sessionId)
   const phone = useMode() === "stack"
-  const [text, setText] = useState(finding.text)
-  const [asked, setAsked] = useState(finding.text.trim())
+  const [from] = useState(() => finding.left ?? finding)
+  const [text, setText] = useState(from.text)
+  const [asked, setAsked] = useState(from.text.trim())
   useEffect(() => {
     const timer = setTimeout(() => setAsked(text.trim()), TYPING_MS)
     return () => clearTimeout(timer)
@@ -55,7 +56,8 @@ export function FindInTalk({
   const found = asked ? data?.found : undefined
   const isNone = data?.text === asked && data.found.length === 0
   /** The entry of the message that is shown. */
-  const [now, setNow] = useState(finding.seq)
+  const [now, setNow] = useState(from.seq)
+  useEffect(() => leaveAt(finding, { text, seq: now }), [finding, text, now])
   const at = found?.findIndex(({ seq }) => seq === now) ?? -1
 
   const marking = useRef<ReturnType<typeof markWords>>(undefined)
@@ -76,7 +78,7 @@ export function FindInTalk({
   useEffect(() => {
     if (!box.current) return
     // Some of the words alone are not what was looked for.
-    const marks = markWords(box.current, ROWS, isNone ? [] : wordsIn(asked), (row) => isNow(row), drawn)
+    const marks = markWords(box.current, ROWS, isNone ? [] : wordsIn(asked), (row) => isNow(row), drawn, true)
     marking.current = marks
     return () => marks.stop()
   }, [box, asked, isNone])
@@ -106,12 +108,14 @@ export function FindInTalk({
     return (items.find(({ id }) => id === below?.dataset.row)?.seq ?? later) - 1
   }
 
-  /** What the person wants last counts: other words and closing the bar end a step that is still on its way. */
-  const stay = () => {
-    waiting.current = undefined
-    stayIn(sessionId)
-  }
-  useEffect(() => () => stayIn(sessionId), [sessionId])
+  // What the person wants last counts: other words and closing the bar end a step that is still on its way.
+  useEffect(
+    () => () => {
+      waiting.current = undefined
+      stayIn(sessionId)
+    },
+    [sessionId, asked],
+  )
 
   /** `index`: to that one of its words. Without it to the first, unless the reader is to stay where some are seen. */
   const goTo = (seq: number, index?: number, stays = false) => {
@@ -121,7 +125,7 @@ export function FindInTalk({
     }
     const words = wordsIn(asked)
     void goToEntry(sessionId, seq, (row) => {
-      const places = rangesIn(row, words).filter(isDrawn)
+      const places = placesOrLinks(row, words).filter(isDrawn)
       if (index !== undefined) return places[index]
       const talk = stays ? row.closest(TALK) : null
       const view = talk && uncovered(talk)
@@ -134,7 +138,7 @@ export function FindInTalk({
   const known = useRef<string>(undefined)
   const begin = useEffectEvent(() => {
     // It goes to the message it was opened for without waiting for the others.
-    if (finding.seq !== undefined && known.current === undefined) goTo(finding.seq, undefined, true)
+    if (from.seq !== undefined && known.current === undefined) goTo(from.seq, undefined, true)
   })
   useEffect(() => begin(), [])
   const answered = useEffectEvent(() => {
@@ -144,7 +148,7 @@ export function FindInTalk({
     known.current = asked
     const next = found?.find(({ seq }) => seq === now)
     if (next && (!isNew || isFirst)) return
-    if (isFirst && finding.seq !== undefined) reader.current = finding.seq
+    if (isFirst && from.seq !== undefined) reader.current = from.seq
     reader.current ??= readerAt()
     const { seq } = data.found[beginAt(data.found, isNew ? reader.current : (now ?? reader.current))] ?? {}
     setNow(seq)
@@ -164,7 +168,7 @@ export function FindInTalk({
     if (row && talk && now !== undefined) {
       const view = uncovered(talk)
       if (isIn(row.getBoundingClientRect(), view)) {
-        const places = rangesIn(row, wordsIn(asked)).filter(isDrawn)
+        const places = placesOrLinks(row, wordsIn(asked)).filter(isDrawn)
         const next = outOfView(
           places.map((place) => place.getBoundingClientRect()),
           view,
@@ -193,13 +197,10 @@ export function FindInTalk({
       className="relative mx-auto w-full max-w-3xl [&~*]:hidden!"
     >
       <FindBar
-        asComposer
+        look="composer"
         label="Find in chat"
         text={text}
-        onText={(next) => {
-          stay()
-          setText(next)
-        }}
+        onText={setText}
         found={found && { count: found.length, at: Math.max(at, 0) + 1, more: data?.more }}
         onStep={step}
         onClose={close}

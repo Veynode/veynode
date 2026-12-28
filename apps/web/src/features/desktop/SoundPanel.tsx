@@ -1,4 +1,5 @@
 import { useMode } from "@veynode/navigation/react"
+import type { DesktopMicrophone } from "@veynode/protocol"
 import {
   Action,
   Actions,
@@ -17,7 +18,7 @@ import {
   SwitchAction,
 } from "@veynode/ui"
 import { CheckIcon, MicIcon, Volume1Icon, Volume2Icon, VolumeXIcon } from "lucide-react"
-import type { ReactNode, RefObject } from "react"
+import { type ReactNode, type RefObject, useState } from "react"
 
 import { Group } from "./Choice"
 import type { DeviceChoice, Hearing, Speaking } from "./use-sound"
@@ -27,6 +28,10 @@ type Sounds = {
   name: string
   sound: Hearing | undefined
   microphone: Speaking | undefined
+  /** Only where speaking into the computer needs one. */
+  driver: DesktopMicrophone | null | undefined
+  /** Says what is missing for the microphone. */
+  setUp: () => void
   askForDevices: () => void
 }
 type SoundPanelProps = Sounds & {
@@ -42,8 +47,13 @@ type SoundPanelProps = Sounds & {
  */
 export function SoundPanel({ inBar, field, ...sounds }: SoundPanelProps) {
   const phone = useMode() === "stack"
-  const { sound, microphone } = sounds
-  if (!sound && !microphone) return undefined
+  const [open, setOpen] = useState(false)
+  const { sound, microphone, driver } = sounds
+  if (!sound && !microphone && !lacks(driver)) return undefined
+  const setUp = () => {
+    setOpen(false)
+    sounds.setUp()
+  }
   const isHeard = sound?.on === true && sound.volume > 0
   const isOn = isHeard || microphone?.on === true
   const button = (
@@ -68,20 +78,20 @@ export function SoundPanel({ inBar, field, ...sounds }: SoundPanelProps) {
   )
   if (phone)
     return (
-      <Dialog>
+      <Dialog open={open} onOpenChange={(to) => setOpen(to)}>
         <DialogTrigger render={button}>{icon}</DialogTrigger>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Sound</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-4">
-            <Cards {...sounds} />
+            <Cards {...sounds} setUp={setUp} />
           </div>
         </DialogContent>
       </Dialog>
     )
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={(to) => setOpen(to)}>
       <PopoverTrigger render={button}>{icon}</PopoverTrigger>
       <PopoverContent
         align={inBar ? "center" : "end"}
@@ -91,11 +101,16 @@ export function SoundPanel({ inBar, field, ...sounds }: SoundPanelProps) {
         // With fingers that would bring up the keyboard.
         finalFocus={() => (matchMedia("(pointer: fine)").matches ? field.current : true)}
       >
-        <Menu {...sounds} />
+        <Menu {...sounds} setUp={setUp} />
       </PopoverContent>
     </Popover>
   )
 }
+
+const lacks = (driver: DesktopMicrophone | null | undefined) => driver != null && "missing" in driver
+/** Its apps do not take it by themselves. */
+const hint = (driver: DesktopMicrophone | null | undefined) =>
+  driver && "device" in driver ? `Choose ${driver.device} as the microphone there` : undefined
 
 const volumeOf = (sound: Hearing) => ({
   value: sound.on ? sound.volume : 0,
@@ -128,7 +143,7 @@ const devicesOf = (of: string, { all, value, choose }: DeviceChoice, askForDevic
 type DeviceRow = ReturnType<typeof devicesOf>[number]
 
 /** For a finger. */
-function Cards({ name, sound, microphone, askForDevices }: Sounds) {
+function Cards({ name, sound, microphone, driver, setUp, askForDevices }: Sounds) {
   const devices = (title: string, rows: DeviceRow[]) => (
     <Group title={title} className="grid-cols-1">
       <Actions>
@@ -156,13 +171,18 @@ function Cards({ name, sound, microphone, askForDevices }: Sounds) {
           <Actions>
             <SwitchAction
               name="Microphone"
-              detail={`${name} hears you`}
+              detail={hint(driver) ?? `${name} hears you`}
               checked={microphone.on}
               onChange={microphone.turn}
             />
           </Actions>
           {devices("Speak into", devicesOf("Microphone", microphone.device, askForDevices))}
         </>
+      )}
+      {!microphone && lacks(driver) && (
+        <Actions>
+          <Action name="Set up the microphone" detail={`So that ${name} hears you`} onClick={setUp} />
+        </Actions>
       )}
     </>
   )
@@ -172,7 +192,7 @@ function Cards({ name, sound, microphone, askForDevices }: Sounds) {
 const ROW =
   "flex min-h-[calc(36px+var(--finger))] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm hover:bg-accent"
 
-function Menu({ sound, microphone, askForDevices }: Sounds) {
+function Menu({ sound, microphone, driver, setUp, askForDevices }: Sounds) {
   const devices = (title: string, rows: DeviceRow[]) => (
     <div role="group" aria-label={title}>
       <p className="px-2.5 pt-1.5 pb-1 text-xs text-muted-foreground">{title}</p>
@@ -209,8 +229,16 @@ function Menu({ sound, microphone, askForDevices }: Sounds) {
         part(
           <>
             <SwitchRow name="Microphone" checked={microphone.on} onChange={microphone.turn} />
+            {hint(driver) && <p className="px-2.5 pb-1 text-xs text-muted-foreground">{hint(driver)}</p>}
             {devices("Speak into", devicesOf("Microphone", microphone.device, askForDevices))}
           </>,
+        )}
+      {!microphone &&
+        lacks(driver) &&
+        part(
+          <button type="button" data-wide onClick={setUp} className={ROW}>
+            Set up the microphone
+          </button>,
         )}
     </>
   )

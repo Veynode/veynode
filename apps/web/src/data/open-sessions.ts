@@ -93,7 +93,14 @@ const REST_MS = 5000
 
 type Listener = () => void
 /** `from`: as it was before. `isOver`: they want something else by now, and what is read for it is not shown. */
-type Going = { from: number | undefined; takeBack: () => void; isOver?: true }
+type Going = {
+  seq: number
+  from: number | undefined
+  takeBack: () => void
+  /** Whether it is here now. */
+  done: (isHere: boolean) => void
+  isOver?: true
+}
 type Opened = {
   view: SessionView
   listeners: Set<Listener>
@@ -212,6 +219,8 @@ type Needs = {
   canPause: () => boolean
   /** What its tabs are now: what runs in one that is gone ends. */
   onTabs: (sessionId: string, state: SessionState) => void
+  /** More prompts are in its log or wait there. `isHere`: whether the one with this id is among them. */
+  onPrompts: (sessionId: string, isHere: (id: string) => boolean) => void
 }
 
 /** What was said in the sessions of a computer that the pages show, or showed last: read, kept up to date and let go. */
@@ -356,7 +365,7 @@ export class OpenSessions {
 
   /**
    * Has a session begin with a part that has this entry, for a reader who goes there: now, or when its page asks for it.
-   * False: they wanted something else before it was here.
+   * False: they wanted something else before it was here. When the connection goes, the next one brings it.
    */
   async readAt(sessionId: string, seq: number): Promise<boolean> {
     this.stay(sessionId)
@@ -374,11 +383,11 @@ export class OpenSessions {
       opened.from = seq
       return true
     }
-    const going: Going = { from: opened.from, takeBack }
-    opened.going = going
+    const { promise, resolve: done } = Promise.withResolvers<boolean>()
+    opened.going = { seq, from: opened.from, takeBack, done }
     opened.from = seq
-    await this.#open(sessionId, opened, true)
-    return !going.isOver
+    void this.#open(sessionId, opened, true)
+    return promise
   }
 
   /** The reader does something else than wait for where they wanted to go: what they see stays. */
@@ -388,6 +397,7 @@ export class OpenSessions {
     if (!going) return
     going.isOver = true
     going.takeBack()
+    going.done(false)
     delete opened.going
     if (going.from === undefined) delete opened.from
     else opened.from = going.from
@@ -511,7 +521,11 @@ export class OpenSessions {
     if (!opened?.ready) return
     opened.view = { ...opened.view, state: { ...opened.view.state, ...state } }
     // The agent was at work after all, so it waits there.
-    if (state.queue) opened.view = without(opened.view, (id) => state.queue!.some((one) => one.id === id), false)
+    if (state.queue) {
+      const waits = (id: string) => state.queue!.some((one) => one.id === id)
+      opened.view = without(opened.view, waits, false)
+      this.needs.onPrompts(sessionId, waits)
+    }
     this.#draw()
     this.needs.onTabs(sessionId, opened.view.state)
   }
@@ -533,6 +547,7 @@ export class OpenSessions {
     opened.view = { ...opened.view, history: Math.min(opened.view.history, seq - 1) }
     delete opened.base
     delete opened.from
+    opened.going?.done(false)
     delete opened.going
     opened.cutting = this.#open(sessionId, opened, true)
   }
@@ -740,8 +755,13 @@ export class OpenSessions {
       const { coming } = opened.view
       const isHere = (id: string) => isIn(all.items, id) || state.queue.some((one) => one.id === id)
       opened.view = without({ timeline, coming, state, loaded: true, readable: true, history }, isHere, false)
-      delete opened.from
-      delete opened.going
+      this.needs.onPrompts(sessionId, isHere)
+      // Or the reader has set out for another part since this was asked for.
+      if (opened.going === going) {
+        delete opened.from
+        delete opened.going
+        going?.done(this.hasEntry(sessionId, going.seq))
+      }
       if (isNew && from === undefined) opened.most = Math.max(MOST_ITEMS, 2 * timeline.items.length)
       opened.ready = true
       if (this.#rest === "rests") this.#pause(sessionId)
@@ -789,6 +809,7 @@ export class OpenSessions {
         if (changesBefore(opened.base, view.timeline, timeline)) delete opened.base
         const here = promptsIn(entries)
         opened.view = without({ ...view, timeline }, (id) => here.has(id))
+        if (here.size > 0) this.needs.onPrompts(sessionId, (id) => here.has(id))
       }
       for (const listener of opened.listeners) listener()
       if (opened.listeners.size > 0 && isToRead(sessionId, opened)) void this.#open(sessionId, opened, true)

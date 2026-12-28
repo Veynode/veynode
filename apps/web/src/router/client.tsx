@@ -6,11 +6,14 @@ import { keepUnsent } from "../data/kept-unsent"
 import { takeKey } from "../data/link-key"
 import { takeLink } from "../data/mailed-link"
 import { getRouter } from "../router"
-import { offerLaunchImages } from "../shell/launch-image"
+import { hearInstallOffer } from "../shell/install"
+import { followTextSize } from "../shell/text-size"
 import { keepApp } from "./keep-app"
 
+hearInstallOffer()
 takeKey()
 void keepUnsent()
+followTextSize()
 takeLink()
 const router = getRouter()
 // The stack keeps each page where it was. The router would scroll the window to its start whenever a page or a dialog
@@ -28,4 +31,11 @@ startTransition(() => {
 })
 keepApp()
 // The first page comes before what only a home screen needs.
-setTimeout(() => void offerLaunchImages(), 3000)
+setTimeout(() => {
+  // Only on iOS it is `false`: this is a tab there, and not yet the app.
+  if ((navigator as { standalone?: boolean }).standalone !== false) return
+  void import("../shell/launch-image").then(
+    ({ offerLaunchImages }) => offerLaunchImages(),
+    () => {},
+  )
+}, 3000)

@@ -30,6 +30,16 @@ describe("Heights", () => {
     expect(asked).toBe(1001);
   });
 
+  test("a row that is measured as it is drawn is asked only once it is not any more", () => {
+    const asked: number[] = [];
+    const heights = new Heights<{ i: number }>((item) => asked.push(item.i), 300, 80);
+    const [first, written] = items as [{ i: number }, { i: number }];
+    expect(heights.fill([first, written], 1, 1000, (item) => item === written)).toBe(true);
+    expect(asked).toEqual([0]);
+    heights.fill([first, written], 1, 1000, () => false);
+    expect(asked).toEqual([0, 1]);
+  });
+
   test("without time it knows the row the reader is at, guesses the rest from it, and goes on from there", () => {
     const heights = new Heights<{ i: number }>(() => 30, 300, 80);
     expect(heights.fill(items, 500, -1)).toBe(false);
@@ -114,6 +124,20 @@ describe("rowsToDraw", () => {
     expect(rowsToDraw(below, () => 50, 100)).toEqual([0, 1, 2]);
     expect(rowsToDraw(below, () => 50, 0)).toEqual([]);
     expect(rowsToDraw(below, () => 50, -700, [0, 40])).toEqual([0, 40]);
+  });
+
+  test("stays with those that are drawn until one more is needed, or some have to go", () => {
+    const next = (before: number[], by: number, kept?: number[]) => {
+      const moved = { startIndex: 10 + by, endIndex: 12 + by, count: 100 };
+      const rows = rowsToDraw(moved, () => 50, 100, kept, before);
+      return rows === before ? "the same" : rows;
+    };
+    const before = [8, 9, 10, 11, 12, 13, 14, 15, 16];
+    expect([next(before, 0), next(before, 2), next(before, 1, [-1, 11])]).toEqual(["the same", "the same", "the same"]);
+    expect(next(before, 3)).toEqual([11, 12, 13, 14, 15, 16, 17]);
+    expect(next(before, 0, [40])).toEqual([8, 9, 10, 11, 12, 13, 14, 40]);
+    expect(next([7, ...before, 17], 1)).toEqual([9, 10, 11, 12, 13, 14, 15]);
+    expect(next([3, 8, 9, 10, 11, 12, 13, 14], 0)).toEqual([8, 9, 10, 11, 12, 13, 14]);
   });
 });
 

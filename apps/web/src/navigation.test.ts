@@ -43,13 +43,13 @@ test("a redirect by the router keeps the place in the history", () => {
   expect(navigator.getState().index).toBe(1)
 })
 
-test("what was open under Overview is found at its address of now", () => {
-  const paths = ["/", "/overview", "/tabs", "/s/$sessionId", "/s/$sessionId/bench"]
+test("what has moved is found at its address of now", () => {
+  const paths = ["/", "/overview", "/tabs", "/s/$sessionId", "/s/$sessionId/bench", "/settings/computers"]
   const routes = paths.map((fullPath) => [fullPath, { fullPath, options: { staticData: { page: {} } } }])
   const router = { routesById: Object.fromEntries(routes) } as AnyRouter
   const at = (url: string) =>
     createAppNavigator(router, { history: createMemoryHistory({ initialEntries: [url] }) }).getState().url
   expect(at("/overview/s/1/bench?sheet=a")).toBe("/s/1/bench?sheet=a")
   expect(at("/overview/computers/2")).toBe("/tabs")
-  expect(at("/settings/computers/2")).toBe("/tabs")
+  expect(at("/settings/computer-use")).toBe("/settings/computers")
 })

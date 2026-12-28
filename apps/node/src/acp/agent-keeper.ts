@@ -1,6 +1,7 @@
 import { join } from "node:path";
 
 import { meetingPlace, reach, reachOrStart } from "../bench/host";
+import { isWindows } from "../programs";
 import { HOST_VERSION, type HostMessage, type HostRequest } from "./agent-host";
 import type { AgentProcess, Command } from "./agent-process";
 
@@ -17,6 +18,9 @@ export type KeptProcess = AgentProcess & {
 
 const STOPPED = "The process that keeps the agents has stopped";
 
+/** On Windows it is a `.json`, and `agents.json` has the agents that the person added: each would replace the other. */
+export const agentPlace = (windows = isWindows) => meetingPlace(windows ? "agent-host" : "agents", windows);
+
 /** The agents of this node, which run in a process of their own: see agent-host.ts. */
 export class AgentKeeper {
   readonly #path: string;
@@ -26,7 +30,7 @@ export class AgentKeeper {
 
   /** `command`: what starts the host. It gets the path where they meet as well. */
   constructor(home: string, command: string[]) {
-    this.#path = join(home, meetingPlace("agents"));
+    this.#path = join(home, agentPlace());
     this.#command = command;
   }
 

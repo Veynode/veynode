@@ -1,13 +1,9 @@
 import type { Coloured, Colours } from "./coloured"
 
-export type Question = {
-  extension: string
-  text: string
-  /** More of the text is coming. */
-  growing: boolean
-}
+export type Question = { extension: string; text: string }
 export type Answer = Colours | undefined
-type Job = Question & { done: (coloured: Coloured | undefined) => void }
+/** `growing`: more of the text is coming. */
+type Job = Question & { growing: boolean; done: (coloured: Coloured | undefined) => void }
 
 let startWorker: (() => Worker) | undefined
 let worker: Worker | undefined
@@ -22,8 +18,18 @@ export function highlightWith(start: () => Worker): void {
   startWorker = start
 }
 
+/** So many texts are kept with their colours: one that is drawn anew, such as to write in it, has them at once. */
+const KEPT = 3
+let kept: { extension: string; coloured: Coloured }[] = []
+
+/** The colours of a text that was coloured a moment ago. */
+export const colouredBefore = (extension: string, text: string): Coloured | undefined =>
+  kept.find((one) => one.extension === extension && one.coloured.text === text)?.coloured
+
 /** A text with its colours; undefined if it stays plain. */
 export function colourLater(extension: string, text: string, growing = false): Promise<Coloured | undefined> {
+  const known = colouredBefore(extension, text)
+  if (known) return Promise.resolve(known)
   return new Promise((done) => {
     // Of a text that is being written only the last state counts: they come faster than they may be coloured.
     waiting = waiting.filter((job) => {
@@ -41,13 +47,10 @@ function next(): void {
   clearTimeout(resting)
   current = waiting.shift()
   if (!current) return rest()
-  const { extension, text, growing } = current
+  const { extension, text } = current
   worker ??= started()
-  if (worker) worker.postMessage({ extension, text, growing } satisfies Question)
-  else
-    import("./highlight-engine")
-      .then(({ colour }) => colour(extension, text, growing))
-      .then(answer, () => answer(undefined))
+  if (worker) worker.postMessage({ extension, text } satisfies Question)
+  else import("./highlight-engine").then(({ colour }) => colour(extension, text)).then(answer, () => answer(undefined))
 }
 
 /** With its languages it has some 30 MB in Safari, for as long as it is there. */
@@ -61,7 +64,9 @@ function rest(): void {
 function answer(colours: Answer): void {
   const job = current
   current = undefined
-  job?.done(colours && { ...colours, text: job.text })
+  const coloured = job && colours && { ...colours, text: job.text }
+  if (coloured && !job.growing) kept = [{ extension: job.extension, coloured }, ...kept].slice(0, KEPT)
+  job?.done(coloured)
   next()
 }
 

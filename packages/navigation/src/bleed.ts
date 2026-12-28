@@ -24,6 +24,7 @@ import {
   setBleed,
   windowPan,
 } from "@veynode/keyboard/window";
+import { listenForTaps, TAPS } from "./taps";
 
 /** On `<html>` while the page runs under the bars. */
 const TOP = "--stack-bleed-top";
@@ -111,7 +112,8 @@ function start(): () => void {
   stopSettling();
   const root = document.documentElement;
   const style = document.createElement("style");
-  // The window is moved by script alone. The room is the body's padding, so the app stays where it was.
+  // The window is moved by script alone, and by iOS for a tap on the status bar, once that is listened for
+  // (status-bar.ts). The room is the body's padding, so the app stays where it was.
   style.textContent =
     `html[${ATTRIBUTE}] { overflow: hidden !important; ${BARS_AWAY}: calc(100dvh - 100svh); }` +
     // Safari says it in one step as the bar goes, and in three as it comes.
@@ -145,12 +147,15 @@ function start(): () => void {
     measure();
     holdWindow();
   };
-  window.addEventListener("scroll", holdWindow, { passive: true });
+  const hold = (): void => {
+    if (!root.hasAttribute(TAPS)) holdWindow();
+  };
+  window.addEventListener("scroll", hold, { passive: true });
   window.addEventListener("resize", onResize);
   window.addEventListener("pageshow", holdWindow);
   measure();
   return () => {
-    window.removeEventListener("scroll", holdWindow);
+    window.removeEventListener("scroll", hold);
     window.removeEventListener("resize", onResize);
     window.removeEventListener("pageshow", holdWindow);
     set(NO_BLEED);
@@ -199,7 +204,9 @@ export function runUnderBars(view: HTMLElement): (() => void) | undefined {
   if (getBleed().bottom === 0 && scrollsWithout(view)) return undefined;
   if (!fillsWindow(view)) return undefined;
   if (holders++ === 0) release = start();
+  const stop = listenForTaps(view);
   return () => {
+    stop();
     if (--holders === 0) release();
   };
 }

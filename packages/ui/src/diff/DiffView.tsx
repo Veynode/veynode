@@ -1,4 +1,4 @@
-import { type CSSProperties, memo, type Ref, useMemo, useState, type ReactNode } from "react"
+import { type CSSProperties, memo, type MouseEvent, type Ref, useMemo, useRef, useState, type ReactNode } from "react"
 import { ChevronsUpDownIcon } from "lucide-react"
 
 import { Stretch, stretchesOf } from "../lib/stretch"
@@ -26,7 +26,14 @@ type Picks = {
 /** What is to be said of a line, by its place in the model's lines. It stands before the line, in place of the old number. */
 type Note = ((place: number) => ReactNode) | undefined
 
+/** What stands under a line, such as a comment: under it also when the line is elsewhere. */
+export type DiffUnder = { place: number; key: string; is: ReactNode }
+
 export type DiffViewProps = Picks & {
+  /** Something is to be said of a line: its sign is a button for that, and for a finger all of it. The same function. */
+  onComment?: ((place: number) => void) | undefined
+  /** In the order of their places. A fold with one of them in it is open. */
+  under?: readonly DiffUnder[] | undefined
   /** What stands over each of the picks instead of a box, to choose with. */
   over?: ((at: number) => ReactNode) | undefined
   versus?: Versus | undefined
@@ -72,11 +79,14 @@ type RowProps = {
   box?: ReactNode
   /** Chooses it by itself, or leaves it. */
   onPick?: ((on: boolean) => void) | undefined
+  onComment?: (() => void) | undefined
   note: ReactNode
   versus: Versus | undefined
 }
 
-function Row({ line, sides, off, some, box, onPick, note, versus: [old, now] = ["Removed", "Added"] }: RowProps) {
+function Row(props: RowProps) {
+  const { line, sides, off, some, box, onPick, onComment, note, versus: [old, now] = ["Removed", "Added"] } = props
+  const sign = line.kind === "add" ? "+" : line.kind === "del" ? "−" : ""
   return (
     <div data-slot="diff-line" data-kind={line.kind} data-off={off || undefined} data-some={some || undefined}>
       {box !== undefined && <span data-slot="diff-pick">{box}</span>}
@@ -98,9 +108,22 @@ function Row({ line, sides, off, some, box, onPick, note, versus: [old, now] = [
         <span data-slot="diff-note">{note}</span>
       )}
       <span data-slot="diff-no">{line.newNo ?? ""}</span>
-      <span data-slot="diff-sign" aria-hidden>
-        {line.kind === "add" ? "+" : line.kind === "del" ? "−" : ""}
-      </span>
+      {onComment ? (
+        <button
+          type="button"
+          data-slot="diff-sign"
+          tabIndex={-1}
+          aria-label={`Comment on line ${line.newNo ?? line.oldNo}`}
+          title="Comment on this line"
+          onClick={onComment}
+        >
+          {sign}
+        </button>
+      ) : (
+        <span data-slot="diff-sign" aria-hidden>
+          {sign}
+        </span>
+      )}
       <span data-slot="diff-text">
         <span className="sr-only">{line.kind === "context" ? "" : `${line.kind === "add" ? now : old}: `}</span>
         <Text line={line} sides={sides} />
@@ -116,9 +139,11 @@ type LinesProps = Picks & {
   sides?: HighlightedSides | undefined
   note: Note
   versus: Versus | undefined
+  onComment: ((place: number) => void) | undefined
 }
 
-const Lines = memo(function Lines({ lines, from, to, sides, picks, onPick, note, versus }: LinesProps) {
+const Lines = memo(function Lines(props: LinesProps) {
+  const { lines, from, to, sides, picks, onPick, note, versus, onComment } = props
   const own = lines.slice(from, to)
   const kind = own[0]?.kind
   const row = (line: DiffLine, i: number) => {
@@ -142,6 +167,7 @@ const Lines = memo(function Lines({ lines, from, to, sides, picks, onPick, note,
         some={pick !== undefined && pick.off.length > 0}
         box={onPick && picks && (box || null)}
         onPick={onPick && pick && pick.to - pick.from > 1 ? (on) => onPick(at, on, place) : undefined}
+        onComment={onComment && (() => onComment(place))}
         note={note?.(place)}
         versus={versus}
       />
@@ -168,6 +194,29 @@ function Fold({ count, onOpen }: { count: number; onOpen: () => void }) {
   )
 }
 
+/** The place of the line whose words were pressed. */
+function placeOf(target: EventTarget): number | undefined {
+  const line = (target as Element).closest('[data-slot="diff-text"]')?.parentElement
+  const stretch = line?.parentElement
+  return line && stretch ? Number(stretch.dataset.from) + [...stretch.children].indexOf(line) : undefined
+}
+
+/** A finger has no room for the sign: a tap on the words does the same, but not one that lets go of a selection. */
+function useTap(onComment: ((place: number) => void) | undefined) {
+  const selects = useRef(false)
+  if (!onComment) return undefined
+  return {
+    onPointerDown: () => {
+      selects.current = getSelection()?.isCollapsed === false
+    },
+    onClick: ({ target }: MouseEvent) => {
+      if (selects.current || !matchMedia("(pointer: coarse)").matches || getSelection()?.isCollapsed === false) return
+      const place = placeOf(target)
+      if (place !== undefined) onComment(place)
+    },
+  }
+}
+
 /**
  * A file's changes, line by line: two columns of line numbers, a sign, the line; the characters
  * that changed inside a replaced line marked, in the file's syntax colours when they have loaded. Unchanged stretches are folded; each fold opens on
@@ -176,10 +225,12 @@ function Fold({ count, onOpen }: { count: number; onOpen: () => void }) {
  */
 export function DiffView(props: DiffViewProps) {
   const { oldText, newText, model, sides, unfolded, onUnfoldedChange, picks, onPick, over, versus, note, ref } = props
-  const { wraps, whole, onWholeChange } = props
+  const { wraps, whole, onWholeChange, onComment, under = [] } = props
   const diff = useMemo(() => model ?? fileDiff(oldText, newText), [model, oldText, newText])
   const [own, setOwn] = useState<ReadonlySet<number>>(() => new Set())
   const open = unfolded ?? own
+  const holds = (from: number, to: number) => under.some(({ place }) => place >= from && place < to)
+  const tap = useTap(onComment)
   const openFold = (i: number) => {
     const next = new Set(open).add(i)
     setOwn(next)
@@ -202,6 +253,21 @@ export function DiffView(props: DiffViewProps) {
     } else showLines(from, to)
   }
   const showLines = (from: number, to: number) => {
+    let start = from
+    for (const { place, key, is } of under) {
+      if (place < from || place >= to) continue
+      // Several may be under one line.
+      if (place >= start) showStretches(start, place + 1)
+      start = place + 1
+      parts.push(
+        <div key={`under-${key}`} data-slot="diff-under">
+          {is}
+        </div>,
+      )
+    }
+    showStretches(start, to)
+  }
+  const showStretches = (from: number, to: number) => {
     for (const [start, end] of stretchesOf(from, to))
       parts.push(
         <Lines
@@ -214,6 +280,7 @@ export function DiffView(props: DiffViewProps) {
           onPick={onPick}
           note={note}
           versus={versus}
+          onComment={onComment}
         />,
       )
   }
@@ -224,14 +291,14 @@ export function DiffView(props: DiffViewProps) {
   diff.hunks.forEach((hunk, i) => {
     if (hunk.start >= until) return
     if (hunk.hiddenBefore) {
-      if (open.has(i)) show(end, hunk.start)
+      if (open.has(i) || holds(end, hunk.start)) show(end, hunk.start)
       else parts.push(<Fold key={`fold${i}`} count={hunk.hiddenBefore} onOpen={() => openFold(i)} />)
     }
     end = Math.min(hunk.start + hunk.lines.length, until)
     show(hunk.start, end)
   })
   if (diff.hiddenAfter && until === diff.lines.length) {
-    if (open.has(last)) show(end, diff.lines.length)
+    if (open.has(last) || holds(end, diff.lines.length)) show(end, diff.lines.length)
     else parts.push(<Fold key="fold-end" count={diff.hiddenAfter} onOpen={() => openFold(last)} />)
   }
 
@@ -250,8 +317,10 @@ export function DiffView(props: DiffViewProps) {
         data-versus={versus && ""}
         data-notes={note && ""}
         data-wraps={wraps && ""}
+        data-comments={onComment && ""}
         data-first={first !== undefined && !whole ? "" : undefined}
         style={{ "--digits": digits } as CSSProperties}
+        {...tap}
       >
         {parts}
       </div>

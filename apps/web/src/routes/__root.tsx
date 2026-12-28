@@ -11,7 +11,7 @@ import { useAtomValue, useSetAtom } from "jotai"
 import { type ReactNode, useEffect, useState } from "react"
 import { StackProvider } from "@veynode/navigation/react"
 import { NO_ZOOM } from "@veynode/protocol"
-import { MOBILE_BREAKPOINT, MotionProvider, toast, Toaster, ToastSticker } from "@veynode/ui"
+import { MOBILE_BREAKPOINT, MotionProvider, toast } from "@veynode/ui"
 
 import appCss from "../app.css?url"
 import { BASE, HOSTED } from "../data/hosted"
@@ -20,10 +20,11 @@ import { nodes, useNode, useNodes } from "../data/node"
 import { windowBridge } from "../data/web"
 import { createQueryClient } from "../data/queries"
 import { askedLinkAtom } from "../features/bench/asked-link"
-import { createAppNavigator, NOT_FOUND } from "../navigation"
+import { createAppNavigator, HOME, NOT_FOUND } from "../navigation"
 import { overlays } from "../overlays"
 import { unsavedCode } from "../shell/account"
 import { useAppMicrophones } from "../shell/app-microphones"
+import { saveFromApp } from "../shell/save-from-app"
 import { AppError } from "../shell/Page"
 import { later, loadTheRest } from "../shell/later"
 import { Shell } from "../shell/Shell"
@@ -32,6 +33,7 @@ import { tell } from "../shell/tell"
 import { followTheme, readTheme, setAppearance } from "../shell/theme"
 
 const Keys = later(async () => (await import("../features/agents/Keys")).Keys, null)
+const Taskbar = later(async () => (await import("../features/agents/Taskbar")).Taskbar, null)
 
 export const Route = createRootRoute({
   head: ({ matches }) => ({
@@ -46,6 +48,8 @@ export const Route = createRootRoute({
         name: "description",
         content: "Your coding agents, terminals and desktops, on all your computers, in one place.",
       },
+      // At veynode.com search engines are for the website: here is nothing to read before the person signs in.
+      ...(BASE !== "/" ? [{ name: "robots", content: "noindex" }] : []),
       { title: titleOf(matches.at(-1)?.staticData.page?.title, matches.at(-1)?.params) },
       // On an iPhone's home screen. The page is drawn under the status bar, whose words are black or white by what is
       // there (iOS 27.3). iOS keeps the style from when the page was put there. `--stack-window` in app.css goes with it.
@@ -55,7 +59,6 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "manifest", href: `${BASE}manifest.webmanifest` },
       { rel: "icon", href: `${BASE}favicon.ico`, sizes: "32x32" },
       { rel: "apple-touch-icon", href: `${BASE}apple-touch-icon.png` },
     ],
@@ -113,9 +116,20 @@ function App() {
 /** Only a gateway's page has it: there the person may not be signed in, or have no computer yet. */
 const Gate = HOSTED && later(async () => (await import("../features/gate/Gate")).Gate, <div data-slot="waiting-page" />)
 
+/** A computer that is only controlled begins with this in place of the chats. */
+const ControlledPage = later(
+  async () => (await import("../features/gate/ControlledPage")).ControlledPage,
+  <div data-slot="waiting-page" />,
+)
+
 const CarriedTab = later(async () => (await import("../features/bench/CarriedTab")).CarriedTab, null)
 
 const LinkMenu = later(async () => (await import("../features/bench/LinkMenu")).LinkMenu, null)
+
+/** The person may have closed the dialog while they sign in in their browser. */
+const PageAnswer = !HOSTED && later(async () => (await import("../shell/PageSignIn")).PageAnswer, null)
+
+const Toasts = later(async () => (await import("../shell/Toasts")).Toasts, null)
 
 const Notices = later(async () => (await import("../shell/notices")).Notices, null)
 
@@ -132,7 +146,8 @@ function Live({ isSeen }: { isSeen: boolean }) {
   const { places } = useNodes()
   useEffect(() => {
     for (const { node } of places) {
-      node.apps.onLink = (url, sessionId) => askWhere({ url, sessionId })
+      node.apps.onLink = (url, sessionId, server) => askWhere({ url, sessionId, server })
+      node.apps.onSave = saveFromApp
       node.apps.onFail = (message) => toast.error(message)
       node.onAppearance = setAppearance
     }
@@ -148,7 +163,14 @@ function Live({ isSeen }: { isSeen: boolean }) {
       }),
     [],
   )
-  const { computers } = useNode()
+  const { computers, controlled, status } = useNode()
+  // Any other address was opened for what is there.
+  const [isAtStart, setAtStart] = useState(() => ["/", HOME].includes(navigator.getState().path))
+  // Nor does it take the place of the app where that is in use already.
+  const isFree = status === "online" && !controlled
+  useEffect(() => {
+    if (isFree) setAtStart(false)
+  }, [isFree])
   // Each has to be seen to its end, also by whoever is signed in and has computers.
   const isLed = useAtomValue(mailedLink) !== undefined
   // Shown now, or never seen to be saved.
@@ -176,17 +198,21 @@ function Live({ isSeen }: { isSeen: boolean }) {
       >
         {Gate && isAtGate ? (
           <Gate />
+        ) : isAtStart && controlled ? (
+          <ControlledPage {...controlled} onOpen={() => setAtStart(false)} />
         ) : (
           <>
             <Shell />
             <Keys />
+            {windowBridge()?.setChats && <Taskbar />}
           </>
         )}
         {windowBridge() && <WebViews />}
         <LinkMenu />
         <Notices />
+        {PageAnswer && <PageAnswer />}
         <CarriedTab />
-        <Toaster picture={ToastSticker} />
+        <Toasts />
       </StackProvider>
     </QueryClientProvider>
   )

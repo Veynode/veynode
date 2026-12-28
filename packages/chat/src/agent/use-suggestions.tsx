@@ -1,18 +1,20 @@
-import type { Command } from "@veynode/protocol"
+import type { Command, FarMention } from "@veynode/protocol"
 import { fileSticker, Sticker, useChoice } from "@veynode/ui"
 import { cn } from "cn"
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react"
 
 import { askedAt, pathMention } from "./asked"
 
-/** Something besides files that can be named with an @: an App, a tab. */
-export type Mention = { name: string; detail: string; icon: ReactNode }
+/** Something besides files that can be named with an @: an App, a tab. `far`: it is on another computer. */
+export type Mention = { name: string; detail: string; icon: ReactNode; far?: FarMention | undefined }
 export type Mentions = {
   offered: Mention[]
   /** The other chats, the last used first. There can be many: only a few are shown until there are words. */
   chats: Mention[]
   /** The apps of the computer, those that are open first. The same is true of them. */
   apps: Mention[]
+  /** The models of the agents. The same is true of them, and none is shown before there are words. */
+  models?: Mention[]
   /** The files and folders for the words that `onSearch` was told last. A folder ends with a slash. */
   paths: string[]
   /** What is written after the @. Undefined: nobody asks any more. */
@@ -87,6 +89,9 @@ export function useSuggestions({ text, caret, commands, named, mentions, onTake 
           ...best(mentions?.apps ?? [])
             .slice(0, words ? MOST : FEW)
             .map((app) => ({ ...mentionRow(app), id: `@app ${app.name}` })),
+          ...(words ? best(mentions?.models ?? []) : [])
+            .slice(0, MOST)
+            .map((model) => ({ ...mentionRow(model), id: `@model ${model.name}` })),
           // They may still be those for the letters before.
           ...(mentions?.paths ?? []).filter(has).map(pathRow),
         ]

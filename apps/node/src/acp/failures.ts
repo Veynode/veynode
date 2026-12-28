@@ -26,7 +26,7 @@ type Said = {
 export class NotStarted extends Error {}
 
 export const AUTH_REQUIRED = -32000;
-const USED_UP = -32003;
+export const USED_UP = -32003;
 
 const saidIn = (meta: unknown): Said | undefined =>
   (meta as { jetbrains?: { air?: { sessionFailure?: Said } } } | null | undefined)?.jetbrains?.air?.sessionFailure;
@@ -60,9 +60,11 @@ export function failureIn(meta: unknown, agent: string, retrying?: SessionState[
   return { kind: kind === "service" ? (retrying ?? kind) : kind, agent, words, resetsAt: timeOf(said.resetsAt) };
 }
 
-/** Some models of an agent need an account, though the agent does without. Nothing but its words says so. */
+/** Some models of an agent need an account or a key, though the agent does without. Nothing but its words says so. */
 export const wantsSignIn = ({ kind, words = "" }: Failure): boolean =>
-  kind === "sign_in" || (kind === "other" && /\b(sign|log)(ged)?[ -]?in\b/i.test(words));
+  kind === "sign_in" ||
+  (kind === "other" &&
+    /\b((sign|log)(ged)?[ -]?in|(api|auth)[ _-]?key|401|unauthori[sz]ed|unauthenticated)\b/i.test(words));
 
 /** What an agent's error is about, as it refused to answer a request. Undefined for one that is none of the agent's. */
 export function failureOf(error: unknown, agent: string): Failure | undefined {

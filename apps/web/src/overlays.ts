@@ -1,6 +1,5 @@
 import { createElement } from "react"
 
-import { RenameDialog } from "./features/agents/RenameDialog"
 import { later, WaitingDialog } from "./shell/later"
 
 const WAITING = createElement(WaitingDialog)
@@ -22,8 +21,14 @@ export const overlays = {
     view: later(async () => (await import("./features/bench/AppMicrophoneDialog")).AppMicrophoneDialog, WAITING),
   },
   archived: { view: later(async () => (await import("./features/agents/ArchivedDialog")).ArchivedDialog, WAITING) },
+  "brave-push": {
+    view: later(async () => (await import("./features/settings/BravePushDialog")).BravePushDialog, WAITING),
+  },
   chat: { view: later(async () => (await import("./features/agents/SessionDialog")).SessionDialog, WAITING) },
   "chat-agent": { view: later(async () => (await import("./features/agents/AgentDialog")).AgentDialog, WAITING) },
+  "clear-web-data": {
+    view: later(async () => (await import("./features/settings/ClearWebDataDialog")).ClearWebDataDialog, WAITING),
+  },
   computer: {
     view: later(async () => (await import("./features/settings/ComputerDialog")).ComputerDialog, WAITING),
   },
@@ -39,7 +44,11 @@ export const overlays = {
   "delete-account": {
     view: later(async () => (await import("./features/settings/DeleteAccountDialog")).DeleteAccountDialog, WAITING),
   },
+  "archive-chat": { view: later(async () => (await import("./features/agents/ArchiveDialog")).ArchiveDialog, WAITING) },
   "delete-chat": { view: later(async () => (await import("./features/agents/DeleteDialog")).DeleteDialog, WAITING) },
+  "desktop-clipboard": {
+    view: later(async () => (await import("./features/desktop/ClipboardDialog")).ClipboardDialog, WAITING),
+  },
   "desktop-guide": { view: later(async () => (await import("./features/desktop/GuideDialog")).GuideDialog, WAITING) },
   "desktop-shortcuts": {
     view: later(async () => (await import("./features/desktop/ShortcutsDialog")).ShortcutsDialog, WAITING),
@@ -53,10 +62,26 @@ export const overlays = {
     paged: true,
     bare: true,
   },
+  "connect-provider": {
+    view: later(async () => (await import("./features/settings/ProviderDialogs")).ConnectDialog, WAITING),
+  },
+  "disconnect-provider": {
+    view: later(async () => (await import("./features/settings/ProviderDialogs")).DisconnectDialog, WAITING),
+  },
+  microphone: {
+    view: later(async () => (await import("./features/settings/MicrophoneDialog")).MicrophoneDialog, WAITING),
+  },
+  "disk-access": {
+    view: later(async () => (await import("./features/settings/DiskAccessDialog")).DiskAccessDialog, WAITING),
+  },
   folder: { view: later(async () => (await import("./features/agents/FolderDialog")).FolderDialog, WAITING) },
   history: { view: later(async () => (await import("./features/agents/HistoryDialog")).HistoryDialog, WAITING) },
+  install: { view: later(async () => (await import("./features/settings/InstallDialog")).InstallDialog, WAITING) },
   link: { view: later(async () => (await import("./features/bench/LinkMenu")).LinkDialog, WAITING) },
   "move-tab": { view: later(async () => (await import("./features/agents/MoveTabDialog")).MoveTabDialog, WAITING) },
+  "move-window": {
+    view: later(async () => (await import("./features/agents/MoveWindowDialog")).MoveWindowDialog, WAITING),
+  },
   passkey: {
     view: later(async () => (await import("./features/settings/PasskeyDialog")).PasskeyDialog, WAITING),
   },
@@ -75,7 +100,11 @@ export const overlays = {
   "remove-device": {
     view: later(async () => (await import("./features/settings/RemoveDeviceDialog")).RemoveDeviceDialog, WAITING),
   },
-  rename: { view: RenameDialog },
+  "remove-passkey": {
+    view: later(async () => (await import("./features/settings/RemovePasskeyDialog")).RemovePasskeyDialog, WAITING),
+  },
+  rename: { view: later(async () => (await import("./features/agents/RenameDialog")).RenameDialog, WAITING) },
+  report: { view: later(async () => (await import("./features/agents/ReportDialog")).ReportDialog, WAITING) },
   search: { view: later(async () => (await import("./features/agents/SearchDialog")).SearchDialog, WAITING) },
   "send-later": {
     view: later(async () => (await import("./features/bench/chat/SendLaterDialog")).SendLaterDialog, WAITING),
@@ -94,6 +123,7 @@ export const overlays = {
   shortcuts: {
     view: later(async () => (await import("./features/settings/ShortcutsDialog")).ShortcutsDialog, WAITING),
   },
+  smooth: { view: later(async () => (await import("./features/settings/SmoothDialog")).SmoothDialog, WAITING) },
   steps: { view: later(async () => (await import("./features/bench/chat/StepsOverlay")).StepsOverlay, WAITING) },
   "store-app": { view: later(async () => (await import("./features/store/StoreAppDialog")).StoreAppDialog, WAITING) },
   tab: { view: later(async () => (await import("./features/bench/TabDialog")).TabDialog, WAITING) },
@@ -109,6 +139,19 @@ export const overlays = {
     view: later(async () => (await import("./features/store/StoreAgentDialog")).StoreAgentDialog, WAITING),
   },
   tabs: { view: later(async () => (await import("./features/bench/grid/TabsOverlay")).TabsOverlay, null), bare: true },
+  "update-computer": {
+    view: later(async () => (await import("./features/settings/UpdateComputerDialog")).UpdateComputerDialog, WAITING),
+  },
+  "sign-out": {
+    view: later(async () => (await import("./features/settings/SignOutDialog")).SignOutDialog, WAITING),
+  },
+  "unsent-media": {
+    view: later(async () => (await import("./features/bench/chat/UnsentOverlays")).UnsentMediaOverlay, null),
+    bare: true,
+  },
+  "unsent-text": {
+    view: later(async () => (await import("./features/bench/chat/UnsentOverlays")).UnsentTextDialog, WAITING),
+  },
   update: { view: later(async () => (await import("./features/settings/UpdateDialog")).UpdateDialog, WAITING) },
   "terminal-icon": {
     view: later(async () => (await import("./features/agents/TerminalIconDialog")).TerminalIconDialog, WAITING),

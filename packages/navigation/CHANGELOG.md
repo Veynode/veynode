@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Pages move as iOS's own do, measured on iOS 27: a spring that takes on the speed of the finger, the page behind darker, and in an app on an iPhone's home screen the corners of the screen on the page in front. `duration` of `StackView` is gone.
+- In such an app a drag to the right goes back from anywhere on a page, except on what scrolls sideways or has a `touch-action` of its own. A finger can take a page that is still on its way.
+- On iOS a move shows its first frames too: WebKit skipped them while it handed the move to the system.
+- On iOS a page goes on without a stop when a finger lets go of it: it stood still for two frames and then jumped by a quarter of the screen. Both pages are layers of their own from the first move of the finger on.
+- On iOS a `Link` that prepares its page is clicked as the finger lifts: Safari held the click back for 32 ms.
+- `Link` has `data-followed="there"` while the page it led to is open over it, and `back` from the moment that leaves: a list can keep the row pressed, as iOS does.
+- A move between pages that are there already, such as each Back, begins before React has drawn the app anew.
+- The edge swipe is left to the system on Android: the page followed the finger, sprang back as the system took it, and only then left.
+- A move made while another still runs goes on from where the pages are; they jumped to the end of the last one first.
+- The first Back that the browser animated itself was animated again, and each after it went by the one before.
+- iOS: a tap on the status bar brings the page in front to its top again, in a Safari tab and in an app on the home screen.
+- `SplitView` has `prepares`: in these slots the page behind a `Link` with `prepare` is built while a mouse or a finger still presses it, as `StackView` does. `navigator.pageAt()` is now `stackAt()`.
+- `usePageShown()`: whether a page can be seen, also while it slides or a finger drags the one over it aside, when it is not `active` yet.
+- `navigator.reset(url)`: begins anew at an address, with no page before it to go back to.
 - `routerHistory(history, base)`: for an app that is not at the root of its host.
 - A page takes a pinch on what does not scroll too, such as its title bar. Zoomed in there, it could not be zoomed out again.
 - `createBrowserHistory` and `createMemoryHistory` are gone: use those of `@tanstack/history` through `routerHistory()`. `history` is required in `createNavigator`.

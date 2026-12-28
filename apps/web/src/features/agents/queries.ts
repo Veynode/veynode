@@ -1,15 +1,7 @@
 import { queryOptions } from "@tanstack/react-query"
-import { type FoundChat, type SearchedUpTo, SEARCHES_CHATS } from "@veynode/protocol"
+import { type FoundChat, type SearchedUpTo, SEARCHES_CHATS, WSL_SINCE } from "@veynode/protocol"
 
 import { type Place, placeKey } from "../../data/nodes"
-
-/** The agents there could be on that computer. The person may install one or sign in elsewhere, and come back. */
-export const agentsQuery = (place: Place) =>
-  queryOptions({
-    queryKey: ["agents", placeKey(place)],
-    queryFn: () => place.node.readAgents(),
-    refetchOnWindowFocus: true,
-  })
 
 /** Which agents there are on that computer, for whoever shows nothing else of them: for the above all are started. */
 export const installedAgentsQuery = (place: Place) =>
@@ -19,11 +11,21 @@ export const installedAgentsQuery = (place: Place) =>
     refetchOnWindowFocus: true,
   })
 
+/** The Linux systems that a Windows computer has in WSL. */
+export const wslQuery = ({ id, node, view }: Place) =>
+  queryOptions({
+    queryKey: ["wsl", id ?? null],
+    queryFn: () => node.request("terminal/wsl", {}),
+    enabled: view.status === "online" && view.system === "windows" && view.protocol >= WSL_SINCE,
+  })
+
 /** How the person can sign in to an agent there. It starts for that. */
 export const signInsQuery = ({ id, node }: Place, agent: string) =>
   queryOptions({
     queryKey: ["agent-sign-ins", id ?? null, agent],
     queryFn: () => node.request("agent/sign_ins", { id: agent }),
+    // Not again when the connection comes back, while the person is at it.
+    staleTime: Infinity,
     gcTime: 0,
   })
 
@@ -33,6 +35,8 @@ export const folderQuery = ({ id, node }: Place, path: string | undefined) =>
     queryKey: ["folder", id ?? null, path ?? null],
     queryFn: () => node.request("folder/list", { path }),
     gcTime: 0,
+    // The person allows it in the settings of macOS now.
+    refetchInterval: ({ state }) => (state.data?.isKept ? 2000 : false),
   })
 
 /** Where a chat of `from` could go on at the computer `to`. `near`: a folder there. Asked anew each time: a folder there may have changed. */

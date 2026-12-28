@@ -12,7 +12,8 @@
   --sheet: #fff;
   --line: #dfdfe2;
   --rule: #cfcfd4;
-  --dot: #d3d3d7;
+  --dot: #d0d0d5;
+  --lit: #7d808b;
   --blue: #0a6cdf;
   --blue-2: #095fc4;
   --own: #3d348f;
@@ -35,7 +36,8 @@
   --sheet: #1b1b1f;
   --line: #2c2c31;
   --rule: #34343a;
-  --dot: #27272c;
+  --dot: #2b2b31;
+  --lit: #8a8c97;
   --blue: #1073e4;
   --blue-2: #2b86f0;
   --own: #241d5c;
@@ -122,6 +124,7 @@ code,
 .names .lead,
 .hero .lead,
 #across .lead,
+#desktop .lead,
 .steps small,
 .further p {
   text-wrap: balance;
@@ -222,7 +225,7 @@ nav .btn {
   align-items: center;
   gap: 14px;
   min-height: 48px;
-  padding: 0 6px 0 18px;
+  padding: 6px 6px 6px 18px;
   border-radius: 16px;
   background: var(--sheet);
   color: var(--ink);
@@ -273,23 +276,28 @@ nav .btn {
   align-items: center;
   justify-content: center;
 }
-/* What flies over the page: its places come from the script. */
-#fly {
-  /* Without a size: Safari fills the edges of the screen behind its bars with a colour when something fixed reaches them. */
-  position: fixed;
+/* What flies over the page: its places come from the script, and the browser scrolls it. See scene/fly.ts. */
+:is(#fly, .fly) {
+  position: absolute;
   left: 0;
   top: 0;
-  width: 0;
+  /* What flies out at the sides makes the page no wider. */
+  width: 100%;
   height: 0;
+  overflow-x: clip;
   z-index: 5;
   pointer-events: none;
 }
+/* Over the tabs that some of them become. */
+#fly {
+  z-index: 8;
+}
 /* What moves is the box around it, so that the shadow is painted once, and not for each picture on the screen. */
-#fly .st {
+:is(#fly, .fly) .st {
   width: 128px;
   height: 128px;
 }
-#fly > div {
+:is(#fly, .fly) > div {
   position: absolute;
   left: 0;
   top: 0;
@@ -328,44 +336,367 @@ nav .btn {
   position: absolute;
   inset: auto 0 0;
 }
-/* Paper with dots, around the two large headings only: behind words they would be noise. */
-:is(.hero, #end):before {
-  content: "";
+/* Paper with dots, under the two large headings. */
+.dots {
   position: absolute;
   inset: -80px calc(50% - 50vw) 0;
-  background: radial-gradient(var(--dot) 1px, transparent 1.2px) 50% 0/16px 16px;
-  /* Not behind the navigation, and not behind the words. */
-  -webkit-mask:
-    linear-gradient(transparent 80px, #000 220px),
-    radial-gradient(75% 62% at 50% 50%, transparent 45%, #000 72%, transparent 100%);
-  mask:
-    linear-gradient(transparent 80px, #000 220px),
-    radial-gradient(75% 62% at 50% 50%, transparent 45%, #000 72%, transparent 100%);
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
+  overflow: clip;
   pointer-events: none;
+  /* From the top of the page, and soft where a part without dots begins. */
+  -webkit-mask: linear-gradient(#000 calc(100% - 100px), transparent);
+  mask: linear-gradient(#000 calc(100% - 100px), transparent);
 }
-/* What is asked above it is read too. */
-#end:before {
-  top: 40px;
+#end .dots {
+  -webkit-mask: linear-gradient(transparent, #000 100px calc(100% - 100px), transparent);
+  mask: linear-gradient(transparent, #000 100px calc(100% - 100px), transparent);
 }
-/* hero */
+/* From the corner, and not from the middle: there they would lie between two pixels, and be uneven. */
+.dots:before,
+.lamp i {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(var(--dot) 1px, transparent 1.3px) 0 0/16px 16px;
+}
+/* The dots around the mouse are darker. Its size and place keep them on those under them. */
+.lamp {
+  position: absolute;
+  left: -240px;
+  top: -240px;
+  width: 480px;
+  height: 480px;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.4s;
+  -webkit-mask: radial-gradient(closest-side, #000, transparent);
+  mask: radial-gradient(closest-side, #000, transparent);
+}
+.lamp.on {
+  opacity: 1;
+}
+/* As far as the lamp and one dot more on each side: they are moved against it, by less than one. */
+.lamp i {
+  --dot: var(--lit);
+  inset: -16px;
+}
+/* hero: what it is, and under it the thing itself */
 .hero {
+  --size: clamp(44px, min(8.1vw, 13.2svh), 122px);
   min-height: calc(100svh - 78px);
   display: grid;
-  place-content: center;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: space-evenly;
+  justify-items: center;
+  gap: 16px;
+  padding-block: 8px 24px;
+  position: relative;
+}
+.hero .say {
+  display: grid;
   justify-items: center;
   text-align: center;
-  gap: 28px;
-  padding-block: 20px 90px;
-  position: relative;
+  gap: 22px;
+  max-width: 100%;
 }
 .hero h1 {
-  max-width: 8.4em;
+  font-size: var(--size);
+  /* In two lines also as long as its font is not there: nothing moves then. */
+  white-space: nowrap;
+  margin-inline: -16px;
 }
-.hero > * {
+.hero .soft a {
+  display: inline-block;
+}
+.hero > :not(.dots) {
   position: relative;
   z-index: 6;
+}
+.hero .lead {
+  max-width: 38em;
+}
+/* What falls onto the desk falls behind the words. */
+.hero > .desk-view {
+  z-index: 5;
+}
+/* Smaller than the heading is wide, or as there is room under the words. */
+.desk-view {
+  width: min(100vw - 48px, 880px, calc((100svh - 78px - 2 * var(--size) - 236px) * 3.034));
+}
+/* The things stand one behind the other in the room, each drawn as large as it would be without: scene/desk.ts turns it. */
+.desk-things {
+  position: relative;
+  aspect-ratio: 1760 / 580;
+  transform: perspective(1300px);
+  transform-style: preserve-3d;
+}
+.thing {
+  position: absolute;
+  inset: 0;
+  transform: translateZ(calc(var(--z) * 1px)) scale(calc((1300 - var(--z)) / 1300));
+  pointer-events: none;
+}
+.thing > i {
+  position: absolute;
+  background: 0 0/100% 100%;
+  pointer-events: auto;
+  transform-origin: 50% 100%;
+}
+.thing > b {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+/* Each has its shadow behind all of them. */
+.shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform: translate(calc((var(--z) + 100) * var(--across, 0) * 1px), calc((var(--z) + 100) * var(--down, 0) * 1px))
+    translateZ(-100px) scale(calc(1400 / 1300));
+}
+.shade > i {
+  position: absolute;
+  background: 0 0/100% 100%;
+}
+.s-monitor > i {
+  background-image: url(/pictures/desk/light-monitor-shadow.webp);
+}
+.s-laptop > i {
+  background-image: url(/pictures/desk/light-laptop-shadow.webp);
+}
+.s-server > i {
+  background-image: url(/pictures/desk/light-server-shadow.webp);
+}
+.s-mini > i {
+  background-image: url(/pictures/desk/light-mini-shadow.webp);
+}
+.s-figure > i {
+  background-image: url(/pictures/desk/light-figure-shadow.webp);
+}
+.s-phone > i {
+  background-image: url(/pictures/desk/light-phone-shadow.webp);
+}
+.t-monitor > i {
+  background-image: url(/pictures/desk/light-monitor.webp);
+}
+.t-laptop > i {
+  background-image: url(/pictures/desk/light-laptop.webp);
+}
+.t-server > i {
+  background-image: url(/pictures/desk/light-server.webp);
+}
+.t-mini > i {
+  background-image: url(/pictures/desk/light-mini.webp);
+}
+.t-figure > i {
+  background-image: url(/pictures/desk/light-figure.webp);
+}
+.t-phone > i {
+  background-image: url(/pictures/desk/light-phone.webp);
+}
+[data-theme="dark"] .s-monitor > i {
+  background-image: url(/pictures/desk/dark-monitor-shadow.webp);
+}
+[data-theme="dark"] .s-laptop > i {
+  background-image: url(/pictures/desk/dark-laptop-shadow.webp);
+}
+[data-theme="dark"] .s-server > i {
+  background-image: url(/pictures/desk/dark-server-shadow.webp);
+}
+[data-theme="dark"] .s-mini > i {
+  background-image: url(/pictures/desk/dark-mini-shadow.webp);
+}
+[data-theme="dark"] .s-figure > i {
+  background-image: url(/pictures/desk/dark-figure-shadow.webp);
+}
+[data-theme="dark"] .s-phone > i {
+  background-image: url(/pictures/desk/dark-phone-shadow.webp);
+}
+[data-theme="dark"] .t-monitor > i {
+  background-image: url(/pictures/desk/dark-monitor.webp);
+}
+[data-theme="dark"] .t-laptop > i {
+  background-image: url(/pictures/desk/dark-laptop.webp);
+}
+[data-theme="dark"] .t-server > i {
+  background-image: url(/pictures/desk/dark-server.webp);
+}
+[data-theme="dark"] .t-mini > i {
+  background-image: url(/pictures/desk/dark-mini.webp);
+}
+[data-theme="dark"] .t-figure > i {
+  background-image: url(/pictures/desk/dark-figure.webp);
+}
+[data-theme="dark"] .t-phone > i {
+  background-image: url(/pictures/desk/dark-phone.webp);
+}
+:is(.t-phone, .s-phone) {
+  opacity: calc(1 - var(--gone, 0));
+}
+/* The laptop's screen without the app. */
+.empty {
+  position: absolute;
+  left: 2.168%;
+  top: 1.957%;
+  width: 82.33%;
+  height: 73.04%;
+  background: 0 0/100% 100%;
+  opacity: var(--gone, 0);
+}
+/* Nobody sees it at first. */
+.there .empty {
+  background-image: url(/pictures/desk/light-screen.webp);
+}
+[data-theme="dark"] .there .empty {
+  background-image: url(/pictures/desk/dark-screen.webp);
+}
+/* They fall onto it one by one, the small one last with its phone, or as their pictures come. A light one jumps higher. */
+.waits .desk-things > :not(.in) {
+  visibility: hidden;
+}
+/* The script beside the desk says which is fetched first. */
+.waits .desk-things > :not(.in) i {
+  background-image: none !important;
+}
+:is(.thing, .shade) {
+  --tilt: 2.5deg;
+  --jump: 9px;
+}
+:is(.t-monitor, .t-server) {
+  --tilt: -2.5deg;
+}
+.t-mini {
+  --tilt: -9deg;
+  --jump: 20px;
+}
+:is(.t-figure, .t-phone, .s-figure, .s-phone) {
+  --tilt: -4deg;
+  --jump: 13px;
+}
+/* It stays in the hand: both turn around the same point. */
+.t-phone > i {
+  transform-origin: -150.7% 98.6%;
+}
+/* It stays when it is over, so that nothing is painted again for its end. */
+.moves .in.thing > i {
+  animation: desk-drop 0.78s both;
+}
+.moves .in.shade > i {
+  animation: desk-shade 0.78s both;
+}
+.moves .in.hop > i {
+  animation:
+    desk-drop 0.78s both,
+    desk-hop 0.5s;
+}
+/* As things fall: faster and faster, then up again slower and slower, and less each time. */
+@keyframes desk-drop {
+  0% {
+    transform: translateY(-100vh) rotate(var(--tilt));
+    animation-timing-function: cubic-bezier(0.45, 0.08, 0.85, 0.62);
+  }
+  48% {
+    transform: rotate(calc(var(--tilt) * 0.3));
+    animation-timing-function: ease-out;
+  }
+  54% {
+    transform: scale(1.035, 0.95);
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.5, 1);
+  }
+  70% {
+    transform: translateY(calc(var(--jump) * -1)) rotate(calc(var(--tilt) * -0.15)) scale(0.992, 1.012);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.5);
+  }
+  86% {
+    transform: scale(1.01, 0.985);
+    animation-timing-function: ease-out;
+  }
+  100% {
+    transform: none;
+  }
+}
+/* A shadow is wide and faint while the thing is high, and there when it lands. */
+@keyframes desk-shade {
+  0%,
+  22% {
+    opacity: 0;
+    transform: scale(1.25);
+    animation-timing-function: ease-in;
+  }
+  50% {
+    opacity: 1;
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+  70% {
+    opacity: 0.72;
+    transform: scale(1.03);
+    animation-timing-function: ease-in;
+  }
+  86%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes desk-hop {
+  18% {
+    transform: scale(1.025, 0.96);
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.5, 1);
+  }
+  50% {
+    transform: translateY(-14px) scale(0.99, 1.015);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.4);
+  }
+  80% {
+    transform: scale(1.015, 0.98);
+  }
+}
+/* The part of the picture that its layers were cut from, PART in key.py, in the box of the small computer. */
+.face {
+  position: absolute;
+  left: 24.57%;
+  top: 22.94%;
+  width: 57.98%;
+  height: 46.12%;
+}
+.face i {
+  position: absolute;
+  inset: 0;
+  background: 0 0/100% 100%;
+  transition: transform 0.22s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.face .eyes {
+  background-image: url(/pictures/desk/light-eyes.webp);
+  transform: translate(var(--x, 0), var(--y, 0));
+  transform-origin: 50% 51.4%;
+}
+.face .mouth {
+  background-image: url(/pictures/desk/light-mouth.webp);
+  transform: translate(calc(var(--x, 0%) * 0.7), calc(var(--y, 0%) * 0.7));
+}
+.face .happy {
+  background-image: url(/pictures/desk/light-happy.webp);
+  visibility: hidden;
+}
+[data-theme="dark"] .face .eyes {
+  background-image: url(/pictures/desk/dark-eyes.webp);
+}
+[data-theme="dark"] .face .mouth {
+  background-image: url(/pictures/desk/dark-mouth.webp);
+}
+[data-theme="dark"] .face .happy {
+  background-image: url(/pictures/desk/dark-happy.webp);
+}
+.face.blink .eyes {
+  transform: translate(var(--x, 0), var(--y, 0)) scaleY(0.1);
+  transition-duration: 0.06s;
+}
+.face.glad :is(.eyes, .mouth) {
+  visibility: hidden;
+}
+.face.glad .happy {
+  visibility: visible;
 }
 #bench {
   height: 320vh;
@@ -419,15 +750,32 @@ nav .btn {
 .moves .slot.in {
   outline-color: transparent;
 }
+.moves .slot.in .st {
+  visibility: visible;
+  rotate: -5deg;
+  transition: scale 0.15s;
+}
+[aria-selected="true"] > .slot.in .st {
+  scale: 1.18;
+}
 .slot .st {
   width: 100%;
   height: 100%;
 }
-.moves .slot .st {
+.moves .slot:not(.in) .st {
   visibility: hidden;
 }
+/* On its way out of the screens on the desk the app lies over them. */
+#bench .pin {
+  overflow: visible;
+  z-index: 7;
+}
 .persp {
-  perspective: 1500px;
+  position: relative;
+  z-index: 1;
+}
+:is(.screen, .stage .phone) {
+  transform-origin: 0 0;
 }
 .stage {
   position: relative;
@@ -478,6 +826,10 @@ nav .btn {
 .live.ready iframe {
   opacity: 1;
 }
+.live.ready > img {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
 .live .tap {
   position: absolute;
   inset: 0;
@@ -487,6 +839,12 @@ nav .btn {
   border: 0;
   background: none;
   cursor: pointer;
+}
+.live .tap span {
+  transition: opacity 0.2s;
+}
+.flying .tap span {
+  opacity: 0;
 }
 .done {
   position: fixed;
@@ -544,7 +902,7 @@ nav .btn {
   container-type: inline-size;
   position: relative;
 }
-.moves :is(.stage .phone, .board) {
+.moves .board {
   will-change: transform;
 }
 .body {
@@ -647,6 +1005,25 @@ nav .btn {
   bottom: 0;
   width: 19.2%;
 }
+/* The blue of the phone on the desk: what is outside goes behind it, what lies on its frame fades. */
+.stage .phone:before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -3.6cqw;
+  border-radius: 21cqw;
+  background: #3f92ff;
+  transform: scale(calc(0.925 + 0.075 * var(--case, 0)));
+}
+.stage .body:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.3cqw solid #3f92ff;
+  border-radius: 17.4cqw;
+  opacity: var(--case, 0);
+  pointer-events: none;
+}
 .cap {
   margin: clamp(40px, 5vw, 72px) auto 0;
   max-width: 25em;
@@ -676,6 +1053,109 @@ section {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(32px, 6vw, 96px);
   align-items: center;
+}
+/* desktop */
+#desktop {
+  position: relative;
+}
+#desktop .head {
+  position: relative;
+  max-width: 900px;
+  margin-bottom: clamp(20px, 2.6vw, 40px);
+}
+/* The computer at home, and before it the phone. */
+.far {
+  position: relative;
+  width: min(100%, 1180px, calc((100svh - 285px) * 1.87));
+  margin-inline: auto;
+  aspect-ratio: 1180/630;
+}
+/* It is wider than its place: at its sides are only shadows. */
+.room {
+  position: absolute;
+  left: -7.2%;
+  top: 0;
+  width: 111.8%;
+  aspect-ratio: 1900/999;
+  pointer-events: none;
+}
+.room img {
+  position: absolute;
+  max-width: none;
+}
+.room b {
+  position: absolute;
+}
+.room .face i {
+  background: none !important;
+}
+/* Its screen is painted by the page: scene/desktop.ts lays it on the one in the picture. */
+.lit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  overflow: hidden;
+  border-radius: 1.6cqw;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.lit.on {
+  opacity: 1;
+}
+.lit canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.arrow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 3%;
+  overflow: visible;
+}
+.arrow path {
+  fill: #0b0b0d;
+  stroke: #fff;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 2px 2px #0006);
+  transform-origin: 2px 2px;
+}
+.arrow.press path {
+  animation: press 0.26s;
+}
+@keyframes press {
+  40% {
+    transform: scale(0.8);
+  }
+}
+.far .phone {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 21.6%;
+  transform-origin: 50% 100%;
+}
+#desktop dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 26px 36px;
+  max-width: 1180px;
+  margin: clamp(36px, 4vw, 60px) auto 0;
+}
+#desktop dl dt {
+  font-size: 20px;
+}
+#desktop dl dd {
+  font-size: 16px;
+  text-wrap: pretty;
+}
+#desktop .how {
+  margin-top: 26px;
+  text-align: center;
+  font-size: 15px;
 }
 /* computers */
 #computers {
@@ -738,7 +1218,7 @@ section {
 }
 /* away */
 #away {
-  height: 320vh;
+  height: 250vh;
   overflow: clip;
 }
 .steps {
@@ -838,11 +1318,17 @@ section {
 :is(#pwa, #own) h1 {
   font-size: clamp(38px, 5.4vw, 76px);
 }
-#apps h1 {
+#apps h1,
+#desktop h1,
+#across h1 {
   font-size: clamp(42px, 6.4vw, 80px);
 }
-#apps {
+#apps,
+:is(#desktop, #across).solo {
   padding-top: clamp(32px, 6vw, 80px);
+}
+#across.solo {
+  padding-bottom: 0;
 }
 #pwa {
   height: 660vh;
@@ -1098,7 +1584,7 @@ section {
   pointer-events: none;
 }
 /* Safari on the way to the Home Screen, laid out in points as in the recording of iOS 27.3. */
-#pwa .saf {
+:is(#pwa, .guide) .saf {
   --p: 0.23cqw;
   --glass: #fbfbfde0;
   --row: #e9e9eb;
@@ -1120,7 +1606,7 @@ section {
   user-select: none;
   -webkit-user-select: none;
 }
-[data-theme="dark"] #pwa .saf {
+[data-theme="dark"] :is(#pwa, .guide) .saf {
   --glass: #29292ee6;
   --row: #ffffff17;
   --card: #2b2b30;
@@ -1944,6 +2430,7 @@ dd {
 #across {
   padding-bottom: clamp(72px, 9vw, 130px);
 }
+#desktop .head,
 #across .head,
 #further .head {
   justify-items: center;
@@ -2354,11 +2841,22 @@ thead th:nth-child(2) {
   background: var(--mine);
   color: var(--ink);
 }
+/* Five ways beside each other: as wide as one another. */
+@media (min-width: 901px) {
+  tr:has(> :nth-child(6)) > * {
+    width: 16.6%;
+  }
+}
 td.yes {
   font-weight: 600;
 }
 td.none {
   color: var(--none);
+}
+li > .cmd {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
 }
 .note {
   font-size: 14.5px;
@@ -2416,7 +2914,7 @@ details p {
   line-height: 1;
   max-width: 11em;
 }
-#end > * {
+#end > :not(.dots) {
   position: relative;
   z-index: 6;
 }
@@ -2426,7 +2924,7 @@ footer {
 }
 footer > div {
   display: grid;
-  grid-template-columns: 2fr repeat(3, 1fr);
+  grid-template-columns: 1.5fr repeat(4, auto);
   gap: 32px 40px;
   padding-block: 48px 64px;
   border-top: 1px solid var(--line);
@@ -2528,8 +3026,31 @@ footer li a:hover {
     place-content: center stretch;
   }
   .hero {
-    padding-block: 96px 156px;
-    gap: 22px;
+    padding-block: 28px 12px;
+    place-content: space-evenly stretch;
+  }
+  /* Here only the phone comes out. */
+  .empty {
+    display: none;
+  }
+  .hero .say {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .hero h1 {
+    font-size: clamp(44px, 13vw, 92px);
+  }
+  .desk-view {
+    --h: clamp(200px, calc(100svh - 78px - 480px), 250px);
+    width: 100vw;
+    min-width: 0;
+    height: var(--h);
+    overflow-x: clip;
+  }
+  .desk-things {
+    width: calc(var(--h) * 3.034);
+    /* The middle between the two. */
+    margin-left: calc(50vw - var(--h) * 3.034 * var(--middle, 0.57));
   }
   #end {
     padding-block: 120px 160px;
@@ -2570,6 +3091,39 @@ footer li a:hover {
     padding: 0 11px;
     font-size: 14px;
     min-height: 40px;
+  }
+  #desktop {
+    overflow-x: clip;
+  }
+  /* The computer above, as wide as the window with the small one beside it, and the phone under it. */
+  .far {
+    display: grid;
+    justify-items: center;
+    width: 100%;
+    aspect-ratio: auto;
+  }
+  .room {
+    --w: min(136vw, 720px);
+    position: relative;
+    left: auto;
+    justify-self: start;
+    width: var(--w);
+    margin: 0 0 calc(var(--w) * -0.115) calc(50% - var(--w) * 0.42);
+  }
+  .far .phone {
+    position: relative;
+    width: min(62%, 260px);
+  }
+  #desktop dl {
+    grid-template-columns: 1fr 1fr;
+    gap: 22px 24px;
+  }
+  #desktop dl dt {
+    font-size: 18px;
+  }
+  #desktop dl dd {
+    font-size: 15px;
+    line-height: 1.4;
   }
   #computers .pin {
     align-content: stretch;
@@ -2657,10 +3211,15 @@ footer li a:hover {
   }
   #pwa .two > .phone {
     order: 1;
-    width: min(82%, calc((100svh - 205px) * 0.462), 350px);
+    width: min(82%, calc((100svh - 237px) * 0.462), 350px);
   }
+  /* Only the way to the steps is left of it. */
   #pwa .lead {
-    display: none;
+    margin-top: 8px !important;
+    font-size: 16px;
+    span {
+      display: none;
+    }
   }
   #pwa .say {
     margin-top: 12px;
@@ -2821,10 +3380,6 @@ footer li a:hover {
     border-radius: 10px;
     padding-block: 8px;
   }
-  :is(.hero, #end):before {
-    -webkit-mask: linear-gradient(#000 10%, transparent 24% 74%, #000 86%, transparent);
-    mask: linear-gradient(#000 10%, transparent 24% 74%, #000 86%, transparent);
-  }
   footer > div > :first-child {
     grid-column: 1/-1;
   }
@@ -2886,6 +3441,19 @@ footer li a:hover {
     padding-inline: 16px 24px;
     -webkit-mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 28px), transparent);
     mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 28px), transparent);
+  }
+}
+/* In two lines, with the stickers at its sides. */
+@media (max-width: 599px) {
+  .hero p.soft {
+    max-width: 15em;
+    justify-self: center;
+  }
+}
+@media (min-width: 600px) and (max-width: 899px) {
+  .desk-view {
+    --h: 29vw;
+    --middle: 0.495;
   }
 }
 /* not found */
@@ -3034,6 +3602,12 @@ main > section > #topic:last-child {
 #topic .lead + .beside {
   margin-top: 64px;
 }
+#topic h3 {
+  margin-top: 44px;
+}
+#topic h3 + * {
+  margin-top: 12px;
+}
 #topic .cmd {
   margin-top: 10px;
 }
@@ -3076,11 +3650,34 @@ main > section > #topic:last-child {
   margin: 0;
   color: var(--soft);
 }
-#topic details {
+:is(#versus, #topic) details {
   margin-top: 0;
 }
-#topic h2 + details {
+:is(#versus, #topic) h2 + details {
   margin-top: 20px;
+}
+.langs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 56px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--soft);
+}
+.langs a {
+  text-decoration: none;
+}
+.langs a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.langs a[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
 }
 .shot {
   margin: 0;
@@ -3091,8 +3688,8 @@ main > section > #topic:last-child {
   color: var(--soft);
   text-align: center;
 }
-:root[data-theme="dark"] .shot .light,
-:root:not([data-theme="dark"]) .shot .dark {
+:root[data-theme="dark"] :is(.shot, .room) .light,
+:root:not([data-theme="dark"]) :is(.shot, .room) .dark {
   display: none;
 }
 @media (max-width: 760px) {
@@ -3111,6 +3708,466 @@ main > section > #topic:last-child {
     padding: 4px var(--pad) 40px;
   }
   #topic .shots .shot {
+    scroll-snap-align: center;
+  }
+}
+/* guide: how each browser installs it, a picture for each step */
+#topic .guide {
+  list-style: none;
+  max-width: none;
+  margin: 20px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--steps), minmax(0, 1fr));
+  gap: clamp(20px, 2.6vw, 36px);
+  counter-reset: step;
+}
+#topic .guide.few {
+  max-width: 1040px;
+}
+#topic .guide > li {
+  margin: 0;
+  counter-increment: step;
+}
+/* Over the shadow of the phone. */
+.guide > li > p {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  margin-top: 18px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.guide > li > p:before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 14px;
+  font-weight: 600;
+}
+.guide .glass > .top,
+.guide .glass .stack:after {
+  content: none;
+  display: none;
+}
+#topic .guide .saf {
+  aspect-ratio: 390/844;
+  visibility: visible;
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+:root[data-theme="dark"] .guide .light,
+:root:not([data-theme="dark"]) .guide .dark {
+  display: none;
+}
+/* What to press. */
+.guide .saf[data-step="0"] .pill > .ic:first-child,
+.guide .saf[data-step="1"] .menu [data-to="2"],
+.guide .saf[data-step="2"] .less i,
+.guide .saf[data-step="3"] .list [data-to="4"],
+.guide .saf[data-step="4"] .add,
+.guide .here {
+  outline: 3px solid #0a84ff;
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.guide .saf[data-step="2"] .less i {
+  border-radius: 50%;
+}
+.guide .saf[data-step="1"] .menu [data-to="2"] {
+  outline-offset: -1px;
+}
+/* Round the icon too. */
+.guide .saf[data-step="3"] .list [data-to="4"] {
+  width: calc(100% + 24 * var(--p));
+  margin-inline: calc(-12 * var(--p));
+  padding-inline: calc(12 * var(--p));
+  outline-offset: -4px;
+}
+.guide .saf[data-step="4"] .add,
+.guide button.here {
+  border-radius: 99px;
+}
+.guide .bit {
+  --card: #fff;
+  --on: #1b1b1f;
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 4/3;
+  border-radius: 16px;
+  background: linear-gradient(150deg, #9cc8f6, #3a7fe0 60%, #2357b8);
+  box-shadow: 0 0 0 1px var(--edge);
+  color: var(--on);
+  font-size: 14px;
+  line-height: 1.3;
+  user-select: none;
+}
+[data-theme="dark"] .guide .bit {
+  --card: #2b2b30;
+  --on: #f5f5f7;
+}
+.bit .ic {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.bit .window {
+  position: absolute;
+  inset: 26px -60px -20px 26px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 16px 40px -10px #0008;
+}
+/* The end of the address bar is what matters. */
+.bit .window.end {
+  inset: 26px 26px -20px -60px;
+}
+.bit .window > img {
+  position: absolute;
+  inset: 50px 0 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 0 0;
+}
+.bit .tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 50px;
+  padding: 0 14px 0 70px;
+}
+.bit .field {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  background: #7f7f8a26;
+  white-space: nowrap;
+}
+.bit .field span {
+  flex: 1;
+  overflow: hidden;
+}
+.bit .ask {
+  position: absolute;
+  z-index: 1;
+  width: 230px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow:
+    0 0 0 1px var(--edge),
+    0 16px 40px -8px #0007;
+}
+.bit .window.end + .ask {
+  top: 70px;
+  right: 42px;
+}
+.bit .ask.middle {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.bit .who {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 12px;
+  align-items: center;
+  margin-block: 14px 16px;
+}
+.bit .who b {
+  display: block;
+}
+.bit .ends {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  align-items: center;
+}
+.bit .ends span {
+  padding: 5px 12px;
+}
+.bit .ends b {
+  padding: 5px 16px;
+  border-radius: 99px;
+  background: #0a6cdf;
+  color: #fff;
+}
+.bit .menus {
+  display: flex;
+  gap: 4px;
+  padding: 4px 14px;
+  background: color-mix(in srgb, var(--card) 80%, transparent);
+}
+.bit .menus > * {
+  padding: 2px 9px;
+  border-radius: 6px;
+}
+.bit .menus .on {
+  background: #7f7f8a40;
+}
+.bit .drop {
+  position: absolute;
+  z-index: 1;
+  width: 210px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 16px 40px -8px #0007;
+}
+.bit .drop.mac {
+  top: 34px;
+  left: 78px;
+}
+.bit .drop > span {
+  display: block;
+  padding: 6px 12px;
+  border-radius: 7px;
+}
+.guide .bit .drop > .here {
+  outline-offset: -2px;
+  font-weight: 600;
+}
+.bit .shelf {
+  position: absolute;
+  inset: auto 0 26px;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  width: max-content;
+  margin: auto;
+  padding: 10px 12px;
+  border-radius: 20px;
+  background: #ffffff59;
+}
+.bit .shelf > * {
+  width: 48px;
+  height: 48px;
+  filter: none;
+}
+.guide .bit .shelf .here {
+  border-radius: 12px;
+}
+.guide .droid .top:before {
+  width: 4.4cqw;
+  height: 4.4cqw;
+  margin-left: -2.2cqw;
+  background: #000;
+}
+.guide .bit .tools > .ic:last-child {
+  rotate: 90deg;
+}
+.guide .droid {
+  position: relative;
+  aspect-ratio: 390/844;
+  overflow: hidden;
+  background: var(--sheet);
+  font: 400 3.7cqw/1.3 system-ui;
+}
+.droid .page {
+  position: absolute;
+  inset: 13cqw 0 0;
+  width: 100%;
+}
+.droid .address {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2.5cqw;
+  height: 26cqw;
+  padding: 12cqw 4cqw 2cqw;
+  background: var(--sheet);
+  > span {
+    flex: 1;
+    padding: 1.7cqw 4cqw;
+    border-radius: 9cqw;
+    background: #7f7f8a26;
+  }
+  .ic {
+    width: 6cqw;
+    height: 6cqw;
+    rotate: 90deg;
+  }
+}
+.droid .offer {
+  position: absolute;
+  inset: auto 4cqw 25cqw;
+  display: flex;
+  align-items: center;
+  gap: 2.5cqw;
+  padding: 3cqw;
+  border-radius: 5cqw;
+  background: var(--sheet);
+  box-shadow:
+    0 0 0 1px var(--edge),
+    0 2cqw 7cqw #0003;
+  font-weight: 600;
+  img {
+    width: 8cqw;
+    border-radius: 2cqw;
+  }
+  span {
+    flex: 1;
+    white-space: nowrap;
+  }
+  b {
+    padding: 1.5cqw 3.5cqw;
+    border-radius: 9cqw;
+    box-shadow: inset 0 0 0 1px var(--rule);
+  }
+}
+.guide .droid .offer .here {
+  border-radius: 9cqw;
+}
+.droid .veil {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: #0006;
+}
+.droid .over {
+  position: absolute;
+  z-index: 2;
+  border-radius: 6cqw;
+  background: var(--sheet);
+  box-shadow: 0 2cqw 8cqw #0004;
+}
+.droid .over.menu {
+  top: 13cqw;
+  right: 3cqw;
+  width: 66cqw;
+  padding: 2cqw;
+  > span {
+    display: block;
+    padding: 2.6cqw 3.5cqw;
+    white-space: nowrap;
+  }
+  .here {
+    outline-offset: -2px;
+    font-weight: 600;
+  }
+}
+.droid .over.question {
+  inset: 68cqw 8cqw auto;
+  padding: 6cqw;
+  > b {
+    font-size: 5cqw;
+  }
+  > div {
+    display: flex;
+    align-items: center;
+    gap: 3cqw;
+    margin-block: 5cqw;
+  }
+  img {
+    width: 12cqw;
+    border-radius: 3cqw;
+  }
+  p {
+    display: flex;
+    justify-content: flex-end;
+    gap: 5cqw;
+    margin: 0;
+    font-size: inherit;
+    color: var(--blue);
+    font-weight: 600;
+  }
+  p > * {
+    padding: 1cqw 2.5cqw;
+  }
+}
+.guide .prefs {
+  aspect-ratio: 390/844;
+  overflow: hidden;
+  padding: 14cqw 4cqw 0;
+  background: #f2f2f7;
+  color: #1b1b1f;
+  font: 400 5cqw/1.25 system-ui;
+  letter-spacing: -0.01em;
+  > b {
+    display: block;
+    margin-block: 2cqw 6cqw;
+    text-align: center;
+    font-weight: 600;
+  }
+  > div:not(.top) {
+    margin-bottom: 7cqw;
+    border-radius: 6cqw;
+    background: #fff;
+  }
+  > div > span {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 3cqw;
+    min-height: 15.5cqw;
+    padding: 2cqw 4.5cqw;
+  }
+  > div > span + span:not(.here):not(.here + span) {
+    box-shadow: inset 0 1px #7f7f8a26;
+  }
+  > div > .here {
+    border-radius: 6cqw;
+    outline-offset: -2px;
+    font-weight: 600;
+  }
+  .ic {
+    flex: none;
+    width: 4cqw;
+    height: 4cqw;
+    opacity: 0.4;
+    rotate: 180deg;
+  }
+  /* A switch. */
+  i {
+    flex: none;
+    width: 15cqw;
+    height: 7cqw;
+    border-radius: 4cqw;
+    background: radial-gradient(circle at 5cqw 50%, #fff 2.9cqw, #0000 3cqw) #7f7f8a66;
+  }
+  i.on {
+    background: radial-gradient(circle at 10cqw 50%, #fff 2.9cqw, #0000 3cqw) #34c759;
+  }
+}
+:root[data-theme="dark"] .guide .prefs {
+  background: #000;
+  color: #f5f5f7;
+  > div:not(.top) {
+    background: #1c1c1e;
+  }
+}
+@media (max-width: 1000px) {
+  #topic .guide,
+  #topic .guide.few {
+    grid-template-columns: repeat(var(--steps), min(66vw, 250px));
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    margin-inline: calc(-1 * var(--pad));
+    margin-top: 0;
+    /* With room for the shadows. */
+    padding: 24px var(--pad) 40px;
+  }
+  #topic .guide.few.flat {
+    grid-template-columns: repeat(var(--steps), min(82vw, 340px));
+  }
+  #topic .guide > li {
     scroll-snap-align: center;
   }
 }
@@ -3346,6 +4403,37 @@ kbd {
   width: 2px;
   background: var(--blue);
 }
+.store {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  padding: clamp(28px, 6vw, 64px) clamp(18px, 4vw, 48px);
+  border-radius: 16px;
+  background: linear-gradient(#0b4fc4, #0a2550);
+  color: #fff;
+  box-shadow: 0 0 0 1px var(--edge);
+}
+.store img {
+  border-radius: 16px;
+}
+.store b {
+  display: block;
+  font-size: 26px;
+}
+.store span {
+  color: #7fd0ff;
+  font-size: 15px;
+}
+.store i {
+  margin-left: auto;
+  padding: 10px 32px;
+  border-radius: 4px;
+  background: #60cdff;
+  color: #000;
+  font-style: normal;
+  font-weight: 600;
+}
 .start {
   display: grid;
   justify-items: start;
@@ -3458,4 +4546,13 @@ kbd {
     overflow-wrap: anywhere;
     padding-block: 10px;
   }
+}
+
+/* Names of settings can be longer than a phone is wide. */
+#topic :is(p, li) {
+  overflow-wrap: anywhere;
+}
+:lang(ja) :is(h1, h2, summary) {
+  overflow-wrap: anywhere;
+  word-break: auto-phrase;
 }

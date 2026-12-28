@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createFolder, listFolders } from "./folders";
+import { plainPath } from "./programs";
 
 test("folders are there in their order, also those that are linked to", async () => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "veynode-folders-")));
@@ -29,4 +30,9 @@ test("a new folder is made where it was asked for, and nowhere else", async () =
   for (const name of ["..", ".", "../out", "a/b", "/tmp"])
     await expect(createFolder(home, name)).rejects.toThrow("cannot have this name");
   expect((await listFolders(home)).folders.map((folder) => folder.name)).toEqual(["new one"]);
+});
+
+test("leading tilde expands to the home folder", async () => {
+  expect((await listFolders("~")).path).toBe(plainPath(homedir()));
+  expect((await listFolders("~/")).path).toBe(plainPath(homedir()));
 });

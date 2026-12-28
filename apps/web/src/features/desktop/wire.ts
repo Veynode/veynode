@@ -1,6 +1,6 @@
 import type { DesktopSystem } from "@veynode/protocol"
 
-import { type Frame, HEAD, MAGIC, readFrame } from "../../shell/frames"
+import { type Frame, HEAD, MAGIC, messageOf, readFrame } from "../../shell/frames"
 import type { Place } from "../../shell/pad/view"
 import type { Sound as Heard } from "../../shell/sound/player"
 
@@ -8,20 +8,9 @@ import type { Sound as Heard } from "../../shell/sound/player"
 const RECORD = 16
 /** Before a sound is when it was heard. */
 const SOUND_HEAD = 8
-const TYPE = { ack: 2, input: 3, cursor: 6, sound: 8, microphone: 9, audio: 10, mask: 11 }
+const TYPE = { input: 3, cursor: 6, sound: 8, microphone: 9, audio: 10, mask: 11 }
 /** The flag of a sound that is PCM and not Opus. */
 const PCM = 1
-
-const message = (type: number, generation: number, sequence: number, size: number) => {
-  const view = new DataView(new ArrayBuffer(HEAD + size))
-  view.setUint32(0, MAGIC)
-  view.setUint8(4, 1)
-  view.setUint8(5, type)
-  view.setUint32(8, generation)
-  view.setUint32(12, sequence)
-  view.setUint32(16, size)
-  return view
-}
 
 /** `pixels` undefined: the usual arrow. */
 export type Cursor = {
@@ -56,23 +45,16 @@ export function readMessage(bytes: Uint8Array): Frame | Cursor | Sound | Audio |
   return { type: "cursor", width, height, hotX, hotY, pixels: pixels.length > 0 ? pixels : undefined }
 }
 
-/** The frame is drawn, or dropped. `waited`: how many ms after it came. */
-export function ackOf(generation: number, sequence: number, waited: number): Uint8Array {
-  const view = message(TYPE.ack, generation, sequence, 4)
-  view.setUint32(HEAD, Math.max(0, Math.round(waited * 1000)))
-  return new Uint8Array(view.buffer)
-}
-
 /** Whether the sound is to come. The pictures always do. */
 export function maskOf(generation: number, sound: boolean): Uint8Array {
-  const view = message(TYPE.mask, generation, 0, 1)
+  const view = messageOf(TYPE.mask, generation, 0, 1)
   view.setUint8(HEAD, sound ? 3 : 1)
   return new Uint8Array(view.buffer)
 }
 
 /** What the microphone here hears: PCM of 48 kHz, mono, 16 bit. */
 export function speechOf(generation: number, sequence: number, pcm: Uint8Array): Uint8Array {
-  const view = message(TYPE.microphone, generation, sequence, pcm.length)
+  const view = messageOf(TYPE.microphone, generation, sequence, pcm.length)
   view.setUint16(6, PCM)
   const bytes = new Uint8Array(view.buffer)
   bytes.set(pcm, HEAD)
@@ -100,7 +82,7 @@ export const LINE_PX = 8
 
 /** One thing the person did, as the message that tells it. */
 export function inputOf(input: Input, generation: number): Uint8Array {
-  const view = message(TYPE.input, generation, 0, RECORD)
+  const view = messageOf(TYPE.input, generation, 0, RECORD)
   const record = (type: number, code = 0, value = 0) => {
     view.setUint8(HEAD, type)
     view.setUint16(HEAD + 2, code)

@@ -52,7 +52,11 @@ export function ScheduledPage() {
     const online = places.some(({ view }) => view.status === "online")
     return (
       <Page>
-        {online ? <Empty title="Update Veynode on your computer to schedule tasks" /> : <NotConnected main />}
+        {online ? (
+          <Empty title="Update Veynode on your computer to schedule tasks" sticker="calendar" main />
+        ) : (
+          <NotConnected main />
+        )}
       </Page>
     )
   }
@@ -143,9 +147,11 @@ function TaskRow(one: Extract<Line, { kind: "task" }>) {
       ? (newsOf(place) ?? "Working")
       : task.paused === "failures"
         ? `Paused after 3 failures: ${run?.said ?? ""}`
-        : look
-          ? run?.said
-          : plan
+        : task.paused === "chat"
+          ? "Paused: its chat was deleted"
+          : look
+            ? run?.said
+            : plan
   return (
     <ActionsRow part={part}>
       <Action

@@ -137,6 +137,7 @@ export class Unseen {
       return page.encoder?.webContents.send("listen", page.form);
     }
     if (method === "Veynode.hide") return hide(page);
+    if (method === "Veynode.tools") return { targetId: await this.#openTools(page) };
   }
 
   closeAll(): void {
@@ -208,6 +209,20 @@ export class Unseen {
       return window.webContents;
     };
     return { action: "allow", createWindow };
+  }
+
+  /** Chromium's own tools for a page, as one more page: by itself Electron would show them on this computer. */
+  async #openTools({ window: { webContents: page } }: Shown): Promise<string> {
+    const window = new BrowserWindow({
+      ...SEEN_BY_NOBODY,
+      ...{ width: 1000, height: 600, frame: false },
+      webPreferences: { backgroundThrottling: false },
+    });
+    const opened = new Promise<void>((resolve) => page.once("devtools-opened", () => resolve()));
+    page.setDevToolsWebContents(window.webContents);
+    page.openDevTools({ mode: "detach", activate: false });
+    await opened;
+    return this.#take({ window, opener: String(page.id) });
   }
 
   #close(targetId: string): void {

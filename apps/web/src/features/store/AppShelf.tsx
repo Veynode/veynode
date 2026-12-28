@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import type { StoreApp } from "@veynode/protocol"
-import { AppSticker, Button, ROW_MARK, Spinner } from "@veynode/ui"
+import { AppSticker, Button, ROW_MARK, Spinner, Sticker } from "@veynode/ui"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
@@ -8,7 +8,7 @@ import { useAppNavigator } from "../../navigation"
 import { AppIcon } from "../../shell/AppIcon"
 import { NotConnected } from "../../shell/NotConnected"
 import { useServerSignIn, whyNoSignIn } from "../../shell/server-sign-in"
-import { foundApps, serverOf, stateOf, wantsSignIn } from "./apps"
+import { foundApps, GIT, serverOf, stateOf, wantsSignIn } from "./apps"
 import { Line, OwnLine } from "./parts"
 import { appPictureQuery, appsQuery } from "./queries"
 import { useInstallApp } from "./use-install-app"
@@ -21,7 +21,7 @@ export function AppShelf({ query }: { query: string }) {
   const { data, error, refetch } = useQuery(appsQuery(there))
   if (!first) return <NotConnected />
   const only = there.length === 1 ? first : undefined
-  const found = foundApps(data ?? [], query, there)
+  const found = foundApps([GIT, ...(data ?? [])], query, there)
   const withPicture = found.filter(({ hasPicture }) => hasPicture)
   // Two in a row: one alone would leave a hole beside it, so it is a line as the others.
   const pictured = withPicture.slice(0, withPicture.length - (withPicture.length % 2))
@@ -133,6 +133,7 @@ function Get({ app, place, more }: { app: StoreApp; place: Place; more: () => vo
 
 /** That of the list, which is there at once. Without one it is what its server gives once a computer has it. */
 export function StoreAppIcon({ app, there, size }: { app: StoreApp; there: Place[]; size: number }) {
+  if (app === GIT) return <Sticker kind="git" size={size} />
   const place = there.find((one) => serverOf(app, one))
   const server = place && serverOf(app, place)
   if (app.icon !== undefined || !server) return <AppSticker name={app.name} logo={app.icon} size={size} flat={false} />

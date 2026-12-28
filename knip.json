@@ -11,7 +11,14 @@
       "entry": ["src/main.ts"]
     },
     "apps/node": {
-      "entry": ["src/main.ts", "src/main/window/{main,preload,recorder,extension,starter}.ts"]
+      "entry": [
+        "src/main.ts",
+        "src/main/gateway-program.ts",
+        "src/main/window/{main,preload,recorder,extension,starter}.ts"
+      ]
+    },
+    "apps/relay-cf": {
+      "ignoreDependencies": ["wrangler"]
     },
     "apps/web": {
       "entry": ["src/routes/**/*.tsx", "src/router/client.tsx"]

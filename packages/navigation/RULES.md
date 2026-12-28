@@ -44,10 +44,10 @@ Read this before you add a page, an overlay or a menu, or change this package. T
 
 - **D1** On a phone every page in the stack stays mounted, out of sight and `inert`. On a wide screen only the top page of each region is mounted. `stack`
 - **D2** A page unmounts when it is popped, when its tab is left, and when the layout changes between phone and wide. State that must outlive that is in a store keyed by id: chats, terminals, remote screens, unsent text. `page`
-- **D3** A page that is mounted is not always seen. Whatever should run only while it is seen (a video, a poll, a shortcut) asks `usePage().active`. `page`
+- **D3** A page that is mounted is not always seen. Whatever should run only while it is seen (a video, a poll, a shortcut) asks `usePage().active`; what has to go on again as soon as a finger drags the page over it aside asks `usePageShown()`. `page`
 - **D4** Scroll inside `PageScroll`. It remembers its position per page; a chat uses `anchor="end"`. The document does not scroll. `page`
 - **D5** A page that throws is replaced where it is, with a way to try again, and the pages around it go on. Wrap each page in its own error boundary through `renderPage`. `page`
-- **D6** A page that takes a while to draw gets `prepare` on the links to it: on a phone it is built while the link is still pressed. It may go again without having been seen, so nothing may happen only because it is mounted: that waits for `usePage().active`. `page`
+- **D6** A page that takes a while to draw gets `prepare` on the links to it: it is built while the link is still pressed, on a wide screen in the slots that `SplitView` `prepares`. It may go again without having been seen, so nothing may happen only because it is mounted: that waits for `usePage().active`. `page`
 
 ### E. Edges and layout
 
@@ -81,8 +81,8 @@ Read this before you add a page, an overlay or a menu, or change this package. T
 
 - **H1** A new move takes over from the one still running. Do not block input until an animation has ended. `stack`
 - **H2** With "Reduce motion" on, pages change at once. `stack`
-- **H3** In a Safari tab on iOS the swipe from the edge is the browser's own, and the stack does not answer it with a second animation. Elsewhere on touch the stack does it. `stack`
-- **H4** Something dragged sideways (a slider, a carousel) stays clear of the left 28 px. What needs every touch for itself, such as a remote screen, has `touch-action: none`: no swipe starts on it. `page`
+- **H3** In a Safari tab on iOS the swipe from the edge is the browser's own, and the stack does not answer it with a second animation. On Android the swipe is the system's, also in an installed app, and the stack animates the Back it ends in. Elsewhere on touch the stack does it, and in an app on an iPhone's home screen from anywhere on the page. `stack`
+- **H4** Something dragged sideways (a slider, a carousel) stays clear of the left 28 px, and has `touch-action: pan-y`, or a drag to the right on it goes back in an app on an iPhone's home screen. What scrolls sideways needs neither. What needs every touch for itself, such as a remote screen, has `touch-action: none`: no swipe starts on it. `page`
 - **H5** A `cover` page comes from below and has no edge swipe, so it needs a visible way to close it. `page`
 - **H6** An `<iframe>` keeps the touches on it, so no swipe starts there. One that runs to the left edge gets a narrow empty element over that edge. `page`
 
@@ -107,7 +107,7 @@ Checked against `apps/web` and `packages/*` on 2026-12-22.
 | --- | --- | --- | --- |
 | 1 | C3 | An answer being written on a question card, and the agent and folder chosen on the New page, are still kept in the component | They are lost on going back and when the layout changes |
 | 2 | C5 | Menus and pickers have no part in the history | Back with a menu open leaves the page |
-| 3 | A1, A3, E1, E2, E7 | Only written down here; for A4 and TanStack's own navigation the linter has rules in `apps/web` | Nothing in `bun run check` notices when they are broken |
+| 3 | A1, A3, E7 | Only written down here. For A4 and TanStack's own navigation the linter has rules in `apps/web`; E1, E2 and E3 are looked for by `scripts/check-pages.ts` | Nothing in `bun run check` notices when they are broken |
 | 4 | E7 | `SplitView` does not run under Safari's bars | None seen on a phone in landscape (iPhone 18 Pro, iOS 27.3): Safari has a toolbar of its own at the top there, and behind the view is the same paper |
 
 ## 4. Acceptance

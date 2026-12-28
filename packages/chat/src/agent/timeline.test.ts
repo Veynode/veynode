@@ -11,6 +11,7 @@ import {
   type ToolCallUpdate,
   toldCall,
   type ToolKind,
+  writeSelection,
 } from "@veynode/protocol"
 
 import { picturesOf } from "./pictures"
@@ -23,6 +24,8 @@ import {
   follow,
   goesBack,
   lastApp,
+  withAppsComing,
+  loosePictures,
   partOf,
   precede,
   type Timeline,
@@ -293,24 +296,26 @@ test("a plan changes where it stands, and the next turn has its own", () => {
 
 test("what the person does by hand waits beyond the turn, until they say how it went", () => {
   const takeover = { task: "Sign in", reason: "It is yours", until: "It opens" }
-  const asked = ["a", "b", "c", "d", "e"].map((requestId) => ({ type: "takeover" as const, requestId, takeover }))
+  const asked = ["a", "b", "c", "d", "e", "f"].map((requestId) => ({ type: "takeover" as const, requestId, takeover }))
   const back = (requestId: string, done: boolean): SessionEntry => ({
     type: "answer",
     requestId,
     answer: { kind: "handed_back", done },
   })
   const skipped: SessionEntry = { type: "answer", requestId: "c", answer: { kind: "decline" } }
+  const refused: SessionEntry = { type: "answer", requestId: "e", answer: { kind: "decline", refused: true } }
   const ended: SessionEntry = {
     type: "answer",
     requestId: "d",
     answer: { kind: "handed_back", done: true, ended: true },
   }
-  const { items } = read(prompt, ...asked, end, back("a", true), back("b", false), skipped, ended)
+  const { items } = read(prompt, ...asked, end, back("a", true), back("b", false), skipped, ended, refused)
   expect(items.slice(1).map((item) => item.kind === "takeover" && item.answer)).toEqual([
     "done",
     "failed",
     "skipped",
     "ended",
+    "declined",
     undefined,
   ])
 })
@@ -367,7 +372,9 @@ test("a summary of the context keeps its numbers, and does not run on after its 
     })
   const begun = summing("in_progress")
   const done = summing("completed", { preTokens: 369_039, postTokens: 18_284 })
-  expect(read(prompt, begun).items[1]).toMatchObject({ summary: "running" })
+  expect(read(prompt, begun).items[1]).toMatchObject({ summary: "running", startedAt: 2000 })
+  // Told again, it goes on since then.
+  expect(read(prompt, begun, begun).items[1]).toMatchObject({ summary: "running", startedAt: 2000 })
   const { items } = read(prompt, begun, done, summing("completed"))
   expect(items).toMatchObject([{}, { summary: "done", detail: "369K → 18K" }])
   expect(read(prompt, begun, end).items[1]).toMatchObject({ summary: undefined })
@@ -511,6 +518,19 @@ test("the last App may run in the conversation, once its tool is done", () => {
   expect(lastApp(cutAfter(all, 2))).toMatchObject({ id: "a2" })
 })
 
+test("an App runs in the conversation from when the agent begins to write what it shows, and through its tool's work", () => {
+  const call: SessionEntry = {
+    type: "update",
+    update: { sessionUpdate: "tool_call", toolCallId: "t", title: "preview" },
+  }
+  const early = withAppsComing(read(prompt, call), [{ ...priceApp, toolCallId: "t", input: { part: 1 } }])
+  expect(lastApp(early)).toMatchObject({ id: "a1", partial: true, input: { part: 1 }, call: { id: "t" } })
+  // The log has it now.
+  const working = withAppsComing(read(prompt, call, shown("t")), [{ ...priceApp, toolCallId: "t" }])
+  expect(lastApp(working, (id) => id === "a1")).toMatchObject({ id: "a1", input: priceApp.input })
+  expect(lastApp(working, (id) => id === "a1")).not.toHaveProperty("partial")
+})
+
 test("an App that the person opened does not run in the conversation, nor end the one that does", () => {
   const own: SessionEntry = { type: "app", app: { ...priceApp, id: "a2" } }
   const opened = [own, { ...returned, appId: "a2" }] satisfies SessionEntry[]
@@ -539,10 +559,16 @@ test.each([{ app: "a1" }, { server: "dice" }])("what %p asks outlives the turn, 
 })
 
 test("a prompt says which Apps' words went with it, also of one from before the timeline", () => {
-  const events = log(prompt, shown(), returned, end, { ...prompt, apps: ["Price preview"] })
+  const events = log(prompt, shown(), returned, end, {
+    ...prompt,
+    apps: ["Price preview"],
+    appTexts: ["20% is chosen"],
+  })
   const earlier = { seq: 5, at: 5, running: false, apps: [["Price preview", "prices"]] satisfies [string, string][] }
   for (const part of [{ events }, { events: events.slice(4), earlier }])
-    expect(partOf(part).items.at(-1)).toMatchObject({ files: [{ name: "Price preview", app: "prices" }] })
+    expect(partOf(part).items.at(-1)).toMatchObject({
+      files: [{ name: "Price preview", app: "prices", opens: { text: "20% is chosen" } }],
+    })
 })
 
 test("a call lets go of its long texts when it ends, and they are in the log of it", () => {
@@ -704,4 +730,17 @@ test("a timeline without its beginning says when something from there goes on", 
   ).toBeUndefined()
   // It begins with the log: there is nothing to go back to.
   expect(goesBack(extend(emptyTimeline, events), log(about("long ago")), none)).toBeUndefined()
+})
+
+test("a window has its picture in its card, also when the same one was sent twice, and another picture stands alone", () => {
+  const image = (data: string) => ({ type: "image" as const, data, mimeType: "image/png" })
+  const window = { type: "text" as const, text: writeSelection({ app: "Notes", text: "Milk", pictures: 1 }) }
+  const content = [window, image("AAAA"), window, image("BBBB"), image("CCCC")]
+  const [item] = extend(emptyTimeline, log({ type: "prompt", content })).items
+  if (item?.kind !== "prompt") throw new Error("It is no prompt")
+  expect(item.files.map(({ name, pictures }) => [name, pictures])).toEqual([
+    ["Notes", [0]],
+    ["Notes", [1]],
+  ])
+  expect(loosePictures(item).map(([place]) => place)).toEqual([2])
 })

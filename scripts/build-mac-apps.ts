@@ -1,19 +1,31 @@
 /**
- * Builds the program that knows the apps of a Mac, and hears both Command keys. `bring-programs.ts` puts it beside the
- * node, whose `src/bench/apps.ts` and `src/mcp/front-window.ts` start it. It needs no permission of macOS: of the keyboard it
+ * Builds the program that knows the apps of a Mac, makes pictures of windows small, hears both Command keys, and has Veynode in the menu bar.
+ * `bring-for-mac.ts` puts it beside the node, whose `src/bench/apps.ts`, `src/bench/windows.ts`, `src/mcp/front-window.ts` and `src/server/tray.ts` start it. It needs no permission of macOS: of the keyboard it
  * hears only which of ⌘ ⇧ ⌃ ⌥ are held, and nothing that is typed.
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
+import { CASE, SCREEN, STALK } from "./build-mac-icon";
+
+/** The logo in one colour, which the menu bar has black or white. */
+const MARK = `<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='-340 -405 680 700'>
+<path fill-rule='evenodd' d='${CASE}${SCREEN}'/><path d='${STALK}' fill='none' stroke='#000' stroke-width='44' stroke-linecap='round'/>
+<circle cx='62' cy='-352' r='48'/><rect x='-120' y='-104' width='64' height='124' rx='32'/><rect x='64' y='-104' width='64' height='124' rx='32'/></svg>`;
+
 const SOURCE = String.raw`
 /*
  * mac-apps list: prints the apps there are as JSON, those that are open first.
  * mac-apps icon <path of an app> <pixels>: prints its icon as a PNG.
+ * mac-apps shrink <png> <jpg> <pixels> [<x> <y> <width> <height>]: writes it as a JPEG whose longer side is not above that, and without the shadow
+ * that a window has around it. With the last four only that part of the window, each from 0 to 1.
  * mac-apps watch: prints a line of JSON each time both Command keys are down, about the app in front. It ends with
  * its input, so not later than whoever has started it.
+ * mac-apps tray: has Veynode in the menu bar. Each line of its input says what the chats do. It prints open, new or quit when that was
+ * chosen, and ends as above.
  */
 #import <AppKit/AppKit.h>
+#import <ImageIO/ImageIO.h>
 
 static void print(id what) {
   NSData *line = [NSJSONSerialization dataWithJSONObject:what options:0 error:nil];
@@ -78,6 +90,57 @@ static int icon(NSString *path, int side) {
   return fwrite(png.bytes, 1, png.length, stdout) == png.length ? 0 : 1;
 }
 
+/* The shadow of a window lets more through than this, and hardly any window does. */
+enum { SOLID = 180 };
+
+/* Where a picture is not clear, seen from its middle. All of it where it has no clear edges. */
+static CGRect solid_part(CGImageRef picture) {
+  size_t width = CGImageGetWidth(picture), height = CGImageGetHeight(picture);
+  CGRect all = CGRectMake(0, 0, width, height);
+  CGImageAlphaInfo alpha = CGImageGetAlphaInfo(picture);
+  if (alpha == kCGImageAlphaNone || alpha == kCGImageAlphaNoneSkipLast || alpha == kCGImageAlphaNoneSkipFirst) return all;
+  /* Only how solid it is, a byte for each pixel. */
+  CGContextRef drawn = CGBitmapContextCreate(NULL, width, height, 8, width, NULL, (CGBitmapInfo)kCGImageAlphaOnly);
+  if (!drawn) return all;
+  CGContextDrawImage(drawn, all, picture);
+  const unsigned char *at = CGBitmapContextGetData(drawn);
+  size_t left = 0, right = width, top = 0, bottom = height;
+  const unsigned char *line = at + height / 2 * width, *column = at + width / 2;
+  while (left < right && line[left] < SOLID) left++;
+  while (right > left && line[right - 1] < SOLID) right--;
+  while (top < bottom && column[top * width] < SOLID) top++;
+  while (bottom > top && column[(bottom - 1) * width] < SOLID) bottom--;
+  CGContextRelease(drawn);
+  return left < right && top < bottom ? CGRectMake(left, top, right - left, bottom - top) : all;
+}
+
+static int shrink(NSString *from, NSString *to, int most, CGRect part) {
+  CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:from], NULL);
+  CGImageRef picture = source ? CGImageSourceCreateImageAtIndex(source, 0, NULL) : NULL;
+  if (!picture || most < 1) return 1;
+  CGRect solid = solid_part(picture);
+  CGImageRef window = CGImageCreateWithImageInRect(picture, CGRectIntegral(CGRectMake(
+    solid.origin.x + part.origin.x * solid.size.width, solid.origin.y + part.origin.y * solid.size.height,
+    part.size.width * solid.size.width, part.size.height * solid.size.height)));
+  if (!window) return 1;
+  double width = CGImageGetWidth(window), height = CGImageGetHeight(window), by = MIN(1, most / MAX(width, height));
+  CGRect small = CGRectMake(0, 0, MAX(1, round(width * by)), MAX(1, round(height * by)));
+  CGColorSpaceRef colors = CGImageGetColorSpace(window);
+  if (!colors || CGColorSpaceGetModel(colors) != kCGColorSpaceModelRGB) colors = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  CGContextRef drawn = CGBitmapContextCreate(NULL, small.size.width, small.size.height, 8, 0, colors, (CGBitmapInfo)kCGImageAlphaNoneSkipLast);
+  if (!drawn) return 1;
+  /* The corners of a window are clear, and a JPEG has them black otherwise. */
+  CGContextSetRGBFillColor(drawn, 1, 1, 1, 1);
+  CGContextFillRect(drawn, small);
+  CGContextSetInterpolationQuality(drawn, kCGInterpolationHigh);
+  CGContextDrawImage(drawn, small, window);
+  CGImageRef made = CGBitmapContextCreateImage(drawn);
+  CGImageDestinationRef file = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:to], CFSTR("public.jpeg"), 1, NULL);
+  if (!made || !file) return 1;
+  CGImageDestinationAddImage(file, made, (__bridge CFDictionaryRef)@{(id)kCGImageDestinationLossyCompressionQuality : @0.7});
+  return CGImageDestinationFinalize(file) ? 0 : 1;
+}
+
 /* Not its windows: whoever lists these is asked about by macOS, as if it recorded the screen. */
 static void tell_front(void) {
   NSRunningApplication *app = NSWorkspace.sharedWorkspace.frontmostApplication;
@@ -113,11 +176,67 @@ static int watch(void) {
   return 0;
 }
 
+@interface Tray : NSObject
+@end
+@implementation Tray
+- (void)say:(NSMenuItem *)item {
+  puts([item.representedObject UTF8String]);
+  fflush(stdout);
+}
+@end
+
+static int tray(void) {
+  [NSApplication sharedApplication];
+  [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+  static Tray *hears;
+  static NSStatusItem *item;
+  hears = [Tray new];
+  item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
+  /* The person may have moved it. */
+  item.autosaveName = @"Veynode";
+  NSImage *mark = [[NSImage alloc] initWithData:[@MARK dataUsingEncoding:NSUTF8StringEncoding]];
+  mark.template = YES;
+  mark.accessibilityDescription = @"Veynode";
+  item.button.image = mark;
+  item.button.toolTip = @"Veynode";
+  NSMenu *menu = [NSMenu new];
+  menu.autoenablesItems = NO;
+  NSMenuItem *words = [menu addItemWithTitle:@"Veynode" action:nil keyEquivalent:@""];
+  words.enabled = NO;
+  [menu addItem:NSMenuItem.separatorItem];
+  void (^add)(NSString *, NSString *) = ^(NSString *title, NSString *says) {
+    NSMenuItem *one = [menu addItemWithTitle:title action:@selector(say:) keyEquivalent:@""];
+    one.target = hears;
+    one.representedObject = says;
+  };
+  add(@"Open Veynode", @"open");
+  add(@"New Chat", @"new");
+  [menu addItem:NSMenuItem.separatorItem];
+  /* Not "Quit": that is in the menu of the window, after which the chats go on. */
+  add(@"Stop Veynode", @"quit");
+  item.menu = menu;
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+    char line[400];
+    while (fgets(line, sizeof line, stdin)) {
+      line[strcspn(line, "\r\n")] = 0;
+      NSString *told = @(line);
+      if (told) dispatch_async(dispatch_get_main_queue(), ^{ words.title = told; });
+    }
+    exit(0);
+  });
+  [NSApp run];
+  return 0;
+}
+
 int main(int argc, char **argv) {
   @autoreleasepool {
     if (argc == 2 && strcmp(argv[1], "list") == 0) return list();
     if (argc == 4 && strcmp(argv[1], "icon") == 0) return icon(@(argv[2]), atoi(argv[3]));
+    if ((argc == 5 || argc == 9) && strcmp(argv[1], "shrink") == 0)
+      return shrink(@(argv[2]), @(argv[3]), atoi(argv[4]),
+        argc == 5 ? CGRectMake(0, 0, 1, 1) : CGRectMake(atof(argv[5]), atof(argv[6]), atof(argv[7]), atof(argv[8])));
     if (argc == 2 && strcmp(argv[1], "watch") == 0) return watch();
+    if (argc == 2 && strcmp(argv[1], "tray") == 0) return tray();
   }
   return 2;
 }
@@ -126,8 +245,11 @@ int main(int argc, char **argv) {
 export async function buildMacApps(program: string, identity = "-"): Promise<void> {
   const source = `${program}.m`;
   mkdirSync(dirname(program), { recursive: true });
-  writeFileSync(source, SOURCE);
-  await Bun.$`xcrun clang -Os -Wall -Werror -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -framework AppKit -o ${program} ${source}`;
+  writeFileSync(
+    source,
+    SOURCE.replace("@MARK", () => `@${JSON.stringify(MARK)}`),
+  );
+  await Bun.$`xcrun clang -Os -Wall -Werror -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -framework AppKit -framework ImageIO -o ${program} ${source}`;
   rmSync(source);
   const time = identity === "-" ? "--timestamp=none" : "--timestamp";
   await Bun.$`codesign --force --options runtime ${time} --sign ${identity} ${program}`.quiet();

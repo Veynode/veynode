@@ -85,6 +85,10 @@
 :is([data-slot="button"], [data-slot="toggle"])[data-size^="icon"] {
   width: var(--control);
 }
+/* Its box is squeezed beside a long label, unlike an icon. */
+[data-slot="button"] [data-slot="spinner"] {
+  flex-shrink: 0;
+}
 [data-slot="button"] {
   box-shadow: none;
 }
@@ -116,6 +120,10 @@
 [data-slot="tabs-trigger"] {
   border-radius: calc(var(--control) / 2 - 9px);
 }
+/* Vertical tabs align at the start, outside Tailwind's layer so unlayered `.justify-center` rules cannot center them. */
+[data-slot="tabs-list"][data-orientation="vertical"] > [data-slot="tabs-trigger"] {
+  justify-content: flex-start;
+}
 /* A line of news. In a layer: a place may hide it, or lay it over a picture. */
 @layer components {
   [data-slot="notice"] {
@@ -130,6 +138,29 @@
 /* On the corner of a block of code: 24px on a phone too, or it would cover the first line. */
 [data-slot="copy-button"] {
   border-radius: 6px;
+}
+/* What a click does something with has the hand, whatever it is drawn as, and what is off the arrow. Only here: no part
+   says it of itself, but for what is dragged or drawn on. Outside the layers, so that it wins over shadcn's own. */
+:where(
+  a[href],
+  button,
+  summary,
+  select,
+  [role="button"],
+  [role="tab"],
+  [role="switch"],
+  [role="checkbox"],
+  [role="radio"],
+  [role="option"],
+  [role^="menuitem"],
+  label:has([role="switch"], [role="checkbox"], [role="radio"])
+) {
+  cursor: pointer;
+}
+:where(button, input, select, textarea):where(:disabled),
+:where([role]):where([data-disabled], [aria-disabled="true"]),
+:where(label):where(:has([role][data-disabled])) {
+  cursor: default;
 }
 /* Where the keyboard is: one ring for everything it reaches. What fills its place, as a row or a tab does, has it
    inside, and a field on its line. A menu shows its row by its ground instead. */
@@ -262,6 +293,27 @@ html[data-pressed] :where(a, button):focus-visible {
     font-size: var(--text-lg);
   }
 }
+/* The 2px between two rows are theirs too, unseen: or the hand would blink to an arrow there. */
+@variant md {
+  [data-slot="sidebar-menu-button"],
+  [data-slot="sidebar-menu-sub-button"] {
+    position: relative;
+    &::before,
+    &::after {
+      position: absolute;
+      inset: 100% 0 auto;
+      height: 1px;
+      content: "";
+    }
+    &::before {
+      inset: auto 0 100%;
+    }
+  }
+  [data-slot="sidebar-menu-button"] {
+    overflow: clip;
+    overflow-clip-margin: 1px;
+  }
+}
 /* Folded to its icons, a row has 16px for its icon: a 24px sticker stays in the middle of it. */
 [data-collapsible="icon"] [data-slot="sidebar-menu-button"] > [data-sticker] {
   margin-inline: -4px;
@@ -295,39 +347,61 @@ html[data-pressed] :where(a, button):focus-visible {
 [data-slot="bubble"][data-variant="default"] [data-slot="shine"] {
   -webkit-text-stroke: 0.5px transparent;
 }
-/* What was looked for in a text. The browser draws it over that by itself: see `markWords` of the web app. */
-::highlight(found) {
-  background: color-mix(in oklab, var(--primary) 15%, transparent);
+/* What was looked for in a text. The browser draws it over that by itself: see `markWords` of the web app. `data-marks`:
+   something was. Chromium works out each of these for every element there is, which doubles all it does for styles. */
+[data-marks] ::highlight(found) {
+  background: color-mix(in oklab, var(--primary) 16%, transparent);
 }
-::highlight(found-now) {
-  background: color-mix(in oklab, var(--primary) 42%, transparent);
+.dark[data-marks] ::highlight(found) {
+  background: color-mix(in oklab, var(--primary) 36%, transparent);
 }
-[data-slot="bubble"][data-variant="default"] ::highlight(found) {
+/* The present one is filled, so that it is told from the others at once, and from a selection. */
+[data-marks] ::highlight(found-now) {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+[data-marks] [data-slot="bubble"][data-variant="default"] ::highlight(found) {
   background: color-mix(in oklab, var(--primary-foreground) 24%, transparent);
 }
-[data-slot="bubble"][data-variant="default"] ::highlight(found-now) {
+[data-marks] [data-slot="bubble"][data-variant="default"] ::highlight(found-now) {
   color: var(--primary);
   background: var(--primary-foreground);
 }
-/* A name after an @. Its ground is a shadow and no padding, so that the words stay where they are. */
+/* The @ of a name, as wide as an icon and the space behind it: a field can only be told so by a font. This one has
+   nothing but an @ in the middle of 1.6em, drawn for it. */
+@font-face {
+  font-family: "Mention Sign";
+  src: url("data:font/woff2;base64,d09GMgABAAAAAAJ0AAoAAAAABBgAAAIqAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAANAqDPIMrATYCJAMGCwYABCAFbwcgG00DoI7RJ8sVcc0zlyOukHh4Wmvvz8wJItrEEkQ2kj1lzWXblYQlEoSsMzBOJ/q2k9SgKOS/3YlqUP3+/qa+Z42F35uEIbepCzdgPhZQlGX0gbowouWl29wW5VPgZWB+ndEf5W4TAzoKtwc8A0Cz4Zo3K4y14Ru5TUzCZNEsMyEQxaaiwCibWjmrAwFFFWViiwMUl9C82BZJGkQ8ns6Js729NViCLWosAoFQyNUyTnaKlZUNzcHo6+vp6e3t7+8MMB0RicRiCwu9i4tDQICPj5eXn58TqFqjUShM5bFYKpUMIDmnUDAYnGg+X69XO9jYWFnZKbVaLhezxmQqlVKA/LhazWbzozgcjUZha2lpbW2v0ul4vAwA8ITApDJ0dgoc0SOFHEUqvpfHAsb5B03c/x848WwomD++ePo+P5qrd/ldTMANHBNL3x37XgSFY8uXvw9vh3sHsNC7tqpCD/Zpt+NpBbx3x29bNmyOHzUrwvLbKwoimPdjAR+dsKVTd4iwaRduSqppb69JMsHbJ6EH1GYJ1vZOSaysTKRctbWF/rrI0L65LKRP37BkRqOMdTOdTnHwdDKuaHvP2GIx+6xXu+IMqUAgeLadqkzBO/4hcv6CzyjWdtgBFtdbyFm6QJaKvDuTdJskE8UbgkeRYADcoSatspKoKk6K6zDKNkt6BnlUhoRFM6yTcXvvnpyXdP4/XXRAkCzFKuUpETKBS8OcLFwWP16lUJpyYA4AAA==")
+    format("woff2");
+  unicode-range: U+40;
+}
+/* A name after an @. Its ground is 2px more than its padding: more on the right, as an icon has an empty edge of its own. */
 [data-slot="mention"] {
+  padding: 0 2px 0 1px;
   border-radius: 5px;
   background: color-mix(in srgb, currentColor 14%, transparent);
   box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 14%, transparent);
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
+[data-slot="mention"][data-plain] {
+  padding: 0;
+}
 [data-slot="mention-sign"] {
   position: relative;
+  font-family: "Mention Sign", var(--font-sans);
   -webkit-text-fill-color: transparent;
 }
 [data-slot="mention-icon"] {
   position: absolute;
   inset: 0;
   display: grid;
-  place-content: center;
-  /* Away from the name. */
-  translate: -2px;
+  place-content: center start;
+
+  > * {
+    /* A picture would be made as narrow as the sign, and keep its height. */
+    max-width: none;
+  }
 }
 [data-slot="shine"] {
   background: var(--shine-here, var(--shine));
@@ -359,6 +433,16 @@ html[data-pressed] :where(a, button):focus-visible {
     &:hover {
       background: var(--surface-2);
     }
+  }
+}
+/* The row that led to the page over it, on a phone: it stays pressed until that page leaves, and fades as it goes. */
+a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-menu-sub-button"]) {
+  &:is(:active, [data-followed="there"]) {
+    background: var(--sidebar-active);
+  }
+  &[data-followed="back"]:not(:active) {
+    /* Not before the page has set off. */
+    transition: background-color 300ms ease-in-out 100ms;
   }
 }
 /* A month. Its days are 36px, for a finger 44px, or as wide as a small phone has room for. */
@@ -416,6 +500,10 @@ html[data-pressed] :where(a, button):focus-visible {
     font-weight: 600;
   }
 }
+/* Edge has an eye of its own in the field of a password, beside ours. */
+::-ms-reveal {
+  display: none;
+}
 /* A field is a soft ground with a light line where that ends, which also shows on a grey card. It has its name over it, so
    it need not be the darkest thing on a page. The one that is written in is white, with a line in the accent. */
 :is([data-slot="input"], [data-slot="textarea"]) {
@@ -463,6 +551,20 @@ html[data-pressed] :where(a, button):focus-visible {
 [data-slot="input"][data-filled]:focus {
   border-color: var(--faint);
   background: var(--raised);
+}
+/* What is looked for in a file or a page is written in it all the time. */
+[data-slot="find-bar"] [data-slot="input"][data-filled]:focus {
+  border-color: var(--primary);
+}
+/* In the place of a composer it must not be taken for one: it has the line and the ring of a field that is written in. */
+[data-slot="find-bar"][data-look="composer"] {
+  box-shadow:
+    0 0 0 1.5px var(--primary),
+    0 0 0 5px color-mix(in oklab, var(--primary) 20%, transparent),
+    0 8px 28px rgb(11 13 18 / 0.16);
+  & > div > svg {
+    color: var(--primary);
+  }
 }
 /* What is around it is quiet as well: only what is on, or wrong, stands out. */
 [data-slot="page-bar"]
@@ -596,7 +698,7 @@ html[data-pressed] :where(a, button):focus-visible {
   --secondary: #44444a;
   --accent: #44444a;
 }
-.dark :is([data-slot="dialog-overlay"], [data-slot="sheet-overlay"], [data-slot="drawer-overlay"]) {
+.dark :is([data-slot="dialog-overlay"], [data-slot="drawer-overlay"]) {
   background: rgb(0 0 0 / 0.45);
 }
 /* A toast: a card with the sticker of the thing it is about. All are as wide, so that under each other their stickers,
@@ -631,14 +733,15 @@ html[data-pressed] :where(a, button):focus-visible {
   bottom: -2px;
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
+  /* 16px on the sticker of a toast. */
+  width: calc(var(--picture) * 0.4);
+  height: calc(var(--picture) * 0.4);
   border-radius: 50%;
   background: var(--failed);
   /* `--ground`: what it lies on, where that is no toast. */
   box-shadow: 0 0 0 2px var(--ground, var(--popover));
   color: var(--ground, var(--popover));
-  font-size: 11px;
+  font-size: calc(var(--picture) * 0.275);
   font-weight: 700;
   line-height: 1;
 }
@@ -830,16 +933,6 @@ html[data-stack-tight] [data-slot="dialog-content"] {
   padding-block: 8px;
   --dialog-foot: 8px;
 }
-[data-slot="sheet-content"] {
-  max-height: calc(100% - var(--stack-keyboard, 0px));
-  overflow-y: auto;
-}
-[data-slot="sheet-content"]:not([data-side="top"]) {
-  bottom: var(--stack-keyboard, 0px);
-}
-[data-slot="sheet-content"]:is([data-side="left"], [data-side="right"]) {
-  height: auto; /* from top to bottom, not the whole window */
-}
 [data-slot="drawer-popup"] {
   /* As far from the edges as the page's own content, all round, and about as far in the corners of the screen. */
   --drawer-inset: 1rem;
@@ -864,6 +957,10 @@ html[data-stack-tight] [data-slot="dialog-content"] {
       --under-keyboard: max(0px, var(--stack-keyboard, 0px) - var(--drawer-inset));
       padding-bottom: calc(var(--dialog-foot) + var(--under-keyboard));
       scroll-padding-bottom: var(--under-keyboard);
+      &:has(+ [data-slot="dialog-footer"]) {
+        padding-bottom: calc(var(--dialog-foot) + max(1.75rem, var(--under-keyboard)));
+        scroll-padding-bottom: max(calc(var(--dialog-foot) + 1.75rem), var(--under-keyboard));
+      }
     }
   }
 }
@@ -918,7 +1015,7 @@ html[data-stack-tight] [data-slot="dialog-content"] {
 }
 /* Safari paints the document under its bars, not what is fixed to the window. Where the pages run under them
    (`data-stack-bleed`, @veynode/navigation) a backdrop lies on the document too, and is as tall. */
-html[data-stack-bleed] :is([data-slot="dialog-overlay"], [data-slot="sheet-overlay"], [data-slot="drawer-overlay"]) {
+html[data-stack-bleed] :is([data-slot="dialog-overlay"], [data-slot="drawer-overlay"]) {
   position: absolute;
   min-height: calc(100dvh + var(--stack-bleed-top, 0px) + var(--stack-bleed-bottom, 0px));
 }
@@ -970,6 +1067,11 @@ html[data-stack-bleed] [data-slot="drawer-popup"] {
   grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: 1fr;
   gap: 0;
+}
+/* The usual ground of a bar is that of the card. */
+[data-slot="card"] > [data-slot="item-group"] [data-slot="progress-track"] {
+  height: 6px;
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
 }
 /* The whole row is what is pressed. */
 [data-slot="card"] > [data-slot="item-group"] > * {

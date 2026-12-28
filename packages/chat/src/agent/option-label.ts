@@ -1,3 +1,5 @@
+import type { PermissionOption } from "@veynode/protocol"
+
 const AGAIN = "Yes, and don't ask again for "
 
 /**
@@ -12,4 +14,28 @@ export function labelOf(name: string, command?: string): string {
   const repeats =
     command !== undefined && (scope === `${command} commands` || scope === `commands that start with \`${command}\``)
   return `Always allow ${repeats ? "commands like this" : scope}`
+}
+
+/** So long a word fits into half of a card on a phone. */
+const SHORT = 14
+
+export type Answers = {
+  /** In the order they stand in: yes for good first, and at the end what the person most likely wants. */
+  shown: { option: PermissionOption; label: string; isMain: boolean }[]
+  /** So many at the start are yes for good, and stand apart from the others. */
+  apart: number
+  /** The others are a short yes and no, side by side also on a phone. */
+  isPair: boolean
+}
+
+/** How the answers stand in the card. */
+export function answersOf(options: PermissionOption[], command?: string): Answers {
+  const main = options.find(({ kind }) => kind === "allow_once") ?? options[0]
+  const place = (option: PermissionOption) => (option === main ? 2 : option.kind === "allow_always" ? 0 : 1)
+  const shown = options
+    .toSorted((a, b) => place(a) - place(b))
+    .map((option) => ({ option, label: labelOf(option.name, command), isMain: option === main }))
+  const apart = options.filter((option) => place(option) === 0).length
+  const others = shown.slice(apart)
+  return { shown, apart, isPair: others.length <= 2 && others.every(({ label }) => label.length <= SHORT) }
 }

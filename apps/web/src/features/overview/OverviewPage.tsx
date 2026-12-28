@@ -5,9 +5,10 @@ import { CheckIcon, PlusIcon } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
 
 import { useNode, useNodes } from "../../data/node"
-import { isHeld, isPlaceHeld, type Place } from "../../data/nodes"
+import { isHeld, isPlaceHeld, type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { useOnlyControlled } from "../../shell/account"
+import { later } from "../../shell/later"
 import { NotConnected } from "../../shell/NotConnected"
 import { Page } from "../../shell/Page"
 import { Computers } from "../bench/Computers"
@@ -16,6 +17,9 @@ import { CARD, ChatCard } from "./ChatCard"
 import { keyOf, type Offered, offeredBy, rowOf } from "./offered"
 import { columnsOf, needsPerson, NOBODY, standsOf } from "./stands"
 import "./overview.css"
+
+/** Seldom there: until the first chat. */
+const FirstStart = later(async () => (await import("./FirstStart")).FirstStart, null)
 
 const MINUTE = 60_000
 /** A computer that has not answered by then may never do. */
@@ -47,6 +51,7 @@ export function OverviewPage() {
   const [waiting, working, finished] = useColumns(sessions, isSettled)
   const apps = useApps(places, isSettled)
   const now = useNow()
+  const newcomer = useNewcomer(places, isSettled)
   const first = [waiting, working, finished].find((chats) => chats.length > 0)
   const count = sessions.filter(needsPerson).length
   const needs = count === 0 ? "Nothing needs you" : count === 1 ? "1 chat needs you" : `${count} chats need you`
@@ -75,14 +80,19 @@ export function OverviewPage() {
       ) : (
         <div data-slot="overview">
           <div>
+            {newcomer && <FirstStart place={newcomer} />}
             <Computers places={places}>{places.length < IN_A_ROW && <NextComputer />}</Computers>
             {apps.length > 0 && <Apps apps={apps} />}
-            <h2>{needs}</h2>
-            <div data-slot="overview-chats">
-              {column(needs, count === 0 ? <CheckIcon aria-hidden /> : "In the other columns", waiting, true)}
-              {column("Working", "Nothing is running", working)}
-              {column("Finished", "Nothing is finished yet", finished)}
-            </div>
+            {!newcomer && (
+              <>
+                <h2>{needs}</h2>
+                <div data-slot="overview-chats">
+                  {column(needs, count === 0 ? <CheckIcon aria-hidden /> : "In the other columns", waiting, true)}
+                  {column("Working", "Nothing is running", working)}
+                  {column("Finished", "Nothing is finished yet", finished)}
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -104,6 +114,23 @@ function NextComputer() {
       </button>
     </li>
   )
+}
+
+/** Where the first chat can start, while no computer has ever had one: the one the person sits at, if it can. */
+function useNewcomer(places: Place[], isSettled: boolean): Place | undefined {
+  const isControlled = useOnlyControlled()
+  const [kept, setKept] = useState<string>()
+  const ready = places.filter(({ view }) => view.understood && view.status === "online")
+  const isNew = !places.some(({ view }) => view.sessions.length > 0)
+  // It stays until the page is left: a row that brings an earlier chat here goes to it once it has come.
+  const first =
+    !isSettled || isControlled
+      ? undefined
+      : (ready.find((place) => placeKey(place) === kept) ??
+        (isNew ? (ready.find(({ isHere }) => isHere) ?? ready[0]) : undefined))
+  const key = first && placeKey(first)
+  if (key !== kept) setKept(key)
+  return first
 }
 
 /** The page is seen, and the computers have answered. From then on, until it is left, nothing on it moves. */

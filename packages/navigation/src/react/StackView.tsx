@@ -6,39 +6,30 @@
  * them. The page that leaves on a pop is kept in the same render as the new state and removed
  * when its animation ends, so no frame ever shows a stack without it: that was the flash.
  */
-import {
-  type CSSProperties,
-  memo,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Entry } from "../match";
 import type { StackState } from "../navigator";
-import { PageProvider, renderPage, useNavigator, usePreparedPage, useStackState } from "./context";
+import { PageShownContext, renderPage, useNavigator, useMoves, usePreparedStack, Page, useStackState } from "./context";
 import { avoidKeyboard, getKeyboardState, isTextEntry, subscribeKeyboard } from "@veynode/keyboard";
 import type { BrowserInfo } from "@veynode/keyboard/window";
 import { BARS_AWAY } from "../bleed";
-import { browserSwipesBack } from "../browser";
+import { browserSwipesBack, swipesFromAnywhere } from "../browser";
+import { goesOn } from "../spring";
 import { useRunUnderBars } from "./bleed";
 import { pastWindow } from "./LonePage";
 import { insetVars, raisedBy, type SafeArea } from "./safe-area";
+import { type Layers, place, type Slide, SHADE_AT_REST, slide, undress } from "./slide";
 
 export interface StackViewProps {
   readonly renderPage?: ((entry: Entry) => ReactNode) | undefined;
-  /** Milliseconds. Default 320. */
-  readonly duration?: number | undefined;
   /**
    * Animate moves made by the browser's own back and forward. Default true. Turn it off where
    * the browser animates its own swipe (Safari's edge swipe), or the page moves twice.
    */
   readonly animateHistory?: boolean | undefined;
   /**
-   * Drag from the left edge to go up, with touch or a pen. Default: wherever the browser has no swipe
-   * of its own. A tab on iOS has one once there is something to go back to; both would move the page.
+   * Drag from the left edge to go up (in an app on an iPhone's home screen from anywhere, as in iOS's own), with touch or a pen. Default: wherever the browser has no swipe
+   * of its own. A tab on iOS has one once there is something to go back to, Android always; both would move the page.
    */
   readonly swipeBack?: boolean | undefined;
   /**
@@ -64,12 +55,21 @@ export interface StackViewProps {
   readonly style?: CSSProperties | undefined;
 }
 
-/** It sets off gently: at more than an eighth of the way in the first frame, a slide is seen as a jump. */
-const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
-const UNDER_SHIFT = 0.28;
 const EDGE = 28;
 /** How far a finger goes before it is a swipe and not a tap or a scroll. */
 const SLOP = 8;
+/** A finger that has rested so long on what is not the edge is selecting text or lifting something. */
+const REST_MS = 350;
+/** The speed a finger lets go with is that of its last moments. */
+const SPEED_MS = 80;
+/**
+ * The corners of the screen, for a page on the move that fills it: a little less than the inset at the top, on each
+ * iPhone without a home button. None with one, and none where there is more of a browser around the page.
+ *
+ * None on Android, also in an installed app: the page ends at the system's bars there and not in the corners of the
+ * screen, which no browser tells either (11px on a Pixel 6). Round ones would turn square as the page comes to rest.
+ */
+const CORNER = "max(0px, min(env(safe-area-inset-top, 0px) - 4px, env(safe-area-inset-bottom, 0px) * 9))";
 
 function reducedMotion(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -81,6 +81,17 @@ function shouldAnimate(state: StackState, animateHistory: boolean): boolean {
   if (animate !== undefined) return animate;
   if (source === "history" && !animateHistory) return false;
   return !reducedMotion();
+}
+
+/** Whether what is touched may want a sideways drag for itself: it scrolls that way, or says so with `touch-action`. */
+function takesSideways(target: Element, layer: Element | undefined): boolean {
+  if (target.closest('input, [draggable="true"], [role="slider"]')) return true;
+  for (let el: Element | null = target; el && el !== layer; el = el.parentElement) {
+    const { touchAction, overflowX } = getComputedStyle(el);
+    if (touchAction && touchAction !== "auto" && touchAction !== "manipulation") return true;
+    if (el.scrollWidth > el.clientWidth + 1 && (overflowX === "auto" || overflowX === "scroll")) return true;
+  }
+  return false;
 }
 
 /** How much of the tab bar's height the root page keeps clear of now, from 0 to 1. */
@@ -116,15 +127,10 @@ function shown(visible: boolean, next: boolean): CSSProperties {
   return next ? { visibility: "visible", opacity: 0, willChange: "opacity" } : { visibility: "hidden" };
 }
 
-/** Drawn again when its entry is another one, not each time the view is. */
-const Page = memo(({ entry, render }: { readonly entry: Entry; readonly render: (entry: Entry) => ReactNode }) => (
-  <PageProvider entry={entry}>{render(entry)}</PageProvider>
-));
-
 export function StackView(props: StackViewProps): ReactNode {
   const state = useStackState();
   const navigator = useNavigator();
-  const duration = props.duration ?? 320;
+  const moves = useMoves();
   const animated = shouldAnimate(state, props.animateHistory ?? true);
   const [doneSeq, setDoneSeq] = useState(-1);
   const [dragging, setDragging] = useState(false);
@@ -133,7 +139,13 @@ export function StackView(props: StackViewProps): ReactNode {
   /** What moves with a page: its layer, and the tab bar with a root page. */
   const partsOf = (entry: Entry | undefined): HTMLElement[] =>
     [entry && layers.current.get(entry.key), entry?.depth === 0 ? bar.current : undefined].filter((el) => el != null);
-  const running = useRef<Animation[]>([]);
+  const shade = useRef<HTMLDivElement>(null);
+  /** The slide that runs, or holds its pages at its end. */
+  const running = useRef<Slide | undefined>(undefined);
+  /** That slide was begun before React knew of the move: whether a state is the one it was begun for. */
+  const ahead = useRef<((state: StackState) => boolean) | undefined>(undefined);
+  /** What a finger holds. */
+  const held = useRef<Layers | undefined>(undefined);
   const root = useRef<HTMLDivElement>(null);
   const pages = useRef<HTMLDivElement>(null);
   const past = useRef(0);
@@ -196,7 +208,7 @@ export function StackView(props: StackViewProps): ReactNode {
   const below = inTransition && state.transition.kind === "push" ? state.transition.from.at(-1) : undefined;
 
   const rendered = [...state.stack, ...leaving];
-  const prepared = usePreparedPage();
+  const prepared = usePreparedStack().at(-1);
   if (prepared && !rendered.some(({ key }) => key === prepared.key)) rendered.push(prepared);
   const vars = insetVars(props.safeArea, bleed);
   const rootVars =
@@ -205,13 +217,12 @@ export function StackView(props: StackViewProps): ReactNode {
       : insetVars(raisedBy(props.safeArea, `(${props.tabBarHeight}) * var(${TAB_BAR_SHARE}, 1)`), bleed);
 
   useLayoutEffect(() => {
-    // A new move ends whatever the last one was still doing. Cancelled, not finished: a finished
-    // exit keeps holding its page off screen, and the page may be the one that is coming back.
-    for (const a of running.current) a.cancel();
-    running.current = [];
+    const isBegun = inTransition && ahead.current?.(state) === true;
+    ahead.current = undefined;
+    drag.current = null;
     setDragging(false);
-    for (const el of layers.current.values()) el.style.transform = "";
-    if (bar.current) bar.current.style.transform = "";
+    if (held.current) undress(held.current);
+    held.current = undefined;
 
     const previous = prevTop.current;
     prevTop.current = top;
@@ -233,69 +244,77 @@ export function StackView(props: StackViewProps): ReactNode {
       }
     }
 
-    if (!inTransition || !top) return;
-    const opts: KeyframeAnimationOptions = { duration, easing: EASE };
-    const anims: Animation[] = [];
-    if (state.transition.kind === "push") {
-      const enter = layers.current.get(top.key);
-      const cover = top.route.phone === "cover";
-      if (enter) {
-        anims.push(
-          enter.animate(
-            cover
-              ? [{ transform: "translateY(100%)" }, { transform: "translateY(0)" }]
-              : [{ transform: "translateX(100%)" }, { transform: "translateX(0)" }],
-            opts,
-          ),
-        );
-      }
-      if (!cover) {
-        for (const behind of partsOf(below)) {
-          anims.push(
-            behind.animate([{ transform: "translateX(0)" }, { transform: `translateX(-${UNDER_SHIFT * 100}%)` }], {
-              ...opts,
-              fill: "forwards",
-            }),
-          );
-        }
-      }
-    } else if (leavingTop) {
-      const exit = layers.current.get(leavingTop.key);
-      const cover = leavingTop.route.phone === "cover";
-      if (exit) {
-        anims.push(
-          exit.animate(
-            cover
-              ? [{ transform: "translateY(0)" }, { transform: "translateY(100%)" }]
-              : [{ transform: "translateX(0)" }, { transform: "translateX(100%)" }],
-            { ...opts, fill: "forwards" },
-          ),
-        );
-      }
-      if (!cover) {
-        for (const revealed of partsOf(top)) {
-          anims.push(
-            revealed.animate(
-              [{ transform: `translateX(-${UNDER_SHIFT * 100}%)` }, { transform: "translateX(0)" }],
-              opts,
-            ),
-          );
-        }
-      }
+    if (!inTransition || !top) {
+      running.current?.stop();
+      running.current = undefined;
+      return;
     }
-    running.current = anims;
+    if (!isBegun) {
+      const isPush = state.transition.kind === "push";
+      const front = isPush ? top : leavingTop;
+      if (front) start(front, isPush ? below : top, isPush ? 0 : 1);
+    }
     const seq = state.seq;
-    void Promise.all(anims.map((a) => a.finished))
-      .catch(() => {})
-      .then(() => setDoneSeq((d) => Math.max(d, seq)));
+    void (running.current?.finished ?? Promise.resolve()).then(
+      () => setDoneSeq((d) => Math.max(d, seq)),
+      () => {}, // stopped by another move, which has put the pages where they belong
+    );
   }, [state.seq]);
+
+  const shadeRef = useCallback((el: HTMLDivElement | null) => {
+    shade.current = el;
+    if (el) el.style.cssText = SHADE_AT_REST;
+  }, []);
+  const layersOf = (front: Entry, behind: Entry | undefined): Layers | undefined => {
+    const el = layers.current.get(front.key);
+    if (!el) return undefined;
+    return { front: el, behind: partsOf(behind), shade: shade.current, cover: front.route.phone === "cover" };
+  };
+  /** Sets two pages going, from where the move before has brought them. It ends that one. */
+  const start = (front: Entry, behind: Entry | undefined, to: 0 | 1): boolean => {
+    const parts = layersOf(front, behind);
+    if (!parts) return false;
+    const before = running.current;
+    const reached = parts.behind[0] && before?.placeOf(parts.behind[0]);
+    const from = {
+      place: before?.placeOf(parts.front) ?? 1 - to,
+      speed: before?.front === parts.front ? before.now().speed : 0,
+      behind: reached === undefined ? undefined : Math.min(0, reached),
+    };
+    before?.stop();
+    running.current = slide(parts, front.depth, to, from);
+    return true;
+  };
+
+  // A move between pages that are there already, as on each Back, begins before React has drawn it.
+  useLayoutEffect(() => {
+    const begin = (next: StackState): number | undefined => {
+      if (held.current || !shouldAnimate(next, props.animateHistory ?? true)) return undefined;
+      if (ahead.current?.(next)) return running.current?.ownFor() ?? 0;
+      const goal = next.stack.at(-1);
+      const isPush = next.stack.length === state.stack.length + 1 && next.stack.at(-2)?.key === top?.key;
+      const isPop = next.stack.length === state.stack.length - 1 && goal?.key === under?.key;
+      if (!goal || !top || !(isPush || isPop) || !layers.current.has(goal.key)) return undefined;
+      if (!(isPush ? start(goal, top, 0) : start(top, goal, 1))) return undefined;
+      for (const el of partsOf(goal)) {
+        el.style.visibility = "visible";
+        el.style.opacity = "";
+      }
+      ahead.current = ({ seq }) => seq === next.seq;
+      return running.current?.ownFor() ?? 0;
+    };
+    moves.begin = begin;
+    return () => {
+      if (moves.begin === begin) moves.begin = undefined;
+    };
+  });
 
   // The page behind holds its last frame until it is out of view, or it jumps back for a frame. Then
   // it is let go, or the hold would win over the finger in the next swipe.
   useLayoutEffect(() => {
-    if (inTransition) return;
-    for (const a of running.current) a.cancel();
-    running.current = [];
+    if (inTransition || ahead.current) return;
+    running.current?.stop();
+    running.current = undefined;
   }, [inTransition]);
 
   // Edge swipe: drag the top page, reveal the one under it, and go up without a second animation.
@@ -304,10 +323,24 @@ export function StackView(props: StackViewProps): ReactNode {
     x0: number;
     y0: number;
     t0: number;
-    dx: number;
+    /** Where the page was as the finger took it: it may take one that still comes in. */
+    base: number;
+    x: number;
     width: number;
+    atEdge: boolean;
     started: boolean;
+    /** The last places of the finger. */
+    trail: { readonly t: number; readonly x: number }[];
   } | null>(null);
+  useLayoutEffect(() => {
+    if (swipesFromAnywhere(window.navigator as BrowserInfo)) root.current?.style.setProperty("--stack-corner", CORNER);
+  }, []);
+  /** Away from the edge a finger is mostly there to scroll, and has to mean it. */
+  const isSideways = (d: { x0: number; y0: number; atEdge: boolean }, at: { clientX: number; clientY: number }) => {
+    const dx = at.clientX - d.x0;
+    const dy = Math.abs(at.clientY - d.y0);
+    return d.atEdge ? dx > dy : dx > 3 && dx > dy * 1.7;
+  };
   const swipeEnabled = props.swipeBack !== false && under !== undefined && top?.route.phone === "push";
   const leftToBrowser = (): boolean =>
     props.swipeBack === undefined && browserSwipesBack(window.navigator as BrowserInfo, window.history.length);
@@ -322,55 +355,63 @@ export function StackView(props: StackViewProps): ReactNode {
       const d = drag.current;
       const finger = e.touches[0];
       if (!d || !finger || !e.cancelable) return;
-      if (d.started || finger.clientX - d.x0 > Math.abs(finger.clientY - d.y0)) e.preventDefault();
+      // Whoever is touched has taken the finger, for a tab that is dragged or lines that scroll.
+      if (!d.started && e.defaultPrevented) drag.current = null;
+      else if (d.started || isSideways(d, finger)) e.preventDefault();
     };
     view.addEventListener("touchmove", onTouchMove, { passive: false });
     return () => view.removeEventListener("touchmove", onTouchMove);
   }, [swipeEnabled, props.swipeBack]);
 
-  const setDrag = useCallback(
-    (dx: number) => {
-      if (!top || !under) return;
-      const topEl = layers.current.get(top.key);
-      const width = drag.current?.width ?? 1;
-      if (topEl) topEl.style.transform = `translateX(${dx}px)`;
-      for (const el of partsOf(under)) el.style.transform = `translateX(${-UNDER_SHIFT * width + dx * UNDER_SHIFT}px)`;
-    },
-    [top, under],
-  );
-
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
-    if (!swipeEnabled || e.pointerType === "mouse" || inTransition) return;
+    // One that has let go already, and waits for the browser's back to land, is not taken again.
+    if (!swipeEnabled || e.pointerType === "mouse" || !e.isPrimary || ahead.current) return;
     // A drag that starts in a text field selects text or moves the caret; it is not a swipe.
     if (isTextEntry(e.target)) return;
     if (leftToBrowser()) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    if (e.clientX - rect.left > EDGE) return;
+    const target = e.target as Element;
+    const atEdge = e.clientX - rect.left <= EDGE;
+    if (!atEdge) {
+      if (!swipesFromAnywhere(window.navigator as BrowserInfo)) return;
+      if (getSelection()?.isCollapsed === false || takesSideways(target, layers.current.get(top.key))) return;
+    }
     // It does something of its own with every touch, as a remote screen does.
-    if (getComputedStyle(e.target as Element).touchAction === "none") return;
+    if (getComputedStyle(target).touchAction === "none") return;
     // Only watched for now: a captured pointer would take the click from a back button at the edge.
     drag.current = {
       id: e.pointerId,
       x0: e.clientX,
       y0: e.clientY,
       t0: e.timeStamp,
-      dx: 0,
-      width: rect.width,
+      base: 0,
+      x: 0,
+      width: rect.width || 1,
+      atEdge,
       started: false,
+      trail: [],
     };
   };
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>): void => {
     const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
+    if (!d || d.id !== e.pointerId || !top) return;
     const dx = e.clientX - d.x0;
     if (!d.started) {
-      const dy = Math.abs(e.clientY - d.y0);
-      if (Math.max(Math.abs(dx), dy) < SLOP) return;
-      if (dx <= dy) {
+      if (Math.max(Math.abs(dx), Math.abs(e.clientY - d.y0)) < SLOP) return;
+      const parts = layersOf(top, under);
+      if (!parts || !isSideways(d, e) || (!d.atEdge && e.timeStamp - d.t0 > REST_MS)) {
         drag.current = null; // a scroll, or a drag the other way
         return;
       }
       d.started = true;
+      d.base = Math.max(0, running.current?.placeOf(parts.front) ?? 0);
+      running.current?.stop();
+      running.current = undefined;
+      // It follows from here on, as iOS's do: what the finger went before would be a jump. Its speed counts, though.
+      d.trail = [{ t: d.t0, x: d.base - dx / d.width }];
+      d.x0 = e.clientX;
+      held.current = parts;
+      setDoneSeq((done) => Math.max(done, state.seq));
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
@@ -378,40 +419,39 @@ export function StackView(props: StackViewProps): ReactNode {
       }
       setDragging(true);
     }
-    d.dx = Math.max(0, dx);
-    setDrag(d.dx);
+    d.x = Math.min(1, Math.max(0, d.base + (e.clientX - d.x0) / d.width));
+    d.trail = [...d.trail.filter(({ t }) => e.timeStamp - t < SPEED_MS), { t: e.timeStamp, x: d.x }];
+    if (held.current) place(held.current, top.depth, d.x);
   };
   const onPointerEnd = (e: React.PointerEvent<HTMLDivElement>): void => {
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     drag.current = null;
-    if (!d.started || !top || !under) return;
-    const velocity = d.dx / Math.max(1, e.timeStamp - d.t0);
-    const commit = e.type === "pointerup" && (d.dx > d.width * 0.35 || (velocity > 0.45 && d.dx > 24));
-    const topEl = layers.current.get(top.key);
-    const underEls = partsOf(under);
-    const ms = Math.max(120, duration * (commit ? 1 - d.dx / d.width : d.dx / d.width));
-    const opts: KeyframeAnimationOptions = { duration: ms, easing: EASE, fill: "forwards" };
-    const anims = [
-      topEl?.animate([{ transform: `translateX(${commit ? d.width : 0}px)` }], opts),
-      ...underEls.map((el) =>
-        el.animate([{ transform: `translateX(${commit ? 0 : -UNDER_SHIFT * d.width}px)` }], opts),
-      ),
-    ].filter((a) => a !== undefined);
-    // The next move cancels these. A browser's back lands later than it is asked for, so after a
-    // completed swipe the pages stay where they are until it does; letting go now would flash the
-    // old page back into view.
-    running.current = anims;
-    const seq = state.seq;
-    void Promise.all(anims.map((a) => a.finished)).then(
+    const parts = held.current;
+    held.current = undefined;
+    if (!d.started || !top || !under || !parts) return;
+    const first = d.trail.find(({ t }) => e.timeStamp - t < SPEED_MS);
+    const speed = first && e.timeStamp > first.t ? ((d.x - first.x) / (e.timeStamp - first.t)) * 1000 : 0;
+    const from = { place: d.x, speed };
+    if (e.type === "pointerup" && goesOn(d.x, speed)) {
+      running.current = slide(parts, top.depth, 1, from);
+      // The browser's back lands later than it is asked for: the pages run on meanwhile, and hold at the end.
+      ahead.current = ({ transition, stack }) =>
+        transition.kind === "pop" && stack.at(-1)?.key === under.key && transition.from.at(-1)?.key === top.key;
+      if (navigator.up({ animate: true })) return;
+      ahead.current = undefined;
+      running.current.stop();
+    }
+    const back = slide(parts, top.depth, 0, from);
+    running.current = back;
+    void back.finished.then(
       () => {
-        if (navigator.getState().seq !== seq) return;
-        if (commit && navigator.up({ animate: false })) return;
-        for (const a of anims) a.cancel();
-        for (const el of [topEl, ...underEls]) if (el) el.style.transform = "";
+        if (running.current !== back) return;
+        back.stop();
+        running.current = undefined;
         setDragging(false);
       },
-      () => {}, // cancelled by another move, which has put the pages where they belong
+      () => {}, // taken by a finger or by another move
     );
   };
 
@@ -468,7 +508,9 @@ export function StackView(props: StackViewProps): ReactNode {
                 outline: "none",
               }}
             >
-              <Page entry={entry} render={props.renderPage ?? renderPage} />
+              <PageShownContext value={isVisible(entry)}>
+                <Page entry={entry} render={props.renderPage ?? renderPage} />
+              </PageShownContext>
             </div>
           );
         })}
@@ -485,6 +527,8 @@ export function StackView(props: StackViewProps): ReactNode {
             {props.tabBar}
           </div>
         )}
+        {/* Last, so that it is over the page behind at the same height. Its style is that of `slide`. */}
+        <div ref={shadeRef} aria-hidden="true" />
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import type {
+  AppView,
   Params,
-  AppCsp,
   AvailableCommand,
   BenchTab,
   ContentBlock,
@@ -27,14 +27,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { readJson, replaceFile } from "./json-file";
 import { LogFile } from "./log-file";
-
-/** An App's page as its server gives it. */
-export type AppView = {
-  html: string;
-  csp?: AppCsp | undefined;
-  mayCopy?: boolean | undefined;
-  wantsMicrophone?: boolean | undefined;
-};
 
 export type Planned = { cron: string; what: string; once?: true | undefined };
 
@@ -77,18 +69,24 @@ export type SessionRecord = AgentRecord & {
   earlier?: Record<string, AgentRecord>;
   /** Not there until the person changes them. */
   bench?: BenchTab[];
+  /** The tabs that were closed because it was archived. They come back with it. */
+  putAway?: BenchTab[] | undefined;
   /** It keeps the tabs of Global, the row Tabs in the sidebar, and is in no list. There is one. */
   isSidebar?: true;
   /** It was begun only to read and tell, until the person chooses another mode. */
   onlyTells?: true | undefined;
   /** Of a chat that was begun from another one: the session of its agent there, until it has a copy of that. */
   from?: string | undefined;
+  /** It is here because the agent has it, and the person has written nothing in it here. */
+  synced?: true | undefined;
   /** Its agent is still to forget what the log does not have any more. */
   backTo?: BackTo | undefined;
   /** The chats whose agents and its own may write to each other. */
   linked?: string[];
   /** Those that wait to hear when it is done. */
   askers?: string[] | undefined;
+  /** Another chat began it, and the person has written in it since. */
+  joined?: true | undefined;
   /** The last entry of its log when they heard of it, while something it had left running went on. */
   toldAt?: number | undefined;
   /** Those that heard that it failed: they hear how it ends if it goes on with the same. */
@@ -167,6 +165,7 @@ export class SessionStore {
   readonly #folder: string;
   readonly #made: string;
   readonly #files: string;
+  readonly #deleted: string;
   /** What the disk did not take, as when it is full. */
   readonly #unwritten = new Set<string>();
 
@@ -174,6 +173,7 @@ export class SessionStore {
     this.#folder = join(home, "sessions");
     this.#made = join(home, "folders");
     this.#files = join(home, "files");
+    this.#deleted = join(home, "deleted-sessions.json");
     // Conversations hold code and secrets: nobody else on this computer reads them.
     mkdirSync(this.#folder, { recursive: true, mode: 0o700 });
     mkdirSync(this.#made, { recursive: true, mode: 0o700 });
@@ -267,7 +267,7 @@ export class SessionStore {
     return join(this.#folder, id, "events.jsonl");
   }
 
-  /** Lets go of the entries of a log that are not among these, and of the pages of Apps that no entry names any more. */
+  /** Lets go of the entries of a log that are not among these, and of what is kept of Apps that no entry names any more. */
   keepOnly(id: string, among: (events: SessionEvent[]) => SessionEvent[]): void {
     try {
       const file = this.logOf(id);
@@ -280,15 +280,21 @@ export class SessionStore {
       const folder = join(this.#folder, id, "views");
       for (const name of existsSync(folder) ? readdirSync(folder) : [])
         if (!views.has(name)) rmSync(join(folder, name), { force: true });
+      const apps = new Set(kept.flatMap((event) => (event.type === "app" ? [`${event.app.id}.json`] : [])));
+      const states = join(this.#folder, id, "app-states");
+      for (const name of existsSync(states) ? readdirSync(states) : [])
+        if (!apps.has(name)) rmSync(join(states, name), { force: true });
     } catch (error) {
       console.warn(`The log of ${id} cannot be made shorter:`, error);
     }
   }
 
-  /** Gives a new session the log of another one, with what that names: the pages of Apps, and what was sent. */
+  /** Gives a new session the log of another one, with what that names: the pages of Apps and their state, and what was sent. */
   copy(from: string, to: string, log: string): void {
-    const views = join(this.#folder, from, "views");
-    if (existsSync(views)) cpSync(views, join(this.#folder, to, "views"), { recursive: true });
+    for (const name of ["views", "app-states"]) {
+      const folder = join(this.#folder, from, name);
+      if (existsSync(folder)) cpSync(folder, join(this.#folder, to, name), { recursive: true });
+    }
     cpSync(this.filesOf(from), this.filesOf(to), { recursive: true });
     replaceFile(this.logOf(to), log.replaceAll(`/files/${from}/`, `/files/${to}/`));
   }
@@ -340,6 +346,35 @@ export class SessionStore {
 
   readView(id: string, name: string): AppView {
     return JSON.parse(readFileSync(join(this.#folder, id, "views", `${name}.json`), "utf8")) as AppView;
+  }
+
+  /** What an App keeps of its own state. `appId`: one that the log has, and no text of a page's. */
+  keepAppState(id: string, appId: string, state: Record<string, unknown> | null): void {
+    const file = this.#appStateOf(id, appId);
+    if (state) replaceFile(file, JSON.stringify(state));
+    else rmSync(file, { force: true });
+  }
+
+  readAppState(id: string, appId: string): Record<string, unknown> | null {
+    return readJson<Record<string, unknown>>(this.#appStateOf(id, appId)) ?? null;
+  }
+
+  #appStateOf(id: string, appId: string): string {
+    return join(this.#folder, id, "app-states", `${appId}.json`);
+  }
+
+  /** The sessions of agents, by their ids there, whose chats the person deleted here: they are not to come back. */
+  deleted(): Set<string> {
+    const ids = readJson<unknown>(this.#deleted);
+    return new Set(Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : []);
+  }
+
+  saveDeleted(ids: Set<string>): void {
+    try {
+      replaceFile(this.#deleted, JSON.stringify([...ids]));
+    } catch (error) {
+      console.warn("Which chats were deleted cannot be written:", error);
+    }
   }
 
   /** An empty folder for a session to work in. */

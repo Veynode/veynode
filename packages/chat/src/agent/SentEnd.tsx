@@ -15,13 +15,13 @@ export const SentActionsContext = createContext<SentActions | null>(null)
 
 /**
  * With a message of the person's: when it was sent, and what can be done with it. With a mouse it is there while the
- * pointer is on the message, beside its last part; for a finger a tap on the message makes room for it under it.
+ * pointer is on the message, beside its last part. For a finger it is not there.
  */
-export function SentEnd({ item: { seq, at, text, fixed }, open }: { item: PromptItem; open: boolean }) {
+export function SentEnd({ item: { seq, at, text, fixed } }: { item: PromptItem }) {
   const [copied, copy] = useCopy()
   const { onEdit, onBranch } = use(SentActionsContext) ?? {}
   return (
-    <div data-slot="sent-end" data-open={open ? "" : undefined}>
+    <div data-slot="sent-end">
       <time dateTime={new Date(at).toISOString()}>{timeOf(at)}</time>
       <span>
         {text && (
@@ -48,9 +48,3 @@ export function SentEnd({ item: { seq, at, text, fixed }, open }: { item: Prompt
     </div>
   )
 }
-
-/** Whether this press was a tap of a finger on the message itself, and not on something in it or to select words. */
-export const isTapOn = (target: EventTarget): boolean =>
-  matchMedia("(hover: none)").matches &&
-  !(target as Element).closest("button, a, [data-slot='sent-end']") &&
-  document.getSelection()?.isCollapsed !== false

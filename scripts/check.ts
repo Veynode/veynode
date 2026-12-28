@@ -16,11 +16,14 @@ const CHECKS = [
   "oxlint --quiet",
   "oxfmt --check",
   "bun scripts/check-files.ts",
+  "bun scripts/check-pages.ts",
   "knip --no-progress",
   "bun run test --only-failures",
-  // Writes every page without a window. The second is the one for veynode.com/next/, with its policy.
+  // Writes every page without a window. The second is the one for app.veynode.com, with its policy, the third that for
+  // the address before.
   "bun run --cwd apps/web build --logLevel error --bypass-lock",
   "bun run --cwd apps/web build:hosted --logLevel error --bypass-lock",
+  "bun run --cwd apps/web build:next --logLevel error --bypass-lock",
   "bun run --cwd apps/website build --logLevel error",
 ];
 
@@ -47,7 +50,14 @@ async function passes(command: string): Promise<boolean> {
     for (const line of err.split("\n")) if (line.startsWith("warn ")) console.warn(line);
     return true;
   }
-  const lines = `${out}${err}`.trim().split("\n");
+  const all = `${out}${err}`.trim();
+  // Of the tests, those that failed first: files that only printed something would fill the lines there are.
+  // What went wrong stands before the name of the test.
+  const told = all.split("\n");
+  const failed = told.flatMap((line, at) =>
+    line.startsWith("(fail)") ? told.slice(Math.max(0, at - 14), at + 1) : [],
+  );
+  const lines = [...failed, ...told];
   const more = lines.length - MOST_LINES;
   console.error(
     [`✗ ${command}`, ...lines.slice(0, MOST_LINES), ...(more > 0 ? [`… ${more} more lines`] : []), ""].join("\n"),

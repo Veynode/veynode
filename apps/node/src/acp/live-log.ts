@@ -1,4 +1,4 @@
-import { metaOf, type SessionEvent } from "@veynode/protocol";
+import { metaOf, type SessionEvent, type SessionState } from "@veynode/protocol";
 
 import type { Log } from "./log";
 import { outlineOf, parentOf } from "./outline";
@@ -11,8 +11,10 @@ const GATHER_MS = 64;
 /** For what is folded away, thoughts and what a command prints: each message has a phone's radio up, and it draws. */
 const FOLDED_MS = 1000;
 
+type Usage = SessionState["usage"];
 type News = {
   events: SessionEvent[];
+  usage?: Usage;
   /** Whose thoughts and which commands the pages know of: what these add can wait. */
   known: Set<string>;
   soon?: Timer | undefined;
@@ -29,13 +31,12 @@ export class LiveLog {
 
   /** `logOf`: all there is of a session, or undefined once that is gone. */
   constructor(
-    private readonly send: (sessionId: string, entries: SessionEvent[]) => void,
+    private readonly send: (sessionId: string, entries: SessionEvent[], usage: Usage | undefined) => void,
     private readonly logOf: (sessionId: string) => Log | undefined,
   ) {}
 
   add(sessionId: string, event: SessionEvent): void {
-    let news = this.#news.get(sessionId);
-    if (!news) this.#news.set(sessionId, (news = { events: [], known: new Set() }));
+    const news = this.#of(sessionId);
     news.events.push(event);
     // The rest is waited for: a prompt, a question, the end.
     if (event.type !== "update") {
@@ -50,22 +51,39 @@ export class LiveLog {
     news.soon ??= setTimeout(() => this.flush(sessionId), GATHER_MS);
   }
 
+  /**
+   * How full its context is comes with each step, between what the step wrote and that it is done. It goes with them: by
+   * itself it would have what is written there sent whole, only to be left out a moment later.
+   */
+  use(sessionId: string, usage: Usage): void {
+    const news = this.#of(sessionId);
+    news.usage = usage;
+    news.soon ??= setTimeout(() => this.flush(sessionId), GATHER_MS);
+  }
+
+  #of(sessionId: string): News {
+    const news = this.#news.get(sessionId) ?? { events: [], known: new Set() };
+    this.#news.set(sessionId, news);
+    return news;
+  }
+
   /** Sends what there is. To be called before anything else is said of the session, or that comes too early. */
   flush(sessionId: string): void {
     const news = this.#news.get(sessionId);
-    if (!news || news.events.length === 0) return;
-    const { events, known } = news;
+    if (!news || (news.events.length === 0 && !news.usage)) return;
+    const { events, known, usage } = news;
     this.forget(sessionId);
     const log = this.logOf(sessionId);
     if (!log) return;
     if (known.size > 0) {
       const pause = setTimeout(() => {
-        if (this.#news.get(sessionId)?.events.length) this.flush(sessionId);
+        const waiting = this.#news.get(sessionId);
+        if (waiting?.events.length || waiting?.usage) this.flush(sessionId);
         else this.forget(sessionId);
       }, FOLDED_MS);
       this.#news.set(sessionId, { events: [], known, pause });
     }
-    this.send(sessionId, outlineOf(log, events));
+    this.send(sessionId, outlineOf(log, events), usage);
   }
 
   forget(sessionId: string): void {

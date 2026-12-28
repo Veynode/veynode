@@ -3,13 +3,18 @@ import { LonePage } from "@veynode/navigation/react"
 import { Button, Spinner, Sticker } from "@veynode/ui"
 import { useAtom, useAtomValue } from "jotai"
 import type { MyAccount } from "@veynode/protocol"
-import type { ReactNode } from "react"
+import { type ReactNode, useState, useSyncExternalStore } from "react"
 
+import { kept } from "../../data/far/kept"
+import { MOVED_TO } from "../../data/hosted"
 import { mailedLink } from "../../data/mailed-link"
+import { loadAnew } from "../../data/new-page"
 import { nodeMutation } from "../../data/queries"
 import { accountQuery, newRecoveryCode, unsavedCode } from "../../shell/account"
 import { AddComputer } from "../../shell/AddComputer"
 import { Heading } from "../../shell/Heading"
+import { HomeScreenSteps } from "../../shell/HomeScreenSteps"
+import { installWay } from "../../shell/install"
 import { Logo } from "../../shell/Logo"
 import { Lost, LostButton } from "../../shell/Lost"
 import { SignIn } from "../../shell/SignIn"
@@ -21,6 +26,7 @@ import { Scanned } from "./Scanned"
 export function Gate() {
   const [link, setLink] = useAtom(mailedLink)
   const isUnsaved = useAtomValue(unsavedCode) !== undefined
+  const isStuck = useIsStuck()
   return (
     <LonePage role="main" data-slot="lone-page">
       <div className="h-full overflow-y-auto overscroll-contain">
@@ -48,7 +54,7 @@ export function Gate() {
             ) : link.is === "phone" ? (
               // Loaded again, the page would not know any more what it has scanned.
               <div data-unfinished="" className="contents">
-                <Scanned of={link.key} onDone={() => setLink(undefined)} />
+                <Scanned of={link.scan} onDone={() => setLink(undefined)} />
               </div>
             ) : link.is === "login" ? (
               // Loaded again, the page would not know any more which computer waits.
@@ -62,14 +68,24 @@ export function Gate() {
                   )}
                 </Account>
               </div>
+            ) : isStuck && (link.is === "reset" || link.is === "social") ? (
+              <Stuck />
             ) : (
               <Entry>
                 {link.is === "reset" ? (
                   <SignIn token={link.token} onDone={() => setLink(undefined)} />
+                ) : link.is === "social" ? (
+                  <SignIn
+                    from={link.from}
+                    onDone={() => setLink(link.asking && { is: "login", asking: link.asking })}
+                  />
                 ) : (
                   <div className="flex flex-col items-center gap-6 py-4">
                     {link.is === "verified" ? (
-                      <Heading title="Your email is verified">Go on where you signed up.</Heading>
+                      <Heading title="Your email is verified">
+                        Go back to where you signed up. If that page is closed, go on here. You get your recovery code
+                        where you go on.
+                      </Heading>
                     ) : (
                       <Heading title="This link is not good any more">Sign in, or ask for a new one there.</Heading>
                     )}
@@ -87,12 +103,42 @@ export function Gate() {
   )
 }
 
+const useIsStuck = () => useSyncExternalStore(kept.subscribe, kept.isStuck)
+
+function Stuck() {
+  const [givesUp, setGivesUp] = useState(false)
+  return (
+    <Lost
+      mood="failed"
+      title="Your sign-in cannot be read"
+      detail="This device's storage does not answer. You are most likely still signed in."
+    >
+      <div className="flex flex-col items-center gap-2">
+        <LostButton onClick={loadAnew}>Reload</LostButton>
+        <Button
+          variant="ghost"
+          size="lg"
+          busy={givesUp}
+          onClick={() => {
+            setGivesUp(true)
+            kept.giveUp()
+          }}
+        >
+          Sign in again
+        </Button>
+      </div>
+    </Lost>
+  )
+}
+
 /** `children`: for whoever is signed in. Everybody else signs in first. */
 function Account({ children }: { children: (account: MyAccount) => ReactNode }) {
   // What was known before may be the reason to be here: another device has signed this one out.
   const { data: account, error, isFetchedAfterMount, refetch } = useQuery(accountQuery)
   // A new account may be known here before the person has its code.
   const isNew = useAtomValue(newRecoveryCode) !== undefined
+  const isStuck = useIsStuck()
+  if (isStuck && !isNew) return <Stuck />
   if (error && !isNew)
     return (
       <Lost mood="inactive" title="Not connected" detail={error.message}>
@@ -108,12 +154,10 @@ function Account({ children }: { children: (account: MyAccount) => ReactNode }) 
   if (isNew || !account)
     return (
       <Entry>
-        {isIphoneTab() && (
-          <p className="text-center text-sm text-balance text-muted-foreground">
-            Put this page on your home screen first: there it needs a sign-in of its own.
-          </p>
-        )}
-        <SignIn onDone={() => {}} />
+        <AppFirst isOffered={!isNew}>
+          <SignIn onDone={() => {}} />
+        </AppFirst>
+        {MOVED_TO && !isNew && <Moved to={MOVED_TO} />}
       </Entry>
     )
   return children(account)
@@ -126,6 +170,13 @@ const FirstComputer = ({ email }: { email: string }) => (
     <AddComputer />
     <Leave email={email} />
   </>
+)
+
+/** Whoever has to sign in anyway does it best where Veynode is now. */
+const Moved = ({ to }: { to: string }) => (
+  <Button variant="ghost" size="lg" onClick={() => window.open(to, "_self")}>
+    Veynode is at {new URL(to).host} now
+  </Button>
 )
 
 /** What follows the logo has room of its own over and under it, which the sheet has already. */
@@ -153,6 +204,33 @@ function Leave({ email }: { email: string }) {
   )
 }
 
-/** An app on an iPhone's home screen keeps nothing of what Safari has. */
-const isIphoneTab = () =>
-  /iPhone/.test(navigator.userAgent) && (navigator as { standalone?: boolean }).standalone === false
+/**
+ * An app on an iPhone's Home Screen keeps nothing of what Safari has: who wants one signs in there and not here.
+ * `isOffered`: not beside a recovery code, which is shown once.
+ */
+function AppFirst({ isOffered, children }: { isOffered: boolean; children: ReactNode }) {
+  const [wantsApp, setWantsApp] = useState(false)
+  if (installWay() !== "ios") return children
+  const isShown = wantsApp && isOffered
+  return (
+    <>
+      {/* It goes on behind the steps: it may wait for a mail, or have words in it. */}
+      <div className={isShown ? "hidden" : "contents"}>{children}</div>
+      {isShown ? (
+        <div className="flex w-full flex-col items-center gap-6 py-4">
+          <Heading title="Install Veynode">Then sign in there. Here you do not need to.</Heading>
+          <HomeScreenSteps way="ios" />
+          <Button variant="outline" size="lg" className="w-full" onClick={() => setWantsApp(false)}>
+            Sign in here instead
+          </Button>
+        </div>
+      ) : (
+        isOffered && (
+          <Button variant="ghost" size="lg" onClick={() => setWantsApp(true)}>
+            Install it as an app first
+          </Button>
+        )
+      )}
+    </>
+  )
+}

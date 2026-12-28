@@ -20,7 +20,7 @@ const terminal: BenchTab = { id: "t", kind: "terminal", title: "Terminal", ended
 const task = { id: "1", title: "Dev server", kind: "command" as const, canStop: true }
 
 const place = (running: Running[], reach: Place["reach"] = "there"): Place => ({
-  id: undefined,
+  ...{ id: undefined, device: undefined, isControlled: false },
   isHere: true,
   name: "Mac",
   node: {} as NodeStore,
@@ -52,7 +52,7 @@ test("what a side chat runs is with its chat, and the tabs of no chat come first
   ])
   expect(groups.map(({ id }) => id)).toEqual(["global", "new", "old"])
   expect(groups[2]!.tasks).toEqual([{ sessionId: "side", task }])
-  expect(countRunning(groups)).toBe(4)
+  expect(countRunning(groups)).toBe(2)
 })
 
 test("of a computer that is away nobody knows what runs", () => {

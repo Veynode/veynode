@@ -12,6 +12,7 @@ import {
   openForLogin,
   openName,
   openSignIn,
+  passwordChecks,
   passwordProblem,
   sealSignIn,
   unwrapRoot,
@@ -66,8 +67,18 @@ test("a passkey finds and opens its own copy, and with it what signs in", async 
   expect(await openSignIn(root!, await sealSignIn(ROOT, keys))).toEqual(keys);
 });
 
-test("a password is long, and not the email", () => {
-  expect(passwordProblem("elevenchars", "ada@example.com")).toContain("at least 12");
-  expect(passwordProblem("Ada-Lovelace-1815", "ada.lovelace@example.com")).toContain("your email");
-  expect(passwordProblem("ada ada ada ada", "ada@example.com")).toBeUndefined();
+test("a password is long, not the email, and not one that many use", async () => {
+  expect(await passwordProblem("elevenchars", "ada@example.com")).toContain("at least 12");
+  expect(await passwordProblem("Ada-Lovelace-1815", "ada.lovelace@example.com")).toContain("your email");
+  expect(await passwordProblem("Vey-Node for all 9", "ada@example.com")).toContain("Veynode");
+  expect(await passwordProblem("ada ada ada ada", "ada@example.com")).toBeUndefined();
+  for (const common of ["1qaz2wsx3edc", "QwertyQwerty"])
+    expect(await passwordProblem(common, "ada@example.com")).toContain("too easy to guess");
+
+  const met = async (password: string) => Object.values(await passwordChecks(password, "ada.lovelace@example.com"));
+  expect(await met("")).toEqual([false, false, false]);
+  expect(await met("short")).toEqual([false, true, false]);
+  expect(await met("Ada-Lovelace-1815")).toEqual([true, false, true]);
+  expect(await met("QwertyQwerty")).toEqual([true, true, false]);
+  expect(await met("ada ada ada ada")).toEqual([true, true, true]);
 });

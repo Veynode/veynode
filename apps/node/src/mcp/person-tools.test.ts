@@ -42,6 +42,7 @@ function setup(answer = "once", shownOn = 1) {
         did.push(`remove ${id}`);
         chats = chats.filter((one) => one.id !== id);
       },
+      pin: () => {},
     },
     later: {
       all: () => waiting,
@@ -86,7 +87,7 @@ function setup(answer = "once", shownOn = 1) {
     },
     web: { engines: { found: [], own: { isInstalled: false } } } as unknown as House["web"],
     consent: new Consent(),
-    here: { agent: "claude", folder: "/shop" },
+    here: { agent: "claude", chat: "own", folder: "/shop" },
     scheduled: {
       all: () => tasks,
       set: (task, id) => {
@@ -95,6 +96,9 @@ function setup(answer = "once", shownOn = 1) {
         return "t1";
       },
       remove: () => {},
+      pause: (id, paused) => void did.push(`${paused ? "pause" : "resume"} ${id}`),
+      run: (id) => void did.push(`run ${id}`),
+      resultOf: (_, run) => `All of ${run}`,
     },
     ask: (title, text) => {
       asked.push(`${title}: ${text}`);
@@ -107,7 +111,17 @@ function setup(answer = "once", shownOn = 1) {
     return { text: content[0]?.type === "text" ? content[0].text : "", isError };
   };
   const task = (one: ScheduledTask) => ((tasks = [one]), () => tasks[0]!);
-  return { call, did, asked, waiting, installing, agents: house.agents, task, config: () => config };
+  return {
+    call,
+    did,
+    asked,
+    waiting,
+    installing,
+    agents: house.agents,
+    consent: house.consent,
+    task,
+    config: () => config,
+  };
 }
 
 test("lists the chats nobody used for long, without side chats and archived ones", async () => {
@@ -173,15 +187,17 @@ test("does not say that it changed a setting it does not know", async () => {
   }
 });
 
-test("an agent that Veynode knows by itself is here, or has a command for the person to run", async () => {
-  const { call, asked } = setup();
+test("an agent that Veynode knows by itself is here, or comes with the command its maker has for it", async () => {
+  const { call, asked, did, installing } = setup();
   expect((await call("install_agent", { agent: "claude code" })).text).toBe("Claude Code is here already");
-  expect((await call("install_agent", { agent: "codex" })).text).toContain("get codex");
   expect((await call("install_agent", { agent: "cod" })).text).toBe(
     "Which of these: Claude Code (claude), Codex (codex)",
   );
   expect((await call("install_agent", { agent: "what" })).text).toContain("Codex (codex), Gemini CLI (gemini)");
   expect(asked).toEqual([]);
+  installing.resolve();
+  expect((await call("install_agent", { agent: "codex" })).text).toStartWith("Codex is installed");
+  expect([asked, did]).toEqual([["Install Codex: With the command of its maker: get codex"], ["install codex"]]);
 });
 
 test("installs an agent once, after the person said yes", async () => {
@@ -239,6 +255,20 @@ test("schedules a task as the person reads it, and nothing without their yes", a
   expect(yes.did).toHaveLength(1);
 });
 
+test("a task goes on in this chat only when that is said, and stays there when its time changes", async () => {
+  const { call, asked, task } = setup();
+  const now = task({
+    ...{ id: "t1", name: "Tests", text: "Run the tests", agent: "codex", cwd: "/cart", changes: "allowed" },
+    ...{ when: { kind: "daily", days: [1], time: "08:30" }, zone: "UTC", createdAt: 1, allowed: [], runs: [] },
+  });
+  expect((await call("schedule_task", { change: "t1", chat: "this", folder: "/cart" })).isError).toBe(true);
+  await call("schedule_task", { change: "t1", chat: "this" });
+  expect(now()).toMatchObject({ chat: "own", agent: "claude", cwd: "/shop" });
+  expect(asked[0]).toContain("in this chat, as if you wrote it then");
+  await call("schedule_task", { change: "t1", time: "08:00" });
+  expect(now().chat).toBe("own");
+});
+
 test("changes of a task only what is said, and nothing without their yes", async () => {
   const before: ScheduledTask = {
     ...{ id: "t1", name: "Tests", text: "Run the tests", agent: "claude", cwd: "/cart", changes: "never" },
@@ -264,7 +294,37 @@ test("changes of a task only what is said, and nothing without their yes", async
   expect((await call("schedule_task", { change: "t2", time: "09:00" })).isError).toBe(true);
 });
 
+test("a task rests at once, but begins only after a yes, and its last whole result can be read", async () => {
+  const { call, did, asked, task } = setup("no");
+  task({
+    ...{ id: "t1", name: "Tests", text: "Run the tests", agent: "claude", changes: "never" },
+    ...{ when: { kind: "daily", days: [1], time: "08:30" }, zone: "Asia/Tokyo", createdAt: 1, allowed: [] },
+    runs: [
+      { id: "r2", at: 2, state: "running" },
+      { id: "r1", at: 1, state: "done" },
+    ],
+  });
+  await call("schedule_task", { pause: "t1" });
+  expect([did, asked]).toEqual([["pause t1"], []]);
+  for (const how of ["run", "resume"]) expect((await call("schedule_task", { [how]: "t1" })).isError).toBe(true);
+  expect([did.length, asked.length]).toEqual([1, 2]);
+  expect((await call("schedule_task", { result: "t1" })).text).toEndWith("All of r1");
+  expect((await call("schedule_task", { run: "t1", pause: "t1" })).isError).toBe(true);
+});
+
 test("says when no device was there to look different", async () => {
   expect((await setup("once", 0).call("change_settings", { appearance: { theme: "dark" } })).isError).toBe(true);
   expect((await setup().call("change_settings", { appearance: { theme: "dark" } })).text).toBe("Changed");
+});
+
+test("while the person lets the agent do all, what is for later is not asked, but what deletes, installs or allows more is", async () => {
+  const { call, did, asked, waiting, consent } = setup("no");
+  consent.isBypassed = () => true;
+  await call("send_later", { message: "Go on", in_minutes: 5 });
+  await call("schedule_task", { task: "Look at the tests", name: "Tests", changes: "allowed" });
+  expect([waiting.length, did.length, asked]).toEqual([1, 1, []]);
+  await call("delete_chats", { chats: ["old"] });
+  await call("install_agent", { agent: "gemini" });
+  await call("change_settings", { computerUse: true });
+  expect([did.length, asked.length]).toEqual([1, 3]);
 });

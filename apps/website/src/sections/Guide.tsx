@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-import { Command, NPM_LINE, POWERSHELL_LINE, SHELL_LINE } from "../parts/Command";
-import { MacSearch, StartMenu, TerminalWindow } from "../parts/Screens";
+import { Command, NPM_LINE, POWERSHELL_LINE, SHELL_LINE, StoreButton } from "../parts/Command";
+import { MacSearch, StartMenu, StorePage, TerminalWindow } from "../parts/Screens";
 import { Sticker } from "../parts/Sticker";
 
 type StepProps = { title: string; children: ReactNode; shows: ReactNode };
@@ -27,7 +27,7 @@ const Help = ({ asks, children }: { asks: string; children: ReactNode }) => (
 const runs = (vn: string) =>
   `\nVeynode runs in the background\n\n${vn} login    use it on your phone\n${vn} desktop  open it as an app\n${vn} stop     stop it\n\nhttp://127.0.0.1:11421/#key=…`;
 const printed = (kind: string, more = "", vn = "vn") =>
-  `Getting Veynode 0.2.0-beta.15 for ${kind}\nInstalled Veynode 0.2.0-beta.15\n${more}${runs(vn)}`;
+  `Getting Veynode 0.2.4 for ${kind}\nInstalled Veynode 0.2.4\n${more}${runs(vn)}`;
 /** What it says where the shell does not look into this folder yet, as on a new Mac. */
 const byPath = (home: string) =>
   `To type only vn later, put this into your shell's profile: export PATH="${home}/.local/bin:$PATH"\n`;
@@ -36,6 +36,22 @@ const LONG = "~/.local/bin/vn";
 const Windows = () => (
   <section id="windows" className="system" aria-label="Windows">
     <p className="needs">For Windows 11. You do not have to be an administrator.</p>
+    <ol>
+      <Step title="Install it from the Store" shows={<StorePage />}>
+        <p>
+          <StoreButton />
+        </p>
+        <p>
+          Press <b>Install</b> on the page that opens. If your browser saves a small file, <b>Veynode Installer</b>,
+          open it. Then start Veynode from the Start menu.
+        </p>
+        <p className="soft">
+          You can close its window. Veynode goes on in the background, and starts by itself when you log in.
+        </p>
+      </Step>
+    </ol>
+    <h2>Or with PowerShell</h2>
+    <p>Take this way if the app gave you a line to paste, or if you cannot use the Store.</p>
     <ol>
       <Step title="Open PowerShell" shows={<StartMenu />}>
         <p>
@@ -84,14 +100,21 @@ const Windows = () => (
     </Help>
     <Help asks="What does the line do?">
       <p>
-        It reads <a href="https://veynode.com/next/install.ps1">a script from veynode.com</a> and runs it. The script
+        It reads <a href="https://app.veynode.com/install.ps1">a script from veynode.com</a> and runs it. The script
         gets Veynode from npm, compares its checksum, puts it into the folder <kbd>.veynode</kbd> of your account, and
         lets Windows find the command <kbd>vn</kbd>. Paste the line again to update.
       </p>
     </Help>
+    <Help asks="I have it from PowerShell already. Do I need the one from the Store?">
+      <p>No. It is the same Veynode, and yours updates itself too.</p>
+    </Help>
     <Help asks="How do I remove it?">
       <p>
-        Type <kbd>vn uninstall</kbd>. It ends Veynode, and says how to remove the rest.
+        From the Store: right-click Veynode in the Start menu and choose <b>Uninstall</b>. Your chats stay.
+      </p>
+      <p>
+        From PowerShell: type <kbd>vn uninstall</kbd>. It ends Veynode, and says how to remove the rest. Your chats
+        stay, unless you type <kbd>vn uninstall --erase</kbd>.
       </p>
     </Help>
   </section>
@@ -169,7 +192,14 @@ export function Guide() {
   return (
     <main className="wrap" id="install">
       <h1>Install Veynode</h1>
-      <p className="lead">Paste one line, and it opens in your browser. You need not have used a terminal before.</p>
+      <p className="lead">
+        On Windows, get it from the Microsoft Store. On a Mac or Linux, paste one line. You need not have used a
+        terminal before.
+      </p>
+      <p className="soft">
+        Adding a computer from the app? Follow the steps here, on Windows those with PowerShell, but copy the line from
+        there: it has your code in it.
+      </p>
       <nav className="systems" aria-label="Your system">
         <a href="#windows" data-system="windows">
           Windows

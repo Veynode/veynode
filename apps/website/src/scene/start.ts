@@ -1,4 +1,6 @@
 import { moves, touch } from "./dom";
+import { startDesk } from "./desk";
+import { startDesktop } from "./desktop";
 import { startDock } from "./dock";
 import { startFinger } from "./finger";
 import { startFrames } from "./frames";
@@ -10,6 +12,8 @@ import { goToTab, startScroll } from "./scroll";
  */
 startFrames();
 startParts(() => goToTab(0, true));
+startDesk();
+startDesktop();
 if (moves) {
   startScroll();
   startDock();

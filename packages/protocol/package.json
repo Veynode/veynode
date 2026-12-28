@@ -7,12 +7,13 @@
   "description": "The wire contract: channels, message schemas and version numbers. Depends on no internal package.",
   "exports": {
     ".": "./src/index.ts",
+    "./agent-marks": "./src/agent-marks.ts",
     "./keys": "./src/keys.ts",
     "./printed": "./src/printed.ts",
     "./search": "./src/search.ts"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "2.15.0",
+    "@agentclientprotocol/sdk": "2.16.1",
     "zod": "^4.6.7"
   }
 }

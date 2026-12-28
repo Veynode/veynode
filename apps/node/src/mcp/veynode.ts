@@ -4,6 +4,8 @@ import {
   type BenchTab,
   type McpServerConfig,
   serverName,
+  serverOfKey,
+  type StoreApp,
   type Takeover,
   withoutSecrets,
 } from "@veynode/protocol";
@@ -17,10 +19,14 @@ import { plainText } from "../bench/plain-text";
 import type { Terminals } from "../bench/terminals";
 import { BROWSER_INSTRUCTIONS } from "./browser-tool";
 import { COMPUTER_INSTRUCTIONS, COMPUTER_RULES } from "./computer-tools";
+import { LIST_COMPUTERS } from "./screens";
+import { USE_OPEN_APP } from "./open-app-tool";
+import { LIST_REMOTE_TOOLS, REMOTE_INSTRUCTIONS, USE_REMOTE_TOOL } from "./remote-tools";
+import { arrives, type HandOver, isAt, linked } from "./hand-over";
 import { madeBy, type PageUser, siteOf } from "./page-gate";
 import { plainError, plainTarget } from "./plain-target";
 import { LOOK_INSTRUCTIONS, PAGE_INSTRUCTIONS, pageTools, reloadPage } from "./page-tools";
-import { type Office, OFFICE_INSTRUCTIONS, officeTools, SEND_TO_CHAT, START_CHAT } from "./letter-tools";
+import { type Office, OFFICE_INSTRUCTIONS, officeTools, SEND_TO_CHAT, START_CHAT, WAIT_FOR_CHAT } from "./letter-tools";
 import {
   DELETE_CHATS,
   type House,
@@ -30,69 +36,89 @@ import {
   SCHEDULE,
   SEND_LATER,
 } from "./person-tools";
+import { INSTALL_APP, type Market, marketplaceTools, REMOVE_SERVER } from "./marketplace-tools";
+import { SUGGEST_INSTRUCTIONS, type Suggesting, suggestAppTool } from "./suggest-tool";
+import { type AllRunning, MOVE_TAB, runningTools, STOP_RUNNING } from "./running-tools";
 import { FILM_INSTRUCTIONS } from "./film-tool";
 import { SHOW_INSTRUCTIONS, showTool } from "./show-tool";
 import { ASK_SECRET, askSecretTool, type SecretPlaces } from "./secret";
 import { isFor } from "./server";
 import { type McpServers, VEYNODE } from "./servers";
-import { define, type OwnTool, plainLine, runTool, words } from "./tool";
+import { type Calling, define, type OwnTool, plainLine, runTool, words } from "./tool";
 
 /** A server that is part of the node. Unlike the person's own it runs in no process, and each session has its own. */
 export type OwnServer = {
   name: string;
   instructions: string;
   tools: Tool[];
-  /** `toolCallId`: what the agent calls this call in the chat, where it says so. */
-  call: (name: string, args: Record<string, unknown>, toolCallId?: string) => Promise<CallToolResult>;
+  call: (name: string, args: Record<string, unknown>, calling?: Calling) => Promise<CallToolResult>;
 };
 
 /** `onlyReads`: for the agent of a side chat, which must not get in the way of the work. */
 type Beside = {
   bench: Bench;
   terminals: Pick<Terminals, "add" | "read" | "asks" | "enter" | "enterInto" | "mustTakeSecrets">;
-  servers: Pick<McpServers, "own" | "all" | "mustBeFree" | "restart">;
+  servers: Pick<McpServers, "mustHaveOwn" | "all" | "mustBeFree" | "restart">;
   pages: PageUser;
   onlyReads: boolean;
   /** The secrets that were given in the session. No answer has one in it. */
   hidden: Hidden;
   /** What was said in another chat, by its id. An error says why the agent may not know. */
   readChat: (id: string) => Promise<string>;
-  /** Shows the person what they are to do by hand. Their next prompt says how it went. */
-  handOver?: (takeover: Takeover) => void;
+  /** What another computer is called, by its id. Undefined for one that is gone. */
+  nameOf: (of: string) => string | undefined;
+  handOver?: HandOver;
   /** Asks the person for a secret the agent does not get to see. Their next prompt says whether it is in its place. */
   askSecret?: Pick<SecretPlaces, "folder" | "field"> & { show: Parameters<typeof askSecretTool>[1] };
-  /** Asks the person whether this server is to be added. Their next prompt says how it went. */
-  offerServer?: (name: string, config: McpServerConfig) => void;
+  /** Asks the person whether this server is to be added. `app`: it is that one of the Marketplace. Their next prompt says how it went. */
+  offerServer?: (name: string, config: McpServerConfig, app?: StoreApp) => void;
   /**
    * Asks the person whether an agent is to be added, by its name and what starts it. One that is there with the same
    * command is only started once more. What to tell the agent that asks.
    */
   offerAgent?: (name: string, command: string) => Promise<string>;
   /** Veynode itself, for the agent to look after. `own`: the chat it is in. */
-  house?: { all: House; own: string };
+  house?: { all: House; own: string; running: AllRunning; market: Market };
+  /** For an agent that may name an App of the Marketplace by itself. */
+  suggesting?: Suggesting;
   /** The other chats, for it to give work to. */
   office?: Office;
   /** Those for the apps of this computer, when the agent may have them. */
   computer?: OwnTool[];
+  /** Those for the MCP servers of the person's other computers, when there are any. */
+  remote?: OwnTool[];
+  /** For the Apps that the person has open. */
+  openApp?: OwnTool;
 };
 
 const HAND_OVER = "hand_over";
 const OFFER_COMMAND = "offer_command";
 const ADD_SERVER = "add_server";
+const SIGN_IN_SERVER = "sign_in_server";
 const ADD_AGENT = "add_agent";
-/** Each is a question to the person itself: nothing happens until they say so. */
+/** Each asks the person itself for what needs their word and does nothing before, or only names their computers or waits for a chat of theirs. */
 export const ASKING_TOOLS = [
   HAND_OVER,
   OFFER_COMMAND,
   ASK_SECRET,
   ADD_SERVER,
+  SIGN_IN_SERVER,
   ADD_AGENT,
   DELETE_CHATS,
   INSTALL_AGENT,
+  INSTALL_APP,
+  REMOVE_SERVER,
+  STOP_RUNNING,
+  MOVE_TAB,
   START_CHAT,
   SEND_TO_CHAT,
+  WAIT_FOR_CHAT,
   SEND_LATER,
   SCHEDULE,
+  LIST_COMPUTERS,
+  LIST_REMOTE_TOOLS,
+  USE_REMOTE_TOOL,
+  USE_OPEN_APP,
 ];
 
 /** `web` was one before there was open_page, and an agent may remember it. */
@@ -118,23 +144,22 @@ a card that you do not see.`;
 const TABS = `Beside the conversation are tabs, the same on all the person's devices: terminals, web pages, Git, the \
 details of the session, side chats and Apps. Read a terminal of theirs when they speak of what it shows, such as an \
 error of their dev server. Your own commands do not run in these.`;
-const OPENING = "Open or close a tab only when the person asks for it or it clearly helps them.";
+const OPENING = "Open or close one only when the person asks or it clearly helps them.";
 
-const HANDING_OVER = `What only the person can do, such as a sign-in on a page, a passkey or a captcha, is for \
-hand_over. A command that they want to run themselves, or that goes on in a terminal of theirs, such as their dev \
-server, is for offer_command. Run all others yourself.`;
+const HANDING_OVER = `What only the person can do, such as a sign-in on a page, a passkey or a captcha, is \
+for hand_over, and one to an MCP server for sign_in_server. A command that they want to run themselves, or that goes \
+on in a terminal of theirs, such as their dev server, is for offer_command. Run all others yourself.`;
 
-const ADDING = `When the person wants an App or a tool of their own in Veynode, write an MCP server, try it, and call \
-add_server. For a coding agent that Settings, Agents does not offer, write a bridge that speaks ACP (Agent Client \
-Protocol), and call add_agent.`;
+const ADDING = `When the person wants an App or a tool of their own, write an MCP server, try it, and call \
+add_server. For a coding agent that is not in Settings, write a bridge that speaks ACP, and call add_agent.`;
 
 /** Veynode's own server, by which an agent knows where it works and has the tabs beside its session. */
 export function veynodeServer(beside: Beside): OwnServer {
-  const { bench, terminals, servers, pages, onlyReads, hidden, readChat, computer = [] } = beside;
-  const { handOver, askSecret, offerServer, offerAgent, house, office } = beside;
+  const { bench, terminals, servers, pages, onlyReads, hidden, readChat, nameOf, computer = [], remote = [] } = beside;
+  const { handOver, askSecret, offerServer, offerAgent, house, office, suggesting, openApp } = beside;
   const hasScreen = hasDesktop();
   /** A tab as the agent gets to know it, by the names `open_tab` has. */
-  const told = (tab: BenchTab): { id: string; kind: string; title?: string } => {
+  const told = (tab: BenchTab): { id: string; kind: string; title?: string; computer?: string } => {
     const { id } = tab;
     if (tab.kind === "own") return { id, kind: tab.app };
     if (tab.kind === "file") return { id, kind: tab.kind, title: tab.path };
@@ -146,6 +171,9 @@ export function veynodeServer(beside: Beside): OwnServer {
       const title = pages.web.isClosed(hostname) ? hostname : `${tab.title ?? ""} ${withoutSecrets(tab.url)}`.trim();
       return { id, kind: tab.kind, title };
     }
+    const of = tab.kind === "app" ? serverOfKey(tab.server).of : undefined;
+    if (tab.kind === "app" && of !== undefined)
+      return { id, kind: tab.kind, title: tab.title, computer: nameOf(of) ?? "one that is gone" };
     return "title" in tab ? { id, kind: tab.kind, title: tab.title } : { id, kind: tab.kind };
   };
   const own = [
@@ -194,11 +222,28 @@ export function veynodeServer(beside: Beside): OwnServer {
           .max(4000)
           .describe("Such as http://localhost:5173"),
         reload: z.boolean().default(false).describe("Gets one anew that is open already: after you changed it"),
+        ...(pages.web.linkFor && {
+          yours: z
+            .boolean()
+            .optional()
+            .describe(
+              "In the browser that the person uses themselves on this computer, where they are signed in: for a site " +
+                "that needs their account, and not to be tried first for any other. Better than clicking in its " +
+                "windows with the computer_* tools. They are asked before you see a site there",
+            ),
+        }),
       }),
-      run: async ({ url, reload }) => {
+      run: async ({ url, reload, yours = false }) => {
+        const own = yours === true ? pages.web.yours : undefined;
+        if (yours && !own)
+          throw new Error("There is no browser of theirs here that can be used: open it without yours");
         const before = bench.state.tabs;
-        const tab = tabOf(bench, bench.openWeb(url));
+        const tab = tabOf(bench, bench.openWeb(url, undefined, own?.engine));
         if (!before.some(({ id }) => id === tab.id)) pages.onOpen?.(tab.id);
+        if (own) {
+          const wait = await linkYours(beside, tab.id, own.name, siteOf(url));
+          if (wait !== undefined) return wait;
+        }
         if (reload) await reloadPage(pages, tab.id, url);
         return JSON.stringify(told(tab));
       },
@@ -216,7 +261,7 @@ export function veynodeServer(beside: Beside): OwnServer {
       input: z.object({ kind: hasScreen ? KINDS : KINDS.exclude(["desktop"]) }),
       run: ({ kind }) => {
         // Throws when it is switched off.
-        if (kind === "git") servers.own(kind);
+        if (kind === "git") servers.mustHaveOwn(kind);
         const id =
           kind === "terminal"
             ? terminals.add()
@@ -256,15 +301,33 @@ export function veynodeServer(beside: Beside): OwnServer {
 
   const tools = [
     ...own,
-    ...(handOver ? [handOverTool(beside, handOver), offerCommandTool(beside, handOver)] : []),
+    ...(handOver
+      ? [handOverTool(beside, handOver), offerCommandTool(beside, handOver), signInServerTool(servers, handOver)]
+      : []),
     ...(askSecret
       ? [askSecretTool({ ...askSecret, terminals, titleOf: (id) => titleOf(tabOf(bench, id)) }, askSecret.show)]
       : []),
     ...(offerServer ? [addServerTool(servers, offerServer)] : []),
     ...(offerAgent ? [addAgentTool(offerAgent)] : []),
-    ...(house ? houseTools(house.all, house.own) : []),
+    ...(house
+      ? [
+          ...houseTools(house.all, house.own),
+          ...runningTools({ running: house.running, told, own: house.own, ...asking(house.all) }),
+        ]
+      : []),
+    ...(house && offerServer
+      ? marketplaceTools({
+          market: house.market,
+          mustBeFree: (name) => servers.mustBeFree(name),
+          offer: offerServer,
+          ...asking(house.all),
+        })
+      : []),
+    ...(suggesting ? [suggestAppTool(suggesting)] : []),
     ...(office ? officeTools(office) : []),
     ...computer,
+    ...remote,
+    ...(openApp ? [openApp] : []),
   ];
   // Claude Code cuts them off after 4,096 characters: what no tool sees to comes first.
   const about = [
@@ -280,22 +343,51 @@ export function veynodeServer(beside: Beside): OwnServer {
     ...(pages.web.film && !onlyReads ? [FILM_INSTRUCTIONS] : []),
     ...(handOver ? [HANDING_OVER] : []),
     ...(computer.length > 0 ? [COMPUTER_INSTRUCTIONS] : []),
+    ...(remote.length > 0 ? [REMOTE_INSTRUCTIONS] : []),
     ...(office ? [OFFICE_INSTRUCTIONS] : []),
     ...(house ? [HOUSE_INSTRUCTIONS] : []),
+    ...(suggesting ? [SUGGEST_INSTRUCTIONS] : []),
     ...(offerServer ? [ADDING] : []),
   ];
   return {
     name: VEYNODE,
     instructions: about.join("\n\n"),
     tools: tools.map(({ tool }) => tool),
-    call: async (name, args) => hidden.clean(await runTool(tools, name, args)),
+    call: async (name, args, calling) => hidden.clean(await runTool(tools, name, args, calling)),
   };
 }
 
-type HandOver = NonNullable<Beside["handOver"]>;
+const asking = ({ consent, ask }: House): Pick<House, "consent" | "ask"> => ({ consent, ask });
+
+/** So long an agent waits for a connection that needs nobody. */
+const LINK_MS = 1_500;
+
+/** Connects with the person's own browser. What to tell the agent when that takes the person. */
+async function linkYours(
+  { pages: { web }, handOver }: Beside,
+  tabId: string,
+  name: string,
+  site: string,
+): Promise<string | undefined> {
+  const how = await web.linkFor!(tabId, LINK_MS);
+  if (how === "on") return undefined;
+  if (how === "refused")
+    throw new Error(`The person did not let Veynode into ${name}. Do not ask again: go on without it, or ask them how`);
+  if (!handOver) throw new Error(`Veynode is not connected to ${name}. The tab says how to change that`);
+  handOver(
+    {
+      task: how === "asks" ? `Allow Veynode in ${name}` : `Let Veynode into ${name}`,
+      reason: `To use ${site} with your account there`,
+      until: `${name} is connected`,
+      web: { tabId, site },
+    },
+    linked(() => web.linkFor!(tabId, LINK_MS, true)),
+  );
+  return `${name} lets Veynode in only once the person allows it there. They see now how, in the tab ${tabId}. End your turn: once it is connected you get a message by itself, and go on in that tab`;
+}
 
 /** Strict, as an agent may remember it from when it also took a command. */
-function handOverTool({ bench }: Beside, handOver: HandOver): OwnTool {
+function handOverTool({ bench, pages: { web } }: Beside, handOver: HandOver): OwnTool {
   const tab = z.string();
   const where = "The id of the tab where it is, a web page or a terminal";
   return define({
@@ -304,7 +396,8 @@ function handOverTool({ bench }: Beside, handOver: HandOver): OwnTool {
     description:
       "Asks the person to do what only they can: sign in, use a passkey, enter a code, answer a prompt of the system. For " +
       "a password or a key alone there is ask_secret, for a command offer_command. It does not wait for them. End your " +
-      "turn after it: their next message says how it went, and then you check it yourself before you go on.",
+      "turn after it: their next message says how it went, and then you check it yourself before you go on. Until then no " +
+      "agent can use that place, so do first what else you need there.",
     reads: false,
     input: z.strictObject({
       task: words(200).describe("What to do, short, as the person reads it: Sign in to the shop"),
@@ -313,14 +406,28 @@ function handOverTool({ bench }: Beside, handOver: HandOver): OwnTool {
       tab: hasDesktop()
         ? tab.optional().describe(`${where}. Without it: the screen of this computer, for an app`)
         : tab.describe(where),
+      done_at: words(300)
+        .optional()
+        .describe(
+          "Only for a web page: a part of its host and path that it has only once it is done, such as " +
+            "shop.example/orders. Then you go on by yourself, and they need not press Done. Leave it out when you do not know",
+        ),
     }),
-    run: ({ tab: id, ...said }) => {
+    run: async ({ tab: id, done_at: part, ...said }) => {
       const tab = id === undefined ? undefined : tabOf(bench, id);
-      if (tab?.kind === "web") handOver({ ...said, web: { tabId: tab.id, site: siteOf(tab.url) } });
-      else if (tab?.kind === "terminal") handOver({ ...said, terminal: { tabId: tab.id, title: titleOf(tab) } });
+      if (part !== undefined && tab?.kind !== "web") throw new Error("done_at is only for a web page");
+      if (tab?.kind === "web") {
+        const address = async () => await web.addressOf?.(tab.id);
+        if (part !== undefined && isAt((await address().catch(() => undefined)) ?? tab.url, part))
+          throw new Error("The page is there already: done_at has to be where it is only once it is done");
+        handOver(
+          { ...said, web: { tabId: tab.id, site: siteOf(tab.url) } },
+          part === undefined ? undefined : arrives(address, part),
+        );
+      } else if (tab?.kind === "terminal") handOver({ ...said, terminal: { tabId: tab.id, title: titleOf(tab) } });
       else if (tab) throw new Error("Only a web page or a terminal can be handed over");
       else handOver(said);
-      return `The person sees it now${tab?.kind === "web" ? ", with that page, and it is theirs until they are done" : ""}. End your turn`;
+      return `The person sees it now${tab?.kind === "web" ? `, with that page, and it is theirs until ${part === undefined ? "" : "it is there, or "}they press Done or write to you` : ""}. End your turn`;
     },
   });
 }
@@ -350,6 +457,43 @@ function offerCommandTool({ bench, terminals }: Beside, handOver: HandOver): Own
   });
 }
 
+/** What the person is asked when a server wants them to sign in. */
+export const signInTo = (server: string, reason: string): Takeover => ({
+  task: `Sign in to ${server}`,
+  reason,
+  until: `${server} is connected`,
+  server,
+});
+
+function signInServerTool(servers: Beside["servers"], handOver: HandOver): OwnTool {
+  return define({
+    name: SIGN_IN_SERVER,
+    title: "Ask to sign in to an MCP server",
+    description:
+      "Shows the person a card in the conversation with a button that signs them in to an MCP server of Veynode on this " +
+      "computer, one whose status in read_settings is sign_in. Do not send them to Settings for that. It does not wait " +
+      "for them. End your turn after it: once they are signed in you get a message by itself, and have its tools.",
+    reads: false,
+    input: z.strictObject({
+      name: words(100).describe("The name of the server, as read_settings has it"),
+      reason: words(500).describe("What you need it for, short"),
+    }),
+    run: async ({ name, reason }) => {
+      const server = servers.all().find((one) => one.name === name);
+      if (!server) throw new Error(`There is no MCP server called ${name}. read_settings has their names`);
+      try {
+        await server.tools();
+      } catch (error) {
+        const { status, target } = server.info;
+        if (status !== "sign_in") throw new Error(plainError((error as Error).message, target), { cause: error });
+        handOver(signInTo(name, reason));
+        return "The person sees it now. End your turn: you go on by yourself when they are signed in";
+      }
+      return `${name} needs no sign-in now: it is connected. What you do not have of its tools yet is there after this turn`;
+    },
+  });
+}
+
 function addServerTool(servers: Beside["servers"], offerServer: NonNullable<Beside["offerServer"]>): OwnTool {
   return define({
     name: ADD_SERVER,
@@ -360,7 +504,9 @@ function addServerTool(servers: Beside["servers"], offerServer: NonNullable<Besi
       "Mark the tools that change nothing with readOnlyHint, or the person is asked each time the page calls one. " +
       'One whose page is of use without arguments declares _meta.ui.entrypoints: [{ type: "thread" }]. The person can ' +
       'then open it by themselves, in a new tab. One that is of use without a conversation too adds { type: "global" }: ' +
-      "it is then on their overview. " +
+      "it is then on their overview. A page that has more than its tool's result, such as a draft or what is chosen, " +
+      "keeps that with ui/set-view-state (App.setViewState of ext-apps) and starts from hostContext.viewState, so that " +
+      "the person finds it again on their other devices. " +
       "It does not wait for them. End your turn after it: once they press Add you get a message by itself, and have " +
       "the tools. They need not write anything. For a server that is there already nobody is asked: it starts anew, " +
       "and you read what it has, or why it does not start. Do that after you changed its code. One that needs a key " +
@@ -422,7 +568,7 @@ export function answerOwn(
   revision: string,
   method: string,
   params: Record<string, unknown>,
-  toolCallId?: string,
+  calling?: Calling,
 ): Promise<object> | object | undefined {
   const about = { capabilities: { tools: {} }, serverInfo: { name, title: "Veynode", version }, instructions };
   const { arguments: args } = params;
@@ -437,7 +583,7 @@ export function answerOwn(
     case "tools/list":
       return { tools, ...FRESH };
     case "tools/call":
-      return call(String(params.name), args !== null && typeof args === "object" ? { ...args } : {}, toolCallId);
+      return call(String(params.name), args !== null && typeof args === "object" ? { ...args } : {}, calling);
     default:
       return undefined;
   }

@@ -11,7 +11,7 @@ import { AgentPointer } from "./AgentPointer"
 import { anchorOf, type Corners, drawHere, overAtom } from "./here"
 import type { LivePage } from "./page"
 import { RemotePage } from "./RemotePage"
-import { type Size, sizesAtom, within, zoomsAtom } from "./sizes"
+import { evenIn, type Size, sizesAtom, within, zoomsAtom } from "./sizes"
 import { usePageView } from "./use-page"
 import { usePageSound } from "./use-page-sound"
 
@@ -75,7 +75,9 @@ export function Stage({
   isHere,
   isSeen,
   isPicking = false,
+  isTools = false,
   dark,
+  darkens,
   children,
 }: {
   tabId: string
@@ -83,8 +85,12 @@ export function Stage({
   isHere: boolean
   isSeen: boolean
   isPicking?: boolean
+  /** It has the developer tools, which are as on a computer everywhere, and as large as there is room. */
+  isTools?: boolean
   /** What the page is told of the person's taste. Undefined: what is so on its computer. */
   dark: boolean
+  /** As `Shape` has it. */
+  darkens?: boolean | undefined
   children: (drawn: Box & { scale: number }) => ReactNode
 }) {
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
@@ -92,8 +98,8 @@ export function Stage({
   const [sizes, setSizes] = useAtom(sizesAtom)
   const { inField, stood } = usePageView(page)
   const isTouched = matchMedia("(pointer: coarse)").matches
-  const isOpen = !isHere && isTouched && !(tabId in sizes)
-  const asks = isOpen && stood !== undefined
+  const isOpen = !isHere && !isTools && !(tabId in sizes)
+  const asks = isOpen && isTouched && stood !== undefined
   const size = asks ? { width: within(stood.width), height: within(stood.height), mobile: false } : sizes[tabId]
   const pads = !isHere && isTouched && size?.mobile === false && !isPicking
   const over = useAtomValue(overAtom)[tabId]
@@ -101,11 +107,17 @@ export function Stage({
   const isVisible = useIsVisible()
   const watches = isSeen && isVisible
   usePageSound(page, tabId, isHere, watches)
-  const set = (next: Size | undefined) => setSizes((all) => ({ ...all, [tabId]: next }))
+  const set = (next: Size | undefined) => {
+    setSizes((all) => ({ ...all, [tabId]: next }))
+    page.keepSize(next)
+  }
 
   const larger = (px: number) => Math.round(px / zoom)
+  const sharpOf = (scale: number) => Math.min(SHARPEST * Math.max(1, scale), Math.max(1, devicePixelRatio * scale))
+  /** One that is elsewhere may be a little larger than its room, which cuts it. */
+  const filling = (px: number) => (isHere ? larger(px) : evenIn(larger(px), sharpOf(zoom)))
   const { width, height } =
-    size ?? (room ? { width: larger(room.width), height: larger(room.height) } : { width: 0, height: 0 })
+    size ?? (room ? { width: filling(room.width), height: filling(room.height) } : { width: 0, height: 0 })
   const scale =
     pads && room
       ? Math.min(1, fullScale({ width: room.width, height: room.whole * OVER_PAD }, size))
@@ -116,23 +128,34 @@ export function Stage({
           : zoom
 
   const foot = size ? 0 : larger(room?.foot ?? 0)
-  const mobile = size ? size.mobile : !isHere && isTouched
+  const mobile = size ? size.mobile : !isHere && !isTools && isTouched
   const inLeft = !size && room?.corners.left === true
   const inRight = !size && room?.corners.right === true
+  const undraw = useRef<() => void>(undefined)
   // Before the browser draws: the webview is where its tab was a moment ago.
   useLayoutEffect(() => {
     if (!isHere || !isSeen || width === 0) return
-    drawHere(tabId, { width, height, scale, corners: { left: inLeft, right: inRight }, isTouched: mobile })
+    const corners = { left: inLeft, right: inRight }
+    undraw.current = drawHere(tabId, { width, height, scale, corners, isTouched: mobile })
   }, [tabId, isHere, isSeen, width, height, scale, inLeft, inRight, mobile])
-  useLayoutEffect(() => (isHere && isSeen ? () => drawHere(tabId, undefined) : undefined), [tabId, isHere, isSeen])
+  useLayoutEffect(() => (isHere && isSeen ? () => undraw.current?.() : undefined), [tabId, isHere, isSeen])
 
   const isCramped = room !== undefined && room.height < room.whole
   /** Nothing is on its way that it would have to wait for. */
   const isFirst = useRef(true)
   const shape = useEffectEvent(() => {
-    const sharp = Math.min(SHARPEST * Math.max(1, scale), Math.max(1, devicePixelRatio * scale))
     const shaped = page.shape(
-      { width, height, foot, scale: sharp, mobile, fits: !size, isOpen: isOpen && !asks, dark },
+      {
+        width,
+        height,
+        foot,
+        scale: sharpOf(scale),
+        mobile,
+        fits: !size,
+        isOpen: isOpen && !asks,
+        dark,
+        darkens: isTools ? false : darkens,
+      },
       isHere ? undefined : canDecode() ? "video" : "pictures",
     )
     // The keyboard took of the room, and what the person writes in may be under it.
@@ -146,7 +169,7 @@ export function Stage({
     }
     const timer = setTimeout(shape, isHere ? 0 : SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [page, isHere, watches, width, height, foot, scale, mobile, dark])
+  }, [page, isHere, watches, width, height, foot, scale, mobile, isOpen, dark, darkens])
   useEffect(() => {
     if (isHere || !watches) return
     return () => {
@@ -181,7 +204,8 @@ export function Stage({
       {asks ? (
         <div role="status" className="flex h-11 flex-none items-center gap-2 border-b bg-background pr-2 pl-4 text-sm">
           <span className="min-w-0 flex-1 truncate">Shown as on a computer</span>
-          <Button size="sm" variant="ghost" onClick={() => set(size)}>
+          {/* Only here: where it stood it is as large as there is room, and is to stay so. */}
+          <Button size="sm" variant="ghost" onClick={() => setSizes((all) => ({ ...all, [tabId]: size }))}>
             Keep
           </Button>
           <Button

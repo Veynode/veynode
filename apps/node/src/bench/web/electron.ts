@@ -3,13 +3,27 @@ import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { rename } from "node:fs/promises";
 import { join } from "node:path";
 
-import { fileAt, withoutLogin } from "../../store/download";
+import { fileFrom, withoutLogin } from "../../store/download";
 import { removeFolder, tidyAway, whole } from "../../store/held";
 import { replaceFile } from "../../store/json-file";
 import { answerOf } from "../../programs";
 import { hasDesktop } from "../displays";
-import { OPENS, placeApp, placed, placedApp, placeEntry, removePlaced, tellApp } from "./app-place";
+import {
+  describe,
+  giveIcon,
+  OPENS,
+  placeApp,
+  placed,
+  placedApp,
+  placeEntry,
+  removePlaced,
+  takeName,
+  tellApp,
+} from "./app-place";
+import { placeInFinder, takeFromFinder } from "./mac-finder";
 import { unzip } from "./unzip";
+import type { Line } from "./windows-shell";
+import { version as veynode } from "../../../package.json";
 
 /**
  * The Electron the window and the pages run on, as its makers publish it: with an update of Veynode a new one is got.
@@ -21,10 +35,12 @@ const PUBLISHED: Partial<Record<string, { sha256: string; bytes: number }>> = {
   "darwin-x64": { sha256: "5f24b6b10fdc4c40ca1ff4927cc4f7f29a3743f63230a4970d10c282f5b8ab2f", bytes: 125_430_584 },
   "linux-arm64": { sha256: "95495383472fad0dd0ad369db46ec53b59ec74b47ce44efc3f67011b8b31eecc", bytes: 125_209_705 },
   "linux-x64": { sha256: "fac4e412c83c71d4fe78c098aba46486db84e76e7511bce28dfe914ee2c737a3", bytes: 124_257_934 },
-  "win32-arm64": { sha256: "5d12016a128e277d8f765daccd6102ceae349f526b6f77879fb7b75fe8a55e94", bytes: 158_598_101 },
-  "win32-x64": { sha256: "995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3", bytes: 156_279_973 },
+  "win32-arm64": { sha256: "5d12016a128e277d8f765daccd6102ceae349f526b6f77879fb7b75fe8a55e94", bytes: 156_279_973 },
+  "win32-x64": { sha256: "995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3", bytes: 158_598_101 },
 };
 const GITHUB = "https://github.com/electron/electron/releases/download";
+/** The same files for where GitHub hardly gets through, as in China. The hash says that they are the same. */
+const MIRROR = "https://registry.npmmirror.com/-/binary/electron";
 /** How often who waits hears how much is here. */
 const TELL_MS = 250;
 
@@ -36,9 +52,9 @@ const ICON = process.platform === "win32" ? "icon.ico" : "icon.png";
 
 type Published = { version: string; sha256: string; bytes: number };
 
-/** The one for this computer. Undefined: there is none. */
-export const published = (): Published | undefined => {
-  const one = PUBLISHED[`${process.platform}-${process.arch}`];
+/** The one for this computer, or for another kind. Undefined: there is none. */
+export const published = (kind = `${process.platform}-${process.arch}`): Published | undefined => {
+  const one = PUBLISHED[kind];
   return one && { version: VERSION, ...one };
 };
 
@@ -50,6 +66,7 @@ export class OwnBrowser {
   readonly #folder: string;
   readonly #wanted: Published | undefined;
   readonly #window: string;
+  readonly #icon: string;
   readonly #onChange: () => void;
   readonly #apps: string | undefined;
   #coming: Promise<void> | undefined;
@@ -57,13 +74,21 @@ export class OwnBrowser {
 
   /**
    * `folder`: has nothing else in it. `window`: with what it runs (main/window/). `onChange`: `told` says something else.
-   * `apps`: where it is put among the person's apps, once they open the window.
+   * `apps`: where it is put among the person's apps, once they open the window. `icon`: of the app on a Mac.
    */
-  constructor(folder: string, window: string, onChange: () => void, apps?: string, wanted = published()) {
+  constructor(
+    folder: string,
+    window: string,
+    onChange: () => void,
+    apps?: string,
+    icon = join(window, "icon.icns"),
+    wanted = published(),
+  ) {
     this.#apps = apps;
     this.#folder = folder;
     this.#onChange = onChange;
     this.#window = window;
+    this.#icon = icon;
     this.#wanted = wanted;
   }
 
@@ -91,14 +116,12 @@ export class OwnBrowser {
     return this.program?.slice(this.#folder.length + 1).split(/[\\/]/)[0];
   }
 
-  /** Puts it among the person's apps, who wants it there. `opens`: what it runs when they start it. */
-  async place(opens: string[] | undefined): Promise<void> {
+  /** Puts it among the person's apps, who wants it there. `opens`: what it runs when they start it. `shows`: see `Line`. */
+  async place(opens: string[] | undefined, shows?: Line): Promise<void> {
     const version = this.#version;
     if (!this.#apps || !opens || !version) throw new Error("This Veynode cannot be one of your apps");
     if (!IS_MAC) {
-      const icon = join(this.#folder, ICON);
-      await Bun.write(icon, Bun.file(join(this.#window, ICON)));
-      await placeEntry(this.#apps, opens, icon);
+      await placeEntry(this.#apps, opens, await this.keepIcon(), shows);
     } else {
       if (!placedApp(this.#apps, version)) {
         const [from, starter] = [join(this.#folder, version, APP), join(this.#window, "starter")];
@@ -106,16 +129,42 @@ export class OwnBrowser {
       }
       const app = placed(this.#apps);
       if (app) tellApp(app, opens);
+      await this.placeMenus(opens, shows);
     }
     this.#onChange();
   }
 
-  /** The new version in the place of the one there, before it starts. It starts all the same when that fails. */
-  async placeAnew(opens: string[] | undefined): Promise<void> {
+  /** Has the menu of a folder open it here, or no more without `shows`. The app itself stays as it is: it may run. */
+  async placeMenus(opens: string[] | undefined, shows: Line | undefined): Promise<void> {
+    if (!IS_MAC) return await this.place(opens, shows);
+    if (this.#apps) await (shows ? placeInFinder(this.#apps, shows) : takeFromFinder(this.#apps));
+  }
+
+  /** Puts its icon where it stays after an update, for what names the file. */
+  async keepIcon(): Promise<string> {
+    const icon = join(this.#folder, ICON);
+    await Bun.write(icon, Bun.file(join(this.#window, ICON)));
+    return icon;
+  }
+
+  /** The new version and icon in the place of those there, before it starts. It starts all the same when that fails. */
+  async placeAnew(opens: string[] | undefined, shows?: Line): Promise<void> {
+    if (IS_MAC) await this.#renewApps().catch((error: Error) => console.error(`No new icon: ${error.message}`));
     if (!this.#apps || !opens || !placed(this.#apps)) return;
-    await this.place(opens).catch((error: Error) =>
+    await takeName(this.#apps).catch((error: Error) => console.error(`No new name: ${error.message}`));
+    await this.place(opens, shows).catch((error: Error) =>
       console.error(`Veynode could not be put into ${this.#apps}: ${error.message}`),
     );
+  }
+
+  async #renewApps(): Promise<void> {
+    const version = this.#version;
+    const apps = [version && join(this.#folder, version, APP), this.#apps && placed(this.#apps)];
+    for (const app of apps) {
+      if (!app) continue;
+      await describe(app, veynode);
+      await giveIcon(app, this.#icon);
+    }
   }
 
   async takeAway(): Promise<void> {
@@ -174,12 +223,16 @@ export class OwnBrowser {
     this.#onChange();
     const name = `v${wanted.version}/electron-v${wanted.version}-${process.platform}-${process.arch}.zip`;
     // The same variable that Electron's own installer knows. A mirror's address ends with a slash there.
-    const from = new URL(`${(process.env.ELECTRON_MIRROR || GITHUB).replace(/\/$/, "")}/${name}`);
+    const named = process.env.ELECTRON_MIRROR;
+    // GitHub once more at the end, however slow it is.
+    const places = (named ? [named] : [GITHUB, MIRROR, GITHUB]).map(
+      (place) => new URL(`${place.replace(/\/$/, "")}/${name}`),
+    );
     mkdirSync(this.#folder, { recursive: true, mode: 0o700 });
     await whole(join(this.#folder, wanted.version), async (at) => {
       const zip = join(at, ".archive");
-      await this.#download(from, zip, wanted).catch((error: Error) => {
-        const why = `Veynode's browser could not be got from ${withoutLogin(from)} (ELECTRON_MIRROR can name a mirror): ${error.message}`;
+      await this.#download(places, zip, wanted).catch((error: Error) => {
+        const why = `Veynode's browser could not be got from ${withoutLogin(places[0]!)} (ELECTRON_MIRROR can name a mirror): ${error.message}`;
         throw new Error(why, { cause: error });
       });
       await unzip(await Bun.file(zip).bytes(), at);
@@ -191,7 +244,7 @@ export class OwnBrowser {
     });
   }
 
-  async #download(from: URL, zip: string, { sha256, bytes }: Published): Promise<void> {
+  async #download(places: URL[], zip: string, wanted: Published): Promise<void> {
     let told = 0;
     const onShare = (share: number) => {
       if (share < 1 && Date.now() - told < TELL_MS) return;
@@ -199,8 +252,7 @@ export class OwnBrowser {
       this.#part = share;
       this.#onChange();
     };
-    const hash = await fileAt(from, zip, "sha256", onShare, bytes);
-    if (hash.toString("hex") !== sha256) throw new Error("this is not what Electron published");
+    await fileFrom(places, zip, wanted, onShare);
   }
 
   #tidy(): void {
@@ -212,8 +264,7 @@ export class OwnBrowser {
   async #makeOurs(folder: string): Promise<void> {
     const app = join(folder, APP);
     await rename(join(folder, "Electron.app"), app);
-    const icon = Bun.file(join(this.#window, "icon.icns"));
-    if (await icon.exists()) await Bun.write(join(app, "Contents/Resources/electron.icns"), icon);
+    await giveIcon(app, this.#icon);
     const names = {
       CFBundleName: "Veynode",
       CFBundleDisplayName: "Veynode",

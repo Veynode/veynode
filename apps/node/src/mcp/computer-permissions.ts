@@ -1,34 +1,53 @@
-import type { ComputerPermission, DiskAccess } from "@veynode/protocol";
+import { COMPUTER_PERMISSIONS, type ComputerPermission, type DiskAccess } from "@veynode/protocol";
 import { existsSync } from "node:fs";
 
 import { answerOf, toAllow } from "../programs";
 
 type Permission = ComputerPermission | "full_disk";
+type Page = Permission | "folders";
 
-const PAGES: Record<Permission, string> = {
+const PAGES: Record<Page, string> = {
   accessibility: "Privacy_Accessibility",
   screen_recording: "Privacy_ScreenCapture",
   full_disk: "Privacy_AllFiles",
+  folders: "Privacy_FilesAndFolders",
 };
+
+const CHECK_MS = 5_000;
 
 /** `program`: the one macOS gives its permissions to. `guide`: the window that shows the person how. */
 export type PermissionHolder = { program: string; guide: string };
 
 let guiding: Bun.Subprocess | undefined;
 
-/** Opens the page of System Settings where the person gives a permission, on this computer, and shows them how. */
-export function openPermission(permission: Permission, holder: PermissionHolder | undefined): void {
+/** On this computer. */
+export function openSettings(page: Page): void {
   if (process.platform !== "darwin") return;
-  // Once it has asked, it is in the list there, or macOS offers it behind the +.
-  if (holder) Bun.spawnSync([holder.program, "--ask", permission], { timeout: 5000 });
-  Bun.spawn(["/usr/bin/open", `x-apple.systempreferences:com.apple.preference.security?${PAGES[permission]}`]);
-  if (!holder || !existsSync(holder.guide)) return;
-  guiding?.kill();
-  guiding = Bun.spawn([holder.guide, holder.program, permission], { stdio: ["ignore", "ignore", "ignore"] });
+  Bun.spawn(["/usr/bin/open", `x-apple.systempreferences:com.apple.preference.security?${PAGES[page]}`]);
 }
 
-/** `hasFullDisk`: whether the node has it already, and not only its holder. */
-export type AccessHolder = PermissionHolder & { hasFullDisk: () => boolean };
+/**
+ * Takes the person through these, on this computer. The window that shows how has macOS ask for each, opens its page of
+ * System Settings, and goes on to the next one once it is given.
+ */
+export function openPermissions(permissions: Permission[], holder: PermissionHolder | undefined): void {
+  const [first] = permissions;
+  if (process.platform !== "darwin" || first === undefined) return;
+  if (!holder || !existsSync(holder.guide)) return openSettings(first);
+  guiding?.kill();
+  guiding = Bun.spawn([holder.guide, holder.program, ...permissions], { stdio: ["ignore", "ignore", "ignore"] });
+}
+
+/** What the person has not given to that program. It is started for each answer: one that runs may not hear of a yes. */
+export async function missingFor(program: string): Promise<ComputerPermission[]> {
+  const said = await Promise.all(
+    COMPUTER_PERMISSIONS.map((one) => answerOf([program, "--check", one], process.env, CHECK_MS)),
+  );
+  return COMPUTER_PERMISSIONS.filter((_, i) => said[i]?.code === 1);
+}
+
+/** `hasFullDisk`: whether the node has it already, and not only its holder. `restart`: starts the node again, which then has it. */
+export type AccessHolder = PermissionHolder & { hasFullDisk: () => boolean; restart: () => void };
 
 /** How it stands with Full Disk Access. Null where it is not Veynode's own program that macOS would give it to. */
 export async function diskAccess(holder: AccessHolder | undefined): Promise<DiskAccess | null> {

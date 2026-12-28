@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
+import { runInNewContext } from "node:vm";
 
-import { sandboxDocument, sandboxResponse, sandboxUrl, sharedSandboxResponse } from "./sandbox";
+import { KEEP_ADDRESS, sandboxDocument, sandboxResponse, sandboxUrl, sharedSandboxResponse } from "./sandbox";
 
 const PAGE = "http://127.0.0.1:5330";
 const policyOf = (csp: object) =>
@@ -56,4 +57,19 @@ test("as a document it has the same rules, before anything of it runs", () => {
   expect(shared.headers.get("content-security-policy")).toBe(
     `${rules}; frame-ancestors 'self'; sandbox allow-scripts allow-forms`,
   );
+});
+
+test("without an origin an App goes on where the browser refuses its address, and hears of any other mistake", () => {
+  const refuse = (name: string) => () => {
+    throw new DOMException("", name);
+  };
+  const run = (origin: string, name: string) => {
+    const history = { pushState: refuse(name), replaceState: refuse(name) };
+    runInNewContext(KEEP_ADDRESS, { origin, history });
+    return history;
+  };
+  expect(run("null", "SecurityError").pushState).not.toThrow();
+  expect(run("null", "SecurityError").replaceState).not.toThrow();
+  expect(run("null", "DataCloneError").pushState).toThrow();
+  expect(run("http://app-1.localhost:1", "SecurityError").pushState).toThrow();
 });

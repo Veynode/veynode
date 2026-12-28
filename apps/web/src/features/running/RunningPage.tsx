@@ -25,6 +25,7 @@ import { AgentIcon } from "../../shell/AgentIcon"
 import { connected } from "../../shell/connected"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, Page } from "../../shell/Page"
+import { PageClock } from "../../shell/PageClock"
 import { hasRunning, type RunningGroup, runningOn } from "../../shell/running"
 import { SessionIcon } from "../agents/SessionIcon"
 import { useSessionLink } from "../agents/session-link"
@@ -79,17 +80,23 @@ export function RunningPage() {
     const online = places.some(({ view }) => view.status === "online")
     return (
       <Page>
-        {online ? <Empty title="Update Veynode on your computer to see what runs there" /> : <NotConnected main />}
+        {online ? (
+          <Empty title="Update Veynode on your computer to see what runs there" sticker="laptop" main />
+        ) : (
+          <NotConnected main />
+        )}
       </Page>
     )
   }
   return (
     <Page>
       {groups.length === 0 ? (
-        <Empty title="Nothing is running" />
+        <Empty title="Nothing is running" detail="What agents do in the background is here" sticker="hourglass" main />
       ) : (
         <div className="mx-auto w-full max-w-3xl px-4 pt-5 pb-[calc(2rem+var(--stack-inset-bottom,0px))]">
-          <Lines lines={linesOf(groups, places.length > 1)} />
+          <PageClock>
+            <Lines lines={linesOf(groups, places.length > 1)} />
+          </PageClock>
         </div>
       )}
     </Page>
@@ -207,7 +214,7 @@ function TaskRow({ part, sessionId, task, chat, agent, isStopping, onStopping }:
           variant="ghost"
           size="sm"
           aria-label={`Stop ${title}`}
-          disabled={isStopping}
+          busy={isStopping}
           onClick={() => {
             onStopping(true)
             void onStop(task.id).finally(() => onStopping(false))

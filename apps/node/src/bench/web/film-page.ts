@@ -11,7 +11,8 @@ export type FilmedHand = {
 };
 /** One frame of the film. Without `data` the page is as it was in the one before. */
 export type Shot = { at: number; data?: string; hand?: FilmedHand };
-export type FilmMaker = Pick<WebPointer, "name" | "color">;
+/** `badge`: the mark at its pointer, a square PNG in base64. */
+export type FilmMaker = { color: string; badge: string };
 /** All in base64. */
 export type Developed = {
   width: number;
@@ -43,21 +44,34 @@ export function filmPage(): void {
   const TIP = 4.5;
   const RIM = "#fff";
 
-  let who: FilmMaker = { name: "", color: "" };
+  /** As large as `badgePicture` has it. */
+  const BADGE = 28;
+
+  let color = "";
+  let badge: ImageBitmap | undefined;
   const canvas = new OffscreenCanvas(0, 0);
   const pen = canvas.getContext("2d", { alpha: false })!;
   let encoder: VideoEncoder | undefined;
   /** The page as it is now. */
   let page: ImageBitmap | undefined;
+  /** What is beside it where it has another shape than the film: its colour at the near edge, and at the far one. */
+  let grounds: [near: string, far: string] | undefined;
   let keyAt = -Infinity;
   let failure: Error | undefined;
   let config: Uint8Array | undefined;
   const frames: Developed["frames"] = [];
   const pieces: Uint8Array[] = [];
 
-  function begin(maker: FilmMaker): void {
-    who = maker;
+  async function begin(who: FilmMaker, like: string): Promise<void> {
+    color = who.color;
+    badge = await createImageBitmap(new Blob([Uint8Array.fromBase64(who.badge)], { type: "image/png" }));
+    const picture = await pictureOf(like);
+    await prepare(picture);
+    picture.close();
   }
+
+  const pictureOf = (data: string): Promise<ImageBitmap> =>
+    createImageBitmap(new Blob([Uint8Array.fromBase64(data)], { type: "image/jpeg" }));
 
   async function prepare({ width, height }: ImageBitmap): Promise<void> {
     // An encoder takes even numbers only.
@@ -91,17 +105,24 @@ export function filmPage(): void {
   async function draw({ at, data, hand }: Shot): Promise<void> {
     if (data !== undefined) {
       page?.close();
-      page = await createImageBitmap(new Blob([Uint8Array.fromBase64(data)], { type: "image/jpeg" }));
+      page = await pictureOf(data);
+      grounds = undefined;
     }
     if (!page) return;
-    if (!encoder) await prepare(page);
     // It may have got another size, as when the person opens it on a phone.
     const scale = Math.min(canvas.width / page.width, canvas.height / page.height);
     const [width, height] = [page.width * scale, page.height * scale];
     pen.resetTransform();
-    pen.fillStyle = "#000";
-    pen.fillRect(0, 0, canvas.width, canvas.height);
-    pen.translate(Math.round((canvas.width - width) / 2), Math.round((canvas.height - height) / 2));
+    const [left, top] = [Math.round((canvas.width - width) / 2), Math.round((canvas.height - height) / 2)];
+    if (left > 0 || top > 0) {
+      grounds ??= groundsOf(page, left > 0);
+      const [wide, high] = left > 0 ? [canvas.width / 2, canvas.height] : [canvas.width, canvas.height / 2];
+      grounds.forEach((ground, index) => {
+        pen.fillStyle = ground;
+        pen.fillRect(left > 0 ? index * wide : 0, left > 0 ? 0 : index * high, wide, high);
+      });
+    }
+    pen.translate(left, top);
     pen.drawImage(page, 0, 0, width, height);
     if (hand) drawHand(hand, width, height);
     while (encoder!.encodeQueueSize > MOST_WAITING && !failure)
@@ -112,6 +133,26 @@ export function filmPage(): void {
     if (keyFrame) keyAt = at;
     encoder!.encode(frame, { keyFrame });
     frame.close();
+  }
+
+  /** The colour that most of each edge has: left and right, or top and bottom. */
+  function groundsOf(picture: ImageBitmap, isBeside: boolean): [near: string, far: string] {
+    const { width, height } = picture;
+    const [wide, high] = isBeside ? [1, height] : [width, 1];
+    const edge = new OffscreenCanvas(wide, high).getContext("2d", { alpha: false, willReadFrequently: true })!;
+    const colorAt = (x: number, y: number): string => {
+      edge.drawImage(picture, -x, -y);
+      const { data } = edge.getImageData(0, 0, wide, high);
+      const counts = new Map<string, number>();
+      let most = "";
+      for (let at = 0; at < data.length; at += 4) {
+        const one = `rgb(${data[at]}, ${data[at + 1]}, ${data[at + 2]})`;
+        counts.set(one, (counts.get(one) ?? 0) + 1);
+        if (counts.get(one)! > (counts.get(most) ?? 0)) most = one;
+      }
+      return most;
+    };
+    return [colorAt(0, 0), isBeside ? colorAt(width - 1, 0) : colorAt(0, height - 1)];
   }
 
   /** As `AgentPointer` and hardware.css have it. */
@@ -126,7 +167,7 @@ export function filmPage(): void {
     }
     if (by === "finger") {
       pen.globalAlpha = isDown ? 0.8 : 0.4;
-      circle(place.x, place.y, isDown ? 12.6 : 18, who.color);
+      circle(place.x, place.y, isDown ? 12.6 : 18, color);
       pen.globalAlpha = 1;
     } else {
       pen.save();
@@ -136,25 +177,15 @@ export function filmPage(): void {
       pen.lineWidth = 3;
       pen.strokeStyle = RIM;
       pen.stroke(ARROW);
-      pen.fillStyle = who.color;
+      pen.fillStyle = color;
       pen.fill(ARROW);
       pen.restore();
     }
-    pen.font = "500 12px system-ui, sans-serif";
-    const name = pen.measureText(who.name).width + 14;
-    const [under, over] = by === "mouse" ? [20, 6] : [24, 24];
-    const top = place.y + under + 24 <= high ? place.y + under : place.y - over - 20;
-    const left = Math.max(4, Math.min(by === "mouse" ? place.x + 14 : place.x - name / 2, wide - 4 - name));
-    pen.beginPath();
-    pen.roundRect(left, top, name, 20, 6);
-    pen.lineWidth = 3;
-    pen.strokeStyle = RIM;
-    pen.stroke();
-    pen.fillStyle = who.color;
-    pen.fill();
-    pen.fillStyle = "#15171c";
-    pen.textBaseline = "middle";
-    pen.fillText(who.name, left + 7, top + 10.5);
+    const half = BADGE / 2;
+    const [across, down] = by === "mouse" ? [24, 26] : [0, 34];
+    const top = place.y + down + half <= high ? place.y + down : place.y - (by === "mouse" ? 16 : 34);
+    const left = Math.max(half, Math.min(place.x + across, wide - half));
+    pen.drawImage(badge!, left - half, top - half, BADGE, BADGE);
   }
 
   function circle(x: number, y: number, radius: number, fill: string): void {
@@ -166,7 +197,7 @@ export function filmPage(): void {
     pen.strokeStyle = RIM;
     pen.stroke();
     pen.lineWidth = 2;
-    pen.strokeStyle = who.color;
+    pen.strokeStyle = color;
     pen.stroke();
   }
 

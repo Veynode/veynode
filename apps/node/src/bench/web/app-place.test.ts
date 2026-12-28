@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { desktopEntry, placeApp, placed, placedApp, removePlaced } from "./app-place";
+import { describe, desktopEntry, giveIcon, placeApp, placed, placedApp, removePlaced, takeName } from "./app-place";
 
 let folder: string;
 beforeEach(() => void (folder = mkdtempSync(join(tmpdir(), "vn-place-"))));
@@ -28,14 +28,54 @@ test.skipIf(process.platform !== "darwin")("the app keeps its place, and leaves 
   await place("1.0.0");
   const next = join(apps, "Veynode Next.app");
   expect([placed(apps), placedApp(apps, "1.0.0"), placedApp(apps, "2.0.0")]).toEqual([next, next, undefined]);
-  // A name that is free now does not move it: the Dock would lose it.
-  rmSync(old, { recursive: true });
+  await takeName(apps, others);
+  expect(placed(apps)).toBe(next);
   writeFileSync(join(starter, "main.js"), "2");
   await place("2.0.0");
   expect([placed(apps), placedApp(apps, "2.0.0")]).toEqual([next, next]);
   expect(readFileSync(join(next, "Contents/Resources/app/main.js"), "utf8")).toBe("2");
 
-  mkdirSync(join(apps, "Veynode.app"));
+  // Once the other one is gone the name is free.
+  rmSync(old, { recursive: true });
+  await takeName(apps, others);
+  const named = join(apps, "Veynode.app");
+  expect([placed(apps), existsSync(next)]).toEqual([named, false]);
+  expect(readFileSync(join(named, "Contents/Info.plist"), "utf8")).toContain("<string>Veynode</string>");
+
+  mkdirSync(next);
   await removePlaced(apps);
-  expect([existsSync(next), existsSync(join(apps, "Veynode.app"))]).toEqual([false, true]);
+  expect([existsSync(named), existsSync(next)]).toEqual([false, true]);
+});
+
+test("an app that is there gets the icon of a newer Veynode, and is left alone when it has it", async () => {
+  const [app, icon] = [join(folder, "Veynode.app"), join(folder, "icon.icns")];
+  const at = join(app, "Contents/Resources/electron.icns");
+  mkdirSync(join(app, "Contents/Resources"), { recursive: true });
+  writeFileSync(at, "old");
+  writeFileSync(icon, "new");
+  const long = new Date(1000);
+  utimesSync(app, long, long);
+
+  await giveIcon(app, icon);
+  expect(readFileSync(at, "utf8")).toBe("new");
+  expect(statSync(app).mtimeMs).toBeGreaterThan(1000);
+  utimesSync(app, long, long);
+  await giveIcon(app, icon);
+  expect(statSync(app).mtimeMs).toBe(1000);
+});
+
+test.skipIf(process.platform !== "darwin")("an app says Veynode's version, and what a device is for", async () => {
+  const [app, info] = [join(folder, "Veynode.app"), join(folder, "Veynode.app/Contents/Info.plist")];
+  mkdirSync(join(app, "Contents"), { recursive: true });
+  const before = "<key>CFBundleShortVersionString</key><string>45.8.2</string><key>Other</key><string>x</string>";
+  writeFileSync(info, `<plist version="1.0"><dict>${before}</dict></plist>`);
+  await describe(app, "1.2.3");
+  const now = readFileSync(info, "utf8");
+  expect(now).toMatch(/<key>CFBundleShortVersionString<\/key>\s*<string>1\.2\.3</);
+  expect(now).toMatch(/<key>Other<\/key>\s*<string>x</);
+  expect(now).toContain("NSCameraUsageDescription");
+  // Once it is right nothing is written any more.
+  const at = statSync(info).ino;
+  await describe(app, "1.2.3");
+  expect(statSync(info).ino).toBe(at);
 });

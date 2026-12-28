@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   AgentComposer,
-  AppIconContext,
   BackgroundShelf,
   EditingLine,
   ChatRoom,
@@ -9,55 +8,73 @@ import {
   type OnSecret,
   putBack,
   SecretContext,
+  type SystemAt,
   type Takeovers,
+  SystemContext,
   TakeoversContext,
+  type Watched,
   wordsThatShine,
   openModels,
 } from "@veynode/chat"
-import { atRest, withComing } from "@veynode/chat/log"
+import { atRest, withAppsComing, withComing } from "@veynode/chat/log"
 import { usePage, useStackState } from "@veynode/navigation/react"
-import { type BenchTab, type Mention, type PromptContent, type Session, tabOfTakeover } from "@veynode/protocol"
+import {
+  type BenchTab,
+  type Mention,
+  type PromptContent,
+  REFUSALS_SINCE,
+  type Session,
+  tabOfTakeover,
+} from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { Disconnected } from "../../../data/link"
-import { useOfSession, usePlace, useSession } from "../../../data/node"
+import { useNodes, useOfSession, usePlace, useSession } from "../../../data/node"
 import { isGone, type Place, placeKey } from "../../../data/nodes"
+import { allowComputerUse } from "../../../shell/computer-use"
 import { keepSent } from "../../../data/pictures"
 import { nodeMutation } from "../../../data/queries"
 import { opensAt, readingPlace } from "../../../data/reading"
-import { editOf, NEW_CHAT, unsent, useUnsent } from "../../../data/unsent"
+import { NEW_CHAT, unsent, useIsSending, useUnsent } from "../../../data/unsent"
 import { sessionPages, useAppNavigator } from "../../../navigation"
 import { AgentIcon } from "../../../shell/AgentIcon"
-import { SessionAppIcon } from "../../../shell/AppIcon"
 import { connected } from "../../../shell/connected"
 import { ComputersNotAllowed } from "../../../shell/ComputerUseNotice"
 import { ConnectionLine } from "../../../shell/ConnectionLine"
+import { useSignInFromChat } from "../../../shell/server-sign-in"
 import { startLike } from "../../../shell/new-chat"
 import { NotConnected } from "../../../shell/NotConnected"
 import { newsOf } from "../../../shell/reach"
-import { TakeoverNotice } from "../../../shell/TakeoverNotice"
 import { tell } from "../../../shell/tell"
 import { contextQuery } from "../queries"
 import { useOpenFile } from "../use-open-file"
 import { useBringTab, useOpenTab } from "../use-tabs"
 import { useQuota } from "../use-quota"
-import { shownItemAtom, useTaskActions } from "../use-tasks"
+import { shownItemAtom, useTaskActions, useTaskChats } from "../use-tasks"
 import { useUsing } from "./use-using"
 import { useAtWorkBeside } from "./use-at-work"
+import { useHost } from "./use-host"
+import { AppLooks } from "./AppLooks"
 import { AppInTalkContext, useAppInTalk } from "./app-in-talk"
 import { useOpenSteps } from "./StepsOverlay"
+import { FloatingWindow } from "./FloatingWindow"
 import { FindInstead, FindRoom } from "./FindRoom"
 import { backToComposer } from "./finding"
 import { Talk } from "./Talk"
 import { MentionIcon } from "./MentionIcon"
+import { useOpenPicture } from "./PictureOverlay"
 import { SideChatNotice } from "./SideChatNotice"
+import { useOpenUnsent } from "./UnsentOverlays"
 import { useConfigure } from "./use-configure"
-import { useEditing } from "./use-editing"
+import { useEditing, useWritingIn } from "./use-editing"
 import { useMentions } from "./use-mentions"
 import { useRowParts } from "./use-row-parts"
 import { useShownBeside } from "./use-shown-beside"
+import { useWatchedCards } from "./watched-cards"
+import { useWithoutRepeats } from "./use-without-repeats"
+import { WatchedCard } from "./WatchedCard"
 
 /** The talk of a session, and where the person writes. */
 export function SessionRoom({ session, action }: { session: Session; action?: ReactNode }) {
@@ -88,7 +105,10 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   const composer = useRef<HTMLDivElement>(null)
   const { editing, sent, ...edit } = useEditing(session, composer)
   /** Where what is in the composer is kept. */
-  const writingIn = editing === undefined ? sessionId : editOf(sessionId)
+  const writingIn = useWritingIn(sessionId)
+  const sends = useIsSending(writingIn) && status !== "online"
+  const openUnsentPicture = useOpenPicture(writingIn)
+  const openUnsent = useOpenUnsent(writingIn)
   const goToChat = useCallback((id: string) => navigator.to(sessionPages.session, { sessionId: id }), [navigator])
   const hasModels = state.config.some(({ category }) => category === "model")
   const changeModel = useCallback(() => {
@@ -101,11 +121,8 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   )
   const queries = useQueryClient()
   const { onStop: onStopTask, onSee: onSeeTasks, onGoal } = useTaskActions(sessionId)
+  const chats = useTaskChats(sessionId)
   const [shows, show] = useAtom(shownItemAtom)
-  const drawAppIcon = useCallback(
-    (server: string, size: number) => <SessionAppIcon sessionId={sessionId} server={server} size={size} />,
-    [sessionId],
-  )
   // A side chat is itself a tab beside its chat, and so is what it leads to.
   const beside = session.parentSessionId ?? sessionId
   const drawMention = useCallback(
@@ -166,16 +183,16 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   const openTab = useOpenTab(beside)
   const openFile = useOpenFile(session, session.parentSessionId)
   const openSteps = useOpenSteps(sessionId)
+  const systemAt = useSystemAt(place)
   const takeovers = useTakeovers(session, place, state.bench.tabs)
   useTakeFromAddress(session, loaded && status === "online", takeovers.onTake)
-  const isOnScreen = session.takeover !== undefined && tabOfTakeover(session.takeover) === undefined
   // A side chat only reads, so there is no mode to choose.
   const shown = useMemo(
     () => (isSide ? { ...state, config: state.config.filter(({ category }) => category !== "mode") } : state),
     [isSide, state],
   )
   return (
-    <AppIconContext value={drawAppIcon}>
+    <AppLooks sessionId={sessionId}>
       <MentionIconContext value={drawMention}>
         <FindRoom key={sessionId} session={session}>
           <ChatRoom
@@ -183,14 +200,11 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
             action={action}
             composer={
               <div ref={composer}>
-                {takeovers.isHere && isOnScreen && takeovers.taken === session.takeover?.requestId && (
-                  <TakeoverNotice session={session} className="mx-auto mb-2 w-full max-w-3xl" />
-                )}
                 <ComputersNotAllowed sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
                 {!isSide && <SideChatNotice sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />}
                 <FindInstead session={session} />
                 <BackgroundShelf
-                  tasks={loaded && !gone ? state.tasks : undefined}
+                  tasks={loaded && !gone ? [...chats, ...(state.tasks ?? [])] : undefined}
                   endedTasks={loaded ? state.endedTasks : undefined}
                   works={works}
                   agentIcon={<AgentIcon agent={agentId} />}
@@ -204,7 +218,10 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                   instead={
                     editing !== undefined && newsOf(place) === undefined
                       ? { isShown: true, line: <EditingLine onCancel={edit.onCancel} /> }
-                      : { isShown: newsOf(place) !== undefined, line: <ConnectionLine place={place} /> }
+                      : {
+                          isShown: newsOf(place) !== undefined || (sends && status === "connecting"),
+                          line: <ConnectionLine place={place} sends={sends} />,
+                        }
                   }
                 />
                 <Writing
@@ -248,49 +265,54 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                       void quota.read().catch(() => {})
                     },
                   }}
-                  onPicture={parts.onPicture}
+                  onPicture={openUnsentPicture}
+                  onOpen={openUnsent}
                 />
               </div>
             }
           >
             {showsTalk ? (
               <SecretContext value={onSecret}>
-                <TakeoversContext value={takeovers}>
-                  <SessionTalk
-                    {...parts}
-                    sent={sent}
-                    onChat={goToChat}
-                    editing={editing}
-                    onChangeModel={hasModels && status === "online" ? changeModel : undefined}
-                    sessionId={sessionId}
-                    waiting={{
-                      queue: state.queue,
-                      later: state.later,
-                      goesOnAt: state.goesOnAt,
-                      onTakeBack: takeQueue,
-                      onSendNow: sendNow,
-                      onTakeLater: (id) => void takeBack([id]),
-                      move: session.move,
-                      onStay: () =>
-                        void there.request("session/stay", { sessionId }).catch((error: Error) => tell(error)),
-                    }}
-                    shining={wordsThatShine(state.config)}
-                    tasks={state.tasks}
-                    onStopTask={onStopTask}
-                    shows={shows?.sessionId === sessionId ? shows : undefined}
-                    onSteps={openSteps}
-                    onFile={openFile}
-                    quoting={{
-                      onAdd: (text) => {
-                        backToComposer(sessionId)
-                        unsent.addSelection(writingIn, { from: "chat", text })
-                      },
-                      onAside: isSide ? undefined : (text) => void quoteAside(text),
-                    }}
-                    {...readingPlace(sessionId, () => there.readEnd(sessionId))}
-                    onNearEndChange={onNearEndChange}
-                  />
-                </TakeoversContext>
+                <SystemContext value={systemAt}>
+                  <TakeoversContext value={takeovers}>
+                    <SessionTalk
+                      {...parts}
+                      sent={sent}
+                      onChat={goToChat}
+                      editing={editing}
+                      onChangeModel={hasModels && status === "online" ? changeModel : undefined}
+                      sessionId={sessionId}
+                      waiting={{
+                        queue: state.queue,
+                        later: state.later,
+                        goesOnAt: state.goesOnAt,
+                        onTakeBack: takeQueue,
+                        // Another program works in it, which cannot be stopped from here.
+                        onSendNow: state.worksElsewhere ? undefined : sendNow,
+                        onTakeLater: (id) => void takeBack([id]),
+                        move: session.move,
+                        onStay: () =>
+                          void there.request("session/stay", { sessionId }).catch((error: Error) => tell(error)),
+                      }}
+                      commands={state.commands}
+                      shining={wordsThatShine(state.config)}
+                      tasks={state.tasks}
+                      onStopTask={onStopTask}
+                      shows={shows?.sessionId === sessionId ? shows : undefined}
+                      onSteps={openSteps}
+                      onFile={openFile}
+                      quoting={{
+                        onAdd: (text) => {
+                          backToComposer(sessionId)
+                          unsent.addSelection(writingIn, { from: "chat", text })
+                        },
+                        onAside: isSide ? undefined : (text) => void quoteAside(text),
+                      }}
+                      {...readingPlace(sessionId, () => there.readEnd(sessionId))}
+                      onNearEndChange={onNearEndChange}
+                    />
+                  </TakeoversContext>
+                </SystemContext>
               </SecretContext>
             ) : (
               <NotConnected place={place} />
@@ -298,7 +320,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
           </ChatRoom>
         </FindRoom>
       </MentionIconContext>
-    </AppIconContext>
+    </AppLooks>
   )
 }
 
@@ -328,20 +350,26 @@ function SessionTalk({
   ComponentProps<typeof Talk>,
   "timeline" | "readable" | "history" | "onEarlier" | "onLater" | "onToEnd" | "earlierComes" | "inline"
 >) {
-  const { timeline, coming, loaded, readable, history } = useSession(sessionId, usePage().active)
+  const { timeline: written, coming, state, loaded, readable, history } = useSession(sessionId, usePage().active)
+  const { appsComing } = state
+  const timeline = useMemo(() => withAppsComing(written, appsComing), [written, appsComing])
   const place = usePlace(sessionId)
   const { node, view } = place
   const gone = isGone(place)
   // Its computer is away: what is here may be days old.
   const isOld = readable && (!loaded || gone)
-  const shown = useMemo(() => {
+  const all = useMemo(() => {
     const all = withComing(timeline, coming)
     return isOld ? atRest(all) : all
   }, [timeline, coming, isOld])
+  const shown = useWithoutRepeats(sessionId, all)
   const inTalk = useAppInTalk(sessionId, loaded ? timeline : undefined)
   useShownBeside(sessionId, loaded ? timeline : undefined, talk.onShown)
   useAtWorkBeside(sessionId)
+  useHost(sessionId)
   const height = inTalk?.height
+  const watched = useWatchedCards(sessionId, loaded ? timeline : undefined)
+  const drawWatched = useCallback(({ id }: Watched) => <WatchedCard sessionId={sessionId} id={id} />, [sessionId])
   return (
     <AppInTalkContext value={inTalk}>
       <Talk
@@ -355,8 +383,11 @@ function SessionTalk({
         onLater={(around) => void node.readLater(sessionId, around)}
         onToEnd={() => node.toEnd(sessionId)}
         earlierComes={view.status === "online"}
+        watched={watched}
+        drawWatched={drawWatched}
         inline={inTalk && height !== undefined ? { id: inTalk.app.id, height } : undefined}
       />
+      <FloatingWindow sessionId={sessionId} timeline={loaded ? timeline : undefined} />
     </AppInTalkContext>
   )
 }
@@ -380,15 +411,32 @@ function useTakeFromAddress({ id: sessionId, takeover }: Session, isKnown: boole
   }, [request, navigator, sessionId, onTake])
 }
 
+/** Where the person allows what the system of a computer asks for. */
+function useSystemAt(own: Place): SystemAt {
+  const { places } = useNodes()
+  const { mutate } = useMutation(allowComputerUse)
+  return useCallback(
+    (at) => {
+      const place = at === undefined ? own : places.find(({ name }) => name === at)
+      if (!place) return { away: at }
+      const open = place.view.status === "online" ? () => mutate(place) : undefined
+      return { away: place.isHere ? undefined : place.name, open }
+    },
+    [own, places, mutate],
+  )
+}
+
 /** Where the person does by hand what the agent asks of them, and which of it they are at. */
 function useTakeovers({ id: sessionId, takeover }: Session, place: Place, tabs: BenchTab[]): Takeovers {
   const navigator = useAppNavigator()
   const { isHere, name } = place
+  const refuses = place.view.protocol >= REFUSALS_SINCE
   const computerId = placeKey(place)
   // The page it is on. For a side chat that is the chat it is beside.
   const { sessionId: page = sessionId } = usePage().entry.params
   const bringTab = useBringTab(sessionId)
   const { mutate: run } = useMutation(nodeMutation("session/run", place.node))
+  const signIn = useSignInFromChat(sessionId)
   const [taken, setTaken] = useState<string>()
   const tabId = takeover && tabOfTakeover(takeover)
   // They can also close it. Then the card has its other answer again.
@@ -397,6 +445,7 @@ function useTakeovers({ id: sessionId, takeover }: Session, place: Place, tabs: 
     () => ({
       computer: name,
       isHere,
+      refuses,
       taken: isGone ? undefined : taken,
       running: isGone || !takeover?.runs ? undefined : takeover.requestId,
       onRun: ({ id: requestId, takeover: { terminal } }) =>
@@ -412,7 +461,9 @@ function useTakeovers({ id: sessionId, takeover }: Session, place: Place, tabs: 
           },
         ),
       onTake: ({ id, takeover }) => {
-        const { terminal, web } = takeover
+        const { terminal, web, server } = takeover
+        // It can be begun again, so the card stays as it is until the node says how it went.
+        if (server !== undefined) return signIn(server)
         if (terminal && isGone)
           return toast.error("This terminal was closed", { sticker: "terminal", detail: terminal.title })
         if (web && isGone) return toast.error("This page was closed", { detail: web.site })
@@ -422,6 +473,6 @@ function useTakeovers({ id: sessionId, takeover }: Session, place: Place, tabs: 
         else if (!isHere) navigator.to(sessionPages.computer, { sessionId: page, computerId }, { search: { take: id } })
       },
     }),
-    [navigator, page, bringTab, name, isHere, computerId, isGone, taken, run, sessionId, takeover],
+    [navigator, page, bringTab, name, isHere, refuses, computerId, isGone, taken, run, signIn, sessionId, takeover],
   )
 }

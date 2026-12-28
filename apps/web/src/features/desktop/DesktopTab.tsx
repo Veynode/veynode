@@ -23,7 +23,7 @@ export function DesktopTab({ session, screen }: { session: Session; screen?: Scr
 
 function OtherScreen({ session, screen }: { session: Session; screen: Screen }) {
   const place = usePlaceWith(screen.of)
-  if (!place) return <Empty title={`${screen.name} is not connected`} />
+  if (!place) return <Empty title={`${screen.name} is not connected`} sticker="monitor" state="gone" />
   return <InTab session={session} place={place} isOther />
 }
 
@@ -32,8 +32,11 @@ function InTab({ session, place, isOther = false }: { session: Session; place: P
   const phone = useMode() === "stack"
   const talk = useTalk()
   // The tabs are the same on every device, so it may have been opened on another one.
-  if (place.isHere) return <Empty title="You are at this computer. Its screen shows here on your other devices." />
-  if (!showsDesktop(place)) return <Empty title={`${place.name} has no desktop`} />
+  if (place.isHere)
+    return (
+      <Empty title="You are at this computer" detail="Its screen shows here on your other devices" sticker="monitor" />
+    )
+  if (!showsDesktop(place)) return <Empty title={`${place.name} has no desktop`} sticker="monitor" state="gone" />
   const isInGlobal = place.view.global?.session.id === session.id
   /** Its agent wants the person to do something there. In Global that is any of that computer. */
   const asks = asksOnScreen(isInGlobal ? place.view : { sessions: isOther ? [] : [session], sides: [] })
@@ -52,16 +55,12 @@ function InTab({ session, place, isOther = false }: { session: Session; place: P
           title: isInGlobal || isOther ? undefined : place.name,
           agentWorks: hasAgent && works && !asks,
           onlyWatches: isWatched && !asks,
-          chat: hasAgent ? { id: session.id, show: talk.show } : undefined,
         }}
+        chat={hasAgent ? { id: session.id, show: talk.show } : undefined}
         notice={
           asks && (
             // Beside the conversation the person sees how it goes on.
-            <TakeoverNotice
-              session={asks}
-              className="mx-3 my-2 flex-none"
-              onSettled={phone && !isInGlobal ? goBack : undefined}
-            />
+            <TakeoverNotice session={asks} onSettled={phone && !isInGlobal ? goBack : undefined} />
           )
         }
         // Also where the chat is beside it: on a phone on its side only the screen is there.

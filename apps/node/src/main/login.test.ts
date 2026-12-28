@@ -34,7 +34,11 @@ function fake(answers: Record<string, unknown>, typed?: string[]) {
 test("a code is found in the whole line that a page shows, and the gateway in it counts", () => {
   const line = `curl -fsSL ${GATEWAY}/install.sh | sh -s -- ${code} --server ${GATEWAY}`;
   const usual = "https://own.example.com";
-  expect(readWish(["vn", "login", code], {}, usual, {})).toMatchObject({ code, gateway: "https://veynode.com/next" });
+  expect(readWish(["vn", "login", code], {}, usual, {})).toMatchObject({ code, gateway: "https://app.veynode.com" });
+  // A page of the address before says that one. The computer may be in the account by the other already.
+  expect(readWish([`${code} --server https://veynode.com/next`], {}, usual, {}).gateway).toBe(
+    "https://app.veynode.com",
+  );
   expect(readWish([code], {}, usual, { VEYNODE_ACCOUNT_URL: usual }).gateway).toBe(usual);
   expect(readWish([], {}, usual, {}).gateway).toBe(usual);
   expect(readWish([line], {}, usual, {})).toMatchObject({ code, gateway: GATEWAY });
@@ -51,6 +55,17 @@ test("a code is found in the whole line that a page shows, and the gateway in it
   expect(() => readWish([code.slice(0, 40)], {}, usual, {})).toThrow(Usage);
 });
 
+test("a line with a name and an icon gives them to the computer, and --name counts more", async () => {
+  const env = { VEYNODE_LOGIN_CODE: `${code} --server ${GATEWAY} --icon server:blue --name Studio Mac` };
+  const look = { name: "Studio Mac", icon: { kind: "server", color: "blue" } };
+  const wish = readWish([], {}, "https://own.example.com", env);
+  expect(wish).toMatchObject({ code, gateway: GATEWAY, ...look });
+  expect(readWish([], { name: "Mini" }, GATEWAY, env).name).toBe("Mini");
+  const free = fake({ "account/peek": { email: "ada@example.com" } });
+  await free.login(wish);
+  expect(free.asked).toEqual(["account/read", "account/peek", "config/set", "account/join"]);
+});
+
 test("a script joins with a code unasked, but does not leave another account for it without --yes", async () => {
   const free = fake({ "account/peek": { email: "ada@example.com" } });
   expect(await free.login({ code })).toContain("in ada@example.com's account");
@@ -63,7 +78,7 @@ test("a script joins with a code unasked, but does not leave another account for
   expect(stays.asked).toEqual(["account/read", "account/peek"]);
   const moves = other();
   await moves.login({ code, yes: true });
-  expect(moves.asked.slice(2)).toEqual(["account/sign_out", "account/join"]);
+  expect(moves.asked.slice(2)).toEqual(["account/join"]);
 });
 
 test("a person with a code is asked only before the computer leaves another account, and no is not taken for yes", async () => {
@@ -76,7 +91,7 @@ test("a person with a code is asked only before the computer leaves another acco
   expect(stays.asked).not.toContain("account/sign_out");
   const moves = fake(taken, ["y"]);
   await moves.login({ code });
-  expect(moves.asked.slice(2)).toEqual(["account/sign_out", "account/join"]);
+  expect(moves.asked.slice(2)).toEqual(["account/join"]);
 });
 
 test("without a code a page hands one over, but not to a computer that is in an account already", async () => {
@@ -109,7 +124,7 @@ test("a computer that is to be only controlled takes no code that gives it more,
   const full = { email: "ada@example.com", gateway: GATEWAY };
   const becomes = fake({ "account/read": full, "account/peek": peek }, ["y"]);
   expect(await becomes.login({ code: controlled, controlled: true })).toContain("only to be controlled");
-  expect(becomes.asked.slice(2)).toEqual(["account/sign_out", "account/join"]);
+  expect(becomes.asked.slice(2)).toEqual(["account/join"]);
   const stays = fake({ "account/read": { ...full, controlled: true } }, []);
   expect(await stays.login({})).toContain("already");
 });

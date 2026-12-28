@@ -51,8 +51,10 @@ export function createQueryClient(onFail: (error: Error) => void): QueryClient {
     const back = now.filter((place) => !online.includes(place.node))
     online = now.map((place) => place.node)
     if (back.length === 0) return
-    // When it is this computer, the client itself asks again.
-    if (back.some(({ id }) => id !== undefined)) void client.refetchQueries({ type: "active", stale: true })
+    // When it is this computer, the client itself asks again. A phone has all of them back one after the other: what is
+    // on its way from the first ones is not asked for once more.
+    if (back.some(({ id }) => id !== undefined))
+      void client.refetchQueries({ type: "active", stale: true }, { cancelRefetch: false })
     // What failed without a connection is no answer. Nobody looks at these now, and who does next asks again.
     client.removeQueries({ predicate: (query) => query.state.status === "error" && query.getObserversCount() === 0 })
   })

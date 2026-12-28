@@ -1,11 +1,13 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { rename } from "node:fs/promises";
+import { rename, utimes } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
 
 import { answerOf, isWindows, ofWindows } from "../../programs";
 import { removeFolder } from "../../store/held";
 import { readJson, replaceFile } from "../../store/json-file";
+import { takeFromFinder } from "./mac-finder";
+import { type Line, placeInMenus, takeFromMenus } from "./windows-shell";
 
 /**
  * Veynode among the person's other apps, for who does not want to type `vn desktop` each time. On a Mac that is the app
@@ -41,12 +43,32 @@ export function placed(apps: string): string | undefined {
 export const removePlaced = async (apps: string): Promise<void> => {
   const at = placed(apps);
   if (at) await removeFolder(at);
+  if (IS_MAC) await takeFromFinder(apps);
+  await takeFromMenus();
 };
 
 /** The app a Mac has there, if it runs on this version of Electron. */
 export function placedApp(apps: string, version: string): string | undefined {
   const at = IS_MAC ? placed(apps) : undefined;
   return at && saidBy(at)?.version === version ? at : undefined;
+}
+
+const isTaken = (name: string, folders: string[]) => folders.some((folder) => existsSync(join(folder, `${name}.app`)));
+
+/** Under any other name than that of its file the Finder shows the file's. */
+const show = (app: string, name: string) =>
+  run("plutil", "-replace", "CFBundleDisplayName", "-string", name, join(app, "Contents/Info.plist"));
+
+/**
+ * Calls the app Veynode once the other one of that name is gone. Not while it runs: it starts more programs out of itself.
+ * The Dock keeps it, as it is moved and not made again. `others`: as below.
+ */
+export async function takeName(apps: string, others = "/Applications"): Promise<void> {
+  const [name, second] = NAMES;
+  const at = IS_MAC ? placed(apps) : undefined;
+  if (!at || basename(at) !== `${second}.app` || isTaken(name, [apps, others])) return;
+  await show(at, name);
+  await rename(at, join(apps, `${name}.app`));
 }
 
 /**
@@ -57,8 +79,7 @@ export async function placeApp(
   { from, version, starter, apps }: { from: string; version: string; starter: string; apps: string },
   others = "/Applications",
 ): Promise<void> {
-  const isTaken = (name: string) => [apps, others].some((folder) => existsSync(join(folder, `${name}.app`)));
-  const name = NAMES.find((one) => !isTaken(one)) ?? NAMES[1];
+  const name = NAMES.find((one) => !isTaken(one, [apps, others])) ?? NAMES[1];
   const at = placed(apps) ?? join(apps, `${name}.app`);
   if (existsSync(at) && !saidBy(at)) throw new Error(`${at} is there already, and is something else`);
   mkdirSync(apps, { recursive: true });
@@ -68,14 +89,55 @@ export async function placeApp(
     await run("cp", "-c", "-R", "-p", from, coming);
     cpSync(starter, join(coming, INSIDE), { recursive: true });
     replaceFile(join(coming, INSIDE, "package.json"), JSON.stringify({ name: "Veynode", main: "main.js", version }));
-    // Under any other name than that of its file the Finder shows the file's.
-    const shown = basename(at, ".app");
-    await run("plutil", "-replace", "CFBundleDisplayName", "-string", shown, join(coming, "Contents/Info.plist"));
+    await show(coming, basename(at, ".app"));
     await removeFolder(at);
     await rename(coming, at);
   } finally {
     rmSync(coming, { recursive: true, force: true });
   }
+}
+
+/** Gives an app of a Mac this icon, if it has another: Electron stays the same for many versions of Veynode. */
+export async function giveIcon(app: string, icon: string): Promise<void> {
+  if (!existsSync(app) || !existsSync(icon)) return;
+  const at = join(app, "Contents/Resources/electron.icns");
+  const wanted = readFileSync(icon);
+  if (existsSync(at) && wanted.equals(readFileSync(at))) return;
+  await Bun.write(`${at}.new`, wanted);
+  await rename(`${at}.new`, at);
+  await touch(app);
+}
+
+const DEVICE_USE = "Web pages and Apps in Veynode can use it, once you allow them to.";
+/**
+ * What the Finder says of an app of a Mac, and macOS when it asks the person for a device: Electron has its own version
+ * there, and says nothing of what a device is for.
+ */
+export async function describe(app: string, version: string): Promise<void> {
+  const info = join(app, "Contents/Info.plist");
+  const now = textOf(info);
+  if (now === undefined) return;
+  const words = {
+    ...{ CFBundleShortVersionString: version, CFBundleVersion: version },
+    ...{ NSCameraUsageDescription: DEVICE_USE, NSMicrophoneUsageDescription: DEVICE_USE },
+  };
+  const wrong = Object.entries(words).filter(([key, value]) => {
+    const [, said] = now.match(new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`)) ?? [];
+    return said !== value;
+  });
+  if (wrong.length === 0) return;
+  // In one go: who opens the app meanwhile finds it whole.
+  const coming = `${info}.new`;
+  await Bun.write(coming, now);
+  for (const [key, value] of wrong) await run("plutil", "-replace", key, "-string", value, coming);
+  await rename(coming, info);
+  await touch(app);
+}
+
+/** The Finder and the Dock keep what they know of an app for as long as it has the same time. */
+async function touch(app: string): Promise<void> {
+  const now = new Date();
+  await utimes(app, now, now);
 }
 
 /** `opens`: what the app runs, which is elsewhere when Veynode was installed in another way. */
@@ -102,9 +164,20 @@ StartupWMClass=com.veynode.desktop
 `;
 }
 
-/** Puts it into the menu of Linux or Windows. `icon`: a file that stays. */
-export async function placeEntry(apps: string, command: string[], icon: string): Promise<void> {
-  const at = join(apps, ENTRY);
+/** Its entry in the menu of Linux or Windows. */
+export const entryIn = (apps: string): string => join(apps, ENTRY);
+
+/**
+ * Puts it there. `icon`: a file that stays. `shows`: what the menu of each folder on Windows runs too. Undefined: the
+ * person does not want it there.
+ */
+export async function placeEntry(
+  apps: string,
+  command: string[],
+  icon: string,
+  shows: Line | undefined,
+): Promise<void> {
+  const at = entryIn(apps);
   mkdirSync(dirname(at), { recursive: true });
   if (!isWindows) {
     const entry = desktopEntry(command, icon);
@@ -122,6 +195,7 @@ export async function placeEntry(apps: string, command: string[], icon: string):
     "$link.Save()",
   ].join("; ");
   await run(ofWindows("WindowsPowerShell\\v1.0\\powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", script);
+  await (shows ? placeInMenus(shows, icon) : takeFromMenus());
 }
 
 async function run(...command: string[]): Promise<void> {

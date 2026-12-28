@@ -38,6 +38,13 @@ test("the list says beside its Apps which of them run on some systems only", () 
   expect(on({ ios: "mac" })).toEqual([undefined, undefined, undefined]);
 });
 
+test("with what an App helps is beside the Apps too, and one that is too long is left out", () => {
+  const apps = [{ ...about, url: "https://example.com/mcp" }];
+  const fit = (when?: unknown) => entriesIn({ apps, when })[0]?.when;
+  expect(fit({ notes: "Writing notes", other: "x" })).toBe("Writing notes");
+  for (const not of [undefined, "x", { notes: 1 }, { notes: "x".repeat(201) }]) expect(fit(not)).toBeUndefined();
+});
+
 test("while the list cannot be reached, the one from before is there, and its pictures come from beside it only", async () => {
   let isThere = true;
   using at = Bun.serve({

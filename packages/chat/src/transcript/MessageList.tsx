@@ -20,8 +20,10 @@ import {
 
 import { type Kept, KeptContext } from "../parts/kept"
 import { useChatRoom } from "../room/context"
+import { FromWaiting } from "./FromWaiting"
 import { HeldRoom } from "./HeldRoom"
-import { grow, lift, useGlide } from "./use-glide"
+import { lift } from "./lift"
+import { grow, useGlide } from "./use-glide"
 import { type GoTo, useGoTo } from "./use-go-to"
 import { type Seen, seenIn, newsSince } from "./news"
 import { ScrollToEnd } from "./ScrollToEnd"
@@ -86,9 +88,9 @@ export type MessageListProps<T extends ListRow, S extends Samples> = ReadingPlac
   still?: boolean | undefined
   /**
    * What was last goes, and something else comes in its place: the talk stays as high as it was until that has filled
-   * the room. It is an id for each time it happens, and undefined once the talk goes on after that.
+   * the room. `by` is an id for each time it happens in a turn, and `turn` the row that began that.
    */
-  holdsRoom?: string | undefined
+  holdsRoom?: { turn?: string | undefined; by?: string | undefined } | undefined
   /**
    * There is more before the first row. It is called early enough for a fling, and again when the reader `isClose` to
    * that.
@@ -107,6 +109,8 @@ export type MessageListProps<T extends ListRow, S extends Samples> = ReadingPlac
   asks?: string | undefined
   /** Under the last row. */
   after?: ReactNode
+  /** Under that: what is still to come. It stays where it is as the talk above it grows. */
+  foot?: ReactNode
   quoting?: Quoting | undefined
   /** Brings a row into view, by its id, or a place in it. */
   goTo?: RefObject<GoTo | null> | undefined
@@ -131,6 +135,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
   onToEnd,
   asks,
   after,
+  foot,
   quoting,
   goTo,
   defaultPosition,
@@ -155,7 +160,10 @@ export function MessageList<T extends ListRow, S extends Samples>({
   useLayoutEffect(() => {
     last.current = seenIn(rows)
   }, [rows])
-  const glide = useGlide(content)
+  const low = useRef<HTMLDivElement>(null)
+  const lowHeight = useRef(0)
+  const lastRow = useRef<string>(undefined)
+  const glide = useGlide(content, low)
   const line = useLine({ list, start, end, stopGlide: glide.stop })
   useAppInHand({ area, list, glide })
   const { keptOf, touched } = useKeptRows()
@@ -165,8 +173,19 @@ export function MessageList<T extends ListRow, S extends Samples>({
 
   // What comes pushes the talk up. The place it opens at is just there.
   const onFollow = (px: number) => {
-    if (!still && !line.isFolding()) glide.by(px, area.current?.clientHeight ?? 0)
+    if (still || line.isFolding() || content.current?.querySelector("[data-opens]")) return
+    // Has it grown itself, it goes up as well.
+    const waits = lowHeight.current > 0
+    const rests = waits && low.current?.offsetHeight === lowHeight.current
+    // What waits becomes a row at any time, and would be drawn as low as the talk is then.
+    const grows = !waits && lastRow.current === rows.at(-1)?.id
+    glide.by(px, area.current?.clientHeight ?? 0, { rests, grows })
   }
+  // The list has said by then what it followed.
+  useLayoutEffect(() => {
+    lowHeight.current = low.current?.offsetHeight ?? 0
+    lastRow.current = rows.at(-1)?.id
+  })
 
   const toEnd = () => {
     going.stop()
@@ -194,11 +213,22 @@ export function MessageList<T extends ListRow, S extends Samples>({
     const fresh = arrivals.filter(({ id }) => !shown.has(id))
     if (!view || fresh.length === 0) return
     for (const { id } of fresh) shown.add(id)
+    // For these only, and not for one that comes next, as a command.
+    const left = room?.leaving.current
+    if (room) room.leaving.current = undefined
     if (fresh.some(({ how }) => how === "sent")) {
-      // What was sent left the composer: it is lower already, and the room hears of it only after this.
-      room?.fit()
       going.stop()
       list.current?.scrollToEnd({ onJump: (px) => glide.by(px, view.clientHeight) })
+      // What was sent left the composer, which is lower by the next frame. The browser goes back by as much as that gave
+      // way, and it is a part of the glide too: the room would hear of it only after this.
+      requestAnimationFrame(() => {
+        const before = view.scrollTop
+        room?.fit()
+        const px = view.scrollTop - before
+        // Not from far away: there it was just at the end.
+        // Else it begins with this frame, as what rises out of the composer does.
+        if (px !== 0 && glide.isOn()) glide.by(px, view.clientHeight, { inFrame: true })
+      })
     }
     /** Returns those that are not drawn. */
     const show = (some: Arrival[], inFrame: boolean) => {
@@ -206,7 +236,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
       return some.filter(({ id, how }) => {
         const row = drawn.get(id)
         if (row && how === "received") grow(row, inFrame)
-        else if (row && room?.editor.current) lift(row, room.editor.current, inFrame)
+        else if (row && room?.editor.current) lift(row, room.editor.current, left, inFrame)
         return !row
       })
     }
@@ -254,7 +284,15 @@ export function MessageList<T extends ListRow, S extends Samples>({
             >
               {onEarlier && earlierComes && earlierThan === first && <Spinner className="size-4" />}
             </div>
-            <HeldRoom content={content} ruler={start} by={holdsRoom} still={still} />
+            <HeldRoom
+              content={content}
+              start={start}
+              end={end}
+              turn={holdsRoom?.turn}
+              by={holdsRoom?.by}
+              has={(id) => rows.some((row) => row.id === id)}
+              still={still}
+            />
             <VirtualList
               ref={list}
               items={rows.map((row) => ({ ...row, touched: touched.has(row.id) }))}
@@ -271,6 +309,8 @@ export function MessageList<T extends ListRow, S extends Samples>({
               onAtEndChange={(now) => {
                 setAtEnd(now)
                 onAtEndChange?.(now)
+                // The reader goes up on their own now: a long glide would move what they read.
+                if (!now && glide.isOn()) glide.by(0, area.current?.clientHeight ?? 0, { rests: true })
                 // Not when it opens further up.
                 if (!now && atEnd) setSeen(last.current)
               }}
@@ -288,6 +328,8 @@ export function MessageList<T extends ListRow, S extends Samples>({
               )}
             </VirtualList>
             {after}
+            <div ref={low}>{foot}</div>
+            <FromWaiting area={area} foot={foot} rows={rows} still={still} atEnd={atEnd} />
             {onNearEndChange && <Foot area={area} onSight={onNearEndChange} />}
             <div ref={end} className="h-[calc(var(--composer-inset,0px)+12px)]" />
           </div>

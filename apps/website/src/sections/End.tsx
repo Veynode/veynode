@@ -1,5 +1,6 @@
-import { APP, BEFORE, GITHUB, NPM, X } from "../links";
+import { APP, BEFORE, GITHUB, NPM, X, YOUTUBE } from "../links";
 import { InstallCommand } from "../parts/Command";
+import { Dots } from "../parts/Dots";
 import { Sticker, type StickerName } from "../parts/Sticker";
 
 const HERE: [href: string, name: string, StickerName][] = [
@@ -25,6 +26,7 @@ const links = (all: typeof HERE) =>
 export function End() {
   return (
     <div className="wrap" id="end">
+      <Dots />
       <h2>Start with the computer in front of you</h2>
       <div className="act">
         <InstallCommand />
@@ -52,15 +54,32 @@ const COLUMNS: { title: string; links: [href: string, name: string][] }[] = [
       ["/web-app", "Web app"],
       ["/mcp-apps", "MCP Apps"],
       ["/self-hosting", "Self-hosting"],
+      ["/remote-desktop", "Remote desktop"],
+      ["/agent-remote-desktop", "Agent remote desktop"],
+    ],
+  },
+  {
+    title: "On a phone",
+    links: [
+      ["/claude-code-on-phone", "Claude Code"],
+      ["/codex-from-phone", "Codex"],
+      ["/antigravity-from-phone", "Antigravity"],
+      ["/localhost-on-phone", "localhost"],
+      ["/ios-simulator-remote", "iOS Simulator"],
     ],
   },
   {
     title: "Read",
     links: [
-      ["/claude-code-on-phone", "Claude Code on a phone"],
-      ["/remote-desktop", "Remote desktop"],
-      ["/compare", "Compare"],
-      ["/privacy", "Privacy"],
+      ["/claude-code-linux-app", "Claude Code on Linux"],
+      ["/claude-code-codex-on-server", "On a server"],
+      ["/mac-mini-server", "Mac mini from anywhere"],
+      ["/claude-code-laptop-closed", "With the laptop closed"],
+      ["/claude-code-auto-resume-after-limit", "After a usage limit"],
+      ["/several-computers", "On another computer"],
+      ["/compare", "vs Orca & T3 Code"],
+      ["/happy-coder-alternative", "vs Happy Coder & VibeTunnel"],
+      ["/cmux-windows-linux", "cmux on Windows & Linux"],
     ],
   },
   {
@@ -69,6 +88,8 @@ const COLUMNS: { title: string; links: [href: string, name: string][] }[] = [
       [GITHUB, "GitHub"],
       [NPM, "npm"],
       [X, "X"],
+      [YOUTUBE, "YouTube"],
+      ["/privacy", "Privacy"],
       [BEFORE, "Previous Veynode"],
       ["/credits.txt", "Credits"],
     ],
@@ -84,7 +105,7 @@ export function Footer() {
             <img src="/icon-192.png" alt="" width="28" height="28" loading="lazy" />
             Veynode
           </a>
-          Free and open source, in beta.
+          Free and open source.
         </div>
         {COLUMNS.map(({ title, links }) => (
           <div key={title}>

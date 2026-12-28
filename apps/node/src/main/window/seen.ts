@@ -1,4 +1,4 @@
-import type { WebAllow, WebLoginAnswer, WindowSaid } from "@veynode/protocol";
+import type { Notice, ScreenBox, TaskbarChats, WebAllow, WebLoginAnswer, WindowSaid } from "@veynode/protocol";
 import {
   app,
   BrowserWindow,
@@ -10,6 +10,7 @@ import {
   type IpcMainInvokeEvent,
   type MediaAccessPermissionRequest,
   Menu,
+  type MenuItemConstructorOptions,
   nativeTheme,
   type Rectangle,
   screen,
@@ -24,11 +25,22 @@ import { join } from "node:path";
 import { askInApp, browsing, HERE, PARTITION } from "./browsing";
 import { ask } from "./ask";
 import { answerWants, showsWants, systemLets } from "./devices";
+import { setDock } from "./dock";
+import { Flight } from "./flight";
 import { isActedOn, letGo, wrote } from "./hand";
 import { answerLogin, showsLogins } from "./logins";
 import { openContextMenu } from "./menus";
+import { giveDetails, setChats } from "./taskbar";
 
 const IS_MAC = process.platform === "darwin";
+/** Windows 11 22H2, the first that draws glass behind a window by itself. preload.ts asks the same. */
+const IS_WINDOWS_GLASS = process.platform === "win32" && Number(process.getSystemVersion().split(".")[2] ?? 0) >= 22621;
+/** The bar with the buttons of Windows. The page shows through it, and they stand out from that. */
+const windowsBar = () => ({
+  height: 36,
+  color: "#00000000",
+  symbolColor: nativeTheme.shouldUseDarkColors ? "#ffffff" : "#1b1b1f",
+});
 const USUAL = { width: 1280, height: 860 };
 /** The colours of the app's paper, until it is drawn (`theme.css` of packages/ui). */
 const PAPER = { light: "#f2f2f3", dark: "#0c0c0e" };
@@ -44,6 +56,8 @@ type Tell = (method: string, params: object) => void;
 const say = (said: WindowSaid) => window?.webContents.send("said", said);
 export const isOpen = () => window !== undefined;
 export const closeWindow = () => window?.close();
+/** For the next time, when all ends and the window is not closed first. */
+export const keepPlace = () => window && writePlace(window);
 
 function showWindow(opened: BrowserWindow): void {
   if (opened.isMinimized()) opened.restore();
@@ -51,9 +65,40 @@ function showWindow(opened: BrowserWindow): void {
   app.focus({ steal: true });
 }
 
+/** After a shot the person is in another app, and Windows would only let it blink below: `window-keys` does it there. */
+function showAfterShot(opened: BrowserWindow): void {
+  if (process.platform !== "win32") return showWindow(opened);
+  if (!opened.isVisible()) opened.showInactive();
+}
+
+/** What was pressed outside of the window, and the app has not opened yet. */
+let pressed: Notice | undefined;
+
+/** Has the app open what was pressed, such as the chat of a notification, now or once there is a window. */
+export function openNotice(notice: Notice): void {
+  pressed = notice;
+  window?.webContents.send("notice");
+}
+
+/** The picture that is on its way into the window. */
+let flight: Flight | undefined;
+
 /** The node has something for the web app. With `front` the person is to see it at once. */
-export function sayInWindow({ said, front }: { said: WindowSaid; front: boolean }): void {
-  if (front && window) showWindow(window);
+export async function sayInWindow({ said, front }: { said: WindowSaid; front: boolean }): Promise<void> {
+  if ("command" in said && said.command === "shot-pressed") return Flight.prepare();
+  if ("command" in said && said.command === "shot-begins") {
+    flight?.end();
+    flight = window && Flight.begin(said.shot, said.at);
+    return;
+  }
+  const isShot = "command" in said && said.command === "shot";
+  if (isShot) {
+    const { picture } = said;
+    if (picture) await flight?.show(`data:${picture.mimeType};base64,${picture.data}`);
+    else flight?.end();
+    Flight.forget();
+  }
+  if (front && window) (isShot ? showAfterShot : showWindow)(window);
   say(said);
 }
 
@@ -62,6 +107,8 @@ const REST_MS = 5000;
 let acting = 0;
 /** When an agent last did something in a page. */
 const actedOn = new WeakMap<WebContents, number>();
+/** Those in which the person has done something themselves. */
+const used = new WeakSet<WebContents>();
 let resting: NodeJS.Timeout | undefined;
 
 /**
@@ -88,8 +135,9 @@ export async function openWindow(url: string, onTell: Tell): Promise<void> {
   tell = onTell;
   origin = new URL(url).origin;
   if (IS_MAC) app.setActivationPolicy("regular");
+  const { isMaximized, ...place } = lastPlace();
   const opened = new BrowserWindow({
-    ...lastPlace(),
+    ...place,
     ...{ minWidth: 380, minHeight: 480, title: "Veynode", show: false },
     autoHideMenuBar: true,
     // The page goes up to the edge there, and leaves room for the buttons. Their line is in app.css of the web app too.
@@ -101,7 +149,15 @@ export async function openWindow(url: string, onTell: Tell): Promise<void> {
       ...{ vibrancy: "hud", visualEffectState: "active", backgroundColor: "#00000000" },
     }),
     ...(!IS_MAC && { icon: join(HERE, "icon.png") }),
-    ...(!IS_MAC && { backgroundColor: nativeTheme.shouldUseDarkColors ? PAPER.dark : PAPER.light }),
+    ...(IS_WINDOWS_GLASS
+      ? {
+          titleBarStyle: "hidden" as const,
+          titleBarOverlay: windowsBar(),
+          // Not Mica, which only has the colour of the wallpaper: through this one the windows behind are seen.
+          backgroundMaterial: "acrylic" as const,
+          backgroundColor: "#00000000",
+        }
+      : !IS_MAC && { backgroundColor: nativeTheme.shouldUseDarkColors ? PAPER.dark : PAPER.light }),
     webPreferences: { preload: join(HERE, "preload.js"), webviewTag: true },
   });
   window = opened;
@@ -136,7 +192,21 @@ export async function openWindow(url: string, onTell: Tell): Promise<void> {
   page.on("input-event", (_event, { type }) => {
     if (type === "rawKeyDown") wrote();
   });
-  opened.once("ready-to-show", () => opened.show());
+  if (IS_WINDOWS_GLASS) {
+    // Windows draws a flat grey instead behind a window that is not in front, and wherever no graphics card draws.
+    const tellGlass = () => {
+      const isDrawn = app.getGPUFeatureStatus().gpu_compositing.startsWith("enabled");
+      if (!opened.isDestroyed()) page.send("glass", isDrawn && opened.isFocused());
+    };
+    page.on("dom-ready", tellGlass);
+    opened.on("focus", tellGlass);
+    opened.on("blur", tellGlass);
+  }
+  opened.once("ready-to-show", () => (isMaximized ? opened.maximize() : opened.show()));
+  if (process.platform === "win32") {
+    giveDetails(opened);
+    opened.on("focus", () => opened.flashFrame(false));
+  }
   // Also when nothing covers it any more.
   opened.on("show", () => void goOnFor(async () => {}));
   opened.on("close", () => writePlace(opened));
@@ -173,6 +243,7 @@ function keepTab(guest: WebContents): void {
     if (isActedOn(guest)) return;
     // An agent lets the person go first.
     if (USES.test(type)) {
+      used.add(guest);
       tell("Veynode.used", { targetId: String(guest.id) });
       letGo(guest);
     }
@@ -184,6 +255,8 @@ function keepTab(guest: WebContents): void {
 function keep(page: WebContents, over: () => BrowserWindow | undefined): void {
   page.setWindowOpenHandler((wanted) => popup(page, wanted));
   page.on("will-prevent-unload", (event) => {
+    // What an agent alone has written there is nobody's to lose, and the person may not even see this page.
+    if (actedOn.has(page) && !used.has(page)) return event.preventDefault();
     const message = "Leave this page? What you changed on it may be lost.";
     const asks = { message, buttons: ["Leave", "Stay"], defaultId: 0, cancelId: 1 };
     const at = over();
@@ -267,9 +340,32 @@ ipcMain.handle("send", async (event, id: number, method: string, params: object)
   if (!guest.debugger.isAttached()) guest.debugger.attach("1.3");
   return await ask(guest, method, params);
 });
+ipcMain.handle("land", async ({ senderFrame }, shot: string, to: ScreenBox | undefined) => {
+  if (!window || senderFrame !== window.webContents.mainFrame || flight?.shot !== shot) return;
+  const landing = flight;
+  flight = undefined;
+  if (!to) return landing.end();
+  const { x, y, width, height } = to;
+  const at = window.getContentBounds();
+  const zoom = window.webContents.getZoomFactor();
+  await landing.land({ x: at.x + x * zoom, y: at.y + y * zoom, width: width * zoom, height: height * zoom });
+});
+ipcMain.handle("notice-pressed", ({ senderFrame }) => {
+  if (!window || senderFrame !== window.webContents.mainFrame) return undefined;
+  const notice = pressed;
+  pressed = undefined;
+  return notice;
+});
+ipcMain.on("chats", ({ senderFrame }, chats: TaskbarChats) => {
+  if (window === undefined || senderFrame !== window.webContents.mainFrame) return;
+  if (IS_MAC) setDock(chats);
+  else setChats(window, chats);
+});
 ipcMain.on("theme", ({ senderFrame }, theme: "system" | "light" | "dark") => {
   if (window !== undefined && senderFrame === window.webContents.mainFrame) nativeTheme.themeSource = theme;
 });
+// Also when the system changes.
+if (IS_WINDOWS_GLASS) nativeTheme.on("updated", () => window?.setTitleBarOverlay(windowsBar()));
 ipcMain.on("devtools", (event, id: number) => {
   const guest = guestOf(event, id);
   if (guest.isDevToolsOpened()) guest.devToolsWebContents?.focus();
@@ -282,15 +378,20 @@ function openElsewhere(url: string): void {
 
 const placeFile = () => join(app.getPath("userData"), "window.json");
 
+/** A Mac has no such state: there it is only as large. */
+type WindowPlace = Rectangle & { isMaximized?: boolean };
+
 function writePlace(opened: BrowserWindow): void {
-  if (!opened.isFullScreen()) writeFileSync(placeFile(), JSON.stringify(opened.getNormalBounds()));
+  if (opened.isFullScreen()) return;
+  const place: WindowPlace = { ...opened.getNormalBounds(), isMaximized: !IS_MAC && opened.isMaximized() };
+  writeFileSync(placeFile(), JSON.stringify(place));
 }
 
 /** Where the window was, if that is still on a display. */
-function lastPlace(): Partial<Rectangle> {
+function lastPlace(): Partial<WindowPlace> {
   try {
     if (!existsSync(placeFile())) return USUAL;
-    const place = JSON.parse(readFileSync(placeFile(), "utf8")) as Rectangle;
+    const place = JSON.parse(readFileSync(placeFile(), "utf8")) as WindowPlace;
     const { workArea } = screen.getDisplayMatching(place);
     const isThere = place.x < workArea.x + workArea.width && place.x + place.width > workArea.x;
     return isThere && place.y >= workArea.y && place.y < workArea.y + workArea.height ? place : USUAL;
@@ -301,13 +402,25 @@ function lastPlace(): Partial<Rectangle> {
 
 /** The keys of what is everywhere in the app are also in its list: apps/web/src/shell/shortcuts.ts. */
 export function setMenu(): void {
+  const settings: MenuItemConstructorOptions = {
+    label: "Settings…",
+    accelerator: "CmdOrCtrl+,",
+    click: () => say({ command: "settings" }),
+  };
+  const line = { type: "separator" } as const;
+  const ofApp: MenuItemConstructorOptions[] = [
+    ...[{ role: "about" as const }, line, settings, line, { role: "services" as const }, line],
+    ...[{ role: "hide" as const }, { role: "hideOthers" as const }, { role: "unhide" as const }, line],
+    { role: "quit" },
+  ];
   const menu = Menu.buildFromTemplate([
-    ...(IS_MAC ? [{ role: "appMenu" as const }] : []),
+    ...(IS_MAC ? [{ label: app.name, submenu: ofApp }] : []),
     {
       label: "File",
       submenu: [
         { label: "New Chat", accelerator: "CmdOrCtrl+N", click: () => say({ command: "new-chat" }) },
-        { type: "separator" },
+        line,
+        ...(IS_MAC ? [] : [settings, line]),
         { role: IS_MAC ? "close" : "quit" },
       ],
     },

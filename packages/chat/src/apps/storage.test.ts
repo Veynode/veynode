@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { runInNewContext } from "node:vm"
 
-import { MOST_STORED } from "./bridge"
+import { MOST_STORED } from "./limits"
 import { withStorage } from "./storage"
 
 /** Runs what is put into the page, as a page without an origin would. */

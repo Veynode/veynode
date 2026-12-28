@@ -1,7 +1,9 @@
-import { deviceRequests, type RelayAsk } from "@veynode/protocol";
+import { fromBase64Url } from "@veynode/crypto";
+import { deviceRequests, RELAY, RELAY_PROTOCOL, type RelayAsk, RelayEnd } from "@veynode/protocol";
 import type { z } from "zod";
 
 import { type Accounts, isAsked } from "./accounts";
+import { emailIn, record } from "./audit";
 import type { Devices, Member } from "./devices";
 import { Refusal } from "./refusal";
 
@@ -22,6 +24,8 @@ export type GatewayOptions = {
   devices: Devices;
   /** The relay for one account, wherever its sockets are. */
   relay: (account: string) => { online(): Promise<string[]>; changed(): Promise<void> };
+  /** Where its web app is, if that is not where requests seem to go, as behind a proxy. */
+  url?: string;
 };
 
 /**
@@ -34,10 +38,12 @@ export class Gateway {
   /** `path`: under the address of the gateway. `ip`: who asks. */
   async answer(request: Request, path: string, ip: string): Promise<Response> {
     let answer: Response;
+    let email: string | undefined;
     try {
       if (/^(cross|same)-site$/.test(request.headers.get("sec-fetch-site") ?? ""))
         throw new Refusal(403, "Not from there");
       if (Number(request.headers.get("content-length") ?? 0) > MOST_LETTERS) throw new Refusal(413, "This is too long");
+      email = await emailIn(request, path);
       answer = isAsked(path)
         ? await this.options.accounts.answer(request, path, ip)
         : Response.json((await this.#devices(request, path, ip)) ?? null);
@@ -47,6 +53,8 @@ export class Gateway {
       const { status, message, code } = known ? error : new Refusal(500, "The gateway has a problem. Try again later");
       answer = Response.json({ error: message, ...(code && { code }) }, { status });
     }
+    // Nobody waits longer, or gets another answer, because it could not be written down.
+    await record(request, { path, ip, email, answer }).catch((error: unknown) => console.error(error));
     const headers = new Headers(answer.headers);
     for (const [name, value] of Object.entries(HEADERS)) headers.set(name, value);
     // It takes no part in this: a page has its token from the header.
@@ -54,11 +62,23 @@ export class Gateway {
     return new Response(answer.body, { status: answer.status, headers });
   }
 
-  /** Whether the device in the address of a socket may ask this of the relay. */
-  async admits(asked: URLSearchParams): Promise<RelayAsk | null> {
-    const { account = "", from = "", to, answer, at, proof = "" } = Object.fromEntries(asked);
+  /** Whether the device that opens this socket may ask of the relay what it does. */
+  async admits(request: Request): Promise<RelayAsk | null> {
+    const { account = "", from = "", to, answer, at, proof = "" } = Object.fromEntries(askedOf(request));
     const ask = { account, from, ...(to && { to }), ...(answer && { answer }) };
-    return (await this.options.devices.admits(ask, Number(at), proof)) ? ask : null;
+    if (this.#isFromHere(request) && (await this.options.devices.admits(ask, Number(at), proof))) return ask;
+    console.log(JSON.stringify({ event: RELAY, status: RelayEnd.signedOut, account: account.slice(0, 80) }));
+    return null;
+  }
+
+  /** A browser says truthfully which page asks. A program says nothing. */
+  #isFromHere(request: Request): boolean {
+    const origin = request.headers.get("origin");
+    if (origin === null) return true;
+    if (!URL.canParse(origin)) return false;
+    const { host } = new URL(origin);
+    const { url = request.url } = this.options;
+    return [new URL(request.url).host, new URL(url).host, request.headers.get("host")].includes(host);
   }
 
   async #devices(request: Request, path: string, ip: string): Promise<unknown> {
@@ -116,7 +136,11 @@ export class Gateway {
     };
     switch (what) {
       case "/api/devices":
-        if (await devices.register(member, read(deviceRequests[what]), () => accounts.sessions(request, ip)))
+        if (
+          await devices.register(member, read(deviceRequests[what]), () =>
+            accounts.sessions(request, member.account, ip),
+          )
+        )
           await changed();
         break;
       case "/api/devices/leave":
@@ -154,3 +178,20 @@ export class Gateway {
     return { account: session.account, session: session.id, root };
   }
 }
+
+const protocolsOf = (request: Request) => (request.headers.get("sec-websocket-protocol") ?? "").split(/\s*,\s*/);
+
+function askedOf(request: Request): URLSearchParams {
+  const [protocol, words = ""] = protocolsOf(request);
+  if (protocol !== RELAY_PROTOCOL) return new URL(request.url).searchParams;
+  try {
+    return new URLSearchParams(new TextDecoder().decode(fromBase64Url(words)));
+  } catch {
+    // It asks nothing, and nobody may do that.
+    return new URLSearchParams();
+  }
+}
+
+/** For the answer to a socket, also to one that is refused: without it a browser takes none, and hears no code. */
+export const relayHeaders = (request: Request): Headers =>
+  new Headers(protocolsOf(request)[0] === RELAY_PROTOCOL ? { "sec-websocket-protocol": RELAY_PROTOCOL } : {});

@@ -1,12 +1,24 @@
 import type { BackgroundTask, EndedTask, WorkflowAgent } from "@veynode/protocol"
 
+import type { ReactNode } from "react"
+
 import { spent } from "../parts/Elapsed"
 
+/** A chat that the agent began, and that works for it. */
+type TaskChat = {
+  /** The mark of its agent. */
+  icon: ReactNode
+  /** It goes on once the person has answered something in it. */
+  waits: boolean
+  onOpen: () => void
+  onStop: (() => Promise<void>) | undefined
+}
+
 /** One that runs in the background, or one that is over. */
-export type Task = BackgroundTask & Partial<EndedTask>
+export type Task = BackgroundTask & Partial<EndedTask> & { chat?: TaskChat | undefined }
 
 /** All of them by when they began, so that each keeps its place when it ends. */
-export const tasksOf = (running: BackgroundTask[], ended: EndedTask[] = []): Task[] =>
+export const tasksOf = (running: Task[], ended: EndedTask[] = []): Task[] =>
   [...ended, ...running].toSorted(
     (a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0) || (a.startedAt === undefined ? 0 : a.id < b.id ? -1 : 1),
   )
@@ -23,7 +35,9 @@ export type SaidOfTask = {
   since: number | undefined
 }
 
-export function saidOf({ title, kind, workflow, startedAt, endedAt, how }: Task): SaidOfTask {
+export function saidOf({ title, kind, workflow, startedAt, endedAt, how, chat }: Task): SaidOfTask {
+  if (chat)
+    return { title, state: "running", line: ["Chat", chat.waits ? "Waits for you" : "Working"], since: undefined }
   const about = { title: workflow?.title ?? title, state: how ? STATES[how] : ("running" as const) }
   const name = workflow ? "Workflow" : KINDS[kind]
   const took = startedAt !== undefined && endedAt !== undefined && spent(Math.round((endedAt - startedAt) / 1000))
@@ -47,8 +61,15 @@ export function saidOf({ title, kind, workflow, startedAt, endedAt, how }: Task)
 export const countOf = (tasks: Task[]) => ({
   running: tasks.filter(({ how }) => how === undefined).length,
   failed: tasks.filter(({ how }) => how === "failed").length,
+  waiting: tasks.filter(({ chat }) => chat?.waits).length,
 })
 
 /** What the chat says of them in a few words. */
-export const wordsOf = (running: number, failed: number): string =>
-  running > 0 ? `${running} running in background` : failed > 0 ? `${failed} failed in background` : "Done"
+export const wordsOf = (running: number, failed: number, waiting = 0): string =>
+  waiting > 0
+    ? `${waiting} ${waiting === 1 ? "waits" : "wait"} for you`
+    : running > 0
+      ? `${running} running in background`
+      : failed > 0
+        ? `${failed} failed in background`
+        : "Done"

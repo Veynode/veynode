@@ -14,6 +14,7 @@ const own: OwnServer = {
     tool("open_tab", "Open a tab"),
     tool("screenshot_page", "Take a picture of a web page"),
     tool("show_result", "Show a result"),
+    tool("use_remote_tool", "Use a tool"),
   ],
   call: async () => ({ content: [image, text] }),
 };
@@ -38,9 +39,15 @@ test("a call of Veynode's own tool has its title, what it is about, and the pict
   ).toMatchObject({
     title: "Open a tab: Notes on Mini",
   });
+  // What goes to that tool is called as what Codex has all of it in.
+  const toMini = { computer: "Mini", server: "bikes", tool: "sell", arguments: { app: "Shop" }, url: "bank.example" };
+  for (const rawInput of [toMini, { server: "veynode", tool: "use_remote_tool", arguments: toMini }])
+    expect(calls.told({ toolCallId: "d", title: "veynode: use_remote_tool", rawInput })).toMatchObject({
+      title: "Use a tool: sell of bikes on Mini",
+    });
   // As it asks whether it may.
   expect(calls.told({ toolCallId: "b", title: "Open?" })).toMatchObject({ title: "Open a tab: localhost:5173" });
-  await call("screenshot_page", {}, "a");
+  await call("screenshot_page", {}, { toolCallId: "a" });
   const path = [{ type: "content", content: { type: "text", text: "[Image: source: /tmp/a.jpg]" } }];
   expect(told({ status: "completed", content: path })).toEqual({
     toolCallId: "a",
@@ -50,11 +57,31 @@ test("a call of Veynode's own tool has its title, what it is about, and the pict
   expect(calls.told({ toolCallId: "b", status: "failed", content: [] })).toMatchObject({ content: [] });
 });
 
+test("a click says what is clicked, by the name that the thing had in the look before", async () => {
+  const calls = new OwnCalls();
+  const computer = [tool("computer_look", "Look at a window"), tool("computer_click", "Click")];
+  const seen = { type: "text" as const, text: 'Notes\nwindow "Notes"\n  @s1:e2 button "Save \\"all\\""' };
+  const { call } = calls.of({ ...own, tools: computer, call: async () => ({ content: [seen] }) });
+  await call("computer_look", { window: "w-1" }, { toolCallId: "a" });
+  const told = calls.told({
+    toolCallId: "b",
+    title: "veynode: computer_click",
+    rawInput: { ref: "@s1:e2", doing: "Save it" },
+  });
+  expect(told).toMatchObject({
+    title: 'Click “Save "all"” in Notes',
+    _meta: { veynode: { uses: { app: "Notes", doing: "Save it" } } },
+  });
+  // The agent says its own name for it again when it is done.
+  const done = calls.told({ toolCallId: "b", title: "veynode: computer_click", status: "completed" });
+  expect(done.title).toBe('Click “Save "all"” in Notes');
+});
+
 test("what the agent shows is in the chat once, and the agent gets only the words", async () => {
   const link = { type: "resource_link" as const, uri: "file:///a.mp4", name: "a.mp4" };
   const calls = new OwnCalls();
   const { call } = calls.of({ ...own, call: async () => ({ content: [link, image, text] }) });
-  expect(await call("show_result", {}, "a")).toEqual({ content: [text] });
+  expect(await call("show_result", {}, { toolCallId: "a" })).toEqual({ content: [text] });
   // Codex says nothing of it that the step could show.
   const said: ToolCallUpdate = { toolCallId: "a", title: "veynode: show_result", status: "completed" };
   const ended = calls.told(said);
@@ -67,7 +94,7 @@ test("a picture that the agent shows is in the chat by itself, once, and not in 
   const calls = new OwnCalls();
   const { call } = calls.of(own);
   const ends = async (toolCallId: string, show: boolean, _meta?: object) => {
-    await call("screenshot_page", { show }, toolCallId);
+    await call("screenshot_page", { show }, { toolCallId });
     const said: ToolCallUpdate = { toolCallId, title: "veynode: screenshot_page", status: "completed" };
     return calls.told(_meta ? { ...said, _meta: { ..._meta } } : said).content;
   };
@@ -95,7 +122,7 @@ test("with Codex it is no command, and its picture is not there twice", async ()
   const said = { toolCallId: "a", title: "veynode: screenshot_page", rawInput };
   const title = "Take a picture of a web page: localhost:5173";
   expect(calls.told({ ...said, kind: "execute", status: "in_progress" })).toMatchObject({ title, kind: "other" });
-  await call("screenshot_page", {}, "a");
+  await call("screenshot_page", {}, { toolCallId: "a" });
   const ended = calls.told({ ...said, status: "completed", rawOutput: { result: { content: [image, text] } } });
   expect(JSON.parse(JSON.stringify(ended))).toEqual({
     ...said,

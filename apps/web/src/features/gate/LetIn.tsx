@@ -6,26 +6,33 @@ import { useState } from "react"
 import { account } from "../../data/far/account"
 import { accountQuery } from "../../shell/account"
 import { DeviceWord } from "../../shell/DeviceWord"
+import { ADD_HERE } from "../../shell/PageSignIn"
 import { Heading } from "../../shell/Heading"
 import { OnlyControlled } from "../../shell/OnlyControlled"
 
 type LetInProps = { asking: Asking; email: string; onDone: () => void }
 
-/** `vn login` has led here. Anybody can send such a link, so the person looks whether it is of their own terminal. */
-export function LetIn({ asking: { key, name, controlled: asked }, email, onDone }: LetInProps) {
+/** `vn login`, or the app on that computer, has led here. Anybody can send such a link, so the person looks whether it is of their own. */
+export function LetIn({ asking: { key, name, secret, controlled: asked, app }, email, onDone }: LetInProps) {
   const [controlled, setControlled] = useState(asked === true)
   const queries = useQueryClient()
   const adding = useMutation({
-    mutationFn: () => account.letIn({ key, controlled }),
+    mutationFn: () => account.letIn({ key, secret, controlled }),
     onSuccess: () => queries.invalidateQueries(accountQuery),
   })
   if (adding.isSuccess)
     return (
       <>
         <Sticker kind="laptop" size={88} />
-        <Heading title="Go back to the terminal">
-          It waits for you there: type <b>y</b> and press Enter, and {name} is in your account.
-        </Heading>
+        {app ? (
+          <Heading title="Go back to Veynode">
+            It waits for you there: press <b>{ADD_HERE}</b>, and {name} is in your account.
+          </Heading>
+        ) : (
+          <Heading title="Go back to the terminal">
+            It waits for you there: type <b>y</b> and press Enter, and {name} is in your account.
+          </Heading>
+        )}
         <Button variant="outline" size="lg" onClick={onDone}>
           Open Veynode here
         </Button>
@@ -37,11 +44,11 @@ export function LetIn({ asking: { key, name, controlled: asked }, email, onDone 
       <Heading title={`Add ${name}?`}>
         It joins the account of {email}
         {controlled ? ", only to be controlled." : ", and can then reach all of your computers."} Add it only if your
-        own terminal shows this code:
+        own {app ? "Veynode" : "terminal"} shows this code:
       </Heading>
       <DeviceWord>{wordOfKey(key)}</DeviceWord>
       {/* With --host-only that is said already, and an older `vn` could not take it. */}
-      {asked === false && (
+      {asked === false && !app && (
         <div className="w-full max-w-sm">
           <OnlyControlled checked={controlled} disabled={adding.isPending} onChange={setControlled} />
         </div>

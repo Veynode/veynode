@@ -15,8 +15,12 @@ test("a tab on iOS swipes back by itself, once there is something to go back to"
   expect(browserSwipesBack(IPHONE, 1)).toBe(false); // a deep link in a new tab
 });
 
+test("on Android the swipe is the system's, whatever there is to go back to", () => {
+  expect(browserSwipesBack(ANDROID, 2)).toBe(true);
+  expect(browserSwipesBack(ANDROID, 1)).toBe(true);
+});
+
 test("an app on the home screen and other systems leave the swipe to the page", () => {
   expect(browserSwipesBack({ ...IPHONE, standalone: true }, 2)).toBe(false);
-  expect(browserSwipesBack(ANDROID, 2)).toBe(false);
   expect(browserSwipesBack({ ...IPAD, maxTouchPoints: 0 }, 2)).toBe(false); // a Mac
 });

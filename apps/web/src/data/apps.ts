@@ -1,11 +1,22 @@
 import { AppHost, type ChatApp } from "@veynode/chat/log"
-import { type BenchTab, type Method, type Params, type Results, SHARED_SANDBOX } from "@veynode/protocol"
+import {
+  type BenchTab,
+  type Method,
+  type NodeMessage,
+  OPEN_APPS_SINCE,
+  type Params,
+  type Results,
+  serverOfKey,
+  SHARED_SANDBOX,
+  VIEW_STATES_SINCE,
+} from "@veynode/protocol"
 
 import { BASE, HOSTED } from "./hosted"
 import { Disconnected } from "./link"
 import type { AppStorage } from "./app-storage"
 import { isOwnHost } from "./nodes"
 import { NEW_CHAT, unsent } from "./unsent"
+import { windowBridge } from "./web"
 
 /** The tab with an App in it, by the App's id. */
 const appOf = (tab: BenchTab) => (tab.kind === "app" ? [tab.appId] : tab.kind === "own" ? [tab.app] : [])
@@ -18,29 +29,36 @@ const keyOf = (sessionId: string, appId: string) => `${sessionId} ${appId}`
 const MOST_PARKED = 6
 /** A node ends the program behind an App after five minutes in which nobody asked anything of it. */
 const STAY_MS = 2 * 60_000
+const NOT_OPEN = "The App is not open any more"
 /** As wide as the left edge of a phone's screen that the swipe back takes. */
 const MARGIN = 16
 
-/** `at`: what it is asked for with. Its tab may go to another session. */
+/** `at`: what it is asked for with. Its tab may go to another session. `server`: the key of its server. */
 type Running = { at: { sessionId: string; appId: string }; server: string | undefined; host: AppHost }
 
+/** What the Apps keep in this browser. It is loaded with the first of them. `boxOf`: whose is where, by its server's key. */
+export type Keeping = { load: () => Promise<AppStorage>; boxOf: (server: string) => string }
+
 /**
- * The Apps that run in this page, by session. One has its tab in the bench, or is the last that the agent brought and
- * runs in the conversation. It lives on while the person looks at something else, so that it is as they left it when
+ * The Apps that run in this page, by session. One has its tab in the bench, is the last that the agent brought and runs
+ * in the conversation, or floats over that while the agent uses it. It lives on while the person looks at something else, so that it is as they left it when
  * they come back, and ends with its tab, or when another one is the last.
  */
 export class AppStore {
-  /** An App wants to lead somewhere. The app's root asks the person. */
-  onLink: (url: string, sessionId: string) => void = () => {}
+  /** An App wants to lead somewhere. The app's root asks the person. `server`: the key of the App's. */
+  onLink: (url: string, sessionId: string, server: string) => void = () => {}
+  /** An App has files for the person. `pressed`: they have just asked for them in it. `from`: what it is called. */
+  onSave: (files: File[], pressed: boolean, from: string) => void = () => {}
   /** Something the person pressed in one of Veynode's own Apps failed out of its sight. */
   onFail: (message: string) => void = () => {}
-  /** Whether the person lets the Apps of a server use the microphone. Undefined: they were not asked. */
+  /** Whether the person lets the Apps of a server use the microphone, by its key. Undefined: they were not asked. */
   mayListen: (server: string) => boolean | undefined = () => false
   /** An App wants to use it. The app's root asks the person. */
   onAskToListen: (server: string) => void = () => {}
   readonly #request: Request
-  /** What the Apps keep in this browser. It is loaded with the first of them. */
-  readonly #load: (() => Promise<AppStorage>) | undefined
+  readonly #keeping: Keeping | undefined
+  /** What the node knows of: see `VIEW_STATES_SINCE` and the others. */
+  readonly #knows: (since: number) => boolean
   #loading: Promise<AppStorage> | undefined
   #storage: AppStorage | undefined
   /** Not a terminal, nor Global. */
@@ -51,12 +69,20 @@ export class AppStore {
   /** The Apps with a tab, by session, and the one that runs in its conversation. */
   readonly #tabs = new Map<string, Set<string>>()
   readonly #inTalk = new Map<string, string>()
+  /** The one that floats over it while the agent uses it, by session. */
+  readonly #floating = new Map<string, string>()
   /** How high an App is in its conversation. Null: it has only its card there. */
   readonly #heights = new Map<string, number | null>()
   readonly #listeners = new Set<() => void>()
 
-  constructor(request: Request, hasAgent: (sessionId: string) => boolean, load?: () => Promise<AppStorage>) {
-    this.#load = load
+  constructor(
+    request: Request,
+    hasAgent: (sessionId: string) => boolean,
+    keeping?: Keeping,
+    knows: (since: number) => boolean = () => false,
+  ) {
+    this.#knows = knows
+    this.#keeping = keeping
     this.#request = request
     this.#hasAgent = hasAgent
   }
@@ -77,6 +103,21 @@ export class AppStore {
     this.#end(sessionId)
   }
 
+  /**
+   * The App that floats over the session's conversation now. The one before ends also when it has a tab, if it was only
+   * watched there: a simulator would go on sending its screen to nobody.
+   */
+  setFloating(sessionId: string, appId: string | undefined): void {
+    const before = this.#floating.get(sessionId)
+    if (before === appId) return
+    const key = before === undefined ? undefined : keyOf(sessionId, before)
+    const host = key === undefined ? undefined : this.#hosts.get(key)?.host
+    if (key !== undefined && host?.onlyWatched && this.#inTalk.get(sessionId) !== before) this.#stop(key, host)
+    if (appId === undefined) this.#floating.delete(sessionId)
+    else this.#floating.set(sessionId, appId)
+    this.#end(sessionId)
+  }
+
   /** The running App for a call, or one of Veynode's own. It starts when its place shows it. */
   host(sessionId: string, app: ChatApp, own = false): AppHost {
     const key = keyOf(sessionId, app.id)
@@ -90,11 +131,13 @@ export class AppStore {
       for (const listener of this.#listeners) listener()
     }
     // Ours keeps nothing by itself.
-    const keeps = !own && this.#load !== undefined
+    const keeps = !own && this.#keeping !== undefined
+    const { server } = app
+    const box = this.#keeping?.boxOf(server) ?? ""
     const openStorage = async () => {
       // Two may start at once, and share it.
-      this.#storage = await (this.#loading ??= this.#load?.())
-      await this.#storage?.open(app.server)
+      this.#storage = await (this.#loading ??= this.#keeping?.load())
+      await this.#storage?.open(box)
     }
     const host = new AppHost(app, {
       onOpen: async () => {
@@ -105,8 +148,18 @@ export class AppStore {
         ])
         return page
       },
-      stored: keeps ? () => this.#storage?.of(app.server) ?? {} : undefined,
-      onStored: (key, value) => this.#storage?.change(app.server, key, value),
+      stored: keeps ? () => this.#storage?.of(box) ?? {} : undefined,
+      onStored: (key, value) => this.#storage?.change(box, key, value),
+      stateBox: own
+        ? undefined
+        : {
+            // The node may not have said hello yet as the App is made.
+            read: async () => {
+              if (!this.#knows(VIEW_STATES_SINCE)) throw new Error("This computer keeps no states")
+              return this.#request("app/state", { ...at })
+            },
+            write: async (state) => void (await this.#request("app/keep_state", { ...at, state })),
+          },
       // It is an address of this computer's own (`*.localhost`), on a phone too. The policy of the hosted page is also
       // that of what is put into a frame, so there the service has it.
       sandbox: (url) =>
@@ -127,10 +180,12 @@ export class AppStore {
       onRead: (uri) => this.#request("app/read", { ...at, uri }),
       onNote: (text, pressed) => void this.#request("app/note", { ...at, text, pressed }).catch(() => {}),
       // In the composer, where the person reads it, changes it and sends it. Without an agent that is a new chat's.
-      onMessage: (text) => {
-        if (this.#hasAgent(at.sessionId)) return unsent.add(at.sessionId, text)
-        if (host.parked) throw new Error("The person does not look at the App now")
-        unsent.add(NEW_CHAT, text)
+      onMessage: async (text, pictures) => {
+        const hasAgent = this.#hasAgent(at.sessionId)
+        if (!hasAgent && host.parked) throw new Error("The person does not look at the App now")
+        const chat = hasAgent ? at.sessionId : NEW_CHAT
+        if (text) unsent.add(chat, text)
+        await Promise.all(pictures.map((picture) => unsent.addMade(chat, picture)))
       },
       onFiles: own
         ? (files) => {
@@ -139,15 +194,22 @@ export class AppStore {
               else unsent.addSelection(at.sessionId, file)
           }
         : undefined,
-      onLink: (url) => this.onLink(url, at.sessionId),
+      onTools: own
+        ? undefined
+        : (tools) => {
+            if (this.#knows(OPEN_APPS_SINCE)) void this.#request("app/tools", { ...at, tools }).catch(() => {})
+          },
+      onLink: (url) => this.onLink(url, at.sessionId, server),
+      onSave: (files, pressed) => this.onSave(files, pressed, app.title),
       // Ours has its own.
       margin: own ? 0 : MARGIN,
+      inWindow: windowBridge() !== undefined,
       onHeight: setHeight,
-      mayListen: () => this.mayListen(app.server),
-      onAskToListen: () => this.onAskToListen(app.server),
+      mayListen: () => this.mayListen(server),
+      onAskToListen: () => this.onAskToListen(server),
       onFail: own ? (message) => this.onFail(message) : undefined,
     })
-    this.#hosts.set(key, { at, server: own ? undefined : app.server, host })
+    this.#hosts.set(key, { at, server: own ? undefined : server, host })
     this.#tidy()
     this.#stay()
     return host
@@ -155,6 +217,22 @@ export class AppStore {
 
   /** The one that has started already, whatever the page knows of it. */
   running = (sessionId: string, appId: string): AppHost | undefined => this.#hosts.get(keyOf(sessionId, appId))?.host
+
+  /** The agent uses a tool that an App here has in itself. */
+  async use({ call, sessionId, appId, tool, arguments: args }: Extract<NodeMessage, { event: "app_call" }>) {
+    const said = await (
+      this.running(sessionId, appId)?.callTool(tool, args) ?? Promise.reject(new Error(NOT_OPEN))
+    ).then(
+      (result) => ({ result }),
+      ({ message }: Error) => ({ error: message }),
+    )
+    await this.#request("app/answer", { sessionId, call, ...said }).catch(() => {})
+  }
+
+  /** The node knows nothing of this page any more. */
+  connected(): void {
+    for (const { host } of this.#hosts.values()) host.repeatTools()
+  }
 
   /** These tabs are the session's now. An App that came with one from another session goes on, for this one. */
   adopt(sessionId: string, tabs: BenchTab[]): void {
@@ -187,7 +265,11 @@ export class AppStore {
   }
 
   #end(sessionId: string): void {
-    const kept = new Set([...(this.#tabs.get(sessionId) ?? []), this.#inTalk.get(sessionId)])
+    const kept = new Set([
+      ...(this.#tabs.get(sessionId) ?? []),
+      this.#inTalk.get(sessionId),
+      this.#floating.get(sessionId),
+    ])
     for (const [key, one] of this.#hosts)
       if (one.at.sessionId === sessionId && !kept.has(one.at.appId)) this.#stop(key, one.host)
   }
@@ -211,10 +293,12 @@ export class AppStore {
     this.#isStaying = true
     setInterval(() => {
       if (document.visibilityState !== "visible") return
-      const inFront = [...this.#hosts.values()].flatMap(({ host, server }) => (server && host.inFront ? [server] : []))
-      for (const name of new Set(inFront))
+      const inFront = [...this.#hosts.values()].flatMap(({ host, server }) =>
+        server !== undefined && host.inFront ? [server] : [],
+      )
+      for (const server of new Set(inFront))
         // One that is away has nothing to keep.
-        void this.#request("server/stay", { name }).catch(() => {})
+        void this.#request("server/stay", serverOfKey(server)).catch(() => {})
     }, STAY_MS)
   }
 

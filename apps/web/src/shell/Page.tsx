@@ -1,12 +1,14 @@
 import type { ReactNode } from "react"
 import { LonePage, PageScroll, useMode, usePage } from "@veynode/navigation/react"
 import { ChevronLeft } from "lucide-react"
-import { Button } from "@veynode/ui"
+import { Button, type StickerKind, ToastSticker } from "@veynode/ui"
 
 import { Lost, LostButton } from "./Lost"
 
 type PageProps = {
   children: ReactNode
+  /** In place of the route's: the name of what the page is about. */
+  title?: string | undefined
   /** The content says itself what the page is. */
   untitled?: boolean
   /** What can be done with the page: one button, at the end of its title. */
@@ -21,11 +23,16 @@ type PageProps = {
  * A page: its content, which scrolls below its title bar. That does not stick to the top of what scrolls: Safari fills
  * the status bar with the colour of what does, and leaves it so when a dialog or a picture covers the page.
  */
-export function Page({ children, untitled = false, action, broad = false, over = false }: PageProps) {
+export function Page({ children, title, untitled = false, action, broad = false, over = false }: PageProps) {
   const { entry, backTo, goBack } = usePage()
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col bg-background">
-      <TitleBar title={untitled ? undefined : entry.title} broad={broad} over={over} onBack={backTo && goBack}>
+      <TitleBar
+        title={untitled ? undefined : (title ?? entry.title)}
+        broad={broad}
+        over={over}
+        onBack={backTo && goBack}
+      >
         {action}
       </TitleBar>
       <PageScroll className="flex flex-col">{children}</PageScroll>
@@ -97,7 +104,7 @@ export function TitleBar(props: TitleBarProps) {
                 <button
                   type="button"
                   title="Rename"
-                  className="-mx-1 block max-w-[calc(100%+8px)] cursor-pointer truncate rounded-sm px-1 py-1 outline-none hover:bg-muted max-md:py-2.5"
+                  className="-mx-1 block max-w-[calc(100%+8px)] truncate rounded-sm px-1 py-1 outline-none hover:bg-muted max-md:py-2.5"
                   onClick={onTitle}
                 >
                   {title}
@@ -117,11 +124,36 @@ export function TitleBar(props: TitleBarProps) {
   )
 }
 
-/** Nothing here: one line, and what there is to do about it, in the middle of what can be seen. */
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+type EmptyProps = {
+  title: string
+  /** What comes of it, or what to do, where the title does not say. */
+  detail?: string | undefined
+  /** What it is about. Without one it is a quiet line: in a list, for a search, or for what is only there for a moment. */
+  sticker?: StickerKind | undefined
+  /** `failed`: something went wrong with it. `gone`: it is away, or not there any more. */
+  state?: "failed" | "gone" | undefined
+  /** It is all there is on a whole page, not in a tab. */
+  main?: boolean
+  children?: ReactNode
+}
+
+/** Nothing here: what it is about, one line, and what there is to do about it, in the middle of what can be seen. */
+export function Empty({ title, detail, sticker, state, main = false, children }: EmptyProps) {
+  const failed = state === "failed"
+  const hasPicture = sticker !== undefined || failed
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 text-center text-sm text-muted-foreground">
-      <p>{title}</p>
+      {hasPicture && (
+        <div className={`[--ground:var(--background)] ${state === "gone" ? "opacity-50 grayscale" : ""}`}>
+          <ToastSticker sticker={sticker} failed={failed} size={main ? 88 : 56} />
+        </div>
+      )}
+      <div className="flex max-w-sm flex-col gap-1">
+        <p className={hasPicture ? `font-medium text-balance text-foreground ${main ? "text-xl" : "text-base"}` : ""}>
+          {title}
+        </p>
+        {detail && <p className="text-balance">{detail}</p>}
+      </div>
       {children}
     </div>
   )

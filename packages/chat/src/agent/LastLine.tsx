@@ -1,4 +1,4 @@
-import { TraceLine, TraceSpark, TraceTitle } from "@veynode/ui"
+import { TraceLine, TraceSpark, TraceTitle, useRise } from "@veynode/ui"
 import { cn } from "cn"
 import { use, useState } from "react"
 
@@ -11,6 +11,11 @@ import { useQuiet } from "./use-quiet"
 
 /** Most models have begun to answer by then. */
 const SLOW_MS = 20_000
+
+/** Its own, as it comes and goes with the line. */
+function Words({ children }: { children: string }) {
+  return <TraceTitle ref={useRise(children, true)}>{children}</TraceTitle>
+}
 
 type LastLineProps = {
   /** The last row. */
@@ -32,7 +37,7 @@ type LastLineProps = {
  * It has its room also when it says nothing, just where the next row will be, so the talk stays where it is as the words
  * come and go. Two rows have that room in them. One
  * that begins with a thought is as high, and the line comes back with the next row. The end of an answer (`TurnEnd`) is
- * lower by a little, which stays free under it: nothing moves when a turn ends.
+ * lower by a little, which stays free under it: nothing moves when a turn ends. Words that are there then fade away.
  *
  * When a model does not answer for long, it says so instead, and has the ways on.
  */
@@ -44,8 +49,21 @@ export function LastLine({ end, at, again, arrives, unanswered }: LastLineProps)
   const since = waits ? quiet : at
   const isLate = useIsPast(unanswered && at !== undefined ? at + SLOW_MS : undefined)
   const [asking, setAsking] = useState(false)
+  /** The words were there when the turn ended. */
+  const [goes, setGoes] = useState(false)
+  if (!end.ends && goes !== (since !== undefined)) setGoes(since !== undefined)
   // `TurnEnd` is 32px high.
-  if (end.ends) return <div className="text-sm" style={{ height: `calc(${airUnder(end)}px + 1lh - 32px)` }} />
+  if (end.ends)
+    return (
+      <div className="relative text-sm" style={{ height: `calc(${airUnder(end)}px + 1lh - 32px)` }}>
+        {goes && (
+          <TraceLine data-goes="" aria-hidden="true" onAnimationEnd={() => setGoes(false)}>
+            <TraceSpark />
+            <TraceTitle>{word}</TraceTitle>
+          </TraceLine>
+        )}
+      </div>
+    )
   if (item.kind === "thought" && at === undefined) return null
   return (
     <div className="flex h-lh items-center gap-1.5 text-sm" style={{ marginTop: airUnder(end) }}>
@@ -57,7 +75,7 @@ export function LastLine({ end, at, again, arrives, unanswered }: LastLineProps)
           data-later={arrives ? "sent" : waits || undefined}
         >
           <TraceSpark />
-          <TraceTitle>{isLate ? "No answer yet" : word}</TraceTitle>
+          <Words>{isLate ? "No answer yet" : word}</Words>
           {/* With its room from the beginning, for what stands behind it. A phone has none beside the ways on. */}
           <span className={cn("min-w-[3ch] flex-none", isLate && "max-md:hidden")}>
             <Elapsed since={since} />

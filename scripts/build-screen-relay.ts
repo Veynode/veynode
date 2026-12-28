@@ -1,17 +1,31 @@
 /**
  * Builds the engine of screen-relay so that it needs nothing but the system: `bun scripts/build-screen-relay.ts
- * <folder> [win32-arm64 | win32-x64]`, on a Mac. As its own installer builds it, it needs libraries of Homebrew's or
- * MSYS2's, by their version there. Here x264 and libwebsockets are built from their sources into it, and Opus for the
+ * <folder> [win32-arm64 | win32-x64 | linux-arm64 | linux-x64]`, on a Mac, or for Windows and Linux also on Linux. As its
+ * own installer builds it, it needs libraries of Homebrew's, MSYS2's or a distribution's, by their version there. Here x264 and libwebsockets are built from their sources into it, and Opus for the
  * sound. OpenSSL is left out, as Veynode only listens on the loopback address, without TLS, and so is ffmpeg: on a Mac
- * the engine speaks to VideoToolbox itself, and on Windows x264 encodes. There only the part of ffmpeg is in it that
- * changes the rate of a sound.
+ * the engine speaks to VideoToolbox itself, and elsewhere x264 encodes. Only for Windows the part of ffmpeg is in it that
+ * changes the rate of a sound. On Linux it takes the libraries of X11 and PulseAudio from the system, which have kept
+ * their names for decades and which every desktop has.
  *
- * For Windows it is compiled by Zig, which brings what a program there is linked with: `brew install zig@0.15 nasm ninja`.
+ * For these two it is compiled by Zig, which brings what a program there is linked with: `brew install zig@0.15 nasm ninja`.
  *
- * It takes a minute, or a few for Windows, and is kept in `node_modules/.cache` for the next time.
+ * It takes a minute, or a few with Zig, and is kept in `node_modules/.cache` for the next time.
  */
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { delimiter, join, resolve } from "node:path";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, delimiter, join, resolve } from "node:path";
+
+import { download } from "./download";
 
 /** A change to any of these, to `BUILD` or to `MACOS` builds it anew. */
 const SOURCES = {
@@ -31,7 +45,7 @@ const SOURCES = {
     sha256: "b7637334527201fdfd6dd6a02e67aceffb0e5e60155bbd89175647a80301c92c",
   },
 };
-/** Only for Windows. */
+/** Only for Windows, but zlib, which Linux gets too. */
 const MORE = {
   zlib: {
     version: "1.3.1",
@@ -44,23 +58,58 @@ const MORE = {
     sha256: "05ee0b03119b45c0bdb4df654b96802e909e0a752f72e4fe3794f487229e5a41",
   },
 };
+/** Debian 11, whose packages have what the engine is compiled against on Linux. Nothing of them is in it. */
+const DEBIAN = "https://snapshot.debian.org/archive/debian/20240701T000000Z/pool/main/";
+const HEADERS = {
+  "libx/libx11/libx11-dev_1.7.2-1+deb11u2_amd64": "9fbcda6af06d8db9cd8a48b581570aa8fee862bfc43b6f569a66503ae7d83211",
+  "x/xorgproto/x11proto-dev_2020.1-1_all": "d5568d587d9ad2664c34c14b0ac538ccb3c567e126ee5291085a8de704a565f5",
+  "libx/libxext/libxext-dev_1.3.3-1.1_amd64": "0aa17565287ca8a37914e043789ee33c6e1f987acf346dac7175165009c5db7c",
+  "libx/libxdamage/libxdamage-dev_1.1.5-2_amd64": "34a580b62466411b34a0be2bb0d00c3ec268da96e80d0adc40b379c97e9bac37",
+  "libx/libxfixes/libxfixes-dev_5.0.3-2_amd64": "bacfcd67ca931839a2e2ae87922ecb40e2870470afa86d0c7245288825da2340",
+  "libx/libxtst/libxtst-dev_1.2.3-1_amd64": "9ed56e0fd5807afe20cfee8fad16c657c6d7410d7934d8726584794bd77ea989",
+  "libx/libxi/libxi-dev_1.7.10-1_amd64": "736309ff476f0e1594f855cf44e2fb20bf1e594518ce2259eb9b2dd93917f2db",
+  "p/pulseaudio/libpulse-dev_14.2-2_amd64": "371d2218a1f30b77f22d3781c2956b876a75d11e5ef7c3e2e7485fe5f52b9862",
+};
+const LIBRARIES = {
+  x64: {
+    "libx/libx11/libx11-6_1.7.2-1+deb11u2_amd64": "2b3b959cb10c07be065eb638a8577fe20f282045aaef76425dbd7310d1244b8c",
+    "libx/libxext/libxext6_1.3.3-1.1_amd64": "dc1ff8a2b60c7dd3c8917ffb9aa65ee6cda52648d9150608683c47319d1c0c8c",
+    "libx/libxdamage/libxdamage1_1.1.5-2_amd64": "1acf6d6117929a7df346d355caeb579798d75feb7e3b3aae58a2d1af735b444f",
+    "libx/libxfixes/libxfixes3_5.0.3-2_amd64": "58622d0d65c3535bd724c4da62ae7acb71e0e8f527bcbd65daf8c97e6f0ef843",
+    "libx/libxtst/libxtst6_1.2.3-1_amd64": "7072f9be17abdb9c5af7d052b19c84d1a6c1c13c30c120a98d284ba73d2da73f",
+    "p/pulseaudio/libpulse0_14.2-2_amd64": "f2d2ed93c03cff7cf081d401d855d67e1f73b65dec02687d309e0d72e7d1159d",
+  },
+  arm64: {
+    "libx/libx11/libx11-6_1.7.2-1+deb11u2_arm64": "1ddb1a4d3dbdaeac8fd8d0009a27e6453b15d97362fdd1d3efb1d5f577364f30",
+    "libx/libxext/libxext6_1.3.3-1.1_arm64": "57237ecf54662372e206b154c0ab6096e05955e048552575b45d3ad14a6ff6e5",
+    "libx/libxdamage/libxdamage1_1.1.5-2_arm64": "696cb56f414e7c0ea9a3bcbcb63b07f6ed8e980023c1b35006d5c1dc0d0213ed",
+    "libx/libxfixes/libxfixes3_5.0.3-2_arm64": "eb70f12af1d13e1632ee29ddf103617af00a078faf6c3a2531ab3d01b395606b",
+    "libx/libxtst/libxtst6_1.2.3-1_arm64": "1124ac3c680f1d454a676366d96564ffb8c8924214c776b514965f9c4fbd49ca",
+    "p/pulseaudio/libpulse0_14.2-2_arm64": "bb6533d2f67cd7fb94bf2ae1d7f13ae6b3c5b70c098038f21bc47fce30c88621",
+  },
+};
 /** It has no releases, only commits. */
 const X264 = { url: "https://code.videolan.org/videolan/x264.git", commit: "b35605ace3ddf7c1a5d67a2eb553f034aef41d55" };
 /** Raise it when what is done with them changes. */
 const BUILD = 3;
 const WINDOWS_BUILD = 1;
+const LINUX_BUILD = 1;
 /** The oldest macOS it runs on. */
 const MACOS = "13.0";
 
 const ROOT = resolve(import.meta.dir, "..");
 
-/** `kind`: of the computer it is for. This Mac, or one with Windows. */
+/** `kind`: of the computer it is for. This one, if it is a Mac, or one with Windows or Linux. */
 export async function buildScreenRelay(to: string, kind = `darwin-${process.arch}`): Promise<void> {
-  const isWindows = kind.startsWith("win32-");
-  const from = isWindows ? [SOURCES, MORE, X264, kind, WINDOWS_BUILD] : [SOURCES, X264, MACOS, process.arch, BUILD];
+  const isMac = kind.startsWith("darwin-");
+  const from = isMac
+    ? [SOURCES, X264, MACOS, process.arch, BUILD]
+    : kind.startsWith("win32-")
+      ? [SOURCES, MORE, X264, kind, WINDOWS_BUILD]
+      : [SOURCES, MORE.zlib, X264, DEBIAN, HEADERS, LIBRARIES, kind, LINUX_BUILD];
   const key = new Bun.CryptoHasher("sha256").update(JSON.stringify(from)).digest("hex");
   const cache = join(ROOT, "node_modules", ".cache", "screen-relay", key.slice(0, 16));
-  if (!existsSync(join(cache, "licenses"))) await (isWindows ? buildForWindows(cache, kind) : build(cache));
+  if (!existsSync(join(cache, "licenses"))) await (isMac ? build(cache) : buildWithZig(cache, kind));
   rmSync(to, { recursive: true, force: true });
   cpSync(cache, to, { recursive: true });
 }
@@ -159,7 +208,13 @@ function withoutTls(work: string): void {
 }
 
 /** Puts the engine and what goes with it where it is kept. */
-function finish(work: string, into: string, engine: string, more: (readonly [string, string])[] = []): void {
+function finish(
+  work: string,
+  into: string,
+  engine: string,
+  more: (readonly [string, string])[] = [],
+  parts: (keyof typeof MORE)[] = [],
+): void {
   const done = join(work, "done");
   mkdirSync(join(done, "licenses"), { recursive: true });
   for (const [from, name] of [
@@ -172,15 +227,16 @@ function finish(work: string, into: string, engine: string, more: (readonly [str
     ...more,
   ] as const)
     cpSync(join(work, from), join(done, name));
-  writeFileSync(join(done, "licenses/SOURCES"), sourcesText(more.length > 0));
+  writeFileSync(join(done, "licenses/SOURCES"), sourcesText(parts));
   cpSync(import.meta.path, join(done, "licenses/build-screen-relay.ts"));
   rmSync(into, { recursive: true, force: true });
   renameSync(done, into);
   rmSync(work, { recursive: true, force: true });
 }
 
-async function buildForWindows(into: string, kind: string): Promise<void> {
+async function buildWithZig(into: string, kind: string): Promise<void> {
   const zig = Bun.which("zig@0.15") ?? Bun.which("zig");
+  const isWindows = kind.startsWith("win32-");
   const isX64 = kind.endsWith("-x64");
   const missing = [!zig && "zig@0.15", isX64 && !Bun.which("nasm") && "nasm", !Bun.which("ninja") && "ninja"];
   if (!zig || missing.some(Boolean))
@@ -191,15 +247,17 @@ async function buildForWindows(into: string, kind: string): Promise<void> {
   mkdirSync(bin, { recursive: true });
   const cpu = isX64 ? "x86_64" : "aarch64";
   /** What the parts look for, by the names that GCC's have. */
-  const tool = `${cpu}-w64-mingw32-`;
+  const host = `${cpu}-${isWindows ? "w64-mingw32" : "linux-gnu"}`;
+  const tool = `${host}-`;
   const out = join(work, "out");
   const jobs = `-j${navigator.hardwareConcurrency}`;
   const program = (name: string, text: string) => {
     writeFileSync(join(bin, `${tool}${name}`), `#!/bin/sh\n${text}\n`);
     chmodSync(join(bin, `${tool}${name}`), 0o755);
   };
-  // As old a processor as Bun's own `baseline` takes. Whose folder the sources were in is nobody's business.
-  const flags = `-target ${cpu}-windows-gnu${isX64 ? " -mcpu=x86_64_v2" : ""} -ffile-prefix-map=${work}=.`;
+  // As old a processor as Bun's own `baseline` takes, and the first glibc with all that the engine asks of it, of 2017.
+  // Whose folder the sources were in is nobody's business.
+  const flags = `-target ${cpu}-${isWindows ? "windows-gnu" : "linux-gnu.2.25"}${isX64 ? " -mcpu=x86_64_v2" : ""} -ffile-prefix-map=${work}=.`;
   // ffmpeg asks for this, and Zig, which does it anyway, does not know the word.
   const known = 'for a; do shift; case $a in -Wl,--pic-executable*) ;; *) set -- "$@" "$a" ;; esac; done';
   for (const [names, it] of [
@@ -225,15 +283,34 @@ async function buildForWindows(into: string, kind: string): Promise<void> {
     await run(
       name,
       ...["cmake", "-S", ".", "-B", "build", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release"],
-      ...["-DCMAKE_SYSTEM_NAME=Windows", `-DCMAKE_SYSTEM_PROCESSOR=${cpu}`, `-DCMAKE_INSTALL_PREFIX=${out}`],
+      ...[
+        `-DCMAKE_SYSTEM_NAME=${isWindows ? "Windows" : "Linux"}`,
+        `-DCMAKE_SYSTEM_PROCESSOR=${cpu}`,
+        `-DCMAKE_INSTALL_PREFIX=${out}`,
+      ],
       ...programs.map(([is, its]) => `-DCMAKE_${is}=${join(bin, tool + its)}`),
-      `-DCMAKE_RC_COMPILER=${join(bin, `${tool}windres`)}`,
+      ...(isWindows ? [`-DCMAKE_RC_COMPILER=${join(bin, `${tool}windres`)}`] : []),
       ...options,
     );
     await run(name, "ninja", "-C", "build", "install");
   };
 
-  await Promise.all(Object.entries({ ...SOURCES, ...MORE }).map(([name, source]) => unpack(source, join(work, name))));
+  /** The part of ffmpeg. */
+  const resample = async () => {
+    const without = ["everything", "programs", "doc", "avcodec", "avformat", "avfilter", "avdevice", "swscale"];
+    const nor = ["network", "autodetect", "pthreads", "w32threads", "asm", "shared", "debug"];
+    await run(
+      "ffmpeg",
+      ...["./configure", `--prefix=${out}`, "--enable-cross-compile", `--cross-prefix=${tool}`, "--enable-static"],
+      ...[`--cc=${tool}cc`, `--cxx=${tool}c++`, "--target-os=mingw32", `--arch=${cpu}`],
+      ...[...without, ...nor].map((name) => `--disable-${name}`),
+    );
+    await run("ffmpeg", "make", jobs, "install-libs", "install-headers");
+  };
+
+  const { zlib, ffmpeg } = MORE;
+  const sources = { ...SOURCES, zlib, ...(isWindows && { ffmpeg }) };
+  await Promise.all(Object.entries(sources).map(([name, source]) => unpack(source, join(work, name))));
   await getX264(run);
   mkdirSync(join(out, "lib/pkgconfig"), { recursive: true });
   mkdirSync(join(out, "include"), { recursive: true });
@@ -242,13 +319,13 @@ async function buildForWindows(into: string, kind: string): Promise<void> {
       "opus",
       ...["-DBUILD_SHARED_LIBS=OFF", "-DOPUS_BUILD_TESTING=OFF", "-DOPUS_BUILD_PROGRAMS=OFF"],
       // It does not know how to ask an ARM processor under this compiler what it can do.
-      ...(isX64 ? [] : ["-DOPUS_DISABLE_INTRINSICS=ON"]),
+      ...(isWindows && !isX64 ? ["-DOPUS_DISABLE_INTRINSICS=ON"] : []),
     ),
     cmake(
       "libwebsockets",
       ...["-DLWS_WITH_SSL=OFF", "-DLWS_WITH_SCHANNEL=OFF", "-DLWS_WITH_SHARED=OFF", "-DLWS_WITHOUT_TESTAPPS=ON"],
       ...["-DLWS_WITHOUT_CLIENT=ON", "-DLWS_WITHOUT_EXTENSIONS=ON", "-DLWS_WITH_ZLIB=OFF"],
-      ...["-DLWS_WITH_SYS_ASYNC_DNS=OFF", "-DLWS_HAVE_PTHREAD_H=0", "-DDISABLE_WERROR=ON"],
+      ...["-DLWS_WITH_SYS_ASYNC_DNS=OFF", ...(isWindows ? ["-DLWS_HAVE_PTHREAD_H=0"] : []), "-DDISABLE_WERROR=ON"],
       // In the part that starts programs, which the engine does not use.
       "-DCMAKE_C_FLAGS=-Wno-int-conversion",
     ),
@@ -261,22 +338,12 @@ async function buildForWindows(into: string, kind: string): Promise<void> {
     (async () => {
       await run(
         "x264",
-        ...["./configure", `--host=${cpu}-w64-mingw32`, `--cross-prefix=${tool}`, `--prefix=${out}`],
+        ...["./configure", `--host=${host}`, `--cross-prefix=${tool}`, `--prefix=${out}`],
         ...["--enable-static", "--enable-pic", "--disable-cli", "--disable-opencl"],
       );
       await run("x264", "make", jobs, "install-lib-static");
     })(),
-    (async () => {
-      const without = ["everything", "programs", "doc", "avcodec", "avformat", "avfilter", "avdevice", "swscale"];
-      const nor = ["network", "autodetect", "pthreads", "w32threads", "asm", "shared", "debug"];
-      await run(
-        "ffmpeg",
-        ...["./configure", `--prefix=${out}`, "--enable-cross-compile", `--cross-prefix=${tool}`, "--enable-static"],
-        ...[`--cc=${tool}cc`, `--cxx=${tool}c++`, "--target-os=mingw32", `--arch=${cpu}`],
-        ...[...without, ...nor].map((name) => `--disable-${name}`),
-      );
-      await run("ffmpeg", "make", jobs, "install-libs", "install-headers");
-    })(),
+    isWindows ? resample() : getLibraries(join(work, "debian"), out, isX64 ? "x64" : "arm64"),
   ]);
   const about = (name: string, libs: string) =>
     writeFileSync(
@@ -285,23 +352,57 @@ async function buildForWindows(into: string, kind: string): Promise<void> {
     );
   about("zlib", "-lz");
   // Its own does not say what it needs of Windows.
-  about("libwebsockets", "-lwebsockets_static -lws2_32 -liphlpapi -ldbghelp");
+  if (isWindows) about("libwebsockets", "-lwebsockets_static -lws2_32 -liphlpapi -ldbghelp");
+  else {
+    about("libwebsockets", "-lwebsockets -ldl");
+    for (const [name, library] of Object.entries(SYSTEMS)) about(name, `-l${library}`);
+  }
 
   withoutTls(work);
   await run(
     "screen-relay",
     // Not behind `make`: then it would take none of its own.
-    ...["env", "CXXFLAGS=-O2 -s", "make", `CXX=${tool}c++`, "BACKENDS=windows", "HWENC=0", "PLATFORM_PKGS="],
+    // The libraries of a system are not asked for what they need themselves.
+    ...["env", "CXXFLAGS=-O2 -s", ...(isWindows ? [] : ["LDLIBS=-Wl,--allow-shlib-undefined"])],
+    ...["make", `CXX=${tool}c++`, `BACKENDS=${isWindows ? "windows" : "x11"}`, "HWENC=0", "PLATFORM_PKGS="],
     "relay-engine",
   );
-  finish(work, into, "relay-engine.exe", [
-    ["zlib/LICENSE", "licenses/zlib"],
-    ["ffmpeg/COPYING.LGPLv2.1", "licenses/ffmpeg"],
-  ]);
+  const licence = ["zlib/LICENSE", "licenses/zlib"] as const;
+  if (isWindows)
+    finish(
+      work,
+      into,
+      "relay-engine.exe",
+      [licence, ["ffmpeg/COPYING.LGPLv2.1", "licenses/ffmpeg"]],
+      ["zlib", "ffmpeg"],
+    );
+  else finish(work, into, "relay-engine", [licence], ["zlib"]);
+}
+
+/** What the engine takes from a system with Linux, by the name its Makefile asks for. */
+const SYSTEMS = { x11: "X11", xext: "Xext", xdamage: "Xdamage", xfixes: "Xfixes", xtst: "Xtst", libpulse: "pulse" };
+
+/** Puts these libraries, and their headers, where the compiler looks. */
+async function getLibraries(work: string, out: string, cpu: keyof typeof LIBRARIES): Promise<void> {
+  mkdirSync(work);
+  await Promise.all(
+    Object.entries({ ...HEADERS, ...LIBRARIES[cpu] }).map(async ([name, sha256]) => {
+      const file = join(work, `${basename(name)}.deb`);
+      await Bun.write(file, await fetched(`${DEBIAN}${name}.deb`, sha256));
+      await Bun.$`ar p ${file} data.tar.xz | tar xJ -C ${work}`.quiet();
+    }),
+  );
+  cpSync(join(work, "usr/include"), join(out, "include"), { recursive: true });
+  const folder = join(work, "usr/lib", `${cpu === "x64" ? "x86_64" : "aarch64"}-linux-gnu`);
+  for (const library of Object.values(SYSTEMS)) {
+    const file = readdirSync(folder).find((name) => new RegExp(`^lib${library}\\.so\\.\\d+$`).test(name));
+    if (!file) throw new Error(`Debian has no lib${library}`);
+    cpSync(realpathSync(join(folder, file)), join(out, "lib", `lib${library}.so`));
+  }
 }
 
 /** x264 is under the GPL, so whoever gets the engine has to be able to get its sources. */
-function sourcesText(withMore: boolean): string {
+function sourcesText(more: (keyof typeof MORE)[]): string {
   const { "screen-relay": relay, libwebsockets, opus } = SOURCES;
   return [
     "relay-engine is built from these. How, and what is changed in them, says build-screen-relay.ts beside this:",
@@ -309,23 +410,25 @@ function sourcesText(withMore: boolean): string {
     `libwebsockets ${libwebsockets.version} (MIT): ${libwebsockets.url}`,
     `Opus ${opus.version} (BSD-3-Clause): ${opus.url}`,
     `x264 (GPL-2.0-or-later): ${X264.url} at ${X264.commit}`,
-    ...(withMore
-      ? [
-          `zlib ${MORE.zlib.version} (Zlib): ${MORE.zlib.url}`,
-          `libswresample and libavutil of FFmpeg ${MORE.ffmpeg.version} (LGPL-2.1-or-later): ${MORE.ffmpeg.url}`,
-        ]
-      : []),
+    ...more.map((name) =>
+      name === "zlib"
+        ? `zlib ${MORE.zlib.version} (Zlib): ${MORE.zlib.url}`
+        : `libswresample and libavutil of FFmpeg ${MORE.ffmpeg.version} (LGPL-2.1-or-later): ${MORE.ffmpeg.url}`,
+    ),
     "As a whole it is under the GNU General Public License, version 3: LICENSE-GPL.",
     "",
   ].join("\n");
 }
 
-async function unpack({ url, sha256 }: { url: string; sha256: string }, folder: string): Promise<void> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
-  const archive = new Uint8Array(await response.arrayBuffer());
-  const got = new Bun.CryptoHasher("sha256").update(archive).digest("hex");
+async function fetched(url: string, sha256: string): Promise<Uint8Array> {
+  const bytes = await (await download(url)).bytes();
+  const got = new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
   if (got !== sha256) throw new Error(`${url} is not what it was: ${got}`);
+  return bytes;
+}
+
+async function unpack({ url, sha256 }: { url: string; sha256: string }, folder: string): Promise<void> {
+  const archive = await fetched(url, sha256);
   mkdirSync(folder);
   await Bun.$`tar x${url.endsWith(".xz") ? "J" : "z"} --strip-components 1 -C ${folder} < ${archive}`.quiet();
 }

@@ -14,7 +14,7 @@ import {
   type SessionUpdate,
 } from "@agentclientprotocol/sdk";
 import { MCP_MESSAGE_METHOD, type McpMessageParams, McpOverAcpProvider } from "@agentclientprotocol/sdk/unstable";
-import type { BackgroundTask } from "@veynode/protocol";
+import type { BackgroundTask, SignInPage } from "@veynode/protocol";
 
 import { version } from "../../package.json";
 import type { AgentKeeper } from "./agent-keeper";
@@ -24,9 +24,13 @@ import { bridged } from "./bridge";
 import { CLAUDE_MESSAGE, type ClaudeContext, type ClaudeMessage } from "./claude-context";
 import { TASKS, tasksOf, type Unlisted, withoutTaskUpdates } from "./claude-tasks";
 import type { ClaudeTaskNews } from "./claude-workflow";
+import type { ClaudeStream } from "./claude-writing";
 import { isEnding } from "./ending";
 import { withGoalTurns } from "./codex-goal";
+import { withElsewhere } from "./codex-shared";
+import { withSubagents } from "./codex-subagents";
 import { FAILURES, NotStarted } from "./failures";
+import { glmBridge } from "./glm-usage";
 import { type Cursor, withoutCursors } from "./going-back";
 import { Wire, type WireState } from "./wire";
 
@@ -35,16 +39,19 @@ export type AgentHandlers = {
   onUpdate: (sessionId: string, update: SessionUpdate) => void;
   /** A place in the session that it can go back to. */
   onCursor?: (sessionId: string, cursor: Cursor) => void;
-  onPermission: (request: RequestPermissionRequest) => Promise<RequestPermissionResponse>;
-  onQuestion: (request: CreateElicitationRequest) => Promise<CreateElicitationResponse>;
+  /** `signal`: it needs no answer any more. */
+  onPermission: (request: RequestPermissionRequest, signal?: AbortSignal) => Promise<RequestPermissionResponse>;
+  onQuestion: (request: CreateElicitationRequest, signal?: AbortSignal) => Promise<CreateElicitationResponse>;
   /** What it does in the background now, all of it. */
   onTasks?: (sessionId: string, tasks: BackgroundTask[]) => void;
   /** How one of them goes, or how it ended. */
   onTask?: (sessionId: string, news: ClaudeTaskNews) => void;
+  /** What its model says, as it comes. */
+  onStream?: (sessionId: string, piece: ClaudeStream) => void;
   /** How many more tasks it has. */
   onUnlisted?: (now: Unlisted) => void;
   /** The page on which the person signs in, which it opens itself in the browser here. */
-  onSignInPage?: (url: string) => void;
+  onSignInPage?: (page: SignInPage) => void;
   /** The process is gone, whoever ended it. */
   onExit: () => void;
 };
@@ -60,6 +67,8 @@ export type AgentConnection = {
   signIns: AuthMethod[];
   /** Whether it takes a prompt into the turn that is running. */
   steers: boolean;
+  /** Whether it tells a session without opening it: nothing is written, and another program may be at work in it. */
+  reads: boolean;
   /** Where it asks the MCP servers it gets from us. */
   provider: McpOverAcpProvider;
   /** What Claude Code said of its context, by session. */
@@ -117,26 +126,35 @@ export async function connectAgent(
   const wire = new Wire(ndJsonStream(process.input, process.output), held?.wire);
   const contexts = new Map<string, ClaudeContext>();
   const provider = new McpOverAcpProvider();
-  const { writable, readable } = bridged(wire.stream, program.bridge ?? {});
+  const { writable, readable } = bridged(wire.stream, program.bridge ?? glmBridge);
   const connection = client({ name: "veynode" })
     .onNotification(methods.client.session.update, ({ params: { sessionId, update } }) => {
       handlers.onUpdate(sessionId, update);
     })
     .onNotification(CLAUDE_MESSAGE, { parse: (params) => params as ClaudeMessage }, ({ params }) => {
       const { sessionId, message } = params;
+      if ("event" in message) return handlers.onStream?.(sessionId, message);
       if ("task_id" in message) return handlers.onTask?.(sessionId, message);
       if (message.context_usage) contexts.set(sessionId, message.context_usage);
       if (message.tasks) handlers.onTasks?.(sessionId, tasksOf(message.tasks));
     })
     .onNotification(SIGN_IN_PAGE, { parse: (params) => params as { authUrl?: string } }, ({ params }) => {
-      if (params.authUrl && /^https?:/.test(params.authUrl)) handlers.onSignInPage?.(params.authUrl);
+      if (params.authUrl && /^https?:/.test(params.authUrl)) handlers.onSignInPage?.({ url: params.authUrl });
     })
-    .onRequest(methods.client.session.requestPermission, ({ params }) => handlers.onPermission(params))
-    .onRequest(methods.client.elicitation.create, ({ params }) => handlers.onQuestion(params))
+    .onRequest(methods.client.session.requestPermission, ({ params, signal }) => handlers.onPermission(params, signal))
+    .onRequest(methods.client.elicitation.create, ({ params, signal }) => {
+      if (params.mode !== "url" || !handlers.onSignInPage) return handlers.onQuestion(params, signal);
+      const { url, message } = params;
+      if (typeof url !== "string" || !/^https?:/.test(url)) return { action: "decline" };
+      handlers.onSignInPage({ url, words: message });
+      return { action: "accept" };
+    })
     .onRequest(MCP_MESSAGE_METHOD, { parse: (params) => params as McpMessageParams }, provider.handleRequest)
     .connect({
       writable,
       readable: readable
+        .pipeThrough(withSubagents())
+        .pipeThrough(withElsewhere())
         .pipeThrough(withGoalTurns())
         .pipeThrough(withoutTaskUpdates((now) => handlers.onUnlisted?.(now)))
         .pipeThrough(withoutCursors((sessionId, cursor) => handlers.onCursor?.(sessionId, cursor))),
@@ -175,7 +193,8 @@ export async function connectAgent(
         clientInfo: { name: "veynode", title: "Veynode", version },
         // No `fs` and no `terminal`: the agent is on the same computer and uses its own.
         clientCapabilities: {
-          elicitation: { form: {} },
+          // Else some show neither the address of their page nor the code for it.
+          elicitation: { form: {}, ...(handlers.onSignInPage && { url: {} }) },
           // The others are signed in to in their own program, as `signIn` says.
           ...(program.isAdded && { auth: { terminal: true } }),
           session: { compaction: {}, configOptions: { boolean: {} }, notices: {}, ...GOES_BACK },
@@ -183,7 +202,7 @@ export async function connectAgent(
           _meta: {
             terminal_output: true,
             terminal_output_delta: true,
-            jetbrains: { air: { version: 1, capabilities: [TASKS, FAILURES] } },
+            jetbrains: { air: { version: 1, capabilities: [TASKS, FAILURES, ...(program.extensions ?? [])] } },
           },
         },
       },
@@ -191,6 +210,7 @@ export async function connectAgent(
     if (protocolVersion !== PROTOCOL_VERSION)
       throw new Error(`${program.name} speaks version ${protocolVersion} of ACP, Veynode version ${PROTOCOL_VERSION}`);
     const { supported: steers = false } = (_meta?.steering ?? {}) as { supported?: boolean };
+    const { supported: reads = false } = (_meta?.sessionRead ?? {}) as { supported?: boolean };
     const capabilities = agentCapabilities ?? {};
     const signIns = authMethods ?? [];
     const taken = held && {
@@ -203,7 +223,7 @@ export async function connectAgent(
       },
     };
     const { agent } = connection;
-    return { agent, capabilities, signIns, steers, provider, contexts, lost, lastWords, hold, taken };
+    return { agent, capabilities, signIns, steers, reads, provider, contexts, lost, lastWords, hold, taken };
   } catch (error) {
     close();
     const said = await lastWords();
@@ -220,7 +240,9 @@ async function reachAgent(program: AgentProgram, cwd: string, keeping: Keeping |
   }
   // What it needs may have to come first, and nobody waits for that who has stopped it.
   await checkAgent(program);
-  const start = { command: program.command(), cwd, env: { ...environment(), ...(await program.env?.()) } };
+  // First: it gets what the command names.
+  const own = await program.env?.();
+  const start = { command: program.command(), cwd, env: { ...environment(), ...own } };
   if (!keeping) return { process: startAgent(start), held: undefined };
   const process = await keeping.keeper.start(start).catch((error: Error) => {
     console.warn(`${program.name} ends with this node:`, error.message);

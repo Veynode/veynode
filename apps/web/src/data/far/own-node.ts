@@ -21,7 +21,7 @@ const done = async (what: Promise<void>) => {
 
 /** What a page asks of its own node and not of a chat's. */
 const answers: { [M in Method]?: (params: Params<M>) => Promise<Results[M]> } = {
-  "account/read": () => account.read(),
+  "account/read": () => account.read({ toShow: true }),
   "account/sign_up": (params) => account.signUp(params),
   "account/sign_in": (params) => account.signIn(params),
   "account/verified": () => account.verified(),
@@ -34,9 +34,11 @@ const answers: { [M in Method]?: (params: Params<M>) => Promise<Results[M]> } = 
   "account/scanned": (params) => account.scanned(params),
   "account/let_in": (params) => done(account.letIn(params)),
   "account/change_password": (params) => done(account.changePassword(params)),
-  "account/recovery_code": () => account.recoveryCode(),
+  "account/recovery_code": (params) => account.recoveryCode(params),
   "account/remove_device": (params) => done(account.removeDevice(params)),
   "account/remove_passkey": (params) => done(account.removePasskey(params)),
+  "account/providers": () => account.providers(),
+  "account/disconnect": (params) => done(account.disconnect(params)),
   "account/sign_out": () => done(account.signOut()),
   "account/delete": (params) => account.delete(params),
   "config/set": async ({ terminal }) => {
@@ -52,7 +54,7 @@ const ofBrowser = (config: Config): Config => ({ ...config, git: false })
 const computers = async (): Promise<Computer[]> =>
   (await account.devices())
     .filter(({ kind }) => kind === "computer")
-    .map(({ id, name }) => ({ id, name, online: true }))
+    .map(({ id, name, controlled }) => ({ id, name, online: true, ...(controlled && { controlled }) }))
 
 const isSame = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other)
 
@@ -66,6 +68,8 @@ export function playOwn(socket: PageSocket): void {
     try {
       const does = answers[method] as ((params: never) => Promise<Results[Method]>) | undefined
       if (!does) throw new Error("Only a computer can do this")
+      // Before that it would say that nobody is signed in.
+      await kept.load()
       say({ id, result: await does(params) })
     } catch (error) {
       say({ id, error: error instanceof Error ? error.message : String(error) })

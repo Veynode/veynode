@@ -1,6 +1,7 @@
 import {
   type ComponentType,
   createContext,
+  memo,
   type ReactNode,
   useContext,
   useEffect,
@@ -13,6 +14,7 @@ import type { Entry, OverlayEntry } from "../match";
 import type { Navigator, StackState } from "../navigator";
 import { installKeyboard, type KeyboardOptions } from "@veynode/keyboard";
 import { Ahead } from "./ahead";
+import { Moves } from "./moves";
 
 /** What a route's `view` should be for the React views: a component that gets its entry. */
 export type PageComponent = ComponentType<{ readonly entry: Entry }>;
@@ -28,10 +30,13 @@ interface StackContextValue {
   readonly navigator: Navigator;
   readonly mode: Mode;
   readonly ahead: Ahead;
+  readonly moves: Moves;
 }
 
 const StackContext = createContext<StackContextValue | null>(null);
 const PageContext = createContext<Entry | null>(null);
+/** Said by the view that places the pages. */
+export const PageShownContext = createContext(true);
 
 export interface StackProviderProps {
   readonly navigator: Navigator;
@@ -53,8 +58,12 @@ export function StackProvider(props: StackProviderProps): ReactNode {
   const media = useMediaMode(props.breakpoint ?? 600);
   const mode = props.mode ?? media;
   const [ahead] = useState(() => new Ahead());
-  const value = useMemo(() => ({ navigator: props.navigator, mode, ahead }), [props.navigator, mode, ahead]);
-  const state = useSyncExternalStore(props.navigator.subscribe, props.navigator.getState, props.navigator.getState);
+  const moves = useMemo(() => new Moves(props.navigator), [props.navigator]);
+  const value = useMemo(
+    () => ({ navigator: props.navigator, mode, ahead, moves }),
+    [props.navigator, mode, ahead, moves],
+  );
+  const state = useSyncExternalStore(moves.subscribe, moves.get, moves.get);
   const keyboard = props.keyboard;
   useEffect(() => (keyboard === false ? undefined : installKeyboard(keyboard)), [keyboard]);
   const titleOf = props.title;
@@ -93,22 +102,21 @@ export function useNavigator<N extends Navigator = Navigator>(): N {
 
 /** The navigator's state; re-renders on every move. */
 export function useStackState(): StackState {
-  const { navigator } = useStackContext();
-  return useSyncExternalStore(navigator.subscribe, navigator.getState, navigator.getState);
+  const { moves } = useStackContext();
+  return useSyncExternalStore(moves.subscribe, moves.get, moves.get);
 }
+
+export const useMoves = (): Moves => useStackContext().moves;
 
 export function useMode(): Mode {
   return useStackContext().mode;
 }
 
-/** Where a link that is pressed says which page to build: not where there is none to slide in. */
-export function useAhead(): Ahead | undefined {
-  const { ahead, mode } = useStackContext();
-  return mode === "stack" ? ahead : undefined;
-}
+/** Where a link that is pressed says which pages to build. */
+export const useAhead = (): Ahead => useStackContext().ahead;
 
-/** The page to build out of sight, if a link to one is pressed. */
-export function usePreparedPage(): Entry | undefined {
+/** The stack that a pressed link leads to, for its pages to be built out of sight. Empty when none is pressed. */
+export function usePreparedStack(): readonly Entry[] {
   const { ahead } = useStackContext();
   return useSyncExternalStore(ahead.subscribe, ahead.get, ahead.get);
 }
@@ -116,6 +124,13 @@ export function usePreparedPage(): Entry | undefined {
 export function PageProvider(props: { readonly entry: Entry; readonly children: ReactNode }): ReactNode {
   return <PageContext.Provider value={props.entry}>{props.children}</PageContext.Provider>;
 }
+
+/** Drawn again when its entry is another one, not each time the view is. */
+export const Page = memo(
+  ({ entry, render }: { readonly entry: Entry; readonly render: (entry: Entry) => ReactNode }) => (
+    <PageProvider entry={entry}>{render(entry)}</PageProvider>
+  ),
+);
 
 export interface PageInfo {
   readonly entry: Entry;
@@ -138,6 +153,12 @@ export function usePage(): PageInfo {
   const active = inStack && (mode === "split" || entry.depth === state.stack.length - 1);
   return { entry, backTo, active, goBack: () => navigator.up({ from: entry }) };
 }
+
+/**
+ * Whether this page can be seen: unlike `active`, also while it slides, or a finger drags the one over it aside. For what
+ * has to be there again by then.
+ */
+export const usePageShown = (): boolean => useContext(PageShownContext);
 
 export function renderPage(entry: Entry): ReactNode {
   const View = entry.route.view as PageComponent | undefined;

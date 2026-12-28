@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { bytesAt, withoutLogin } from "../store/download";
 import { tidyAway } from "../store/held";
 import { replaceFile } from "../store/json-file";
-import { npm } from "./install";
+import { npm } from "../mcp/npm-package";
 
 /** What the build has beside the adapter: which SDK that needs, and what npm knows its content by. */
 export type Published = { version: string; integrity: string };

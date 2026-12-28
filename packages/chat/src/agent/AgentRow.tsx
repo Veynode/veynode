@@ -1,30 +1,34 @@
 import { linkedPicture, mediaType } from "@veynode/protocol"
 import { Bubble, BubbleContent, Message, MessageContent } from "@veynode/ui"
 import { type DrawLinked, DrawLinkedContext, MessageResponse } from "@veynode/ui/markdown"
-import { memo, use, useCallback } from "react"
+import { memo, type ReactNode, use, useCallback, useRef, useState } from "react"
 
 import { ThinkingLine } from "../parts/ThinkingLine"
 import { TimeMark } from "../parts/TimeMark"
+import { useOpening } from "../transcript/use-glide"
+import { AskedCard } from "./AskedCard"
 import { AttachedFile } from "./AttachedFile"
 import { SaidText } from "./mentions"
 import { FailureCard, NoticeLine } from "./NoticeLine"
 import { useKept } from "../parts/kept"
 import { DrawLinkedPictureContext, OpenMediaContext, pictureId } from "./pictures"
-import { MadePictures, type OnPicture, Picture } from "./PictureTiles"
+import { CardPicture, MadePictures, type OnPicture, Picture } from "./PictureTiles"
 import { PlanList } from "./PlanList"
 import { QuestionCard } from "./QuestionCard"
 import type { Row } from "./rows"
 import { SecretCard } from "./SecretCard"
-import { isTapOn, SentEnd } from "./SentEnd"
+import { SentEnd } from "./SentEnd"
 import { SentCommand } from "./SentCommand"
 import { ShownCard } from "./ShownCard"
 import { SentTextPart } from "./SentTextPart"
 import { ShowMore } from "./ShowMore"
 import { StepRun } from "./StepRun"
+import { editsOf } from "./steps"
 import { TakeoverStep } from "./TakeoverStep"
 import { ThinkingContext } from "./thinking"
 import {
   isWorkflow,
+  loosePictures,
   type PromptItem,
   type SentFile,
   type TextItem,
@@ -33,6 +37,7 @@ import {
   waits,
 } from "./timeline"
 import { ToolStep } from "./ToolStep"
+import { VideoTile } from "./VideoTile"
 import { ShiningContext } from "./ultracode"
 import type { OnAnswer } from "./types"
 import { WorkflowCard } from "./WorkflowCard"
@@ -58,7 +63,10 @@ export type AgentRowProps = Pick<Row, "item" | "nested" | "live" | "running"> & 
 /** One thing in an agent's session. How high it is, is worked out in row-heights.tsx: what changes here may change there. */
 export const AgentRow = memo((props: AgentRowProps) => {
   const { item, steps, still, fails, pictures, nested, time, live, running, cwd, onAnswer, onPicture, onSteps } = props
-  if (steps)
+  const [first] = steps ?? []
+  // One alone is the line that it stays, so what was opened of it stays open. A changed file has another one then.
+  const isAlone = steps?.length === 1 && first?.item.kind === "tool" && editsOf(first).length === 0
+  if (steps && !isAlone)
     return (
       <StepRun id={item.id} steps={steps} live={live} still={still} cwd={cwd} onSteps={onSteps}>
         {(step) => (
@@ -91,7 +99,13 @@ export const AgentRow = memo((props: AgentRowProps) => {
     case "shown":
       return <ShownCard item={item} />
     case "thought":
-      return <Thought item={item} streaming={running && item.endedAt === undefined} onSteps={onSteps} />
+      return (
+        <Thought
+          item={item}
+          streaming={still !== undefined || (running && item.endedAt === undefined)}
+          onSteps={onSteps}
+        />
+      )
     case "plan":
       return <PlanList entries={item.entries} running={running} />
     case "question":
@@ -103,9 +117,15 @@ export const AgentRow = memo((props: AgentRowProps) => {
     case "notice":
       return fails ? <FailureCard item={item} /> : <NoticeLine item={item} />
     case "tool":
+      if (item.card) return <AskedCard item={{ ...item, card: item.card }} onAnswer={onAnswer} />
       if (isWorkflow(item)) return <WorkflowCard item={item} onSteps={onSteps} />
       return (
-        <ToolStep {...{ item, cwd, onAnswer, onPicture, onSteps }} waiting={nested.some(waits)}>
+        <ToolStep
+          {...{ item, cwd, onAnswer, onPicture, onSteps }}
+          waiting={nested.some(waits)}
+          live={isAlone}
+          still={still}
+        >
           {nested.length > 0 && <Nested {...{ nested, live, running, cwd, onAnswer, onPicture, onSteps }} />}
         </ToolStep>
       )
@@ -159,21 +179,63 @@ function Thought({ item, streaming, onSteps }: ThoughtProps) {
   )
 }
 
-/** A file that was sent. A press on a video or a sound plays it. */
-function SentFileCard({ at, ...sent }: Omit<SentFile, "opens" | "ran">) {
+type SentFileCardProps = Omit<SentFile, "opens" | "ran" | "pictures"> & { id: string; picture?: ReactNode }
+
+/** A file that was sent. */
+function SentFileCard({ picture, ...file }: SentFileCardProps) {
+  const { id: _, at: __, video: ___, ...sent } = file
+  if (picture)
+    return (
+      <div data-slot="sent-head" className="rounded-2xl bg-muted">
+        {picture}
+        <AttachedFile {...sent} sticker={null} className="py-2 pr-4 pl-2.5" />
+      </div>
+    )
+  if (mediaType(sent.name) !== undefined) return <SentMedia {...file} />
+  return <AttachedFile {...sent} className="bg-muted py-2 pr-4 pl-2.5" />
+}
+
+/**
+ * A video or a sound that was sent. A press plays it. How large a video is the node says a little after it was sent: its
+ * card opens to it then.
+ */
+function SentMedia({ id, at, video, ...sent }: Omit<SentFileCardProps, "picture">) {
   const open = use(OpenMediaContext)
+  const box = useRef<HTMLDivElement>(null)
+  const film = at === undefined ? undefined : video
+  const [wasCard, setWasCard] = useState(film === undefined)
+  const [opens, setOpens] = useState(false)
+  if (film && wasCard) {
+    setWasCard(false)
+    setOpens(true)
+  }
+  useOpening(box, opens, () => setOpens(false))
   const card = <AttachedFile {...sent} className="bg-muted py-2 pr-4 pl-2.5" />
-  if (!open || at === undefined || mediaType(at) === undefined) return card
+  const play = open && at !== undefined ? () => open(at) : undefined
   return (
-    <button
-      type="button"
-      data-slot="sent-media"
-      aria-label={`Play ${sent.name}`}
-      className="max-w-full min-w-0 rounded-2xl text-left"
-      onClick={() => open(at)}
-    >
-      {card}
-    </button>
+    <div ref={box} data-slot="sent-media" data-opens={opens ? "" : undefined}>
+      {film ? (
+        <>
+          <VideoTile id={id} name={sent.name} path={at} video={film} onOpen={play} />
+          {opens && (
+            <div data-slot="sent-was" aria-hidden>
+              {card}
+            </div>
+          )}
+        </>
+      ) : play ? (
+        <button
+          type="button"
+          aria-label={`Play ${sent.name}`}
+          className="max-w-full min-w-0 rounded-2xl text-left"
+          onClick={play}
+        >
+          {card}
+        </button>
+      ) : (
+        card
+      )}
+    </div>
   )
 }
 
@@ -181,35 +243,44 @@ type PromptProps = Pick<AgentRowProps, "time" | "unsent" | "onPicture"> & { item
 
 function Prompt({ item, time, unsent, onPicture }: PromptProps) {
   const [open, setOpen] = useKept(`${item.id} open`, false)
-  const [tapped, setTapped] = useKept(`${item.id} tapped`, false)
   const shining = use(ShiningContext)
+  const loose = loosePictures(item)
   // In the last part of the message, to be beside that.
-  const end = unsent ? undefined : <SentEnd item={item} open={tapped} />
+  const end = unsent ? undefined : <SentEnd item={item} />
   const endsWith = item.text ? "text" : item.files.length > 0 ? "file" : "pictures"
   return (
-    <div data-slot="sent" onClick={({ target }) => isTapOn(target) && setTapped(!tapped)}>
+    <div data-slot="sent">
       {time && <TimeMark>{time}</TimeMark>}
       <Message align="end">
         <MessageContent className="items-end gap-2">
-          {item.images.length > 0 && (
+          {loose.length > 0 && (
             <div
               data-slot="sent-pictures"
-              data-several={item.images.length > 1 || undefined}
+              data-several={loose.length > 1 || undefined}
               data-last={endsWith === "pictures" || undefined}
             >
               {endsWith === "pictures" && end}
-              {item.images.map((image, i) => (
+              {loose.map(([i, image]) => (
                 <Picture key={i} id={pictureId(item.id, i)} image={image} onOpen={onPicture} />
               ))}
             </div>
           )}
-          {item.files.map(({ opens, ran, ...sent }, i) => {
+          {item.files.map(({ opens, ran, pictures: [place] = [], ...sent }, i) => {
             const last = endsWith === "file" && i === item.files.length - 1
             if (ran) return <SentCommand key={i} id={`${item.id} ${i}`} end={last && end} {...ran} />
+            const shows = place === undefined ? undefined : item.images[place]
+            const picture = shows && <CardPicture id={pictureId(item.id, place)} image={shows} onOpen={onPicture} />
             const file = opens ? (
-              <SentTextPart key={i} id={`${item.id} ${i}`} name={sent.name} {...opens} />
+              <SentTextPart
+                key={i}
+                id={`${item.id} ${i}`}
+                name={sent.name}
+                app={sent.app}
+                picture={picture}
+                {...opens}
+              />
             ) : (
-              <SentFileCard key={i} {...sent} />
+              <SentFileCard key={i} id={`${item.id} ${i}`} picture={picture} {...sent} />
             )
             if (!last) return file
             return (

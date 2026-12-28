@@ -19,11 +19,14 @@
 }
 [data-slot="composer-editor"] {
   /* As large as what is said in the chat (`transcript` in ai.css), for iOS too, which has a rule of its own for fields. */
-  --field-text: 15px;
+  --field-text: calc(15px * var(--text-scale, 1));
   font-size: var(--field-text);
-  line-height: 24px;
+  line-height: calc(24px * var(--text-scale, 1));
+  /* One line is always 36px high, as the buttons beside it, by which use-composer-stacked.ts knows it too. */
+  --around-line: calc((36px - 24px * var(--text-scale, 1)) / 2);
+  padding-block: var(--around-line);
   @variant max-md {
-    --field-text: 16px;
+    --field-text: calc(16px * var(--text-scale, 1));
   }
   padding-inline: 4px;
   color: var(--foreground);
@@ -47,7 +50,7 @@ html[data-stack-tight] [data-slot="composer"] {
   }
   [data-slot="composer-editor"] {
     max-height: 36px;
-    padding: 6px 4px;
+    padding: var(--around-line) 4px;
     scroll-padding-block: 0;
     mask-image: none;
   }
@@ -72,23 +75,34 @@ html[data-stack-tight] [data-slot="composer"] {
 html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
   mask-image: none;
 }
+/* Any other @ in the same words gets as wide, which is rare. */
+[data-slot="composer-editor"][data-marked] {
+  font-family: "Mention Sign", var(--font-sans);
+  /* The ground of a name takes some of the space beside it. */
+  word-spacing: 1px;
+}
 [data-slot="composer-mark"],
 [data-slot="composer-mark-icon"] {
   position: absolute;
   background: color-mix(in srgb, var(--foreground) 7%, var(--raised));
 }
 [data-slot="composer-mark"] {
-  border-radius: 5px;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--foreground) 7%, var(--raised));
+  /* More on the right: an icon has an empty edge of its own. */
+  box-sizing: content-box;
+  margin: -2px -4px -2px -3px;
+  padding: 2px 4px 2px 3px;
+  border-radius: 6px;
 }
 [data-slot="composer-mark-icon"] {
   display: grid;
-  place-content: center;
+  place-content: center start;
 
   > * {
-    /* From 20px, as the lists have it, and away from the name. */
-    scale: 0.7;
-    translate: -2px;
+    /* From 20px, as the lists have it, to 22px. */
+    scale: 1.1;
+    transform-origin: left;
+    /* A picture would be made as narrow as the sign, and keep its height. */
+    max-width: none;
   }
 }
 /* All its words are cut out of its ground, on which only some have the colours (use-shine.ts). */
@@ -152,7 +166,6 @@ html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
   background: var(--raised);
   color: var(--muted-foreground);
   box-shadow: var(--shadow-small);
-  cursor: default;
   transition:
     background var(--dur-tint) var(--ease-out),
     color var(--dur-tint) var(--ease-out);
@@ -176,7 +189,6 @@ html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
   width: 36px;
   height: 36px;
   border-radius: var(--corner-round);
-  cursor: default;
   transition:
     background var(--dur-tint) var(--ease-out),
     color var(--dur-tint) var(--ease-out),
@@ -219,6 +231,29 @@ html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
   background: var(--muted);
   color: color-mix(in srgb, var(--muted-foreground) 62%, var(--muted));
   box-shadow: none;
+}
+/* Stop is no Send: a quiet red, whatever the accent is. */
+[data-slot="composer-send"][data-stops] {
+  background: color-mix(in srgb, var(--failed) 14%, var(--card));
+  color: var(--failed);
+  box-shadow: none;
+}
+@media (hover: hover) {
+  [data-slot="composer-send"][data-stops]:hover {
+    background: color-mix(in srgb, var(--failed) 22%, var(--card));
+  }
+}
+/* The arrow and the square lie on one another: one shrinks away while the other grows. */
+[data-slot="composer-send"] > [data-icon] {
+  grid-area: 1 / 1;
+  transition:
+    opacity var(--dur-tint) var(--ease-out),
+    scale var(--dur-pop) var(--ease-out);
+}
+[data-slot="composer-send"]:not([data-stops]) > [data-icon="stop"],
+[data-slot="composer-send"][data-stops] > [data-icon="send"] {
+  opacity: 0;
+  scale: 0.4;
 }
 /* Sending: the arrow lifts 3px and springs back. */
 [data-slot="composer-send"] [data-sent] {

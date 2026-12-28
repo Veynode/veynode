@@ -4,6 +4,7 @@ import type { Bench } from "../bench";
 import type { PageLook } from "../bench/web/look";
 import type { WebPages } from "../bench/web/pages";
 import type { Ask, Consent, Need } from "./consent";
+import { type Pointer, POINTER_COLOR } from "./computer-seat";
 
 /** The web pages in the tabs of a session, and the person who lets its agent see and use them. */
 export type PageUser = {
@@ -11,7 +12,7 @@ export type PageUser = {
     WebPages,
     "isOpen" | "isClosed" | "isYours" | "look" | "lookApart" | "reload" | "act" | "asks" | "answer" | "reach"
   > &
-    Partial<Pick<WebPages, "agentBrowser" | "film" | "develop">>;
+    Partial<Pick<WebPages, "agentBrowser" | "film" | "develop" | "yours" | "linkFor" | "addressOf">>;
   /** The folder of the session, where files go that an agent has made of a page. */
   cwd: string;
   /** Keeps a file with the chat, such as a video of a page, and says its address. */
@@ -26,9 +27,11 @@ export type PageUser = {
   onOpen?: (tabId: string) => void;
   /** The agent does something in the page of this tab, and does not only look at it. */
   onUse?: (tabId: string) => void;
-  /** How the person sees in the page who does something there. `color`: as #rrggbb. */
-  pointer: { name: string; color?: string | undefined };
+  /** How the person sees in the page who does something there. */
+  pointer: Pointer;
 };
+
+export const whoOf = ({ id, name, color = POINTER_COLOR }: Pointer) => ({ name, color, agent: id });
 
 /** An agent gives up after a minute, and a page has to be there first. */
 const ANSWER_MS = 40_000;
@@ -133,11 +136,15 @@ const reading = (site: string, isYours: boolean): Need => ({
   ...onSite(isYours ? `yours ${site}` : site, "Read", site, isYours),
   text: `The agent wants to see the pages of ${nameOf(site)} that are open in the tabs here, with all that is on them for you ${isYours ? "in your own browser, where you may be signed in" : "when you are signed in there"}.`,
   bypassed: true,
+  // In their own browser they are signed in to all they have.
+  ...(!isYours && { auto: true }),
 });
 const using = (site: string, isYours: boolean): Need => ({
   ...onSite(`use ${isYours ? "yours " : ""}${site}`, "Use", site, isYours),
   text: `The agent wants to see the pages of ${nameOf(site)} that are open in the tabs here, and to click, scroll and type in them, as you ${isYours ? "in your own browser, with your accounts" : "when you are signed in there"}. Before it buys, sends, publishes or deletes something it asks you again.`,
   bypassed: true,
+  // In their own browser they are signed in to all they have.
+  ...(!isYours && { auto: true }),
 });
 const controlling = (site: string, isYours: boolean): Need => ({
   ...onSite(`all ${isYours ? "yours " : ""}${site}`, "Control", site, isYours),

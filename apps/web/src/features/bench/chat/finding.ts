@@ -15,7 +15,12 @@ export type Finding = {
   seq?: number | undefined
   /** The field takes the keys, each time this is another number. */
   asked?: number | undefined
+  /** What the bar has come to. It goes on from there when the page is drawn anew, as when a phone is turned. */
+  left?: { text: string; seq: number | undefined }
 }
+
+/** Nothing that is drawn waits for it. */
+export const leaveAt = (finding: Finding, left: Finding["left"]) => void Object.assign(finding, { left })
 
 /** The chats that have the bar open. */
 export const findingAtom = atom<ReadonlyMap<string, Finding>>(new Map())
@@ -48,12 +53,12 @@ const finds = ({ view }: Place, session: Session | undefined) =>
 /** Whether its computer can look through this chat. */
 export const useCanFind = (session: Session | undefined): boolean => finds(usePlace(session?.id ?? ""), session)
 
-/** Has the page of a chat open at a message that was found with these words, and looks for them there. */
-export function findAt(session: Session, text: string, seq: number) {
+/** Has the page of a chat open at a message that was found with these words, and looks for them there. `takesKeys`: in the bar. */
+export function findAt(session: Session, text: string, seq: number, takesKeys: boolean) {
   const { id: sessionId } = session
   const place = nodes.of(sessionId)
   const can = finds(place, session)
-  if (can) change(sessionId, () => ({ id: ++count, text, seq }))
+  if (can) change(sessionId, () => ({ id: ++count, text, seq, asked: takesKeys ? ++count : undefined }))
   // In a chat that is open the bar goes there.
   if (!can || !place.node.isOpen(sessionId)) void goToEntry(sessionId, seq)
 }

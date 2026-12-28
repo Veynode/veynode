@@ -141,10 +141,15 @@ export function moveAll(from: string, to: string, windows = isWindows): void {
   tidyAway(from);
 }
 
-async function copyAll(from: string, to: string): Promise<void> {
+/** On a Mac it takes no room, and no time, on the same disk. */
+export async function copyAll(from: string, to: string): Promise<void> {
   if (isWindows) return cpSync(from, to, { recursive: true });
   // Not `cpSync`: links and rights stay as they are.
-  const said = await answerOf(["cp", "-R", "-p", "-P", from, to], process.env, 5 * 60_000);
+  const said = await answerOf(
+    ["cp", "-R", "-p", "-P", ...(process.platform === "darwin" ? ["-c"] : []), from, to],
+    process.env,
+    5 * 60_000,
+  );
   if (said?.code !== 0) throw new Error(said?.text.trim() || "cp did not end as it should");
 }
 
@@ -241,8 +246,8 @@ export function commandFor(at: string, why: ByHand["why"], version: string, root
   const old = realpathOr(at);
   if (isIn(old, join(root, "program")))
     return isWindows
-      ? "irm https://veynode.com/next/install.ps1 | iex"
-      : "curl -fsSL https://veynode.com/next/install.sh | sh";
+      ? "irm https://app.veynode.com/install.ps1 | iex"
+      : "curl -fsSL https://app.veynode.com/install.sh | sh";
   if (old.includes(`${sep}.bun${sep}`)) return `bun install -g ${NAME}@${version}`;
   if (old.includes(`${sep}.pnpm${sep}`)) return `pnpm add -g ${NAME}@${version}`;
   return `${why === "permission" && !isWindows ? "sudo " : ""}npm install -g ${NAME}@${version}`;

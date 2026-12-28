@@ -1,154 +1,104 @@
-import { useMutation } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
-import type { Update } from "@veynode/protocol"
-import { Button, DialogDescription, DialogHeader, DialogTitle, Progress, Spinner, Terminal } from "@veynode/ui"
-import { PanelsTopLeftIcon } from "lucide-react"
+import { Button, DialogDescription, DialogHeader, DialogTitle } from "@veynode/ui"
+import { CheckIcon, PanelsTopLeftIcon } from "lucide-react"
 import { useState } from "react"
 
 import { loadAnew, usePageIsOld } from "../../data/new-page"
 import { useNodes } from "../../data/node"
-import { hasUpdate, type Place, placeKey, tooOld } from "../../data/nodes"
+import { type Place, placeKey, tooOld } from "../../data/nodes"
 import { ComputerIcon } from "../../shell/ComputerIcon"
+import { stateOf } from "../../shell/reach"
 import { Row, Rows } from "./Rows"
-import { ONCE_BY_HAND, whyByHand } from "./updates"
+import { UpdateMark } from "./UpdateMark"
+import { canStart, isUnderWay, type Step, upToDate, useUpdating, wordsOf } from "./updating"
 
 /** The computers with a newer version, and what each says of it. */
 export const UpdateDialog: OverlayComponent = () => {
   const { places } = useNodes()
+  const { step, start, show } = useUpdating()
   const hasNewPage = usePageIsOld()
   const pageIsOld = hasNewPage || places.some(({ view }) => tooOld(view) === "page")
   // One that was updated here stays, and says so.
   const [seen, setSeen] = useState<string[]>([])
-  const more = places.filter((place) => hasUpdate(place) && !seen.includes(placeKey(place)))
+  const more = places.filter((place) => step(place) && !seen.includes(placeKey(place)))
   if (more.length > 0) setSeen([...seen, ...more.map(placeKey)])
   const shown = places.filter((place) => seen.includes(placeKey(place)))
-  const waits = shown.some(
-    ({ view: { status, update, config } }) =>
-      // One that is too old does not say how it is set, and one that did not start is not tried again.
-      status === "online" && update?.next && !update.byHand && !update.failed?.isBack && config.autoUpdate,
-  )
+  const found = shown.filter((place) => canStart(step(place)))
+  const isOnly = shown.length === 1
+  // One that is too old does not say how it is set.
+  const waits = found.some(({ view: { status, config } }) => status === "online" && config.autoUpdate)
   return (
     <>
       <DialogHeader>
         <DialogTitle>{shown.length > 0 || pageIsOld ? "Update Veynode" : "Veynode is up to date"}</DialogTitle>
         {waits && (
           <DialogDescription>
-            Or leave it: it waits until nobody and no agent has used that computer for ten minutes, and then updates by
-            itself. Update now does not wait.
+            Without this, a computer updates by itself once nobody and no agent has used it for ten minutes.
           </DialogDescription>
         )}
       </DialogHeader>
       {(shown.length > 0 || pageIsOld) && (
-        <div className="flex flex-col gap-3">
+        <Rows>
           {shown.map((place) => (
-            <ComputerUpdate key={placeKey(place)} place={place} />
+            <ComputerUpdate
+              key={placeKey(place)}
+              place={place}
+              step={step(place)}
+              hasButton={!isOnly}
+              onStart={() => void start([place], { isListed: true })}
+              onShow={() => show([place])}
+            />
           ))}
           {pageIsOld && (
-            <Rows>
-              <Row icon={<PanelsTopLeftIcon />} name="This page">
-                <Button size="sm" variant="outline" onClick={loadAnew}>
-                  Reload
-                </Button>
-              </Row>
-            </Rows>
+            <Row icon={<PanelsTopLeftIcon />} name="This page">
+              <Button size="sm" variant="outline" onClick={loadAnew}>
+                Reload
+              </Button>
+            </Row>
           )}
-        </div>
+        </Rows>
+      )}
+      {(found.length > 1 || (isOnly && found.length === 1)) && (
+        <Button size="lg" onClick={() => void start(found, { isListed: true })}>
+          {isOnly ? "Update now" : "Update all"}
+        </Button>
       )}
     </>
   )
 }
 
-function ComputerUpdate({ place }: { place: Place }) {
-  const { name, node, view } = place
-  const { update } = view
-  const isTooOld = tooOld(view) === "computer"
-  const updating = useMutation({ mutationFn: (anyway: boolean) => node.update(anyway) })
-  /** The chats it would break into, after it was pressed once. */
-  const chats = updating.data ?? []
-  // It is away for some seconds, and its last word was that it starts.
-  const isStarting =
-    update?.stage === "starting" ||
-    (view.status !== "online" && view.status !== "outdated" && update?.next !== undefined)
-  const isBusy = isStarting || update?.stage === "coming" || updating.isPending
-  const asks = chats.length > 0 && !isBusy && update?.next !== undefined
+type ComputerUpdateProps = {
+  place: Place
+  step: Step | undefined
+  /** A single one has it at the foot of the dialog. */
+  hasButton: boolean
+  onStart: () => void
+  onShow: () => void
+}
+
+function ComputerUpdate({ place, step, hasButton, onStart, onShow }: ComputerUpdateProps) {
+  const { name, view } = place
+  const isDone = !step && view.status === "online"
   return (
-    <section aria-label={name} className="flex flex-col gap-2">
-      <Rows>
-        <Row
-          icon={<ComputerIcon place={place} size="row" />}
-          name={name}
-          detail={update?.next ? `${update.version} → ${update.next}` : update?.version}
-          value={isTooOld && !isBusy ? "Too old" : stateOf(update, isStarting)}
-        />
-      </Rows>
-      {!isBusy && update?.failed && (
-        <div className="flex flex-col gap-1 px-3 text-sm wrap-anywhere">
-          <p>
-            {update.failed.isBack
-              ? `${update.next} did not start, so ${update.version} runs again.`
-              : `${update.next} could not be installed.`}
-          </p>
-          <p className="line-clamp-4 whitespace-pre-wrap text-muted-foreground">{update.failed.why}</p>
-        </div>
-      )}
-      {isTooOld && !update && <p className="px-3 text-sm text-muted-foreground">{ONCE_BY_HAND}</p>}
-      {update?.next && update.byHand && (
-        <div className="flex flex-col gap-2">
-          <p className="px-3 text-sm text-muted-foreground">
-            {whyByHand[update.byHand.why]} Run this there
-            {update.byHand.why === "terminal" ? ", then end it with Ctrl+C and start it again:" : ":"}
-          </p>
-          <Terminal
-            command={
-              update.byHand.why === "terminal"
-                ? update.byHand.command
-                : `${update.byHand.command}${update.byHand.inPowerShell ? ";" : " &&"} vn restart`
-            }
-            output=""
-          />
-        </div>
-      )}
-      {update && hasUpdate(place) && !update.byHand && !isBusy && !asks && (
-        <Button variant="outline" size="lg" onClick={() => updating.mutate(false)}>
-          {update.failed ? "Try again" : "Update now"}
-        </Button>
-      )}
-      {asks && (
-        <div className="flex flex-col gap-2">
-          <p className="px-3 text-sm">
-            This stops {chats.length === 1 ? "a chat that is" : `${chats.length} chats that are`} at work:
-          </p>
-          <ul className="flex list-disc flex-col gap-1 pr-3 pl-8 text-sm">
-            {chats.map(({ sessionId, title }) => (
-              <li key={sessionId} className="wrap-anywhere">
-                {title}
-              </li>
-            ))}
-          </ul>
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <Button variant="outline" size="lg" onClick={() => updating.reset()}>
-              Not now
+    <Row
+      icon={<ComputerIcon place={place} size="row" />}
+      name={name}
+      detail={step ? wordsOf(place, step) : isDone && view.update ? upToDate(view.update) : stateOf(place)}
+    >
+      <UpdateMark step={step} />
+      {isDone && <CheckIcon aria-hidden className="size-5 text-muted-foreground" />}
+      {canStart(step)
+        ? hasButton && (
+            <Button size="sm" variant="outline" aria-label={`Update ${name}`} onClick={onStart}>
+              Update
             </Button>
-            <Button variant="destructive" size="lg" onClick={() => updating.mutate(true)}>
-              Stop and update
+          )
+        : step &&
+          !isUnderWay(step) && (
+            <Button size="sm" variant="outline" aria-label={`Show what is wrong on ${name}`} onClick={onShow}>
+              Show
             </Button>
-          </div>
-        </div>
-      )}
-    </section>
+          )}
+    </Row>
   )
 }
-
-function stateOf(update: Update | undefined, isStarting: boolean) {
-  if (isStarting) return <Working>Restarting</Working>
-  if (update?.stage === "coming")
-    return <Progress aria-label="Downloading" value={Math.round((update.share ?? 0) * 100)} className="w-24" />
-  return update && update.next === undefined && "Up to date"
-}
-
-const Working = ({ children }: { children: string }) => (
-  <span className="flex items-center gap-2">
-    <Spinner className="size-3.5" />
-    {children}
-  </span>
-)

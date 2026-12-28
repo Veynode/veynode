@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { explain, git } from "./command";
 import { eachInItsOwn, brief, firstCommit, home, open, put, read, run, top, withRemote } from "./for-tests";
 import { Repository } from "./repository";
-import { RepositoryWatch } from "./watch";
+import { isNoise, RepositoryWatch } from "./watch";
 
 eachInItsOwn();
 
@@ -258,6 +258,14 @@ test("a change to a file or by a Git command is seen, and looking changes nothin
   }
 });
 
+test("what Git writes for itself is no change, also in a worktree, but its commits, branches and stashes are", () => {
+  const own = ["objects/ab/cdef", "logs/HEAD", "index.lock", "fsmonitor--daemon/cookies/81969-14"];
+  for (const name of own.flatMap((one) => [`.git/${one}`, `.git/worktrees/power/${one}`]))
+    expect([name, isNoise(name)]).toEqual([name, true]);
+  const news = [".git/index", ".git/HEAD", ".git/refs/heads/main", ".git/logs/refs/stash", "Cargo.lock", "logs/today"];
+  for (const name of news) expect([name, isNoise(name)]).toEqual([name, false]);
+});
+
 test("what Git ignores is told from what it may show", async () => {
   put(".gitignore", "dist\n*.log\n");
   put("kept.log", "in a commit all the same\n");
@@ -280,6 +288,11 @@ test("what Git ignores is told from what it may show", async () => {
   put("own/.gitignore", "*\n");
   expect(await repository.ignores(["own/new.txt"])).toBe(true);
   expect(await repository.ignores(["own/.gitignore"])).toBe(false);
+  // What it said is remembered, but only until it is looked again: then other files may be ignored.
+  put(".gitignore", "dist\n");
+  expect((await repository.status()).uncommitted.files.map(({ path }) => path)).toEqual([".gitignore"]);
+  expect(await repository.ignores(["dist/new.txt"])).toBe(true);
+  expect(await repository.ignores(["dev.log"])).toBe(false);
 });
 
 test("a second worktree is watched where its branch is kept", async () => {

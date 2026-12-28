@@ -3,13 +3,13 @@ import { KeyboardIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 
 import { playerOn, readFrame } from "../../../shell/frames"
+import { LastPictures } from "../../../shell/last-pictures"
 import { Pointer } from "../../../shell/pad/Pointer"
 import { TouchPad } from "../../../shell/pad/TouchPad"
 import { useView } from "../../../shell/pad/use-view"
 import { ZoomHint } from "../../../shell/pad/hints"
 import { useIsDark } from "../../../shell/theme"
 import { AgentPointer } from "./AgentPointer"
-import { keepLast, lastOf } from "./last-pictures"
 import { isVideo, type LivePage, pictureOf } from "./page"
 import { usePagePad } from "./use-page-pad"
 import { useRemoteInput } from "./use-remote-input"
@@ -17,6 +17,8 @@ import { usePageView } from "./use-page"
 
 /** So long the last picture stays over the first one of now. */
 const SETTLED_MS = 200
+/** By their tabs, some 100 KB each. */
+const lasts = new LastPictures(6)
 
 /**
  * The picture of a page that runs on the session's computer, with the person's pointer, fingers and keys on it. `pads`:
@@ -43,7 +45,7 @@ export function RemotePage({
   const isDark = useIsDark()
   /** What a picture of it has to be like to stand in for it. */
   const look = `${width} ${isDark ? "dark" : "light"}`
-  const [before] = useState(() => (pads ? undefined : lastOf(tabId, look)))
+  const [before] = useState(() => (pads ? undefined : lasts.of(tabId, look)))
   const lookNow = useEffectEvent(() => (pads || !shown ? undefined : look))
   const isOpen = active && status === "open"
   const { offersKeys, writes } = useRemoteInput({ page, canvas, field, scale, active: isOpen, pads })
@@ -69,6 +71,17 @@ export function RemotePage({
   const redraw = useEffectEvent(() => view.zoom(1))
   useLayoutEffect(() => redraw(), [width, height, scale])
   usePagePad({ page, canvas, pad, field, size: { width, height }, view, active: pads && isOpen, onDrag: setDrags })
+
+  // On a screen with 1.25 px for each it may begin between two of them, and all of it would blur.
+  useLayoutEffect(() => {
+    const picture = canvas.current
+    if (!picture || pads) return
+    picture.style.transform = ""
+    const { left, top } = picture.getBoundingClientRect()
+    const toNext = (at: number) => `${Math.ceil(at * devicePixelRatio - 0.01) / devicePixelRatio - at}px`
+    // Not `left` and `top`, which are rounded to a 64th of a px: that is enough to blur it.
+    picture.style.transform = `translate(${toNext(left)}, ${toNext(top)})`
+  }, [width, height, scale, pads, shown])
 
   useEffect(() => {
     if (!canvas.current) return
@@ -102,7 +115,7 @@ export function RemotePage({
       clearTimeout(showing)
       const look = lookNow()
       // It is read at once, and only made into a file later.
-      if (look !== undefined) void keepLast(tabId, look, player.copy())
+      if (look !== undefined) void lasts.keep(tabId, look, player.copy())
       player.close()
     }
   }, [page, tabId, before])
@@ -134,8 +147,9 @@ export function RemotePage({
           <canvas
             ref={canvas}
             // As high as the picture is: until one of another size comes, this one is cut, or the color goes on under it.
-            className="relative block w-full touch-none select-none"
-            style={{ cursor: shown ? cursor : undefined }}
+            className="relative block touch-none select-none"
+            // And not as wide as the room, which may be a px less: made to fit, it would blur.
+            style={{ cursor: shown ? cursor : undefined, width: width * scale }}
           />
           {pads && <AgentPointer page={page} drawn={drawn} />}
         </div>

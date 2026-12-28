@@ -1,8 +1,7 @@
 import { RELAY_PING, RELAY_PONG, type RelayAsk } from "@veynode/protocol";
-import { Relay } from "@veynode/relay";
+import { databaseOn, Devices, Relay } from "@veynode/relay";
 import { DurableObject } from "cloudflare:workers";
 
-import { devicesIn } from "./devices";
 import type { Env } from "./index";
 
 /** Kept with a socket: whose it is, and when it opened. */
@@ -54,7 +53,7 @@ export class Hub extends DurableObject<Env> {
   changed(account: string, tells = true): Promise<void> {
     // One after the other, or what was read first could be told last.
     const now = this.#told.then(async () => {
-      const directory = await devicesIn(this.env.DEVICES).list(account, this.#relay.online());
+      const directory = await new Devices(databaseOn(this.env.DEVICES)).list(account, this.#relay.online());
       this.#relay.changed(directory, tells);
     });
     this.#told = now.catch(() => {});
@@ -70,9 +69,8 @@ export class Hub extends DurableObject<Env> {
   }
 
   override async webSocketClose(socket: WebSocket, why: number): Promise<void> {
-    // One that was accepted by a version up to 0.2.0-beta.3 has none.
-    const { account } = keptWith(socket) as Partial<Kept>;
-    if (this.#relay.closed(socket, why) && account !== undefined) await this.changed(account);
+    const { account } = keptWith(socket);
+    if (this.#relay.closed(socket, why)) await this.changed(account);
   }
 
   override webSocketError(socket: WebSocket): void {

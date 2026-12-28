@@ -28,7 +28,6 @@
   padding: 9px 12px;
   font-size: var(--text-sm);
   text-align: left;
-  cursor: default;
   transition: background var(--dur-tint) var(--ease-out);
 }
 /* With something beside it, such as a checkbox, both are one row. */
@@ -68,14 +67,13 @@
 }
 [data-slot="file-diff-kind"] {
   flex: none;
-  height: 20px;
   padding: 0 8px;
   border-radius: var(--corner-round);
   background: var(--done-tint);
   color: var(--done);
   font-size: var(--text-sm);
   font-weight: 600;
-  line-height: 20px;
+  line-height: var(--text-sm--line-height);
 }
 [data-slot="file-diff-kind"][data-deleted] {
   background: var(--failed-tint);
@@ -89,7 +87,7 @@
   display: flex;
   flex: none;
   gap: 6px;
-  font: 600 14px/1 var(--font-mono);
+  font: 600 var(--text-sm)/1 var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 [data-slot="file-diff-counts"] [data-add] {
@@ -124,7 +122,7 @@
   grid-template-columns: minmax(max-content, 1fr);
   /* Not up and down: a stretch of its lines asks what it is scrolled in. */
   overflow: auto hidden;
-  font: 14px/20px var(--font-mono);
+  font: var(--text-sm)/var(--text-sm--line-height) var(--font-mono);
   font-variant-ligatures: none;
   scrollbar-width: thin;
   --no: max(3ch, var(--digits) * 1ch);
@@ -162,7 +160,7 @@
   display: grid;
   align-content: center;
   /* A line is as high as its words, not as the box of a finger. */
-  height: 20px;
+  height: 1lh;
   user-select: none;
 }
 /* All that is before a changed line's words, to choose it by itself. */
@@ -176,7 +174,6 @@
   position: absolute;
   inset: 0 auto 0 0;
   width: calc(6px + var(--pick) + 2 * var(--no) + var(--sign) + 3 * var(--gap));
-  cursor: default;
   /* A smaller box than that of the change: in its place, but for the first line, where that one is. */
   &::before {
     content: "";
@@ -244,6 +241,43 @@
   width: fit-content;
   font-family: var(--font-sans);
   user-select: none;
+}
+/* What stands under a line is as wide as what is seen of the lines, and stays there when they are scrolled. */
+[data-slot="diff"]:has([data-slot="diff-under"]) {
+  container-type: inline-size;
+}
+[data-slot="diff-under"] {
+  position: sticky;
+  left: 0;
+  width: 100cqi;
+  font-family: var(--font-sans);
+  white-space: normal;
+}
+/* A plus in the place of the sign, over what chooses the line. */
+button[data-slot="diff-sign"] {
+  position: relative;
+  z-index: 1;
+}
+@media (hover: hover) {
+  [data-slot="diff-line"]:hover > button[data-slot="diff-sign"]::after {
+    content: "+";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 18px;
+    height: 18px;
+    border-radius: 6px;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font: 600 14px/18px var(--font-sans);
+    transform: translate(-50%, -50%);
+  }
+}
+@media (pointer: coarse) {
+  [data-slot="diff-scroll"][data-comments] [data-slot="diff-text"] {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
 }
 /* The room at the top and the bottom is in the line, so that its tint reaches the border. */
 [data-slot="diff-scroll"] > [data-far]:first-child,
@@ -331,12 +365,7 @@
   margin-block: 2px;
   background: var(--muted);
   color: var(--muted-foreground);
-  font:
-    14px/20px -apple-system,
-    "PingFang SC",
-    system-ui,
-    sans-serif;
-  cursor: default;
+  font: var(--text-sm)/var(--text-sm--line-height) var(--font-sans);
   transition:
     background var(--dur-tint) var(--ease-out),
     color var(--dur-tint) var(--ease-out);
@@ -359,7 +388,6 @@
   color: var(--foreground);
   font-size: var(--text-sm);
   font-weight: 500;
-  cursor: default;
   transition: background var(--dur-tint) var(--ease-out);
   &:focus-visible {
     outline-offset: -2px;
@@ -373,19 +401,97 @@
     }
   }
 }
+/* The letters of a file, the same to read and to write in. */
+:root {
+  --code: 14px/20px var(--font-mono);
+  /* iOS zooms in on a field with smaller letters. */
+  @media (pointer: coarse) {
+    --code: max(16px / var(--stack-page-zoom, 1), 1rem) / 24px var(--font-mono);
+  }
+}
+/* Markdown has those that it is shown in once it is drawn as what it means. */
+[data-prose] {
+  --code: max(16px / var(--stack-page-zoom, 1), 1rem) / 24px var(--font-sans);
+  /* The field has one weight. */
+  [data-slot="code-text"] span {
+    font-weight: inherit !important;
+    font-style: inherit !important;
+  }
+}
 /* A file, line by line, from edge to edge. */
 [data-slot="code-line"] {
   display: grid;
   grid-template-columns: 5ch minmax(0, 1fr);
   column-gap: 16px;
   padding-right: 16px;
-  font: 14px/20px var(--font-mono);
+  font: var(--code);
+  /* Its colours cut a line in pieces, and the field has it in one: letters would be closer together there. */
+  font-kerning: none;
   font-variant-ligatures: none;
 }
 [data-slot="code-text"] {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   tab-size: 4;
+}
+/* One to write in: the field lies over the lines, and its text breaks where theirs does. */
+[data-slot="code-editor"] {
+  position: relative;
+  min-height: 100%;
+  padding-block: 8px;
+  [data-slot="code-field"] {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    min-height: 0;
+    /* By its text it would be laid out once more with every key. */
+    field-sizing: fixed;
+    padding: 8px 16px 8px calc(5ch + 16px);
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: transparent;
+    caret-color: var(--foreground);
+    font: var(--code);
+    font-kerning: none;
+    font-variant-ligatures: none;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    tab-size: 4;
+    &::selection {
+      background: color-mix(in srgb, var(--primary) 25%, transparent);
+      color: transparent;
+    }
+  }
+  [data-slot="code-line"][data-now] {
+    background: color-mix(in srgb, var(--foreground) 4%, transparent);
+    [data-slot="code-no"] {
+      color: var(--foreground);
+    }
+  }
+}
+/* The lines go on to the edge of the screen, under the browser's bars. The last one, and the one being written, come to
+   rest above it. */
+[data-slot="code-scroll"] {
+  --foot: calc(var(--stack-inset-bottom, 0px) + 16px);
+  padding-bottom: var(--foot);
+  scroll-padding-bottom: var(--foot);
+  html[data-stack-tight] & {
+    --foot: 0px;
+  }
+}
+/* What is looked for is written in something that floats over the start of the text. */
+[data-find-room] {
+  --find-room: 56px;
+  padding-top: var(--find-room);
+  scroll-padding-top: var(--find-room);
+  @variant max-md {
+    --find-room: 64px;
+  }
+  /* A short text can be scrolled as far too. */
+  > * {
+    min-height: calc(100% + var(--find-room));
+  }
 }
 @media (hover: hover) {
   [data-slot="diff-fold"]:hover {

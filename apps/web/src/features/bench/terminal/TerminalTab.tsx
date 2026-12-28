@@ -16,6 +16,7 @@ import { terminalLook } from "../../../shell/terminal-look"
 import type { Terminal } from "../../../data/terminals"
 import { paramOf } from "../tab-menu"
 import { useTalk } from "../use-talk"
+import { openOutside, useOpenLink } from "../links"
 import type { Screen, Selected } from "./screen"
 
 /** The screens there are already. One of them is there again at once, without a frame that is empty. */
@@ -38,6 +39,7 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
   const [control, setControl] = useState(false)
   const [selected, setSelected] = useState<Selected>()
   const talk = useTalk()
+  const openLink = useOpenLink(session.id)
   const [error, setError] = useState<string>()
   const at = usePlace(session.id)
   const { node: there, view } = at
@@ -107,7 +109,20 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
     talk.show()
   }
 
-  if (error !== undefined) return <Empty title={error} />
+  const copy = async (from: Screen) => {
+    const lines = from.selectedText.trimEnd().split("\n").length
+    if (!(await from.copy())) return toast.error("Could not copy")
+    if (wantsKeys()) from.focus()
+    // Under a finger nobody sees more than that the bar is gone.
+    else toast.done("Copied", { sticker: "terminal", detail: lines > 1 ? `${lines} lines` : undefined })
+  }
+
+  const open = (url: string, { top, left }: Selected) => {
+    const box = place.current!.getBoundingClientRect()
+    if (!openLink(url, new DOMRect(box.left + left, box.top + top, 0, 0))) openOutside(url)
+  }
+
+  if (error !== undefined) return <Empty title={error} sticker="terminal" state="failed" />
   return (
     <div
       data-slot="shell"
@@ -121,10 +136,10 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
         {screen && selected && (
           <SelectionBar
             at={selected}
-            onCopy={() => {
-              if (!screen.copy()) toast.error("Could not copy")
-              else if (wantsKeys()) screen.focus()
-            }}
+            onCopy={() => void copy(screen)}
+            onOpen={selected.address === undefined ? undefined : () => open(selected.address!, selected)}
+            // A mouse has two and three clicks for it.
+            onMore={selected.isAll || !matchMedia("(pointer: coarse)").matches ? undefined : () => screen.selectMore()}
             // A session that is a terminal has nobody to tell.
             onAdd={session.agent === undefined ? undefined : () => add(screen)}
           />

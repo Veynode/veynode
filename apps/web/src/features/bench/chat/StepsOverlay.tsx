@@ -15,8 +15,10 @@ import { followLinks } from "../follow-links"
 import { useLinks } from "../links"
 import { backToQuery } from "../queries"
 import { useOpenFile } from "../use-open-file"
+import { AppLooks } from "./AppLooks"
 import { SessionApp } from "./SessionApp"
 import { useRowParts } from "./use-row-parts"
+import { useWithoutRepeats } from "./use-without-repeats"
 
 /** Opens the dialog of a line of steps in a chat. Only on a phone: on a wide screen a line opens in its place. */
 export function useOpenSteps(chat: string): ((line: string) => void) | undefined {
@@ -73,7 +75,11 @@ function Steps({ session, line, close }: { session: Session; line: string; close
   // As in the talk, which this lies over.
   const gone = isGone(place)
   const isOld = readable && (!loaded || gone)
-  const shown = useMemo(() => (isOld ? atRest(timeline) : timeline), [timeline, isOld])
+  // The lines are those of the talk.
+  const shown = useWithoutRepeats(
+    chat,
+    useMemo(() => (isOld ? atRest(timeline) : timeline), [timeline, isOld]),
+  )
   const own = { ...useRowParts(session), line, onAsked: close }
   const openFile = useOpenFile(session, parentSessionId)
   const drawApp = (app: ChatApp) => <SessionApp sessionId={chat} app={app} onLeave={close} />
@@ -88,14 +94,16 @@ function Steps({ session, line, close }: { session: Session; line: string; close
     >
       {/* A side chat draws none in its talk either. */}
       <AppsContext value={parentSessionId === undefined ? drawApp : null}>
-        <StepsDialog
-          {...own}
-          timeline={shown}
-          tasks={loaded && !gone ? tasks : undefined}
-          missing={
-            loaded ? <FurtherBack {...own} chat={chat} timeline={timeline} /> : <Instead>{newsOf(place)}</Instead>
-          }
-        />
+        <AppLooks sessionId={chat}>
+          <StepsDialog
+            {...own}
+            timeline={shown}
+            tasks={loaded && !gone ? tasks : undefined}
+            missing={
+              loaded ? <FurtherBack {...own} chat={chat} timeline={timeline} /> : <Instead>{newsOf(place)}</Instead>
+            }
+          />
+        </AppLooks>
       </AppsContext>
     </div>
   )
@@ -108,7 +116,8 @@ function FurtherBack({
   ...own
 }: RowParts & { chat: string; timeline: Timeline; line: string; onAsked: () => void }) {
   const { data, error } = useQuery(backToQuery(chat, timeline, own.line))
-  if (data) return <StepsDialog {...own} timeline={data} missing={null} />
+  const shown = useWithoutRepeats(chat, data ?? timeline)
+  if (data) return <StepsDialog {...own} timeline={shown} missing={null} />
   if (data === null) return <Instead>This is not in the chat any more</Instead>
   return <Instead>{error?.message}</Instead>
 }

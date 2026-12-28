@@ -1,4 +1,4 @@
-import { WEB, type WindowBridge } from "@veynode/protocol"
+import { WEB, type WebSize, type WindowBridge } from "@veynode/protocol"
 
 import type { WebStore } from "../../../data/web"
 
@@ -16,7 +16,7 @@ type Heard = {
   moved: (sessionId: string) => void
 }
 /** The rest is that of `web/open`. */
-export type Opened = { wire: Wire; engine: string; isYours: boolean }
+export type Opened = { wire: Wire; engine: string; isYours: boolean; size?: WebSize | undefined }
 
 type Said = { id?: number; result?: never; error?: { message: string }; method: string; params: object }
 const decoder = new TextDecoder()
@@ -78,15 +78,17 @@ export async function openHere(
   sessionId: string,
   tabId: string,
   on: Heard,
+  wanted?: true,
 ): Promise<Opened> {
-  const { opened, close } = web.open(sessionId, tabId, page, {
+  const viewer = {
     ...on,
-    hear: (kind, payload) => {
+    hear: (kind: number, payload: Uint8Array) => {
       if (kind !== WEB.text) return
       const { method, params } = read(payload)
       on.event(method, params)
     },
-  })
+  }
+  const { opened, close } = web.open(sessionId, tabId, page, viewer, wanted)
   const forget = bridge.listen((said) => {
     if ("page" in said && said.page === page) on.event(said.method, said.params)
   })

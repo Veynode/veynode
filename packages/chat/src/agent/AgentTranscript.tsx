@@ -1,5 +1,5 @@
-import type { BackgroundTask } from "@veynode/protocol"
-import { use, useEffect, useMemo, useRef, useState } from "react"
+import type { BackgroundTask, Command } from "@veynode/protocol"
+import { Fragment, type ReactNode, use, useEffect, useMemo, useRef, useState } from "react"
 
 import { AppsContext } from "../apps/AppCard"
 import { type Around, type Arrival, MessageList, type Quoting, type ReadingPlace } from "../transcript/MessageList"
@@ -10,14 +10,18 @@ import { LastLine } from "./LastLine"
 import { detailOf } from "./NoticeLine"
 import { agentRowHeight, agentSamples } from "./row-heights"
 import { RowContexts, type RowParts } from "./RowContexts"
-import { isStill, isUnanswered, rowsOf } from "./rows"
+import { isStill, isUnanswered, roomHeldFor, rowsOf, type Watched, withWatched } from "./rows"
 import { type Timeline, type TimelineItem, waits } from "./timeline"
 import type { TaskActions } from "./TaskRow"
 import { TurnEnd } from "./TurnEnd"
+import { CommandsContext } from "./commands"
 import { ShiningContext } from "./ultracode"
 import { useDensity } from "./use-density"
 import { WaitingPrompts, type WaitingPromptsProps } from "./WaitingPrompts"
 import { TasksContext } from "./workflow"
+
+const NO_COMMANDS: Command[] = []
+const NOTHING: Watched[] = []
 
 export type AgentTranscriptProps = ReadingPlace &
   RowParts & {
@@ -40,6 +44,12 @@ export type AgentTranscriptProps = ReadingPlace &
     earlierComes?: boolean | undefined
     /** The App that runs in the conversation itself, by its id, and how high it is. */
     inline?: { id: string; height: number } | undefined
+    /** The pages and screens that the agent uses, with a line each. */
+    watched?: Watched[] | undefined
+    /** Draws that. Keep it the same function. */
+    drawWatched?: ((card: Watched) => ReactNode) | undefined
+    /** The commands of the agent: a prompt that names one shows it. */
+    commands?: Command[] | undefined
     /** The words that do something in a prompt to this agent (see `wordsThatShine`). */
     shining?: RegExp | undefined
     /** What the agent does in the background. Undefined: nobody knows. */
@@ -69,8 +79,11 @@ export function AgentTranscript({
   onToEnd,
   earlierComes,
   inline,
+  watched = NOTHING,
+  drawWatched,
   cwd,
   retrying,
+  commands = NO_COMMANDS,
   shining,
   tasks,
   onStopTask,
@@ -88,6 +101,8 @@ export function AgentTranscript({
   readWhole,
   drawPicture,
   drawLinked,
+  drawPoster,
+  drawVideo,
   onMedia,
   onShown,
   ...place
@@ -97,7 +112,8 @@ export function AgentTranscript({
   // The end of its log is gone, as a message was changed: what is in its place now is news.
   if (was !== history) setFirst({ first: Number.isFinite(was) ? Math.min(first, history) : first, was: history })
   const opened = Math.max(first, history)
-  const all = useMemo(() => rowsOf(timeline), [timeline])
+  const plain = useMemo(() => rowsOf(timeline), [timeline])
+  const all = withWatched(plain, watched)
   const density = useDensity()
   const rows = all.map((one) => {
     const { item } = one
@@ -111,11 +127,9 @@ export function AgentTranscript({
   // It was asked to go on, and nothing came of that yet.
   const newest = timeline.items.at(-1)
   const again = newest?.kind === "notice" && newest.past === true
-  /** The failure after which it was, until the next prompt: its card went for what comes now. */
-  const failed = timeline.items.findLast((item) => item.kind === "prompt" || (item.kind === "notice" && item.past))
 
   const apps = use(AppsContext) !== null
-  const prompt = all.findLast(({ item }) => item.kind === "prompt")?.item
+  const prompt = plain.findLast(({ item }) => item.kind === "prompt")?.item
   // One that waited has come already.
   const risen = prompt?.kind === "prompt" && prompt.seq > opened && !prompt.waited ? prompt.id : undefined
   const queue = waiting?.queue
@@ -131,6 +145,9 @@ export function AgentTranscript({
   )
 
   const known = useMemo(() => (tasks ? { all: tasks, onStop: onStopTask } : null), [tasks, onStopTask])
+
+  /** The row of the last turn that was stopped, once its end was seen. */
+  const [seenEnd, setSeenEnd] = useState<string>()
 
   const goTo = useRef<GoTo>(null)
   // Not what was asked for before it was here.
@@ -151,32 +168,34 @@ export function AgentTranscript({
         readWhole,
         drawPicture,
         drawLinked,
+        drawPoster,
+        drawVideo,
         onMedia,
         onShown,
         sent,
         onChat,
       }}
     >
-      <ShiningContext value={shining}>
-        <TasksContext value={known}>
-          <MessageList
-            rows={rows}
-            samples={agentSamples}
-            height={(row, width, by) => agentRowHeight(row, width, by, apps)}
-            arrivals={arrivals}
-            still={timeline.seq <= opened}
-            holdsRoom={failed?.kind === "notice" ? failed.id : undefined}
-            onEarlier={timeline.earlier && onEarlier}
-            onLater={cut && onLater}
-            onToEnd={cut && onToEnd}
-            earlierComes={earlierComes}
-            asks={rows.find(({ item, nested }) => waits(item) || nested.some(waits))?.id ?? cut?.find(waits)?.id}
-            quoting={quoting}
-            goTo={goTo}
-            {...place}
-            after={
-              end && (
-                <>
+      <CommandsContext value={commands}>
+        <ShiningContext value={shining}>
+          <TasksContext value={known}>
+            <MessageList
+              rows={rows}
+              samples={agentSamples}
+              height={(row, width, by) => agentRowHeight(row, width, by, apps)}
+              arrivals={arrivals}
+              still={timeline.seq <= opened}
+              holdsRoom={roomHeldFor(timeline)}
+              onEarlier={timeline.earlier && onEarlier}
+              onLater={cut && onLater}
+              onToEnd={cut && onToEnd}
+              earlierComes={earlierComes}
+              asks={rows.find(({ item, nested }) => waits(item) || nested.some(waits))?.id ?? cut?.find(waits)?.id}
+              quoting={quoting}
+              goTo={goTo}
+              {...place}
+              after={
+                end && (
                   <LastLine
                     end={end}
                     at={still ? timeline.at : undefined}
@@ -185,35 +204,60 @@ export function AgentTranscript({
                     // Why it takes long is said then.
                     unanswered={!retrying && isUnanswered(timeline) ? { onChangeModel, onRetry } : undefined}
                   />
-                  {waiting && <WaitingPrompts {...waiting} />}
+                )
+              }
+              foot={end && waiting && <WaitingPrompts {...waiting} />}
+            >
+              {({
+                id,
+                item,
+                steps,
+                still,
+                fails,
+                pictures,
+                nested,
+                time,
+                live,
+                running,
+                watched,
+                ends,
+                endedAt,
+                latest,
+              }) => (
+                <>
+                  <AgentRow
+                    item={item}
+                    steps={steps}
+                    still={still}
+                    fails={fails}
+                    pictures={pictures}
+                    nested={nested}
+                    time={time}
+                    live={live}
+                    running={running}
+                    cwd={cwd}
+                    onAnswer={onAnswer}
+                    onPicture={onPicture}
+                    onSteps={onSteps}
+                  />
+                  {watched?.map((card) => (
+                    <Fragment key={card.id}>{drawWatched?.(card)}</Fragment>
+                  ))}
+                  <TurnEnd
+                    words={ends}
+                    at={endedAt}
+                    latest={latest}
+                    // That a turn was stopped is a row of its own.
+                    isNew={latest && item.kind === "notice" && item.seq > opened && id !== seenEnd}
+                    onSeen={() => setSeenEnd(id)}
+                  />
                 </>
-              )
-            }
-          >
-            {({ item, steps, still, fails, pictures, nested, time, live, running, ends, endedAt, latest }) => (
-              <>
-                <AgentRow
-                  item={item}
-                  steps={steps}
-                  still={still}
-                  fails={fails}
-                  pictures={pictures}
-                  nested={nested}
-                  time={time}
-                  live={live}
-                  running={running}
-                  cwd={cwd}
-                  onAnswer={onAnswer}
-                  onPicture={onPicture}
-                  onSteps={onSteps}
-                />
-                {ends && <TurnEnd words={ends} at={endedAt} latest={latest} />}
-              </>
-            )}
-          </MessageList>
-          <Heard timeline={timeline} opened={opened} />
-        </TasksContext>
-      </ShiningContext>
+              )}
+            </MessageList>
+            <Heard timeline={timeline} opened={opened} />
+          </TasksContext>
+        </ShiningContext>
+      </CommandsContext>
     </RowContexts>
   )
 }

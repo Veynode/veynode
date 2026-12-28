@@ -27,7 +27,7 @@ export type ReasoningTriggerProps = ComponentProps<typeof CollapsibleTrigger> & 
 
 export const ReasoningTrigger = memo(
   ({ className, isStreaming, words, icon, children, ...props }: ReasoningTriggerProps) => {
-    const title = useRise(words)
+    const title = useRise(words, isStreaming)
     return (
       <CollapsibleTrigger
         data-slot="reasoning-trigger"

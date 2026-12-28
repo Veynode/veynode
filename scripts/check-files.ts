@@ -13,10 +13,12 @@ const ROOT = resolve(import.meta.dir, "..");
 const ROOT_ENTRIES = [
   ...[".gitignore", ".oxfmtrc.json", ".oxlintrc.json", ".tool-versions", "knip.json"],
   ...["package.json", "bun.lock", "tsconfig.base.json", "tsconfig.json"],
-  ...["AGENTS.md", "CLAUDE.md", "README.md", "ARCHITECTURE.md", "TASKS.md"],
+  ...["AGENTS.md", "CLAUDE.md", "README.md", "MANUAL.md", "ARCHITECTURE.md", "TASKS.md"],
   // For whoever gets the code or gives some, and for making a release.
   ...["LICENSE", "LICENSE-GPL", "NOTICE", "CLA.md", "RELEASES.md", ".github"],
   ...["apps", "packages", "scripts"],
+  // For a gateway of one's own: each folder is copied by itself, so it is no workspace.
+  "deploy",
 ];
 
 /** What every workspace has. */
@@ -25,13 +27,11 @@ const ENTRIES = ["README.md", "package.json", "src", "tsconfig.json"];
 /** What one workspace has besides. Adding a line here is a decision: say in the change why it ships. */
 const MORE: Record<string, string[]> = {
   // `public`: the icons and the manifest of the installed app, which have to keep their names.
-  // `hosted`: what veynode.com/next/ has, by the Worker of `wrangler.jsonc`.
+  // `hosted`: what app.veynode.com has too, by the Worker of `wrangler.jsonc`.
   "apps/web": ["vite.config.ts", "public", "hosted", "wrangler.jsonc"],
   "apps/git": ["vite.config.ts"],
   // `public`: what has an address of its own. `demo`: how the app is built that runs in the page.
   "apps/website": ["vite.config.ts", "public", "demo", "wrangler.jsonc"],
-  // Without the one it cannot be deployed, and the other makes its tables.
-  "apps/relay-cf": ["wrangler.jsonc", "migrations"],
   // Packages for other projects too: their manuals and the demo their manual tests run on.
   "packages/keyboard": ["CHANGELOG.md", "REFERENCE.md", "RULES.md", "TESTING.md", "demo"],
   "packages/navigation": ["CHANGELOG.md", "RULES.md", "demo"],
@@ -52,6 +52,9 @@ const LOCAL = /^(\.git|\.claude|\.idea|\.vscode)$/;
 const STRAY =
   /(^|[-_.])(mock-?ups?|mocks?|prototypes?|playground|(screen)?shots?|backup|bak|old|orig|tmp|temp)([-_.]|$)/i;
 
+/** Ships though it is called so: the pictures that the manifest names, which Chrome shows when the app is installed. */
+const SHIPPED = ["apps/web/public/screenshots"];
+
 const errors: string[] = [];
 
 const list = (dir: string) =>
@@ -60,7 +63,8 @@ const list = (dir: string) =>
 function walk(dir: string, inSource: boolean): void {
   for (const entry of list(dir)) {
     const path = join(dir, entry.name);
-    if (STRAY.test(entry.name)) errors.push(`${path}: mockups, screenshots and leftovers belong in ${MOCKUPS}`);
+    if (STRAY.test(entry.name) && !SHIPPED.includes(path))
+      errors.push(`${path}: mockups, screenshots and leftovers belong in ${MOCKUPS}`);
     else if (entry.isDirectory()) walk(path, inSource);
     else if (inSource && !SOURCE.includes(extname(entry.name)))
       errors.push(`${path}: src holds only ${SOURCE.join(", ")} files`);
@@ -85,6 +89,7 @@ for (const group of ["apps", "packages"])
     }
   }
 walk("scripts", true);
+walk("deploy", false);
 
 if (errors.length > 0) {
   for (const e of errors) console.error(`error ${e}`);

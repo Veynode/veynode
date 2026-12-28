@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } f
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { hasDesktop } from "../displays";
 import { published } from "./electron";
 import { type Viewer, WebPages } from "./pages";
 
@@ -115,6 +116,11 @@ const ofPages = () =>
   readFileSync(join(folder, "log"), "utf8")
     .split("\n")
     .filter((line) => /^(start|end|Target\.|Page\.)/.test(line));
+
+const shows = () =>
+  readFileSync(join(folder, "log"), "utf8")
+    .split("\n")
+    .filter((line) => line === "Veynode.show").length;
 
 beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), "veynode-web-"));
@@ -418,4 +424,89 @@ test("such a browser can be ended while it is started once more", async () => {
     await new Promise((done) => setImmediate(done));
   await pages.stop();
   expect(ofPages().filter((line) => /^(start|end)/.test(line))).toEqual(["start", "end", "start silent", "end"]);
+});
+
+test.if(published() !== undefined)(
+  "the size an agent gives a page is told to who watches, and kept for who comes next",
+  async () => {
+    const told: object[] = [];
+    const send: Viewer["send"] = (_kind, payload) => void told.push(JSON.parse(new TextDecoder().decode(payload)));
+    const first = pages.open("tab", false, { send, closed: () => {} });
+    expect((await first.opened).size).toBeUndefined();
+    const agent = await pages.reach("tab", { name: "Claude", color: "red" }, () => {});
+    const sessionId = await agent.attach();
+    const size = { width: 390, height: 844, mobile: true };
+    for (let i = 0; i < 2; i++)
+      await agent.send("Emulation.setDeviceMetricsOverride", { ...size, deviceScaleFactor: 3 }, sessionId);
+    expect(told.filter((one) => "method" in one && one.method === "Veynode.size")).toEqual([
+      { method: "Veynode.size", params: size },
+    ]);
+    agent.leave();
+    expect((await open().opened).size).toEqual(size);
+    pages.keepSize("tab", undefined);
+    expect((await open().opened).size).toBeUndefined();
+  },
+);
+
+test.if(published() !== undefined)(
+  "who only looks at a page takes it from nobody, and hears when it has ended",
+  async () => {
+    const takenFrom: boolean[] = [];
+    const { watching, opened } = open((taken) => takenFrom.push(taken));
+    await opened;
+    const ended = Promise.withResolvers<boolean>();
+    const look = pages.watch("tab", { width: 640, height: 400 }, { send: () => {}, closed: ended.resolve });
+    await look.opened;
+    expect(takenFrom).toEqual([]);
+    expect(ofPages()).toContain("Page.startScreencast");
+    watching.type(command("Test.end"));
+    expect(await ended.promise).toBe(false);
+  },
+);
+
+test.if(published() !== undefined)("a look at a tab whose page does not run opens none", async () => {
+  const { opened } = pages.watch("other", { width: 640, height: 400 }, { send: () => {}, closed: () => {} });
+  await expect(opened).rejects.toThrow("not open");
+  expect(pages.isOpen("other")).toBe(false);
+});
+
+test.if(published() !== undefined && hasDesktop())(
+  "the window that shows the chat has the page of an agent from its start, and takes none that runs already",
+  async () => {
+    await pages.openWindow();
+    const viewer = { send: () => {}, closed: () => {} };
+    const asked: string[] = [];
+    pages.askWindow = (tabId) => {
+      asked.push(tabId);
+      queueMicrotask(() => pages.open(tabId, true, viewer, 7, true));
+      return true;
+    };
+    await pages.look("tab", "http://localhost/", async () => {});
+    await pages.look("tab", "http://localhost/", async () => {});
+    expect(asked).toEqual(["tab"]);
+    expect(ofPages()).not.toContain("Target.createTarget");
+
+    pages.askWindow = () => false;
+    await pages.look("other", "http://localhost/", async () => {});
+    expect(ofPages()).toContain("Target.createTarget");
+    expect(() => pages.open("other", true, viewer, 8, true)).toThrow("somewhere else");
+  },
+);
+
+test.if(published() !== undefined)("a video for who only looks ends once somebody has the page", async () => {
+  await pages.look("tab", "http://localhost/", async () => {});
+  const ended = Promise.withResolvers<void>();
+  const said: string[] = [];
+  const looks: Viewer = {
+    send: (kind, payload) => void (kind === WEB.text && said.push(new TextDecoder().decode(payload))),
+    closed: () => ended.resolve(),
+  };
+  await pages.watch("tab", { width: 640, height: 640 }, looks, true).opened;
+  // Pictures come first, and the video once it is there.
+  while (shows() === 0) await new Promise(setImmediate);
+  expect(said.join()).toContain('"width":1280');
+  const { watching, opened } = open();
+  await opened;
+  await ended.promise;
+  watching.leave();
 });

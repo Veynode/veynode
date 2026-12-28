@@ -8,6 +8,8 @@ const WAIT_MS = 200;
 /** With more than this the person is heard too late, and the oldest of it goes. */
 const MOST_MS = 600;
 
+/** What is heard in it. */
+export const pcmOf = (message: Uint8Array): Uint8Array => message.subarray(HEAD);
 export const isSpeech = (message: Uint8Array): boolean => message[5] === MICROPHONE;
 
 const lengthOf = (message: Uint8Array) => (message.length - HEAD) / BYTES_PER_MS;

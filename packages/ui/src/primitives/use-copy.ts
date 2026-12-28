@@ -21,7 +21,7 @@ export async function copyText(content: Content, failed = "Could not copy"): Pro
 }
 
 /** The same for a button that says for a moment that it did. */
-export function useCopy(failed?: string): [copied: boolean, copy: (content: Content) => Promise<void>] {
+export function useCopy(failed?: string): [copied: boolean, copy: (content: Content) => Promise<boolean>] {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return
@@ -29,7 +29,9 @@ export function useCopy(failed?: string): [copied: boolean, copy: (content: Cont
     return () => clearTimeout(timer)
   }, [copied])
   const copy = async (content: Content) => {
-    if (await copyText(content, failed)) setCopied(true)
+    const isDone = await copyText(content, failed)
+    if (isDone) setCopied(true)
+    return isDone
   }
   return [copied, copy]
 }

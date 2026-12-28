@@ -8,7 +8,7 @@ function Tabs({ className, orientation = "horizontal", ...props }: TabsPrimitive
   return (
     <TabsPrimitive.Root
       data-slot="tabs"
-      data-orientation={orientation}
+      orientation={orientation}
       className={cn("group/tabs flex gap-2 data-horizontal:flex-col", className)}
       {...props}
     />
@@ -63,7 +63,13 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
 
 function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {
   return (
-    <TabsPrimitive.Panel data-slot="tabs-content" className={cn("flex-1 text-sm outline-none", className)} {...props} />
+    <TabsPrimitive.Panel
+      data-slot="tabs-content"
+      // The Tab key goes from the tab to the first thing in here that can be used, and does not stop at all of it.
+      tabIndex={-1}
+      className={cn("flex-1 text-sm outline-none", className)}
+      {...props}
+    />
   )
 }
 

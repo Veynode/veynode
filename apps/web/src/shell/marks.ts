@@ -122,6 +122,36 @@ export function rangesIn(root: Element, words: string[], last: Range[] = []): Ra
   return ranges
 }
 
+/** The links that lead to an address with one of these words in it, of what `rangesIn` goes through. */
+function linksIn(root: Element, words: string[], last: Range[] = []): Range[] {
+  const links = [...root.querySelectorAll("a[href]")].filter((link) => {
+    // The browser's own way of writing it has other letters than the text.
+    const address = folded(readable(link.getAttribute("href")!))
+    return link.textContent && !link.closest(SKIPPED) && words.some((word) => address.includes(word))
+  })
+  return links.slice(0, MOST).map((link) => {
+    const same = last.find(({ startContainer, endContainer }) => startContainer === link && endContainer === link)
+    if (same) return same
+    const range = document.createRange()
+    range.selectNodeContents(link)
+    return range
+  })
+}
+
+function readable(address: string): string {
+  try {
+    return decodeURI(address)
+  } catch {
+    return address
+  }
+}
+
+/** The same as `rangesIn`, of a message: it may have been found for where a link leads, and then that is its place. */
+export function placesOrLinks(row: Element, words: string[], last: Range[] = []): Range[] {
+  const ranges = rangesIn(row, words, last)
+  return ranges.length > 0 ? ranges : linksIn(row, words, last)
+}
+
 /** The least part of a row that all of these are in, and that has its words for itself. */
 function partWith(row: Element, changed: Set<Element>): Element {
   let part: Element | undefined
@@ -136,7 +166,8 @@ function partWith(row: Element, changed: Set<Element>): Element {
 /** The same as `rangesIn`, of a row in which only this part is another now. A long answer changes with every word. */
 function rangesAgain(row: Element, part: Element, words: string[], last: Range[]): Range[] {
   const skipped = part.closest(SKIPPED)
-  if (part === row || (skipped && row.contains(skipped))) return rangesIn(row, words, last)
+  // Of so many some were left out, and there may be room for them now.
+  if (part === row || last.length >= MOST || (skipped && row.contains(skipped))) return rangesIn(row, words, last)
   const others = last.filter(
     ({ startContainer: at, collapsed }) => !collapsed && !part.contains(at) && row.contains(at),
   )
@@ -156,6 +187,7 @@ function highlight(isNow: boolean): Highlight | undefined {
   if (known) return known
   const made = new Highlight()
   CSS.highlights.set(name, made)
+  document.documentElement.toggleAttribute("data-marks", true)
   return made
 }
 
@@ -191,7 +223,8 @@ const isNow = (now: Now, index: number) => now === true || now === index
 
 /**
  * Marks these words in all that is in `box` and fits `rows` (a selector), and keeps that right as rows come, go and
- * change. What is present by `nowIn` is stronger. `onDrawn`: something in them is another now.
+ * change. What is present by `nowIn` is stronger. `onDrawn`: something in them is another now. `orLinks`: as
+ * `placesOrLinks` does.
  */
 export function markWords(
   box: Element,
@@ -199,6 +232,7 @@ export function markWords(
   words: string[],
   nowIn: (row: Element) => Now,
   onDrawn?: () => void,
+  orLinks = false,
 ): Marking {
   const marked = new Map<Element, Marked>()
   /** Only what is another now, as the browser paints all of them anew then. */
@@ -213,13 +247,16 @@ export function markWords(
   const clear = (row: Element) => {
     for (const [range, is] of marked.get(row)?.drawn ?? []) highlight(is)?.delete(range)
     marked.delete(row)
+    sizes.unobserve(row)
   }
   const mark = (row: Element, changed?: Set<Element>) => {
     const last = marked.get(row)?.ranges
     const isPart = last && changed?.size
-    const ranges = isPart ? rangesAgain(row, partWith(row, changed), words, last) : rangesIn(row, words, last)
+    let ranges = isPart ? rangesAgain(row, partWith(row, changed), words, last) : rangesIn(row, words, last)
+    if (orLinks && ranges.length === 0) ranges = linksIn(row, words, last)
     const one = marked.get(row) ?? { ranges, now: false, far: new Set(), drawn: new Map() }
     marked.set(row, Object.assign(one, { ranges, now: nowIn(row) }))
+    if (ranges.length > FEW && !(last && last.length > FEW)) sizes.observe(row)
     draw(one)
   }
   const renew = () => {
@@ -250,6 +287,8 @@ export function markWords(
     clearTimeout(timer)
     timer = window.setTimeout(look, Math.max(0, lookedAt + ms - performance.now()))
   }
+  // A panel that is made wider brings some near without a scroll.
+  const sizes = new ResizeObserver(() => lookWithin(CHANGED_MS))
   const onScroll = () => (performance.now() - lookedAt > SCROLLED_MS ? look() : lookWithin(SCROLLED_MS))
 
   const watch = new MutationObserver((records) => {
@@ -286,6 +325,7 @@ export function markWords(
     renew,
     stop: () => {
       watch.disconnect()
+      sizes.disconnect()
       clearTimeout(timer)
       box.removeEventListener("scroll", onScroll, { capture: true })
       for (const row of marked.keys()) clear(row)

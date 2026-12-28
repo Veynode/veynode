@@ -1,8 +1,8 @@
 import { useSetAtom } from "jotai"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { useNode } from "../data/node"
-import { isWaiting } from "./later"
+import { hasAll } from "./later"
 import { Logo } from "./Logo"
 import { savedAtom, savedKey } from "./use-saved"
 
@@ -32,9 +32,10 @@ setTimeout(()=>delete root.dataset.hasScript,${GRACE_MS})}}catch{}`
 
 /**
  * So long it waits for what the page shows, once the app has started. Then the page says itself what it waits for.
- * Without the logo only so long that no bars flash up.
+ * `answer`: for a computer, which may be off. `code`: once that has answered, for the rest of the code, which does come:
+ * so all of the page is there at once. `bare`: without the logo, only so long that no bars flash up.
  */
-const WAIT_MS = { withLogo: 1500, without: 200 }
+const WAIT_MS = { answer: 1500, code: 3000, bare: 200 }
 
 /**
  * The logo, which the build writes into every document: it is there until the app has started and the page has what it
@@ -47,19 +48,24 @@ export function Splash({ started, onGone }: { started: boolean; onGone: () => vo
   const [hasLogo, setHasLogo] = useState(true)
   const [isLate, setLate] = useState(false)
   const [leaves, setLeaves] = useState(false)
+  const startedAt = useRef(0)
   useEffect(() => {
     if (!started) return
-    const isShown = !("hasScript" in document.documentElement.dataset)
-    setHasLogo(isShown)
+    startedAt.current = performance.now()
+    setHasLogo(!("hasScript" in document.documentElement.dataset))
     setScript(document.querySelector<HTMLLinkElement>(SCRIPT)?.href ?? "")
-    const late = setTimeout(() => setLate(true), isShown ? WAIT_MS.withLogo : WAIT_MS.without)
-    return () => clearTimeout(late)
   }, [started, setScript])
+  useEffect(() => {
+    if (!started) return
+    const most = hasLogo ? (hasAnswer ? WAIT_MS.code : WAIT_MS.answer) : WAIT_MS.bare
+    const late = setTimeout(() => setLate(true), startedAt.current + most - performance.now())
+    return () => clearTimeout(late)
+  }, [started, hasLogo, hasAnswer])
   useEffect(() => {
     if (!started || (!hasAnswer && !isLate)) return
     let after = 0
     let frame = requestAnimationFrame(function look() {
-      if (!isLate && isWaiting()) frame = requestAnimationFrame(look)
+      if (!isLate && !hasAll()) frame = requestAnimationFrame(look)
       else if (!hasLogo) onGone()
       // Once that is drawn too: it takes long the first time, and would hold up what moves.
       else after = window.setTimeout(() => setLeaves(true))

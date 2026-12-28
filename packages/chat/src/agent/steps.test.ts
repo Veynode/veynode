@@ -70,6 +70,19 @@ test("from five kinds on, the line writes out three and counts what was done of 
   expect(summaryOf(steps, "/w").did).toBe("Opened a page, read 2 files, ran a command, and 2 more actions")
 })
 
+test("steps in an app are one line, which says what they are for, where, and how many there were", () => {
+  const inApp = (title: string, uses: object, more: object = {}) => step("other", { title, uses, ...more })
+  const steps = [
+    step("execute"),
+    inApp("Look at a window: Notes", { app: "Notes" }),
+    inApp("Click “New” in Notes", { app: "Notes" }, { status: "running" }),
+  ]
+  expect(nowOf(steps, "/w").words).toBe("Click “New” in Notes · step 2")
+  const more = [...steps.slice(0, 2), inApp("Click “New” in Notes", { app: "Notes", doing: "Write the list" })]
+  expect(nowOf([...more, inApp("Type", { app: "Notes" })], "/w").words).toBe("Write the list · Notes · step 3")
+  expect(summaryOf(more, "/w").did).toBe("Ran a command, used Notes in 2 steps")
+})
+
 test("one call says itself what it was, and one about a file only its name, not too long", () => {
   const did = (one: Step) => summaryOf([one], "/w").did
   expect(did(step("execute", { title: "cat /w/a" }))).toBe("cat a")

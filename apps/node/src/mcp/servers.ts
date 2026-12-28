@@ -1,10 +1,11 @@
 import type { Tool } from "@modelcontextprotocol/client";
-import type { McpServerConfig, McpServerInfo, OwnApp, Params } from "@veynode/protocol";
+import type { McpServerConfig, McpServerInfo, OwnApp, OwnAppState, Params } from "@veynode/protocol";
 
 import type { ConfigStore } from "../store/config";
 import type { KeptServer, McpConfigStore } from "./config";
 import { McpServer } from "./server";
 import { logoOf } from "./logo";
+import { OwnPackage } from "./own-package";
 import { backPage, SignIn } from "./sign-in";
 
 /** The name of the server that is part of the node: see veynode.ts. */
@@ -15,8 +16,8 @@ const OWN_IDLE_MS = 2 * 60_000;
 /** Every agent that starts asks each server for its tools, and uses few of them. A program takes some 100 MB. */
 const IDLE_MS = 5 * 60_000;
 
-/** How the server of each App that comes with Veynode is started: a program and its arguments. */
-export type OwnPrograms = Record<OwnApp, string[]>;
+/** The server of each App of Veynode's own: a program and its arguments, or the package that has its script. */
+export type OwnPrograms = Record<OwnApp, string[] | OwnPackage>;
 
 /** `begun`: the one before it, if there was one, does not count any more. `over`: it came to nothing. */
 type SignInStep = "begun" | "done" | "over";
@@ -33,7 +34,7 @@ export class McpServers {
   readonly #servers = new Map<string, McpServer>();
   readonly #own = new Map<OwnApp, McpServer>();
   readonly #logos = new Map<string, Promise<string | null>>();
-  readonly #listeners = new Set<(which: "status" | "servers") => void>();
+  readonly #listeners = new Set<(which: "status" | "servers" | "own") => void>();
   #onSignIn: (name: string, step: SignInStep) => void = () => {};
 
   constructor(store: McpConfigStore, config: Pick<ConfigStore, "get">, programs: OwnPrograms) {
@@ -41,16 +42,22 @@ export class McpServers {
     this.#config = config;
     this.#programs = programs;
     for (const [name, config] of Object.entries(store.all())) this.#servers.set(name, this.#make(name, config));
+    for (const one of Object.values(programs))
+      if (one instanceof OwnPackage) {
+        one.onChange = () => this.#tell("own");
+        one.isAutomatic = () => config.get().autoUpdate && config.get().gitAutoUpdate;
+      }
   }
 
-  /** Asks those whose Apps were kept by a Veynode before 0.2.0-beta.6: it did not say which are of use without a chat. */
+  /** Has its own Apps come. And asks those whose Apps were kept by a Veynode before 0.2.0-beta.6: it did not say which are of use without a chat. */
   start(): void {
+    for (const app of Object.keys(this.#programs) as OwnApp[]) if (this.#config.get()[app]) this.startOwn(app);
     for (const { name, info } of this.on())
       if (info.entries?.some(({ alone }) => alone === undefined)) this.#look(name);
   }
 
-  /** `servers`: one came or went. `status`: only what is known of them changed. */
-  onChange(listener: (which: "status" | "servers") => void): void {
+  /** `servers`: one came or went. `status`: only what is known of them changed. `own`: how it is with Veynode's own. */
+  onChange(listener: (which: "status" | "servers" | "own") => void): void {
     this.#listeners.add(listener);
   }
 
@@ -78,12 +85,22 @@ export class McpServers {
     return server;
   }
 
-  /** The server of an App that comes with Veynode. No agent gets it, and it is in no list. */
-  own(app: OwnApp): McpServer {
-    if (!this.#config.get()[app]) throw new Error("This App is switched off in Settings, MCP servers");
+  /** Throws when the person does not have this App of Veynode's own. */
+  mustHaveOwn(app: OwnApp): void {
+    if (!this.#config.get()[app]) throw new Error("This App is not installed. It is in the Marketplace");
+  }
+
+  /** The server of such an App, once it is there. No agent gets it, and it is in no list. `again`: see `OwnPackage`. */
+  async own(app: OwnApp, again?: boolean): Promise<McpServer> {
+    this.mustHaveOwn(app);
+    const from = this.#programs[app];
+    const program = from instanceof OwnPackage ? [process.execPath, await from.program(again)] : from;
+    // It may have been removed meanwhile.
+    this.mustHaveOwn(app);
     const known = this.#own.get(app);
-    if (known) return known;
-    const command = this.#programs[app].map((word) => JSON.stringify(word)).join(" ");
+    const command = program.map((word) => JSON.stringify(word)).join(" ");
+    // A newer version takes over once nobody uses the one that runs.
+    if (known && (known.info.target === command || known.info.status !== "off")) return known;
     // In the compiled program, `execPath` is this program; the variable makes it run the script it is given. No server
     // the person adds can have a name with a colon, so none is on the same origin.
     const server = new McpServer(`veynode:${app}`, { command, env: { BUN_BE_BUN: "1" } }, () => undefined, {
@@ -94,10 +111,35 @@ export class McpServers {
     return server;
   }
 
-  /** It was switched off: its program ends. */
+  /** The person has it now, or has had it. */
+  startOwn(app: OwnApp): void {
+    const from = this.#programs[app];
+    if (from instanceof OwnPackage) from.want();
+  }
+
+  /** It was removed: its program ends, and goes. */
   endOwn(app: OwnApp): void {
-    void this.#own.get(app)?.close();
+    const ended = Promise.resolve(this.#own.get(app)?.close());
     this.#own.delete(app);
+    const from = this.#programs[app];
+    if (from instanceof OwnPackage) void from.drop(ended);
+  }
+
+  /** The person wants its newest version, also where it does not come by itself. */
+  async updateOwn(app: OwnApp): Promise<void> {
+    this.mustHaveOwn(app);
+    const from = this.#programs[app];
+    if (!(from instanceof OwnPackage)) throw new Error("This Veynode was not installed, but runs from its source");
+    await from.update();
+    // The next question starts the new one.
+    const before = this.#own.get(app);
+    this.#own.delete(app);
+    await before?.close();
+  }
+
+  ownStates(): Record<OwnApp, OwnAppState> {
+    const { git } = this.#programs;
+    return { git: git instanceof OwnPackage ? git.state : { is: "ready" } };
   }
 
   /** Throws when a new server cannot have this name. */
@@ -119,7 +161,7 @@ export class McpServers {
   /** Whether it is switched on stays. Its sign-in, and what the person allows its Apps, do while it is the same one. */
   edit({ name, config }: Params<"server/edit">): void {
     const before = this.get(name);
-    const { id, switchedOff, signIn } = this.#store.all()[name] ?? {};
+    const { id, switchedOff, shared, signIn } = this.#store.all()[name] ?? {};
     const had = "url" in before.config ? before.config.headers : before.config.env;
     const filled = (pairs: Record<string, string | null>) =>
       Object.fromEntries(
@@ -139,6 +181,8 @@ export class McpServers {
       ...next,
       id: isSameService || isSameProgram ? id : crypto.randomUUID(),
       switchedOff,
+      // The person opened that one to their other computers, and not what is here now.
+      ...((isSameService || isSameProgram) && { shared }),
       ...(isSameService && { signIn }),
     };
     this.#store.set(name, kept);
@@ -163,7 +207,10 @@ export class McpServers {
     this.#look(name);
   }
 
-  /** Starts it anew, for the agent that changed its code. What it has now, or why it does not work. */
+  /**
+   * Starts it anew, for the agent that changed its code, or the person who wants its newest version. What it has now, or
+   * why it does not work.
+   */
   async restart(name: string): Promise<Tool[]> {
     const server = this.get(name);
     await server.rest();
@@ -179,6 +226,15 @@ export class McpServers {
     void server.switch(on);
     this.#tell("servers");
     if (on) this.#look(name);
+  }
+
+  /** Opens it to the agents on the person's other computers, or closes it. Only the person does. `id`: of the one they mean. */
+  share(name: string, on: boolean, id?: string | null): void {
+    const server = this.get(name);
+    if (id !== undefined && id !== (server.id ?? null))
+      throw new Error(`${name} is another server now than the one this was meant for`);
+    this.#store.change(name, { shared: on || undefined });
+    server.share(on);
   }
 
   /** The page to sign in on, or null when the person has to give a client first: `needsClient` says so too. */
@@ -227,6 +283,7 @@ export class McpServers {
   }
 
   close(): Promise<unknown> {
+    for (const one of Object.values(this.#programs)) if (one instanceof OwnPackage) one.rest();
     return Promise.all([...this.all(), ...this.#own.values()].map((server) => server.close()));
   }
 
@@ -244,8 +301,10 @@ export class McpServers {
     return new McpServer(name, config, () => this.#tell("status"), {
       id: config.id,
       switchedOff: config.switchedOff,
+      shared: config.shared,
       entries: config.entries,
       opens: config.opens,
+      brings: config.brings,
       keepEntries: (known) => this.#store.change(name, known),
       logo: config.logo,
       keepLogo: (logo) => this.#store.change(name, { logo }),
@@ -263,7 +322,7 @@ export class McpServers {
     });
   }
 
-  #tell(which: "status" | "servers"): void {
+  #tell(which: "status" | "servers" | "own"): void {
     for (const listener of this.#listeners) listener(which);
   }
 }

@@ -1,7 +1,9 @@
-import type { Session } from "@veynode/protocol"
+import type { BenchTab, Session } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 
 import { nodes, usePlace } from "../../data/node"
+import type { Place } from "../../data/nodes"
+import { useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
 import { tell } from "../../shell/tell"
 import { useLeaveSession } from "./session-link"
@@ -22,26 +24,46 @@ async function archive({ id }: Session, archived: boolean): Promise<boolean> {
 
 export const unarchive = (session: Session): void => void archive(session, false)
 
+/** It works, or waits for the person: that has to be seen. */
+export const isBusy = ({ status, takeover }: Session): boolean => status !== "idle" || takeover !== undefined
+
+/** The terminals beside a chat whose shells would end with it. */
+export const shellsBeside = ({ view }: Pick<Place, "view">, { id }: Session): BenchTab[] =>
+  view.running
+    ?.find(({ sessionId }) => sessionId === id)
+    ?.tabs.filter((tab) => tab.kind === "terminal" && !tab.ended) ?? []
+
+/** Puts a chat away at once, with Undo. */
+export function useArchiveNow() {
+  const leave = useLeaveSession()
+  return (session: Session) =>
+    void archive(session, true).then((isDone) => {
+      if (!isDone) return
+      leave(session.id)
+      toast.undo(
+        "Chat archived",
+        () => unarchive(session),
+        () => {},
+        { sticker: "archive", detail: session.title },
+      )
+    })
+}
+
+/** Puts a chat away, and asks first when a terminal beside it would end. */
+export function useArchiving() {
+  const navigator = useAppNavigator()
+  const now = useArchiveNow()
+  return (session: Session) => {
+    if (shellsBeside(nodes.of(session.id), session).length === 0) return now(session)
+    navigator.openOverlay("archive-chat", { param: session.id })
+  }
+}
+
 /** Puts a chat away, or takes it back. Undefined for a terminal, whose shell goes on, and until its computer was heard of. */
 export function useArchive(session: Session | undefined) {
   const { view } = usePlace(session?.id ?? "")
-  const leave = useLeaveSession()
+  const put = useArchiving()
   if (session?.agent === undefined || !view.understood) return undefined
   if (isArchived(session)) return { isArchived: true, isBusy: false, change: () => unarchive(session) }
-  return {
-    isArchived: false,
-    /** It works, or waits for the person: that has to be seen. */
-    isBusy: session.status !== "idle" || session.takeover !== undefined,
-    change: () =>
-      void archive(session, true).then((isDone) => {
-        if (!isDone) return
-        leave(session.id)
-        toast.undo(
-          "Chat archived",
-          () => unarchive(session),
-          () => {},
-          { sticker: "cards", detail: session.title },
-        )
-      }),
-  }
+  return { isArchived: false, isBusy: isBusy(session), change: () => put(session) }
 }

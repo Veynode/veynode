@@ -9,7 +9,14 @@ import { TitleBar } from "./Page"
 const loads: (() => Promise<unknown>)[] = [loadFace]
 
 /** Only bars in the place of what is to come, or the page's own script is still on its way. */
-export const isWaiting = () => document.querySelector('[data-slot="skeleton"], [data-slot="waiting-page"]') !== null
+const isWaiting = () => document.querySelector('[data-slot="skeleton"], [data-slot="waiting-page"]') !== null
+
+/**
+ * In the place of a small thing that comes in a moment, such as a card under the list. Nobody would miss it, but one by
+ * one they make a page restless: so while the logo is there, it waits for them too (Splash.tsx).
+ */
+export const COMES = { "data-comes": "" }
+export const hasAll = () => !isWaiting() && document.querySelector("[data-comes]") === null
 
 /** So long the rest waits for the first page, which may itself wait for a computer that does not answer. */
 const REST_MS = 10_000

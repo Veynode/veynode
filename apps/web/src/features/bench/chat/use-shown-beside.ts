@@ -24,7 +24,7 @@ export function useShownBeside(
   const end = useEffectEvent(() => {
     const shown = timeline && lastShown(timeline)
     if (!shown || !open || !active || !wide) return
-    if (!mayComeUp(sessionId, tabs, navigator.getState(), false)) return
+    if (!mayComeUp(sessionId, tabs, navigator.getState())) return
     cameUp.set(sessionId, shown)
     open(shown)
   })

@@ -13,11 +13,12 @@ import {
   type Update,
 } from "@veynode/protocol"
 
-import { withComing } from "@veynode/chat/log"
+import { nothingUnsent, sendAll, withComing } from "@veynode/chat/log"
 
 import type { KeptTalk, KeptTalks } from "./kept-talks"
 import { NodeStore } from "./node"
 import { opensAt, placeOf, readingPlace } from "./reading"
+import { NEW_CHAT, unsent } from "./unsent"
 
 const session: Session = {
   id: "s",
@@ -292,7 +293,7 @@ test("a prompt whose answer was lost is asked for again with the next connection
     // Nobody comes back.
     send("two")
     lose()
-    await pass(5000)
+    await pass(55_000)
     expect(ended).toHaveLength(1)
     await pass(6000)
     expect(ended).toEqual(["one arrived", "two did not"])
@@ -300,6 +301,190 @@ test("a prompt whose answer was lost is asked for again with the next connection
     jest.useRealTimers()
   }
 })
+
+test("what is sent without a connection goes out once with the next one, in its order", async () => {
+  jest.useFakeTimers()
+  try {
+    const { store, sockets } = setup()
+    store.subscribe(() => {})
+    sockets[0]!.hello()
+    sockets[0]!.onclose?.({ code: 1006 })
+    const ended: string[] = []
+    for (const text of ["one", "two"])
+      void store.prompt("s", [{ type: "text", text }]).then(
+        () => ended.push(text),
+        (error: Error) => ended.push(error.message),
+      )
+    await settled()
+    expect(ended).toEqual([])
+    jest.advanceTimersByTime(500)
+    const back = sockets.at(-1)!
+    back.hello()
+    await settled()
+    const asked = back.sent.filter(({ method }) => method === "session/prompt")
+    expect(asked.map(({ params }) => params["prompt"])).toEqual([
+      [{ type: "text", text: "one" }],
+      [{ type: "text", text: "two" }],
+    ])
+    for (const { id } of back.sent) back.say({ id, result: null })
+    await settled()
+    expect(ended).toEqual(["one", "two"])
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+test("a first prompt that is sent without a connection begins its chat with the next one", async () => {
+  jest.useFakeTimers()
+  try {
+    const { store, sockets } = setup()
+    store.subscribe(() => {})
+    sockets[0]!.hello()
+    sockets[0]!.onclose?.({ code: 1006 })
+    const begun = store.begin("claude", "/w", [{ type: "text", text: "hi" }])
+    await settled()
+    jest.advanceTimersByTime(500)
+    const back = sockets.at(-1)!
+    back.hello()
+    await settled()
+    const answer = (method: string, result: unknown) =>
+      back.say({ id: back.sent.find((one) => one.method === method)!.id, result: result as never })
+    answer("session/create", { ...session, id: "new" })
+    await settled()
+    answer("session/prompt", null)
+    await settled()
+    answer("session/open", { state, events: [] })
+    expect(await begun).toBe("new")
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+test("what is sent does not wait for a computer that is off, nor for one that this page cannot talk to", async () => {
+  jest.useFakeTimers()
+  try {
+    const failing = (store: NodeStore) => {
+      let failed = false
+      store.prompt("s", [{ type: "text", text: "hi" }]).catch(() => (failed = true))
+      return () => failed
+    }
+    const off = setup()
+    off.store.subscribe(() => {})
+    off.sockets[0]!.hello()
+    off.sockets[0]!.onclose?.({ code: 1006 })
+    off.store.expect(false)
+    const isBackAtOnce = failing(off.store)
+    await settled()
+    expect(isBackAtOnce()).toBe(true)
+
+    const old = setup()
+    old.store.subscribe(() => {})
+    old.sockets[0]!.hello()
+    old.sockets[0]!.onclose?.({ code: 1006 })
+    const isBack = failing(old.store)
+    await settled()
+    jest.advanceTimersByTime(500)
+    old.sockets.at(-1)!.hello(OLDEST_PROTOCOL - 1, [session], 1)
+    await settled()
+    jest.advanceTimersByTime(500)
+    await settled()
+    expect(isBack()).toBe(true)
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+/** Sends "deploy it", and the connection goes for so long that the person has the words back. */
+async function losing(first: boolean) {
+  const { store, sockets } = setup()
+  store.subscribe(() => {})
+  const last = () => sockets.at(-1)!
+  const chat = first ? NEW_CHAT : "s"
+  const prompt = [{ type: "text" as const, text: "deploy it" }]
+  const send = async () => {
+    const to = () => (first ? store.begin("claude", "/w", prompt) : store.prompt("s", prompt))
+    const sent = sendAll((change) => unsent.change(chat, change), { text: "deploy it", attached: [] }, to).then(
+      () => "arrived",
+      () => "did not",
+    )
+    await settled()
+    return sent
+  }
+  const prompts = () => last().sent.filter(({ method }) => method === "session/prompt")
+  const pass = async (ms: number) => {
+    for (let left = ms; left > 0; left -= 500) {
+      await settled()
+      jest.advanceTimersByTime(500)
+    }
+    await settled()
+  }
+  const hello = (sessions = [session]) => last().hello(PROTOCOL_VERSION, sessions)
+  hello()
+  const sent = send()
+  await settled()
+  if (first)
+    last().say({
+      id: last().sent.find(({ method }) => method === "session/create")!.id,
+      result: { ...session, id: "old" },
+    })
+  await settled()
+  const { params } = prompts()[0]!
+  last().onclose?.({ code: 1006 })
+  await pass(61_000)
+  expect(await sent).toBe("did not")
+  expect(unsent.of(chat).text).toBe("deploy it")
+  return { chat, last, hello, send, prompts, params, store }
+}
+
+test.each([false, true])(
+  "words that the person has back go again under their id. A first message: %p",
+  async (first) => {
+    jest.useFakeTimers()
+    try {
+      const { chat, last, hello, send, prompts, params } = await losing(first)
+      hello()
+      const again = send()
+      await settled()
+      // Also to the same chat: a second one would do the same work once more.
+      expect(prompts()).toMatchObject([{ params }])
+      last().say({ id: prompts()[0]!.id, result: null })
+      await settled()
+      for (const { id, method } of last().sent)
+        if (method === "session/open") last().say({ id, result: { state, events: [] } })
+      expect(await again).toBe("arrived")
+      // The same words later are another message.
+      void send()
+      await settled()
+      const next = prompts().at(-1)
+      if (!first) expect(next!.params.id).not.toBe(params.id)
+      unsent.drop(chat)
+    } finally {
+      jest.useRealTimers()
+    }
+  },
+)
+
+test.each([false, true])(
+  "words that the person has back go once their chat has them. A first message: %p",
+  async (first) => {
+    jest.useFakeTimers()
+    try {
+      const { chat, last, hello, params, store } = await losing(first)
+      const sessionId = params.sessionId as string
+      if (!first) store.subscribeSession(sessionId, () => {})
+      hello([session, { ...session, id: "old" }])
+      await settled()
+      const opened = last().sent.find((one) => one.method === "session/open" && one.params.sessionId === sessionId)!
+      const content = [{ type: "text" as const, text: "deploy it" }]
+      const events: SessionEvent[] = [{ seq: 1, at: 1, type: "prompt", id: params.id as string, content }]
+      last().say({ id: opened.id, result: { state, events } })
+      await settled()
+      expect(unsent.of(chat)).toEqual(nothingUnsent)
+    } finally {
+      jest.useRealTimers()
+    }
+  },
+)
 
 test("a first prompt that never arrived goes into a chat of its own when somebody else has that one", async () => {
   const { store, sockets } = setup()
@@ -1066,6 +1251,61 @@ test("a part of the log is not shown when the reader wants something else before
   expect(await third).toBe(true)
   expect(range()[0]).toBe(4801)
   readingPlace("s").onPositionChange?.(undefined)
+})
+
+test("an answer that is not for the last step does not have that one forgotten", async () => {
+  const { store, sockets } = setup()
+  store.subscribeSession("s", () => {})
+  const [socket] = sockets
+  const asked = () => socket!.sent.at(-1)!
+  socket!.hello()
+  socket!.say({ id: 1, result: { state, events: texts(9001, 600), earlier: earlier(9001) } })
+  await settled()
+  // To a far message, back to one that is here, and to the far one again.
+  void store.readAt("s", 90)
+  await store.readAt("s", 9100)
+  await settled()
+  const between = asked()
+  expect(between.params).toMatchObject({ after: 9600 })
+  const far = store.readAt("s", 90)
+  const last = asked()
+  expect(last.params).toMatchObject({ after: 0, from: 90 })
+  socket!.say({ id: between.id, result: { state, events: [] } })
+  await settled()
+  store.stay("s")
+  expect(placeOf("s")).toBeUndefined()
+  socket!.say({ id: last.id, result: { state, events: texts(1, 5000), later: 5001 } })
+  expect(await far).toBe(false)
+  await settled()
+  expect([seqsOf(store)[0], seqsOf(store).at(-1)]).toEqual([9001, 9600])
+})
+
+test("a step to a far part goes on with the next connection, unless the reader wants something else by then", async () => {
+  for (const wants of [true, false]) {
+    const { store, sockets } = setup()
+    store.subscribeSession("s", () => {})
+    sockets[0]!.hello()
+    sockets[0]!.say({ id: 1, result: { state, events: texts(9001, 600), earlier: earlier(9001) } })
+    await settled()
+    let came: boolean | undefined
+    void store.readAt("s", 90).then((is) => (came = is))
+    sockets[0]!.onclose?.({ code: 1006 })
+    await settled()
+    expect(came).toBeUndefined()
+    if (!wants) store.stay("s")
+    await settled()
+    store.hurry()
+    sockets[1]!.hello()
+    await settled()
+    const { id, params } = sockets[1]!.sent.at(-1)!
+    if (wants) expect(params).toMatchObject({ after: 0, from: 90 })
+    else expect(params).toMatchObject({ after: 9600 })
+    sockets[1]!.say({ id, result: { state, events: wants ? texts(1, 5000) : [], ...(wants && { later: 5001 }) } })
+    await settled()
+    expect(came).toBe(wants)
+    expect(store.hasEntry("s", 90)).toBe(wants)
+    readingPlace("s").onPositionChange?.(undefined)
+  }
 })
 
 test("what the reader sees stays when much is read for a fling, and no more is read than that needs", async () => {

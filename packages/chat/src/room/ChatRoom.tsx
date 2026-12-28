@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react"
 
-import { ChatRoomContext } from "./context"
+import { ChatRoomContext, type ChatRoomContextValue } from "./context"
 
 export type ChatRoomProps = {
   /** The transcript: `Transcript`, or `AgentTranscript` for an agent. */
@@ -26,6 +26,7 @@ export function ChatRoom({ children, composer, action, chat, fadeColor }: ChatRo
   const room = useRef<HTMLDivElement>(null)
   const compose = useRef<HTMLDivElement>(null)
   const editor = useRef<HTMLTextAreaElement>(null)
+  const leaving = useRef<ChatRoomContextValue["leaving"]["current"]>(undefined)
   const context = useMemo(() => {
     const fit = () => {
       if (!room.current || !compose.current) return
@@ -34,7 +35,7 @@ export function ChatRoom({ children, composer, action, chat, fadeColor }: ChatRo
       const inset = `calc(${height}px + var(--composer-foot, 0px) - var(--composer-lowered, 0px))`
       room.current.style.setProperty("--composer-inset", inset)
     }
-    return { editor, fit }
+    return { editor, leaving, fit }
   }, [])
 
   useLayoutEffect(() => {

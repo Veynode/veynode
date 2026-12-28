@@ -1,3 +1,5 @@
+import type { AskCard } from "./ask-card";
+
 /** What macOS asks the person to allow before a program can do this. */
 export const COMPUTER_PERMISSIONS = ["accessibility", "screen_recording"] as const;
 export type ComputerPermission = (typeof COMPUTER_PERMISSIONS)[number];
@@ -35,6 +37,18 @@ export type ScreenAnswer =
       content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
       isError: boolean;
     }
-  | { needs: { id: string; title: string; text: string; once: boolean | "always" } }
+  | {
+      needs: {
+        id: string;
+        title: string;
+        text: string;
+        once: boolean | "always";
+        yes?: string;
+        decline?: string;
+        /** Nobody is asked while the person lets the agent decide by itself. */
+        auto?: true;
+        card?: AskCard;
+      };
+    }
   | { held: string }
   | { stopped: true };

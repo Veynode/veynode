@@ -1,5 +1,5 @@
 import type { WebLink } from "@veynode/protocol";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { type BrowserEvent, BrowserLink } from "./cdp";
@@ -89,6 +89,18 @@ function addressIn(folder: string): { port: number; path: string } | undefined {
   } catch (error) {
     // A Mac keeps the folders of some browsers from all other programs.
     return /^E(PERM|ACCES)$/.test((error as { code?: string }).code ?? "") ? USUAL : undefined;
+  }
+}
+
+/** Whether the browser with this folder lets programs in, as far as its folder says. */
+export const letsIn = (folder: string): boolean => existsSync(join(folder, ADDRESS_FILE));
+
+/** When the person used that browser last: it writes this file now and then as long as it runs. */
+export function usedAt(folder: string): number {
+  try {
+    return statSync(join(folder, "Local State")).mtimeMs;
+  } catch {
+    return 0;
   }
 }
 

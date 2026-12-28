@@ -7,10 +7,14 @@ import { appPageTool, type OpenApps } from "./app-page-tool";
 import { type Computer, heldBy, LOOK_MS, type OwnUser, PATIENCE_MS, STOPPED } from "./computer";
 import { computerTools, secretField } from "./computer-tools";
 import { Allowances } from "./allowances";
-import { ANSWER_MS, Consent } from "./consent";
+import { ANSWER_MS, Consent, type Need } from "./consent";
+import { permit } from "./permit";
 import { computerCalled, type OtherComputer } from "./other-computer";
+import { LIST_REMOTE_TOOLS } from "./remote-tools";
 import type { SecretPlaces } from "./secret";
 import { define, type OwnTool } from "./tool";
+
+export const LIST_COMPUTERS = "computer_list";
 
 /** Agents give up a call after a minute. Nothing may be done for it after that. */
 const CALL_MS = 55_000;
@@ -60,12 +64,12 @@ export class Screens {
   }
 
   /** What the person can name: whether this one lets agents use its apps, these, and the others. */
-  get named(): { own: boolean; apps: DesktopApp[]; others: { name: string; said: string }[] } {
+  get named(): { own: boolean; apps: DesktopApp[]; others: OtherComputer[] } {
     const own = this.#options.own.isOffered;
     return {
       own,
       apps: own ? (this.#options.apps?.() ?? []) : [],
-      others: this.#options.others().map(({ name, said }) => ({ name, said })),
+      others: this.#options.others(),
     };
   }
 
@@ -77,7 +81,7 @@ export class Screens {
     const { own, name, others, browser } = this.#options;
     const isAlone = others().length === 0;
     const list = define({
-      name: "computer_list",
+      name: LIST_COMPUTERS,
       title: "List computers",
       description:
         "The person's computers. The other computer_* tools use this one, or another one with its name as `computer`: " +
@@ -93,7 +97,7 @@ export class Screens {
         return [
           `${name()} (this one${own.isOffered ? "" : `, which ${why}`})`,
           ...(await Promise.all(lines)),
-          "The other computer_* tools take the name of one as `computer`.",
+          `The other computer_* tools take the name of one as \`computer\`. Look with ${LIST_REMOTE_TOOLS} first whether a tool there does it.`,
         ].join("\n");
       },
     });
@@ -174,8 +178,8 @@ export class Screens {
   }
 
   async #runThere(
-    { id, name, look, run }: OtherComputer,
-    { sessionId, pointer, ask: askPerson, isBypassed = () => false }: OwnUser,
+    { id, name, look, run, system }: OtherComputer,
+    { sessionId, pointer, ask: askPerson, isBypassed = () => false, isAuto = () => false }: OwnUser,
     tool: { name: string; args: Record<string, unknown>; acts: boolean },
   ): Promise<CallToolResult["content"]> {
     const began = Date.now();
@@ -185,6 +189,7 @@ export class Screens {
     const consent = abroad.get(id) ?? new Consent(new Allowances(onAllowed));
     abroad.set(id, consent);
     consent.isBypassed = isBypassed;
+    consent.isAuto = isAuto;
     const isStopped = () => this.#abroad.get(sessionId)?.get(id) !== consent;
     const why = await look();
     if (why !== undefined) throw new Error(`${name} ${why}`);
@@ -199,7 +204,7 @@ export class Screens {
       const allowed = [...consent.ids, ...once];
       const said = await run({
         ...{ sessionId, at: name, tool: tool.name, args: tool.args, allowed },
-        pointer: { name: pointer.name, color: pointer.color },
+        pointer: { name: pointer.name, color: pointer.color, id: pointer.id, icon: pointer.icon },
         // A page there may show what the person does or is asked here.
         held: this.#options.held(tool.acts),
       });
@@ -225,7 +230,18 @@ export class Screens {
         for (const one of consent.allowed) if (!one.id.startsWith(`${its} `)) consent.takeBack(one.id);
         // What it has waited for already counts: the agent has to hear in time that nobody has answered.
         // An older one does not say what nobody is asked for then. It is all that has no question of its own each time.
-        const need = { ...said.needs, ...(said.needs.once !== "always" && { bypassed: true as const }) };
+        const { card, ...asked } = said.needs;
+        const need: Need = {
+          ...asked,
+          ...(asked.once !== "always" && { bypassed: true as const }),
+          ...(card?.system && {
+            card,
+            does: async (say) => {
+              await permit(system, { card, say });
+              if (isStopped()) throw new Error(STOPPED);
+            },
+          }),
+        };
         await consent.get(askPerson, need, Math.max(began + ANSWER_MS - Date.now(), 0));
         if (!consent.has(said.needs.id)) once.push(said.needs.id);
         until = untilFree();

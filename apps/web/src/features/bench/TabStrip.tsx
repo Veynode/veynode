@@ -1,14 +1,19 @@
 import {
+  Button,
   ContextMenu,
   ContextMenuTrigger,
+  DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuTrigger,
   motion,
   Reorder,
   transitions,
 } from "@veynode/ui"
-import { XIcon } from "lucide-react"
+import { ChevronDownIcon, XIcon } from "lucide-react"
 import {
   Fragment,
   type KeyboardEvent,
@@ -23,7 +28,7 @@ import {
 import { useLift } from "../../shell/use-lift"
 import { CLOSE, CLOSE_OTHERS, CLOSE_RIGHT, othersOf, REOPEN, rightOf } from "./tab-menu"
 
-export type StripTab = { id: string; title: string; icon: ReactNode; count?: number | undefined }
+export type StripTab = { id: string; title: string; icon: ReactNode; count?: number | undefined; mark?: ReactNode }
 
 /** So much of the next tab is seen beside the one in front. */
 const EDGE = 20
@@ -62,7 +67,7 @@ export function TabStrip({
   onCarry?: ((id: string, at: { x: number; y: number } | undefined) => void) | undefined
   /** It is let go there. True if it found a place. */
   onLand?: (() => boolean) | undefined
-  /** Stands right after the last tab: the + button. */
+  /** Stands after the last tab, and after the menu of all of them: the + button. */
   children: ReactNode
 }) {
   const line = useRef<HTMLDivElement>(null)
@@ -75,6 +80,8 @@ export function TabStrip({
   const [order, setOrder] = useState<string[] | null>(null)
   /** After a click on an x the widths stay, so the next x comes under the pointer. */
   const [held, setHeld] = useState<Record<string, number> | null>(null)
+  /** There are more tabs than it has room for: then a menu has all of them. */
+  const [isFull, setIsFull] = useState(false)
 
   const elements = () => [...(strip.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])]
 
@@ -97,7 +104,13 @@ export function TabStrip({
     refocus.current = false
   }, [active, tabs.length])
   // A tab gets another title, or the strip another width.
-  const showAgain = useEffectEvent(() => !strip.current?.querySelector("[data-lifted]") && show())
+  const showAgain = useEffectEvent(() => {
+    const el = strip.current
+    if (!el) return
+    // A pixel may be only rounding.
+    setIsFull(el.scrollWidth > el.clientWidth + 1)
+    if (!el.querySelector("[data-lifted]")) show()
+  })
   useEffect(() => {
     const observer = new ResizeObserver(() => showAgain())
     if (strip.current) observer.observe(strip.current)
@@ -108,7 +121,8 @@ export function TabStrip({
   // Not passive: a lifted tab must keep the strip from scrolling, and a wheel turns it sideways.
   useEffect(() => {
     const el = strip.current
-    if (!el) return
+    const all = line.current
+    if (!el || !all) return
     const touch = (e: TouchEvent) => el.querySelector("[data-lifted]") && e.cancelable && e.preventDefault()
     const wheel = (e: WheelEvent) => {
       if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
@@ -116,10 +130,11 @@ export function TabStrip({
       el.scrollLeft += e.deltaY
     }
     el.addEventListener("touchmove", touch, { passive: false })
-    el.addEventListener("wheel", wheel, { passive: false })
+    // Also over the buttons after the tabs.
+    all.addEventListener("wheel", wheel, { passive: false })
     return () => {
       el.removeEventListener("touchmove", touch)
-      el.removeEventListener("wheel", wheel)
+      all.removeEventListener("wheel", wheel)
     }
   }, [])
 
@@ -257,6 +272,36 @@ export function TabStrip({
           ))}
         </Reorder.Group>
       </motion.div>
+      {isFull && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={<Button variant="ghost" size="icon" className="flex-none" aria-label="All tabs" title="All tabs" />}
+          >
+            <ChevronDownIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-64">
+            <DropdownMenuRadioGroup value={active}>
+              {tabs.map((tab) => (
+                <DropdownMenuRadioItem
+                  key={tab.id}
+                  value={tab.id}
+                  closeOnClick
+                  onClick={() => {
+                    onSelect(tab.id)
+                    // The one in front may have been scrolled away.
+                    if (tab.id === active) show()
+                  }}
+                >
+                  {tab.icon}
+                  <span className="min-w-0 flex-1 truncate">{tab.title}</span>
+                  {tab.count ? <span className="text-xs text-muted-foreground tabular-nums">{tab.count}</span> : null}
+                  {tab.mark}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       {children}
     </div>
   )
@@ -314,7 +359,7 @@ function Tab(props: TabProps) {
         tabIndex={selected ? 0 : -1}
         className={[
           "group/tab relative flex max-w-[178px] min-w-0 flex-none items-center pr-1.5 pl-2 text-sm",
-          "cursor-default outline-none select-none [-webkit-touch-callout:none]",
+          "outline-none select-none [-webkit-touch-callout:none]",
           selected || up ? "bg-muted" : "text-muted-foreground hover:bg-muted/60",
           up ? "shadow-sm" : "",
           out ? "opacity-0" : "",
@@ -338,6 +383,7 @@ function Tab(props: TabProps) {
           {tab.title}
         </span>
         {tab.count ? <span className="pr-1 text-xs text-muted-foreground tabular-nums">{tab.count}</span> : null}
+        {tab.mark}
         {/* Delete does the same from the keyboard. */}
         <span
           data-close=""

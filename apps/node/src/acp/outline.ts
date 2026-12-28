@@ -168,12 +168,27 @@ export function outline(events: SessionEvent[], after: number): SessionEvent[] {
       const { summary: _, ...update } = event.update;
       return [{ ...event, update }];
     }
+    // What runs is shown as it is, but for what no page reads: a file may be in there twice.
+    if (said && !short) return [withCall(event, withoutUnread(said))];
     if (!short) return [event];
-    if (event.type === "permission") return [{ ...event, toolCall: short }];
-    if (event.type !== "update") return [event];
-    const { sessionUpdate } = event.update;
-    return [{ ...event, update: { ...short, sessionUpdate } as SessionUpdate }];
+    return [withCall(event, short)];
   });
+}
+
+function withCall(event: SessionEvent, call: ToolCallUpdate): SessionEvent {
+  if (event.type === "permission") return { ...event, toolCall: call };
+  if (event.type !== "update") return event;
+  const { sessionUpdate } = event.update;
+  return { ...event, update: { ...call, sessionUpdate } as SessionUpdate };
+}
+
+function withoutUnread(all: ToolCallUpdate): ToolCallUpdate {
+  const { rawInput, rawOutput: _, ...said } = all;
+  if (rawInput === undefined) return said;
+  const { content: written, ...input } = inputOf(rawInput);
+  // It is only read where there is no diff: see `writtenDiff`.
+  const isSaid = written === undefined || said.content?.some(({ type }) => type === "diff");
+  return { ...said, rawInput: isSaid ? input : { ...input, content: written } };
 }
 
 function callsOf(events: SessionEvent[]): Map<string, Call> {

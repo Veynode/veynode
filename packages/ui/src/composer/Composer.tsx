@@ -171,10 +171,10 @@ export function Composer({
               stacked && !add && "-ml-3",
             )}
           >
-            {marks && marks.length > 0 && <Marks editor={input} text={text} marks={marks} />}
             <textarea
               ref={input}
               data-slot="composer-editor"
+              data-marked={marks?.length ? "" : undefined}
               rows={1}
               enterKeyHint="enter"
               value={text}
@@ -209,6 +209,8 @@ export function Composer({
                 stacked && (top ? "rounded-b-[22px]" : "rounded-2xl"),
               )}
             />
+            {/* Behind the field, which has to be there when they are first drawn. */}
+            {marks && marks.length > 0 && <Marks editor={input} text={text} marks={marks} />}
             {offer !== undefined && (
               <button
                 type="button"
@@ -239,16 +241,19 @@ export function Composer({
             <button
               type={stops ? "button" : "submit"}
               data-slot="composer-send"
+              data-stops={stops || undefined}
               aria-label={stops ? "Stop" : "Send"}
               disabled={empty && !stops}
               onClick={stops ? onStop : undefined}
               style={sendColor ? { background: empty ? undefined : sendColor } : undefined}
             >
-              {stops ? (
-                <SquareIcon className="size-3.5" fill="currentColor" />
-              ) : (
+              {/* Both are always there, so that one can turn into the other. */}
+              <span data-icon="send">
                 <ArrowUpIcon key={sent} data-sent={sent > 0 || undefined} className="size-5" strokeWidth={2.4} />
-              )}
+              </span>
+              <span data-icon="stop">
+                <SquareIcon className="size-3.5" fill="currentColor" />
+              </span>
             </button>
           </motion.div>
         </div>

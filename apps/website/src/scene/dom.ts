@@ -5,7 +5,8 @@ export const $$ = <T extends Element = HTMLElement>(q: string, from: ParentNode 
 ];
 export const root = document.documentElement;
 
-export const small = innerWidth < 900;
+export const narrow = matchMedia("(max-width: 900px)");
+export const small = narrow.matches;
 export const touch = matchMedia("(pointer:coarse)").matches;
 /** Set in the head: not for somebody who wants no movement, nor on a phone that lies on its side. */
 export const moves = root.classList.contains("moves");

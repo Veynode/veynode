@@ -53,15 +53,18 @@ export function createAppNavigator(
   const navigator = createNavigator(defineRoutes(pages, { overlays }), {
     history: routerHistory(history, base.slice(0, -1)),
     // Up to 0.2.0-beta.6 a phone had what it opened from Overview at an address under that.
-    // Up to 0.2.0-beta.8 the screen of a computer was a page under Overview, the list and Settings, and is now a tab.
+    // Up to 0.2.7 computer use was a part of Settings, and is now on the page of each computer.
+    // Up to 0.2.0-beta.8 the screen of a computer was a page under Overview and the list, and is now a tab.
     redirect: ({ path, search, notFound }) =>
       !notFound
         ? undefined
         : path.startsWith("/overview/")
           ? path.slice(HOME.length) + (search && `?${search}`)
-          : /^(\/settings)?\/computers\//.test(path)
+          : path.startsWith("/computers/")
             ? GLOBAL
-            : undefined,
+            : path === "/settings/computer-use"
+              ? settingsPages.computers
+              : undefined,
   })
   return navigator as unknown as AppNavigator
 }
@@ -96,7 +99,6 @@ export const settingsPages = {
   account: "/settings/account",
   computers: "/settings/computers",
   agents: "/settings/agents",
-  "computer-use": "/settings/computer-use",
   web: "/settings/web",
   servers: "/settings/servers",
 } as const satisfies Record<string, PageName>
@@ -104,6 +106,15 @@ export type SettingsPart = keyof typeof settingsPages
 
 export const isSettingsPart = (name: string | undefined): name is SettingsPart =>
   name !== undefined && Object.hasOwn(settingsPages, name)
+
+/** One of the computers in Settings. The dialog of a wide screen has it as `computers/<key>`. */
+export const COMPUTER_SETTINGS = "/settings/computers/$computerId" satisfies PageName
+
+const OF_COMPUTER = "computers/"
+export const computerParam = (key: string): string => OF_COMPUTER + key
+/** The computer that the dialog `settings` shows, if it shows one. */
+export const computerOfParam = (param: string | undefined): string | undefined =>
+  param?.startsWith(OF_COMPUTER) ? param.slice(OF_COMPUTER.length) : undefined
 
 /**
  * Pages that a wide screen has in its sidebar and a phone in Settings, with their address there: the way back from a

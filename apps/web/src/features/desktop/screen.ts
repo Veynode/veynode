@@ -1,9 +1,10 @@
 import type { DesktopPicture, DesktopShown, DesktopWindow } from "@veynode/protocol"
 
 import type { DesktopEnd, DesktopStore } from "../../data/desktop"
-import { canDecode, playerOn } from "../../shell/frames"
+import { ackOf, canDecode, playerOn } from "../../shell/frames"
+import type { Size } from "../../shell/pad/view"
 import { soundForm } from "../../shell/sound/player"
-import { ackOf, type Audio, type Cursor, type Input, inputOf, maskOf, readMessage, type Sound, speechOf } from "./wire"
+import { type Audio, type Cursor, type Input, inputOf, maskOf, readMessage, type Sound, speechOf } from "./wire"
 
 export type DesktopScreen = {
   send: (input: Input) => void
@@ -14,6 +15,8 @@ export type DesktopScreen = {
   clipboard: (text?: string) => Promise<string>
   /** What is on it now. */
   copy: () => Promise<Blob | undefined>
+  /** So wide the picture is on the page. The canvas can be smaller than the picture from then on. */
+  fit: (width: number) => void
   windows: () => Promise<DesktopWindow[]>
   /** One of its windows by itself. */
   capture: (window: string) => Promise<DesktopPicture>
@@ -21,6 +24,8 @@ export type DesktopScreen = {
 }
 
 type Handlers = {
+  /** How large the picture is, before the first one and each one that is not as large as the one before. */
+  sized: (size: Size) => void
   /** The first picture is there, or the first one after a pause. */
   shown: () => void
   /** It has ended by itself, and goes on in a moment. */
@@ -62,6 +67,7 @@ export function openScreen(
   }
   const player = playerOn(canvas, {
     decoded: (generation, sequence, waited) => link.send(ackOf(generation, sequence, waited)),
+    sized: on.sized,
     shown: () => {
       link.shown()
       on.shown()
@@ -119,6 +125,7 @@ export function openScreen(
     speak: (pcm) => void (control && audio !== undefined && !over && link.send(speechOf(audio, ++spoken, pcm))),
     clipboard: link.clipboard,
     copy: player.copy,
+    fit: player.fit,
     windows: link.windows,
     capture: link.capture,
     close: () => void (over || stop()),

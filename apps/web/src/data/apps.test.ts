@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import type { BenchTab } from "@veynode/protocol"
 
+import type { AppStorage } from "./app-storage"
 import { AppStore } from "./apps"
 
 // All that an App which has not started has to do with a page.
@@ -45,6 +46,15 @@ test("an App lives while it has a tab, or is the one in the conversation", () =>
   expect(store.host("s", app("a"))).not.toBe(a)
 })
 
+test("an App that floated over the conversation ends with that, though it has a tab, if it was only watched", () => {
+  const { store } = moving()
+  store.keep("s", [tab("a")])
+  store.setFloating("s", "a")
+  store.host("s", app("a"))
+  store.setFloating("s", undefined)
+  expect(store.running("s", "a")).toBeUndefined()
+})
+
 test("an App goes on when its tab goes to another session, and ends with it there", () => {
   const { store, hear } = moving()
   store.keep("s", [tab("a")])
@@ -82,4 +92,28 @@ test("the App that goes to another session is the one in the tab, not one that r
   hear("s", [tab("a")])
   hear("t", [])
   expect(store.host("s", app("a"))).toBe(inTab)
+})
+
+test("what an App keeps and may hear is not that of a server with its name on another computer", async () => {
+  const opened: string[] = []
+  const storage = { open: async (box: string) => void opened.push(box), of: () => ({}), change: () => {} }
+  const store = new AppStore(
+    async () => ({ url: "about:blank", html: "" }) as never,
+    () => true,
+    {
+      load: async () => storage as unknown as AppStorage,
+      boxOf: (server) => server,
+    },
+  )
+  const listens: unknown[] = []
+  store.mayListen = (server) => void listens.push(server)
+  for (const server of ["s", "mini:s"]) {
+    const { source } = store.host("s", { ...app(server), server }) as unknown as {
+      source: { onOpen: () => Promise<unknown>; mayListen: () => unknown }
+    }
+    await source.onOpen()
+    source.mayListen()
+  }
+  expect(opened).toEqual(["s", "mini:s"])
+  expect(listens).toEqual(["s", "mini:s"])
 })

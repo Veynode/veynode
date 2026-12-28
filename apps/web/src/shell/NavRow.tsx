@@ -46,7 +46,7 @@ export function NavRow({ page, to, icon, label, overlay, count = 0, mark, ref }:
         }
       >
         {icon}
-        <span>{label}</span>
+        <span data-part="label">{label}</span>
         {mark && <Dot look={mark} className="ml-auto mr-1" />}
         {count > 0 && (
           <span className="ml-auto pr-1 text-xs text-muted-foreground tabular-nums group-data-[collapsible=icon]:hidden max-md:text-sm">

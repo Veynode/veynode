@@ -1,3 +1,4 @@
+import { isOnScreen, withAskCard } from "@veynode/protocol";
 import type {
   Answer,
   Asking,
@@ -8,6 +9,7 @@ import type {
   ToolCallUpdate,
 } from "@veynode/protocol";
 
+import type { Doing } from "../mcp/consent";
 import type { Terminals } from "../bench/terminals";
 import { askingOf } from "./asking";
 import type { Log } from "./log";
@@ -87,11 +89,11 @@ export class Questions {
   }
 
   /** What the agent itself asks. It may have done so before the node was started again: then the person sees that one. */
-  askOfAgent(question: (requestId: string) => Question): Promise<Given> {
+  askOfAgent(question: (requestId: string) => Question, signal?: AbortSignal): Promise<Given> {
     const now = question("");
     const { open } = this.needs.events();
     const known = open.find(({ requestId, ...one }) => !this.#asked.has(requestId) && isSame(one, now));
-    return this.#ask(question, "agent", { known: known?.requestId });
+    return this.#ask(question, "agent", { known: known?.requestId, signal });
   }
 
   ask(question: (requestId: string) => Question, by: By = "agent", signal?: AbortSignal, put?: Put): Promise<Given> {
@@ -102,10 +104,10 @@ export class Questions {
   #ask(
     question: (requestId: string) => Question,
     by: By,
-    of: { known: string | undefined } | { signal: AbortSignal | undefined; put: Put | undefined },
+    of: { signal: AbortSignal | undefined } & ({ known: string | undefined } | { put: Put | undefined }),
   ): Promise<Given> {
     const isOfAgent = "known" in of;
-    const { known, signal, put } = { known: undefined, signal: undefined, put: undefined, ...of };
+    const { known, signal, put } = { known: undefined, put: undefined, ...of };
     const { events, log, clean, isStopped, onChange } = this.needs;
     if (isStopped() && by !== "app") return Promise.resolve({ kind: "cancelled" });
     const requestId = known ?? crypto.randomUUID();
@@ -128,13 +130,17 @@ export class Questions {
     });
   }
 
-  /** Asks in a step of its own, which ends with the answer: the option they chose, or undefined when nobody answered. */
+  /**
+   * Asks in a step of its own, which ends with the answer: the option they chose, or undefined when nobody answered.
+   * `does`: what a yes does at once. The step goes on until then, and says what went wrong.
+   */
   async askInStep(
     step: Pick<ToolCallUpdate, "title" | "_meta">,
     text: string,
     options: PermissionOption[],
     by?: By,
     signal?: AbortSignal,
+    does?: Doing,
   ): Promise<string | undefined> {
     const toolCallId = crypto.randomUUID();
     const toolCall: ToolCallUpdate = {
@@ -147,8 +153,22 @@ export class Questions {
     const answer = await this.ask((requestId) => ({ type: "permission", requestId, toolCall, options }), by, signal);
     const chosen = answer.kind === "option" ? answer.optionId : undefined;
     const isAllowed = options.some(({ optionId, kind }) => optionId === chosen && kind.startsWith("allow"));
-    const status = isAllowed ? "completed" : "failed";
-    this.needs.log({ type: "update", update: { sessionUpdate: "tool_call_update", toolCallId, status } });
+    const end = (update: Pick<ToolCallUpdate, "status" | "content">) =>
+      this.needs.log({ type: "update", update: { sessionUpdate: "tool_call_update", toolCallId, ...update } });
+    try {
+      if (isAllowed)
+        await does?.((card) =>
+          this.needs.log({
+            type: "update",
+            update: { sessionUpdate: "tool_call_update", toolCallId, ...withAskCard(card) },
+          }),
+        );
+    } catch (error) {
+      const why = `This did not work: ${(error as Error).message}`;
+      end({ status: "failed", content: [{ type: "content", content: { type: "text", text: why } }] });
+      throw error;
+    }
+    end({ status: isAllowed ? "completed" : "failed" });
     return chosen;
   }
 
@@ -180,6 +200,18 @@ export class Questions {
         asked.takeover = { ...asked.takeover!, runs: undefined };
         this.needs.onRuns();
       });
+  }
+
+  /** The person writes: they are done on the screen or the page, whatever they say. The agent hears it from them. */
+  handBack(): void {
+    for (const { takeover, give } of [...this.#asked.values()])
+      if (takeover && (takeover.web || isOnScreen(takeover))) give({ kind: "cancelled" });
+  }
+
+  /** How it went with the server that the person is to sign in to, once that is known. */
+  serverWent(server: string, done: boolean): void {
+    for (const { takeover, give } of [...this.#asked.values()])
+      if (takeover?.server === server) give({ kind: "handed_back", done });
   }
 
   /** Puts a secret where the question says, once. An error says why it is not there. */

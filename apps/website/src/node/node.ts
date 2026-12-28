@@ -110,7 +110,7 @@ class Computer {
       system: desk?.system ?? "mac",
       hasScreen: true,
       scheduled: [],
-      config: { ...recorded.hello.config, git: true, preventSleep: "waiting" },
+      config: { ...recorded.hello.config, git: true, suggestApps: true, directLines: true, preventSleep: "waiting" },
     };
     const last = Math.max(...recorded.hello.sessions.map((s: Any) => s.updatedAt)),
       by = now - 2 * MIN - last;
@@ -162,9 +162,15 @@ class Computer {
   }
 }
 const recorded = (data as Any).computers;
+/** What is in the clipboard of each, by its key. */
+const copied = new Map<string, string>();
 const SCREENS = ["linux", "mini", "mac"];
 const desks: Record<string, Desk> = {};
+/** Who shows a desktop beside the app, by its key. */
+type Look = (what: "paint" | "move" | "press") => void;
+const looks: Record<string, Look[]> = {};
 const painted = (key: string) => () => {
+  for (const look of looks[key] ?? []) look("paint");
   for (const c of computers[key]?.conns ?? []) for (const paint of c.screens.values()) paint();
 };
 const computers: Record<string, Computer> = {};
@@ -482,7 +488,8 @@ async function say(pc: Computer, id: string, words: string) {
   }
 }
 const turns = new Map<string, number>();
-async function answer(pc: Computer, id: string, prompt: Any[]) {
+/** `promptId`: by it the app knows its own message again, which it already shows. */
+async function answer(pc: Computer, id: string, prompt: Any[], promptId?: string) {
   const turn = (turns.get(id) ?? 0) + 1;
   turns.set(id, turn);
   const over = () => turns.get(id) !== turn;
@@ -502,6 +509,7 @@ async function answer(pc: Computer, id: string, prompt: Any[]) {
     : [];
   pc.log(id, {
     type: "prompt",
+    id: promptId,
     content: prompt.map((p) =>
       p.type === "text" ? withMentions(p, mentions) : p.type === "image" ? p : { type: "text", text: p.name ?? p.path },
     ),
@@ -702,14 +710,14 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
     pc.logs.set(id, { state: structuredClone(EMPTY), events: [] });
     return s;
   },
-  "session/prompt": ({ sessionId, prompt }, pc) => {
+  "session/prompt": ({ sessionId, prompt, id }, pc) => {
     find(pc, sessionId);
     const s = pc.sessions.get(sessionId);
     if (s.title === "New chat")
       pc.line(sessionId, {
         title: String(prompt.find((p: Any) => p.type === "text")?.text ?? "New chat").slice(0, 48),
       });
-    void answer(pc, sessionId, prompt);
+    void answer(pc, sessionId, prompt, id);
   },
   "session/prompts": ({ sessionId }, pc) =>
     find(pc, sessionId)
@@ -960,12 +968,18 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
     t.drawImage(pc.desk.canvas, 0, 0, c.width, c.height);
     return { data: c.toDataURL("image/jpeg", 0.92).split(",")[1], mimeType: "image/jpeg" };
   },
-  "desktop/clipboard": ({ text }) => text ?? "",
+  "desktop/clipboard": ({ text }, pc) => {
+    if (text !== undefined) copied.set(pc.key, text);
+    return copied.get(pc.key) ?? "bun run import";
+  },
   "desktop/windows": () => [],
   "desktop/apps": () => [],
+  "agent/named": () => [],
   "web/open": () => ({ engine: "brave", isYours: false }),
   "web/moved": () => null,
   "web/icon": () => null,
+  "web/size": () => null,
+  "web/watch": () => refuse(),
   "web/sites": () => [],
   "channel/close": ({ channel }, _, c) => {
     c.sounds.get(channel)?.stop();
@@ -998,6 +1012,10 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
     return name ? JSON.parse(await pageOf(`${name}.json`)) : refuse();
   },
   "app/note": () => null,
+  "app/tools": () => null,
+  "app/answer": () => null,
+  "app/state": () => null,
+  "app/keep_state": () => null,
   "config/set": (p, pc) => {
     const { config } = pc.hello;
     pc.hello.config = {
@@ -1017,7 +1035,9 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
     pc.tell({ event: "folder_icons", folderIcons: all });
   },
   "computer_use/status": () => ({ available: true, missing: [], program: "/usr/local/bin/vn" }),
+  "microphone/status": () => null,
   "disk/status": () => null,
+  "computer/route": () => null,
   "computer_use/stop": () => {
     if (mac.sessions.get(ACROSS)?.status === "running")
       methods["session/cancel"]!({ sessionId: ACROSS }, mac, undefined as Any);
@@ -1122,6 +1142,11 @@ export const demo = {
   publish: () => mac.sessions.get("publish").status,
   waits: () => !!mac.sessions.get("publish").asking,
   desk: (key: string) => desks[key]!.shown(),
+  /** Wakes a desktop, and tells when it is painted, its pointer moves or something on it is pressed. */
+  look: (key: string, look: Look) => {
+    (looks[key] ??= []).push(look);
+    void desks[key]!.wake();
+  },
   pointer: (key: string) => desks[key]!.at(),
   spot: (key: string, name: string) => desks[key]!.spot(name),
   unknown: [] as string[],
@@ -1179,6 +1204,7 @@ export const demo = {
           if (type === 4) sound?.tick("press");
           else if (type === 1 || type === 8) sound?.tick("key");
           if ((type === 1 || type === 2) && (code === 225 || code === 229)) return pc.desk.shift(type === 1);
+          for (const look of (type >= 3 && type <= 5 && looks[pc.key]) || []) look(type === 4 ? "press" : "move");
           if (type === 3) pc.desk.move(x, y);
           else if (type === 4 || type === 5) pc.desk.button(type === 4, code, x, y);
           else if (type === 6 && !code) pc.desk.wheel(value / 120);

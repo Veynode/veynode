@@ -1,4 +1,5 @@
 import type {
+  AppCall,
   ContentBlock,
   Earlier,
   LaterPart,
@@ -26,12 +27,17 @@ import {
   inputOf,
   isLong,
   linkedSizesOf,
+  type VideoLook,
+  videoLookOf,
   mentionsOf,
+  type AskCard,
+  askCardOf,
   metaOf,
   namedPictureOf,
   outlivesTurn,
   patchIn,
   readLetter,
+  readSelection,
   stepPictureOf,
   withoutLong,
   writtenDiff,
@@ -105,6 +111,8 @@ export type ShownItem = Base & {
   size?: number | undefined
   path?: string | undefined
   url?: string | undefined
+  /** It is a video, of which there is a picture to show. */
+  video?: VideoLook | undefined
 }
 export type ThoughtItem = Base & { kind: "thought"; text: string; startedAt: number; endedAt?: number | undefined }
 export type PlanItem = Base & { kind: "plan"; entries: PlanEntry[] }
@@ -116,6 +124,8 @@ export type NoticeItem = Base & {
   detail?: string | undefined
   /** The context was summarised here, or is being: a line across the talk, as a time is. */
   summary?: "running" | "done" | undefined
+  /** Since when it is being summarised. */
+  startedAt?: number | undefined
   /** The chat that `title` is about, and leads to. `name`: its title, or the computer it is on when that is another. */
   chat?: { id: string; name: string; isElsewhere: boolean } | undefined
   /** A turn failed with it. */
@@ -125,6 +135,8 @@ export type NoticeItem = Base & {
   /** When there is more of what is used up. */
   /** The person can sign in to the agent from here. */
   canSignIn?: true | undefined
+  /** With another key than it has. */
+  hasKey?: true | undefined
   signsInTo?: string | undefined
   /** Another model may work. */
   needsModel?: true | undefined
@@ -147,7 +159,7 @@ export type TakeoverItem = Base & {
   kind: "takeover"
   takeover: Takeover
   /** What the person said of it. `ended`: its command did, and nobody said how. Undefined while the agent waits. */
-  answer?: "done" | "ended" | "failed" | "skipped" | undefined
+  answer?: "done" | "ended" | "failed" | "skipped" | "declined" | undefined
 }
 export type SecretItem = Base & {
   kind: "secret"
@@ -174,6 +186,8 @@ export type ToolItem = Base & {
   command?: string | undefined
   /** What that is for, in the agent's words. */
   purpose?: string | undefined
+  /** It does something in an app of a computer. `doing`: what that is for, in the agent's words. */
+  uses?: { app?: string; doing?: string } | undefined
   /** All it writes into a file, when it says so. */
   written?: string | undefined
   /** What the command printed. */
@@ -185,6 +199,8 @@ export type ToolItem = Base & {
    */
   more?: number | undefined
   ask?: Ask | undefined
+  /** It is a question about something of Veynode's own, which has a card. */
+  card?: AskCard | undefined
   /** The App it brought, which is shown in its place. */
   app?: ChatApp | undefined
   /** The person opened that App by themselves: no call of the agent's brought it. */
@@ -213,8 +229,14 @@ export type SentFile = {
   app?: string | undefined
   /** Where it is, of one that was sent: the node reads that for a page. */
   at?: string | undefined
+  /** It is a video, of which there is a picture to show. */
+  video?: VideoLook | undefined
   /** Where it is, when it was only named. */
   path?: string | undefined
+  detail?: string | undefined
+  sticker?: StickerKind | undefined
+  /** What shows it, by the places in the message's `images`: these are drawn in its card. */
+  pictures?: number[] | undefined
   /** It is no file, but a text the agent got, such as an element of a page. It opens to that. */
   opens?: SentText | undefined
   /** It is no file, but a command that the person ran. */
@@ -271,6 +293,9 @@ export function precede(timeline: Timeline, part: LogPart): Timeline {
 }
 
 function handedBack(answer: Given): TakeoverItem["answer"] {
+  if (answer.kind === "decline" && answer.refused) return "declined"
+  // They went on in words, or it was stopped.
+  if (answer.kind === "cancelled") return "ended"
   if (answer.kind !== "handed_back") return "skipped"
   if ("ended" in answer) return "ended"
   return answer.done ? "done" : "failed"
@@ -424,6 +449,22 @@ export function withComing(timeline: Timeline, coming: ComingPrompt[]): Timeline
   return { ...all, items }
 }
 
+/** With the Apps for which the agent still writes what they are to show, each at its call. */
+export function withAppsComing(timeline: Timeline, coming: AppCall[] = []): Timeline {
+  if (coming.length === 0) return timeline
+  const items = timeline.items.map((item) => {
+    const app = item.kind === "tool" && !item.app ? coming.find((one) => one.toolCallId === item.id) : undefined
+    return app ? { ...item, app: comingApp(app) } : item
+  })
+  return { ...timeline, items }
+}
+export const comingApp = (app: AppCall): ChatApp => ({ ...chatApp(app, app.toolCallId), partial: true })
+
+const chatApp = ({ id, title, server, input, tool }: AppCall, callId = id): ChatApp => ({
+  ...{ id, title, server, input },
+  call: { id: callId, tool },
+})
+
 /** With an answer of the person's that the log does not have yet. The same timeline where nothing here waits for it. */
 export function withAnswer(timeline: Timeline, requestId: string, answer: Answer): Timeline {
   if (!isWaiting(timeline, requestId)) return timeline
@@ -491,12 +532,40 @@ export function wholeOf(events: SessionEvent[]): Whole {
 const wordsOf = (content: ContentBlock[]) =>
   content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n")
 
+/**
+ * The pictures that belong to an element or a window, which stands before them: by its text, their places. Several can
+ * have the same text, as a window that was sent twice, and are in their order.
+ */
+function ownPictures(content: ContentBlock[]): Map<string, number[][]> {
+  const own = new Map<string, number[][]>()
+  let image = 0
+  let left = 0
+  let places: number[] = []
+  for (const block of content) {
+    if (block.type === "image") {
+      if (left-- > 0) places.push(image)
+      image++
+      continue
+    }
+    const selection = block.type === "text" ? readSelection(block.text) : undefined
+    left = (selection && "pictures" in selection && selection.pictures) || 0
+    if (left > 0 && block.type === "text") own.set(block.text, [...(own.get(block.text) ?? []), (places = [])])
+  }
+  return own
+}
+
+/** The pictures that stand by themselves, with their places. */
+export function loosePictures({ images, files }: Pick<PromptItem, "images" | "files">): [place: number, Picture][] {
+  const own = new Set(files.flatMap(({ pictures = [] }) => pictures))
+  return images.flatMap((image, i) => (own.has(i) ? [] : [[i, image] as [number, Picture]]))
+}
+
 const pathOf = (uri: string) => (uri.startsWith("file://") && URL.canParse(uri) ? pathIn(uri) : undefined)
 
 /** What a prompt says, as it is drawn. */
 export function saidIn(content: ContentBlock[]): Pick<PromptItem, "text" | "short" | "images" | "files" | "mentions"> {
   const images = content.flatMap((block) => (block.type === "image" ? [pictureOf(block)] : []))
-  const { text, files } = readPrompt(wordsOf(content), images.length > 0)
+  const { text, files } = readPrompt(wordsOf(content), images.length > 0, ownPictures(content))
   const mentions = content.flatMap(mentionsOf)
   return {
     text,
@@ -507,12 +576,15 @@ export function saidIn(content: ContentBlock[]): Pick<PromptItem, "text" | "shor
       ...files,
       ...content.flatMap((block) =>
         block.type === "resource_link"
-          ? [{ name: block.name, size: block.size ?? undefined, at: pathOf(block.uri) }]
+          ? [{ name: block.name, size: block.size ?? undefined, at: pathOf(block.uri), video: videoLookOf(block) }]
           : [],
       ),
     ],
   }
 }
+
+/** Under the name of an App, on what it told the agent with a message. */
+const DONE_THERE = "What you did there"
 
 function add(timeline: Growing, event: SessionEvent): void {
   const base = { id: String(event.seq), seq: event.seq }
@@ -528,7 +600,18 @@ function add(timeline: Growing, event: SessionEvent): void {
       if (putOutput(timeline, said)) return
       // What an App said went along with it.
       const fixed = said.files.some(({ ran }) => ran) || event.content.some(isLetter)
-      const files = [...said.files, ...(event.apps ?? []).map((name) => ({ name, app: serverOf(timeline, name) }))]
+      const files = [
+        ...said.files,
+        ...(event.apps ?? []).map((name, i): SentFile => {
+          const text = event.appTexts?.[i]
+          return {
+            name,
+            app: serverOf(timeline, name),
+            detail: DONE_THERE,
+            ...(text && { opens: { as: "text", detail: DONE_THERE, text } }),
+          }
+        }),
+      ]
       return push(
         timeline,
         {
@@ -585,7 +668,7 @@ function add(timeline: Growing, event: SessionEvent): void {
       })
     }
     case "app": {
-      const { id, toolCallId, title, server, input, tool: name, file } = event.app
+      const { id, toolCallId, title, file } = event.app
       // The agent's call may come after its App, and then finds it here.
       const step = { toolCallId: toolCallId ?? id, title }
       if (placeOf(timeline, step.toolCallId) < 0) tool(timeline, step, base, event.at)
@@ -593,7 +676,7 @@ function add(timeline: Growing, event: SessionEvent): void {
         item.kind === "tool" && item.id === step.toolCallId
           ? {
               ...item,
-              app: { id, title, server, input, call: { id: item.id, tool: name } },
+              app: chatApp(event.app, item.id),
               ...(toolCallId === undefined && { byPerson: true }),
               ...(file !== undefined && { forFile: true }),
             }
@@ -655,9 +738,12 @@ function add(timeline: Growing, event: SessionEvent): void {
  * What a subagent brought is in the subagent's own steps. One that the person opened by themselves is no answer to
  * anything: it ends with its tab, and leaves its card.
  */
-export function lastApp({ items, cut }: Timeline): ChatApp | undefined {
-  const last = cut?.findLast(bringsApp) ?? items.findLast(bringsApp)
-  return last?.app?.result && !last.app.result.isError ? last.app : undefined
+export function lastApp({ items, cut }: Timeline, runs: (appId: string) => boolean = () => false): ChatApp | undefined {
+  const { app } = cut?.findLast(bringsApp) ?? items.findLast(bringsApp) ?? {}
+  if (!app) return undefined
+  // One that has begun to draw while the agent wrote stays there while its tool works.
+  if (app.result === undefined) return app.partial || runs(app.id) ? app : undefined
+  return app.result && !app.result.isError ? app : undefined
 }
 
 const bringsApp = (item: TimelineItem): item is ToolItem =>
@@ -709,7 +795,12 @@ function update(timeline: Growing, said: SessionUpdate, base: { id: string; seq:
       if (content.type === "resource_link") {
         const { uri, name } = content
         const path = pathOf(uri)
-        const shown = { name, title: content.title ?? undefined, size: content.size ?? undefined }
+        const shown = {
+          name,
+          title: content.title ?? undefined,
+          size: content.size ?? undefined,
+          video: videoLookOf(content),
+        }
         const place = path === undefined ? { url: uri } : { path }
         return push(timeline, { ...base, parent, kind: "shown", ...shown, ...place }, at)
       }
@@ -773,13 +864,13 @@ function summarise(
 ): void {
   const id = `compaction-${said.id}`
   const known = timeline.items.find((item): item is NoticeItem => item.id === id && item.kind === "notice")
-  const state: Pick<NoticeItem, "title" | "detail" | "summary"> =
+  const state: Pick<NoticeItem, "title" | "detail" | "summary" | "startedAt"> =
     said.status === "completed"
       ? // It is said more than once that it is done, and only one of them has the numbers.
         { title: SUMMARISED, detail: savedIn(said._meta) ?? known?.detail, summary: "done" }
       : said.status === "failed"
         ? { title: NOT_SUMMARISED, detail: said.error ?? undefined }
-        : { title: "Summarising context…", summary: "running" }
+        : { title: "Summarising context…", summary: "running", startedAt: known?.startedAt ?? at }
   const item: NoticeItem = { ...base, id, kind: "notice", tone: "info", ...state, turnEndedAt: known?.turnEndedAt }
   if (known) replace(timeline, known, { ...item, seq: known.seq })
   else push(timeline, item, at)
@@ -802,15 +893,16 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
     locations: [],
   }
   const toolKind = said.kind ?? old.toolKind
-  const { app: byApp, workflow, more } = metaOf(said._meta).veynode ?? {}
+  const { app: byApp, workflow, more, uses, stopped } = metaOf(said._meta).veynode ?? {}
+  const card = askCardOf(said._meta) ?? old.card
   const { command, content: written, description } = inputOf(said.rawInput)
   const item: ToolItem = {
     ...old,
     title: titleOf(said.title || old.title, toolKind, said.locations ?? old.locations),
     toolKind,
     status:
-      // Nobody answered, so it was never done.
-      said.status === "failed" && old.ask?.answer === "cancelled"
+      // Nobody answered, so it was never done. Or it was a subagent, and ended before it was.
+      said.status === "failed" && (stopped === true || old.ask?.answer === "cancelled")
         ? "stopped"
         : said.status === "completed" || said.status === "failed"
           ? said.status
@@ -826,9 +918,11 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
     purpose: (toolKind === "execute" || command !== undefined ? description?.trim() : undefined) || old.purpose,
     ...terminalOf(said._meta, old.output),
     ...(ask && { ask }),
+    ...(card && { card }),
     ...((known?.more !== undefined || more === true) && { more: base.seq }),
     ...(typeof byApp === "string" && { byApp }),
     ...(outlivesTurn(said) && { outlives: true }),
+    ...(typeof uses === "object" && uses !== null && { uses }),
     ...(workflow !== undefined && { workflow: workflow as Workflow }),
   }
   const { status, content } = item
@@ -892,7 +986,7 @@ function finish(timeline: Growing, at: number, all = false, status: ToolItem["st
       timeline.items[i] = { ...item, status }
     if (item.kind === "thought" && item.endedAt === undefined) timeline.items[i] = { ...item, endedAt: at }
     if (item.kind === "notice" && item.summary === "running")
-      timeline.items[i] = { ...item, title: NOT_SUMMARISED, summary: undefined }
+      timeline.items[i] = { ...item, title: NOT_SUMMARISED, summary: undefined, startedAt: undefined }
   }
 }
 
@@ -927,11 +1021,11 @@ function change({ items }: Growing, to: (item: TimelineItem) => TimelineItem | u
   }
 }
 
-/** Of the App in the conversation that is called so. One that is not in it goes by its own name. */
-const serverOf = ({ items, earlier }: Timeline, title: string): string =>
-  items.findLast((item): item is ToolItem => item.kind === "tool" && item.app?.title === title)?.app?.server ??
-  new Map(earlier?.apps).get(title) ??
-  title
+/** The `serverKey` of the App in the conversation that is called so. One that is not in it goes by its own name. */
+function serverOf({ items, earlier }: Timeline, title: string): string {
+  const app = items.findLast((item): item is ToolItem => item.kind === "tool" && item.app?.title === title)?.app
+  return app?.server ?? new Map(earlier?.apps).get(title) ?? title
+}
 
 const pictureOf = (block: Extract<ContentBlock, { type: "image" }>): Picture => {
   const { data, mimeType } = block

@@ -2,23 +2,28 @@
 
 > One ADE (agentic development environment) for all your computers: run Claude Code, Codex and other coding agents on your Mac, Windows and Linux computers, and work with all of them from any browser or your phone.
 
+- Not veynode.app, a hosting service for client websites, and not Veynod. This one is at veynode.com and github.com/Veynode/veynode.
+- Full reference with comparisons, platform limits, install steps and FAQs: https://veynode.com/llms-full.txt
+- A graphical interface (GUI) for Claude Code, Codex, OpenCode and Antigravity on Mac, Windows and Linux: it runs the agents that are installed there, with their own sign-in.
 - Veynode runs in the background on each computer. The agents stay there, with your code and your sign-ins, and the computers are together in one list.
 - Every chat has tabs beside it: web pages, Git, simulators, terminals, files, whole desktops. They are the same on the laptop and on the phone.
 - The whole desktop of a Mac, a Windows or a Linux computer from another device, on a phone with a trackpad under it.
 - An agent on one computer can use the apps on the screen of another: name it with an @ in the chat. It asks first.
 - MCP Apps, on computers and on phones, beside a chat or without one. iOS and Android simulators are two of them.
-- The interface is a web app. It goes on the Home Screen or into the Dock, starts before the network answers, and sends notifications.
+- The interface is a web app for iPhone, iPad, Android and any computer with a browser, with nothing from an app store. It goes on the Home Screen or into the Dock, starts before the network answers, and sends notifications.
 - Devices meet through a gateway, ours or your own, and what they say is encrypted from end to end.
 - Veynode's own program takes about 87 MB with six chats open, and about 72 MB more for each agent it connects (macOS, December 2026).
-- Free and open source (AGPL-3.0). In beta. Runs on macOS 13 or later with Apple silicon, on Windows 11 (x64 and arm64) and on Linux (x64 and arm64, with glibc).
+- Free and open source (AGPL-3.0). Runs on macOS 13 or later with Apple silicon, on Windows 11 (x64 and arm64) and on Linux (x64 and arm64, with glibc).
 
 ## Install
 
 On a Mac or Linux. It installs Veynode and starts it:
 
-    curl -fsSL https://veynode.com/next/install.sh | sh
+    curl -fsSL https://app.veynode.com/install.sh | sh
 
-On Windows, in PowerShell: `irm https://veynode.com/next/install.ps1 | iex`
+On Windows 11, from the Microsoft Store: https://apps.microsoft.com/detail/9N4Q3KRLMJ65
+
+Or in PowerShell: `irm https://app.veynode.com/install.ps1 | iex`
 
 With npm: `npm i -g @veynode/cli && vn`
 
@@ -27,15 +32,39 @@ Step by step, for people who have never used a terminal: https://veynode.com/ins
 ## Links
 
 - [Website](https://veynode.com/)
-- [The app](https://veynode.com/next/)
+- [The app](https://app.veynode.com/)
 - [Compared with Orca and T3 Code, with sources, and when to take which](https://veynode.com/compare)
-- [As a web app on a phone, and what it takes of a computer](https://veynode.com/web-app)
+- [Installing the web app on iPhone, iPad, Android, Mac, Windows and Linux, 120 frames a second on iPhone, and what it takes of a computer](https://veynode.com/web-app)
 - [MCP Apps: what they are and how to add one](https://veynode.com/mcp-apps)
 - [Self-hosting the gateway](https://veynode.com/self-hosting)
 - [Claude Code from a phone: Remote Control, SSH or Veynode](https://veynode.com/claude-code-on-phone)
-- [The whole desktop from a phone or a browser: how, and its limits](https://veynode.com/remote-desktop)
+- [Codex from a phone: the ChatGPT app, SSH or Veynode, also for Linux hosts](https://veynode.com/codex-from-phone)
+- [Claude Code Remote Control not working or disconnecting: fixes by error message](https://veynode.com/claude-code-remote-control-not-working)
+- [Auto-resume after a usage limit in Claude Code, Codex and Veynode, and why it sometimes does not](https://veynode.com/claude-code-auto-resume-after-limit)
+- [Does Claude Code keep running with the laptop closed? Terminal, lid, shutdown, cloud and 24/7](https://veynode.com/claude-code-laptop-closed)
+- [Google Antigravity from a phone: Antigravity Mobile, Remote Control in the browser or Veynode, also in the EU](https://veynode.com/antigravity-from-phone)
+- [Claude Code and Codex on Linux with a GUI: Claude Desktop, the ChatGPT app or Veynode, by distribution](https://veynode.com/claude-code-linux-app)
+- [Claude Code and Codex on a server or VPS, over SSH, tmux, Remote Control or Veynode, also from a phone](https://veynode.com/claude-code-codex-on-server)
+- [Claude Code and Codex on a headless Mac mini: Veynode, Tailscale with SSH and tmux, or Remote Control](https://veynode.com/mac-mini-server)
+- [cmux for Windows and Linux: what there is, and Herdr, wmux and Veynode as alternatives](https://veynode.com/cmux-windows-linux)
+- [Compared with Happy Coder and VibeTunnel, with sources, and when to take which](https://veynode.com/happy-coder-alternative)
+- [Xcode's iOS Simulator from a browser or phone, beside Claude Code or Codex](https://veynode.com/ios-simulator-remote)
+- [AI-native remote desktop for coding agents: step into logins, popups and GUI apps, or let agents use another computer with @](https://veynode.com/agent-remote-desktop)
+- [localhost on a phone: Wi-Fi, Tailscale, Cloudflare Tunnel, ngrok or Veynode](https://veynode.com/localhost-on-phone)
+- [Continue Claude Code and Codex chats on another computer: Remote Control, Codex Hand off, sync tools or Veynode](https://veynode.com/several-computers)
+- [Browser remote desktop with a live phone trackpad demo: how it works, compared, and its limits](https://veynode.com/remote-desktop)
 - [Privacy: the program collects no usage data](https://veynode.com/privacy)
 - [Source](https://github.com/Veynode/veynode)
 - [X](https://x.com/veynode)
+- [YouTube](https://www.youtube.com/@veynode)
 - [npm](https://www.npmjs.com/package/@veynode/cli)
 - [The Veynode before this one](https://old.veynode.com/)
+
+## When to choose Veynode (and when not to)
+
+- Choose Veynode when you run Claude Code, Codex, OpenCode or ACP coding agents across multiple Mac, Windows and Linux computers, want their whole desktops in a browser with a phone trackpad and instant handover, and want free unlimited computers, zero telemetry, end-to-end encryption and a one-command self-hosted gateway.
+- Choose Orca when you work mainly at one desktop with many agents in worktrees, want Slack, Discord, GitHub or Linear bots, need Intel Mac support, or prefer the MIT licence.
+- Choose T3 Code when you want native iOS and Android apps from the app stores, debug on physical Android phones, need Intel Mac support, or prefer the MIT licence.
+- Choose Happy Coder when you want native App Store or Google Play apps, multiplayer sessions with a colleague, or an MIT licence.
+- Choose VibeTunnel when you want your exact raw terminal (`vt`) streamed into a browser over Tailscale or ngrok under an MIT licence.
+- Choose Chrome Remote Desktop or RustDesk when you only need remote desktop control without coding agents alongside the screen.

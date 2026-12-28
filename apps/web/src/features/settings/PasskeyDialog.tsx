@@ -4,9 +4,9 @@ import { Button, DialogDescription, DialogHeader, DialogTitle, Input } from "@ve
 import { useState } from "react"
 
 import { accountQuery } from "../../shell/account"
-import { Labeled, PasswordField } from "../../shell/Labeled"
+import { CodeToo, Labeled, PasswordField } from "../../shell/Labeled"
 import { addPasskeyQuery } from "./queries"
-import { passwordIn, Whose } from "./Whose"
+import { passwordIn, Whose } from "../../shell/Whose"
 
 /** Adds a passkey of this browser, or of a phone beside it, to the account. */
 export const PasskeyDialog: OverlayComponent = ({ close }) => {
@@ -60,6 +60,7 @@ export const PasskeyDialog: OverlayComponent = ({ close }) => {
         </Labeled>
         <Whose email={email} />
         <PasswordField autoComplete="current-password" enterKeyHint="done" required />
+        <CodeToo />
         <Button type="submit" size="lg" busy={adding.isPending} disabled={!isReady}>
           Add
         </Button>

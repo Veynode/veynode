@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import type { Scan } from "@veynode/link"
 import { Button, Spinner, Sticker } from "@veynode/ui"
 import { useEffect, useRef, useState } from "react"
 
@@ -8,7 +9,7 @@ import { DeviceWord } from "../../shell/DeviceWord"
 import { Heading } from "../../shell/Heading"
 
 /** On the phone that has scanned what a computer shows. It asks by itself, and the person says yes on the computer. */
-export function Scanned({ of, onDone }: { of: string; onDone: () => void }) {
+export function Scanned({ of, onDone }: { of: Scan; onDone: () => void }) {
   const queries = useQueryClient()
   const [word, setWord] = useState<string>()
   const { mutate, error } = useMutation({

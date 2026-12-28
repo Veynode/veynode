@@ -7,8 +7,8 @@ import {
   nothingUnsent,
   type Unsent,
 } from "@veynode/chat/log"
-import type { SentSelection } from "@veynode/protocol"
-import { atom, getDefaultStore, useAtomValueRawSync } from "jotai"
+import { readSelection, type SentSelection } from "@veynode/protocol"
+import { atom, getDefaultStore, useAtomValue, useAtomValueRawSync } from "jotai"
 import { useCallback, useMemo } from "react"
 
 type Change = (now: Unsent) => Unsent
@@ -20,6 +20,21 @@ type Change = (now: Unsent) => Unsent
 const keptAtom = atom<ReadonlyMap<string, Unsent>>(new Map())
 const store = getDefaultStore()
 const clears = new Set<() => void>()
+
+/**
+ * Where on the screen something was that is added: a place that shows the same as its picture, or a point. `phone`: the
+ * composer is in sight there too, as the person goes to it with this ("leads") or as it lay right under it ("under").
+ */
+export type AddedFrom =
+  | { x: number; y: number }
+  | { x: number; y: number; width: number; height: number; phone?: "leads" | "under" }
+type OnAdded = (chat: string, one: Attachment, from: AddedFrom | undefined) => void
+const listeners = new Set<OnAdded>()
+
+/** Tells of the first: a long picture is several. */
+function added(chat: string, [one]: Attachment[], from: AddedFrom | undefined): void {
+  if (one && unsent.of(chat).attached.includes(one)) for (const listener of listeners) listener(chat, one, from)
+}
 
 /** Also for a page that is gone: a file is read, or a message comes back, after the person has left. */
 export const unsent = {
@@ -51,31 +66,57 @@ export const unsent = {
 
   /** What was selected in a terminal, a file or a chat goes along with the next words. */
   addSelection(chat: string, selection: SentSelection): void {
-    unsent.change(chat, (now) =>
-      now.starting ? now : { ...now, attached: [...now.attached, attachSelection(selection)] },
-    )
+    unsent.addAll(chat, [attachSelection(selection)])
+  },
+
+  addAll(chat: string, attached: Attachment[], from?: AddedFrom): void {
+    unsent.change(chat, (now) => (now.starting ? now : { ...now, attached: [...now.attached, ...attached] }))
+    added(chat, attached, from)
   },
 
   /** A file on the chat's computer goes along with the next words, once. */
   addFile(chat: string, path: string): void {
-    unsent.change(chat, (now) => {
-      const isThere = now.attached.some(({ content }) => content.type === "path" && content.path === path)
-      return now.starting || isThere ? now : { ...now, attached: [...now.attached, attachPath(path)] }
-    })
+    const isThere = unsent.of(chat).attached.some(({ content }) => content.type === "path" && content.path === path)
+    if (!isThere) unsent.addAll(chat, [attachPath(path)])
   },
 
   /** What was made here, such as a picture of a screen, goes along with the next words. */
-  addMade: (chat: string, file: File): Promise<void> => unsent.addComing(chat, file.name, attach(file)),
+  async addMade(chat: string, file: File, from?: AddedFrom): Promise<void> {
+    const made = attach(file)
+    await unsent.addComing(chat, file.name, made)
+    added(chat, await made, from)
+  },
 
-  /** What is on its way to go along with the next words. They wait for it. */
-  async addComing(chat: string, name: string, coming: Promise<Attachment[]>): Promise<void> {
-    const one = { name, giveUp: () => {} }
+  /** What is on its way to go along with the next words. They wait for it. `to`: it takes the place of that one. */
+  async addComing(chat: string, name: string, coming: Promise<Attachment[]>, to?: Attachment): Promise<void> {
+    const one = { name, giveUp: () => {}, to }
     unsent.change(chat, (now) => (now.starting ? now : { ...now, reading: [...now.reading, one] }))
+    /** It may have been moved meanwhile. */
+    const where = () => [...unsent.all()].find(([, { reading }]) => reading.includes(one))?.[0] ?? chat
     const made = await coming.catch((error: unknown) => {
-      unsent.change(chat, (now) => haveRead(now, one))
+      unsent.change(where(), (now) => haveRead(now, one))
       throw error
     })
-    unsent.change(chat, (now) => haveRead(now, one, made))
+    unsent.change(where(), (now) => haveRead(now, one, made))
+  },
+
+  /** Goes along with the next words of another chat instead, with what is still being read for it. */
+  move(from: string, to: string, one: Attachment): void {
+    const { attached, reading } = unsent.of(from)
+    if (from === to || !attached.includes(one) || unsent.of(from).starting || unsent.of(to).starting) return
+    const its = reading.filter((other) => other.to === one)
+    unsent.change(from, (now) => ({
+      ...now,
+      attached: now.attached.filter((other) => other !== one),
+      reading: now.reading.filter((other) => !its.includes(other)),
+    }))
+    unsent.change(to, (now) => ({ ...now, attached: [...now.attached, one], reading: [...now.reading, ...its] }))
+  },
+
+  /** Something of the app was added, and not by the composer itself. Until the returned function is called. */
+  onAdded(listener: OnAdded): () => void {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
   },
 
   drop: (chat: string): void => unsent.change(chat, () => nothingUnsent),
@@ -90,6 +131,13 @@ export const unsent = {
   },
 }
 
+/** The window of another app that was added last. */
+export const windowIn = ({ attached }: Unsent): Attachment | undefined =>
+  attached.findLast(({ content }) => {
+    const selection = content.type === "text" ? readSelection(content.text) : undefined
+    return selection !== undefined && "app" in selection
+  })
+
 /** The chat that is not started yet. A session's id is never this. */
 export const NEW_CHAT = "new"
 
@@ -98,10 +146,17 @@ const EDIT = "edit "
 export const editOf = (sessionId: string) => `${EDIT}${sessionId}`
 /** That is not kept for a page that is loaded again: it would not know what it is. */
 export const isEdit = (chat: string) => chat.startsWith(EDIT)
+/** The chat whose page has this composer. */
+export const chatOf = (chat: string) => (isEdit(chat) ? chat.slice(EDIT.length) : chat)
 
 /** For the composer of one chat: a session's id, or `NEW_CHAT`. */
 export function useUnsent(chat: string): [Unsent, (change: Change) => void] {
   // Drawn before the next key: `useAtomValue` may be later, and that key would then write over what was just added.
   const now = useAtomValueRawSync(useMemo(() => atom((get) => get(keptAtom).get(chat) ?? nothingUnsent), [chat]))
   return [now, useCallback((change) => unsent.change(chat, change), [chat])]
+}
+
+/** Whether something of this chat is on its way. Not drawn with each key, as `useUnsent` is. */
+export function useIsSending(chat: string): boolean {
+  return useAtomValue(useMemo(() => atom((get) => (get(keptAtom).get(chat)?.sending.length ?? 0) > 0), [chat]))
 }

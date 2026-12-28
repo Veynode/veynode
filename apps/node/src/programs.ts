@@ -1,9 +1,51 @@
 import { dlopen } from "bun:ffi";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 
 export const isWindows = process.platform === "win32";
+
+/**
+ * What is installed is in two parts: a program with Bun in it (scripts/runtime.ts) and what else is compiled or large,
+ * which only comes again when it changes, and the code of this version, with its page and all that is a script.
+ */
+export const isInstalled = Bun.isStandaloneExecutable;
+export const besideProgram = (...path: string[]) => join(dirname(process.execPath), ...path);
+/**
+ * It came as an MSIX package, as from the Microsoft Store. Windows then updates it, starts it at a login and has it in
+ * the Start menu, and nothing can be written beside the program.
+ */
+export const isPackaged = isWindows && isInstalled && existsSync(besideProgram("AppxManifest.xml"));
+/**
+ * What starts a program that is not Veynode's own. From an MSIX package Bun would keep it in the package, where what it
+ * writes to a new folder of AppData or to the registry is hidden from all others, and goes with Veynode: a tool that
+ * `npm install -g` brings, for one. `outside.exe` (scripts/build-outside.ts) lets it out, and ends with it.
+ */
+export const outside = (command: string[]): string[] =>
+  isPackaged && isForeign(command[0]) ? [besideProgram("outside.exe"), ...command] : command;
+
+/** The same for what an adapter starts, which is told a path and no command: that one reads `VEYNODE_AGENT`. */
+export const outsideBy = (variable: string, path: string | undefined): Record<string, string | undefined> =>
+  isPackaged && isForeign(path)
+    ? { [variable]: besideProgram("outside-agent.exe"), VEYNODE_AGENT: path }
+    : { [variable]: path };
+
+/** A script of npm's, a `.cmd`, is left to who knows how to start one. */
+const isForeign = (path = ""): boolean =>
+  isAbsolute(path) && /\.exe$/i.test(path) && !resolve(path).toLowerCase().startsWith(besideProgram().toLowerCase());
+
+/** The build has all of the code in one folder. */
+export const besideCode = (...path: string[]) => join(import.meta.dir, ...path);
+
+/** What starts this program again. `script`: from its source. */
+export function itself(script: string): string[] {
+  if (!isInstalled) return [process.execPath, script];
+  // As runtime.ts looks for it. Some package managers have the two far from each other.
+  const finds = [besideProgram("code"), resolve(besideProgram(), "../../../code")].some(
+    (folder) => existsSync(folder) && realpathSync(folder) === realpathSync(import.meta.dir),
+  );
+  return [process.execPath, ...(finds ? [] : ["--code", besideCode("main.js")])];
+}
 
 /** Where programs are put that a service started without a shell does not see. */
 const PLACES = [
@@ -129,8 +171,8 @@ export async function answerOf(
 ): Promise<{ text: string; out: string; code: number | undefined } | undefined> {
   let timer: Timer | undefined;
   try {
-    const options = { cwd: homedir(), ...how, env, detached: OWN_GROUP } as const;
-    const child = Bun.spawn(command, {
+    const options = { cwd: homedir(), ...how, env, detached: OWN_GROUP, windowsHide: true } as const;
+    const child = Bun.spawn(outside(command), {
       ...options,
       stdin: input === undefined ? "ignore" : Buffer.from(input),
       stdout: "pipe",
@@ -190,6 +232,8 @@ export function hearCtrlC(): void {
 export function endTree(pid: number): void {
   Bun.spawnSync([ofWindows("taskkill.exe"), "/PID", String(pid), "/T", "/F"], {
     stdio: ["ignore", "ignore", "ignore"],
+    // The processes that keep the agents and the terminals have no console, and Windows would open one for it.
+    windowsHide: true,
   });
 }
 

@@ -4,9 +4,12 @@ import { DialogHeader, DialogTitle } from "@veynode/ui"
 
 import { usePlace } from "../../data/node"
 import { nodeMutation } from "../../data/queries"
+import { later } from "../../shell/later"
 import { RenameForm } from "../../shell/RenameForm"
 import { useSessionOf } from "../../shell/use-session-of"
-import { SuggestTitle } from "./SuggestTitle"
+
+/** Not waited for: a phone opens its keyboard only for the tap that opened the dialog, so the field is there at once. */
+const SuggestTitle = later(async () => (await import("./SuggestTitle")).SuggestTitle, null)
 
 /** Gives a session another title. */
 export const RenameDialog: OverlayComponent = ({ overlay, close }) => {

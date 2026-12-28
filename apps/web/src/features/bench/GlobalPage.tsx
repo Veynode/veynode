@@ -9,10 +9,12 @@ import { isPlaceHeld, showsDesktop } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { NotConnected } from "../../shell/NotConnected"
 import { BackButton } from "../../shell/Page"
+import { useFullScreen } from "../../shell/use-full-screen"
 import { useOpenTabThere } from "../../shell/server-sign-in"
 import { useTabSteps } from "../../shell/use-shortcuts"
 import { BlankPage } from "./BlankPage"
 import { carry, land, putBack } from "./carry"
+import { FullButton } from "./FullButton"
 import { contentOf, type FromAbove, offeredAlone } from "./kinds"
 import { useLinks } from "./links"
 import { TabPanel } from "./grid/TabPanel"
@@ -33,11 +35,13 @@ export function GlobalPage(fromAbove: FromAbove) {
     active,
     global.select,
   )
+  const full = useFullScreen(active && !phone && tabs.length > 0)
   /** The tab that is held outside the strip. */
   const held = useRef<string>(undefined)
   return (
     <div
       data-pane=""
+      data-full-view={full.on ? "" : undefined}
       className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background"
       onClick={useLinks(front?.sessionId ?? "")}
     >
@@ -45,6 +49,7 @@ export function GlobalPage(fromAbove: FromAbove) {
         label="Tabs"
         about={undefined}
         back={phone && backTo && <BackButton onClick={goBack} />}
+        corner={!phone && tabs.length > 0 && <FullButton {...full} />}
         tabs={tabs}
         active={front?.key}
         canReopen={global.canReopen}
@@ -126,7 +131,7 @@ function Blank({ onReopen }: Pick<ComponentProps<typeof BlankPage>, "onReopen">)
           const hasWeb = place.view.webEngines !== undefined
           return {
             sessionId,
-            title: those.length > 1 ? place.name : undefined,
+            place: those.length > 1 ? place : undefined,
             offers: offeredAlone({ hasDesktop: showsDesktop(place), hasWeb }),
             apps: offeredApps(place.view.servers, true),
             hasWeb,

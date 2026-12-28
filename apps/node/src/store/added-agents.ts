@@ -21,6 +21,8 @@ export type AddedAgent = {
   program: ({ version: string } & InstalledProgram) | { command: string; env: Record<string, string> };
   /** Nobody was signed in when it was asked last. */
   signedOut?: boolean | undefined;
+  /** Variables the person signed in to it with. They stay when it is updated. */
+  keys?: Record<string, string> | undefined;
   /** What the person chose last in one of its chats. */
   model?: string | undefined;
   /** It was removed. Its chats still say what it was called. */
@@ -34,7 +36,11 @@ export class AddedAgentStore {
 
   constructor(home: string) {
     this.#file = join(home, "agents.json");
-    this.#agents = readJson<Record<string, AddedAgent>>(this.#file) ?? {};
+    const kept = Object.entries(readJson<Record<string, AddedAgent>>(this.#file) ?? {});
+    // Up to 0.2.8 the host of the agents wrote its port and token here on Windows. It ends once the file is another.
+    const agents = kept.filter(([, agent]) => typeof agent === "object");
+    this.#agents = Object.fromEntries(agents);
+    if (agents.length < kept.length) replaceFile(this.#file, JSON.stringify(this.#agents));
   }
 
   all(): Record<string, AddedAgent> {

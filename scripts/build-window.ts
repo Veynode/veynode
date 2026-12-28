@@ -1,12 +1,14 @@
 /**
  * Builds what Electron runs for `vn desktop` and for the web pages in the tabs, and what records these in other
  * browsers (`apps/node/src/main/window/`), into the folder that is given. On a Mac with the icon that its Dock shows:
- * other systems cannot make one.
+ * other systems cannot make one, so what is released has that among its programs (bring-for-mac.ts).
  */
 import { mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-export async function buildWindow(folder: string): Promise<void> {
+import { buildMacIcon } from "./build-mac-icon";
+
+export async function buildWindow(folder: string, withIcon = process.platform === "darwin"): Promise<void> {
   const from = resolve(import.meta.dir, "../apps/node/src/main/window");
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(join(folder, "starter"), { recursive: true });
@@ -40,14 +42,7 @@ export async function buildWindow(folder: string): Promise<void> {
   // Of its window elsewhere.
   await Bun.write(join(folder, "icon.png"), Bun.file(icon));
   await Bun.write(join(folder, "icon.ico"), Bun.file(resolve(import.meta.dir, "../apps/web/public/favicon.ico")));
-  if (process.platform !== "darwin") return;
-  const icons = join(folder, "icon.iconset");
-  mkdirSync(icons);
-  for (const size of [16, 32, 128, 256, 512])
-    for (const scale of size === 512 ? [1] : [1, 2])
-      await Bun.$`sips -z ${size * scale} ${size * scale} ${icon} --out ${join(icons, `icon_${size}x${size}${scale === 2 ? "@2x" : ""}.png`)}`.quiet();
-  await Bun.$`iconutil -c icns ${icons} -o ${join(folder, "icon.icns")}`;
-  rmSync(icons, { recursive: true });
+  if (withIcon) await buildMacIcon(join(folder, "icon.icns"), folder);
 }
 
 if (import.meta.main) await buildWindow(resolve(process.argv[2]!));

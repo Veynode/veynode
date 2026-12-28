@@ -14,7 +14,7 @@ type Asked = { place: Place | undefined; name: string; client?: Client; from: st
 
 const CLIENT_DIALOG = "server-client"
 
-const hasBrowser = ({ view: { webEngines, config } }: Place): boolean =>
+export const hasBrowser = ({ view: { webEngines, config } }: Place): boolean =>
   webEngines !== undefined && engineOf(webEngines, config.web) !== undefined
 
 /**
@@ -109,6 +109,19 @@ export function useServerSignIn(place: Place | undefined, options?: { onSuccess?
   }
 }
 
+/** Signs in to a server of the chat's computer, by its name: the agent asked for that. */
+export function useSignInFromChat(sessionId: string) {
+  const { signIn } = useSigningIn()
+  return (name: string) => {
+    const place = nodes.of(sessionId)
+    const server = place.view.servers.find((one) => one.name === name)
+    if (!server) return toast.error(`${name} is not there any more`, { sticker: "cloud" })
+    const whyNot = whyNoSignIn(place)
+    if (whyNot !== undefined) return toast.error("You cannot sign in from here", { sticker: "cloud", detail: whyNot })
+    signIn(place, server)
+  }
+}
+
 /** Opens a tab. Where that is an App whose server wants the person to sign in first, it offers them that. */
 export function useOpenTabThere() {
   const { signIn } = useSigningIn()
@@ -117,11 +130,17 @@ export function useOpenTabThere() {
     try {
       return await node.request("bench/open", params)
     } catch (error) {
-      const place = nodes.of(params.sessionId)
-      const server = params.kind === "entry" && place.view.servers.find(({ name }) => name === params.server)
-      if (!server || server.status !== "sign_in" || whyNoSignIn(place) !== undefined) throw error
+      if (params.kind !== "entry") throw error
+      const place = params.of === undefined ? nodes.of(params.sessionId) : nodes.at(params.of)
+      const server = place?.view.servers.find(({ name }) => name === params.server)
+      if (!place || !server || server.status !== "sign_in" || whyNoSignIn(place) !== undefined) throw error
       const about = { sticker: "cloud", detail: "Its Apps need your account" } as const
-      toast.offer(`Not signed in to ${server.name}`, "Sign in", () => signIn(place, server), about)
+      toast.offer(
+        `Not signed in to ${server.name}${params.of === undefined ? "" : ` on ${place.name}`}`,
+        "Sign in",
+        () => signIn(place, server),
+        about,
+      )
       // It is told.
       throw new DOMException("", "AbortError")
     }

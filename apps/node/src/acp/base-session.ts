@@ -4,16 +4,20 @@ import {
   type Answer,
   type Appearance,
   type BenchTab,
+  canRun,
   canSend,
   type ChosenIcon,
   type FileContent,
   type FileListing,
   type FoundFiles,
+  type NamedAgent,
   type Params,
   type PermissionOption,
   type Session,
   type SessionEntry,
   type SessionEvent,
+  type StoreApp,
+  type WrittenFile,
 } from "@veynode/protocol";
 import { basename, dirname, resolve } from "node:path";
 
@@ -27,7 +31,10 @@ import { Hidden } from "../bench/hidden";
 import type { TerminalClient } from "../bench/terminal-client";
 import { Terminals } from "../bench/terminals";
 import type { WebPages } from "../bench/web/pages";
-import type { Work } from "../mcp/letter-tools";
+import { writeFile } from "../bench/write-file";
+import type { Outcome, Work } from "../mcp/letter-tools";
+import type { OtherComputer } from "../mcp/other-computer";
+import type { AllRunning } from "../mcp/running-tools";
 import type { House } from "../mcp/person-tools";
 import type { McpEntry } from "../mcp/entry";
 import type { Screens } from "../mcp/screens";
@@ -37,6 +44,7 @@ import { SessionApps } from "../mcp/session-apps";
 import { plainPath } from "../programs";
 import type { ConfigStore } from "../store/config";
 import type { BackTo, SessionRecord, SessionStore } from "../store/session-store";
+import type { SuggestedApps } from "../store/suggested-apps";
 import type { Awake } from "./awake";
 import type { AgentKeeper } from "./agent-keeper";
 import type { IdleAgents } from "./idle-agents";
@@ -73,10 +81,36 @@ export type Around = {
   chats: House["chats"] & {
     begin: (agent: string, folder: string, text: string, how: Work & { by: string }) => string;
     models: (agent: string) => { id: string; name: string }[];
+    /** How its work came out. Undefined while it goes on. */
+    outcome: (id: string, most: number) => Outcome | undefined;
+    /** Those that can be given work by name. */
+    named: () => NamedAgent[];
   };
+  /** What Veynode itself keeps and no log is to have, as it is now: an agent may print a file with it. */
+  secrets: () => readonly string[];
+  /** What runs beside all sessions, for the agent that looks after it. */
+  running: AllRunning;
+  /** The Apps of the Marketplace that this computer can run. */
+  storeApps: () => Promise<StoreApp[]>;
+  /** Which of them agents have named by themselves, or the person did not want. */
+  suggested: SuggestedApps;
   letters: Letters;
   /** What agents do at set times. */
-  scheduled: Pick<Scheduled, "all" | "find" | "set" | "remove" | "allow" | "waitsFor" | "rests" | "noteFor">;
+  scheduled: Pick<
+    Scheduled,
+    | "all"
+    | "find"
+    | "set"
+    | "remove"
+    | "pause"
+    | "run"
+    | "resultOf"
+    | "allow"
+    | "waitsFor"
+    | "rests"
+    | "gone"
+    | "noteFor"
+  >;
   /** Changes how the pages look that have this session open. How many there are. */
   appear: (sessionId: string, appearance: Appearance) => number;
   /** The log of another chat, for an agent whose person named it. */
@@ -85,6 +119,8 @@ export type Around = {
   originMoved: (agentSessionId: string, backTo?: () => BackTo | undefined) => void;
   terminals: TerminalClient;
   screens: Screens;
+  /** The person's other computers, as they are now. */
+  others: () => OtherComputer[];
   web: WebPages;
   /** Whether this address of this computer is one of Veynode's own. */
   isVeynode: (url: string) => boolean;
@@ -118,6 +154,7 @@ export abstract class BaseSession {
   /** What its agent uses now. */
   protected readonly atWork: AtWork;
   #hidden: Hidden | undefined;
+  readonly #secrets: Around["secrets"];
   /** The node is done with it: what still happens in it goes nowhere. */
   protected over = false;
   #events: Log | undefined;
@@ -127,7 +164,7 @@ export abstract class BaseSession {
 
   /** `main`: the terminal it is, what is typed into that first, and what hears that Return was pressed in it. */
   constructor(
-    { store, servers, config, terminals, web, listener }: Around,
+    { store, servers, others, config, terminals, web, secrets, listener }: Around,
     record: SessionRecord,
     main?: { id: string; first: string | undefined; onReturn: () => void },
   ) {
@@ -135,7 +172,13 @@ export abstract class BaseSession {
     this.servers = servers;
     this.listener = listener;
     this.record = record;
+    this.#secrets = secrets;
     const { id, cwd, noFolder } = record.session;
+    // Archived when that did not close its tabs yet.
+    if (record.session.archivedAt !== undefined && !record.putAway) {
+      record.putAway = (record.bench ?? []).filter(canRun);
+      record.bench = (record.bench ?? []).filter((tab) => !canRun(tab));
+    }
     const tabs = (record.bench ?? [])
       // What it had begun has ended with the node before.
       .filter((tab) => tab.kind !== "web" || !tab.signIn)
@@ -171,6 +214,8 @@ export abstract class BaseSession {
     const isSide = record.session.parentSessionId !== undefined;
     this.allowances = new Allowances(() => this.tellAllowed(), isSide ? undefined : kept);
     this.apps = new SessionApps(servers, {
+      id,
+      others,
       allowances: this.allowances,
       where: { folder: cwd, alone: noFolder === true },
       fileAt: async (path) => {
@@ -186,7 +231,13 @@ export abstract class BaseSession {
         return store.keepView(id, view);
       },
       readView: (view) => store.readView(id, view),
+      readState: (appId) => store.readAppState(id, appId),
+      keepState: (appId, state) => {
+        if (this.over) throw new Error("This chat does not exist any more");
+        store.keepAppState(id, appId, state);
+      },
       onNotes: (notes) => this.over || listener.onState(id, { notes }),
+      onComing: (appsComing) => this.over || listener.onState(id, { appsComing }),
       onUse: (appId) => this.atWork.uses({ id: `app-${appId}`, kind: "app", appId, ...this.apps.tab(appId) }),
       name: record.isSidebar ? "Tabs" : "this chat",
     });
@@ -262,13 +313,45 @@ export abstract class BaseSession {
     this.setSession({ title });
   }
 
-  /** Puts it away, or takes it back. */
-  archive(archived: boolean, at = Date.now()): void {
+  /** Puts it away with its tabs, or takes it back. `isAtWork`: whether that side chat still does something. */
+  archive(archived: boolean, at = Date.now(), isAtWork: (sideChat: string) => boolean = () => false): void {
     if (this.draft || this.session.parentSessionId !== undefined)
       throw new Error("Only a chat of the list can be archived");
     if (archived && isBusy(this.session)) throw new Error("This chat is still working or waits for you");
-    if (archived !== (this.session.archivedAt !== undefined))
-      this.setSession({ archivedAt: archived ? at : undefined, unseen: undefined });
+    if (archived === (this.session.archivedAt !== undefined)) return;
+    this.setSession({ archivedAt: archived ? at : undefined, unseen: undefined });
+    if (archived) this.#putTabsAway(isAtWork);
+  }
+
+  /** Nothing goes on in what is archived. The tabs that only show what is there stay. */
+  #putTabsAway(isAtWork: (sideChat: string) => boolean): void {
+    const away = this.bench.state.tabs.filter(
+      (tab) => canRun(tab) && !(tab.kind === "chat" && isAtWork(tab.sessionId)),
+    );
+    this.record.putAway = away;
+    // A side chat whose tab is closed is deleted a minute later: it is only taken off.
+    for (const tab of away) if (tab.kind === "chat") this.bench.drop(tab.id);
+    this.bench.close(away.map(({ id }) => id));
+    this.save();
+  }
+
+  #bringTabsBack(): void {
+    const away = this.record.putAway ?? [];
+    this.record.putAway = undefined;
+    const kept = new Set(this.bench.all.map(({ id }) => id));
+    for (const tab of away) {
+      if (kept.has(tab.id)) this.bench.reopen(tab.id);
+      // The shell of a terminal has ended by now, with all that was in it.
+      else if (tab.kind !== "terminal") this.bench.open(tab);
+    }
+    this.save();
+  }
+
+  /** Whether it has the tab of this side chat, or gets it back once it is not archived any more. */
+  hasSideChat(id: string): boolean {
+    return [...this.bench.all, ...(this.record.putAway ?? [])].some(
+      (tab) => tab.kind === "chat" && tab.sessionId === id,
+    );
   }
 
   /** Keeps it at the top of the list, or no longer. */
@@ -299,7 +382,17 @@ export abstract class BaseSession {
     const at = resolve(this.session.cwd, path);
     if (within && isElsewhere(at)) throw new Error("This is on another computer");
     if (!(await this.mayRead(at))) throw new Error("This file is outside the chat's folder");
-    return readFile(at, known, within);
+    const found = await readFile(at, known, within);
+    if (!found || !("edit" in found) || (await this.#mayWrite(at))) return found;
+    const { edit: _, ...shown } = found;
+    return shown;
+  }
+
+  /** Changes a file for the person, unless somebody else has done so since they read that `version`. */
+  async writeFile({ path, text, version }: Omit<Params<"file/write">, "sessionId">): Promise<WrittenFile> {
+    const at = resolve(this.session.cwd, path);
+    if (!(await this.#mayWrite(at))) throw new Error("This file is outside the chat's folder");
+    return writeFile(at, text, version);
   }
 
   /** Where that file changes. A link and what it leads to may be in two folders. */
@@ -335,6 +428,13 @@ export abstract class BaseSession {
     }
     this.#given.add(path);
     return true;
+  }
+
+  /** Fewer than are read: one in its folders, wherever a link on the way leads, or one that its agent wrote. */
+  async #mayWrite(path: string): Promise<boolean> {
+    const { cwd, folders = [] } = this.session;
+    for (const folder of [cwd, ...folders]) if (await isInside(path, folder)) return true;
+    return wrote(this.events, cwd, path);
   }
 
   /** It was read in another session, and its tab came from there. */
@@ -390,16 +490,18 @@ export abstract class BaseSession {
   }
 
   /**
-   * What the person gave for a place and nobody else is to see. Of what was given before the node was started it knows
-   * what is in a file, before anything is told or written.
+   * What the person gave for a place and nobody else is to see, and what Veynode itself keeps. Of what was
+   * given before the node was started it knows what is in a file, before anything is told or written.
    */
   get hidden(): Hidden {
-    if (this.#hidden) return this.#hidden;
-    this.#hidden = new Hidden();
-    for (const { path, name } of this.record.secrets ?? []) {
-      const secret = readFromEnvFile(this.session.cwd, path, name);
-      if (secret) this.#hidden.add(secret);
+    if (!this.#hidden) {
+      this.#hidden = new Hidden();
+      for (const { path, name } of this.record.secrets ?? []) {
+        const secret = readFromEnvFile(this.session.cwd, path, name);
+        if (secret) this.#hidden.add(secret);
+      }
     }
+    this.#hidden.know(this.#secrets());
     return this.#hidden;
   }
 
@@ -450,6 +552,7 @@ export abstract class BaseSession {
     if (this.draft || this.over) return;
     this.save();
     this.listener.onSession(this.session);
+    if (this.session.archivedAt === undefined && this.record.putAway) this.#bringTabsBack();
   }
 
   #keepBench(tabs: BenchTab[]): void {

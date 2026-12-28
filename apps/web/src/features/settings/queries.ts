@@ -1,8 +1,10 @@
 import { queryOptions } from "@tanstack/react-query"
-import { DISK_SINCE, type Results } from "@veynode/protocol"
+import { DISK_SINCE, type Results, type Route, ROUTES_SINCE } from "@veynode/protocol"
 
 import { HOSTED } from "../../data/hosted"
+import { node } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
+import { accountQuery } from "../../shell/account"
 
 /** What makes a passkey, where one can be made: it belongs to an address, so only on a page of the gateway. */
 export const addPasskeyQuery = queryOptions({
@@ -13,6 +15,12 @@ export const addPasskeyQuery = queryOptions({
     return hasPasskeys() ? addPasskey : null
   },
   staleTime: Infinity,
+})
+
+/** Under the account's key, so that a change of that asks for it again. */
+export const providersQuery = queryOptions({
+  queryKey: [...accountQuery.queryKey, "providers"],
+  queryFn: () => node.request("account/providers", {}),
 })
 
 /** The sites that may know who the person is, in the browser of a computer. It may have to start for that. */
@@ -29,4 +37,18 @@ export const diskQuery = (place: Place) =>
     queryFn: () => place.node.request("disk/status", {}),
     enabled: place.view.status === "online" && place.view.protocol >= DISK_SINCE,
     refetchOnWindowFocus: true,
+  })
+
+/** Often enough to see it change, and seldom enough not to be the reason: a line is there only while much is said. */
+const ROUTE_MS = 3000
+
+/** How it is reached from here: by the page itself, or by the computer this page comes from. */
+export const routeQuery = ({ id = "", view }: Place) =>
+  queryOptions({
+    queryKey: ["route", id],
+    queryFn: async (): Promise<Route | null> =>
+      HOSTED ? (await import("../../data/far/call")).routeTo(id) : node.request("computer/route", { id }),
+    enabled: id !== "" && view.status === "online" && (HOSTED || node.view().protocol >= ROUTES_SINCE),
+    refetchInterval: ROUTE_MS,
+    gcTime: 0,
   })

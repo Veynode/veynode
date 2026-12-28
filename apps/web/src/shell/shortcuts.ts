@@ -8,6 +8,7 @@ export type Deed =
   | "previous-tab"
   | "sidebar"
   | "shortcuts"
+  | "settings"
 
 /**
  * `key`: the letter or sign, wherever a keyboard has it. `code`: the place on the keyboard, for signs that are another
@@ -45,6 +46,7 @@ export const SHORTCUTS: Shortcut[] = [
     inWindow: "Shift+Ctrl+Tab",
   },
   { deed: "sidebar", name: "Show or hide the sidebar", combo: { key: "b", main: true } },
+  { deed: "settings", name: "Settings", combo: { code: "Comma", main: true }, inWindow: "Main+," },
   { deed: "shortcuts", name: "Keyboard shortcuts", combo: { key: "/", main: true }, inWindow: "Main+/" },
   { deed: "shortcuts", name: "The same, outside a field", combo: { key: "?" } },
 ]

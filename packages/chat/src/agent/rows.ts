@@ -8,12 +8,17 @@ const PAUSE = 60 * 60 * 1000
 
 /**
  * The air above a row, by the one before it. A paragraph after a paragraph has more than words and work, and so has what
- * comes of a prompt. A prompt right after a prompt has less. The next turn stands apart: by 48px, of which the row at the
- * end of an answer has 32 (`TurnEnd`), and by 40 where there is none.
+ * is the answer to a prompt. A prompt right after a prompt has less. The next turn stands apart: by 48px, of which the
+ * row at the end of an answer has 32 (`TurnEnd`), and by 40 where there is none.
  */
 const GAP = 16
 const PARAGRAPH = 20
 const ANSWER = 20
+/**
+ * A line of what goes on is close to its prompt, so that the talk goes up by little more than what was sent: the first
+ * words of the answer are what pushes it up. A first step stays there too, in the place of the line that said it thinks.
+ */
+const LINE = 8
 const TURN = 40
 const RUN = 4
 /** Of that the time above a prompt brings so much itself (`TimeMark`). */
@@ -23,7 +28,10 @@ const TIME = 8
 export type Row = {
   id: string
   item: TimelineItem
-  /** Of several steps in a row, which are one line: all of them. `item` is the first. */
+  /**
+   * Of several steps in a row, which are one line: all of them. `item` is the first. Of the last one while more may come
+   * also when it is alone.
+   */
   steps: Step[] | undefined
   /** Of several pictures of the agent in a row, which stand side by side: all of them. `item` is the first. */
   pictures?: ImageItem[] | undefined
@@ -34,7 +42,7 @@ export type Row = {
   live: boolean
   /** The turn it is in goes on. */
   running: boolean
-  /** So does this line of steps, though none of them runs: when the last thing came. */
+  /** So does this line of steps, or this thought, though nothing in it runs: when the last thing came. */
   still?: number | undefined
   /**
    * Its turn ended with it, and this is what the agent said last in that: from the last thing it did on. Under it is the
@@ -57,7 +65,12 @@ export type Row = {
   density?: number | undefined
   /** Its App runs here, and is so high. */
   appHeight?: number | undefined
+  /** What the agent began to use with it, under it. */
+  watched?: Watched[] | undefined
 }
+
+/** The card of a page or a screen that the agent uses. `at`: the call it began that with. `isOpen`: with its picture. */
+export type Watched = { id: string; at: string }
 
 /** What is said or asked, not each step of the work. */
 const isNews = (item: TimelineItem) =>
@@ -84,7 +97,8 @@ function listOf<T extends TimelineItem>(call: TimelineItem, now: T[]): T[] {
 /** A step of the work that is not for itself: no App or workflow, no plan to agree to, nothing that waits for the person. */
 function stepIn({ item, nested }: Row): Step | undefined {
   if (item.kind === "thought") return { item, nested }
-  if (item.kind !== "tool" || item.app || item.workflow || waits(item) || nested.some(waits)) return undefined
+  if (item.kind !== "tool" || item.app || item.workflow || item.card || waits(item) || nested.some(waits))
+    return undefined
   return item.toolKind === "switch_mode" && textOf(item) !== "" ? undefined : { item, nested }
 }
 
@@ -102,13 +116,13 @@ function runOf(now: Step[]): Step[] {
   return now
 }
 
-/** All that was done between two things that are said is one row. A single step stays as it is. */
-function folded(rows: Row[]): Row[] {
+/** All that was done between two things that are said is one row. A single step stays as it is once no more can come. */
+function folded(rows: Row[], running: boolean): Row[] {
   const all: Row[] = []
   let run: { row: Row; step: Step }[] = []
-  const end = () => {
+  const end = (grows = false) => {
     const first = run[0]?.row
-    if (first && run.length > 1 && run.some(({ step }) => step.item.kind === "tool"))
+    if (first && (run.length > 1 || grows) && run.some(({ step }) => step.item.kind === "tool"))
       all.push({
         ...first,
         steps: runOf(run.map(({ step }) => step)),
@@ -126,7 +140,7 @@ function folded(rows: Row[]): Row[] {
       all.push(row)
     }
   }
-  end()
+  end(running)
   return all
 }
 
@@ -161,12 +175,18 @@ function endTurns(rows: Row[], isOver: boolean): Row | undefined {
   return latest
 }
 
-/** The air between a row and what the agent does next. */
-export const airUnder = (row: Row | undefined) => (row?.item.kind === "prompt" ? ANSWER : GAP)
+/** The air between a row and the line under it that says what goes on. */
+export const airUnder = (row: Row | undefined) => (row?.item.kind === "prompt" ? LINE : GAP)
+
+/** It is a line, and no card. */
+const isLine = (item: TimelineItem) =>
+  item.kind === "thought" ||
+  (item.kind === "tool" && !item.app && !item.workflow && !item.card) ||
+  (item.kind === "notice" && item.about === undefined)
 
 function airAbove({ item, time, joins }: Row, before: Row | undefined): number {
   if (item.kind === "text" && before?.item.kind === "text") return PARAGRAPH
-  if (item.kind !== "prompt") return airUnder(before)
+  if (item.kind !== "prompt") return before?.item.kind !== "prompt" ? GAP : isLine(item) ? LINE : ANSWER
   if (joins?.startsWith("above")) return RUN
   const air = !before || before.ends || before.item.kind === "prompt" ? GAP : TURN
   return time === undefined ? air : air - TIME
@@ -176,7 +196,10 @@ function airAbove({ item, time, joins }: Row, before: Row | undefined): number {
 const holdsUp = (item: TimelineItem) => item.kind !== "takeover" && item.kind !== "secret" && waits(item)
 
 /** Whether an item shows by itself that work goes on. */
-const busy = (item: TimelineItem | undefined) => (item?.kind === "tool" || item?.kind === "thought") && runs({ item })
+const busy = (item: TimelineItem | undefined) =>
+  item?.kind === "notice"
+    ? item.summary === "running"
+    : (item?.kind === "tool" || item?.kind === "thought") && runs({ item })
 
 /** The agent works, and nothing says so: nothing that it does runs, and it does not wait for an answer. */
 export const isStill = ({ running, items, cut }: Timeline, end: Row | undefined): boolean =>
@@ -194,6 +217,29 @@ export function isUnanswered({ running, items }: Timeline): boolean {
   if (!newest.waited) return true
   const before = items.findLast(({ kind }) => kind !== "prompt")
   return !before || ((before.kind === "text" || before.kind === "notice") && before.turnEndedAt !== undefined)
+}
+
+/** It asked the person something, and does not any more: its card went, and a line or two is in its place. */
+const hasAsked = (item: TimelineItem) => {
+  if (item.kind === "tool")
+    return item.ask !== undefined && (!waits(item) || item.status === "stopped" || item.status === "unknown")
+  return (item.kind === "question" || item.kind === "takeover" || item.kind === "secret") && !waits(item)
+}
+
+/**
+ * What the talk keeps its height for (`holdsRoom` of `MessageList`). `by` is another id with each card that goes: that of
+ * a failure after which it was asked to go on, and those that asked the person something. What comes next fills the
+ * room, so the talk does not come down with each answer and go up again. A prompt that waited comes in the middle of the
+ * work, and begins no `turn`.
+ */
+export function roomHeldFor({ items, cut }: Timeline): { turn?: string | undefined; by?: string | undefined } {
+  // The end is not here: the room would be in the middle of the talk.
+  if (cut) return {}
+  const at = items.findLastIndex((item) => item.kind === "prompt" && !item.waited)
+  const turn = items.slice(at + 1)
+  const failed = turn.findLast((item) => item.kind === "notice" && item.past)
+  const asked = turn.filter(hasAsked).length
+  return { turn: items[at]?.id, by: failed || asked > 0 ? `${failed?.id ?? ""} ${asked}` : undefined }
 }
 
 /** The rows of a session: its own items, with those of its subagents under the calls that started them. */
@@ -255,7 +301,7 @@ export function rowsOf(timeline: Timeline): Row[] {
     if (list) row.nested = listOf(row.item, list)
     if (row.pictures) row.pictures = listOf(row.item, row.pictures)
   }
-  const all = folded(rows)
+  const all = folded(rows, running)
   if (running)
     for (const row of all.slice(
       Math.max(
@@ -272,8 +318,26 @@ export function rowsOf(timeline: Timeline): Row[] {
   const last = all.at(-1)
   if (last) last.live = running
   if (last?.item.kind === "notice" && last.item.about !== undefined && !running && !timeline.cut) last.fails = true
-  if (last?.steps && isStill(timeline, last)) last.still = timeline.at
+  if (last && (last.steps || last.item.kind === "thought") && isStill(timeline, last)) last.still = timeline.at
   return all
+}
+
+/** The last cards under a row: the same list again while they are the same. */
+const cards = new WeakMap<TimelineItem, Watched[]>()
+
+/** The rows with these cards, each under the one that its call is in now. */
+export function withWatched(rows: Row[], watched: Watched[]): Row[] {
+  if (watched.length === 0) return rows
+  return rows.map((row) => {
+    const { item, steps } = row
+    if (item.kind !== "tool" && !steps) return row
+    const own = watched.filter(({ at }) => at === item.id || steps?.some((step) => step.item.id === at))
+    if (own.length === 0) return row
+    const last = cards.get(item)
+    const isSame = last?.length === own.length && last.every(({ id }, i) => own[i]!.id === id)
+    if (!isSame) cards.set(item, own)
+    return { ...row, watched: isSame ? last : own }
+  })
 }
 
 /** One of the files that a call changed, where it changed several: each has a line of its own. */

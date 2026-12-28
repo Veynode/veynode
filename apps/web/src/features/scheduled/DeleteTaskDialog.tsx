@@ -31,7 +31,10 @@ export const DeleteTaskDialog: OverlayComponent = ({ overlay, close }) => {
       <DialogHeader>
         <DialogTitle className="line-clamp-2 wrap-anywhere">Delete “{last.task.name}”?</DialogTitle>
         <DialogDescription>
-          What came of it goes too, but for the chats that you went on with. This cannot be undone.
+          {last.task.chat === undefined
+            ? "What came of it goes too, but for the chats that you went on with."
+            : "The chat it goes on in stays."}{" "}
+          This cannot be undone.
         </DialogDescription>
       </DialogHeader>
       <DialogAnswers>

@@ -1,22 +1,36 @@
 import type { Command, PromptContent, SessionState } from "@veynode/protocol"
 import { Spinner, toast } from "@veynode/ui"
 import { XIcon } from "lucide-react"
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import {
+  type ComponentProps,
+  use,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react"
 
 import { Composer } from "../composer/Composer"
+import { useChatRoom } from "../room/context"
+import { leavingFrom } from "../room/leaving"
 import { AddMenu, type Source } from "./AddMenu"
 import { shellIn } from "./asked"
 import { AttachedFile } from "./AttachedFile"
-import { attach, MOST_BYTES, PICTURE_TYPES, sizeOf, weightOf } from "./attachments"
+import { attach, MOST_BYTES, PICTURE_TYPES, sizeOf, weightOf, type Attachment } from "./attachments"
 import type { OnConfigure } from "./choices"
-import { askedAfresh, withCommand } from "./commands"
+import { askedAfresh, commandsIn, withCommand } from "./commands"
 import { ConfigBar, type ConfigBarProps } from "./ConfigBar"
-import { mentionsIn, PathIcon } from "./mentions"
-import { shownOf, unsentId } from "./pictures"
+import { apartFrom, erasedAt, farIn, MentionIconContext, mentionsIn, PathIcon } from "./mentions"
+import { looksAs } from "./look"
+import { isPictured, shownOf, unsentId } from "./pictures"
+import { CardPicture } from "./PictureTiles"
 import { askedAside } from "./prompt-text"
+import { SharedNotes } from "./SharedNotes"
 import { getsSmaller } from "./smaller"
 import { wordsThatShine } from "./ultracode"
-import { haveRead, nothingUnsent, promptOf, sendAll, type Unsent } from "./unsent"
+import { haveRead, nothingUnsent, promptOf, replaced, sendAll, type Unsent } from "./unsent"
 import { useDroppedFiles } from "./use-dropped-files"
 import { useRecall } from "./use-recall"
 import { type Mentions, useSuggestions } from "./use-suggestions"
@@ -76,6 +90,8 @@ export type AgentComposerProps = {
   end?: ReactNode
   /** A picture that is not sent was pressed, by its id in `unsentPicturesOf`. */
   onPicture?: ((id: string) => void) | undefined
+  /** Something else that is not sent was pressed: words, or a video or a sound. Its id is as that of a picture. */
+  onOpen?: ((id: string, as: "text" | "media") => void) | undefined
 }
 
 const notKnown = { details: null }
@@ -106,10 +122,22 @@ export function AgentComposer({
   context = notKnown,
   end,
   onPicture,
+  onOpen,
 }: AgentComposerProps) {
   const own = useState(nothingUnsent)
-  const [{ text, attached, starting, reading }, change] = unsent ?? own
-  const setText = (words: string) => change((now) => (now.starting ? now : { ...now, text: words }))
+  const [{ text, attached, named = [], starting, reading }, change] = unsent ?? own
+  /** What the words ask on the side, if they do. */
+  const asideIn = (words: string) => (onAside ? askedAside(words) : undefined)
+  const nameable = mentions
+    ? [...mentions.offered, ...mentions.chats, ...mentions.apps, ...(mentions.models ?? [])]
+    : []
+  // A side chat has nothing of the other computers.
+  const isNear = ({ far }: { far?: unknown }) => far === undefined
+  const isAside = asideIn(text) !== undefined
+  const offered = isAside ? nameable.filter(isNear) : nameable
+  const setText = (words: string) =>
+    change((now) => (now.starting ? now : { ...now, text: words, named: farIn(words, nameable, now.named) }))
+  const room = useChatRoom()
   const box = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const hasAside = onAside !== undefined
@@ -139,12 +167,23 @@ export function AgentComposer({
   }
   const replace = (from: number, to: number, words: string) =>
     put(text.slice(0, from) + words + text.slice(to), from + words.length)
-  const menu = useSuggestions({ text, caret, commands, named: state.commands, mentions, onTake: replace })
-  const nameable = mentions ? [...mentions.offered, ...mentions.chats, ...mentions.apps] : []
-  const marks = mentionsIn(text, nameable).map(({ from, to, known: one, path }) => ({
+  const menu = useSuggestions({
+    ...{ text, caret, commands, named: state.commands, onTake: replace },
+    mentions: mentions && {
+      ...mentions,
+      ...(isAside && { offered: mentions.offered.filter(isNear), apps: mentions.apps.filter(isNear) }),
+    },
+  })
+  const iconOf = use(MentionIconContext)
+  // Its tab was closed, or its computer is away.
+  const noted = named.map((far) => ({ name: far.name, icon: iconOf(far, 20), far }))
+  const found = mentionsIn(text, [...nameable, ...noted]).filter(({ known }) => !isAside || !known || isNear(known))
+  const inWords = apartFrom(found, commandsIn(text, commands, state.commands))
+  const names = found.map(({ from, to, known: one, path }) => ({
     ...{ from, to },
     icon: one ? one.icon : <PathIcon path={path} size={20} />,
   }))
+  const marks: ComponentProps<typeof Composer>["marks"] = [...names, ...inWords]
   const recall = useRecall(onRecall, (words) => {
     menu.close(words)
     put(words, words.length)
@@ -159,8 +198,6 @@ export function AgentComposer({
   /** Those of the person's commands that run now. */
   const [shells, setShells] = useState<{ command: string }[]>([])
   const shell = onShell && shellIn(text)
-  /** What the words ask on the side, if they do. */
-  const asideIn = (words: string) => (onAside ? askedAside(words) : undefined)
 
   const afreshIn = (words: string) => (onAfresh ? askedAfresh(words, state.commands) : undefined)
   /** Not for the turn that runs, nor for a later one. */
@@ -238,9 +275,11 @@ export function AgentComposer({
     }
     const aside = asideIn(words)
     const to = aside === undefined || !onAside ? onSend : onAside
-    const prompt = promptOf({ text: aside ?? words, attached })
+    const sent = { attached, named: farIn(words, nameable, named) }
+    const prompt = promptOf({ ...sent, text: aside ?? words })
+    if (room && box.current) room.leaving.current = aside === undefined ? leavingFrom(box.current) : undefined
     try {
-      if (!first) return await sendAll(change, { text: words, attached }, () => to(prompt))
+      if (!first) return await sendAll(change, { ...sent, text: words }, () => to(prompt))
       change((now) => ({ ...now, starting: true }))
       await to(prompt)
     } catch (error) {
@@ -267,6 +306,14 @@ export function AgentComposer({
     if (event.defaultPrevented) return
     const withControl = event.ctrlKey || event.metaKey
     const { selectionStart: from, selectionEnd: to } = event.currentTarget
+    const erased = shell === undefined && !withControl && from === to ? erasedAt(marks, from, key) : undefined
+    if (erased) {
+      event.preventDefault()
+      event.currentTarget.setSelectionRange(erased.from, erased.to)
+      // The only way to change a field that the browser can undo.
+      document.execCommand("delete")
+      return
+    }
     if (key === "ArrowUp" || key === "ArrowDown") {
       const takesBack = key === "ArrowUp" && waits && !withControl && !event.shiftKey && !event.altKey
       if (!takesBack || !isAtTop(event.currentTarget)) return recall(event)
@@ -323,105 +370,105 @@ export function AgentComposer({
               button={button}
               hasFolder={onFolder !== undefined}
               onSource={choose}
-              later={onLater && { onOpen: onLater, disabled: !canSend || isApart }}
+              onLater={canSend && !isApart ? onLater : undefined}
               config={state.config}
               onConfigure={onConfigure}
               commands={state.commands}
               starting={state.starting}
               text={text}
               onCommand={(name) => setText(withCommand(text, name, commands))}
-              mentions={mentions && nameable}
+              mentions={mentions && offered}
               onMention={mention}
               editor={field}
             />
           )}
           top={
-            attached.length + state.notes.length + reading.length + shells.length > 0 && (
-              // 8px from the capsule's edge, so a corner of 14px runs along its 22px.
-              <div className="flex flex-wrap gap-2 p-1 pb-2">
-                {shells.map(({ command }, i) => (
-                  <AttachedFile
-                    key={i}
-                    name={command}
-                    detail="Running"
-                    sticker="terminal"
-                    className="h-14 max-w-56 rounded-lg border pr-3 pl-2.5"
-                  />
-                ))}
-                {state.notes.map(({ appId, title, server }) => (
-                  <div key={appId} className="relative max-w-full min-w-0">
-                    <AttachedFile app={server} name={title} className="h-14 max-w-56 rounded-lg border pr-6 pl-2.5" />
-                    <button
-                      type="button"
-                      data-slot="composer-remove"
-                      aria-label={`Leave out ${title}`}
-                      // Whoever is writing goes on.
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => onForget?.(appId)}
-                    >
-                      <XIcon className="size-3" />
-                    </button>
-                  </div>
-                ))}
-                {attached.map((one, i) => (
-                  <div key={i} className="relative max-w-full min-w-0">
-                    {one.content.type === "image" ? (
+            <>
+              <SharedNotes notes={state.notes} onForget={onForget} />
+              {attached.length + reading.length + shells.length > 0 && (
+                // 8px from the capsule's edge, so a corner of 14px runs along its 22px.
+                <div className="flex flex-wrap gap-2 p-1 pb-2">
+                  {shells.map(({ command }, i) => (
+                    <AttachedFile
+                      key={i}
+                      name={command}
+                      detail="Running"
+                      sticker="terminal"
+                      className="h-14 max-w-56 rounded-lg border pr-3 pl-2.5"
+                    />
+                  ))}
+                  {attached.map((one, i) => (
+                    <div key={i} data-attached={i} className="relative max-w-full min-w-0">
+                      {one.content.type === "image" ? (
+                        <button
+                          type="button"
+                          data-picture={unsentId(i)}
+                          aria-label={`Open ${one.name}`}
+                          className="block rounded-lg outline-none"
+                          onClick={() => onPicture?.(unsentId(i))}
+                        >
+                          <img
+                            src={shownOf(one.content).src}
+                            alt={one.name}
+                            // Dragged and let go, it would be there twice.
+                            draggable={false}
+                            className="block size-14 rounded-lg border object-cover"
+                          />
+                        </button>
+                      ) : one.pictures?.[0] ? (
+                        <div data-slot="composer-pictured">
+                          <CardPicture id={unsentId(i)} image={one.pictures[0]} onOpen={onPicture} />
+                          <FileCard
+                            one={one}
+                            onOpen={onOpen && ((as) => onOpen(unsentId(i), as))}
+                            detail={reading.some(({ to }) => to === one) ? "Reading its text…" : one.detail}
+                            sticker={null}
+                            className="pr-6 pl-2.5"
+                          />
+                        </div>
+                      ) : (
+                        <FileCard
+                          one={one}
+                          onPicture={onPicture && (() => onPicture(unsentId(i)))}
+                          onOpen={onOpen && ((as) => onOpen(unsentId(i), as))}
+                          detail={one.detail}
+                          sticker={one.sticker}
+                          className="h-14 max-w-56 rounded-lg border pr-6 pl-2.5"
+                        />
+                      )}
                       <button
                         type="button"
-                        data-picture={unsentId(i)}
-                        aria-label={`Open ${one.name}`}
-                        className="block rounded-lg outline-none"
-                        onClick={() => onPicture?.(unsentId(i))}
+                        data-slot="composer-remove"
+                        aria-label={`Remove ${one.name}`}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => change((now) => replaced(now, one))}
                       >
-                        <img
-                          src={shownOf(one.content).src}
-                          alt={one.name}
-                          // Dragged and let go, it would be there twice.
-                          draggable={false}
-                          className="block size-14 rounded-lg border object-cover"
-                        />
+                        <XIcon className="size-3" />
                       </button>
-                    ) : (
-                      <AttachedFile
-                        name={one.name}
-                        {...(one.content.type === "path" ? { path: one.content.path } : { size: one.size })}
-                        detail={one.detail}
-                        sticker={one.sticker}
-                        className="h-14 max-w-56 rounded-lg border pr-6 pl-2.5"
-                      />
-                    )}
-                    <button
-                      type="button"
-                      data-slot="composer-remove"
-                      aria-label={`Remove ${one.name}`}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() =>
-                        change((now) => ({ ...now, attached: now.attached.filter((other) => other !== one) }))
-                      }
-                    >
-                      <XIcon className="size-3" />
-                    </button>
-                  </div>
-                ))}
-                {reading.map((one, i) => (
-                  <div key={i} className="relative grid size-14 place-items-center rounded-lg border bg-muted">
-                    <Spinner aria-label={`Reading ${one.name}`} />
-                    <button
-                      type="button"
-                      data-slot="composer-remove"
-                      aria-label={`Leave out ${one.name}`}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => {
-                        one.giveUp()
-                        change((now) => haveRead(now, one))
-                      }}
-                    >
-                      <XIcon className="size-3" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )
+                    </div>
+                  ))}
+                  {reading.map((one, i) =>
+                    one.to ? null : (
+                      <div key={i} className="relative grid size-14 place-items-center rounded-lg border bg-muted">
+                        <Spinner aria-label={`Reading ${one.name}`} />
+                        <button
+                          type="button"
+                          data-slot="composer-remove"
+                          aria-label={`Leave out ${one.name}`}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => {
+                            one.giveUp()
+                            change((now) => haveRead(now, one))
+                          }}
+                        >
+                          <XIcon className="size-3" />
+                        </button>
+                      </div>
+                    ),
+                  )}
+                </div>
+              )}
+            </>
           }
         />
       </div>
@@ -445,4 +492,29 @@ function isAtTop(field: HTMLTextAreaElement): boolean {
   const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(field)
   const [line = 0, above = 0, below = 0] = [lineHeight, paddingTop, paddingBottom].map(Number.parseFloat)
   return field.selectionStart === 0 || field.scrollHeight - above - below < 2 * line
+}
+
+type FileCardProps = Pick<ComponentProps<typeof AttachedFile>, "detail" | "sticker" | "className"> & {
+  one: Attachment
+  onPicture?: (() => void) | undefined
+  onOpen: ((as: "text" | "media") => void) | undefined
+}
+
+/** A file that goes along. A press opens it where there is something to see, to read or to play. */
+function FileCard({ one, onPicture, onOpen, ...look }: FileCardProps) {
+  const { name, size, content } = one
+  const file = <AttachedFile name={name} {...(content.type === "path" ? { path: content.path } : { size })} {...look} />
+  const as = looksAs(one)
+  const open = onPicture && isPictured(one) ? onPicture : onOpen && as && (() => onOpen(as))
+  if (!open) return file
+  return (
+    <button
+      type="button"
+      aria-label={`${as === "media" ? "Play" : "Open"} ${name}`}
+      className="block max-w-full min-w-0 rounded-lg text-left outline-none"
+      onClick={open}
+    >
+      {file}
+    </button>
+  )
 }

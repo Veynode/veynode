@@ -1,10 +1,15 @@
 import type { StickerName } from "../parts/Sticker";
 import { $, $$, moves, scrollInto } from "./dom";
+import { emptyDesk, landed, screenOf, things, turnDesk, watch } from "./desk";
+import { drawDesktop } from "./desktop";
+import { fly } from "./flight";
 import { lives, pathOf, turn } from "./frames";
-import { add, hide, put } from "./fly";
-import { isSeen, startLoop, through } from "./loop";
+import { add, hide, layerIn, put, readLayers } from "./fly";
+import { startLamp } from "./lamp";
+import { isSeen, makeWeight, redraw, startLoop, through, wake } from "./loop";
 import { back, clamp, ease, middle, mix, part } from "./maths";
 import { HAND } from "./parts";
+import type { Quad, Rect } from "./quad";
 
 const NARROW = 900;
 const isNarrow = () => innerWidth < NARROW;
@@ -42,7 +47,22 @@ tabs.forEach((tab, i) => {
 });
 
 /**
- * The stickers around the two large headings. x, y: from the middle, in halves of the screen. size: at 1440 px.
+ * What comes out of the two screens on the desk, and floats beside the first heading. x, y: from the middle, in halves
+ * of the first screen; band: on a phone. The first four become the tabs, in their order.
+ */
+const OUT = {
+  globe: { x: -0.79, y: -0.56, size: 118, turn: -14, from: "laptop", band: [-0.8, -30] },
+  git: { x: -0.85, y: 0.5, size: 104, turn: 10, from: "laptop", band: [-0.62, 26] },
+  swift: { x: 0.85, y: 0.5, size: 108, turn: -9, from: "phone", band: [0.66, 24] },
+  kotlin: { x: 0.79, y: -0.56, size: 104, turn: 12, from: "phone", band: [0.82, -30] },
+  terminal: { x: -0.95, y: -0.03, size: 88, turn: 8, from: "laptop", band: null },
+  folder: { x: 0.95, y: -0.03, size: 92, turn: -9, from: "phone", band: null },
+} satisfies Partial<Record<StickerName, object>>;
+type IsOut = keyof typeof OUT;
+const FLOATING = Object.keys(OUT) as IsOut[];
+const TABS = 4;
+/**
+ * The stickers around the last heading. x, y: from the middle, in halves of the screen. size: at 1440 px.
  * band: on a phone they lie in two bands, so far above what is written, and so far under it.
  */
 const RING = {
@@ -56,15 +76,9 @@ const RING = {
   folder: { x: 0.4, y: -0.9, size: 100, turn: -9, band: [0.27, -62] },
   key: { x: -0.88, y: 0.86, size: 84, turn: 16, band: [-0.36, 108] },
   plug: { x: 0.9, y: 0.86, size: 84, turn: -14, band: [0.32, 110] },
-  gear: { x: -0.24, y: 0.92, size: 78, turn: 10, band: [-0.8, 116] },
-  kotlin: { x: 0.22, y: 0.9, size: 90, turn: -8, band: [0.78, 118] },
 } satisfies Partial<Record<StickerName, object>>;
 type InRing = keyof typeof RING;
 const NAMES = Object.keys(RING) as InRing[];
-/** Around the last heading there is a Dock too, and no room for these under it. */
-const AT_END = NAMES.filter((name) => name !== "gear" && name !== "kotlin");
-/** Those that become the tabs, in their order. */
-const DOCKED: InRing[] = ["globe", "git", "swift", "kotlin"];
 const PCS = ["laptop", "server", "mini"] as const;
 
 export function startScroll() {
@@ -72,21 +86,24 @@ export function startScroll() {
   const [pcs, names, board] = [$("#computers"), $(".names"), $(".board")];
   const away = $("#away");
   const phone = $(".phone", stage);
-  const slots = $$(".slot");
   const belts = $$(".belt div");
   const belt = $(".belt");
   const steps = $$(".steps li");
   const [starts, ends] = [$$("[data-from]"), $$(".board [data-to]")];
+  const [screen, glass, desk] = [$(".screen", stage), $(".stack", phone), $(".desk-view")];
+  const slots = $$(".slot");
+  const tablist = $(".tabs");
 
-  for (const name of NAMES) {
-    add(name, name);
-  }
-  for (const name of AT_END) add(`end-${name}`, name);
-  for (const name of PCS) add(`pc-${name}`, name);
+  for (const name of FLOATING) add(name, name);
+  for (const name of NAMES) add(`end-${name}`, name);
+  let born = Infinity;
+  void landed.then(() => (born = performance.now()));
+  const overBoard = layerIn($(".pin", pcs));
+  for (const name of PCS) add(`pc-${name}`, name, overBoard);
 
-  const born = performance.now();
   let step = 0;
   const pointer = { x: 0, y: 0 };
+  const lamps = [startLamp(hero), startLamp(end)];
   const lean = { x: 0, y: 0 };
   window.addEventListener(
     "pointermove",
@@ -94,6 +111,7 @@ export function startScroll() {
       if (e.pointerType !== "mouse") return;
       pointer.x = e.clientX / innerWidth - 0.5;
       pointer.y = e.clientY / innerHeight - 0.5;
+      wake();
     },
     { passive: true },
   );
@@ -101,31 +119,21 @@ export function startScroll() {
   type Words = { box: DOMRect; above: number; under: number };
   const read = (words: HTMLElement): Words => ({
     box: words.getBoundingClientRect(),
-    above: words.firstElementChild!.getBoundingClientRect().top,
+    above: $("h1,h2", words).getBoundingClientRect().top,
     under: words.lastElementChild!.getBoundingClientRect().bottom,
   });
   /** Draws the stickers of the heading that is seen again, where nothing but they moves: it asks the page nothing. */
   let rest: ((now: number) => void) | null = null;
-  let isOdd = false;
+  let rested = 0;
 
-  /**
-   * `arrive`: how far the nth has come from outside. `leave`: how far the page is past them, and `tabs` then the places
-   * that some of them go to.
-   */
-  function ring(
-    prefix: "" | "end-",
-    { box, above, under }: Words,
-    now: number,
-    arrive: (n: number) => number,
-    leave = 0,
-    places: Partial<Record<InRing, { n: number; box: DOMRect }>> | null = null,
-  ) {
+  /** `arrive`: how far the nth has come from outside. */
+  function ring({ box, above, under }: Words, now: number, arrive: (n: number) => number) {
     const narrow = isNarrow();
     const [cx, cy] = middle(box);
     const halfW = Math.min(innerWidth / 2, 820);
     const halfH = Math.min(box.height, innerHeight) / 2;
     const k = narrow ? 0.56 : clamp(Math.min(innerWidth / 1440, innerHeight / 860), 0.7, 1.15);
-    (prefix ? AT_END : NAMES).forEach((name, n) => {
+    NAMES.forEach((name, n) => {
       const { x, y, size, turn, band } = RING[name];
       const [bandX, bandY] = band as [number, number];
       const here = clamp(arrive(n));
@@ -138,53 +146,107 @@ export function startScroll() {
         : cy + y * halfH * 0.92 + bob + lean.y * 36 * depth;
       // In a low window the upper ones would lie on the words.
       if (!narrow && y < -0.7) Y = Math.min(Y, above - (size * k) / 2 - 14);
-      let Z = size * k * Math.max(0, back(here));
-      let R = turn + Math.sin(now / 1500 + n) * 2.5;
-      if (prefix) {
-        X = mix(cx + (X - cx) * 2.6, X, here);
-        if (!narrow) Y = mix(cy + (Y - cy) * 1.9, Y, here);
-        R += (1 - here) * 220 * side;
-      }
-      const slot = places?.[name];
-      if (slot) {
-        const q = ease(part(leave, 0.1 + slot.n * 0.08, 0.7 + slot.n * 0.08));
-        const [slotX, slotY, slotW] = middle(slot.box);
-        X = mix(X, slotX, q) + Math.sin(q * Math.PI) * 90 * side * k;
-        Y = mix(Y, slotY, q);
-        Z = mix(Z, slotW * (slot.n === shown && q === 1 ? 1.18 : 1), q);
-        R = mix(R, side * 360 - 5, q);
-        slots[slot.n]!.classList.toggle("in", q > 0.96);
-      } else if (places && leave > 0) {
-        const far = leave * leave;
-        X += (narrow ? bandX : x) * far * innerWidth * 0.55;
-        Y -= far * innerHeight * (0.15 + depth * 0.35);
-        R += leave * 130 * side;
-      }
-      put(prefix + name, X, Y, Z, R);
+      X = mix(cx + (X - cx) * 2.6, X, here);
+      if (!narrow) Y = mix(cy + (Y - cy) * 1.9, Y, here);
+      const R = turn + Math.sin(now / 1500 + n) * 2.5 + (1 - here) * 220 * side;
+      put(`end-${name}`, X, Y, size * k * Math.max(0, back(here)), R);
     });
   }
 
-  /** The start, and the tabs its stickers become. */
+  /** What of an element is its screen, in px from its own corner. */
+  const partOf = (el: HTMLElement, inner = el): Rect => {
+    const rect = { x: 0, y: 0, w: inner.offsetWidth, h: inner.offsetHeight };
+    for (let one = inner; one !== el; one = one.offsetParent as HTMLElement) {
+      rect.x += one.offsetLeft;
+      rect.y += one.offsetTop;
+    }
+    return rect;
+  };
+
+  /** Takes an element out of a screen on the desk to where it belongs. */
+  function takeOut(name: "laptop" | "phone", el: HTMLElement, inner: HTMLElement, at: DOMRect, t: number) {
+    const isThere = t >= 1;
+    el.classList.toggle("flying", !isThere);
+    el.style.visibility = t <= 0 ? "hidden" : "";
+    el.style.opacity = isThere ? "" : String(part(t, 0, 0.018));
+    el.style.willChange = isThere ? "" : "transform";
+    if (isThere || t <= 0) return void (el.style.transform = "");
+    const home = { x: at.left + el.offsetLeft, y: at.top + el.offsetTop };
+    el.style.transform = fly(name, partOf(el, inner), home, screenOf(name), things.getBoundingClientRect(), t);
+  }
+
+  /** How far the app is out of the screens on the desk. */
+  let out = 0;
+  const weigh = makeWeight(110);
+
+  /** The first screen, and the app that comes out of what stands there. */
   function drawBench(box: DOMRect, now: number) {
     const h = innerHeight;
     rest = null;
-    if (box.bottom <= 0) return NAMES.forEach(hide);
+    readLayers();
+    if (box.bottom <= 0) return FLOATING.forEach(hide);
+    out = weigh(part(h - box.top, 0, h * 0.94), now);
+    const screens = { laptop: screenOf("laptop"), phone: screenOf("phone") };
+    const home = stage.getBoundingClientRect();
+    takeOut("laptop", screen, screen, home, out);
+    // It holds the phone a moment longer, and looks after it.
+    takeOut("phone", phone, glass, home, part(out, 0, 0.018) < 1 ? out : mix(0.018, 1, part(out, 0.05, 1)));
+    if (out > 0.03 && out < 0.9) watch(phone);
+    emptyDesk(part(out, 0.016, 0.034));
+    // It leaves in the blue of the one on the desk, and has its own frame when it is there.
+    phone.style.setProperty("--case", String(1 - part(out, 0.12, 0.55)));
+    tablist.style.opacity = String(part(out, 0.5, 0.9));
     const p = through(box);
-    const words = read(hero);
-    const { top } = words.box;
-    const places = Object.fromEntries(DOCKED.map((name, n) => [name, { n, box: slots[n]!.getBoundingClientRect() }]));
-    rest = (now) => ring("", words, now, (n) => (now - born - 150 - n * 55) / 520, clamp(-top / (h * 0.95)), places);
-    rest(now);
-    const up = ease(clamp((h * 0.9 - box.top) / (h * 0.95)));
-    stage.style.transform = `rotateX(${mix(38, 0, up)}deg) scale(${mix(0.8, 1, up)})`;
-    const come = back(part(p, 0.02, 0.16));
-    // On a phone it is all there is, and comes up with the stage.
-    const narrow = isNarrow();
-    phone.style.transform = narrow
-      ? ""
-      : `translate3d(${mix(70, 0, come)}%,${mix(40, 0, come)}%,0) rotate(${mix(16, 0, come)}deg)`;
-    phone.style.opacity = narrow ? "1" : String(part(p, 0.01, 0.07));
     show(p < 0.27 ? 0 : p < 0.5 ? 1 : p < 0.75 ? 2 : 3);
+
+    const narrow = isNarrow();
+    const words = hero.getBoundingClientRect();
+    const { top: deskTop, width: deskW } = desk.getBoundingClientRect();
+    const places = slots.map((slot) => middle(slot.getBoundingClientRect()));
+    const [cx, cy] = middle(words);
+    const halfW = Math.min(innerWidth / 2, 800);
+    const halfH = Math.min(words.height, h) / 2;
+    const k = narrow ? 0.46 : clamp(Math.min(innerWidth / 1440, h / 860), 0.7, 1.15);
+    const leave = out;
+    rest = (now) =>
+      FLOATING.forEach((name, n) => {
+        const { x, y, size, turn, from, band } = OUT[name];
+        const here = part((now - born - n * 80) / 760, 0, 1);
+        if ((narrow && !band) || !here) return hide(name);
+        const side = x < 0 ? -1 : 1;
+        const depth = 0.5 + size / 150;
+        const bob = Math.sin(now / 1100 + n * 1.7) * 5;
+        const [[x0, y0], , [x2, y2]] = screens[from as keyof typeof screens] as [Quad[0], Quad[0], Quad[0]];
+        let X = cx + (narrow ? band![0]! : x * 0.94) * halfW + lean.x * 46 * depth;
+        let Y = narrow ? deskTop + band![1]! + bob * 0.6 : cy + y * halfH + bob + lean.y * 36 * depth;
+        // Where there is no room for the lower ones beside the desk, they are over it.
+        if (!narrow && y > 0.3 && Math.abs(x) * 0.94 * halfW < (deskW + size * k) / 2) Y = Math.min(Y, deskTop + bob);
+        let Z = size * k * mix(0.12, 1, Math.max(0, back(here)));
+        let R = turn + Math.sin(now / 1500 + n) * 2.5;
+        if (here < 1) {
+          const q = back(here);
+          X = mix((x0 + x2) / 2, X, q);
+          Y = mix((y0 + y2) / 2, Y, q) - Math.sin(here * Math.PI) * 70 * k;
+          R += (1 - ease(here)) * -260 * side;
+        }
+        if (n < TABS) {
+          const q = ease(part(leave, 0.3 + n * 0.05, 0.8 + n * 0.05));
+          const [slotX, slotY, slotW] = places[n]!;
+          X = mix(X, slotX, q) + Math.sin(q * Math.PI) * 90 * side * k;
+          Y = mix(Y, slotY, q);
+          // There the tab has its own, which goes with it.
+          Z = q === 1 ? 0 : mix(Z, slotW, q);
+          R = mix(R, side * 360 - 5, q);
+          slots[n]!.classList.toggle("in", q === 1);
+        } else if (leave > 0) {
+          const far = leave * leave;
+          X += x * far * innerWidth * 0.55;
+          Y -= far * h * (0.15 + depth * 0.35);
+          R += leave * 130 * side;
+        }
+        put(name, X, Y, Z, R);
+      });
+    rest(now);
   }
 
   /** Three computers find their places. */
@@ -233,27 +295,37 @@ export function startScroll() {
   /** The last heading, and the stickers around it. */
   function drawEnd(box: DOMRect) {
     const h = innerHeight;
-    if (box.top >= h) return AT_END.forEach((name) => hide(`end-${name}`));
+    if (box.top >= h) return NAMES.forEach((name) => hide(`end-${name}`));
+    readLayers();
     const last = read(end);
-    rest = (now) => ring("end-", last, now, (n) => part((h - box.top) / h, 0.25 + n * 0.03, 0.7 + n * 0.03));
+    rest = (now) => ring(last, now, (n) => part((h - box.top) / h, 0.25 + n * 0.03, 0.7 + n * 0.03));
     rest(performance.now());
   }
 
-  /** The stickers around the headings never rest. Everything else moves with the scroll. */
-  function between(now: number) {
-    if (!rest) return;
+  /** The stickers around the two headings never rest while they are seen. Everything else moves with the scroll. */
+  function between(now: number): boolean {
     const [dx, dy] = [pointer.x - lean.x, pointer.y - lean.y];
     const isLeaning = Math.abs(dx) + Math.abs(dy) > 0.002;
-    isOdd = !isOdd;
-    // They are slow, and every second picture is enough for them.
-    if (isOdd && !isLeaning && now - born > 1500) return;
-    lean.x += dx * 0.07;
-    lean.y += dy * 0.07;
-    rest(now);
+    // 60 pictures a second are enough for them, also on a screen that has 120.
+    const since = now - rested;
+    if (since < 12 && !isLeaning) return true;
+    rested = now;
+    const by = 1 - Math.exp(-Math.min(since, 50) / 230);
+    lean.x += dx * by;
+    lean.y += dy * by;
+    const isLit = lamps.map((lamp) => lamp(since)).includes(true);
+    if (isLeaning && out < 1) {
+      turnDesk(lean.x, lean.y);
+      // What is on its way out of a screen goes with it.
+      if (out > 0) redraw();
+    }
+    rest?.(now);
+    return isLeaning || isLit || rest !== null;
   }
   startLoop(
     [
       { el: bench, draw: drawBench },
+      { el: $("#desktop"), draw: drawDesktop },
       { el: pcs, draw: drawComputers },
       { el: away, draw: drawAway },
       { el: belt, draw: drawBelt },

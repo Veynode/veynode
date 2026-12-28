@@ -34,25 +34,33 @@ const entry = z.union([
   }),
   z.strictObject({ ...about, url: z.url({ protocol: /^https$/ }) }),
 ]);
-type Entry = z.infer<typeof entry> & Pick<StoreApp, "systems">;
+type Entry = z.infer<typeof entry> & Pick<StoreApp, "systems" | "when">;
 
 const SYSTEMS: DesktopSystem[] = ["mac", "linux", "windows"];
 
 /** One that is not as it should be is left out, and not all of them: a later list may have some that this one cannot read. */
 export function entriesIn(list: unknown): Entry[] {
-  const { apps, systems } = z
+  const { apps, systems, when } = z
     .object({
       apps: z.array(z.unknown()),
       // By id, and not in the entries: 0.2.0-beta.18 leaves out an entry with a field it does not know.
       systems: z.record(z.string(), z.array(z.string())).catch({}),
+      // Beside them for the same reason.
+      when: z.record(z.string(), z.unknown()).catch({}),
     })
     .parse(list);
   const runs = new Map(Object.entries(systems));
+  const fits = new Map(Object.entries(when));
   return apps.flatMap((one) => {
     const { data } = entry.safeParse(one);
     if (!data) return [];
     const on = runs.get(data.id);
-    return on ? { ...data, systems: SYSTEMS.filter((system) => on.includes(system)) } : data;
+    const { data: fit } = z.string().trim().min(1).max(200).safeParse(fits.get(data.id));
+    return {
+      ...data,
+      ...(on && { systems: SYSTEMS.filter((system) => on.includes(system)) }),
+      ...(fit !== undefined && { when: fit }),
+    };
   });
 }
 
@@ -103,7 +111,7 @@ export class Marketplace {
   async #get(): Promise<Entry[]> {
     // Also the certificates of the computer, as in `download.ts` of the agents.
     const tls = { ca: [...getCACertificates("default"), ...getCACertificates("system")] };
-    const answer = await fetch(this.#address, { signal: AbortSignal.timeout(PATIENCE_MS), tls });
+    const answer = await fetch(this.#address, { signal: AbortSignal.timeout(PATIENCE_MS), redirect: "error", tls });
     if (!answer.ok) throw new Error(`the answer was ${answer.status}`);
     return entriesIn(await answer.json());
   }

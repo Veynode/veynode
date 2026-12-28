@@ -22,7 +22,7 @@ import {
 
 const { subtle } = globalThis.crypto;
 
-/** Part of the keys that come of it: never change it. About half a second on a laptop, and 64 MiB. */
+/** Part of the keys that come of it: never change it. 64 MiB, and a fraction of a second on a laptop. */
 const COST = { m: 65_536, t: 3, p: 1, dkLen: 64, asyncTick: 50 };
 const ROOT = bytesOf("veynode-root-wrap-2");
 const CODE = bytesOf("veynode-code-seal-1");
@@ -38,9 +38,18 @@ const wayOf = (salt: Bytes, info: string) => ({ name: "HKDF", hash: "SHA-256", s
 const keyFrom = async (secret: Bytes, salt: Bytes, info: string): Promise<CryptoKey> =>
   subtle.deriveKey(wayOf(salt, info), await materialOf(secret), { name: "AES-GCM", length: 256 }, false, usages);
 
+/** Only who types a password loads it. */
+const stretch = async (password: string, salt: Bytes) => (await import("./argon")).stretchFast(password, salt, COST);
+
 export async function keysOfPassword(email: string, password: string): Promise<PasswordKeys> {
   const salt = await hashOf(bytesOf(`veynode-account-salt-1\n${email.trim().toLowerCase()}`));
-  const stretched = concat(await argon2idAsync(password.normalize("NFKC"), salt, COST));
+  const plain = password.normalize("NFKC");
+  const stretched = concat(
+    await stretch(plain, salt).catch(async (error: unknown) => {
+      console.warn("No WebAssembly here, so this takes longer:", error);
+      return await argon2idAsync(plain, salt, COST);
+    }),
+  );
   const material = await materialOf(stretched);
   const part = async (info: string) =>
     toBase64Url(new Uint8Array(await subtle.deriveBits(wayOf(salt, info), material, 256)));
@@ -56,16 +65,44 @@ export const createWrapKey = (): Promise<CryptoKey> =>
 
 export const PASSWORD_LENGTH = { least: 12, most: 128 };
 
+const lengthOf = (password: string) => [...password.normalize("NFKC")].length;
+const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+const hasEmail = (password: string, email: string) => {
+  const [name = ""] = email.trim().split("@");
+  return name.length >= 4 && plain(password).includes(plain(name));
+};
+const hasOurName = (password: string) => plain(password).includes("veynode");
+
+/** What `passwordProblem` asks for, each by itself, for who is still writing one. A short one is always easy to guess. */
+export async function passwordChecks(password: string, email: string) {
+  const isLong = lengthOf(password) >= PASSWORD_LENGTH.least;
+  return {
+    isLong,
+    isWithoutEmail: password !== "" && !hasEmail(password, email),
+    isHardToGuess: isLong && !hasOurName(password) && !(await isCommon(password)),
+  };
+}
+
 /** The gateway never sees the password, so this is the only place that looks at it. */
-export function passwordProblem(password: string, email: string): string | undefined {
+export async function passwordProblem(password: string, email: string): Promise<string | undefined> {
   const { least, most } = PASSWORD_LENGTH;
-  const { length } = [...password.normalize("NFKC")];
+  const length = lengthOf(password);
   if (length < least) return `The password needs at least ${least} characters`;
   if (length > most) return `The password can have ${most} characters at most`;
-  const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const [name = ""] = email.trim().split("@");
-  if (name.length >= 4 && plain(password).includes(plain(name))) return "The password should not have your email in it";
-  return undefined;
+  if (hasEmail(password, email)) return "The password should not have your email in it";
+  if (hasOurName(password)) return "The password should not have the name Veynode in it";
+  return (await isCommon(password)) ? "This password is too easy to guess. Choose another one" : undefined;
+}
+
+async function isCommon(password: string): Promise<boolean> {
+  // Only who sets a password needs it.
+  const { COMMON_PASSWORDS } = await import("./common-passwords");
+  const common = fromBase64Url(COMMON_PASSWORDS);
+  const text = new TextEncoder().encode(password.normalize("NFKC").toLowerCase());
+  const [a, b, c] = new Uint8Array(await subtle.digest("SHA-256", text));
+  for (let at = 0; at < common.length; at += 3)
+    if (common[at] === a && common[at + 1] === b && common[at + 2] === c) return true;
+  return false;
 }
 
 async function seal(key: CryptoKey, plain: Bytes, context?: Bytes): Promise<string> {
@@ -101,10 +138,15 @@ const random = (length: number, letters: string): string =>
 /** Without the letters that look like others: it is read off paper. */
 const RECOVERY_LETTERS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const createRecoveryCode = (): string => random(24, RECOVERY_LETTERS).replace(/(.{4})(?!$)/g, "$1-");
+/** As it was made, however it was typed. Undefined for what is no such code. */
+export function readRecoveryCode(typed: string): string | undefined {
+  const plain = typed.toUpperCase().replace(/[\s-]/g, "").replaceAll("O", "0").replace(/[IL]/g, "1");
+  return /^[0-9A-HJKMNP-TV-Z]{24}$/.test(plain) ? plain.replace(/(.{4})(?!$)/g, "$1-") : undefined;
+}
 /** The key that a recovery code opens the root key's second copy with. Undefined for what is no such code. */
 export async function keyOfRecoveryCode(code: string, account: string): Promise<CryptoKey | undefined> {
-  const plain = code.toUpperCase().replace(/[\s-]/g, "").replaceAll("O", "0").replace(/[IL]/g, "1");
-  if (!/^[0-9A-HJKMNP-TV-Z]{24}$/.test(plain)) return undefined;
+  const plain = readRecoveryCode(code)?.replaceAll("-", "");
+  if (plain === undefined) return undefined;
   return await keyFrom(bytesOf(plain), bytesOf(`veynode-recovery-1\n${account}`), "veynode-recovery-wrap-1");
 }
 
@@ -134,7 +176,7 @@ export async function openForLogin(sealed: string, secret: string): Promise<stri
   return root && new TextDecoder().decode(root);
 }
 
-/** For a code that is good without the root key: 160 bits. */
+/** 160 bits: for a code that is good without the root key, or for what a link or a scan carries past the gateway. */
 export const createLoginSecret = (): string => random(32, LOGIN_LETTERS);
 /**
  * What the code for a computer that is only controlled does: `place` is where the gateway has what is sealed with it. That
@@ -151,31 +193,35 @@ export async function openInvited(sealed: string, secret: string): Promise<strin
   return invited && new TextDecoder().decode(invited);
 }
 
-const HANDED = "veynode-handed-login-1";
-const keyOfHanded = (secret: Bytes, to: string, ephemeral: string) =>
-  keyFrom(secret, bytesOf(`${to}\n${ephemeral}`), HANDED);
+const keyOfHanded = (agreed: Bytes, to: string, ephemeral: string, secret: string | undefined) =>
+  secret === undefined
+    ? keyFrom(agreed, bytesOf(`${to}\n${ephemeral}`), "veynode-handed-login-1")
+    : keyFrom(concat(agreed, bytesOf(secret)), bytesOf(`${to}\n${ephemeral}`), "veynode-handed-login-2");
 /**
  * Seals a login code for the device that has the key `to`, or what a phone says to the computer that let itself be
  * scanned: it goes there over the gateway, which cannot open it.
+ *
+ * `secret`: what was in the link or the scan beside that key, where the gateway does not see it. It shows whom this is
+ * from. Without it the gateway, which knows the key, could seal something of its own.
  */
-export async function sealHanded(login: string, to: string): Promise<string> {
+export async function sealHanded(login: string, to: string, secret?: string): Promise<string> {
   const { publicKey, privateKey } = await createEphemeral();
-  const key = await keyOfHanded(await agree(privateKey, to), to, publicKey);
+  const key = await keyOfHanded(await agree(privateKey, to), to, publicKey, secret);
   return publicKey + (await seal(key, bytesOf(login)));
 }
-/** `open`: undefined for what was not sealed for this key. The private half stays in here. */
+/** `open`: undefined for what was not sealed for this key, and with this secret. The private half stays in here. */
 export async function createHandedKey(): Promise<{
   publicKey: string;
-  open: (sealed: string) => Promise<string | undefined>;
+  open: (sealed: string, secret?: string) => Promise<string | undefined>;
 }> {
   const { publicKey, privateKey } = await createEphemeral();
   return {
     publicKey,
-    open: async (sealed) => {
+    open: async (sealed, secret) => {
       const ephemeral = sealed.slice(0, publicKey.length);
-      const secret = await agree(privateKey, ephemeral).catch(() => undefined);
+      const agreed = await agree(privateKey, ephemeral).catch(() => undefined);
       const login =
-        secret && (await open(await keyOfHanded(secret, publicKey, ephemeral), sealed.slice(ephemeral.length)));
+        agreed && (await open(await keyOfHanded(agreed, publicKey, ephemeral, secret), sealed.slice(ephemeral.length)));
       return login && new TextDecoder().decode(login);
     },
   };

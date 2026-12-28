@@ -1,10 +1,31 @@
-import { painterOn } from "./painter"
+import type { Size } from "./pad/view"
+import { painterOn, sizeOf } from "./painter"
 
 /** What every message of screen-relay begins with (its PROTOCOL.md): `NSL1 · version · type · flags · generation · sequence · length`. */
 export const MAGIC = 0x4e534c31
 export const HEAD = 20
 const FRAME = 1
+const ACK = 2
 const FRAME_HEAD = 12
+
+/** A message that goes to it, with room for `size` bytes after the head. */
+export function messageOf(type: number, generation: number, sequence: number, size: number): DataView<ArrayBuffer> {
+  const view = new DataView(new ArrayBuffer(HEAD + size))
+  view.setUint32(0, MAGIC)
+  view.setUint8(4, 1)
+  view.setUint8(5, type)
+  view.setUint32(8, generation)
+  view.setUint32(12, sequence)
+  view.setUint32(16, size)
+  return view
+}
+
+/** The frame is drawn, or dropped. `waited`: how many ms after it came. */
+export function ackOf(generation: number, sequence: number, waited: number): Uint8Array {
+  const view = messageOf(ACK, generation, sequence, 4)
+  view.setUint32(HEAD, Math.max(0, Math.round(waited * 1000)))
+  return new Uint8Array(view.buffer)
+}
 
 export type Frame = {
   type: "frame"
@@ -52,6 +73,8 @@ export type Player = {
   readonly generation: number
   /** What it shows now, as a JPEG. */
   copy: () => Promise<Blob | undefined>
+  /** So wide the picture is on the page. The canvas can be smaller than the picture from then on. */
+  fit: (width: number) => void
   /** What comes now is another stream, which may number its frames as the one before. The last picture stays until then. */
   restart: () => void
   close: () => void
@@ -59,12 +82,13 @@ export type Player = {
 
 /**
  * Plays the frames of a screen on a canvas. `decoded`: this frame is through the decoder, so many ms after it came.
- * `shown`: the first picture is there, of each stream.
+ * `sized`: how large the next picture is, when that is new. `shown`: the first picture is there, of each stream.
  */
 export function playerOn(
   canvas: HTMLCanvasElement,
   on: {
     decoded: (generation: number, sequence: number, waited: number) => void
+    sized?: (size: Size) => void
     shown: () => void
     failed: (error: string) => void
   },
@@ -80,12 +104,15 @@ export function playerOn(
   /** The newest one, until the browser draws its next frame: those that came before it would not be seen. */
   let next: VideoFrame | ImageBitmap | undefined
   let painting = 0
+  let size: Size | undefined
 
   const paint = () => {
     painting = 0
     const picture = next
     next = undefined
     if (!picture) return
+    const { width, height } = sizeOf(picture)
+    if (width !== size?.width || height !== size.height) on.sized?.((size = { width, height }))
     painter.paint(picture)
     if (!shown) on.shown()
     shown = true
@@ -132,6 +159,7 @@ export function playerOn(
       return generation
     },
     copy: painter.copy,
+    fit: painter.fit,
     restart: () => {
       letGo()
       next?.close()

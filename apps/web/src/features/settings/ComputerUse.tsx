@@ -1,84 +1,68 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import type { ComputerPermission, ComputerUseStatus } from "@veynode/protocol"
-import { Button, Spinner, Switch } from "@veynode/ui"
-import { AccessibilityIcon, CommandIcon, MonitorIcon } from "lucide-react"
+import { Button, Switch, SwitchAction } from "@veynode/ui"
+import { AccessibilityIcon, MonitorIcon } from "lucide-react"
+import type { ReactNode } from "react"
 
-import { useNodes } from "../../data/node"
-import { type Place, placeKey } from "../../data/nodes"
+import type { Place } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { windowBridge } from "../../data/web"
-import { ComputerIcon } from "../../shell/ComputerIcon"
-import { stateOf } from "../../shell/reach"
-import { computerUseQuery } from "../../shell/computer-use"
+import { allowComputerUse, computerUseQuery } from "../../shell/computer-use"
 import { Row, Rows } from "./Rows"
-import { otherVersion } from "./updates"
 
-const PERMISSIONS = {
-  accessibility: { name: "Accessibility", icon: AccessibilityIcon },
-  screen_recording: { name: "Screen Recording", icon: MonitorIcon },
-} as const satisfies Record<ComputerPermission, object>
+const NAMES: Record<ComputerPermission, string> = {
+  accessibility: "Accessibility",
+  screen_recording: "Screen Recording",
+}
+const ICONS: Record<ComputerPermission, ReactNode> = {
+  accessibility: <AccessibilityIcon />,
+  screen_recording: <MonitorIcon />,
+}
 
-/** On which computers agents may use the apps, and what macOS still wants for that. */
-export function ComputerUse() {
-  const { places } = useNodes()
+/** Whether agents may use the apps of this computer, and what macOS still wants for that. */
+export function ComputerUse({ place }: { place: Place }) {
   return (
-    <div className="flex flex-col gap-4">
+    <>
       <Rows>
-        {places.map((place) => (
-          <ComputerRow key={placeKey(place)} place={place} />
-        ))}
+        <UseApps place={place} />
+        {place.isHere && <WindowShots place={place} />}
       </Rows>
-      <p className="px-3 text-sm text-muted-foreground">
-        Agents can use the apps of every computer where this is on, also from another one. They ask in their chat first,
-        for each computer, and again before they open an app or move the mouse. In Veynode itself they can only look. On
-        each computer one chat does at a time.
-      </p>
-      <WindowShots />
-      {places.map((place) => (
-        <Permissions key={placeKey(place)} place={place} />
-      ))}
-    </div>
+      <Permissions place={place} />
+    </>
   )
 }
 
-/** The keys are heard on this Mac, while this window is open. */
-function WindowShots() {
-  const here = useNodes().places.find(({ isHere }) => isHere)
-  const set = useMutation(nodeMutation("config/set", here?.node))
-  if (!here || !windowBridge()?.isGlass) return null
+/** The keys are heard on this computer, while this window is open. */
+function WindowShots({ place: { node, view } }: { place: Place }) {
+  const set = useMutation(nodeMutation("config/set", node))
+  const key = windowBridge()?.shotKeys
+  if (!key) return null
   return (
-    <Rows>
-      <Row icon={<CommandIcon />} name="Send a window to a chat" detail="Press both ⌘ keys in any app">
-        <Switch
-          aria-label="Both Command keys send a window to a chat"
-          checked={here.view.config.windowShots}
-          onCheckedChange={(windowShots) => set.mutate({ windowShots })}
-        />
-      </Row>
-    </Rows>
+    <SwitchAction
+      name="Send a window to a chat"
+      detail={`Press both ${key} keys in any app`}
+      checked={view.config.windowShots}
+      onChange={(windowShots) => set.mutate({ windowShots })}
+    />
   )
 }
 
-function ComputerRow({ place }: { place: Place }) {
+function UseApps({ place }: { place: Place }) {
   const { isHere, name, node, view } = place
   const set = useMutation(nodeMutation("config/set", node))
   const { data: status, error } = useQuery(computerUseQuery(place))
-  const online = view.status === "online"
-  const isOn = view.config.computerUse
   const [problem, reason] = whatIsWrong(place, status, error)
   return (
     <Row
-      icon={<ComputerIcon place={place} size="row" />}
-      name={name}
-      detail={stateOf(place)}
-      value={online && !status && !error && <Spinner className="size-3.5" />}
+      name="Computer use"
+      detail={!problem && "Agents can use its apps, and ask first"}
       problem={problem}
       reason={reason}
     >
-      {online && status?.available !== false && (
+      {status?.available !== false && (
         <Switch
           aria-label={`Agents can use ${isHere ? "this computer" : name}`}
-          checked={isOn}
+          checked={view.config.computerUse}
           onCheckedChange={(computerUse) => set.mutate({ computerUse })}
         />
       )}
@@ -93,9 +77,6 @@ function whatIsWrong(
   error: Error | null,
 ): [problem: string, reason: string] | [] {
   const { view } = place
-  const other = otherVersion(place)
-  if (other) return [other.problem, other.reason]
-  if (view.status !== "online") return []
   if (error) return ["Not checked", error.message]
   if (!status) return []
   if (!status.available)
@@ -103,14 +84,14 @@ function whatIsWrong(
       "Not available",
       view.hasDesktop === false
         ? "Veynode was not started in a desktop there, but on a server or over SSH."
-        : "Veynode has nothing for this on this kind of computer.",
+        : "The program that does this is missing there. Installing Veynode again brings it.",
     ]
   if (!view.config.computerUse || status.missing.length === 0) return []
   return [
     "Not allowed yet",
     status.program === undefined
       ? "Veynode cannot reach the apps there. On Linux, start it in the desktop, not over SSH, and install at-spi2-core if it is missing."
-      : "macOS wants you to allow it first. How to is below.",
+      : "macOS wants you to allow it first. It is below.",
   ]
 }
 
@@ -131,55 +112,30 @@ function Permissions({ place }: { place: Place }) {
       )}
       <Rows>
         {(["accessibility", "screen_recording"] as const).map((permission) => (
-          <Permission
+          <Row
             key={permission}
-            place={place}
-            permission={permission}
-            isMissing={status.missing.includes(permission)}
+            icon={ICONS[permission]}
+            name={NAMES[permission]}
+            value={status.missing.includes(permission) ? "Off" : "Allowed"}
           />
         ))}
       </Rows>
-      <Guide program={status.program} computer={name} />
+      <Allow place={place} name={name} />
     </section>
   )
 }
 
-type PermissionProps = { place: Place; permission: ComputerPermission; isMissing: boolean }
-
-function Permission({ place, permission, isMissing }: PermissionProps) {
-  const open = useMutation(nodeMutation("computer_use/settings", place.node))
-  const { name, icon: Icon } = PERMISSIONS[permission]
+/** macOS lets nobody but the person do this. The window beside its settings says how, step by step. */
+function Allow({ place, name }: { place: Place; name: string }) {
+  const allow = useMutation(allowComputerUse)
   return (
-    <Row icon={<Icon />} name={name} value={!isMissing && "Allowed"}>
-      {isMissing && (
-        <Button size="sm" variant="outline" onClick={() => open.mutate({ permission })}>
-          Open settings
-        </Button>
-      )}
-    </Row>
-  )
-}
-
-/** macOS lets nobody but the person do this, and says little about how. */
-function Guide({ program, computer }: { program: string; computer: string }) {
-  const name = program
-    .split("/")
-    .at(-1)!
-    .replace(/\.app$/, "")
-  return (
-    <ol className="flex list-decimal flex-col gap-1.5 pr-3 pl-8 text-sm">
-      <li>
-        Press Open settings. System Settings opens on {computer}, with a small window beside it that says what to do.
-      </li>
-      <li>
-        Allow <strong className="font-medium">{name}</strong> there. When macOS asks which apps it may use, choose all,
-        or only those you want agents to use.
-      </li>
-      <li>
-        If it is not offered there, press +, choose an app yourself, press ⌘⇧G and enter this path:
-        <code className="mt-1 block text-xs wrap-anywhere text-muted-foreground">{program}</code>
-      </li>
-      <li>Come back here. If it still says Open settings, start Veynode again.</li>
-    </ol>
+    <div className="flex items-center gap-3 px-3">
+      <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+        {place.isHere ? "A small window beside System Settings shows how." : `Someone has to click this at ${name}.`}
+      </p>
+      <Button size="sm" busy={allow.isPending} onClick={() => allow.mutate(place)}>
+        {place.isHere ? "Allow" : "Open settings there"}
+      </Button>
+    </div>
   )
 }

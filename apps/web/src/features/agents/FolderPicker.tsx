@@ -1,8 +1,8 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { SettingButton } from "@veynode/chat"
 import { useMode } from "@veynode/navigation/react"
+import type { Folder } from "@veynode/protocol"
 import {
-  Action,
   Actions,
   Button,
   Dialog,
@@ -14,33 +14,64 @@ import {
   DialogTrigger,
   Input,
   Item,
+  ItemContent,
   ItemMedia,
+  ItemTitle,
   Popover,
   PopoverContent,
   PopoverTrigger,
+  SearchInput,
   Spinner,
   Sticker,
   toast,
+  useChoice,
+  useMediaQuery,
 } from "@veynode/ui"
 import {
   ArrowRightIcon,
+  CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   CornerLeftUpIcon,
   FolderPlusIcon,
   PlusIcon,
 } from "lucide-react"
-import { type FormEvent, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 
 import { Disconnected } from "../../data/link"
 import type { Place } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { connected } from "../../shell/connected"
+import { FolderIcon } from "../../shell/FolderIcon"
 import { newsOf } from "../../shell/reach"
 import { tell } from "../../shell/tell"
-import { FolderIcon } from "../../shell/FolderIcon"
+import { chosenLook } from "../../shell/use-row-choice"
 import { useShake } from "../../shell/use-shake"
+import {
+  enterAction,
+  filterFolders,
+  filterRecent,
+  highlightPieces,
+  instantPathMove,
+  isValidFolderName,
+  parentMove,
+  type PathTarget,
+  pathTarget,
+  type Range,
+} from "./folder-filter"
 import { folderName, NO_FOLDER } from "./folder-name"
+import { KeptFolder, useAskedByMac } from "./KeptFolder"
 import { folderQuery } from "./queries"
 
 export type FolderPickerProps = {
@@ -58,7 +89,9 @@ export type FolderPickerProps = {
 /** The folder an agent works in: one used before, or any other by walking to it. */
 export function FolderPicker({ place, value, recent, onChange, adds }: FolderPickerProps) {
   const phone = useMode() === "stack"
+  const canPoint = useMediaQuery("(any-pointer: fine)")
   const [open, setOpen] = useState(false)
+  const search = useRef<HTMLInputElement>(null)
   const choose = (path?: string) => {
     onChange(path)
     setOpen(false)
@@ -83,8 +116,7 @@ export function FolderPicker({ place, value, recent, onChange, adds }: FolderPic
     return (
       <Dialog open={open} onOpenChange={(to) => setOpen(to)}>
         <DialogTrigger render={button}>{label}</DialogTrigger>
-        {/* As high in every folder: what a finger is about to press stays where it is. */}
-        <DialogContent className="h-[36rem] grid-rows-[auto_minmax(0,1fr)_auto] gap-4">
+        <DialogContent>
           <FolderChoices place={place} value={value} recent={recent} onChoose={choose} title={adds} />
         </DialogContent>
       </Dialog>
@@ -99,9 +131,10 @@ export function FolderPicker({ place, value, recent, onChange, adds }: FolderPic
       {/* As high in every folder, as for a finger. */}
       <PopoverContent
         align="start"
+        initialFocus={canPoint ? search : false}
         className="flex h-[min(520px,var(--available-height))] w-80 flex-col gap-0 overflow-hidden p-0"
       >
-        <Walk place={place} from={value} recent={recent} onChoose={choose} />
+        <Walk place={place} from={value} recent={recent} onChoose={choose} searchRef={search} />
       </PopoverContent>
     </Popover>
   )
@@ -121,24 +154,65 @@ export function FolderChoices({
   onChoose: (path?: string) => void
   title?: string | undefined
 }) {
-  const { folder, problem, go, naming, setNaming } = useWalk(place, value)
+  const phone = useMode() === "stack"
+  const canPoint = useMediaQuery("(any-pointer: fine)")
+  const search = useRef<HTMLInputElement>(null)
+  const scroll = useRef<HTMLDivElement>(null)
+  const walk = useWalk(place, value)
+  const { folder, problem, asks, naming } = walk
+  const filter = useFolderFilter({ place, recent, onChoose, walk, search, scroll, canPoint })
+  const { query, filteredRecent, filteredFolders, target, chosen, listId, optionId, field, point, leave } = filter
   return (
-    <>
+    // On a phone `data-tall` on `DialogScroll` makes the drawer full height and keeps it still while the keyboard is up.
+    <div className="grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-4 md:h-[min(32rem,calc(100dvh-5rem-var(--stack-keyboard,0px)))]">
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
       </DialogHeader>
-      <DialogScroll className="flex scroll-pt-15 flex-col gap-3 *:flex-none">
-        {recent.length > 0 && (
+      <div data-field="" className="z-10">
+        <SearchInput ref={search} label="Filter folders" autoFocus={canPoint && !phone} value={query} {...field} />
+      </div>
+      <DialogScroll
+        ref={scroll}
+        data-tall=""
+        id={listId}
+        role="listbox"
+        aria-label="Folders"
+        onPointerLeave={leave}
+        className="flex scroll-pt-15 flex-col gap-3 *:flex-none"
+      >
+        {target && (
           <Actions>
-            {recent.map((path) => (
-              <Action
-                key={path}
-                icon={<FolderIcon place={place} path={path} size="row" />}
-                name={folderName(path)}
-                chosen={path === value}
-                onClick={() => onChoose(path)}
-              />
-            ))}
+            <ChoiceRow
+              id={optionId(pathRowId(target))}
+              rowId={pathRowId(target)}
+              active={chosen === pathRowId(target)}
+              icon={targetIcon(target)}
+              name={targetTitle(target)}
+              detail={targetDetail(target)}
+              onPointerMove={point(pathRowId(target))}
+              onClick={() => filter.openTarget(target)}
+            />
+          </Actions>
+        )}
+        {filteredRecent.length > 0 && (
+          <Actions>
+            {filteredRecent.map((one) => {
+              const id = recentRowId(one.path)
+              return (
+                <ChoiceRow
+                  key={one.path}
+                  id={optionId(id)}
+                  rowId={id}
+                  active={chosen === id}
+                  icon={<FolderIcon place={place} path={one.path} size="row" />}
+                  name={<Marked text={one.name} ranges={one.ranges} />}
+                  detail={one.detail}
+                  chosen={one.path === value}
+                  onPointerMove={point(id)}
+                  onClick={() => onChoose(one.path)}
+                />
+              )
+            })}
           </Actions>
         )}
         {/* The rows fade away under its foot, which at rest is the space over them. */}
@@ -150,8 +224,8 @@ export function FolderChoices({
             className="flex-none"
             aria-label="New folder"
             aria-expanded={naming}
-            disabled={!folder}
-            onClick={() => setNaming(!naming)}
+            disabled={!folder || folder.isKept}
+            onClick={filter.toggleNaming}
           >
             <FolderPlusIcon />
           </Button>
@@ -161,7 +235,7 @@ export function FolderChoices({
             className="flex-none"
             aria-label="The folder above"
             disabled={!folder?.parent}
-            onClick={() => go(folder?.parent ?? undefined)}
+            onClick={() => filter.navigate(folder?.parent ?? undefined)}
           >
             <CornerLeftUpIcon />
           </Button>
@@ -171,22 +245,37 @@ export function FolderChoices({
             {problem}
           </p>
         )}
-        {folder && (naming || folder.folders.length > 0) && (
+        <KeptFolder place={place} folder={folder} asks={asks} className="px-3.5" />
+        {folder && (naming || filteredFolders.length > 0) && (
           <Actions>
             {naming && (
-              <NewFolder forFinger place={place} inside={folder.path} onMade={go} onCancel={() => setNaming(false)} />
-            )}
-            {folder.folders.map((inside) => (
-              <Action
-                key={inside.path}
-                icon={<FolderIcon place={place} path={inside.path} size="row" />}
-                name={inside.name}
-                end={<ChevronRightIcon className="size-4 flex-none text-muted-foreground" />}
-                onClick={() => go(inside.path)}
+              <NewFolder
+                forFinger
+                place={place}
+                inside={folder.path}
+                onMade={filter.navigate}
+                onCancel={filter.cancelNaming}
               />
-            ))}
+            )}
+            {filteredFolders.map((inside) => {
+              const id = folderRowId(inside.name)
+              return (
+                <ChoiceRow
+                  key={inside.name}
+                  id={optionId(id)}
+                  rowId={id}
+                  active={chosen === id}
+                  icon={<FolderIcon place={place} path={inside.path} size="row" />}
+                  name={<Marked text={inside.name} ranges={inside.ranges} />}
+                  end={<ChevronRightIcon className="size-4 flex-none text-muted-foreground" />}
+                  onPointerMove={point(id)}
+                  onClick={() => filter.navigate(inside.path)}
+                />
+              )
+            })}
           </Actions>
         )}
+        <EmptyFolders filter={filter} folder={folder} naming={naming} forFinger />
       </DialogScroll>
       <DialogFooter>
         {value && (
@@ -194,11 +283,11 @@ export function FolderChoices({
             Work without a folder
           </Button>
         )}
-        <Button size="lg" disabled={!folder} onClick={() => folder && onChoose(folder.path)}>
+        <Button size="lg" disabled={!folder || folder.isKept} onClick={() => folder && onChoose(folder.path)}>
           <span className="truncate">Use {folder && folderName(folder.path)}</span>
         </Button>
       </DialogFooter>
-    </>
+    </div>
   )
 }
 
@@ -234,13 +323,311 @@ function useWalk(place: Place, from: string | undefined) {
   /** Whether a new folder is being given its name, in the one that is shown. */
   const [naming, setNaming] = useState(false)
   const go = (to: string | undefined) => {
-    if (!connected(place.node)) return
+    if (!connected(place.node)) return false
     setNaming(false)
     // The one that could not be opened may be chosen again.
     if (to === path) void asked.refetch()
     else setPath(to)
+    return true
   }
-  return { folder, problem, go, naming, setNaming }
+  const isOpening = last.isFetching && last.data === undefined
+  const opening = isOpening ? { path: lost ? undefined : path } : undefined
+  /** Whether that is the one that is shown, as it was asked for: `~/a` has another path once it is open. */
+  const isIn = (one: string) => one === path && asked.data !== undefined
+  const asks = useAskedByMac(place, path, asked.isFetching && asked.data === undefined)
+  return { folder, opening, isIn, problem, asks, go, naming, setNaming }
+}
+
+type NavItem =
+  | { id: string; kind: "path"; target: PathTarget }
+  | { id: string; kind: "recent"; path: string }
+  | { id: string; kind: "folder"; path: string }
+
+type QueryEntry = {
+  text: string
+  /** Set while waiting for an arbitrary typed path to open; clears derived query once a new `folder` arrives. */
+  forFolder?: Folder | undefined
+  waiting?: boolean
+}
+
+const pathRowId = (target: PathTarget) => `path:${target.detail}`
+const recentRowId = (path: string) => `recent:${path}`
+/** By its name: a link has the path of the folder it leads to, which may be there too. */
+const folderRowId = (name: string) => `folder:${name}`
+
+const targetTitle = (target: PathTarget) => (target.kind === "up" ? `Go up to ${target.label}` : `Open ${target.label}`)
+
+const targetDetail = (target: PathTarget) => (target.detail !== target.label ? target.detail : undefined)
+
+const targetIcon = (target: PathTarget) =>
+  target.kind === "up" ? (
+    <CornerLeftUpIcon className="size-4 flex-none text-muted-foreground" />
+  ) : (
+    <ArrowRightIcon className="size-4 flex-none text-muted-foreground" />
+  )
+
+/**
+ * Shared filter, path-navigation, keyboard-choice and quick-create logic for both the desktop popover (`Walk`) and the
+ * phone/dialog view (`FolderChoices`).
+ */
+function useFolderFilter({
+  place,
+  recent,
+  onChoose,
+  walk,
+  search,
+  scroll,
+  canPoint,
+}: {
+  place: Place
+  recent: string[]
+  onChoose: (path?: string) => void
+  walk: ReturnType<typeof useWalk>
+  search: RefObject<HTMLInputElement | null>
+  scroll: RefObject<HTMLDivElement | null>
+  canPoint: boolean
+}) {
+  const { folder, opening, isIn, go, naming, setNaming } = walk
+  const [entry, setEntry] = useState<QueryEntry>({ text: "" })
+
+  const query = entry.waiting && folder !== entry.forFolder ? "" : entry.text
+  const trimmed = query.trim()
+  const hasQuery = trimmed !== ""
+  const target = pathTarget(query, folder, opening)
+  const filteredRecent = filterRecent(recent, query)
+  const filteredFolders = filterFolders(folder?.folders ?? [], query)
+
+  const navItems: NavItem[] = [
+    ...(target ? [{ id: pathRowId(target), kind: "path" as const, target }] : []),
+    ...filteredRecent.map((one) => ({ id: recentRowId(one.path), kind: "recent" as const, path: one.path })),
+    ...filteredFolders.map((one) => ({ id: folderRowId(one.name), kind: "folder" as const, path: one.path })),
+  ]
+  const ids = navItems.map((one) => one.id)
+  const { chosen, choose, step, field: ariaField, listId, optionId } = useChoice(ids, canPoint && hasQuery)
+
+  const focusSearch = () => {
+    if (canPoint) search.current?.focus({ preventScroll: true })
+  }
+
+  const navigate = (to: string | undefined) => {
+    if (!go(to)) return
+    setEntry({ text: "" })
+    choose(undefined)
+    focusSearch()
+  }
+
+  const openTarget = (next: PathTarget) => {
+    if (next.path !== undefined && (next.path === folder?.path || isIn(next.path))) {
+      setEntry({ text: "" })
+      choose(undefined)
+      focusSearch()
+      return
+    }
+    if (!go(next.path)) return
+    // Known destinations (`..`, `~`) clear immediately; arbitrary typed paths wait until the node opens them.
+    if (next.kind === "up" || next.kind === "home") {
+      setEntry({ text: "" })
+      choose(undefined)
+    } else {
+      setEntry({ text: query, forFolder: folder, waiting: true })
+    }
+    focusSearch()
+  }
+
+  const toggleNaming = () => {
+    setEntry({ text: "" })
+    choose(undefined)
+    setNaming(!naming)
+  }
+
+  const cancelNaming = () => {
+    setNaming(false)
+    focusSearch()
+  }
+
+  const creating = useMutation({
+    ...nodeMutation("folder/create", place.node),
+    onSuccess: ({ path }) => navigate(path),
+    onError: (err) => {
+      if (err instanceof Disconnected) tell(err)
+      else toast.error(err.message || "The folder could not be made", { sticker: "folder", detail: trimmed })
+    },
+  })
+
+  const canCreate =
+    hasQuery &&
+    // Until the next one is there it would be made in the one before.
+    opening === undefined &&
+    !target &&
+    filteredRecent.length === 0 &&
+    filteredFolders.length === 0 &&
+    folder !== undefined &&
+    !folder.isKept &&
+    !naming &&
+    isValidFolderName(trimmed)
+
+  const createFromQuery = () => {
+    if (!canCreate || !folder || creating.isPending) return
+    creating.mutate({ path: folder.path, name: trimmed })
+  }
+
+  const onChange = (next: string) => {
+    const move = instantPathMove(query, next, folder, opening)
+    if (move) {
+      navigate(move.to)
+      return
+    }
+    setEntry({ text: next })
+    choose(undefined)
+    scroll.current?.scrollTo({ top: 0 })
+  }
+
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return
+
+    if (event.key === "Escape") {
+      if (query === "") return
+      // First Escape clears the filter without closing the picker.
+      event.preventDefault()
+      event.stopPropagation()
+      setEntry({ text: "" })
+      choose(undefined)
+      scroll.current?.scrollTo({ top: 0 })
+      return
+    }
+
+    if (event.altKey && event.key === "ArrowUp" && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      const up = parentMove(folder, opening)
+      if (!up) return
+      event.preventDefault()
+      navigate(up.to)
+      return
+    }
+
+    const next = step(event)
+    if (next !== undefined) {
+      scrollRowIntoView(scroll.current, next)
+      return
+    }
+
+    if (event.key !== "Enter" || event.repeat) return
+    const useDirectly = event.metaKey || event.ctrlKey
+    if (event.altKey || event.shiftKey) return
+
+    const active = chosen === undefined ? undefined : navItems.find((one) => one.id === chosen)
+    const action = enterAction({ active, hasQuery, useDirectly, folder, isOpening: opening !== undefined })
+    if (!action) {
+      if (opening !== undefined) event.preventDefault()
+      return
+    }
+    event.preventDefault()
+    if (action.kind === "open-target") openTarget(action.target)
+    else if (action.kind === "open-folder") navigate(action.path)
+    else onChoose(action.path)
+  }
+
+  const point = (id: string) => (event: PointerEvent) => {
+    if (event.pointerType !== "touch" && (event.movementX !== 0 || event.movementY !== 0)) choose(id)
+  }
+
+  const leave = (event: PointerEvent) => {
+    if (event.pointerType !== "touch" && !hasQuery) choose(undefined)
+  }
+
+  return {
+    query,
+    trimmed,
+    hasQuery,
+    filteredRecent,
+    filteredFolders,
+    target,
+    chosen,
+    listId,
+    optionId,
+    field: {
+      ...ariaField,
+      onChange: (event: { target: { value: string } }) => onChange(event.target.value),
+      onKeyDown,
+    },
+    point,
+    leave,
+    navigate,
+    openTarget,
+    toggleNaming,
+    cancelNaming,
+    canCreate,
+    creating: creating.isPending,
+    createFromQuery,
+  }
+}
+
+/** Scrolls an active option into view within its scroll container without moving the page window. */
+function scrollRowIntoView(container: HTMLElement | null, id: string) {
+  if (!container) return
+  const row = container.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id)}"]`)
+  if (!row) return
+  const box = container.getBoundingClientRect()
+  const item = row.getBoundingClientRect()
+  const style = getComputedStyle(container)
+  const padTop = Number.parseFloat(style.scrollPaddingTop) || 0
+  const padBottom = Number.parseFloat(style.scrollPaddingBottom) || 0
+  const top = box.top + padTop
+  const bottom = box.bottom - padBottom
+  if (item.top < top) container.scrollTo({ top: container.scrollTop - (top - item.top) })
+  else if (item.bottom > bottom) container.scrollTo({ top: container.scrollTop + (item.bottom - bottom) })
+}
+
+function EmptyFolders({
+  filter,
+  folder,
+  naming,
+  forFinger = false,
+}: {
+  filter: ReturnType<typeof useFolderFilter>
+  folder: ReturnType<typeof useWalk>["folder"]
+  naming: boolean
+  forFinger?: boolean
+}) {
+  if (!folder || folder.isKept || naming || filter.filteredFolders.length > 0 || filter.target) return null
+  const message = !filter.hasQuery
+    ? "No folders in here"
+    : filter.filteredRecent.length > 0
+      ? "No folder matches in here"
+      : "No folder matches"
+  return (
+    <div
+      className={
+        forFinger ? "flex flex-col items-start gap-2 px-3.5 py-1" : "flex flex-col items-start gap-1 px-2 py-1.5"
+      }
+    >
+      <p className={forFinger ? "text-sm text-muted-foreground" : "text-muted-foreground"}>{message}</p>
+      {filter.canCreate && (
+        <Button
+          variant={forFinger ? "secondary" : "ghost"}
+          size="sm"
+          className={forFinger ? undefined : "-ml-3 gap-1.5 text-muted-foreground hover:text-foreground"}
+          busy={filter.creating}
+          onClick={filter.createFromQuery}
+        >
+          <FolderPlusIcon />
+          <span className="truncate">Create &ldquo;{filter.trimmed}&rdquo;</span>
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function Marked({ text, ranges }: { text: string; ranges: readonly Range[] }): ReactNode {
+  if (ranges.length === 0) return text
+  return highlightPieces(text, ranges).map((piece, i) =>
+    piece.hit ? (
+      <mark key={i} className="rounded-xs bg-primary/15 text-foreground">
+        {piece.text}
+      </mark>
+    ) : (
+      piece.text
+    ),
+  )
 }
 
 /** A new folder, as the first row of the list, with its name still to be written. Once it is made one is in it, and still has to choose it: the name may be wrong. */
@@ -336,38 +723,93 @@ function Walk({
   from,
   recent,
   onChoose,
+  searchRef,
 }: {
   place: Place
   from: string | undefined
   recent: string[]
   onChoose: (path?: string) => void
+  searchRef: RefObject<HTMLInputElement | null>
 }) {
-  const { folder, problem, go, naming, setNaming } = useWalk(place, from)
+  const canPoint = useMediaQuery("(any-pointer: fine)")
+  const walk = useWalk(place, from)
+  const { folder, problem, asks, naming } = walk
   const scroll = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
+  const filter = useFolderFilter({ place, recent, onChoose, walk, search: searchRef, scroll, canPoint })
+  const { query, filteredRecent, filteredFolders, target, chosen, listId, optionId, field, point, leave } = filter
   /** Who has scrolled into a folder begins at the first one in the next. */
   const toStart = useEffectEvent(() => {
     const [area, start] = [scroll.current!, list.current!.offsetTop]
     if (area.scrollTop > start) area.scrollTop = start
   })
   useLayoutEffect(() => toStart(), [folder?.path])
+  const onContainerKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (naming || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return
+    if (event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+    if (event.key.length === 1 && event.key !== " ") searchRef.current?.focus({ preventScroll: true })
+  }
+  const hasAbove = Boolean(target) || filteredRecent.length > 0
+  const rowChosen = (id: string) => (chosen === undefined ? undefined : chosen === id)
   return (
-    <>
-      <div ref={scroll} className="relative min-h-0 flex-1 scroll-pt-10 overflow-y-auto overscroll-contain">
-        {recent.length > 0 && (
+    <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onContainerKeyDown}>
+      <div className="flex-none border-b p-1.5">
+        <SearchInput
+          ref={searchRef}
+          label="Filter folders"
+          className="[--start:10px] [&>input]:[--control:32px] [&>input]:md:text-sm"
+          value={query}
+          {...field}
+        />
+      </div>
+      <div
+        ref={scroll}
+        id={listId}
+        role="listbox"
+        aria-label="Folders"
+        onPointerLeave={leave}
+        className="relative min-h-0 flex-1 scroll-pt-10 overflow-y-auto overscroll-contain"
+      >
+        {target && (
           <div className="p-1.5">
+            <PathRow
+              id={optionId(pathRowId(target))}
+              rowId={pathRowId(target)}
+              target={target}
+              chosen={rowChosen(pathRowId(target))}
+              onPointerMove={point(pathRowId(target))}
+              onClick={() => filter.openTarget(target)}
+            />
+          </div>
+        )}
+        {filteredRecent.length > 0 && (
+          <div className={`p-1.5 ${target ? "border-t" : ""}`}>
             <p className="px-2 py-1 text-xs text-muted-foreground">Recent</p>
-            {recent.map((path) => (
-              <Row key={path} place={place} path={path} onClick={() => onChoose(path)}>
-                {folderName(path)}
-              </Row>
-            ))}
+            {filteredRecent.map((one) => {
+              const id = recentRowId(one.path)
+              return (
+                <Row
+                  key={one.path}
+                  id={optionId(id)}
+                  rowId={id}
+                  place={place}
+                  path={one.path}
+                  detail={one.detail}
+                  chosen={rowChosen(id)}
+                  onPointerMove={point(id)}
+                  onClick={() => onChoose(one.path)}
+                >
+                  <Marked text={one.name} ranges={one.ranges} />
+                </Row>
+              )
+            })}
           </div>
         )}
         {/* What `list` measures: the bar itself says where it sticks. */}
         <div ref={list} />
         <div
-          className={`sticky -top-px z-10 flex items-center gap-1 border-b bg-popover py-1 pr-1.5 pl-3.5 ${recent.length > 0 ? "border-t" : ""}`}
+          className={`sticky -top-px z-10 flex items-center gap-1 border-b bg-popover py-1 pr-1.5 pl-3.5 ${hasAbove ? "border-t" : ""}`}
         >
           <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={folder?.path}>
             {folder?.path}
@@ -377,8 +819,8 @@ function Walk({
             size="icon-sm"
             aria-label="New folder"
             aria-expanded={naming}
-            disabled={!folder}
-            onClick={() => setNaming(!naming)}
+            disabled={!folder || folder.isKept}
+            onClick={filter.toggleNaming}
           >
             <FolderPlusIcon />
           </Button>
@@ -387,7 +829,7 @@ function Walk({
             size="icon-sm"
             aria-label="The folder above"
             disabled={!folder?.parent}
-            onClick={() => go(folder?.parent ?? undefined)}
+            onClick={() => filter.navigate(folder?.parent ?? undefined)}
           >
             <CornerLeftUpIcon />
           </Button>
@@ -399,16 +841,27 @@ function Walk({
             </p>
           )}
           {naming && folder && (
-            <NewFolder place={place} inside={folder.path} onMade={go} onCancel={() => setNaming(false)} />
+            <NewFolder place={place} inside={folder.path} onMade={filter.navigate} onCancel={filter.cancelNaming} />
           )}
-          {folder?.folders.length === 0 && !naming && (
-            <p className="px-2 py-1.5 text-muted-foreground">No folders in here</p>
-          )}
-          {folder?.folders.map((inside) => (
-            <Row key={inside.path} place={place} path={inside.path} onClick={() => go(inside.path)}>
-              {inside.name}
-            </Row>
-          ))}
+          <KeptFolder place={place} folder={folder} asks={asks} className="px-2 py-1.5" />
+          <EmptyFolders filter={filter} folder={folder} naming={naming} />
+          {filteredFolders.map((inside) => {
+            const id = folderRowId(inside.name)
+            return (
+              <Row
+                key={inside.name}
+                id={optionId(id)}
+                rowId={id}
+                place={place}
+                path={inside.path}
+                chosen={rowChosen(id)}
+                onPointerMove={point(id)}
+                onClick={() => filter.navigate(inside.path)}
+              >
+                <Marked text={inside.name} ranges={inside.ranges} />
+              </Row>
+            )
+          })}
         </div>
       </div>
       <div className="flex flex-none gap-1.5 border-t p-1.5">
@@ -417,35 +870,152 @@ function Walk({
             Work without a folder
           </Button>
         )}
-        <Button className="min-w-0 flex-1" disabled={!folder} onClick={() => folder && onChoose(folder.path)}>
+        <Button
+          className="min-w-0 flex-1"
+          disabled={!folder || folder.isKept}
+          onClick={() => folder && onChoose(folder.path)}
+        >
           <span className="truncate">Use {folder && folderName(folder.path)}</span>
         </Button>
       </div>
-    </>
+    </div>
   )
 }
 
 function Row({
+  id,
+  rowId,
   place,
   path,
+  detail,
+  chosen,
+  onPointerMove,
   onClick,
   children,
 }: {
+  id: string
+  rowId: string
   place: Place
   path: string
+  detail?: string | undefined
+  chosen: boolean | undefined
+  onPointerMove: (event: PointerEvent) => void
   onClick: () => void
-  children: string
+  children: ReactNode
 }) {
   return (
     <Button
+      id={id}
+      data-row-id={rowId}
       data-wide
+      role="option"
+      aria-selected={Boolean(chosen)}
+      tabIndex={-1}
       variant="ghost"
       title={path}
+      onPointerMove={onPointerMove}
       onClick={onClick}
-      className="w-full justify-start gap-2 px-2 font-normal"
+      className={`w-full justify-start gap-2 px-2 font-normal ${chosenLook(chosen)}`}
     >
       <FolderIcon place={place} path={path} size={20} flat={false} />
-      <span className="truncate">{children}</span>
+      <span className="min-w-0 flex-1 truncate text-left">{children}</span>
+      {detail && <span className="max-w-28 flex-none truncate text-xs text-muted-foreground">{detail}</span>}
     </Button>
+  )
+}
+
+function PathRow({
+  id,
+  rowId,
+  target,
+  chosen,
+  onPointerMove,
+  onClick,
+}: {
+  id: string
+  rowId: string
+  target: PathTarget
+  chosen: boolean | undefined
+  onPointerMove: (event: PointerEvent) => void
+  onClick: () => void
+}) {
+  const detail = targetDetail(target)
+  return (
+    <Button
+      id={id}
+      data-row-id={rowId}
+      data-wide
+      role="option"
+      aria-selected={Boolean(chosen)}
+      tabIndex={-1}
+      variant="ghost"
+      title={target.detail}
+      onPointerMove={onPointerMove}
+      onClick={onClick}
+      className={`w-full justify-start gap-2 px-2 font-normal ${chosenLook(chosen)}`}
+    >
+      <span className="grid size-5 flex-none place-items-center">{targetIcon(target)}</span>
+      <span className="min-w-0 flex-1 truncate text-left">{targetTitle(target)}</span>
+      {detail && <span className="max-w-28 flex-none truncate text-xs text-muted-foreground">{detail}</span>}
+    </Button>
+  )
+}
+
+function ChoiceRow({
+  id,
+  rowId,
+  icon,
+  name,
+  detail,
+  chosen,
+  active,
+  end,
+  onPointerMove,
+  onClick,
+}: {
+  id: string
+  rowId: string
+  icon: ReactNode
+  name: ReactNode
+  detail?: string | undefined
+  chosen?: boolean | undefined
+  active: boolean
+  end?: ReactNode | undefined
+  onPointerMove: (event: PointerEvent) => void
+  onClick: () => void
+}) {
+  return (
+    <div>
+      <Item
+        id={id}
+        data-row-id={rowId}
+        size="sm"
+        className={`text-left active:bg-foreground/5 ${active ? "bg-foreground/5" : ""}`}
+        render={
+          <button
+            type="button"
+            role="option"
+            aria-selected={active}
+            tabIndex={-1}
+            onPointerMove={onPointerMove}
+            onClick={onClick}
+          />
+        }
+      >
+        <ItemMedia variant="icon">{icon}</ItemMedia>
+        <ItemContent className="min-w-0">
+          <ItemTitle className="w-full">
+            <span className="truncate">{name}</span>
+          </ItemTitle>
+          {detail && (
+            <span data-slot="item-description" className="truncate text-muted-foreground">
+              {detail}
+            </span>
+          )}
+        </ItemContent>
+        {chosen && <CheckIcon className="size-5 flex-none" />}
+        {end}
+      </Item>
+    </div>
   )
 }

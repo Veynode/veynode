@@ -8,11 +8,15 @@ import {
   type FolderIcons,
   type GlobalTabs,
   type McpServerInfo,
+  type OnlyControlled,
   type Running,
   type ScheduledTask,
   type Session,
+  type SignInPage,
   type Update,
   type WebEngines,
+  type OwnApp,
+  type OwnAppState,
 } from "@veynode/protocol"
 
 import type { LinkStatus, NodeEvent } from "./link"
@@ -36,13 +40,15 @@ export type NodeView = {
   /** Those whose chats are still there. */
   removedAgents: Agent[]
   /** By agent: the page on which the person signs in to it, while they do. */
-  signInPages: Record<string, string>
+  signInPages: Record<string, SignInPage>
   /** The newest first, without `sides`. */
   sessions: Session[]
   /** Those that are in no list: the side chats, and the runs of scheduled tasks. */
   sides: Session[]
   folderIcons: FolderIcons
   servers: McpServerInfo[]
+  /** How it is with those of Veynode's own Apps that `config` has. */
+  ownApps: Record<OwnApp, OwnAppState>
   config: Config
   /** The session whose agent uses that computer's apps now. */
   computerUse: ComputerUse | null
@@ -58,6 +64,10 @@ export type NodeView = {
   canPreventSleep: boolean
   /** The others of the person's account, told only to its own pages. */
   computers: Computer[]
+  /** The id that those know it by. */
+  here: string | undefined
+  /** That computer is only controlled. Told only to its own pages. */
+  controlled: OnlyControlled | undefined
   /** What can show web pages there. Undefined until it said so. */
   webEngines: WebEngines | undefined
   /** Its version, and a newer one. Undefined: it cannot update itself, as in development and before 0.2.0-beta.12. */
@@ -69,6 +79,9 @@ export type NodeView = {
   /** What runs beside its chats, some of which may be gone or have nothing any more: see shell/running.ts. Undefined until it said so, and from one before 79. */
   running: Running[] | undefined
 }
+
+/** One from before 104 has them in itself. */
+const builtIn: NodeView["ownApps"] = { git: { is: "ready" } }
 
 export const nothingYet: NodeView = {
   status: "connecting",
@@ -82,6 +95,7 @@ export const nothingYet: NodeView = {
   sides: [],
   folderIcons: {},
   servers: [],
+  ownApps: builtIn,
   config: defaultConfig,
   computerUse: null,
   name: "",
@@ -90,6 +104,8 @@ export const nothingYet: NodeView = {
   hasDesktop: undefined,
   canPreventSleep: false,
   computers: [],
+  here: undefined,
+  controlled: undefined,
   webEngines: undefined,
   update: undefined,
   scheduled: undefined,
@@ -123,6 +139,7 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
         ...inLists(event.sessions),
         folderIcons: event.folderIcons,
         servers: event.servers,
+        ownApps: event.ownApps ?? builtIn,
         config: wholeConfig(event.config),
         computerUse: event.computerUse,
         name: event.name,
@@ -131,6 +148,8 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
         hasDesktop: event.hasDesktop,
         canPreventSleep: event.canPreventSleep ?? false,
         computers: event.computers,
+        here: event.here,
+        controlled: event.controlled,
         webEngines: event.webEngines,
         update: event.update,
         scheduled: event.scheduled,
@@ -151,9 +170,11 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
     case "agents":
       return { agents: event.agents, removedAgents: event.removedAgents }
     case "agent_sign_in":
-      return { signInPages: { ...known.signInPages, [event.agent]: event.url } }
+      return { signInPages: { ...known.signInPages, [event.agent]: event } }
     case "servers":
       return { servers: event.servers }
+    case "own_apps":
+      return { ownApps: event.ownApps }
     case "global":
       return known.global && { global: { ...known.global, bench: event.bench } }
     case "web_engines":
@@ -165,7 +186,7 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
     case "config":
       return { config: wholeConfig(event.config) }
     case "computers":
-      return { computers: event.computers }
+      return { computers: event.computers, here: event.here, controlled: event.controlled }
     case "computer_use":
       return { computerUse: event.using }
     case "folder_icons":

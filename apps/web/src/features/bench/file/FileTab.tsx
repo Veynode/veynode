@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query"
 import { inFolder } from "@veynode/protocol"
-import { lazy, Suspense, useEffect, useRef } from "react"
+import { fileSticker } from "@veynode/ui"
+import { lazy, Suspense, useEffect, useMemo, useRef } from "react"
 
+import { useFileDraft } from "../../../data/file-drafts"
 import { Empty } from "../../../shell/Page"
 import { callsOn, editingCalls, outputText } from "../chat-edits"
 import { Pending } from "../Pending"
@@ -11,12 +13,14 @@ import { useWholeCalls } from "../whole-calls"
 import { AddToContext } from "./AddToContext"
 import { FileBar, type FileProps } from "./FileBar"
 import { FileMedia } from "./FileMedia"
-import { FilePicture } from "./FilePicture"
+import { FilePicture, srcOf } from "./FilePicture"
 import { OpenWith } from "./OpenWith"
-import { noPreview, showsWorkbook } from "./no-preview"
+import { mediaIn, noPreview, showsWorkbook } from "./no-preview"
 import { SaveFile } from "./SaveFile"
 import { tooLarge } from "./saved-as"
+import { asText } from "./svg"
 import { TextFile } from "./TextFile"
+import { useEditing } from "./use-editing"
 
 /** What reads a spreadsheet only loads with the first one. */
 const WorkbookFile = lazy(() => import("./sheet/WorkbookFile"))
@@ -24,12 +28,19 @@ const WorkbookFile = lazy(() => import("./sheet/WorkbookFile"))
 /** A file on the chat's computer, as it is there now: also after a command or the person has changed it. */
 export function FileTab(props: FileProps) {
   const { session, path } = props
-  const { data, error } = useQuery({ ...fileQuery(session.id, path), ...useFollowed() })
-  if (!data) return <Nothing {...props} error={error} />
+  const { data: read, error } = useQuery({ ...fileQuery(session.id, path), ...useFollowed() })
+  const data = useMemo(() => read && asText(read), [read])
+  const { ready, draft } = useFileDraft(session.id, path)
+  const editing = useEditing(session.id, path, data, draft)
+  // Whatever became of the file, and without a connection: what was written is there.
+  if (draft && data?.kind !== "text") return <TextFile {...props} text={draft.text} editing={editing} />
+  if (!ready) return <Nothing {...props} />
+  if (!read || !data) return <Nothing {...props} error={error} />
   if (data.kind === "missing") return <Gone {...props} />
   const isWorkbook = showsWorkbook(data, path)
-  const isShown = data.kind !== "other" || isWorkbook
-  const saving = { sessionId: session.id, path, file: data }
+  const media = mediaIn(data, path)
+  const isShown = data.kind !== "other" || isWorkbook || media !== undefined
+  const saving = { sessionId: session.id, path, file: read }
   const limit = tooLarge(data)
   const file = {
     ...props,
@@ -47,18 +58,26 @@ export function FileTab(props: FileProps) {
     return (
       <TextFile
         {...file}
-        text={data.text}
+        text={draft?.text ?? data.text}
+        editing={editing}
         note={data.cut && ["Only the first 1 MB is shown", limit].filter(Boolean).join(". ")}
       />
     )
   const instead = (why: string | undefined) => (
-    <Empty title={[why, limit].filter(Boolean).join(". ")}>
+    <Empty title={why ?? limit ?? ""} detail={why ? limit : undefined} sticker={fileSticker(path)}>
       <div className="flex max-w-full flex-wrap justify-center gap-2">
         <OpenWith {...saving} isMain />
         <SaveFile {...saving} isMain />
       </div>
     </Empty>
   )
+  if (media)
+    return (
+      <>
+        <FileBar {...file} />
+        <FileMedia sessionId={session.id} path={path} file={media} />
+      </>
+    )
   if (data.kind === "other")
     return (
       <>
@@ -75,11 +94,7 @@ export function FileTab(props: FileProps) {
   return (
     <>
       <FileBar {...file} />
-      {data.kind === "media" ? (
-        <FileMedia sessionId={session.id} path={path} file={data} />
-      ) : (
-        <FilePicture sessionId={session.id} path={path} file={data} />
-      )}
+      {data.kind === "picture" && <FilePicture sessionId={session.id} path={path} src={srcOf(data)} />}
     </>
   )
 }
@@ -104,6 +119,10 @@ function Gone(file: FileProps) {
 const Nothing = ({ why, error, ...file }: FileProps & { why?: string | undefined; error?: Error | null }) => (
   <>
     <FileBar {...file} />
-    {why === undefined ? <Pending sessionId={file.session.id} error={error} /> : <Empty title={why} />}
+    {why === undefined ? (
+      <Pending sessionId={file.session.id} error={error} />
+    ) : (
+      <Empty title={why} sticker={fileSticker(file.path)} state="failed" />
+    )}
   </>
 )

@@ -19,7 +19,18 @@ const PATH = "/app";
 const DOMAIN = /^(https?|wss?):\/\/(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*(:(\d+|\*))?$/i;
 
 const HEAD = `<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark">`;
+/**
+ * An App may be a whole website, which gives each of its views an address. Without an origin Safari throws at that where
+ * others do not, and an App that does not expect it stays black. So the address stays as it is, and the App goes on.
+ */
+export const KEEP_ADDRESS = `if (origin === "null") for (const name of ["pushState", "replaceState"]) {
+  const change = history[name];
+  history[name] = function (...args) {
+    try { change.apply(this, args); } catch (error) { if (error?.name !== "SecurityError") throw error; }
+  };
+}`;
 const TAKE = `<script>
+${KEEP_ADDRESS}
 addEventListener("message", function take(event) {
   if (event.source !== parent || event.data?.method !== "ui/notifications/sandbox-resource-ready") return;
   removeEventListener("message", take);

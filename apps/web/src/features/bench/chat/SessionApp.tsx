@@ -1,10 +1,13 @@
 import { AppCard, InlineApp } from "@veynode/chat"
 import { type ChatApp } from "@veynode/chat/log"
+import { usePageShown } from "@veynode/navigation/react"
 import { useSetAtom } from "jotai"
-import { use } from "react"
+import { type ComponentProps, use, useEffect, useRef } from "react"
 
+import { useServerNews } from "../server-news"
 import { useBenchTabs } from "../use-tabs"
 import { AppInTalkContext, closeInTalkAtom } from "./app-in-talk"
+import { useSight } from "./use-sight"
 
 type SessionAppProps = {
   sessionId: string
@@ -22,12 +25,25 @@ export function SessionApp({ sessionId, app, onLeave }: SessionAppProps) {
     onLeave?.()
     open({ kind: "app", appId: app.id })
   }
-  if (inTalk?.app.id === app.id) return <InlineApp {...inTalk} onOpen={onOpen} onClose={() => closeInTalk(app.id)} />
+  if (inTalk?.app.id === app.id)
+    return <InTalk {...inTalk} sessionId={sessionId} onOpen={onOpen} onClose={() => closeInTalk(app.id)} />
   return (
     <AppCard
       app={app}
       shown={panes.some(({ front }) => front?.kind === "app" && front.appId === app.id)}
       onOpen={onOpen}
     />
+  )
+}
+
+function InTalk({ sessionId, ...app }: { sessionId: string } & ComponentProps<typeof InlineApp>) {
+  const box = useRef<HTMLDivElement>(null)
+  useSight(box, app.app.id)
+  // The agent may still write what it shows, and its tool work.
+  useEffect(() => app.host.update(app.app), [app.host, app.app])
+  return (
+    <div ref={box}>
+      <InlineApp {...app} problem={useServerNews(sessionId, app.app.server)?.short} covered={!usePageShown()} />
+    </div>
   )
 }

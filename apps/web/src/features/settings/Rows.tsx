@@ -43,7 +43,7 @@ export const Section = ({ icon, name, note, action, children }: SectionProps) =>
 )
 
 export type RowProps = {
-  icon: ReactNode
+  icon?: ReactNode
   name: ReactNode
   /** Under the name: how it is now. */
   detail?: ReactNode
@@ -62,7 +62,7 @@ export function Row({ icon, name, detail, value, problem, reason, children }: Ro
   return (
     <div role="listitem" className="relative">
       <Item size="sm">
-        <ItemMedia variant="icon">{icon}</ItemMedia>
+        {icon && <ItemMedia variant="icon">{icon}</ItemMedia>}
         <ItemContent className="min-w-0">
           <ItemTitle>{name}</ItemTitle>
           {detail && <ItemDescription>{detail}</ItemDescription>}
@@ -78,7 +78,7 @@ export function Row({ icon, name, detail, value, problem, reason, children }: Ro
 }
 
 /** What can be done with a row's thing. Its glyph ends where the words of the other rows do. */
-export function RowActions({ of, children }: { of: string; children: ReactNode }) {
+export function RowActions({ of, wide = false, children }: { of: string; wide?: boolean; children: ReactNode }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -86,14 +86,9 @@ export function RowActions({ of, children }: { of: string; children: ReactNode }
       >
         <EllipsisIcon />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
+      <DropdownMenuContent align="end" className={wide ? "w-64" : "w-48"}>
         {children}
       </DropdownMenuContent>
     </DropdownMenu>
   )
 }
-
-/** The room of a menu, in a row that has none among rows that do: what is before it stays in line with theirs. */
-export const NoRowActions = () => (
-  <Button variant="ghost" size="icon" className="invisible -mr-2 max-md:-mr-3" disabled aria-hidden />
-)

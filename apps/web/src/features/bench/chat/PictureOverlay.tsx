@@ -1,14 +1,18 @@
 import { useQueries, useQuery } from "@tanstack/react-query"
-import { isUnsent, picturesOf, unsentId, unsentPicturesOf } from "@veynode/chat"
-import { attach } from "@veynode/chat/log"
+import { drawnOver, isUnsent, picturesOf, unsentPicturesOf } from "@veynode/chat"
+import { attach, replaced } from "@veynode/chat/log"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { PictureViewer, type PictureViewerProps, Spinner } from "@veynode/ui"
 import { type ComponentProps, useCallback, useMemo } from "react"
 
 import { pictureQuery } from "../../../data/pictures"
-import { unsent, useUnsent } from "../../../data/unsent"
+import { usePlace } from "../../../data/node"
+import { chatOf, unsent, useUnsent } from "../../../data/unsent"
 import { useAppNavigator } from "../../../navigation"
+import { srcOf } from "../file/FilePicture"
+import { fileQuery } from "../queries"
 import { useAll } from "../use-all"
+import { useWritingIn } from "./use-editing"
 
 /** Opens a picture of a chat, by its id there. The chat's element says in `data-chat` which one it is. */
 export function useOpenPicture(chat: string): (id: string) => void {
@@ -46,29 +50,34 @@ function Sent(props: Shown) {
     const src = own?.data ?? copy.data
     return { ...picture, src: src ?? (copy.isError && (own?.isError ?? true) ? null : undefined), isCopy: !own?.data }
   })
-  const add = (file: File) => unsent.addMade(props.chat, file)
+  const writingIn = useWritingIn(props.chat)
+  const add = (file: File, { x, y, width, height }: DOMRect) =>
+    unsent.addMade(writingIn, file, { x, y, width, height, phone: "under" })
   return (
     <Viewer
       {...props}
       pictures={pictures}
       empty={ready ? GONE : <Spinner />}
       onAdd={add}
-      marked={{ word: "Add to Context", take: add }}
+      marked={{ word: "Add to Context", take: (file, _, from) => add(file, from) }}
     />
   )
 }
 
 function Unsent(props: Shown) {
   const [{ attached }] = useUnsent(props.chat)
-  const pictures = useMemo(() => unsentPicturesOf(attached), [attached])
+  const inComposer = useMemo(() => unsentPicturesOf(attached), [attached])
+  // One that is only named comes from the chat's computer once it is shown.
+  const path = inComposer.find(({ id }) => id === props.id)?.path
+  const chat = chatOf(props.chat)
+  const enabled = usePlace(chat).node.has(chat) && path !== undefined
+  const { data, error } = useQuery({ ...fileQuery(chat, path ?? ""), enabled })
+  const read = data?.kind === "picture" ? srcOf(data) : data || error ? null : undefined
+  const pictures = inComposer.map((one) => (one.path !== undefined && one.path === path ? { ...one, src: read } : one))
   // It is in the message already: the one with the lines takes its place.
   const take = async (file: File, id: string) => {
-    const one = attached.find((_, i) => unsentId(i) === id)
-    const made = await attach(file)
-    unsent.change(props.chat, (now) => ({
-      ...now,
-      attached: now.attached.flatMap((other) => (other === one ? made : [other])),
-    }))
+    const drawn = drawnOver(attached, id, await attach(file))
+    if (drawn) unsent.change(props.chat, (now) => replaced(now, ...drawn))
   }
   return <Viewer {...props} pictures={pictures} empty={GONE} marked={{ word: "Done", take }} />
 }
@@ -85,7 +94,7 @@ function Viewer({ chat, id, pictures, empty, onAdd, marked, close, closing, onGo
       onTurn={(to) => navigator.openOverlay("picture", { param: `${chat}:${to}`, replace: true })}
       thumbOf={(of) =>
         document.querySelector<HTMLImageElement>(
-          `[data-chat="${CSS.escape(chat)}"] [data-picture="${CSS.escape(of)}"] img`,
+          `[data-chat="${CSS.escape(chatOf(chat))}"] [data-picture="${CSS.escape(of)}"] img`,
         )
       }
       onClose={close}

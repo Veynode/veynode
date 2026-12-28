@@ -1,5 +1,5 @@
 /**
- * Builds the program that says which displays a Mac has. `bring-programs.ts` puts it beside the node, whose
+ * Builds the program that says which displays a Mac has. `bring-for-mac.ts` puts it beside the node, whose
  * `src/bench/displays.ts` starts it. It needs no permission of macOS.
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";

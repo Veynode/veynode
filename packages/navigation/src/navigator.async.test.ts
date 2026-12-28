@@ -24,10 +24,12 @@ function browserLike(initial: string) {
   const memory = routerHistory(router);
   const listeners = new Set<(change?: HistoryChange) => void>();
   let waiting = 0;
+  const steps: number[] = [];
   const history: HistoryAdapter = {
     ...memory,
-    back: () => {
+    back: (by = 1) => {
       waiting++;
+      steps.push(by);
     },
     listen: (listener) => {
       listeners.add(listener);
@@ -45,7 +47,7 @@ function browserLike(initial: string) {
     land(change?: HistoryChange) {
       while (waiting > 0) {
         waiting--;
-        memory.back();
+        memory.back(steps.shift());
         for (const l of [...listeners]) l(change);
       }
     },
@@ -92,6 +94,22 @@ describe("while a browser back is on its way", () => {
     expect(nav.getState().url).toBe("/agents/s/1");
   });
 
+  test("beginning anew leaves no page to go back to, and what was asked for meanwhile comes after it", () => {
+    const h = browserLike("/agents");
+    const nav = createNavigator(routes, { history: h.history });
+    nav.to("session", { id: "1" });
+    nav.to("info", { id: "1" });
+    nav.openOverlay("create");
+    nav.reset("/settings");
+    nav.navigate("/agents/s/2");
+    expect(h.waiting).toBe(1);
+    h.land();
+    expect(nav.getState()).toMatchObject({ url: "/agents/s/2", index: 1 });
+    nav.back();
+    h.land();
+    expect(nav.getState()).toMatchObject({ url: "/settings", index: 0, canGoBack: false });
+  });
+
   test("closing twice closes one overlay per call and nothing below them", () => {
     const h = browserLike("/agents");
     const nav = createNavigator(routes, { history: h.history });
@@ -135,6 +153,27 @@ test("closing an overlay and going on are two writes to the browser", () => {
 });
 
 describe("moves the browser makes", () => {
+  test("whether the browser animated a move is asked of that move, not of the one before", () => {
+    const before = Object.getOwnPropertyDescriptor(globalThis, "window");
+    const event = { type: "popstate", hasUAVisualTransition: true };
+    Object.defineProperty(globalThis, "window", { value: { event }, configurable: true });
+    try {
+      const memory = createMemoryHistory({ initialEntries: ["/"] });
+      const history = routerHistory(memory);
+      const seen: unknown[] = [];
+      history.listen((change) => seen.push(change?.animated));
+      history.push("/one", { idx: 1 });
+      history.push("/two", { idx: 2 });
+      memory.back();
+      event.hasUAVisualTransition = false;
+      memory.back();
+      expect(seen).toEqual([true, false]);
+    } finally {
+      if (before) Object.defineProperty(globalThis, "window", before);
+      else Reflect.deleteProperty(globalThis, "window");
+    }
+  });
+
   test("a move the browser has already animated is not animated again", () => {
     const h = browserLike("/agents");
     const nav = createNavigator(routes, { history: h.history });

@@ -21,14 +21,23 @@ import {
   SelectTrigger,
   SelectValue,
   Switch,
-  useIsMobile,
 } from "@veynode/ui"
-import { AppWindowIcon, CookieIcon, DownloadIcon, GlobeIcon, LayoutGridIcon, LinkIcon } from "lucide-react"
-import { useState } from "react"
+import {
+  AppWindowIcon,
+  CookieIcon,
+  DownloadIcon,
+  GlobeIcon,
+  LayoutGridIcon,
+  LinkIcon,
+  SparklesIcon,
+} from "lucide-react"
+import type { ReactNode } from "react"
 
-import { type Place, yoursAt } from "../../data/nodes"
+import { type Place, placeKey, yoursAt } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { windowBridge } from "../../data/web"
+import { useAppNavigator } from "../../navigation"
+import { BrowserIcon } from "./BrowserIcon"
 import { PerComputer } from "./PerComputer"
 import { sitesQuery } from "./queries"
 import { Row, RowActions, Rows, Section } from "./Rows"
@@ -64,14 +73,17 @@ function Browser({ place }: { place: Place }) {
   const yours = yoursAt(place)
   // Where Veynode has none of its own yet, it starts one that is installed, without what the person has in theirs.
   const isEmpty = found.some(({ id }) => id === automatic)
-  const choices = [
-    { id: AUTO_ENGINE, name: `Automatic (${isEmpty ? "empty " : ""}${auto})` },
-    ...(own.isInstalled ? [{ id: OWN_ENGINE, name: "Veynode" }] : []),
-    ...found.map(({ id, name }) => ({ id: YOURS_ENGINE + id, name: `Your ${name}` })),
+  const choices: { id: string; name: string; icon: ReactNode; note?: string }[] = [
+    { id: AUTO_ENGINE, name: "Automatic", icon: <SparklesIcon />, note: isEmpty ? `Empty ${auto}` : auto },
+    ...(own.isInstalled ? [{ id: OWN_ENGINE, name: "Veynode", icon: <BrowserIcon id={OWN_ENGINE} /> }] : []),
+    ...found.map(({ id, name }) => ({
+      ...{ id: YOURS_ENGINE + id, name, icon: <BrowserIcon id={id} /> },
+      note: "With your sign-ins",
+    })),
     // As it was chosen in an earlier version.
     ...found
       .filter(({ id, onlyYours }) => id === engine && !onlyYours)
-      .map(({ id, name }) => ({ id, name: `Empty ${name}` })),
+      .map(({ id, name }) => ({ id, name: `Empty ${name}`, icon: <BrowserIcon id={id} /> })),
   ]
   // One that was chosen and is not there any more.
   const isThere = choices.some(({ id }) => id === engine)
@@ -80,7 +92,7 @@ function Browser({ place }: { place: Place }) {
     <Rows>
       <Row
         icon={<GlobeIcon />}
-        name="Web pages"
+        name="Open pages in"
         detail={
           yours ? "With your sign-ins there" : chosen === AUTO_ENGINE && automatic && (isEmpty ? `Empty ${auto}` : auto)
         }
@@ -89,20 +101,29 @@ function Browser({ place }: { place: Place }) {
       >
         {found.length > 0 || own.isInstalled ? (
           <Select value={chosen} onValueChange={(engine) => engine && set.mutate({ web: { engine } })}>
-            <SelectTrigger aria-label="Shows web pages" className="max-w-44">
+            <SelectTrigger aria-label="Open pages in" className="max-w-44">
               {/* Which one that is stands under the row's name: a phone has no room for both here. */}
               <SelectValue>
-                {(value: string) => (
-                  <span className="truncate">
-                    {value === AUTO_ENGINE ? "Automatic" : choices.find(({ id }) => id === value)?.name}
-                  </span>
-                )}
+                {(value: string) => {
+                  const one = choices.find(({ id }) => id === value)
+                  return (
+                    <>
+                      {one?.icon}
+                      <span className="truncate">{one?.name}</span>
+                    </>
+                  )
+                }}
               </SelectValue>
             </SelectTrigger>
             <SelectContent align="end" className="w-auto max-w-(--available-width) min-w-(--anchor-width)">
-              {choices.map(({ id, name }) => (
+              {choices.map(({ id, name, icon, note }) => (
                 <SelectItem key={id} value={id}>
-                  {name}
+                  <span className="flex items-center gap-2">
+                    {icon}
+                    {name}
+                    {/* Not a colour: the row under the pointer sets that of all in it. */}
+                    {note && <span className="opacity-60">{note}</span>}
+                  </span>
                 </SelectItem>
               ))}
             </SelectContent>
@@ -115,15 +136,15 @@ function Browser({ place }: { place: Place }) {
       <OwnBrowser place={place} own={own} />
       {isHere && own.isInstalled && hasDesktop !== false && !windowBridge() && (
         <Row icon={<AppWindowIcon />} name="Veynode in a window" detail="Or type vn desktop">
-          <Button size="sm" variant="outline" disabled={open.isPending} onClick={() => open.mutate({})}>
+          <Button size="sm" variant="outline" busy={open.isPending} onClick={() => open.mutate({})}>
             Open
           </Button>
         </Row>
       )}
       {isHere && own.isInstalled && own.isPlaced !== undefined && (
-        <Row icon={<LayoutGridIcon />} name="With your other apps" detail="Open Veynode without a command">
+        <Row icon={<LayoutGridIcon />} name="Show among your apps" detail="Open Veynode without a command">
           <Switch
-            aria-label="Veynode with your other apps"
+            aria-label="Show Veynode among your apps"
             checked={own.isPlaced}
             disabled={put.isPending}
             onCheckedChange={(on) => put.mutate({ on })}
@@ -160,13 +181,20 @@ function YourBrowser({ place, name }: { place: Place; name: string }) {
       <Button
         size="sm"
         variant="outline"
-        disabled={connect.isPending || link === "asks"}
+        busy={connect.isPending}
+        disabled={link === "asks"}
         onClick={() => connect.mutate({ on: link !== "on" })}
       >
         {link === "on" ? "Disconnect" : "Connect"}
       </Button>
     </Row>
   )
+}
+
+/** Says also how much of it is here, as a bar that hardly moves looks as if nothing came. */
+const sizeOf = ({ bytes, coming }: WebEngines["own"]) => {
+  const all = `${Math.round(bytes / 1e6)} MB`
+  return coming === undefined ? all : `${Math.round((bytes * coming) / 1e6)} of ${all}`
 }
 
 /** Electron: it comes when somebody wants it, and goes again. */
@@ -180,18 +208,18 @@ function OwnBrowser({ place, own }: { place: Place; own: WebEngines["own"] }) {
     <Row
       icon={<DownloadIcon />}
       name="Veynode's browser"
-      detail={own.isInstalled ? "Electron" : `Electron, ${Math.round(own.bytes / 1e6)} MB`}
+      detail={own.isInstalled && !isComing ? "Electron" : `Electron, ${sizeOf(own)}`}
     >
       {isComing ? (
-        <Progress aria-label="Installing" value={Math.round((own.coming ?? 0) * 100)} className="w-24" />
+        <Progress aria-label="Installing" value={Math.round((own.coming ?? 0) * 100)} className="w-20" />
       ) : own.isInstalled ? (
         !isInUse && (
-          <Button size="sm" variant="outline" disabled={remove.isPending} onClick={() => remove.mutate({})}>
+          <Button size="sm" variant="outline" busy={remove.isPending} onClick={() => remove.mutate({})}>
             Remove
           </Button>
         )
       ) : (
-        <Button size="sm" variant="outline" disabled={install.isPending} onClick={() => install.mutate({})}>
+        <Button size="sm" variant="outline" busy={install.isPending} onClick={() => install.mutate({})}>
           Install
         </Button>
       )}
@@ -199,36 +227,17 @@ function OwnBrowser({ place, own }: { place: Place; own: WebEngines["own"] }) {
   )
 }
 
-/** The second press of a double click is no answer. */
-const TWICE_MS = 600
-
 function ClearData({ place }: { place: Place }) {
-  /** Since when it asks whether it should. */
-  const [asked, setAsked] = useState<number>()
-  const asks = asked !== undefined
-  const phone = useIsMobile()
-  const queries = useQueryClient()
-  const clear = useMutation({
-    ...nodeMutation("web/clear", place.node),
-    onSuccess: () => queries.setQueryData(sitesQuery(place).queryKey, { sites: [] }),
-    onSettled: () => setAsked(undefined),
-  })
+  const navigator = useAppNavigator()
   const yours = yoursAt(place)
-  // The person's own browser is theirs to clear.
-  const detail = yours ? `Not those of your ${yours.name}` : phone && !asks ? undefined : "Signs you out of every site"
   return (
-    <Row icon={<CookieIcon />} name="Cookies and site data" detail={detail}>
+    <Row icon={<CookieIcon />} name="Cookies and site data" detail={yours && `Not those of your ${yours.name}`}>
       <Button
         size="sm"
-        variant={asks ? "destructive" : "outline"}
-        disabled={clear.isPending || clear.isSuccess}
-        onBlur={() => setAsked(undefined)}
-        onClick={({ timeStamp: now }) => {
-          if (!asks) setAsked(now)
-          else if (now - asked >= TWICE_MS) clear.mutate({})
-        }}
+        variant="outline"
+        onClick={() => navigator.openOverlay("clear-web-data", { param: placeKey(place) })}
       >
-        {clear.isSuccess ? "Cleared" : asks ? "Clear all" : "Clear"}
+        Clear
       </Button>
     </Row>
   )

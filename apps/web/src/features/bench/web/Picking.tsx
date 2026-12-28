@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query"
-import { attach, attachSelection, promptOf } from "@veynode/chat/log"
+import { attach, attachPictured, promptOf } from "@veynode/chat/log"
 import { type PageElement, withoutSecrets } from "@veynode/protocol"
 import { Button, enterSends, Textarea, Toggle, useMediaQuery } from "@veynode/ui"
 import { ArrowUpIcon, ImageIcon, MaximizeIcon, MinimizeIcon, PlusIcon, XIcon } from "lucide-react"
@@ -11,6 +11,7 @@ import { unsent } from "../../../data/unsent"
 import { tell } from "../../../shell/tell"
 import {
   beginPicking,
+  aroundOf,
   describeElement,
   endPicking,
   measure,
@@ -21,11 +22,15 @@ import {
   showElement,
 } from "./pick"
 import type { LivePage } from "./page"
+import { paced } from "./paced"
 
 const CARD = { width: 336, height: 188 }
 const GAP = 8
 /** The page may scroll or draw itself anew under the frame of what was chosen. */
 const FOLLOW_MS = 250
+
+const isSame = (a: Picked, b: Picked) =>
+  a.name === b.name && JSON.stringify([a.box, a.size]) === JSON.stringify([b.box, b.size])
 
 /**
  * Over the page: the person points at an element, chooses it and says what they want of it. That goes to the agent at
@@ -33,6 +38,7 @@ const FOLLOW_MS = 250
  */
 export function Picking({
   page,
+  isHere,
   sessionId,
   drawn: { width, height, scale },
   onAdded,
@@ -40,6 +46,8 @@ export function Picking({
   onEnd,
 }: {
   page: LivePage
+  /** It is in this window, and no picture of it comes. */
+  isHere: boolean
   sessionId: string
   drawn: { width: number; height: number; scale: number }
   onAdded: () => void
@@ -100,23 +108,35 @@ export function Picking({
   }, [])
 
   const chosenId = chosen?.objectId
+  const follow = useRef<() => void>(undefined)
   useEffect(() => {
     if (chosenId === undefined) return
-    const timer = setInterval(() => {
-      measure(page, chosenId).then(
-        (now) => now && setChosen((was) => (was?.objectId === chosenId ? now : was)),
-        () => {},
-      )
+    const { again, stop } = paced(async () => {
+      const now = await measure(page, chosenId)
+      if (now) setChosen((was) => (was?.objectId === chosenId && !isSame(was, now) ? now : was))
     }, FOLLOW_MS)
-    return () => clearInterval(timer)
-  }, [page, chosenId])
+    // It may have moved since it was chosen. From then on it does not without another picture.
+    again()
+    follow.current = again
+    if (!isHere) page.onDrawn = again
+    const timer = isHere ? setInterval(again, FOLLOW_MS) : undefined
+    return () => {
+      stop()
+      clearInterval(timer)
+      follow.current = undefined
+      if (!isHere) page.onDrawn = undefined
+    }
+  }, [page, isHere, chosenId])
+  useEffect(() => follow.current?.(), [width, height, scale])
   // The keyboard took of the room, and the element may be under it.
   const seenIn = useRef(height)
   useEffect(() => {
     if (height === seenIn.current) return
     const timer = setTimeout(() => {
       seenIn.current = height
-      if (chosenId !== undefined) showElement(page, chosenId)
+      if (chosenId === undefined) return
+      showElement(page, chosenId)
+      follow.current?.()
     }, FOLLOW_MS)
     return () => clearTimeout(timer)
   }, [page, chosenId, height])
@@ -236,6 +256,14 @@ function CommentCard({
   }, [onScreen])
 
   const words = comment.trim()
+  const card = useRef<HTMLFormElement>(null)
+  /** Where on the screen its picture shows it. */
+  const seenAt = () => {
+    const stage = card.current?.offsetParent?.getBoundingClientRect()
+    if (!stage) return undefined
+    const { x, y, width, height } = aroundOf(picked.box, room.width / scale, room.height / scale)
+    return { x: stage.x + x * scale, y: stage.y + y * scale, width: width * scale, height: height * scale }
+  }
   const give = async (how: "add" | "send") => {
     if (doing || (how === "send" && !words)) return
     setDoing(how)
@@ -243,12 +271,10 @@ function CommentCard({
       const said = element ?? (await describeElement(page, picked.objectId))
       const picture = takesPicture && (await pictureOfPage(page, said.component ?? said.tag, picked.box))
       const selection = { url: withoutSecrets(page.view().url), comment: words, element: said }
-      if (how === "add") {
-        unsent.addSelection(sessionId, selection)
-        if (picture) await unsent.addMade(sessionId, picture)
-      } else {
+      const attached = attachPictured(selection, picture ? await attach(picture) : [])
+      if (how === "add") unsent.addAll(sessionId, attached, picture ? seenAt() : undefined)
+      else {
         // Alone: what is in the composer is not finished yet.
-        const attached = [attachSelection(selection), ...(picture ? await attach(picture) : [])]
         const prompt = promptOf({ text: "", attached })
         keepSent(queries, sessionId, prompt)
         await node.prompt(sessionId, prompt)
@@ -281,6 +307,7 @@ function CommentCard({
   const what = element?.source?.split("/").at(-1) ?? element?.component ?? picked.name
   return (
     <form
+      ref={card}
       data-slot="panel"
       aria-label="Comment on this element"
       className="absolute flex flex-col gap-2 bg-popover p-2 text-popover-foreground in-data-stack-keyboard:mb-5"

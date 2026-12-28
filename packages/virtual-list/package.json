@@ -13,6 +13,7 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./fonts": "./src/fonts.ts",
     "./markdown": "./src/markdown.ts",
     "./text": "./src/text.ts"
   },

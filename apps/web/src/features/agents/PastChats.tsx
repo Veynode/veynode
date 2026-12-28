@@ -106,8 +106,8 @@ export function PastChats({ place, chats, importing, onChoose, onNearEnd, chosen
 type RowProps = {
   icon?: ReactNode
   title: string
-  detail?: string
-  path?: string
+  detail?: string | undefined
+  path?: string | undefined
   disabled?: boolean
   /** Of a list with a field that has the keys: whether they are at it. */
   chosen?: boolean

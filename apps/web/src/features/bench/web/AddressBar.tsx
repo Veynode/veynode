@@ -53,16 +53,17 @@ export function AddressBar({
       <Input
         ref={ref}
         type="text"
-        inputMode="url"
+        // The keyboard for addresses has no space, and words are looked for here too.
+        inputMode="search"
         enterKeyHint="go"
         autoCapitalize="none"
         autoComplete="off"
         autoCorrect="off"
         spellCheck={false}
-        aria-label="Address"
-        placeholder="Address, or a port such as 3000"
+        aria-label="Search or address"
+        placeholder="Search or enter an address"
         data-filled=""
-        className={`${isAtRest ? "text-transparent" : ""} ${yours ? "[--badge:80px] max-md:[--badge:56px]" : "[--badge:0px]"} pr-[calc(8px+var(--badge)+24px*var(--buttons))] [--control:28px] max-md:pr-[calc(4px+var(--badge)+36px*var(--buttons))] md:text-xs max-md:[--control:36px]`}
+        className={`${isAtRest ? "text-transparent" : ""} ${yours ? "[--badge:80px] max-md:[--badge:56px]" : "[--badge:0px]"} pr-[calc(8px+var(--badge)+24px*var(--buttons))] [--control:28px] max-md:pr-[calc(4px+var(--badge)+36px*var(--buttons))] md:text-sm max-md:[--control:36px]`}
         style={{ "--buttons": buttons } as CSSProperties}
         value={written ?? short}
         onFocus={(e) => {
@@ -80,7 +81,7 @@ export function AddressBar({
       {isAtRest && (
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-[13px] text-base text-muted-foreground md:text-xs"
+          className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-[13px] text-base text-muted-foreground md:text-sm"
           // As the field leaves it free for the buttons.
           style={{ right: yours ? "calc(4px + 80px + 36px)" : `calc(4px + 36px * ${buttons})` }}
         >

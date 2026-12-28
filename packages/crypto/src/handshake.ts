@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { agree, type Bytes, bytesOf, concat, createEphemeral, type Identity, sign, verify } from "./keys";
+import { agree, type Bytes, bytesOf, createEphemeral, type Identity, sign, verify } from "./keys";
 
 const { subtle } = globalThis.crypto;
 
@@ -80,9 +80,9 @@ async function sessionOf(secret: Bytes, transcript: Bytes, started: boolean): Pr
   let opened = 0;
   return {
     seal: async (plain) =>
-      new Uint8Array(await subtle.encrypt({ name: "AES-GCM", iv: ivOf(sealed++) }, mine, concat(plain))),
+      new Uint8Array(await subtle.encrypt({ name: "AES-GCM", iv: ivOf(sealed++) }, mine, plain as Bytes)),
     open: async (frame) =>
-      new Uint8Array(await subtle.decrypt({ name: "AES-GCM", iv: ivOf(opened++) }, theirs, concat(frame))),
+      new Uint8Array(await subtle.decrypt({ name: "AES-GCM", iv: ivOf(opened++) }, theirs, frame as Bytes)),
   };
 }
 

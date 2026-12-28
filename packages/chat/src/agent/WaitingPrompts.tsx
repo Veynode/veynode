@@ -14,7 +14,7 @@ export type WaitingPromptsProps = {
   goesOnAt?: SessionState["goesOnAt"]
   /** Takes all of the queue back into the composer. */
   onTakeBack?: (() => void) | undefined
-  /** Sends them at once, and stops the turn for that. */
+  /** Sends them at once, and stops the turn for that. Without it there is no button: nothing here can stop that turn. */
   onSendNow?: (() => void) | undefined
   /** Takes back one that is sent at a time. */
   onTakeLater?: ((id: string) => void) | undefined
@@ -47,9 +47,11 @@ export function WaitingPrompts({
           <Edit onEdit={onTakeBack}>
             Edit <kbd>↑</kbd>
           </Edit>
-          <Button variant="ghost" size="xs" onMouseDown={(event) => event.preventDefault()} onClick={onSendNow}>
-            Send now <kbd>Ctrl ↵</kbd>
-          </Button>
+          {onSendNow && (
+            <Button variant="ghost" size="xs" onMouseDown={(event) => event.preventDefault()} onClick={onSendNow}>
+              Send now <kbd>Ctrl ↵</kbd>
+            </Button>
+          )}
         </Waiting>
       )}
       {later.map((prompt) => (

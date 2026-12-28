@@ -1,6 +1,7 @@
 /**
  * The service worker: keeps the app on the device, so that it opens at once and without a network. It answers only for
- * what the build made. What the node, the relay and the account service say goes past it.
+ * what the build made, and for `stream/`, where a player gets a video of a chat in parts: these it asks the page for,
+ * which has the connection (data/streams.ts). What the node, the relay and the account service say goes past it.
  *
  * The build writes it as `sw.js` with these three in front (vite.config.ts), so with every build it is another worker
  * with files of its own. That one takes over at once: a page that is open goes on with its own files, which are kept
@@ -17,19 +18,26 @@ interface WorkerEvent extends Event {
 }
 interface WorkerFetch extends WorkerEvent {
   readonly request: Request
+  readonly clientId: string
   respondWith(response: Promise<Response>): void
 }
 interface WorkerPush extends WorkerEvent {
   readonly data: { json(): unknown } | null
+  /** What the browser shows by itself, of a declarative message. */
+  readonly notification?: Notification | null
 }
 interface WorkerClick extends WorkerEvent {
   readonly notification: Notification
 }
+/** `to`: the last byte that is wanted. The page answers with a `Part`, or null. */
+type Ask = { stream: string; from: number; to: number | undefined }
+type Part = { data: ArrayBuffer; bytes: number; mimeType: string } | null
 interface WorkerPage {
   readonly url: string
   readonly visibilityState: DocumentVisibilityState
   focus(): Promise<unknown>
   postMessage(message: { open: string; take?: string | undefined; task?: string | undefined }): void
+  postMessage(message: Ask, ports: MessagePort[]): void
 }
 interface WorkerScope {
   readonly location: Location
@@ -37,6 +45,7 @@ interface WorkerScope {
   readonly registration: Pick<ServiceWorkerRegistration, "showNotification" | "getNotifications">
   readonly clients: {
     claim(): Promise<void>
+    get(id: string): Promise<WorkerPage | undefined>
     matchAll(which: { type: "window"; includeUncontrolled: true }): Promise<WorkerPage[]>
     openWindow(url: string): Promise<unknown>
   }
@@ -52,10 +61,34 @@ const worker = self as unknown as WorkerScope
 const DOCUMENT = "404.html"
 /** Where the app is on its host. */
 const BASE = new URL("./", worker.location.href).pathname
+const STREAM = `${BASE}stream/`
 const PREFIX = "veynode-app-"
 const CACHE = PREFIX + BUILD
 /** Those of this app, in the order they were made. What else is at veynode.com has caches of its own. */
 const builds = async () => (await caches.keys()).filter((name) => name.startsWith(PREFIX))
+
+/** A file that one of these builds has: its name is its content. */
+async function kept(names: readonly string[], request: Request | string): Promise<Response | undefined> {
+  for (const cacheName of names) {
+    const found = await caches.match(request, { cacheName, ignoreVary: true })
+    if (found) return found
+  }
+  return undefined
+}
+
+/** Takes what the builds before have too from there, and asks the host only for the rest: most files last for long. */
+async function keep(cache: Cache, files: readonly string[]) {
+  const before = await builds()
+  const missing: string[] = []
+  await Promise.all(
+    files.map(async (name) => {
+      const found = await kept(before, name)
+      if (found) await cache.put(name, found)
+      else missing.push(name)
+    }),
+  )
+  await cache.addAll(missing)
+}
 
 /** Whether it is a gateway's: the gateway marks it (data/hosted.ts). */
 async function keepDocument(cache: Cache): Promise<boolean> {
@@ -69,10 +102,9 @@ async function keepDocument(cache: Cache): Promise<boolean> {
 
 async function install() {
   const cache = await caches.open(CACHE)
-  // The files' names are their content, so what the browser has of them already will do.
   await Promise.all([
-    cache.addAll([...FILES]),
-    keepDocument(cache).then((isGateway) => (isGateway ? cache.addAll([...GATEWAY_FILES]) : undefined)),
+    keep(cache, FILES),
+    keepDocument(cache).then((isGateway) => (isGateway ? keep(cache, GATEWAY_FILES) : undefined)),
   ])
   await worker.skipWaiting()
 }
@@ -88,10 +120,8 @@ const page = async (request: Request) => (await caches.match(DOCUMENT, { cacheNa
 
 async function file(event: WorkerFetch) {
   const { request } = event
-  for (const cacheName of await builds()) {
-    const kept = await caches.match(request, { cacheName, ignoreVary: true })
-    if (kept) return kept
-  }
+  const found = await kept(await builds(), request)
+  if (found) return found
   const response = await fetch(request)
   if (response.ok) {
     const copy = response.clone()
@@ -100,20 +130,84 @@ async function file(event: WorkerFetch) {
   return response
 }
 
+/**
+ * What a player reads next. It gets no more than one part, and asks for the one after that by itself: an answer that went
+ * on for as long as somebody watches would end with the worker, which browsers stop when it seems to do nothing.
+ */
+async function part({ request, clientId }: WorkerFetch): Promise<Response> {
+  const stream = new URL(request.url).pathname.slice(STREAM.length)
+  // A page asks so whether this worker knows of streams.
+  if (!stream) return new Response(null, { status: 204 })
+  const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("range") ?? "") ?? []
+  const page = await worker.clients.get(clientId)
+  if (from === undefined || !page) return new Response(null, { status: from === undefined ? 416 : 404 })
+  const { port1, port2 } = new MessageChannel()
+  const answer = new Promise<Part>((resolve) => (port1.onmessage = ({ data }: MessageEvent<Part>) => resolve(data)))
+  page.postMessage({ stream, from: Number(from), to: to ? Number(to) : undefined }, [port2])
+  const found = await answer
+  port1.close()
+  if (!found) return new Response(null, { status: 404 })
+  const { data, bytes, mimeType } = found
+  const headers = {
+    "Content-Type": mimeType,
+    "Content-Length": String(data.byteLength),
+    "Content-Range": `bytes ${from}-${Number(from) + data.byteLength - 1}/${bytes}`,
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "no-store",
+  }
+  return new Response(data, { status: 206, headers })
+}
+
+/** Where the page finds what was shared: data/shared.ts. It is there until the person has said which chat it is for. */
+const SHARED = "veynode-shared"
+
+/** Another app shared something with this one (`share_target` of the manifest). It takes the place of what was there. */
+async function receive(request: Request): Promise<Response> {
+  const given = await request.formData()
+  const said = (name: string) => {
+    const one = given.get(name)
+    return typeof one === "string" ? one.trim() : ""
+  }
+  const files = given.getAll("files").filter((one) => one instanceof File && one.size > 0) as File[]
+  const [title, text, url] = [said("title"), said("text"), said("url")]
+  // Many apps say the same in several of them, and the title of a file is its name.
+  const words = [
+    ...(files.length > 0 || text.includes(title) ? [] : [title]),
+    text,
+    ...(text.includes(url) ? [] : [url]),
+  ]
+  await caches.delete(SHARED)
+  const cache = await caches.open(SHARED)
+  await cache.put(`${BASE}shared/text`, new Response(words.filter(Boolean).join("\n")))
+  for (const [i, file] of files.entries()) {
+    const headers = { "Content-Type": file.type, "X-Name": encodeURIComponent(file.name) }
+    await cache.put(`${BASE}shared/${i}`, new Response(file, { headers }))
+  }
+  return Response.redirect(new URL(`${BASE}share`, worker.location.href).href, 303)
+}
+
 worker.addEventListener("install", (event) => event.waitUntil(install()))
 worker.addEventListener("activate", (event) => event.waitUntil(activate()))
 worker.addEventListener("fetch", (event) => {
   const { request } = event
   const { origin, pathname } = new URL(request.url)
-  if (request.method !== "GET" || origin !== worker.location.origin) return
+  if (origin !== worker.location.origin) return
+  if (request.method === "POST" && pathname === `${BASE}share`) return event.respondWith(receive(request))
+  if (request.method !== "GET") return
   if (pathname.startsWith(`${BASE}assets/`)) event.respondWith(file(event))
+  else if (pathname.startsWith(STREAM)) event.respondWith(part(event))
   // An address of the app has no file extension.
   else if (request.mode === "navigate" && !pathname.startsWith(`${BASE}api/`) && !/\.\w+$/.test(pathname))
     event.respondWith(page(request))
 })
 
 /** A computer says something of a chat (`Notice` of the protocol). A browser wants to see something for each push. */
-async function show({ data }: WorkerPush) {
+async function show({ data, notification }: WorkerPush) {
+  if (notification) {
+    // It is not among them yet, and takes the place of the one before with its tag.
+    const others = (await worker.registration.getNotifications()).filter(({ tag }) => tag !== notification.tag)
+    return void (await worker.navigator.setAppBadge?.(others.length + 1))
+  }
   let said: { sessionId?: string; title?: string; body?: string; take?: string; task?: string } = {}
   try {
     said = (data?.json() ?? {}) as typeof said

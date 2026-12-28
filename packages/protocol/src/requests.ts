@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-import { accountEmail } from "./account";
-import { OWN_APPS } from "./apps";
+import { accountEmail, provider } from "./account";
+import { MOST_APP_TOOLS, MOST_VIEW_STATE, OWN_APPS, viewStateSize } from "./apps";
 import { LONGEST_COPY } from "./channels";
 import { COMPUTER_PERMISSIONS } from "./computer-use";
-import { type Config, PREVENT_SLEEP, TERMINAL_THEMES } from "./config";
+import { type Config, PREVENT_SLEEP, SYNC_SINCE, TERMINAL_THEMES } from "./config";
 import type { PushAddress } from "./notices";
 import { scheduledConfig } from "./scheduled";
 import { MOST_ADDRESS, MOST_ICON, siteIn } from "./web";
@@ -12,8 +12,17 @@ import { MOST_ADDRESS, MOST_ICON, siteIn } from "./web";
 const sessionId = z.string().min(1);
 const seq = z.number().int().min(1);
 
+/** What the person chose from the list after an @, on another computer: its name may be another one by now. */
+const farMention = z.object({
+  name: z.string().min(1).max(300),
+  kind: z.enum(["server", "app", "computer"]),
+  of: z.string().max(1000).optional(),
+  on: z.string().min(1).max(200),
+  called: z.string().max(300).optional(),
+});
 const promptContent = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("text"), text: z.string() }),
+  /** `mentions`: since `SERVERS_ELSEWHERE_SINCE`. An older node only has the words. */
+  z.object({ type: z.literal("text"), text: z.string(), mentions: z.array(farMention).max(100).optional() }),
   z.object({ type: z.literal("image"), data: z.string(), mimeType: z.string().startsWith("image/") }),
   /** The node keeps it with the session. The agent gets its path and the log a `resource_link`, not what is in it. */
   z.object({ type: z.literal("file"), name: z.string().min(1), mimeType: z.string().optional(), data: z.string() }),
@@ -33,7 +42,8 @@ const answer = z.discriminatedUnion("kind", [
     kind: z.literal("form"),
     content: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string())])),
   }),
-  z.object({ kind: z.literal("decline") }),
+  /** `refused`: of what the person is to do by hand, that it is not to be done at all. Without it they only skip it. */
+  z.object({ kind: z.literal("decline"), refused: z.literal(true).optional() }),
   /** What the agent asked the person to do by hand: whether they did it, and what they say of it. */
   z.object({ kind: z.literal("handed_back"), done: z.boolean(), note: z.string().max(2000).optional() }),
 ]);
@@ -130,6 +140,9 @@ const signIn = z.object({
     .object({ id: z.string().trim().min(1).max(500), secret: z.string().trim().max(2000).optional() })
     .optional(),
 });
+/** `sessionId`: the one it is for, on the computer that asks. `by`: on whose behalf. */
+const forServer = { name: serverName, sessionId, by: z.enum(["agent", "person"]) };
+const call = z.string().min(1).max(100);
 const webConfig = z.object({ engine: z.string().min(1).max(40), closedToAgents: z.array(site).max(1000) });
 const webAddress = z.string().max(MOST_ADDRESS);
 const computerName = z.string().trim().min(1).max(100);
@@ -138,16 +151,33 @@ export const settings = z.object({
   terminal: terminalConfig,
   computerUse: z.boolean(),
   windowShots: z.boolean(),
+  taskbar: z.boolean(),
+  trayIcon: z.boolean(),
+  folderMenu: z.boolean(),
   autoUpdate: z.boolean(),
   preventSleep: z.enum(PREVENT_SLEEP),
+  syncChats: z.boolean(),
+  syncSince: z.enum(SYNC_SINCE),
+  suggestApps: z.boolean(),
+  directLines: z.boolean(),
   web: webConfig,
   git: z.boolean(),
+  gitAutoUpdate: z.boolean(),
   icon: chosenIcon.optional(),
   name: computerName.optional(),
 }) satisfies z.ZodType<Omit<Config, "problem">>;
 
 const base64url = (bytes: number) =>
   z.string().regex(new RegExp(`^[\\w-]{${Math.ceil((bytes * 4) / 3)}}$`), "This is not a key");
+/** `Notice` */
+const notice = z.object({
+  sessionId: z.string(),
+  title: z.string(),
+  body: z.string(),
+  task: z.string().optional(),
+  take: z.string().optional(),
+  start: z.object({ cwd: z.string().optional() }).optional(),
+});
 const endpoint = z.url({ protocol: /^https$/ }).max(2000);
 const pushAddress = z.object({
   endpoint,
@@ -155,6 +185,10 @@ const pushAddress = z.object({
   auth: base64url(16),
   publicKey: base64url(65),
   privateKey: base64url(32),
+  app: z
+    .url({ protocol: /^https?$/ })
+    .max(2000)
+    .optional(),
 }) satisfies z.ZodType<PushAddress>;
 
 /** Absolute paths. */
@@ -173,10 +207,12 @@ const requestSchemas = {
   "agent/size": z.object({ id: z.string() }),
   /**
    * Gets one of them, or its newer version, and tries whether it starts: null, when it is there. One that Veynode knows
-   * by itself is not among them: the answer is a session that is a terminal, where what installs it stands behind the
-   * prompt, for the person to start.
+   * by itself comes with the command of its maker, which nobody sees run. `inTerminal`: the answer is a session that is
+   * a terminal, where that command stands behind the prompt, for the person to start.
    */
-  "agent/install": z.object({ id: z.string() }),
+  "agent/install": z.object({ id: z.string(), inTerminal: z.boolean().optional() }),
+  /** The own program of one that `updates` gets its newest version. It answers when that is there. */
+  "agent/update": z.object({ id: z.string() }),
   /** A program of the person's own that speaks ACP on its standard input and output. It is kept if it starts. */
   "agent/add": z.object({ name: agentName, command: z.string().trim().min(1).max(4000), env: pairs }),
   /** One that was installed or added. Its chats stay. */
@@ -184,9 +220,23 @@ const requestSchemas = {
   "agent/sign_ins": z.object({ id: z.string() }),
   /**
    * `way`: one of `agent/sign_ins`. In a terminal it answers with the session that is one. In a browser it answers when
-   * the person is signed in; `agent_sign_in` tells the page's address, where the agent does.
+   * the person is signed in; `agent_sign_in` tells the page's address, where it is known. With a key it is given `keys`,
+   * by the names of its `variables`: it answers once the agent takes them, and has them from then on.
+   * Without `way` the agent's own program does it in a terminal, for one that `signsIn`.
    */
-  "agent/sign_in": z.object({ id: z.string(), way: z.string() }),
+  "agent/sign_in": z.object({
+    id: z.string(),
+    way: z.string().optional(),
+    keys: pairs.optional(),
+    /** A name of the page's own for this sign-in in a browser. */
+    attempt: z.string().max(100).optional(),
+    /** The `attempt` that was begun before the connection was lost, and none anew. */
+    goesOn: z.boolean().optional(),
+  }),
+  /** What the page gave the person for the agent, where `agent_sign_in` said `takesCode`. */
+  "agent/sign_in_code": z.object({ id: z.string(), code: z.string().trim().min(1).max(4000) }),
+  /** The person does not want to sign in after all. */
+  "agent/sign_in_stop": z.object({ id: z.string() }),
   /**
    * A session to be: its agent starts, so that it says what it can be set to. Only this connection knows of
    * it, and it goes with the connection or when the connection creates another, until its first prompt makes
@@ -454,19 +504,30 @@ const requestSchemas = {
     /** Only its tab: what is in it comes with `desktop/open`. */
     z.object({ sessionId, kind: z.literal("desktop"), instead }),
     /** The screen of another computer, beside a chat. */
-    z.object({ sessionId, kind: z.literal("screen"), of: sessionId, name: z.string().max(200) }),
+    z.object({ sessionId, kind: z.literal("screen"), of: sessionId, name: z.string().max(200), instead }),
     z.object({ sessionId, kind: z.literal("file"), path: z.string().min(1), instead }),
-    /** Each is a new one, but not for a page that has a tab. Without `url` the person says it there. */
-    z.object({ sessionId, kind: z.literal("web"), url: webAddress.optional(), instead }),
+    /**
+     * Each is a new one, but not for a page that has a tab. Without `url` the person says it there. `engine`: as the tab
+     * has it that this one was opened from.
+     */
+    z.object({
+      sessionId,
+      kind: z.literal("web"),
+      url: webAddress.optional(),
+      engine: z.string().max(100).optional(),
+      instead,
+    }),
     z.object({ sessionId, kind: z.literal("app"), appId }),
     /**
      * One of a server's `entries`: its tool is called, without arguments, and the tab is there when that is done. With
      * `file`, a path, one of its `opens`: that App is given the file, and takes the place of one that shows it already.
+     * `of`: the server is on that other computer, which gets no files. Only with one since `SERVERS_ELSEWHERE_SINCE`.
      */
     z.object({
       sessionId,
       kind: z.literal("entry"),
       server: serverName,
+      of: sessionId.optional(),
       tool: z.string().min(1),
       file: z.string().min(1).optional(),
       instead,
@@ -493,9 +554,15 @@ const requestSchemas = {
   "bench/send": z.object({ sessionId, tabId: z.string(), to: sessionId }),
   /**
    * A session that is a terminal, in the list from the start. `agent`: its own program is started in it. Without `cwd`
-   * it is in the home folder.
+   * it is in the home folder. `wsl`: the shell of that Linux, one of `terminal/wsl`.
    */
-  "terminal/create": z.object({ agent: z.string().optional(), cwd: z.string().optional() }),
+  "terminal/create": z.object({
+    agent: z.string().optional(),
+    cwd: z.string().optional(),
+    wsl: z.string().min(1).max(200).optional(),
+  }),
+  /** Which Linux systems a Windows computer has in WSL. */
+  "terminal/wsl": z.object({}),
   /**
    * What the terminal in a tab prints, on a channel with a number this page has not used on this connection. `after`:
    * the position up to which it has it (0: nothing). The shell starts when its terminal is opened first, this large.
@@ -518,7 +585,7 @@ const requestSchemas = {
     control: z.boolean(),
     /**
      * The person has not asked for the control: it comes back to the page after it only watched, as while an agent worked.
-     * Then too it stays with a page that has it.
+     * Then too it stays with a page that has it. Without `control` it is a small window, for which fewer pictures do.
      */
     comesBack: z.boolean().optional(),
     /** How this page can play what that computer plays. Without it no sound comes. */
@@ -536,16 +603,43 @@ const requestSchemas = {
   "desktop/picture": z.object({}),
   /** The apps there, those that are open first. None where Veynode does not know them, as it does on a Mac. */
   "desktop/apps": z.object({}),
+  /** The agents that can be given work by name, with their models. Since `NAMES_AGENTS_SINCE`. */
+  "agent/named": z.object({}),
   "desktop/app_icon": z.object({ id: z.string().min(1).max(300) }),
   /**
    * The page of a tab, on a channel (`WEB`). A tab has one page, and it is where it was opened last: whoever had it
    * before hears `web_closed`. `here`: that page of the web app has it itself, as the window of `vn desktop` can. Then
    * the channel is only for that. It is which one it is there, as `WindowBridge` counts them, so that an agent can look
-   * at it too.
+   * at it too. `wanted`: it is the answer to `web_wanted`, and comes to nothing if the page runs somewhere by now.
    */
-  "web/open": z.object({ sessionId, tabId: z.string(), channel, here: z.number().int().optional() }),
+  "web/open": z.object({
+    ...{ sessionId, tabId: z.string(), channel },
+    here: z.number().int().optional(),
+    wanted: z.literal(true).optional(),
+  }),
+  /**
+   * The window of `vn desktop` shows this chat, and can have the pages of its agent itself, from their start: it is asked
+   * for each with `web_wanted`. Null: it shows none now.
+   */
+  "web/host": z.object({ sessionId: sessionId.nullable() }),
+  /**
+   * Only looks at the page of a tab, on a channel: `WEB.picture`, no larger than this, `Veynode.sight` and
+   * `Veynode.pointer`. Whoever has the page keeps it, and so does the page its size. There each picture is confirmed with
+   * `Veynode.drawn`. It fails where no page runs for the tab, and `web_closed` says that it does not any more. `form`: a
+   * video (`WEB.frame`) will do too, where nobody else has one of that page. Until it comes there are pictures.
+   */
+  "web/watch": z.object({
+    ...{ sessionId, tabId: z.string(), channel },
+    ...{ width: z.number().int().min(1).max(4000), height: z.number().int().min(1).max(4000) },
+    form: z.literal("video").optional(),
+  }),
   /** Where the page of a tab is now, by who shows it. */
   "web/moved": z.object({ sessionId, tabId: z.string(), url: webAddress, title: z.string().max(500) }),
+  /** What size the person has chosen for it, for who shows it next. Without one it is as large as there is room. */
+  "web/size": z.object({
+    ...{ sessionId, tabId: z.string() },
+    size: z.object({ width: z.number().int().min(1), height: z.number().int().min(1), mobile: z.boolean() }).optional(),
+  }),
   /** The icon that this page has now, by who shows it. Null: it has none. Until this comes a page of another site has none. */
   "web/icon": z.object({
     ...{ sessionId, tabId: z.string() },
@@ -570,8 +664,8 @@ const requestSchemas = {
   "web/sign_out": z.object({ site: z.string().min(1).max(300) }),
   /** Connects with the person's own browser, which asks them there, or ends that. For the one chosen in the settings. */
   "web/link": z.object({ on: z.boolean() }),
-  /** Opens the window of `vn desktop`. */
-  "window/open": z.object({}),
+  /** Opens the window of `vn desktop`. `notice`: what was pressed outside of it, and is to be shown. */
+  "window/open": z.object({ notice: notice.optional() }),
   /** Puts Veynode with the apps of the person at this computer, or takes it away there: only when they want it. */
   "window/place": z.object({ on: z.boolean() }),
   /** So many bytes more are dealt with. The node sends only a little ahead of this. */
@@ -611,6 +705,46 @@ const requestSchemas = {
     pressed: z.boolean().optional(),
   }),
   /**
+   * The tools that an App has in itself in this page, for the agent: `app_call` asks for one. None: it has ended here.
+   * The page where the person used it last says it last, and is the one that is asked.
+   */
+  "app/tools": z.object({
+    sessionId,
+    appId,
+    tools: z
+      .array(
+        z.object({
+          name: z.string().min(1).max(200),
+          title: z.string().optional(),
+          description: z.string().optional(),
+          inputSchema: z.record(z.string(), z.unknown()),
+          reads: z.boolean().optional(),
+        }),
+      )
+      .max(MOST_APP_TOOLS),
+  }),
+  /** What came of an `app_call`: a result as MCP has it, or why there is none. */
+  "app/answer": z.object({
+    sessionId,
+    call: z.string(),
+    result: z.record(z.string(), z.unknown()).optional(),
+    error: z.string().optional(),
+  }),
+  /** What the App had kept the last time, on whichever device: `ui/set-view-state` of the spec. Null: nothing. */
+  "app/state": z.object({ sessionId, appId }),
+  /**
+   * Keeps it with the chat, in place of what was there. The last one counts, whichever device it comes from. No agent and no
+   * MCP server gets it: it may have what the person has not sent.
+   */
+  "app/keep_state": z.object({
+    sessionId,
+    appId,
+    state: z
+      .record(z.string(), z.unknown())
+      .nullable()
+      .refine((state) => viewStateSize(state) <= MOST_VIEW_STATE, "This is too much for an App to keep"),
+  }),
+  /**
    * Goes into `config.json`. What is not named stays. `icon`, `name`: null for the usual one. Without `git` its tab goes
    * from every session.
    */
@@ -622,14 +756,30 @@ const requestSchemas = {
       name: computerName.nullable(),
     })
     .partial(),
+  /** How this computer reaches another one of the account now. `id`: that of `Computer`. */
+  "computer/route": z.object({ id: z.string() }),
   /** What is still missing before an agent can use this computer's apps. */
   "computer_use/status": z.object({}),
   /** Opens the page of the system's settings where the person gives this permission, on that computer. */
   "computer_use/settings": z.object({ permission: z.enum(COMPUTER_PERMISSIONS) }),
+  /** Whether a page can speak into this computer, where that needs a driver for sound. */
+  "microphone/status": z.object({}),
+  /**
+   * Installs that driver from its maker, has the system load it, or removes it. Answered once the person has confirmed it
+   * to the system, on that computer.
+   */
+  "microphone/change": z.object({ step: z.enum(["install", "load", "remove"]) }),
+  /** Opens the page of the system's settings where the person chooses the speakers, on that computer. */
+  "microphone/settings": z.object({}),
   /** Whether macOS lets the agents and terminals of this computer at every file. */
   "disk/status": z.object({}),
-  /** Opens the page of the system's settings where the person allows that, on that computer. */
-  "disk/settings": z.object({}),
+  /**
+   * Opens the page of the system's settings where the person allows that, on that computer. `only`: the one where they
+   * allow single folders.
+   */
+  "disk/settings": z.object({ only: z.literal("folders").optional() }),
+  /** Starts Veynode there again, which only then has what the person allowed. Agents and terminals go on. */
+  "disk/restart": z.object({}),
   /** Ends the turn of that agent, or of all that use the computer. They have to ask again before the next time. */
   "computer_use/stop": z.object({ sessionId: sessionId.optional() }),
   /**
@@ -640,7 +790,13 @@ const requestSchemas = {
   "computer_use/run": z.object({
     sessionId,
     at: z.string().min(1).max(200),
-    pointer: z.object({ name: z.string().max(100), color: z.string().max(32).optional() }),
+    /** `id`, `icon`: of the agent, for the mark at its pointer. */
+    pointer: z.object({
+      name: z.string().max(100),
+      color: z.string().max(32).optional(),
+      id: z.string().max(200).optional(),
+      icon: z.string().max(200_000).optional(),
+    }),
     tool: z.string(),
     args: z.record(z.string(), z.unknown()),
     allowed: z.array(z.string()),
@@ -658,6 +814,11 @@ const requestSchemas = {
   "server/remove": z.object({ name: serverName }),
   /** Off, it does not run, and no agent gets it. */
   "server/switch": z.object({ name: serverName, on: z.boolean() }),
+  /**
+   * Whether the agents on the person's other computers may use it too. `id`: of the server that is meant, as the node
+   * said it. When another one has its name by now, nothing changes.
+   */
+  "server/share": z.object({ name: serverName, on: z.boolean(), id: z.string().nullable().optional() }),
   /** `client`: what the person made at a service that takes no app it does not know. */
   "server/sign_in": signIn,
   /**
@@ -667,10 +828,41 @@ const requestSchemas = {
   "server/sign_in_tab": signIn,
   /** Connects again, and reads its tools again. */
   "server/connect": z.object({ name: serverName }),
+  /** Which version it is, of one that `npx` starts. It takes a moment, as npm is asked. */
+  "server/version": z.object({ name: serverName }),
+  /** Starts it anew, with the newest version. It answers when that runs. */
+  "server/update": z.object({ name: serverName }),
+  /** Gets the newest version of one of Veynode's own Apps. It answers when that is there. */
+  "own_app/update": z.object({ app: z.enum(OWN_APPS) }),
   /** Its own icon, or the logo of the service behind its address, as a data URL. Null: it has none. */
   "server/logo": z.object({ name: serverName }),
-  /** One of its Apps is in front of the person: it is not to rest yet. Asked now and then. */
-  "server/stay": z.object({ name: serverName }),
+  /** One of its Apps is in front of the person: it is not to rest yet. Asked now and then. `of`: as in `bench/open`. */
+  "server/stay": z.object({ name: serverName, of: sessionId.optional() }),
+  /**
+   * From here on a node asks for a session of its own computer. What its `agent` wants is refused unless the server is
+   * shared; the `person` may do here what they may on a page of this computer.
+   */
+  "server/tools": z.object(forServer),
+  /** The page behind a `ui://` address, and a resource. */
+  "server/view": z.object({ ...forServer, uri: z.string() }),
+  "server/read": z.object({ ...forServer, uri: z.string() }),
+  /**
+   * An agent's keeps the server from resting until `server/let_go`, and the computer awake until `server/rest`. `call`:
+   * how `server/cancel` names it. `id`: which server was meant, as another one may have its name by now.
+   */
+  "server/call": z.object({
+    ...forServer,
+    id: z.string().max(100).optional(),
+    tool: z.string(),
+    arguments: z.record(z.string(), z.unknown()),
+    call,
+  }),
+  /** Nobody waits for that call any more: the server is told to give it up. */
+  "server/cancel": z.object({ call }),
+  /** The work of that session's agent is over. It goes on having what a server keeps for it. */
+  "server/rest": z.object({ sessionId }),
+  /** The agent of that session has ended. */
+  "server/let_go": z.object({ sessionId }),
   /** The account this computer is signed in to, or null. */
   "account/read": z.object({}),
   /** Makes an account. After `verify` the person opens the link in a mail, and `account/verified` asks if they did. */
@@ -695,16 +887,27 @@ const requestSchemas = {
   "account/scanned": z.object({ key: z.string() }),
   /** Lets in the phone that asked with this key, once the person has said yes. */
   "account/let_in": z.object({ key: z.string() }),
+  /**
+   * Has the person sign in on a page of the gateway, in their browser, and then whether they have let this computer in
+   * there: null until then. With what that answers, `account/join` signs in, once they have said yes here too.
+   */
+  "account/ask_page": z.object({ gateway }),
+  "account/page_answer": z.object({ key: z.string() }),
   /** Whose account a login code is of, and then signing in with it. */
   "account/peek": z.object({ code: loginCode, gateway }),
   "account/join": z.object({ code: loginCode, gateway }),
   /** `others`: sign the other browsers out. */
   "account/change_password": z.object({ current: password, password, others: z.boolean() }),
-  /** Takes the place of the last one. */
-  "account/recovery_code": z.object({}),
+  /** Without the one before, on a computer that has the root key. Every other device is signed out. */
+  "account/set_password": z.object({ password }),
+  /** Takes the place of the last one. Not without `password`, which pages up to 0.2.0-beta.27 do not send. */
+  "account/recovery_code": z.object({ password: password.optional() }),
   "account/remove_device": z.object({ id: z.string() }),
   /** One is added only by a page of the gateway: a passkey belongs to an address. */
   "account/remove_passkey": z.object({ id: z.string() }),
+  /** Which are connected to the account. One is connected only by a page of the gateway, as it leads back there. */
+  "account/providers": z.object({}),
+  "account/disconnect": z.object({ provider }),
   "account/sign_out": z.object({}),
   "account/delete": z.object({ password }),
   /**
@@ -731,6 +934,12 @@ const requestSchemas = {
     grown: z.boolean().optional(),
     channel,
   }),
+  /**
+   * Puts a text in the place of all that is in such a file, if that still is the `version` the person began with; "missing"
+   * for one that is gone. Only one in the session's folders, or that its agent wrote. Lines end with `\n`, and in the
+   * file as they did there. Since 101.
+   */
+  "file/write": z.object({ sessionId, path: z.string().min(1), text: z.string(), version: z.string() }),
   /**
    * What is in some folders of the session's folder now. They are named from there, with `/`; empty: that folder itself.
    * `known`: the version the page has of these, as above.
@@ -760,6 +969,13 @@ const requestSchemas = {
    * it there. Said again and again, as they may just walk away.
    */
   "notices/attend": z.object({ ago: z.number().min(0).nullable() }),
+  /**
+   * Whether the system of this computer lets Veynode show notifications, for its window. With `ask` the person is asked,
+   * if they were not yet, and the answer may take as long as theirs.
+   */
+  "notices/allow": z.object({ ask: z.boolean() }),
+  /** Shows one there: the window has heard it from another computer. */
+  "notices/show": z.object({ notice }),
   /** A task that an agent does at set times. Without `id` it is a new one. Answers with its id. */
   "scheduled/set": z.object({ id: z.string().optional(), task: scheduledConfig }),
   /** Its runs go with it, but for the chats that the person went on with. */

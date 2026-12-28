@@ -1,6 +1,7 @@
 import { type Allowance, repeatText, type ScheduledConfig, type ScheduledTask } from "@veynode/protocol";
 import { beginning } from "@veynode/protocol/printed";
 
+import type { Outcome } from "../mcp/letter-tools";
 import type { KeptRun, KeptTask, ScheduledStore } from "../store/scheduled-store";
 import { cut } from "./asking";
 import { plain } from "./last-words";
@@ -18,17 +19,17 @@ const MOST_FAILURES = 3;
 /** Of what came of the last run, for the next one. */
 const LONGEST_BEFORE = 2000;
 
-/** How the work of a chat came out, once all of it is done. */
-export type Outcome = { how: "done" | "failed" | "stopped"; text: string | undefined };
-
 type Needs = {
   store: Pick<ScheduledStore, "all" | "set">;
-  /** Starts a chat for a run and gives its id. Throws when that cannot be. */
-  begin: (task: KeptTask) => string;
+  /** Starts a chat for a run, or goes on in the one of the task, and gives its id. Throws when that cannot be. */
+  begin: (task: KeptTask, run: string) => string;
   /** Undefined while there is still something to do. Null: there is no such chat. */
-  outcomeOf: (sessionId: string) => Outcome | undefined | null;
+  outcomeOf: (sessionId: string, run: string) => Outcome | undefined | null;
   /** Whether it is at work, also when it is only about to go on after a restart. */
-  isAtWork: (sessionId: string) => boolean;
+  isAtWork: (sessionId: string, run: string) => boolean;
+  /** Makes sure that a task can go on in this chat, and says who works in it and where. */
+  take: (chat: string) => { agent: string; cwd: string | undefined };
+  hasChat: (id: string) => boolean;
   /** A run is not kept any more. The person may have gone on with its chat, which stays then. */
   drop: (sessionId: string) => void;
   /** Its times go by without it. `why`: in words for the person. */
@@ -36,13 +37,15 @@ type Needs = {
   onChange: () => void;
 };
 
+const NO_CHAT = "The chat it went on in was deleted. Choose another one for it";
+
 /** What an agent answers when there is nothing to tell. */
 const NOTHING_NEW = "Nothing new";
 export const isNothing = (said: string | undefined): boolean =>
   said !== undefined && /^\W*nothing new\W*$/i.test(said.trim());
 
 /**
- * What agents do at set times. Each run is a chat of its own. A time that was missed, as the computer slept or was off,
+ * What agents do at set times. Each run is a chat of its own, or goes on in the one the person chose. A time that was missed, as the computer slept or was off,
  * comes once when it is back, and one that comes while the last run is not over is left out.
  */
 export class Scheduled {
@@ -59,8 +62,9 @@ export class Scheduled {
     this.#isOn = true;
     for (const task of this.all())
       for (const run of task.runs)
-        if (run.state === "running" && !(run.sessionId !== undefined && this.#needs.isAtWork(run.sessionId)))
+        if (run.state === "running" && !(run.sessionId !== undefined && this.#needs.isAtWork(run.sessionId, run.id)))
           this.#end(task.id, run, true);
+    for (const task of this.all()) if (task.chat !== undefined && !this.#needs.hasChat(task.chat)) this.#lose(task);
     this.#wind();
   }
 
@@ -99,8 +103,11 @@ export class Scheduled {
     return this.all().some(({ next }) => next !== undefined && next - Date.now() <= ms);
   }
 
-  set(config: ScheduledConfig, id?: string): string {
+  set(wanted: ScheduledConfig, id?: string): string {
     const before = id === undefined ? undefined : this.get(id);
+    const config = wanted.chat === undefined ? wanted : { ...wanted, ...this.#needs.take(wanted.chat) };
+    // It has a place again.
+    const paused = before?.paused === "chat" ? undefined : before?.paused;
     const next = nextRun(config.when, config.zone, Date.now());
     const isSameTime =
       before && JSON.stringify([before.when, before.zone]) === JSON.stringify([config.when, config.zone]);
@@ -111,8 +118,8 @@ export class Scheduled {
       ...config,
       id: before?.id ?? crypto.randomUUID(),
       createdAt: before?.createdAt ?? Date.now(),
-      next: before?.paused ? undefined : next,
-      paused: before?.paused,
+      next: paused ? undefined : next,
+      paused,
       // What was allowed there is about other files elsewhere, and to another agent.
       allowed: before && before.cwd === config.cwd && before.agent === config.agent ? before.allowed : [],
       runs: before?.runs ?? [],
@@ -130,6 +137,7 @@ export class Scheduled {
   pause(id: string, paused: boolean): void {
     const task = this.get(id);
     if ((task.paused !== undefined) === paused) return;
+    if (task.paused === "chat") throw new Error(NO_CHAT);
     const next = paused ? undefined : nextRun(task.when, task.zone, Date.now());
     if (!paused && next === undefined) throw new Error("That time is over. Give it another one");
     this.#change(id, { paused: paused ? "person" : undefined, next });
@@ -139,6 +147,7 @@ export class Scheduled {
   run(id: string): void {
     const task = this.get(id);
     if (isRunning(task)) throw new Error("It is running already");
+    if (task.paused === "chat") throw new Error(NO_CHAT);
     this.#begin(task, undefined);
   }
 
@@ -160,23 +169,34 @@ export class Scheduled {
     this.#change(id, { allowed: this.get(id).allowed.filter((one) => one.id !== allowance) });
   }
 
-  /** Whether this chat is a run that is not over yet. */
+  /** Whether a run in this chat is not over yet. */
   waitsFor(sessionId: string): boolean {
-    return this.#runIn(sessionId) !== undefined;
+    return this.#runsIn(sessionId).length > 0;
   }
 
   /** A chat has nothing to do any more. It may be a run, and this may be said again and again. */
   rests(sessionId: string): void {
-    const { id, run } = this.#runIn(sessionId) ?? {};
-    if (this.#isOn && run) this.#end(id!, run);
+    if (this.#isOn) for (const { id, run } of this.#runsIn(sessionId)) this.#end(id, run);
   }
 
-  #runIn(sessionId: string): { id: string; run: KeptRun } | undefined {
-    for (const { id, runs } of this.all()) {
-      const run = runs.find((one) => one.sessionId === sessionId && one.state === "running");
-      if (run) return { id, run };
-    }
-    return undefined;
+  /** A chat is deleted. What was to go on in it waits for the person to say where. */
+  gone(sessionId: string): void {
+    this.rests(sessionId);
+    if (this.#isOn) for (const task of this.all()) if (task.chat === sessionId) this.#lose(task);
+  }
+
+  #lose(task: KeptTask): void {
+    // It is over, or known.
+    if (task.paused === "chat" || (task.next === undefined && task.paused === undefined)) return;
+    this.#change(task.id, { paused: "chat", next: undefined });
+    if (task.paused === undefined) this.#needs.onFailed(task, NO_CHAT);
+  }
+
+  /** Several tasks may go on in the same one. */
+  #runsIn(sessionId: string): { id: string; run: KeptRun }[] {
+    return this.all().flatMap(({ id, runs }) =>
+      runs.filter((one) => one.sessionId === sessionId && one.state === "running").map((run) => ({ id, run })),
+    );
   }
 
   /** For the agent, behind the words of the task: how it works here, and what came of it last time. */
@@ -228,7 +248,7 @@ ${last?.text ? `What came of it last time, on ${new Date(last.at).toString()}:\n
   #begin(task: KeptTask, due: number | undefined): void {
     const run = { id: crypto.randomUUID(), at: Date.now(), ...(due !== undefined && { due }) };
     try {
-      this.#add(task.id, task.runs, { ...run, sessionId: this.#needs.begin(task), state: "running" });
+      this.#add(task.id, task.runs, { ...run, sessionId: this.#needs.begin(task, run.id), state: "running" });
     } catch (error) {
       const said = (error as Error).message;
       this.#add(task.id, task.runs, { ...run, endedAt: run.at, state: "failed", said });
@@ -244,7 +264,7 @@ ${last?.text ? `What came of it last time, on ${new Date(last.at).toString()}:\n
   }
 
   #end(id: string, run: KeptRun, isLost = false): void {
-    const outcome = run.sessionId === undefined ? null : this.#needs.outcomeOf(run.sessionId);
+    const outcome = run.sessionId === undefined ? null : this.#needs.outcomeOf(run.sessionId, run.id);
     if (outcome === undefined && !isLost) return;
     const { how, text }: Outcome =
       outcome === null

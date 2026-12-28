@@ -11,22 +11,50 @@ export const isSeen = (box: DOMRect) => box.top < innerHeight && box.bottom > 0;
 export type Scene = { el: HTMLElement; draw: (box: DOMRect, now: number) => void };
 
 let isDirty = true;
-export const redraw = () => (isDirty = true);
+/** Has the loop go on, if it rests. */
+export let wake = () => {};
+export const redraw = () => {
+  isDirty = true;
+  wake();
+};
 
-/** `between`: for what never rests, while the page stands still. */
-export function startLoop(scenes: Scene[], between?: (now: number) => void) {
+/** What has a weight comes a little after the scroll. Gives where it is now, on its way to `to`. */
+export function makeWeight(ms: number) {
+  let [at, drawn] = [0, 0];
+  return (to: number, now: number) => {
+    // Somebody may be further down already when the script comes.
+    if (!drawn) at = to;
+    const since = Math.min(now - drawn, 50);
+    drawn = now;
+    at += (to - at) * (1 - Math.exp(-since / ms));
+    if (Math.abs(to - at) < 0.0008) at = to;
+    else redraw();
+    return at;
+  };
+}
+
+/** Safari's bars come and go without a word, and what is pinned moves with them: so often it is looked where all is. */
+const LOOK_MS = 400;
+
+/** `between`: for what moves while the page stands still. Without any, or once it says that nothing does, the loop rests. */
+export function startLoop(scenes: Scene[], between: (now: number) => boolean = () => false) {
   const pins = scenes.map(({ el }) => (el.classList.contains("scene") ? $(".pin", el) : undefined));
-  let drawn = 0;
+  let [drawn, asked, look] = [0, 0, 0];
+  wake = () => void (asked ||= requestAnimationFrame(frame));
   for (const type of ["scroll", "resize", "demo-used"]) addEventListener(type, redraw, { passive: true });
   // The font and the pictures come later than this, and move what is under them.
   new ResizeObserver(redraw).observe(document.body);
   void document.fonts.ready.then(redraw);
 
   function frame(now: number) {
-    requestAnimationFrame(frame);
-    // Safari's bars come and go without a word, and what is pinned moves with them.
-    if (now - drawn > 400) isDirty = true;
-    if (!isDirty) return between?.(now);
+    asked = 0;
+    clearTimeout(look);
+    if (now - drawn > LOOK_MS) isDirty = true;
+    if (!isDirty) {
+      if (between(now)) wake();
+      else look = window.setTimeout(redraw, LOOK_MS);
+      return;
+    }
     isDirty = false;
     drawn = now;
     // All is read before anything is written, so that the page is laid out once.
@@ -38,6 +66,7 @@ export function startLoop(scenes: Scene[], between?: (now: number) => void) {
       pins[n]?.classList.toggle("past", box.bottom < h * 0.75);
     });
     scenes.forEach(({ draw }, n) => draw(boxes[n]!, now));
+    wake();
   }
-  requestAnimationFrame(frame);
+  wake();
 }

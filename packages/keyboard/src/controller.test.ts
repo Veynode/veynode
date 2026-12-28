@@ -7,7 +7,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
-import { INSET_SPACER_ATTRIBUTE } from "./glide";
+import { INSET_SPACER_ATTRIBUTE } from "./attributes";
 
 // The controller reads the globals when `installKeyboard` runs, so it is imported after they exist.
 let installKeyboard: typeof import("./controller").installKeyboard;
@@ -171,6 +171,7 @@ beforeAll(async () => {
   Object.defineProperty(document.documentElement, "clientWidth", { get: () => layoutWidth, configurable: true });
   ViewportClass = makeViewportClass();
   const mod = await import("./controller");
+  await mod.loadGlide();
   installKeyboard = mod.installKeyboard;
   avoidKeyboard = mod.avoidKeyboard;
   getKeyboardState = mod.getKeyboardState;
@@ -214,6 +215,7 @@ beforeEach(() => {
   pageZoom = 1;
   scrolled = [];
   document.body.innerHTML = "";
+  localStorage.clear();
   root().removeAttribute("style");
   Object.defineProperty(window, "visualViewport", { value: viewport, configurable: true });
   Object.defineProperty(window, "innerWidth", { value: 402, configurable: true });
@@ -330,6 +332,12 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     expect(Math.abs(heldAt(first, 640) - (384 - 40) / 2)).toBeLessThan(5); // the keyboard's size is a guess
     raise(384);
     expect(heldAt(second, 60)).toBe((384 - 40) / 2); // now it is known; this one is moved down to it
+    second.blur();
+    viewport.set(714);
+    advance(600);
+    stop();
+    stop = installKeyboard(); // the page is opened again
+    expect(heldAt(first, 640)).toBe((384 - 40) / 2);
     setBleed({ top: 0, bottom: 0 });
   });
 
@@ -1338,8 +1346,18 @@ describe("putting the keyboard away", () => {
     el.scrollTop = 40;
     down(el, 200);
     expect(keepsFocus(el)).toBe(true);
-    // The finger rested on it first.
+    // Or what scrolls its text, as in an editor.
     el.scrollTop = 0;
+    const lines = document.createElement("div");
+    lines.setAttribute("data-stack-text", "");
+    el.replaceWith(lines);
+    lines.append(el);
+    el.focus();
+    lines.scrollTop = 40;
+    down(el, 200);
+    expect(keepsFocus(el)).toBe(true);
+    lines.scrollTop = 0;
+    // The finger rested on it first.
     down(el, 200, 600);
     expect(keepsFocus(el)).toBe(true);
     // It selected something on the way.
@@ -1938,6 +1956,9 @@ describe("drawn by the browser", () => {
     readonly to: string;
     readonly end: () => void;
     cancelled: boolean;
+    /** Where it was moved on to. */
+    readonly movedTo: () => number | undefined;
+    readonly rate: () => number | undefined;
   }
   let slides: Slide[] = [];
   let width: PropertyDescriptor | undefined;
@@ -1946,21 +1967,36 @@ describe("drawn by the browser", () => {
     width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
     Object.defineProperty(HTMLElement.prototype, "offsetWidth", { value: 402, configurable: true });
     Object.assign(HTMLElement.prototype, { checkVisibility: () => true, getAnimations: () => [] });
-    setAnimate(function (this: HTMLElement, frames: { transform: string }[]) {
+    type Frame = { transform?: string; translate?: string };
+    setAnimate(function (this: HTMLElement, frames: Frame[], { fill }: { fill?: string } = {}) {
       let end = (): void => {};
       let fail: (reason: Error) => void = () => {};
       const finished = new Promise<void>((resolve, reject) => {
         end = resolve;
         fail = reject;
       });
-      const [from, to] = [frames[0]!.transform, frames.at(-1)!.transform];
-      const slide = { el: this, from, to, end, cancelled: false };
+      // Until one that only fills forwards begins, the page's own thread has the part, by its style.
+      const first =
+        fill === "forwards" ? (frames[0]!.transform ? this.style : { translate: this.style.translate }) : frames[0]!;
+      const [from = "", to = ""] = [first, frames.at(-1)!].map(
+        (frame) => (frame as Frame).transform ?? frame.translate,
+      );
+      const animation: { currentTime?: number; playbackRate?: number } = {};
+      const slide = {
+        el: this,
+        from,
+        to,
+        end,
+        cancelled: false,
+        movedTo: () => animation.currentTime,
+        rate: () => animation.playbackRate,
+      };
       slides.push(slide);
       const cancel = (): void => {
         slide.cancelled = true;
         fail(new Error("cancelled"));
       };
-      return { finished, cancel };
+      return Object.assign(animation, { finished, cancel });
     });
   });
   afterEach(() => {
@@ -2036,6 +2072,29 @@ describe("drawn by the browser", () => {
     expect(slides.every((s) => s.cancelled)).toBe(true);
   });
 
+  test("the way up is looked at once where it ends and once where it starts, each lays out the whole page", async () => {
+    const { field, bar } = chat();
+    const values: string[] = [];
+    const { setProperty } = root().style;
+    root().style.setProperty = function (name: string, value: string) {
+      if (name === "--stack-keyboard") values.push(value);
+      setProperty.call(this, name, value);
+    };
+    try {
+      field.focus();
+      viewport.set(384);
+      expect(values).toEqual(["330px", "0px"]);
+      // The page's own thread moves it until the system does, and leaves nothing behind.
+      expect(bar.style.transform).toBe("translateY(0px)");
+      advance(50);
+      expect(bar.style.transform).toMatch(/^translateY\(-\d/);
+      await landed();
+      expect(bar.style.transform).toBe("");
+    } finally {
+      root().style.setProperty = setProperty;
+    }
+  });
+
   test("the page keeps its own values through all of it, so that what is in it is not restyled for the looks", async () => {
     const { field, outer } = chat();
     const values: string[] = [];
@@ -2077,6 +2136,40 @@ describe("drawn by the browser", () => {
     expect(cssVar("--stack-keyboard")).toBe("");
   });
 
+  test("a window that iOS scrolls as the page is laid out for the way down is put back before anything is measured", async () => {
+    let windowY = 72;
+    Object.defineProperty(window, "scrollY", { get: () => windowY, configurable: true });
+    window.scrollTo = ((_x: number, y: number) => void (windowY = y)) as typeof window.scrollTo;
+    setBleed({ top: 72, bottom: 145 });
+    try {
+      const { title, bar, field } = chat();
+      for (const el of [title, bar]) {
+        const inWindow = el.getBoundingClientRect.bind(el);
+        el.getBoundingClientRect = () => {
+          const { top, bottom, height } = inWindow();
+          return { top: top + 72 - windowY, bottom: bottom + 72 - windowY, height } as DOMRect;
+        };
+      }
+      field.focus();
+      viewport.set(384);
+      await landed();
+      slides = [];
+      field.blur();
+      const { removeProperty } = root().style;
+      root().style.removeProperty = function (name: string) {
+        windowY = 72 + 145;
+        return removeProperty.call(this, name);
+      };
+      advance(16);
+      root().style.removeProperty = removeProperty;
+      expect(windowY).toBe(72);
+      expect(slides.map((s) => s.el.id)).toEqual(["rows", "bar"]);
+      expect(slides.map((s) => s.from)).toEqual(["translateY(-330px)", "translateY(-330px)"]);
+    } finally {
+      setBleed({ top: 0, bottom: 0 });
+    }
+  });
+
   test("put away while the field in it keeps the focus, an area stays where it is scrolled to", async () => {
     const { list, rows } = chat();
     const line = input("line", rows);
@@ -2094,6 +2187,42 @@ describe("drawn by the browser", () => {
     expect(list.scrollTop).toBe(1400);
   });
 
+  test("the way down stands at its start until iOS draws again after the field has lost the focus", async () => {
+    const { field } = chat();
+    field.focus();
+    viewport.set(384);
+    await landed();
+    slides = [];
+    let had: (number | undefined)[] = [];
+    field.addEventListener("blur", () => (had = slides.map((s) => s.movedTo())));
+    const at = { bubbles: true, pointerType: "touch", pointerId: 1, clientX: 100, clientY: 200 };
+    document.body.dispatchEvent(new PointerEvent("pointerdown", at));
+    document.body.dispatchEvent(new PointerEvent("pointerup", at));
+    expect(document.activeElement).toBe(field);
+    advance(16);
+    advance(16);
+    expect(document.activeElement).not.toBe(field);
+    expect(had).toEqual([undefined, undefined]);
+    advance(32);
+    expect(slides.map((s) => s.movedTo())).toEqual([984, 984]);
+  });
+
+  test("the way down takes less time by what the keyboard has gone alone", async () => {
+    const { field } = chat();
+    field.focus();
+    viewport.set(384);
+    await landed();
+    slides = [];
+    field.blur();
+    advance(16);
+    expect(slides.map((s) => s.rate())).toEqual([undefined, undefined]);
+    clock.now += 40;
+    advance(16);
+    const [rate = 0] = slides.map((s) => s.rate());
+    expect(rate).toBeGreaterThan(225 / 185);
+    expect(rate).toBeLessThanOrEqual(225 / 140);
+  });
+
   test("turned round half way, it goes on from there and never lands twice", async () => {
     const { field, room } = chat();
     field.focus();
@@ -2108,18 +2237,25 @@ describe("drawn by the browser", () => {
     expect(cssVar("--stack-keyboard")).toBe("");
   });
 
-  /** An animation of the app's on a part, of one property. */
-  const animated = (property: string): Animation[] => {
+  /** An animation of the app's on a part, of these properties. */
+  const animated = (...properties: string[]): Animation[] => {
     class Effect {
-      getKeyframes = (): unknown[] => [{ offset: 0, easing: "linear", composite: "auto", [property]: "0" }];
+      getKeyframes = (): unknown[] => [
+        {
+          offset: 0,
+          easing: "linear",
+          composite: "auto",
+          ...Object.fromEntries(properties.map((name) => [name, "0"])),
+        },
+      ];
     }
     Object.assign(globalThis, { KeyframeEffect: Effect });
     return [{ effect: new Effect() }] as unknown as Animation[];
   };
 
-  test("a part that something else moves already is left to the move by the frame, which starts where it is seen", async () => {
+  test("a part that something else sizes is left to the move by the frame, which starts where it is seen", async () => {
     const { bar, field, room } = chat();
-    bar.getAnimations = () => animated("transform");
+    bar.getAnimations = () => animated("height");
     field.focus();
     viewport.set(384);
     expect(slides.length).toBe(0);
@@ -2132,11 +2268,104 @@ describe("drawn by the browser", () => {
     expect(room()).toBe(0);
   });
 
+  test("a talk that glides after its last words by `translate` slides with the keyboard, and by no more than that", () => {
+    const { rows, bar, field } = chat();
+    const [way] = animated("translate") as [Animation];
+    Object.assign(way.effect!, { target: rows });
+    rows.getAnimations = () => [way];
+    // It goes on while the page is measured: 1px with each look.
+    let left = 40;
+    const atRest = rows.getBoundingClientRect.bind(rows);
+    rows.getBoundingClientRect = () => {
+      rows.style.setProperty("translate", `0px ${--left}px`);
+      const { top, bottom, height } = atRest();
+      return { top: top + left, bottom: bottom + left, height } as DOMRect;
+    };
+    Object.assign(document, { getAnimations: () => [way] });
+    const computed = globalThis.getComputedStyle;
+    globalThis.getComputedStyle = ((el: HTMLElement) =>
+      el === rows ? { translate: `0px ${left}px` } : computed(el)) as typeof getComputedStyle;
+    try {
+      field.focus();
+      viewport.set(384);
+      expect(slides.map((s) => [s.el.id, s.from, s.to])).toEqual([
+        [rows.id, "translateY(0px)", "translateY(-330px)"],
+        [bar.id, "translateY(0px)", "translateY(-330px)"],
+      ]);
+    } finally {
+      globalThis.getComputedStyle = computed;
+      Reflect.deleteProperty(document, "getAnimations");
+    }
+  });
+
+  test("a sheet that opens or closes meanwhile goes its own way, and by `translate` the way of the keyboard", () => {
+    const { rows, field } = chat();
+    const [way] = animated("transform") as [Animation];
+    Object.assign(way.effect!, { target: rows });
+    rows.getAnimations = () => [way];
+    Object.defineProperty(rows, "offsetHeight", { value: 2000 });
+    // It goes on while the page is measured: 5px with each look.
+    let by = 0;
+    const atRest = rows.getBoundingClientRect.bind(rows);
+    rows.getBoundingClientRect = () => {
+      rows.style.transform = `matrix(1, 0, 0, 1, 0, ${(by += 5)})`;
+      const { top, bottom, height } = atRest();
+      return { top: top + by, bottom: bottom + by, height } as DOMRect;
+    };
+    Object.assign(document, { getAnimations: () => [way] });
+    try {
+      field.focus();
+      viewport.set(384);
+      const { from, to } = slides.find((s) => s.el === rows)!;
+      expect([from, to]).toEqual(["0px calc(0px + 0px)", "0px calc(0px + -330px)"]);
+    } finally {
+      Reflect.deleteProperty(document, "getAnimations");
+    }
+  });
+
+  test("a sheet that opens as the keyboard goes only comes up, as long as it is behind the keyboard", async () => {
+    // How far below its place it is when the keyboard begins to go, and whether it takes the keyboard's way too. One
+    // that has not set off is held where it ends.
+    for (const [below, playState, slid] of [
+      [700, "running", false],
+      [0, "paused", false],
+      [200, "running", true],
+    ] as const) {
+      const { rows, field, room } = chat();
+      field.focus();
+      viewport.set(384);
+      await landed();
+      slides = [];
+      const sheet = document.createElement("div");
+      rows.closest("main")!.append(sheet);
+      sheet.style.transform = `matrix(1, 0, 0, 1, 0, ${below})`;
+      Object.defineProperty(sheet, "offsetHeight", { value: 300 });
+      const top = () => 414 - room() + below;
+      sheet.getBoundingClientRect = () => ({ top: top(), bottom: top() + 300, height: 300 }) as DOMRect;
+      const [way] = animated("transform") as [Animation];
+      Object.assign(way, { playState });
+      Object.assign(way.effect!, { target: sheet });
+      sheet.getAnimations = () => [way];
+      Object.assign(document, { getAnimations: () => [way] });
+      try {
+        field.blur();
+        advance(16);
+        expect(slides.map((s) => s.el.id)).toContain("bar");
+        expect(slides.some((s) => s.el === sheet)).toBe(slid);
+      } finally {
+        Reflect.deleteProperty(document, "getAnimations");
+      }
+      await landed();
+      stop();
+      document.body.replaceChildren();
+    }
+  });
+
   test("the move by the frame sets off once the page has been looked at, not that far into the way", () => {
     const { bar, field, room } = chat();
     bar.getAnimations = () => {
       clock.now += 60; // a page that takes long to lay out
-      return animated("transform");
+      return animated("height");
     };
     field.focus();
     viewport.set(384);
@@ -2193,7 +2422,7 @@ describe("drawn by the browser", () => {
       document.body.append(page);
       const given: number[] = [];
       avoidKeyboard(page, (px) => given.push(px));
-      bar.getAnimations = () => animated("transform"); // the sheet's own way in and out
+      bar.getAnimations = () => animated("height");
       document.querySelector<HTMLElement>("#say")!.focus();
       viewport.set(384);
       advance(600);
@@ -2234,6 +2463,41 @@ describe("drawn by the browser", () => {
       expect(slides.length).toBe(drawn);
       if (drawn === 0) advance(600);
       expect(room()).toBe(drawn === 0 ? 330 : 0);
+      stop();
+      document.body.replaceChildren();
+      viewport.set(714);
+    }
+  });
+
+  test("a see-through bar slides under words in the middle of an empty page, which it never reaches, a picture with them", () => {
+    for (const reached of [false, true]) {
+      slides = [];
+      const { list, rows, bar, field, room } = chat();
+      rows.remove();
+      list.removeAttribute("data-stack-scroll");
+      bar.style.backgroundColor = "transparent";
+      const mark = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const words = document.createElement("h2");
+      [mark.id, words.id] = ["mark", "words"];
+      mark.animate = HTMLElement.prototype.animate;
+      mark.getAnimations = () => [];
+      list.append(mark, words);
+      const put = (el: Element, from: number, height: number): void => {
+        el.getBoundingClientRect = () => {
+          const top = 53 + (600 - room()) / 2 + from;
+          return { top, bottom: top + height, height } as DOMRect;
+        };
+      };
+      put(mark, -60, 50);
+      put(words, 0, reached ? 200 : 30); // so long that they end under the bar
+      field.focus();
+      viewport.set(384);
+      const all = ["mark", "words", "bar"].map((id, i) => [
+        id,
+        "translateY(0px)",
+        `translateY(-${i < 2 ? 165 : 330}px)`,
+      ]);
+      expect(slides.map((s) => [s.el.id, s.from, s.to])).toEqual(reached ? [] : all);
       stop();
       document.body.replaceChildren();
       viewport.set(714);

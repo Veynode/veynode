@@ -3,7 +3,7 @@ import { homedir, userInfo } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 
 import { hasDesktop } from "../bench/displays";
-import { answerOf, isWindows, ofWindows } from "../programs";
+import { answerOf, isPackaged, isWindows, ofWindows } from "../programs";
 
 /** Not the names of the Veynode before this one, which may be installed beside it. */
 const LABEL = "com.veynode.vn";
@@ -54,7 +54,7 @@ export function launchdPlist({ command, log }: Service): string {
  * What starts a program on Windows without a window. With no console at all, each program that it starts would open one:
  * this gives it one that nobody sees.
  */
-const unseen = (command: string[]): string[] => [ofWindows("conhost.exe"), "--headless", ...command];
+export const unseen = (command: string[]): string[] => [ofWindows("conhost.exe"), "--headless", ...command];
 
 /** A command as Windows keeps it, which is one text. No path there can have a quote in it. */
 export const windowsLine = (command: string[]): string =>
@@ -119,7 +119,11 @@ export function lasting(program: string): string {
 }
 
 export const hasService = () =>
-  isWindows ? Bun.spawnSync([ofWindows("reg.exe"), "query", RUN, "/v", RUN_NAME]).success : existsSync(file());
+  // The package says so itself, until the person turns it off in the settings of Windows.
+  isPackaged ||
+  (isWindows
+    ? Bun.spawnSync([ofWindows("reg.exe"), "query", RUN, "/v", RUN_NAME], { windowsHide: true }).success
+    : existsSync(file()));
 
 /**
  * Starts it as Windows does at a login: that console ends at once when it is given an input that is empty, as a program
@@ -154,6 +158,8 @@ export async function keepRunning(command: string[], ms = AGAIN_MS): Promise<voi
 
 /** Has Windows start this whenever the person logs in. It is not started by that now. */
 export async function startAtLogin([program = "", ...words]: string[]): Promise<void> {
+  // The package says so itself.
+  if (isPackaged) return;
   const line = windowsLine(unseen([lasting(program), ...words]));
   await run(ofWindows("reg.exe"), "add", RUN, "/v", RUN_NAME, "/t", "REG_SZ", "/d", line, "/f");
 }
@@ -209,7 +215,7 @@ export async function endService(): Promise<void> {
 
 /** Has it start no more. */
 export async function removeService(): Promise<void> {
-  if (!hasService()) return;
+  if (isPackaged || !hasService()) return;
   if (isWindows) return void (await run(ofWindows("reg.exe"), "delete", RUN, "/v", RUN_NAME, "/f"));
   await endService();
   if (!isMac) await answerOf(["systemctl", "--user", "disable", UNIT], process.env);

@@ -38,7 +38,7 @@ export type Thing = {
 /** The tab whose page a hand is on. This lasts longer than one hand. */
 export type Held = {
   /** Tells who watches it where the hand is. False: nobody does. */
-  show: (pointer: Omit<WebPointer, "name" | "color">) => boolean;
+  show: (pointer: Omit<WebPointer, "name" | "color" | "agent">) => boolean;
   dialog: () => Dialog | undefined;
   /** When the person last did something there themselves. */
   usedAt: () => number;
@@ -49,7 +49,7 @@ export type Held = {
 };
 
 /** The person has the page for themselves until they were quiet for so long. */
-const QUIET_MS = 3_000;
+export const QUIET_MS = 3_000;
 const PATIENCE_MS = 15_000;
 const USED = "The person is using the page now. Try again later";
 

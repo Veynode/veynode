@@ -1,0 +1,21 @@
+# Makes pull requests for what is newer. The workflows name each action by its commit, which does not grow by itself.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+  # The adapters of Claude Code and Codex come out every few days, and what they change shows in the chats. They come as
+  # one, as each wants its version of ACP's library. The checks try no real agent: do that before it is merged.
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: "@agentclientprotocol/*"
+    groups:
+      acp:
+        patterns: ["@agentclientprotocol/*"]

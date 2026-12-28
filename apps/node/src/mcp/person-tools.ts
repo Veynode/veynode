@@ -1,6 +1,7 @@
 import {
   ACCENTS,
   type Appearance,
+  type AskCard,
   type LaterPrompt,
   repeatText,
   type ScheduledConfig,
@@ -44,6 +45,7 @@ export type House = {
     archive(id: string, archived: boolean): void;
     rename(id: string, title: string): void;
     remove(id: string): void;
+    pin(id: string, pinned: boolean): void;
   };
   /** What waits for its time in the chat the agent is in. */
   later: { all(): LaterPrompt[]; add(text: string, at: number): void; take(id: string): boolean };
@@ -64,9 +66,13 @@ export type House = {
     all(): ScheduledTask[];
     set(config: ScheduledConfig, id?: string): string;
     remove(id: string): void;
+    pause(id: string, paused: boolean): void;
+    run(id: string): void;
+    /** All that was said last in a run. */
+    resultOf(id: string, run: string): string | null;
   };
-  /** The agent that asks, and the folder it works in, if somebody chose one. */
-  here: { agent: string; folder: string | undefined };
+  /** The agent that asks, its chat, and the folder it works in, if somebody chose one. */
+  here: { agent: string; chat: string; folder: string | undefined };
   consent: Consent;
   ask: Ask;
 };
@@ -86,21 +92,21 @@ const MOST_MINUTES = 366 * 24 * 60;
 /** An agent gives up a call after a minute, in which the person is asked too. */
 const INSTALL_MS = 50_000;
 
-export const HOUSE_INSTRUCTIONS = `You can look after Veynode itself when the person asks for it, instead of saying \
-where to click: their chats (list_chats, read_chat, rename_chat, archive_chats, delete_chats), its settings \
-(read_settings, change_settings), more coding agents (install_agent), what is to be done later in this chat \
-(send_later), and what again and again (schedule_task).`;
+export const HOUSE_INSTRUCTIONS = `When the person asks for it, look after Veynode itself instead of saying \
+where to click: chats (list_chats), settings (change_settings), its Marketplace (install_app, install_agent), what runs \
+and the page Tabs (list_running, move_tab), what comes later (send_later) or again and again (schedule_task).`;
 
 const ONLY_THEIRS =
   "Only the person: the account, its devices and " +
-  "passkeys (Settings, Account); signing in to an agent (Settings, Agents) or an MCP server, and the keys of one " +
-  "(Settings, MCP servers)";
+  "passkeys (Settings, Account); signing in to an agent (Settings, Agents) or an MCP server (sign_in_server asks them), the keys of one, and " +
+  "whether agents on their other computers may use it (Settings, MCP servers)";
 
 /** `own`: the chat the agent is in. */
 export function houseTools(house: House, own: string): OwnTool[] {
   return [
     listChats(house, own),
     renameChat(house),
+    pinChats(house),
     archiveChats(house),
     deleteChats(house, own),
     sendLater(house),
@@ -193,14 +199,25 @@ function renameChat(house: House): OwnTool {
   });
 }
 
+function pinChats(house: House): OwnTool {
+  return define({
+    name: "pin_chats",
+    title: "Pin chats",
+    description: "Keeps chats at the top of the person's list, or no longer.",
+    reads: false,
+    input: z.object({ chats: ids.max(MOST_CHATS), pinned: z.boolean().default(true) }),
+    run: ({ chats, pinned }) => forEach(chatsOf(house, chats), ({ id }) => house.chats.pin(id, pinned)),
+  });
+}
+
 function archiveChats(house: House): OwnTool {
   return define({
     name: "archive_chats",
     title: "Archive chats",
     description:
-      "Archives chats, or takes them back from there. Nothing is lost by it, and a chat comes back by itself when " +
-      "something happens in it. One that works or waits for the person cannot be archived, and so not this one; neither " +
-      "can a terminal.",
+      "Archives chats, or takes them back from there. Their tabs are closed and come back with them, but what runs in " +
+      "their terminals ends. A chat comes back by itself when something happens in it. One that works or waits for " +
+      "the person cannot be archived, and so not this one; neither can a terminal.",
     reads: false,
     input: z.object({
       chats: ids.max(MOST_CHATS),
@@ -235,9 +252,16 @@ function deleteChats(house: House, own: string): OwnTool {
           .map(({ id }) => id)
           .toSorted()
           .join(" ")}`,
-        title: asked.length === 1 ? "Delete a chat" : `Delete ${asked.length} chats`,
-        text: `${asked.map((chat) => `“${chat.title || "Untitled"}”`).join(", ")}. Veynode forgets them, and anything running in them stops. Their agents may keep their own copies.`,
+        title: asked.length === 1 ? `Delete ${titleOf(asked[0]!)}` : `Delete ${asked.length} chats`,
+        text: `${asked.length === 1 ? "" : `${asked.map(titleOf).join(", ")}. `}Veynode forgets them, and anything running in them stops. Their agents may keep their own copies.`,
         once: "always",
+        yes: "Delete",
+        card: {
+          about: "chat",
+          line: "Gone for good",
+          ends: true,
+          ...(asked.length > 1 && { open: true as const }),
+        },
       });
       return forEach(asked, (chat) => {
         // The person may have gone on in it before they answered.
@@ -247,6 +271,8 @@ function deleteChats(house: House, own: string): OwnTool {
     },
   });
 }
+
+const titleOf = ({ title }: Session): string => `“${title || "Untitled"}”`;
 
 function mustBeIdle({ id, title, status, takeover }: Session, own: string): void {
   if (id === own) throw new Error("This is the chat you are in: only the person can delete it");
@@ -277,6 +303,9 @@ function sendLater({ later, consent, ask }: House): OwnTool {
           title: `Do not send this ${whenIs(one.at)}`,
           text: textOf(one),
           once: "always",
+          bypassed: true,
+          yes: "Take back",
+          card: { about: "later", line: "It waits in this chat", open: true },
         });
         later.take(cancel);
         return "Taken back";
@@ -304,6 +333,9 @@ function sendLater({ later, consent, ask }: House): OwnTool {
         title: `Send this ${whenIs(due)}`,
         text: message,
         once: "always",
+        bypassed: true,
+        yes: "Send later",
+        card: { about: "later", line: "In this chat, as if you wrote it then", open: true },
       });
       later.add(message, due);
       return `It waits until ${whenIs(due)}`;
@@ -318,15 +350,16 @@ const CHANGES = {
   allowed: "It may change things without asking",
 };
 
-function scheduleTask({ scheduled, agents, here, consent, ask }: House): OwnTool {
+function scheduleTask({ chats, scheduled, agents, here, consent, ask }: House): OwnTool {
+  const titleOf = (id: string) => chats.list().find((one) => one.id === id)?.title ?? "one that was deleted";
   return define({
     name: SCHEDULE,
     title: "Schedule a task",
     description:
-      "Sets up a task that an agent does by itself at set times, each time in a new chat: a brief in the morning, a look " +
-      "at the tests every night. The person is asked, and finds it in Scheduled, where they can change it and read what " +
+      "Sets up a task that an agent does by itself at set times: a brief in the morning, a look at the tests every " +
+      "night. Each time in a new chat, or in this one with `chat`. The person is asked, and finds it in Scheduled, where they can change it and read what " +
       "came of it. They hear when there is something to tell. With `change` it changes one that is there, which keeps its " +
-      "results, and with `remove` it deletes one with them. With nothing given it says which there are. For something that goes on in this conversation there is send_later.",
+      "results, and with `remove` it deletes one with them. `pause`, `resume` and `run` one that is there, or read its last `result`. With nothing given it says which there are. To go on in this conversation only once there is send_later.",
     reads: false,
     destroys: true,
     input: z.object({
@@ -345,6 +378,14 @@ function scheduleTask({ scheduled, agents, here, consent, ask }: House): OwnTool
         .describe("In the time of this computer: 09:00. Without it 09:00. For hourly the minute counts: 00:15"),
       day: z.enum(DAY_NAMES).optional().describe("For weekly"),
       date: z.string().optional().describe("For once: 2026-01-31"),
+      chat: z
+        .enum(["new", "this"])
+        .optional()
+        .describe(
+          "Where it is done: each time in a new chat, which is best for what stands by itself, or in this conversation, " +
+            "for what goes on with it. There you have all that was said, and the folder, agent and changes are those of " +
+            "this chat, so give none. Without it new",
+        ),
       folder: z.string().optional().describe("The whole path. Without it the folder of this chat"),
       agent: z.string().optional().describe("Its id, from read_settings. Without it the one you are"),
       changes: z
@@ -355,57 +396,107 @@ function scheduleTask({ scheduled, agents, here, consent, ask }: House): OwnTool
         ),
       change: z.string().optional().describe("The id of one to change. What is not given stays as it is"),
       remove: z.string().optional().describe("The id of one to delete"),
+      pause: z.string().optional().describe("The id of one that is not to run until it is resumed"),
+      resume: z.string().optional().describe("The id of a paused one"),
+      run: z.string().optional().describe("The id of one to run now"),
+      result: z.string().optional().describe("The id of one whose last result you want to read"),
     }),
-    run: async ({ task, name, folder, agent, changes, change, remove, ...time }) => {
+    run: async ({ task, name, chat, folder, agent, changes, change, remove, pause, resume, run, result, ...time }) => {
+      const doing = [change, remove, pause, resume, run, result].filter((one) => one !== undefined);
+      if (doing.length > 1) throw new Error("One thing at a time: change, remove, pause, resume, run or result");
+      const other = pause ?? resume ?? run ?? result;
+      if (other !== undefined) {
+        const one = scheduled.all().find(({ id }) => id === other);
+        if (!one) throw new Error("There is no task with this id");
+        if (result !== undefined) {
+          const last = one.runs.find(({ state }) => state !== "running");
+          return last
+            ? `${whenIs(last.at)}, ${last.state}:\n\n${scheduled.resultOf(other, last.id) ?? ""}`
+            : "It has not run yet";
+        }
+        if (pause !== undefined) {
+          scheduled.pause(other, true);
+          return "Paused";
+        }
+        await consent.get(ask, {
+          id: `${run === undefined ? "resume" : "run"} ${other}`,
+          title: `${run === undefined ? "Resume" : "Run"} ${one.name}`,
+          text: `${run === undefined ? `${CHANGES[one.changes]}.\n\n` : ""}${one.text}`,
+          once: "always",
+          bypassed: true,
+          yes: run === undefined ? "Resume" : "Run",
+          card: { about: "task", line: run === undefined ? repeatText(one.when) : CHANGES[one.changes] },
+        });
+        if (run === undefined) scheduled.pause(other, false);
+        else scheduled.run(other);
+        return run === undefined ? "It runs at its times again" : "It has begun. The person finds it in Scheduled";
+      }
       if (remove !== undefined) {
         const one = scheduled.all().find(({ id }) => id === remove);
         if (!one) throw new Error("There is no task with this id");
         await consent.get(ask, {
           id: `unschedule ${remove}`,
           title: `Delete the task ${one.name}`,
-          text: `${repeatText(one.when)}. What came of it so far goes with it.`,
+          text: `${repeatText(one.when)}:\n\n${one.text}`,
           once: "always",
+          bypassed: true,
           yes: "Delete",
+          card: { about: "task", line: "What came of it so far goes with it", ends: true },
         });
         scheduled.remove(remove);
         return "Deleted";
       }
       const before = scheduled.all().find(({ id }) => id === change);
       if (change !== undefined && !before) throw new Error("There is no task with this id");
-      const isAnyGiven = [task, name, folder, agent, changes, ...Object.values(time)].some((one) => one !== undefined);
+      const isAnyGiven = [task, name, chat, folder, agent, changes, ...Object.values(time)].some(
+        (one) => one !== undefined,
+      );
       if (!isAnyGiven)
         return JSON.stringify({
           now: whenIs(Date.now()),
           tasks: scheduled
             .all()
-            .map(({ id, name: called, when, text, next, paused, agent: by, cwd, changes: may, runs }) => ({
-              ...{ id, name: called, when: repeatText(when), task: text, agent: by, folder: cwd, changes: may },
-              ...{ next: next && whenIs(next), paused: paused !== undefined || undefined, last: runs[0]?.said },
-            })),
+            .map(
+              ({ id, name: called, when, text, next, paused, agent: by, cwd, chat: goesOnIn, changes: may, runs }) => ({
+                ...{ id, name: called, when: repeatText(when), task: text, agent: by, folder: cwd },
+                ...(goesOnIn === undefined
+                  ? { changes: may }
+                  : { chat: goesOnIn === here.chat ? "this" : `another one: ${titleOf(goesOnIn)}` }),
+                ...{ next: next && whenIs(next), paused: paused !== undefined || undefined, last: runs[0]?.said },
+              }),
+            ),
         });
       const text = task ?? before?.text;
       const called = name ?? before?.name;
       if (text === undefined || called === undefined) throw new Error("Give it a `task` and a `name`");
-      const by = agent ?? before?.agent ?? here.agent;
+      const goesOnIn = chat === "this" ? here.chat : chat === "new" ? undefined : before?.chat;
+      if (goesOnIn !== undefined && [folder, agent, changes].some((one) => one !== undefined))
+        throw new Error("In a chat that is there, the folder, the agent and the changes are those of the chat");
+      const by = chat === "this" ? here.agent : (agent ?? before?.agent ?? here.agent);
       const agentName = agents.installed().find(({ id }) => id === by)?.name;
       if (agentName === undefined) throw new Error(`There is no agent ${by} here. read_settings has those there are`);
-      const cwd = folder ?? (before ? before.cwd : here.folder);
+      const cwd = chat === "this" ? here.folder : (folder ?? (before ? before.cwd : here.folder));
       const may = changes ?? before?.changes ?? "ask";
       const isSameTime = before && Object.values(time).every((one) => one === undefined);
       const config = scheduledConfig.parse({
         ...{ name: called, text, agent: by, changes: may, ...(cwd !== undefined && { cwd }) },
+        ...(goesOnIn !== undefined && { chat: goesOnIn }),
         zone: isSameTime ? before.zone : Intl.DateTimeFormat().resolvedOptions().timeZone,
         when: isSameTime ? before.when : repeatOf(time, before?.when),
       });
       const when = repeatText(config.when);
+      const where =
+        goesOnIn === undefined
+          ? `with ${agentName}${cwd === undefined ? "" : ` in ${cwd}`}. ${CHANGES[may]}`
+          : `in ${goesOnIn === here.chat ? "this chat" : `the chat “${titleOf(goesOnIn)}”`}, as if you wrote it then. It may do what it may in that chat`;
       await consent.get(ask, {
         id: `schedule ${change ?? ""} ${JSON.stringify(config)}`,
         title: before ? `Change the task ${before.name}` : `Schedule ${called}`,
-        text:
-          (before && called !== before.name ? `Its new name is ${called}. ` : "") +
-          `${when}, with ${agentName}${cwd === undefined ? "" : ` in ${cwd}`}. ${CHANGES[may]}.\n\n${text}`,
+        text: (before && called !== before.name ? `Its new name is ${called}. ` : "") + `${when}, ${where}.\n\n${text}`,
         once: "always",
+        bypassed: true,
         yes: before ? "Change" : "Schedule",
+        card: { about: "task", line: when, open: true },
       });
       const id = scheduled.set(config, change);
       const next = scheduled.all().find((one) => one.id === id)?.next;
@@ -457,17 +548,52 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
     reads: true,
     input: z.object({}),
     run: () => {
-      const { terminal, computerUse, windowShots, autoUpdate, preventSleep, web: chosen, name, problem } = config.get();
+      const {
+        terminal,
+        computerUse,
+        windowShots,
+        taskbar,
+        trayIcon,
+        folderMenu,
+        autoUpdate,
+        preventSleep,
+        syncChats,
+        syncSince,
+        suggestApps,
+        directLines,
+        git,
+        gitAutoUpdate,
+        web: chosen,
+        name,
+        problem,
+      } = config.get();
       const { found, own } = web.engines;
       return JSON.stringify({
-        ...{ name, terminal, computerUse, windowShots, autoUpdate, preventSleep, web: chosen, problem },
+        ...{
+          name,
+          terminal,
+          computerUse,
+          windowShots,
+          ...(process.platform !== "linux" && { taskbar, trayIcon, folderMenu }),
+          autoUpdate,
+          preventSleep,
+          syncChats,
+          syncSince,
+          suggestApps,
+          directLines,
+          git,
+          gitAutoUpdate,
+          web: chosen,
+          problem,
+        },
         engines: [
           { id: "auto", is: "Veynode's own browser when it is installed, or else an empty one of those here" },
           ...(own.isInstalled ? [{ id: "electron", is: "Veynode's own browser" }] : []),
           ...found.map((one) => ({ id: YOURS_ENGINE + one.id, is: `${one.name}, with the person's own sign-ins` })),
         ],
-        servers: servers.list().map(({ name: called, target, switchedOff, status, error }) => ({
+        servers: servers.list().map(({ name: called, target, switchedOff, shared, status, error }) => ({
           ...{ name: called, target: plainTarget(target), on: !switchedOff, status },
+          openToOtherComputers: shared,
           error: error && plainError(error, target),
         })),
         agents: agents.installed().map(({ id, name: called }) => ({ id, name: called })),
@@ -486,7 +612,20 @@ const change = z.strictObject({
   windowShots: z
     .boolean()
     .optional()
-    .describe("Whether both Command keys send the window in front to a chat, on a Mac while Veynode's window is open"),
+    .describe(
+      "Whether both Command keys, or both Ctrl keys on Windows and Linux with X11, send the window in front to a chat while Veynode's window is open",
+    ),
+  taskbar: z
+    .boolean()
+    .optional()
+    .describe(
+      "Windows and Mac only: whether Veynode's icon in the taskbar or the Dock marks chats that wait and has a menu with the last",
+    ),
+  trayIcon: z
+    .boolean()
+    .optional()
+    .describe("Windows and Mac only: whether Veynode has an icon beside the clock or in the menu bar"),
+  folderMenu: z.boolean().optional().describe("Windows and Mac only: whether the menu of a folder has Open in Veynode"),
   autoUpdate: z
     .boolean()
     .optional()
@@ -497,6 +636,26 @@ const change = z.strictObject({
       "While what this computer does not fall asleep by itself. working: while agents work. waiting: also while a " +
         "question waits for the person, and before what is due soon. always: as long as Veynode runs",
     ),
+  syncChats: z
+    .boolean()
+    .optional()
+    .describe("Whether all sessions of the agents on this computer are chats here, also those begun in a terminal"),
+  syncSince: settings.shape.syncSince
+    .optional()
+    .describe("Of these only the ones used in the last 7 or 30 days, or all"),
+  suggestApps: z
+    .boolean()
+    .optional()
+    .describe("Whether agents may name an App of the Marketplace that would help, at the end of an answer"),
+  directLines: z
+    .boolean()
+    .optional()
+    .describe("Whether this computer and the person's other devices may reach each other without the relay"),
+  git: z.boolean().optional().describe("Whether the Git App is installed. false removes it, true gets it again"),
+  gitAutoUpdate: z
+    .boolean()
+    .optional()
+    .describe("Whether the Git App gets new versions by itself. Only while autoUpdate is on"),
   web: web
     .partial()
     .strict()
@@ -527,16 +686,19 @@ function changeSettings({ config, servers, web: pages, consent, ask, appear }: H
       for (const name of Object.keys(switched))
         if (!known.has(name)) throw new Error(`There is no MCP server called ${name}. Nothing was changed`);
       const turned = Object.entries(switched).filter(([name, on]) => known.get(name) !== on);
-      const more = widened(config.get(), wanted, turned);
+      const isShared = (name: string) => servers.list().some((one) => one.name === name && one.shared);
+      const more = widened(config.get(), wanted, turned, isShared);
       if (more.length > 0)
         await consent.get(ask, {
           id: `settings ${more.join("\n")}`,
           title: "Change Veynode's settings",
           text: `${more.join(". ")}.`,
           once: "always",
+          yes: "Change",
+          card: { about: "settings", line: "It gives agents more than they have", open: true },
         });
       // They may have set something themselves before they answered.
-      if (widened(config.get(), wanted, turned).some((one) => !more.includes(one)))
+      if (widened(config.get(), wanted, turned, isShared).some((one) => !more.includes(one)))
         throw new Error("The settings have changed meanwhile. Read them again");
       if (Object.keys(wanted).length > 0) config.set(wanted);
       for (const [name, on] of turned) servers.switch(name, on);
@@ -554,6 +716,7 @@ function widened(
   now: ReturnType<ConfigStore["get"]>,
   { computerUse, web: { engine, closedToAgents } = {} }: Params<"config/set">,
   turned: [string, boolean][],
+  isShared: (server: string) => boolean,
 ): string[] {
   const opened = closedToAgents ? now.web.closedToAgents.filter((site) => !closedToAgents.includes(site)) : [];
   return [
@@ -562,7 +725,13 @@ function widened(
       ? [`Show web pages in your own browser (${engine.slice(YOURS_ENGINE.length)}), where you are signed in`]
       : []),
     ...(opened.length > 0 ? [`Let agents ask to see ${opened.join(", ")} again`] : []),
-    ...turned.flatMap(([name, on]) => (on ? [`Switch on the MCP server ${name} for all agents`] : [])),
+    ...turned.flatMap(([name, on]) =>
+      on
+        ? [
+            `Switch on the MCP server ${name} for all agents${isShared(name) ? ", also those on your other computers" : ""}`,
+          ]
+        : [],
+    ),
   ];
 }
 
@@ -572,12 +741,32 @@ function installAgent({ agents, consent, ask }: House): OwnTool {
     title: "Install an agent",
     description:
       "Gets a coding agent from the public registry of ACP, or its newer version, after the person said yes. They can then " +
-      "have chats with it. Some come by a command of their maker's, which it then says. With words that are no agent's " +
-      "name it says which there are.",
+      "have chats with it. With words that are no agent's name it says which there are.",
     reads: false,
     input: z.object({ agent: words(100).describe("Its name or id, or words to look for: gemini") }),
     run: async ({ agent }) => {
       const until = Date.now() + INSTALL_MS;
+      const get = async (
+        { id, name }: { id: string; name: string },
+        asks: string,
+        what: string,
+        words: string,
+        card: Pick<AskCard, "line" | "command">,
+      ) => {
+        if (!agents.isInstalling(id))
+          await consent.get(ask, {
+            ...{ id: asks, title: `${what} ${name}`, text: words, once: "always" as const },
+            ...{ yes: what, card: { about: "agent" as const, ...card } },
+          });
+        const doing = agents.install(id);
+        // Nobody may be waiting for it any more.
+        doing.catch(() => {});
+        const late = Promise.withResolvers<"late">();
+        const timer = setTimeout(() => late.resolve("late"), Math.max(until - Date.now(), 0));
+        const how = await Promise.race([doing, late.promise]).finally(() => clearTimeout(timer));
+        if (how === "late") return `${name} is still on its way. Call this again to wait for it`;
+        return `${name} is installed. The person chooses it in a new chat; if it wants a sign-in, that is in Settings, Agents`;
+      };
       const text = agent.toLowerCase();
       const isIt = ({ id, name }: { id: string; name: string }) =>
         id.toLowerCase() === text || name.toLowerCase() === text;
@@ -585,7 +774,10 @@ function installAgent({ agents, consent, ask }: House): OwnTool {
       const known = builtIn.find(isIt);
       if (known?.isHere) return `${known.name} is here already`;
       if (known?.install)
-        return `The person installs ${known.name} themself, with the command of its maker. Give it to them with offer_command: ${known.install}`;
+        return await get(known, `install ${known.id}`, "Install", `With the command of its maker: ${known.install}`, {
+          line: "With the command of its maker",
+          command: known.install,
+        });
       const store = await agents.store();
       const one = store.find(isIt);
       if (!one) {
@@ -601,21 +793,10 @@ function installAgent({ agents, consent, ask }: House): OwnTool {
       const { id, name, by, version, installed, canInstall } = one;
       if (installed === version) return `${name} ${version} is here already`;
       if (!canInstall) throw new Error(`${name} has nothing to install for this computer`);
-      if (!agents.isInstalling(id))
-        await consent.get(ask, {
-          id: `install ${id} ${version}`,
-          title: `${installed ? "Update" : "Install"} ${name}`,
-          text: `${name} ${version}${by && ` by ${by}`}, from the public registry of agents. It runs on this computer as you.`,
-          once: "always",
-        });
-      const doing = agents.install(id);
-      // Nobody may be waiting for it any more.
-      doing.catch(() => {});
-      const late = Promise.withResolvers<"late">();
-      const timer = setTimeout(() => late.resolve("late"), Math.max(until - Date.now(), 0));
-      const how = await Promise.race([doing, late.promise]).finally(() => clearTimeout(timer));
-      if (how === "late") return `${name} is still on its way. Call this again to wait for it`;
-      return `${name} is installed. The person chooses it in a new chat; if it wants a sign-in, that is in Settings, Agents`;
+      const from = `${name} ${version}${by && ` by ${by}`}, from the public registry of agents. It runs on this computer as you.`;
+      return await get(one, `install ${id} ${version}`, installed ? "Update" : "Install", from, {
+        line: installed ? `${installed} → ${version}` : `${version}${by && ` by ${by}`}, runs as you`,
+      });
     },
   });
 }

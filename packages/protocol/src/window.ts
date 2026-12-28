@@ -1,4 +1,5 @@
 import type { DesktopPicture } from "./messages";
+import type { Notice } from "./notices";
 
 /**
  * What the window of `vn desktop` gives the web app in it, as `window.veynode`. The app shows web pages in it itself, in
@@ -7,6 +8,8 @@ import type { DesktopPicture } from "./messages";
 export type WindowBridge = {
   /** What is behind the window shows through it, blurred, wherever the page has no ground of its own. */
   isGlass: boolean;
+  /** Pressed on both sides of the keyboard it sends the window of any app to a chat. Undefined: no key does here. */
+  shotKeys: "⌘" | "Ctrl" | undefined;
   /** The glass and the pages in it are to be light or dark as the app is. */
   setTheme: (theme: "system" | "light" | "dark") => void;
   /** Where the webviews keep what they have: each has to name it. */
@@ -21,9 +24,24 @@ export type WindowBridge = {
   openDevTools: (page: number) => void;
   /** Hears the events of all pages, and what the person chose in the menu. Returns what ends that. */
   listen: (hear: (said: WindowSaid) => void) => () => void;
+  /** Hears what was pressed outside of the window, also what has opened it. Returns what ends that. */
+  onNoticePressed: (open: (notice: Notice) => void) => () => void;
+  /**
+   * Where in the page the picture of a `shot` belongs: it flies there. Done when it is there, or if nothing
+   * flies. Undefined: it has no place, and fades.
+   */
+  land: (shot: string, to: ScreenBox | undefined) => Promise<void>;
+  /** What the taskbar, or the Dock of a Mac, shows of the chats. Undefined: there is none that would. */
+  setChats: ((chats: TaskbarChats) => void) | undefined;
 };
 
-/** Both Command keys were pressed over the window of an app: its picture, or why there is none. */
+/** `waiting` and `done`: how many wait for the person, or were done unseen. `recent`: the menu of the icon has them. */
+export type TaskbarChats = { waiting: number; done: number; recent: { id: string; title: string }[] };
+
+/** A place on the screen, or in the page of the window. */
+export type ScreenBox = { x: number; y: number; width: number; height: number };
+
+/** Both Command or Ctrl keys were pressed over the window of an app: its picture, or why there is none. */
 export type WindowShot = { shot: string; app: string } & (
   | { picture: DesktopPicture; problem?: undefined }
   | { picture?: undefined; problem: string }
@@ -33,8 +51,12 @@ export type WindowSaid =
   | { page: number; method: string; params: object }
   /** `address`: they want to write one. */
   | { command: "reload" | "address" }
+  /** Both keys were pressed, and it is not known yet which window that is. Only the window hears it, and not the page. */
+  | { command: "shot-pressed"; shot: string }
+  /** A picture is being taken of the window there. It flashes: the page has nothing to do yet. */
+  | { command: "shot-begins"; shot: string; at: ScreenBox }
   | ({ command: "shot" } & WindowShot)
   /** What is written in that window, which takes longer. Undefined: it could not be read. */
   | { command: "shot-text"; shot: string; text: string | undefined }
   /** A shortcut that works everywhere. */
-  | { command: "new-chat" | "next-waiting" | "next-tab" | "previous-tab" | "shortcuts" };
+  | { command: "new-chat" | "next-waiting" | "next-tab" | "previous-tab" | "shortcuts" | "settings" };

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { version } from "../package.json";
 import { type Command, readCommand, Usage } from "./main/arguments";
 import type { Here } from "./main/background";
+import { isInstalled, itself } from "./programs";
 import { linkKey } from "./store/link-key";
 
 const HELP = `Usage: vn <command>
@@ -19,6 +20,7 @@ const HELP = `Usage: vn <command>
   login       Put this computer in your account
   logout      Take it out of your account (-y: do not ask)
   uninstall   Take it out of your account, stop it for good, and say how to remove it (-y: do not ask)
+    --erase   and delete your chats and all else that it keeps on this computer
   version     Which version this is
 
 vn login [code]        with a login code from the web app, else on a page in the browser
@@ -58,7 +60,7 @@ const findHere = (): Here => ({
   // Vite passes its page on to phones too, which could not know it.
   key: dev ? "" : linkKey(home),
   isUsual: process.env.VEYNODE_HOME === undefined && !dev,
-  program: [process.execPath, ...(Bun.isStandaloneExecutable ? [] : [script, ...(dev ? ["--dev"] : [])])],
+  program: [...itself(script), ...(dev && !isInstalled ? ["--dev"] : [])],
 });
 
 async function run(here: Here, isBackground: boolean, heldBy?: string): Promise<void> {
@@ -86,13 +88,19 @@ async function answer({ name, words, options }: Command): Promise<string | undef
       const here = findHere();
       return await (await import("./main/commands")).desktop(here, () => run(here, false));
     }
-    // Seven that are not for a person. What the system starts, or `vn start` where that cannot:
+    // The system starts it when a notification was pressed.
+    case "notice":
+      return void (await (await import("./main/commands")).openNotice(findHere(), words[0] ?? ""));
+    // The same for the menu of its icon in the taskbar, and of a folder in the Explorer.
+    case "show":
+      return void (await (await import("./main/commands")).showInWindow(findHere(), words));
+    // Eight that are not for a person. What the system starts, or `vn start` where that cannot:
     case "run": {
       const here = findHere();
       const { cutLog, logOf, sayWhen, shellEnvironment } = await import("./main/background");
       cutLog(logOf(home));
       sayWhen(logOf(home));
-      const heldBy = await (await import("./main/access")).throughHolder(root, process.argv.slice(2));
+      const heldBy = await (await import("./main/access")).throughHolder(root, here.program, process.argv.slice(2));
       Object.assign(process.env, await shellEnvironment(here.program));
       return void (await run(here, true, heldBy));
     }
@@ -111,6 +119,9 @@ async function answer({ name, words, options }: Command): Promise<string | undef
       return (await import("./bench/terminal-host")).hostTerminals(words[0]!) as undefined;
     case "agents":
       return (await import("./acp/agent-host")).hostAgents(words[0]!) as undefined;
+    // `words`: the program that it stands in for, and what that is given.
+    case "codex":
+      return process.exit(await (await import("./acp/codex-line")).lineToCodex(words));
     // `words`: the program it becomes.
     case "alone":
       return (await import("./main/alone")).becomeAlone(words);

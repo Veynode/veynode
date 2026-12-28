@@ -1,3 +1,4 @@
+import type { Stream } from "@veynode/link";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import type { Method, NodeMessage, Params, Results, SessionEntry, SessionEvent } from "@veynode/protocol";
 import {
@@ -20,12 +21,15 @@ import { WebPages } from "../bench/web/pages";
 import { TerminalClient } from "../bench/terminal-client";
 import { Terminals } from "../bench/terminals";
 import { serve } from "../server";
+import { service } from "./sign-in.fake";
+import { Devices } from "../server/devices";
 import { AccountStore } from "../store/account-store";
 import { ConfigStore } from "../store/config";
 import { FolderIconStore } from "../store/folder-icons";
 import { ScheduledStore } from "../store/scheduled-store";
 import { PushStore } from "../store/push-store";
 import { SessionStore } from "../store/session-store";
+import { SuggestedApps } from "../store/suggested-apps";
 import { McpConfigStore } from "./config";
 
 // A computer with a desktop: on Linux it has one by this name.
@@ -114,6 +118,9 @@ agent({ name: "fake" })
       await caller.request(client, servers.at(-1).serverId, "tools/call", { name: "add_server", arguments: JSON.parse(args) }, { sessionId, toolCallId: "t1" });
       while (!existsSync(name)) await Bun.sleep(5);
     }
+    // One of Veynode's own tools.
+    if (what === "own")
+      await say((await caller.request(client, servers.at(-1).serverId, "tools/call", { name, arguments: JSON.parse(args) }, { sessionId, toolCallId: "t1" })).result.content[0].text);
     if (what === "prompt") await say(prompt.map(({ text }) => text));
     if (what === "tools") await say((await caller.request(client, servers[0].serverId, "tools/list")).result.tools.map(({ name }) => name));
     if (what === "call" || what === "unnamed") {
@@ -132,28 +139,29 @@ agent({ name: "fake" })
 
 let home: string;
 let node: ReturnType<typeof serve>;
-const start = (kind = "new") =>
+const start = (kind = "new", data = join(home, "data")) =>
   serve({
     port: 0,
     key: "",
     origins: [ORIGIN],
     agents: new KnownAgents(
       [{ id: "fake", name: "Fake", command: () => [process.execPath, join(home, "agent.ts"), kind], signIn: "" }],
-      join(home, "data"),
+      data,
     ),
-    store: new SessionStore(join(home, "data")),
-    folderIcons: new FolderIconStore(join(home, "data")),
-    scheduled: new ScheduledStore(join(home, "data")),
-    pushes: new PushStore(join(home, "data")),
+    store: new SessionStore(data),
+    folderIcons: new FolderIconStore(data),
+    scheduled: new ScheduledStore(data),
+    pushes: new PushStore(data),
     ownPrograms: { git: [process.execPath, join(home, "server.cjs")] },
-    terminals: new TerminalClient(join(home, "data"), []),
-    desktop: new Desktop(join(home, "data")),
-    web: new WebPages({ home: join(home, "data"), own: join(home, "electron"), program: "", page: "" }),
-    account: new AccountStore(join(home, "data")),
+    terminals: new TerminalClient(data, []),
+    desktop: new Desktop(data),
+    web: new WebPages({ home: data, own: join(home, "electron"), program: "", page: "" }),
+    account: new AccountStore(data),
     gateway: "http://127.0.0.1:1",
-    config: new ConfigStore(join(home, "data")),
+    config: new ConfigStore(data),
+    suggested: new SuggestedApps(data),
     peers: { port: 0 },
-    mcpServers: new McpConfigStore(join(home, "data")),
+    mcpServers: new McpConfigStore(data),
   });
 
 beforeEach(() => {
@@ -167,9 +175,9 @@ afterEach(async () => {
   rmSync(home, { recursive: true, force: true });
 });
 
-async function browser() {
+async function browser(at = node) {
   // Bun takes headers here, which the DOM's types do not know.
-  const socket = new WebSocket(`ws://127.0.0.1:${node.port}/link`, {
+  const socket = new WebSocket(`ws://127.0.0.1:${at.port}/link`, {
     headers: { origin: ORIGIN },
   } as unknown as string[]);
   const heard: NodeMessage[] = [];
@@ -205,25 +213,31 @@ async function browser() {
   /** The first entry of the log of this type, of those that fit. */
   const entry = <T extends SessionEntry["type"]>(
     type: T,
-    fits: (entry: Extract<SessionEntry, { type: T }>) => boolean = () => true,
+    fits: (entry: SessionEvent & Extract<SessionEntry, { type: T }>) => boolean = () => true,
   ) =>
     find((message) => {
       if (!("event" in message) || message.event !== "log") return undefined;
       return message.entries.find((one): one is SessionEvent & Extract<SessionEntry, { type: T }> => {
-        return one.type === type && fits(one as unknown as Extract<SessionEntry, { type: T }>);
+        return one.type === type && fits(one as unknown as SessionEvent & Extract<SessionEntry, { type: T }>);
       });
     });
   const forget = () => void heard.splice(0);
-  /** A turn, and what the agent said in it. */
+  /** A turn, and what the agent said in it: not in the one before, which may end only now. */
   const turn = async (sessionId: string, text: string): Promise<unknown> => {
     forget();
-    await ask("session/prompt", { sessionId, id: crypto.randomUUID(), prompt: [{ type: "text", text }] });
-    await entry("turn_end");
-    const said = await entry("update", ({ update }) => update.sessionUpdate === "agent_message_chunk");
-    const { update } = said;
-    return update.sessionUpdate === "agent_message_chunk" && update.content.type === "text"
-      ? JSON.parse(update.content.text)
-      : undefined;
+    const mine = crypto.randomUUID();
+    await ask("session/prompt", { sessionId, id: mine, prompt: [{ type: "text", text }] });
+    const begin = (await entry("prompt", (one) => one.id === mine)).seq;
+    const end = (await entry("turn_end", (one) => one.seq > begin)).seq;
+    // It may come in parts.
+    const said = heard
+      .flatMap((message) => ("event" in message && message.event === "log" ? message.entries : []))
+      .flatMap((one) => (one.type === "update" && one.seq > begin && one.seq < end ? [one.update] : []))
+      .map((one) =>
+        one.sessionUpdate === "agent_message_chunk" && one.content.type === "text" ? one.content.text : "",
+      )
+      .join("");
+    return said ? JSON.parse(said) : undefined;
   };
   await find((message) => ("event" in message && message.event === "hello" ? true : undefined));
   return { ask, heard, find, entry, forget, turn };
@@ -262,6 +276,23 @@ test("an App that comes when its chat was deleted leaves nothing on the disk", a
   await ask("session/remove", { sessionId });
   expect(await opening).toContain("does not exist");
   expect(existsSync(join(home, "data", "sessions", sessionId))).toBe(false);
+});
+
+test("what an App keeps of its state is there on another device, and after a restart", async () => {
+  const { ask, turn, sessionId, appId } = await withApp();
+  expect(await ask("app/state", { sessionId, appId })).toBeNull();
+  await ask("app/keep_state", { sessionId, appId, state: { draft: "not sent" } });
+  expect(await (await browser()).ask("app/state", { sessionId, appId })).toEqual({ draft: "not sent" });
+  expect(await refusal(ask("app/keep_state", { sessionId, appId: "../../x", state: {} }))).toContain("any more");
+  expect(await refusal(ask("app/keep_state", { sessionId, appId, state: { a: "a".repeat(300_000) } }))).toBeTruthy();
+  // The agent does not get it.
+  expect(JSON.stringify(await turn(sessionId, "tools"))).not.toContain("not sent");
+  await node.stop();
+  node = start();
+  const later = await browser();
+  expect(await later.ask("app/state", { sessionId, appId })).toEqual({ draft: "not sent" });
+  await later.ask("app/keep_state", { sessionId, appId, state: null });
+  expect(await later.ask("app/state", { sessionId, appId })).toBeNull();
 });
 
 test("a server is tried when it is added, and what is secret stays on the node", async () => {
@@ -392,11 +423,15 @@ test("an App calls only its own tools, and the person is asked before one that c
 
   // The agent hears of it once.
   await ask("app/note", { sessionId, appId, text: "20% is chosen", pressed: true });
+  // And the person can read before what it will hear.
+  const [shown] = (await ask("session/open", { sessionId, after: 0 })).state.notes;
   const [words, note] = (await turn(sessionId, "prompt")) as string[];
   expect(words).toBe("prompt");
   expect(note).toStartWith('<app name="Price preview" server="prices">\n20% is chosen\n');
   expect(note!.match(/apply\(/g)).toHaveLength(1);
-  expect(await entry("prompt")).toMatchObject({ apps: ["Price preview"] });
+  expect(shown!.text).toStartWith("20% is chosen\n");
+  expect(note).toContain(shown!.text!);
+  expect(await entry("prompt")).toMatchObject({ apps: ["Price preview"], appTexts: [shown!.text] });
   expect(await turn(sessionId, "prompt")).toEqual(["prompt"]);
 });
 
@@ -663,6 +698,147 @@ test("what an App may always do can be taken back for good, and a new server by 
   await always(later);
 });
 
+test("a server stays open to other computers over a restart, but not once it is another program", async () => {
+  const { ask } = await browser();
+  await addPrices(ask);
+  await ask("server/share", { name: "prices", on: true });
+  await node.stop();
+  node = start();
+  const later = await browser();
+  const isShared = () => later.ask("server/tools", { name: "prices", sessionId: "a", by: "agent" });
+  expect((await isShared()).tools).not.toBeEmpty();
+  const command = `"${process.execPath}" "${join(home, "server.cjs")}"`;
+  await later.ask("server/edit", { name: "prices", config: { command, env: { MORE: "1" } } });
+  expect((await isShared()).tools).not.toBeEmpty();
+  await later.ask("server/edit", { name: "prices", config: { command: `${command} other`, env: {} } });
+  expect(await refusal(isShared())).toContain("has not let agents on other computers");
+});
+
+/** A way to a node, as another computer of the account has it. */
+function wayTo(port: number): Stream {
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/link`, { headers: { origin: ORIGIN } } as unknown as string[]);
+  const isOpen = new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()));
+  const stream: Stream = {
+    send: (said) => void isOpen.then(() => socket.send(String(said))),
+    close: () => socket.close(),
+    onMessage: () => {},
+    onClose: () => {},
+  };
+  socket.onmessage = ({ data }) => stream.onMessage(String(data));
+  socket.onclose = () => stream.onClose();
+  return stream;
+}
+
+test("an App of another computer's server works here, and is not taken for one of the server with that name here", async () => {
+  const far = start("new", join(home, "far"));
+  const list = spyOn(Devices.prototype, "list").mockReturnValue([{ id: "far", name: "Mini", online: true }]);
+  const open = spyOn(Devices.prototype, "open").mockImplementation(() => wayTo(far.port!));
+  try {
+    const there = await browser(far);
+    await there.ask("server/add", {
+      name: "prices",
+      config: { command: `"${process.execPath}" "${join(home, "server.cjs")}"`, env: { TOKEN: " there" } },
+    });
+    const { ask, entry, forget, turn, sessionId, appId: ownApp } = await withApp();
+    forget();
+    const blank = await ask("bench/open", { sessionId, kind: "blank" });
+    const entryOf = { sessionId, kind: "entry", server: "prices", of: "far", tool: "overview" } as const;
+    const tab = await ask("bench/open", { ...entryOf, instead: blank });
+    const { state } = await ask("session/open", { sessionId, after: 0 });
+    expect(state.bench.tabs).toMatchObject([{ id: tab, kind: "app", server: "far:prices" }]);
+    const { app } = await entry("app", (one) => one.app.server === "far:prices");
+    expect(await entry("app_result", (one) => one.appId === app.id)).toMatchObject({
+      result: { content: [{ text: "overview {} there" }] },
+    });
+    const pageOf = async (appId: string) => new URL((await ask("app/open", { sessionId, appId })).url).hostname;
+    expect(await pageOf(app.id)).not.toBe(await pageOf(ownApp));
+
+    // What it may always do, the one of that name here may not.
+    const press = (appId: string) => ask("app/call", { sessionId, appId, tool: "apply", arguments: {}, pressed: true });
+    const say = async (appId: string, optionId: string) => {
+      forget();
+      const done = press(appId);
+      done.catch(() => {});
+      const { requestId } = await entry("permission");
+      await ask("session/answer", { sessionId, requestId, answer: { kind: "option", optionId } });
+      return await done;
+    };
+    expect(await say(app.id, "always")).toMatchObject({ content: [{ text: "apply {} there" }] });
+    await press(app.id);
+    expect(await refusal(say(ownApp, "no"))).toContain("did not allow");
+    expect((await ask("session/open", { sessionId, after: 0 })).state.allowed).toMatchObject([
+      { server: "far:prices" },
+    ]);
+    expect(((await turn(sessionId, "prompt")) as string[])[1]).toContain('server="prices" computer="Mini"');
+
+    list.mockReturnValue([{ id: "far", name: "Mini", online: false }]);
+    expect((await ask("app/open", { sessionId, appId: app.id })).html).toBe("<p>Prices</p>");
+    expect(await refusal(ask("app/read", { sessionId, appId: app.id, uri: "ui://prices/view" }))).toBe(
+      "Mini is not connected now",
+    );
+  } finally {
+    await node.stop();
+    await far.stop();
+    list.mockRestore();
+    open.mockRestore();
+    node = start();
+  }
+});
+
+test("an agent uses a server of another computer once the person has opened it from the chat, and says so", async () => {
+  const far = start("new", join(home, "far"));
+  const list = spyOn(Devices.prototype, "list").mockReturnValue([{ id: "far", name: "Mini", online: true }]);
+  const open = spyOn(Devices.prototype, "open").mockImplementation(() => wayTo(far.port!));
+  try {
+    const there = await browser(far);
+    await addPrices(there.ask);
+    const { ask, entry, forget, turn } = await browser();
+    const { id: sessionId } = await ask("session/create", { agent: "fake", config: {} });
+    await ask("session/open", { sessionId, after: 0 });
+    expect(await turn(sessionId, "own list_remote_tools {}")).toContain("Not open to you: prices");
+    const use = `own use_remote_tool ${JSON.stringify({ computer: "Mini", server: "prices", tool: "preview", arguments: { discount: 5 } })}`;
+    const isShared = () => there.ask("server/tools", { name: "prices", sessionId: "a", by: "agent" });
+    const answered = async (optionId: string) => {
+      const refused = turn(sessionId, use);
+      const { requestId: card, toolCall: step } = await entry("permission");
+      expect(step.title).toBe("Open prices on Mini to agents");
+      await ask("session/answer", { sessionId, requestId: card, answer: { kind: "option", optionId } });
+      return await refused;
+    };
+    expect(await answered("no")).toContain("did not allow");
+    expect(await refusal(isShared())).toContain("has not let agents on other computers");
+    expect(await refusal(there.ask("server/share", { name: "prices", on: true, id: "other" }))).toContain(
+      "another server now",
+    );
+    const opening = answered("once");
+    await entry("permission", ({ toolCall: { title } }) => title === "Price preview with prices on Mini");
+    await ask("session/cancel", { sessionId });
+    await opening;
+    expect((await isShared()).tools).not.toBeEmpty();
+
+    forget();
+    const said = turn(sessionId, use);
+    const { requestId, toolCall } = await entry("permission");
+    expect(toolCall.title).toBe("Price preview with prices on Mini");
+    await ask("session/answer", { sessionId, requestId, answer: { kind: "option", optionId: "always" } });
+    expect(await said).toBe('preview {"discount":5}!');
+    // Its App is in the chat, with the agent's own call.
+    expect((await entry("app")).app).toMatchObject({ server: "far:prices", toolCallId: "t1" });
+    const allowed = async () => (await ask("session/open", { sessionId, after: 0 })).state.allowed;
+    const all = (await allowed()) ?? [];
+    // The first of them came with the opening.
+    expect(all.map(({ title }) => title)).toEqual(["Read on Mini", "Price preview on Mini"]);
+    for (const { id } of all) await ask("session/disallow", { sessionId, id });
+    expect(await allowed()).toEqual([]);
+  } finally {
+    await node.stop();
+    await far.stop();
+    list.mockRestore();
+    open.mockRestore();
+    node = start();
+  }
+});
+
 test("what an App may always do in a side chat, which has no Details, ends with the node", async () => {
   const { ask, entry, forget, turn, sessionId: parent } = await withApp();
   await ask("bench/open", { sessionId: parent, kind: "chat" });
@@ -714,8 +890,8 @@ test("an App of Veynode's own needs no question, works only in the chat's folder
   expect(await turn(sessionId, "servers")).toMatchObject([{ name: "prices" }, { name: "git" }, { name: "veynode" }]);
 
   await ask("config/set", { git: false });
-  expect(await refusal(call("look", true))).toContain("switched off");
-  expect(await refusal(ask("app/open", { sessionId, appId: "git" }))).toContain("switched off");
+  expect(await refusal(call("look", true))).toContain("not installed");
+  expect(await refusal(ask("app/open", { sessionId, appId: "git" }))).toContain("not installed");
 });
 
 test("an agent has the tabs beside its own session", async () => {
@@ -763,6 +939,29 @@ test("what only the person can do is there after the turn, and how it went is th
   await entry("turn_end");
   expect((await until("idle")).takeover).toBeUndefined();
 
+  // What is skipped may be done in another way, what is refused may not.
+  for (const [answer, words] of [
+    [{ kind: "decline" }, "Skip this: Sign in to the shop"],
+    [{ kind: "decline", refused: true }, "I do not want this: Sign in to the shop"],
+  ] as const) {
+    forget();
+    await handOver();
+    const asked = await entry("takeover");
+    forget();
+    await ask("session/answer", { sessionId, requestId: asked.requestId, answer });
+    await entry("prompt", ({ content }) => content.some((one) => one.type === "text" && one.text.startsWith(words)));
+    await entry("turn_end");
+    await until("idle");
+  }
+
+  // Who writes is done there too, and need not press Done.
+  await handOver();
+  forget();
+  await ask("session/prompt", { sessionId, id: crypto.randomUUID(), prompt: [{ type: "text", text: "Go on" }] });
+  await entry("answer", ({ answer }) => answer.kind === "cancelled");
+  await entry("turn_end");
+  expect((await until("idle")).takeover).toBeUndefined();
+
   // Another one takes the place of the first, and Stop ends it without a word to the agent.
   await handOver();
   await handOver();
@@ -770,8 +969,52 @@ test("what only the person can do is there after the turn, and how it went is th
   await ask("session/cancel", { sessionId });
   expect((await until("idle")).takeover).toBeUndefined();
   const { events } = await ask("session/open", { sessionId, after: 0 });
-  expect(events.filter(({ type }) => type === "prompt")).toHaveLength(4);
+  expect(events.filter(({ type }) => type === "prompt")).toHaveLength(10);
   expect(events.at(-1)).toMatchObject({ type: "answer", answer: { kind: "cancelled" } });
+});
+
+test("a server that wants a sign-in is a card in the chat, and the agent goes on with its tools once that is done", async () => {
+  const { url, at } = service();
+  try {
+    const { ask, entry, forget, turn } = await browser();
+    const { id: sessionId } = await ask("session/create", { agent: "fake", config: {} });
+    await ask("session/open", { sessionId, after: 0 });
+    await turn(sessionId, `add ${home} ${JSON.stringify({ name: "notes", server: url })}`);
+    const { requestId } = await entry("permission");
+    await ask("session/answer", { sessionId, requestId, answer: { kind: "option", optionId: "add" } });
+    const { takeover } = await entry("takeover");
+    expect(takeover).toMatchObject({ task: "Sign in to notes", server: "notes" });
+    // Said to be done before it is.
+    const first = await entry("takeover");
+    await ask("session/answer", {
+      ...{ sessionId, requestId: first.requestId },
+      answer: { kind: "handed_back", done: true },
+    });
+    const says = (words: string) =>
+      entry("prompt", ({ content }) => content.some((one) => one.type === "text" && one.text.startsWith(words)));
+    await says("notes still wants a sign-in");
+    await entry("turn_end", ({ seq }) => seq > first.seq);
+
+    const reason = "To read your notes";
+    expect(await turn(sessionId, `own sign_in_server ${JSON.stringify({ name: "notes", reason })}`)).toContain(
+      "End your turn",
+    );
+    const second = await entry("takeover");
+    await fetch((await ask("server/sign_in", { name: "notes" }))!);
+    await entry(
+      "answer",
+      (one) => one.requestId === second.requestId && one.answer.kind === "handed_back" && one.answer.done,
+    );
+    await says("I signed in to notes. You have its tools now");
+    await entry("turn_end", ({ seq }) => seq > second.seq + 2);
+    forget();
+    expect(await turn(sessionId, "tools")).toEqual(["find"]);
+    expect(await turn(sessionId, `own sign_in_server ${JSON.stringify({ name: "notes", reason })}`)).toContain(
+      "needs no sign-in",
+    );
+  } finally {
+    void at.stop(true);
+  }
 });
 
 test("a command does not run for ever when its terminal cannot say that it is over", async () => {

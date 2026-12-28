@@ -2,7 +2,7 @@ import type { LinkedSizes, NamedPicture, Size } from "@veynode/protocol"
 import type { RoomPictureProps, ViewerPicture } from "@veynode/ui"
 import { createContext, type ReactNode } from "react"
 
-import type { Attachment } from "./attachments"
+import { type Attachment, type ImageContent, withPictures } from "./attachments"
 import { ownSize } from "./picture-size"
 import type { Picture, Timeline } from "./timeline"
 
@@ -25,6 +25,16 @@ export type LinkedPicture = { path: string; address: string; name: string; told:
 export type DrawLinkedPicture = (picture: LinkedPicture) => ReactNode
 
 export const DrawLinkedPictureContext = createContext<DrawLinkedPicture | null>(null)
+
+/** Draws a picture out of a video on the disk, by its path, over all of the room it is in. Nothing while there is none. */
+export type DrawPoster = (path: string) => ReactNode
+
+export const DrawPosterContext = createContext<DrawPoster | null>(null)
+
+/** Draws the player of a video on the disk, in the same room. `pressed`: just now, so it goes on from where it was. Else it waits there. */
+export type DrawVideo = (path: string, pressed: boolean) => ReactNode
+
+export const DrawVideoContext = createContext<DrawVideo | null>(null)
 
 /** Opens a video or a sound that was sent, by its path. */
 export const OpenMediaContext = createContext<((path: string) => void) | null>(null)
@@ -64,9 +74,49 @@ export function picturesOf({ items }: Timeline): (ViewerPicture & Pick<Picture, 
     })
 }
 
-/** Those in a composer that are not sent. */
-export function unsentPicturesOf(attached: Attachment[]): ViewerPicture[] {
-  return attached.flatMap(({ name, content }, i) =>
-    content.type === "image" ? [{ id: unsentId(i), name, alt: name, ...shownOf(content) }] : [],
-  )
+type UnsentPicture = ViewerPicture & { path?: string }
+/** Those in a composer that are not sent. One that is only named has its `path` on the chat's computer instead of a `src`. */
+export function unsentPicturesOf(attached: Attachment[]): UnsentPicture[] {
+  return attached.flatMap((one, i): UnsentPicture[] => {
+    const own = { name: one.name, alt: one.name }
+    const path = picturePathOf(one)
+    if (path !== undefined) return [{ ...own, id: unsentId(i), path }]
+    return imagesOf(one).map((image, k) => ({ ...own, id: partId(i, k), ...shownOf(image) }))
+  })
+}
+/** Whether it can be looked at and drawn on, also one that goes as a file. */
+export const isPictured = (one: Attachment) => picturePathOf(one) !== undefined || imagesOf(one).length > 0
+const partId = (index: number, part: number) => (part === 0 ? unsentId(index) : `${unsentId(index)}.${part}`)
+
+/** What every browser draws. The models do not look at all of it, or it is too large for them: then it is a file. */
+const DRAWABLE = /^image\/(png|jpeg|gif|webp|avif|bmp|svg\+xml)$/
+const PICTURE_PATH = /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i
+
+const picturePathOf = ({ content }: Attachment) =>
+  content.type === "path" && PICTURE_PATH.test(content.path) ? content.path : undefined
+
+function imagesOf({ content, pictures = [] }: Attachment): ImageContent[] {
+  if (content.type === "image") return [content]
+  if (content.type !== "file" || !content.mimeType || !DRAWABLE.test(content.mimeType)) return pictures
+  return [{ type: "image", data: content.data, mimeType: content.mimeType }]
+}
+
+/**
+ * Another picture takes the place of the one with this id. Answers which one that was in, and what it is now. One that
+ * is only named stays beside it, so that the agent knows which file is meant.
+ */
+export function drawnOver(
+  attached: Attachment[],
+  id: string,
+  made: Attachment[],
+): [Attachment, Attachment[]] | undefined {
+  for (const [i, one] of attached.entries()) {
+    if (picturePathOf(one) !== undefined && unsentId(i) === id) return [one, [one, ...made]]
+    const images = imagesOf(one)
+    const part = images.findIndex((_, k) => partId(i, k) === id)
+    if (part < 0) continue
+    const parts = images.flatMap((content, k) => (k === part ? made : [{ name: one.name, size: 0, content }]))
+    return [one, one.pictures ? withPictures(one, parts) : made]
+  }
+  return undefined
 }

@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "veynode-gateway",
+  "main": "node_modules/@veynode/gateway/cloudflare.js",
+  "compatibility_date": "2026-12-01",
+  // What it passes on is encrypted, and gets no smaller.
+  "compatibility_flags": ["nodejs_compat", "no_web_socket_compression"],
+  "workers_dev": true,
+  "vars": { "OPEN_SIGNUP": "0" },
+  // The web app. Everything under /api/ is the Worker's.
+  "assets": {
+    "directory": "node_modules/@veynode/gateway/web",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"],
+  },
+  // Without its id: the first deploy makes it. The Worker makes its tables itself.
+  "d1_databases": [{ "binding": "DEVICES", "database_name": "veynode-gateway" }],
+  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
+  "exports": { "Hub": { "type": "durable-object", "storage": "sqlite" } },
+  // The link to a new password is in the log. Not a line for each message, and no addresses, which have keys in them.
+  "observability": { "redact_query_string": true, "logs": { "enabled": true, "invocation_logs": false } },
+}

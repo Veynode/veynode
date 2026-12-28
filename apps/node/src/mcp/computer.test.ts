@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
-import type { ComputerUse } from "@veynode/protocol";
+import type { ComputerPermission, ComputerUse } from "@veynode/protocol";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Computer, type OwnUser } from "./computer";
-import { computerTools, secretField, treeOf } from "./computer-tools";
+import { computerTools, knownNothing, secretField, treeOf } from "./computer-tools";
 import { ForOthers } from "./for-others";
 import type { OtherComputer } from "./other-computer";
 import { Screens } from "./screens";
@@ -13,7 +13,7 @@ import { runTool } from "./tool";
 
 /** Answers as agent-desktop does, with what it was asked. In `denied` is what macOS does not allow. */
 const PROGRAM = `#!${process.execPath}
-const { appendFileSync, copyFileSync, existsSync, readFileSync, writeFileSync } = require("node:fs");
+const { appendFileSync, copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 if (process.argv[2] === "session") {
   const kept = __dirname + "/sessions";
   if (process.argv[3] === "start") appendFileSync(kept, "kept");
@@ -31,6 +31,14 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     return say(id, { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "fake", version: "1" } });
   if (method !== "tools/call") return console.log(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32601, message: "No" } }));
   const { name, arguments: args } = params;
+  // What a test has it say, one after the other, and the last again and again.
+  const script = __dirname + "/say-" + name.replace("desktop_", "");
+  if (existsSync(script)) {
+    const [now, ...then] = JSON.parse(readFileSync(script, "utf8"));
+    if (then.length > 0) writeFileSync(script, JSON.stringify(then));
+    appendFileSync(__dirname + "/calls", name.replace("desktop_", "") + " " + JSON.stringify(args) + "\\n");
+    return say(id, { content: [{ type: "text", text: JSON.stringify(now) }] });
+  }
   if (name === "desktop_clipboard_set")
     writeFileSync(__dirname + "/copied", args.text + (process.argv.includes("--headed") ? " --headed" : ""));
   if (name === "desktop_screenshot") copyFileSync(__dirname + "/picture.png", args.output_path);
@@ -49,12 +57,32 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
       i === bad ? { ok: false, error: { code: "STALE_REF" } } : { ok: true, data: { disposition: { delivery: "delivered_verified" } } });
     return say(id, { content: [{ type: "text", text: JSON.stringify({ ok: true, data: { results } }) }] });
   }
+  // This one is seen only after it was scrolled to twice.
+  const low = __dirname + "/low";
+  if (existsSync(low) && args.ref_id === "@s2:e1") {
+    const y = Number(readFileSync(low, "utf8"));
+    const say_ = (one) => say(id, { content: [{ type: "text", text: JSON.stringify(one) }] });
+    if (name === "desktop_get") return say_({ ok: true, data: { value: { x: 10, y, width: 50, height: 20 } } });
+    if (name === "desktop_scroll") {
+      writeFileSync(low, String(existsSync(__dirname + "/stuck") ? y : y - 400));
+      appendFileSync(__dirname + "/scrolled", args.direction + " ");
+    }
+    if (name === "desktop_click" && y > 600)
+      return say_({ ok: false, error: { code: "ACTION_FAILED", message: "Target is not actionable: visible (live offscreen state is true)", disposition: { delivery: "not_delivered" } } });
+  }
   // This one never ends by itself.
   if (args.ref_id === "@s1:e9") return;
   // These are not done in a short time: one is known not to be, the other not.
   const busy = { "@s1:e7": "not_delivered", "@s1:e8": "delivery_uncertain" }[args.ref_id];
   if (busy && args.timeout_ms)
     return say(id, { content: [{ type: "text", text: JSON.stringify({ ok: false, error: { code: "TIMEOUT", disposition: { delivery: busy } } }) }] });
+  const asks = __dirname + "/asks";
+  if (name === "desktop_snapshot" && existsSync(asks)) {
+    writeFileSync(asks, readFileSync(asks, "utf8").slice(1));
+    if (readFileSync(asks, "utf8") === "") rmSync(asks);
+    const error = { code: "PERM_DENIED", disposition: { delivery: "not_delivered" } };
+    return say(id, { content: [{ type: "text", text: JSON.stringify({ ok: false, error }) }] });
+  }
   const data =
     name === "desktop_list_windows"
       ? existsSync(__dirname + "/windows") ? JSON.parse(readFileSync(__dirname + "/windows", "utf8")) : []
@@ -303,26 +331,35 @@ test("a window with more in it than an agent can read comes as its large parts",
   expect(said).toStartWith("Web\n@s1:e4 scrollarea … 200 inside\n(There is more");
 });
 
-test("the one who clicks has a pointer with its name, until its turn ends", async () => {
+test("the one who clicks has a pointer in its colour, until its turn ends", async () => {
   const onScreen = () => readFileSync(join(folder, "screen"), "utf8").trim().split("\n");
   await call("a", "computer_windows");
   await Promise.all([click("a"), click("a")]);
   computer.release("a");
   await click("b");
   await computer.close();
-  expect(onScreen()).toEqual([
-    "enable Claude Code #d97757",
-    "click",
-    "click",
-    "disable",
-    "enable Codex #328cff",
-    "click",
-    "disable",
-  ]);
+  expect(onScreen()).toEqual(["enable #d97757", "click", "click", "disable", "enable #328cff", "click", "disable"]);
   // The next programs have the same refs.
   computer.release("b");
   await click("a");
   expect(readFileSync(join(folder, "sessions"), "utf8")).toBe("kept");
+});
+
+test("there is no pointer over another window that covers the one it is in", async () => {
+  const box = (x: number) => ({ x, y: 0, width: 800, height: 600 });
+  const front = { id: "w-0", app_name: "Mail", visible: true, is_focused: true, bounds: box(100) };
+  const beside = { id: "w-1", app_name: "Notes", visible: true, bounds: box(900) };
+  const under = { id: "w-2", app_name: "Maps", visible: true, bounds: box(0) };
+  const away = { id: "w-3", app_name: "Music", visible: true, minimized: true, bounds: box(900) };
+  writeFileSync(join(folder, "windows"), JSON.stringify([front, beside, under, away]));
+  const press = (app: string) => computer.run(user("a"), { command: "press", args: { app }, acts: true });
+  for (const app of ["Notes", "Maps", "Mail", "Music", "Notes"]) await press(app);
+  // It is watched from here on: the next one there does not wait for a look at all windows.
+  writeFileSync(join(folder, "windows"), JSON.stringify([{ ...beside, minimized: true }]));
+  await press("Notes");
+  await computer.close();
+  const onScreen = readFileSync(join(folder, "screen"), "utf8").trim().split("\n");
+  expect(onScreen).toEqual(["enable #d97757", "disable", "enable #d97757", "disable", "enable #d97757", "disable"]);
 });
 
 test("the one who only looks has a pointer too, on the frame of that window", async () => {
@@ -340,7 +377,7 @@ test("the one who only looks has a pointer too, on the frame of that window", as
   await click("a");
   await computer.close();
   expect(readFileSync(join(folder, "screen"), "utf8").trim().split("\n")).toEqual([
-    "enable Claude Code #d97757",
+    "enable #d97757",
     "to @s1:e3",
     "click",
     "disable",
@@ -452,6 +489,65 @@ test("without macOS's permission nobody is asked, and the agent is told what to 
   expect(await click("a")).toMatchObject({ isError: false });
 });
 
+test("one card leads through all that macOS wants, and its yes holds for the chat", async () => {
+  let missing: ComputerPermission[] = ["accessibility", "screen_recording"];
+  const opened: ComputerPermission[][] = [];
+  const open = (them: ComputerPermission[]) => void opened.push(them);
+  computer = new Computer({
+    ...{ program: join(folder, "agent-desktop"), isOn: () => true, held: () => undefined, kept, onChange: () => {} },
+    system: { missing: () => Promise.resolve(missing), open, every: 1 },
+  });
+  const lines: string[] = [];
+  const person: OwnUser = {
+    ...user("a"),
+    ask: async (title, _text, options, _signal, does) => {
+      asked.push(title);
+      await Promise.resolve();
+      await does?.(({ line }) => {
+        lines.push(line);
+        missing = missing.slice(1);
+      });
+      return options[0]!.optionId;
+    },
+  };
+  expect((await runTool(computerTools(computer, person), "computer_windows", {})).isError).toBeFalsy();
+  expect(lines.slice(0, 2)).toEqual(["Step 1 of 2 · turn on Accessibility", "Step 2 of 2 · turn on Screen Recording"]);
+  expect(opened).toEqual([["accessibility", "screen_recording"]]);
+  expect(asked).toEqual(["Let agents use apps on this Mac"]);
+});
+
+test("a look waits while macOS asks the person about that one app", async () => {
+  computer = new Computer({
+    ...{ program: join(folder, "agent-desktop"), isOn: () => true, held: () => undefined, kept, onChange: () => {} },
+    system: { missing: () => Promise.resolve([]), open: () => {}, every: 1 },
+  });
+  writeFileSync(join(folder, "asks"), "??");
+  const look = await runTool(computerTools(computer, user("a")), "computer_look", { app: "Calculator" });
+  expect(look.isError).toBeFalsy();
+  expect(existsSync(join(folder, "asks"))).toBe(false);
+});
+
+test("Stop ends the wait for macOS, and what is allowed there later is no yes any more", async () => {
+  const opened = Promise.withResolvers<void>();
+  computer = new Computer({
+    ...{ program: join(folder, "agent-desktop"), isOn: () => true, held: () => undefined, kept, onChange: () => {} },
+    system: { missing: () => Promise.resolve(["accessibility"]), open: () => opened.resolve(), every: 1 },
+  });
+  const person: OwnUser = {
+    ...user("a"),
+    ask: async (_title, _text, options, _signal, does) => {
+      await Promise.resolve();
+      await does?.(() => {});
+      return options[0]!.optionId;
+    },
+  };
+  const windows = runTool(computerTools(computer, person), "computer_windows", {});
+  await opened.promise;
+  computer.stop("a");
+  expect(await windows).toMatchObject({ isError: true });
+  expect(computer.consentOf("a")?.allowed).toEqual([]);
+});
+
 /** The agents of a Mac, for which this computer is another one: Mini. */
 function fromMac(patience = 0) {
   const stops: string[] = [];
@@ -470,7 +566,7 @@ function fromMac(patience = 0) {
     });
   /** What this computer runs for it. */
   const mini = { forOthers: start(), restart: () => void (mini.forOthers = start()) };
-  const other: OtherComputer = {
+  const other = {
     ...{ id: "mini", name: "Mini", said: "Mini", look: async () => undefined, global: () => undefined },
     run: async (params) => {
       const answer = await mini.forOthers.run(mac.line, params);
@@ -478,7 +574,7 @@ function fromMac(patience = 0) {
       return answer;
     },
     release: (params) => mini.forOthers.release(params),
-  };
+  } satisfies Partial<OtherComputer> as unknown as OtherComputer;
   const own = new Computer({ program: undefined, isOn: () => false, held: () => undefined, kept, onChange: () => {} });
   const screens = new Screens({
     ...{ own, name: () => mac.name, others: () => (mac.others ? [other] : []) },
@@ -789,9 +885,40 @@ test("steps in a browser end where one has led to a page that is not for agents"
   ];
   const { text, isError } = await call("a", "computer_do", { app: "Brave Browser", steps });
   expect(isError).toBe(true);
-  expect(text).toStartWith('1. replace: Done\n2. wait: Done\n3. press: "Veynode is only');
+  expect(text).toStartWith("1. replace: Done\n2. wait: Done\n3. press: Veynode is only");
   expect(text).toContain("4. click: Not done");
   expect(readFileSync(join(folder, "batch"), "utf8")).not.toContain("press");
+});
+
+test("keys go only where they are sure to arrive, and are kept from a page of Veynode there alone", async () => {
+  browse("news.example");
+  const [front] = JSON.parse(readFileSync(join(folder, "windows"), "utf8")) as object[];
+  const other = { ...front, id: "b2", title: "Checkout", is_focused: false };
+  const have = (...windows: object[]) => writeFileSync(join(folder, "windows"), JSON.stringify(windows));
+  const press = (window?: string) => call("a", "computer_press", { app: "Brave Browser", window, keys: "return" });
+  have(front!, other);
+  expect(await press("b1")).toMatchObject({ isError: false });
+  expect((await press("b2")).text).toContain("and not to b2. Nothing was pressed");
+  // The bars that a window in full screen has are no windows.
+  const bar = { ...other, title: "Brave Browser", bounds: { width: 1400, height: 40 } };
+  const behind = { ...front, is_focused: false };
+  have(behind, bar);
+  expect(await press()).toMatchObject({ isError: false });
+  expect((await call("a", "computer_windows")).text).not.toContain("b2");
+  have(behind, other);
+  const steps = [{ do: "press", keys: "return" }];
+  expect((await call("a", "computer_do", { app: "Brave Browser", steps })).text).toContain("could go to the wrong one");
+});
+
+test("an address is only opened in a browser, and none that is kept from agents", async () => {
+  browse("news.example");
+  closed = ["bank.example"];
+  const go = async (app: string, address: string) => (await call("a", "computer_go", { app, address })).text;
+  expect(await go("Brave Browser", "bank.example/pay")).toContain("The person keeps");
+  expect(await go("Brave Browser", "localhost:4480")).toContain("only the person's to use");
+  expect(await go("Brave Browser", "file:///etc/hosts")).toContain("not the address of a web page");
+  writeFileSync(join(folder, "windows"), "[]");
+  expect(await go("No such app", "news.example")).toContain("not known as a browser");
 });
 
 test("a window is told in lines, without what is only around other things", () => {
@@ -808,4 +935,230 @@ test("a window is told in lines, without what is only around other things", () =
       '  @s1:e4 textfield = "a" [focused]',
     ].join("\n"),
   );
+});
+
+const screenOf = (window: object, children: object[]) => {
+  writeFileSync(join(folder, "windows"), JSON.stringify([window]));
+  writeFileSync(join(folder, "field"), JSON.stringify({ app: "Notes", window, tree: { role: "window", children } }));
+};
+const NOTES = { id: "w1", app_name: "Notes", title: "Notes", bounds: { x: 0, y: 0, width: 800, height: 600 } };
+
+test("after a click an agent hears what is different, in a window that it has looked at", async () => {
+  const save = (ref_id: string, states: string[]) => ({ role: "button", name: "Save", ref_id, states });
+  screenOf(NOTES, [save("@s2:e1", ["collapsed"]), { role: "statictext", name: "Draft" }]);
+  const before = await click("a", "@s2:e1");
+  expect(before.text).not.toContain("different");
+  const known = knownNothing();
+  const run = async (name: string, args: Record<string, unknown>) => {
+    const { content } = await runTool(computerTools(computer, user("a"), known), name, args);
+    return content[0]?.type === "text" ? content[0].text : "";
+  };
+  await run("computer_look", { app: "Notes" });
+  expect(await run("computer_click", { ref: "@s2:e1" })).toContain("Nothing in the window is different yet");
+  screenOf(NOTES, [save("@s3:e1", ["focused"]), { role: "statictext", name: "Saved" }]);
+  const { text } = { text: await run("computer_click", { ref: "@s2:e1" }) };
+  expect(text.split("\n").slice(1)).toEqual([
+    "Different in the window now:",
+    '+ statictext "Saved"',
+    '- statictext "Draft"',
+  ]);
+});
+
+test("what an app does not bring into view is scrolled to, as long as that moves it", async () => {
+  screenOf(NOTES, [{ role: "button", name: "Save", ref_id: "@s2:e1" }]);
+  await call("a", "computer_look", { app: "Notes" });
+  writeFileSync(join(folder, "low"), "1300");
+  expect(await click("a", "@s2:e1")).toMatchObject({ isError: false });
+  expect(readFileSync(join(folder, "scrolled"), "utf8")).toBe("down down ");
+  writeFileSync(join(folder, "low"), "1300");
+  writeFileSync(join(folder, "stuck"), "");
+  expect(await click("a", "@s2:e1")).toMatchObject({ isError: true, text: expect.stringContaining("open that first") });
+});
+
+test("an agent does nothing in the window that the person is using, and does elsewhere", async () => {
+  let rested = 0;
+  computer = new Computer({
+    ...{ program: join(folder, "agent-desktop"), isOn: () => true, held: () => undefined, kept, onChange: () => {} },
+    ...{ patience: 0, rested: () => rested },
+  });
+  screenOf({ ...NOTES, is_focused: true }, [{ role: "button", name: "Save", ref_id: "@s2:e1" }]);
+  await call("a", "computer_look", { app: "Notes" });
+  expect(await click("a", "@s2:e1")).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("The person is using"),
+  });
+  expect(existsSync(join(folder, "screen")) && readFileSync(join(folder, "screen"), "utf8")).not.toContain("click");
+  rested = 5_000;
+  expect(await click("a", "@s2:e1")).toMatchObject({ isError: false });
+  rested = 0;
+  writeFileSync(join(folder, "windows"), JSON.stringify([{ ...NOTES, is_focused: false }]));
+  expect(await click("a", "@s2:e1")).toMatchObject({ isError: false });
+});
+
+/** What agent-desktop says to these calls: an error has a `code`. */
+const says = (command: string, ...answers: object[]) =>
+  writeFileSync(
+    join(folder, `say-${command}`),
+    JSON.stringify(answers.map((one) => ("code" in one ? { ok: false, error: one } : { ok: true, data: one }))),
+  );
+const callsOf = (command: string) =>
+  existsSync(join(folder, "calls"))
+    ? readFileSync(join(folder, "calls"), "utf8")
+        .split("\n")
+        .filter((line) => line.startsWith(`${command} `))
+        .map((line) => JSON.parse(line.slice(command.length + 1)) as Record<string, unknown>)
+    : [];
+const UNPROVEN = { code: "ACTION_FAILED", message: "Post-action state does not match the requested change" };
+const type = (args: object = {}) => call("a", "computer_type", { ref: "@s2:e1", text: "Ada", ...args });
+
+test("what was typed counts as done once the field has it, and is never typed twice when nobody can say so", async () => {
+  says("type", UNPROVEN);
+  // Before, its states, and then as it says so a moment later.
+  says("get", { value: "Dear " }, { value: [] }, { value: "Dear " }, { value: "Dear Ada" });
+  expect(await type()).toMatchObject({ isError: false, text: expect.stringContaining("Done") });
+  expect(callsOf("type")).toHaveLength(1);
+  // An app that writes it in its own way.
+  says("get", { value: "Dear " }, { value: [] }, { value: "Dear ADA" });
+  expect(await type()).toMatchObject({ isError: true, text: expect.stringContaining('says "Dear ADA" now') });
+  says("get", { value: "" }, { value: ["secure"] });
+  expect(await type()).toMatchObject({ isError: true, text: expect.stringContaining("hides what is in it") });
+  expect(callsOf("type")).toHaveLength(3);
+});
+
+test("what surely did not get into a field is written in another way, once", async () => {
+  says("type", UNPROVEN);
+  says("set_value", UNPROVEN);
+  says("get", { value: "" }, { value: [] }, { value: "" }, { value: "" }, { value: "" }, { value: "Ada" });
+  expect((await type()).text).toContain("took a second way");
+  expect(callsOf("set_value")).toEqual([{ ref_id: "@s2:e1", value: "Ada" }]);
+  says("get", { value: "What is it about?" }, { value: [] }, { value: "What is it about?" });
+  const failed = await type();
+  expect(failed).toMatchObject({ isError: true, text: expect.stringContaining("did not get into the field") });
+  // These words may only be what the field shows while it is empty: key by key nothing of them is written.
+  expect(callsOf("type").at(-1)).toEqual({ ref_id: "@s2:e1", text: "Ada", interval_ms: 20 });
+  expect(callsOf("set_value")).toHaveLength(1);
+});
+
+test("steps go on after a text that the field got later than agent-desktop looked", async () => {
+  const done = { ok: true, data: { disposition: { delivery: "delivered_verified" } } };
+  says("batch", { results: [{ ok: false, error: UNPROVEN }] }, { results: [done, done] });
+  says("get", { value: "" }, { value: [] }, { value: "Ada" });
+  const steps = [
+    { do: "type", ref: "@s2:e1", text: "Ada" },
+    { do: "click", ref: "@s2:e2" },
+  ];
+  const { text, isError } = await call("a", "computer_do", { app: "Notes", steps });
+  expect({ isError, lines: text.split("\n").slice(0, 2) }).toEqual({
+    isError: false,
+    lines: ["1. type: Done: the field has it", "2. click: Done"],
+  });
+  expect(callsOf("batch").map(({ commands_json }) => String(commands_json).match(/"command":"(type|click)"/g))).toEqual(
+    [['"command":"type"', '"command":"click"'], ['"command":"click"']],
+  );
+});
+
+const found = (ref_id: string, role: string, name: string) => ({ ref_id, role, name });
+
+test("a thing is clicked by its name when only one is called so, and else nothing is", async () => {
+  screenOf(NOTES, []);
+  says("find", {
+    matches: [
+      found("@f1:e1", "statictext", "Save"),
+      found("@f1:e2", "button", "save"),
+      found("@f1:e3", "button", "Save as…"),
+    ],
+  });
+  says("click", { disposition: { delivery: "delivered_verified" } });
+  const press = (name: string) => call("a", "computer_click", { app: "Notes", name });
+  expect(await press("Save")).toMatchObject({ isError: false, text: expect.stringContaining("Done") });
+  expect(callsOf("click")).toMatchObject([{ ref_id: "@f1:e2" }]);
+  says("find", { matches: [found("@f2:e1", "button", "Delete"), found("@f2:e2", "button", "Delete")] });
+  const several = await press("Delete");
+  expect(several).toMatchObject({ isError: true, text: expect.stringContaining('@f2:e2 button "Delete"') });
+  says("find", { matches: [] });
+  expect(await press("Send")).toMatchObject({ isError: true, text: expect.stringContaining("Nothing in the window") });
+  expect(callsOf("click")).toHaveLength(1);
+});
+
+test("steps may name what only the step before brings up, and it is looked for when it is its turn", async () => {
+  const done = { ok: true, data: { disposition: { delivery: "delivered_verified" } } };
+  says("batch", { results: [done] });
+  says("find", { matches: [found("@f1:e1", "button", "OK")] });
+  const steps = [
+    { do: "click", ref: "@s2:e1" },
+    { do: "click", name: "OK" },
+  ];
+  expect(await call("a", "computer_do", { app: "Notes", steps })).toMatchObject({ isError: false });
+  const batches = callsOf("batch").map(({ commands_json }) => String(commands_json));
+  expect(batches).toHaveLength(2);
+  expect(batches[1]).toContain("@f1:e1");
+});
+
+test("a window with too much in it is searched by its parts, the main one first, and so at once the next time", async () => {
+  screenOf(NOTES, []);
+  const part = (ref_id: string, role: string, children_count: number) => ({ ref_id, role, children_count });
+  says("snapshot", { tree: { children: [part("@o:e1", "group", 90), part("@o:e2", "webarea", 40)] } });
+  const late = { code: "TIMEOUT", message: "Operation exceeded its deadline" };
+  says("find", late, { matches: [found("@f1:e1", "link", "Upload")] });
+  const known = knownNothing();
+  const search = async () => {
+    const { content } = await runTool(computerTools(computer, user("a"), known), "computer_find", {
+      app: "Notes",
+      text: "Upload",
+    });
+    return content[0]?.type === "text" ? content[0].text : "";
+  };
+  expect(await search()).toStartWith('@f1:e1 link "Upload"\n(Only a part');
+  await search();
+  expect(callsOf("find").map(({ root }) => root)).toEqual([undefined, "@o:e2", "@o:e2"]);
+});
+
+test("after a click an agent hears which window came, with what is in it", async () => {
+  screenOf(NOTES, []);
+  says("click", { disposition: { delivery: "delivered_verified" } });
+  const sheet = { ...NOTES, id: "w2", title: "Save as" };
+  says("list_windows", ...[NOTES]);
+  writeFileSync(
+    join(folder, "say-list_windows"),
+    JSON.stringify([[NOTES], [NOTES], [NOTES, sheet]].map((data) => ({ ok: true, data }))),
+  );
+  says("snapshot", { app: "Notes", window: sheet, tree: found("@n:e1", "textfield", "Name") });
+  const { text } = await call("a", "computer_press", { app: "Notes", keys: "return" });
+  expect(text).toContain('It opened the window w2 "Save as"\nIn w2:\nNotes\n@n:e1 textfield "Name"');
+});
+
+test("the real mouse acts only in a window that is in front, and the person gets back what they had there", async () => {
+  const did: string[] = [];
+  let isInFront = false;
+  const show = () => writeFileSync(join(folder, "windows"), JSON.stringify([{ ...NOTES, is_focused: isInFront }]));
+  computer = new Computer({
+    ...{ program: join(folder, "agent-desktop"), isOn: () => true, held: () => undefined, kept, onChange: () => {} },
+    patience: 0,
+    desk: {
+      take: async () => ({
+        isLeft: async () => true,
+        giveBack: async () => void did.push("gave back"),
+      }),
+      bring: async (app) => {
+        did.push(`brought ${app}`);
+        show();
+      },
+    },
+  });
+  screenOf(NOTES, [{ role: "button", name: "Save", ref_id: "@s2:e1" }]);
+  await call("a", "computer_look", { app: "Notes" });
+  says("double_click", { disposition: { delivery: "delivered_verified" } });
+  const act = (action: string) => call("a", "computer_mouse", { action, ref: "@s2:e1" });
+  expect(await act("double_click")).toMatchObject({ isError: true, text: expect.stringContaining("nothing was done") });
+  expect(callsOf("double_click")).toEqual([]);
+  isInFront = true;
+  expect(await act("double_click")).toMatchObject({ isError: false });
+  expect(did).toEqual(["brought Notes", "gave back", "brought Notes", "gave back"]);
+  // What it rests on would be gone at once.
+  show();
+  await act("hover");
+  expect(did).toHaveLength(4);
+  await call("a", "computer_press", { app: "Notes", keys: "escape" });
+  expect(did.at(-1)).toBe("gave back");
+  expect(did).toHaveLength(5);
 });

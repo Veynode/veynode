@@ -9,10 +9,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { sharedSandboxResponse } from "@veynode/protocol";
+
 const HERE = import.meta.dir;
 const ROOT = resolve(HERE, "../../..");
 const OUT = resolve(HERE, "../dist/demo");
 const BASE = "/demo/";
+/** With the policy of an App that declares no address outside, as all of the demo do. */
+const APP = new URL("http://localhost/demo/app?csp=%7B%7D");
 
 const copy = await mkdtemp(join(tmpdir(), "veynode-demo-"));
 const web = join(copy, "apps/web");
@@ -41,13 +45,12 @@ try {
     /export const isOwnHost = .*/,
     "export const isOwnHost = (_host: string): boolean => false",
   ]);
-  // An App is a page in a frame of its own there, without an origin.
-  await change("data/apps.ts", [/sandbox: \(url\) =>\n[\s\S]*?: undefined,\n/, "sandbox: () => undefined,\n"]);
+  // The policy of the page would also be that of an App put into its frame, so the App has a page of its own (app.html).
+  await change("data/apps.ts", [/sandbox: \(url\) =>\n[\s\S]*?: undefined,\n/, 'sandbox: () => "/demo/app",\n']);
   await change(
     "router/client.tsx",
     [/^keepApp\(\)$/m, ""],
-    [/^setTimeout.*offerLaunchImages.*$/m, ""],
-    ['import { offerLaunchImages } from "../shell/launch-image"\n', ""],
+    [/^setTimeout\([\s\S]*?launch-image[\s\S]*?^\}, 3000\)$/m, ""],
     ['import { keepApp } from "./keep-app"\n', ""],
   );
   // The page around it goes to other places in it.
@@ -56,7 +59,12 @@ try {
     "const [queries] =",
     `useEffect(() => void ((window as any).__go = ${go}), [navigator])\n  const [queries] =`,
   ]);
-  await change("features/bench/web/Picking.tsx", ["let withPicture = true", "let withPicture = false"]);
+  await change(
+    "features/bench/web/Picking.tsx",
+    ["let withPicture = true", "let withPicture = false"],
+    // No pictures come that would say when it moved.
+    ["isHere ? setInterval(again, FOLLOW_MS) : undefined", "setInterval(again, FOLLOW_MS)"],
+  );
   // A picture of the desktop is a number: which one of the node's.
   await change(
     "shell/frames.ts",
@@ -78,6 +86,9 @@ try {
   const built = join(web, "dist/client");
   await rm(OUT, { recursive: true, force: true });
   await $`mkdir -p ${OUT} && cp -R ${built}/assets ${OUT}/ && cp ${HERE}/tide.html ${OUT}/`;
+  const app = sharedSandboxResponse(APP);
+  await Bun.write(`${OUT}-app-policy`, app.headers.get("content-security-policy")!);
+  await Bun.write(join(OUT, "app.html"), app);
   // A frame as narrow as a phone is one: a finger and no mouse, and room for the clock and the line below.
   for (const name of new Bun.Glob("*.css").scanSync(`${OUT}/assets`)) {
     const file = Bun.file(join(OUT, "assets", name));

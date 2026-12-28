@@ -28,7 +28,7 @@ export const ComputerDialog: OverlayComponent = ({ close }) => {
           <DialogDescription>Sign in here first. All computers of one account are connected.</DialogDescription>
         )}
       </DialogHeader>
-      <InAccount>{() => <AddComputer />}</InAccount>
+      <InAccount isTitled>{() => <AddComputer />}</InAccount>
     </>
   )
 }

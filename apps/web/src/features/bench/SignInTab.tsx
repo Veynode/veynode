@@ -23,19 +23,21 @@ export function SignInTab({ session, tab, signIn }: { session: Session; tab: Ben
   }
   if (is === "going")
     return (
-      <section data-slot="takeover-bar" aria-label={`Sign in to ${name}`} className="mx-3 my-2 flex-none">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h3 className="truncate text-sm font-semibold">Sign in to {name}</h3>
-          <p className="text-sm text-muted-foreground">Agents do not see this page</p>
+      <section data-slot="takeover-bar" aria-label={`Sign in to ${name}`}>
+        <div>
+          <div data-slot="takeover-words">
+            <b>Sign in to {name}</b>
+            <span>Agents do not see this page</span>
+          </div>
+          <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={leave}>
+            Cancel
+          </Button>
         </div>
-        <Button variant="outline" onClick={leave}>
-          Cancel
-        </Button>
       </section>
     )
   return (
     <div role="status" className="flex flex-1 pb-[var(--stack-inset-bottom,0px)]">
-      <Empty title={is === "done" ? `Signed in to ${name}` : `Not signed in to ${name}`}>
+      <Empty title={is === "done" ? `Signed in to ${name}` : `Not signed in to ${name}`} sticker="cloud">
         <div className="flex gap-2">
           {is === "over" && server?.status === "sign_in" && whyNoSignIn(place) === undefined && (
             <Button busy={again.isPending} onClick={() => again.signInAgain(name, tab.id)}>

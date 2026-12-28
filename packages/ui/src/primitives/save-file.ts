@@ -21,8 +21,8 @@ export async function saveFile({ src, name }: { src: string; name: string }): Pr
   }
 }
 
-/** The same with one that is here already. */
-export async function keepFile(file: File): Promise<void> {
+/** The same with one that is here already. Whether the person has it now: they may close the sheet. */
+export async function keepFile(file: File): Promise<boolean> {
   const { name, type } = file
   try {
     if (!sharesFile(name, type)) return download(file)
@@ -30,31 +30,36 @@ export async function keepFile(file: File): Promise<void> {
     const isLate = navigator.userActivation?.isActive === false
     if (!isLate) return await share(file)
     toast.offer("The file is here", "Share", () => void share(file).catch(failed), { sticker: "doc", detail: name })
+    return false
   } catch {
     failed()
+    return false
   }
 }
 
 const failed = () => toast.error("The file could not be saved", { sticker: "doc" })
 
 /** Right after a press. */
-async function share(file: File): Promise<void> {
+async function share(file: File): Promise<boolean> {
   try {
     await navigator.share({ files: [file] })
+    return true
   } catch (error) {
     const why = error instanceof DOMException ? error.name : undefined
     // Not this one, such as for its size. It can still be a download.
     if (why === "NotAllowedError") return download(file)
     // The person closed the sheet.
     if (why !== "AbortError") throw error
+    return false
   }
 }
 
-function download(file: File): void {
+function download(file: File): boolean {
   const url = URL.createObjectURL(file)
   const link = document.createElement("a")
   link.href = url
   link.download = file.name
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  return true
 }

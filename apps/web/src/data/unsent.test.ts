@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
-import { nothingUnsent } from "@veynode/chat/log"
+import { type Attachment, attachSelection, nothingUnsent } from "@veynode/chat/log"
 
-import { unsent } from "./unsent"
+import { unsent, windowIn } from "./unsent"
 
 const file = { name: "a.txt", size: 1, content: { type: "file" as const, name: "a.txt", data: "YQ==" } }
 
@@ -27,4 +27,33 @@ test("a change sees what is there now", () => {
   expect(unsent.of("a").text).toBe("new words")
   unsent.add("a", "more")
   expect(unsent.of("a").text).toBe("new words\nmore")
+})
+
+test("it is told what the app adds, once, and from where", async () => {
+  const told: unknown[] = []
+  const unlisten = unsent.onAdded((chat, { name }, from) => told.push([chat, name, from]))
+  unsent.addFile("a", "/x/b.txt")
+  // It is there already.
+  unsent.addFile("a", "/x/b.txt")
+  await unsent.addMade("a", new File(["c"], "c.txt"), { x: 1, y: 2 })
+  // The first prompt is on its way: nothing goes along with it any more.
+  unsent.change("b", (now) => ({ ...now, starting: true }))
+  unsent.addFile("b", "/x/b.txt")
+  unlisten()
+  expect(told).toEqual([
+    ["a", "b.txt", undefined],
+    ["a", "c.txt", { x: 1, y: 2 }],
+  ])
+})
+
+test("a window goes to another chat, with its words when they come only then", async () => {
+  const [bare, whole] = ["", "What it says"].map((text) => attachSelection({ app: "Notes", text }))
+  unsent.addAll("a", [file, bare!])
+  const words = Promise.withResolvers<Attachment[]>()
+  const coming = unsent.addComing("a", "Notes", words.promise, bare)
+  unsent.move("a", "b", windowIn(unsent.of("a"))!)
+  words.resolve([whole!])
+  await coming
+  expect(unsent.of("a")).toEqual({ ...nothingUnsent, attached: [file] })
+  expect(unsent.of("b")).toEqual({ ...nothingUnsent, attached: [whole!] })
 })

@@ -6,10 +6,13 @@ import { TaskBoard } from "./task-board";
 /** What the log and the pages get, one after the other. */
 let heard: string[];
 let board: TaskBoard;
+/** Whether the last workflow was cut, each time none runs any more. */
+let overs: boolean[];
 
 beforeEach(() => {
   jest.useFakeTimers();
   heard = [];
+  overs = [];
   board = new TaskBoard({
     log: (entry) => {
       const { veynode } = (entry.type === "update" && entry.update._meta) as { veynode: { workflow: Workflow } };
@@ -20,6 +23,7 @@ beforeEach(() => {
       heard.push(`told ${[...running, ...endedTasks.map(({ how }) => how)].join(", ")}`);
     },
     clean: (said) => said,
+    onOver: (isCut) => void overs.push(isCut),
   });
 });
 afterEach(() => jest.useRealTimers());
@@ -38,7 +42,7 @@ test("the log has only how a workflow begins and ends, and pages are told what i
   heard = [];
   goes(2);
   goes(3);
-  jest.advanceTimersByTime(499);
+  jest.advanceTimersByTime(999);
   expect(heard).toEqual([]);
   jest.advanceTimersByTime(1);
   expect(heard).toEqual(["told 3"]);
@@ -71,4 +75,21 @@ test("a workflow that is gone without a word was stopped, also when the chat end
   board.close();
   board.close();
   expect(heard).toEqual(["log stopped"]);
+});
+
+test("it is told when no workflow runs any more, and whether the last was cut, but not when the chat ends", () => {
+  const other = { ...task, id: "other" };
+  board.set([task, other]);
+  goes(1);
+  board.hear({ task_id: "other", tool_use_id: "call 2", summary: "Other", workflow_progress: [] });
+  goes(2, "stopped");
+  expect(overs).toEqual([]);
+  board.hear({ task_id: "other", status: "completed" });
+  expect(overs).toEqual([false]);
+  board.hear({ task_id: "third", tool_use_id: "call 3", summary: "Third", workflow_progress: [] });
+  board.set([]);
+  expect(overs).toEqual([false, true]);
+  board.hear({ task_id: "fourth", tool_use_id: "call 4", summary: "Fourth", workflow_progress: [] });
+  board.close();
+  expect(overs).toEqual([false, true]);
 });

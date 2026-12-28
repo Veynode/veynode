@@ -13,19 +13,22 @@ const by: Parameters<typeof agentRowHeight>[2] = {
   summary: 36,
   failed: () => 1,
   shown: 52,
+  videoName: 36,
   branched: 24,
   plan: (entries) => entries.length,
   line: 21,
   opens: 22,
   files: (count) => count * 100,
   agreed: (text) => 200 + text.length,
-  permission: (names, command, note) => 1000 * names.length + (command?.length ?? 0) + (note?.length ?? 0),
+  permission: (answers = 0, command = "", note = "") => answers + command.length + note.length,
+  answers: ({ shown }) => 1000 * shown.length,
   question: (item) => 300 + item.message.length,
   answered: () => 400,
   takeover: () => 450,
   workflow: (phases) => 600 + phases,
   app: 500,
   appFrame: 40,
+  watched: 45,
   turnEnd: 32,
 }
 const heightOf = (item: object, more: object = {}) =>
@@ -65,6 +68,15 @@ test("words", () => {
   expect(heightOf({ kind: "notice", tone: "info", title: "ab", detail: "c" })).toBe(3)
   expect(heightOf({ kind: "notice", tone: "error", title: "ab" })).toBe(1)
   expect(heightOf({ kind: "plan", entries: [1, 2] })).toBe(2)
+})
+
+test("a video is as large as there is room for, with its name under it", () => {
+  const heightWith = (width: number, height: number) => heightOf({ kind: "shown", video: { width, height } })
+  // 400 of room. One that lies is no higher than 320, one that stands no higher than 480.
+  expect(heightWith(1600, 800)).toBe(200 + 36)
+  expect(heightWith(500, 500)).toBe(320 + 36)
+  expect(heightWith(720, 1280)).toBe(480 + 36)
+  expect(heightOf({ kind: "shown" })).toBe(52)
 })
 
 test("the space above a row is part of it, also of one that is drawn to know", () => {
@@ -131,7 +143,9 @@ test("a step that asks has its card under it", () => {
   expect(heightOf(tool({ ask }))).toBe(2021)
   expect(heightOf(tool({ ask: { ...ask, answer: "allowed" } }))).toBe(21)
   expect(heightOf(tool({ ask, status: "stopped" }))).toBe(21)
-  expect(heightOf(tool({ toolKind: "execute", command: "ls", content: [text], ask }))).toBe(2029)
+  // The card of a command says what its line would.
+  expect(heightOf(tool({ toolKind: "execute", command: "ls", content: [text], ask }))).toBe(2007)
+  expect(heightOf(tool({ toolKind: "execute", command: "ls", purpose: "abc", ask }))).toBe(2005)
   expect(heightOf(tool({ toolKind: "switch_mode", content: [text], ask }))).toBe(2205)
 })
 
@@ -139,4 +153,10 @@ test("what is open above a question is drawn", () => {
   expect(heightOf(tool({ content: [text], ask }))).toBeUndefined()
   expect(heightOf(tool({ content: [diff], ask }))).toBeUndefined()
   expect(heightOf(tool(), { nested: [tool({ ask })] })).toBeUndefined()
+})
+
+test("each line of what the agent used is under its row", () => {
+  const thought = { kind: "thought", endedAt: 1 }
+  const line = { id: "", at: "" }
+  expect(heightOf(thought, { watched: [line, line] })! - heightOf(thought)!).toBe(90)
 })

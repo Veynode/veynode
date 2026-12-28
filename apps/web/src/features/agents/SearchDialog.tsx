@@ -13,6 +13,7 @@ import { useAppNavigator } from "../../navigation"
 import { chosenLook, useRowChoice } from "../../shell/use-row-choice"
 import { findAt } from "../bench/chat/finding"
 import { computerName, NO_FOLDER, useWhere } from "./folder-name"
+import { foundLine } from "./found-line"
 import { canSearch, searchedName, searchQuery } from "./queries"
 import { SessionIcon } from "./SessionIcon"
 import { useSessionLink } from "./session-link"
@@ -21,13 +22,21 @@ import { isArchived } from "./use-archive"
 /** Until the person has stopped typing. */
 const TYPING_MS = 150
 
-/** `seq`: the entry of its log that a message in it began with. */
-type Row = { id: string; session: Session; line: string; at: number; words: string; seq?: number | undefined }
+/** `seq`: the entry of its log that a message in it began with. `head`: what stands over the first one of a group. */
+type Row = {
+  id: string
+  session: Session
+  line: string
+  at: number
+  words: string
+  seq?: number | undefined
+  head?: string
+}
 
 /**
- * The chats of all computers with these words, archived ones too. Those whose title, folder, agent or last words have
- * them are there at once, and below them come those in which they were said. Each shows the place where they were said, as
- * soon as that is found, and opens there.
+ * The chats of all computers with these words, archived ones too. Those whose title, folder or agent has them are there
+ * at once, and below them come those in which they were said, the last words of each at once too. Each shows the place
+ * where they were said, as soon as that is found, and opens there.
  */
 export const SearchDialog: OverlayComponent = ({ close }) => {
   const navigator = useAppNavigator()
@@ -66,34 +75,41 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
       .filter((one) => !isLast || stillFits(all.get(one.sessionId)?.about, folded(one.text)))
       .map((one) => [one.sessionId, one]),
   )
-  const known = chats
-    .flatMap(({ session, about }): Row[] => {
+  const called = chats
+    .filter(({ about }) => has(about))
+    .map(({ session }): Row => {
       const { id, updatedAt: at } = session
-      const isCalled = has(about)
-      if (!isCalled && !has(`${about}\n${folded(session.said ?? "")}`)) return []
-      const row = {
+      const found = said.get(id)
+      // The time is the chat's, by which these are in order, also when a line of it is shown.
+      return {
         id,
         session,
-        line: isCalled ? where(session) || NO_FOLDER : session.said!,
+        line: found?.text ?? (where(session) || NO_FOLDER),
         at,
         words: words.join(" "),
+        seq: found?.seq,
       }
-      const found = said.get(id)
-      return [found ? { ...row, line: found.text, at: found.at, seq: found.seq } : row]
     })
-    .toSorted((a, b) => b.session.updatedAt - a.session.updatedAt)
-  const isKnown = new Set(known.map(({ id }) => id))
+    .toSorted((a, b) => b.at - a.at)
+  const inside = chats
+    .flatMap(({ session, about }): Row[] => {
+      const { id, updatedAt } = session
+      if (has(about)) return []
+      const found = said.get(id)
+      if (found) return [{ id, session, line: found.text, at: found.at, words: words.join(" "), seq: found.seq }]
+      if (!session.said || !has(`${about}\n${folded(session.said)}`)) return []
+      return [{ id, session, line: session.said, at: updatedAt, words: words.join(" ") }]
+    })
+    .toSorted((a, b) => b.at - a.at)
   const rows = [
-    ...known,
-    ...[...said.values()].flatMap(({ sessionId: id, text: line, at, seq }): Row[] => {
-      const session = all.get(id)?.session
-      return session && !isKnown.has(id) ? [{ id, session, line, at, seq, words: words.join(" ") }] : []
-    }),
+    // Without words it is the list of all chats, which needs no name.
+    ...called.map((row, i) => (i === 0 && words.length > 0 ? { ...row, head: "Chats" } : row)),
+    ...inside.map((row, i) => (i === 0 ? { ...row, head: "Messages" } : row)),
   ]
   const notes = asked && isEnough(words) ? notesOn(places, data) : []
 
   const choose = ({ id, session, seq }: Row) => {
-    if (seq !== undefined) findAt(session, text.trim(), seq)
+    if (seq !== undefined) findAt(session, text.trim(), seq, !phone)
     close()
     navigator.navigate(linkTo(id))
   }
@@ -118,19 +134,24 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
           forget()
         }}
       />
-      {/* It scrolls away behind the field. Other words start from the top. */}
+      {/* Its rows are as wide as the field, with icon under icon and words under words. It scrolls away behind the field. Other words start from the top. */}
       <DialogScroll
         key={text}
         data-tall=""
-        className="-mt-11 scroll-pt-11 px-3 pt-11 max-md:flex-1 md:h-[min(28.75rem,50dvh+2.75rem)]"
+        className="-mt-11 scroll-pt-8 pt-8 max-md:flex-1 md:h-[min(28.75rem,50dvh+2.75rem)]"
       >
         <VirtualList
           {...list}
           items={rows.map((row) => ({ ...row, chosen: row.id === chosen }))}
           samples={samples}
-          height={(_row, _width, by) => by.row}
+          height={({ head }, _width, by) => (head ? by.first : by.row)}
         >
-          {(row) => <FoundRow {...row} onPointerMove={point(row.id)} onClick={() => choose(row)} />}
+          {(row) => (
+            <>
+              {row.head && <Head>{row.head}</Head>}
+              <FoundRow {...row} onPointerMove={point(row.id)} onClick={() => choose(row)} />
+            </>
+          )}
         </VirtualList>
         <div
           role="status"
@@ -171,32 +192,35 @@ function FoundRow({ session, line, at, words, chosen = false, onPointerMove, onC
     <Button
       data-wide
       variant="ghost"
-      className={`h-14 w-full justify-start gap-2.5 px-3 text-left font-normal max-md:text-base ${chosenLook(chosen)}`}
+      className={`h-15 w-full justify-start gap-1.5 px-[11px] text-left font-normal max-md:text-base ${chosenLook(chosen)}`}
       tabIndex={-1}
       onPointerMove={onPointerMove}
       onClick={onClick}
     >
       <SessionIcon session={session} size={20} />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex items-center gap-1.5">
           <span className="min-w-0 flex-1 truncate font-medium">
-            <Marked text={session.title} words={all} />
+            <Marked pieces={marked(session.title, all)} />
           </span>
-          {isArchived(session) && <ArchiveIcon className="size-3.5 text-muted-foreground" aria-label="Archived" />}
-          <span className="flex-none text-xs text-muted-foreground tabular-nums max-md:text-sm">{whenOf(at)}</span>
+          {isArchived(session) && <ArchiveIcon className="size-3 text-muted-foreground/70" aria-label="Archived" />}
+          <span className="min-w-10.5 flex-none text-right text-xs font-normal text-muted-foreground tabular-nums">
+            {whenOf(at)}
+          </span>
         </span>
-        <span className="block truncate text-muted-foreground max-md:text-sm">
-          <Marked text={line} words={all} />
+        <span className="block truncate text-sm text-muted-foreground">
+          <Marked pieces={foundLine(line, all)} />
         </span>
       </span>
     </Button>
   )
 }
 
-function Marked({ text, words }: { text: string; words: string[] }): ReactNode {
-  return marked(text, words).map((piece, i) =>
+/** Every second piece is what was looked for. */
+function Marked({ pieces }: { pieces: string[] }): ReactNode {
+  return pieces.map((piece, i) =>
     i % 2 === 1 ? (
-      <mark key={i} className="rounded-xs bg-primary/15 text-foreground">
+      <mark key={i} className="bg-transparent text-(--link)">
         {piece}
       </mark>
     ) : (
@@ -205,15 +229,26 @@ function Marked({ text, words }: { text: string; words: string[] }): ReactNode {
   )
 }
 
-/** All rows are as high as this one. */
+const Head = ({ children }: { children: string }) => (
+  <div className="flex h-8 items-center px-3 text-xs text-muted-foreground">{children}</div>
+)
+
+const sample = (
+  <FoundRow
+    id=""
+    session={{ id: "", title: "Sample", cwd: "", status: "idle", createdAt: 0, updatedAt: 0 }}
+    line="Sample"
+    at={0}
+    words=""
+  />
+)
+
 const samples = {
-  row: heightSample(
-    <FoundRow
-      id=""
-      session={{ id: "", title: "Sample", cwd: "", status: "idle", createdAt: 0, updatedAt: 0 }}
-      line="Sample"
-      at={0}
-      words=""
-    />,
+  row: heightSample(sample),
+  first: heightSample(
+    <div>
+      <Head>Sample</Head>
+      {sample}
+    </div>,
   ),
 }

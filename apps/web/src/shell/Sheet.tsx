@@ -7,7 +7,6 @@ import { orElse, savedAtom } from "./use-saved"
 /** The bench's share of the sheet. */
 const SHARE = 0.5
 const shareAtom = savedAtom("bench-share", orElse<number>(SHARE))
-const STEP = 0.02
 /** The least each side keeps, in px. Both together are the `@min-[720px]` below. */
 const LEAST = 360
 /** The least of a bench with so many panes side by side, and the lines between them. It says so with `data-columns`. */
@@ -94,7 +93,7 @@ export function Sheet({ page, main, bench }: { page: string | undefined; main: R
       ref={sheet}
       data-sheet=""
       // Clipped, not hidden: what takes the focus while it is still outside must not scroll the sheet.
-      className="@container relative flex h-full min-h-0 w-full overflow-clip"
+      className="@container/sheet relative flex h-full min-h-0 w-full overflow-clip"
     >
       <div className={`relative min-w-0 flex-1 ${drawn ? "hidden @min-[720px]:flex" : "flex"}`}>{main}</div>
       {drawn && (
@@ -102,7 +101,6 @@ export function Sheet({ page, main, bench }: { page: string | undefined; main: R
           <Divider
             label="Resize bench"
             upright
-            share={share}
             className="hidden @min-[720px]:block"
             shareAt={({ clientX }) => {
               if (!sheet.current) return undefined
@@ -111,7 +109,6 @@ export function Sheet({ page, main, bench }: { page: string | undefined; main: R
             }}
             onDraw={draw}
             onShare={setShare}
-            onStep={(by) => setShare(fit(share - by * STEP))}
             onReset={() => setShare(SHARE)}
           />
           {/* Kept to the room there is: the share may have been set in a wider window. */}

@@ -11,6 +11,7 @@ import {
   type Results,
   speaksWith,
   type ToldIcons,
+  untilPulse,
 } from "@veynode/protocol"
 
 /**
@@ -31,6 +32,8 @@ const FIRST_RETRY_MS = 500
 const LAST_RETRY_MS = 10_000
 /** The relay is there, and says that the computer is off. */
 const LAST_RETRY_OFF_MS = 30_000
+/** After so long, and then with the pulses of the connections: the radio of a phone is up then anyway. */
+const BEFORE_PULSE_MS = 15_000
 
 /** Nobody sees the page: another tab is in front, or its window is minimised. */
 export const isHidden = (): boolean => typeof document !== "undefined" && document.visibilityState === "hidden"
@@ -96,14 +99,15 @@ export class Link {
     socket.onclose = ({ code }) => {
       this.#lose(code === LOCKED ? "locked" : "offline")
       if (this.away) return
-      const wait = this.#retry
       const isOff = code === RelayEnd.off
+      const isSeldom = isOff && this.#retry === LAST_RETRY_OFF_MS
+      const wait = isSeldom ? BEFORE_PULSE_MS + untilPulse() : this.#retry
       this.#again = setTimeout(() => {
         // By now it did not only start again for an update. A page that is seen again is told to hurry (node.ts).
-        if (isOff && wait === LAST_RETRY_OFF_MS && isHidden()) return
+        if (isSeldom && isHidden()) return
         this.start()
       }, wait)
-      this.#retry = Math.min(wait * 2, isOff ? LAST_RETRY_OFF_MS : LAST_RETRY_MS)
+      this.#retry = Math.min(this.#retry * 2, isOff ? LAST_RETRY_OFF_MS : LAST_RETRY_MS)
     }
   }
 

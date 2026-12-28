@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import { defaultConfig } from "@veynode/protocol";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -47,12 +47,47 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
 });
 `;
 
+/**
+ * It speaks the revision that a file names, and ends when it is asked something of the other. It counts its processes.
+ * With "none" it says nothing, and leaves behind a process that holds its output open.
+ */
+const EITHER = `
+const { appendFileSync, readFileSync, writeFileSync } = require("node:fs");
+const [, , speaks, starts] = process.argv;
+appendFileSync(starts, ".");
+const said = readFileSync(speaks, "utf8");
+const isNew = said === "new";
+if (said === "none") {
+  const stdio = ["ignore", "inherit", "ignore"];
+  const { pid } = require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio });
+  writeFileSync(starts, String(pid));
+}
+const about = { capabilities: { tools: {} }, serverInfo: { name: "either", version: "1" } };
+const fresh = { resultType: "complete", ttlMs: 0, cacheScope: "private" };
+const answer = isNew
+  ? {
+      "server/discover": () => ({ ...about, ...fresh, supportedVersions: ["2026-07-28"] }),
+      "tools/list": () => ({ ...fresh, tools: [{ name: "new", inputSchema: { type: "object" } }] }),
+    }
+  : {
+      initialize: ({ protocolVersion }) => ({ ...about, protocolVersion }),
+      "tools/list": () => ({ tools: [{ name: "old", inputSchema: { type: "object" } }] }),
+    };
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, method, params } = JSON.parse(line);
+  if (id === undefined || said === "none") return;
+  if (!answer[method]) process.exit(1);
+  console.log(JSON.stringify({ jsonrpc: "2.0", id, result: answer[method](params) }));
+});
+`;
+
 let home: string;
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "veynode-server-"));
   writeFileSync(join(home, "silent.cjs"), SILENT);
   writeFileSync(join(home, "slow.cjs"), SLOW);
   writeFileSync(join(home, "apps.cjs"), APPS);
+  writeFileSync(join(home, "either.cjs"), EITHER);
 });
 afterEach(() => rmSync(home, { recursive: true, force: true }));
 
@@ -104,6 +139,63 @@ test("a server that may rest ends when nothing is asked of it, not in the middle
   expect(await pid()).toBe(second);
   while (server.info.status !== "off") await Bun.sleep(5);
   await server.close();
+});
+
+test("one that has rested is started once and not twice, also when it speaks something else by then", async () => {
+  const [speaks, starts] = [join(home, "speaks"), join(home, "starts")];
+  const command = [process.execPath, join(home, "either.cjs"), speaks, starts].map((word) => `"${word}"`).join(" ");
+  const server = new McpServer("either", { command, env: {} }, () => undefined, { idleMs: 1 });
+  /** Its tool, and how many processes it took. */
+  const ask = async (now: "old" | "new") => {
+    writeFileSync(speaks, now);
+    writeFileSync(starts, "");
+    const [tool] = await server.tools();
+    while (server.info.status !== "off") await Bun.sleep(5);
+    return [tool?.name, readFileSync(starts, "utf8").length];
+  };
+  expect(await ask("old")).toEqual(["old", 2]);
+  expect(await ask("old")).toEqual(["old", 1]);
+  // One fails, then as at first.
+  expect(await ask("new")).toEqual(["new", 3]);
+  expect(await ask("new")).toEqual(["new", 1]);
+  // Somebody has started it anew: it may have been changed.
+  await server.rest();
+  expect(await ask("new")).toEqual(["new", 2]);
+  await server.close();
+});
+
+test("one that hangs when it starts again can be ended, also when a process of its own lives on", async () => {
+  const [speaks, held] = [join(home, "speaks"), join(home, "held")];
+  const command = [process.execPath, join(home, "either.cjs"), speaks, held].map((word) => `"${word}"`).join(" ");
+  const server = new McpServer("either", { command, env: {} }, () => undefined, { idleMs: 1 });
+  writeFileSync(speaks, "new");
+  await server.tools();
+  while (server.info.status !== "off") await Bun.sleep(5);
+
+  writeFileSync(speaks, "none");
+  writeFileSync(held, "");
+  const asking = server.tools().then(
+    () => "answered",
+    () => "ended",
+  );
+  const pid = () => Number(readFileSync(held, "utf8").replaceAll(".", ""));
+  while (!pid()) await Bun.sleep(5);
+  jest.useFakeTimers();
+  try {
+    let isClosed = false;
+    void server.close().then(() => (isClosed = true));
+    // The SDK gives it 4 s to end, and an answer 60 s to come.
+    for (let s = 0; s < 10 && !isClosed; s++) {
+      jest.advanceTimersByTime(1000);
+      // Without a timer: what is done at once by then is done.
+      for (let i = 0; i < 20; i++) await Bun.file(held).text();
+    }
+    expect(isClosed).toBe(true);
+    expect(await asking).toBe("ended");
+  } finally {
+    jest.useRealTimers();
+    process.kill(pid());
+  }
 });
 
 test("it says which of its Apps the person can open by themselves, and which without a chat", async () => {
@@ -164,3 +256,53 @@ test("a program is started once to know its icon, which is kept", async () => {
   expect(after.get("apps").info.status).toBe("off");
   await after.close();
 });
+
+test.each([404, 400])(
+  "a server with an address that was restarted gets a new session, and the call once: %i",
+  async (status) => {
+    let sessions = new Set<string>();
+    const calls: string[] = [];
+    const http = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      async fetch(request) {
+        if (request.method !== "POST") return new Response(null, { status: 405 });
+        const { id, method, params } = (await request.json()) as {
+          id?: number;
+          method: string;
+          params: { protocolVersion: string };
+        };
+        const say = (answer: object, headers = {}) => Response.json({ jsonrpc: "2.0", id, ...answer }, { headers });
+        if (method === "initialize") {
+          const session = crypto.randomUUID();
+          sessions.add(session);
+          const { protocolVersion } = params;
+          const serverInfo = { name: "http", version: "1" };
+          return say(
+            { result: { protocolVersion, capabilities: { tools: {} }, serverInfo } },
+            { "mcp-session-id": session },
+          );
+        }
+        const session = request.headers.get("mcp-session-id");
+        if (session !== null && !sessions.has(session)) return new Response("Session not found", { status });
+        if (id === undefined) return new Response(null, { status: 202 });
+        if (method !== "tools/call") return say({ error: { code: -32601, message: "Method not found" } });
+        calls.push(session!);
+        return say({ result: { content: [{ type: "text", text: "done" }] } });
+      },
+    });
+    const server = new McpServer("http", { url: `http://127.0.0.1:${http.port}/mcp`, headers: {} }, () => undefined);
+    try {
+      await server.call("work", {});
+      sessions = new Set();
+      const both = await Promise.all([server.call("work", {}), server.call("work", {})]);
+      expect(both).toMatchObject([{ content: [{ text: "done" }] }, { content: [{ text: "done" }] }]);
+      expect(calls).toHaveLength(3);
+      expect(new Set(calls).size).toBe(2);
+      expect(server.info.status).toBe("ready");
+    } finally {
+      await server.close();
+      await http.stop(true);
+    }
+  },
+);

@@ -1,44 +1,14 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 
+import { isInside } from "../bench/file";
 import { unzip } from "../bench/web/unzip";
-import { answerOf, find, isWindows, ofWindows, withSearchPath } from "../programs";
+import { addPackage, INSTALL_MS, npm } from "../mcp/npm-package";
+import { answerOf, find, isWindows, ofWindows } from "../programs";
 import type { InstalledProgram } from "../store/added-agents";
 import { answerFrom, bytesAt } from "../store/download";
 import { whole } from "../store/held";
 import type { Download } from "./registry";
-
-/** Some are 300 MB, and a line may be slow. */
-const INSTALL_MS = 30 * 60_000;
-const NPM = "https://registry.npmjs.org";
-
-/** The registry that packages come from, without a `/` at its end. A mirror's may have a name and a password in it. */
-export function npm(): string {
-  const registry = (process.env.VEYNODE_REGISTRY || NPM).replace(/\/$/, "");
-  if (URL.canParse(registry)) return registry;
-  throw new Error("VEYNODE_REGISTRY has to be an address, such as https://npm.example.com");
-}
-
-/**
- * A package of npm in one version, with what it depends on. This program is Bun, which does it; nothing the packages
- * bring runs meanwhile. By its own name (`argv0`) it would take itself for Node, which cannot.
- */
-async function addPackage(at: string, name: string, version: string): Promise<void> {
-  writeFileSync(join(at, "package.json"), '{ "private": true }');
-  const command = [process.execPath, "add", "--ignore-scripts", "--exact", "--linker=hoisted", `${name}@${version}`];
-  const env = {
-    ...withSearchPath(process.env),
-    BUN_BE_BUN: "1",
-    // Without the `/` Bun leaves out the last part of its path.
-    ...(npm() !== NPM && { npm_config_registry: `${npm()}/` }),
-  };
-  const said = await answerOf(command, env, INSTALL_MS, { cwd: at, argv0: "bun" });
-  if (said?.code === 0) return;
-  let why = said?.text.trim().slice(-500) ?? "it took too long";
-  // What it said may be that all went well.
-  if (said && said.code === undefined) why = "it did not tell how it ended. Try it again";
-  throw new Error(`npm's ${name} could not be installed: ${why}`);
-}
 
 type Package = { bin?: string | Record<string, string>; engines?: { node?: string } };
 
@@ -51,8 +21,9 @@ function scriptOf({ bin }: Package, name: string): string | undefined {
 }
 
 function inside(folder: string, path: string): string {
-  const file = resolve(folder, path);
-  if (!file.startsWith(folder + sep)) throw new Error(`${path} is not in what was downloaded`);
+  const root = resolve(folder);
+  const file = resolve(root, path);
+  if (!file.startsWith(root + sep)) throw new Error(`${path} is not in what was downloaded`);
   return file;
 }
 
@@ -67,7 +38,8 @@ export function install(folder: string, download: Download): Promise<InstalledPr
       const about = JSON.parse(readFileSync(join(at, root, "package.json"), "utf8")) as Package;
       const script = scriptOf(about, name);
       if (script === undefined) throw new Error(`npm's ${name} has no program`);
-      inside(at, join(root, script));
+      const file = inside(at, join(root, script));
+      if (!(await isInside(file, at))) throw new Error(`${script} is not in what was downloaded`);
       return { kind: "script", file: join(root, script), args, env, node: about.engines?.node };
     }
     const bytes = await bytesAt(new URL(download.url));
@@ -79,7 +51,8 @@ export function install(folder: string, download: Download): Promise<InstalledPr
       mkdirSync(dirname(program), { recursive: true });
       writeFileSync(program, bytes);
     }
-    if (!existsSync(program)) throw new Error(`${download.program} is not in what was downloaded`);
+    if (!existsSync(program) || !(await isInside(program, at)))
+      throw new Error(`${download.program} is not in what was downloaded`);
     chmodSync(program, 0o755);
     return { kind: "program", file: download.program, args, env };
   });

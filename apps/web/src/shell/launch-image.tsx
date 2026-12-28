@@ -21,11 +21,9 @@ async function drawLogo(): Promise<HTMLImageElement> {
  * What an iPhone shows while an app on its home screen starts, else an empty screen: the logo as it is in the Splash, on
  * the same paper. It takes only a picture that has exactly the size of its screen, one for each way it is held, and
  * reads them when the person adds the page to the home screen. So the page draws them for the phone it is on, in the
- * theme it has.
+ * theme it has. Only for a tab on iOS.
  */
 export async function offerLaunchImages(): Promise<void> {
-  // Only on iOS it is `false`: this is a tab there, and not yet the app.
-  if ((navigator as { standalone?: boolean }).standalone !== false) return
   const logo = await drawLogo()
   const canvas = document.createElement("canvas")
   const context = canvas.getContext("2d")!

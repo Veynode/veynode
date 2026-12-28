@@ -59,16 +59,74 @@
 [data-slot="shell"] .wterm ::selection {
   background: var(--term-selection-bg);
 }
-/* What is selected with the keyboard up, which iOS does not draw. */
-[data-slot="shell"] ::highlight(held-text) {
-  background: var(--term-selection-bg);
+/* What is selected with the keyboard up, which iOS does not draw. Only there: see `data-marks` in components.css. */
+@supports (-webkit-touch-callout: none) {
+  [data-slot="shell"] ::highlight(held-text) {
+    background: var(--term-selection-bg);
+  }
+}
+/* Its ends, which a finger drags: a line as high as the text, and a dot on it. The place to touch is larger. */
+[data-slot="held-end"] {
+  position: absolute;
+  z-index: 1;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--primary);
+  touch-action: none;
+}
+[data-slot="held-end"]::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  bottom: 100%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: inherit;
+}
+[data-slot="held-end"]::after {
+  content: "";
+  position: absolute;
+  inset: -26px -17px 0;
+}
+[data-slot="held-end"][data-side="end"]::before {
+  top: 100%;
+  bottom: auto;
+}
+[data-slot="held-end"][data-side="end"]::after {
+  inset: 0 -17px -26px;
+}
+/* What is under the finger, above it: the end that it drags is in the middle. */
+[data-slot="held-loupe"] {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  padding: 6px 8px;
+  border-radius: var(--corner-notice);
+  font-size: 1.25em;
+  line-height: 1.4;
+  white-space: pre;
+  color: var(--popover-foreground);
+  background: var(--popover);
+  box-shadow: var(--shadow-float);
+  pointer-events: none;
+}
+[data-slot="held-loupe"] > span {
+  display: flex;
+  width: 9ch;
+  overflow: hidden;
+}
+[data-slot="held-loupe"] > span:first-child {
+  justify-content: flex-end;
+  border-right: 2px solid var(--primary);
 }
 [data-slot="shell"] .term-grid {
   min-width: max-content;
 }
-/* Without the blank rows at its end that it has only from a larger page. A picture takes more than its rows say. */
-[data-slot="shell"] .wterm:not(.has-image-flow) .term-grid {
-  height: var(--shell-grid, auto);
+/* It gets a height without the blank rows at its end that it has only from a larger page. A picture takes more than its
+   rows say. */
+[data-slot="shell"] .wterm.has-image-flow .term-grid {
+  height: auto !important;
 }
 /* What to do with the text that is selected: at the text, but never out of what it is in. */
 [data-slot="selection-bar"] {
@@ -87,6 +145,10 @@
   color: var(--popover-foreground);
   background: var(--popover);
   box-shadow: var(--shadow-float);
+}
+/* A phone has no room for four with their words. */
+[data-slot="selection-bar"]:has(> [data-slot="button"]:nth-child(4)) [aria-label="Select more"] > span {
+  display: none;
 }
 @media (pointer: coarse) {
   /* The browser has a menu of its own at the text. */

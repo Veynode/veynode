@@ -275,6 +275,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** By what its agent knows the MCP servers it has from here. */
   #known: Known = { servers: {} };
   #queue: Waiting[] = [];
+  /** Those the agent is getting: not in the queue any more, and not in the log yet. Pages have them wait until then. */
+  #handed: Waiting[] = [];
   /** What it does at a time the person chose. */
   readonly #later: Later;
   /** What the agent does at a time that it chose itself. */
@@ -1633,8 +1635,12 @@ export class AgentSession extends BaseSession implements Correspondent {
         const next = this.#next();
         // Then what waits goes with what is asked next, or when the person says so.
         if (next.length === 0 || (!isFirst && wouldFailToo(this.events))) break;
+        this.#handed = next;
         this.#setQueue(this.#queue.filter((prompt) => !next.includes(prompt)));
-        await this.#turns(next, "waited");
+        // It begins by writing them into the log.
+        const turns = this.#turns(next, "waited");
+        this.#endHanding();
+        await turns;
       }
     } finally {
       this.#working = false;
@@ -1688,6 +1694,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     const prompts = before.filter((prompt) => !prompt.stays && !this.#isCommand(prompt));
     if (prompts.length === 0) return;
     // From here on nobody can take them back. They are kept until the agent has them: rather twice than lost.
+    this.#handed = prompts;
     this.#setQueue(
       before.filter((prompt) => !prompts.includes(prompt)),
       before,
@@ -1706,8 +1713,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (this.over) return;
     for (const [i, { id, content }] of prompts.entries())
       if (taken[i]) this.log({ type: "prompt", id, content, waited: true });
-    if (taken.every(Boolean)) return this.#keepQueue();
+    if (taken.every(Boolean)) {
+      this.#keepQueue();
+      return this.#endHanding();
+    }
     // The turn is ending. They wait for the next one, where they were.
+    this.#handed = [];
     const now = this.#queue;
     const back = before.filter((prompt) => now.includes(prompt) || taken[prompts.indexOf(prompt)] === false);
     if (this.#stays) for (const prompt of back) prompt.stays = true;
@@ -2899,7 +2910,7 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** What waits, as pages get it: a secret that the person wrote into it themselves is not for all of them. */
   get #shownQueue(): Waiting[] {
-    return this.#beside.hidden.clean(this.#queue);
+    return this.#beside.hidden.clean([...this.#handed, ...this.#queue]);
   }
 
   get #shownLater(): Pick<SessionState, "later" | "goesOnAt"> {
@@ -2918,6 +2929,16 @@ export class AgentSession extends BaseSession implements Correspondent {
   #setQueue(queue: Waiting[], kept?: Waiting[]): void {
     this.#queue = queue;
     this.#keepQueue(kept);
+    this.#tellQueue();
+  }
+
+  /** They are in the log. */
+  #endHanding(): void {
+    this.#handed = [];
+    this.#tellQueue();
+  }
+
+  #tellQueue(): void {
     this.listener.onState(this.session.id, { queue: this.#shownQueue });
   }
 

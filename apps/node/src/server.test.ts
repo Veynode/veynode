@@ -1084,7 +1084,7 @@ async function whileToolsRun(first: string, ...written: string[]) {
       return e.update.content.type === "text" ? `> ${e.update.content.text}` : "";
     });
   };
-  return { waiting, talk };
+  return { waiting, talk, heard: page.heard };
 }
 
 test("the agent reads what was written while its tools ran, when the last is done; a command waits for the end", async () => {
@@ -1099,6 +1099,23 @@ test("the agent reads what was written while its tools ran, when the last is don
     "> You said /compact",
     "turn_end",
   ]);
+});
+
+test("what waits is told as waiting until it is in the log, or it would be nowhere on a page meanwhile", async () => {
+  const { talk, heard } = await whileToolsRun("tools", "one", "/compact", "two");
+  await talk(2);
+  const logged = new Set<string | undefined>();
+  const nowhere: string[] = [];
+  let before: string[] = [];
+  for (const m of heard) {
+    if (!("event" in m)) continue;
+    if (m.event === "log") for (const e of m.entries) if (e.type === "prompt") logged.add(e.id);
+    if (m.event !== "state" || !m.state.queue) continue;
+    const now = m.state.queue.map(({ id }) => id);
+    nowhere.push(...before.filter((id) => !now.includes(id) && !logged.has(id)));
+    before = now;
+  }
+  expect([logged.size, before, nowhere]).toEqual([3, [], []]);
 });
 
 test("what a turn does not take any more goes into the next one together, up to a command", async () => {

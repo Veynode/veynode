@@ -96,6 +96,9 @@ const GAUGE =
 const GAMEPAD =
   "M20 17h24a14 14 0 0 1 13.6 10.8l3 13.2a8 8 0 0 1-14 7L42 43H22l-4.6 5a8 8 0 0 1-14-7l3-13.2A14 14 0 0 1 20 17Z"
 
+const ARCHIVE =
+  "M11 10h42a5 5 0 0 1 5 5v6a5 5 0 0 1-4 4.9V48a7 7 0 0 1-7 7H17a7 7 0 0 1-7-7V25.9A5 5 0 0 1 6 21v-6a5 5 0 0 1 5-5Z"
+
 const FOUR =
   "M28 11Q31 7 36 7L42.5 7Q47.5 7 47.5 12L47.5 35Q47.5 37 49.5 37L52 37Q56 37 56 41L56 45.5Q56 49.5 52 49.5L49.5 49.5Q47.5 49.5 47.5 51.5L47.5 53.8Q47.5 58 43 58L38 58Q33.5 58 33.5 53.8L33.5 51.5Q33.5 49.5 31.5 49.5L13 49.5Q8 49.5 8 44.5L8 43Q8 38 11 34ZM32.3 37Q33.5 37 33.5 35.8L33.5 23.1Q33.5 21.5 32.6 22.8L23.4 35.7Q22.5 37 24.1 37Z"
 
@@ -526,6 +529,15 @@ export const drawings = {
       `<path d="M21 24v11 M15.5 29.5h11" stroke="${ink}" stroke-width="4.5" stroke-linecap="round"/>` +
       `<circle cx="40" cy="32.5" r="3.2" fill="${l}"/><circle cx="46.5" cy="26.5" r="3.2" fill="${ink}"/>`,
   },
+  /** A box with its lid on: what is put away, and can be had back. */
+  archive: {
+    tilt: -5,
+    sil: ARCHIVE,
+    art: ([m, s, l, ink]) =>
+      `<path d="${ARCHIVE}" fill="${m}"/><path d="M10 46h44v2a7 7 0 0 1-7 7H17a7 7 0 0 1-7-7ZM10 26h44v3H10" fill="${s}"/>` +
+      `<rect x="6" y="10" width="52" height="16" rx="5" fill="${l}"/>${pill(12, 14)}` +
+      line("M26 37h12", ink),
+  },
   chart: {
     tilt: 4,
     sil: CHIP,
@@ -597,4 +609,5 @@ export const defaultColor: Record<StickerKind, StickerColor> = {
   gauge: "orange",
   gamepad: "purple",
   chart: "green",
+  archive: "sand",
 }

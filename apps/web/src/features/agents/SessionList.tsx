@@ -18,7 +18,7 @@ import {
 } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useAtom } from "jotai"
-import { ArchiveIcon, ChevronDownIcon, MousePointerClickIcon, PinIcon } from "lucide-react"
+import { ArchiveIcon, CheckIcon, ChevronDownIcon, MousePointerClickIcon, PinIcon } from "lucide-react"
 import { type KeyboardEvent, memo, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { useNodes } from "../../data/node"
@@ -40,13 +40,13 @@ import { type Folder, keyOf, type Mark, markIn, markOf, underIn } from "./folder
 import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
 import { byEnd, closedAtom, inOrder, movedTo, nested, orderAtom, reordered, unfoldedAtom } from "./order"
 import { cameAt, nameOf, PINNED, pinnedOf } from "./pins"
-import { SessionMenuItems } from "./SessionActions"
+import { NAMES, SessionMenuItems } from "./SessionActions"
 import { SessionIcon } from "./SessionIcon"
 import { useSessionLink } from "./session-link"
 import { StatusMark } from "./StatusMark"
 import { StartedToggle } from "./StartedToggle"
 import { TitleField } from "./TitleField"
-import { isArchived } from "./use-archive"
+import { isArchived, isBusy, useArchiving } from "./use-archive"
 import { useHop } from "./use-hop"
 
 /** Out of sight, so nothing waits for it, and the list is there without it. */
@@ -82,6 +82,7 @@ type Hands = {
   step: (list: string, id: string, by: number) => void
   /** Shows those that a chat began, or hides them. */
   unfold: (id: string) => void
+  archive: (session: Session) => void
 }
 
 /**
@@ -191,9 +192,10 @@ export function SessionList() {
         ? unfolded.filter((one) => one !== id)
         : [...unfolded.filter((one) => placeOf.has(one)), id],
     )
-  const drawn = useRef({ idsIn, move, keep, unfold })
+  const archive = useArchiving()
+  const drawn = useRef({ idsIn, move, keep, unfold, archive })
   useLayoutEffect(() => {
-    drawn.current = { idsIn, move, keep, unfold }
+    drawn.current = { idsIn, move, keep, unfold, archive }
   })
   const [hands] = useState((): Hands => ({
     lift: (name) => setDrag({ list: name, ids: drawn.current.idsIn(name) }),
@@ -215,6 +217,7 @@ export function SessionList() {
       }
     },
     unfold: (id) => drawn.current.unfold(id),
+    archive: (session) => drawn.current.archive(session),
   }))
   if (isFolded)
     return (
@@ -407,6 +410,7 @@ const SessionRow = memo(function SessionRow(props: {
   // Only the person at that computer can give a permission.
   const isBlocked = uses?.isHere && computerUsers(uses).some((user) => user.isBlocked)
   const [renaming, setRenaming] = useState(false)
+  const canTick = !phone && online && session.agent !== undefined && !isBusy(session) && !renaming && !isBlocked
   const lift = useLift({ axis: "y", onLift: () => hands.lift(folder), onDrop: (keep) => hands.drop(folder, keep) })
   const icon = useHop(online ? Number(session.status === "waiting") : undefined)
   // As a tab of the bench is moved, but up and down.
@@ -434,6 +438,7 @@ const SessionRow = memo(function SessionRow(props: {
           data-blocked={(isBlocked && !asks) || undefined}
           data-under={props.isUnder || undefined}
           data-started={props.started > 0 || undefined}
+          data-tick={canTick || undefined}
           className={CHAT_ROW}
           onKeyDown={key}
           render={
@@ -504,6 +509,20 @@ const SessionRow = memo(function SessionRow(props: {
         <span data-part="allow" onPointerDown={(press) => press.stopPropagation()}>
           <AllowComputerUse place={uses} />
         </span>
+      )}
+      {canTick && (
+        // Not a stop of the Tab key at each row: the menu has it too.
+        <button
+          type="button"
+          data-part="tick"
+          tabIndex={-1}
+          title={NAMES.archive}
+          onPointerDown={(press) => press.stopPropagation()}
+          // The next row comes under the pointer: a double click is for this one only.
+          onClick={({ detail }) => detail < 2 && hands.archive(session)}
+        >
+          <CheckIcon />
+        </button>
       )}
       {props.started > 0 && (
         <StartedToggle

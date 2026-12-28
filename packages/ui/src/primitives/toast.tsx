@@ -7,7 +7,7 @@ import { type ComponentType, type PointerEvent, useRef } from "react"
 import { Spinner } from "./spinner"
 
 /** The things a toast can be about, each the name of a sticker. */
-type Thing = "cards" | "cloud" | "doc" | "folder" | "laptop" | "picture" | "server" | "terminal"
+type Thing = "archive" | "cards" | "cloud" | "doc" | "folder" | "laptop" | "picture" | "server" | "terminal"
 
 /** `detail`: a second line, such as the name of the thing. */
 type ToastAbout = { sticker?: Thing | undefined; detail?: string | undefined }

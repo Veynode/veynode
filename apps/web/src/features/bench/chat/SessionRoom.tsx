@@ -280,7 +280,8 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                         later: state.later,
                         goesOnAt: state.goesOnAt,
                         onTakeBack: takeQueue,
-                        onSendNow: sendNow,
+                        // Another program works in it, which cannot be stopped from here.
+                        onSendNow: state.worksElsewhere ? undefined : sendNow,
                         onTakeLater: (id) => void takeBack([id]),
                       }}
                       commands={state.commands}

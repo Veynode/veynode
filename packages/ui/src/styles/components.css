@@ -942,6 +942,10 @@ html[data-stack-tight] [data-slot="dialog-content"] {
       --under-keyboard: max(0px, var(--stack-keyboard, 0px) - var(--drawer-inset));
       padding-bottom: calc(var(--dialog-foot) + var(--under-keyboard));
       scroll-padding-bottom: var(--under-keyboard);
+      &:has(+ [data-slot="dialog-footer"]) {
+        padding-bottom: calc(var(--dialog-foot) + max(1.75rem, var(--under-keyboard)));
+        scroll-padding-bottom: max(calc(var(--dialog-foot) + 1.75rem), var(--under-keyboard));
+      }
     }
   }
 }

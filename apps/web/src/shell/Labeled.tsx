@@ -2,7 +2,7 @@ import { Button, Input } from "@veynode/ui"
 import { EyeIcon, EyeOffIcon } from "lucide-react"
 import { type ComponentProps, type ReactNode, useId, useState } from "react"
 
-import { PROVIDER_NAMES } from "../data/social"
+import { PROVIDER_NAMES } from "../data/to-provider"
 
 /** A field with its name above it. */
 export function Labeled({ label, children }: { label: string; children: (id: string) => ReactNode }) {

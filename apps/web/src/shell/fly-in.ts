@@ -1,6 +1,5 @@
 import { type Attachment } from "@veynode/chat/log"
 import { settle } from "@veynode/ui"
-import { useEffect } from "react"
 
 import { type AddedFrom, chatOf, unsent } from "../data/unsent"
 
@@ -10,13 +9,13 @@ const DRAWN_MS = 2000
 const FLY_MS = 380
 /** On a phone the page has just changed as well, and the eye has to find it first. */
 const LEAD_MS = 750
+/** A press that is longer ago has nothing to do with it. */
+const PRESSED_MS = 10_000
 const CURVES = {
   size: "cubic-bezier(.3, .7, .1, 1)",
   left: "cubic-bezier(.45, 0, .2, 1)",
   top: "cubic-bezier(.5, -.12, .3, 1)",
 }
-/** A press that is longer ago has nothing to do with it. */
-const PRESSED_MS = 10_000
 
 type Landing = {
   box: DOMRect
@@ -98,8 +97,20 @@ function raise(what: HTMLElement, box: Pick<DOMRect, "x" | "y" | "width" | "heig
 
 const pictureIn = ({ content, pictures }: Attachment) => (content.type === "image" ? content : pictures?.[0])
 
-/** What was just added goes from where it was into its card. */
-async function flyIn(chat: string, one: Attachment, from: AddedFrom | undefined, ms: number): Promise<void> {
+/** Where the person was when they added it, if nothing says from where it came. */
+export function startOf(active: Element | null, pressed: PointerEvent | undefined): AddedFrom | undefined {
+  // A press in an App or in a page is not heard here.
+  if (active instanceof HTMLIFrameElement) {
+    const { x, y, width, height } = active.getBoundingClientRect()
+    return { x: x + width / 2, y: y + height / 2 }
+  }
+  if (!pressed || performance.now() - pressed.timeStamp > PRESSED_MS) return undefined
+  return { x: pressed.clientX, y: pressed.clientY }
+}
+
+/** What was just added goes from where it was into its card. `isLed`: the page has just changed for it, on a phone. */
+export async function flyIn(chat: string, one: Attachment, from: AddedFrom | undefined, isLed: boolean): Promise<void> {
+  const ms = isLed ? LEAD_MS : FLY_MS
   const picture = pictureIn(one)
   let what: HTMLElement | undefined
   let sky: HTMLElement | undefined
@@ -161,37 +172,4 @@ async function flyIn(chat: string, one: Attachment, from: AddedFrom | undefined,
     landing?.arrive()
     sky?.remove()
   }
-}
-
-/**
- * Whatever a part of the app adds to a composer flies there: from where it says, or from where the person pressed.
- * On a phone, `wide` false, only what says that the composer is in sight (`phone`): often it is on another page.
- */
-export function useFlyIn(wide: boolean) {
-  useEffect(() => {
-    let pressed: { x: number; y: number; at: number } | undefined
-    const press = ({ clientX: x, clientY: y }: PointerEvent) => void (pressed = { x, y, at: performance.now() })
-    window.addEventListener("pointerdown", press, true)
-    const unlisten = unsent.onAdded((chat, one, from) => {
-      const phone = from && "phone" in from ? from.phone : undefined
-      if (!wide && !phone) return
-      if (document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return
-      // A press in an App or in a page is not heard here.
-      const { activeElement } = document
-      const isInFrame = activeElement instanceof HTMLIFrameElement
-      const isJustNow = pressed && performance.now() - pressed.at < PRESSED_MS
-      const last = isInFrame ? activeElement.getBoundingClientRect() : isJustNow ? pressed : undefined
-      const start =
-        from ??
-        (last && {
-          x: last.x + ("width" in last ? last.width / 2 : 0),
-          y: last.y + ("height" in last ? last.height / 2 : 0),
-        })
-      flyIn(chat, one, start, !wide && phone === "leads" ? LEAD_MS : FLY_MS).catch(() => {})
-    })
-    return () => {
-      window.removeEventListener("pointerdown", press, true)
-      unlisten()
-    }
-  }, [wide])
 }

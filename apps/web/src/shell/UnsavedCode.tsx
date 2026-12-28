@@ -3,7 +3,7 @@ import { Button } from "@veynode/ui"
 import { useSetAtom } from "jotai"
 
 import { nodeMutation } from "../data/queries"
-import { PROVIDER_NAMES } from "../data/social"
+import { PROVIDER_NAMES } from "../data/to-provider"
 import { accountQuery, newRecoveryCode, unsavedCode } from "./account"
 import { Heading } from "./Heading"
 import { PasswordField } from "./Labeled"

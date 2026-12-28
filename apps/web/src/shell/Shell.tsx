@@ -21,7 +21,7 @@ import { Sheet } from "./Sheet"
 import { sidebarOpenAtom } from "./sidebar-open"
 import { useFit } from "./use-fit"
 import { orElse, savedAtom } from "./use-saved"
-import { useFlyIn } from "./fly-in"
+import { useFlyIn } from "./use-fly-in"
 import { useStrayFiles } from "./use-stray-files"
 
 highlightInWorker()

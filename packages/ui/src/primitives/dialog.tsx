@@ -9,6 +9,7 @@ import { useIsMobile } from "../hooks/use-mobile"
 import { Button } from "./button"
 import { Drawer, DrawerPanel } from "./drawer"
 import { XIcon } from "lucide-react"
+import { growSmoothly } from "../lib/grow"
 import { ownSlot } from "../lib/own-slot"
 
 /**
@@ -62,9 +63,12 @@ function DialogContent(props: DialogContentProps) {
  * Mounted while the dialog is open, so the shape is chosen as it opens and kept: turning the phone does not
  * swap the panel, which would lose what has been typed in it.
  */
-function DialogPanel({ className, children, showCloseButton = true, ...props }: DialogContentProps) {
+function DialogPanel({ ref, className, children, showCloseButton = true, ...props }: DialogContentProps) {
   const isMobile = useIsMobile()
   const [drawer] = React.useState(isMobile)
+  const popup = React.useRef<HTMLDivElement>(null)
+  React.useImperativeHandle(ref, () => popup.current!)
+  React.useLayoutEffect(() => growSmoothly(popup.current!), [])
   const closeButton = showCloseButton && (
     <DialogPrimitive.Close
       render={
@@ -82,7 +86,7 @@ function DialogPanel({ className, children, showCloseButton = true, ...props }: 
   )
   if (drawer)
     return (
-      <DrawerPanel data-dialog="" {...props}>
+      <DrawerPanel ref={popup} data-dialog="" {...props}>
         <div
           data-slot="dialog-body"
           className={cn(
@@ -102,6 +106,7 @@ function DialogPanel({ className, children, showCloseButton = true, ...props }: 
     <>
       <DialogOverlay />
       <DialogPrimitive.Popup
+        ref={popup}
         data-slot="dialog-content"
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-3xl bg-popover p-6 text-sm text-popover-foreground outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",

@@ -11,7 +11,6 @@ import {
 import type { StickerKind } from "@veynode/ui"
 
 import { detailOf, stickerOf } from "./prompt-text"
-import { PICTURE_BYTES, smaller } from "./smaller"
 
 export type ImageContent = Extract<PromptContent, { type: "image" }>
 
@@ -36,17 +35,24 @@ const isPicture = ({ type }: Blob): boolean => PICTURE_TYPES.includes(type)
 
 /** Usually one. A long screenshot goes in several. */
 export async function attach(file: File): Promise<Attachment[]> {
+  // No page waits for its code. It comes with the composer.
+  const { PICTURE_BYTES, smaller } = await import("./smaller")
   const parts = await smaller(file)
   return Promise.all(
-    parts.map((part, i) => attached(part, parts.length > 1 ? `${file.name} (${i + 1} of ${parts.length})` : file.name)),
+    parts.map((part, i) =>
+      attached(
+        part,
+        parts.length > 1 ? `${file.name} (${i + 1} of ${parts.length})` : file.name,
+        isPicture(part) && part.size <= PICTURE_BYTES,
+      ),
+    ),
   )
 }
 
-async function attached(sent: Blob, name: string): Promise<Attachment> {
+async function attached(sent: Blob, name: string, picture: boolean): Promise<Attachment> {
   const { size, type } = sent
   // Fails for a folder that was dropped or pasted: it cannot be read.
   const data = new Uint8Array(await sent.arrayBuffer()).toBase64()
-  const picture = isPicture(sent) && size <= PICTURE_BYTES
   return {
     name,
     size,

@@ -1,5 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -79,6 +90,15 @@ test("commits and what is not committed arrive as they were, and neither reposit
   expect(git(here, "status", "--porcelain")).toBe(before);
   expect(git(there, "status", "--porcelain")).toBe(" M kept");
   for (const one of [here, there]) expect(git(one, "for-each-ref", "refs/veynode")).toBe("");
+});
+
+test("a file that was changed right after it was committed comes as it is, also when it is as long as before", async () => {
+  write(here, "kept", "1\n");
+  git(here, "commit", "-qam", "One");
+  write(here, "kept", "2\n");
+  await Bun.sleep(1100);
+  const { folder } = await send("Quick");
+  expect(read(folder, "kept")).toBe("2\n");
 });
 
 test("with nothing to send there is still a folder, and a second one of that name gets a number", async () => {
@@ -175,6 +195,26 @@ describe("back in the folder it came from", () => {
       expect(read(here, name)).toBe(text);
   });
 
+  test("a file takes the place of a folder, and a folder that of a link, but not of what Git ignores in them", async () => {
+    symlinkSync("src", join(folder, "link"));
+    await back();
+    was = await stateOf(here);
+    rmSync(join(folder, "src"), { recursive: true });
+    write(folder, "src", "a file now\n");
+    rmSync(join(folder, "link"));
+    mkdirSync(join(folder, "link"));
+    write(folder, "link/one", "in a folder now\n");
+
+    write(here, "src/.env", "mine\n");
+    await expect(back()).rejects.toThrow("src is there already");
+    expect(read(here, "src/.env")).toBe("mine\n");
+    expect(await stateOf(here)).toEqual(was);
+    rmSync(join(here, "src/.env"));
+    await back();
+    expect(read(here, "src")).toBe("a file now\n");
+    expect(read(here, "link/one")).toBe("in a folder now\n");
+  });
+
   test("another branch, or one with other commits, does not go back there", async () => {
     const then = { ...was, branch: "fix" };
     git(folder, "commit", "-q", "--amend", "-m", "Other");
@@ -185,6 +225,61 @@ describe("back in the folder it came from", () => {
     expect(await goesOnFrom(folder, then)).toBe(false);
   });
 });
+
+test("whatever is changed on the way, both are the same after each of many moves", async () => {
+  let seed = 11;
+  const upTo = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+  const isFile = (path: string) => {
+    try {
+      return lstatSync(path).isFile();
+    } catch {
+      return false;
+    }
+  };
+  const namesIn = (folder: string) =>
+    git(folder, "-c", "core.quotePath=false", "ls-files", "--cached", "--others", "--exclude-standard")
+      .split("\n")
+      .filter((name) => name !== ".gitignore" && isFile(join(folder, name)));
+  const change = (folder: string) => {
+    const names = namesIn(folder);
+    const name = names[upTo(names.length)];
+    const one = join(folder, name ?? "other");
+    [
+      () => {
+        const added = `new ä${upTo(9)}`;
+        if (!existsSync(join(folder, added))) write(folder, added, `${seed}`);
+      },
+      () => writeFileSync(one, `${seed}\n`),
+      () => rmSync(one, { force: true }),
+      () => name && chmodSync(one, upTo(2) ? 0o755 : 0o644),
+      () => {
+        rmSync(one, { force: true });
+        mkdirSync(one);
+        write(one, "in", "in\n");
+      },
+      () => git(folder, "add", "--all"),
+      () => {
+        git(folder, "add", "--all");
+        git(folder, "commit", "-q", "--allow-empty", "-m", `${seed}`);
+      },
+    ][upTo(7)]!();
+  };
+
+  let [from, to] = [(await send("Often")).folder, here];
+  let [left, came] = [await stateOf(to), await stateOf(from)];
+  for (const folder of [from, to]) write(folder, ".env", folder);
+  for (let i = 0; i < 12; i++) {
+    for (let n = 0; n < 4; n++) change(from);
+    expect(await goesOnFrom(from, came)).toBe(true);
+    const before = git(from, "status", "--porcelain");
+    await layBack(to, left, await pack(from, await known(to, await commitsOf(from))));
+    const [there, now] = [await stateOf(from), await stateOf(to)];
+    expect([now.head, now.tree]).toEqual([there.head, there.tree]);
+    expect(git(from, "status", "--porcelain")).toBe(before);
+    for (const folder of [from, to]) expect(read(folder, ".env")).toBe(folder);
+    [from, to, left, came] = [to, from, there, now];
+  }
+}, 30_000);
 
 test("a repository inside this one stays where it is", async () => {
   mkdirSync(join(here, "inner"));

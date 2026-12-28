@@ -24,6 +24,8 @@ type Main = {
 const PROMPT_MS = 250;
 /** How often a command that was started is asked whether it waits for a secret by now. */
 const ASK_MS = 100;
+/** So long a shell has until a command can be typed into it. */
+const TYPED_MS = 30_000;
 /** How often it is asked whether a command is over, and how often in a row it has to be: a shell starts one at its prompt. */
 const OVER_MS = 500;
 const OVER_TIMES = 2;
@@ -167,6 +169,21 @@ export class Terminals {
   async enter(tabId: string, secret: string, askedAt: number): Promise<void> {
     mustFit(secret);
     if (!(await this.get(tabId).enter(secret, askedAt))) throw new Error("The terminal does not wait for it any more");
+  }
+
+  /** Starts a command in a new tab at once, also while no page shows it. */
+  async start(command: string): Promise<void> {
+    const id = this.add(undefined, command + RETURN);
+    const { watching, opened } = this.get(id).watch(0, { cols: 80, rows: 24 }, (output) =>
+      watching.ack(readOutput(output).bytes.length),
+    );
+    try {
+      await opened;
+      // Else the first page that shows it does the rest.
+      for (let ms = 0; ms < TYPED_MS && this.#first.has(id); ms += ASK_MS) await Bun.sleep(ASK_MS);
+    } finally {
+      watching.leave();
+    }
   }
 
   /** Fails with the reason when a new terminal could not be given a secret. */

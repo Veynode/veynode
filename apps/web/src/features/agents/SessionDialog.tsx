@@ -89,13 +89,7 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
             />
           )}
           {move && (
-            <PageRow
-              icon={<LaptopIcon />}
-              name={NAMES.move}
-              value={undefined}
-              disabled={move.isBusy}
-              onClick={() => continueOn(session)}
-            />
+            <PageRow icon={<LaptopIcon />} name={NAMES.move} value={undefined} onClick={() => continueOn(session)} />
           )}
           <Action
             icon={<CopyIcon />}

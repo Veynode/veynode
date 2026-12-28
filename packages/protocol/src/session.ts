@@ -95,6 +95,11 @@ export type Session = {
   unseen?: true | undefined;
   /** Since when the person has it put away: it is among the archived ones, until something happens in it again. */
   archivedAt?: number | undefined;
+  /**
+   * It goes on at that computer once its agent is done (`session/move_when_done`). `why`: what else it waits for, or why
+   * it did not go when it `failed`.
+   */
+  move?: { computer: string; why?: string | undefined; failed?: true | undefined } | undefined;
   /** Since when the person has it at the top of the list. One that is put away meanwhile comes back to there. */
   pinnedAt?: number | undefined;
   /** A side chat of that session: it is in a tab there, and in no list. */
@@ -465,9 +470,9 @@ export type SessionEntry =
   | { type: "turn_end"; stopReason: StopReason }
   /**
    * All before this was said in another chat (`session/branch`). `title`: what that was called then. `computer`: it was
-   * on that one, and has come from there (`session/move`).
+   * on that one, and has come from there (`session/move`). `left`: files with keys that this one does not have.
    */
-  | { type: "branch"; sessionId: string; title: string; computer?: string | undefined }
+  | { type: "branch"; sessionId: string; title: string; computer?: string | undefined; left?: string[] | undefined }
   /** It goes on as that chat on another computer. */
   | { type: "moved"; sessionId: string; title: string; computer: string }
   /** The turn failed. `message` is all that a log from before there was the `failure` has. */

@@ -43,19 +43,24 @@ export function useContinue(session: Session | undefined, { replace = false } = 
   const others = places.filter(({ node }) => node !== here.node)
   if (!others.some(canTake)) return undefined
   const { id: sessionId, title } = session
+  const isBusy = session.status !== "idle" || session.background === true || session.takeover !== undefined
   return {
     here,
     places: others,
     canTake,
-    /** What it is at has to end first. */
-    isBusy: session.status !== "idle" || session.background === true || session.takeover !== undefined,
+    /** What it is at has to end first: then it goes by itself. */
+    isBusy,
     /** Where it goes on there, and with which agent, is asked in the dialog. */
     choose: (place: Place) =>
       navigator.openOverlay("continue-on", { param: paramOf(sessionId, placeKey(place)), replace }),
-    start: async (place: Place, how: Pick<Params<"session/move">, "near" | "into" | "agent">) => {
+    start: async (place: Place, how: Omit<Params<"session/move">, "sessionId" | "to">) => {
       const to = place.view.device
       if (to === undefined) return
       const name = computerInWords(place)
+      if (isBusy)
+        return void here.node
+          .request("session/move_when_done", { sessionId, to, ...how })
+          .catch((error: Error) => tell(error))
       const done = toast.busy(`Moving to ${name}`, { sticker: "laptop", detail: title })
       try {
         const { id } = await here.node.request("session/move", { sessionId, to, ...how })

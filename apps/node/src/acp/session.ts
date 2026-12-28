@@ -58,7 +58,7 @@ import type { OtherComputer } from "../mcp/other-computer";
 import type { Screens } from "../mcp/screens";
 import type { SecretTarget } from "../mcp/secret";
 import { veynodeServer } from "../mcp/veynode";
-import { type BackTo, linkTo, type SessionRecord, type Twin } from "../store/session-store";
+import { type BackTo, type Leaving, linkTo, type SessionRecord, type Twin } from "../store/session-store";
 import { type AgentProgram, signInLineOf } from "./agents";
 import { kindOf } from "./asking";
 import type { KnownAgents } from "./known-agents";
@@ -171,6 +171,8 @@ const TOO_LATE_MS = 24 * 60 * 60_000;
 const STEERING_MS = 1000;
 /** Of the ids of prompts. */
 const MOST_HEARD = 50;
+/** So many of the moves that brought it here are known: one may be asked for again. */
+const MOST_ARRIVALS = 20;
 /** A phone that was put away comes back within this, mostly. The files in it are some MB. */
 const KEEP_TAKEN_MS = 10 * 60_000;
 /** How long an agent has to stop its turn when told to. */
@@ -677,6 +679,25 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (this.session.takeover) throw new Error("This chat waits for you. Answer it first.");
   }
 
+  /** What keeps it here once the person has said that it is to go: its own `work`, or something that may never end. */
+  get keptBy(): "work" | "command" | "prompt" | undefined {
+    const { status, takeover } = this.session;
+    const isGoingOn = this.#works || this.#goesOn || this.#worksBeside || this.#later.goesOnAt !== null;
+    if (status !== "idle" || takeover || isGoingOn || this.#queue.some(({ stays }) => !stays)) return "work";
+    if (this.#background.running.length > 0) return "command";
+    return this.#queue.length > 0 || this.#later.prompts.length > 0 ? "prompt" : undefined;
+  }
+
+  get plan(): SessionRecord["plan"] {
+    return this.record.plan;
+  }
+
+  /** Undefined: it stays. */
+  setPlan(plan: SessionRecord["plan"], move: Session["move"]): void {
+    this.record.plan = plan;
+    this.setSession({ move });
+  }
+
   /** What was said after this entry, as it is on the disk, for the chat on another computer that takes its place. */
   leaving(after = 0): string {
     this.mustBeDone();
@@ -690,9 +711,42 @@ export class AgentSession extends BaseSession implements Correspondent {
     return this.record.twins ?? {};
   }
 
-  setTwin(chat: string, twin: Twin): void {
-    const { [chat]: _, ...others } = this.twins;
-    this.record.twins = { ...others, [chat]: twin };
+  /**
+   * Those that one on another computer is told of when it goes on from here. It gets the log after the entry `after`, and
+   * numbers that anew unless it gets all of it.
+   */
+  twinsToGive(after = 0): { chat: string; move: string; seq: number; head: string }[] {
+    const start = this.events.indexOf(after + 1);
+    return Object.entries(this.twins).flatMap(([chat, { move, seq, head }]) => {
+      const known = after === 0 ? seq : this.events.indexOf(seq + 1) - start;
+      return known > 0 ? [{ chat, move, seq: known, head }] : [];
+    });
+  }
+
+  get leavingNow(): Leaving | undefined {
+    return this.record.leaving;
+  }
+
+  /** Kept on the disk, as this computer may be off before the other one answers. Undefined once that is known. */
+  leaves(leaving: Leaving | undefined): void {
+    this.record.leaving = leaving;
+    this.save();
+  }
+
+  hasArrivedBy(move: string): boolean {
+    return this.record.arrivals?.includes(move) === true;
+  }
+
+  /** `twins`: undefined when it cannot go back to any, from how its folder is. */
+  arrived(move: string, twins: Record<string, Twin> | undefined): void {
+    this.record.arrivals = [...(this.record.arrivals ?? []), move].slice(-MOST_ARRIVALS);
+    this.#setTwins(twins);
+  }
+
+  /** The last ones are at the end. */
+  #setTwins(twins: Record<string, Twin> | undefined): void {
+    const before = Object.entries(this.twins).filter(([chat]) => twins && !(chat in twins));
+    this.record.twins = { ...Object.fromEntries(before), ...twins };
     this.save();
   }
 
@@ -705,7 +759,11 @@ export class AgentSession extends BaseSession implements Correspondent {
    * It was at another computer, and is here again: this was said there. Its agent goes on where it was, and hears it
    * with the next prompt. What is allowed here stays as it was.
    */
-  comesBack(events: SessionEvent[], from: Pick<Session, "id" | "title" | "icon">, computer: string): void {
+  comesBack(
+    events: SessionEvent[],
+    from: Pick<Session, "id" | "title" | "icon">,
+    elsewhere: { computer: string; left: string[] },
+  ): void {
     const { record } = this;
     const { seq } = this.events;
     // One that never got as far as to know what was said before is told all of it, as in `handTo`.
@@ -718,15 +776,18 @@ export class AgentSession extends BaseSession implements Correspondent {
         this.events.add(here);
         this.listener.onEvent(this.session.id, here);
       }
-      this.begunFrom(from, computer);
+      this.begunFrom(from, elsewhere);
     });
     record.renamed = true;
     this.setSession({ title: from.title, icon: from.icon, updatedAt: Date.now() });
   }
 
-  /** It goes on as this one. */
-  hasMoved(to: { sessionId: string; title: string; computer: string }): void {
+  /** It goes on as this one. `isDone`: nothing was said here since. */
+  hasMoved(to: { sessionId: string; title: string; computer: string }, twin: Twin, isDone: boolean): void {
     this.log({ type: "moved", ...to });
+    this.record.leaving = undefined;
+    if (this.record.plan) this.setPlan(undefined, undefined);
+    this.#setTwins({ [to.sessionId]: { ...twin, seq: isDone ? this.events.seq : twin.seq } });
   }
 
   /** What there is of its log before a prompt, and what its agents know of that: for another chat that goes on there. */
@@ -753,9 +814,11 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /** After it got what was said there. */
-  begunFrom({ id, title }: Pick<Session, "id" | "title">, computer?: string): void {
+  begunFrom({ id, title }: Pick<Session, "id" | "title">, elsewhere?: { computer: string; left: string[] }): void {
     this.#settle();
-    this.log({ type: "branch", sessionId: id, title, ...(computer !== undefined && { computer }) });
+    const { computer, left = [] } = elsewhere ?? {};
+    const from = { ...(computer !== undefined && { computer }), ...(left.length > 0 && { left }) };
+    this.log({ type: "branch", sessionId: id, title, ...from });
     this.tellWords();
   }
 

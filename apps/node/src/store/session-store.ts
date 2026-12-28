@@ -1,4 +1,5 @@
 import type {
+  Params,
   AppCsp,
   AvailableCommand,
   BenchTab,
@@ -94,6 +95,12 @@ export type SessionRecord = AgentRecord & {
   failedFor?: string[] | undefined;
   /** The chats on other computers that it was or is, by their ids, the last one at the end. */
   twins?: Record<string, Twin>;
+  /** It was given to another computer, and that has not said yet whether it has it. */
+  leaving?: Leaving | undefined;
+  /** How it is to go on at another computer once its agent is done. */
+  plan?: Omit<Params<"session/move">, "sessionId"> | undefined;
+  /** The last moves that brought it here. */
+  arrivals?: string[];
   /** Where the secrets are that the person gave for a file. Only where: the rest of what is known of them is nowhere. */
   secrets?: { path: string; name: string }[];
   /** The id that a page gave the last prompt the agent began with. */
@@ -105,10 +112,13 @@ export type SessionRecord = AgentRecord & {
 };
 
 /**
- * How a chat was when it went on at another computer, or came from there. `seq`: the last entry of its own log that the
- * other one knows of. The rest is its folder: `FolderState` of `server/moving-git.ts`.
+ * How a chat was when it went on at another computer, or came from there. `move`: that time, and `seq`: the last entry of
+ * its own log that the other one knows of. The rest is its folder: `FolderState` of `server/moving-git.ts`. Without a
+ * `tree` it was never there itself, but a chat that it goes on from: then `head` is the last commit that one has.
  */
-export type Twin = { seq: number; head: string; tree: string; branch: string };
+export type Twin = { move: string; seq: number; head: string; branch: string; tree?: string };
+/** `to`: the computer. */
+export type Leaving = Required<Twin> & { to: string };
 
 /**
  * The prompt of the person's that an agent is to go back to: before it. `seq`: where it was in the log. `words`: how it

@@ -270,6 +270,9 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                       onTakeBack: takeQueue,
                       onSendNow: sendNow,
                       onTakeLater: (id) => void takeBack([id]),
+                      move: session.move,
+                      onStay: () =>
+                        void there.request("session/stay", { sessionId }).catch((error: Error) => tell(error)),
                     }}
                     shining={wordsThatShine(state.config)}
                     tasks={state.tasks}

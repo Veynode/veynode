@@ -3,13 +3,16 @@ import {
   existsSync,
   lstatSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   type Stats,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 
 import { answerOf, find, plainPath, withSearchPath } from "../programs";
 
@@ -32,7 +35,7 @@ const NOBODY = Object.fromEntries(
 
 type Asked = { env?: Record<string, string>; input?: string };
 
-async function ask(folder: string, args: string[], { env, input }: Asked = {}) {
+export async function ask(folder: string, args: string[], { env, input }: Asked = {}) {
   const git = find("git");
   if (!git) throw new Error("Git is not installed on this computer");
   const said = await answerOf(
@@ -46,7 +49,7 @@ async function ask(folder: string, args: string[], { env, input }: Asked = {}) {
 }
 
 /** What it prints, without the newline at the end. Throws what it says when it fails. */
-async function git(folder: string, args: string[], asked?: Asked): Promise<string> {
+export async function git(folder: string, args: string[], asked?: Asked): Promise<string> {
   const { code, out, text } = await ask(folder, args, asked);
   if (code !== 0) throw new Error(`Git: ${/^(?:error|fatal): (.+)$/m.exec(text)?.[1] ?? `${args[0]} failed`}`);
   return out.replace(/\r?\n$/, "");
@@ -109,7 +112,7 @@ async function withSnapshot<T>(top: string, use: (snapshot: Snapshot) => Promise
   for (const path of new Set(others.split("\0").filter(Boolean))) {
     // One of its own inside this one, such as a worktree.
     if (path.endsWith("/")) repositories.push(path);
-    else bytes += lstatSync(join(top, path), { throwIfNoEntry: false })?.size ?? 0;
+    else bytes += statOf(join(top, path))?.size ?? 0;
   }
   // Before Git has a copy of it. It packs text to about a quarter.
   if (bytes > 4 * MOST_BYTES) throw new Error(TOO_LARGE);
@@ -118,7 +121,12 @@ async function withSnapshot<T>(top: string, use: (snapshot: Snapshot) => Promise
     const index = join(place, "index");
     const own = await git(top, ["rev-parse", "--path-format=absolute", "--git-path", "index"]);
     // With it Git knows which files have not changed.
-    if (existsSync(own)) copyFileSync(own, index);
+    if (existsSync(own)) {
+      copyFileSync(own, index);
+      // By its time too: what was changed in the same second is only looked into when the index is not newer than that.
+      const at = Math.floor(statSync(own).mtimeMs / 1000);
+      utimesSync(index, at, at);
+    }
     const env = { GIT_INDEX_FILE: index, ...NOBODY };
     await git(top, ["add", "--all", "--", ".", ...repositories.map((path) => `:(exclude,literal)${path}`)], { env });
     const tree = await git(top, ["write-tree"], { env });
@@ -141,7 +149,7 @@ export const isSame = (one: FolderState, other: FolderState): boolean =>
   one.head === other.head && one.tree === other.tree && one.branch === other.branch;
 
 /** Whether a folder is still on the branch it was on then, and that has only got longer. */
-export async function goesOnFrom(top: string, { head, branch }: FolderState): Promise<boolean> {
+export async function goesOnFrom(top: string, { head, branch }: Omit<FolderState, "tree">): Promise<boolean> {
   if ((await branchOf(top)) !== branch) return false;
   return (await ask(top, ["merge-base", "--is-ancestor", head, "HEAD"])).code === 0;
 }
@@ -239,8 +247,9 @@ export async function layBack(
     return await withSnapshot(top, async ({ env, ...now }) => {
       if (!isSame(now, was)) throw new Error("This folder has changed since the chat went on elsewhere");
       const gone = await pathsIn(top, "D", was.tree, sent);
+      const going = new Set(gone);
       for (const path of await pathsIn(top, "A", was.tree, sent))
-        if (isInTheWay(top, path, gone)) throw new Error(`${path} is there already, and Git ignores it`);
+        if (isInTheWay(top, path, going)) throw new Error(`${path} is there already, and Git ignores it`);
       // It takes only files that are as `was.tree` has them, and changes none when it cannot change all.
       await git(top, ["read-tree", "-m", "-u", was.tree, sent], { env });
       const undo = async () => {
@@ -303,13 +312,22 @@ async function pathsIn(top: string, what: "A" | "D", from: string, to: string): 
   return said.split("\0").filter(Boolean);
 }
 
-/** Whether something is where a new file comes. Git would write over what it ignores without a word. */
-function isInTheWay(top: string, path: string, gone: string[]): boolean {
-  for (let at = path; at !== "."; at = dirname(at)) {
+/**
+ * Whether something is where a new file comes, that is not among the files that go. Git would write over what it ignores
+ * without a word.
+ */
+function isInTheWay(top: string, path: string, gone: Set<string>): boolean {
+  // From the top, as a link on the way would lead somewhere else.
+  for (let end = path.indexOf("/"); end !== -1; end = path.indexOf("/", end + 1)) {
+    const at = path.slice(0, end);
     const there = statOf(join(top, at));
-    if (there) return at === path || (!there.isDirectory() && !gone.includes(at));
+    if (!there?.isDirectory()) return there !== undefined && !gone.has(at);
   }
-  return false;
+  const there = statOf(join(top, path));
+  if (!there?.isDirectory()) return there !== undefined;
+  const within = readdirSync(join(top, path), { recursive: true, withFileTypes: true });
+  const files = within.filter((one) => !one.isDirectory()).map((one) => join(one.parentPath, one.name));
+  return files.some((file) => !gone.has(relative(top, file).replaceAll(sep, "/")));
 }
 
 /** Also undefined below a file, where `lstatSync` throws in any case. */

@@ -2240,7 +2240,6 @@ test("a chat from another computer goes on in a new worktree, and its agent is t
       name: "deck",
       title: "Fix it",
       chats: [],
-      from: "a",
     }),
   ).toBeNull();
   const found = (await page.ask("session/find_copy", {
@@ -2249,7 +2248,6 @@ test("a chat from another computer goes on in a new worktree, and its agent is t
     name: "deck",
     title: "Fix it",
     chats: [],
-    from: "a",
   }))!;
   expect(found.has).toEqual(commits);
 
@@ -2268,7 +2266,8 @@ test("a chat from another computer goes on in a new worktree, and its agent is t
   ];
   const log = entries.map((entry, i) => `${JSON.stringify({ seq: i + 1, at: 1, ...entry })}\n`).join("");
   const take = {
-    ...{ from: { sessionId: "a", computer: "Mini" }, title: "Fix it", agent: "not-here", config: [] },
+    ...{ move: crypto.randomUUID(), twins: [], env: [], from: { sessionId: "a", computer: "Mini" } },
+    ...{ title: "Fix it", agent: "not-here", config: [] },
     log: Buffer.from(Bun.gzipSync(Buffer.from(log))).toString("base64"),
     files: [{ of: "files" as const, path: "1/a.txt", data: btoa("sent") }],
     named: { files, tops: [top] },
@@ -2278,8 +2277,13 @@ test("a chat from another computer goes on in a new worktree, and its agent is t
     page.ask("session/take", { ...take, files: [{ of: "files", path: "../../a", data: "" }] }),
   ).rejects.toThrow("no place");
   expect(git(copy, "worktree", "list").split("\n")).toHaveLength(1);
+  expect(await page.ask("session/taken", { move: take.move })).toBeNull();
 
-  const chat = await page.ask("session/take", take);
+  // Who asks while it is being laid out hears of it once it is.
+  const taking = page.ask("session/take", take);
+  const asked = page.ask("session/taken", { move: take.move });
+  const chat = await taking;
+  expect(await asked).toMatchObject({ id: chat.id });
   expect(chat).toMatchObject({ agent: "fake", title: "Fix it", status: "idle" });
   expect(chat.cwd).toEndWith("/deck-fix-it");
   expect(readFileSync(join(chat.cwd, "new"), "utf8")).toBe("new");

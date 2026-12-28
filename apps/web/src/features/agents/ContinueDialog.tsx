@@ -12,7 +12,9 @@ import {
   PageRow,
   Spinner,
   Sticker,
+  SwitchAction,
 } from "@veynode/ui"
+import { useAtom } from "jotai"
 import { useState } from "react"
 
 import { useAnySession } from "../../data/node"
@@ -24,6 +26,7 @@ import { useWhyMissing } from "../../shell/use-session-of"
 import { tabIn } from "../bench/tab-menu"
 import { computerInWords, computerName, folderName } from "./folder-name"
 import { FolderChoices } from "./FolderPicker"
+import { bringsEnvAtom, installsAtom } from "./move-choices"
 import { placesQuery } from "./queries"
 import { NAMES } from "./SessionActions"
 import { useContinue } from "./use-continue"
@@ -69,7 +72,7 @@ export const ContinueDialog: OverlayComponent = ({ overlay, close }) => {
             key={placeKey(one)}
             icon={<ComputerIcon place={one} size={20} />}
             name={computerName(one)}
-            disabled={move.isBusy || !move.canTake(one)}
+            disabled={!move.canTake(one)}
             onClick={() => move.choose(one)}
           />
         ))}
@@ -92,6 +95,7 @@ function Choices({ session, move, place, close }: ChoicesProps) {
   const { agents, sessions } = place.view
   const [agentId, setAgentId] = useState(session.agent)
   const agent = agents.find(({ id }) => id === agentId) ?? agents[0]!
+  const agentName = move.here.view.agents.find(({ id }) => id === session.agent)?.name ?? "its agent"
   const { data: found, error } = useQuery(placesQuery(move.here, session.id, place.view.device!, near))
   const back = found?.back
   const can = { back: back !== undefined && !back.taken, copy: found?.taken === undefined, beside: true }
@@ -99,6 +103,12 @@ function Choices({ session, move, place, close }: ChoicesProps) {
   const usual = can.back && near === undefined ? "back" : "beside"
   const into = wanted && can[wanted] ? wanted : usual
   const name = computerInWords(place)
+  const [bringsEnv, setBringsEnv] = useAtom(bringsEnvAtom)
+  const [installs, setInstalls] = useAtom(installsAtom)
+  // Where it was before, both are there already.
+  const isNew = into !== "back"
+  const env = (isNew && found?.env) || []
+  const command = isNew ? found?.installs : undefined
 
   if (asks === "folder") {
     const used = sessions.flatMap(({ cwd, noFolder }) => (noFolder ? [] : [cwd]))
@@ -205,17 +215,41 @@ function Choices({ session, move, place, close }: ChoicesProps) {
             onClick={() => setAsks("agent")}
           />
         </Actions>
+        {(env.length > 0 || command) && (
+          <Actions>
+            {env.length > 0 && (
+              <SwitchAction
+                name={env.length === 1 ? `Bring ${env[0]} along` : "Bring env files along"}
+                detail={env.length === 1 ? "Git ignores it, and it may have keys in it" : env.join(", ")}
+                checked={bringsEnv}
+                onChange={setBringsEnv}
+              />
+            )}
+            {command && (
+              <SwitchAction name="Install dependencies" detail={command} checked={installs} onChange={setInstalls} />
+            )}
+          </Actions>
+        )}
+        {move.isBusy && (
+          <p className="px-3.5 text-sm text-muted-foreground">
+            It goes once {agentName} is done. Keep {computerInWords(move.here)} open until then.
+          </p>
+        )}
       </DialogScroll>
       <DialogFooter>
         <Button
           size="lg"
-          disabled={!found || move.isBusy}
+          disabled={!found}
           onClick={() => {
             close()
-            void move.start(place, { near, into, agent: agent.id })
+            void move.start(place, {
+              ...{ near, into, agent: agent.id },
+              env: bringsEnv ? env : [],
+              install: installs && command !== undefined,
+            })
           }}
         >
-          Move chat
+          {move.isBusy ? "Move when done" : "Move chat"}
         </Button>
       </DialogFooter>
     </>

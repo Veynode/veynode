@@ -441,6 +441,8 @@ export function serve(options: ServerOptions) {
     if (sockets.size > 0 && sessionId !== sessions.global.session.id) running.look(sessionId);
   };
 
+  /** Not there while the sessions are read: it looks at them itself then. */
+  let moving: Moving | undefined;
   const sessions = new Sessions(
     {
       agents,
@@ -470,6 +472,7 @@ export function serve(options: ServerOptions) {
         lookAtRunning(session.id);
         // It may change the session once more.
         notices.hear(session);
+        moving?.hear(session);
       },
       onState: (sessionId, state) => {
         live.flush(sessionId);
@@ -480,6 +483,7 @@ export function serve(options: ServerOptions) {
           send(socket, { event: "state", sessionId, state: now });
         }
         if (bench || state.tasks) lookAtRunning(sessionId);
+        if (state.tasks) moving?.look(sessionId);
         // Every page shows them.
         if (bench && sessionId === sessions.global.session.id)
           for (const socket of sockets) send(socket, { event: "global", bench: benchFor(socket, bench) });
@@ -498,15 +502,25 @@ export function serve(options: ServerOptions) {
     },
   );
 
-  sessions.adoptRuns((task) => scheduled.find(task) !== undefined);
-  scheduled.start();
-
-  const moving = new Moving({
+  const mover = new Moving({
     ...{ sessions, store: store, name },
     nameOf: (id) => devices.list().find((one) => one.id === id)?.name ?? "that computer",
     hasAgents: () => agents.installed().length > 0,
     ask: (...asked) => others.ask(...asked),
+    isOnline: (id) => devices.list().some((one) => one.id === id && one.online),
+    stayAwake: (id, on) => awake.set(`move ${id}`, on),
+    onGone: (id, taken, computer) =>
+      notices.gone(id, {
+        ...{ sessionId: taken.id, title: taken.title },
+        body: `Goes on at ${computer} now. You can close ${name()}.`,
+      }),
   });
+
+  sessions.adoptRuns((task) => scheduled.find(task) !== undefined);
+  scheduled.start();
+
+  moving = mover;
+  mover.look();
   const drafts = new Drafts(sessions);
   const history = new History(agents);
 
@@ -520,6 +534,7 @@ export function serve(options: ServerOptions) {
       const told: NodeMessage = { event: "computers", computers: devices.list() };
       for (const socket of sockets) if (!socket.data.remote) send(socket, told);
       toolsMayChange();
+      mover.look();
     },
     onOff: confirm,
   });
@@ -748,10 +763,19 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "session/branch": ({ sessionId, seq }) => sessions.branch(sessionId, seq),
-    "session/move": async (params) => await moving.move(params),
-    "session/places": async (params) => await moving.places(params),
-    "session/find_copy": async (params) => await moving.findCopy(params),
-    "session/take": async (params) => await moving.take(params),
+    "session/move": async (params) => await mover.move(params),
+    "session/move_when_done": async (params) => {
+      await mover.plan(params);
+      return null;
+    },
+    "session/stay": ({ sessionId }) => {
+      mover.stay(sessionId);
+      return null;
+    },
+    "session/places": async (params) => await mover.places(params),
+    "session/find_copy": async (params) => await mover.findCopy(params),
+    "session/take": async (params) => await mover.take(params),
+    "session/taken": async ({ move }) => await mover.taken(move),
     "session/cancel": async ({ sessionId, stay }) => {
       await sessions.withAgent(sessionId).cancel(stay ? "stop" : "send");
       return null;
@@ -1239,6 +1263,7 @@ export function serve(options: ServerOptions) {
       config.close();
       drafts.close();
       notices.stop();
+      mover.close();
       shots.watch(false);
       updates?.stop();
       scheduled.close();

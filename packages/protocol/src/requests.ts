@@ -56,6 +56,19 @@ const near = z.string().min(1).max(4000).optional();
  * folder, or in the `copy` itself, on a new branch.
  */
 const into = z.enum(["back", "beside", "copy"]);
+/** The paths in the repository of files such as `.env`, which Git ignores. */
+const envFiles = z.array(z.string().min(1).max(1000)).max(50);
+/** One time that a chat went to another computer. Both sides keep it. */
+const move = z.uuid();
+const moving = z.object({
+  sessionId,
+  to: device,
+  near,
+  into,
+  agent: z.string().optional(),
+  env: envFiles.optional(),
+  install: z.boolean().optional(),
+});
 /** The hash of one of Git's. */
 const commit = z.string().regex(/^[0-9a-f]{40,64}$/);
 const chosenIcon = z.object({ kind: z.string().max(32), color: z.string().max(32).optional() });
@@ -287,9 +300,14 @@ const requestSchemas = {
   /**
    * Has a chat go on at another computer of the account, `to`: its node gets all that was said, and the repository's
    * commits and changes that it does not have. When it has them the chat here is archived. `near`: a folder there, as in
-   * `session/places`. `agent`: which one goes on with it, else the same if that is there.
+   * `session/places`. `agent`: which one goes on with it, else the same if that is there. `env`: which of the files that
+   * `session/places` named come along. `install`: the packages of the project are installed there, in a terminal.
    */
-  "session/move": z.object({ sessionId, to: device, near, into, agent: z.string().optional() }),
+  "session/move": moving,
+  /** The same once its agent is done, also with what is written to it until then: `Session.move`. */
+  "session/move_when_done": moving,
+  /** It does not go on elsewhere after all. Fails when it is on its way. */
+  "session/stay": z.object({ sessionId }),
   /**
    * Where a chat could go on at that computer. `near`: a folder there that the person chose. In a copy of the repository
    * it is that copy, and any other is where the new folder comes. Without it the node there looks for a copy.
@@ -305,13 +323,16 @@ const requestSchemas = {
     name: z.string().max(300),
     inHome: z.string().max(4000).optional(),
     title: z.string().max(1000),
-    /** The chats that this one was at other computers, the last one first: it may go back to one of them. */
-    chats: z.array(sessionId).max(50),
-    from: sessionId,
+    /**
+     * The chats that this one was at other computers, the last one first: it may go back to one of them. `move`: the last
+     * one that chat had a part in, as far as this one knows.
+     */
+    chats: z.array(z.object({ chat: sessionId, move })).max(50),
     near,
   }),
   /** One node gives another a chat to go on with, and what its repository there does not have. */
   "session/take": z.object({
+    move,
     /** What it was on the other computer, and what that is called. */
     from: z.object({ sessionId, computer: z.string().max(200) }),
     title: z.string().max(1000),
@@ -333,6 +354,16 @@ const requestSchemas = {
     into,
     /** For `back`: the chat that `session/find_copy` named. */
     chat: sessionId.optional(),
+    /** The move by which that one was named. */
+    known: move.optional(),
+    /**
+     * The other chats that it was, for it to go back to them from there too. `seq`: the last entry of the log they know
+     * of, and for `back` how many of those in `log` they do. `head`: the last commit they have.
+     */
+    twins: z.array(z.object({ chat: sessionId, move, seq, head: commit })).max(50),
+    /** What is in files such as `.env`, in base64. Without `data` one stays where it was. */
+    env: z.array(z.object({ path: z.string().min(1).max(1000), data: z.string().max(400_000).optional() })).max(50),
+    install: z.boolean().optional(),
     /** The last commit it goes on from, and the tree that has what was not committed too. */
     state: z.object({ head: commit, tree: commit }),
     /** Where the chat works in the repository. */
@@ -341,6 +372,8 @@ const requestSchemas = {
     bundle: z.string(),
     ref: z.string().regex(/^refs\/veynode\/[0-9a-f-]{36}$/),
   }),
+  /** Whether that chat has arrived, when the connection was lost before the answer. Waits while it is being laid out. */
+  "session/taken": z.object({ move }),
   /**
    * Stops the turn, so that the agent reads at once what waits in `SessionState.queue`: also when none runs. `stay`: it
    * only stops, and what waits stays there.

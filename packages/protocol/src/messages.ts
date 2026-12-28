@@ -61,11 +61,18 @@ export type Results = {
   "session/branch": { session: Session; prompt: PromptContent[] };
   /** As it is on the other computer. */
   "session/move": Session;
-  /** Null: no copy of the repository is known there. */
-  "session/places": PlacesThere | null;
+  "session/move_when_done": null;
+  "session/stay": null;
+  /**
+   * Null: no copy of the repository is known there. `env`: files such as `.env`, which Git ignores here, by their paths
+   * in the repository. `installs`: the command that gets the packages of the project.
+   */
+  "session/places": (PlacesThere & { env: string[]; installs?: string | undefined }) | null;
   /** `has`: which of the commits are there. */
   "session/find_copy": (PlacesThere & { has: string[] }) | null;
   "session/take": Session;
+  /** Null: it never came. */
+  "session/taken": Session | null;
   "session/cancel": null;
   "session/shell": null;
   "session/prompts": string[];

@@ -1,4 +1,4 @@
-import type { SessionState } from "@veynode/protocol"
+import type { Session, SessionState } from "@veynode/protocol"
 import { Button, atTimeOf } from "@veynode/ui"
 import { type ReactNode, useMemo } from "react"
 
@@ -18,6 +18,10 @@ export type WaitingPromptsProps = {
   onSendNow?: (() => void) | undefined
   /** Takes back one that is sent at a time. */
   onTakeLater?: ((id: string) => void) | undefined
+  /** The chat goes on at another computer after that. */
+  move?: Session["move"]
+  /** It stays here after all. */
+  onStay?: (() => void) | undefined
 }
 
 /**
@@ -31,6 +35,8 @@ export function WaitingPrompts({
   onTakeBack,
   onSendNow,
   onTakeLater,
+  move,
+  onStay,
 }: WaitingPromptsProps) {
   const stays = queue.some((prompt) => prompt.stays)
   return (
@@ -49,7 +55,25 @@ export function WaitingPrompts({
       {later.map((prompt) => (
         <LaterPrompt key={prompt.id} prompt={prompt} goesOnAt={goesOnAt ?? 0} onEdit={() => onTakeLater?.(prompt.id)} />
       ))}
+      {move && <Move move={move} onStay={onStay} />}
     </>
+  )
+}
+
+/** That it goes elsewhere once the agent is done, what it waits for besides, or why it did not go. */
+function Move({ move, onStay }: { move: NonNullable<Session["move"]>; onStay: (() => void) | undefined }) {
+  const { computer, why, failed } = move
+  const words = failed ? `Could not move to ${computer}` : `Moves to ${computer} when done`
+  return (
+    <div data-slot="waiting-prompts" role="status" className="flex items-center justify-end">
+      <p className="min-w-0 px-2 py-1 text-right text-xs text-muted-foreground">
+        {words}
+        {why && <span className="block">{why}</span>}
+      </p>
+      <Button variant="ghost" size="xs" onMouseDown={(event) => event.preventDefault()} onClick={onStay}>
+        {failed ? "OK" : "Cancel"}
+      </Button>
+    </div>
   )
 }
 

@@ -628,7 +628,20 @@ function add(timeline: Growing, event: SessionEvent): void {
       const words =
         event.type === "moved" ? "Continued on" : computer === undefined ? "Branched from" : "Continued from"
       const chat = { id, name: computer ?? title, isElsewhere: computer !== undefined }
-      return push(timeline, { ...base, kind: "notice", tone: "info", title: words, chat }, event.at)
+      push(timeline, { ...base, kind: "notice", tone: "info", title: words, chat }, event.at)
+      const left = event.type === "branch" ? (event.left ?? []) : []
+      if (left.length === 0) return
+      return push(
+        timeline,
+        {
+          ...base,
+          id: `${base.id} left`,
+          kind: "notice",
+          tone: "info",
+          title: `Did not come along: ${left.join(", ")}`,
+        },
+        event.at,
+      )
     }
     case "error":
       finish(timeline, event.at, true)

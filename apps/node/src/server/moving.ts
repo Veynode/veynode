@@ -4,9 +4,11 @@ import { homedir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 
 import { isBusy } from "../acp/base-session";
+import type { AgentSession } from "../acp/session";
 import type { Sessions } from "../acp/sessions";
 import { plainPath } from "../programs";
-import type { SessionStore } from "../store/session-store";
+import type { Leaving, SessionStore, Twin } from "../store/session-store";
+import { envFilesOf, envToGive, installOf, putEnv } from "./moving-env";
 import {
   commitsOf,
   type FolderState,
@@ -25,6 +27,7 @@ import {
   stateOf,
   unpack,
 } from "./moving-git";
+import { LostAnswer } from "./others";
 
 type Options = {
   sessions: Sessions;
@@ -32,13 +35,26 @@ type Options = {
   /** What this computer is called. */
   name: () => string;
   nameOf: (computer: string) => string;
+  isOnline: (computer: string) => boolean;
+  /** Keeps this computer from falling asleep while a chat is on its way. */
+  stayAwake: (sessionId: string, on: boolean) => void;
+  /** One goes by itself, as the person had said: `taken` is what it is there. */
+  onGone: (sessionId: string, taken: Session, computer: string) => void;
   /** Whether a chat can have an agent here. */
   hasAgents: () => boolean;
   ask: <M extends Method>(computer: string, since: number, method: M, params: Params<M>) => Promise<Results[M]>;
 };
 
+/** An agent that is done may begin again at once, such as when something in the background is over. */
+const SETTLE_MS = 2000;
+const KEPT = {
+  command: "A command still runs in the background",
+  prompt: "Something waits to be sent",
+} as const;
 /** Of `session/find_copy`. */
 const MOST_CHATS = 50;
+/** When the connection was lost, the other computer is asked after so long whether it has the chat. */
+const ASKS_AGAIN_MS = [500, 2000, 5000, 10_000];
 /** `%`: the computer it was to go back to. */
 const WHY_NOT_BACK = {
   chat: "The chat it was on % is gone, or has gone on there. Choose a new folder.",
@@ -60,9 +76,80 @@ function inHome(path: string): string | undefined {
 export class Moving {
   readonly #options: Options;
   readonly #under = new Set<string>();
+  /** The moves that are being laid out here. */
+  readonly #taking = new Map<string, Promise<Session>>();
+
+  /** Those that go once their agent is done, each with when it is looked at next. */
+  readonly #timers = new Map<string, Timer>();
+  #isClosed = false;
 
   constructor(options: Options) {
     this.#options = options;
+  }
+
+  /** Something changed beside the sessions, or in what one does in the background, which may never be still. */
+  look(sessionId?: string): void {
+    for (const session of this.#options.sessions.list())
+      if ((sessionId ?? session.id) === session.id) this.hear(session, false);
+  }
+
+  close(): void {
+    this.#isClosed = true;
+    for (const timer of this.#timers.values()) clearTimeout(timer);
+  }
+
+  async plan({ sessionId, ...plan }: Params<"session/move_when_done">): Promise<void> {
+    // The person is still here to hear what cannot be.
+    const { name, found } = await this.#look(sessionId, plan.to, plan.near);
+    const computer = this.#options.nameOf(plan.to);
+    if (!found) throw new Error(notFound(name, computer));
+    if (this.#under.has(sessionId)) throw new Error("This chat is on its way already");
+    this.#options.sessions.withAgent(sessionId).setPlan(plan, { computer });
+  }
+
+  stay(sessionId: string): void {
+    if (this.#under.has(sessionId)) throw new Error("This chat is on its way already");
+    this.#options.sessions.withAgent(sessionId).setPlan(undefined, undefined);
+  }
+
+  /** Something changed in a session. `settles`: it is looked at once nothing has for a moment. */
+  hear({ id, agent, move, status }: Session, settles = true): void {
+    if (agent === undefined || !move || this.#under.has(id) || this.#isClosed) return;
+    // Who goes on here has seen it.
+    if (move.failed) return status === "idle" ? undefined : this.stay(id);
+    if (!settles && this.#timers.has(id)) return;
+    clearTimeout(this.#timers.get(id));
+    this.#timers.set(id, setTimeout(() => void this.#goes(id), SETTLE_MS).unref());
+  }
+
+  async #goes(id: string): Promise<void> {
+    this.#timers.delete(id);
+    const { sessions, nameOf, isOnline, stayAwake } = this.#options;
+    if (this.#isClosed || !sessions.find(id)) return;
+    const chat = sessions.withAgent(id);
+    const { plan } = chat;
+    const { move } = chat.session;
+    if (!plan || !move) return;
+    const computer = nameOf(plan.to);
+    const waitFor = (why: string | undefined) => {
+      if (move.why !== why) chat.setPlan(plan, { computer, why });
+    };
+    const { keptBy } = chat;
+    if (keptBy) return waitFor(keptBy === "work" ? undefined : KEPT[keptBy]);
+    if (!isOnline(plan.to)) return waitFor(notConnected(computer));
+    stayAwake(id, true);
+    try {
+      waitFor(undefined);
+      await this.move({ sessionId: id, ...plan });
+    } catch (error) {
+      if (this.#isClosed || !sessions.find(id)) return;
+      const change = isOnline(plan.to)
+        ? { why: (error as Error).message, failed: true as const }
+        : { why: notConnected(computer) };
+      chat.setPlan(plan, { computer, ...change });
+    } finally {
+      stayAwake(id, false);
+    }
   }
 
   async move(params: Params<"session/move">): Promise<Session> {
@@ -77,8 +164,11 @@ export class Moving {
   }
 
   async places({ sessionId, to, near }: Params<"session/places">): Promise<Results["session/places"]> {
-    const { found } = await this.#look(sessionId, to, near);
-    return found && { copy: found.copy, beside: found.beside, taken: found.taken, back: found.back };
+    const { found, repository } = await this.#look(sessionId, to, near);
+    if (!found) return null;
+    const { top, within } = repository;
+    const { copy, beside, taken, back } = found;
+    return { copy, beside, taken, back, env: await envFilesOf(top), installs: installOf(top, within) };
   }
 
   async #look(sessionId: string, to: string, near: string | undefined) {
@@ -89,10 +179,10 @@ export class Moving {
     if (!repository) throw new Error("Only a chat in a Git repository can go on at another computer");
     const { top, main, roots } = repository;
     const name = basename(main);
-    const chats = Object.keys(twins).slice(-MOST_CHATS).reverse();
+    const chats = Object.entries(twins).map(([chat, { move }]) => ({ chat, move }));
     const found = await this.#options.ask(to, MOVES_SINCE, "session/find_copy", {
       ...{ roots, commits: await commitsOf(top), name, inHome: inHome(main), title, near },
-      ...{ chats, from: sessionId },
+      chats: chats.slice(-MOST_CHATS).reverse(),
     });
     const back = found?.back;
     const twin = back && twins[back.chat];
@@ -100,15 +190,17 @@ export class Moving {
     return { repository, name, found, twin };
   }
 
-  async #move({ sessionId, to, near, into, agent: by }: Params<"session/move">): Promise<Session> {
+  async #move({ sessionId, to, near, into, agent: by, env = [], install }: Params<"session/move">): Promise<Session> {
     const { sessions, store, name, nameOf, ask } = this.#options;
     const chat = sessions.withAgent(sessionId);
+    const arrived = await this.#asksWhetherArrived(chat, to);
+    if (arrived) return arrived;
     chat.mustBeDone();
     const { cwd, title, icon, agent = "" } = chat.session;
     const { repository, name: called, found, twin } = await this.#look(sessionId, to, near);
     const { top, within } = repository;
     const computer = nameOf(to);
-    if (!found) throw new Error(`${called} was not found on ${computer}. Clone it there first, or choose its folder.`);
+    if (!found) throw new Error(notFound(called, computer));
     if (found.has.length === 0)
       throw new Error(`${called} on ${computer} is too far behind. Push here and pull it there first.`);
     const back = into === "back" ? found.back : undefined;
@@ -120,26 +212,89 @@ export class Moving {
     const files = store.filesToGive(sessionId, written, MOST_BYTES);
     const log = Bun.gzipSync(Buffer.from(written));
     if (log.length > MOST_BYTES) throw new Error("This chat is too long to go along");
-    const seq = chat.events.seq;
-    const taken = await ask(to, MOVES_SINCE, "session/take", {
+    const leaving = { ...state, move: crypto.randomUUID(), seq: chat.events.seq, to };
+    const given = {
+      move: leaving.move,
+      twins: chat.twinsToGive(back && twin?.seq).slice(-MOST_CHATS),
       from: { sessionId, computer: name() },
+      env: await envToGive(top, env),
+      install,
       ...{ title, agent, by, icon, files, ref, within, copy: found.copy, near, into },
-      ...{ chat: back?.chat, state: { head: state.head, tree: state.tree } },
+      ...{ chat: back?.chat, known: back && twin?.move, state: { head: state.head, tree: state.tree } },
       config: chat.state.config as unknown as Record<string, unknown>[],
       log: Buffer.from(log).toString("base64"),
       named: { files: store.filesOf(sessionId), tops: [...new Set([top, topAsWritten(cwd, within)])] },
       bundle: bundle.toString("base64"),
-    });
-    // What was said here since is not there: then both are to be seen.
-    const isDone = chat.events.seq === seq && chat.session.status === "idle";
-    chat.hasMoved({ sessionId: taken.id, title: taken.title, computer });
-    chat.setTwin(taken.id, { ...state, seq: isDone ? chat.events.seq : seq });
-    if (isDone) sessions.archive(sessionId, true);
-    return taken;
+    };
+    chat.leaves(leaving);
+    try {
+      const taken = await ask(to, MOVES_SINCE, "session/take", given);
+      this.#hasLeft(chat, leaving, taken);
+      return taken;
+    } catch (error) {
+      if (error instanceof LostAnswer) return await this.#findOut(chat, leaving);
+      chat.leaves(undefined);
+      throw error;
+    }
+  }
+
+  /** What was said here since is not there: then both are to be seen, as when it `stays`. */
+  #hasLeft(chat: AgentSession, leaving: Leaving, taken: Session, stays = false): void {
+    const { to, ...twin } = leaving;
+    const isDone = chat.events.seq === twin.seq && chat.session.status === "idle";
+    const computer = this.#options.nameOf(to);
+    if (chat.plan) this.#options.onGone(chat.session.id, taken, computer);
+    chat.hasMoved({ sessionId: taken.id, title: taken.title, computer }, twin, isDone);
+    if (isDone && !stays) this.#options.sessions.archive(chat.session.id, true);
+  }
+
+  async #findOut(chat: AgentSession, leaving: Leaving): Promise<Session> {
+    const { ask, nameOf } = this.#options;
+    const computer = nameOf(leaving.to);
+    for (const ms of ASKS_AGAIN_MS) {
+      await Bun.sleep(ms);
+      const taken = await ask(leaving.to, MOVES_SINCE, "session/taken", { move: leaving.move }).catch(() => undefined);
+      if (taken === undefined) continue;
+      if (taken) {
+        this.#hasLeft(chat, leaving, taken);
+        return taken;
+      }
+      chat.leaves(undefined);
+      throw new Error(`The connection was lost before ${computer} had this chat. Move it again.`);
+    }
+    throw new Error(
+      `The connection to ${computer} was lost. Move this chat again once it is back, before you go on here.`,
+    );
+  }
+
+  /**
+   * It was given to a computer that never answered. If it did arrive, that is the chat it goes on as, and there is not to
+   * be a second one. Undefined when it can be given away as if nothing had been.
+   */
+  async #asksWhetherArrived(chat: AgentSession, to: string): Promise<Session | undefined> {
+    const { leavingNow: leaving, session } = chat;
+    if (!leaving) return undefined;
+    const { ask, nameOf } = this.#options;
+    const asked = ask(leaving.to, MOVES_SINCE, "session/taken", { move: leaving.move });
+    // Who wants it on another computer does not have to wait for one that may never come back.
+    const taken = leaving.to === to ? await asked : await asked.catch(() => null);
+    if (!taken) {
+      chat.leaves(undefined);
+      return undefined;
+    }
+    const top = (await repositoryOf(session.cwd))?.top;
+    const now = top === undefined ? undefined : await stateOf(top).catch(() => undefined);
+    const isAsItWas = chat.events.seq === leaving.seq && now !== undefined && isSame(now, leaving);
+    const isWanted = isAsItWas && leaving.to === to;
+    this.#hasLeft(chat, leaving, taken, !isWanted);
+    if (isWanted) return taken;
+    throw new Error(
+      `This chat had reached ${nameOf(leaving.to)} before the connection was lost. Go on there, or move it again.`,
+    );
   }
 
   async findCopy(asked: Params<"session/find_copy">): Promise<Results["session/find_copy"]> {
-    const { roots, commits, name, inHome: way, title, near, chats, from } = asked;
+    const { roots, commits, name, inHome: way, title, near, chats } = asked;
     const { sessions, hasAgents } = this.#options;
     if (!hasAgents()) throw new Error("There is no coding agent on that computer. Install one there first.");
     const chosen = near === undefined ? undefined : await repositoryOf(near);
@@ -149,21 +304,21 @@ export class Moving {
     if (copy === undefined) return null;
     const { folder } = await freeName(copy, slugOf(title), await underOf(copy, near));
     const taken = this.#hasWork(copy) ? "work" : (await isClean(copy)) ? undefined : "changes";
-    const back = await this.#backTo(chats, from);
+    const back = await this.#backTo(chats);
     return {
       ...{ copy, beside: plainPath(folder), taken, has: await known(copy, commits) },
       back: back && { chat: back.chat.session.id, folder: plainPath(back.top), taken: back.taken },
     };
   }
 
-  /** The first of these chats that is still here with its folder and was the one that now asks, `from`. */
-  async #backTo(chats: string[], from: string) {
+  /** The first of these chats that is still here with its folder and had a part in that move. */
+  async #backTo(chats: Params<"session/find_copy">["chats"]) {
     const { sessions } = this.#options;
     const isHere = new Set(sessions.list().flatMap(({ id, agent }) => (agent === undefined ? [] : [id])));
-    for (const id of chats) {
+    for (const { chat: id, move } of chats) {
       if (!isHere.has(id)) continue;
       const chat = sessions.withAgent(id);
-      const twin = chat.twins[from];
+      const twin = Object.values(chat.twins).find(isOwn(move));
       const repository = twin && (await repositoryOf(chat.session.cwd));
       if (!repository) continue;
       const { top, within } = repository;
@@ -183,7 +338,25 @@ export class Moving {
   }
 
   async take(params: Params<"session/take">): Promise<Session> {
-    const { from, ref, title, copy, near, into, within, state } = params;
+    const taking = this.#take(params);
+    this.#taking.set(params.move, taking);
+    try {
+      return await taking;
+    } finally {
+      this.#taking.delete(params.move);
+    }
+  }
+
+  async taken(move: string): Promise<Session | null> {
+    const taking = await this.#taking.get(move)?.catch(() => undefined);
+    if (taking) return taking;
+    const { sessions } = this.#options;
+    const all = sessions.list().filter(({ agent }) => agent !== undefined);
+    return all.find(({ id }) => sessions.withAgent(id).hasArrivedBy(move)) ?? null;
+  }
+
+  async #take(params: Params<"session/take">): Promise<Session> {
+    const { ref, title, copy, near, into, within, state } = params;
     if (into === "copy" && this.#hasWork(copy)) throw new Error("An agent is at work in this folder");
     // Before anything is made: a log that cannot be read fails here.
     const log = Buffer.from(Bun.gunzipSync(Buffer.from(params.log, "base64"))).toString();
@@ -195,11 +368,13 @@ export class Moving {
       const cwd = join(folder, within);
       const isThere = !relative(folder, cwd).startsWith("..") && existsSync(cwd);
       const now = await stateHere(folder, state);
+      const left = await putEnv(folder, params.env);
       const taken = this.#options.sessions.take(params, {
         cwd: isThere ? plainPath(cwd).replace(/\/$/, "") : folder,
-        ...{ top: folder, log },
+        ...{ top: folder, log, left },
       });
-      this.#remember(taken.id, from.sessionId, now);
+      this.#remember(taken.id, params, now);
+      if (params.install) this.#install(taken.id, folder, isThere ? within : "");
       return taken;
     } catch (error) {
       await undo();
@@ -208,16 +383,18 @@ export class Moving {
   }
 
   async #takeBack(params: Params<"session/take">, packed: { bundle: Buffer; ref: string }, log: string) {
-    const { from, chat: id, state } = params;
-    const back = id === undefined ? undefined : await this.#backTo([id], from.sessionId);
+    const { chat: id, known: move, state } = params;
+    const back = id !== undefined && move !== undefined ? await this.#backTo([{ chat: id, move }]) : undefined;
     if (!back || back.taken) throw new Error(WHY_NOT_BACK[back?.taken ?? "chat"].replace("%", this.#options.name()));
     const { chat, twin, top, written } = back;
     const { undo } = await layBack(top, twin, packed);
     try {
       const now = await stateHere(top, state);
       if (chat.hasGoneOn(twin)) throw new Error(WHY_NOT_BACK.chat.replace("%", this.#options.name()));
-      const taken = this.#options.sessions.takeBack(chat.session.id, params, { top: written, log });
-      this.#remember(taken.id, from.sessionId, now);
+      const left = await putEnv(top, params.env);
+      const { seq } = chat.events;
+      const taken = this.#options.sessions.takeBack(chat.session.id, params, { top: written, log, left });
+      this.#remember(taken.id, params, now, seq);
       return taken;
     } catch (error) {
       await undo();
@@ -225,12 +402,38 @@ export class Moving {
     }
   }
 
-  /** So that it can go back from here, and come again. */
-  #remember(id: string, twin: string, state: FolderState | undefined): void {
+  /** In a terminal beside the chat, for the person to see how it goes. */
+  #install(id: string, top: string, within: string): void {
+    const command = installOf(top, within);
+    if (command)
+      void this.#options.sessions
+        .withAgent(id)
+        .terminals.start(command)
+        .catch(() => {});
+  }
+
+  /** So that it can go back from here to where it was, and come again. `after`: the entry behind which its log went. */
+  #remember(id: string, given: Params<"session/take">, state: FolderState | undefined, after = 0): void {
+    const { move, from, twins } = given;
     const chat = this.#options.sessions.withAgent(id);
-    if (state) chat.setTwin(twin, { ...state, seq: chat.events.seq });
+    if (!state) return chat.arrived(move, undefined);
+    const { branch } = state;
+    const others = twins.filter((one) => one.chat !== id);
+    chat.arrived(move, {
+      ...Object.fromEntries(others.map(({ chat, seq, ...known }) => [chat, { ...known, seq: after + seq, branch }])),
+      [from.sessionId]: { ...state, move, seq: chat.events.seq },
+    });
   }
 }
+
+const notFound = (name: string, computer: string) =>
+  `${name} was not found on ${computer}. Clone it there first, or choose its folder.`;
+const notConnected = (computer: string) => `${computer} is not connected now`;
+
+const isOwn =
+  (move: string) =>
+  (twin: Twin): twin is Required<Twin> =>
+    twin.move === move && twin.tree !== undefined;
 
 /**
  * How a folder is that was just laid out. Undefined when it is not as it was sent, such as where Git ignores other files:

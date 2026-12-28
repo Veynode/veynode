@@ -587,7 +587,7 @@ export class Sessions {
   /** A chat from another computer goes on here, in this folder. Its agent, or another one of here, is told all of it. */
   take(
     { from, title, agent, by, config, icon, files, named }: Params<"session/take">,
-    { cwd, top, log }: { cwd: string; top: string; log: string },
+    { cwd, top, log, left }: { cwd: string; top: string; log: string; left: string[] },
   ): Session {
     const here = this.#agents.installed();
     const isHere = (wanted: string | undefined) => here.find(({ id }) => id === wanted);
@@ -610,7 +610,7 @@ export class Sessions {
       );
       this.#store.save(record);
       const added = this.#add(program, record);
-      added.begunFrom({ id: from.sessionId, title }, from.computer);
+      added.begunFrom({ id: from.sessionId, title }, { computer: from.computer, left });
       this.#listener.onSession(added.session);
       added.prepare();
       return added.session;
@@ -625,7 +625,7 @@ export class Sessions {
   takeBack(
     id: string,
     { from, title, agent, by, icon, files, named }: Params<"session/take">,
-    { top, log }: { top: string; log: string },
+    { top, log, left }: { top: string; log: string; left: string[] },
   ): Session {
     const chat = this.withAgent(id);
     chat.mustBeDone();
@@ -635,7 +635,7 @@ export class Sessions {
     ]);
     const events = text.split("\n").flatMap((line) => (line ? [JSON.parse(line) as SessionEvent] : []));
     this.#store.receiveFiles(id, files);
-    chat.comesBack(events, { id: from.sessionId, title, icon }, from.computer);
+    chat.comesBack(events, { id: from.sessionId, title, icon }, { computer: from.computer, left });
     this.archive(id, false);
     const wanted = this.#agents.installed().find((one) => one.id === (by ?? agent));
     if (wanted && wanted.id !== chat.session.agent) this.changeAgent(id, wanted.id);

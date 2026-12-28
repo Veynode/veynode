@@ -20,6 +20,9 @@ const REST_MS = 90_000;
 const LOOK_MS = 10_000;
 const NOT_CONNECTED = "is not connected now";
 
+/** The line broke after something was asked: nobody here knows whether it was done. */
+export class LostAnswer extends Error {}
+
 /**
  * The other computers, for the agents of this one. One is called when an agent wants something there, and not before: a
  * connection that is always open would keep the relay awake for nothing. On its line this node is what a page is.
@@ -159,7 +162,7 @@ class Line {
     this.#stream.close();
     this.#ready.reject(new Error("That computer cannot be reached"));
     for (const { reject } of this.#waiting.values())
-      reject(new Error("That computer went away. It may have been done all the same"));
+      reject(new LostAnswer("That computer went away. It may have been done all the same"));
     this.#waiting.clear();
     this.#on.onEnd(isLost);
   }

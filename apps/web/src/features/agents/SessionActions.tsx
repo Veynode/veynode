@@ -97,7 +97,7 @@ export function SessionMenuItems({ session, onRename }: { session: Session; onRe
       )}
       {move && (
         <DropdownMenuSub>
-          <DropdownMenuSubTrigger disabled={move.isBusy}>{NAMES.move}</DropdownMenuSubTrigger>
+          <DropdownMenuSubTrigger>{NAMES.move}</DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-52">
             {move.places.map((place) => (
               <DropdownMenuItem

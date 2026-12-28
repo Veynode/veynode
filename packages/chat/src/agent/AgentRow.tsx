@@ -1,10 +1,11 @@
 import { linkedPicture, mediaType } from "@veynode/protocol"
 import { Bubble, BubbleContent, Message, MessageContent } from "@veynode/ui"
 import { type DrawLinked, DrawLinkedContext, MessageResponse } from "@veynode/ui/markdown"
-import { memo, type ReactNode, use, useCallback } from "react"
+import { memo, type ReactNode, use, useCallback, useRef, useState } from "react"
 
 import { ThinkingLine } from "../parts/ThinkingLine"
 import { TimeMark } from "../parts/TimeMark"
+import { useOpening } from "../transcript/use-glide"
 import { AskedCard } from "./AskedCard"
 import { AttachedFile } from "./AttachedFile"
 import { SaidText } from "./mentions"
@@ -178,15 +179,11 @@ function Thought({ item, streaming, onSteps }: ThoughtProps) {
   )
 }
 
-/** A file that was sent. A press on a video or a sound plays it. */
-function SentFileCard({
-  id,
-  at,
-  picture,
-  video,
-  ...sent
-}: Omit<SentFile, "opens" | "ran" | "pictures"> & { id: string; picture?: ReactNode }) {
-  const open = use(OpenMediaContext)
+type SentFileCardProps = Omit<SentFile, "opens" | "ran" | "pictures"> & { id: string; picture?: ReactNode }
+
+/** A file that was sent. */
+function SentFileCard({ picture, ...file }: SentFileCardProps) {
+  const { id: _, at: __, video: ___, ...sent } = file
   if (picture)
     return (
       <div data-slot="sent-head" className="rounded-2xl bg-muted">
@@ -194,20 +191,51 @@ function SentFileCard({
         <AttachedFile {...sent} sticker={null} className="py-2 pr-4 pl-2.5" />
       </div>
     )
-  if (video && at !== undefined)
-    return <VideoTile id={id} name={sent.name} path={at} video={video} onOpen={open ? () => open(at) : undefined} />
+  if (mediaType(sent.name) !== undefined) return <SentMedia {...file} />
+  return <AttachedFile {...sent} className="bg-muted py-2 pr-4 pl-2.5" />
+}
+
+/**
+ * A video or a sound that was sent. A press plays it. How large a video is the node says a little after it was sent: its
+ * card opens to it then.
+ */
+function SentMedia({ id, at, video, ...sent }: Omit<SentFileCardProps, "picture">) {
+  const open = use(OpenMediaContext)
+  const box = useRef<HTMLDivElement>(null)
+  const film = at === undefined ? undefined : video
+  const [wasCard, setWasCard] = useState(film === undefined)
+  const [opens, setOpens] = useState(false)
+  if (film && wasCard) {
+    setWasCard(false)
+    setOpens(true)
+  }
+  useOpening(box, opens, () => setOpens(false))
   const card = <AttachedFile {...sent} className="bg-muted py-2 pr-4 pl-2.5" />
-  if (!open || at === undefined || mediaType(at) === undefined) return card
+  const play = open && at !== undefined ? () => open(at) : undefined
   return (
-    <button
-      type="button"
-      data-slot="sent-media"
-      aria-label={`Play ${sent.name}`}
-      className="max-w-full min-w-0 rounded-2xl text-left"
-      onClick={() => open(at)}
-    >
-      {card}
-    </button>
+    <div ref={box} data-slot="sent-media" data-opens={opens ? "" : undefined}>
+      {film ? (
+        <>
+          <VideoTile id={id} name={sent.name} path={at} video={film} onOpen={play} />
+          {opens && (
+            <div data-slot="sent-was" aria-hidden>
+              {card}
+            </div>
+          )}
+        </>
+      ) : play ? (
+        <button
+          type="button"
+          aria-label={`Play ${sent.name}`}
+          className="max-w-full min-w-0 rounded-2xl text-left"
+          onClick={play}
+        >
+          {card}
+        </button>
+      ) : (
+        card
+      )}
+    </div>
   )
 }
 

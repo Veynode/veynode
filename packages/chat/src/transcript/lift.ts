@@ -68,8 +68,10 @@ function moving(card: Element, from: DOMRect, inFrame: boolean): () => void {
     // One that is wider in the talk opens to that, or it would hang out of the screen at first.
     const more = Math.max(0, to.width - from.width)
     if (more === 0) return () => animate(card, slide(translate, GLIDE), { ms, inFrame })
-    // The last part of a message is in a box with its time, which has no corners itself.
-    const itself = card.matches('[data-slot="sent-last"]') ? (card.firstElementChild ?? card) : card
+    // The last part of a message is in a box with its time, and a video in one that opens. They have no corners.
+    let itself = card
+    while (itself.matches('[data-slot="sent-last"], [data-slot="sent-media"]') && itself.firstElementChild)
+      itself = itself.firstElementChild
     const corner = getComputedStyle(itself).borderTopLeftRadius
     const small = { translate, clipPath: `inset(0px ${more}px 0px 0px round ${corner})`, easing: GLIDE }
     const there = { translate: "0 0", clipPath: `inset(0px 0px 0px 0px round ${corner})` }

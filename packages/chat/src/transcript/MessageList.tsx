@@ -172,7 +172,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
 
   // What comes pushes the talk up. The place it opens at is just there.
   const onFollow = (px: number) => {
-    if (still || line.isFolding()) return
+    if (still || line.isFolding() || content.current?.querySelector("[data-opens]")) return
     // Has it grown itself, it goes up as well.
     const waits = lowHeight.current > 0
     const rests = waits && low.current?.offsetHeight === lowHeight.current

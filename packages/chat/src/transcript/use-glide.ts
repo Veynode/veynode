@@ -1,5 +1,5 @@
 import { duration, ease } from "@veynode/ui"
-import { type RefObject, useLayoutEffect, useMemo, useRef } from "react"
+import { type RefObject, useEffectEvent, useLayoutEffect, useMemo, useRef } from "react"
 
 import { type Curve, goingOn, pace, speedAt } from "./pace"
 
@@ -105,6 +105,33 @@ export function useWidthGlide(box: RefObject<HTMLElement | null>, words: string 
     const easing = curve(ease.morph)
     running.current = animate(el, [{ width: `${from}px`, easing }, { width: `${to}px` }], { ms: duration.glide * 1000 })
   }, [box, words])
+}
+
+/**
+ * A box in the talk opens from the size it had to the one it has when `opens` is set, and `onOpen` is called when it is
+ * there. What it was lies over it (`sent-was`) and fades. The talk goes up with it frame by frame: it has `data-opens` meanwhile, by which MessageList knows.
+ */
+export function useOpening(box: RefObject<HTMLElement | null>, opens: boolean, onOpen: () => void) {
+  const look = useRef<Keyframe>(undefined)
+  const done = useEffectEvent(onOpen)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const from = look.current
+    // In parts of a px, or the last word of a card would not fit any more.
+    const { width, height } = getComputedStyle(el)
+    const to = { width, height, borderRadius: getComputedStyle(el.firstElementChild ?? el).borderTopLeftRadius }
+    look.current = to
+    if (!opens) return
+    if (!from || still()) return done()
+    const ms = duration.glide * 1000
+    const opening = animate(el, [{ ...from, easing: curve(ease.morph) }, to], { ms })
+    // Not in CSS: Safari would begin that earlier, and be done before the box is any larger.
+    const was = el.querySelector('[data-slot="sent-was"]')
+    if (was) animate(was, [{ opacity: 1, easing: curve(ease.morph) }, { opacity: 0 }], { ms })
+    opening.onfinish = () => done()
+    return () => opening.cancel()
+  }, [box, opens])
 }
 
 export const curve = (points: readonly number[]) => `cubic-bezier(${points.join(",")})`

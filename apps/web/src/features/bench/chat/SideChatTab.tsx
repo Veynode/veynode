@@ -27,10 +27,12 @@ export function SideChatTab({ session, tab }: { session: Session; tab: Extract<B
       <SessionRoom
         session={side}
         action={
-          answer !== undefined && (
+          timeline.items.length > 0 && (
             <ChatAction
               icon={<CornerDownLeftIcon />}
+              away={answer === undefined}
               onClick={() => {
+                if (answer === undefined) return
                 unsent.add(session.id, answer)
                 talk.show()
               }}

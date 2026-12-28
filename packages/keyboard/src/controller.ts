@@ -26,7 +26,7 @@
  * browser scrolls to the field. Only the state is published there.
  */
 import { caretLine, scrollToCaret } from "./caret";
-import { isBusy, placesAgain, placesIn, showsThrough, slide, slidesBetween, wayInOf } from "./glide";
+import type { Part } from "./glide";
 import {
   type ElementKind,
   dragDismisses,
@@ -407,6 +407,12 @@ export function avoidKeyboard(element: HTMLElement, apply?: (px: number) => void
  */
 export const END_ANCHOR_ATTRIBUTE = "data-stack-scroll";
 
+let glide: typeof import("./glide") | undefined;
+/** Gets what has the browser draw the move. Until it is here, or if it cannot be had, the page moves by the frame. */
+export const loadGlide = async (): Promise<void> => {
+  glide ??= await import("./glide").catch(() => undefined);
+};
+
 export function installKeyboard(options: KeyboardOptions = {}): () => void {
   if (typeof window === "undefined" || typeof document === "undefined") return () => {};
   const root = options.root ?? document.documentElement;
@@ -415,6 +421,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   installed.add(root);
 
   const ios = onIos(navigator);
+  if (ios) void loadGlide();
   const undoResize = ios ? undefined : askToResize();
   lastLift = ios ? keptLift() : 0;
   const motions: Record<KeyboardDirection, KeyboardMotion> = { ...IOS_KEYBOARD_MOTION, ...options.motion };
@@ -669,8 +676,8 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
    * What moved with the keyboard goes back with it: it keeps its layer meanwhile, or the first frames of
    * the way back are spent on making one. By `opacity`, which unlike `transform` leaves a `fixed` box inside alone.
    */
-  let layers = new Map<HTMLElement, string>();
-  const keepLayers = (els: readonly HTMLElement[]): void => {
+  let layers = new Map<Part, string>();
+  const keepLayers = (els: readonly Part[]): void => {
     for (const [el, before] of layers) if (!els.includes(el)) el.style.willChange = before;
     layers = new Map(els.map((el) => [el, layers.get(el) ?? el.style.willChange]));
     for (const el of els) el.style.willChange = "opacity";
@@ -700,15 +707,19 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   /** Starts the move to `to`. `false`: not one for this, and the page is laid out as it is seen. */
   const fly = (): boolean => {
     // What moves in a frame is not ours to slide: the frame gets shorter with the keyboard, and its page follows.
-    if (!ios || documentMode || forFrame || pannedFrom > 0 || typeof root.animate !== "function") return false;
+    if (!ios || !glide || documentMode || forFrame || pannedFrom > 0) return false;
+    if (typeof root.animate !== "function") return false;
+    const { isBusy, placesAgain, placesIn, showsThrough, slide, slidesBetween, wayInOf } = glide;
     const height = layoutHeight();
-    // Laid out for a keyboard that is up, a box ends that much higher than it can.
-    const seen = placesIn(document.body, height - Math.max(shown, from, to) - shown - 1, height);
-    drop();
     const typing = field();
     // A sheet that has just opened goes the rest of its way in with the keyboard, as one move. Of two at once iOS draws
     // each from another moment after the stop for the focus, and the sheet leaps back and forth.
     const wayIn = typing && to > from ? wayInOf(typing) : undefined;
+    const but = wayIn?.animations ?? [];
+    // Laid out for a keyboard that is up, a box ends that much higher than it can.
+    const line = height - Math.max(shown, from, to) - shown - 1;
+    const seen = placesIn(document.body, line, height, [...but, ...(flight?.parts ?? [])]);
+    drop();
     wayIn?.skip();
     const areas = new Map(
       (typing ? scrollersOf(typing) : []).map((area) => [area, { before: area.scrollTop, after: 0 }]),
@@ -719,12 +730,12 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     // Laid out right after the field lost the focus, iOS at times scrolls the window to the end of a page that runs
     // under its bars. Measured there, the whole page would leap down by that much and glide back.
     holdPan();
-    const laid = placesAgain(seen);
+    const laid = placesAgain(seen, but);
     let end = laid;
     if (to > low) {
       write(to);
       reveal(false);
-      end = placesAgain(seen);
+      end = placesAgain(seen, but);
       for (const [area, at] of areas) areas.set(area, { ...at, after: area.scrollTop });
       const moved = panned > 0;
       write(low);
@@ -742,7 +753,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       for (const area of areas.keys()) areas.set(area, { before: area.scrollTop, after: area.scrollTop });
     }
     const slides = slidesBetween(seen, laid, end);
-    const drawable = !isBusy(slides, wayIn?.animations ?? []) && !showsThrough(slides, laid, to > low ? end : seen);
+    const drawable = !isBusy(slides, but) && !showsThrough(slides, seen, laid, end, to > low ? end : seen);
     // Whoever draws it, it sets off from here: the look at the page took its time, and would be a jump at the start.
     const { duration, curve, lead = 0 } = motion;
     const wait = (to > 0 ? SETUP_MS : SETUP_DOWN_MS) - lead;
@@ -753,7 +764,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       write(from); // a frame may be drawn before the first step
       return false;
     }
-    for (const animation of wayIn?.animations ?? []) animation.finish();
+    for (const animation of but) animation.finish();
     const held = to > 0 ? wait : HELD_UP_MS;
     startedAt = performance.now() + held;
     const parts = slide(slides, { duration, easing: `cubic-bezier(${curve.join()})`, wait: held });

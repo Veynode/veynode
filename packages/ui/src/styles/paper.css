@@ -42,9 +42,10 @@ body,
       --engrave: none;
     }
   }
-  /* What is not seen through is a hole in the dark glass. */
+  /* What is not seen through is a hole in the dark glass. With less paper a bright window behind makes it so grey that the
+     quiet words of the list are lost. */
   html.dark[data-glass] {
-    --paper: color-mix(in srgb, var(--paper-color) 50%, transparent);
+    --paper: color-mix(in srgb, var(--paper-color) 65%, transparent);
     --sidebar-accent: rgb(255 255 255 / 0.14);
   }
 }

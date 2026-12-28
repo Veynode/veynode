@@ -89,7 +89,7 @@ Read from the top and take the first row that fits.
 
 ### E. Animation
 
-- **E1** Follow the system keyboard's curve: iOS 400 ms up, 250 ms down. On Android the page changes size in one step, as the system has it. `stack`
+- **E1** Follow the system keyboard's curve: iOS 400 ms up, 250 ms down. A page that could not set off with it catches up on the way and is there when the keyboard is. On Android the page changes size in one step, as the system has it. `stack`
 - **E2** Move in one direction only: on the way up, do not overshoot and fall back, and do not move a little first and then wait. `stack`
 - **E3** When the target changes midway, continue from the current position. `stack`
 - **E4** With "Reduce motion" on, go straight to the end position. `stack`

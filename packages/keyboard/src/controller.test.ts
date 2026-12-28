@@ -1958,6 +1958,7 @@ describe("drawn by the browser", () => {
     cancelled: boolean;
     /** Where it was moved on to. */
     readonly movedTo: () => number | undefined;
+    readonly rate: () => number | undefined;
   }
   let slides: Slide[] = [];
   let width: PropertyDescriptor | undefined;
@@ -1966,16 +1967,30 @@ describe("drawn by the browser", () => {
     width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
     Object.defineProperty(HTMLElement.prototype, "offsetWidth", { value: 402, configurable: true });
     Object.assign(HTMLElement.prototype, { checkVisibility: () => true, getAnimations: () => [] });
-    setAnimate(function (this: HTMLElement, frames: { transform?: string; translate?: string }[]) {
+    type Frame = { transform?: string; translate?: string };
+    setAnimate(function (this: HTMLElement, frames: Frame[], { fill }: { fill?: string } = {}) {
       let end = (): void => {};
       let fail: (reason: Error) => void = () => {};
       const finished = new Promise<void>((resolve, reject) => {
         end = resolve;
         fail = reject;
       });
-      const [from = "", to = ""] = [frames[0]!, frames.at(-1)!].map((frame) => frame.transform ?? frame.translate);
-      const animation: { currentTime?: number } = {};
-      const slide = { el: this, from, to, end, cancelled: false, movedTo: () => animation.currentTime };
+      // Until one that only fills forwards begins, the page's own thread has the part, by its style.
+      const first =
+        fill === "forwards" ? (frames[0]!.transform ? this.style : { translate: this.style.translate }) : frames[0]!;
+      const [from = "", to = ""] = [first, frames.at(-1)!].map(
+        (frame) => (frame as Frame).transform ?? frame.translate,
+      );
+      const animation: { currentTime?: number; playbackRate?: number } = {};
+      const slide = {
+        el: this,
+        from,
+        to,
+        end,
+        cancelled: false,
+        movedTo: () => animation.currentTime,
+        rate: () => animation.playbackRate,
+      };
       slides.push(slide);
       const cancel = (): void => {
         slide.cancelled = true;
@@ -2055,6 +2070,29 @@ describe("drawn by the browser", () => {
     expect(cssVar("--stack-keyboard")).toBe("330px");
     expect(field.style.caretColor).toBe("");
     expect(slides.every((s) => s.cancelled)).toBe(true);
+  });
+
+  test("the way up is looked at once where it ends and once where it starts, each lays out the whole page", async () => {
+    const { field, bar } = chat();
+    const values: string[] = [];
+    const { setProperty } = root().style;
+    root().style.setProperty = function (name: string, value: string) {
+      if (name === "--stack-keyboard") values.push(value);
+      setProperty.call(this, name, value);
+    };
+    try {
+      field.focus();
+      viewport.set(384);
+      expect(values).toEqual(["330px", "0px"]);
+      // The page's own thread moves it until the system does, and leaves nothing behind.
+      expect(bar.style.transform).toBe("translateY(0px)");
+      advance(50);
+      expect(bar.style.transform).toMatch(/^translateY\(-\d/);
+      await landed();
+      expect(bar.style.transform).toBe("");
+    } finally {
+      root().style.setProperty = setProperty;
+    }
   });
 
   test("the page keeps its own values through all of it, so that what is in it is not restyled for the looks", async () => {
@@ -2167,6 +2205,22 @@ describe("drawn by the browser", () => {
     expect(had).toEqual([undefined, undefined]);
     advance(32);
     expect(slides.map((s) => s.movedTo())).toEqual([984, 984]);
+  });
+
+  test("the way down takes less time by what the keyboard has gone alone", async () => {
+    const { field } = chat();
+    field.focus();
+    viewport.set(384);
+    await landed();
+    slides = [];
+    field.blur();
+    advance(16);
+    expect(slides.map((s) => s.rate())).toEqual([undefined, undefined]);
+    clock.now += 40;
+    advance(16);
+    const [rate = 0] = slides.map((s) => s.rate());
+    expect(rate).toBeGreaterThan(225 / 185);
+    expect(rate).toBeLessThanOrEqual(225 / 140);
   });
 
   test("turned round half way, it goes on from there and never lands twice", async () => {

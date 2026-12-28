@@ -13,7 +13,8 @@ const scaleOf = (size: number, usual: number): number => (size > 0 ? Math.min(MO
 
 /**
  * Has the words of the chats as large as the person has text on their phone: `--text-scale`, which ai.css and
- * composer.css of @veynode/ui take. iOS says it by its font for text, Android by a variable, and both change it at once.
+ * composer.css of @veynode/ui take. iOS says it by its font for text and changes it at once, Android by a variable:
+ * Chrome loads the page anew when it changes.
  * To be called before a chat is drawn.
  */
 export function followTextSize(): void {

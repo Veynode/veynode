@@ -18,8 +18,10 @@ const { compare } = new Intl.Collator("en", { numeric: true });
 
 /** The folders in a folder, by name, without the hidden ones. One that is only linked to is where it really is. */
 export async function listFolders(path: string = homedir()): Promise<Folder> {
-  if (isWindows && path === DISKS) return { path: DISKS, parent: null, folders: disks() };
-  const here = resolve(path);
+  const target =
+    path === "~" ? homedir() : path.startsWith("~/") || path.startsWith("~\\") ? join(homedir(), path.slice(2)) : path;
+  if (isWindows && target === DISKS) return { path: DISKS, parent: null, folders: disks() };
+  const here = resolve(target);
   const parent = dirname(here);
   // macOS asks the person meanwhile, and answers so when they said no. What a folder's own rights forbid is EACCES.
   const entries = await readdir(here, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {

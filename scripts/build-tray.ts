@@ -1,6 +1,6 @@
 /**
  * Builds the program that has Veynode beside the clock of Windows: `bun scripts/build-tray.ts <program> <win32-x64 |
- * win32-arm64>`, by Zig. `bring-programs.ts` puts it beside the node, whose `src/server/tray.ts` starts it. So the
+ * win32-arm64>`, by Zig. `bring-for-windows.ts` puts it beside the node, whose `src/server/tray.ts` starts it. So the
  * window's Electron need not run for an icon.
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";

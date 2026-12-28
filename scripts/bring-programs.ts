@@ -1,26 +1,18 @@
 /**
  * Puts the programs that are not ours beside the compiled node: agent-desktop, for computer use, agent-browser, for web
- * pages, and the engine of screen-relay, for the desktop. On a Mac also the two programs that hold the permissions, for
- * computer use and the desktop and for all else, the one that knows the displays and the one that knows the apps, and
- * elsewhere the one that hears both Ctrl keys. On Windows the one that is beside the clock. On both the one through which a
- * page speaks.
+ * pages, and the engine of screen-relay, for the desktop. What only one system has is in its `bring-for-<system>.ts`:
+ * here it would be a new runtime for all of them (runtime-version.ts).
  * `bun scripts/bring-programs.ts <dist>`, after the node itself is built there.
  *
  * With `VEYNODE_SIGN_IDENTITY`, a "Developer ID Application" certificate in the keychain, it signs them all and the node.
  */
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { buildMacIcon } from "./build-mac-icon";
-import { buildDisplays } from "./build-displays";
-import { buildVoice, buildVoiceForWindows } from "./build-voice";
-import { buildMacApps } from "./build-mac-apps";
-import { buildNotices } from "./build-notices";
-import { buildHolders } from "./build-holder";
+import { bringForLinux } from "./bring-for-linux";
+import { bringForMac } from "./bring-for-mac";
+import { bringForWindows } from "./bring-for-windows";
 import { buildScreenRelay } from "./build-screen-relay";
-import { buildTray } from "./build-tray";
-import { buildWindowKeys } from "./build-window-keys";
 import { download } from "./download";
 
 const dist = resolve(process.argv[2] ?? "");
@@ -28,7 +20,6 @@ const dist = resolve(process.argv[2] ?? "");
 const kind =
   process.env.VEYNODE_TARGET?.replaceAll(/^bun-|-baseline$/g, "").replace("windows", "win32") ||
   `${process.platform}-${process.arch}`;
-const isMac = kind.startsWith("darwin-");
 const end = kind.startsWith("win32-") ? ".exe" : "";
 
 const from = join(import.meta.dir, "../apps/node/node_modules/agent-desktop");
@@ -85,35 +76,6 @@ const isWhole = process.platform === "darwin" || !!process.env.VEYNODE_TARGET;
 if (isWhole) await buildScreenRelay(join(dist, "screen-relay"), kind);
 else console.warn("No engine for the desktop: `screen-relay install` makes one");
 
-if (!isMac && isWhole) await buildWindowKeys(join(dist, `window-keys${end}`), kind);
-if (end && isWhole) await buildTray(join(dist, "tray.exe"), kind);
-if (end && isWhole) await buildVoiceForWindows(join(dist, "voice.exe"), kind);
-
-const identity = process.env.VEYNODE_SIGN_IDENTITY;
-if (isMac) await buildHolders(join(dist, "holder"), identity);
-if (isMac) await buildNotices(join(dist, "holder/notices"), identity);
-// Of the window: see build-window.ts.
-if (isMac) await buildMacIcon(join(dist, "icon.icns"), dist);
-if (isMac) await buildDisplays(join(dist, "displays"), identity);
-if (isMac) await buildVoice(join(dist, "voice"), identity);
-if (isMac) await buildMacApps(join(dist, "mac-apps"), identity);
-if (isMac && identity) {
-  // Bun compiles while it runs, which macOS otherwise forbids a signed program.
-  const entitlements = join(tmpdir(), `veynode-${process.pid}.plist`);
-  const may = ["allow-jit", "allow-unsigned-executable-memory", "disable-library-validation"];
-  writeFileSync(
-    entitlements,
-    `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>${may
-      .map((name) => `<key>com.apple.security.cs.${name}</key><true/>`)
-      .join("")}</dict></plist>`,
-  );
-  const sign = (path: string, ...more: string[]) =>
-    // Only Apple's time makes it good for notarization. A signature of nobody's cannot have it.
-    Bun.$`codesign --force --options runtime ${identity === "-" ? "--timestamp=none" : "--timestamp"} --sign ${identity} ${more} ${join(dist, path)}`.quiet();
-  await sign("computer/agent-desktop-macos-helper");
-  await sign("computer/agent-desktop");
-  await sign("browser/agent-browser");
-  await sign("screen-relay/relay-engine");
-  await sign("veynode", "--entitlements", entitlements);
-  rmSync(entitlements);
-}
+if (kind.startsWith("darwin-")) await bringForMac(dist);
+else if (isWhole && end) await bringForWindows(dist, kind);
+else if (isWhole) await bringForLinux(dist, kind);

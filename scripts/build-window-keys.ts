@@ -1,6 +1,6 @@
 /**
  * Builds the program that hears both Ctrl keys, for Windows and for Linux with X11: `bun scripts/build-window-keys.ts
- * <program> <win32-x64 | win32-arm64 | linux-x64 | linux-arm64>`, by Zig. `bring-programs.ts` puts it beside the node,
+ * <program> <win32-x64 | win32-arm64 | linux-x64 | linux-arm64>`, by Zig. `bring-for-windows.ts` and `bring-for-linux.ts` put it beside the node,
  * whose `src/mcp/front-window.ts` starts it. Of the keyboard it keeps only whether something else was pressed meanwhile.
  * A Mac has `build-mac-apps.ts` for that. Under Wayland no program hears the keys of another one.
  */

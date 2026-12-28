@@ -1,7 +1,7 @@
 /**
  * Builds what Electron runs for `vn desktop` and for the web pages in the tabs, and what records these in other
  * browsers (`apps/node/src/main/window/`), into the folder that is given. On a Mac with the icon that its Dock shows:
- * other systems cannot make one, so what is released has that among its programs (bring-programs.ts).
+ * other systems cannot make one, so what is released has that among its programs (bring-for-mac.ts).
  */
 import { mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";

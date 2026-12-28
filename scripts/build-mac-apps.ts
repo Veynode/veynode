@@ -1,6 +1,6 @@
 /**
  * Builds the program that knows the apps of a Mac, makes pictures of windows small, hears both Command keys, and has Veynode in the menu bar.
- * `bring-programs.ts` puts it beside the node, whose `src/bench/apps.ts`, `src/bench/windows.ts`, `src/mcp/front-window.ts` and `src/server/tray.ts` start it. It needs no permission of macOS: of the keyboard it
+ * `bring-for-mac.ts` puts it beside the node, whose `src/bench/apps.ts`, `src/bench/windows.ts`, `src/mcp/front-window.ts` and `src/server/tray.ts` start it. It needs no permission of macOS: of the keyboard it
  * hears only which of ⌘ ⇧ ⌃ ⌥ are held, and nothing that is typed.
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";

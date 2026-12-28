@@ -47,7 +47,7 @@ export function microphoneOf(said: string): DesktopMicrophone {
   return { device: BLACKHOLE };
 }
 
-/** Speaks into the driver. `program`: scripts/build-voice.ts makes it. */
+/** Speaks into the driver. `program`: scripts/build-voice.ts and build-voice-windows.ts make it. */
 export class Voice {
   readonly program: string;
   #child: Bun.Subprocess<"pipe", "ignore", "ignore"> | undefined;

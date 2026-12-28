@@ -11,46 +11,51 @@ import lock from "../bun.lock";
 const ROOT = resolve(import.meta.dir, "..");
 /** Raise it for what the sum does not see: another Zig in release.yml, or a certificate for the Mac's programs. */
 const REVISION = 1;
-/** What only these systems have. All else counts for each of them. */
-const ONLY: Record<string, string[]> = {
-  "build-displays": ["darwin"],
-  "build-holder": ["darwin"],
-  "build-mac-apps": ["darwin"],
-  "build-mac-icon": ["darwin"],
-  "build-notices": ["darwin"],
-  "build-permission-guide": ["darwin"],
-  "build-tray": ["win32"],
-  "build-voice": ["darwin", "win32"],
-  "build-window-keys": ["linux", "win32"],
+/** What only one system has begins there: a change to it is no new runtime for the others. */
+const OWN: Record<string, string> = {
+  darwin: "scripts/bring-for-mac.ts",
+  linux: "scripts/bring-for-linux.ts",
+  win32: "scripts/bring-for-windows.ts",
 };
 /** Their licences go along, and the packages have their programs in them. */
 const PROGRAMS = /^(agent-desktop|agent-browser|@agent-browser\/.*)$/;
 
-/** The scripts it is made by, without their comments. */
-async function sources(): Promise<[name: string, code: string][]> {
+/** The scripts it is made by, each with those it imports and without its comments. */
+async function sources() {
   const entrypoints = ["runtime", "bring-programs"].map((name) => join(import.meta.dir, `${name}.ts`));
   const { metafile } = await Bun.build({ entrypoints, target: "bun", packages: "external", metafile: true });
   const transpiler = new Bun.Transpiler({ loader: "ts", target: "bun", minifyWhitespace: true });
-  const files = Object.keys(metafile!.inputs).map((file) => relative(ROOT, resolve(file)).replaceAll("\\", "/"));
-  return await Promise.all(
-    files
-      .filter((file) => file.startsWith("scripts/"))
-      .toSorted()
-      .map(async (file): Promise<[string, string]> => [
-        file.replace(/^scripts\/|\.ts$/g, ""),
-        transpiler.transformSync(await Bun.file(join(ROOT, file)).text()),
-      ]),
+  const own = (path: string) => relative(ROOT, resolve(path)).replaceAll("\\", "/");
+  const files = Object.entries(metafile!.inputs).filter(([path]) => own(path).startsWith("scripts/"));
+  return new Map(
+    await Promise.all(
+      files.map(async ([path, { imports }]) => {
+        const code = transpiler.transformSync(await Bun.file(path).text());
+        return [own(path), { code, imports: imports.map((one) => own(one.path)) }] as const;
+      }),
+    ),
   );
 }
 
 const made = sources();
+
+/** Those that count for a system, by name. */
+export async function scriptsFor(system: string): Promise<[name: string, code: string][]> {
+  const all = await made;
+  const others = Object.values(OWN).filter((file) => file !== OWN[system]);
+  const found = new Set(["scripts/runtime.ts", "scripts/bring-programs.ts"]);
+  // It grows while it is gone through.
+  for (const file of found)
+    for (const one of all.get(file)!.imports) if (all.has(one) && !others.includes(one)) found.add(one);
+  return [...found].toSorted().map((file) => [file.replace(/^scripts\/|\.ts$/g, ""), all.get(file)!.code]);
+}
 
 /** `kind`: of computer, such as `linux-x64`. npm takes it for a version before the first, which nobody gets by itself. */
 export async function runtimeVersion(kind: string): Promise<string> {
   const [system = ""] = kind.split("-");
   const from = [
     ...[REVISION, kind, Bun.version, scripts["build:runtime"]],
-    (await made).filter(([name]) => ONLY[name]?.includes(system) ?? true),
+    await scriptsFor(system),
     Object.entries(lock.packages as Record<string, unknown>).filter(([name]) => PROGRAMS.test(name)),
   ];
   const sum = new Bun.CryptoHasher("sha256").update(JSON.stringify(from)).digest("hex");

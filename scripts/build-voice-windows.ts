@@ -1,0 +1,98 @@
+/**
+ * Builds the program through which a page speaks into Windows, by Zig. `bring-for-windows.ts` puts it beside the node,
+ * whose `src/bench/microphone.ts` starts it. It only plays.
+ */
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+
+import { targetOf, zig } from "./build-store-starter";
+
+const WINDOWS = String.raw`
+/*
+ * voice: prints "ready" when a page can speak into the cable, "speaker" when Windows plays its own sound on it though it
+ * has other speakers, and "none". voice play: plays what it reads on the cable, PCM of 48 kHz, mono, 16 bit.
+ */
+#include <windows.h>
+#include <mmsystem.h>
+#include <stdio.h>
+#include <string.h>
+#include <wchar.h>
+
+#define PREFERRED_GET 0x2015 /* DRVM_MAPPER_PREFERRED_GET, of mmddk.h */
+enum { BLOCK = 1920, BLOCKS = 10, AHEAD = 3 }; /* 20 ms each */
+
+static WAVEHDR heads[BLOCKS];
+static char blocks[BLOCKS][BLOCK];
+
+static int is_free(int i) { return !(heads[i].dwFlags & WHDR_INQUEUE); }
+
+/* Without a free one it is left out: it would be heard too late. */
+static MMRESULT play(HWAVEOUT out, const char *pcm) {
+  for (int i = 0; i < BLOCKS; i++) {
+    if (!is_free(i)) continue;
+    memcpy(blocks[i], pcm, BLOCK);
+    return waveOutWrite(out, &heads[i], sizeof heads[i]);
+  }
+  return MMSYSERR_NOERROR;
+}
+
+static int is_quiet(void) {
+  for (int i = 0; i < BLOCKS; i++)
+    if (!is_free(i)) return 0;
+  return 1;
+}
+
+int main(int argc, char **argv) {
+  UINT count = waveOutGetNumDevs(), cable = WAVE_MAPPER, others = 0;
+  for (UINT i = 0; i < count; i++) {
+    WAVEOUTCAPSW caps;
+    if (waveOutGetDevCapsW(i, &caps, sizeof caps)) continue;
+    if (!wcsncmp(caps.szPname, L"CABLE Input", 11)) cable = i;
+    /* The driver has a second one, "CABLE In 16ch". */
+    else if (wcsncmp(caps.szPname, L"CABLE In ", 9)) others++;
+  }
+  if (argc < 2) {
+    DWORD preferred = WAVE_MAPPER, flags = 0;
+    waveOutMessage((HWAVEOUT)(UINT_PTR)WAVE_MAPPER, PREFERRED_GET, (DWORD_PTR)&preferred, (DWORD_PTR)&flags);
+    puts(cable == WAVE_MAPPER ? "none" : preferred == cable && others ? "speaker" : "ready");
+    return 0;
+  }
+  /* Never on the speakers, where everybody would hear it. */
+  if (cable == WAVE_MAPPER) return 1;
+  WAVEFORMATEX pcm = {WAVE_FORMAT_PCM, 1, 48000, 96000, 2, 16, 0};
+  HWAVEOUT out;
+  if (waveOutOpen(&out, cable, &pcm, 0, 0, CALLBACK_NULL)) return 1;
+  for (int i = 0; i < BLOCKS; i++) {
+    heads[i].lpData = blocks[i];
+    heads[i].dwBufferLength = BLOCK;
+    if (waveOutPrepareHeader(out, &heads[i], sizeof heads[i])) return 1;
+  }
+  static const char silence[BLOCK];
+  char block[BLOCK];
+  DWORD have = 0, got;
+  HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+  while (ReadFile(in, block + have, BLOCK - have, &got, NULL) && got > 0) {
+    have += got;
+    if (have < BLOCK) continue;
+    have = 0;
+    /* Some silence first, so that one that comes a little late leaves no gap. */
+    if (is_quiet())
+      for (int i = 0; i < AHEAD; i++)
+        if (play(out, silence)) return 1;
+    if (play(out, block)) return 1;
+  }
+  for (int i = 0; i < BLOCKS && !is_quiet(); i++) Sleep(20);
+  return 0;
+}
+`;
+
+/** `kind`: win32-x64 or win32-arm64. */
+export async function buildVoiceForWindows(program: string, kind: string): Promise<void> {
+  const source = `${program}.c`;
+  mkdirSync(dirname(program), { recursive: true });
+  writeFileSync(source, WINDOWS);
+  const target = targetOf(kind === "win32-x64" ? "x64" : "arm64");
+  await Bun.$`${zig()} cc -target ${target} -Os -s -Wall -Werror -o ${program} ${source} -lwinmm`;
+  rmSync(source);
+  rmSync(program.replace(/\.exe$/, ".pdb"), { force: true });
+}

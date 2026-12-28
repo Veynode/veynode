@@ -89,9 +89,10 @@ export function PageAnswer() {
   })
   useEffect(() => {
     if (!error) return
-    toast.error(error.message)
+    // Who has closed the dialog and not answered has given it up.
+    if (isShown) toast.error(error.message)
     setAsked(undefined)
-  }, [error, setAsked])
+  }, [error, isShown, setAsked])
   useEffect(() => {
     if (!answer || !asked || asked.answer) return
     const answered = { ...asked, answer }

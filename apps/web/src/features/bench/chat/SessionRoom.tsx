@@ -66,6 +66,7 @@ import { Talk } from "./Talk"
 import { MentionIcon } from "./MentionIcon"
 import { useOpenPicture } from "./PictureOverlay"
 import { SideChatNotice } from "./SideChatNotice"
+import { useOpenUnsent } from "./UnsentOverlays"
 import { useConfigure } from "./use-configure"
 import { useEditing, useWritingIn } from "./use-editing"
 import { useMentions } from "./use-mentions"
@@ -105,7 +106,8 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   const { editing, sent, ...edit } = useEditing(session, composer)
   /** Where what is in the composer is kept. */
   const writingIn = useWritingIn(sessionId)
-  const openUnsent = useOpenPicture(writingIn)
+  const openUnsentPicture = useOpenPicture(writingIn)
+  const openUnsent = useOpenUnsent(writingIn)
   const goToChat = useCallback((id: string) => navigator.to(sessionPages.session, { sessionId: id }), [navigator])
   const hasModels = state.config.some(({ category }) => category === "model")
   const changeModel = useCallback(() => {
@@ -259,7 +261,8 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                       void quota.read().catch(() => {})
                     },
                   }}
-                  onPicture={openUnsent}
+                  onPicture={openUnsentPicture}
+                  onOpen={openUnsent}
                 />
               </div>
             }

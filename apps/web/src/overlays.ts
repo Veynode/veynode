@@ -143,6 +143,13 @@ export const overlays = {
   "sign-out": {
     view: later(async () => (await import("./features/settings/SignOutDialog")).SignOutDialog, WAITING),
   },
+  "unsent-media": {
+    view: later(async () => (await import("./features/bench/chat/UnsentOverlays")).UnsentMediaOverlay, null),
+    bare: true,
+  },
+  "unsent-text": {
+    view: later(async () => (await import("./features/bench/chat/UnsentOverlays")).UnsentTextDialog, WAITING),
+  },
   update: { view: later(async () => (await import("./features/settings/UpdateDialog")).UpdateDialog, WAITING) },
   "terminal-icon": {
     view: later(async () => (await import("./features/agents/TerminalIconDialog")).TerminalIconDialog, WAITING),

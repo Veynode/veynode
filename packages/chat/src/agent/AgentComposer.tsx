@@ -18,11 +18,12 @@ import { leavingFrom } from "../room/leaving"
 import { AddMenu, type Source } from "./AddMenu"
 import { shellIn } from "./asked"
 import { AttachedFile } from "./AttachedFile"
-import { attach, MOST_BYTES, PICTURE_TYPES, sizeOf, weightOf } from "./attachments"
+import { attach, MOST_BYTES, PICTURE_TYPES, sizeOf, weightOf, type Attachment } from "./attachments"
 import type { OnConfigure } from "./choices"
 import { askedAfresh, commandsIn, withCommand } from "./commands"
 import { ConfigBar, type ConfigBarProps } from "./ConfigBar"
 import { apartFrom, erasedAt, farIn, MentionIconContext, mentionsIn, PathIcon } from "./mentions"
+import { looksAs } from "./look"
 import { isPictured, shownOf, unsentId } from "./pictures"
 import { CardPicture } from "./PictureTiles"
 import { askedAside } from "./prompt-text"
@@ -89,6 +90,8 @@ export type AgentComposerProps = {
   end?: ReactNode
   /** A picture that is not sent was pressed, by its id in `unsentPicturesOf`. */
   onPicture?: ((id: string) => void) | undefined
+  /** Something else that is not sent was pressed: words, or a video or a sound. Its id is as that of a picture. */
+  onOpen?: ((id: string, as: "text" | "media") => void) | undefined
 }
 
 const notKnown = { details: null }
@@ -119,6 +122,7 @@ export function AgentComposer({
   context = notKnown,
   end,
   onPicture,
+  onOpen,
 }: AgentComposerProps) {
   const own = useState(nothingUnsent)
   const [{ text, attached, named = [], starting, reading }, change] = unsent ?? own
@@ -414,8 +418,9 @@ export function AgentComposer({
                       ) : one.pictures?.[0] ? (
                         <div data-slot="composer-pictured">
                           <CardPicture id={unsentId(i)} image={one.pictures[0]} onOpen={onPicture} />
-                          <AttachedFile
-                            name={one.name}
+                          <FileCard
+                            one={one}
+                            onOpen={onOpen && ((as) => onOpen(unsentId(i), as))}
                             detail={reading.some(({ to }) => to === one) ? "Reading its text…" : one.detail}
                             sticker={null}
                             className="pr-6 pl-2.5"
@@ -423,9 +428,9 @@ export function AgentComposer({
                         </div>
                       ) : (
                         <FileCard
-                          onOpen={isPictured(one) && onPicture ? () => onPicture(unsentId(i)) : undefined}
-                          name={one.name}
-                          {...(one.content.type === "path" ? { path: one.content.path } : { size: one.size })}
+                          one={one}
+                          onPicture={onPicture && (() => onPicture(unsentId(i)))}
+                          onOpen={onOpen && ((as) => onOpen(unsentId(i), as))}
                           detail={one.detail}
                           sticker={one.sticker}
                           className="h-14 max-w-56 rounded-lg border pr-6 pl-2.5"
@@ -489,17 +494,27 @@ function isAtTop(field: HTMLTextAreaElement): boolean {
   return field.selectionStart === 0 || field.scrollHeight - above - below < 2 * line
 }
 
-/** A file that goes along. A press opens it where it is a picture. */
-function FileCard({ onOpen, ...file }: ComponentProps<typeof AttachedFile> & { onOpen: (() => void) | undefined }) {
-  if (!onOpen) return <AttachedFile {...file} />
+type FileCardProps = Pick<ComponentProps<typeof AttachedFile>, "detail" | "sticker" | "className"> & {
+  one: Attachment
+  onPicture?: (() => void) | undefined
+  onOpen: ((as: "text" | "media") => void) | undefined
+}
+
+/** A file that goes along. A press opens it where there is something to see, to read or to play. */
+function FileCard({ one, onPicture, onOpen, ...look }: FileCardProps) {
+  const { name, size, content } = one
+  const file = <AttachedFile name={name} {...(content.type === "path" ? { path: content.path } : { size })} {...look} />
+  const as = looksAs(one)
+  const open = onPicture && isPictured(one) ? onPicture : onOpen && as && (() => onOpen(as))
+  if (!open) return file
   return (
     <button
       type="button"
-      aria-label={`Open ${file.name}`}
-      className="block max-w-full rounded-lg text-left outline-none"
-      onClick={onOpen}
+      aria-label={`${as === "media" ? "Play" : "Open"} ${name}`}
+      className="block max-w-full min-w-0 rounded-lg text-left outline-none"
+      onClick={open}
     >
-      <AttachedFile {...file} />
+      {file}
     </button>
   )
 }

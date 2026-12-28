@@ -28,6 +28,7 @@ import { useEarlier } from "../agents/use-earlier"
 import { likeIn, wantedIn, writesAtOnceAtom } from "../../shell/new-chat"
 import { startTransition } from "../agents/start-transition"
 import { useOpenPicture } from "../bench/chat/PictureOverlay"
+import { useOpenUnsent } from "../bench/chat/UnsentOverlays"
 import { useConfigure } from "../bench/chat/use-configure"
 import { useMentions } from "../bench/chat/use-mentions"
 import { AgentsToGet } from "./AgentsToGet"
@@ -132,6 +133,7 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
   const { agents, sessions } = place.view
   const written = useUnsent(NEW_CHAT)
   const openPicture = useOpenPicture(NEW_CHAT)
+  const openUnsent = useOpenUnsent(NEW_CHAT)
   const queries = useQueryClient()
   // As last time, until the person says otherwise. A chat started elsewhere meanwhile changes nothing here.
   const [last] = useState(like ?? sessions.find(({ signsInTo, installs }) => signsInTo === undefined && !installs))
@@ -266,6 +268,7 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
                 onConfigure={onConfigure}
                 end={<AgentPicker agents={agents} value={agent} onChange={setAgentId} />}
                 onPicture={openPicture}
+                onOpen={openUnsent}
               />
               {!phone && <div className="mt-6 flex px-1.5">{pastChats}</div>}
             </TabsContent>

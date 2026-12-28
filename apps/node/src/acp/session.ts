@@ -88,6 +88,7 @@ import { ClaudeTimers } from "./claude-timers";
 import { GOAL_CONTROL, goalAfter, goalIn, suggestionIn } from "./goal";
 import { HOLD_MS } from "./agent-host";
 import { isElsewhere } from "./codex-shared";
+import { isSubagentCall } from "./codex-subagents";
 import type { AgentConnection, AgentHandlers, Taken } from "./connection";
 import {
   failureIn,
@@ -274,6 +275,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** By what its agent knows the MCP servers it has from here. */
   #known: Known = { servers: {} };
   #queue: Waiting[] = [];
+  /** Those the agent is getting: not in the queue any more, and not in the log yet. Pages have them wait until then. */
+  #handed: Waiting[] = [];
   /** What it does at a time the person chose. */
   readonly #later: Later;
   /** What the agent does at a time that it chose itself. */
@@ -349,6 +352,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   #endsBypass = false;
   /** They stopped it so that nothing goes on: what the turn may give back stays with what waits. */
   #stays = false;
+  /** What waits goes once the turn that the agent began by itself is over: the person did not want to wait for that. */
+  #sendsAfter = false;
   /** The turn is stopped to ask for the same anew. */
   #anew = false;
   /** A turn that the end of the node cut off begins again in a moment. */
@@ -1354,6 +1359,11 @@ export class AgentSession extends BaseSession implements Correspondent {
    * stays where it is. `send`: that is to be read at once. `again`: the turn only begins once more.
    */
   async cancel(how: "stop" | "send" | "again"): Promise<void> {
+    if (how === "send" && this.#queue.length === 0 && this.#handed.length > 0) {
+      // The agent is getting it at this moment. Without this turn nobody would answer it. After a Stop it may come back.
+      this.#stays = false;
+      return;
+    }
     this.#anew = false;
     const sends = how === "send" && this.#queue.length > 0;
     // An older page also says `send` when it is the command that they stop.
@@ -1380,6 +1390,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       }
       return;
     }
+    this.#sendsAfter = sends && !this.#working;
     if (this.#working && this.#cancelled) return;
     this.#cancelled = true;
     if (how === "stop") this.#keepCut("stopped");
@@ -1629,8 +1640,12 @@ export class AgentSession extends BaseSession implements Correspondent {
         const next = this.#next();
         // Then what waits goes with what is asked next, or when the person says so.
         if (next.length === 0 || (!isFirst && wouldFailToo(this.events))) break;
+        this.#handed = next;
         this.#setQueue(this.#queue.filter((prompt) => !next.includes(prompt)));
-        await this.#turns(next, "waited");
+        // It begins by writing them into the log.
+        const turns = this.#turns(next, "waited");
+        this.#endHanding();
+        await turns;
       }
     } finally {
       this.#working = false;
@@ -1684,6 +1699,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     const prompts = before.filter((prompt) => !prompt.stays && !this.#isCommand(prompt));
     if (prompts.length === 0) return;
     // From here on nobody can take them back. They are kept until the agent has them: rather twice than lost.
+    this.#handed = prompts;
     this.#setQueue(
       before.filter((prompt) => !prompts.includes(prompt)),
       before,
@@ -1702,8 +1718,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (this.over) return;
     for (const [i, { id, content }] of prompts.entries())
       if (taken[i]) this.log({ type: "prompt", id, content, waited: true });
-    if (taken.every(Boolean)) return this.#keepQueue();
+    if (taken.every(Boolean)) {
+      this.#keepQueue();
+      return this.#endHanding();
+    }
     // The turn is ending. They wait for the next one, where they were.
+    this.#handed = [];
     const now = this.#queue;
     const back = before.filter((prompt) => now.includes(prompt) || taken[prompts.indexOf(prompt)] === false);
     if (this.#stays) for (const prompt of back) prompt.stays = true;
@@ -2417,7 +2437,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** The agent goes on when the last tool it runs is done: then is the time to steer it. */
   #hearTool(update: SessionUpdate): void {
     if (update.sessionUpdate !== "tool_call" && update.sessionUpdate !== "tool_call_update") return;
-    if (isOfSubagent(update)) return;
+    if (isOfSubagent(update) || isSubagentCall(update)) return;
     const { toolCallId, status } = update;
     if (status !== "completed" && status !== "failed") {
       if (update.sessionUpdate === "tool_call") this.#tools.add(toolCallId);
@@ -2877,15 +2897,25 @@ export class AgentSession extends BaseSession implements Correspondent {
         this.#cancelled = false;
         this.#keepCut(undefined);
         if (!this.#questions.isOpen) this.#setStatus(does ? "running" : "idle");
+        // Not at once: its process may be about to be let go of.
+        if (!does && this.#sendsAfter) setTimeout(() => this.#sendWaiting());
       }
       this.#stayAwake();
     }
     this.#restWhenIdle();
   }
 
+  #sendWaiting(): void {
+    if (!this.#sendsAfter) return;
+    this.#sendsAfter = false;
+    if (this.over || this.#working || this.#worksElsewhere || this.#next().length === 0) return;
+    this.#later.stay();
+    this.#work = this.#workOn();
+  }
+
   /** What waits, as pages get it: a secret that the person wrote into it themselves is not for all of them. */
   get #shownQueue(): Waiting[] {
-    return this.#beside.hidden.clean(this.#queue);
+    return this.#beside.hidden.clean([...this.#handed, ...this.#queue]);
   }
 
   get #shownLater(): Pick<SessionState, "later" | "goesOnAt"> {
@@ -2904,6 +2934,16 @@ export class AgentSession extends BaseSession implements Correspondent {
   #setQueue(queue: Waiting[], kept?: Waiting[]): void {
     this.#queue = queue;
     this.#keepQueue(kept);
+    this.#tellQueue();
+  }
+
+  /** They are in the log. */
+  #endHanding(): void {
+    this.#handed = [];
+    this.#tellQueue();
+  }
+
+  #tellQueue(): void {
     this.listener.onState(this.session.id, { queue: this.#shownQueue });
   }
 

@@ -2,6 +2,7 @@ import { ACCENTS, type Appearance, THEMES } from "@veynode/protocol"
 import { useMediaQuery } from "@veynode/ui"
 import { getDefaultStore, useAtomValue } from "jotai"
 
+import { BASE } from "../data/hosted"
 import { windowBridge } from "../data/web"
 import { oneOf, savedAtom, savedKey } from "./use-saved"
 
@@ -23,6 +24,12 @@ export function setAppearance({ theme, color }: Appearance): void {
   if (color && accents.includes(color)) store.set(accentAtom, color)
 }
 
+/**
+ * One for each theme, with its paper: Android starts an installed app on that, and has it under the page, where its
+ * buttons are, whatever the page says later. It looks now and then whether the colour is another one.
+ */
+const MANIFEST = { light: `${BASE}manifest.webmanifest`, dark: `${BASE}manifest-dark.webmanifest` }
+
 const SYSTEM_DARK = "(prefers-color-scheme: dark)"
 
 /** Whether the page is dark now. */
@@ -43,7 +50,10 @@ if(window.veynode?.isGlass)root.dataset.glass=""
 const bar=document.createElement("meta")
 bar.name="theme-color"
 bar.content=dark?"${PAPER.dark}":"${PAPER.light}"
-document.head.append(bar)}`
+const manifest=document.createElement("link")
+manifest.rel="manifest"
+manifest.href=dark?"${MANIFEST.dark}":"${MANIFEST.light}"
+document.head.append(bar,manifest)}`
 
 /** Keeps the page in what is chosen: when that changes, here or in another tab, and when the system does. */
 export function followTheme(onChange: () => void): () => void {
@@ -59,6 +69,7 @@ export function followTheme(onChange: () => void): () => void {
     classList.toggle("dark", dark)
     dataset.accent = accent
     document.querySelector("meta[name=theme-color]")?.setAttribute("content", dark ? PAPER.dark : PAPER.light)
+    document.querySelector("link[rel=manifest]")?.setAttribute("href", dark ? MANIFEST.dark : MANIFEST.light)
     onChange()
   }
   apply()

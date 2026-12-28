@@ -19,6 +19,7 @@ import {
   type RefObject,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -86,7 +87,7 @@ export function FloatingWindow({ sessionId, timeline }: { sessionId: string; tim
           <div
             key="edge"
             className={`absolute ${place.side === "left" ? "left-0" : "right-0"}`}
-            style={heightOf(place)}
+            style={topOf(place, EDGE_HEIGHT)}
           >
             <motion.button
               type="button"
@@ -139,8 +140,14 @@ function useForm(sessionId: string, what: Floated | undefined): Form {
   return { kind: "app", shape: APP_WIDTH / appHeight(height) }
 }
 
-/** At 0 its top is at the top, at 1 its bottom at the bottom, however high it is. */
-const heightOf = ({ at }: FloatPlace) => ({ top: `${at * 100}%`, transform: `translateY(${-at * 100}%)` })
+/** Of the button at the edge, `h-13`. */
+const EDGE_HEIGHT = 52
+
+/**
+ * At 0 its top is at the top, at 1 its bottom at the bottom. Not by a `transform` of its own height: the keyboard's move
+ * goes on with the one it had at the start, and the window jumped at the end when it had become higher meanwhile.
+ */
+const topOf = ({ at }: FloatPlace, height: number) => ({ top: `calc(${at * 100}% - ${at * height}px)` })
 
 /** It grows out of its side of the talk. Into its tab it goes on growing, and over the edge the finger has taken it. */
 const LOOKS = {
@@ -219,6 +226,22 @@ function Window({
   const title = tab.kind === "desktop" ? own.name : titleOf(sessionId, tab)
   const width = pulled ?? widthOf(form, isPhone, place.size, room)
   const { side } = place
+  const look = useRef<HTMLDivElement>(null)
+  const last = useRef({ width, room })
+  // The keyboard of a phone leaves a large one less room: it gets smaller, and larger again, without a jump.
+  useLayoutEffect(() => {
+    const before = last.current
+    last.current = { width, room }
+    if (!isPhone || still || pulled !== undefined) return
+    if (!before.room || before.room === room || before.width === width) return
+    const animation = look.current?.animate(
+      { scale: [before.width / width, 1] },
+      { duration: duration.glide * 1000, easing: `cubic-bezier(${ease.out.join()})` },
+    )
+    // iOS draws nothing for a while as the keyboard sets off, and it would be over by then.
+    animation?.pause()
+    requestAnimationFrame(() => requestAnimationFrame(() => animation?.play()))
+  }, [width, room, isPhone, still, pulled])
   /** `corner`: where its corner at the top left is to be, that wide. */
   const resize = (
     now: Extract<Hold, { width: number }>,
@@ -403,7 +426,7 @@ function Window({
       data-float=""
       aria-label={isUsed ? `The agent uses ${title}` : title}
       className="group/float pointer-events-auto absolute touch-none select-none"
-      style={{ ...heightOf(place), [side]: GAP, width }}
+      style={{ ...topOf(place, heightFor(width, form.shape)), [side]: GAP, width }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerLeave={onPointerMove}
@@ -416,6 +439,7 @@ function Window({
       }}
     >
       <motion.div
+        ref={look}
         data-float-look=""
         variants={LOOKS}
         initial="away"

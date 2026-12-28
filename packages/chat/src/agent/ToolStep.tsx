@@ -75,9 +75,10 @@ export function ToolStep(props: ToolStepProps) {
   const thinking = use(ThinkingContext)
   const thinks = quiet !== undefined
   const title = thinks ? thinking : wordsOf(item, cwd)
-  // The same words move as well when the star before them goes.
-  const words = useRise(`${live} ${title}`)
+  const words = useRise(title, live)
   const about = thinks ? undefined : aroundFolder(title, shorten(item.locations[0]?.path ?? "", cwd))
+  // The card says all of it: the command and what it is for.
+  const isInCard = asks && !inDialog && command !== undefined && !children && edits.length === 0
   const line = (
     <TraceLine {...(still === undefined ? statusOf(item, asks) : { status: "running" as const })}>
       {live && <TraceSpark />}
@@ -118,7 +119,7 @@ export function ToolStep(props: ToolStepProps) {
             onDialog={onDialog && (() => onDialog(edits.length > 1 ? fileId(item.id, i) : item.id))}
           />
         ))
-      ) : (
+      ) : isInCard ? undefined : (
         <Trace>
           {opens ? (
             <TraceCollapsible
@@ -151,7 +152,7 @@ export function ToolStep(props: ToolStepProps) {
           ask={ask}
           kind={item.toolKind}
           command={command}
-          note={command === undefined ? undefined : text}
+          note={noteOf(item)}
           onAnswer={(answer) => onAnswer(ask.requestId, answer)}
         />
       )}
@@ -166,6 +167,13 @@ export const editAt =
     call && editsIn(call)[index]
 
 export const commandOf = (item: ToolItem) => (item.toolKind === "execute" ? (item.command ?? item.title) : undefined)
+
+/** What the agent says that its command is for. */
+export function noteOf(item: ToolItem): string | undefined {
+  if (commandOf(item) === undefined) return undefined
+  const text = textOf(item)
+  return item.purpose && !text.includes(item.purpose) ? [item.purpose, text].filter(Boolean).join("\n\n") : text
+}
 
 /** Its question waits for the person. Nobody waits for the answer once the turn is over. */
 export const isAsking = ({ ask, status }: ToolItem) =>

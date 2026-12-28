@@ -3,25 +3,32 @@
  * has another place then is found by measuring, and each such part slides there by a `transform`
  * animation. No frame of it needs the page's own thread: it is as smooth while the app is busy, and
  * runs at the rate of the screen where Safari holds `requestAnimationFrame` to 60 a second.
+ *
+ * Only iOS needs it, so `controller.ts` gets this file by itself, and pages elsewhere never load it.
  */
+
+import { INSET_SPACER_ATTRIBUTE } from "./attributes";
 
 interface Place {
   readonly top: number;
   readonly bottom: number;
-  /** How much of `top` is a `translate` of the app's under way. It goes on while the page is measured. */
+  /** How much of `top` is a move of the app's own under way. It goes on while the page is measured. */
   readonly glided: number;
+  /** The app turns it, or moves it by its `transform`: a spinner, a sheet that opens. */
+  readonly isTurning: boolean;
+  /** Its own way is held before the start: a sheet that waits, unseen, for the first frame that can show it. */
+  readonly isWaiting: boolean;
 }
-export type Places = Map<HTMLElement, Place>;
+/** An `svg` is one with all that is in it. */
+export type Part = HTMLElement | SVGSVGElement;
+export type Places = Map<Part, Place>;
 
 /** One part and how far from its place in the layout it starts and ends, less what its parent moves it. */
 export interface Slide {
-  readonly el: HTMLElement;
+  readonly el: Part;
   readonly from: number;
   readonly to: number;
 }
-
-/** On an empty box that only keeps room at the end of a page. Nothing is drawn of it, so nothing can show through it. */
-export const INSET_SPACER_ATTRIBUTE = "data-stack-inset-spacer";
 
 /** Less than this is not a move. */
 const STILL = 0.3;
@@ -29,89 +36,151 @@ const STILL = 0.3;
 const keysOf = ({ effect }: Animation): string[] =>
   effect instanceof KeyframeEffect ? effect.getKeyframes().flatMap((frame) => Object.keys(frame)) : [];
 
-/** What glides by a `translate` of its own at the moment, such as a talk that follows its last words. */
-const gliders = (): Set<Element | null> =>
-  new Set(
-    (document.getAnimations?.() ?? [])
-      .filter((animation) => keysOf(animation).includes("translate"))
-      .map(({ effect }) => (effect as KeyframeEffect).target),
-  );
+/** What turns, grows or moves a part by something else than `translate`. Ours is then a `translate`, which adds to it. */
+const TURNS = /^(transform|rotate|scale)$/;
+const turns = (names: readonly string[]): boolean => names.some((name) => TURNS.test(name));
+
+type Moving = ReadonlyMap<Element, readonly string[]>;
+
+/** What the app itself animates at the moment, and which properties: a talk that follows its last words, a spinner, a sheet that closes. */
+function movingNow(but: readonly Animation[]): Moving {
+  const moving = new Map<Element, readonly string[]>();
+  for (const animation of document.getAnimations?.() ?? []) {
+    const { target, pseudoElement } = (animation.effect ?? {}) as Partial<KeyframeEffect>;
+    if (!target || pseudoElement || but.includes(animation)) continue;
+    moving.set(target, [...(moving.get(target) ?? []), ...keysOf(animation)]);
+  }
+  return moving;
+}
 
 const glidedBy = (el: Element): number => {
   const y = getComputedStyle(el).translate?.split(" ")[1] ?? "";
   return (parseFloat(y) || 0) * (y.endsWith("%") ? (el as HTMLElement).offsetHeight / 100 : 1);
 };
 
-const placeOf = (el: Element, gliding: ReadonlySet<Element | null>): Place => {
+/** How far down a `matrix()` or `matrix3d()` moves. */
+const movedBy = (transform = ""): number => {
+  const numbers = transform
+    .slice(transform.indexOf("(") + 1)
+    .split(",")
+    .map(parseFloat);
+  return numbers[numbers.length === 16 ? 13 : 5] ?? 0;
+};
+
+const placeOf = (el: Element, moving: Moving): Place => {
   const { top, bottom } = el.getBoundingClientRect();
-  return { top, bottom, glided: gliding.has(el) ? glidedBy(el) : 0 };
+  const names = moving.get(el) ?? [];
+  const glided = names.includes("translate") ? glidedBy(el) : 0;
+  if (!turns(names)) return { top, bottom, glided, isTurning: false, isWaiting: false };
+  // The box of what turns is another each time, but not its middle.
+  const height = el instanceof HTMLElement ? el.offsetHeight : el.clientHeight;
+  const start = (top + bottom - height) / 2;
+  const moved = movedBy(getComputedStyle(el).transform);
+  const isWaiting = el.getAnimations().some((way) => way.playState === "paused" && turns(keysOf(way)));
+  return { top: start, bottom: start + height, glided: glided + moved, isTurning: true, isWaiting };
 };
 
 /**
  * What can be seen of the page, parents first. Only a box that reaches below `line`, where the keyboard
- * is or was, can change its size, so only the parts of such a box are looked at one by one.
+ * is or was, can change its size, so only the parts of such a box are looked at one by one. One that the
+ * app turns or moves goes as a whole. `but`: moves that are ours, or become a part of ours.
  */
-export function placesIn(root: HTMLElement, line: number, height: number): Places {
+export function placesIn(root: HTMLElement, line: number, height: number, but: readonly Animation[]): Places {
   const found: Places = new Map();
-  const gliding = gliders();
-  const visit = (parent: HTMLElement): void => {
+  const moving = movingNow(but);
+  const visit = (parent: Element): void => {
     for (const el of parent.children) {
-      if (!(el instanceof HTMLElement)) continue;
-      const place = placeOf(el, gliding);
+      const isPicture = el instanceof SVGSVGElement;
+      if (!isPicture && !(el instanceof HTMLElement)) continue;
+      const place = placeOf(el, moving);
       if (place.bottom === place.top && getComputedStyle(el).display === "contents") visit(el);
       // A screen above and below as well: a scroll may bring that much in.
-      if (place.bottom < -height || place.top > 2 * height || el.offsetWidth === 0) continue;
+      if (place.bottom < -height || place.top > 2 * height) continue;
+      if (!isPicture && el.offsetWidth === 0) continue;
       found.set(el, place);
-      if (place.bottom > line && el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) visit(el);
+      if (isPicture || place.bottom <= line || turns(moving.get(el) ?? [])) continue;
+      if (el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) visit(el);
     }
   };
   visit(root);
   return found;
 }
 
-export function placesAgain(known: Places): Places {
-  const gliding = gliders();
-  return new Map([...known.keys()].map((el) => [el, placeOf(el, gliding)]));
+export function placesAgain(known: Places, but: readonly Animation[]): Places {
+  const moving = movingNow(but);
+  return new Map([...known.keys()].map((el) => [el, placeOf(el, moving)]));
 }
 
-/** The parts that move, from what was on screen (`seen`) to where they end, in a page laid out as `laid`. */
-export function slidesBetween(seen: Places, laid: Places, end: Places): Slide[] {
+/**
+ * The parts that move, from what was on screen (`seen`) to where they end, in a page laid out as `laid`. A sheet that
+ * opens as the keyboard goes has not set off yet, or is still behind it, below `edge`: nobody sees it change its place
+ * there, and it only comes up. With the keyboard's way added it would rise too far and sink back.
+ */
+export function slidesBetween(seen: Places, laid: Places, end: Places, edge: number): Slide[] {
   const slides: Slide[] = [];
-  const carried = new Map<HTMLElement, { from: number; to: number }>();
+  const carried = new Map<Element, { from: number; to: number }>();
   for (const [el, at] of laid) {
     let parent = el.parentElement;
     while (parent && !carried.has(parent)) parent = parent.parentElement;
     const by = (parent && carried.get(parent)) ?? { from: 0, to: 0 };
-    const [before, after] = [seen.get(el) ?? at, end.get(el) ?? at];
+    const [before, after] = [seen.get(el) as Place, end.get(el) as Place];
     const all = { from: before.top - at.top, to: after.top - at.top };
     // What it glided by itself between two looks is no move of the layout, but takes its parts along.
     const glided = { from: before.glided - at.glided, to: after.glided - at.glided };
     const own = { el, from: all.from - by.from - glided.from, to: all.to - by.to - glided.to };
     const moves = Math.abs(own.from) > STILL || Math.abs(own.to) > STILL;
     carried.set(el, moves || glided.from !== 0 || glided.to !== 0 ? all : by);
-    if (moves) slides.push(own);
+    const isBehind = at.isTurning && before.top >= edge && at.top >= edge;
+    const isUnseen = (at.isWaiting || isBehind) && Math.abs(own.to) <= STILL;
+    if (moves && !isUnseen) slides.push(own);
   }
   return slides;
+}
+
+/** Whether something is seen of the box itself, and not only of the parts in it that were looked at. */
+function isDrawn(el: Part, known: Places): boolean {
+  const { backgroundColor, backgroundImage, borderWidth } = getComputedStyle(el);
+  return (
+    ![...el.children].some((child) => known.has(child as Part)) ||
+    [...el.childNodes].some((node) => node instanceof Text && node.data.trim()) ||
+    !/^(rgba\(.*, 0\)|transparent|)(none|)[0px ]*$/.test(backgroundColor + backgroundImage + borderWidth)
+  );
 }
 
 /**
  * Whether a part would slide over something it never covers at rest and that shows through it: a clear
  * bar under a list whose rows stay where they are. The list ends at the bar only once it is laid out so.
+ * What keeps its side of the bar at the start and at the end does so all the way, as all go by one curve:
+ * the words in the middle of an empty page. The places are all of the same parts; `short` are those with
+ * the most of the keyboard.
  */
-export function showsThrough(slides: readonly Slide[], laid: Places, short: Places): boolean {
-  const sliding = new Map(slides.map((s) => [s.el, s]));
+export function showsThrough(
+  slides: readonly Slide[],
+  seen: Places,
+  laid: Places,
+  end: Places,
+  short: Places,
+): boolean {
+  const heightOf = ({ top, bottom }: Place): number => bottom - top;
+  /** Whether `a` ends above `b` at the start and at the end. */
+  const isAbove = (a: Part, b: Part): boolean =>
+    [seen, end].every(
+      (then) => (then.get(a) as Place).top + heightOf(laid.get(a) as Place) <= (then.get(b) as Place).top + 1,
+    );
   return slides.some(({ el, from, to }) => {
     const mine = short.get(el);
     if (!mine || el.hasAttribute(INSET_SPACER_ATTRIBUTE)) return false;
+    if (!/^rgba\(.*, 0?\.?\d*\)$|\/|transparent/.test(getComputedStyle(el).backgroundColor)) return false;
     for (const other of el.parentElement?.children ?? []) {
       if (other === el || !(other instanceof HTMLElement)) continue;
       const [tall, less] = [laid.get(other), short.get(other)];
-      if (!tall || !less || tall.bottom - tall.top <= less.bottom - less.top + 1) continue;
+      if (!tall || !less || heightOf(tall) <= heightOf(less) + 1) continue;
       if (less.bottom > mine.top + 1 && less.top < mine.bottom - 1) continue; // it lies over it at rest too
-      const rows = [...sliding.values()].filter((s) => s.el !== other && other.contains(s.el));
-      if (rows.some((s) => Math.abs(s.from - from) < 1 && Math.abs(s.to - to) < 1)) continue; // they go along
-      const { backgroundColor } = getComputedStyle(el);
-      if (/^rgba\(.*, 0?\.?\d*\)$|\/|transparent/.test(backgroundColor)) return true;
+      const isAlong = (s: Slide): boolean =>
+        s.el !== other && other.contains(s.el) && Math.abs(s.from - from) + Math.abs(s.to - to) < 1;
+      if (slides.some(isAlong)) continue;
+      for (const part of laid.keys())
+        if (other.contains(part) && isDrawn(part, laid) && !isAbove(el, part) && !isAbove(part, el)) return true;
     }
     return false;
   });
@@ -124,16 +193,15 @@ export function showsThrough(slides: readonly Slide[], laid: Places, short: Plac
 const LET_BE =
   /color|shadow|opacity|outline|filter|^background|^(translate|width|offset|computedOffset|easing|composite)$/i;
 
-/** Whether something else already moves or sizes one of them; its transform is not ours to replace. */
+/** Whether something else already sizes one of them, or moves it in both ways that there are, and leaves none to us. */
 export function isBusy(slides: readonly Slide[], but: readonly Animation[]): boolean {
-  return slides.some(({ el }) =>
-    el.getAnimations().some((animation) => {
-      if (but.includes(animation)) return false;
-      const { effect } = animation;
-      if (!(effect instanceof KeyframeEffect)) return true;
-      return effect.getKeyframes().some((frame) => Object.keys(frame).some((name) => !LET_BE.test(name)));
-    }),
-  );
+  return slides.some(({ el }) => {
+    const others = el.getAnimations().filter((animation) => !but.includes(animation));
+    if (others.some(({ effect }) => !(effect instanceof KeyframeEffect))) return true;
+    const names = others.flatMap(keysOf);
+    if (names.includes("translate") && turns(names)) return true;
+    return names.some((name) => !LET_BE.test(name) && !TURNS.test(name));
+  });
 }
 
 /** The way in of what carries a field, a sheet that has just opened. */
@@ -176,14 +244,17 @@ export function slide(
   const hold = Math.max(0, timing.wait);
   const duration = hold + timing.duration;
   return slides.map(({ el, from, to }) => {
-    const { transform } = getComputedStyle(el);
+    const { transform, translate } = getComputedStyle(el);
     const own = transform && transform !== "none" ? ` ${transform}` : "";
-    const [start, end] = [`translateY(${from}px)${own}`, `translateY(${to}px)${own}`];
+    const [x = "0px", y = "0px"] = translate && translate !== "none" ? translate.split(" ") : [];
+    const isTurning = turns(el.getAnimations().flatMap(keysOf));
+    const at = (by: number): Keyframe =>
+      isTurning ? { translate: `${x} calc(${y} + ${by}px)` } : { transform: `translateY(${by}px)${own}` };
     return el.animate(
       [
-        ...(hold > 0 ? [{ transform: start, offset: 0 }] : []),
-        { transform: start, offset: hold / duration, easing: timing.easing },
-        { transform: end, offset: 1 },
+        ...(hold > 0 ? [{ ...at(from), offset: 0 }] : []),
+        { ...at(from), offset: hold / duration, easing: timing.easing },
+        { ...at(to), offset: 1 },
       ],
       { duration, delay: Math.min(0, timing.wait), fill: "both" },
     );

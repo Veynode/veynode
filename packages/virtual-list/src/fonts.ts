@@ -7,6 +7,12 @@ let rem = "";
 
 export const fontsVersion = (): number => version;
 
+/** To be called when text has got another size by something a list cannot see, such as a variable in CSS. */
+export function textChanged(): void {
+  version++;
+  for (const each of [...listeners]) each();
+}
+
 /** What the heights of text depend on besides the width. */
 export function textConditions(): string {
   const now = getComputedStyle(document.documentElement).fontSize;
@@ -38,8 +44,7 @@ export function onFonts(listener: () => void): () => void {
       await document.fonts.ready;
       waiting = false;
       if (!arrived()) return;
-      version++;
-      for (const each of [...listeners]) each();
+      textChanged();
     };
     document.fonts.addEventListener("loading", () => void loading());
     if (document.fonts.status === "loading") void loading();

@@ -11,7 +11,7 @@ import { useAtomValue, useSetAtom } from "jotai"
 import { type ReactNode, useEffect, useState } from "react"
 import { StackProvider } from "@veynode/navigation/react"
 import { NO_ZOOM } from "@veynode/protocol"
-import { MOBILE_BREAKPOINT, MotionProvider, toast, Toaster, ToastSticker } from "@veynode/ui"
+import { MOBILE_BREAKPOINT, MotionProvider, toast } from "@veynode/ui"
 
 import appCss from "../app.css?url"
 import { BASE, HOSTED } from "../data/hosted"
@@ -59,7 +59,6 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "manifest", href: `${BASE}manifest.webmanifest` },
       { rel: "icon", href: `${BASE}favicon.ico`, sizes: "32x32" },
       { rel: "apple-touch-icon", href: `${BASE}apple-touch-icon.png` },
     ],
@@ -129,6 +128,8 @@ const LinkMenu = later(async () => (await import("../features/bench/LinkMenu")).
 
 /** The person may have closed the dialog while they sign in in their browser. */
 const PageAnswer = !HOSTED && later(async () => (await import("../shell/PageSignIn")).PageAnswer, null)
+
+const Toasts = later(async () => (await import("../shell/Toasts")).Toasts, null)
 
 const Notices = later(async () => (await import("../shell/notices")).Notices, null)
 
@@ -211,7 +212,7 @@ function Live({ isSeen }: { isSeen: boolean }) {
         <Notices />
         {PageAnswer && <PageAnswer />}
         <CarriedTab />
-        <Toaster picture={ToastSticker} />
+        <Toasts />
       </StackProvider>
     </QueryClientProvider>
   )

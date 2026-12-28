@@ -29,7 +29,7 @@ import {
 } from "./choices"
 import { DEFAULT, modelsOf } from "./models"
 import { ChoiceRows, pagesOf, SearchedRows, SettingSheet, SeveralRows, SwitchRow } from "./SettingSheet"
-import { isUltracode } from "./ultracode"
+import { isUltra, isUltracode } from "./ultracode"
 
 const ABOUT_EFFORT = "Higher effort is more thorough, but takes longer and uses your limits faster."
 const SEARCH = "Search models"
@@ -59,7 +59,7 @@ export function ModelMenu(props: ModelMenuProps) {
   const label = ["Model:", models.name, named].join(" ").trim()
   const how = named && (
     <span className="max-w-full truncate">
-      {level}
+      {effort && isUltra(effort) ? <Shine>{level}</Shine> : level}
       {on.map((option, i) => (
         <Fragment key={option.id}>
           {(level || i > 0) && " · "}

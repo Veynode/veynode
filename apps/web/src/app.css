@@ -213,8 +213,8 @@
   }
 }
 
-/* The logo until the app has started (shell/Splash.tsx). Then it comes nearer and fades, and what it covered is there.
-   Only what the browser moves by itself: the page is still busy with its first lists. */
+/* The logo until the app has started (shell/Splash.tsx). Then it draws in, and the page opens in a circle from where it
+   was: the logo is gone by the time anything is seen there, so the two never lie over each other. */
 [data-slot="splash"] {
   position: fixed;
   inset: 0;
@@ -224,8 +224,10 @@
   background: var(--paper);
   /* In the middle of the screen, also where the window starts below an iPhone's status bar, as it does for who put the
      app on the home screen before it was drawn under it: there it started with a picture of it (shell/launch-image.tsx). */
+  --below: 0px;
   @media (display-mode: standalone) {
-    padding-bottom: calc(100lvh - var(--stack-window));
+    --below: calc(100lvh - var(--stack-window));
+    padding-bottom: var(--below);
   }
   > svg {
     transition: opacity var(--dur-tint) var(--ease-out);
@@ -235,9 +237,14 @@
   }
   &[data-leaves] {
     pointer-events: none;
-    animation: fade-out var(--dur-travel) var(--ease-out) forwards;
+    mask: radial-gradient(
+      farthest-corner circle at 50% calc(50% - var(--below) / 2),
+      transparent var(--opened),
+      #000 calc(var(--opened) + 1px)
+    );
+    animation: opens var(--dur-travel) var(--ease-open) var(--dur-tint) both;
     > svg {
-      animation: splash-nearer var(--dur-travel) var(--ease-out) forwards;
+      animation: splash-draws-in var(--dur-tint) var(--ease-in) both;
     }
   }
 }
@@ -248,9 +255,30 @@ body:has(> [data-slot="splash"]:not([data-leaves])) {
 html[data-glass] body > :not([data-slot="splash"]) {
   opacity: var(--under-splash, revert-layer);
 }
-@keyframes splash-nearer {
+/* So there it opens as well, in the same circle, and is not seen around it. 70.8%: of its corners, as clip-path counts. */
+html[data-glass] body:has(> [data-slot="splash"][data-leaves]) > :not([data-slot="splash"]) {
+  clip-path: circle(calc(var(--opened) * 0.708));
+  animation: opens var(--dur-travel) var(--ease-open) var(--dur-tint) both;
+}
+:root {
+  /* Slow at first, and slow to its end: a circle that is half as wide again has more than twice as much in it. */
+  --ease-open: cubic-bezier(0.65, 0, 0.2, 1);
+}
+/* How far it is open, of the way to the corners. A browser moves only what it knows the kind of. */
+@property --opened {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+@keyframes opens {
   to {
-    scale: 1.4;
+    --opened: 100%;
+  }
+}
+@keyframes splash-draws-in {
+  to {
+    opacity: 0;
+    scale: 0.8;
   }
 }
 

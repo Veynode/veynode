@@ -1017,8 +1017,11 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     const aroundChanged = (): void => {
       if (isAway()) return;
       offset.current = offsetIn(area, list);
-      hush();
+      // Only this redraw: what comes before the next frame is news again.
+      const was = quiet.current;
+      quiet.current ||= -1;
       flushSync(redraw);
+      if (quiet.current === -1) quiet.current = was;
       resume.current();
     };
     hush();

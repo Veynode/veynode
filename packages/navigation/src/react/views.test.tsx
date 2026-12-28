@@ -34,6 +34,7 @@ class FakeAnimation {
     });
     this.finished.catch(() => {});
   }
+  currentTime = 0;
   finish(): void {
     if (this.state !== "running") return;
     this.state = "finished";
@@ -45,7 +46,7 @@ class FakeAnimation {
   }
   /** Still holds the element at its last frame, as `fill: "forwards"` does until it is cancelled. */
   get holds(): boolean {
-    return this.state !== "canceled" && (this.state === "running" || this.options.fill === "forwards");
+    return this.state !== "canceled" && (this.state === "running" || this.options.fill === "both");
   }
 }
 let animations: FakeAnimation[] = [];
@@ -190,8 +191,14 @@ async function mount(mode: "stack" | "split" = "stack", initial = "/agents", hos
       </StackProvider>,
     );
   });
-  return { navigator, land: () => act(async () => late.land()) };
+  return { navigator, land: () => landed(late.land) };
 }
+/** React hears of a move that is set going ahead only once that is on the screen. */
+const landed = (land: () => void) =>
+  act(async () => {
+    land();
+    await new Promise((painted) => requestAnimationFrame(() => setTimeout(painted, 1)));
+  });
 const go = (run: () => void) => act(async () => run());
 const settle = () => act(async () => animations.forEach((a) => a.finish()));
 
@@ -252,6 +259,45 @@ describe("StackView", () => {
     }
   });
 
+  test("on iOS a link that prepares its page is clicked as the finger lifts, but not by one that stops a list", async () => {
+    const { userAgent } = navigator;
+    const set = (value: string) => Object.defineProperty(navigator, "userAgent", { value, configurable: true });
+    set("iPhone");
+    try {
+      const { navigator: pages } = await mount();
+      const link = $("#link");
+      const lift = async (): Promise<boolean> => {
+        const end = Object.assign(new Event("touchend", { bubbles: true, cancelable: true }), { touches: [] });
+        await go(() => link.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })));
+        await go(() => link.dispatchEvent(end));
+        return end.defaultPrevented; // the browser sends no click of its own then
+      };
+      const press = () => go(() => link.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+      window.dispatchEvent(new Event("scroll"));
+      await press();
+      expect(await lift()).toBe(false);
+      expect(pages.getState().path).toBe("/agents");
+      const clock = jest.spyOn(performance, "now").mockReturnValue(performance.now() + 1000);
+      await press();
+      clock.mockRestore();
+      expect(await lift()).toBe(true);
+      expect(pages.getState().path).toBe("/agents/s/1");
+    } finally {
+      set(userAgent);
+    }
+  });
+
+  test("a link says that its page is open until that leaves", async () => {
+    const { navigator, land } = await mount();
+    const followed = () => $("#link").dataset["followed"];
+    await go(() => $("#link").click());
+    expect(followed()).toBe("there");
+    await settle();
+    await go(() => void navigator.up());
+    await land();
+    expect(followed()).toBe("back");
+  });
+
   test("a field that asks for focus when its page opens keeps it", async () => {
     const { navigator } = await mount();
     await go(() => navigator.to("search"));
@@ -274,11 +320,49 @@ describe("StackView", () => {
     await settle();
     await go(() => void navigator.up());
     await land();
-    const leaving = on(page("session")).filter((a) => a.options.fill === "forwards");
+    const leaving = on(page("session")).filter((a) => a.holds);
     expect(leaving.length).toBe(1);
-    await go(() => navigator.to("session", { id: "1" })); // tapped again mid-animation
+    await landed(() => navigator.to("session", { id: "1" })); // tapped again mid-animation
     await settle();
     expect(on(page("session")).filter((a) => a.holds).length).toBe(0);
+  });
+
+  test("going back while the page still comes in goes on from where both pages are", async () => {
+    const { navigator, land } = await mount();
+    await go(() => navigator.to("session", { id: "1" }));
+    for (const a of animations) a.currentTime = 60;
+    await go(() => void navigator.up());
+    await land();
+    const start = (name: string) =>
+      Number(/\((.*)%/.exec(String(on(page(name)).at(-1)?.frames[0]?.["transform"]))?.[1]);
+    expect(start("session")).toBeGreaterThan(30);
+    expect(start("session")).toBeLessThan(60);
+    expect(start("agents")).toBeCloseTo(-0.3 * (100 - start("session")), 1);
+  });
+
+  test("a Back moves before React draws it, and is not begun again when it does", async () => {
+    const { navigator, land } = await mount();
+    await go(() => navigator.to("session", { id: "1" }));
+    await settle();
+    animations = [];
+    const animate = Element.prototype.animate;
+    let wasInert: boolean | undefined;
+    Element.prototype.animate = function (this: Element, ...of: Parameters<typeof animate>) {
+      wasInert ??= page("agents").hasAttribute("inert");
+      return animate.apply(this, of);
+    };
+    try {
+      await go(() => navigator.back());
+      await land();
+    } finally {
+      Element.prototype.animate = animate;
+    }
+    expect(wasInert).toBe(true); // as before the move
+    expect(page("agents").hasAttribute("inert")).toBe(false);
+    expect(on(page("session")).length).toBe(1);
+    await settle();
+    expect(document.querySelector('[data-stack-page="session"]') === null).toBe(true);
+    expect(page("agents").style.transform).toBe("");
   });
 
   test("a tap at the edge is left to what is under it; only a sideways drag is a swipe", async () => {
@@ -291,9 +375,17 @@ describe("StackView", () => {
       go(
         () =>
           void page("session").dispatchEvent(
-            new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: "touch", clientX, clientY }),
+            new PointerEvent(type, {
+              bubbles: true,
+              pointerId: 1,
+              pointerType: "touch",
+              isPrimary: true,
+              clientX,
+              clientY,
+            }),
           ),
       );
+    $("[data-stack-view]").getBoundingClientRect = () => ({ left: 0, width: 400 }) as DOMRect;
     await pointer("pointerdown", 12, 40);
     await pointer("pointermove", 15, 42);
     await pointer("pointerup", 15, 42);
@@ -306,7 +398,45 @@ describe("StackView", () => {
     await pointer("pointerdown", 12, 40);
     await pointer("pointermove", 60, 44);
     expect(captured).toEqual([1]);
-    expect(page("session").style.transform).toBe("translateX(48px)");
+    expect(page("session").style.transform).toBe("translateX(0%)"); // it follows from where the swipe was seen
+    await pointer("pointermove", 108, 44);
+    expect(page("session").style.transform).toBe("translateX(12%)");
+  });
+
+  test("on an iPhone's home screen a drag goes back from anywhere, but not from what goes sideways itself", async () => {
+    const real = window.navigator;
+    const iphone = { userAgent: "iPhone", platform: "iPhone", maxTouchPoints: 5, standalone: true };
+    Object.defineProperty(window, "navigator", { value: iphone, configurable: true });
+    try {
+      const { navigator } = await mount();
+      await go(() => navigator.to("session", { id: "1" }));
+      await settle();
+      $("[data-stack-view]").getBoundingClientRect = () => ({ left: 0, width: 400 }) as DOMRect;
+      const rows = $("#rows");
+      /** Where the page is once a finger has gone from the middle by so much. */
+      const dragged = async (dx: number, dy: number): Promise<string> => {
+        const at = { bubbles: true, pointerId: 1, pointerType: "touch", isPrimary: true };
+        const move = { ...at, clientX: 200 + dx, clientY: 300 + dy };
+        await go(() => void rows.dispatchEvent(new PointerEvent("pointerdown", { ...at, clientX: 200, clientY: 300 })));
+        await go(() => void rows.dispatchEvent(new PointerEvent("pointermove", move)));
+        const further = { ...move, clientX: move.clientX + 40 };
+        await go(() => void rows.dispatchEvent(new PointerEvent("pointermove", further)));
+        const { transform } = page("session").style;
+        await go(() => void rows.dispatchEvent(new PointerEvent("pointercancel", move)));
+        await settle();
+        return transform;
+      };
+      expect(await dragged(40, 5)).toBe("translateX(10%)");
+      expect(await dragged(40, 30)).toBe(""); // a scroll that goes a little to the side
+      rows.style.touchAction = "pan-y";
+      expect(await dragged(40, 5)).toBe("");
+      rows.style.touchAction = "";
+      rows.style.overflowX = "auto";
+      Object.defineProperty(rows, "scrollWidth", { value: 900 });
+      expect(await dragged(40, 5)).toBe("");
+    } finally {
+      Object.defineProperty(window, "navigator", { value: real, configurable: true });
+    }
   });
 
   test("the page behind stays put until it is out of view, and is then free for the finger", async () => {
@@ -328,7 +458,7 @@ describe("StackView", () => {
     const rows = $("#rows");
     /** Whether the browser is told not to scroll, as the finger goes from the edge to there. */
     const kept = async (clientX: number, clientY: number): Promise<boolean> => {
-      const at = { bubbles: true, pointerId: 1, pointerType: "touch" };
+      const at = { bubbles: true, pointerId: 1, pointerType: "touch", isPrimary: true };
       const move = new Event("touchmove", { bubbles: true, cancelable: true });
       Object.defineProperty(move, "touches", { value: [{ clientX, clientY }] });
       await act(async () => {
@@ -368,10 +498,18 @@ describe("StackView", () => {
     const pointer = (type: string, clientX: number, target: Element = page("session")) =>
       go(() => {
         target.dispatchEvent(
-          new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: "touch", clientX, clientY: 300 }),
+          new PointerEvent(type, {
+            bubbles: true,
+            pointerId: 1,
+            pointerType: "touch",
+            isPrimary: true,
+            clientX,
+            clientY: 300,
+          }),
         );
       });
     await pointer("pointerdown", 4);
+    await pointer("pointermove", 20);
     await pointer("pointermove", 300);
     await pointer("pointerup", 300);
     await settle(); // the finger is up and the pages have run to the end
@@ -575,7 +713,7 @@ describe("a tab bar", () => {
         </Provider>,
       );
     });
-    return { navigator, land: () => act(async () => late.land()) };
+    return { navigator, land: () => landed(late.land) };
   };
   const bar = () => $("[data-stack-tab-bar]");
 
@@ -697,7 +835,7 @@ describe("under Safari's bars", () => {
     expect(document.documentElement.hasAttribute("data-stack-bleed")).toBe(true);
     expect(y).toBe(72);
 
-    y = 0; // something scrolls the window
+    y = 90; // something scrolls the window
     window.dispatchEvent(new Event("scroll"));
     expect(y).toBe(72);
 

@@ -283,8 +283,7 @@ function browser(name: string) {
       );
     };
     socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
-      const heard = over.hear(typeof data === "string" ? data : new Uint8Array(data));
-      if (heard !== undefined) connection?.hear(heard);
+      for (const heard of over.hear(typeof data === "string" ? data : new Uint8Array(data))) connection?.hear(heard);
     };
     socket.onclose = () => (connection ? connection.ended() : closed(new Error("Nobody is there")));
     const line = { onmessage: null, send: () => {} } as unknown as WebSocket;

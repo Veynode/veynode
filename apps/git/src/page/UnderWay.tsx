@@ -2,7 +2,8 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogT
 import { useState } from "react"
 
 import { type GitUnderWay, TAKES_ALONG } from "../git"
-import { act } from "./store"
+import { ResolveWithAgent } from "./ResolveWithAgent"
+import { act, useView } from "./store"
 import { useRun } from "./use-run"
 
 const names: Record<GitUnderWay["what"], { what: string; says: (sides: GitUnderWay) => string }> = {
@@ -14,6 +15,7 @@ const names: Record<GitUnderWay["what"], { what: string; says: (sides: GitUnderW
 
 /** What was begun and waits for the person: how far it is, and how it goes on. */
 export function UnderWay({ conflicts, ...sides }: GitUnderWay & { conflicts: number }) {
+  const { takesFiles } = useView()
   const [busy, run] = useRun()
   const [asked, setAsked] = useState(false)
   const { what, says } = names[sides.what]
@@ -36,9 +38,14 @@ export function UnderWay({ conflicts, ...sides }: GitUnderWay & { conflicts: num
         <Button variant="ghost" size="sm" disabled={busy} onClick={() => setAsked(true)}>
           Abort
         </Button>
-        <Button size="sm" busy={busy} disabled={conflicts > 0} onClick={() => run(act("go_on", { how: "continue" }))}>
-          Continue
-        </Button>
+        {conflicts > 0 && takesFiles ? (
+          // In the place of Continue, which can only be pressed once they are resolved.
+          <ResolveWithAgent size="sm" stopped={says(sides)} />
+        ) : (
+          <Button size="sm" busy={busy} disabled={conflicts > 0} onClick={() => run(act("go_on", { how: "continue" }))}>
+            Continue
+          </Button>
+        )}
       </div>
       <Dialog open={asked} onOpenChange={(to) => setAsked(to)}>
         <DialogContent>

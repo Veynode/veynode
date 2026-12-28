@@ -10,6 +10,7 @@ import { withoutOpenPath } from "./paths"
 import { rehypePlugins } from "./raw-html"
 import { pictureName, remarkPlugins, remarkPluginsWithPaths } from "./response-blocks"
 import { ResponseCell, ResponseHead, ResponseTable } from "./response-table"
+import { useFreshWords } from "./use-fresh-words"
 import { useMath } from "./use-math"
 import { usePaced } from "./use-paced"
 import { useWideFormulas } from "./wide-formulas"
@@ -89,6 +90,7 @@ export const MessageResponse = memo(
     // Without what draws them, formulas are as they were written.
     const text = math ? written.text : paced
     const soFar = streaming ? withoutHalfTable(text) : text
+    useFreshWords(response, streaming)
     return (
       <div ref={response} data-slot="response" className={cn("min-w-0", className)}>
         <Streamdown

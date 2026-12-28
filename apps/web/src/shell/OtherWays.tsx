@@ -4,7 +4,8 @@ import { Button } from "@veynode/ui"
 
 import { hasPasskeys } from "../data/far/passkeys"
 import { keepAsking } from "../data/mailed-link"
-import { goToProvider, hasProviders, PROVIDERS } from "../data/social"
+import { PROVIDERS } from "../data/social"
+import { goToProvider, hasProviders } from "../data/to-provider"
 import { PasskeyButton } from "./PasskeyButton"
 import { ProviderMark } from "./ProviderMark"
 

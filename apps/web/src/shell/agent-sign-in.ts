@@ -1,4 +1,5 @@
 import { queryOptions, useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query"
+import type { AgentInfo } from "@veynode/protocol"
 
 import { type Place, placeKey } from "../data/nodes"
 import { useAppNavigator } from "../navigation"
@@ -10,6 +11,13 @@ export const agentsQuery = (place: Place) =>
     queryFn: () => place.node.readAgents(),
     refetchOnWindowFocus: true,
   })
+
+/** What has to be done before this one can answer. */
+export function lackOf(agents: AgentInfo[] | undefined, agent: string): "update" | "signIn" | undefined {
+  const info = agents?.find(({ id }) => id === agent)
+  if (info?.tooOld && info.updates) return "update"
+  return (info?.signsIn || info?.added) && info.signedIn === false ? "signIn" : undefined
+}
 
 /**
  * What the dialog is opened for: `new`, the agent has just come and the person did not ask for a sign-in; `chat`, one

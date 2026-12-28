@@ -24,6 +24,7 @@ import { claudeElsewhere, claudeSessions, type Elsewhere } from "./claude-elsewh
 import { claudeSdk, type Published } from "./claude-sdk";
 import { codexElsewhere } from "./codex-elsewhere";
 import { canShare, codexSocket, placeLine } from "./codex-server";
+import { SUBAGENTS } from "./codex-subagents";
 
 /** A session as its agent knows it, and the model it is set to. */
 export type SessionToRead = { sessionId: string; cwd: string; model: string | boolean | undefined };
@@ -71,6 +72,8 @@ export type AgentProgram = Agent & {
   keepModel?: (model: string) => void;
   /** Whether this computer has it. Without this it always does. */
   installed?: () => boolean;
+  /** What only its adapter is asked for, of what the adapters can do beside ACP. */
+  extensions?: string[];
   /** What it can do and does not say over ACP. */
   bridge?: Bridge;
   /**
@@ -341,6 +344,7 @@ export const agentsIn = (root: string, line?: { file: string; command: string[] 
     ),
     signInStatus: { args: ["login", "status"], signedOut: /not logged in/i, needed: codexUsesOpenAi },
     elsewhere: (sessionId) => codexElsewhere(sessionId),
+    extensions: [SUBAGENTS],
   },
   {
     // It speaks ACP itself.

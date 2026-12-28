@@ -21,7 +21,7 @@ export interface Accounts {
   /** Null: signed out. */
   session(request: Request, ip: string): Promise<Pick<Session, "account" | "id"> | null>;
   /** The ids of all sessions that whoever asks has, on any device. Null: nobody knows them all. */
-  sessions(request: Request, ip: string): Promise<string[] | null>;
+  sessions(request: Request, account: string, ip: string): Promise<string[] | null>;
   /** Ends those of devices that are removed, and what else it can tell nobody should have. Refuses if it cannot find one. */
   end(request: Request, account: string, sessions: Ending, ip: string): Promise<void>;
   /** The public half of the account's root key. Null while it has none. */
@@ -93,14 +93,13 @@ export class OwnAccounts implements Accounts {
         onPasswordReset: async ({ user }) => await this.#endCodes(user.id),
         sendResetPassword: async ({ user, token }) => onReset(user.email, `${origin}/reset?token=${token}`),
       },
-      // `freshAge`: else it would not say which sessions there are to who signed in more than a day ago.
-      session: { expiresIn: 30 * DAY_S, updateAge: DAY_S, freshAge: 0, additionalFields: VIA },
+      session: { expiresIn: 30 * DAY_S, updateAge: DAY_S, additionalFields: VIA },
       user: { deleteUser: { enabled: true, afterDelete: async ({ id }) => await onDeleted(id) } },
       plugins: [bearer(), loginCodes(), endsBrowsers(), passwordTries(), signedByRoot],
       rateLimit: {
         enabled: true,
         storage: "database",
-        customRules: { "/get-session": false, "/list-sessions": false },
+        customRules: { "/get-session": false },
       },
       // `defaultFindManyLimit`: how many sessions of an account it finds. Its own 100 leave out the newest.
       advanced: { ipAddress: { ipAddressHeaders: [IP] }, database: { defaultFindManyLimit: 1000 } },
@@ -137,10 +136,12 @@ export class OwnAccounts implements Accounts {
     return { account: found.user.id, id, made: Date.parse(createdAt), byPassword: !via };
   }
 
-  async sessions(request: Request, ip: string): Promise<string[]> {
-    const answer = await this.#ask(request, "/api/auth/list-sessions", ip, "GET");
-    if (!answer.ok) throw new Error(`better-auth: ${answer.status}`);
-    return ((await answer.json()) as { id: string }[]).map(({ id }) => id);
+  async sessions(_: Request, account: string): Promise<string[]> {
+    const found = await this.options.db.all<{ id: string }>(
+      'SELECT id FROM session WHERE "userId" = ? AND "expiresAt" > ?',
+      ...[account, new Date().toISOString()],
+    );
+    return found.map(({ id }) => id);
   }
 
   /**

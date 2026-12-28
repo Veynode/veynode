@@ -68,11 +68,13 @@ function TraceSpark() {
     <span
       data-slot="trace-spark"
       aria-hidden="true"
-      // All of them are at the same shape, so a line that takes the place of another one goes on with it.
+      // All of them are at the same shape, and the light over their words at the same place, so a line that takes the
+      // place of another one goes on with both.
       // Not one that is paused, under another page: it would run, and no style could pause it again.
       ref={(el) =>
-        el?.firstElementChild?.getAnimations().forEach((turns) => {
-          if (turns.playState !== "paused") turns.startTime = 0
+        el?.parentElement?.getAnimations({ subtree: true }).forEach((goes) => {
+          const isLasting = goes instanceof CSSAnimation && /^(spark|shimmer)$/.test(goes.animationName)
+          if (isLasting && goes.playState !== "paused") goes.startTime = 0
         })
       }
     >

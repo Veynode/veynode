@@ -96,7 +96,7 @@ test("trouble there does not mean that somebody is signed out, or an account gon
 
   answers = () => Response.json({ error: "Try again" }, { status: 503 });
   await expect(accounts.session(request, "")).rejects.toThrow("503");
-  await expect(accounts.sessions(request, "")).rejects.toThrow("503");
+  await expect(accounts.sessions(request, "ada", "")).rejects.toThrow("503");
   await expect(accounts.root(request, "ada", "")).rejects.toThrow("503");
   expect(await accounts.isGone("ada")).toBe(false);
 });

@@ -38,6 +38,15 @@ export interface HistoryAdapter {
 const KEY = "__veynodeStack";
 
 /**
+ * Of the event being handled now. Not from a listener of our own: on `window` they run in the order they were added,
+ * the router's first, and ours would tell of the move before this one.
+ */
+function animatedByBrowser(): boolean {
+  const event = typeof window === "undefined" ? undefined : window.event;
+  return event?.type === "popstate" && (event as PopStateEvent).hasUAVisualTransition;
+}
+
+/**
  * Such a history as the stack's. It may be a router's own: both then always see the same page. `base`: what comes before
  * the app's addresses on its host, such as `/app`, which the stack knows nothing of.
  */
@@ -63,23 +72,14 @@ export function routerHistory(history: RouterHistory, base = ""): HistoryAdapter
       history.go(-steps);
     },
     listen: (listener) => {
-      let animated = false;
-      const onPop = (e: PopStateEvent) => (animated = e.hasUAVisualTransition);
-      const page = typeof window === "undefined" ? undefined : window;
-      page?.addEventListener("popstate", onPop, { capture: true });
-      const unsubscribe = history.subscribe(({ location, action }) => {
+      return history.subscribe(({ location, action }) => {
         if (own) return;
         // The router replaced the page itself, as a redirect in a loader does: same place in the history.
         if (action.type === "REPLACE" && stateOf() === null && last !== null) write("replace", location.href, last);
         last = stateOf();
-        listener({ animated });
+        listener({ animated: animatedByBrowser() });
         last = stateOf();
-        animated = false;
       });
-      return () => {
-        page?.removeEventListener("popstate", onPop, { capture: true });
-        unsubscribe();
-      };
     },
     createHref: (url) => history.createHref(base + url),
   };

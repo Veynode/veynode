@@ -28,6 +28,7 @@ import type { ClaudeStream } from "./claude-writing";
 import { isEnding } from "./ending";
 import { withGoalTurns } from "./codex-goal";
 import { withElsewhere } from "./codex-shared";
+import { withSubagents } from "./codex-subagents";
 import { FAILURES, NotStarted } from "./failures";
 import { glmBridge } from "./glm-usage";
 import { type Cursor, withoutCursors } from "./going-back";
@@ -152,6 +153,7 @@ export async function connectAgent(
     .connect({
       writable,
       readable: readable
+        .pipeThrough(withSubagents())
         .pipeThrough(withElsewhere())
         .pipeThrough(withGoalTurns())
         .pipeThrough(withoutTaskUpdates((now) => handlers.onUnlisted?.(now)))
@@ -200,7 +202,7 @@ export async function connectAgent(
           _meta: {
             terminal_output: true,
             terminal_output_delta: true,
-            jetbrains: { air: { version: 1, capabilities: [TASKS, FAILURES] } },
+            jetbrains: { air: { version: 1, capabilities: [TASKS, FAILURES, ...(program.extensions ?? [])] } },
           },
         },
       },

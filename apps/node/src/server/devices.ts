@@ -150,8 +150,7 @@ export class Devices {
     const connection = this.#answer({ ...wire, pack }, this.#strangers.far);
     if (!connection) return socket.close();
     socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
-      const heard = hear(plain(data));
-      if (heard !== undefined) connection.hear(heard);
+      for (const heard of hear(plain(data))) connection.hear(heard);
     };
     socket.onclose = () => connection.ended();
   }
@@ -266,7 +265,7 @@ export class Devices {
     socket.binaryType = "arraybuffer";
     const { wire, hear } = over?.(socket as Wire) ?? {
       wire: nearWire(socket as Wire, () => socket.bufferedAmount),
-      hear: (data: string | Uint8Array) => data,
+      hear: (data: string | Uint8Array) => [data],
     };
     let connection: Connection | undefined;
     socket.onopen = () => {
@@ -274,8 +273,7 @@ export class Devices {
       connection = Connection.start(wire, identity, id, this.#about(), on);
     };
     socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
-      const heard = hear(plain(data));
-      if (heard !== undefined) connection?.hear(heard);
+      for (const heard of hear(plain(data))) connection?.hear(heard);
     };
     socket.onclose = ({ code }) => {
       if (code === RelayEnd.off) this.options.onOff();

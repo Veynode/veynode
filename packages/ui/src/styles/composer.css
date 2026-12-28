@@ -19,11 +19,14 @@
 }
 [data-slot="composer-editor"] {
   /* As large as what is said in the chat (`transcript` in ai.css), for iOS too, which has a rule of its own for fields. */
-  --field-text: 15px;
+  --field-text: calc(15px * var(--text-scale, 1));
   font-size: var(--field-text);
-  line-height: 24px;
+  line-height: calc(24px * var(--text-scale, 1));
+  /* One line is always 36px high, as the buttons beside it, by which use-composer-stacked.ts knows it too. */
+  --around-line: calc((36px - 24px * var(--text-scale, 1)) / 2);
+  padding-block: var(--around-line);
   @variant max-md {
-    --field-text: 16px;
+    --field-text: calc(16px * var(--text-scale, 1));
   }
   padding-inline: 4px;
   color: var(--foreground);
@@ -47,7 +50,7 @@ html[data-stack-tight] [data-slot="composer"] {
   }
   [data-slot="composer-editor"] {
     max-height: 36px;
-    padding: 6px 4px;
+    padding: var(--around-line) 4px;
     scroll-padding-block: 0;
     mask-image: none;
   }

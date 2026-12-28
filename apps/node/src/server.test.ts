@@ -81,6 +81,8 @@ const remember = (sessionId, messages) => {
 const before = (cursorId) => Number(cursorId.slice("before ".length));
 /** What a running turn does with a prompt that is given to it. */
 let steered;
+/** It has taken a prompt that is given to it "slowly". */
+let took = () => {};
 let tells = false;
 /** As Claude's adapter, after Claude Code itself has ended. */
 let forgot = existsSync(join(dirname(process.argv[1]), "forgets"));
@@ -172,6 +174,7 @@ agent({ name: "fake" })
   .onRequest(methods.agent.session.setConfigOption, ({ params: { configId, value } }) => {
     if (configId === "mode") mode = value;
     else model = value;
+    took();
     return { configOptions: options() };
   })
   .onRequest(methods.agent.session.resume, () => {
@@ -198,8 +201,14 @@ agent({ name: "fake" })
     }, 50);
     return { stopped: params.asyncTaskId === "t1" };
   })
-  .onRequest("_session/steering", { parse: (params) => params }, ({ params: { prompt } }) => {
+  .onRequest("_session/steering", { parse: (params) => params }, async ({ params: { sessionId, prompt }, client }) => {
     if (!steered) return { outcome: "promptRequired" };
+    if (["slowly", "too late"].includes(prompt[0].text)) {
+      const isTaken = new Promise((resolve) => (took = resolve));
+      await say(client, sessionId, "Wait");
+      await isTaken;
+      if (prompt[0].text === "too late") return { outcome: "promptRequired" };
+    }
     steered(prompt[0].text);
     return { outcome: "injected" };
   })
@@ -284,6 +293,7 @@ agent({ name: "fake" })
         if (text === "tools") steered = (words) => read.push(words) === 2 && setTimeout(resolve);
         else resolve();
       });
+      cancelled = () => read.push("that it is to stop");
       await tell({ sessionUpdate: "tool_call_update", toolCallId: "a", status: "completed" });
       await client.request(methods.client.session.requestPermission, {
         sessionId,
@@ -1084,7 +1094,7 @@ async function whileToolsRun(first: string, ...written: string[]) {
       return e.update.content.type === "text" ? `> ${e.update.content.text}` : "";
     });
   };
-  return { waiting, talk };
+  return { waiting, talk, page, sessionId };
 }
 
 test("the agent reads what was written while its tools ran, when the last is done; a command waits for the end", async () => {
@@ -1099,6 +1109,41 @@ test("the agent reads what was written while its tools ran, when the last is don
     "> You said /compact",
     "turn_end",
   ]);
+});
+
+test("what waits is told as waiting until it is in the log, or it would be nowhere on a page meanwhile", async () => {
+  const { talk, page } = await whileToolsRun("tools", "one", "/compact", "two");
+  await talk(2);
+  const logged = new Set<string | undefined>();
+  const nowhere: string[] = [];
+  let before: string[] = [];
+  for (const m of page.heard) {
+    if (!("event" in m)) continue;
+    if (m.event === "log") for (const e of m.entries) if (e.type === "prompt") logged.add(e.id);
+    if (m.event !== "state" || !m.state.queue) continue;
+    const now = m.state.queue.map(({ id }) => id);
+    nowhere.push(...before.filter((id) => !now.includes(id) && !logged.has(id)));
+    before = now;
+  }
+  expect([logged.size, before, nowhere]).toEqual([3, [], []]);
+});
+
+test("what the agent is getting is not to be sent now: that would stop the turn that answers it", async () => {
+  const { talk, page, sessionId } = await whileToolsRun("tools", "one", "slowly");
+  await page.until((m) => ("event" in m && m.event === "log" && JSON.stringify(m).includes('"Wait"') ? m : undefined));
+  expect((await page.ask("session/open", { sessionId, after: 0 })).state.queue).toHaveLength(2);
+  await page.ask("session/cancel", { sessionId });
+  await page.ask("session/configure", { sessionId, configId: "model", value: "large" });
+  expect((await talk(1)).slice(-2)).toEqual(["> Read one, slowly", "turn_end"]);
+});
+
+test("what comes back after Stop goes with the Send now that was pressed meanwhile", async () => {
+  const { talk, page, sessionId } = await whileToolsRun("tools", "too late");
+  await page.until((m) => ("event" in m && m.event === "log" && JSON.stringify(m).includes('"Wait"') ? m : undefined));
+  await page.ask("session/cancel", { sessionId, stay: true });
+  await page.ask("session/cancel", { sessionId });
+  await page.ask("session/configure", { sessionId, configId: "model", value: "large" });
+  expect(await talk(2)).toContain("too late");
 });
 
 test("what a turn does not take any more goes into the next one together, up to a command", async () => {
@@ -2439,6 +2484,19 @@ test("an agent that goes on by itself after its turn is at work: it can ask, and
     if (m.event === "log") isAnswered ||= m.entries.some(({ type }) => type === "answer");
     return (isAnswered && m.event === "session" && m.session.status === "idle") || undefined;
   });
+});
+
+test("what stayed after Stop goes with Send now, also while the agent does something by itself", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("go on");
+  await ask("session/open", { sessionId, after: 0 });
+  await written("prompted");
+  await ask("session/prompt", { sessionId, prompt: text("waits") });
+  await ask("session/cancel", { sessionId, stay: true });
+  // In a turn of its own.
+  await entry("permission");
+  await ask("session/cancel", { sessionId });
+  expect(await entry("update")).toMatchObject({ update: { content: { text: "You said waits" } } });
 });
 
 test.each(["the agent", "the node"])(

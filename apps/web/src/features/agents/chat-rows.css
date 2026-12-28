@@ -34,6 +34,50 @@
   }
 }
 
+/* What is done with is put away with one press: the tick comes under the pointer, in the place of the mark. */
+[data-chat-row] > [data-part="tick"] {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--toggle) + 4px);
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  translate: 0 -50%;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-tint) var(--ease-out),
+    background var(--dur-tint) var(--ease-out);
+  > svg {
+    width: 14px;
+    height: 14px;
+    stroke-width: 2.4;
+  }
+}
+@media (hover: hover) {
+  [data-chat-row][data-tick]:hover {
+    > [data-part="tick"] {
+      opacity: 1;
+      pointer-events: auto;
+      &:hover {
+        background: var(--sidebar-active);
+        color: var(--foreground);
+      }
+    }
+    > [data-slot="sidebar-menu-sub-button"] {
+      &:not([data-active]) {
+        background: var(--sidebar-hover);
+      }
+      > [role="img"] {
+        opacity: 0;
+      }
+    }
+  }
+}
+
 /* An agent that may not use this computer yet: the way to the permission is on the row of its chat. */
 [data-chat-row][data-blocked] {
   > [data-slot="sidebar-menu-sub-button"] {

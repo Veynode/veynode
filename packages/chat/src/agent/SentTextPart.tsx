@@ -1,18 +1,10 @@
-import {
-  CodeBlock,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-  duration,
-  ease,
-  Terminal,
-  useReducedMotion,
-} from "@veynode/ui"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger, duration, ease, useReducedMotion } from "@veynode/ui"
 import { ChevronDownIcon } from "lucide-react"
 import { type ReactNode, useLayoutEffect, useRef } from "react"
 
 import { useKept } from "../parts/kept"
 import { AttachedFile } from "./AttachedFile"
+import { TextBody } from "./TextBody"
 import type { SentText } from "./timeline"
 
 type SentTextPartProps = SentText & { id: string; name: string; app?: string | undefined; picture?: ReactNode }
@@ -63,15 +55,7 @@ export function SentTextPart({ id, name, app, as, sticker, detail, text, picture
         </CollapsibleTrigger>
       </div>
       <CollapsibleContent>
-        {as === "terminal" ? (
-          <Terminal output={text} />
-        ) : (
-          <CodeBlock
-            code={text}
-            language={as === "html" ? "html" : "txt"}
-            label={`What the agent was told of ${name}`}
-          />
-        )}
+        <TextBody name={name} as={as} text={text} />
       </CollapsibleContent>
     </Collapsible>
   )

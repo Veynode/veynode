@@ -350,10 +350,15 @@ html[data-pressed] :where(a, button):focus-visible {
 /* What was looked for in a text. The browser draws it over that by itself: see `markWords` of the web app. `data-marks`:
    something was. Chromium works out each of these for every element there is, which doubles all it does for styles. */
 [data-marks] ::highlight(found) {
-  background: color-mix(in oklab, var(--primary) 15%, transparent);
+  background: color-mix(in oklab, var(--primary) 16%, transparent);
 }
+.dark[data-marks] ::highlight(found) {
+  background: color-mix(in oklab, var(--primary) 36%, transparent);
+}
+/* The present one is filled, so that it is told from the others at once, and from a selection. */
 [data-marks] ::highlight(found-now) {
-  background: color-mix(in oklab, var(--primary) 42%, transparent);
+  color: var(--primary-foreground);
+  background: var(--primary);
 }
 [data-marks] [data-slot="bubble"][data-variant="default"] ::highlight(found) {
   background: color-mix(in oklab, var(--primary-foreground) 24%, transparent);
@@ -428,6 +433,16 @@ html[data-pressed] :where(a, button):focus-visible {
     &:hover {
       background: var(--surface-2);
     }
+  }
+}
+/* The row that led to the page over it, on a phone: it stays pressed until that page leaves, and fades as it goes. */
+a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-menu-sub-button"]) {
+  &:is(:active, [data-followed="there"]) {
+    background: var(--sidebar-active);
+  }
+  &[data-followed="back"]:not(:active) {
+    /* Not before the page has set off. */
+    transition: background-color 300ms ease-in-out 100ms;
   }
 }
 /* A month. Its days are 36px, for a finger 44px, or as wide as a small phone has room for. */
@@ -540,6 +555,16 @@ html[data-pressed] :where(a, button):focus-visible {
 /* What is looked for in a file or a page is written in it all the time. */
 [data-slot="find-bar"] [data-slot="input"][data-filled]:focus {
   border-color: var(--primary);
+}
+/* In the place of a composer it must not be taken for one: it has the line and the ring of a field that is written in. */
+[data-slot="find-bar"][data-look="composer"] {
+  box-shadow:
+    0 0 0 1.5px var(--primary),
+    0 0 0 5px color-mix(in oklab, var(--primary) 20%, transparent),
+    0 8px 28px rgb(11 13 18 / 0.16);
+  & > div > svg {
+    color: var(--primary);
+  }
 }
 /* What is around it is quiet as well: only what is on, or wrong, stands out. */
 [data-slot="page-bar"]
@@ -673,7 +698,7 @@ html[data-pressed] :where(a, button):focus-visible {
   --secondary: #44444a;
   --accent: #44444a;
 }
-.dark :is([data-slot="dialog-overlay"], [data-slot="sheet-overlay"], [data-slot="drawer-overlay"]) {
+.dark :is([data-slot="dialog-overlay"], [data-slot="drawer-overlay"]) {
   background: rgb(0 0 0 / 0.45);
 }
 /* A toast: a card with the sticker of the thing it is about. All are as wide, so that under each other their stickers,
@@ -908,16 +933,6 @@ html[data-stack-tight] [data-slot="dialog-content"] {
   padding-block: 8px;
   --dialog-foot: 8px;
 }
-[data-slot="sheet-content"] {
-  max-height: calc(100% - var(--stack-keyboard, 0px));
-  overflow-y: auto;
-}
-[data-slot="sheet-content"]:not([data-side="top"]) {
-  bottom: var(--stack-keyboard, 0px);
-}
-[data-slot="sheet-content"]:is([data-side="left"], [data-side="right"]) {
-  height: auto; /* from top to bottom, not the whole window */
-}
 [data-slot="drawer-popup"] {
   /* As far from the edges as the page's own content, all round, and about as far in the corners of the screen. */
   --drawer-inset: 1rem;
@@ -1000,7 +1015,7 @@ html[data-stack-tight] [data-slot="dialog-content"] {
 }
 /* Safari paints the document under its bars, not what is fixed to the window. Where the pages run under them
    (`data-stack-bleed`, @veynode/navigation) a backdrop lies on the document too, and is as tall. */
-html[data-stack-bleed] :is([data-slot="dialog-overlay"], [data-slot="sheet-overlay"], [data-slot="drawer-overlay"]) {
+html[data-stack-bleed] :is([data-slot="dialog-overlay"], [data-slot="drawer-overlay"]) {
   position: absolute;
   min-height: calc(100dvh + var(--stack-bleed-top, 0px) + var(--stack-bleed-bottom, 0px));
 }

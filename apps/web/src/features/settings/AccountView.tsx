@@ -8,7 +8,8 @@ import { useEffect } from "react"
 import { HOSTED } from "../../data/hosted"
 import { connected } from "../../data/mailed-link"
 import { useNodes } from "../../data/node"
-import { hasProviders, PROVIDERS } from "../../data/social"
+import { PROVIDERS } from "../../data/social"
+import { hasProviders, wordsFor } from "../../data/to-provider"
 import { useAppNavigator } from "../../navigation"
 import { ONLY_CONTROLLED } from "../../shell/account"
 import { ComputerIcon } from "../../shell/ComputerIcon"
@@ -143,7 +144,7 @@ function Providers() {
   useEffect(() => {
     if (!back) return
     setBack(undefined)
-    if (back.problem) toast.error(`${back.name} is not connected`, { detail: back.problem })
+    if (back.problem !== undefined) toast.error(`${back.name} is not connected`, { detail: wordsFor(back.problem) })
   }, [back, setBack])
   const shown = PROVIDERS.filter(({ id }) => hasProviders() || linked?.includes(id))
   if (!linked || shown.length === 0) return null

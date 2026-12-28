@@ -153,6 +153,27 @@ test("closing an overlay and going on are two writes to the browser", () => {
 });
 
 describe("moves the browser makes", () => {
+  test("whether the browser animated a move is asked of that move, not of the one before", () => {
+    const before = Object.getOwnPropertyDescriptor(globalThis, "window");
+    const event = { type: "popstate", hasUAVisualTransition: true };
+    Object.defineProperty(globalThis, "window", { value: { event }, configurable: true });
+    try {
+      const memory = createMemoryHistory({ initialEntries: ["/"] });
+      const history = routerHistory(memory);
+      const seen: unknown[] = [];
+      history.listen((change) => seen.push(change?.animated));
+      history.push("/one", { idx: 1 });
+      history.push("/two", { idx: 2 });
+      memory.back();
+      event.hasUAVisualTransition = false;
+      memory.back();
+      expect(seen).toEqual([true, false]);
+    } finally {
+      if (before) Object.defineProperty(globalThis, "window", before);
+      else Reflect.deleteProperty(globalThis, "window");
+    }
+  });
+
   test("a move the browser has already animated is not animated again", () => {
     const h = browserLike("/agents");
     const nav = createNavigator(routes, { history: h.history });

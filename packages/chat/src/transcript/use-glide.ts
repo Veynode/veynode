@@ -1,13 +1,17 @@
 import { duration, ease } from "@veynode/ui"
-import { type RefObject, useLayoutEffect, useMemo, useRef } from "react"
+import { type RefObject, useEffectEvent, useLayoutEffect, useMemo, useRef } from "react"
 
-const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
+import { type Curve, goingOn, pace, speedAt } from "./pace"
+
+const GLIDE_MS = duration.glide * 1000
+
+export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 
 /**
  * It begins with the next frame, or with the one that is being made (`inFrame`). Left to itself, Safari begins each
  * animation when it likes, and two that are made for the same thing come apart.
  */
-function animate(el: Element, frames: Keyframe[], { ms, inFrame = false }: { ms: number; inFrame?: boolean }) {
+export function animate(el: Element, frames: Keyframe[], { ms, inFrame = false }: { ms: number; inFrame?: boolean }) {
   const animation = el.animate(frames, ms)
   animation.pause()
   const begin = () => {
@@ -21,35 +25,68 @@ function animate(el: Element, frames: Keyframe[], { ms, inFrame = false }: { ms:
 /**
  * The list goes to its end at once, and what is in it is drawn as if it glided there: `by` px from where it
  * was to where it is. More that comes on the way is added to what is left. `content` needs a parent that
- * clips it, as it hangs out below on its way.
+ * clips it, as it hangs out below on its way. `low` is the last thing in it.
  */
-export function useGlide(content: RefObject<HTMLElement | null>) {
-  const running = useRef<Animation>(undefined)
+export function useGlide(content: RefObject<HTMLElement | null>, low: RefObject<HTMLElement | null>) {
+  const running = useRef<Animation[]>([])
   return useMemo(() => {
+    const lines = pace(GLIDE_MS)
+    /** The last glide of the content. */
+    let glide: { animation: Animation; from: number; ms: number; curve: Curve; was: number } | undefined
     // "none" when it is there.
-    const leftOf = (el: Element) => Number.parseFloat(getComputedStyle(el).translate.split(" ")[1] ?? "") || 0
+    const leftOf = (el: Element | null) =>
+      (el && Number.parseFloat(getComputedStyle(el).translate.split(" ")[1] ?? "")) || 0
+    /** In px a ms, up. */
+    const speed = () => {
+      if (!glide) return 0
+      const { animation, from, ms, curve, was } = glide
+      const time = Number(animation.currentTime ?? 0)
+      // Nobody has seen it move yet. When a turn ends the talk gets lower and as high again before that is painted.
+      if (time < 1) return was
+      return (speedAt(curve, time / ms) * from) / ms
+    }
     /** Returns how much lower it was drawn than it is now. */
     const stop = () => {
-      const left = content.current ? leftOf(content.current) : 0
-      running.current?.cancel()
+      const left = leftOf(content.current)
+      for (const animation of running.current) animation.cancel()
+      running.current = []
+      glide = undefined
       return left
     }
     return {
       stop,
-      by(px: number, most: number) {
+      isOn: () => leftOf(content.current) !== 0,
+      /**
+       * `rests`: what grew is above `low`, which stays where it is on the screen. `grows`: it is an answer that is being
+       * written, line after line.
+       */
+      by(px: number, most: number, { rests = false, inFrame = false, grows = false } = {}) {
         const el = content.current
         if (!el || still()) return
+        const lowLeft = leftOf(low.current)
+        const was = speed()
         const left = stop()
+        if (!grows) lines.rest()
         if (Math.abs(px) > most) return
         // Further than that no rows are drawn.
         const from = Math.max(-most, Math.min(most, left + px))
-        if (Math.abs(from) < 1) return
-        running.current = animate(el, slide(`0 ${from}px`, curve(ease.out)), {
-          ms: duration.glide * 1000,
-        })
+        const lowFrom = lowLeft + (rests ? left - from : 0)
+        const steady = grows && px > 0 ? lines.next(performance.now()) : undefined
+        const ms = steady ?? GLIDE_MS
+        const easing = steady === undefined || from <= 0 ? ease.out : goingOn((was * ms) / from)
+        for (const [what, by] of [[el, from] as const, [low.current, lowFrom] as const])
+          if (what && Math.abs(by) >= 1) {
+            const animation = animate(what, slide(`0 ${by}px`, curve(easing)), {
+              ms,
+              // One that goes on does so from where it is in this frame, or it would stop for one.
+              inFrame: inFrame || steady !== undefined,
+            })
+            running.current.push(animation)
+            if (what === el) glide = { animation, from, ms, curve: easing, was }
+          }
       },
     }
-  }, [content])
+  }, [content, low])
 }
 
 /** A box that is as wide as its words glides to its new width when they change, also from the middle of a glide. */
@@ -70,22 +107,35 @@ export function useWidthGlide(box: RefObject<HTMLElement | null>, words: string 
   }, [box, words])
 }
 
-const curve = (points: readonly number[]) => `cubic-bezier(${points.join(",")})`
-const slide = (from: string, easing: string): Keyframe[] => [{ translate: from, easing }, { translate: "0 0" }]
-
-/** A sent message rises to its place from where its words stood in the composer, with the pictures it has. */
-export function lift(row: Element, words: Element, inFrame: boolean) {
-  const content = row.querySelector('[data-slot="message-content"]')
-  // Without words the last picture is what rises from there.
-  const last = content?.lastElementChild
-  const picture = last?.matches('[data-slot="sent-pictures"]') ? last.lastElementChild : last
-  const said = content?.querySelector('[data-slot="bubble"]') ?? picture
-  if (!content || !said || still()) return
-  const b = said.getBoundingClientRect()
-  const w = words.getBoundingClientRect()
-  const from = `${w.left + 4 - b.left}px ${w.top + w.height / 2 - (b.top + b.height / 2)}px`
-  animate(content, slide(from, curve(ease.out)), { ms: duration.pop * 1000, inFrame })
+/**
+ * A box in the talk opens from the size it had to the one it has when `opens` is set, and `onOpen` is called when it is
+ * there. What it was lies over it (`sent-was`) and fades. The talk goes up with it frame by frame: it has `data-opens` meanwhile, by which MessageList knows.
+ */
+export function useOpening(box: RefObject<HTMLElement | null>, opens: boolean, onOpen: () => void) {
+  const look = useRef<Keyframe>(undefined)
+  const done = useEffectEvent(onOpen)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const from = look.current
+    // In parts of a px, or the last word of a card would not fit any more.
+    const { width, height } = getComputedStyle(el)
+    const to = { width, height, borderRadius: getComputedStyle(el.firstElementChild ?? el).borderTopLeftRadius }
+    look.current = to
+    if (!opens) return
+    if (!from || still()) return done()
+    const ms = duration.glide * 1000
+    const opening = animate(el, [{ ...from, easing: curve(ease.morph) }, to], { ms })
+    // Not in CSS: Safari would begin that earlier, and be done before the box is any larger.
+    const was = el.querySelector('[data-slot="sent-was"]')
+    if (was) animate(was, [{ opacity: 1, easing: curve(ease.morph) }, { opacity: 0 }], { ms })
+    opening.onfinish = () => done()
+    return () => opening.cancel()
+  }, [box, opens])
 }
+
+export const curve = (points: readonly number[]) => `cubic-bezier(${points.join(",")})`
+export const slide = (from: string, easing: string): Keyframe[] => [{ translate: from, easing }, { translate: "0 0" }]
 
 const POP = curve(ease.spring)
 

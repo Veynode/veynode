@@ -20,7 +20,8 @@ const by: Parameters<typeof agentRowHeight>[2] = {
   opens: 22,
   files: (count) => count * 100,
   agreed: (text) => 200 + text.length,
-  permission: (names, command, note) => 1000 * names.length + (command?.length ?? 0) + (note?.length ?? 0),
+  permission: (answers = 0, command = "", note = "") => answers + command.length + note.length,
+  answers: ({ shown }) => 1000 * shown.length,
   question: (item) => 300 + item.message.length,
   answered: () => 400,
   takeover: () => 450,
@@ -142,7 +143,9 @@ test("a step that asks has its card under it", () => {
   expect(heightOf(tool({ ask }))).toBe(2021)
   expect(heightOf(tool({ ask: { ...ask, answer: "allowed" } }))).toBe(21)
   expect(heightOf(tool({ ask, status: "stopped" }))).toBe(21)
-  expect(heightOf(tool({ toolKind: "execute", command: "ls", content: [text], ask }))).toBe(2029)
+  // The card of a command says what its line would.
+  expect(heightOf(tool({ toolKind: "execute", command: "ls", content: [text], ask }))).toBe(2007)
+  expect(heightOf(tool({ toolKind: "execute", command: "ls", purpose: "abc", ask }))).toBe(2005)
   expect(heightOf(tool({ toolKind: "switch_mode", content: [text], ask }))).toBe(2205)
 })
 

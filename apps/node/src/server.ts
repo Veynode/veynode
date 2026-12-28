@@ -84,7 +84,7 @@ import { isWindows, responsibleProgram, toAllow } from "./programs";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { Notices } from "./server/notices";
 import { type NoticeProgram, SystemNotices } from "./server/system-notices";
-import { isPushService, MOST_PUSHED, pushTo } from "./server/push";
+import { isPushService, MOST_PUSHED, pushed, pushTo } from "./server/push";
 import { Others } from "./server/others";
 import { RelayLine } from "./server/relay-line";
 import type { AppPageOpen } from "./mcp/open-apps";
@@ -131,8 +131,8 @@ type Browser = {
 /** A browser's socket here, or its stream from another computer. */
 type Socket = {
   data: Browser;
-  /** `packs`: as with a `Stream`. On this computer nothing is packed. */
-  send(message: string | Uint8Array, packs?: boolean): unknown;
+  /** `packs`, `mayWait`: as with a `Stream`. On this computer nothing is packed, and nothing waits. */
+  send(message: string | Uint8Array, packs?: boolean, mayWait?: boolean): unknown;
   close(code?: number, reason?: string): void;
   /** Sends something long, which the rest may overtake. Not needed on this computer. */
   aside?: (message: string) => void;
@@ -145,6 +145,8 @@ type Local = Browser & { to?: string; stream?: Stream | undefined; isLocked: boo
 
 /** A prompt may have pictures and files in it: 40 MB as the composer counts, and a third more on the way. */
 const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
+/** What screen-relay writes at the sixth byte of a message with sound. */
+const DESKTOP_SOUND = 8;
 const SYSTEM = isWindows ? "windows" : process.platform === "darwin" ? "mac" : "linux";
 
 const DAY_MS = 86_400_000;
@@ -489,11 +491,11 @@ export function serve(options: ServerOptions) {
     const { window } = pushes;
     if (window && (window.done || !isDone))
       systemNotices.show(notice).catch((error: Error) => console.error(`No notification: ${error.message}`));
-    const text = JSON.stringify(notice);
-    if (Buffer.byteLength(text) > MOST_PUSHED) return;
-    for (const browser of pushes.all())
-      if (mayHear(browser) && (browser.done || !isDone))
-        void pushTo(pushes, browser, text, notice.task ?? notice.sessionId);
+    for (const browser of pushes.all()) {
+      if (!mayHear(browser) || (isDone && !browser.done)) continue;
+      const text = pushed(notice, browser.push.app);
+      if (Buffer.byteLength(text) <= MOST_PUSHED) void pushTo(pushes, browser, text, notice.task ?? notice.sessionId);
+    }
   }
 
   const scheduled = new Scheduled({
@@ -1077,7 +1079,8 @@ export function serve(options: ServerOptions) {
       const { watching, opened } = desktop.watch(
         control,
         {
-          send: (message) => void socket.send(packFrame(channel, message)),
+          // Its sound comes in 50 pieces a second, which may go along with the pictures.
+          send: (message) => void socket.send(packFrame(channel, message), false, message[5] === DESKTOP_SOUND),
           closed: (taken) => send(socket, { event: "desktop_closed", channel, taken }),
         },
         { sound, display, comesBack, after: data.channels.get(channel) },

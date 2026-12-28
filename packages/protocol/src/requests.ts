@@ -161,6 +161,10 @@ const pushAddress = z.object({
   auth: base64url(16),
   publicKey: base64url(65),
   privateKey: base64url(32),
+  app: z
+    .url({ protocol: /^https?$/ })
+    .max(2000)
+    .optional(),
 }) satisfies z.ZodType<PushAddress>;
 
 /** Absolute paths. */

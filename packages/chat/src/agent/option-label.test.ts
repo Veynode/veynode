@@ -1,6 +1,7 @@
+import type { PermissionOption } from "@veynode/protocol"
 import { expect, test } from "bun:test"
 
-import { labelOf } from "./option-label"
+import { answersOf, labelOf } from "./option-label"
 
 /* The sentences are those of the adapters of Claude Code and Codex. */
 
@@ -28,4 +29,28 @@ test("any other scope stays", () => {
 test("words that are not known stay as they are", () => {
   for (const name of ["Yes", "Yes, and always allow access to src/ from this project", "Always allow", "No"])
     expect(labelOf(name, "git status")).toBe(name)
+})
+
+const option = (name: string, kind: PermissionOption["kind"]) => ({ optionId: name, name, kind })
+const labels = (names: PermissionOption[]) => answersOf(names).shown.map(({ label }) => label)
+
+test("yes stands at the end beside no, and yes for good apart from them", () => {
+  const options = [
+    option("Yes", "allow_once"),
+    option("Yes, and don't ask again for git commands", "allow_always"),
+    option("No", "reject_once"),
+  ]
+  expect(labels(options)).toEqual(["Always allow git commands", "No", "Yes"])
+  expect(answersOf(options)).toMatchObject({ apart: 1, isPair: true })
+})
+
+test("where yes for good is the only yes, it is the main one", () => {
+  const options = [option("In this chat", "allow_always"), option("Decline", "reject_once")]
+  expect(labels(options)).toEqual(["Decline", "In this chat"])
+  expect(answersOf(options).apart).toBe(0)
+})
+
+test("a no of many words does not fit into half of a phone", () => {
+  const options = [option("Yes", "allow_once"), option("No, keep planning", "reject_once")]
+  expect(answersOf(options).isPair).toBe(false)
 })

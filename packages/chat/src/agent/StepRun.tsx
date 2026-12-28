@@ -51,8 +51,7 @@ export function StepRun({
   const files = useMemo(() => (live && !open ? [] : filesOf(steps)), [live, open, steps])
   const running = steps.some(runs)
   const { words, since, failed } = useRunWords({ steps, live, still, cwd })
-  // The same words move as well when the star before them goes.
-  const title = useRise(`${live} ${words}`)
+  const title = useRise(words, live)
   return (
     <div data-slot="step-run" className="flex w-full max-w-2xl min-w-0 flex-col wrap-break-word">
       <Trace>

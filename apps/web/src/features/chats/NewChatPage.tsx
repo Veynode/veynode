@@ -15,6 +15,7 @@ import { AgentIcon } from "../../shell/AgentIcon"
 import { AgentPicker } from "../../shell/AgentPicker"
 import { Page } from "../../shell/Page"
 import { ComputerPicker } from "../agents/ComputerPicker"
+import { foldersIn } from "../agents/earlier"
 import { folderName } from "../agents/folder-name"
 import { FolderPicker } from "../agents/FolderPicker"
 import { MoreFolders } from "../agents/MoreFolders"
@@ -23,9 +24,11 @@ import { tell } from "../../shell/tell"
 import { installedAgentsQuery } from "../agents/queries"
 import { PastChatsButton } from "../agents/PastChatsButton"
 import { useSessionLink } from "../agents/session-link"
+import { useEarlier } from "../agents/use-earlier"
 import { likeIn, wantedIn, writesAtOnceAtom } from "../../shell/new-chat"
 import { startTransition } from "../agents/start-transition"
 import { useOpenPicture } from "../bench/chat/PictureOverlay"
+import { useOpenUnsent } from "../bench/chat/UnsentOverlays"
 import { useConfigure } from "../bench/chat/use-configure"
 import { useMentions } from "../bench/chat/use-mentions"
 import { AgentsToGet } from "./AgentsToGet"
@@ -130,6 +133,7 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
   const { agents, sessions } = place.view
   const written = useUnsent(NEW_CHAT)
   const openPicture = useOpenPicture(NEW_CHAT)
+  const openUnsent = useOpenUnsent(NEW_CHAT)
   const queries = useQueryClient()
   // As last time, until the person says otherwise. A chat started elsewhere meanwhile changes nothing here.
   const [last] = useState(like ?? sessions.find(({ signsInTo, installs }) => signsInTo === undefined && !installs))
@@ -172,7 +176,10 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
     page.current?.querySelector("textarea")?.focus({ preventScroll: true })
   }, [writesAtOnce, setWritesAtOnce])
   const mentions = useMentions(place, draft)
-  const folders = new Set(sessions.flatMap((session) => (session.noFolder ? [] : [session.cwd])))
+  const used = new Set(sessions.flatMap((session) => (session.noFolder ? [] : [session.cwd])))
+  // Who is new here has worked with the agent in a terminal, and is not to look for the folder.
+  const earlier = useEarlier(place, offered && used.size < RECENT ? [offered.id] : NO_MORE)
+  const folders = new Set([...used, ...foldersIn(earlier.chats)])
   const kinds = offered && (
     <TabsList aria-label="What to start" className="flex-none">
       <TabsTrigger value="chat" className="px-3">
@@ -183,7 +190,7 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
       </TabsTrigger>
     </TabsList>
   )
-  const earlier = agent && <PastChatsButton place={place} agent={agent.id} />
+  const pastChats = agent && <PastChatsButton place={place} agent={agent.id} />
   return (
     <Tabs
       value={agent ? "chat" : "terminal"}
@@ -208,7 +215,7 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
             </h2>
             {agent && <FirstStep place={place} agent={agent} />}
             {/* It comes later than the rest, which stays where it is. */}
-            {phone && <div className="-mt-2 flex h-9 items-center">{earlier}</div>}
+            {phone && <div className="-mt-2 flex h-9 items-center">{pastChats}</div>}
           </div>
           <div className="mb-2 flex items-center justify-between gap-2 px-0.5 in-data-stack-tight:hidden">
             <div className="flex min-w-0 flex-wrap items-center gap-0.5">
@@ -261,8 +268,9 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
                 onConfigure={onConfigure}
                 end={<AgentPicker agents={agents} value={agent} onChange={setAgentId} />}
                 onPicture={openPicture}
+                onOpen={openUnsent}
               />
-              {!phone && <div className="mt-6 flex px-1.5">{earlier}</div>}
+              {!phone && <div className="mt-6 flex px-1.5">{pastChats}</div>}
             </TabsContent>
           ) : (
             <TabsContent value="terminal" className={`flex-none text-base ${phone ? "" : "min-h-[220px]"}`}>

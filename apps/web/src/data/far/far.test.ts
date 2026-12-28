@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, expect, setSystemTime, test } from "bun:test"
+import { afterAll, afterEach, beforeAll, beforeEach, expect, jest, setSystemTime, test } from "bun:test"
 import { Connection, type Identity, relayed, type SignedIn, type Stream } from "@veynode/link"
 import { defaultConfig, type Directory, PROTOCOL_VERSION, RelayEnd, type Session } from "@veynode/protocol"
 
@@ -47,8 +47,7 @@ class Computer {
     )
     this.calls.set(socket, connection)
     socket.other = (data) => {
-      const heard = over.hear(data)
-      if (heard !== undefined) connection.hear(heard)
+      for (const heard of over.hear(data)) connection.hear(heard)
     }
     socket.onOver = () => connection.ended()
   }
@@ -126,6 +125,8 @@ const gateway = async () => {
 
 /** As much of IndexedDB as idb-keyval takes, with one store. */
 const stored = new Map<string, unknown>()
+/** So many times it cannot be opened, as on an iPhone that has just started the app. */
+let failures = 0
 const answered = <T>(result: T) => {
   const request = { result, onsuccess: () => {}, oncomplete: () => {} }
   queueMicrotask(() => {
@@ -135,8 +136,12 @@ const answered = <T>(result: T) => {
   return request
 }
 const indexedDB = {
-  open: () =>
-    answered({
+  open: () => {
+    if (failures > 0) {
+      failures--
+      throw new DOMException("Connection to Indexed Database server lost", "UnknownError")
+    }
+    return answered({
       transaction: () => ({
         objectStore: () => ({
           get transaction() {
@@ -146,7 +151,8 @@ const indexedDB = {
           put: (value: unknown, key: string) => stored.set(key, structuredClone(value)),
         }),
       }),
-    }),
+    })
+  },
 }
 
 const names = ["location", "localStorage", "indexedDB", "WebSocket", "fetch", "document"] as const
@@ -400,4 +406,83 @@ test("a browser is called by its name and its device", () => {
     "Chrome on Android",
   )
   expect(nameOf("something else")).toBe("Browser")
+})
+
+test("whoever is signed in stays so while the storage fails at the start", async () => {
+  await signInWith(await computer("MacBook"))
+  await until(() => localStorage.getItem("veynode-signed-in") !== null)
+  // As a page that was just loaded has it: the query makes it another module.
+  const path = "./kept?again"
+  const again = ((await import(path)) as typeof import("./kept")).kept
+  failures = 4
+  await again.load()
+  expect(failures).toBe(0)
+  expect(again.now().signedIn?.account).toBe("ann")
+})
+
+test("what is read as somebody signs out does not bring them back", async () => {
+  await signInWith(await computer("MacBook"))
+  await until(() => localStorage.getItem("veynode-signed-in") !== null)
+  const path = "./kept?raced"
+  const again = ((await import(path)) as typeof import("./kept")).kept
+  const loading = again.load()
+  // What it finds is from before.
+  again.setSignedIn(undefined)
+  await loading
+  await until(() => localStorage.getItem("veynode-signed-in") === null)
+  expect(again.now().signedIn).toBeUndefined()
+  expect(stored.get("kept")).toMatchObject({ signedIn: undefined })
+})
+
+test("who does not want to wait for a storage that fails for good can sign in again", async () => {
+  await signInWith(await computer("MacBook"))
+  await until(() => localStorage.getItem("veynode-signed-in") !== null)
+  const path = "./kept?given-up"
+  jest.useFakeTimers()
+  try {
+    const again = ((await import(path)) as typeof import("./kept")).kept
+    failures = Infinity
+    let isLoaded = false
+    void again.load().then(() => (isLoaded = true))
+    const wait = async (seconds: number) => {
+      for (let second = 0; second < seconds; second++) {
+        jest.advanceTimersByTime(1000)
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+    }
+    await wait(11)
+    expect([isLoaded, again.isStuck()]).toEqual([false, true])
+    again.giveUp()
+    await wait(7)
+    expect([isLoaded, again.isStuck()]).toEqual([true, false])
+  } finally {
+    failures = 0
+    jest.useRealTimers()
+  }
+})
+
+test("a storage that does not answer for long is told, and once it does the page goes on", async () => {
+  await signInWith(await computer("MacBook"))
+  await until(() => localStorage.getItem("veynode-signed-in") !== null)
+  const path = "./kept?stuck"
+  jest.useFakeTimers()
+  try {
+    const again = ((await import(path)) as typeof import("./kept")).kept
+    failures = Infinity
+    const loading = again.load()
+    for (let second = 0; second < 11; second++) {
+      jest.advanceTimersByTime(1000)
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect(again.isStuck()).toBe(true)
+    expect(again.now().signedIn).toBeUndefined()
+    failures = 0
+    jest.advanceTimersByTime(3000)
+    await loading
+    expect(again.isStuck()).toBe(false)
+    expect(again.now().signedIn?.account).toBe("ann")
+  } finally {
+    failures = 0
+    jest.useRealTimers()
+  }
 })

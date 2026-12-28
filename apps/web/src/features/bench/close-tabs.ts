@@ -1,14 +1,12 @@
 import { type BenchTab, REOPENS_BY_ID } from "@veynode/protocol"
-import { toast } from "@veynode/ui"
 
 import { fileDrafts } from "../../data/file-drafts"
 import { Disconnected } from "../../data/link"
 import type { Place } from "../../data/nodes"
 import { tell } from "../../shell/tell"
+import { seenIn } from "./files/look"
 import { titleOf } from "./look"
-
-/** The node has a closed tab for a minute. Under the pointer the toast would stay for longer than that. */
-const KEPT_MS = 55_000
+import { splitPath } from "./paths"
 
 /** What ends with its tab, is deleted, or was not saved: any other tab can be opened again as it was. */
 const ENDS = {
@@ -17,20 +15,27 @@ const ENDS = {
   /** With changes that are not saved. They are there again whenever the file is opened. */
   file: { title: "Closed, not saved yet", sticker: "doc" },
 } as const
-function endOf(sessionId: string, tab: BenchTab) {
-  if (tab.kind === "file") return fileDrafts.of(sessionId, tab.path) && ENDS.file
-  return tab.kind === "terminal" || tab.kind === "chat" ? ENDS[tab.kind] : undefined
+
+/** `closed`: the tabs that are closed with it. */
+function endsOf({ node, view }: Place, sessionId: string, tab: BenchTab, closed: BenchTab[]): Ending[] {
+  if (tab.kind === "terminal" || tab.kind === "chat") return [{ ...ENDS[tab.kind], name: titleOf(sessionId, tab) }]
+  const isUnsaved = (path: string) => fileDrafts.of(sessionId, path) !== undefined
+  const unsaved = (path: string): Ending => ({ ...ENDS.file, name: splitPath(path)[0] })
+  if (tab.kind === "file") return isUnsaved(tab.path) ? [unsaved(tab.path)] : []
+  if (tab.kind !== "files") return []
+  const { sessions, global } = view
+  const session = [...sessions, ...(global ? [global.session] : [])].find(({ id }) => id === sessionId)
+  if (!session) return []
+  // One with a tab of its own is still open there, or closed with that.
+  const own = [...node.session(sessionId).state.bench.tabs, ...closed].map((one) => one.kind === "file" && one.path)
+  return [...seenIn(sessionId)]
+    .map((file) => `${session.cwd}/${file}`)
+    .filter((path) => isUnsaved(path) && !own.includes(path))
+    .map(unsaved)
 }
 
 /** Tabs of one session. */
-type Closing = { place: Place; sessionId: string; tabs: BenchTab[] }
-
-type Undoable = { all: Closing[]; names: string; until: number; onBack: (() => void) | undefined; late: Timer }
-type Timer = ReturnType<typeof setTimeout>
-
-const TOAST = "closed-tabs"
-/** What the toast that is there brings back. A second one would lie over what is closed next. */
-let undoable: Undoable | undefined
+export type Closing = { place: Place; sessionId: string; tabs: BenchTab[] }
 
 /**
  * Closes tabs because the person wants it. Where something would end with them, they can take it back, with all that
@@ -47,75 +52,22 @@ export function closeTabs(all: Closing[], onBack?: () => void): void {
     .filter(({ place }) => place.view.protocol >= REOPENS_BY_ID)
     // A blank one does not come back.
     .map((one) => ({ ...one, tabs: one.tabs.filter(({ kind }) => kind !== "blank") }))
-  const ending = able.flatMap(({ sessionId, tabs }) =>
-    tabs.flatMap((tab) => {
-      const end = endOf(sessionId, tab)
-      return end ? [{ ...end, name: titleOf(sessionId, tab) }] : []
-    }),
+  const ending = able.flatMap(({ place, sessionId, tabs }) =>
+    tabs.flatMap((tab) => endsOf(place, sessionId, tab, tabs)),
   )
   const [first] = ending
-  const takeAway = first && offerUndo(first, able, ending, onBack)
+  // Not in the first script. Without it they are closed all the same.
+  const offered =
+    first &&
+    import("./undo-close").then(
+      ({ offerUndo }) => offerUndo(first, able, ending, onBack),
+      () => undefined,
+    )
   Promise.all(closed).catch((error: Error) => {
     // Without a connection nobody knows whether the node has heard of it.
-    if (!(error instanceof Disconnected)) takeAway?.()
+    if (!(error instanceof Disconnected)) void offered?.then((takeAway) => takeAway?.())
     tell(error)
   })
 }
 
-type Ending = (typeof ENDS)[keyof typeof ENDS] & { name: string }
-
-function offerUndo(first: Ending, closed: Closing[], ending: Ending[], onBack: (() => void) | undefined): () => void {
-  const before = undoable
-  clearTimeout(before?.late)
-  const all = [...(before?.all ?? []), ...closed]
-  const names = [before?.names, ...ending.map(({ name }) => name)].filter((name) => name !== undefined).join(", ")
-  // The first of them is gone first.
-  const until = before?.until ?? Date.now() + KEPT_MS
-  const count = all.reduce((sum, { tabs }) => sum + tabs.length, 0)
-  const title = count === 1 ? first.title : `${count} tabs closed`
-  const now: Undoable = {
-    all,
-    names,
-    until,
-    // Where they were before all that.
-    onBack: before?.onBack ?? onBack,
-    late: setTimeout(() => takeAway(), until - Date.now()),
-  }
-  undoable = now
-  const takeAway = toast.undo(
-    title,
-    () => void reopen(all, until).then(now.onBack, tell),
-    () => {
-      clearTimeout(now.late)
-      undoable = undefined
-    },
-    {
-      sticker: first.sticker,
-      // One that has no name of its own is said already.
-      detail: title === `${names} closed` ? undefined : names,
-      known: TOAST,
-    },
-  )
-  return takeAway
-}
-
-async function reopen(all: Closing[], until: number): Promise<void> {
-  const isAway = all.some(({ place }) => place.node.view().status !== "online")
-  const arrived = isAway
-    ? toast.busy("Waiting for the connection", { sticker: "laptop", detail: "The tab comes back with it" })
-    : undefined
-  try {
-    await Promise.all(
-      all.map(async ({ place, sessionId, tabs }) => {
-        for (const { id } of tabs)
-          await place.node.reopenTab(sessionId, id, until).catch((error: Error) => {
-            throw error instanceof Disconnected
-              ? new Disconnected(`Not brought back. ${place.name} was not connected in time`)
-              : error
-          })
-      }),
-    )
-  } finally {
-    arrived?.()
-  }
-}
+export type Ending = (typeof ENDS)[keyof typeof ENDS] & { name: string }

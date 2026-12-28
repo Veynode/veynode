@@ -1,6 +1,6 @@
 import type { PushAddress } from "@veynode/protocol"
 
-import { KEPT_AS } from "./hosted"
+import { BASE, KEPT_AS } from "./hosted"
 
 type Key = Pick<PushAddress, "publicKey" | "privateKey">
 
@@ -69,8 +69,10 @@ async function read(): Promise<PushAddress> {
   found ??= await subscribe(push, bytesOf(key.publicKey))
   const { endpoint, keys: { p256dh = "", auth = "" } = {} } = found.toJSON()
   if (!endpoint) throw new Error("This browser gave no address for notifications")
+  // Whether it takes declarative messages: these are what gave a notification an address.
+  const app = "navigate" in Notification.prototype ? location.origin + BASE : undefined
   // Some write the `=` at the end.
-  return { endpoint, p256dh: p256dh.replace(/=+$/, ""), auth: auth.replace(/=+$/, ""), ...key }
+  return { endpoint, p256dh: p256dh.replace(/=+$/, ""), auth: auth.replace(/=+$/, ""), ...key, app }
 }
 
 let last: Promise<unknown> = Promise.resolve()

@@ -880,7 +880,7 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
     locations: [],
   }
   const toolKind = said.kind ?? old.toolKind
-  const { app: byApp, workflow, more, uses } = metaOf(said._meta).veynode ?? {}
+  const { app: byApp, workflow, more, uses, stopped } = metaOf(said._meta).veynode ?? {}
   const card = askCardOf(said._meta) ?? old.card
   const { command, content: written, description } = inputOf(said.rawInput)
   const item: ToolItem = {
@@ -888,8 +888,8 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
     title: titleOf(said.title || old.title, toolKind, said.locations ?? old.locations),
     toolKind,
     status:
-      // Nobody answered, so it was never done.
-      said.status === "failed" && old.ask?.answer === "cancelled"
+      // Nobody answered, so it was never done. Or it was a subagent, and ended before it was.
+      said.status === "failed" && (stopped === true || old.ask?.answer === "cancelled")
         ? "stopped"
         : said.status === "completed" || said.status === "failed"
           ? said.status

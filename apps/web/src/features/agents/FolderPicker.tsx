@@ -258,10 +258,10 @@ export function FolderChoices({
               />
             )}
             {filteredFolders.map((inside) => {
-              const id = folderRowId(inside.path)
+              const id = folderRowId(inside.name)
               return (
                 <ChoiceRow
-                  key={inside.path}
+                  key={inside.name}
                   id={optionId(id)}
                   rowId={id}
                   active={chosen === id}
@@ -332,8 +332,10 @@ function useWalk(place: Place, from: string | undefined) {
   }
   const isOpening = last.isFetching && last.data === undefined
   const opening = isOpening ? { path: lost ? undefined : path } : undefined
+  /** Whether that is the one that is shown, as it was asked for: `~/a` has another path once it is open. */
+  const isIn = (one: string) => one === path && asked.data !== undefined
   const asks = useAskedByMac(place, path, asked.isFetching && asked.data === undefined)
-  return { folder, opening, problem, asks, go, naming, setNaming }
+  return { folder, opening, isIn, problem, asks, go, naming, setNaming }
 }
 
 type NavItem =
@@ -350,7 +352,8 @@ type QueryEntry = {
 
 const pathRowId = (target: PathTarget) => `path:${target.detail}`
 const recentRowId = (path: string) => `recent:${path}`
-const folderRowId = (path: string) => `folder:${path}`
+/** By its name: a link has the path of the folder it leads to, which may be there too. */
+const folderRowId = (name: string) => `folder:${name}`
 
 const targetTitle = (target: PathTarget) => (target.kind === "up" ? `Go up to ${target.label}` : `Open ${target.label}`)
 
@@ -384,7 +387,7 @@ function useFolderFilter({
   scroll: RefObject<HTMLDivElement | null>
   canPoint: boolean
 }) {
-  const { folder, opening, go, naming, setNaming } = walk
+  const { folder, opening, isIn, go, naming, setNaming } = walk
   const [entry, setEntry] = useState<QueryEntry>({ text: "" })
 
   const query = entry.waiting && folder !== entry.forFolder ? "" : entry.text
@@ -397,7 +400,7 @@ function useFolderFilter({
   const navItems: NavItem[] = [
     ...(target ? [{ id: pathRowId(target), kind: "path" as const, target }] : []),
     ...filteredRecent.map((one) => ({ id: recentRowId(one.path), kind: "recent" as const, path: one.path })),
-    ...filteredFolders.map((one) => ({ id: folderRowId(one.path), kind: "folder" as const, path: one.path })),
+    ...filteredFolders.map((one) => ({ id: folderRowId(one.name), kind: "folder" as const, path: one.path })),
   ]
   const ids = navItems.map((one) => one.id)
   const { chosen, choose, step, field: ariaField, listId, optionId } = useChoice(ids, canPoint && hasQuery)
@@ -414,7 +417,7 @@ function useFolderFilter({
   }
 
   const openTarget = (next: PathTarget) => {
-    if (next.path !== undefined && next.path === folder?.path) {
+    if (next.path !== undefined && (next.path === folder?.path || isIn(next.path))) {
       setEntry({ text: "" })
       choose(undefined)
       focusSearch()
@@ -453,6 +456,8 @@ function useFolderFilter({
 
   const canCreate =
     hasQuery &&
+    // Until the next one is there it would be made in the one before.
+    opening === undefined &&
     !target &&
     filteredRecent.length === 0 &&
     filteredFolders.length === 0 &&
@@ -841,10 +846,10 @@ function Walk({
           <KeptFolder place={place} folder={folder} asks={asks} className="px-2 py-1.5" />
           <EmptyFolders filter={filter} folder={folder} naming={naming} />
           {filteredFolders.map((inside) => {
-            const id = folderRowId(inside.path)
+            const id = folderRowId(inside.name)
             return (
               <Row
-                key={inside.path}
+                key={inside.name}
                 id={optionId(id)}
                 rowId={id}
                 place={place}

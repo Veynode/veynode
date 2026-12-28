@@ -232,7 +232,8 @@ export function instantPathMove(
   if (head === "~") return { to: undefined }
   if (!head || /[\\/]/.test(head) || !folder || opening !== undefined) return undefined
   const wanted = folded(head)
-  const exact = folder.folders.find((one) => folded(one.name) === wanted)
+  const exact =
+    folder.folders.find((one) => one.name === head) ?? folder.folders.find((one) => folded(one.name) === wanted)
   return exact ? { to: exact.path } : undefined
 }
 
@@ -281,7 +282,8 @@ function resolveRelative(base: string, rel: string): string | undefined {
     return parts.length === 0 ? "~" : `~/${parts.join("/")}`
   }
   const drive = /^[a-zA-Z]:/.exec(base)?.[0]
-  const prefix = drive ? `${drive.toUpperCase()}/` : base.startsWith("/") ? "/" : ""
+  // A share of Windows begins with two.
+  const prefix = drive ? `${drive.toUpperCase()}/` : (/^[\\/]{1,2}/.exec(base)?.[0].replaceAll("\\", "/") ?? "")
   const baseParts = base
     .slice(drive ? drive.length : 0)
     .split(/[\\/]/)

@@ -1,6 +1,5 @@
 import { createElement } from "react"
 
-import { RenameDialog } from "./features/agents/RenameDialog"
 import { later, WaitingDialog } from "./shell/later"
 
 const WAITING = createElement(WaitingDialog)
@@ -42,6 +41,7 @@ export const overlays = {
   "delete-account": {
     view: later(async () => (await import("./features/settings/DeleteAccountDialog")).DeleteAccountDialog, WAITING),
   },
+  "archive-chat": { view: later(async () => (await import("./features/agents/ArchiveDialog")).ArchiveDialog, WAITING) },
   "delete-chat": { view: later(async () => (await import("./features/agents/DeleteDialog")).DeleteDialog, WAITING) },
   "desktop-clipboard": {
     view: later(async () => (await import("./features/desktop/ClipboardDialog")).ClipboardDialog, WAITING),
@@ -100,7 +100,7 @@ export const overlays = {
   "remove-passkey": {
     view: later(async () => (await import("./features/settings/RemovePasskeyDialog")).RemovePasskeyDialog, WAITING),
   },
-  rename: { view: RenameDialog },
+  rename: { view: later(async () => (await import("./features/agents/RenameDialog")).RenameDialog, WAITING) },
   report: { view: later(async () => (await import("./features/agents/ReportDialog")).ReportDialog, WAITING) },
   search: { view: later(async () => (await import("./features/agents/SearchDialog")).SearchDialog, WAITING) },
   "send-later": {
@@ -141,6 +141,13 @@ export const overlays = {
   },
   "sign-out": {
     view: later(async () => (await import("./features/settings/SignOutDialog")).SignOutDialog, WAITING),
+  },
+  "unsent-media": {
+    view: later(async () => (await import("./features/bench/chat/UnsentOverlays")).UnsentMediaOverlay, null),
+    bare: true,
+  },
+  "unsent-text": {
+    view: later(async () => (await import("./features/bench/chat/UnsentOverlays")).UnsentTextDialog, WAITING),
   },
   update: { view: later(async () => (await import("./features/settings/UpdateDialog")).UpdateDialog, WAITING) },
   "terminal-icon": {

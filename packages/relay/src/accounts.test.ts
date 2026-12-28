@@ -34,14 +34,18 @@ test("days after signing in a device still hears which sessions there are, and d
   await ask("/api/auth/sign-in/email", ada);
   sqlite.run(`UPDATE session SET "createdAt" = ?`, [new Date(Date.now() - 5 * 86_400_000).toISOString()]);
 
-  const sessions = async () =>
-    await accounts.sessions(new Request(HERE, { headers: { authorization: `Bearer ${mine}` } }), "10.0.0.1");
+  const request = new Request(HERE, { headers: { authorization: `Bearer ${mine}` } });
+  const { account, id } = (await accounts.session(request, "10.0.0.1"))!;
+  const sessions = async () => await accounts.sessions(request, account);
   expect(await sessions()).toHaveLength(2);
 
   for (const body of [{}, { password: "" }])
     await expect(ask("/api/auth/delete-user", body, mine)).rejects.toMatchObject({ status: 400 });
   expect((await ask("/api/auth/delete-user", { password: "not that" }, mine)).status).toBe(400);
   expect(await sessions()).toHaveLength(2);
+
+  sqlite.run(`UPDATE session SET "expiresAt" = ? WHERE id <> ?`, [new Date(Date.now() - 1000).toISOString(), id]);
+  expect(await sessions()).toEqual([id]);
 });
 
 test("wrong passwords for one account are counted from everywhere, and lock the person out neither at home nor after a reset", async () => {

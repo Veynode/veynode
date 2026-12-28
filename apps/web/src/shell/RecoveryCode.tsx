@@ -2,7 +2,7 @@ import { Button, keepFile, useCopy } from "@veynode/ui"
 import { useAtomValue } from "jotai"
 import { useState } from "react"
 
-import { PROVIDER_NAMES } from "../data/social"
+import { PROVIDER_NAMES } from "../data/to-provider"
 import { unsavedCode } from "./account"
 
 const fileOf = (code: string, email = "") =>

@@ -8,6 +8,8 @@ export { ChatRoom } from "./room/ChatRoom"
 export { bringPlace, type PlaceInRow, uncovered, useGoTo } from "./transcript/use-go-to"
 export { AgentComposer } from "./agent/AgentComposer"
 export { putBack } from "./agent/attachments"
+export { wordsIn } from "./agent/look"
+export { TextBody } from "./agent/TextBody"
 export { useIsPast } from "./agent/use-is-past"
 export { AppAsk } from "./agent/AppAsk"
 export { wordsThatShine } from "./agent/ultracode"
@@ -35,6 +37,7 @@ export {
   isUnsent,
   type LinkedPicture,
   picturesOf,
+  unsentId,
   unsentPicturesOf,
 } from "./agent/pictures"
 export { IsSeenContext, spent, useSeconds } from "./parts/Elapsed"

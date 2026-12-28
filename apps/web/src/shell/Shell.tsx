@@ -2,29 +2,24 @@ import { CatchBoundary } from "@tanstack/react-router"
 import { useAtom } from "jotai"
 import type { ComponentProps, ReactNode } from "react"
 import { LonePage, renderPage, SplitView, StackView, useMode, useStackState } from "@veynode/navigation/react"
-import {
-  duration,
-  highlightInWorker,
-  Sidebar,
-  SidebarInset,
-  SidebarProvider,
-  SidebarResizer,
-  sidebarSize,
-} from "@veynode/ui"
+import { highlightInWorker, Sidebar, SidebarInset, SidebarProvider, SidebarResizer, sidebarSize } from "@veynode/ui"
 
 import type { Slot } from "../navigation"
 import { Logo } from "./Logo"
-import { Overlays } from "./Overlays"
+import { later } from "./later"
 import { NotFound } from "./Lost"
 import { PageError } from "./Page"
 import { Sheet } from "./Sheet"
 import { sidebarOpenAtom } from "./sidebar-open"
 import { useFit } from "./use-fit"
 import { orElse, savedAtom } from "./use-saved"
-import { useFlyIn } from "./fly-in"
+import { useFlyIn } from "./use-fly-in"
 import { useStrayFiles } from "./use-stray-files"
 
 highlightInWorker()
+
+/** The dialogs, whose frame no page needs at first. */
+const Overlays = later(async () => (await import("./Overlays")).Overlays, null)
 
 const sidebarWidthAtom = savedAtom("sidebar-width", orElse<number>(sidebarSize.default))
 
@@ -69,7 +64,7 @@ function PhoneFrame() {
           <NotFound />
         </LonePage>
       ) : (
-        <StackView className="h-(--stack-window) w-full" duration={duration.travel * 1000} renderPage={renderSafely} />
+        <StackView className="h-(--stack-window) w-full" renderPage={renderSafely} />
       )}
     </SidebarProvider>
   )

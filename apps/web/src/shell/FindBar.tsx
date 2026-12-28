@@ -1,6 +1,6 @@
 import { useStackState } from "@veynode/navigation/react"
 import { Button, Input } from "@veynode/ui"
-import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react"
+import { ChevronDownIcon, ChevronUpIcon, SearchIcon, XIcon } from "lucide-react"
 import { type MouseEvent, useEffect, useRef } from "react"
 
 /** `at`: which of them is shown, from 1. `more`: there are more than are counted. */
@@ -29,8 +29,8 @@ const keepFocus = (event: MouseEvent) => event.preventDefault()
 
 const LOOKS = {
   row: "h-10 flex-none border-b bg-background px-2 max-md:h-12",
-  composer: "h-11 rounded-(--corner-card) bg-(--raised) pr-1.5 pl-1 shadow-(--shadow-rest)",
-  float: "h-10 rounded-(--corner-panel) bg-popover pr-1.5 pl-1 shadow-(--shadow-float) max-md:h-12",
+  composer: "h-11 rounded-(--corner-card) bg-(--raised) pr-1.5 pl-4",
+  float: "h-10 rounded-(--corner-panel) bg-popover pr-1.5 pl-3 shadow-(--shadow-float) max-md:h-12",
 }
 
 /** Looks for words in what is under it, or over it in the place of a composer. */
@@ -51,6 +51,7 @@ export function FindBar(props: FindBarProps) {
     <form
       role="search"
       data-slot="find-bar"
+      data-look={look}
       className={LOOKS[look ?? "row"]}
       onSubmit={(e) => {
         e.preventDefault()
@@ -64,6 +65,7 @@ export function FindBar(props: FindBarProps) {
       }}
     >
       <div className="flex h-full items-center gap-1">
+        {look && <SearchIcon aria-hidden className="size-4 flex-none text-muted-foreground" />}
         <Input
           ref={field}
           type="text"
@@ -78,7 +80,7 @@ export function FindBar(props: FindBarProps) {
           {...(look ? { "data-bare": "" } : { "data-filled": "" })}
           className={
             look
-              ? `flex-1 border-0 bg-transparent [--control:36px] ${look === "float" ? "md:text-sm" : "md:text-[15px]"}`
+              ? `flex-1 border-0 bg-transparent px-1.5 [--control:36px] ${look === "float" ? "md:text-sm" : "md:text-[15px]"}`
               : "flex-1 [--control:28px] md:text-xs max-md:[--control:36px]"
           }
           value={text}
@@ -89,7 +91,7 @@ export function FindBar(props: FindBarProps) {
             onStep(-1)
           }}
         />
-        <span role="status" className="min-w-14 px-1 text-center text-xs text-muted-foreground tabular-nums">
+        <span role="status" className="flex-none px-1.5 text-right text-xs text-muted-foreground tabular-nums">
           {none ? "None" : found && `${found.at} of ${found.count}${found.more ? "+" : ""}`}
         </span>
         <Button
@@ -115,6 +117,7 @@ export function FindBar(props: FindBarProps) {
         >
           <ChevronDownIcon />
         </Button>
+        <span aria-hidden className="mx-0.5 h-4 w-px flex-none bg-border" />
         <Button
           type="button"
           variant="ghost"

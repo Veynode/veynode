@@ -22,6 +22,24 @@ export interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>,
   readonly prepare?: boolean | undefined;
 }
 
+/**
+ * `data-followed` of a link is `there` as long as the page it led to is open over it, and `back` from the moment that
+ * leaves: a list shows with it which row one came from, as iOS does. Not through React, which draws the list later.
+ */
+function follow(link: HTMLElement, navigator: Navigator, go: () => void): void {
+  const before = navigator.getState().stack.length;
+  go();
+  const { stack } = navigator.getState();
+  const page = stack.at(-1);
+  if (stack.length <= before || !page) return;
+  link.dataset["followed"] = "there";
+  const unlisten = navigator.subscribe(() => {
+    if (navigator.getState().stack.some(({ key }) => key === page.key)) return;
+    unlisten();
+    link.dataset["followed"] = "back";
+  });
+}
+
 /** A real anchor: middle click and Cmd-click open a new tab, a plain click navigates in place. */
 export function Link({ to, replace, prepare, onClick, onPointerDown, ...rest }: LinkProps): ReactNode {
   const navigator = useNavigator();
@@ -37,7 +55,10 @@ export function Link({ to, replace, prepare, onClick, onPointerDown, ...rest }: 
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if ((rest.target && rest.target !== "_self") || rest.download !== undefined) return;
     e.preventDefault();
-    navigator.navigate(to, { replace });
+    const go = (): void => navigator.navigate(to, { replace });
+    // Only where the page comes over the link.
+    if (ahead) follow(e.currentTarget, navigator, go);
+    else go();
   };
   return <a {...rest} href={navigator.createHref(to)} onClick={handle} onPointerDown={press} />;
 }

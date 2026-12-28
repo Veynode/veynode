@@ -71,8 +71,7 @@ export function call(computerId: string, on: Call): () => void {
     }
     socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
       heardAt = Date.now()
-      const heard = hear(typeof data === "string" ? data : new Uint8Array(data))
-      if (heard !== undefined) connection?.hear(heard)
+      for (const heard of hear(typeof data === "string" ? data : new Uint8Array(data))) connection?.hear(heard)
     }
     socket.onclose = (event) => {
       code = event.code

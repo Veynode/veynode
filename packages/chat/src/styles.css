@@ -274,29 +274,8 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
       height: 14px;
     }
   }
-  /* A tap on the message makes room for it. */
   @media (hover: none) {
-    height: 32px;
-    margin: 4px -8px -4px 0;
-    line-height: 24px;
-    &:not([data-open]) {
-      display: none;
-    }
-    /* A line of its own under them, with their gap above it. */
-    [data-slot="sent-pictures"] > & {
-      order: 1;
-      width: 100%;
-      margin-top: -4px;
-    }
-    button {
-      width: 40px;
-      height: 32px;
-    }
-    button::after {
-      content: "";
-      position: absolute;
-      inset: -4px 0 -8px;
-    }
+    display: none;
   }
 }
 /* What came after a message that is being changed. */
@@ -368,8 +347,23 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 [data-later="sent"] {
   animation-delay: var(--dur-travel);
 }
+/* When the last word is there, and what the agent was said to do is gone. */
+[data-later="end"] {
+  animation-delay: var(--dur-tint);
+}
 @keyframes chat-later {
   from {
+    opacity: 0;
+  }
+}
+[data-slot="trace-line"][data-goes] {
+  position: absolute;
+  bottom: 0;
+  height: 1lh;
+  animation: chat-goes var(--dur-tint) var(--ease-out) forwards;
+}
+@keyframes chat-goes {
+  to {
     opacity: 0;
   }
 }
@@ -445,6 +439,10 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   > [data-slot="picture-room"] {
     min-width: 0;
   }
+  /* Under the copy that a sent one comes with (transcript/lift.ts). Safari draws what pulses over that. */
+  &:has(> canvas) [data-slot="skeleton"] {
+    visibility: hidden;
+  }
   /* The words for one that does not come have the whole tile. */
   > [data-slot="picture-room"]:has(> [data-slot="picture-broken"]) {
     position: static;
@@ -508,6 +506,26 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   }
 }
 /* A video: a picture out of it, up to 480 by 320px or 320 by 480px, and its name. The numbers are those of video-room.ts. */
+/* A video or a sound that was sent. The card of a video opens to it (useOpening). */
+[data-slot="sent-media"] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  max-width: 100%;
+
+  &[data-opens] {
+    position: relative;
+    overflow: clip;
+  }
+}
+[data-slot="sent-was"] {
+  position: absolute;
+  inset: 0;
+  background: var(--muted);
+  opacity: 0; /* but while it fades */
+  pointer-events: none;
+}
 [data-slot="video-tile"] {
   display: block;
   width: min(480px, 320px * max(1, var(--ratio)), 480px * var(--ratio));
@@ -711,7 +729,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   border-radius: var(--corner-card);
   background: var(--ground);
   font-size: var(--text-sm);
-  line-height: 20px;
+  line-height: var(--text-sm--line-height);
   overflow-wrap: anywhere;
 
   [data-slot="failure-words"] {
@@ -812,7 +830,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 [data-slot="workflow-phase"] {
   grid-template-columns: 16px minmax(0, 1fr) 96px var(--count);
   gap: 12px;
-  height: 32px;
+  height: calc(32px * max(1, var(--text-scale, 1)));
 
   > [data-part="title"] {
     padding-inline-start: 12px;
@@ -832,7 +850,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 [data-slot="workflow-agent"] {
   grid-template-columns: 16px fit-content(60%) minmax(0, 1fr) auto;
   gap: 8px;
-  height: 28px;
+  height: calc(28px * max(1, var(--text-scale, 1)));
 
   > [data-part="says"] {
     color: var(--muted-foreground);
@@ -1252,7 +1270,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   max-width: 42rem;
   color: var(--muted-foreground);
   font-size: var(--text-sm);
-  line-height: 20px;
+  line-height: var(--text-sm--line-height);
   overflow-wrap: anywhere;
 
   [data-slot="failure-words"] {
@@ -1267,7 +1285,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     flex: none;
     /* Beside the first line of the words. */
     width: 16px;
-    height: 20px;
+    height: 1lh;
   }
 }
 /* Its arrow never begins a line of its own. The words have the same room without one: their height is worked out. */
@@ -1286,7 +1304,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   > svg {
     flex: none;
     width: 16px;
-    height: 20px;
+    height: 1lh;
   }
 }
 
@@ -1326,7 +1344,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     overflow-y: auto;
     padding: 5px 0;
     font-family: var(--font-mono);
-    font-size: 13px;
+    font-size: calc(13px * var(--text-scale, 1));
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
@@ -1621,7 +1639,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   background: var(--raised);
   font-size: var(--text-sm);
   font-weight: 400;
-  line-height: 20px;
+  line-height: var(--text-sm--line-height);
 }
 .dark [data-slot="question"] :is([data-slot="input"], [data-slot="question-choice"]) {
   background: var(--input);
@@ -1630,14 +1648,15 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   box-shadow: inset 0 0 0 1.5px var(--primary);
 }
 [data-slot="question-choice"] :is([data-slot="checkbox"], [data-slot="radio-group-item"]) {
-  margin: 2px 0;
+  /* 16px, beside the first line and never higher than it. */
+  margin: calc((1lh - 16px) / 2) 0;
 }
 
 /* Where a secret goes, with what is exact about it as it is there. */
 [data-slot="secret-place"] {
   margin-top: 6px;
   :is(code, pre) {
-    font: 13px/20px var(--font-mono);
+    font: calc(13px * var(--text-scale, 1)) / calc(20px * var(--text-scale, 1)) var(--font-mono);
     white-space: pre-wrap;
   }
 }
@@ -1673,14 +1692,19 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 
 /* What the agent has not read yet is grey, and turns blue in the talk when it has. */
 [data-slot="waiting-prompts"] {
-  margin-top: calc(32px - var(--text-sm--line-height)); /* where it will stand in the talk: 48px under an answer */
+  /* Under the line that says what goes on, however large the text of the phone makes that. */
+  margin-top: 12px;
+  /* So the talk is as high as when they are in it, and nothing moves as they are read. */
+  &:last-child {
+    margin-bottom: -8px;
+  }
 }
 [data-slot="waiting-prompts"] [data-slot="bubble-content"] {
   --shine-here: var(--shine);
   background: var(--muted);
   color: var(--muted-foreground);
 }
-[data-slot="waiting-prompts"] :is(img, [data-slot="attached-file"]) {
+[data-slot="waiting-prompts"] :is(img, canvas, [data-slot="attached-file"]) {
   opacity: 0.6;
 }
 [data-slot="waiting-prompts"] [data-slot="button"] {
@@ -1748,6 +1772,10 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
    the button above that. */
 [data-slot="transcript-viewport"] {
   scroll-padding: var(--title-inset, 0px) 0 calc(var(--composer-inset, 0px) + 56px);
+}
+/* No row reads it. As it changes in each frame while the shelf rises, all that is in the rows would get new styles. */
+[data-row] {
+  --composer-inset: initial;
 }
 
 /* What floats over the end of the talk: the button back to the end, and what can be done with the talk. Words of any

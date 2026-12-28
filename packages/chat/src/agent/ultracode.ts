@@ -4,6 +4,10 @@ import { createContext } from "react"
 /** The setting of Claude Code with which it works with many agents. Not every model and account has it. */
 export const isUltracode = ({ id }: SessionConfigOption) => id === "ultracode"
 
+/** The most that Codex can be told to think: it then also gives work to many agents by itself. */
+export const isUltra = ({ category, currentValue }: SessionConfigOption) =>
+  category === "thought_level" && currentValue === "ultra"
+
 /** The same for one prompt: the word in it, where it is not a part of a path or of another name. */
 const WORD = /(?<![\w/.-])ultracode(?![\w/-]|\.\w)/gi
 

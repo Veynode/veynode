@@ -68,6 +68,8 @@ export function playOwn(socket: PageSocket): void {
     try {
       const does = answers[method] as ((params: never) => Promise<Results[Method]>) | undefined
       if (!does) throw new Error("Only a computer can do this")
+      // Before that it would say that nobody is signed in.
+      await kept.load()
       say({ id, result: await does(params) })
     } catch (error) {
       say({ id, error: error instanceof Error ? error.message : String(error) })

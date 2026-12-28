@@ -1,19 +1,11 @@
 import { useQuery } from "@tanstack/react-query"
-import type { AgentInfo } from "@veynode/protocol"
 import { Button } from "@veynode/ui"
 
 import type { Place } from "../../data/nodes"
-import { agentsQuery, useAgentSignIn, useAgentUpdate } from "../../shell/agent-sign-in"
+import { agentsQuery, lackOf, useAgentSignIn, useAgentUpdate } from "../../shell/agent-sign-in"
 
 /** All agents are started for the answer, so it is kept for a while. */
 const KEPT_MS = 5 * 60_000
-
-/** What has to be done first. */
-function lackOf(agents: AgentInfo[] | undefined, agent: string): "update" | "signIn" | undefined {
-  const info = agents?.find(({ id }) => id === agent)
-  if (info?.tooOld && info.updates) return "update"
-  return (info?.signsIn || info?.added) && info.signedIn === false ? "signIn" : undefined
-}
 
 /**
  * Under the mark of the agent a chat is to begin with, when it could not answer: before the first words are written,

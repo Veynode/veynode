@@ -10,8 +10,11 @@ export function useTalk() {
   const leaveFull = useContext(LeaveFull)
   const mark = useRef<HTMLSpanElement>(null)
   return {
-    /** Goes into the tab. It is there only where the bench hides the conversation. */
-    mark: <span ref={mark} className="absolute @min-[720px]:hidden" />,
+    /**
+     * Goes into the tab. It is there only where the bench hides the conversation. The width is that of the sheet with
+     * both in it: a terminal and others in between are containers too.
+     */
+    mark: <span ref={mark} className="absolute @min-[720px]/sheet:hidden" />,
     show: () => {
       leaveFull?.()
       if (mark.current && getComputedStyle(mark.current).display !== "none") goBack()

@@ -13,7 +13,7 @@
 :root {
   --inset-bottom: 0px;
   /* How high it is, for what has to stay above it. It says so itself. */
-  --commit-bar: 0px;
+  --foot: 0px;
 }
 html,
 body,

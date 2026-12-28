@@ -7,11 +7,13 @@ import { takeKey } from "../data/link-key"
 import { takeLink } from "../data/mailed-link"
 import { getRouter } from "../router"
 import { hearInstallOffer } from "../shell/install"
+import { followTextSize } from "../shell/text-size"
 import { keepApp } from "./keep-app"
 
 hearInstallOffer()
 takeKey()
 void keepUnsent()
+followTextSize()
 takeLink()
 const router = getRouter()
 // The stack keeps each page where it was. The router would scroll the window to its start whenever a page or a dialog

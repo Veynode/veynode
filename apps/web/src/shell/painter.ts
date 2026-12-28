@@ -79,12 +79,24 @@ const SETTLE_MS = 300
 /** A phone takes the context from a page that is not seen, and gives it back only to one that says this. */
 const wantsBack = (lost: Event) => lost.preventDefault()
 
+/** The canvases of closed painters. */
+const closed = new WeakSet<HTMLCanvasElement>()
+/** By then a page that was left has slid away, and its canvas with it. */
+const LEFT_MS = 1000
+/** Else a browser gives back what it holds only much later, and takes WebGL from others when there are too many. */
+function free(canvas: HTMLCanvasElement) {
+  if (canvas.isConnected || !closed.delete(canvas)) return
+  canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext()
+  canvas.width = canvas.height = 0
+}
+
 /**
  * Draws the pictures of a screen on a canvas, which gets their size, or what is seen of it. With WebGL and not
  * `drawImage`: Safari turns all of a picture into another form for that, which holds up everything else on a phone, the
  * pointer too, each time.
  */
 export function painterOn(canvas: HTMLCanvasElement): Painter {
+  closed.delete(canvas)
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false })
   let last: VideoFrame | ImageBitmap | undefined
   let forget = gl ? prepare(gl) : undefined
@@ -167,6 +179,8 @@ export function painterOn(canvas: HTMLCanvasElement): Painter {
       last = undefined
       lasts.delete(canvas)
       forget?.()
+      closed.add(canvas)
+      setTimeout(free, LEFT_MS, canvas)
     },
   }
 }

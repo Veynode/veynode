@@ -52,6 +52,12 @@ export function settle(what: Element): void {
   )
 }
 
+/** Something that is `px` further left than it was goes there. */
+export function glideFrom(what: Element, px: number): void {
+  if (px === 0 || still()) return
+  what.animate({ translate: [`${px}px`, "0"] }, { duration: duration.glide * 1000, easing: bezier(ease.out) })
+}
+
 /** Words that took the place of others rise into it. */
 export function rise(words: Element): void {
   if (still()) return

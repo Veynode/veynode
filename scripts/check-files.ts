@@ -52,6 +52,9 @@ const LOCAL = /^(\.git|\.claude|\.idea|\.vscode)$/;
 const STRAY =
   /(^|[-_.])(mock-?ups?|mocks?|prototypes?|playground|(screen)?shots?|backup|bak|old|orig|tmp|temp)([-_.]|$)/i;
 
+/** Ships though it is called so: the pictures that the manifest names, which Chrome shows when the app is installed. */
+const SHIPPED = ["apps/web/public/screenshots"];
+
 const errors: string[] = [];
 
 const list = (dir: string) =>
@@ -60,7 +63,8 @@ const list = (dir: string) =>
 function walk(dir: string, inSource: boolean): void {
   for (const entry of list(dir)) {
     const path = join(dir, entry.name);
-    if (STRAY.test(entry.name)) errors.push(`${path}: mockups, screenshots and leftovers belong in ${MOCKUPS}`);
+    if (STRAY.test(entry.name) && !SHIPPED.includes(path))
+      errors.push(`${path}: mockups, screenshots and leftovers belong in ${MOCKUPS}`);
     else if (entry.isDirectory()) walk(path, inSource);
     else if (inSource && !SOURCE.includes(extname(entry.name)))
       errors.push(`${path}: src holds only ${SOURCE.join(", ")} files`);

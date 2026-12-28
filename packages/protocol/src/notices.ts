@@ -27,4 +27,9 @@ export type PushAddress = {
   auth: string;
   publicKey: string;
   privateKey: string;
+  /**
+   * Where Veynode is in this browser, with the `/` at its end. Only of one that shows a notification by itself and opens
+   * its address, without the service worker: Declarative Web Push, which Safari has.
+   */
+  app?: string | undefined;
 };

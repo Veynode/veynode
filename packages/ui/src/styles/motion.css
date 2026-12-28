@@ -157,12 +157,10 @@
 [data-slot="tooltip-content"][data-closed] {
   animation: pop-out var(--dur-pop-out) var(--ease-in) forwards;
 }
-[data-slot="dialog-overlay"][data-open],
-[data-slot="sheet-overlay"][data-open] {
+[data-slot="dialog-overlay"][data-open] {
   animation: fade-in var(--dur-pop) var(--ease-out);
 }
-[data-slot="dialog-overlay"][data-closed],
-[data-slot="sheet-overlay"][data-closed] {
+[data-slot="dialog-overlay"][data-closed] {
   animation: fade-out var(--dur-pop-out) var(--ease-in) forwards;
 }
 /* A toast comes down from the edge and goes back to it; a finger takes it along, and sends it on where it pushed. */
@@ -202,10 +200,6 @@
   scale: 0.6;
   rotate: -16deg;
 }
-[data-slot="sheet-content"] {
-  transition-duration: var(--dur-glide);
-  transition-timing-function: var(--ease-out);
-}
 
 /* The switch thumb springs and stretches a little under the finger. */
 [data-slot="switch"] {
@@ -228,6 +222,15 @@
 
 /* Reduced motion keeps state changes (opacity, colour) and drops movement. */
 @media (prefers-reduced-motion: reduce) {
+  /* What has no transition would get one of all it has with the duration below, and a script that sets a style and
+     measures would find what was there before. In a layer: any transition that is written somewhere wins. */
+  @layer base {
+    *,
+    *::before,
+    *::after {
+      transition-property: none;
+    }
+  }
   *:not([data-slot="spinner"]),
   *::before,
   *::after {

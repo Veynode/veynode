@@ -1,3 +1,4 @@
+import { fileDiff } from "@veynode/ui"
 import { useSyncExternalStore } from "react"
 
 import type {
@@ -14,6 +15,7 @@ import type {
   Moved,
   Where,
 } from "../git"
+import { type Comment, messageOf, placeIn, waiting, wordsOf } from "./comments"
 import { chooseFile, partOf, stillLeft, takesAll } from "./blocks"
 import { call, connect, request } from "./host"
 import { holdFieldsAt } from "./keyboard"
@@ -55,6 +57,8 @@ export type View = {
   left: ReadonlySet<string>
   /** Of files that go in only in part: the changes that stay out, by their lines (`blocksOf`). */
   leftBlocks: ReadonlyMap<string, readonly string[]>
+  /** What the person has said of lines, and has not sent yet. */
+  comments: readonly Comment[]
   /** Null: the host is still reading them. Undefined where it tells of no conversation. */
   edits: ChatFile[] | null | undefined
   /** There is a chat that takes files. Only Veynode says so. */
@@ -76,6 +80,7 @@ let view: View = {
   amend: undefined,
   left: new Set(),
   leftBlocks: new Map(),
+  comments: [],
   edits: undefined,
   takesFiles: false,
 }
@@ -100,7 +105,7 @@ const show = (patch: Partial<View>) => {
   for (const listener of listeners) listener()
 }
 
-type Chosen = "scope" | "log" | "opened" | "stash" | "message" | "amend" | "left" | "leftBlocks"
+type Chosen = "scope" | "log" | "opened" | "stash" | "message" | "amend" | "left" | "leftBlocks" | "comments"
 
 /** What the person sets. It outlives the page, which a browser may load again when its place on the screen changes. */
 export function change(patch: Partial<Pick<View, Chosen>>): void {
@@ -109,8 +114,9 @@ export function change(patch: Partial<Pick<View, Chosen>>): void {
 }
 
 function keep(): void {
-  const { scope, log, opened, stash, message, amend, left, leftBlocks } = view
-  const kept: Kept = { scope, log, opened, stash, message, amend, left: [...left], leftBlocks: [...leftBlocks], sent }
+  const { left, leftBlocks, scope, log, opened, stash, message, amend, comments } = view
+  const chosen = { scope, log, opened, stash, message, amend, comments }
+  const kept: Kept = { ...chosen, left: [...left], leftBlocks: [...leftBlocks], sent }
   try {
     if (place) sessionStorage.setItem(place, JSON.stringify(kept))
   } catch {
@@ -158,6 +164,50 @@ export function counted(path: string, version: string, counts: Pick<ChatFile, "a
     file.path === path && file.version === version ? { ...file, ...counts } : file,
   )
   if (edits) show({ edits })
+}
+
+/** Writes to the chat's agent. In Veynode the words wait in the composer, where the person reads and sends them. */
+export async function say(text: string): Promise<void> {
+  const params = { role: "user", content: [{ type: "text", text }] }
+  const { isError } = (await request("ui/message", params)) as { isError?: boolean }
+  if (isError) throw new Error("The chat did not take the message")
+}
+
+/** Where a line is now: the file may be another one than when it was drawn, or not be open. */
+async function numbersNow(comments: Comment[]): Promise<(number | undefined)[]> {
+  const read = new Map<string, Promise<ReturnType<typeof fileDiff>["lines"]>>()
+  return Promise.all(
+    comments.map(async ({ scope, path, line }) => {
+      const key = `${scope} ${path}`
+      const lines =
+        read.get(key) ??
+        ask<GitText>("text", { scope, path }).then(
+          (text) => ("oldText" in text ? fileDiff(text.oldText, text.newText).lines : []),
+          () => [],
+        )
+      read.set(key, lines)
+      const place = placeIn(await lines, line)
+      const now = place === undefined ? undefined : (await lines)[place]
+      return line.removed ? now?.oldNo : now?.newNo
+    }),
+  )
+}
+
+/** Has all comments go to the chat as one message. They are the chat's then. */
+export async function sendComments(): Promise<void> {
+  const comments = waiting(view.comments)
+  const folder = view.status?.folder ?? ""
+  const numbers = await numbersNow(comments)
+  const said = comments.map((one, i) => ({
+    // The agent works in its folder, which need not be the repository's top.
+    path: one.path.startsWith(folder) ? one.path.slice(folder.length) : placeOf(one.path, one.scope),
+    line: one.line,
+    no: numbers[i],
+    words: wordsOf(one),
+  }))
+  await say(messageOf(said))
+  // Not what was written meanwhile.
+  change({ comments: view.comments.filter((one) => !comments.includes(one)) })
 }
 
 /** Has a tool change something, and shows how the repository is after that. */

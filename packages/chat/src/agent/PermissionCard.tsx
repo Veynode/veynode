@@ -1,7 +1,7 @@
-import type { Answer, PermissionOption, ToolKind } from "@veynode/protocol"
+import type { Answer, ToolKind } from "@veynode/protocol"
 import { CodeBlock, Confirmation, ConfirmationAction, ConfirmationActions, ConfirmationTitle } from "@veynode/ui"
 
-import { labelOf } from "./option-label"
+import { answersOf } from "./option-label"
 import type { Ask } from "./timeline"
 
 const questions: Partial<Record<ToolKind, string>> = {
@@ -29,21 +29,9 @@ export function PermissionCard({
   note?: string | undefined
   onAnswer: (answer: Answer) => void
 }) {
-  const main = ask.options.find(({ kind }) => kind === "allow_once") ?? ask.options[0]
-  const button = (option: PermissionOption) => (
-    <ConfirmationAction
-      key={option.optionId}
-      data-wide
-      variant={option === main ? "default" : "outline"}
-      className="h-auto w-full justify-start max-md:[--control:44px] py-1.5 text-left wrap-anywhere whitespace-normal"
-      title={option.name}
-      onClick={() => onAnswer({ kind: "option", optionId: option.optionId })}
-    >
-      {labelOf(option.name, command)}
-    </ConfirmationAction>
-  )
+  const { shown, apart, isPair } = answersOf(ask.options, command)
   return (
-    <Confirmation approval={{ id: ask.requestId }} state="approval-requested" className="w-full max-w-sm">
+    <Confirmation approval={{ id: ask.requestId }} state="approval-requested" className="w-full">
       <div className="flex items-center gap-2">
         <span data-state-dot="waiting" className="shrink-0" />
         <ConfirmationTitle className="font-semibold text-foreground">
@@ -52,7 +40,21 @@ export function PermissionCard({
       </div>
       {note && <p className="w-full text-sm wrap-anywhere text-muted-foreground">{note}</p>}
       {command && <CodeBlock code={command} language="sh" label="Command" className="w-full" />}
-      <ConfirmationActions className="flex w-full flex-col gap-1.5">{ask.options.map(button)}</ConfirmationActions>
+      <ConfirmationActions data-answers={isPair ? "pair" : "list"}>
+        {shown.map(({ option, label, isMain }, i) => (
+          <ConfirmationAction
+            key={option.optionId}
+            data-wide
+            data-apart={i < apart ? "" : undefined}
+            variant={isMain ? "default" : "outline"}
+            className="h-auto max-md:[--control:44px] py-1.5 wrap-anywhere whitespace-normal"
+            title={option.name}
+            onClick={() => onAnswer({ kind: "option", optionId: option.optionId })}
+          >
+            {label}
+          </ConfirmationAction>
+        ))}
+      </ConfirmationActions>
     </Confirmation>
   )
 }

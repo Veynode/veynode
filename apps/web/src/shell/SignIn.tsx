@@ -7,7 +7,8 @@ import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from
 
 import { HOSTED } from "../data/hosted"
 import { node } from "../data/node"
-import { type FromProvider, PROVIDER_NAMES } from "../data/social"
+import { type FromProvider } from "../data/social"
+import { PROVIDER_NAMES, wordsFor } from "../data/to-provider"
 import { accountQuery, newRecoveryCode, unsavedCode } from "./account"
 import { Heading } from "./Heading"
 import { CodeToo, Labeled, PasswordField } from "./Labeled"
@@ -106,7 +107,7 @@ export function SignIn({ onDone, token, from, isTitled = false }: SignInProps) {
     // The code is good for one time.
     if (from === undefined || isBegun.current) return
     isBegun.current = true
-    if (typeof from === "string") toast.error(from)
+    if (typeof from === "string") toast.error(wordsFor(from))
     else entering.mutate(() => signInFrom(from), { onError: () => setStep("in") })
   })
   const asking = useMutation({

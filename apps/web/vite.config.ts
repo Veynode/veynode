@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { copyFile, readdir, readFile, writeFile } from "node:fs/promises"
-import { join } from "node:path"
+import { join, posix } from "node:path"
 import { fileURLToPath } from "node:url"
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackStart } from "@tanstack/react-start/plugin/vite"
@@ -34,8 +34,8 @@ const oneVite: Plugin = {
 }
 
 /**
- * Each in a file of its own. A file's name is its content, and what imports it has that name in it: with all in one, a
- * word changed in the app gave nearly every file another name, and a new build was fetched whole.
+ * Each in a file of its own. A file's name is its content: with all in one, a word changed in the app gave the packages
+ * another name too, and an update fetched these again.
  */
 const codeSplitting: Rolldown.CodeSplittingOptions = {
   groups: [
@@ -46,6 +46,62 @@ const codeSplitting: Rolldown.CodeSplittingOptions = {
     // What reads Markdown and measures it. These bring the rest of it with them, and no grammars or formulas.
     { name: "markdown", test: /\/node_modules\/(streamdown|@streamdown\/cjk|@chenglou\/pretext)\//, priority: 1 },
   ],
+}
+
+/**
+ * How a file calls what others take from it, by the hash of its name in the code. Rolldown's own are a, b, c and so on:
+ * one more in the first script moved those after it, and changed nearly every file. In full they make that script larger.
+ */
+function lastingNames(names: readonly string[]): Map<string, string> {
+  // A name can have `$` and `_`, and not begin with a digit.
+  const hashes = names.map((name) =>
+    createHash("sha256").update(name).digest("base64url").replaceAll("-", "$").replace(/^\d+/, ""),
+  )
+  // Longer only where another one begins the same.
+  const isAlone = (start: string) => hashes.filter((hash) => hash.startsWith(start)).length === 1
+  return new Map(
+    names.map((name, at) => {
+      let length = 2
+      while (!isAlone(hashes[at]!.slice(0, length))) length++
+      return [name, hashes[at]!.slice(0, length)]
+    }),
+  )
+}
+
+/** Writes those names into the files, before a file gets its own name from what is in it. */
+const lastingExports: Plugin = {
+  name: "veynode:lasting-exports",
+  apply: "build",
+  applyToEnvironment: ({ name }) => name === "client",
+  renderChunk(code, { fileName }, _, { chunks }) {
+    // What import() loads is read by its full names.
+    const loaded = new Set(Object.values(chunks).flatMap(({ dynamicImports }) => dynamicImports))
+    const namesOf = (file: string) => lastingNames((!loaded.has(file) && chunks[file]?.exports) || [])
+    const own = namesOf(fileName)
+    let renamed = ""
+    let end = 0
+    const write = (at: { start: number; end: number }, text: string) => {
+      renamed += code.slice(end, at.start) + text
+      end = at.end
+    }
+    for (const node of this.parse(code).body) {
+      if (node.type === "ImportDeclaration") {
+        const names = namesOf(posix.join(posix.dirname(fileName), node.source.value))
+        for (const one of node.specifiers) {
+          if (one.type !== "ImportSpecifier" || one.imported.type !== "Identifier") {
+            if (names.size) this.error(`${fileName} takes ${node.source.value} in a way that has no lasting names yet`)
+          } else if (names.has(one.imported.name)) write(one, `${names.get(one.imported.name)} as ${one.local.name}`)
+        }
+      } else if (own.size && node.type.startsWith("Export")) {
+        if (node.type !== "ExportNamedDeclaration" || node.source || node.declaration)
+          return this.error(`${fileName} exports in a way that has no lasting names yet`)
+        for (const one of node.specifiers)
+          if (one.local.type === "Identifier" && one.exported.type === "Identifier")
+            write(one, `${one.local.name} as ${own.get(one.exported.name)}`)
+      }
+    }
+    return { code: renamed + code.slice(end), map: null }
+  },
 }
 
 /** Every page waits for the first script and what it imports, and one import too many brings a whole chat there unseen. */
@@ -124,6 +180,46 @@ const wideHome: Plugin = (() => {
   }
 })()
 
+/**
+ * Writes into the pages which file each name in the files stands for now (`chunkImportMap`). So a file is another one only
+ * when its own code is, and not when one is that it imports: a phone gets half as much with an update.
+ */
+const importMap: Plugin = (() => {
+  let map = ""
+  return {
+    name: "veynode:import-map",
+    enforce: "post",
+    apply: "build",
+    generateBundle: {
+      // Vite's own plugins still write to it.
+      order: "post",
+      handler(_, bundle) {
+        const file = bundle["importmap.json"]
+        if (this.environment.name !== "client" || file?.type !== "asset") return
+        map = String(file.source)
+        delete bundle["importmap.json"]
+      },
+    },
+    buildApp: {
+      // As in `policy`, which comes after it and names it by its hash.
+      order: "post",
+      async handler({ environments }) {
+        const out = environments.client!.config.build.outDir
+        for (const page of await readdir(out, { recursive: true })) {
+          if (!page.endsWith(".html")) continue
+          const html = await readFile(join(out, page), "utf8")
+          // A browser heeds none that comes after the first script it is told of.
+          const [before, ...after] = html.split('<link rel="modulepreload"')
+          if (!map || !after.length || before!.includes('<script type="module"'))
+            this.error(`${page}: no place for the import map`)
+          const script = `<script type="importmap">${map}</script>`
+          await writeFile(join(out, page), [before + script, ...after].join('<link rel="modulepreload"'))
+        }
+      },
+    },
+  }
+})()
+
 const WORKER = new URL("./src/router/service-worker.ts", import.meta.url)
 /** What is behind `HOSTED`: a computer's page never loads it (src/data/hosted.ts). */
 const ONLY_GATEWAY = /\/src\/(data\/far|features\/gate)\//
@@ -163,8 +259,8 @@ const serviceWorker: Plugin = {
     const GATEWAY_FILES = [...gatewayFiles].toSorted()
     const { code } = await transformWithOxc(await readFile(WORKER, "utf8"), WORKER.pathname)
     const BUILD = createHash("sha256")
-      // The policy too: the document is kept with the one it came with.
-      .update(JSON.stringify([FILES, GATEWAY_FILES, code, policyOf([])]))
+      // All the files, as the document says where each is, and none of FILES does. And the policy: it is kept with that.
+      .update(JSON.stringify([FILES, GATEWAY_FILES, Object.keys(bundle).toSorted(), code, policyOf([])]))
       .digest("hex")
       .slice(0, 12)
     const given = Object.entries({ BUILD, FILES, GATEWAY_FILES })
@@ -285,7 +381,11 @@ const nth = Number(process.env.VEYNODE_DEV ?? 0)
 export default defineConfig({
   // Not `--outDir`: the pages are written by a second Vite, which only reads this file. See scripts/check.ts.
   build: { outDir: process.env.VEYNODE_WEB_OUT ?? "dist" },
-  environments: { client: { build: { rolldownOptions: { output: { codeSplitting } } } } },
+  environments: {
+    client: {
+      build: { chunkImportMap: true, rolldownOptions: { output: { codeSplitting, minifyInternalExports: false } } },
+    },
+  },
   plugins: [
     tanstackStart({
       client: { entry: "router/client.tsx" },
@@ -301,7 +401,9 @@ export default defineConfig({
     oneFormat,
     reloadOnRouteChange,
     oneVite,
+    lastingExports,
     firstScript,
+    importMap,
     wideHome,
     serviceWorker,
     policy,

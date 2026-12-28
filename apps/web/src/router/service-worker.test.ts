@@ -62,7 +62,7 @@ const ask = async (path: string, mode: "navigate" | "cors" = "navigate") =>
 beforeAll(async () => {
   Object.assign(globalThis, {
     BUILD: "new",
-    FILES: ["assets/index-new.js"],
+    FILES: ["assets/index-new.js", "assets/lasting.js"],
     GATEWAY_FILES: ["assets/gate-new.js"],
     caches,
     self: {
@@ -99,11 +99,12 @@ beforeEach(async () => {
     const cache = await caches.open(`veynode-app-${build}`)
     await cache.put("404.html", new Response(`document of ${build}`))
     await cache.put(`assets/index-${build}.js`, new Response(`script of ${build}`))
+    await cache.put("assets/lasting.js", new Response("in every build"))
   }
   await (await caches.open("of-something-else")).put("assets/python.js", new Response("not of the app"))
+  asked.length = 0
   await tell("install")
   await tell("activate")
-  asked.length = 0
 })
 
 test("without a network every address of the app has the document of this build", async () => {
@@ -123,7 +124,15 @@ test("a page of the build before still gets its files, and older ones are gone",
   expect([...builds.keys()]).toEqual(["veynode-app-old", "of-something-else", "veynode-app-new"])
 })
 
+test("an update asks the host only for what no build before has, and keeps the rest for itself too", async () => {
+  expect(asked.toSorted()).toEqual(["/next/404.html", "/next/assets/index-new.js"])
+  builds.delete("veynode-app-old")
+  online = false
+  expect(await ask("assets/lasting.js", "cors")).toBe("in every build")
+})
+
 test("a file that is not kept from the start is asked for once, and only the app's own caches are read", async () => {
+  asked.length = 0
   for (const _ of [1, 2]) expect(await ask("assets/python.js", "cors")).toBe("from the host: /next/assets/python.js")
   expect(asked).toEqual(["/next/assets/python.js"])
 })

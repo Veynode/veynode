@@ -65,6 +65,29 @@ const CACHE = PREFIX + BUILD
 /** Those of this app, in the order they were made. What else is at veynode.com has caches of its own. */
 const builds = async () => (await caches.keys()).filter((name) => name.startsWith(PREFIX))
 
+/** A file that one of these builds has: its name is its content. */
+async function kept(names: readonly string[], request: Request | string): Promise<Response | undefined> {
+  for (const cacheName of names) {
+    const found = await caches.match(request, { cacheName, ignoreVary: true })
+    if (found) return found
+  }
+  return undefined
+}
+
+/** Takes what the builds before have too from there, and asks the host only for the rest: most files last for long. */
+async function keep(cache: Cache, files: readonly string[]) {
+  const before = await builds()
+  const missing: string[] = []
+  await Promise.all(
+    files.map(async (name) => {
+      const found = await kept(before, name)
+      if (found) await cache.put(name, found)
+      else missing.push(name)
+    }),
+  )
+  await cache.addAll(missing)
+}
+
 /** Whether it is a gateway's: the gateway marks it (data/hosted.ts). */
 async function keepDocument(cache: Cache): Promise<boolean> {
   const response = await fetch(DOCUMENT, { cache: "reload" })
@@ -77,10 +100,9 @@ async function keepDocument(cache: Cache): Promise<boolean> {
 
 async function install() {
   const cache = await caches.open(CACHE)
-  // The files' names are their content, so what the browser has of them already will do.
   await Promise.all([
-    cache.addAll([...FILES]),
-    keepDocument(cache).then((isGateway) => (isGateway ? cache.addAll([...GATEWAY_FILES]) : undefined)),
+    keep(cache, FILES),
+    keepDocument(cache).then((isGateway) => (isGateway ? keep(cache, GATEWAY_FILES) : undefined)),
   ])
   await worker.skipWaiting()
 }
@@ -96,10 +118,8 @@ const page = async (request: Request) => (await caches.match(DOCUMENT, { cacheNa
 
 async function file(event: WorkerFetch) {
   const { request } = event
-  for (const cacheName of await builds()) {
-    const kept = await caches.match(request, { cacheName, ignoreVary: true })
-    if (kept) return kept
-  }
+  const found = await kept(await builds(), request)
+  if (found) return found
   const response = await fetch(request)
   if (response.ok) {
     const copy = response.clone()

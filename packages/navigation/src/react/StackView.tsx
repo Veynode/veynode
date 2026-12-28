@@ -6,27 +6,10 @@
  * them. The page that leaves on a pop is kept in the same render as the new state and removed
  * when its animation ends, so no frame ever shows a stack without it: that was the flash.
  */
-import {
-  type CSSProperties,
-  memo,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Entry } from "../match";
 import type { StackState } from "../navigator";
-import {
-  PageProvider,
-  PageShownContext,
-  renderPage,
-  useNavigator,
-  useMoves,
-  usePreparedPage,
-  useStackState,
-} from "./context";
+import { PageShownContext, renderPage, useNavigator, useMoves, usePreparedStack, Page, useStackState } from "./context";
 import { avoidKeyboard, getKeyboardState, isTextEntry, subscribeKeyboard } from "@veynode/keyboard";
 import type { BrowserInfo } from "@veynode/keyboard/window";
 import { BARS_AWAY } from "../bleed";
@@ -144,11 +127,6 @@ function shown(visible: boolean, next: boolean): CSSProperties {
   return next ? { visibility: "visible", opacity: 0, willChange: "opacity" } : { visibility: "hidden" };
 }
 
-/** Drawn again when its entry is another one, not each time the view is. */
-const Page = memo(({ entry, render }: { readonly entry: Entry; readonly render: (entry: Entry) => ReactNode }) => (
-  <PageProvider entry={entry}>{render(entry)}</PageProvider>
-));
-
 export function StackView(props: StackViewProps): ReactNode {
   const state = useStackState();
   const navigator = useNavigator();
@@ -230,7 +208,7 @@ export function StackView(props: StackViewProps): ReactNode {
   const below = inTransition && state.transition.kind === "push" ? state.transition.from.at(-1) : undefined;
 
   const rendered = [...state.stack, ...leaving];
-  const prepared = usePreparedPage();
+  const prepared = usePreparedStack().at(-1);
   if (prepared && !rendered.some(({ key }) => key === prepared.key)) rendered.push(prepared);
   const vars = insetVars(props.safeArea, bleed);
   const rootVars =
@@ -310,20 +288,20 @@ export function StackView(props: StackViewProps): ReactNode {
 
   // A move between pages that are there already, as on each Back, begins before React has drawn it.
   useLayoutEffect(() => {
-    const begin = (next: StackState): boolean => {
-      if (held.current || !shouldAnimate(next, props.animateHistory ?? true)) return false;
-      if (ahead.current?.(next)) return true;
+    const begin = (next: StackState): number | undefined => {
+      if (held.current || !shouldAnimate(next, props.animateHistory ?? true)) return undefined;
+      if (ahead.current?.(next)) return running.current?.ownFor() ?? 0;
       const goal = next.stack.at(-1);
       const isPush = next.stack.length === state.stack.length + 1 && next.stack.at(-2)?.key === top?.key;
       const isPop = next.stack.length === state.stack.length - 1 && goal?.key === under?.key;
-      if (!goal || !top || !(isPush || isPop) || !layers.current.has(goal.key)) return false;
-      if (!(isPush ? start(goal, top, 0) : start(top, goal, 1))) return false;
+      if (!goal || !top || !(isPush || isPop) || !layers.current.has(goal.key)) return undefined;
+      if (!(isPush ? start(goal, top, 0) : start(top, goal, 1))) return undefined;
       for (const el of partsOf(goal)) {
         el.style.visibility = "visible";
         el.style.opacity = "";
       }
       ahead.current = ({ seq }) => seq === next.seq;
-      return true;
+      return running.current?.ownFor() ?? 0;
     };
     moves.begin = begin;
     return () => {

@@ -26,6 +26,7 @@ import { Scanned } from "./Scanned"
 export function Gate() {
   const [link, setLink] = useAtom(mailedLink)
   const isUnsaved = useAtomValue(unsavedCode) !== undefined
+  const isStuck = useIsStuck()
   return (
     <LonePage role="main" data-slot="lone-page">
       <div className="h-full overflow-y-auto overscroll-contain">
@@ -67,6 +68,8 @@ export function Gate() {
                   )}
                 </Account>
               </div>
+            ) : isStuck && (link.is === "reset" || link.is === "social") ? (
+              <Stuck />
             ) : (
               <Entry>
                 {link.is === "reset" ? (
@@ -100,23 +103,42 @@ export function Gate() {
   )
 }
 
+const useIsStuck = () => useSyncExternalStore(kept.subscribe, kept.isStuck)
+
+function Stuck() {
+  const [givesUp, setGivesUp] = useState(false)
+  return (
+    <Lost
+      mood="failed"
+      title="Your sign-in cannot be read"
+      detail="This device's storage does not answer. You are most likely still signed in."
+    >
+      <div className="flex flex-col items-center gap-2">
+        <LostButton onClick={loadAnew}>Reload</LostButton>
+        <Button
+          variant="ghost"
+          size="lg"
+          busy={givesUp}
+          onClick={() => {
+            setGivesUp(true)
+            kept.giveUp()
+          }}
+        >
+          Sign in again
+        </Button>
+      </div>
+    </Lost>
+  )
+}
+
 /** `children`: for whoever is signed in. Everybody else signs in first. */
 function Account({ children }: { children: (account: MyAccount) => ReactNode }) {
   // What was known before may be the reason to be here: another device has signed this one out.
   const { data: account, error, isFetchedAfterMount, refetch } = useQuery(accountQuery)
   // A new account may be known here before the person has its code.
   const isNew = useAtomValue(newRecoveryCode) !== undefined
-  const isStuck = useSyncExternalStore(kept.subscribe, kept.isStuck)
-  if (isStuck && !isNew)
-    return (
-      <Lost
-        mood="failed"
-        title="Your sign-in cannot be read"
-        detail="This device's storage does not answer. You are most likely still signed in."
-      >
-        <LostButton onClick={loadAnew}>Reload</LostButton>
-      </Lost>
-    )
+  const isStuck = useIsStuck()
+  if (isStuck && !isNew) return <Stuck />
   if (error && !isNew)
     return (
       <Lost mood="inactive" title="Not connected" detail={error.message}>

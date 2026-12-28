@@ -9,8 +9,11 @@ const NO_FRAME_MS = 100;
  * phone, and a page that is on its way is moved on by the browser meanwhile.
  */
 export class Moves {
-  /** Set by the view that moves the pages: whether it has set this one going. */
-  begin: ((next: StackState) => boolean) | undefined;
+  /**
+   * Set by the view that moves the pages: whether it has set this one going, and then for how many milliseconds the
+   * page's own thread moves them. React would hold them up.
+   */
+  begin: ((next: StackState) => number | undefined) | undefined;
   readonly #navigator: Navigator;
   readonly #listeners = new Set<() => void>();
   #state: StackState | undefined;
@@ -43,8 +46,9 @@ export class Moves {
     const waited = this.#drop !== undefined;
     this.#drop?.();
     // One move at a time is set going ahead: with another still to be drawn, the view does not know the pages.
-    if (waited || document.hidden || !this.begin?.(next)) this.#publish(next);
-    else this.#afterPaint(() => this.#publish(next));
+    const busy = waited || document.hidden ? undefined : this.begin?.(next);
+    if (busy === undefined) this.#publish(next);
+    else this.#afterPaint(busy, () => this.#publish(next));
   };
 
   #publish(next: StackState): void {
@@ -52,14 +56,14 @@ export class Moves {
     for (const listener of [...this.#listeners]) listener();
   }
 
-  #afterPaint(run: () => void): void {
+  #afterPaint(ms: number, run: () => void): void {
     let task: ReturnType<typeof setTimeout> | undefined;
     const done = (): void => {
       this.#drop?.();
       run();
     };
-    const late = setTimeout(done, NO_FRAME_MS);
-    const frame = requestAnimationFrame(() => (task = setTimeout(done, 0)));
+    const late = setTimeout(done, NO_FRAME_MS + ms);
+    const frame = requestAnimationFrame(() => (task = setTimeout(done, ms)));
     this.#drop = () => {
       cancelAnimationFrame(frame);
       clearTimeout(task);

@@ -9,15 +9,15 @@ import {
 } from "react";
 import { INSET_SPACER_ATTRIBUTE, isTextEntry, restsAtEnd, scrollersOf } from "@veynode/keyboard";
 import type { Navigator } from "../navigator";
-import { useAhead, useNavigator, usePage } from "./context";
+import { useAhead, useMode, useNavigator, usePage } from "./context";
 
 export interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> {
   /** An app URL, best from `navigator.href(name, params)`. */
   readonly to: string;
   readonly replace?: boolean | undefined;
   /**
-   * `StackView` builds the page while the link is still pressed, out of sight, so that a page that takes a while
-   * slides in at once on the click. Without a click it goes again: not for a page that does something by being opened.
+   * The page is built while the link is still pressed, out of sight, so that one that takes a while is there at once on
+   * the click: by `StackView`, and by `SplitView` in the slots it `prepares`. Without a click it goes again: not for a page that does something by being opened.
    */
   readonly prepare?: boolean | undefined;
 }
@@ -44,11 +44,11 @@ function follow(link: HTMLElement, navigator: Navigator, go: () => void): void {
 export function Link({ to, replace, prepare, onClick, onPointerDown, ...rest }: LinkProps): ReactNode {
   const navigator = useNavigator();
   const ahead = useAhead();
+  const mode = useMode();
   const press = (e: PointerEvent<HTMLAnchorElement>): void => {
     onPointerDown?.(e);
     if (!prepare || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    const page = navigator.pageAt(to);
-    if (page) ahead?.press(page, e);
+    ahead.press(navigator.stackAt(to), e);
   };
   const handle = (e: MouseEvent<HTMLAnchorElement>): void => {
     onClick?.(e);
@@ -57,7 +57,7 @@ export function Link({ to, replace, prepare, onClick, onPointerDown, ...rest }: 
     e.preventDefault();
     const go = (): void => navigator.navigate(to, { replace });
     // Only where the page comes over the link.
-    if (ahead) follow(e.currentTarget, navigator, go);
+    if (mode === "stack") follow(e.currentTarget, navigator, go);
     else go();
   };
   return <a {...rest} href={navigator.createHref(to)} onClick={handle} onPointerDown={press} />;

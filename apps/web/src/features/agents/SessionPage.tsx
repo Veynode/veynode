@@ -26,7 +26,7 @@ import { TitleField } from "./TitleField"
 export function SessionPage() {
   const { entry, active, backTo, goBack } = usePage()
   const benchOpen = useStackState().stack.some(isBench)
-  useKeepBench(benchOpen)
+  useKeepBench(active ? benchOpen : undefined)
   const sessionId = entry.params.sessionId ?? ""
   const { node } = usePlace(sessionId)
   const { rename } = useSessionActions()

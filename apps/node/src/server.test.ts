@@ -203,10 +203,11 @@ agent({ name: "fake" })
   })
   .onRequest("_session/steering", { parse: (params) => params }, async ({ params: { sessionId, prompt }, client }) => {
     if (!steered) return { outcome: "promptRequired" };
-    if (prompt[0].text === "slowly") {
+    if (["slowly", "too late"].includes(prompt[0].text)) {
       const isTaken = new Promise((resolve) => (took = resolve));
       await say(client, sessionId, "Wait");
       await isTaken;
+      if (prompt[0].text === "too late") return { outcome: "promptRequired" };
     }
     steered(prompt[0].text);
     return { outcome: "injected" };
@@ -1134,6 +1135,15 @@ test("what the agent is getting is not to be sent now: that would stop the turn 
   await page.ask("session/cancel", { sessionId });
   await page.ask("session/configure", { sessionId, configId: "model", value: "large" });
   expect((await talk(1)).slice(-2)).toEqual(["> Read one, slowly", "turn_end"]);
+});
+
+test("what comes back after Stop goes with the Send now that was pressed meanwhile", async () => {
+  const { talk, page, sessionId } = await whileToolsRun("tools", "too late");
+  await page.until((m) => ("event" in m && m.event === "log" && JSON.stringify(m).includes('"Wait"') ? m : undefined));
+  await page.ask("session/cancel", { sessionId, stay: true });
+  await page.ask("session/cancel", { sessionId });
+  await page.ask("session/configure", { sessionId, configId: "model", value: "large" });
+  expect(await talk(2)).toContain("too late");
 });
 
 test("what a turn does not take any more goes into the next one together, up to a command", async () => {

@@ -2,7 +2,7 @@ import type { PastSession } from "@veynode/protocol"
 
 const TEMPORARY = /^(\/private)?\/(tmp|var\/folders)(\/|$)|[/\\]Temp([/\\]|$)/i
 /** A home folder, or a disk. */
-const TOO_WIDE = /^(\/|\/root|\/(Users|home)(\/[^/]+)?|[a-z]:\\?(Users(\\[^\\]+)?)?)[/\\]?$/i
+const TOO_WIDE = /^(\/|\/root|\/(Users|home)(\/[^/]+)?|[a-z]:[/\\]?(Users([/\\][^/\\]+)?)?)[/\\]?$/i
 /** In a folder that programs keep for themselves, such as the empty ones for chats without a folder. */
 const HIDDEN = /[/\\]\./
 

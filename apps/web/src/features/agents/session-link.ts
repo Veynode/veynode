@@ -47,10 +47,13 @@ export function useLeaveSession(): (sessionId: string) => void {
   }
 }
 
-/** Keeps whether the bench is open, for the next session that is opened from a page without one. */
-export function useKeepBench(open: boolean): void {
+/**
+ * Keeps whether the bench is open, for the next session that is opened from a page without one. Undefined from a page
+ * that is only being prepared: what is open beside the one before it says nothing.
+ */
+export function useKeepBench(open: boolean | undefined): void {
   const room = useRoom()
   useEffect(() => {
-    if (room) getDefaultStore().set(benchOpenAtom, open)
+    if (room && open !== undefined) getDefaultStore().set(benchOpenAtom, open)
   }, [room, open])
 }

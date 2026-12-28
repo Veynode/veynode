@@ -309,3 +309,15 @@ test("isValidFolderName rejects separators and dot names", () => {
   expect(isValidFolderName("a/b")).toBe(false)
   expect(isValidFolderName("a\\b")).toBe(false)
 })
+
+test("a name that is there as it was typed goes before one that only reads the same", () => {
+  const folders = ["src", "Src"].map((name) => ({ name, path: `/work/${name}` }))
+  const linux: Folder = { ...sampleFolder, path: "/work", folders }
+  expect(instantPathMove("Src", "Src/", linux)).toEqual({ to: "/work/Src" })
+  expect(instantPathMove("SRC", "SRC/", linux)).toEqual({ to: "/work/src" })
+})
+
+test("a path on a share of Windows stays there", () => {
+  const share: Folder = { ...sampleFolder, path: "//server/share" }
+  expect(pathTarget("a/b", share)?.path).toBe("//server/share/a/b")
+})

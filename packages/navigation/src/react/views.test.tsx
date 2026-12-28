@@ -179,6 +179,7 @@ async function mount(mode: "stack" | "split" = "stack", initial = "/agents", hos
           <StackView />
         ) : (
           <SplitView
+            prepares={["main"]}
             layout={(slots) => (
               <>
                 {slots["list"]}
@@ -439,6 +440,44 @@ describe("StackView", () => {
     }
   });
 
+  test("on iOS a page that is let go moves on by itself until the system has it, and React waits for that", async () => {
+    const real = window.navigator;
+    const iphone = { userAgent: "iPhone", platform: "iPhone", maxTouchPoints: 5, standalone: true };
+    Object.defineProperty(window, "navigator", { value: iphone, configurable: true });
+    try {
+      const { navigator, land } = await mount();
+      await go(() => navigator.to("session", { id: "1" }));
+      await settle();
+      $("[data-stack-view]").getBoundingClientRect = () => ({ left: 0, width: 400 }) as DOMRect;
+      const finger = (type: string, clientX: number, timeStamp: number) => {
+        const at = { bubbles: true, pointerId: 1, pointerType: "touch", isPrimary: true, clientX, clientY: 300 };
+        const event = Object.defineProperty(new PointerEvent(type, at), "timeStamp", { value: timeStamp });
+        return go(() => void page("session").dispatchEvent(event));
+      };
+      await finger("pointerdown", 4, 0);
+      await finger("pointermove", 20, 50);
+      await finger("pointermove", 300, 400);
+      await finger("pointerup", 300, 500);
+      const { frames, options } = on(page("session")).at(-1)!;
+      const placeOf = (transform: unknown) => Number.parseFloat(String(transform).slice("translateX(".length));
+      // The system begins further on, and nothing of its part shows before that.
+      expect(options.fill).toBe("forwards");
+      expect(placeOf(frames[0]!["transform"])).toBeGreaterThan(placeOf(page("session").style.transform));
+      expect(placeOf(page("session").style.transform)).toBeGreaterThanOrEqual(70);
+      // The browser's back is there at once. The old page is still the one in front.
+      await land();
+      expect(navigator.getState().url).toBe("/agents");
+      expect(page("session").inert).toBe(false);
+      while (document.querySelector('[data-stack-page="session"]')) {
+        await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+        await settle();
+      }
+      expect(page("agents").inert).toBe(false);
+    } finally {
+      Object.defineProperty(window, "navigator", { value: real, configurable: true });
+    }
+  });
+
   test("the page behind stays put until it is out of view, and is then free for the finger", async () => {
     const { navigator } = await mount();
     await go(() => navigator.to("session", { id: "1" }));
@@ -672,6 +711,39 @@ describe("OverlayHost", () => {
     await go(() => picture.click());
     expect(document.querySelector("#picture")).toBeNull();
   });
+});
+
+test("on a wide screen a page is built over the one that is there while its link is pressed", async () => {
+  jest.useFakeTimers();
+  try {
+    const { navigator } = await mount("split", "/agents/search");
+    const press = (type: string) =>
+      go(() => $("#link").dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "mouse" })));
+    const pass = (ms: number) => go(() => jest.advanceTimersByTime(ms));
+    const built = () => document.querySelector("#composer");
+    const query = $("#query");
+    await press("pointerdown");
+    await pass(20);
+    const before = built();
+    expect(before?.closest("[inert]") != null).toBe(true);
+    expect($("#query") === query).toBe(true);
+    // Let go elsewhere.
+    await press("pointerup");
+    await pass(1000);
+    expect(built() === null).toBe(true);
+    await press("pointerdown");
+    await pass(20);
+    const ready = built();
+    await press("pointerup");
+    await go(() => $("#link").click());
+    await pass(1000);
+    expect(navigator.getState().path).toBe("/agents/s/1");
+    expect(built() === ready).toBe(true);
+    expect(ready?.closest("[inert]") == null).toBe(true);
+    expect(document.querySelector("#query") === null).toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test('`<PageScroll anchor="end">` opens at its last row, and later where it was left', async () => {

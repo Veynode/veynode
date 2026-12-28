@@ -5,12 +5,15 @@ import { call } from "./call"
 export function playFar(socket: PageSocket, computerId: string): void {
   if (socket.isClosed) return
   const end = call(computerId, {
-    ready: (connection) => {
+    ready: (connection, sent) => {
       // As the node reads it: from no other node, and for no page of one.
       const stream = connection.open("")
       stream.onMessage = (data) => socket.hear(data)
       stream.onClose = () => end()
-      socket.send = (data) => stream.send(data)
+      socket.send = (data) => {
+        stream.send(data)
+        sent()
+      }
     },
     aside: (stream) => (stream.onMessage = (data) => socket.hear(data)),
     closed: (code) => socket.lose(code),

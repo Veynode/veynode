@@ -17,7 +17,7 @@ import { PlanList } from "./PlanList"
 import { QuestionCard } from "./QuestionCard"
 import type { Row } from "./rows"
 import { SecretCard } from "./SecretCard"
-import { isTapOn, SentEnd } from "./SentEnd"
+import { SentEnd } from "./SentEnd"
 import { SentCommand } from "./SentCommand"
 import { ShownCard } from "./ShownCard"
 import { SentTextPart } from "./SentTextPart"
@@ -243,14 +243,13 @@ type PromptProps = Pick<AgentRowProps, "time" | "unsent" | "onPicture"> & { item
 
 function Prompt({ item, time, unsent, onPicture }: PromptProps) {
   const [open, setOpen] = useKept(`${item.id} open`, false)
-  const [tapped, setTapped] = useKept(`${item.id} tapped`, false)
   const shining = use(ShiningContext)
   const loose = loosePictures(item)
   // In the last part of the message, to be beside that.
-  const end = unsent ? undefined : <SentEnd item={item} open={tapped} />
+  const end = unsent ? undefined : <SentEnd item={item} />
   const endsWith = item.text ? "text" : item.files.length > 0 ? "file" : "pictures"
   return (
-    <div data-slot="sent" onClick={({ target }) => isTapOn(target) && setTapped(!tapped)}>
+    <div data-slot="sent">
       {time && <TimeMark>{time}</TimeMark>}
       <Message align="end">
         <MessageContent className="items-end gap-2">

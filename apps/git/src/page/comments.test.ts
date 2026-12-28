@@ -1,7 +1,7 @@
 import { fileDiff } from "@veynode/ui"
 import { expect, test } from "bun:test"
 
-import { anchorOf, messageOf, placeIn } from "./comments"
+import { anchorOf, messageOf, placeIn, wordsOf } from "./comments"
 
 const diff = (before: string[], now: string[]) => fileDiff(before.join("\n"), now.join("\n")).lines
 const placeOf = (lines: ReturnType<typeof diff>, text: string, kind: string) =>
@@ -61,4 +61,14 @@ test("the agent gets each comment under its line, whatever is in that", () => {
       "`c.ts`, line 3 before it changed\n```\nx\n```\nGone?",
     ].join("\n\n"),
   )
+})
+
+test("a comment whose field was only emptied still says what it did", () => {
+  const comment = { id: "1", scope: "uncommitted" as const, path: "a.ts", line: anchorOf(lines, 0), words: "Why?" }
+  expect([undefined, "", " ", "How?"].map((draft) => wordsOf({ ...comment, draft }))).toEqual([
+    "Why?",
+    "Why?",
+    "Why?",
+    "How?",
+  ])
 })

@@ -45,7 +45,7 @@ const PATIENCE_MS = 20_000
 const ALONE: string[] = []
 const REFUSED_STATE: SessionState = { ...notLoaded.state, starting: false }
 /** How long a prompt waits for a new connection, before the person has its words back. */
-const AWAY_MS = 10_000
+const AWAY_MS = 60_000
 /** One that is what the connection breaks at would come again and again. */
 const MOST_TRIES = 3
 /** `randomUUID` is only there over HTTPS. */
@@ -257,24 +257,29 @@ export class NodeStore {
   async begin(agent: string, cwd: string | undefined, prompt: PromptContent[], folders = ALONE): Promise<string> {
     const way = FIRST + [agent, cwd, ...folders].join("\n")
     const lost = this.#lost.find((one) => one.way === way && isSamePrompt(one.prompt, prompt))
-    let sessionId = lost?.sessionId ?? (await this.draft(agent, cwd, folders))
+    let sessionId = lost?.sessionId
     const id = lost?.id ?? madeId()
-    const send = () => this.request("session/prompt", { sessionId, prompt, id, first: true })
+    const send = async () => {
+      sessionId ??= await this.draft(agent, cwd, folders)
+      await this.request("session/prompt", { sessionId, prompt, id, first: true })
+      return sessionId
+    }
     const sent = this.#surely(async (again) => {
       try {
         return await send()
       } catch (error) {
         if (!(again || lost) || error instanceof Disconnected) throw error
         // It never got there, and somebody else has that session by now, or it is gone.
-        sessionId = await this.draft(agent, cwd, folders)
+        sessionId = undefined
         return await send()
       }
     }, AWAY_MS)
-    await this.#orLost(sent, () => ({ way, sessionId, id, prompt }))
+    // Without a chat it was sent nowhere.
+    const begun = await this.#orLost(sent, () => sessionId && { way, sessionId, id, prompt })
     this.#draft = undefined
     this.#chosen.delete(agent)
-    await this.#sessions.read(sessionId)
-    return sessionId
+    await this.#sessions.read(begun)
+    return begun
   }
 
   /** What is said in the sessions, for the pages that show them: each of these is explained in `OpenSessions`. */
@@ -363,15 +368,19 @@ export class NodeStore {
   }
 
   /** Remembers what goes back to the person without an answer, until the node has said something of it. */
-  async #orLost(sent: Promise<unknown>, lost: () => Lost): Promise<void> {
-    const others = () => this.#lost.filter(({ id }) => id !== lost().id)
+  async #orLost<T>(sent: Promise<T>, lost: () => Lost | "" | undefined): Promise<T> {
+    const remember = (isLost: boolean) => {
+      const one = lost()
+      if (one) this.#lost = [...this.#lost.filter(({ id }) => id !== one.id), ...(isLost ? [one] : [])]
+    }
     try {
-      await sent
+      const result = await sent
+      remember(false)
+      return result
     } catch (error) {
-      this.#lost = error instanceof Disconnected ? [...others(), lost()] : others()
+      remember(error instanceof Disconnected)
       throw error
     }
-    this.#lost = others()
   }
 
   /** What the person has back is there after all: a second time it would be done twice. */
@@ -395,21 +404,33 @@ export class NodeStore {
 
   /**
    * Asks for what a node does once, however often it is asked: when the connection goes before the answer, nobody knows
-   * whether it arrived. Without a new one within `most` ms it fails, and so it does where there was none to begin with.
+   * whether it arrived. With `most` it also waits where there is none to begin with, as on a phone that has just come
+   * back to the page, and fails without a new one within so many ms. Without `most` it then fails at once.
    */
   async #surely<T>(ask: (again: boolean) => Promise<T>, most?: number): Promise<T> {
-    for (let tried = 1; ; tried++) {
+    let tried = 0
+    for (let again = false; ; again = true) {
       const wasOnline = this.#link.status === "online"
       try {
-        return await ask(tried > 1)
+        return await ask(again)
       } catch (error) {
-        if (!(error instanceof Disconnected) || !wasOnline || this.#isOver) throw error
+        if (!(error instanceof Disconnected) || this.#isOver) throw error
+        if (wasOnline) tried++
+        // Its computer is known to be off.
+        else if (most === undefined || this.#link.away) throw error
         if (most !== undefined && tried === MOST_TRIES) throw error
         const isBack = new Promise<true>((resolve) => this.#waiting.push(() => resolve(true)))
-        const isThere = most === undefined ? await isBack : await Promise.race([isBack, awake(most)])
+        const isThere = most === undefined ? await isBack : await Promise.race([isBack, this.#hope(most)])
         if (!isThere) throw error
       }
     }
+  }
+
+  /** Until so many ms are over in which the page runs, or no new connection will be of use. */
+  async #hope(ms: number): Promise<false> {
+    const isOfNoUse = () => this.#isOver || this.#link.status === "outdated" || this.#link.status === "locked"
+    for (let left = ms; left > 0 && !isOfNoUse(); left -= 500) await awake(500)
+    return false
   }
 
   /** What the person changes with it shows at once, and is as it was when it fails. */

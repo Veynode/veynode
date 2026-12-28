@@ -23,6 +23,8 @@ function queue() {
 function connect() {
   const heard = { page: [] as Data[], node: [] as Data[] };
   const dead: number[] = [];
+  /** When the page got anything over a line. */
+  const heardAt: number[] = [];
   const relayed = { page: 0, node: 0, said: [] as string[] };
   /** The lines there were: `cut` says nothing to anybody. */
   const lines: { isCut: boolean; ms: number; ends: { on: LineEvents; isOpen: boolean }[] }[] = [];
@@ -75,7 +77,12 @@ function connect() {
         },
         close: () => {},
       },
-      { hear: (data) => void heard[me].push(data), moved: () => {}, dead: () => dead.push(performance.now()) },
+      {
+        hear: (data) => void heard[me].push(data),
+        moved: () => {},
+        heard: () => void (me === "page" && heardAt.push(performance.now())),
+        dead: () => dead.push(performance.now()),
+      },
       dial,
     );
   };
@@ -83,7 +90,7 @@ function connect() {
   const node: Ways = end("node", () => page);
   page.direct!.begin((message) => void setTimeout(() => node.direct!.hear(message), net.signalMs()), true);
   node.direct!.begin((message) => void setTimeout(() => page.direct!.hear(message), net.signalMs()), false);
-  return { page, node, heard, relayed, lines, net, dead };
+  return { page, node, heard, relayed, lines, net, dead, heardAt };
 }
 
 const upTo = (count: number) => Array.from({ length: count }, (_, at) => String(at));
@@ -404,6 +411,17 @@ test("a tab out of sight, whose timers run once a second, leaves a line that wen
   } finally {
     timers.mockRestore();
   }
+});
+
+test("whoever only speaks hears over the line that the other end is there", async () => {
+  const { page, lines, heardAt } = connect();
+  for (let at = 0; at < 30; at++) page.wire.send("a");
+  await pass(1000);
+  expect(lines).toHaveLength(1);
+  heardAt.length = 0;
+  page.wire.send("b");
+  await pass(1500);
+  expect(heardAt.length).toBeGreaterThan(0);
 });
 
 test("one that was closed opens no more lines", () => {

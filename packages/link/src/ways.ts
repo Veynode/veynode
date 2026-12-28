@@ -203,13 +203,14 @@ export class Ways {
   constructor(
     private readonly socket: Wire,
     /**
-     * `hear`: until when it has dealt with that, if not at once. `room`: `ahead` may be less. `dead`: no way is left.
+     * `hear`: until when it has dealt with that, if not at once. `room`: `ahead` may be less. `heard`: anything came over a line. `dead`: no way is left.
      * Only the end that starts says so, as it can come again. For the other one a phone may only be asleep.
      */
     private readonly on: {
       hear: (data: Data) => void | Promise<void>;
       moved: () => void;
       room?: () => void;
+      heard?: () => void;
       dead?: () => void;
     },
     private readonly dial: Dial | undefined,
@@ -529,6 +530,7 @@ export class Ways {
   #hearLine(way: Way, bytes: Uint8Array): void {
     if (way.isLost || bytes.length < HEAD) return;
     way.heard = performance.now();
+    this.on.heard?.();
     const more = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(1) - way.sure;
     if (more < 0 || more > way.unsure.length) return this.#lose(way);
     way.sure += more;

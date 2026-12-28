@@ -1359,8 +1359,11 @@ export class AgentSession extends BaseSession implements Correspondent {
    * stays where it is. `send`: that is to be read at once. `again`: the turn only begins once more.
    */
   async cancel(how: "stop" | "send" | "again"): Promise<void> {
-    // The agent is getting it at this moment. Without this turn nobody would answer it.
-    if (how === "send" && this.#queue.length === 0 && this.#handed.length > 0) return;
+    if (how === "send" && this.#queue.length === 0 && this.#handed.length > 0) {
+      // The agent is getting it at this moment. Without this turn nobody would answer it. After a Stop it may come back.
+      this.#stays = false;
+      return;
+    }
     this.#anew = false;
     const sends = how === "send" && this.#queue.length > 0;
     // An older page also says `send` when it is the command that they stop.

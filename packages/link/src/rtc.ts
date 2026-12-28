@@ -20,12 +20,14 @@ export const readSignal = (message: unknown): Signal | undefined => signal.safeP
 
 /**
  * All that is between a socket of the relay and a connection. The connection takes `wire`, and what comes on the socket
- * goes to `hear`. `to`: the connection, once there is one.
+ * goes to `hear`. `to`: the connection, once there is one. `heard`: something came over a line, if only that the other end
+ * has had what was said.
  */
 export function farWire(
   socket: Wire,
   dial: Dial | undefined,
   to: () => Pick<Connection, "hear" | "ended"> | undefined,
+  heard?: () => void,
 ): { wire: Wire; hear: (data: string | Uint8Array) => void; hurry: () => void } {
   const ways = new Ways(
     socket,
@@ -37,6 +39,7 @@ export function farWire(
       },
       moved: () => line.moved(),
       dead: () => to()?.ended(),
+      ...(heard && { heard }),
     },
     dial,
   );

@@ -40,6 +40,8 @@ import { wheelFling } from "./wheel";
 
 /** Drawn on either side of the view, or as much as the view is high, so that a scroll shows rows that are there already. */
 const AHEAD = 800;
+/** And only so much in the first frame: what nobody sees yet would hold up the page that opens. */
+const AHEAD_AT_FIRST = 100;
 /** A list out of view is drawn again each time a scroll has brought it closer by this much, not with every px. */
 const STEP = 100;
 /** Older rows are asked for this many views before the first one. */
@@ -478,7 +480,9 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   /** How much there is below the list in the area, as of the last redraw that drew rows. */
   const below = useRef(Number.POSITIVE_INFINITY);
   const viewHeight = (): number => v.scrollRect?.height ?? 0;
-  const aheadNow = (): number => Math.max(AHEAD, viewHeight());
+  /** Until its first frame has been painted. */
+  const opening = useRef(true);
+  const aheadNow = (): number => (opening.current ? AHEAD_AT_FIRST : Math.max(AHEAD, viewHeight()));
   /**
    * `px`: where the engine has the reader. When rows turn out to be shorter, that is past the end of the area until the
    * browser says otherwise: the list is not out of view then.
@@ -928,7 +932,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   // the redraw when it is shown goes on with it.
   const filling = useRef(0);
   useLayoutEffect(() => {
-    if (rows.complete || filling.current !== 0 || isHidden(area, list)) return;
+    if (opening.current || rows.complete || filling.current !== 0 || isHidden(area, list)) return;
     const next = (): void => {
       filling.current = window.setTimeout(
         () => {
@@ -989,7 +993,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   const more = useRef(measureAhead);
   more.current = measureAhead;
   const goAhead = (): void => {
-    if (!rows.complete || v.isScrolling || pace.current.timer !== 0) return;
+    if (opening.current || !rows.complete || v.isScrolling || pace.current.timer !== 0) return;
     const wait = (ms: number): void => {
       pace.current.timer = window.setTimeout(() => {
         pace.current.timer = 0;
@@ -1002,6 +1006,25 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   const resume = useRef(goAhead);
   resume.current = goAhead;
   useEffect(() => goAhead(), [rows, v.isScrolling]);
+
+  // Once the view has been painted: the rows around it, and the heights of the others.
+  useLayoutEffect(() => {
+    if (!opening.current) return undefined;
+    let task = 0;
+    const frame = requestAnimationFrame(() => {
+      task = window.setTimeout(() => {
+        opening.current = false;
+        // They belong to what has opened, and are no news at the end.
+        hush();
+        flushSync(redraw);
+        resume.current();
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(task);
+    };
+  }, []);
   useEffect(
     () => () => {
       clearTimeout(pace.current.timer);

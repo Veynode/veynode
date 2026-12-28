@@ -7,25 +7,30 @@ type Look = {
   open: ReadonlySet<string>
   /** The file that is shown, by its path in the folder of the session. */
   file: string | undefined
+  /** All that were shown, and may have been written in. */
+  seen: ReadonlySet<string>
   /** What is looked for. */
   text: string
 }
 
-const FIRST: Look = { open: new Set(), file: undefined, text: "" }
+const FIRST: Look = { open: new Set(), file: undefined, seen: new Set(), text: "" }
 const looksAtom = atom<ReadonlyMap<string, Look>>(new Map())
 
-/** The file that is shown there, also while the tab is not in front. */
-export const shownIn = (sessionId: string): string | undefined => getDefaultStore().get(looksAtom).get(sessionId)?.file
+/** The files that were shown there, also while the tab is not in front. */
+export const seenIn = (sessionId: string): ReadonlySet<string> =>
+  (getDefaultStore().get(looksAtom).get(sessionId) ?? FIRST).seen
 
-export function useLook(sessionId: string): [Look, (change: Partial<Look>) => void] {
+export function useLook(sessionId: string): [Look, (change: Partial<Omit<Look, "seen">>) => void] {
   const [look, change] = useAtom(
     useMemo(
       () =>
         atom(
           (get) => get(looksAtom).get(sessionId) ?? FIRST,
-          (get, set, to: Partial<Look>) => {
+          (get, set, to: Partial<Omit<Look, "seen">>) => {
             const all = get(looksAtom)
-            set(looksAtom, new Map(all).set(sessionId, { ...(all.get(sessionId) ?? FIRST), ...to }))
+            const before = all.get(sessionId) ?? FIRST
+            const seen = to.file === undefined ? before.seen : new Set(before.seen).add(to.file)
+            set(looksAtom, new Map(all).set(sessionId, { ...before, ...to, seen }))
           },
         ),
       [sessionId],

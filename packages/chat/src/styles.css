@@ -460,6 +460,10 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   > [data-slot="picture-room"] {
     min-width: 0;
   }
+  /* Under the copy that a sent one comes with (transcript/lift.ts). Safari draws what pulses over that. */
+  &:has(> canvas) [data-slot="skeleton"] {
+    visibility: hidden;
+  }
   /* The words for one that does not come have the whole tile. */
   > [data-slot="picture-room"]:has(> [data-slot="picture-broken"]) {
     position: static;

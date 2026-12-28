@@ -25,7 +25,7 @@ export function leavingFrom(composer: Element): Leaving {
   return { at, parts }
 }
 
-/** Drawn now, for the first frame of its way: Safari shows nothing of a large image until it has decoded it again. */
+/** Drawn now: a large image is decoded again, and what that takes would be missing from the beginning of its way. */
 function copyOf(picture: HTMLImageElement, decodes: boolean): HTMLCanvasElement {
   const { naturalWidth, naturalHeight } = picture
   const smaller = Math.min(1, WIDEST / Math.max(1, naturalWidth))

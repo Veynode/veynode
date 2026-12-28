@@ -591,14 +591,24 @@ jobs:
           /c/Windows/System32/tar.exe -xf zig.zip
           cygpath -w "$PWD/zig-x86_64-windows-0.15.2" >> "$GITHUB_PATH"
       - *turn
-      - name: npm shows it
+      - name: npm serves it
         run: |
           version=$(jq -r .version apps/node/package.json)
-          for _ in {1..60}; do
-            if curl -fsS -o /dev/null "https://registry.npmjs.org/@veynode/cli/$version"; then exit 0; fi
+          npm=https://registry.npmjs.org/@veynode
+          # npm shows a version minutes before its package can be downloaded, and the runtimes may be new too.
+          serves() {
+            local page kind its
+            page=$(curl -fsS "$npm/cli/$version") && curl -fsSIo /dev/null "$npm/cli/-/cli-$version.tgz" || return 1
+            for kind in win32-x64 win32-arm64; do
+              its=$(jq -r ".vn[\"runtime-$kind\"]" <<< "$page" | tr -d '\r')
+              curl -fsSIo /dev/null "$npm/cli-$kind/-/cli-$kind-$its.tgz" || return 1
+            done
+          }
+          for _ in {1..120}; do
+            if serves; then exit 0; fi
             sleep 10
           done
-          echo "::error::npm does not show $version"; exit 1
+          echo "::error::npm does not serve @veynode/cli@$version and its runtimes"; exit 1
       - run: bun scripts/store.ts pack
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

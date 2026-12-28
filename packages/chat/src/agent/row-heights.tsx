@@ -1,7 +1,7 @@
 import { responseBlocks, responseBlocksWithPaths } from "@veynode/ui/markdown"
 import { heightOf, heightSample, type Readings, type Sample } from "@veynode/virtual-list"
 import { markdownSample } from "@veynode/virtual-list/markdown"
-import { blockOf, linesOf, px, textIn, type TextReading, WORDS } from "@veynode/virtual-list/text"
+import { blockOf, linesOf, px, textIn, type TextReading, widthOf, WORDS } from "@veynode/virtual-list/text"
 
 import { AppCard } from "../apps/AppCard"
 import { InlineAppFrame } from "../apps/InlineApp"
@@ -11,10 +11,10 @@ import { readTakeover } from "../parts/takeover-height"
 import { TakeoverCard } from "../parts/TakeoverCard"
 import { AgentRow, NONE } from "./AgentRow"
 import { mentionsIn } from "./mentions"
-import { labelOf } from "./option-label"
+import { type Answers, answersOf } from "./option-label"
 import { madeHeight, sentHeight, sizeAt } from "./picture-size"
 import { answeredOf } from "./QuestionCard"
-import { isAsking, isBeingAllowed } from "./ToolStep"
+import { commandOf, isAsking, isBeingAllowed, noteOf } from "./ToolStep"
 import type { Field } from "./question-fields"
 import { askedIn, askedOf } from "./question-form"
 import {
@@ -180,8 +180,51 @@ const files: Sample<(count: number) => number> = {
   },
 }
 
-/** A question's card under a step, with the space between them. */
-const permission: Sample<(names: string[], command?: string, note?: string) => number | undefined> = {
+/** The answers to a question. Undefined where they may take a second line on a wide screen. */
+const answers: Sample<(answers: Answers) => number | undefined> = {
+  node: tool([], {
+    status: "running",
+    ask: {
+      requestId: "sample",
+      options: [
+        { optionId: "ever", name: WORDS, kind: "allow_always" },
+        { optionId: "yes", name: "Yes", kind: "allow_once" },
+        { optionId: "no", name: "No", kind: "reject_once" },
+      ],
+    },
+  }),
+  read: (el) => {
+    const actions = find(el, "confirmation-actions")
+    const css = getComputedStyle(actions)
+    const [ever, no] = [actions.children[0]!, actions.children[1]!]
+    const text = textIn(ever)
+    const frame = heightOf(ever) - text.drawn
+    const block = blockOf(ever)
+    const { font, letterSpacing } = block
+    const [line, least] = [heightOf(no), px(getComputedStyle(no).minWidth)]
+    const sides = px(getComputedStyle(ever).width) - block.inside
+    const [across, down, room] = [px(css.columnGap), px(css.rowGap), px(css.width)]
+    const isNarrow = css.flexWrap === "wrap"
+    const high = (label: string) => {
+      const height = text.height(label)
+      return height === undefined ? undefined : Math.max(line, frame + height)
+    }
+    const wide = (label: string) => Math.max(least, widthOf([{ text: label, font, letterSpacing }], block) + sides)
+    return ({ shown, apart, isPair }) => {
+      if (isNarrow) {
+        const lines = shown.slice(0, isPair ? apart : undefined).map(({ label }) => high(label))
+        if (isPair) lines.push(line)
+        return sum([down * (lines.length - 1), ...lines])
+      }
+      const all = shown.reduce((sum, { label }) => sum + across + wide(label), -across)
+      // Two px less, as the widths of words are only nearly known.
+      return all <= room - 2 ? line : undefined
+    }
+  },
+}
+
+/** A question's card, with the space to the step over it. A command has none: it is in the card. */
+const permission: Sample<(answers: number | undefined, command?: string, note?: string) => number | undefined> = {
   node: tool(words(WORDS), {
     toolKind: "execute",
     status: "running",
@@ -197,11 +240,6 @@ const permission: Sample<(names: string[], command?: string, note?: string) => n
     const around = heightOf(card) - [title, said, code, actions].reduce((all, part) => all + heightOf(part), 3 * gap)
     const note = textIn(said)
     const noteFrame = heightOf(said) - note.drawn
-    const button = actions.firstElementChild!
-    const name = textIn(button)
-    const nameFrame = heightOf(button) - name.drawn
-    const least = px(getComputedStyle(button).minHeight)
-    const between = px(getComputedStyle(actions).rowGap)
     const pre = code.querySelector("pre")!
     const block = blockOf(pre)
     const { font, letterSpacing, lineHeight } = block
@@ -212,18 +250,14 @@ const permission: Sample<(names: string[], command?: string, note?: string) => n
       const lines = linesOf([{ text, font, letterSpacing }], block)
       return lines === undefined ? undefined : Math.min(most, codeFrame + lines * lineHeight)
     }
-    const nameHeight = (text: string) => {
-      const height = name.height(text)
-      return height === undefined ? undefined : Math.max(least, nameFrame + height)
-    }
-    return (names, command, said) => {
+    return (answers, command, said) => {
       const parts = [
         titleHeight,
         ...(said ? [sum([noteFrame, note.height(said)])] : []),
         ...(command ? [codeHeight(command)] : []),
-        sum([between * Math.max(0, names.length - 1), ...names.map(nameHeight)]),
+        answers,
       ]
-      return sum([above, around, gap * (parts.length - 1), ...parts])
+      return sum([command ? 0 : above, around, gap * (parts.length - 1), ...parts])
     }
   },
 }
@@ -368,6 +402,7 @@ export const agentSamples = {
   /** The plan that was agreed to, or is to be, under its line. */
   agreed: markdownSample({ draw: (text) => tool(words(text), { toolKind: "switch_mode" }), parse: responseBlocks }),
   permission,
+  answers,
   question,
   answered,
   takeover,
@@ -466,20 +501,15 @@ function heightInside(
       const asks = ask !== undefined && ask.answer === undefined && status !== "stopped" && status !== "unknown"
       const diffs = item.content.filter((part) => part.type === "diff").length
       const text = textOf(item)
-      const command = toolKind === "execute" ? (item.command ?? item.title) : undefined
+      const command = commandOf(item)
       const plan = toolKind === "switch_mode" && text !== ""
-      const card = asks
-        ? by.permission(
-            ask.options.map(({ name }) => labelOf(name, command)),
-            command,
-            command === undefined ? undefined : text,
-          )
-        : 0
+      const card = ask && asks ? by.permission(by.answers(answersOf(ask.options, command)), command, noteOf(item)) : 0
       if (diffs > 0 && !cameToNothing(item)) return asks || plan ? undefined : by.files(diffs)
       if (plan) return sum([by.agreed(text), card])
       const opens = command !== undefined || text !== "" || item.pictures !== undefined || nested.length > 0
       // What it is about is open above the question, unless the card shows it.
       if (asks && opens && command === undefined) return undefined
+      if (asks && command !== undefined && nested.length === 0) return card
       return sum([opens ? by.opens : by.line, card])
     }
   }

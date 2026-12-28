@@ -151,6 +151,39 @@
 [data-slot="confirmation-actions"] {
   gap: 8px;
 }
+/* What an agent may do: yes and no side by side at the end, and yes for good apart from them. */
+[data-slot="confirmation-actions"][data-answers] {
+  width: 100%;
+}
+[data-answers] > [data-slot="button"] {
+  flex: none;
+  min-width: 80px;
+  max-width: 100%;
+}
+[data-answers="list"] {
+  flex-wrap: wrap;
+}
+[data-answers="pair"] > [data-apart] {
+  flex: 0 1 auto;
+  text-align: start;
+}
+[data-answers] > [data-apart]:not(:has(+ [data-apart])) {
+  margin-inline-end: auto;
+}
+@media (width < 48rem) {
+  [data-answers] {
+    flex-wrap: wrap;
+  }
+  [data-answers="pair"] > [data-slot="button"] {
+    flex: 1 1 0;
+  }
+  [data-answers="list"] > [data-slot="button"],
+  [data-answers="pair"] > [data-apart] {
+    flex: none;
+    width: 100%;
+    text-align: center;
+  }
+}
 
 /* A command and its output, on the panel of a diff. */
 [data-slot="terminal"] {

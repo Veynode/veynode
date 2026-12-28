@@ -20,22 +20,31 @@ type Places = ReadonlyMap<string, Place>
  * A class, as only that is asked just before the page changes.
  */
 export class FromWaiting extends Component<FromWaitingProps> {
-  /** Those that came just now, and where they were seen. */
-  #came = new Map<string, { was: Place; glide?: Animation | undefined }>()
+  /** Those that waited as one of them came just now, and where they were seen. */
+  #moved = new Map<string, { was: Place; came?: boolean; glide?: Animation | undefined }>()
+  /** Where those that wait were in the last frame, once something changed after it. */
+  #seen = new Map<string, Place>()
   #watch: MutationObserver | undefined
   #frame = 0
 
   override getSnapshotBeforeUpdate(): Places | null {
     const waits = this.props.area.current?.querySelectorAll<HTMLElement>('[data-slot="waiting-prompts"] [data-row]')
-    return waits?.length ? new Map([...waits].map((row) => [row.dataset.row ?? "", placeOf(row)])) : null
+    if (!waits?.length) return null
+    // Several come one by one before a frame is painted, and those that still wait move with each: nobody sees that.
+    if (this.#seen.size === 0) requestAnimationFrame(() => this.#seen.clear())
+    for (const row of waits) {
+      const id = row.dataset.row ?? ""
+      if (!this.#seen.has(id)) this.#seen.set(id, placeOf(row))
+    }
+    return this.#seen
   }
 
   override componentDidUpdate(_: FromWaitingProps, __: unknown, places: Places | null) {
     const area = this.props.area.current
     if (!places || !area || still()) return
-    const came = this.props.rows.filter(({ id }) => places.has(id) && !this.#came.has(id))
-    if (came.length === 0) return
-    for (const { id } of came) this.#came.set(id, { was: places.get(id)! })
+    if (!this.props.rows.some(({ id }) => places.has(id) && !this.#moved.get(id)?.came)) return
+    // Those that wait on are pushed down by the one that came, and may be the next in a moment.
+    for (const [id, was] of places) if (!this.#moved.has(id)) this.#moved.set(id, { was })
     this.#place()
     // Until a frame with them was painted the list may place its rows anew: as the next one comes, and once it has
     // measured them, which is after the last moment that a frame could be asked for.
@@ -52,13 +61,17 @@ export class FromWaiting extends Component<FromWaitingProps> {
 
   #leave = () => {
     this.#watch?.disconnect()
-    this.#came.clear()
+    this.#moved.clear()
   }
 
   #place = () => {
-    for (const [id, one] of this.#came) {
+    for (const [id, one] of this.#moved) {
       one.glide?.cancel()
-      const row = this.props.area.current?.querySelector(`[role="listitem"] [data-row="${CSS.escape(id)}"]`)
+      const area = this.props.area.current
+      const name = `[data-row="${CSS.escape(id)}"]`
+      const came = area?.querySelector(`[role="listitem"] ${name}`)
+      one.came = Boolean(came)
+      const row = came ?? area?.querySelector(name)
       const now = row && placeOf(row)
       const [x, y] = now ? [one.was.x - now.x, one.was.y - now.y] : [0, 0]
       one.glide =

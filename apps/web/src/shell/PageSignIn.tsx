@@ -1,10 +1,12 @@
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { Results } from "@veynode/protocol"
 import { Button, Spinner, toast } from "@veynode/ui"
-import { atom, useAtom } from "jotai"
+import { atom, useAtom, useAtomValue, useSetAtom } from "jotai"
 import { type ReactNode, useEffect } from "react"
 
 import { node } from "../data/node"
+import { windowBridge } from "../data/web"
+import { accountQuery } from "./account"
 import { DeviceWord } from "./DeviceWord"
 import { Heading } from "./Heading"
 
@@ -12,14 +14,18 @@ const LOOK_MS = 2000
 /** The page in the browser names this button. */
 export const ADD_HERE = "Add this computer"
 
-/** The page that the person is on in their browser. It is still known when they have closed the dialog meanwhile. */
-export const askedPage = atom<Results["account/ask_page"] & { gateway?: string }>()
+type Asked = Results["account/ask_page"] & { gateway?: string; answer?: { code: string; email: string } }
+
+/** The page that the person is on in their browser, and then its answer. It is still known when they close the dialog. */
+export const askedPage = atom<Asked>()
+/** Where they would see the answer. */
+const isShownAtom = atom(false)
 
 const openPage = (page: string) => void window.open(page, "_blank", "noopener,noreferrer")
 
 /** Leads to a page of the gateway, where there are more ways to sign in than here. */
 export function useAskPage() {
-  const [, setAsked] = useAtom(askedPage)
+  const setAsked = useSetAtom(askedPage)
   return useMutation({
     /** It throws when what was typed is no address. */
     mutationFn: async (read: () => Promise<{ gateway?: string }>) => {
@@ -41,19 +47,44 @@ export function useAskPage() {
   })
 }
 
-type PageSignInProps = { onDone: () => void; back: ReactNode }
+/** Signs in with the answer. A code is good once and not for long: when it fails, the person begins again. */
+function useJoin(onDone?: () => void) {
+  const setAsked = useSetAtom(askedPage)
+  const queries = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ answer, gateway }: Asked) => {
+      try {
+        await node.request("account/join", { code: answer!.code, ...(gateway && { gateway }) })
+      } catch (cause) {
+        setAsked(undefined)
+        throw new Error("This computer was not added. It took too long, or the gateway did not answer: begin again", {
+          cause,
+        })
+      }
+    },
+    onSuccess: async () => {
+      await queries.invalidateQueries(accountQuery)
+      setAsked(undefined)
+      onDone?.()
+    },
+  })
+}
 
-/** Waits for the person to let this computer in there, and asks them here once more: see `askOnPage` of `packages/link`. */
-export function PageSignIn({ onDone, back }: PageSignInProps) {
+/** Waits for the answer, wherever in the app the person is, and shows them the app again once it is there. */
+export function PageAnswer() {
   const [asked, setAsked] = useAtom(askedPage)
+  const isShown = useAtomValue(isShownAtom)
+  const { mutate: join } = useJoin()
+  const key = asked?.key
   const { data: answer, error } = useQuery({
-    queryKey: ["account-page", asked?.key],
-    queryFn: () => node.request("account/page_answer", { key: asked!.key }),
-    enabled: asked !== undefined,
-    refetchInterval: ({ state }) => (state.data || state.error ? false : LOOK_MS),
+    queryKey: ["account-page", key],
+    queryFn: () => node.request("account/page_answer", { key: key! }),
+    enabled: key !== undefined && !asked?.answer,
+    refetchInterval: ({ state }) => (state.data ? false : LOOK_MS),
     // They are in another window all the while.
     refetchIntervalInBackground: true,
-    retry: false,
+    // The network may be away for a moment.
+    retry: 2,
     gcTime: 0,
   })
   useEffect(() => {
@@ -61,21 +92,40 @@ export function PageSignIn({ onDone, back }: PageSignInProps) {
     toast.error(error.message)
     setAsked(undefined)
   }, [error, setAsked])
-  const joining = useMutation({
-    mutationFn: async (code: string) => {
-      await node.request("account/join", { code, ...(asked?.gateway && { gateway: asked.gateway }) })
-    },
-    onSuccess: () => {
-      setAsked(undefined)
-      onDone()
-    },
-  })
+  useEffect(() => {
+    if (!answer || !asked || asked.answer) return
+    const answered = { ...asked, answer }
+    setAsked(answered)
+    // Where it may not come to the front, its icon blinks.
+    if (windowBridge()) void node.request("window/open", {}).catch(console.error)
+    if (!isShown)
+      toast.offer("Finish signing in", ADD_HERE, () => join(answered), {
+        sticker: "laptop",
+        detail: `As ${answer.email}`,
+      })
+  }, [answer, asked, isShown, setAsked, join])
+  return null
+}
+
+type PageSignInProps = { onDone: () => void; back: ReactNode }
+
+/** Waits for the person to let this computer in there, and asks them here once more: see `askOnPage` of `packages/link`. */
+export function PageSignIn({ onDone, back }: PageSignInProps) {
+  const asked = useAtomValue(askedPage)
+  const setShown = useSetAtom(isShownAtom)
+  useEffect(() => {
+    setShown(true)
+    return () => setShown(false)
+  }, [setShown])
+  const joining = useJoin(onDone)
   if (!asked) return null
-  if (answer)
+  if (asked.answer)
     return (
       <>
-        <Heading title={`Sign in as ${answer.email}?`}>This computer joins that account. The chats here stay.</Heading>
-        <Button size="lg" busy={joining.isPending} onClick={() => joining.mutate(answer.code)}>
+        <Heading title={`Sign in as ${asked.answer.email}?`}>
+          This computer joins that account. The chats here stay.
+        </Heading>
+        <Button size="lg" busy={joining.isPending} onClick={() => joining.mutate(asked)}>
           {ADD_HERE}
         </Button>
         {back}

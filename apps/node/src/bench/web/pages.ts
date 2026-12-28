@@ -1,4 +1,6 @@
 import {
+  type Config,
+  defaultConfig,
   engineOf,
   HAS_WORK,
   isLocalAddress,
@@ -245,11 +247,16 @@ export type WebOptions = {
 };
 
 /** What the window has to know of Windows around it. `own`: undefined where the package of the Store says it. */
-export type Outside = Line & { own: { id: string; activator: string; icon: string; entry: string } | undefined };
+export type Outside = Line & { taskbar: boolean } & {
+  own: { id: string; activator: string; icon: string; entry: string } | undefined;
+};
 
 /** The web pages in the tabs beside the sessions, the browsers that show them, and the window of `vn desktop`. */
 export class WebPages {
   readonly #options: WebOptions;
+  /** What Windows is to show around the window: see `Config`. */
+  around = (): Pick<Config, "taskbar" | "folderMenu"> => defaultConfig;
+  #telling = Promise.resolve();
   readonly #own: OwnBrowser;
   readonly #tabs = new Map<string, Tab>();
   readonly #browsers = new Map<string, Promise<Running>>();
@@ -1172,7 +1179,7 @@ export class WebPages {
   async place(on: boolean): Promise<void> {
     if (on) {
       await this.install();
-      await this.#own.place(this.#options.command, this.#options.shows);
+      await this.#own.place(this.#options.command, this.#inMenus);
       const running = await this.#browsers.get(OWN_ENGINE);
       return running && (await this.#tellOutside(running.process));
     }
@@ -1180,6 +1187,23 @@ export class WebPages {
     if (process.platform !== "darwin") return await this.#own.takeAway();
     if (this.#hasWindow) throw new Error("Close Veynode's window first: it is that app");
     await this.#endBrowser(OWN_ENGINE, () => this.#own.takeAway());
+  }
+
+  get #inMenus(): Line | undefined {
+    return this.around().folderMenu ? this.#options.shows : undefined;
+  }
+
+  /** `around` says something else. One change after the other: the last one holds. */
+  aroundChanged(): Promise<void> {
+    return (this.#telling = this.#telling.then(async () => {
+      try {
+        if (this.#own.told.isPlaced) await this.#own.place(this.#options.command, this.#inMenus);
+        const running = await this.#browsers.get(OWN_ENGINE);
+        if (running) await this.#tellOutside(running.process);
+      } catch (error) {
+        console.error("Windows does not show Veynode as it is set:", error);
+      }
+    }));
   }
 
   /** Says to the window what Windows is to know of it. It goes on without: only what is around it is missing then. */
@@ -1190,7 +1214,11 @@ export class WebPages {
       const icon = apps && (await this.#own.keepIcon());
       if (icon) await nameApp(icon);
       const own = icon && { id: APP_ID, activator: ACTIVATOR, icon, entry: entryIn(apps) };
-      await process.send("Veynode.outside", { ...shows, own: own || undefined } satisfies Outside);
+      await process.send("Veynode.outside", {
+        ...shows,
+        taskbar: this.around().taskbar,
+        own: own || undefined,
+      } satisfies Outside);
     } catch (error) {
       console.error("Windows does not show all of Veynode:", error);
     }
@@ -1784,7 +1812,7 @@ export class WebPages {
     const { program, command: opens, alone = [] } = this.#options;
     const found = this.#found().find((one) => one.id === id);
     const records = this.#noRecorder.has(id) ? undefined : program;
-    if (isOwn) await this.#own.placeAnew(opens, this.#options.shows);
+    if (isOwn) await this.#own.placeAnew(opens, this.#inMenus);
     const command = isOwn ? this.#own.command(opens) : found && headless(found.program, records);
     if (!command) throw new Error("This browser is not installed any more");
     let isGivenUp = false;

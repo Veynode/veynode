@@ -36,6 +36,12 @@ export type Config = {
   computerUse: boolean;
   /** Whether both Command keys, or both Ctrl keys, send the window in front to a chat, while `vn desktop` is open. */
   windowShots: boolean;
+  /** Only Windows has these three. Whether its taskbar says which chats wait, and has the last ones in a menu. */
+  taskbar: boolean;
+  /** Whether Veynode has an icon beside the clock. */
+  trayIcon: boolean;
+  /** Whether the menu of a folder has "Open in Veynode", as long as Veynode is with the person's other apps. */
+  folderMenu: boolean;
   /** The browser that is a tab beside a session. */
   web: WebConfig;
   /** Whether it changes to a new version by itself, while nobody and no agent uses it. */
@@ -63,6 +69,9 @@ export const defaultConfig: Config = {
   terminal: { theme: "Default", fontFamily: "JetBrains Mono", fontSize: 13 },
   computerUse: true,
   windowShots: true,
+  taskbar: true,
+  trayIcon: true,
+  folderMenu: true,
   autoUpdate: true,
   preventSleep: "waiting",
   syncChats: false,

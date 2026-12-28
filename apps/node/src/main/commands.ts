@@ -13,7 +13,8 @@ import { thisComputer } from "../server/devices";
 import { AccountStore } from "../store/account-store";
 import { type Command, type Options, Usage } from "./arguments";
 import { askNode } from "./ask-node";
-import { letToFront, openDesktop, wantsApp } from "./desktop";
+import { letToFront } from "../bench/web/front";
+import { openDesktop, wantsApp } from "./desktop";
 import { erase, whatIsKept } from "./erase";
 import {
   begin,

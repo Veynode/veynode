@@ -13,6 +13,7 @@ import { HERE } from "./browsing";
  */
 let outside: Outside | undefined;
 let chats: TaskbarChats = { waiting: 0, done: 0, recent: [] };
+let marked: BrowserWindow | undefined;
 
 /** By the id Windows knows all of this for one app: its windows, its entry in the Start menu, its notifications. */
 export function identify(its: Outside): void {
@@ -29,6 +30,7 @@ export function identify(its: Outside): void {
         shell.writeShortcutLink(own.entry, "update", { ...entry, appUserModelId: own.id });
     }
   }
+  mark();
   setMenuOfIcon();
 }
 
@@ -70,19 +72,28 @@ export function giveDetails(window: BrowserWindow): void {
 }
 
 export function setChats(window: BrowserWindow, now: TaskbarChats): void {
-  const { waiting, done } = now;
-  const waits = `${waiting} ${waiting === 1 ? "chat waits" : "chats wait"} for you`;
-  if (waiting > 0) window.setOverlayIcon(dot(WAITING), waits);
-  else if (done > 0) window.setOverlayIcon(dot(DONE), `${done} done`);
-  else window.setOverlayIcon(null, "");
-  if (waiting > chats.waiting && !window.isFocused()) window.flashFrame(true);
+  marked = window;
+  if (outside?.taskbar && now.waiting > chats.waiting && !window.isFocused()) window.flashFrame(true);
   const isSame = JSON.stringify(now.recent) === JSON.stringify(chats.recent);
   chats = now;
+  mark();
   if (!isSame) setMenuOfIcon();
+}
+
+function mark(): void {
+  if (!marked || marked.isDestroyed()) return;
+  const { waiting, done } = chats;
+  const waits = `${waiting} ${waiting === 1 ? "chat waits" : "chats wait"} for you`;
+  if (!outside?.taskbar) marked.setOverlayIcon(null, "");
+  else if (waiting > 0) marked.setOverlayIcon(dot(WAITING), waits);
+  else if (done > 0) marked.setOverlayIcon(dot(DONE), `${done} done`);
+  else marked.setOverlayIcon(null, "");
 }
 
 function setMenuOfIcon(): void {
   if (!outside) return;
+  // Windows then has only its own.
+  if (!outside.taskbar) return void app.setJumpList(null);
   const { program, words, own } = outside;
   const item = (title: string, what: string): JumpListItem => ({
     ...{ type: "task", title, program, args: `${words} show ${what}`, description: title },

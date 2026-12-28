@@ -127,6 +127,9 @@ const CarriedTab = later(async () => (await import("../features/bench/CarriedTab
 
 const LinkMenu = later(async () => (await import("../features/bench/LinkMenu")).LinkMenu, null)
 
+/** The person may have closed the dialog while they sign in in their browser. */
+const PageAnswer = !HOSTED && later(async () => (await import("../shell/PageSignIn")).PageAnswer, null)
+
 const Notices = later(async () => (await import("../shell/notices")).Notices, null)
 
 /** The window of `vn desktop` shows web pages itself, over the tabs they are in. */
@@ -206,6 +209,7 @@ function Live({ isSeen }: { isSeen: boolean }) {
         {windowBridge() && <WebViews />}
         <LinkMenu />
         <Notices />
+        {PageAnswer && <PageAnswer />}
         <CarriedTab />
         <Toaster picture={ToastSticker} />
       </StackProvider>

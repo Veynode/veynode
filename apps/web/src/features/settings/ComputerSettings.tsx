@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { type DiskAccess, PREVENT_SLEEP, type PreventSleep, SUGGESTS_SINCE } from "@veynode/protocol"
+import { AROUND_SINCE, type DiskAccess, PREVENT_SLEEP, type PreventSleep, SUGGESTS_SINCE } from "@veynode/protocol"
 import {
   Button,
   DropdownMenuItem,
@@ -30,6 +30,7 @@ export function ComputerSettings({ place }: { place: Place }) {
   return (
     <div className="flex flex-col gap-4">
       <ComputerUse place={place} />
+      <AroundWindow place={place} />
       <Rows>
         {canPreventSleep && <Sleep place={place} />}
         <Disk place={place} />
@@ -111,6 +112,38 @@ function Disk({ place }: { place: Place }) {
       value={DISK[access.state]}
       onClick={() => navigator.openOverlay("disk-access", { param: placeKey(place) })}
     />
+  )
+}
+
+/** What Windows shows of Veynode outside of its window. */
+function AroundWindow({ place: { node, view } }: { place: Place }) {
+  const set = useMutation(nodeMutation("config/set", node))
+  const { config, webEngines, hasDesktop, protocol, system } = view
+  if (system !== "windows" || hasDesktop === false || protocol < AROUND_SINCE) return null
+  return (
+    <Rows>
+      <SwitchAction
+        name="Taskbar"
+        detail="Marks chats that wait, with the last ones in its menu"
+        checked={config.taskbar}
+        onChange={(taskbar) => set.mutate({ taskbar })}
+      />
+      <SwitchAction
+        name="Icon beside the clock"
+        detail="Also while the window is closed"
+        checked={config.trayIcon}
+        onChange={(trayIcon) => set.mutate({ trayIcon })}
+      />
+      {/* It comes and goes with the entry in the Start menu. */}
+      {webEngines?.own.isPlaced && (
+        <SwitchAction
+          name="Open in Veynode"
+          detail="In the right-click menu of folders"
+          checked={config.folderMenu}
+          onChange={(folderMenu) => set.mutate({ folderMenu })}
+        />
+      )}
+    </Rows>
   )
 }
 

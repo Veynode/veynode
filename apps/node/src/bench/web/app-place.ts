@@ -135,7 +135,10 @@ StartupWMClass=com.veynode.desktop
 /** Its entry in the menu of Linux or Windows. */
 export const entryIn = (apps: string): string => join(apps, ENTRY);
 
-/** Puts it there, and on Windows into the menu of each folder too. `icon`: a file that stays. `shows`: see `Line`. */
+/**
+ * Puts it there. `icon`: a file that stays. `shows`: what the menu of each folder on Windows runs too. Undefined: the
+ * person does not want it there.
+ */
 export async function placeEntry(
   apps: string,
   command: string[],
@@ -160,7 +163,7 @@ export async function placeEntry(
     "$link.Save()",
   ].join("; ");
   await run(ofWindows("WindowsPowerShell\\v1.0\\powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", script);
-  if (shows) await placeInMenus(shows, icon);
+  await (shows ? placeInMenus(shows, icon) : takeFromMenus());
 }
 
 async function run(...command: string[]): Promise<void> {

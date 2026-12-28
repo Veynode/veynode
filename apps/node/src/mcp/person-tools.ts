@@ -552,6 +552,9 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
         terminal,
         computerUse,
         windowShots,
+        taskbar,
+        trayIcon,
+        folderMenu,
         autoUpdate,
         preventSleep,
         syncChats,
@@ -570,6 +573,7 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
           terminal,
           computerUse,
           windowShots,
+          ...(process.platform === "win32" && { taskbar, trayIcon, folderMenu }),
           autoUpdate,
           preventSleep,
           syncChats,
@@ -609,6 +613,12 @@ const change = z.strictObject({
     .describe(
       "Whether both Command keys, or both Ctrl keys on Windows and Linux with X11, send the window in front to a chat while Veynode's window is open",
     ),
+  taskbar: z
+    .boolean()
+    .optional()
+    .describe("Windows only: whether Veynode's icon in the taskbar marks chats that wait and has a menu with the last"),
+  trayIcon: z.boolean().optional().describe("Windows only: whether Veynode has an icon beside the clock"),
+  folderMenu: z.boolean().optional().describe("Windows only: whether the menu of a folder has Open in Veynode"),
   autoUpdate: z
     .boolean()
     .optional()

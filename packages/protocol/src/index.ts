@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 116;
+export const PROTOCOL_VERSION = 117;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -54,6 +54,8 @@ export const VIEW_STATES_SINCE = 110;
 export const OPEN_APPS_SINCE = 111;
 /** Since when a terminal can be one of WSL: `terminal/wsl`. */
 export const WSL_SINCE = 115;
+/** Since when it can be set what Windows shows of Veynode around its window: `taskbar`, `trayIcon`, `folderMenu`. */
+export const AROUND_SINCE = 117;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;

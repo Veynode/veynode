@@ -57,6 +57,7 @@ import { hasDesktop } from "./bench/displays";
 import { news } from "./bench/news";
 import type { Watching } from "./bench/terminal";
 import type { TerminalClient } from "./bench/terminal-client";
+import { letToFront } from "./bench/web/front";
 import type { WebPages } from "./bench/web/pages";
 import { wslDistros } from "./bench/wsl";
 import { createFolder, listFolders } from "./folders";
@@ -687,13 +688,21 @@ export function serve(options: ServerOptions) {
     if (pages.engines.own.isInstalled) pages.openWindow(notice).catch(console.error);
     else options.tray?.openPage();
   };
-  tray =
-    options.tray &&
-    new Tray(options.tray.command, (pressed) => {
+  const lookAtTray = () => {
+    if (!options.tray || !config.get().trayIcon) {
+      tray?.close();
+      tray = undefined;
+      return;
+    }
+    tray ??= new Tray(options.tray.command, (pressed) => {
       if (pressed === "quit") onStop?.(false);
       else openOutside(pressed === "new" ? { sessionId: "", title: "", body: "", start: {} } : undefined);
     });
-  tray?.tell(sessions.list());
+    tray.tell(sessions.list());
+  };
+  lookAtTray();
+  pages.around = config.get.bind(config);
+  let { taskbar, folderMenu } = config.get();
 
   const updates =
     options.updater &&
@@ -741,6 +750,9 @@ export function serve(options: ServerOptions) {
     ({ git, syncChats, syncSince } = config.get());
     awake.settle();
     watchKeys();
+    lookAtTray();
+    if (taskbar !== config.get().taskbar || folderMenu !== config.get().folderMenu) void pages.aroundChanged();
+    ({ taskbar, folderMenu } = config.get());
     toAll({ event: "config", config: config.get() });
     void pages.configChanged();
     // The other devices hear it from the gateway.
@@ -1157,6 +1169,8 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "window/open": async ({ notice }) => {
+      // Also for the app in it, once the person is done in their browser.
+      letToFront();
       await pages.openWindow(notice);
       return null;
     },

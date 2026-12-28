@@ -26,8 +26,9 @@
  * browser scrolls to the field. Only the state is published there.
  */
 import { caretLine, scrollToCaret } from "./caret";
-import type { Part } from "./glide";
+import type { Part, Places } from "./glide";
 import {
+  cubicBezier,
   type ElementKind,
   dragDismisses,
   IOS_KEYBOARD_MOTION,
@@ -227,6 +228,8 @@ const SETUP_DOWN_MS = 80;
  * meanwhile would leap, so it stands at its start until iOS draws again (`setOff`), and this long if it never says so.
  */
 const HELD_UP_MS = 1000;
+/** The keyboard has gone on alone until then, so the page takes less time for its way: this much at least. */
+const LEAST_FALL_MS = 140;
 /** One frame, in which the browser hears that it may set off. With a finger that scrolls as well it takes two. */
 const FRAME_MS = 16;
 /** iOS raises the keyboard for a field that gets the focus this soon after a tap, not for one that gets it later. */
@@ -507,6 +510,14 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     return behind.has(el);
   };
 
+  /** What does not change while the page is looked at for a move. To read it again would lay the page out once more. */
+  let looking: { readonly height: number; readonly bottoms: ReadonlyMap<HTMLElement, number> } | undefined;
+  const lookAt = (height: number): void => {
+    const up = windowPan();
+    const outer = [...avoiding.keys()].filter((el) => ![...avoiding.keys()].some((of) => of !== el && of.contains(el)));
+    looking = { height, bottoms: new Map(outer.map((el) => [el, el.getBoundingClientRect().bottom + up])) };
+  };
+
   const makeRoom = (): void => {
     if (shown <= 0) {
       if (to <= 0) for (const el of behind) setBehind(el, false);
@@ -528,12 +539,12 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       .sort(([a], [b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
     // Not before those behind a sheet have an inset of their own: laid out with the sheet's, which is 0 above the
     // keyboard, a list in one of them gets shorter for that moment, and is no longer at its end.
-    const height = boxes.length > 0 ? layoutHeight() : 0;
+    const height = boxes.length > 0 ? (looking?.height ?? layoutHeight()) : 0;
     const inset = insetInSteps(restInset, to > 0 ? 1 : shown / peak);
     for (const [el, { give, inside }] of boxes) {
       inside({ lift: to, inset });
       // iOS pans the page for a moment before the pan is undone; the box has not moved because of it.
-      const bottom = el.getBoundingClientRect().bottom + windowPan();
+      const bottom = looking?.bottoms.get(el) ?? el.getBoundingClientRect().bottom + windowPan();
       const overlap = keyboardOverlap({ bottom, layoutHeight: height, lift: shown });
       give(Math.round(overlap * 100) / 100);
     }
@@ -654,12 +665,16 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   // seen on the way. Going up it is laid out anew at the end, going down it is at once.
   interface Flight {
     readonly parts: readonly Animation[];
+    /** Ends what the page's own thread does of it. */
+    readonly stop: () => void;
     /** Where areas are to be scrolled to once it has landed, and where they were as it began. */
     readonly areas: ReadonlyMap<HTMLElement, { readonly before: number; readonly after: number }>;
     /** Shows the caret again. iOS draws it where the field is laid out, not where it is on its way. */
     readonly showCaret: () => void;
   }
   let flight: Flight | undefined;
+  /** When a field lost the focus last: the keyboard begins to go then. */
+  let lostAt = Number.NEGATIVE_INFINITY;
   /** Lets a move down that stands at its start go, with the next frame that iOS draws. */
   const setOff = (): void => {
     const waiting = flight;
@@ -667,9 +682,15 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     requestAnimationFrame(() => {
       if (flight !== waiting) return;
       const hears = touch ? 2 * FRAME_MS : FRAME_MS;
+      const { duration } = motion;
+      const left = Math.min(duration, Math.max(LEAST_FALL_MS, duration - (performance.now() - lostAt)));
+      motion = { ...motion, duration: left };
       startedAt = performance.now() + hears;
       // Moved on, and not begun now: Safari would draw a new one from its place in the layout at first.
-      for (const part of waiting.parts) part.currentTime = HELD_UP_MS - hears;
+      for (const part of waiting.parts) {
+        part.playbackRate = duration / left;
+        part.currentTime = HELD_UP_MS - (hears * duration) / left;
+      }
     });
   };
   /**
@@ -684,6 +705,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   };
   const drop = (): void => {
     for (const part of flight?.parts ?? []) part.cancel();
+    flight?.stop();
     flight?.showCaret();
     flight = undefined;
     root.removeAttribute("data-stack-gliding");
@@ -706,10 +728,11 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   };
   /** Starts the move to `to`. `false`: not one for this, and the page is laid out as it is seen. */
   const fly = (): boolean => {
+    const setOffAt = performance.now();
     // What moves in a frame is not ours to slide: the frame gets shorter with the keyboard, and its page follows.
     if (!ios || !glide || documentMode || forFrame || pannedFrom > 0) return false;
     if (typeof root.animate !== "function") return false;
-    const { isBusy, placesAgain, placesIn, showsThrough, slide, slidesBetween, wayInOf } = glide;
+    const { isBusy, placesAgain, placesIn, showsThrough, chase, slide, slidesBetween, wayInOf } = glide;
     const height = layoutHeight();
     const typing = field();
     // A sheet that has just opened goes the rest of its way in with the keyboard, as one move. Of two at once iOS draws
@@ -726,29 +749,34 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     );
     const low = Math.min(shown, to);
     const hidden = [...behind]; // laid out without the keyboard, for a look, it would be forgotten
-    write(low);
-    // Laid out right after the field lost the focus, iOS at times scrolls the window to the end of a page that runs
-    // under its bars. Measured there, the whole page would leap down by that much and glide back.
-    holdPan();
-    const laid = placesAgain(seen, but);
-    let end = laid;
+    // Each look lays the whole page out, some 25 ms in which the keyboard goes on alone: one at the end, one at the start.
+    lookAt(height);
+    let end: Places | undefined;
+    let moved = false;
     if (to > low) {
       write(to);
       reveal(false);
       end = placesAgain(seen, but);
       for (const [area, at] of areas) areas.set(area, { ...at, after: area.scrollTop });
-      const moved = panned > 0;
-      write(low);
-      for (const [area, at] of areas) {
-        area.scrollTop = at.before;
-        ours.set(area, area.scrollTop);
-      }
-      if (moved) {
-        wayIn?.goOn();
-        write(from);
-        return false;
-      }
-    } else {
+      moved = panned > 0;
+    }
+    write(low);
+    for (const [area, at] of end ? areas : []) {
+      area.scrollTop = at.before;
+      ours.set(area, area.scrollTop);
+    }
+    looking = undefined;
+    if (moved) {
+      wayIn?.goOn();
+      write(from);
+      return false;
+    }
+    // Laid out right after the field lost the focus, iOS at times scrolls the window to the end of a page that runs
+    // under its bars. Measured there, the whole page would leap down by that much and glide back.
+    holdPan();
+    const laid = placesAgain(seen, but);
+    if (!end) {
+      end = laid;
       // Laid out for its end already: what they scroll from here on is by hand.
       for (const area of areas.keys()) areas.set(area, { before: area.scrollTop, after: area.scrollTop });
     }
@@ -765,15 +793,23 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       return false;
     }
     for (const animation of but) animation.finish();
-    const held = to > 0 ? wait : HELD_UP_MS;
-    startedAt = performance.now() + held;
-    const parts = slide(slides, { duration, easing: `cubic-bezier(${curve.join()})`, wait: held });
+    let parts: readonly Animation[];
+    let stop = (): void => {};
+    if (to > 0) {
+      // The keyboard did not wait while the page was looked at.
+      startedAt = setOffAt - lead;
+      const gone = performance.now() - startedAt;
+      ({ parts, stop } = chase(slides, { duration, gone, progress: cubicBezier(curve) }));
+    } else {
+      startedAt = performance.now() + HELD_UP_MS;
+      parts = slide(slides, { duration, easing: `cubic-bezier(${curve.join()})`, wait: HELD_UP_MS });
+    }
     const caret = typing?.style.caretColor ?? "";
     if (typing) typing.style.caretColor = "transparent";
     const showCaret = (): void => {
       if (typing) typing.style.caretColor = caret;
     };
-    const now: Flight = { parts, areas, showCaret };
+    const now: Flight = { parts, stop, areas, showCaret };
     flight = now;
     root.toggleAttribute("data-stack-gliding", true);
     keepLayers(slides.map(({ el }) => el));
@@ -1122,6 +1158,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   };
 
   const onFocus = (e: FocusEvent): void => {
+    if (e.type === "focusout") lostAt = performance.now();
     if (e.type === "focusin") {
       if (to === 0) refreshMode();
       const el = field();

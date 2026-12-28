@@ -232,6 +232,86 @@ export function wayInOf(field: Element): WayIn {
   };
 }
 
+/** What puts a part `by` px off, on top of what it has of its own. */
+function offsetOf(el: Part): (by: number) => { readonly translate: string } | { readonly transform: string } {
+  const { transform, translate } = getComputedStyle(el);
+  const own = transform && transform !== "none" ? ` ${transform}` : "";
+  const [x = "0px", y = "0px"] = translate && translate !== "none" ? translate.split(" ") : [];
+  const isTurning = turns(el.getAnimations().flatMap(keysOf));
+  return (by) => (isTurning ? { translate: `${x} calc(${y} + ${by}px)` } : { transform: `translateY(${by}px)${own}` });
+}
+
+/**
+ * Safari hands a move to the system, which shows the first of it some 45 ms after its clock has begun. The keyboard is
+ * well on its way by then, and the page would stand still under it and then jump by most of the way. So long the page's
+ * own thread moves the parts, and makes up for the start that the keyboard has.
+ */
+const HANDED_OVER_MS = 80;
+/** What the page's own thread draws is seen a frame later than what the system does. */
+const FRAME_MS = 1000 / 60;
+
+/**
+ * Starts them all after a keyboard that is `gone` ms into its move already, and has them beside it when the system takes
+ * over. They hold their end until they are cancelled; `stop` ends the part of the page's own thread.
+ */
+export function chase(
+  slides: readonly Slide[],
+  move: { readonly duration: number; readonly gone: number; readonly progress: (share: number) => number },
+): { readonly parts: Animation[]; readonly stop: () => void } {
+  const { duration, progress } = move;
+  const gone = Math.max(0, Math.min(move.gone, duration - HANDED_OVER_MS - FRAME_MS));
+  const rest = duration - gone;
+  const shareAt = (ms: number): number => {
+    const caught = Math.min(1, ms / HANDED_OVER_MS);
+    return progress(Math.min(1, (gone + ms) / duration)) * caught * (2 - caught);
+  };
+  const steps = Math.ceil((rest - HANDED_OVER_MS) / FRAME_MS);
+  const shares = Array.from({ length: steps + 1 }, (_, i) =>
+    shareAt(HANDED_OVER_MS + ((rest - HANDED_OVER_MS) * i) / steps),
+  );
+  const moved = slides.map(({ el, from, to }) => {
+    const at = offsetOf(el);
+    const { transform, translate, transition } = el.style;
+    const put = (share: number): Keyframe => at(from + (to - from) * share);
+    return {
+      put: (share: number) => void Object.assign(el.style, put(share), { transition: "none" }),
+      undo: () => {
+        Object.assign(el.style, { transform, translate });
+        // Not at once: a transition of its own would take it for a move.
+        requestAnimationFrame(() => (el.style.transition = transition));
+      },
+      start: () =>
+        el.animate(shares.map(put), {
+          duration: rest - HANDED_OVER_MS,
+          delay: HANDED_OVER_MS,
+          easing: "linear",
+          fill: "forwards", // until it begins, what the page's own thread writes counts
+        }),
+    };
+  });
+  for (const { put } of moved) put(shareAt(0));
+  const parts = moved.map(({ start }) => start());
+  // Both go by one clock. By itself an animation begins a frame later.
+  const began = performance.now();
+  for (const part of parts) part.startTime = began;
+  let frame = 0;
+  const go = (): void => {
+    const ms = performance.now() - began + FRAME_MS;
+    // The system has it by twice that time, and what stands in the style is not seen any more.
+    if (ms > 2 * HANDED_OVER_MS) return stop();
+    if (ms <= HANDED_OVER_MS + FRAME_MS) for (const { put } of moved) put(shareAt(Math.min(ms, HANDED_OVER_MS)));
+    frame = requestAnimationFrame(go);
+  };
+  let isOver = false;
+  const stop = (): void => {
+    cancelAnimationFrame(frame);
+    if (!isOver) for (const { undo } of moved) undo();
+    isOver = true;
+  };
+  frame = requestAnimationFrame(go);
+  return { parts, stop };
+}
+
 /**
  * Starts them all, `wait` ms from now, or as far into the move as it is negative. They hold their end until
  * they are cancelled. The wait is a part of the keyframes: were it a `delay`, or the animation paused
@@ -244,12 +324,7 @@ export function slide(
   const hold = Math.max(0, timing.wait);
   const duration = hold + timing.duration;
   return slides.map(({ el, from, to }) => {
-    const { transform, translate } = getComputedStyle(el);
-    const own = transform && transform !== "none" ? ` ${transform}` : "";
-    const [x = "0px", y = "0px"] = translate && translate !== "none" ? translate.split(" ") : [];
-    const isTurning = turns(el.getAnimations().flatMap(keysOf));
-    const at = (by: number): Keyframe =>
-      isTurning ? { translate: `${x} calc(${y} + ${by}px)` } : { transform: `translateY(${by}px)${own}` };
+    const at = offsetOf(el);
     return el.animate(
       [
         ...(hold > 0 ? [{ ...at(from), offset: 0 }] : []),

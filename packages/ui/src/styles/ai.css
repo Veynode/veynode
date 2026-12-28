@@ -207,7 +207,7 @@
 [data-slot="terminal-screen"] pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 14px/20px var(--font-mono);
+  font: var(--text-sm)/var(--text-sm--line-height) var(--font-mono);
   font-variant-ligatures: none;
 }
 [data-slot="terminal-screen"] pre[data-slot="terminal-command"] {
@@ -242,7 +242,7 @@
   text-align: left;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 14px/20px var(--font-mono);
+  font: var(--text-sm)/var(--text-sm--line-height) var(--font-mono);
   font-variant-ligatures: none;
 }
 [data-slot="code-block"] pre:focus-visible {
@@ -300,12 +300,15 @@
 
 /* What is said in a chat is 15px, and on a phone 16px. The rest, such as steps, tables and code, is 14px on both. */
 :is([data-slot="transcript"], [data-slot="steps"]) {
-  --text-base: 15px;
-  --text-base--line-height: 24px;
+  /* `--text-scale`: how large the person has text on their phone, 1 for the usual size (apps/web, shell/text-size.ts). */
+  --text-base: calc(15px * var(--text-scale, 1));
+  --text-base--line-height: calc(24px * var(--text-scale, 1));
+  --text-sm: calc(14px * var(--text-scale, 1));
+  --text-xs: calc(12px * var(--text-scale, 1));
   /* A question's fields. */
   --field-text: var(--text-base);
   @variant max-md {
-    --text-base: 16px;
+    --text-base: calc(16px * var(--text-scale, 1));
   }
 }
 
@@ -346,7 +349,7 @@
 [data-slot="response"] [data-streamdown="code-block-header"] {
   height: 36px;
   padding: 4px 12px 0;
-  font-size: 14px;
+  font-size: var(--text-sm);
 
   &[data-language=""] {
     display: none;
@@ -378,8 +381,8 @@
   border: 0;
   padding: 4px 12px 12px;
   background: none;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
 
   /* The button is beside it. */
   &[data-language=""] {
@@ -394,7 +397,7 @@
 /* Code that is still empty is one line high, before its colours come and after. */
 [data-slot="response"] [data-streamdown="code-block-body"] code {
   display: block;
-  min-height: 20px;
+  min-height: 1lh;
 }
 [data-slot="response-table"] {
   position: relative;

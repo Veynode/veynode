@@ -110,6 +110,10 @@ It needs X11, and nothing more to install. Under Wayland it does not work: where
 
 The engine that comes with Veynode encodes on the processor. To have the graphics card do it, build one there: `npm install -g screen-relay@0.2.0 && screen-relay install`. Veynode then takes that one.
 
+## The size of text
+
+On a phone the words of a chat are as large as you have text in its settings, up to one and a half times the usual size.
+
 ## Notifications
 
 Settings, Notifications has a device tell you when an agent waits for you or is done, also while Veynode is closed there. On an iPhone or iPad, add Veynode to the Home Screen first: [step by step](https://veynode.com/web-app#add). A press on one opens its chat, or what is to be done there.

@@ -67,14 +67,13 @@
 }
 [data-slot="file-diff-kind"] {
   flex: none;
-  height: 20px;
   padding: 0 8px;
   border-radius: var(--corner-round);
   background: var(--done-tint);
   color: var(--done);
   font-size: var(--text-sm);
   font-weight: 600;
-  line-height: 20px;
+  line-height: var(--text-sm--line-height);
 }
 [data-slot="file-diff-kind"][data-deleted] {
   background: var(--failed-tint);
@@ -88,7 +87,7 @@
   display: flex;
   flex: none;
   gap: 6px;
-  font: 600 14px/1 var(--font-mono);
+  font: 600 var(--text-sm)/1 var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 [data-slot="file-diff-counts"] [data-add] {
@@ -123,7 +122,7 @@
   grid-template-columns: minmax(max-content, 1fr);
   /* Not up and down: a stretch of its lines asks what it is scrolled in. */
   overflow: auto hidden;
-  font: 14px/20px var(--font-mono);
+  font: var(--text-sm)/var(--text-sm--line-height) var(--font-mono);
   font-variant-ligatures: none;
   scrollbar-width: thin;
   --no: max(3ch, var(--digits) * 1ch);
@@ -161,7 +160,7 @@
   display: grid;
   align-content: center;
   /* A line is as high as its words, not as the box of a finger. */
-  height: 20px;
+  height: 1lh;
   user-select: none;
 }
 /* All that is before a changed line's words, to choose it by itself. */
@@ -366,7 +365,7 @@ button[data-slot="diff-sign"] {
   margin-block: 2px;
   background: var(--muted);
   color: var(--muted-foreground);
-  font: 14px/20px var(--font-sans);
+  font: var(--text-sm)/var(--text-sm--line-height) var(--font-sans);
   transition:
     background var(--dur-tint) var(--ease-out),
     color var(--dur-tint) var(--ease-out);

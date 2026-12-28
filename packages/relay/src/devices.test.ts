@@ -13,16 +13,22 @@ const ada = { account: "ada", session: "one", root: root.publicKey };
 
 let now: number;
 let devices: Devices;
+/** What the database was asked to write. */
+let written: string[];
 
 beforeEach(() => {
   const sqlite = new Database(":memory:");
   sqlite.run("PRAGMA foreign_keys = ON");
   sqlite.run(DEVICE_TABLES + LOGIN_TABLE + ASK_TABLE);
   now = Date.now();
+  written = [];
   devices = new Devices(
     {
       all: async <Row>(sql: string, ...values: (string | number | null)[]) => sqlite.query(sql).all(...values) as Row[],
-      run: async (sql, ...values) => sqlite.query(sql).run(...values).changes,
+      run: async (sql, ...values) => {
+        written.push(sql);
+        return sqlite.query(sql).run(...values).changes;
+      },
     },
     () => now,
   );
@@ -64,6 +70,24 @@ test("the others hear of a device that is new or has another name, and not of on
   now += 1000;
   expect(await devices.register(ada, { certificate, name: "its sealed name" }, sessions)).toBe(false);
   expect(await devices.register(ada, { certificate, name: "another sealed name" }, sessions)).toBe(true);
+});
+
+test("a device that says again within the hour that it is there writes nothing, and is connected for a day after", async () => {
+  const certificate = await certificateOf(phone);
+  const says = async () => await devices.register(ada, { certificate, name: "its sealed name" }, sessions);
+  await says();
+  written = [];
+  now += 3_599_000;
+  await says();
+  expect(written).toEqual([]);
+
+  now += DAY_MS;
+  const ask = { account: "ada", from: phone.publicKey };
+  const proof = await sign(phone.privateKey, new Uint8Array(new TextEncoder().encode(relayWords(ask, now))));
+  expect(await devices.admits(ask, now, proof)).toBe(true);
+  await says();
+  expect(written).toHaveLength(1);
+  expect((await devices.list("ada", [])).devices[0]!.seen).toBe(now);
 });
 
 test("a device goes with its session, and one that signs in meanwhile stays", async () => {

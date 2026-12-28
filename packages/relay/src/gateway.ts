@@ -136,7 +136,11 @@ export class Gateway {
     };
     switch (what) {
       case "/api/devices":
-        if (await devices.register(member, read(deviceRequests[what]), () => accounts.sessions(request, ip)))
+        if (
+          await devices.register(member, read(deviceRequests[what]), () =>
+            accounts.sessions(request, member.account, ip),
+          )
+        )
           await changed();
         break;
       case "/api/devices/leave":

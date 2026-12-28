@@ -16,27 +16,62 @@ function trayWords(sessions: Session[]): string {
   return words.join(", ") || "No chat at work";
 }
 
+/** One that has run for so long did not fail to start. */
+const RAN_MS = 60_000;
+/** So often in a row it may end soon after its start, before it is left alone. */
+const MOST_FAILS = 3;
+
 /**
  * Veynode beside the clock of Windows, or in the menu bar of a Mac, also while its window is closed:
  * `scripts/build-tray.ts` and `scripts/build-mac-apps.ts` draw it.
+ * When its program ends by itself, another one comes.
  */
 export class Tray {
-  readonly #child: Bun.Subprocess<"pipe", "pipe", "ignore">;
+  readonly #command: string[];
+  readonly #onPressed: (pressed: Pressed) => void;
+  readonly #againMs: number;
+  #child: Bun.Subprocess<"pipe", "pipe", "ignore">;
   #words = "";
+  #fails = 0;
+  #again: Timer | undefined;
+  #isClosed = false;
 
-  constructor(command: string[], onPressed: (pressed: Pressed) => void) {
-    // It ends with its input, and so also with a node that was killed.
-    this.#child = Bun.spawn(command, { stdin: "pipe", stdout: "pipe", stderr: "ignore", windowsHide: true });
-    void this.#hear(onPressed).catch(console.error);
+  constructor(command: string[], onPressed: (pressed: Pressed) => void, againMs = 5_000) {
+    this.#command = command;
+    this.#onPressed = onPressed;
+    this.#againMs = againMs;
+    this.#child = this.#start();
   }
 
-  async #hear(onPressed: (pressed: Pressed) => void): Promise<void> {
+  #start(): Bun.Subprocess<"pipe", "pipe", "ignore"> {
+    const begun = Date.now();
+    // It ends with its input, and so also with a node that was killed.
+    const child = Bun.spawn(this.#command, { stdin: "pipe", stdout: "pipe", stderr: "ignore", windowsHide: true });
+    void this.#hear(child.stdout)
+      .catch(console.error)
+      .then(() => this.#ended(Date.now() - begun));
+    return child;
+  }
+
+  /** Its output is over, and so is it. */
+  #ended(ranMs: number): void {
+    if (this.#isClosed) return;
+    this.#fails = ranMs < RAN_MS ? this.#fails + 1 : 1;
+    if (this.#fails >= MOST_FAILS)
+      return console.error("Veynode's icon in the tray ends again and again: it stays away");
+    this.#again = setTimeout(() => {
+      this.#child = this.#start();
+      this.#write();
+    }, this.#againMs);
+  }
+
+  async #hear(output: ReadableStream<Uint8Array<ArrayBuffer>>): Promise<void> {
     let rest = "";
     const decoder = new TextDecoder();
-    for await (const bytes of this.#child.stdout) {
+    for await (const bytes of output) {
       const lines = (rest + decoder.decode(bytes, { stream: true })).split(/\r?\n/);
       rest = lines.pop()!;
-      for (const line of lines) onPressed(line as Pressed);
+      for (const line of lines) this.#onPressed(line as Pressed);
     }
   }
 
@@ -44,11 +79,18 @@ export class Tray {
     const words = trayWords(sessions);
     if (words === this.#words) return;
     this.#words = words;
-    void this.#child.stdin.write(`${words}\n`);
+    this.#write();
+  }
+
+  #write(): void {
+    if (this.#words === "") return;
+    void this.#child.stdin.write(`${this.#words}\n`);
     void this.#child.stdin.flush();
   }
 
   close(): void {
+    this.#isClosed = true;
+    clearTimeout(this.#again);
     void this.#child.stdin.end();
   }
 }

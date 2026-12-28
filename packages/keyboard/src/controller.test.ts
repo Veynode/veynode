@@ -1955,6 +1955,8 @@ describe("drawn by the browser", () => {
     readonly to: string;
     readonly end: () => void;
     cancelled: boolean;
+    /** Where it was moved on to. */
+    readonly movedTo: () => number | undefined;
   }
   let slides: Slide[] = [];
   let width: PropertyDescriptor | undefined;
@@ -1971,13 +1973,14 @@ describe("drawn by the browser", () => {
         fail = reject;
       });
       const [from, to] = [frames[0]!.transform, frames.at(-1)!.transform];
-      const slide = { el: this, from, to, end, cancelled: false };
+      const animation: { currentTime?: number } = {};
+      const slide = { el: this, from, to, end, cancelled: false, movedTo: () => animation.currentTime };
       slides.push(slide);
       const cancel = (): void => {
         slide.cancelled = true;
         fail(new Error("cancelled"));
       };
-      return { finished, cancel };
+      return Object.assign(animation, { finished, cancel });
     });
   });
   afterEach(() => {
@@ -2143,6 +2146,26 @@ describe("drawn by the browser", () => {
     await landed();
     expect(cssVar("--stack-keyboard")).toBe("");
     expect(list.scrollTop).toBe(1400);
+  });
+
+  test("the way down stands at its start until iOS draws again after the field has lost the focus", async () => {
+    const { field } = chat();
+    field.focus();
+    viewport.set(384);
+    await landed();
+    slides = [];
+    let had: (number | undefined)[] = [];
+    field.addEventListener("blur", () => (had = slides.map((s) => s.movedTo())));
+    const at = { bubbles: true, pointerType: "touch", pointerId: 1, clientX: 100, clientY: 200 };
+    document.body.dispatchEvent(new PointerEvent("pointerdown", at));
+    document.body.dispatchEvent(new PointerEvent("pointerup", at));
+    expect(document.activeElement).toBe(field);
+    advance(16);
+    advance(16);
+    expect(document.activeElement).not.toBe(field);
+    expect(had).toEqual([undefined, undefined]);
+    advance(32);
+    expect(slides.map((s) => s.movedTo())).toEqual([984, 984]);
   });
 
   test("turned round half way, it goes on from there and never lands twice", async () => {

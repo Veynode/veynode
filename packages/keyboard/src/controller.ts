@@ -220,12 +220,15 @@ export function fieldMiddle(): number | undefined {
  * The move sets off that much later, or the first of it to be seen would be a jump.
  */
 const SETUP_MS = 24;
-/**
- * The same on the way down: iOS holds up a frame there, once the field has lost the focus, be that before the move or
- * right after its first frame (see `lower`). Read off recordings of the simulator (iOS 27.3): with 56 or less the page
- * set off, stood still for that frame and then leapt by up to 80 px.
- */
+/** The same on the way down where the page is laid out anew in each frame. */
 const SETUP_DOWN_MS = 80;
+/**
+ * On the way down iOS draws nothing for a moment once the field has lost the focus, 50 to 120 ms. A move that set off
+ * meanwhile would leap, so it stands at its start until iOS draws again (`setOff`), and this long if it never says so.
+ */
+const HELD_UP_MS = 1000;
+/** One frame, in which the browser hears that it may set off. With a finger that scrolls as well it takes two. */
+const FRAME_MS = 16;
 /** iOS raises the keyboard for a field that gets the focus this soon after a tap, not for one that gets it later. */
 const GESTURE_MS = 1000;
 /** A finger that rests this long before it moves is after the text under it, not the keyboard. */
@@ -650,6 +653,18 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     readonly showCaret: () => void;
   }
   let flight: Flight | undefined;
+  /** Lets a move down that stands at its start go, with the next frame that iOS draws. */
+  const setOff = (): void => {
+    const waiting = flight;
+    if (!waiting || to > 0) return;
+    requestAnimationFrame(() => {
+      if (flight !== waiting) return;
+      const hears = touch ? 2 * FRAME_MS : FRAME_MS;
+      startedAt = performance.now() + hears;
+      // Moved on, and not begun now: Safari would draw a new one from its place in the layout at first.
+      for (const part of waiting.parts) part.currentTime = HELD_UP_MS - hears;
+    });
+  };
   /**
    * What moved with the keyboard goes back with it: it keeps its layer meanwhile, or the first frames of
    * the way back are spent on making one. By `opacity`, which unlike `transform` leaves a `fixed` box inside alone.
@@ -739,7 +754,9 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       return false;
     }
     for (const animation of wayIn?.animations ?? []) animation.finish();
-    const parts = slide(slides, { duration, easing: `cubic-bezier(${curve.join()})`, wait });
+    const held = to > 0 ? wait : HELD_UP_MS;
+    startedAt = performance.now() + held;
+    const parts = slide(slides, { duration, easing: `cubic-bezier(${curve.join()})`, wait: held });
     const caret = typing?.style.caretColor ?? "";
     if (typing) typing.style.caretColor = "transparent";
     const showCaret = (): void => {
@@ -749,6 +766,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     flight = now;
     root.toggleAttribute("data-stack-gliding", true);
     keepLayers(slides.map(({ el }) => el));
+    if (!leaving) setOff();
     void Promise.all(now.parts.map((part) => part.finished)).then(
       () => flight === now && land(),
       () => {}, // cancelled
@@ -1124,9 +1142,8 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       el.blur();
       return;
     }
-    // iOS holds up the frame after a field has lost the focus, by up to 90 ms, and the page would set off
-    // that much behind the keyboard. So it goes first, and the field is let go of once that frame is out. The browser
-    // has the move by then, which waits until iOS draws again (`SETUP_DOWN_MS`).
+    // iOS holds up the frame after a field has lost the focus. So the page is laid out and handed to the browser first,
+    // and the field is let go of once that frame is out: the move is ready as soon as iOS draws again.
     leaving = el;
     publish(DOWN);
     moveTo(0);
@@ -1136,6 +1153,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
         leaving = undefined;
         if (!at) return; // uninstalled
         if (at === document.activeElement) at.blur();
+        setOff();
         queue();
       }),
     );

@@ -6,7 +6,7 @@ import { highlightInWorker, Sidebar, SidebarInset, SidebarProvider, SidebarResiz
 
 import type { Slot } from "../navigation"
 import { Logo } from "./Logo"
-import { Overlays } from "./Overlays"
+import { later } from "./later"
 import { NotFound } from "./Lost"
 import { PageError } from "./Page"
 import { Sheet } from "./Sheet"
@@ -17,6 +17,9 @@ import { useFlyIn } from "./use-fly-in"
 import { useStrayFiles } from "./use-stray-files"
 
 highlightInWorker()
+
+/** The dialogs, whose frame no page needs at first. */
+const Overlays = later(async () => (await import("./Overlays")).Overlays, null)
 
 const sidebarWidthAtom = savedAtom("sidebar-width", orElse<number>(sidebarSize.default))
 

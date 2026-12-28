@@ -698,7 +698,7 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   --secondary: #44444a;
   --accent: #44444a;
 }
-.dark :is([data-slot="dialog-overlay"], [data-slot="sheet-overlay"], [data-slot="drawer-overlay"]) {
+.dark :is([data-slot="dialog-overlay"], [data-slot="drawer-overlay"]) {
   background: rgb(0 0 0 / 0.45);
 }
 /* A toast: a card with the sticker of the thing it is about. All are as wide, so that under each other their stickers,
@@ -933,16 +933,6 @@ html[data-stack-tight] [data-slot="dialog-content"] {
   padding-block: 8px;
   --dialog-foot: 8px;
 }
-[data-slot="sheet-content"] {
-  max-height: calc(100% - var(--stack-keyboard, 0px));
-  overflow-y: auto;
-}
-[data-slot="sheet-content"]:not([data-side="top"]) {
-  bottom: var(--stack-keyboard, 0px);
-}
-[data-slot="sheet-content"]:is([data-side="left"], [data-side="right"]) {
-  height: auto; /* from top to bottom, not the whole window */
-}
 [data-slot="drawer-popup"] {
   /* As far from the edges as the page's own content, all round, and about as far in the corners of the screen. */
   --drawer-inset: 1rem;
@@ -1025,7 +1015,7 @@ html[data-stack-tight] [data-slot="dialog-content"] {
 }
 /* Safari paints the document under its bars, not what is fixed to the window. Where the pages run under them
    (`data-stack-bleed`, @veynode/navigation) a backdrop lies on the document too, and is as tall. */
-html[data-stack-bleed] :is([data-slot="dialog-overlay"], [data-slot="sheet-overlay"], [data-slot="drawer-overlay"]) {
+html[data-stack-bleed] :is([data-slot="dialog-overlay"], [data-slot="drawer-overlay"]) {
   position: absolute;
   min-height: calc(100dvh + var(--stack-bleed-top, 0px) + var(--stack-bleed-bottom, 0px));
 }

@@ -1,6 +1,5 @@
 import { createElement } from "react"
 
-import { RenameDialog } from "./features/agents/RenameDialog"
 import { later, WaitingDialog } from "./shell/later"
 
 const WAITING = createElement(WaitingDialog)
@@ -101,7 +100,7 @@ export const overlays = {
   "remove-passkey": {
     view: later(async () => (await import("./features/settings/RemovePasskeyDialog")).RemovePasskeyDialog, WAITING),
   },
-  rename: { view: RenameDialog },
+  rename: { view: later(async () => (await import("./features/agents/RenameDialog")).RenameDialog, WAITING) },
   report: { view: later(async () => (await import("./features/agents/ReportDialog")).ReportDialog, WAITING) },
   search: { view: later(async () => (await import("./features/agents/SearchDialog")).SearchDialog, WAITING) },
   "send-later": {

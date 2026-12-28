@@ -157,12 +157,10 @@
 [data-slot="tooltip-content"][data-closed] {
   animation: pop-out var(--dur-pop-out) var(--ease-in) forwards;
 }
-[data-slot="dialog-overlay"][data-open],
-[data-slot="sheet-overlay"][data-open] {
+[data-slot="dialog-overlay"][data-open] {
   animation: fade-in var(--dur-pop) var(--ease-out);
 }
-[data-slot="dialog-overlay"][data-closed],
-[data-slot="sheet-overlay"][data-closed] {
+[data-slot="dialog-overlay"][data-closed] {
   animation: fade-out var(--dur-pop-out) var(--ease-in) forwards;
 }
 /* A toast comes down from the edge and goes back to it; a finger takes it along, and sends it on where it pushed. */
@@ -201,10 +199,6 @@
 [data-slot="toast"][data-starting-style] [data-slot="toast-picture"] {
   scale: 0.6;
   rotate: -16deg;
-}
-[data-slot="sheet-content"] {
-  transition-duration: var(--dur-glide);
-  transition-timing-function: var(--ease-out);
 }
 
 /* The switch thumb springs and stretches a little under the finger. */

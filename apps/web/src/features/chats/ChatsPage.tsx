@@ -1,5 +1,5 @@
 import { useMode } from "@veynode/navigation/react"
-import { Button, motion, SidebarContent, SidebarGroup, SidebarMenu, Sticker } from "@veynode/ui"
+import { Button, SidebarContent, SidebarGroup, SidebarMenu, Sticker, useSidebar } from "@veynode/ui"
 import { useAtomValue } from "jotai"
 import { useEffect } from "react"
 
@@ -28,6 +28,9 @@ import "./chats.css"
 const getSessionList = async () => (await import("../agents/SessionList")).SessionList
 const SessionList = later(getSessionList, <SessionListSkeleton />)
 
+/** What the icons are called, while the sidebar is folded to these. */
+const FoldedNames = later(async () => (await import("./FoldedNames")).FoldedNames, null)
+
 /** Seldom there. */
 const UsedComputers = later(async () => (await import("./UsedComputers")).UsedComputers, null)
 
@@ -40,9 +43,6 @@ const LostNotice = later(async () => (await import("./LostNotice")).LostNotice, 
 const MovedNotice = later(async () => (await import("./MovedNotice")).MovedNotice, null)
 const PhoneNotice = later(async () => (await import("./PhoneNotice")).PhoneNotice, null)
 const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNotice, null)
-
-/** With `layoutScroll` a chat that is dragged stays under the pointer while the list scrolls. */
-const Content = motion.create(SidebarContent)
 
 /**
  * The app's list: the sidebar on a wide screen, the first page on a phone. New, Search, Overview, Tabs, Running,
@@ -65,6 +65,7 @@ export function ChatsPage() {
   useEffect(() => void getSessionList().catch(() => {}), [])
   // On a wide screen the page beside the list says it.
   const phone = useMode() === "stack"
+  const isFolded = useSidebar().state === "collapsed" && !phone
   const start = useNeverStarted() && phone
   // Also while only another computer has not said yet what it has.
   const coming =
@@ -116,10 +117,7 @@ export function ChatsPage() {
   return (
     <div data-slot="chats-page" data-floats={phone || undefined} className="contents">
       {/* The first row sits level with the title of the page beside it. */}
-      <Content
-        layoutScroll
-        className="pt-(--head) pb-(--foot) md:scroll-fade-t md:[--scroll-fade-reveal:1.5rem] md:[--scroll-fade-t-size:1.5rem]"
-      >
+      <SidebarContent className="pt-(--head) pb-(--foot) md:scroll-fade-t md:[--scroll-fade-reveal:1.5rem] md:[--scroll-fade-t-size:1.5rem]">
         {!phone && <SidebarGroup className="pt-1.5">{pages}</SidebarGroup>}
         {phone && !start && places.length > 0 && <Computers places={places} />}
         {sessions.length > 0 ? (
@@ -143,7 +141,7 @@ export function ChatsPage() {
             {offline ? ((lost && newsOf(lost, true)) ?? "Not connected") : "No chats yet"}
           </p>
         )}
-      </Content>
+      </SidebarContent>
       {places.some((place) => computerUsers(place).length > 0) && <UsedComputers />}
       {hasUpdates && <UpdateNotice />}
       {/* One card at a time. */}
@@ -153,6 +151,7 @@ export function ChatsPage() {
       {!hasUpdates && !isMoved && phone && !wasInstallOffered && !start && status === "online" && <InstallNotice />}
       {/* One that is too old has the notice above. */}
       {lost && sessions.length > 0 && tooOld(lost.view) !== "computer" && <LostNotice place={lost} canTry={phone} />}
+      {isFolded && <FoldedNames />}
       {phone && <nav data-slot="dock">{pages}</nav>}
     </div>
   )

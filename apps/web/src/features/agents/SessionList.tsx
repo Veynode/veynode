@@ -5,6 +5,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
   DropdownMenuItem,
+  motion,
   Reorder,
   SidebarGroup,
   SidebarMenu,
@@ -19,7 +20,18 @@ import {
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useAtom } from "jotai"
 import { ArchiveIcon, CheckIcon, ChevronDownIcon, MousePointerClickIcon, PinIcon } from "lucide-react"
-import { type KeyboardEvent, memo, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react"
+import {
+  type KeyboardEvent,
+  memo,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 
 import { useNodes } from "../../data/node"
 import type { Place } from "../../data/nodes"
@@ -57,6 +69,18 @@ const FirstTalk = later(
 
 /** A dropped row goes to its place in about 150ms, without swinging. */
 const DROP = { bounceStiffness: 900, bounceDamping: 60 }
+
+/** `inside`: something in it, so that it is there before this looks for what is around it. */
+type ScrollerProps = { inside: RefObject<HTMLElement | null>; children: ReactNode; ref?: Ref<HTMLElement> }
+
+/**
+ * Tells Motion what the list is scrolled in: with `layoutScroll` a row that is dragged stays under the pointer meanwhile.
+ * That is an element of the page, which is there before this code, so that no Motion is in the first script.
+ */
+const Scroller = motion.create(function Scroller({ inside, children, ref }: ScrollerProps) {
+  useImperativeHandle(ref, () => inside.current!.closest<HTMLElement>('[data-slot="sidebar-content"]')!, [inside])
+  return children
+})
 
 /** All chats are as high as this one. */
 const samples = {
@@ -230,30 +254,32 @@ export function SessionList() {
     )
   return (
     <SidebarGroup ref={box}>
-      <SidebarMenu
-        render={<Reorder.Group ref={list} as="ul" axis="y" values={keys} onReorder={(ids) => hands.order(ids)} />}
-      >
-        {folders.map((folder) => (
-          <FolderGroup
-            key={folder.key}
-            folder={folder}
-            shown={shownIn(folder)}
-            unfolded={unfolded}
-            open={wide ? open : undefined}
-            closed={closed.includes(folder.key)}
-            onClose={(closes) =>
-              setClosed([...closed.filter((key) => key !== folder.key), ...(closes ? [folder.key] : [])])
-            }
-            list={list}
-            layout={layout}
-            hands={hands}
-            linkTo={linkTo}
-            used={used}
-          />
-        ))}
-      </SidebarMenu>
-      <ArchivedRow count={sessions.filter(isArchived).length} />
-      <FirstTalk />
+      <Scroller layoutScroll inside={list}>
+        <SidebarMenu
+          render={<Reorder.Group ref={list} as="ul" axis="y" values={keys} onReorder={(ids) => hands.order(ids)} />}
+        >
+          {folders.map((folder) => (
+            <FolderGroup
+              key={folder.key}
+              folder={folder}
+              shown={shownIn(folder)}
+              unfolded={unfolded}
+              open={wide ? open : undefined}
+              closed={closed.includes(folder.key)}
+              onClose={(closes) =>
+                setClosed([...closed.filter((key) => key !== folder.key), ...(closes ? [folder.key] : [])])
+              }
+              list={list}
+              layout={layout}
+              hands={hands}
+              linkTo={linkTo}
+              used={used}
+            />
+          ))}
+        </SidebarMenu>
+        <ArchivedRow count={sessions.filter(isArchived).length} />
+        <FirstTalk />
+      </Scroller>
     </SidebarGroup>
   )
 }

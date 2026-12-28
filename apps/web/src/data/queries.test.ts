@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test"
 import { MutationObserver, onlineManager, type QueryClient, QueryObserver } from "@tanstack/react-query"
 
-import { node } from "./node"
+import { node, nodes } from "./node"
+import type { Place } from "./nodes"
 import { createQueryClient, nodeMutation } from "./queries"
 
 let status: "online" | "offline"
@@ -67,6 +68,45 @@ test("a query waits for the connection, and is asked again when it is back after
   become("online")
   expect((await back).data?.path).toBe("/home")
   stay()
+})
+
+test("when a computer is back, what is on its way from another one is not asked for again", async () => {
+  const [one, other] = ["one", "other"].map((id) => ({ id, node: {}, view: { status: "online" } }) as unknown as Place)
+  let places: Place[] = []
+  let tell = () => {}
+  const said = [
+    spyOn(nodes, "view").mockImplementation(() => ({ places, sessions: [] })),
+    spyOn(nodes, "subscribe").mockImplementation((listener) => {
+      tell = listener
+      return () => {}
+    }),
+  ]
+  const come = (...there: (Place | undefined)[]) => {
+    places = there as Place[]
+    tell()
+  }
+  client = createQueryClient(() => {})
+  let answer = () => {}
+  const queryFn = mock(() => new Promise((resolve) => (answer = () => resolve("a picture"))))
+  const observer = new QueryObserver(client, { queryKey: ["picture"], queryFn })
+  const stay = observer.subscribe(() => {})
+  const answered = async () => {
+    const isIdle = until(observer, ({ fetchStatus }) => fetchStatus === "idle")
+    answer()
+    await isIdle
+  }
+  await answered()
+  come(one)
+  expect(queryFn).toHaveBeenCalledTimes(2)
+  come(one, other)
+  expect(queryFn).toHaveBeenCalledTimes(2)
+  await answered()
+  // It may have been about the one that comes now.
+  come(one)
+  come(one, other)
+  expect(queryFn).toHaveBeenCalledTimes(3)
+  stay()
+  for (const spy of said) spy.mockRestore()
 })
 
 test("a mutation does not wait for the connection, and its failure is told", async () => {

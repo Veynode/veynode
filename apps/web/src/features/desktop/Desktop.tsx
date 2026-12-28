@@ -15,11 +15,12 @@ import {
 } from "lucide-react"
 import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 
-import type { Place } from "../../data/nodes"
+import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { allowComputerUse, computerUseQuery, computerUsers, useStopComputerUse } from "../../shell/computer-use"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { areKeysFree } from "../../shell/keys-free"
+import { microphoneQuery } from "../../shell/microphone"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, TitleBar } from "../../shell/Page"
 import { LeaveHint, ZoomHint } from "../../shell/pad/hints"
@@ -138,12 +139,10 @@ export function Desktop({
   const agentUses = computerUsers(place).some((user) => !user.isBlocked)
   const { stop, isStopping } = useStopComputerUse(place)
   const navigator = useAppNavigator()
+  const { data: driver } = useQuery(microphoneQuery(place))
   const { onSound, ...sounds } = useSound({
     screen,
-    there: audio && {
-      ...audio,
-      microphone: audio.microphone || (facts?.microphone && "device" in facts.microphone) === true,
-    },
+    there: audio && { ...audio, microphone: audio.microphone || (driver != null && "device" in driver) },
     active,
   })
   const hear = useEffectEvent(onSound)
@@ -308,7 +307,6 @@ export function Desktop({
   const openChat = useAtomValue(openDesktopAtom)?.chat
   const { busy: isAdding, act: add } = useWork(goToChat)
   const hasWindows = facts?.windows === true
-  const driver = facts?.microphone
   useEffect(() => {
     if (!active) return
     const opened = () => {
@@ -318,7 +316,6 @@ export function Desktop({
     const own: OpenDesktop = {
       name,
       system,
-      microphone: driver,
       press: (codes) => pressThere(codes),
       clipboard: async (text) => await opened().clipboard(text),
       chat:
@@ -344,7 +341,7 @@ export function Desktop({
     }
     setOpenDesktop(own)
     return () => setOpenDesktop((now) => (now === own ? undefined : now))
-  }, [active, name, system, driver, chatId, hasWindows, setOpenDesktop])
+  }, [active, name, system, chatId, hasWindows, setOpenDesktop])
 
   const tool = (label: string, icon: ReactNode, onClick: () => void, disabled = false) => (
     <Button
@@ -441,7 +438,7 @@ export function Desktop({
         {...sounds}
         name={name}
         driver={driver}
-        setUp={() => navigator.openOverlay("desktop-microphone")}
+        setUp={() => navigator.openOverlay("microphone", { param: placeKey(place) })}
         field={field}
         inBar={full.on}
       />

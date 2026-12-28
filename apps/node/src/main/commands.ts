@@ -8,7 +8,8 @@ import { appsFolder, removePlaced } from "../bench/web/app-place";
 import { forgetApp } from "../bench/web/windows-shell";
 import { TerminalClient } from "../bench/terminal-client";
 import { hasDesktop } from "../bench/displays";
-import { isInstalled, isPackaged, isWindows, plainPath, quoted } from "../programs";
+import { BLACKHOLE_FILE, Voice } from "../bench/microphone";
+import { besideProgram, isInstalled, isPackaged, isWindows, plainPath, quoted } from "../programs";
 import { thisComputer } from "../server/devices";
 import { AccountStore } from "../store/account-store";
 import { type Command, type Options, Usage } from "./arguments";
@@ -223,6 +224,10 @@ export const COMMANDS = {
       join(here.root, "claude-agent-sdk"),
       join(here.root, "update"),
     ].filter(existsSync);
+    // It is of another maker, and other apps may use it too.
+    const voice = isInstalled && !process.env.SSH_CONNECTION ? besideProgram(isWindows ? "voice.exe" : "voice") : "";
+    const microphone = existsSync(voice) ? await new Voice(voice).look() : undefined;
+    const hasDriver = microphone && !("missing" in microphone && microphone.missing === "driver");
     const remove = isPackaged
       ? "Settings of Windows, Apps, Installed apps, Veynode, Uninstall"
       : isFromScript
@@ -238,6 +243,13 @@ export const COMMANDS = {
       ...(existsSync(holder)
         ? [
             "And if macOS allowed it to see and control this computer: remove Veynode Computer Use in System Settings, Privacy & Security, from Accessibility and Screen Recording",
+          ]
+        : []),
+      ...(hasDriver
+        ? [
+            isWindows
+              ? "And the microphone, unless another app uses it: run VBCABLE_Setup_x64 of VB-CABLE as an administrator, Remove Driver"
+              : `And the microphone, unless another app uses it: sudo rm -r ${BLACKHOLE_FILE} && sudo killall coreaudiod`,
           ]
         : []),
       ...(erases

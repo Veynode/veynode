@@ -54,6 +54,7 @@ import { InstalledApps } from "./bench/apps";
 import type { Desk } from "./bench/desk";
 import type { Desktop } from "./bench/desktop";
 import { hasDesktop } from "./bench/displays";
+import { openSoundSettings } from "./bench/microphone-driver";
 import { news } from "./bench/news";
 import type { Watching } from "./bench/terminal";
 import type { TerminalClient } from "./bench/terminal-client";
@@ -1236,6 +1237,12 @@ export function serve(options: ServerOptions) {
       // First the one that was asked for, and then what else is missing.
       const { missing } = await computer.status();
       openPermissions([params.permission, ...missing.filter((one) => one !== params.permission)], options.holder);
+      return null;
+    },
+    "microphone/status": async () => (await desktop.voice?.look()) ?? null,
+    "microphone/change": async ({ step }) => (await desktop.voice?.change(step)) ?? null,
+    "microphone/settings": async () => {
+      await openSoundSettings();
       return null;
     },
     "disk/status": () => diskAccess(options.access),

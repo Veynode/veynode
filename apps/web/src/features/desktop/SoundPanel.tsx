@@ -29,7 +29,7 @@ type Sounds = {
   sound: Hearing | undefined
   microphone: Speaking | undefined
   /** Only where speaking into the computer needs one. */
-  driver: DesktopMicrophone | undefined
+  driver: DesktopMicrophone | null | undefined
   /** Says what is missing for the microphone. */
   setUp: () => void
   askForDevices: () => void
@@ -107,9 +107,9 @@ export function SoundPanel({ inBar, field, ...sounds }: SoundPanelProps) {
   )
 }
 
-const lacks = (driver: DesktopMicrophone | undefined) => driver !== undefined && "missing" in driver
+const lacks = (driver: DesktopMicrophone | null | undefined) => driver != null && "missing" in driver
 /** Its apps do not take it by themselves. */
-const hint = (driver: DesktopMicrophone | undefined) =>
+const hint = (driver: DesktopMicrophone | null | undefined) =>
   driver && "device" in driver ? `Choose ${driver.device} as the microphone there` : undefined
 
 const volumeOf = (sound: Hearing) => ({

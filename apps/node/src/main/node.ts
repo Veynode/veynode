@@ -135,7 +135,8 @@ export async function runNode(here: Options): Promise<void> {
   const agentDesktopProgram = hasDesktop() ? agentDesktop() : undefined;
   /** Only a Mac has it. */
   const displays = built("displays");
-  const voice = built("voice");
+  /** On Linux the engine makes a microphone by itself. */
+  const voice = built(isWindows ? "voice.exe" : "voice");
   /** The same. */
   const macApps = built("mac-apps");
   if (process.platform === "darwin") shrinkWith(macApps);

@@ -1,4 +1,4 @@
-import type { DesktopMicrophone, DesktopPicture, DesktopShown, DesktopWindow } from "@veynode/protocol";
+import type { DesktopPicture, DesktopShown, DesktopWindow } from "@veynode/protocol";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
@@ -6,7 +6,7 @@ import { join, relative } from "node:path";
 import { isWindows, keepPrivate, ofWindows } from "../programs";
 import { onceFreeSync } from "../store/held";
 import { listDisplays } from "./displays";
-import { findMicrophone, Voice } from "./microphone";
+import { Voice } from "./microphone";
 import { isSpeech, pcmOf, Speech } from "./speech";
 import type { Watching } from "./terminal";
 import { listWindows, pictureOfScreen, pictureOfWindow } from "./windows";
@@ -51,7 +51,7 @@ type Page = {
   closed: (taken: boolean) => void;
 };
 /**
- * `displays`: the program that knows them. `voice`: the one through which a page speaks into a Mac. `hands`: how
+ * `displays`: the program that knows them. `voice`: the one through which a page speaks into a Mac or into Windows. `hands`: how
  * agent-desktop is started, which takes pictures of windows.
  */
 type Programs = { displays?: string; voice?: string; hands: string[] };
@@ -111,10 +111,8 @@ export class Desktop {
   /** The last picture of the screen. */
   #picture: { at: number; taken: Promise<DesktopPicture> } | undefined;
   #engine: Promise<Engine> | undefined;
-  /** As it was when the engine was started. */
-  #microphone: DesktopMicrophone | undefined;
   /** Where the engine has no microphone of its own. */
-  readonly #voice: Voice | undefined;
+  readonly voice: Voice | undefined;
   #process: Bun.Subprocess | undefined;
   #idle: Timer | undefined;
   #isOver = false;
@@ -131,7 +129,7 @@ export class Desktop {
     this.#holder = holder === undefined ? [] : [holder];
     this.#displays = programs?.displays;
     this.#looker = programs?.hands;
-    if (programs?.voice !== undefined) this.#voice = new Voice(programs.voice);
+    if (programs?.voice !== undefined) this.voice = new Voice(programs.voice);
   }
 
   /** Whether somebody has taken over the screen from a page. */
@@ -209,9 +207,7 @@ export class Desktop {
         page.closed(true);
         throw new Error("Another page has the control");
       }
-      const looks = this.#engine || !this.#voice ? undefined : findMicrophone();
-      const [displays, microphone] = await Promise.all([listDisplays(this.#displays), looks]);
-      if (looks && !this.#engine) this.#microphone = microphone;
+      const displays = await listDisplays(this.#displays);
       if (left) return { displays, display: this.#display };
       const [main] = displays;
       const agents = !control && displays.length > 1 && this.#isFree ? await this.#whereAgentIs() : undefined;
@@ -231,8 +227,7 @@ export class Desktop {
         if (isLarge || !this.#engine) throw error;
         return this.#engine;
       });
-      const windows = this.#looker !== undefined;
-      const shown = { displays, display: this.#display, windows, microphone: this.#microphone };
+      const shown = { displays, display: this.#display, windows: this.#looker !== undefined };
       if (left) {
         this.#rest();
         return shown;
@@ -274,10 +269,9 @@ export class Desktop {
     const pass = (message: Uint8Array<ArrayBuffer>) =>
       void (socket?.readyState === WebSocket.OPEN && socket.send(message));
     const speech = new Speech((message) => {
-      if (!this.#voice) pass(message);
+      if (!this.voice) pass(message);
       // The engine lets nobody speak who only watches, and here that is ours to see to.
-      else if (socket && this.#hands.has(socket) && this.#microphone && "device" in this.#microphone)
-        this.#voice.say(pcmOf(message));
+      else if (socket && this.#hands.has(socket)) this.voice.say(pcmOf(message));
     });
     const watching: Watching = {
       type: (message) => {
@@ -318,7 +312,7 @@ export class Desktop {
   stop(): void {
     // A page may have asked just before, and its displays are still being listed.
     this.#isOver = true;
-    this.#voice?.end();
+    this.voice?.end();
     clearTimeout(this.#following);
     clearTimeout(this.#alone);
     this.#stopEngine();

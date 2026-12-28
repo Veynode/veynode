@@ -20,7 +20,7 @@ const ONLY: Record<string, string[]> = {
   "build-notices": ["darwin"],
   "build-permission-guide": ["darwin"],
   "build-tray": ["win32"],
-  "build-voice": ["darwin"],
+  "build-voice": ["darwin", "win32"],
   "build-window-keys": ["linux", "win32"],
 };
 /** Their licences go along, and the packages have their programs in them. */

@@ -47,9 +47,6 @@ export const overlays = {
     view: later(async () => (await import("./features/desktop/ClipboardDialog")).ClipboardDialog, WAITING),
   },
   "desktop-guide": { view: later(async () => (await import("./features/desktop/GuideDialog")).GuideDialog, WAITING) },
-  "desktop-microphone": {
-    view: later(async () => (await import("./features/desktop/MicrophoneDialog")).MicrophoneDialog, WAITING),
-  },
   "desktop-shortcuts": {
     view: later(async () => (await import("./features/desktop/ShortcutsDialog")).ShortcutsDialog, WAITING),
   },
@@ -67,6 +64,9 @@ export const overlays = {
   },
   "disconnect-provider": {
     view: later(async () => (await import("./features/settings/ProviderDialogs")).DisconnectDialog, WAITING),
+  },
+  microphone: {
+    view: later(async () => (await import("./features/settings/MicrophoneDialog")).MicrophoneDialog, WAITING),
   },
   "disk-access": {
     view: later(async () => (await import("./features/settings/DiskAccessDialog")).DiskAccessDialog, WAITING),

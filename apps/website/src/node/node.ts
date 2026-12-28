@@ -1035,6 +1035,7 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
     pc.tell({ event: "folder_icons", folderIcons: all });
   },
   "computer_use/status": () => ({ available: true, missing: [], program: "/usr/local/bin/vn" }),
+  "microphone/status": () => null,
   "disk/status": () => null,
   "computer_use/stop": () => {
     if (mac.sessions.get(ACROSS)?.status === "running")

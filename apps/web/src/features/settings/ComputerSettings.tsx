@@ -1,5 +1,12 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { AROUND_SINCE, type DiskAccess, PREVENT_SLEEP, type PreventSleep, SUGGESTS_SINCE } from "@veynode/protocol"
+import {
+  AROUND_SINCE,
+  type DesktopMicrophone,
+  type DiskAccess,
+  PREVENT_SLEEP,
+  type PreventSleep,
+  SUGGESTS_SINCE,
+} from "@veynode/protocol"
 import {
   Button,
   DropdownMenuItem,
@@ -15,6 +22,7 @@ import {
 import { isPlaceHeld, type Place, placeKey } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
+import { microphoneQuery } from "../../shell/microphone"
 import { stateOf, useWayBack } from "../../shell/reach"
 import { ComputerUse } from "./ComputerUse"
 import { diskQuery } from "./queries"
@@ -33,6 +41,7 @@ export function ComputerSettings({ place }: { place: Place }) {
       <AroundWindow place={place} />
       <Rows>
         {canPreventSleep && <Sleep place={place} />}
+        <Microphone place={place} />
         <Disk place={place} />
         {place.view.protocol >= SUGGESTS_SINCE && <SuggestApps place={place} />}
         {update && !update.byHand && <AutoUpdate place={place} />}
@@ -111,6 +120,23 @@ function Disk({ place }: { place: Place }) {
       name="Full Disk Access"
       value={DISK[access.state]}
       onClick={() => navigator.openOverlay("disk-access", { param: placeKey(place) })}
+    />
+  )
+}
+
+const wordOf = (microphone: DesktopMicrophone): string =>
+  "device" in microphone ? "Ready" : microphone.missing === "driver" ? "Set up" : "Needs a step"
+
+/** Only where one speaks into it through a driver. Installing and removing that is in its dialog. */
+function Microphone({ place }: { place: Place }) {
+  const navigator = useAppNavigator()
+  const { data: microphone } = useQuery(microphoneQuery(place))
+  if (!microphone) return null
+  return (
+    <PageRow
+      name="Microphone"
+      value={wordOf(microphone)}
+      onClick={() => navigator.openOverlay("microphone", { param: placeKey(place) })}
     />
   )
 }

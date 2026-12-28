@@ -154,6 +154,10 @@ export type Results = {
   "config/set": null;
   "computer_use/status": ComputerUseStatus;
   "computer_use/settings": null;
+  /** Null: it needs no driver, or cannot use one. */
+  "microphone/status": DesktopMicrophone | null;
+  "microphone/change": DesktopMicrophone | null;
+  "microphone/settings": null;
   "disk/status": DiskAccess | null;
   "disk/settings": null;
   "disk/restart": null;
@@ -301,10 +305,9 @@ export type ScreenDisplay = { id: string; name: string };
 export type DesktopMicrophone = { device: string } | { missing: "driver" | "restart" | "speaker" };
 /**
  * `displays`: those to choose from, the main one first, and none where all are shown as one. `display`: the one that is
- * shown. `windows`: `desktop/windows` and `desktop/capture` work there. `microphone`: only where it needs a driver.
+ * shown. `windows`: `desktop/windows` and `desktop/capture` work there.
  */
 export type DesktopShown = {
-  microphone?: DesktopMicrophone | undefined;
   windows?: boolean;
   system: DesktopSystem;
   displays?: ScreenDisplay[];

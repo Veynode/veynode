@@ -76,6 +76,7 @@ const PARTS = [
   "browser",
   "displays",
   "voice",
+  "voice.exe",
   "mac-apps",
   "window-keys",
   "window-keys.exe",

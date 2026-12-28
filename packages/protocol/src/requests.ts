@@ -655,6 +655,15 @@ const requestSchemas = {
   "computer_use/status": z.object({}),
   /** Opens the page of the system's settings where the person gives this permission, on that computer. */
   "computer_use/settings": z.object({ permission: z.enum(COMPUTER_PERMISSIONS) }),
+  /** Whether a page can speak into this computer, where that needs a driver for sound. */
+  "microphone/status": z.object({}),
+  /**
+   * Installs that driver from its maker, has the system load it, or removes it. Answered once the person has confirmed it
+   * to the system, on that computer.
+   */
+  "microphone/change": z.object({ step: z.enum(["install", "load", "remove"]) }),
+  /** Opens the page of the system's settings where the person chooses the speakers, on that computer. */
+  "microphone/settings": z.object({}),
   /** Whether macOS lets the agents and terminals of this computer at every file. */
   "disk/status": z.object({}),
   /**

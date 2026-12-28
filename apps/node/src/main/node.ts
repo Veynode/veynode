@@ -14,6 +14,7 @@ import { Desktop, findEngine } from "../bench/desktop";
 import { hasDesktop } from "../bench/displays";
 import { TerminalClient } from "../bench/terminal-client";
 import { appsFolder } from "../bench/web/app-place";
+import { shellLine } from "../bench/web/mac-finder";
 import type { AgentBrowserProgram } from "../bench/web/agent-browser";
 import { WebPages } from "../bench/web/pages";
 import { shrinkWith } from "../bench/windows";
@@ -163,7 +164,13 @@ export async function runNode(here: Options): Promise<void> {
     ? [join(process.env.LOCALAPPDATA ?? "", "Microsoft/WindowsApps/vn.exe")]
     : [lasting(program), ...words];
   const [headless = "", ...line] = unseen(vn);
-  const tray = built("tray.exe");
+  const [first = "", ...others] = [...inFolder, ...vn];
+  const shows = isWindows
+    ? { program: headless, words: windowsLine(line) }
+    : process.platform === "darwin"
+      ? { program: first, words: shellLine(others) }
+      : undefined;
+  const tray = isWindows ? built("tray.exe") : macApps;
   const windowCode = isInstalled ? besideCode("window") : built("window");
 
   const web = new WebPages({
@@ -173,7 +180,7 @@ export async function runNode(here: Options): Promise<void> {
     icon: isInstalled ? besideProgram("icon.icns") : undefined,
     agentBrowser: agentBrowser(),
     command: isInstalled && !isPackaged ? [...inFolder, lasting(program), ...words, "desktop"] : undefined,
-    shows: isWindows && isInstalled && here.isUsual ? { program: headless, words: windowsLine(line) } : undefined,
+    shows: isInstalled && here.isUsual ? shows : undefined,
     // Another one beside it, as in a trial, would take its place there.
     apps: here.isUsual && !isPackaged ? appsFolder() : undefined,
     alone: process.platform === "darwin" ? [program, ...words, "alone", "--"] : undefined,
@@ -220,8 +227,11 @@ export async function runNode(here: Options): Promise<void> {
     ),
     macApps: existsSync(macApps) ? macApps : undefined,
     tray:
-      isWindows && here.isUsual && hasDesktop() && existsSync(tray)
-        ? { command: [tray, join(windowCode, "icon.ico")], openPage: () => void show(pageOf(here)) }
+      here.isUsual && hasDesktop() && existsSync(tray)
+        ? {
+            command: [tray, isWindows ? join(windowCode, "icon.ico") : "tray"],
+            openPage: () => void show(pageOf(here)),
+          }
         : undefined,
     windowKeys: existsSync(keys) ? keys : undefined,
     hands,

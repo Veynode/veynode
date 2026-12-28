@@ -573,7 +573,7 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
           terminal,
           computerUse,
           windowShots,
-          ...(process.platform === "win32" && { taskbar, trayIcon, folderMenu }),
+          ...(process.platform !== "linux" && { taskbar, trayIcon, folderMenu }),
           autoUpdate,
           preventSleep,
           syncChats,
@@ -616,9 +616,14 @@ const change = z.strictObject({
   taskbar: z
     .boolean()
     .optional()
-    .describe("Windows only: whether Veynode's icon in the taskbar marks chats that wait and has a menu with the last"),
-  trayIcon: z.boolean().optional().describe("Windows only: whether Veynode has an icon beside the clock"),
-  folderMenu: z.boolean().optional().describe("Windows only: whether the menu of a folder has Open in Veynode"),
+    .describe(
+      "Windows and Mac only: whether Veynode's icon in the taskbar or the Dock marks chats that wait and has a menu with the last",
+    ),
+  trayIcon: z
+    .boolean()
+    .optional()
+    .describe("Windows and Mac only: whether Veynode has an icon beside the clock or in the menu bar"),
+  folderMenu: z.boolean().optional().describe("Windows and Mac only: whether the menu of a folder has Open in Veynode"),
   autoUpdate: z
     .boolean()
     .optional()

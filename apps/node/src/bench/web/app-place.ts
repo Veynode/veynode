@@ -6,6 +6,7 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 import { answerOf, isWindows, ofWindows } from "../../programs";
 import { removeFolder } from "../../store/held";
 import { readJson, replaceFile } from "../../store/json-file";
+import { takeFromFinder } from "./mac-finder";
 import { type Line, placeInMenus, takeFromMenus } from "./windows-shell";
 
 /**
@@ -42,6 +43,7 @@ export function placed(apps: string): string | undefined {
 export const removePlaced = async (apps: string): Promise<void> => {
   const at = placed(apps);
   if (at) await removeFolder(at);
+  if (IS_MAC) await takeFromFinder(apps);
   await takeFromMenus();
 };
 
@@ -103,7 +105,37 @@ export async function giveIcon(app: string, icon: string): Promise<void> {
   if (existsSync(at) && wanted.equals(readFileSync(at))) return;
   await Bun.write(`${at}.new`, wanted);
   await rename(`${at}.new`, at);
-  // The Finder and the Dock keep the one before for as long as the app has the same time.
+  await touch(app);
+}
+
+const DEVICE_USE = "Web pages and Apps in Veynode can use it, once you allow them to.";
+/**
+ * What the Finder says of an app of a Mac, and macOS when it asks the person for a device: Electron has its own version
+ * there, and says nothing of what a device is for.
+ */
+export async function describe(app: string, version: string): Promise<void> {
+  const info = join(app, "Contents/Info.plist");
+  const now = textOf(info);
+  if (now === undefined) return;
+  const words = {
+    ...{ CFBundleShortVersionString: version, CFBundleVersion: version },
+    ...{ NSCameraUsageDescription: DEVICE_USE, NSMicrophoneUsageDescription: DEVICE_USE },
+  };
+  const wrong = Object.entries(words).filter(([key, value]) => {
+    const [, said] = now.match(new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`)) ?? [];
+    return said !== value;
+  });
+  if (wrong.length === 0) return;
+  // In one go: who opens the app meanwhile finds it whole.
+  const coming = `${info}.new`;
+  await Bun.write(coming, now);
+  for (const [key, value] of wrong) await run("plutil", "-replace", key, "-string", value, coming);
+  await rename(coming, info);
+  await touch(app);
+}
+
+/** The Finder and the Dock keep what they know of an app for as long as it has the same time. */
+async function touch(app: string): Promise<void> {
   const now = new Date();
   await utimes(app, now, now);
 }

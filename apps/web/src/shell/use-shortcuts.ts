@@ -47,7 +47,7 @@ const isField = (at: EventTarget | null) =>
 
 /** Hears the shortcuts, from the keyboard and from the menu of the window. In one place of the app. */
 export function useShortcuts(
-  deeds: Record<Exclude<Deed, "next-tab" | "previous-tab" | "search" | "find" | "shortcuts">, () => void>,
+  deeds: Record<Exclude<Deed, "next-tab" | "previous-tab" | "search" | "find" | "shortcuts" | "settings">, () => void>,
 ) {
   const navigator = useAppNavigator()
   const tabs = useAtomValue(stepTabsAtom)
@@ -57,6 +57,8 @@ export function useShortcuts(
     if (deed === "new-chat" || deed === "next-waiting") deeds[deed]()
     else if (isCovered()) return
     else if (deed === "shortcuts" || deed === "search") navigator.openOverlay(deed)
+    // On a phone it is a page: useFit has it so.
+    else if (deed === "settings") navigator.openOverlay("settings")
     else if (deed === "sidebar") deeds.sidebar()
     else tabs?.step(deed === "next-tab" ? 1 : -1)
   })

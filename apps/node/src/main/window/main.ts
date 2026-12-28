@@ -4,6 +4,7 @@ import { app } from "electron";
 import { version } from "../../../package.json";
 import type { Outside } from "../../bench/web/pages";
 import { browsing, forget } from "./browsing";
+import { wantDock } from "./dock";
 import { bringSignIns, keepSignIns } from "./kept";
 import { Pipe } from "./pipe";
 import { notify } from "./notices";
@@ -58,7 +59,12 @@ const pipe: Pipe = new Pipe(
       await signOut((params as { site: string }).site);
       return void (await keepSignIns());
     }
-    if (method === "Veynode.outside") return void identify(params as Outside);
+    if (method === "Veynode.outside") {
+      const outside = params as Outside;
+      if (outside.windows) identify({ ...outside.windows, taskbar: outside.taskbar });
+      else wantDock(outside.taskbar, press);
+      return undefined;
+    }
     if (method === "Veynode.openWindow") {
       const { url, notice } = params as { url: string; notice?: Notice };
       if (notice) openNotice(notice);
@@ -66,10 +72,7 @@ const pipe: Pipe = new Pipe(
     }
     if (method === "Veynode.notify") {
       void awaitStray().catch(console.error);
-      return void (await notify((params as { notice: Notice }).notice, (notice) => {
-        openNotice(notice);
-        pipe.tell("Veynode.windowWanted", {});
-      }));
+      return void (await notify((params as { notice: Notice }).notice, press));
     }
     if (method === "Veynode.say") return void (await sayInWindow(params as Parameters<typeof sayInWindow>[0]));
     return await unseen.answer(command);
@@ -77,6 +80,12 @@ const pipe: Pipe = new Pipe(
   () => void end(),
 );
 const unseen = new Unseen(pipe);
+
+/** Outside of the window, which comes to the front with it. */
+function press(notice: Notice): void {
+  openNotice(notice);
+  pipe.tell("Veynode.windowWanted", {});
+}
 
 // The person has pressed it in the Dock, where macOS starts nothing that runs.
 app.on("activate", () => isOpen() || pipe.tell("Veynode.windowWanted", {}));

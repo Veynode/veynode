@@ -115,26 +115,35 @@ function Disk({ place }: { place: Place }) {
   )
 }
 
-/** What Windows shows of Veynode outside of its window. */
+const AROUND = {
+  windows: {
+    icon: ["Taskbar", "Marks chats that wait, with the last ones in its menu"],
+    tray: "Icon beside the clock",
+  },
+  mac: { icon: ["Dock", "Counts chats that wait, with the last ones in its menu"], tray: "Icon in the menu bar" },
+} as const
+
+/** What Windows or a Mac shows of Veynode outside of its window. */
 function AroundWindow({ place: { node, view } }: { place: Place }) {
   const set = useMutation(nodeMutation("config/set", node))
   const { config, webEngines, hasDesktop, protocol, system } = view
-  if (system !== "windows" || hasDesktop === false || protocol < AROUND_SINCE) return null
+  if (!(system === "windows" || system === "mac") || hasDesktop === false || protocol < AROUND_SINCE) return null
+  const { icon, tray } = AROUND[system]
   return (
     <Rows>
       <SwitchAction
-        name="Taskbar"
-        detail="Marks chats that wait, with the last ones in its menu"
+        name={icon[0]}
+        detail={icon[1]}
         checked={config.taskbar}
         onChange={(taskbar) => set.mutate({ taskbar })}
       />
       <SwitchAction
-        name="Icon beside the clock"
+        name={tray}
         detail="Also while the window is closed"
         checked={config.trayIcon}
         onChange={(trayIcon) => set.mutate({ trayIcon })}
       />
-      {/* It comes and goes with the entry in the Start menu. */}
+      {/* It comes and goes with the entry in the Start menu, or the app on a Mac. */}
       {webEngines?.own.isPlaced && (
         <SwitchAction
           name="Open in Veynode"

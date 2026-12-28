@@ -9,7 +9,7 @@ import { useOpenSession } from "./session-link"
 const RECENT = 5
 const MOST_TITLE = 60
 
-/** Tells the window what the taskbar shows of the chats, those of other computers too. It draws nothing. */
+/** Tells the window what the taskbar or the Dock shows of the chats, those of other computers too. It draws nothing. */
 export function Taskbar() {
   const { sessions } = useNodes()
   const open = useOpenSession()

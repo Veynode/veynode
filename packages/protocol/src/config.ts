@@ -36,9 +36,9 @@ export type Config = {
   computerUse: boolean;
   /** Whether both Command keys, or both Ctrl keys, send the window in front to a chat, while `vn desktop` is open. */
   windowShots: boolean;
-  /** Only Windows has these three. Whether its taskbar says which chats wait, and has the last ones in a menu. */
+  /** Only Windows and a Mac have these three. Whether the taskbar or the Dock says which chats wait, and has the last ones in a menu. */
   taskbar: boolean;
-  /** Whether Veynode has an icon beside the clock. */
+  /** Whether Veynode has an icon beside the clock, or in the menu bar. */
   trayIcon: boolean;
   /** Whether the menu of a folder has "Open in Veynode", as long as Veynode is with the person's other apps. */
   folderMenu: boolean;

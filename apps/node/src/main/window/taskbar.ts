@@ -4,19 +4,19 @@ import { existsSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import type { Outside } from "../../bench/web/pages";
+import type { AroundWindows } from "../../bench/web/pages";
 import { HERE } from "./browsing";
 
 /**
  * What Windows shows of Veynode outside of its window: a dot on its icon in the taskbar, and the menu of that. The menu
  * stays while nothing of Veynode runs, so what is pressed in it starts a command (`vn show`).
  */
-let outside: Outside | undefined;
+let outside: (AroundWindows & { taskbar: boolean }) | undefined;
 let chats: TaskbarChats = { waiting: 0, done: 0, recent: [] };
 let marked: BrowserWindow | undefined;
 
 /** By the id Windows knows all of this for one app: its windows, its entry in the Start menu, its notifications. */
-export function identify(its: Outside): void {
+export function identify(its: AroundWindows & { taskbar: boolean }): void {
   outside = its;
   const { own } = its;
   if (own) {

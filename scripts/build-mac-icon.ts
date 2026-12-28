@@ -6,9 +6,9 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const CASE = "M280 0C284 254 273 265 0 265S-284 254 -280 0S-265 -265 0 -265S276 -254 280 0Z";
-const SCREEN = "M222 -36C222 111 210 120 4 120S-214 111 -214 -36S-202 -192 4 -192S222 -183 222 -36Z";
-const STALK = "M8 -242C10 -290 22 -314 52 -338";
+export const CASE = "M280 0C284 254 273 265 0 265S-284 254 -280 0S-265 -265 0 -265S276 -254 280 0Z";
+export const SCREEN = "M222 -36C222 111 210 120 4 120S-214 111 -214 -36S-202 -192 4 -192S222 -183 222 -36Z";
+export const STALK = "M8 -242C10 -290 22 -314 52 -338";
 /** What is cut out as a sticker, in one colour: its shadow, and its white edge. */
 const edge = (color: string, more = "") => `<g stroke="${color}" stroke-width="92" ${more}>
 <path d="${CASE}" fill="${color}"/><path d="${STALK}" stroke-width="122"/><circle cx="62" cy="-352" r="40" fill="${color}"/></g>`;

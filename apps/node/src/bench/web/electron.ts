@@ -8,9 +8,22 @@ import { removeFolder, tidyAway, whole } from "../../store/held";
 import { replaceFile } from "../../store/json-file";
 import { answerOf } from "../../programs";
 import { hasDesktop } from "../displays";
-import { giveIcon, OPENS, placeApp, placed, placedApp, placeEntry, removePlaced, takeName, tellApp } from "./app-place";
+import {
+  describe,
+  giveIcon,
+  OPENS,
+  placeApp,
+  placed,
+  placedApp,
+  placeEntry,
+  removePlaced,
+  takeName,
+  tellApp,
+} from "./app-place";
+import { placeInFinder, takeFromFinder } from "./mac-finder";
 import { unzip } from "./unzip";
 import type { Line } from "./windows-shell";
+import { version as veynode } from "../../../package.json";
 
 /**
  * The Electron the window and the pages run on, as its makers publish it: with an update of Veynode a new one is got.
@@ -116,8 +129,15 @@ export class OwnBrowser {
       }
       const app = placed(this.#apps);
       if (app) tellApp(app, opens);
+      await this.placeMenus(opens, shows);
     }
     this.#onChange();
+  }
+
+  /** Has the menu of a folder open it here, or no more without `shows`. The app itself stays as it is: it may run. */
+  async placeMenus(opens: string[] | undefined, shows: Line | undefined): Promise<void> {
+    if (!IS_MAC) return await this.place(opens, shows);
+    if (this.#apps) await (shows ? placeInFinder(this.#apps, shows) : takeFromFinder(this.#apps));
   }
 
   /** Puts its icon where it stays after an update, for what names the file. */
@@ -129,7 +149,7 @@ export class OwnBrowser {
 
   /** The new version and icon in the place of those there, before it starts. It starts all the same when that fails. */
   async placeAnew(opens: string[] | undefined, shows?: Line): Promise<void> {
-    if (IS_MAC) await this.#renewIcons().catch((error: Error) => console.error(`No new icon: ${error.message}`));
+    if (IS_MAC) await this.#renewApps().catch((error: Error) => console.error(`No new icon: ${error.message}`));
     if (!this.#apps || !opens || !placed(this.#apps)) return;
     await takeName(this.#apps).catch((error: Error) => console.error(`No new name: ${error.message}`));
     await this.place(opens, shows).catch((error: Error) =>
@@ -137,10 +157,14 @@ export class OwnBrowser {
     );
   }
 
-  async #renewIcons(): Promise<void> {
+  async #renewApps(): Promise<void> {
     const version = this.#version;
     const apps = [version && join(this.#folder, version, APP), this.#apps && placed(this.#apps)];
-    for (const app of apps) if (app) await giveIcon(app, this.#icon);
+    for (const app of apps) {
+      if (!app) continue;
+      await describe(app, veynode);
+      await giveIcon(app, this.#icon);
+    }
   }
 
   async takeAway(): Promise<void> {

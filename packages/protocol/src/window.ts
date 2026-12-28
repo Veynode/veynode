@@ -31,7 +31,7 @@ export type WindowBridge = {
    * flies. Undefined: it has no place, and fades.
    */
   land: (shot: string, to: ScreenBox | undefined) => Promise<void>;
-  /** What the taskbar shows of the chats. Undefined: there is none that would. */
+  /** What the taskbar, or the Dock of a Mac, shows of the chats. Undefined: there is none that would. */
   setChats: ((chats: TaskbarChats) => void) | undefined;
 };
 
@@ -59,4 +59,4 @@ export type WindowSaid =
   /** What is written in that window, which takes longer. Undefined: it could not be read. */
   | { command: "shot-text"; shot: string; text: string | undefined }
   /** A shortcut that works everywhere. */
-  | { command: "new-chat" | "next-waiting" | "next-tab" | "previous-tab" | "shortcuts" };
+  | { command: "new-chat" | "next-waiting" | "next-tab" | "previous-tab" | "shortcuts" | "settings" };

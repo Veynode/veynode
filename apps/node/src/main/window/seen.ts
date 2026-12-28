@@ -10,6 +10,7 @@ import {
   type IpcMainInvokeEvent,
   type MediaAccessPermissionRequest,
   Menu,
+  type MenuItemConstructorOptions,
   nativeTheme,
   type Rectangle,
   screen,
@@ -24,6 +25,7 @@ import { join } from "node:path";
 import { askInApp, browsing, HERE, PARTITION } from "./browsing";
 import { ask } from "./ask";
 import { answerWants, showsWants, systemLets } from "./devices";
+import { setDock } from "./dock";
 import { Flight } from "./flight";
 import { isActedOn, letGo, wrote } from "./hand";
 import { answerLogin, showsLogins } from "./logins";
@@ -355,7 +357,9 @@ ipcMain.handle("notice-pressed", ({ senderFrame }) => {
   return notice;
 });
 ipcMain.on("chats", ({ senderFrame }, chats: TaskbarChats) => {
-  if (window !== undefined && senderFrame === window.webContents.mainFrame) setChats(window, chats);
+  if (window === undefined || senderFrame !== window.webContents.mainFrame) return;
+  if (IS_MAC) setDock(chats);
+  else setChats(window, chats);
 });
 ipcMain.on("theme", ({ senderFrame }, theme: "system" | "light" | "dark") => {
   if (window !== undefined && senderFrame === window.webContents.mainFrame) nativeTheme.themeSource = theme;
@@ -398,13 +402,25 @@ function lastPlace(): Partial<WindowPlace> {
 
 /** The keys of what is everywhere in the app are also in its list: apps/web/src/shell/shortcuts.ts. */
 export function setMenu(): void {
+  const settings: MenuItemConstructorOptions = {
+    label: "Settings…",
+    accelerator: "CmdOrCtrl+,",
+    click: () => say({ command: "settings" }),
+  };
+  const line = { type: "separator" } as const;
+  const ofApp: MenuItemConstructorOptions[] = [
+    ...[{ role: "about" as const }, line, settings, line, { role: "services" as const }, line],
+    ...[{ role: "hide" as const }, { role: "hideOthers" as const }, { role: "unhide" as const }, line],
+    { role: "quit" },
+  ];
   const menu = Menu.buildFromTemplate([
-    ...(IS_MAC ? [{ role: "appMenu" as const }] : []),
+    ...(IS_MAC ? [{ label: app.name, submenu: ofApp }] : []),
     {
       label: "File",
       submenu: [
         { label: "New Chat", accelerator: "CmdOrCtrl+N", click: () => say({ command: "new-chat" }) },
-        { type: "separator" },
+        line,
+        ...(IS_MAC ? [] : [settings, line]),
         { role: IS_MAC ? "close" : "quit" },
       ],
     },

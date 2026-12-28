@@ -1,10 +1,17 @@
 /**
- * Builds the program that knows the apps of a Mac, makes pictures of windows small, and hears both Command keys. `bring-programs.ts` puts it beside the
- * node, whose `src/bench/apps.ts`, `src/bench/windows.ts` and `src/mcp/front-window.ts` start it. It needs no permission of macOS: of the keyboard it
+ * Builds the program that knows the apps of a Mac, makes pictures of windows small, hears both Command keys, and has Veynode in the menu bar.
+ * `bring-programs.ts` puts it beside the node, whose `src/bench/apps.ts`, `src/bench/windows.ts`, `src/mcp/front-window.ts` and `src/server/tray.ts` start it. It needs no permission of macOS: of the keyboard it
  * hears only which of ⌘ ⇧ ⌃ ⌥ are held, and nothing that is typed.
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+
+import { CASE, SCREEN, STALK } from "./build-mac-icon";
+
+/** The logo in one colour, which the menu bar has black or white. */
+const MARK = `<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='-340 -405 680 700'>
+<path fill-rule='evenodd' d='${CASE}${SCREEN}'/><path d='${STALK}' fill='none' stroke='#000' stroke-width='44' stroke-linecap='round'/>
+<circle cx='62' cy='-352' r='48'/><rect x='-120' y='-104' width='64' height='124' rx='32'/><rect x='64' y='-104' width='64' height='124' rx='32'/></svg>`;
 
 const SOURCE = String.raw`
 /*
@@ -14,6 +21,8 @@ const SOURCE = String.raw`
  * that a window has around it. With the last four only that part of the window, each from 0 to 1.
  * mac-apps watch: prints a line of JSON each time both Command keys are down, about the app in front. It ends with
  * its input, so not later than whoever has started it.
+ * mac-apps tray: has Veynode in the menu bar. Each line of its input says what the chats do. It prints open, new or quit when that was
+ * chosen, and ends as above.
  */
 #import <AppKit/AppKit.h>
 #import <ImageIO/ImageIO.h>
@@ -167,6 +176,58 @@ static int watch(void) {
   return 0;
 }
 
+@interface Tray : NSObject
+@end
+@implementation Tray
+- (void)say:(NSMenuItem *)item {
+  puts([item.representedObject UTF8String]);
+  fflush(stdout);
+}
+@end
+
+static int tray(void) {
+  [NSApplication sharedApplication];
+  [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+  static Tray *hears;
+  static NSStatusItem *item;
+  hears = [Tray new];
+  item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
+  /* The person may have moved it. */
+  item.autosaveName = @"Veynode";
+  NSImage *mark = [[NSImage alloc] initWithData:[@MARK dataUsingEncoding:NSUTF8StringEncoding]];
+  mark.template = YES;
+  mark.accessibilityDescription = @"Veynode";
+  item.button.image = mark;
+  item.button.toolTip = @"Veynode";
+  NSMenu *menu = [NSMenu new];
+  menu.autoenablesItems = NO;
+  NSMenuItem *words = [menu addItemWithTitle:@"Veynode" action:nil keyEquivalent:@""];
+  words.enabled = NO;
+  [menu addItem:NSMenuItem.separatorItem];
+  void (^add)(NSString *, NSString *) = ^(NSString *title, NSString *says) {
+    NSMenuItem *one = [menu addItemWithTitle:title action:@selector(say:) keyEquivalent:@""];
+    one.target = hears;
+    one.representedObject = says;
+  };
+  add(@"Open Veynode", @"open");
+  add(@"New Chat", @"new");
+  [menu addItem:NSMenuItem.separatorItem];
+  /* Not "Quit": that is in the menu of the window, after which the chats go on. */
+  add(@"Stop Veynode", @"quit");
+  item.menu = menu;
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+    char line[400];
+    while (fgets(line, sizeof line, stdin)) {
+      line[strcspn(line, "\r\n")] = 0;
+      NSString *told = @(line);
+      if (told) dispatch_async(dispatch_get_main_queue(), ^{ words.title = told; });
+    }
+    exit(0);
+  });
+  [NSApp run];
+  return 0;
+}
+
 int main(int argc, char **argv) {
   @autoreleasepool {
     if (argc == 2 && strcmp(argv[1], "list") == 0) return list();
@@ -175,6 +236,7 @@ int main(int argc, char **argv) {
       return shrink(@(argv[2]), @(argv[3]), atoi(argv[4]),
         argc == 5 ? CGRectMake(0, 0, 1, 1) : CGRectMake(atof(argv[5]), atof(argv[6]), atof(argv[7]), atof(argv[8])));
     if (argc == 2 && strcmp(argv[1], "watch") == 0) return watch();
+    if (argc == 2 && strcmp(argv[1], "tray") == 0) return tray();
   }
   return 2;
 }
@@ -183,7 +245,10 @@ int main(int argc, char **argv) {
 export async function buildMacApps(program: string, identity = "-"): Promise<void> {
   const source = `${program}.m`;
   mkdirSync(dirname(program), { recursive: true });
-  writeFileSync(source, SOURCE);
+  writeFileSync(
+    source,
+    SOURCE.replace("@MARK", () => `@${JSON.stringify(MARK)}`),
+  );
   await Bun.$`xcrun clang -Os -Wall -Werror -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -framework AppKit -framework ImageIO -o ${program} ${source}`;
   rmSync(source);
   const time = identity === "-" ? "--timestamp=none" : "--timestamp";

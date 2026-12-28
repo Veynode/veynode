@@ -33,6 +33,7 @@ import { beginning, isRead, plainText } from "@veynode/protocol/printed";
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
+import { isWindows } from "../../programs";
 import { removeFolder } from "../../store/held";
 import { hasDesktop } from "../displays";
 import type { Watching } from "../terminal";
@@ -202,6 +203,7 @@ const USUAL: PageSize = { width: 1280, height: 800, mobile: false };
 const GONE = "The page was closed";
 const RESTED = "The page was closed, as nobody looked at it for a while";
 const isYours = (engine: string | undefined): boolean => engine?.startsWith(YOURS_ENGINE) === true;
+const isMac = process.platform === "darwin";
 /** An installed browser that was started for Veynode alone. */
 const isEmpty = (engine: string): boolean => engine !== OWN_ENGINE && !isYours(engine);
 /** A page may open a window some time after it was pressed: browsers let it do so for as long. */
@@ -228,7 +230,7 @@ export type WebOptions = {
   icon?: string | undefined;
   /** What opens the window when the person starts it from the Dock. */
   command?: string[] | undefined;
-  /** On Windows: what runs when something was pressed outside of the window. */
+  /** On Windows and a Mac: what runs when something was pressed outside of the window. */
   shows?: Line | undefined;
   /** Where the person's apps are, if the window is to be one of them. */
   apps?: string | undefined;
@@ -246,15 +248,17 @@ export type WebOptions = {
   front?: (() => Promise<string | undefined>) | undefined;
 };
 
-/** What the window has to know of Windows around it. `own`: undefined where the package of the Store says it. */
-export type Outside = Line & { taskbar: boolean } & {
+/** What the window has to know of Windows. `own`: undefined where the package of the Store says it. */
+export type AroundWindows = Line & {
   own: { id: string; activator: string; icon: string; entry: string } | undefined;
 };
+/** What is to be around the window. `taskbar`: or the Dock, on a Mac, which has to know no more. */
+export type Outside = { taskbar: boolean; windows?: AroundWindows };
 
 /** The web pages in the tabs beside the sessions, the browsers that show them, and the window of `vn desktop`. */
 export class WebPages {
   readonly #options: WebOptions;
-  /** What Windows is to show around the window: see `Config`. */
+  /** What the system is to show around the window: see `Config`. */
   around = (): Pick<Config, "taskbar" | "folderMenu"> => defaultConfig;
   #telling = Promise.resolve();
   readonly #own: OwnBrowser;
@@ -1184,7 +1188,7 @@ export class WebPages {
       return running && (await this.#tellOutside(running.process));
     }
     // Elsewhere that is only an entry in the menu. Here the browser runs from it.
-    if (process.platform !== "darwin") return await this.#own.takeAway();
+    if (!isMac) return await this.#own.takeAway();
     if (this.#hasWindow) throw new Error("Close Veynode's window first: it is that app");
     await this.#endBrowser(OWN_ENGINE, () => this.#own.takeAway());
   }
@@ -1197,30 +1201,31 @@ export class WebPages {
   aroundChanged(): Promise<void> {
     return (this.#telling = this.#telling.then(async () => {
       try {
-        if (this.#own.told.isPlaced) await this.#own.place(this.#options.command, this.#inMenus);
+        if (this.#own.told.isPlaced) await this.#own.placeMenus(this.#options.command, this.#inMenus);
         const running = await this.#browsers.get(OWN_ENGINE);
         if (running) await this.#tellOutside(running.process);
       } catch (error) {
-        console.error("Windows does not show Veynode as it is set:", error);
+        console.error("The system does not show Veynode as it is set:", error);
       }
     }));
   }
 
-  /** Says to the window what Windows is to know of it. It goes on without: only what is around it is missing then. */
+  /** Says to the window what the system is to know of it. It goes on without: only what is around it is missing then. */
   async #tellOutside(process: BrowserLink): Promise<void> {
     const { shows, apps } = this.#options;
-    if (!shows) return;
+    const { taskbar } = this.around();
     try {
+      if (isMac) await process.send("Veynode.outside", { taskbar } satisfies Outside);
+      if (!isWindows || !shows) return;
       const icon = apps && (await this.#own.keepIcon());
       if (icon) await nameApp(icon);
       const own = icon && { id: APP_ID, activator: ACTIVATOR, icon, entry: entryIn(apps) };
       await process.send("Veynode.outside", {
-        ...shows,
-        taskbar: this.around().taskbar,
-        own: own || undefined,
+        taskbar,
+        windows: { ...shows, own: own || undefined },
       } satisfies Outside);
     } catch (error) {
-      console.error("Windows does not show all of Veynode:", error);
+      console.error("The system does not show all of Veynode:", error);
     }
   }
 

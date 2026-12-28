@@ -16,7 +16,10 @@ function trayWords(sessions: Session[]): string {
   return words.join(", ") || "No chat at work";
 }
 
-/** Veynode beside the clock of Windows, also while its window is closed: `scripts/build-tray.ts` draws it. */
+/**
+ * Veynode beside the clock of Windows, or in the menu bar of a Mac, also while its window is closed:
+ * `scripts/build-tray.ts` and `scripts/build-mac-apps.ts` draw it.
+ */
 export class Tray {
   readonly #child: Bun.Subprocess<"pipe", "pipe", "ignore">;
   #words = "";

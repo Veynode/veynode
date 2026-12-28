@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, uti
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { desktopEntry, giveIcon, placeApp, placed, placedApp, removePlaced, takeName } from "./app-place";
+import { describe, desktopEntry, giveIcon, placeApp, placed, placedApp, removePlaced, takeName } from "./app-place";
 
 let folder: string;
 beforeEach(() => void (folder = mkdtempSync(join(tmpdir(), "vn-place-"))));
@@ -62,4 +62,20 @@ test("an app that is there gets the icon of a newer Veynode, and is left alone w
   utimesSync(app, long, long);
   await giveIcon(app, icon);
   expect(statSync(app).mtimeMs).toBe(1000);
+});
+
+test.skipIf(process.platform !== "darwin")("an app says Veynode's version, and what a device is for", async () => {
+  const [app, info] = [join(folder, "Veynode.app"), join(folder, "Veynode.app/Contents/Info.plist")];
+  mkdirSync(join(app, "Contents"), { recursive: true });
+  const before = "<key>CFBundleShortVersionString</key><string>45.8.2</string><key>Other</key><string>x</string>";
+  writeFileSync(info, `<plist version="1.0"><dict>${before}</dict></plist>`);
+  await describe(app, "1.2.3");
+  const now = readFileSync(info, "utf8");
+  expect(now).toMatch(/<key>CFBundleShortVersionString<\/key>\s*<string>1\.2\.3</);
+  expect(now).toMatch(/<key>Other<\/key>\s*<string>x</);
+  expect(now).toContain("NSCameraUsageDescription");
+  // Once it is right nothing is written any more.
+  const at = statSync(info).ino;
+  await describe(app, "1.2.3");
+  expect(statSync(info).ino).toBe(at);
 });

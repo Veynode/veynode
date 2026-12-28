@@ -52,7 +52,7 @@ test("what a side chat runs is with its chat, and the tabs of no chat come first
   ])
   expect(groups.map(({ id }) => id)).toEqual(["global", "new", "old"])
   expect(groups[2]!.tasks).toEqual([{ sessionId: "side", task }])
-  expect(countRunning(groups)).toBe(4)
+  expect(countRunning(groups)).toBe(2)
 })
 
 test("of a computer that is away nobody knows what runs", () => {

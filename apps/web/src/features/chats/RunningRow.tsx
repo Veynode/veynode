@@ -5,7 +5,7 @@ import { useAppNavigator } from "../../navigation"
 import { NavRow } from "../../shell/NavRow"
 import { countRunning, runningOn } from "../../shell/running"
 
-/** The row that says how much runs on all computers, and leads to it. */
+/** The row that says how many tasks run on all computers, and leads to them and the open tabs. */
 export function RunningRow() {
   const { places } = useNodes()
   return (

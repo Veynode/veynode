@@ -44,5 +44,5 @@ export function runningOn(places: Place[]): RunningGroup[] {
   return [...alone, ...[...byChat.values()].toSorted((a, b) => b.session!.createdAt - a.session!.createdAt)]
 }
 
-export const countRunning = (groups: RunningGroup[]): number =>
-  groups.reduce((sum, { tasks, tabs }) => sum + tasks.length + tabs.length, 0)
+/** Only what works by itself: tabs are open, and those of no chat have a count of their own. */
+export const countRunning = (groups: RunningGroup[]): number => groups.reduce((sum, { tasks }) => sum + tasks.length, 0)

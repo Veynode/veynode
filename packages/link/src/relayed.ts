@@ -19,6 +19,16 @@ const PART = 16 * 1024;
 /** The other end hears what has come after so much, or so long after the first of it. */
 const TELL = 256 * 1024;
 const TELL_MS = 50;
+/** So little may wait longer to be told of, as it may soon go along with something else: a relay counts its messages. */
+const LITTLE = LEAST / 2;
+const TELL_LITTLE_MS = 500;
+/** What may wait goes along with the next that may not, or after so long. */
+const HOLD_MS = 16;
+const MOST_HELD = 16 * 1024;
+/** From here on what comes as bytes are bundles. As a receipt it is one of nothing. */
+const BUNDLES = "00";
+/** `[u32 bytes had][u16 how many ms ago the last of them came][u8 whether to answer soon]`, then `[u32 length][frame]` each. */
+const BUNDLE_HEAD = 7;
 
 /** With what to open a socket for this. It is good for this one thing. `at`: where the gateway is, if not as it says. */
 export async function relaySocket(
@@ -40,12 +50,15 @@ export async function relaySocket(
  * would run out of memory. So each end says how many bytes it has had, as a text of digits, and no more than a window is
  * on its way. A connection says its first words as text and all else as bytes, so the two do not meet.
  *
+ * An end that knows bundles begins its digits with a 0, which one from before reads as the same number. Who sees that
+ * says `BUNDLES` once, and sends bundles from then on: short frames together, and how much it has had along with them.
+ *
  * What is on its way cannot be overtaken any more, and what waits for room here can. So the window is no larger than the
  * line needs to be busy.
  */
 export function relayed(socket: Wire): {
   wire: Wire;
-  hear: (data: string | Uint8Array) => string | Uint8Array | undefined;
+  hear: (data: string | Uint8Array) => (string | Uint8Array)[];
 } {
   let window = FIRST;
   let sent = 0;
@@ -61,12 +74,40 @@ export function relayed(socket: Wire): {
   let waits: (() => void) | undefined;
 
   let came = 0;
+  let cameAt = 0;
   let late: ReturnType<typeof setTimeout> | undefined;
-  const tell = () => {
+  let lateAt = Infinity;
+  /** Whether the other end knows bundles, and whether each of the two sends them by now. */
+  let knows = false;
+  let bundles = false;
+  let getsBundles = false;
+  let held: Uint8Array[] = [];
+  let heldBytes = 0;
+  let holds: ReturnType<typeof setTimeout> | undefined;
+
+  const told = () => {
     clearTimeout(late);
     late = undefined;
-    socket.send(String(came));
+    lateAt = Infinity;
     came = 0;
+  };
+  const tell = () => {
+    if (knows) return sendBundle();
+    socket.send(`0${came}`);
+    told();
+  };
+  const tellIn = (ms: number) => {
+    const at = performance.now() + ms;
+    if (at >= lateAt) return;
+    clearTimeout(late);
+    lateAt = at;
+    late = setTimeout(tell, ms);
+  };
+  const had = (bytes: number, isUrgent: boolean) => {
+    came += bytes;
+    cameAt = performance.now();
+    if (came >= TELL) tell();
+    else tellIn(isUrgent || came > LITTLE ? TELL_MS : TELL_LITTLE_MS);
   };
 
   const goOn = () => {
@@ -74,17 +115,49 @@ export function relayed(socket: Wire): {
     waits = undefined;
   };
   // The last frame may go beyond it, or a small window would never show that the line could take more.
-  const hasRoom = () => sent - taken < (performance.now() - alone > looksAfter ? 1 : window);
-  const heard = (bytes: number) => {
+  const hasRoom = (inMs = 0) => sent - taken < (performance.now() + inMs - alone > looksAfter ? 1 : window);
+  const goes = (bytes: number) => {
+    const at = performance.now();
+    const isAlone = sent === taken;
+    if (isAlone) alone = at;
+    sent += bytes;
+    underway.push({ at, sent, taken, isAlone });
+  };
+  /** With all that was held, and what is to be told. */
+  const sendBundle = () => {
+    clearTimeout(holds);
+    holds = undefined;
+    if (!bundles) socket.send(BUNDLES);
+    bundles = true;
+    if (held.length > 0) goes(heldBytes);
+    const all = new Uint8Array(BUNDLE_HEAD + 4 * held.length + heldBytes);
+    const view = new DataView(all.buffer);
+    view.setUint32(0, came);
+    view.setUint16(4, came > 0 ? Math.min(performance.now() - cameAt, 0xffff) : 0);
+    // It would wait for the word of this, or would before one that takes its time is there.
+    view.setUint8(6, hasRoom(TELL_LITTLE_MS) ? 0 : 1);
+    let at = BUNDLE_HEAD;
+    for (const frame of held) {
+      view.setUint32(at, frame.length);
+      all.set(frame, at + 4);
+      at += 4 + frame.length;
+    }
+    held = [];
+    heldBytes = 0;
+    told();
+    socket.send(all);
+  };
+  /** `ago`: how long the other end has kept this to itself. */
+  const heard = (bytes: number, ago = 0) => {
     taken += bytes;
-    const now = performance.now();
+    const now = performance.now() - ago;
     let last;
     while (underway[0] && underway[0].sent <= taken) {
       last = underway.shift()!;
-      if (last.isAlone) trip = now - last.at;
+      if (last.isAlone) trip = Math.max(1, now - last.at);
     }
     if (last) {
-      const ms = now - last.at;
+      const ms = Math.max(1, now - last.at);
       const took = taken - last.taken;
       trip = Math.min(trip, ms);
       looksAfter = ms > trip + 1.2 * AHEAD_MS ? LOOK_SOON_MS : LOOK_MS;
@@ -105,34 +178,65 @@ export function relayed(socket: Wire): {
         if (hasRoom()) return undefined;
         return new Promise((resolve) => (waits = resolve));
       },
-      send: (data) => {
-        if (typeof data !== "string") {
-          const at = performance.now();
-          const isAlone = sent === taken;
-          if (isAlone) alone = at;
-          sent += data.length;
-          underway.push({ at, sent, taken, isAlone });
+      send: (data, mayWait = false) => {
+        if (typeof data === "string") return socket.send(data);
+        if (!knows) {
+          goes(data.length);
+          return socket.send(data);
         }
-        socket.send(data);
+        held.push(data);
+        heldBytes += data.length;
+        if (!mayWait || heldBytes > MOST_HELD) sendBundle();
+        else holds ??= setTimeout(sendBundle, HOLD_MS);
       },
       close: () => {
         clearTimeout(late);
+        clearTimeout(holds);
         goOn();
         socket.close();
       },
     },
-    /** What came, if it is for the connection. */
+    /** What of it is for the connection. */
     hear: (data) => {
       if (typeof data === "string") {
-        if (!/^\d{1,9}$/.test(data)) return data;
+        if (!/^\d{1,9}$/.test(data)) return [data];
+        if (data === BUNDLES) getsBundles = true;
+        knows ||= /^0\d/.test(data);
         // It cannot have had more than there was.
         heard(Math.min(Number(data), sent - taken));
-        return undefined;
+        return [];
       }
-      came += data.length;
-      if (came >= TELL) tell();
-      else late ??= setTimeout(tell, TELL_MS);
-      return data;
+      if (!getsBundles) {
+        had(data.length, true);
+        return [data];
+      }
+      const bundle = readBundle(data);
+      // The connection refuses it then.
+      if (!bundle) return [data];
+      const { frames, bytes, ago, isUrgent } = bundle;
+      if (bytes > 0) heard(Math.min(bytes, sent - taken), ago);
+      if (frames.length > 0)
+        had(
+          frames.reduce((sum, frame) => sum + frame.length, 0),
+          isUrgent,
+        );
+      return frames;
     },
   };
+}
+
+/** Undefined: it is none. */
+function readBundle(data: Uint8Array) {
+  if (data.length < BUNDLE_HEAD) return undefined;
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const frames: Uint8Array[] = [];
+  let at = BUNDLE_HEAD;
+  while (at < data.length) {
+    if (at + 4 > data.length) return undefined;
+    const end = at + 4 + view.getUint32(at);
+    if (end > data.length) return undefined;
+    frames.push(data.subarray(at + 4, end));
+    at = end;
+  }
+  return { frames, bytes: view.getUint32(0), ago: view.getUint16(4), isUrgent: view.getUint8(6) === 1 };
 }

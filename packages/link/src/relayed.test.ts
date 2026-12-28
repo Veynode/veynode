@@ -39,8 +39,7 @@ async function connect() {
     await new Promise((resolve) => setTimeout(resolve, 1));
     const next = underway.shift();
     if (!next) return;
-    const heard = ends[next.to].hear(next.data);
-    if (heard !== undefined) connections[next.to].hear(heard);
+    for (const heard of ends[next.to].hear(next.data)) connections[next.to].hear(heard);
   };
   const until = async (is: () => boolean) => {
     while (!is()) await pass();
@@ -80,8 +79,8 @@ test("the words of a handshake go through as they are", () => {
   const { wire, hear } = relayed({ send: (data) => void sent.push(data), close: () => {} });
   wire.send('{"from":1}');
   expect(sent).toEqual(['{"from":1}']);
-  expect(hear('{"to":2}')).toBe('{"to":2}');
-  expect(hear("12")).toBeUndefined();
+  expect(hear('{"to":2}')).toEqual(['{"to":2}']);
+  expect(hear("12")).toEqual([]);
 });
 
 test("it fills a line and no more than that, also when the line changes", () => {
@@ -118,5 +117,98 @@ test("it fills a line and no more than that, also when the line changes", () => 
   expect(run(10)).toBeGreaterThan(0.85);
   expect(longest).toBeLessThan(500);
   clearInterval(goOn);
+  jest.useRealTimers();
+});
+
+/** One end, what it sent, and a frame that the other end sends it. */
+function end() {
+  const sent: (string | Uint8Array)[] = [];
+  const { wire, hear } = relayed({ send: (data) => void sent.push(data), close: () => {} });
+  return { wire, hear, take: () => sent.splice(0) };
+}
+/** Two ends that both know by now that the other one knows bundles. */
+function bundling() {
+  const [here, there] = [end(), end()];
+  here.wire.send(new Uint8Array(1));
+  for (const data of here.take()) there.hear(data);
+  jest.advanceTimersByTime(50);
+  for (const data of there.take()) here.hear(data);
+  here.wire.send(new Uint8Array(1));
+  for (const data of here.take()) there.hear(data);
+  there.wire.send(new Uint8Array(1));
+  for (const data of there.take()) here.hear(data);
+  return { here, there };
+}
+
+test("one from before gets each frame as it is, and hears of each soon", () => {
+  jest.useFakeTimers();
+  const { wire, hear, take } = end();
+  // Its digits never begin with a 0.
+  hear("10");
+  wire.send(Uint8Array.of(1, 2), true);
+  expect(take()).toEqual([Uint8Array.of(1, 2)]);
+  expect(hear(new Uint8Array(12))).toEqual([new Uint8Array(12)]);
+  jest.advanceTimersByTime(50);
+  expect(take().map(Number)).toEqual([12]);
+  jest.useRealTimers();
+});
+
+test("what may wait goes along with the next, in order, or by itself a moment later", () => {
+  jest.useFakeTimers();
+  const { here, there } = bundling();
+  here.wire.send(Uint8Array.of(1), true);
+  here.wire.send(Uint8Array.of(2), true);
+  expect(here.take()).toEqual([]);
+  here.wire.send(Uint8Array.of(3));
+  const [bundle, ...rest] = here.take();
+  expect(rest).toEqual([]);
+  expect(there.hear(bundle!)).toEqual([Uint8Array.of(1), Uint8Array.of(2), Uint8Array.of(3)]);
+  here.wire.send(Uint8Array.of(4), true);
+  jest.advanceTimersByTime(20);
+  expect(here.take().flatMap(there.hear)).toEqual([Uint8Array.of(4)]);
+  jest.useRealTimers();
+});
+
+test("how much came is said along with a frame, and by itself only after a while", () => {
+  jest.useFakeTimers();
+  const { here, there } = bundling();
+  jest.advanceTimersByTime(1000);
+  [here, there].forEach(({ take }) => take());
+  here.wire.send(new Uint8Array(100));
+  here.take().forEach(there.hear);
+  there.wire.send(new Uint8Array(1));
+  expect(there.take()).toHaveLength(1);
+  jest.advanceTimersByTime(1000);
+  expect(there.take()).toEqual([]);
+  here.wire.send(new Uint8Array(100));
+  here.take().forEach(there.hear);
+  jest.advanceTimersByTime(400);
+  expect(there.take()).toEqual([]);
+  jest.advanceTimersByTime(200);
+  expect(there.take()).toHaveLength(1);
+  jest.useRealTimers();
+});
+
+test("one that has no room left hears soon, also of little", () => {
+  jest.useFakeTimers();
+  const { here, there } = bundling();
+  // By now it wants to see how long a round trip takes, for which the line has to be empty.
+  jest.advanceTimersByTime(20_000);
+  [here, there].forEach(({ take }) => take());
+  here.wire.send(new Uint8Array(1));
+  jest.advanceTimersByTime(9800);
+  here.wire.send(new Uint8Array(1));
+  here.take().forEach(there.hear);
+  jest.advanceTimersByTime(60);
+  expect(there.take()).toHaveLength(1);
+  jest.useRealTimers();
+});
+
+test("a bundle that is not whole goes to the connection, which refuses it", () => {
+  jest.useFakeTimers();
+  const { here, there } = bundling();
+  here.wire.send(new Uint8Array(9));
+  const cut = (here.take()[0] as Uint8Array).slice(0, -1);
+  expect(there.hear(cut)).toEqual([cut]);
   jest.useRealTimers();
 });

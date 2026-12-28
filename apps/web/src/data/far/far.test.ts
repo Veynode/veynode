@@ -47,8 +47,7 @@ class Computer {
     )
     this.calls.set(socket, connection)
     socket.other = (data) => {
-      const heard = over.hear(data)
-      if (heard !== undefined) connection.hear(heard)
+      for (const heard of over.hear(data)) connection.hear(heard)
     }
     socket.onOver = () => connection.ended()
   }

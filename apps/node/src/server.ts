@@ -131,8 +131,8 @@ type Browser = {
 /** A browser's socket here, or its stream from another computer. */
 type Socket = {
   data: Browser;
-  /** `packs`: as with a `Stream`. On this computer nothing is packed. */
-  send(message: string | Uint8Array, packs?: boolean): unknown;
+  /** `packs`, `mayWait`: as with a `Stream`. On this computer nothing is packed, and nothing waits. */
+  send(message: string | Uint8Array, packs?: boolean, mayWait?: boolean): unknown;
   close(code?: number, reason?: string): void;
   /** Sends something long, which the rest may overtake. Not needed on this computer. */
   aside?: (message: string) => void;
@@ -145,6 +145,8 @@ type Local = Browser & { to?: string; stream?: Stream | undefined; isLocked: boo
 
 /** A prompt may have pictures and files in it: 40 MB as the composer counts, and a third more on the way. */
 const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
+/** What screen-relay writes at the sixth byte of a message with sound. */
+const DESKTOP_SOUND = 8;
 const SYSTEM = isWindows ? "windows" : process.platform === "darwin" ? "mac" : "linux";
 
 const DAY_MS = 86_400_000;
@@ -1077,7 +1079,8 @@ export function serve(options: ServerOptions) {
       const { watching, opened } = desktop.watch(
         control,
         {
-          send: (message) => void socket.send(packFrame(channel, message)),
+          // Its sound comes in 50 pieces a second, which may go along with the pictures.
+          send: (message) => void socket.send(packFrame(channel, message), false, message[5] === DESKTOP_SOUND),
           closed: (taken) => send(socket, { event: "desktop_closed", channel, taken }),
         },
         { sound, display, comesBack, after: data.channels.get(channel) },

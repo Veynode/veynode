@@ -25,6 +25,17 @@ const PROGRAMS = [
   ["agent-browser", "cli/"],
 ] as const;
 
+/** A library that comes compiled, and what is compiled into it: its own package says nothing of that. */
+const LIBRARY = "node-datachannel";
+const IN_LIBRARY = [
+  ["libdatachannel", "MPL-2.0", "paullouisageneau/libdatachannel", "LICENSE"],
+  ["libjuice", "MPL-2.0", "paullouisageneau/libjuice", "LICENSE"],
+  ["usrsctp", "BSD-3-Clause", "sctplab/usrsctp", "LICENSE.md"],
+  ["libsrtp", "BSD-3-Clause", "cisco/libsrtp", "LICENSE"],
+  ["plog", "MIT", "SergiusTheBest/plog", "LICENSE"],
+  ["OpenSSL", "Apache-2.0", "openssl/openssl", "LICENSE.txt"],
+] as const;
+
 /** Something that others made. */
 export type Part = {
   /** No other one has it. */
@@ -82,8 +93,8 @@ export async function notices(of: keyof typeof OURS): Promise<{ text: string; pa
   for (const folder of OURS[of]) add(realpathSync(join(ROOT, folder)));
 
   if (of === "programs") {
-    // Of the packages only these two have one.
-    const theirs = PROGRAMS.map(([name]) => name as string);
+    // Of the packages only these have one, or are one.
+    const theirs = [...PROGRAMS.map(([name]) => name as string), LIBRARY];
     const kept = [...parts.values()].filter(({ name }) => theirs.includes(name));
     const texts = kept.map(({ name, version }) => [`${name} ${version}`, found.get(`${name} ${version}`)!] as const);
     parts.clear();
@@ -95,6 +106,19 @@ export async function notices(of: keyof typeof OURS): Promise<{ text: string; pa
       ...{ id: "bun", name: "bun", version: Bun.version, licence: "MIT", isProgram: true, isOurs: true, needs: [] },
       url: `https://github.com/oven-sh/bun/releases/tag/bun-v${Bun.version}`,
     });
+    const library = [...parts.values()].find(({ name }) => name === LIBRARY)!;
+    // As SPDX writes it.
+    library.licence = "MPL-2.0";
+    for (const [name, licence, repo, file] of IN_LIBRARY) {
+      const url = `https://github.com/${repo}`;
+      found.set(
+        `${name}, in ${LIBRARY}`,
+        `Licence: ${licence}. Its source: ${url}\n\n${await fileOnGitHub(repo, "HEAD", file)}`,
+      );
+      // Which version, that package does not say.
+      parts.set(name, { id: name, name, licence, url, needs: [] });
+      library.needs.push(name);
+    }
     for (const [program, folder] of PROGRAMS) {
       const its = [...parts.values()].find(({ name }) => name === program)!;
       its.isProgram = true;
@@ -116,7 +140,7 @@ export async function notices(of: keyof typeof OURS): Promise<{ text: string; pa
     }
   } else if (of === "code") {
     for (const { id, name, version } of [...parts.values()])
-      if (PROGRAMS.some(([program]) => program === name)) {
+      if (name === LIBRARY || PROGRAMS.some(([program]) => program === name)) {
         parts.delete(id);
         found.delete(`${name} ${version}`);
       }

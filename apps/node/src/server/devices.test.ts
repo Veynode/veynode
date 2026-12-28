@@ -8,6 +8,7 @@ import { join } from "node:path";
 
 import { AccountStore } from "../store/account-store";
 import { Devices, nameOfMac, pack } from "./devices";
+import { dial } from "./dial";
 
 const ends: (() => unknown)[] = [];
 afterEach(async () => {
@@ -23,6 +24,7 @@ async function account() {
   type Socket = Bun.ServerWebSocket<string | undefined>;
   const calls = new Map<string, { ends: Socket[]; answered: () => void }>();
   let called = 0;
+  let relayed = 0;
   const relay = Bun.serve<string | undefined>({
     // Without a host it may get a port that another program has on 127.0.0.1, which then answers instead.
     hostname: "127.0.0.1",
@@ -56,11 +58,11 @@ async function account() {
         call.ends.push(socket);
         call.answered();
       },
-      message: (socket, message) =>
-        void calls
-          .get(socket.data!)!
-          .ends.find((one) => one !== socket)
-          ?.send(message),
+      message: (socket, message) => {
+        relayed++;
+        const other = calls.get(socket.data!)!.ends.find((one) => one !== socket);
+        other?.send(message);
+      },
       close: (socket) => calls.get(socket.data ?? "")?.ends.forEach((one) => one.close()),
     },
   });
@@ -85,13 +87,16 @@ async function account() {
     };
     signIn([]);
     let port = 0;
+    /** What it says of where it is. */
+    const place = { isHidden: false };
     let told = 0;
     const heard: string[] = [];
     const devices = new Devices({
       store,
       name: () => name,
       port: 0,
-      addresses: (at) => [`127.0.0.1:${(port = at)}`],
+      dial,
+      addresses: (at) => [`127.0.0.1:${place.isHidden ? 1 : (port = at)}`],
       devices: async () => (store.now()?.directory.devices ?? []).map((one) => ({ ...one, ...one.certificate.claims })),
       serve: (page, { port: from }, aside) => {
         page.onMessage = (data) => {
@@ -103,7 +108,7 @@ async function account() {
       onChange: () => told++,
       onOff: () => {},
     });
-    const one = { id, name, certificate, store, devices, signIn, heard, port: () => port, told: () => told };
+    const one = { place, id, name, certificate, store, devices, signIn, heard, port: () => port, told: () => told };
     all.set(id, one);
     ends.push(
       () => rmSync(home, { recursive: true, force: true }),
@@ -115,7 +120,7 @@ async function account() {
   const quiet = async () => {
     while (relay.pendingWebSockets > 0) await Bun.sleep(1);
   };
-  return { add, called: () => called, quiet };
+  return { add, called: () => called, relayed: () => relayed, quiet };
 }
 /** What these computers hear of the account. */
 const tell = (computers: One[], members: One[]) =>
@@ -154,6 +159,78 @@ test("two computers find each other through the relay, and are in the local netw
   expect(called()).toBe(1);
   expect(await page(mini, mac, "back").first).toBe("Mac to 7: back");
   expect(called()).toBe(1);
+});
+
+test.each([
+  ["once the other computer is near", false],
+  ["also when the other computer is in another network", true],
+])("a connection over the relay goes on without it %s", async (_, isHidden) => {
+  const { add, called, relayed } = await account();
+  const [mac, mini] = [await add("Mac"), await add("Mini")];
+  await tell([mac, mini], [mac, mini]);
+  mini.place.isHidden = true;
+  const stream = mac.devices.open(mini.id, 7);
+  const heard: string[] = [];
+  let next: (() => void) | undefined;
+  stream.onMessage = (data) => {
+    heard.push(String(data));
+    next?.();
+  };
+  const say = async () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    next = resolve;
+    stream.send(String(heard.length));
+    await promise;
+  };
+  await say();
+  mini.place.isHidden = isHidden;
+  // Until a hundred in a row went another way.
+  for (let [before, at] = [relayed(), 0]; at < 100; at++) {
+    await say();
+    if (relayed() !== before) [before, at] = [relayed(), 0];
+  }
+  expect(called()).toBe(1);
+  expect(heard).toEqual(heard.map((_, at) => `Mini to 7: ${at}`));
+});
+
+/** Hands on to this port, later. */
+function slowDoor(port: number, ms: number): number {
+  const early = new WeakMap<object, Uint8Array[]>();
+  const door = Bun.listen<{ to?: Bun.Socket }>({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: {
+      open: async (from) => {
+        from.data = {};
+        early.set(from, []);
+        await Bun.sleep(ms);
+        const socket = {
+          data: (_: unknown, bytes: Uint8Array) => void from.write(bytes),
+          close: () => void from.end(),
+        };
+        from.data.to = await Bun.connect({ hostname: "127.0.0.1", port, socket });
+        for (const bytes of early.get(from)!) from.data.to.write(bytes);
+      },
+      data: (from, bytes) => void (from.data.to?.write(bytes) ?? early.get(from)!.push(new Uint8Array(bytes))),
+      close: (from) => void from.data.to?.end(),
+    },
+  });
+  ends.push(() => door.stop(true));
+  return door.port;
+}
+
+test("a computer that only answers by its name, and just in time, is reached", async () => {
+  const { add, called } = await account();
+  const [mac, mini] = [await add("Mac"), await add("Mini")];
+  await tell([mac, mini], [mac, mini]);
+  // It listens from then on.
+  await page(mini, mac, "hello").first;
+  const before = called();
+  const silent = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data: () => {} } });
+  ends.push(() => silent.stop(true));
+  mac.store.setAddresses(mini.id, [`127.0.0.1:${silent.port}`, `localhost:${slowDoor(mini.port(), 750)}`]);
+  expect(await page(mac, mini, "hello").first).toBe("Mini to 7: hello");
+  expect(called()).toBe(before);
 });
 
 test("without the gateway a computer may be there whose address is known", async () => {

@@ -208,11 +208,11 @@ test("somebody who repeats a first message is never taken for that computer", as
   await Promise.all([a.until("ready Server"), b.until("ready Laptop")]);
   const victim = side();
   const again = Connection.answer({ send: () => {}, close: () => {} }, server, me("Server"), victim.on, () => true);
-  again.hear(seen[0]!);
+  void again.hear(seen[0]!);
   // A frame of the old conversation does not open in the new one.
   await Bun.sleep(0);
   while (victim.said.length === 0) {
-    again.hear(seen.find((data) => typeof data !== "string")!);
+    void again.hear(seen.find((data) => typeof data !== "string")!);
     await Bun.sleep(1);
   }
   expect(victim.said).toHaveLength(1);
@@ -275,8 +275,13 @@ test("connections begun at different times say at the same moment that they are 
     while (pairs.some(({ seen }, i) => seen.length < before[i]! + 3))
       await new Promise((resolve) => setImmediate(resolve));
 
+    // From then on the one that answers says nothing by itself.
+    jest.advanceTimersByTime(15_000);
+    for (let at = 0; at < 100; at++) await new Promise((resolve) => setImmediate(resolve));
+    expect(pairs.map(({ seen }, i) => seen.length - before[i]!)).toEqual([5, 5]);
+
     const { a, one } = pairs[0]!;
-    one.hear = () => {};
+    one.hear = async () => {};
     jest.advanceTimersByTime(44_000);
     expect(a.said).toEqual(["ready Server"]);
     jest.advanceTimersByTime(1000);

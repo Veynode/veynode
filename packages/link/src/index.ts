@@ -4,4 +4,8 @@ export * from "./connection";
 export * from "./login-line";
 export * from "./page-address";
 export * from "./page-login";
+export * from "./ranking";
 export * from "./relayed";
+export * from "./rtc";
+export * from "./ways";
+export * from "./wide";

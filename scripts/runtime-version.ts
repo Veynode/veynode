@@ -18,7 +18,7 @@ const OWN: Record<string, string> = {
   win32: "scripts/bring-for-windows.ts",
 };
 /** Their licences go along, and the packages have their programs in them. */
-const PROGRAMS = /^(agent-desktop|agent-browser|@agent-browser\/.*)$/;
+const PROGRAMS = /^(agent-desktop|agent-browser|@agent-browser\/.*|node-datachannel|@node-datachannel\/.*)$/;
 
 /** The scripts it is made by, each with those it imports and without its comments. */
 async function sources() {

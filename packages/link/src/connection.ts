@@ -3,7 +3,7 @@ import { untilPulse } from "@veynode/protocol";
 import { z } from "zod";
 
 /** `host:port`, and nothing that could make another address of it. */
-const ADDRESS = /^[\w.-]{1,200}:\d{1,5}$/;
+export const ADDRESS = /^[\w.-]{1,200}:\d{1,5}$/;
 
 /** What a connection needs of a socket. The one who has the socket hands on what comes, to `hear` and `ended`. */
 export type Wire = {
@@ -16,6 +16,13 @@ export type Wire = {
   room?: () => Promise<void> | undefined;
   /** Makes it shorter (`deflate-raw`), where the line is slow enough to be worth it. Undefined: this one is to stay. */
   pack?: (bytes: Uint8Array) => Uint8Array | undefined;
+  /**
+   * It can also lead there without the relay (`Ways`). What its two ends tell each other for that goes over the
+   * connection, where no relay reads it or changes it. `begin`: the other end can do that too.
+   */
+  direct?:
+    | { begin: (signal: (message: unknown) => void, starts: boolean) => void; hear: (message: unknown) => void }
+    | undefined;
 };
 
 const about = z.object({
@@ -24,6 +31,8 @@ const about = z.object({
   addresses: z.array(z.string().regex(ADDRESS)).max(16),
   /** The longest message it takes packed, as long as it was before. Without it none: it is older, or cannot. */
   unpacks: z.number().optional(),
+  /** Whether it can also be reached without the relay. */
+  direct: z.boolean().optional(),
 });
 type Frame = { bytes: Uint8Array; mayWait: boolean };
 /** What a computer says of itself, first of all. */
@@ -49,7 +58,7 @@ export type Events = {
   closed: (reason: Error) => void;
 };
 
-const Kind = { about: 0, open: 1, text: 2, binary: 3, close: 4, ping: 5 } as const;
+const Kind = { about: 0, open: 1, text: 2, binary: 3, close: 4, ping: 5, direct: 6 } as const;
 /** `[u8 kind][u32 stream][payload]` */
 const HEAD = 5;
 /** On the kind of a frame: the next one of its stream goes on where it ends. */
@@ -78,6 +87,8 @@ const HANDSHAKE_MS = 10_000;
 /** Until there is a session the other side is a stranger, and has nothing long to say. */
 const MAX_FROM_STRANGER = 8000;
 const QUIET_MS = 40_000;
+/** Longer than from one pulse to the next. */
+const PINGED_MS = 20_000;
 
 const nothing = new Uint8Array();
 const encoder = new TextEncoder();
@@ -101,6 +112,8 @@ export class Connection {
   #unpacks = 0;
   #closed = false;
   #heardAt = Date.now();
+  /** When the other side last pinged. */
+  #pingedAt = 0;
   /** Frames are sealed, sent and opened one after another. */
   #sealing = Promise.resolve();
   #hearing = Promise.resolve();
@@ -142,11 +155,11 @@ export class Connection {
     return connection;
   }
 
-  /** Something came on the wire. */
-  hear(data: string | Uint8Array): void {
+  /** Something came on the wire. Until it is opened and handed on. */
+  hear(data: string | Uint8Array): Promise<void> {
     this.#heardAt = Date.now();
-    if (!this.#session && data.length > MAX_FROM_STRANGER) return this.#end(new Error("Not a handshake"));
-    this.#hearing = this.#hearing
+    if (!this.#session && data.length > MAX_FROM_STRANGER) this.#end(new Error("Not a handshake"));
+    return (this.#hearing = this.#hearing
       .then(async () => {
         if (this.#closed) return;
         if (typeof data !== "string") {
@@ -158,7 +171,7 @@ export class Connection {
         this.#handshake = undefined;
         await handshake(JSON.parse(data));
       })
-      .catch((error: unknown) => this.#end(error instanceof Error ? error : new Error(String(error))));
+      .catch((error: unknown) => this.#end(error instanceof Error ? error : new Error(String(error)))));
   }
 
   /** The wire is gone. What came before that is still heard. */
@@ -183,7 +196,13 @@ export class Connection {
     this.#send(
       Kind.about,
       0,
-      encoder.encode(JSON.stringify({ ...this.me, unpacks: canUnpack() ? MOST_PACKED : undefined })),
+      encoder.encode(
+        JSON.stringify({
+          ...this.me,
+          unpacks: canUnpack() ? MOST_PACKED : undefined,
+          direct: this.wire.direct && true,
+        }),
+      ),
     );
     this.#beat();
   }
@@ -191,7 +210,8 @@ export class Connection {
   #beat(): void {
     this.#ping = setTimeout(() => {
       if (Date.now() - this.#heardAt > QUIET_MS) return this.#end(new Error("The other computer has gone quiet"));
-      this.#send(Kind.ping, 0, nothing);
+      // Each ping of the other side is answered, which says as much. A relay counts its messages.
+      if (!this.started || Date.now() - this.#pingedAt > PINGED_MS) this.#send(Kind.ping, 0, nothing);
       this.#beat();
     }, untilPulse());
   }
@@ -211,7 +231,12 @@ export class Connection {
       clearTimeout(this.#late);
       this.#ready = true;
       this.#unpacks = said.unpacks ?? 0;
-      if (!this.on.ready(this.#key, said)) this.close();
+      if (!this.on.ready(this.#key, said)) return this.close();
+      if (said.direct)
+        this.wire.direct?.begin(
+          (message) => this.#send(Kind.direct, 0, encoder.encode(JSON.stringify(message))),
+          this.started,
+        );
       return;
     }
     if (kind & PACKED) {
@@ -225,8 +250,11 @@ export class Connection {
       case Kind.ping:
         // A browser lets the timers of a tab out of sight run once a minute, which is too seldom for the other side. It
         // still hears at once. Only one side answers, or it would never end.
+        this.#pingedAt = Date.now();
         if (this.started) this.#send(Kind.ping, 0, nothing);
         return;
+      case Kind.direct:
+        return this.wire.direct?.hear(JSON.parse(decoder.decode(payload)));
       case Kind.open:
         if (stream || id % 2 === this.#nextStream % 2) throw new Error("This stream is not theirs to open");
         return this.on.stream(this.#stream(id), decoder.decode(payload));

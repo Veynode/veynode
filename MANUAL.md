@@ -50,6 +50,10 @@ What they say to each other is encrypted from end to end, with keys that only yo
 
 ## A gateway of your own
 
+A phone or a browser reaches your computer over the relay of a gateway. While much goes between the two, such as a desktop or a file, they try to reach each other straight, without the relay, and go back to it when that breaks off or their networks do not allow it. The two then know each other's address, and to find its own each asks a server of Cloudflare's (`stun.cloudflare.com`), which hears nothing else.
+
+Two computers in one network never need the relay, and in different networks they try to reach each other straight as a phone does. When there is also a cable between them, such as Thunderbolt, they use it by themselves while there is much to say, and go on over the network when it is pulled out. Of several ways the fastest is taken, and that is measured again all the time. There is nothing to set.
+
 The gateway has the accounts, the list of your devices and the relay between them. Instead of the one at veynode.com you can run your own, on any computer that the others reach:
 
 ```bash

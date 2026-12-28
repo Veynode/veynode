@@ -59,6 +59,8 @@ export async function relaySocket(
 export function relayed(socket: Wire): {
   wire: Wire;
   hear: (data: string | Uint8Array) => (string | Uint8Array)[];
+  /** The socket leads there another way now. */
+  moved: () => void;
 } {
   let window = FIRST;
   let sent = 0;
@@ -195,6 +197,10 @@ export function relayed(socket: Wire): {
         goOn();
         socket.close();
       },
+    },
+    moved: () => {
+      trip = Infinity;
+      looksAfter = LOOK_SOON_MS;
     },
     /** What of it is for the connection. */
     hear: (data) => {

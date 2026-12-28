@@ -82,6 +82,7 @@ import { McpServers, type OwnPrograms } from "./mcp/servers";
 import { SignInTabs } from "./mcp/sign-in-tabs";
 import { isWindows, responsibleProgram, toAllow } from "./programs";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
+import { dial } from "./server/dial";
 import { Notices } from "./server/notices";
 import { type NoticeProgram, SystemNotices } from "./server/system-notices";
 import { isPushService, MOST_PUSHED, pushed, pushTo } from "./server/push";
@@ -624,6 +625,7 @@ export function serve(options: ServerOptions) {
     devices: () => account.devices(),
     name,
     serve: serveRemote,
+    dial,
     onChange: () => {
       const told: NodeMessage = { event: "computers", ...devicesNow() };
       for (const socket of sockets) if (!socket.data.remote) send(socket, told);

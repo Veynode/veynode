@@ -39,7 +39,7 @@ async function connect() {
     await new Promise((resolve) => setTimeout(resolve, 1));
     const next = underway.shift();
     if (!next) return;
-    for (const heard of ends[next.to].hear(next.data)) connections[next.to].hear(heard);
+    for (const heard of ends[next.to].hear(next.data)) void connections[next.to].hear(heard);
   };
   const until = async (is: () => boolean) => {
     while (!is()) await pass();

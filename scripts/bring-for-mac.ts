@@ -42,6 +42,7 @@ export async function bringForMac(dist: string): Promise<void> {
   await sign("computer/agent-desktop");
   await sign("browser/agent-browser");
   await sign("screen-relay/relay-engine");
+  await sign("direct/node_datachannel.node");
   await sign("veynode", "--entitlements", entitlements);
   rmSync(entitlements);
 }

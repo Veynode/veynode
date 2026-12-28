@@ -1,6 +1,6 @@
 /**
  * Puts the programs that are not ours beside the compiled node: agent-desktop, for computer use, agent-browser, for web
- * pages, and the engine of screen-relay, for the desktop. What only one system has is in its `bring-for-<system>.ts`:
+ * pages, the engine of screen-relay, for the desktop, and what speaks WebRTC. What only one system has is in its `bring-for-<system>.ts`:
  * here it would be a new runtime for all of them (runtime-version.ts).
  * `bun scripts/bring-programs.ts <dist>`, after the node itself is built there.
  *
@@ -51,14 +51,29 @@ cpSync(join(import.meta.dir, "../apps/node/node_modules/agent-browser/skill-data
   dereference: true,
 });
 
-/**
- * The program for that kind of computer, which is a package of its own. Bun installs only the one for this computer, so
- * it comes from npm, as bun.lock has its sum.
- */
-async function agentBrowser(): Promise<Blob> {
+const direct = join(dist, "direct");
+rmSync(direct, { recursive: true, force: true });
+mkdirSync(direct, { recursive: true });
+/** How a browser gets here without the relay: apps/node/src/server/dial.ts loads it. */
+await Bun.write(
+  join(direct, "node_datachannel.node"),
+  await fileOf(
+    `@node-datachannel/${kind}${kind.startsWith("linux-") ? "-gnu" : end ? "-msvc" : ""}`,
+    "node_datachannel.node",
+  ),
+);
+
+function agentBrowser(): Promise<Blob> {
   // For Windows there is one kind, which also runs on an ARM processor.
   const its = end ? "win32-x64-msvc" : `${kind}${kind.startsWith("linux-") ? "-gnu" : ""}`;
-  const name = `@agent-browser/cli-${its}`;
+  return fileOf(`@agent-browser/cli-${its}`, `bin/agent-browser${end}`);
+}
+
+/**
+ * A file of the package for that kind of computer. Bun installs only the one for this computer, so it comes from npm, as
+ * bun.lock has its sum.
+ */
+async function fileOf(name: string, file: string): Promise<Blob> {
   const lock = readFileSync(join(import.meta.dir, "../bun.lock"), "utf8");
   const [, version, sum] = lock.match(new RegExp(`"${name}": \\["${name}@([^"]+)", "", .*"sha512-([^"]+)"\\]`)) ?? [];
   if (!version || !sum) throw new Error(`bun.lock has no ${name}`);
@@ -66,8 +81,8 @@ async function agentBrowser(): Promise<Blob> {
   const bytes = await response.bytes();
   if (new Bun.CryptoHasher("sha512").update(bytes).digest("base64") !== sum)
     throw new Error(`${name} is not what bun.lock says`);
-  const program = (await new Bun.Archive(bytes).files()).get(`package/bin/agent-browser${end}`);
-  if (!program) throw new Error(`${name} has no program`);
+  const program = (await new Bun.Archive(bytes).files()).get(`package/${file}`);
+  if (!program) throw new Error(`${name} has no ${file}`);
   return program;
 }
 

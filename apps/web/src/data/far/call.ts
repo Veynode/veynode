@@ -1,8 +1,9 @@
-import { Connection, relayed, relaySocket, type Stream, type Wire } from "@veynode/link"
+import { Connection, farWire, relaySocket, type Stream, type Wire } from "@veynode/link"
 import { RelayEnd } from "@veynode/protocol"
 
 import { account, GATEWAY_AT } from "./account"
 import { browserName } from "./browser-name"
+import { dialer } from "./dial"
 import { kept } from "./kept"
 
 /** The relay waits ten seconds for the computer. A network that swallows everything says nothing for minutes. */
@@ -18,17 +19,31 @@ type Call = {
   closed: (code?: number) => void
 }
 
-/** Calls a computer of the account through the relay. What is said is encrypted from here to there. Returns what ends it. */
+/** Calls `then` when this device is in another network, where the browser says so. Returns what ends that. */
+function moves(then: () => void): () => void {
+  // Safari and Firefox have none.
+  const { connection } = navigator as Navigator & { connection?: EventTarget }
+  addEventListener("online", then)
+  connection?.addEventListener("change", then)
+  return () => {
+    removeEventListener("online", then)
+    connection?.removeEventListener("change", then)
+  }
+}
+
+/** Calls a computer of the account through the relay, and goes on without it while it can and is worth it. What is said is encrypted from here to there. Returns what ends it. */
 export function call(computerId: string, on: Call): () => void {
   let socket: WebSocket | undefined
   let connection: Connection | undefined
   let code: number | undefined
   let heardAt = Date.now()
   let isOver = false
+  let forgets = () => {}
   const end = () => {
     if (isOver) return
     isOver = true
     clearTimeout(late)
+    forgets()
     removeEventListener("visibilitychange", look, true)
     connection?.close()
     socket?.close()
@@ -51,7 +66,12 @@ export function call(computerId: string, on: Call): () => void {
     if (isOver) return
     socket = new WebSocket(url, protocols)
     socket.binaryType = "arraybuffer"
-    const { wire, hear } = relayed(socket as Wire)
+    // It is heard on both ways to it.
+    const { wire, hear, hurry } = farWire(socket as Wire, dialer(), () => {
+      heardAt = Date.now()
+      return connection
+    })
+    forgets = moves(hurry)
     socket.onopen = () => {
       clearTimeout(late)
       connection = Connection.start(
@@ -71,7 +91,7 @@ export function call(computerId: string, on: Call): () => void {
     }
     socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
       heardAt = Date.now()
-      for (const heard of hear(typeof data === "string" ? data : new Uint8Array(data))) connection?.hear(heard)
+      hear(typeof data === "string" ? data : new Uint8Array(data))
     }
     socket.onclose = (event) => {
       code = event.code

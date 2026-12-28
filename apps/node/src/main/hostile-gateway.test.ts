@@ -19,9 +19,9 @@ import {
   askByScan,
   askOnPage,
   Connection,
+  farWire,
   readAsking,
   readScanned,
-  relayed,
   relaySocket,
   type SignedIn,
   type Stream,
@@ -42,6 +42,7 @@ import { WebPages } from "../bench/web/pages";
 import { McpConfigStore } from "../mcp/config";
 import { serve } from "../server";
 import { pack } from "../server/devices";
+import { dial } from "../server/dial";
 import { AccountStore } from "../store/account-store";
 import { ConfigStore } from "../store/config";
 import { FolderIconStore } from "../store/folder-icons";
@@ -259,7 +260,6 @@ function browser(name: string) {
   const call = async (to: string) => {
     const socket = new WebSocket(...(await relaySocket(store.now()!, { to })));
     socket.binaryType = "arraybuffer";
-    const over = relayed(socket as Wire);
     const opened = Promise.withResolvers<Stream>();
     const ended = Promise.withResolvers<string>();
     opened.promise.catch(() => {});
@@ -268,6 +268,7 @@ function browser(name: string) {
       ended.resolve(reason.message);
     };
     let connection: Connection | undefined;
+    const over = farWire(socket as Wire, dial, () => connection);
     socket.onopen = () => {
       connection = Connection.start(
         over.wire,
@@ -283,7 +284,7 @@ function browser(name: string) {
       );
     };
     socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
-      for (const heard of over.hear(typeof data === "string" ? data : new Uint8Array(data))) connection?.hear(heard);
+      over.hear(typeof data === "string" ? data : new Uint8Array(data));
     };
     socket.onclose = () => (connection ? connection.ended() : closed(new Error("Nobody is there")));
     const line = { onmessage: null, send: () => {} } as unknown as WebSocket;
@@ -635,3 +636,18 @@ test("the line that the person pastes into a terminal has nothing in it that the
     expect(await mac.ask("account/login_code", {}).catch(String)).toContain("did not answer with a login code");
   }
 });
+
+test("a phone reaches a computer without the gateway, which hears nothing of how, and no more once it is removed", async () => {
+  const seenBefore = hostile.seen.length;
+  const { ready, ask, ended } = await phone.call(mac.id());
+  await ready;
+  let straight = 0;
+  while (straight < 100) {
+    const before = hostile.seen.length;
+    await ask("folder/list", {});
+    straight = hostile.seen.length === before ? straight + 1 : 0;
+  }
+  expect(whatIsIn(hostile.seen.slice(seenBefore), { address: "candidate:", key: "fingerprint" })).toEqual([]);
+  await mac.ask("account/remove_device", { id: phone.store.now()!.identity.publicKey });
+  await ended;
+}, 20_000);

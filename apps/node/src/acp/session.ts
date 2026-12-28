@@ -349,6 +349,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   #endsBypass = false;
   /** They stopped it so that nothing goes on: what the turn may give back stays with what waits. */
   #stays = false;
+  /** What waits goes once the turn that the agent began by itself is over: the person did not want to wait for that. */
+  #sendsAfter = false;
   /** The turn is stopped to ask for the same anew. */
   #anew = false;
   /** A turn that the end of the node cut off begins again in a moment. */
@@ -1380,6 +1382,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       }
       return;
     }
+    this.#sendsAfter = sends && !this.#working;
     if (this.#working && this.#cancelled) return;
     this.#cancelled = true;
     if (how === "stop") this.#keepCut("stopped");
@@ -2877,10 +2880,20 @@ export class AgentSession extends BaseSession implements Correspondent {
         this.#cancelled = false;
         this.#keepCut(undefined);
         if (!this.#questions.isOpen) this.#setStatus(does ? "running" : "idle");
+        // Not at once: its process may be about to be let go of.
+        if (!does && this.#sendsAfter) setTimeout(() => this.#sendWaiting());
       }
       this.#stayAwake();
     }
     this.#restWhenIdle();
+  }
+
+  #sendWaiting(): void {
+    if (!this.#sendsAfter) return;
+    this.#sendsAfter = false;
+    if (this.over || this.#working || this.#worksElsewhere || this.#next().length === 0) return;
+    this.#later.stay();
+    this.#work = this.#workOn();
   }
 
   /** What waits, as pages get it: a secret that the person wrote into it themselves is not for all of them. */

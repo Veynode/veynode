@@ -2441,6 +2441,19 @@ test("an agent that goes on by itself after its turn is at work: it can ask, and
   });
 });
 
+test("what stayed after Stop goes with Send now, also while the agent does something by itself", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("go on");
+  await ask("session/open", { sessionId, after: 0 });
+  await written("prompted");
+  await ask("session/prompt", { sessionId, prompt: text("waits") });
+  await ask("session/cancel", { sessionId, stay: true });
+  // In a turn of its own.
+  await entry("permission");
+  await ask("session/cancel", { sessionId });
+  expect(await entry("update")).toMatchObject({ update: { content: { text: "You said waits" } } });
+});
+
 test.each(["the agent", "the node"])(
   "when %s ends in a turn that the agent began by itself, the chat says so",
   async (who) => {

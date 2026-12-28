@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { answerOf, isWindows } from "../programs";
 import { fileAt } from "../store/download";
 import { removeFolder } from "../store/held";
+import { letToFront } from "./web/front";
 import { unzip } from "./web/unzip";
 
 /** From its maker, as Veynode ships none. The sum is of the one that was tried: another one is not installed. */
@@ -80,6 +81,7 @@ export async function changeDriver(
           VEYNODE_SETUP: join(folder, "VBCABLE_Setup_x64.exe"),
           VEYNODE_DOES: step === "remove" ? "-u" : "-i",
         };
+        letToFront();
         await confirmed(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", SET_UP], env);
       } else
         await onMac(
@@ -129,6 +131,7 @@ async function outcome(
 
 /** Where the person chooses the speakers. */
 export async function openSoundSettings(): Promise<void> {
+  letToFront();
   if (isWindows) await answerOf(["explorer.exe", "ms-settings:sound"], process.env);
   else await answerOf(["/usr/bin/open", "x-apple.systempreferences:com.apple.Sound-Settings.extension"], process.env);
 }

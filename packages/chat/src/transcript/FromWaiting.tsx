@@ -10,6 +10,8 @@ type FromWaitingProps = {
   rows: readonly { id: string }[]
   /** What comes is the past: nobody sees anything go. */
   still: boolean
+  /** The reader is at the end, or all of the talk is in view. */
+  atEnd: boolean
 }
 
 type Place = { x: number; y: number }
@@ -47,6 +49,8 @@ export class FromWaiting extends Component<FromWaitingProps> {
   override componentDidUpdate(_: FromWaitingProps, __: unknown, places: Places | null) {
     const area = this.props.area.current
     if (!places || !area || this.props.still || still()) return
+    // Further up the text stays where it is for the reader, and what waits goes down with its end, or it would lie on that.
+    if (!this.props.atEnd && ![...places.keys()].some((id) => rowOf(area, id))) return
     for (const [id, was] of places) if (!this.#from.has(id)) this.#from.set(id, was)
     this.#place()
     // Until a frame with them was painted the list may place its rows anew: as the next one comes, and once it has
@@ -70,9 +74,8 @@ export class FromWaiting extends Component<FromWaitingProps> {
   #place = () => {
     const placed = new Set<Element>()
     for (const [id, was] of this.#from) {
-      const name = `[data-row="${CSS.escape(id)}"]`
       const area = this.props.area.current
-      const row = area?.querySelector(`[role="listitem"] ${name}`) ?? area?.querySelector(`${WAITING} ${name}`)
+      const row = area && (rowOf(area, id) ?? area.querySelector(`${WAITING} ${named(id)}`))
       // Those that wait go together, with what is under them.
       const what = row?.closest(WAITING) ?? row
       if (!row || !what || placed.has(what)) continue
@@ -90,6 +93,10 @@ export class FromWaiting extends Component<FromWaitingProps> {
     return null
   }
 }
+
+const named = (id: string) => `[data-row="${CSS.escape(id)}"]`
+/** In the talk, once it does not wait any more. */
+const rowOf = (area: Element, id: string) => area.querySelector(`[role="listitem"] ${named(id)}`)
 
 /** Something in it is moved by a script, as `lift` does. What CSS moves, as a skeleton, stays in its place. */
 const isFlying = (block: Element) =>

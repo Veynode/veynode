@@ -420,6 +420,47 @@ test("whoever is signed in stays so while the storage fails at the start", async
   expect(again.now().signedIn?.account).toBe("ann")
 })
 
+test("what is read as somebody signs out does not bring them back", async () => {
+  await signInWith(await computer("MacBook"))
+  await until(() => localStorage.getItem("veynode-signed-in") !== null)
+  const path = "./kept?raced"
+  const again = ((await import(path)) as typeof import("./kept")).kept
+  const loading = again.load()
+  // What it finds is from before.
+  again.setSignedIn(undefined)
+  await loading
+  await until(() => localStorage.getItem("veynode-signed-in") === null)
+  expect(again.now().signedIn).toBeUndefined()
+  expect(stored.get("kept")).toMatchObject({ signedIn: undefined })
+})
+
+test("who does not want to wait for a storage that fails for good can sign in again", async () => {
+  await signInWith(await computer("MacBook"))
+  await until(() => localStorage.getItem("veynode-signed-in") !== null)
+  const path = "./kept?given-up"
+  jest.useFakeTimers()
+  try {
+    const again = ((await import(path)) as typeof import("./kept")).kept
+    failures = Infinity
+    let isLoaded = false
+    void again.load().then(() => (isLoaded = true))
+    const wait = async (seconds: number) => {
+      for (let second = 0; second < seconds; second++) {
+        jest.advanceTimersByTime(1000)
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+    }
+    await wait(11)
+    expect([isLoaded, again.isStuck()]).toEqual([false, true])
+    again.giveUp()
+    await wait(7)
+    expect([isLoaded, again.isStuck()]).toEqual([true, false])
+  } finally {
+    failures = 0
+    jest.useRealTimers()
+  }
+})
+
 test("a storage that does not answer for long is told, and once it does the page goes on", async () => {
   await signInWith(await computer("MacBook"))
   await until(() => localStorage.getItem("veynode-signed-in") !== null)

@@ -23,7 +23,7 @@ const isMarked = () => {
     return false
   }
 }
-const mark = ({ signedIn }: Kept) => {
+const mark = ({ signedIn }: Pick<Kept, "signedIn">) => {
   try {
     if (signedIn) localStorage.setItem(MARK, "1")
     else localStorage.removeItem(MARK)
@@ -64,6 +64,8 @@ async function surely<T>(ask: (store: UseStore) => Promise<T>): Promise<T> {
 const known = ({ signedIn, config = defaultConfig }: Partial<Kept> = {}): Kept => ({ signedIn, config })
 
 let now = known()
+/** What was changed here and is not in the storage yet: what a read finds may be from before. */
+const unwritten: Partial<Kept> = {}
 const listeners = new Set<() => void>()
 /** The other tabs: one that hears of it reads anew what is kept. */
 const tabs = new BroadcastChannel("veynode-next")
@@ -76,7 +78,7 @@ function become(next: Kept): void {
 
 async function read(): Promise<void> {
   try {
-    const found = known(await surely((store) => get<Kept>(KEPT, store)))
+    const found = { ...known(await surely((store) => get<Kept>(KEPT, store))), ...unwritten }
     mark(found)
     become(found)
   } catch {
@@ -86,14 +88,15 @@ async function read(): Promise<void> {
 
 /** Here at once, and then in the storage, where another tab may have changed something else. */
 async function change(news: Partial<Kept>): Promise<void> {
+  Object.assign(unwritten, news)
   become({ ...now, ...news })
   try {
-    // A later change may have been written while this one was tried again.
-    const newest = () => ({
-      ...("signedIn" in news && { signedIn: now.signedIn }),
-      ...("config" in news && { config: now.config }),
-    })
-    await surely((store) => update<Kept>(KEPT, (before) => ({ ...known(before), ...newest() }), store))
+    // As they are then: a later change may have been written while this one was tried again.
+    let written: Partial<Kept> = {}
+    const add = (before?: Kept): Kept => ({ ...known(before), ...(written = { ...unwritten }) })
+    await surely((store) => update<Kept>(KEPT, add, store))
+    if (unwritten.signedIn === written.signedIn) delete unwritten.signedIn
+    if (unwritten.config === written.config) delete unwritten.config
     mark(now)
     tabs.postMessage(null)
   } catch {
@@ -125,6 +128,8 @@ export const kept = {
   load: () => (loaded ??= begin()),
   /** The storage has not said for long whether somebody is signed in. */
   isStuck: () => isStuck,
+  /** They rather sign in again than wait for it. A moment later nobody is signed in here, if it still fails then. */
+  giveUp: () => mark({ signedIn: undefined }),
   now: () => now,
   subscribe(listener: () => void): () => void {
     listeners.add(listener)

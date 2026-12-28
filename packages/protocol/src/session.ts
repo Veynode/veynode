@@ -537,7 +537,7 @@ export type SessionEntry =
   | { type: "turn_end"; stopReason: StopReason }
   /**
    * All before this was said in another chat (`session/branch`). `title`: what that was called then. `computer`: it was
-   * on that one, and has come from there (`session/move`). `left`: files with keys that this one does not have.
+   * on that one, and has come from there (`session/move`). `left`: what did not come along, such as files with keys.
    */
   | { type: "branch"; sessionId: string; title: string; computer?: string | undefined; left?: string[] | undefined }
   /** It goes on as that chat on another computer. */

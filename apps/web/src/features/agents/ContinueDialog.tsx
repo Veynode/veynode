@@ -40,6 +40,7 @@ const NOT_BACK = {
   changes: "Where this chat was, but it has changed since",
   work: TAKEN.work,
   chat: "Where this chat was, but that has gone on since",
+  unread: "Where this chat was, but it cannot be read now",
   branch: "Where this chat was, on another branch",
 } satisfies Record<NonNullable<NonNullable<PlacesThere["back"]>["taken"]>, string>
 
@@ -110,7 +111,7 @@ function Choices({ session, move, place, close }: ChoicesProps) {
   const env = (isNew && found?.env) || []
   const command = isNew ? found?.installs : undefined
   // In a terminal it may be at work too, which only its computer can see.
-  const waits = move.isBusy || found?.worksElsewhere === true
+  const waits = move.isBusy || found?.elsewhere !== undefined
 
   if (asks === "folder") {
     const used = sessions.flatMap(({ cwd, noFolder }) => (noFolder ? [] : [cwd]))
@@ -234,7 +235,10 @@ function Choices({ session, move, place, close }: ChoicesProps) {
         )}
         {waits && (
           <p className="px-3.5 text-sm text-muted-foreground">
-            It goes once {agentName} is done. Keep {computerInWords(move.here)} open until then.
+            {found?.elsewhere === "asks"
+              ? `${agentName} waits for you in a terminal. This chat goes once that is done.`
+              : `It goes once ${agentName} is done.`}{" "}
+            Keep {computerInWords(move.here)} open until then.
           </p>
         )}
       </DialogScroll>

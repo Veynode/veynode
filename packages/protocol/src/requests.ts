@@ -414,6 +414,8 @@ const requestSchemas = {
     /** What is in files such as `.env`, in base64. Without `data` one stays where it was. */
     env: z.array(z.object({ path: z.string().min(1).max(1000), data: z.string().max(400_000).optional() })).max(50),
     install: z.boolean().optional(),
+    /** Something was said in it in a terminal, maybe, that could not be read. */
+    unheard: z.boolean().optional(),
     /** The last commit it goes on from, and the tree that has what was not committed too. */
     state: z.object({ head: commit, tree: commit }),
     /** Where the chat works in the repository. */

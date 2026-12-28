@@ -36,6 +36,9 @@ agent({ name: "fake" })
   .onNotification(methods.agent.session.cancel, () => void (stopReason = "cancelled"))
   .onRequest(methods.agent.initialize, () => ({ protocolVersion: 1, agentCapabilities: { loadSession: true, mcpCapabilities: { acp: true } } }))
   .onRequest(methods.agent.session.load, async ({ params: { sessionId }, client }) => {
+    const { appendFileSync, existsSync } = await import("node:fs");
+    appendFileSync(process.argv[1] + ".loads", "1");
+    if (existsSync(process.argv[1] + ".mute")) throw new Error("No");
     // What was said here, and then in a terminal.
     for (const [sessionUpdate, text] of [["user_message_chunk", "[]"], ["user_message_chunk", "And the footer"], ["agent_message_chunk", "Done"]])
       await client.notify(methods.client.session.update, { sessionId, update: { sessionUpdate, messageId: text, content: { type: "text", text } } });
@@ -273,6 +276,12 @@ async function twoWithChat() {
   const [home, git, clone] = [folder(), realpathSync(folder()), realpathSync(folder())];
   writeFileSync(join(home, "agent.ts"), AGENT);
   const command = () => [process.execPath, join(home, "agent.ts")];
+  const loads = join(home, "agent.ts.loads");
+  /** How often an agent was asked for all that was said in a session, and whether it says it. */
+  const read = {
+    times: () => (existsSync(loads) ? readFileSync(loads, "utf8").length : 0),
+    fails: () => writeFileSync(join(home, "agent.ts.mute"), ""),
+  };
   /** How another program has the session of the chat on the Mac. */
   const terminal: { now?: Elsewhere } = {};
   const agents = (id: string, name: string) => {
@@ -326,7 +335,7 @@ async function twoWithChat() {
     run(home, "clone", "-q", here, copy);
     await begin(at, agent, copy);
   };
-  return { mac, mini, atMac, atMini, to, here, there, sessionId, agents, terminal, run, say, chatOf, cloneTo };
+  return { mac, mini, atMac, atMini, to, here, there, sessionId, agents, terminal, read, run, say, chatOf, cloneTo };
 }
 
 test("a chat goes on at another computer with what was not committed, and is archived here once it is there", async () => {
@@ -496,24 +505,70 @@ test("a chat goes once its agent is done, with its env files, and what it needs 
 
 describe("a chat that nobody looks at, and that its agent has open in a terminal", () => {
   test("goes once that is done, with what was said there", async () => {
-    const { mac, mini, atMac, atMini, to, there, sessionId, terminal, chatOf, cloneTo } = await twoWithChat();
+    const { mac, mini, atMac, atMini, to, there, sessionId, terminal, read, chatOf, cloneTo } = await twoWithChat();
     await cloneTo(atMini, "two", there);
     await atMac.ask("session/leave", { sessionId });
     terminal.now = { changedAt: Date.now() + 60_000, isOpen: true, works: true };
     const go = { sessionId, to, into: "beside" as const };
     await expect(atMac.ask("session/move", go)).rejects.toThrow("at work in this chat in a terminal");
-    expect(await atMac.ask("session/places", { sessionId, to })).toMatchObject({ worksElsewhere: true });
+    expect(await atMac.ask("session/places", { sessionId, to })).toMatchObject({ elsewhere: "works" });
 
     atMac.forget();
     await atMac.ask("session/move_when_done", go);
     await atMac.heard((one) => ("session" in one && one.session.move?.why?.includes("terminal") ? true : undefined));
+    terminal.now = { ...terminal.now, changedAt: Date.now() + 70_000, asks: true };
+    await atMac.heard((one) =>
+      "session" in one && one.session.move?.why?.includes("waits for you") ? true : undefined,
+    );
     expect((await chatOf(mac)).sessions[0]!.archivedAt).toBeUndefined();
+    expect(read.times()).toBe(0);
 
-    terminal.now = { ...terminal.now, works: false };
+    terminal.now = { changedAt: Date.now() + 80_000, isOpen: true, works: false };
     await atMac.heard((one) => ("session" in one && one.session.archivedAt !== undefined ? true : undefined));
     const taken = (await chatOf(mini)).sessions.find(({ cwd }) => cwd !== there)!;
     const { events } = await atMini.ask("session/open", { sessionId: taken.id, after: 0 });
     expect(JSON.stringify(events).split("And the footer")).toHaveLength(2);
+    expect(read.times()).toBe(1);
+  });
+
+  test("is tried again by itself when more was said there while it was packed", async () => {
+    const { mac, mini, atMac, atMini, to, there, sessionId, terminal, chatOf, cloneTo } = await twoWithChat();
+    await cloneTo(atMini, "two", there);
+    await atMac.ask("session/leave", { sessionId });
+    const { ask } = Others.prototype;
+    let looks = 0;
+    const spy = spyOn(Others.prototype, "ask").mockImplementation(async function (this: Others, ...asked) {
+      // The first is for the plan, the second for the move.
+      if (asked[2] === "session/find_copy" && ++looks === 2)
+        terminal.now = { changedAt: Date.now() + 60_000, isOpen: true, works: false };
+      return await ask.apply(this, asked);
+    } as typeof ask);
+    try {
+      await atMac.ask("session/move_when_done", { sessionId, to, into: "beside" });
+      await atMac.heard((one) => ("session" in one && one.session.archivedAt !== undefined ? true : undefined));
+      expect(looks).toBe(3);
+      expect((await chatOf(mac)).sessions[0]!.move).toBeUndefined();
+      expect((await chatOf(mini)).sessions).toHaveLength(2);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("goes also when that cannot be read, and says so, and does not go back over it", async () => {
+    const { mac, atMac, atMini, to, there, sessionId, terminal, read, chatOf, cloneTo } = await twoWithChat();
+    await cloneTo(atMini, "two", there);
+    await atMac.ask("session/leave", { sessionId });
+    read.fails();
+    terminal.now = { changedAt: Date.now() + 60_000, isOpen: true, works: false };
+    const moved = await atMac.ask("session/move", { sessionId, to, into: "beside" });
+    const { events } = await atMini.ask("session/open", { sessionId: moved.id, after: 0 });
+    expect(events.at(-1)).toMatchObject({ type: "branch", left: ["what was said in a terminal"] });
+
+    const toMac = (await chatOf(mac)).device!;
+    await atMini.others((all) => all.some((one) => one.id === toMac && one.online));
+    const go = { sessionId: moved.id, to: toMac };
+    expect((await atMini.ask("session/places", go))!.back).toMatchObject({ taken: "unread" });
+    expect((await atMini.ask("session/move", { ...go, into: "beside" })).id).not.toBe(sessionId);
   });
 
   test("is not written over by one that comes back", async () => {
@@ -527,8 +582,9 @@ describe("a chat that nobody looks at, and that its agent has open in a terminal
     const places = () => atMini.ask("session/places", { sessionId: moved.id, to: toMac });
     expect((await places())!.back?.taken).toBeUndefined();
     terminal.now = { changedAt: Date.now() + 60_000, isOpen: true, works: true };
-    expect((await places())!.back).toMatchObject({ taken: "chat" });
+    expect((await places())!.back).toMatchObject({ taken: "work" });
     terminal.now = { ...terminal.now, works: false };
+    expect((await places())!.back).toMatchObject({ taken: "chat" });
     const back = atMini.ask("session/move", { sessionId: moved.id, to: toMac, into: "back" });
     await expect(back).rejects.toThrow("has gone on there");
     expect(readFileSync(join(here, "src", "one"), "utf8")).toBe("one");

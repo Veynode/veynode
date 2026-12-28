@@ -610,10 +610,14 @@ export function serve(options: ServerOptions) {
     ...{ sessions, store: store, name },
     nameOf: (id) => devices.list().find((one) => one.id === id)?.name ?? "that computer",
     hasAgents: () => agents.installed().length > 0,
-    worksElsewhere: async (chat) => await following.worksElsewhere(chat),
+    // It is made later than this.
+    elsewhere: {
+      doing: async (chat) => await following.doing(chat),
+      catchUp: async (chat) => await following.catchUp(chat),
+    },
     ask: (...asked) => others.ask(...asked),
     isOnline: (id) => devices.list().some((one) => one.id === id && one.online),
-    stayAwake: (id, on) => awake.set(`move ${id}`, on),
+    stayAwake: (id, why) => awake.set(`move ${id}`, why === "works", why === "asks"),
     onGone: (id, taken, computer) =>
       notices.gone(id, {
         ...{ sessionId: taken.id, title: taken.title },

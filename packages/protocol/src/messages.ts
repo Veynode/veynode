@@ -82,8 +82,10 @@ export type Results = {
    * Null: no copy of the repository is known there. `env`: files such as `.env`, which Git ignores here, by their paths
    * in the repository. `installs`: the command that gets the packages of the project.
    */
-  /** `worksElsewhere`: as in `SessionState`. The chat can only go once that is done. */
-  "session/places": (PlacesThere & { env: string[]; installs?: string | undefined; worksElsewhere: boolean }) | null;
+  /** `elsewhere`: what another program does in it, such as its agent in a terminal. The chat can only go after that. */
+  "session/places":
+    | (PlacesThere & { env: string[]; installs?: string | undefined; elsewhere?: "works" | "asks" | undefined })
+    | null;
   /** `has`: which of the commits are there. */
   "session/find_copy": (PlacesThere & { has: string[] }) | null;
   "session/take": Session;
@@ -347,7 +349,9 @@ export type PlacesThere = {
   copy: string;
   beside: string;
   taken?: "changes" | "work" | undefined;
-  back?: { chat: string; folder: string; taken?: "changes" | "work" | "chat" | "branch" | undefined } | undefined;
+  back?:
+    | { chat: string; folder: string; taken?: "changes" | "work" | "chat" | "branch" | "unread" | undefined }
+    | undefined;
 };
 
 /** What a node sends: the answer to a request, or something that happened. */

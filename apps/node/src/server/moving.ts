@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 
 import { isBusy } from "../acp/base-session";
+import type { Doing, Following } from "../acp/following";
 import type { AgentSession } from "../acp/session";
 import type { Sessions } from "../acp/sessions";
 import { plainPath } from "../programs";
@@ -36,15 +37,12 @@ type Options = {
   name: () => string;
   nameOf: (computer: string) => string;
   isOnline: (computer: string) => boolean;
-  /** Keeps this computer from falling asleep while a chat is on its way. */
-  stayAwake: (sessionId: string, on: boolean) => void;
+  /** Keeps this computer from falling asleep for a chat that is to go. `asks`: that waits for the person first. */
+  stayAwake: (sessionId: string, why: Doing | undefined) => void;
   /** One goes by itself, as the person had said: `taken` is what it is there. */
   onGone: (sessionId: string, taken: Session, computer: string) => void;
-  /**
-   * Whether another program works in a chat, such as its agent in a terminal. What was said there is in its log then,
-   * also when no page has it open.
-   */
-  worksElsewhere: (chat: AgentSession) => Promise<boolean>;
+  /** Of what another program does in a chat, such as its agent in a terminal. */
+  elsewhere: Pick<Following, "doing" | "catchUp">;
   /** Whether a chat can have an agent here. */
   hasAgents: () => boolean;
   ask: <M extends Method>(computer: string, since: number, method: M, params: Params<M>) => Promise<Results[M]>;
@@ -57,7 +55,8 @@ const ELSEWHERE_MS = 2000;
 const KEPT = {
   command: "A command still runs in the background",
   prompt: "Something waits to be sent",
-  elsewhere: "Its agent is at work in a terminal",
+  works: "Its agent is at work in a terminal",
+  asks: "Its agent waits for you in a terminal",
 } as const;
 /** Of `session/find_copy`. */
 const MOST_CHATS = 50;
@@ -68,11 +67,22 @@ const WHY_NOT_BACK = {
   chat: "The chat it was on % is gone, or has gone on there. Choose a new folder.",
   work: "An agent is at work in its folder on %. Wait until it is done, or choose a new folder.",
   changes: "Its folder on % has changed since. Choose a new folder.",
+  unread: "What was said in it on % cannot be read now. Choose a new folder.",
   branch: "It is on another branch here than when it came, or that has lost commits. Choose a new folder.",
 } satisfies Record<NonNullable<NonNullable<PlacesThere["back"]>["taken"]>, string>;
 
-/** Another program works in the chat: it can go once that is done. */
-class WorksElsewhere extends Error {}
+/** Of what a chat did not bring along. */
+const UNHEARD = "what was said in a terminal";
+
+/** It cannot go now, but will by itself: `doing` has to end first. Without that it only has to be tried again. */
+class NotYet extends Error {
+  constructor(
+    message: string,
+    readonly doing?: Doing,
+  ) {
+    super(message);
+  }
+}
 
 /** Undefined for what is not in the home folder. */
 function inHome(path: string): string | undefined {
@@ -139,41 +149,41 @@ export class Moving {
 
   async #goes(id: string): Promise<void> {
     this.#timers.delete(id);
-    const { sessions, nameOf, isOnline, stayAwake, worksElsewhere } = this.#options;
-    if (this.#isClosed || !sessions.find(id)) return;
+    const { sessions, nameOf, isOnline, stayAwake, elsewhere } = this.#options;
+    if (this.#isClosed) return;
+    if (!sessions.find(id)) return stayAwake(id, undefined);
     const chat = sessions.withAgent(id);
-    // When that cannot be told, the move itself says why.
-    const isElsewhere = await worksElsewhere(chat).catch(() => false);
+    const doing = await elsewhere.doing(chat).catch(() => undefined);
     // Meanwhile the person may have removed it, or something changed: then it is looked at again anyway.
-    if (this.#isClosed || !sessions.find(id) || this.#under.has(id) || this.#timers.has(id)) return;
-    const { plan } = chat;
+    if (this.#isClosed || this.#under.has(id) || this.#timers.has(id)) return;
+    const { plan, keptBy } = chat;
     const { move } = chat.session;
-    if (!plan || !move) return;
+    const isGone = !sessions.find(id) || !plan || !move;
+    // Not when it goes on waiting: that would begin anew each time.
+    if (isGone || keptBy || !doing) stayAwake(id, undefined);
+    if (isGone) return;
     const computer = nameOf(plan.to);
     const waitFor = (why: string | undefined) => {
       if (move.why !== why) chat.setPlan(plan, { computer, why });
     };
-    const { keptBy } = chat;
     if (keptBy) return waitFor(keptBy === "work" ? undefined : KEPT[keptBy]);
-    const waitsElsewhere = () => {
-      waitFor(KEPT.elsewhere);
+    const waitsFor = (what: Doing) => {
+      waitFor(KEPT[what]);
+      stayAwake(id, what);
       this.#looksAgain(id, ELSEWHERE_MS);
     };
-    if (isElsewhere) return waitsElsewhere();
+    if (doing) return waitsFor(doing);
     if (!isOnline(plan.to)) return waitFor(notConnected(computer));
-    stayAwake(id, true);
     try {
       waitFor(undefined);
       await this.move({ sessionId: id, ...plan });
     } catch (error) {
       if (this.#isClosed || !sessions.find(id)) return;
-      if (error instanceof WorksElsewhere) return waitsElsewhere();
+      if (error instanceof NotYet) return error.doing ? waitsFor(error.doing) : this.#looksAgain(id, SETTLE_MS);
       const change = isOnline(plan.to)
         ? { why: (error as Error).message, failed: true as const }
         : { why: notConnected(computer) };
       chat.setPlan(plan, { computer, ...change });
-    } finally {
-      stayAwake(id, false);
     }
   }
 
@@ -181,9 +191,11 @@ export class Moving {
     const { sessionId } = params;
     if (this.#under.has(sessionId)) throw new Error("This chat is on its way already");
     this.#under.add(sessionId);
+    this.#options.stayAwake(sessionId, "works");
     try {
       return await this.#move(params);
     } finally {
+      this.#options.stayAwake(sessionId, undefined);
       this.#under.delete(sessionId);
     }
   }
@@ -191,10 +203,10 @@ export class Moving {
   async places({ sessionId, to, near }: Params<"session/places">): Promise<Results["session/places"]> {
     const { found, repository } = await this.#look(sessionId, to, near);
     if (!found) return null;
-    const worksElsewhere = await this.#options.worksElsewhere(this.#options.sessions.withAgent(sessionId));
+    const elsewhere = await this.#options.elsewhere.doing(this.#options.sessions.withAgent(sessionId));
     const { top, within } = repository;
     const { copy, beside, taken, back } = found;
-    return { copy, beside, taken, back, env: await envFilesOf(top), installs: installOf(top, within), worksElsewhere };
+    return { copy, beside, taken, back, env: await envFilesOf(top), installs: installOf(top, within), elsewhere };
   }
 
   async #look(sessionId: string, to: string, near: string | undefined) {
@@ -220,7 +232,7 @@ export class Moving {
     const { sessions, store, name, nameOf, ask } = this.#options;
     const chat = sessions.withAgent(sessionId);
     // First: what was said in a terminal since is something that a chat which arrived there does not have.
-    await this.#mustRestElsewhere(chat);
+    const unheard = await this.#mustRestElsewhere(chat);
     const arrived = await this.#asksWhetherArrived(chat, to);
     if (arrived) return arrived;
     chat.mustBeDone();
@@ -239,8 +251,9 @@ export class Moving {
       throw new Error(WHY_NOT_BACK[back?.taken ?? "chat"].replace("%", computer));
     const { bundle, ref, state } = await pack(top, found.has);
     // The person may have gone on with it meanwhile, here or in a terminal: then the files are not those of its log.
-    await this.#mustRestElsewhere(chat);
-    if (chat.events.seq !== seq) throw new Error("This chat has gone on meanwhile. Move it again.");
+    if (unheard) this.#mustRest(await this.#options.elsewhere.doing(chat));
+    else await this.#mustRestElsewhere(chat);
+    if (chat.events.seq !== seq) throw new NotYet("This chat has gone on meanwhile. Move it again.");
     const written = chat.leaving(back && twin?.seq);
     const files = store.filesToGive(sessionId, written, MOST_BYTES);
     const log = Bun.gzipSync(Buffer.from(written));
@@ -251,7 +264,7 @@ export class Moving {
       twins: chat.twinsToGive(back && twin?.seq).slice(-MOST_CHATS),
       from: { sessionId, computer: name() },
       env: await envToGive(top, env),
-      install,
+      ...{ install, unheard },
       ...{ title, agent, by, icon, files, ref, within, copy: found.copy, near, into },
       ...{ chat: back?.chat, known: back && twin?.move, state: { head: state.head, tree: state.tree } },
       config: chat.state.config as unknown as Record<string, unknown>[],
@@ -271,9 +284,25 @@ export class Moving {
     }
   }
 
-  async #mustRestElsewhere(chat: AgentSession): Promise<void> {
-    if (await this.#options.worksElsewhere(chat))
-      throw new WorksElsewhere("Its agent is at work in this chat in a terminal. Wait until it is done.");
+  #mustRest(doing: Doing | undefined): void {
+    if (doing === "asks")
+      throw new NotYet("Its agent waits for you in this chat in a terminal. Answer it first.", doing);
+    if (doing) throw new NotYet("Its agent is at work in this chat in a terminal. Wait until it is done.", doing);
+  }
+
+  /** Gives whether something may have been said there that cannot be read. The chat goes all the same, and says so. */
+  async #mustRestElsewhere(chat: AgentSession): Promise<boolean> {
+    let doing: Doing | undefined;
+    try {
+      doing = await this.#options.elsewhere.catchUp(chat);
+    } catch (error) {
+      // Nothing at all of it is here: there would only be an empty one.
+      if (chat.isUnread) throw error;
+      console.warn(`What was said elsewhere in ${chat.session.id} does not go along:`, error);
+      return true;
+    }
+    this.#mustRest(doing);
+    return false;
   }
 
   /** What was said here since is not there: then both are to be seen, as when it `stays`. */
@@ -362,10 +391,12 @@ export class Moving {
       const { top, within } = repository;
       const written = topAsWritten(chat.session.cwd, within);
       // First: what was said in a terminal here is in its log after that.
-      const isElsewhere = await this.#options.worksElsewhere(chat);
-      const isAtWork = isElsewhere || this.#under.has(id) || this.#hasWork(top) || this.#hasWork(written);
+      const doing = await this.#options.elsewhere.catchUp(chat).catch(() => "unread" as const);
+      const isAtWork =
+        doing === "works" || doing === "asks" || this.#under.has(id) || this.#hasWork(top) || this.#hasWork(written);
       const isAsItWas = async () => isSame(await stateOf(top).catch(() => ({ ...twin, tree: "" })), twin);
-      const taken = chat.hasGoneOn(twin) ? "chat" : isAtWork ? "work" : (await isAsItWas()) ? undefined : "changes";
+      const isKept = isAtWork ? "work" : doing;
+      const taken = chat.hasGoneOn(twin) ? "chat" : (isKept ?? ((await isAsItWas()) ? undefined : "changes"));
       return { chat, twin, top, written, taken } as const;
     }
     return undefined;
@@ -408,7 +439,7 @@ export class Moving {
       const cwd = join(folder, within);
       const isThere = !relative(folder, cwd).startsWith("..") && existsSync(cwd);
       const now = await stateHere(folder, state);
-      const left = await putEnv(folder, params.env);
+      const left = await leftOf(folder, params);
       const taken = this.#options.sessions.take(params, {
         cwd: isThere ? plainPath(cwd).replace(/\/$/, "") : folder,
         ...{ top: folder, log, left },
@@ -430,9 +461,9 @@ export class Moving {
     const { undo } = await layBack(top, twin, packed);
     try {
       const now = await stateHere(top, state);
-      if ((await this.#options.worksElsewhere(chat)) || chat.hasGoneOn(twin))
+      if ((await this.#options.elsewhere.catchUp(chat)) || chat.hasGoneOn(twin))
         throw new Error(WHY_NOT_BACK.chat.replace("%", this.#options.name()));
-      const left = await putEnv(top, params.env);
+      const left = await leftOf(top, params);
       const { seq } = chat.events;
       const taken = this.#options.sessions.takeBack(chat.session.id, params, { top: written, log, left });
       this.#remember(taken.id, params, now, seq);
@@ -466,6 +497,12 @@ export class Moving {
     });
   }
 }
+
+/** Lays out the env files, and gives what did not come along. */
+const leftOf = async (top: string, { env, unheard }: Params<"session/take">): Promise<string[]> => [
+  ...(await putEnv(top, env)),
+  ...(unheard ? [UNHEARD] : []),
+];
 
 const notFound = (name: string, computer: string) =>
   `${name} was not found on ${computer}. Clone it there first, or choose its folder.`;

@@ -9,6 +9,11 @@ const REST = 5;
 const OWN_MS = 10_000;
 /** Whoever has it open in a terminal may well go on soon. */
 const RECENT_MS = 10 * 60_000;
+/** Who waits for what was said elsewhere waits no longer. */
+const READ_MS = 10_000;
+
+/** `asks`: it waits there for the person. */
+export type Doing = "works" | "asks";
 
 type Followed = {
   /** The session as it was read last. */
@@ -63,14 +68,29 @@ export class Following {
     this.#timer.unref();
   }
 
+  /** What another program does in a chat now, also in one that nobody looks at. Reads nothing of what is said there. */
+  async doing(chat: AgentSession): Promise<Doing | undefined> {
+    const which = chat.toFollow;
+    const now = await which?.agent.elsewhere?.(which.id, chat.session.cwd);
+    if (!now?.works) return undefined;
+    return now.asks ? "asks" : "works";
+  }
+
   /**
-   * Whether another program works in a chat now, also in one that nobody looks at. All that was said there is in its log
-   * after that. Fails when it cannot be read.
+   * Has all that was said elsewhere in the log of a chat, once nobody works there any more: else gives what is done
+   * there. Fails when it cannot be read, or not soon.
    */
-  async worksElsewhere(chat: AgentSession): Promise<boolean> {
-    await this.fill(chat);
-    // The first look may still find a turn that is over by now, and only brings in the end of it.
-    return (await this.#look(chat, true)) && (await this.#look(chat, true));
+  async catchUp(chat: AgentSession): Promise<Doing | undefined> {
+    const doing = await this.doing(chat);
+    if (doing) return doing;
+    const late = Promise.withResolvers<never>();
+    const timer = setTimeout(() => late.reject(new Error("Its agent does not answer")), READ_MS);
+    const reading = (async () => {
+      await this.fill(chat);
+      // The first look may still find a turn that is over by now, and only brings in the end of it.
+      return (await this.#look(chat, true)) && (await this.#look(chat, true));
+    })();
+    return (await Promise.race([reading, late.promise]).finally(() => clearTimeout(timer))) ? "works" : undefined;
   }
 
   /** One after the other: two at once would both bring in the same. */

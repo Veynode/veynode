@@ -126,6 +126,8 @@ const gateway = async () => {
 
 /** As much of IndexedDB as idb-keyval takes, with one store. */
 const stored = new Map<string, unknown>()
+/** So many times it cannot be opened, as on an iPhone that has just started the app. */
+let failures = 0
 const answered = <T>(result: T) => {
   const request = { result, onsuccess: () => {}, oncomplete: () => {} }
   queueMicrotask(() => {
@@ -135,8 +137,12 @@ const answered = <T>(result: T) => {
   return request
 }
 const indexedDB = {
-  open: () =>
-    answered({
+  open: () => {
+    if (failures > 0) {
+      failures--
+      throw new DOMException("Connection to Indexed Database server lost", "UnknownError")
+    }
+    return answered({
       transaction: () => ({
         objectStore: () => ({
           get transaction() {
@@ -146,7 +152,8 @@ const indexedDB = {
           put: (value: unknown, key: string) => stored.set(key, structuredClone(value)),
         }),
       }),
-    }),
+    })
+  },
 }
 
 const names = ["location", "localStorage", "indexedDB", "WebSocket", "fetch", "document"] as const
@@ -400,4 +407,16 @@ test("a browser is called by its name and its device", () => {
     "Chrome on Android",
   )
   expect(nameOf("something else")).toBe("Browser")
+})
+
+test("whoever is signed in stays so while the storage fails at the start", async () => {
+  await signInWith(await computer("MacBook"))
+  await until(() => localStorage.getItem("veynode-signed-in") !== null)
+  // As a page that was just loaded has it: the query makes it another module.
+  const path = "./kept?again"
+  const again = ((await import(path)) as typeof import("./kept")).kept
+  failures = 4
+  await again.load()
+  expect(failures).toBe(0)
+  expect(again.now().signedIn?.account).toBe("ann")
 })

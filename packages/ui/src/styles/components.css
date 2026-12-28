@@ -435,6 +435,16 @@ html[data-pressed] :where(a, button):focus-visible {
     }
   }
 }
+/* The row that led to the page over it, on a phone: it stays pressed until that page leaves, and fades as it goes. */
+a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-menu-sub-button"]) {
+  &:is(:active, [data-followed="there"]) {
+    background: var(--sidebar-active);
+  }
+  &[data-followed="back"]:not(:active) {
+    /* Not before the page has set off. */
+    transition: background-color 300ms ease-in-out 100ms;
+  }
+}
 /* A month. Its days are 36px, for a finger 44px, or as wide as a small phone has room for. */
 [data-slot="calendar"] {
   --day: calc(36px + var(--finger));

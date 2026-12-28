@@ -13,6 +13,7 @@ import type { Entry, OverlayEntry } from "../match";
 import type { Navigator, StackState } from "../navigator";
 import { installKeyboard, type KeyboardOptions } from "@veynode/keyboard";
 import { Ahead } from "./ahead";
+import { Moves } from "./moves";
 
 /** What a route's `view` should be for the React views: a component that gets its entry. */
 export type PageComponent = ComponentType<{ readonly entry: Entry }>;
@@ -28,6 +29,7 @@ interface StackContextValue {
   readonly navigator: Navigator;
   readonly mode: Mode;
   readonly ahead: Ahead;
+  readonly moves: Moves;
 }
 
 const StackContext = createContext<StackContextValue | null>(null);
@@ -55,8 +57,12 @@ export function StackProvider(props: StackProviderProps): ReactNode {
   const media = useMediaMode(props.breakpoint ?? 600);
   const mode = props.mode ?? media;
   const [ahead] = useState(() => new Ahead());
-  const value = useMemo(() => ({ navigator: props.navigator, mode, ahead }), [props.navigator, mode, ahead]);
-  const state = useSyncExternalStore(props.navigator.subscribe, props.navigator.getState, props.navigator.getState);
+  const moves = useMemo(() => new Moves(props.navigator), [props.navigator]);
+  const value = useMemo(
+    () => ({ navigator: props.navigator, mode, ahead, moves }),
+    [props.navigator, mode, ahead, moves],
+  );
+  const state = useSyncExternalStore(moves.subscribe, moves.get, moves.get);
   const keyboard = props.keyboard;
   useEffect(() => (keyboard === false ? undefined : installKeyboard(keyboard)), [keyboard]);
   const titleOf = props.title;
@@ -95,9 +101,11 @@ export function useNavigator<N extends Navigator = Navigator>(): N {
 
 /** The navigator's state; re-renders on every move. */
 export function useStackState(): StackState {
-  const { navigator } = useStackContext();
-  return useSyncExternalStore(navigator.subscribe, navigator.getState, navigator.getState);
+  const { moves } = useStackContext();
+  return useSyncExternalStore(moves.subscribe, moves.get, moves.get);
 }
+
+export const useMoves = (): Moves => useStackContext().moves;
 
 export function useMode(): Mode {
   return useStackContext().mode;

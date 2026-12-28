@@ -2,15 +2,7 @@ import { CatchBoundary } from "@tanstack/react-router"
 import { useAtom } from "jotai"
 import type { ComponentProps, ReactNode } from "react"
 import { LonePage, renderPage, SplitView, StackView, useMode, useStackState } from "@veynode/navigation/react"
-import {
-  duration,
-  highlightInWorker,
-  Sidebar,
-  SidebarInset,
-  SidebarProvider,
-  SidebarResizer,
-  sidebarSize,
-} from "@veynode/ui"
+import { highlightInWorker, Sidebar, SidebarInset, SidebarProvider, SidebarResizer, sidebarSize } from "@veynode/ui"
 
 import type { Slot } from "../navigation"
 import { Logo } from "./Logo"
@@ -69,7 +61,7 @@ function PhoneFrame() {
           <NotFound />
         </LonePage>
       ) : (
-        <StackView className="h-(--stack-window) w-full" duration={duration.travel * 1000} renderPage={renderSafely} />
+        <StackView className="h-(--stack-window) w-full" renderPage={renderSafely} />
       )}
     </SidebarProvider>
   )

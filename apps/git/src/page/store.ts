@@ -160,6 +160,13 @@ export function counted(path: string, version: string, counts: Pick<ChatFile, "a
   if (edits) show({ edits })
 }
 
+/** Writes to the chat's agent. In Veynode the words wait in the composer, where the person reads and sends them. */
+export async function say(text: string): Promise<void> {
+  const params = { role: "user", content: [{ type: "text", text }] }
+  const { isError } = (await request("ui/message", params)) as { isError?: boolean }
+  if (isError) throw new Error("The chat did not take the message")
+}
+
 /** Has a tool change something, and shows how the repository is after that. */
 export async function act(tool: string, args: Record<string, unknown> = {}): Promise<Moved | undefined> {
   const changes = await ask<Changes>(tool, args)

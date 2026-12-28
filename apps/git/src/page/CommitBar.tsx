@@ -3,12 +3,13 @@ import { useLayoutEffect, useRef } from "react"
 
 import type { GitStatus } from "../git"
 import { takesAll } from "./blocks"
+import { ResolveWithAgent } from "./ResolveWithAgent"
 import { amendLast, change, commit, stash, useView } from "./store"
 import { useRun } from "./use-run"
 
 /** Floats over the files, which run on under it: how many of them, the message, and what can be done with them. */
 export function CommitBar({ status }: { status: GitStatus }) {
-  const { message, left, leftBlocks, amend } = useView()
+  const { message, left, leftBlocks, amend, takesFiles } = useView()
   const [busy, run] = useRun()
   const { files, total } = status.uncommitted
   const chosen = files.filter(({ path }) => !left.has(path)).length
@@ -46,7 +47,11 @@ export function CommitBar({ status }: { status: GitStatus }) {
       >
         <div className="flex min-h-6 items-center gap-4 pl-3 text-sm max-md:min-h-8">
           {conflict ? (
-            <span>Resolve the conflicts to commit</span>
+            <>
+              <span>Resolve conflicts to commit</span>
+              {/* As after a stash that met other changes: nothing waits here that goes on by itself. */}
+              {takesFiles && <ResolveWithAgent variant="secondary" size="xs" className="ml-auto" />}
+            </>
           ) : (
             <>
               {total > 0 && (

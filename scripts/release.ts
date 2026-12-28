@@ -75,6 +75,7 @@ const PARTS = [
   "computer",
   "browser",
   "displays",
+  "voice",
   "mac-apps",
   "window-keys",
   "window-keys.exe",
@@ -494,6 +495,7 @@ async function tryIt(): Promise<void> {
       for (const name of [
         "veynode",
         "displays",
+        "voice",
         "mac-apps",
         "computer/agent-desktop",
         "browser/agent-browser",

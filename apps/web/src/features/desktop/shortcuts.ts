@@ -1,4 +1,4 @@
-import type { DesktopPicture, DesktopSystem, DesktopWindow } from "@veynode/protocol"
+import type { DesktopPicture, DesktopMicrophone, DesktopSystem, DesktopWindow } from "@veynode/protocol"
 import { atom } from "jotai"
 
 import type { Box } from "../../shell/pad/view"
@@ -165,6 +165,8 @@ export type ChatBeside = {
 export type OpenDesktop = {
   name: string
   system: DesktopSystem
+  /** Only where speaking into it needs a driver. */
+  microphone: DesktopMicrophone | undefined
   /** Presses these keys together. */
   press: (codes: readonly string[]) => void
   /** Puts this into its clipboard, or gives the text that is there. */

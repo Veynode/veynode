@@ -138,7 +138,14 @@ export function Desktop({
   const agentUses = computerUsers(place).some((user) => !user.isBlocked)
   const { stop, isStopping } = useStopComputerUse(place)
   const navigator = useAppNavigator()
-  const { onSound, ...sounds } = useSound({ screen, there: audio, active })
+  const { onSound, ...sounds } = useSound({
+    screen,
+    there: audio && {
+      ...audio,
+      microphone: audio.microphone || (facts?.microphone && "device" in facts.microphone) === true,
+    },
+    active,
+  })
   const hear = useEffectEvent(onSound)
 
   const full = useFullScreen(isOpen && shown && error === undefined && !isMirror)
@@ -301,6 +308,7 @@ export function Desktop({
   const openChat = useAtomValue(openDesktopAtom)?.chat
   const { busy: isAdding, act: add } = useWork(goToChat)
   const hasWindows = facts?.windows === true
+  const driver = facts?.microphone
   useEffect(() => {
     if (!active) return
     const opened = () => {
@@ -310,6 +318,7 @@ export function Desktop({
     const own: OpenDesktop = {
       name,
       system,
+      microphone: driver,
       press: (codes) => pressThere(codes),
       clipboard: async (text) => await opened().clipboard(text),
       chat:
@@ -335,7 +344,7 @@ export function Desktop({
     }
     setOpenDesktop(own)
     return () => setOpenDesktop((now) => (now === own ? undefined : now))
-  }, [active, name, system, chatId, hasWindows, setOpenDesktop])
+  }, [active, name, system, driver, chatId, hasWindows, setOpenDesktop])
 
   const tool = (label: string, icon: ReactNode, onClick: () => void, disabled = false) => (
     <Button
@@ -428,7 +437,14 @@ export function Desktop({
       <span className="hidden self-center px-1 text-xs whitespace-nowrap text-muted-foreground group-has-[textarea:focus]/screen:pointer-fine:block">
         {leaving} to leave
       </span>
-      <SoundPanel {...sounds} name={name} field={field} inBar={full.on} />
+      <SoundPanel
+        {...sounds}
+        name={name}
+        driver={driver}
+        setUp={() => navigator.openOverlay("desktop-microphone")}
+        field={field}
+        inBar={full.on}
+      />
       {displays.length > 1 && (
         <Picker
           title="Displays"

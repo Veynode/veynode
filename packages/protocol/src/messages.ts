@@ -294,10 +294,17 @@ export type FolderIcons = Record<string, ChosenIcon>;
 export type DesktopSystem = "mac" | "linux" | "windows";
 export type ScreenDisplay = { id: string; name: string };
 /**
+ * Where a page can speak into a computer only through a driver for sound. `device`: what its apps have to use as their
+ * microphone. `missing`: why it does not work. There is no `driver`, the computer has to `restart` for it, or it is the
+ * computer's `speaker`.
+ */
+export type DesktopMicrophone = { device: string } | { missing: "driver" | "restart" | "speaker" };
+/**
  * `displays`: those to choose from, the main one first, and none where all are shown as one. `display`: the one that is
- * shown. `windows`: `desktop/windows` and `desktop/capture` work there.
+ * shown. `windows`: `desktop/windows` and `desktop/capture` work there. `microphone`: only where it needs a driver.
  */
 export type DesktopShown = {
+  microphone?: DesktopMicrophone | undefined;
   windows?: boolean;
   system: DesktopSystem;
   displays?: ScreenDisplay[];

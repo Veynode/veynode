@@ -135,6 +135,7 @@ export async function runNode(here: Options): Promise<void> {
   const agentDesktopProgram = hasDesktop() ? agentDesktop() : undefined;
   /** Only a Mac has it. */
   const displays = built("displays");
+  const voice = built("voice");
   /** The same. */
   const macApps = built("mac-apps");
   if (process.platform === "darwin") shrinkWith(macApps);
@@ -223,7 +224,7 @@ export async function runNode(here: Options): Promise<void> {
       home,
       () => findEngine(home, isInstalled ? besideProgram("screen-relay") : undefined),
       holder,
-      hands && { hands, ...(existsSync(displays) && { displays }) },
+      hands && { hands, ...(existsSync(displays) && { displays }), ...(existsSync(voice) && { voice }) },
     ),
     macApps: existsSync(macApps) ? macApps : undefined,
     tray:

@@ -10,7 +10,7 @@ import { useAppNavigator } from "../../navigation"
 import { unsavedCode } from "../../shell/account"
 import { computerUsers } from "../../shell/computer-use"
 import { installOffered } from "../../shell/install"
-import { later } from "../../shell/later"
+import { COMES, later } from "../../shell/later"
 import { NavRow } from "../../shell/NavRow"
 import { Empty } from "../../shell/Page"
 import { newsOf } from "../../shell/reach"
@@ -34,15 +34,16 @@ const FoldedNames = later(async () => (await import("./FoldedNames")).FoldedName
 /** Seldom there. */
 const UsedComputers = later(async () => (await import("./UsedComputers")).UsedComputers, null)
 
-const CodeNotice = later(async () => (await import("./CodeNotice")).CodeNotice, null)
+const CARD_COMES = <i hidden {...COMES} />
+const CodeNotice = later(async () => (await import("./CodeNotice")).CodeNotice, CARD_COMES)
 /** Counts what runs. Until then its place is there. */
-const RunningRow = later(async () => (await import("./RunningRow")).RunningRow, <li className="h-8" />)
+const RunningRow = later(async () => (await import("./RunningRow")).RunningRow, <li className="h-8" {...COMES} />)
 
-const InstallNotice = later(async () => (await import("./InstallNotice")).InstallNotice, null)
-const LostNotice = later(async () => (await import("./LostNotice")).LostNotice, null)
-const MovedNotice = later(async () => (await import("./MovedNotice")).MovedNotice, null)
-const PhoneNotice = later(async () => (await import("./PhoneNotice")).PhoneNotice, null)
-const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNotice, null)
+const InstallNotice = later(async () => (await import("./InstallNotice")).InstallNotice, CARD_COMES)
+const LostNotice = later(async () => (await import("./LostNotice")).LostNotice, CARD_COMES)
+const MovedNotice = later(async () => (await import("./MovedNotice")).MovedNotice, CARD_COMES)
+const PhoneNotice = later(async () => (await import("./PhoneNotice")).PhoneNotice, CARD_COMES)
+const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNotice, CARD_COMES)
 
 /**
  * The app's list: the sidebar on a wide screen, the first page on a phone. New, Search, Overview, Tabs, Running,

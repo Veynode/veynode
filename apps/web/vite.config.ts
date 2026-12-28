@@ -130,18 +130,21 @@ const firstScript: Plugin = {
 }
 
 /**
- * Has the documents that a wide screen opens on Overview name the code of it: that is asked for together with the
- * first script then, and not after it. A phone never shows that page, and does without.
+ * Has every document name the code of what its first page shows and the first script does not have, so that all of the
+ * page is there at once. That is the list of chats, and on a wide screen what is around it and Overview. It is asked for
+ * as soon as the first script is there, while that still starts: together with it, it would hold that up on a slow line.
+ * Not where the person has to sign in first, which needs none of it.
  */
-const wideHome: Plugin = (() => {
+const firstPage: Plugin = (() => {
   let script = ""
   return {
-    name: "veynode:wide-home",
+    name: "veynode:first-page",
     enforce: "post",
     apply: "build",
     generateBundle(_, bundle) {
       if (this.environment.name !== "client") return
       const chunks = Object.values(bundle).filter((file) => file.type === "chunk")
+      const { base } = this.environment.config
       const filesOf = (name: string, found = new Set<string>()): Set<string> => {
         const chunk = bundle[name]
         if (chunk?.type !== "chunk" || found.has(name)) return found
@@ -150,29 +153,41 @@ const wideHome: Plugin = (() => {
         return found
       }
       const first = new Set(chunks.filter(({ isEntry }) => isEntry).flatMap(({ fileName }) => [...filesOf(fileName)]))
-      const page = chunks.find(({ facadeModuleId }) => facadeModuleId?.endsWith("/overview/OverviewPage.tsx"))
-      if (!page) return this.error("Overview has no script of its own: see src/routes/overview.tsx")
-      const names = [...filesOf(page.fileName)].filter((name) => !first.has(name))
-      const styles = names.flatMap((name) => {
-        const chunk = bundle[name]
-        return chunk?.type === "chunk" ? [...(chunk.viteMetadata?.importedCss ?? [])] : []
-      })
-      const { base } = this.environment.config
-      const files = JSON.stringify([...names, ...new Set(styles)].map((name) => base + name))
-      // `md` of the styles, from which on there is a list beside the page. Browsers do not heed `media` on such a link.
-      // `crossOrigin` as Vite asks for the styles, or they come twice.
-      script = `if(matchMedia("(min-width:768px)").matches)for(const href of ${files})document.head.append(Object.assign(document.createElement("link"),href.endsWith(".css")?{rel:"preload",as:"style",crossOrigin:"",href}:{rel:"modulepreload",href}))`
+      const linksOf = (...modules: string[]) => {
+        const names = modules.flatMap((module) => {
+          const chunk = chunks.find(({ facadeModuleId }) => facadeModuleId?.endsWith(`/src/features/${module}.tsx`))
+          if (!chunk) return this.error(`${module} has no script of its own: it has to be loaded with later()`)
+          return [...filesOf(chunk.fileName)].filter((name) => !first.has(name))
+        })
+        const styles = names.flatMap((name) => {
+          const chunk = bundle[name]
+          return chunk?.type === "chunk" ? [...(chunk.viteMetadata?.importedCss ?? [])] : []
+        })
+        return JSON.stringify([...new Set([...names, ...styles])].map((name) => base + name))
+      }
+      const list = linksOf("agents/SessionList")
+      const around = linksOf("chats/RunningRow", "chats/PhoneNotice")
+      const home = linksOf("overview/OverviewPage")
+      // Both as in src/data/hosted.ts, and the mark that src/data/far/kept.ts leaves.
+      const isGateway = base === "/" ? `document.querySelector('meta[name="veynode-gateway"]')` : "true"
+      const mark = `${base === "/" ? "veynode-" : "veynode-next-"}signed-in`
+      // `md` of the styles, from which on there is a list beside each page. Browsers do not heed `media` on such a link.
+      // `crossOrigin` as Vite asks for the styles, or they come twice. A link whose file is there says no more that it is.
+      script = `try{if(!${isGateway}||localStorage.getItem("${mark}")){const wide=matchMedia("(min-width:768px)").matches,at=location.pathname.slice(${base.length}).replace(/\\/$/,"")
+Promise.all([...document.querySelectorAll('link[rel="modulepreload"]')].map(link=>performance.getEntriesByName(link.href).length||new Promise(done=>link.onload=link.onerror=done))).then(()=>{
+for(const href of new Set([...(wide&&(!at||at==="overview")?${home}:[]),...(wide?${around}:[]),...(wide||!at?${list}:[])]))document.head.append(Object.assign(document.createElement("link"),{href},href.endsWith(".css")?{rel:"preload",as:"style",crossOrigin:""}:{rel:"modulepreload"}))})}}catch{}`
     },
     buildApp: {
-      // As in `policy`: the pages are written before.
+      // As in `policy`: the pages are written before. The same script in all, as each other one makes that longer.
       order: "post",
       async handler({ environments }) {
         const out = environments.client!.config.build.outDir
-        for (const page of ["index.html", "overview/index.html"]) {
-          const file = join(out, page)
+        for (const page of await readdir(out, { recursive: true })) {
+          if (!page.endsWith(".html")) continue
+          const html = await readFile(join(out, page), "utf8")
           await writeFile(
-            file,
-            (await readFile(file, "utf8")).replace("</head>", () => `<script>${script}</script></head>`),
+            join(out, page),
+            html.replace("</head>", () => `<script>${script}</script></head>`),
           )
         }
       },
@@ -404,7 +419,7 @@ export default defineConfig({
     lastingExports,
     firstScript,
     importMap,
-    wideHome,
+    firstPage,
     serviceWorker,
     policy,
   ],

@@ -177,6 +177,11 @@ export class Connection {
     this.#end(new Error("The connection was closed"));
   }
 
+  /** Says something, for a wire whose other end tells what it has had (`relayed`). The other side does not answer. */
+  ping(): void {
+    this.#send(Kind.ping, 0, nothing);
+  }
+
   #begin(session: Session): void {
     if (this.#closed) return;
     this.#session = session;

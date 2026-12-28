@@ -9,9 +9,15 @@ import { kept } from "./kept"
 const PATIENCE_MS = 20_000
 /** The computer is heard every 15 seconds. */
 const QUIET_MS = 30_000
+/**
+ * The other end of the relay says within half a second that it has had something. Also on a line that is slow with a
+ * photo something is heard in this time: it goes in small parts.
+ */
+const ANSWER_MS = 8000
 
 type Call = {
-  ready: (connection: Connection) => void
+  /** `sent` is to be told when something is sent: if nothing is heard after that, the line is dead. */
+  ready: (connection: Connection, sent: () => void) => void
   /** The computer has something long to say. */
   aside?: (stream: Stream) => void
   /** Once, also when it could not begin, or was ended here. `code`: `RelayEnd`, if the relay closed it. */
@@ -24,12 +30,16 @@ export function call(computerId: string, on: Call): () => void {
   let connection: Connection | undefined
   let code: number | undefined
   let heardAt = Date.now()
+  let isReady = false
   let isOver = false
+  let answer: ReturnType<typeof setTimeout> | undefined
   const end = () => {
     if (isOver) return
     isOver = true
     clearTimeout(late)
+    clearTimeout(answer)
     removeEventListener("visibilitychange", look, true)
+    removeEventListener("online", look)
     connection?.close()
     socket?.close()
     // Or this browser did not say for a day that it is there. Asked, the account says which, and the next call goes through.
@@ -39,9 +49,27 @@ export function call(computerId: string, on: Call): () => void {
   // A phone stops a page that nobody looks at, and nobody tells it then that a connection has gone. It ends before the
   // link is told to hurry (node.ts), which listens further in.
   const look = () => {
-    if (document.visibilityState === "visible" && Date.now() - heardAt > QUIET_MS) end()
+    if (document.visibilityState !== "visible") return
+    if (Date.now() - heardAt > QUIET_MS) end()
+    else ask()
+  }
+  /** It may be dead for a shorter time: another network, such as the phone's own after the Wi-Fi, says nothing of it. */
+  const ask = () => {
+    if (!isReady || isOver) return
+    connection?.ping()
+    sent()
+  }
+  const sent = () => {
+    const at = Date.now()
+    answer ??= setTimeout(() => {
+      answer = undefined
+      // The page stood still meanwhile, and what has come may not be heard yet.
+      if (Date.now() - at > 2 * ANSWER_MS) ask()
+      else end()
+    }, ANSWER_MS)
   }
   addEventListener("visibilitychange", look, true)
+  addEventListener("online", look)
   const late = setTimeout(end, PATIENCE_MS)
 
   const begin = async () => {
@@ -61,7 +89,8 @@ export function call(computerId: string, on: Call): () => void {
         { name: browserName(navigator), addresses: [] },
         {
           ready: () => {
-            on.ready(connection!)
+            isReady = true
+            on.ready(connection!, sent)
             return true
           },
           stream: (stream) => (on.aside ? on.aside(stream) : stream.close()),
@@ -71,6 +100,8 @@ export function call(computerId: string, on: Call): () => void {
     }
     socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
       heardAt = Date.now()
+      clearTimeout(answer)
+      answer = undefined
       for (const heard of hear(typeof data === "string" ? data : new Uint8Array(data))) connection?.hear(heard)
     }
     socket.onclose = (event) => {

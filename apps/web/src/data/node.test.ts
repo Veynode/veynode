@@ -293,10 +293,102 @@ test("a prompt whose answer was lost is asked for again with the next connection
     // Nobody comes back.
     send("two")
     lose()
-    await pass(5000)
+    await pass(55_000)
     expect(ended).toHaveLength(1)
     await pass(6000)
     expect(ended).toEqual(["one arrived", "two did not"])
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+test("what is sent without a connection goes out once with the next one, in its order", async () => {
+  jest.useFakeTimers()
+  try {
+    const { store, sockets } = setup()
+    store.subscribe(() => {})
+    sockets[0]!.hello()
+    sockets[0]!.onclose?.({ code: 1006 })
+    const ended: string[] = []
+    for (const text of ["one", "two"])
+      void store.prompt("s", [{ type: "text", text }]).then(
+        () => ended.push(text),
+        (error: Error) => ended.push(error.message),
+      )
+    await settled()
+    expect(ended).toEqual([])
+    jest.advanceTimersByTime(500)
+    const back = sockets.at(-1)!
+    back.hello()
+    await settled()
+    const asked = back.sent.filter(({ method }) => method === "session/prompt")
+    expect(asked.map(({ params }) => params["prompt"])).toEqual([
+      [{ type: "text", text: "one" }],
+      [{ type: "text", text: "two" }],
+    ])
+    for (const { id } of back.sent) back.say({ id, result: null })
+    await settled()
+    expect(ended).toEqual(["one", "two"])
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+test("a first prompt that is sent without a connection begins its chat with the next one", async () => {
+  jest.useFakeTimers()
+  try {
+    const { store, sockets } = setup()
+    store.subscribe(() => {})
+    sockets[0]!.hello()
+    sockets[0]!.onclose?.({ code: 1006 })
+    const begun = store.begin("claude", "/w", [{ type: "text", text: "hi" }])
+    await settled()
+    jest.advanceTimersByTime(500)
+    const back = sockets.at(-1)!
+    back.hello()
+    await settled()
+    const answer = (method: string, result: unknown) =>
+      back.say({ id: back.sent.find((one) => one.method === method)!.id, result: result as never })
+    answer("session/create", { ...session, id: "new" })
+    await settled()
+    answer("session/prompt", null)
+    await settled()
+    answer("session/open", { state, events: [] })
+    expect(await begun).toBe("new")
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+test("what is sent does not wait for a computer that is off, nor for one that this page cannot talk to", async () => {
+  jest.useFakeTimers()
+  try {
+    const failing = (store: NodeStore) => {
+      let failed = false
+      store.prompt("s", [{ type: "text", text: "hi" }]).catch(() => (failed = true))
+      return () => failed
+    }
+    const off = setup()
+    off.store.subscribe(() => {})
+    off.sockets[0]!.hello()
+    off.sockets[0]!.onclose?.({ code: 1006 })
+    off.store.expect(false)
+    const isBackAtOnce = failing(off.store)
+    await settled()
+    expect(isBackAtOnce()).toBe(true)
+
+    const old = setup()
+    old.store.subscribe(() => {})
+    old.sockets[0]!.hello()
+    old.sockets[0]!.onclose?.({ code: 1006 })
+    const isBack = failing(old.store)
+    await settled()
+    jest.advanceTimersByTime(500)
+    old.sockets.at(-1)!.hello(OLDEST_PROTOCOL - 1, [session], 1)
+    await settled()
+    jest.advanceTimersByTime(500)
+    await settled()
+    expect(isBack()).toBe(true)
   } finally {
     jest.useRealTimers()
   }
@@ -338,7 +430,7 @@ async function losing(first: boolean) {
   await settled()
   const { params } = prompts()[0]!
   last().onclose?.({ code: 1006 })
-  await pass(11_000)
+  await pass(61_000)
   expect(await sent).toBe("did not")
   expect(unsent.of(chat).text).toBe("deploy it")
   return { chat, last, hello, send, prompts, params, store }

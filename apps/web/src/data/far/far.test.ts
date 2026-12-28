@@ -202,6 +202,10 @@ const until = async (is: () => boolean) => {
   while (!is()) await new Promise((resolve) => setImmediate(resolve))
 }
 
+const settled = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve()
+}
+
 async function computer(name: string, sessions?: string[]): Promise<Computer> {
   const made = new Computer(name, await createIdentity(), sessions)
   computers.set(made.id, made)
@@ -324,6 +328,57 @@ test("a page that is seen again dials anew, unless it heard its computer a momen
   nodes.view().places[0]!.node.hurry()
   await until(() => status() === "online")
   expect(called).toBe(first + 1)
+})
+
+test("a line that died without a word is found when the page is seen, has a network again or sends", async () => {
+  const mac = await computer("MacBook")
+  // No page of another test calls it.
+  await signInWith()
+  const connect = () => {
+    const socket = new PageSocket()
+    queueMicrotask(() => far.playFar(socket, mac.id))
+    return socket
+  }
+  const link = new Link(connect, { status: () => {}, event: () => {}, channel: () => {} })
+  const isOnline = () => link.status === "online"
+  link.start()
+  const ways = {
+    seen: () => dispatchEvent(new Event("visibilitychange")),
+    network: () => dispatchEvent(new Event("online")),
+    sends: () => link.send(7, new Uint8Array([1])),
+  }
+  await until(isOnline)
+  jest.useFakeTimers()
+  try {
+    for (const act of Object.values(ways)) {
+      // It has had this, and says so a moment later.
+      const [socket] = mac.calls.keys()
+      const { other } = socket!
+      let had = 0
+      socket!.other = (data) => {
+        had++
+        other(data)
+      }
+      act()
+      await until(() => had > 0)
+      jest.advanceTimersByTime(1000)
+      await settled()
+      jest.advanceTimersByTime(8000)
+      expect(link.status).toBe("online")
+
+      socket!.other = () => {}
+      act()
+      jest.advanceTimersByTime(7000)
+      expect(link.status).toBe("online")
+      jest.advanceTimersByTime(1500)
+      expect(link.status).toBe("offline")
+      link.hurry()
+      await until(isOnline)
+    }
+  } finally {
+    jest.useRealTimers()
+    link.stop()
+  }
 })
 
 test("signed out, here or by another device, it knows no computer and keeps none of their chats", async () => {

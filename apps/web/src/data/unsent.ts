@@ -8,7 +8,7 @@ import {
   type Unsent,
 } from "@veynode/chat/log"
 import { readSelection, type SentSelection } from "@veynode/protocol"
-import { atom, getDefaultStore, useAtomValueRawSync } from "jotai"
+import { atom, getDefaultStore, useAtomValue, useAtomValueRawSync } from "jotai"
 import { useCallback, useMemo } from "react"
 
 type Change = (now: Unsent) => Unsent
@@ -154,4 +154,9 @@ export function useUnsent(chat: string): [Unsent, (change: Change) => void] {
   // Drawn before the next key: `useAtomValue` may be later, and that key would then write over what was just added.
   const now = useAtomValueRawSync(useMemo(() => atom((get) => get(keptAtom).get(chat) ?? nothingUnsent), [chat]))
   return [now, useCallback((change) => unsent.change(chat, change), [chat])]
+}
+
+/** Whether something of this chat is on its way. Not drawn with each key, as `useUnsent` is. */
+export function useIsSending(chat: string): boolean {
+  return useAtomValue(useMemo(() => atom((get) => (get(keptAtom).get(chat)?.sending.length ?? 0) > 0), [chat]))
 }

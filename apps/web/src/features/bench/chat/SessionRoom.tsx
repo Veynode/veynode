@@ -37,7 +37,7 @@ import { allowComputerUse } from "../../../shell/computer-use"
 import { keepSent } from "../../../data/pictures"
 import { nodeMutation } from "../../../data/queries"
 import { opensAt, readingPlace } from "../../../data/reading"
-import { NEW_CHAT, unsent, useUnsent } from "../../../data/unsent"
+import { NEW_CHAT, unsent, useIsSending, useUnsent } from "../../../data/unsent"
 import { sessionPages, useAppNavigator } from "../../../navigation"
 import { AgentIcon } from "../../../shell/AgentIcon"
 import { connected } from "../../../shell/connected"
@@ -106,6 +106,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   const { editing, sent, ...edit } = useEditing(session, composer)
   /** Where what is in the composer is kept. */
   const writingIn = useWritingIn(sessionId)
+  const sends = useIsSending(writingIn) && status !== "online"
   const openUnsentPicture = useOpenPicture(writingIn)
   const openUnsent = useOpenUnsent(writingIn)
   const goToChat = useCallback((id: string) => navigator.to(sessionPages.session, { sessionId: id }), [navigator])
@@ -217,7 +218,10 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                   instead={
                     editing !== undefined && newsOf(place) === undefined
                       ? { isShown: true, line: <EditingLine onCancel={edit.onCancel} /> }
-                      : { isShown: newsOf(place) !== undefined, line: <ConnectionLine place={place} /> }
+                      : {
+                          isShown: newsOf(place) !== undefined || (sends && status === "connecting"),
+                          line: <ConnectionLine place={place} sends={sends} />,
+                        }
                   }
                 />
                 <Writing

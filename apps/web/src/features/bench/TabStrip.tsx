@@ -67,7 +67,7 @@ export function TabStrip({
   onCarry?: ((id: string, at: { x: number; y: number } | undefined) => void) | undefined
   /** It is let go there. True if it found a place. */
   onLand?: (() => boolean) | undefined
-  /** Stands right after the last tab: the + button. */
+  /** Stands after the last tab, and after the menu of all of them: the + button. */
   children: ReactNode
 }) {
   const line = useRef<HTMLDivElement>(null)
@@ -121,7 +121,8 @@ export function TabStrip({
   // Not passive: a lifted tab must keep the strip from scrolling, and a wheel turns it sideways.
   useEffect(() => {
     const el = strip.current
-    if (!el) return
+    const all = line.current
+    if (!el || !all) return
     const touch = (e: TouchEvent) => el.querySelector("[data-lifted]") && e.cancelable && e.preventDefault()
     const wheel = (e: WheelEvent) => {
       if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
@@ -129,10 +130,11 @@ export function TabStrip({
       el.scrollLeft += e.deltaY
     }
     el.addEventListener("touchmove", touch, { passive: false })
-    el.addEventListener("wheel", wheel, { passive: false })
+    // Also over the buttons after the tabs.
+    all.addEventListener("wheel", wheel, { passive: false })
     return () => {
       el.removeEventListener("touchmove", touch)
-      el.removeEventListener("wheel", wheel)
+      all.removeEventListener("wheel", wheel)
     }
   }, [])
 
@@ -270,7 +272,6 @@ export function TabStrip({
           ))}
         </Reorder.Group>
       </motion.div>
-      {children}
       {isFull && (
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -301,6 +302,7 @@ export function TabStrip({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+      {children}
     </div>
   )
 }

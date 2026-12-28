@@ -1,6 +1,10 @@
 import { duration, ease } from "@veynode/ui"
 import { type RefObject, useLayoutEffect, useMemo, useRef } from "react"
 
+import { type Curve, goingOn, pace, speedAt } from "./pace"
+
+const GLIDE_MS = duration.glide * 1000
+
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 
 /**
@@ -26,34 +30,60 @@ function animate(el: Element, frames: Keyframe[], { ms, inFrame = false }: { ms:
 export function useGlide(content: RefObject<HTMLElement | null>, low: RefObject<HTMLElement | null>) {
   const running = useRef<Animation[]>([])
   return useMemo(() => {
+    const lines = pace(GLIDE_MS)
+    /** The last glide of the content. */
+    let glide: { animation: Animation; from: number; ms: number; curve: Curve; was: number } | undefined
     // "none" when it is there.
     const leftOf = (el: Element | null) =>
       (el && Number.parseFloat(getComputedStyle(el).translate.split(" ")[1] ?? "")) || 0
+    /** In px a ms, up. */
+    const speed = () => {
+      if (!glide) return 0
+      const { animation, from, ms, curve, was } = glide
+      const time = Number(animation.currentTime ?? 0)
+      // Nobody has seen it move yet. When a turn ends the talk gets lower and as high again before that is painted.
+      if (time < 1) return was
+      return (speedAt(curve, time / ms) * from) / ms
+    }
     /** Returns how much lower it was drawn than it is now. */
     const stop = () => {
       const left = leftOf(content.current)
       for (const animation of running.current) animation.cancel()
       running.current = []
+      glide = undefined
       return left
     }
     return {
       stop,
       isOn: () => leftOf(content.current) !== 0,
-      /** `rests`: what grew is above `low`, which stays where it is on the screen. */
-      by(px: number, most: number, { rests = false, inFrame = false } = {}) {
+      /**
+       * `rests`: what grew is above `low`, which stays where it is on the screen. `grows`: it is an answer that is being
+       * written, line after line.
+       */
+      by(px: number, most: number, { rests = false, inFrame = false, grows = false } = {}) {
         const el = content.current
         if (!el || still()) return
         const lowLeft = leftOf(low.current)
+        const was = speed()
         const left = stop()
+        if (!grows) lines.rest()
         if (Math.abs(px) > most) return
         // Further than that no rows are drawn.
         const from = Math.max(-most, Math.min(most, left + px))
         const lowFrom = lowLeft + (rests ? left - from : 0)
+        const steady = grows && px > 0 ? lines.next(performance.now()) : undefined
+        const ms = steady ?? GLIDE_MS
+        const easing = steady === undefined || from <= 0 ? ease.out : goingOn((was * ms) / from)
         for (const [what, by] of [[el, from] as const, [low.current, lowFrom] as const])
-          if (what && Math.abs(by) >= 1)
-            running.current.push(
-              animate(what, slide(`0 ${by}px`, curve(ease.out)), { ms: duration.glide * 1000, inFrame }),
-            )
+          if (what && Math.abs(by) >= 1) {
+            const animation = animate(what, slide(`0 ${by}px`, curve(easing)), {
+              ms,
+              // One that goes on does so from where it is in this frame, or it would stop for one.
+              inFrame: inFrame || steady !== undefined,
+            })
+            running.current.push(animation)
+            if (what === el) glide = { animation, from, ms, curve: easing, was }
+          }
       },
     }
   }, [content, low])

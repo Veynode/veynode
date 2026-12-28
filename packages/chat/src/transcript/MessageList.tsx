@@ -160,6 +160,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
   }, [rows])
   const low = useRef<HTMLDivElement>(null)
   const lowHeight = useRef(0)
+  const lastRow = useRef<string>(undefined)
   const glide = useGlide(content, low)
   const line = useLine({ list, start, end, stopGlide: glide.stop })
   useAppInHand({ area, list, glide })
@@ -172,12 +173,16 @@ export function MessageList<T extends ListRow, S extends Samples>({
   const onFollow = (px: number) => {
     if (still || line.isFolding()) return
     // Has it grown itself, it goes up as well.
-    const rests = lowHeight.current > 0 && low.current?.offsetHeight === lowHeight.current
-    glide.by(px, area.current?.clientHeight ?? 0, { rests })
+    const waits = lowHeight.current > 0
+    const rests = waits && low.current?.offsetHeight === lowHeight.current
+    // What waits becomes a row at any time, and would be drawn as low as the talk is then.
+    const grows = !waits && lastRow.current === rows.at(-1)?.id
+    glide.by(px, area.current?.clientHeight ?? 0, { rests, grows })
   }
   // The list has said by then what it followed.
   useLayoutEffect(() => {
     lowHeight.current = low.current?.offsetHeight ?? 0
+    lastRow.current = rows.at(-1)?.id
   })
 
   const toEnd = () => {
@@ -299,6 +304,8 @@ export function MessageList<T extends ListRow, S extends Samples>({
               onAtEndChange={(now) => {
                 setAtEnd(now)
                 onAtEndChange?.(now)
+                // The reader goes up on their own now: a long glide would move what they read.
+                if (!now && glide.isOn()) glide.by(0, area.current?.clientHeight ?? 0, { rests: true })
                 // Not when it opens further up.
                 if (!now && atEnd) setSeen(last.current)
               }}

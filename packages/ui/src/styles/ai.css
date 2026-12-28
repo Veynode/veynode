@@ -283,6 +283,20 @@
   text-underline-offset: 3px;
 }
 
+/* Words that have just come to an answer: see use-fresh-words.ts. In the colour they have, as links and code do. */
+::highlight(fresh-words-1) {
+  color: color-mix(in srgb, currentColor 15%, transparent);
+}
+::highlight(fresh-words-2) {
+  color: color-mix(in srgb, currentColor 45%, transparent);
+}
+::highlight(fresh-words-3) {
+  color: color-mix(in srgb, currentColor 70%, transparent);
+}
+::highlight(fresh-words-4) {
+  color: color-mix(in srgb, currentColor 88%, transparent);
+}
+
 /* An answer's code and tables: one flat panel each. Streamdown draws two frames around its code. */
 [data-slot="response"] [data-streamdown="code-block"] {
   /* Streamdown gives one that is not drawn yet 200px, which it then loses. Its message is left out as a whole. */

@@ -626,6 +626,7 @@ export function serve(options: ServerOptions) {
     name,
     serve: serveRemote,
     dial,
+    hasLines: () => config.get().directLines,
     onChange: () => {
       const told: NodeMessage = { event: "computers", ...devicesNow() };
       for (const socket of sockets) if (!socket.data.remote) send(socket, told);
@@ -739,7 +740,7 @@ export function serve(options: ServerOptions) {
   for (const agent of agents.programs()) agent.share?.(() => config.get().syncChats);
   const gitIsAutomatic = () => config.get().autoUpdate && config.get().gitAutoUpdate;
   let wasAutomatic = gitIsAutomatic();
-  let { git, syncChats, syncSince } = config.get();
+  let { git, syncChats, syncSince, directLines } = config.get();
   config.onChange(() => {
     if (git && !config.get().git) {
       sessions.dropTab("git");
@@ -759,6 +760,9 @@ export function serve(options: ServerOptions) {
     if (taskbar !== config.get().taskbar || folderMenu !== config.get().folderMenu) void pages.aroundChanged();
     ({ taskbar, folderMenu } = config.get());
     toAll({ event: "config", config: config.get() });
+    // A page hears first that it may.
+    if (directLines !== config.get().directLines) devices.linesChanged();
+    ({ directLines } = config.get());
     void pages.configChanged();
     // The other devices hear it from the gateway.
     if (name() !== called) confirm();
@@ -1250,6 +1254,7 @@ export function serve(options: ServerOptions) {
       await openSoundSettings();
       return null;
     },
+    "computer/route": ({ id }) => devices.route(id) ?? null,
     "disk/status": () => diskAccess(options.access),
     "disk/settings": ({ only }) => {
       if (only) openSettings(only);

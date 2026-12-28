@@ -114,6 +114,7 @@ export const wide =
         } while (at < bytes.length);
       },
       widen,
+      by: () => all[0]?.line?.by?.() ?? "straight",
       close: (end) => {
         isClosed = true;
         for (const { line } of all) line?.close(end);

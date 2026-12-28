@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 119;
+export const PROTOCOL_VERSION = 120;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -58,6 +58,8 @@ export const WSL_SINCE = 115;
 export const AROUND_SINCE = 117;
 /** Since when a page can speak into a Mac and into Windows: `microphone/status`, `microphone/change`. */
 export const MICROPHONE_SINCE = 118;
+/** Since when a node says how it reaches another computer, and can be kept to the relay: `computer/route`, `directLines`. */
+export const ROUTES_SINCE = 120;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;

@@ -706,6 +706,10 @@ export class NodeStore {
   }
 }
 
+/** As that computer said last. */
+const mayGoStraight = (computerId: string): boolean =>
+  nodes.view().places.find(({ id }) => id === computerId)?.view.config.directLines !== false
+
 /** Opens the way to the node this page comes from, or to that of another computer. */
 const connectTo = (computerId?: string) => (): LinkSocket => {
   if (!HOSTED) return openLink(computerId)
@@ -713,7 +717,7 @@ const connectTo = (computerId?: string) => (): LinkSocket => {
   // Loaded only here: a page of a computer has no use for it.
   const play = async () => {
     if (computerId === undefined) (await import("./far/own-node")).playOwn(socket)
-    else (await import("./far/far-socket")).playFar(socket, computerId)
+    else (await import("./far/far-socket")).playFar(socket, computerId, () => mayGoStraight(computerId))
   }
   play().catch(() => socket.lose())
   return socket

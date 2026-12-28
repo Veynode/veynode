@@ -9,10 +9,13 @@ export const LINE = "/line";
 const ANSWER_MS = 900;
 const ASKS = 4;
 /**
- * What each address is given to hand over, once. Two ways can answer as fast and yet carry twenty times as much, such as
- * the two networks that a Mac makes of one Thunderbolt cable. It also shows an address that lets nothing longer through.
+ * What each address is given to hand over, once: as much as it can in so long. Two ways can answer as fast and yet carry
+ * twenty times as much, such as the two networks that a Mac makes of one Thunderbolt cable. It also shows an address that
+ * lets nothing longer through. The first of it does not count, as every way is slow then.
  */
-const LOAD = new Uint8Array(512 * 1024);
+const LOAD = 16 * 1024 * 1024;
+const LOAD_MS = 200;
+const FIRST = 512 * 1024;
 /** Less is not worth another line: a cable is faster by more, and one more address in the same Wi-Fi is not. */
 const LEAST_MS = 0.3;
 /** So long an address is left out that answers but takes no line. */
@@ -33,6 +36,8 @@ const answer = z.object({
   near: z.string().min(1).max(100),
   addresses: z.array(z.string().regex(ADDRESS)).max(16),
 });
+/** A number that a computer gave itself where nobody gives any: at the end of a cable, such as Thunderbolt. */
+export const isByCable = (address: string): boolean => address.startsWith("169.254.");
 const asksForNear = (message: unknown): boolean => ask.safeParse(message).success;
 
 type Socket = { send: (bytes: Uint8Array<ArrayBuffer>) => unknown; close: () => void };
@@ -65,13 +70,18 @@ async function tripTo(address: string): Promise<number> {
   return least;
 }
 
-/** How long it takes to hand over `LOAD`. Infinity: it does not, or another computer has this address. */
+/** How long `FIRST` takes once it is at full speed. Infinity: it does not get there, or another computer has this address. */
 async function loadFrom(address: string, word: string): Promise<number> {
   const at = address.lastIndexOf(":");
-  const began = performance.now();
   const { promise, resolve } = Promise.withResolvers<number>();
   const late = setTimeout(resolve, ANSWER_MS, Infinity);
   let bytes = 0;
+  let began: { at: number; bytes: number } | undefined;
+  const ends = () => {
+    const more = bytes - began!.bytes;
+    resolve(more > 0 ? ((performance.now() - began!.at) * FIRST) / more : Infinity);
+  };
+  let enough: Timer | undefined;
   // Not with `fetch`: that would go through a proxy, follow whoever else has the address, and take all they send.
   const socket = Bun.connect({
     hostname: address.slice(0, at),
@@ -81,9 +91,14 @@ async function loadFrom(address: string, word: string): Promise<number> {
       data: (_, some) => {
         if (bytes === 0 && !some.toString("latin1", 0, 12).endsWith(" 200")) resolve(Infinity);
         bytes += some.length;
-        if (bytes > LOAD.length) resolve(performance.now() - began);
+        if (!began && bytes > FIRST) {
+          began = { at: performance.now(), bytes };
+          clearTimeout(late);
+          enough = setTimeout(ends, LOAD_MS);
+        }
+        if (bytes > LOAD) ends();
       },
-      close: () => resolve(Infinity),
+      close: () => (began ? ends() : resolve(Infinity)),
       connectError: () => resolve(Infinity),
     },
   });
@@ -93,6 +108,7 @@ async function loadFrom(address: string, word: string): Promise<number> {
   );
   const ms = await promise;
   clearTimeout(late);
+  clearTimeout(enough);
   return ms;
 }
 
@@ -176,6 +192,7 @@ export class NearLines {
       ask();
       return {
         ...line,
+        by: () => (isByCable(used ?? "") ? "cable" : "network"),
         send: (bytes) => {
           isUsed = true;
           line.send(bytes);
@@ -218,7 +235,7 @@ export class NearLines {
 
   /** What to answer to who wants to know how fast this way is. Undefined: nobody that is known. */
   load(word: string | null): Response | undefined {
-    return this.#words.has(word ?? "") ? new Response(LOAD) : undefined;
+    return this.#words.has(word ?? "") ? new Response(new Uint8Array(LOAD)) : undefined;
   }
 
   /** A socket has come with this word. Undefined: nobody waits for it. */
@@ -285,7 +302,7 @@ export function nearElse(near: Dial, rtc: Dial | undefined): Dial {
         clearTimeout(late);
         if (isOpen) return on.closed();
         later();
-        on.none(retryMs);
+        on.none(retryMs, true);
       };
       const open = () => {
         clearTimeout(late);
@@ -304,6 +321,7 @@ export function nearElse(near: Dial, rtc: Dial | undefined): Dial {
     return {
       signal: (message) => line.signal(message),
       send: (bytes) => line.send(bytes),
+      by: () => line.by?.() ?? "straight",
       widen: () => line.widen?.() ?? false,
       close: (end) => {
         clearTimeout(late);

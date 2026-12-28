@@ -11,7 +11,7 @@ import type {
   StoreApp,
 } from "./apps";
 import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
-import type { Computer, OnlyControlled } from "./computers";
+import type { Computer, OnlyControlled, Route } from "./computers";
 import type { Appearance, Config } from "./config";
 import type { Notice, NoticesLet } from "./notices";
 import type { Size } from "./pictures";
@@ -159,6 +159,8 @@ export type Results = {
   "microphone/change": DesktopMicrophone | null;
   "microphone/settings": null;
   "disk/status": DiskAccess | null;
+  /** null: there is no connection to it. */
+  "computer/route": Route | null;
   "disk/settings": null;
   "disk/restart": null;
   "computer_use/stop": null;

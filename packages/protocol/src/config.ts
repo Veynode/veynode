@@ -53,6 +53,8 @@ export type Config = {
   syncSince: SyncSince;
   /** Whether agents may name an App of the Marketplace by themselves. A node before `SUGGESTS_SINCE` does not say. */
   suggestApps: boolean;
+  /** Whether it and another device may reach each other without the relay. A node before `ROUTES_SINCE` does not say. */
+  directLines: boolean;
   /** Whether the person has the Git App here. It is called as in `OWN_APPS`. */
   git: boolean;
   /** Whether that gets new versions by itself, as long as `autoUpdate` lets Veynode do so. */
@@ -77,6 +79,7 @@ export const defaultConfig: Config = {
   syncChats: false,
   syncSince: "month",
   suggestApps: true,
+  directLines: true,
   git: true,
   gitAutoUpdate: true,
   web: { engine: AUTO_ENGINE, closedToAgents: [] },

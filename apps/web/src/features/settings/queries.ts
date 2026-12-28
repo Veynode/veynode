@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query"
-import { DISK_SINCE, type Results } from "@veynode/protocol"
+import { DISK_SINCE, type Results, type Route, ROUTES_SINCE } from "@veynode/protocol"
 
 import { HOSTED } from "../../data/hosted"
 import { node } from "../../data/node"
@@ -37,4 +37,18 @@ export const diskQuery = (place: Place) =>
     queryFn: () => place.node.request("disk/status", {}),
     enabled: place.view.status === "online" && place.view.protocol >= DISK_SINCE,
     refetchOnWindowFocus: true,
+  })
+
+/** Often enough to see it change, and seldom enough not to be the reason: a line is there only while much is said. */
+const ROUTE_MS = 3000
+
+/** How it is reached from here: by the page itself, or by the computer this page comes from. */
+export const routeQuery = ({ id = "", view }: Place) =>
+  queryOptions({
+    queryKey: ["route", id],
+    queryFn: async (): Promise<Route | null> =>
+      HOSTED ? (await import("../../data/far/call")).routeTo(id) : node.request("computer/route", { id }),
+    enabled: id !== "" && view.status === "online" && (HOSTED || node.view().protocol >= ROUTES_SINCE),
+    refetchInterval: ROUTE_MS,
+    gcTime: 0,
   })

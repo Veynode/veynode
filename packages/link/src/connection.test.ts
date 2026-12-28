@@ -277,6 +277,9 @@ test("connections begun at different times say at the same moment that they are 
 
     // From then on the one that answers says nothing by itself.
     jest.advanceTimersByTime(15_000);
+    while (pairs.some(({ seen }, i) => seen.length < before[i]! + 5))
+      await new Promise((resolve) => setImmediate(resolve));
+    // One more would come now.
     for (let at = 0; at < 100; at++) await new Promise((resolve) => setImmediate(resolve));
     expect(pairs.map(({ seen }, i) => seen.length - before[i]!)).toEqual([5, 5]);
 

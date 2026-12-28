@@ -28,7 +28,7 @@ export function farWire(
   dial: Dial | undefined,
   to: () => Pick<Connection, "hear" | "ended"> | undefined,
   heard?: () => void,
-): { wire: Wire; hear: (data: string | Uint8Array) => void; hurry: () => void } {
+): { wire: Wire; hear: (data: string | Uint8Array) => void } & Pick<Ways, "hurry" | "route"> {
   const ways = new Ways(
     socket,
     {
@@ -44,5 +44,10 @@ export function farWire(
     dial,
   );
   const line = relayed(ways.wire);
-  return { wire: { ...line.wire, direct: ways.direct }, hear: (data) => ways.hear(data), hurry: () => ways.hurry() };
+  return {
+    wire: { ...line.wire, direct: ways.direct },
+    hear: (data) => ways.hear(data),
+    hurry: () => ways.hurry(),
+    route: (by) => ways.route(by),
+  };
 }

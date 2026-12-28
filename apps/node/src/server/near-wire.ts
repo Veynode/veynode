@@ -1,4 +1,4 @@
-import { type Connection, type Dial, Ways, type Wire } from "@veynode/link";
+import { type Connection, type Dial, type farWire, Ways, type Wire } from "@veynode/link";
 
 /** What stands in the socket cannot be overtaken any more, and what waits for room can. */
 const MOST_AHEAD = 256 * 1024;
@@ -49,7 +49,7 @@ export function nearWays(
   ahead: () => number,
   dial: Dial,
   to: () => Pick<Connection, "hear" | "ended"> | undefined,
-): { wire: Wire; hear: (data: string | Uint8Array) => void; hurry: () => void } {
+): ReturnType<typeof farWire> {
   const on = {
     hear: (data: string | Uint8Array) => to()?.hear(data),
     moved: () => {},
@@ -60,5 +60,10 @@ export function nearWays(
   const ways = new Ways(socket, on, dial);
   const most = () => (ways.ahead === undefined ? MOST_AHEAD : MOST_ON_LINE);
   const wire: ReturnType<typeof nearWire> = nearWire(ways.wire, () => ways.ahead ?? ahead(), most);
-  return { wire: { ...wire, direct: ways.direct }, hear: (data) => ways.hear(data), hurry: () => ways.hurry() };
+  return {
+    wire: { ...wire, direct: ways.direct },
+    hear: (data) => ways.hear(data),
+    hurry: () => ways.hurry(),
+    route: (by) => ways.route(by),
+  };
 }

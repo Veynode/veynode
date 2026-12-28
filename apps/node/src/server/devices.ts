@@ -10,11 +10,18 @@ import {
   type Stream,
   type Wire,
 } from "@veynode/link";
-import { type Computer, type Device, type OnlyControlled, RelayEnd, withoutSecrets } from "@veynode/protocol";
+import {
+  type Computer,
+  type Device,
+  type OnlyControlled,
+  RelayEnd,
+  type Route,
+  withoutSecrets,
+} from "@veynode/protocol";
 import { hostname, networkInterfaces } from "node:os";
 
 import type { AccountStore } from "../store/account-store";
-import { either, LINE, nearElse, NearLines } from "./near-lines";
+import { either, isByCable, LINE, nearElse, NearLines } from "./near-lines";
 import { nearWays } from "./near-wire";
 
 /** For all addresses in the local network together. Away from home nobody is there, or somebody else. */
@@ -53,6 +60,8 @@ export type DevicesOptions = {
   onOff: () => void;
   /** How a browser gets here without the relay, and a computer from another network. */
   dial?: Dial | undefined;
+  /** Whether it may: the person can keep all to the relay, or to the network it is reached by. */
+  hasLines?: () => boolean;
   /** Where this computer can be reached, for others on its networks. */
   addresses?: (port: number) => string[];
 };
@@ -97,6 +106,7 @@ type Came = {
   line: ReturnType<NearLines["take"]>;
   connection?: Connection | undefined;
   hear?: (data: string | Uint8Array) => void;
+  hurry?: () => void;
 };
 type Try = { ready: Promise<Connection>; end: () => void };
 
@@ -115,6 +125,9 @@ export class Devices {
   readonly #lines = new NearLines(() => this.#addresses());
   /** What tells the ways to other computers that the networks are others now. */
   readonly #hurries = new Set<() => void>();
+  /** The same for those that came to this one. */
+  readonly #answered = new Set<() => void>();
+  readonly #routes = new WeakMap<Connection, () => Route>();
   #looks: Timer | undefined;
   #listener: Bun.Server<Came> | undefined;
   /** This computer, as it is signed in now. */
@@ -165,13 +178,18 @@ export class Devices {
 
   /** A device calls through the relay, and this socket leads to it. */
   take(socket: WebSocket): void {
-    const { wire, hear } = farWire(socket as Wire, either(this.#lines.answer, this.options.dial), () => connection);
+    const dial = this.#ifAllowed(either(this.#lines.answer, this.options.dial));
+    const { wire, hear, hurry } = farWire(socket as Wire, dial, () => connection);
     const connection = this.#answer({ ...wire, pack }, this.#strangers.far);
     if (!connection) return socket.close();
+    this.#answered.add(hurry);
     socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
       hear(plain(data));
     };
-    socket.onclose = () => connection.ended();
+    socket.onclose = () => {
+      this.#answered.delete(hurry);
+      connection.ended();
+    };
   }
 
   /**
@@ -217,6 +235,24 @@ export class Devices {
     }, lost);
     return stream;
   }
+
+  /** How a page here reaches that computer now. Undefined: none does. */
+  route(id: string): Route | undefined {
+    const connection = this.#calls.get(id)?.connection;
+    return connection && this.#isLive(id, connection) ? this.#routes.get(connection)?.() : undefined;
+  }
+
+  /** `hasLines` says something else now. */
+  linesChanged(): void {
+    for (const hurry of [...this.#hurries, ...this.#answered]) hurry();
+  }
+
+  #ifAllowed =
+    (dial: Dial): Dial =>
+    (on, starts) => {
+      if (this.options.hasLines?.() === false) throw new Error("There are to be no lines");
+      return dial(on, starts);
+    };
 
   async stop(): Promise<void> {
     this.#isStopped = true;
@@ -288,9 +324,9 @@ export class Devices {
     let connection: Connection | undefined;
     const nearer = this.#lines.dialTo(near);
     // In different networks they reach each other as a browser does.
-    const dial = near === undefined ? nearElse(nearer, this.options.dial) : nearer;
+    const dial = this.#ifAllowed(near === undefined ? nearElse(nearer, this.options.dial) : nearer);
     const to = () => connection;
-    const { wire, hear, hurry } =
+    const { wire, hear, hurry, route } =
       near === undefined
         ? farWire(socket as Wire, dial, to)
         : nearWays(socket as Wire, () => socket.bufferedAmount, dial, to);
@@ -298,6 +334,7 @@ export class Devices {
       const on = this.#events(identity.publicKey, () => connection!, { stream, ready: resolve, closed: reject });
       connection = Connection.start(wire, identity, id, this.#about(), on);
       this.#hurries.add(hurry);
+      this.#routes.set(connection, () => route(near === undefined ? "relay" : isByCable(near) ? "cable" : "network"));
       if (this.#looks) return;
       this.#networks = networksHere();
       this.#looks = setInterval(this.#look, LOOK_MS);
@@ -470,16 +507,23 @@ export class Devices {
           const { data } = socket;
           if (data.line) return data.line.open(bare);
           const ahead = () => socket.getBufferedAmount();
-          const { wire, hear } = nearWays(bare, ahead, this.#lines.answer, () => data.connection);
+          const dial = this.#ifAllowed(this.#lines.answer);
+          const { wire, hear, hurry } = nearWays(bare, ahead, dial, () => data.connection);
           data.hear = hear;
           data.connection = this.#answer(wire, this.#strangers.near);
-          if (!data.connection) socket.close();
+          if (!data.connection) return socket.close();
+          data.hurry = hurry;
+          this.#answered.add(hurry);
         },
         message: ({ data }, message) => {
           if (!data.line) data.hear?.(plain(message));
           else if (typeof message !== "string") data.line.hear(new Uint8Array(message));
         },
-        close: ({ data }) => (data.line ? data.line.closed() : data.connection?.ended()),
+        close: ({ data }) => {
+          if (data.hurry) this.#answered.delete(data.hurry);
+          if (data.line) data.line.closed();
+          else data.connection?.ended();
+        },
       },
     });
   }
@@ -520,19 +564,17 @@ const hasSecret = (url: string) => URL.canParse(url) && withoutSecrets(url) !== 
 const plain = (data: string | ArrayBuffer | Uint8Array) => (typeof data === "string" ? data : new Uint8Array(data));
 
 /** This computer's numbers in the networks it is in. */
-export const numbersHere = (): string[] => allNumbers().filter((address) => !isOwn(address));
+export const numbersHere = (): string[] => allNumbers().filter((address) => !isByCable(address));
 const allNumbers = (): string[] =>
   Object.values(networkInterfaces())
     .flatMap((one) => one ?? [])
     .filter(({ family, internal }) => family === "IPv4" && !internal)
     .map(({ address }) => address);
 
-/** Those it gave itself where nobody gives any: at the end of a cable, such as Thunderbolt. */
-const cablesHere = (): string[] => allNumbers().filter(isOwn);
-const isOwn = (address: string) => address.startsWith("169.254.");
+const cablesHere = (): string[] => allNumbers().filter(isByCable);
 const networksHere = (): string => allNumbers().join();
 /** By a cable, or by a name. */
-const isSpare = (address: string) => isOwn(address) || !/^[\d.]+:/.test(address);
+const isSpare = (address: string) => isByCable(address) || !/^[\d.]+:/.test(address);
 
 /** Its name in the local network first: that stays when its number changes. */
 function addressesHere(port: number): string[] {

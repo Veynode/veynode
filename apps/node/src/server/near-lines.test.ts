@@ -30,7 +30,7 @@ test("without a better address nearby it goes on by WebRTC, which has a wait of 
     hear: () => {},
     open: () => said.push("open"),
     closed: () => said.push("closed"),
-    none: (ms) => said.push(`none ${ms}`),
+    none: (ms, hasFailed) => said.push(`none ${ms}${hasFailed ? " failed" : ""}`),
     again: () => {},
   };
   const dial = nearElse(near.dial, rtc.dial);
@@ -39,7 +39,7 @@ test("without a better address nearby it goes on by WebRTC, which has a wait of 
   expect([near.all[0]!.ends, rtc.all.length, said]).toEqual([["done"], 1, []]);
   // Nothing comes through.
   jest.advanceTimersByTime(10_000);
-  expect(said.splice(0)).toEqual(["none 15000"]);
+  expect(said.splice(0)).toEqual(["none 15000 failed"]);
   // Nearby it looks again before that.
   jest.advanceTimersByTime(15_000);
   dial(on, true);
@@ -86,11 +86,24 @@ test("of ways that answer as fast the one that carries more is taken, and none t
     ends.push(() => server.stop(true));
     return `127.0.0.1:${server.port}`;
   };
-  const whole = new Uint8Array(512 * 1024);
+  const part = new Uint8Array(1024 * 1024);
+  /** The first of it takes longer than the rest, or the rest longer than the first. */
+  const load = (first: number, rest: number) => async () =>
+    new Response(
+      new ReadableStream({
+        start: async (to) => {
+          await Bun.sleep(first);
+          to.enqueue(part);
+          await Bun.sleep(rest);
+          for (let nth = 0; nth < 2; nth++) to.enqueue(part);
+          to.close();
+        },
+      }),
+    );
   const addresses = [
     serve("other computer", async () => new Response("Not found", { status: 404 })),
-    serve("slow", async () => (await Bun.sleep(150), new Response(whole))),
-    serve("fast", async () => new Response(whole)),
+    serve("slow", load(0, 100)),
+    serve("fast", load(60, 0)),
   ];
   const line = new NearLines(() => []).dialTo(undefined)({ signal: () => {}, closed: () => {} } as never, true);
   line.signal({ near: "word", addresses });

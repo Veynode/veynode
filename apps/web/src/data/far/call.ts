@@ -1,5 +1,5 @@
 import { Connection, farWire, relaySocket, type Stream, type Wire } from "@veynode/link"
-import { RelayEnd } from "@veynode/protocol"
+import { RelayEnd, type Route } from "@veynode/protocol"
 
 import { account, GATEWAY_AT } from "./account"
 import { browserName } from "./browser-name"
@@ -15,8 +15,14 @@ const QUIET_MS = 30_000
  * photo something is heard in this time: it goes in small parts.
  */
 const ANSWER_MS = 8000
+/** A timer that comes so late has waited for the page. */
+const LATE_MS = 400
+/** As small as those parts are, also of what is not long. */
+const PART = 16 * 1024
 
 type Call = {
+  /** Whether that computer may be reached without the relay. */
+  mayGoStraight: () => boolean
   /** `sent` is to be told when something is sent: if nothing is heard after that, the line is dead. */
   ready: (connection: Connection, sent: () => void) => void
   /** The computer has something long to say. */
@@ -25,15 +31,22 @@ type Call = {
   closed: (code?: number) => void
 }
 
-/** Calls `then` when this device is in another network, where the browser says so. Returns what ends that. */
+const routes = new Map<string, () => Route>()
+/** How this page reaches that computer now. null: it does not. */
+export const routeTo = (computerId: string): Route | null => routes.get(computerId)?.() ?? null
+
+/**
+ * Calls `then` when this device is in another network, where the browser says so. Returns what ends that. `change` would
+ * also come with each new estimate of how fast it is.
+ */
 function moves(then: () => void): () => void {
   // Safari and Firefox have none.
   const { connection } = navigator as Navigator & { connection?: EventTarget }
   addEventListener("online", then)
-  connection?.addEventListener("change", then)
+  connection?.addEventListener("typechange", then)
   return () => {
     removeEventListener("online", then)
-    connection?.removeEventListener("change", then)
+    connection?.removeEventListener("typechange", then)
   }
 }
 
@@ -46,12 +59,14 @@ export function call(computerId: string, on: Call): () => void {
   let isReady = false
   let isOver = false
   let forgets = () => {}
+  let ownRoute: (() => Route) | undefined
   let answer: ReturnType<typeof setTimeout> | undefined
   const end = () => {
     if (isOver) return
     isOver = true
     clearTimeout(late)
     forgets()
+    if (routes.get(computerId) === ownRoute) routes.delete(computerId)
     clearTimeout(answer)
     removeEventListener("visibilitychange", look, true)
     removeEventListener("online", look)
@@ -79,7 +94,7 @@ export function call(computerId: string, on: Call): () => void {
     answer ??= setTimeout(() => {
       answer = undefined
       // The page stood still meanwhile, and what has come may not be heard yet.
-      if (Date.now() - at > 2 * ANSWER_MS) ask()
+      if (Date.now() - at > ANSWER_MS + LATE_MS) ask()
       else end()
     }, ANSWER_MS)
   }
@@ -100,18 +115,27 @@ export function call(computerId: string, on: Call): () => void {
     if (isOver) return
     socket = new WebSocket(url, protocols)
     socket.binaryType = "arraybuffer"
-    const { wire, hear, hurry } = farWire(socket as Wire, dialer(), () => connection, heard)
+    const straight = dialer()
+    const dial: typeof straight =
+      straight &&
+      ((...of) => {
+        // Before this device's address is asked for or told.
+        if (!on.mayGoStraight()) throw new Error("It is only reached through the relay")
+        return straight(...of)
+      })
+    const { wire, hear, hurry, route } = farWire(socket as Wire, dial, () => connection, heard)
     forgets = moves(hurry)
     socket.onopen = () => {
       clearTimeout(late)
       connection = Connection.start(
-        wire,
+        { ...wire, part: () => PART },
         signedIn.identity,
         computerId,
         { name: browserName(navigator), addresses: [] },
         {
           ready: () => {
             isReady = true
+            routes.set(computerId, (ownRoute = () => route("relay")))
             on.ready(connection!, sent)
             return true
           },

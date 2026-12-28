@@ -560,6 +560,7 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
         syncChats,
         syncSince,
         suggestApps,
+        directLines,
         git,
         gitAutoUpdate,
         web: chosen,
@@ -579,6 +580,7 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
           syncChats,
           syncSince,
           suggestApps,
+          directLines,
           git,
           gitAutoUpdate,
           web: chosen,
@@ -645,6 +647,10 @@ const change = z.strictObject({
     .boolean()
     .optional()
     .describe("Whether agents may name an App of the Marketplace that would help, at the end of an answer"),
+  directLines: z
+    .boolean()
+    .optional()
+    .describe("Whether this computer and the person's other devices may reach each other without the relay"),
   git: z.boolean().optional().describe("Whether the Git App is installed. false removes it, true gets it again"),
   gitAutoUpdate: z
     .boolean()

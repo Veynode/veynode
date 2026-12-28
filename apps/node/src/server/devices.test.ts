@@ -219,6 +219,19 @@ function slowDoor(port: number, ms: number): number {
   return door.port;
 }
 
+test("it says how a page here reaches another computer, and that none does", async () => {
+  const { add } = await account();
+  const [mac, mini] = [await add("Mac"), await add("Mini")];
+  await tell([mac, mini], [mac, mini]);
+  expect(mac.devices.route(mini.id)).toBeUndefined();
+  const near = page(mac, mini, "hi");
+  await near.first;
+  expect(mac.devices.route(mini.id)).toMatchObject({ by: "network" });
+  await mini.devices.stop();
+  await near.closed;
+  expect(mac.devices.route(mini.id)).toBeUndefined();
+});
+
 test("a computer that only answers by its name, and just in time, is reached", async () => {
   const { add, called } = await account();
   const [mac, mini] = [await add("Mac"), await add("Mini")];

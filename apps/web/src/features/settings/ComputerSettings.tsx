@@ -5,6 +5,8 @@ import {
   type DiskAccess,
   PREVENT_SLEEP,
   type PreventSleep,
+  type Route,
+  ROUTES_SINCE,
   SUGGESTS_SINCE,
 } from "@veynode/protocol"
 import {
@@ -19,13 +21,15 @@ import {
   SwitchAction,
 } from "@veynode/ui"
 
+import { HOSTED } from "../../data/hosted"
+import { useNode } from "../../data/node"
 import { isPlaceHeld, type Place, placeKey } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { microphoneQuery } from "../../shell/microphone"
 import { stateOf, useWayBack } from "../../shell/reach"
 import { ComputerUse } from "./ComputerUse"
-import { diskQuery } from "./queries"
+import { diskQuery, routeQuery } from "./queries"
 import { Row, RowActions, Rows } from "./Rows"
 import { UpdateMark } from "./UpdateMark"
 import { whyByHand } from "./updates"
@@ -39,6 +43,7 @@ export function ComputerSettings({ place }: { place: Place }) {
     <div className="flex flex-col gap-4">
       <ComputerUse place={place} />
       <AroundWindow place={place} />
+      <Way place={place} />
       <Rows>
         {canPreventSleep && <Sleep place={place} />}
         <Microphone place={place} />
@@ -176,6 +181,55 @@ function AroundWindow({ place: { node, view } }: { place: Place }) {
           detail="In the right-click menu of folders"
           checked={config.folderMenu}
           onChange={(folderMenu) => set.mutate({ folderMenu })}
+        />
+      )}
+    </Rows>
+  )
+}
+
+const ROUTES: Record<Route["by"], string> = {
+  relay: "Relay",
+  network: "Local network",
+  cable: "Cable",
+  straight: "Direct",
+}
+const LAST = { none: "No direct way", broken: "Direct way broke off", poor: "Direct way was slower" } as const
+
+/** Why it is as it is. `isOffHere`: this computer uses only the relay itself. By a network or a cable there is nothing to explain. */
+function whyOf({ by, last }: Route, isOffHere: boolean): string | undefined {
+  if (by === "network" || by === "cable") return undefined
+  if (isOffHere) return "Direct is off on this computer"
+  if (!last || last.was === "quiet" || (last.was === "none" && by === "straight"))
+    return by === "relay" ? "Direct while there is much to send" : undefined
+  const minutes = Math.floor(last.ago / 60_000)
+  const ago = minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`
+  return `${LAST[last.was]} ${ago}`
+}
+
+/** How this computer is reached, and whether that may be without the relay. */
+function Way({ place }: { place: Place }) {
+  const { node, view } = place
+  const set = useMutation(nodeMutation("config/set", node))
+  const { data: route } = useQuery(routeQuery(place))
+  const isOffHere = !useNode().config.directLines && !HOSTED
+  const canSet = view.protocol >= ROUTES_SINCE
+  if (!route && !canSet) return null
+  const ms = route?.ms === undefined ? undefined : `${Math.max(1, Math.round(route.ms))} ms`
+  return (
+    <Rows>
+      {route && (
+        <Row
+          name="Connection"
+          detail={canSet && view.config.directLines ? whyOf(route, isOffHere) : undefined}
+          value={[ROUTES[route.by], ms].filter(Boolean).join(" · ")}
+        />
+      )}
+      {canSet && (
+        <SwitchAction
+          name="Direct connections"
+          detail="Without the relay where that works"
+          checked={view.config.directLines}
+          onChange={(directLines) => set.mutate({ directLines })}
         />
       )}
     </Rows>

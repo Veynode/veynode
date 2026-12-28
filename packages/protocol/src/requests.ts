@@ -136,6 +136,7 @@ export const settings = z.object({
   syncChats: z.boolean(),
   syncSince: z.enum(SYNC_SINCE),
   suggestApps: z.boolean(),
+  directLines: z.boolean(),
   web: webConfig,
   git: z.boolean(),
   gitAutoUpdate: z.boolean(),
@@ -655,6 +656,8 @@ const requestSchemas = {
       name: computerName.nullable(),
     })
     .partial(),
+  /** How this computer reaches another one of the account now. `id`: that of `Computer`. */
+  "computer/route": z.object({ id: z.string() }),
   /** What is still missing before an agent can use this computer's apps. */
   "computer_use/status": z.object({}),
   /** Opens the page of the system's settings where the person gives this permission, on that computer. */

@@ -22,3 +22,16 @@ export function distinctNames(computers: { id: string | undefined; name: string 
     id !== undefined && times.get(name.toLowerCase())! > 1 ? `${name} (${id.slice(0, 4)})` : name,
   );
 }
+
+/** The way to another computer, as it is now. */
+export type Route = {
+  /** `straight`: from one to the other without the relay. `network`: in the same one. */
+  by: "relay" | "network" | "cable" | "straight";
+  /** How long a word there and back took last. Undefined: not known yet, or that computer is too old to answer. */
+  ms?: number | undefined;
+  /**
+   * The last line to it that is no more, and how many ms ago that was. `none`: it did not open. `broken`: it went.
+   * `poor`: worse than what there was before. `quiet`: there was little to say.
+   */
+  last?: { was: "none" | "broken" | "poor" | "quiet"; ago: number } | undefined;
+};

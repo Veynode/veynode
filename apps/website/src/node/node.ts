@@ -110,7 +110,7 @@ class Computer {
       system: desk?.system ?? "mac",
       hasScreen: true,
       scheduled: [],
-      config: { ...recorded.hello.config, git: true, suggestApps: true, preventSleep: "waiting" },
+      config: { ...recorded.hello.config, git: true, suggestApps: true, directLines: true, preventSleep: "waiting" },
     };
     const last = Math.max(...recorded.hello.sessions.map((s: Any) => s.updatedAt)),
       by = now - 2 * MIN - last;
@@ -1037,6 +1037,7 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
   "computer_use/status": () => ({ available: true, missing: [], program: "/usr/local/bin/vn" }),
   "microphone/status": () => null,
   "disk/status": () => null,
+  "computer/route": () => null,
   "computer_use/stop": () => {
     if (mac.sessions.get(ACROSS)?.status === "running")
       methods["session/cancel"]!({ sessionId: ACROSS }, mac, undefined as Any);

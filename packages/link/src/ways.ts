@@ -1,3 +1,5 @@
+import type { Route } from "@veynode/protocol";
+
 import type { Wire } from "./connection";
 
 type Data = string | Uint8Array;
@@ -9,8 +11,8 @@ export type LineEvents = {
   hear: (bytes: Uint8Array) => void;
   /** Also when it could not open. */
   closed: () => void;
-  /** No line would be better now, and it costs little to look again after so long. */
-  none: (retryMs: number) => void;
+  /** No line would be better now, and it costs little to look again after so long. `hasFailed`: one was tried. */
+  none: (retryMs: number, hasFailed?: boolean) => void;
   /** It works, and the next one will be better. */
   again: () => void;
 };
@@ -23,6 +25,8 @@ export type Line = {
   /** It is slow, and may take more of the network. True: that has just begun, and it is too early to say how it is. */
   widen?: () => boolean;
   close: (end: End) => void;
+  /** Where it leads along. Without it, straight to the other device through whatever is between. */
+  by?: () => Route["by"];
 };
 /** How a line ended. `broken`: it did not open or last. `poor`: worse than the relay. `slow`: that is to be seen. */
 export type End = "done" | "broken" | "poor" | "slow";
@@ -77,6 +81,8 @@ const TRY_MS = 5000;
 const KNOWN_MS = 600_000;
 /** The other end hears at the latest after so much what has come, also when nothing is said to it. */
 const TELL = 256 * 1024;
+/** Whoever wants to see how long the relay takes gets that so often. */
+const MEASURE_MS = 5000;
 /** The relay's socket would be closed while nothing goes over it. */
 const HERE_MS = 45_000;
 
@@ -84,7 +90,7 @@ const HERE_MS = 45_000;
 const HEAD = 5;
 const Kind = { bytes: 0, text: 1, ping: 2, pong: 3, had: 4 } as const;
 /** What the two ends say over the relay of their lines. Neither a handshake nor a receipt looks like it. */
-const SAID = /^way (begin|lost|here|ask|told) (\d{1,9}) (\d{1,9})(?: ([0-3]))?$/;
+const SAID = /^way (begin|lost|here|ask|told|hurry) (\d{1,9}) (\d{1,9})(?: ([0-3]))?$/;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -123,6 +129,7 @@ type Way = {
   moved: number;
   /** The shortest time that an answer took while there was little on it, how many such there were, and poor ones. */
   trip: number;
+  took?: number;
   answers: number;
   poor: number;
   slow: number;
@@ -135,6 +142,7 @@ type Way = {
   isNext: boolean;
   /** When to try again, if the line said so. */
   retryMs?: number;
+  hasFailed?: boolean;
   late?: ReturnType<typeof setTimeout>;
   beat?: ReturnType<typeof setInterval>;
 };
@@ -199,6 +207,10 @@ export class Ways {
   /** How much the last line carried, and what the relay did after one that was slow. */
   #rate = 0;
   #relayRate: { rate: number; at: number } | undefined;
+  /** For `route`: when the relay was asked without a line, how long it took, and how the last line ended. */
+  #measured = -Infinity;
+  #relayTook: number | undefined;
+  #ended: { was: NonNullable<Route["last"]>["was"]; at: number } | undefined;
 
   constructor(
     private readonly socket: Wire,
@@ -230,12 +242,33 @@ export class Ways {
     return this.#way?.since === undefined ? undefined : this.#way.unsureBytes;
   }
 
-  /** The networks are others than when it last tried. A line that is there may not be the best one any more. */
-  hurry(): void {
+  /** How it leads there now. `by`: how without a line. It also asks how long that takes, for the next time. */
+  route(by: Route["by"]): Route {
     const way = this.#way;
-    if (way?.since !== undefined) this.#next(way);
+    const now = performance.now();
+    const last = this.#ended && { was: this.#ended.was, ago: now - this.#ended.at };
+    if (way?.since !== undefined && !way.isLost && !way.asks) this.#ask(way, true);
+    if (way?.since !== undefined && !way.isLost) return { by: way.line?.by?.() ?? "straight", ms: way.took, last };
+    if (this.#signal && !this.#isClosed && now - this.#measured > MEASURE_MS) {
+      this.#measured = now;
+      this.socket.send("way ask 0 0");
+    }
+    return { by, ms: this.#relayTook, last };
+  }
+
+  /**
+   * The networks are others than when it last tried, or it may do now what it might not. A line that is there may not be
+   * the best one any more. The end that starts is told, as only that one tries.
+   */
+  hurry(): void {
+    if (this.#isClosed) return;
+    const way = this.#way;
+    // Also one that only opens: it may be the last thing that is wanted now.
+    if (way) this.#next(way);
+    if (this.#ended?.was === "none") this.#ended = undefined;
     Object.assign(this.#retries, { broken: 0, closed: 0, poor: 0 });
     this.#retryAt = 0;
+    if (this.#signal && !this.#starts) this.socket.send("way hurry 0 0");
   }
 
   #next(way: Way): void {
@@ -255,17 +288,20 @@ export class Ways {
     }
     const [, what, id, count, why] = said;
     if (what === "here") return;
+    if (what === "hurry") return void (this.#starts && this.hurry());
+    // Also without a line, or when this end has no more of it.
+    if (what === "ask") return this.socket.send(`way told ${id} 0`);
+    if (what === "told" && id === "0") return void (this.#relayTook = performance.now() - this.#measured);
     const way = this.#way;
     if (way?.id !== Number(id)) {
       // Its first word is still on its way here, and it was given up meanwhile.
       if (what === "lost" && !this.#starts && Number(id) > this.#last) this.#refuse(Number(id));
       return;
     }
-    if (what === "ask") return this.socket.send(`way told ${way.id} 0`);
     if (what === "told") {
       if (way.relayAsked === undefined) return;
       way.relayTold = performance.now();
-      way.relayTook = way.relayTold - way.relayAsked;
+      way.relayTook = this.#relayTook = way.relayTold - way.relayAsked;
       way.relayTrip = Math.min(way.relayTrip, way.relayTook);
       way.relayAsked = undefined;
       return;
@@ -335,8 +371,9 @@ export class Ways {
           open: () => this.#begin(way),
           hear: (bytes) => this.#hearLine(way, bytes),
           closed: () => this.#lose(way),
-          none: (retryMs) => {
+          none: (retryMs, hasFailed = false) => {
             way.retryMs ??= retryMs;
+            way.hasFailed = hasFailed;
             this.#lose(way, Why.enough);
           },
           again: () => this.#next(way),
@@ -414,9 +451,9 @@ export class Ways {
   }
 
   /** A line may be gone without a word, as when a phone leaves the Wi-Fi. It goes on for as long as something is unsure. */
-  #ask(way: Way): void {
+  #ask(way: Way, isWanted = false): void {
     way.asks = undefined;
-    if (way.unsure.length === 0) return;
+    if (way.unsure.length === 0 && !isWanted) return;
     way.asked = performance.now();
     way.before = way.unsureBytes;
     way.moved = 0;
@@ -488,6 +525,7 @@ export class Ways {
       return;
     }
     if (isThere) {
+      way.took = took;
       way.trip = Math.min(way.trip, took);
       const isLonger = way.trip > way.relayTrip * LONGER && way.trip - way.relayTrip > LONGER_MS;
       if (++way.answers >= POOR && isLonger) return this.#lose(way, Why.poor);
@@ -602,6 +640,13 @@ export class Ways {
     this.#retryAt = now + Math.min(first * 2 ** this.#retries[kind]++, last);
   }
 
+  #remembers({ since, why, isNext, hasFailed }: Way): void {
+    // Where no line would be better there was none to speak of.
+    if (isNext || (since === undefined && why === Why.enough && !hasFailed)) return;
+    const was = since === undefined ? "none" : why >= Why.poor ? "poor" : why === Why.enough ? "quiet" : "broken";
+    this.#ended = { was, at: performance.now() };
+  }
+
   #refuse(id: number): void {
     this.#last = id;
     this.socket.send(`way lost ${id} 0 0`);
@@ -613,6 +658,7 @@ export class Ways {
     clearTimeout(way.late);
     this.#way = undefined;
     this.#waits(way);
+    this.#remembers(way);
     if (way.why === Why.slow) this.#slow = { rate: this.#rate, since: performance.now() };
     // Only now, or the other end would hear that it is closed before it hears why.
     way.line?.close(

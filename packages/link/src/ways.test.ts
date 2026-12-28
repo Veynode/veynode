@@ -19,8 +19,8 @@ function queue() {
   };
 }
 
-/** Two ends with a relay between them, and lines that go when they are told. */
-function connect() {
+/** Two ends with a relay between them, and lines that go when they are told. `isOff`: the node takes none. */
+function connect(isOff = () => false) {
   const heard = { page: [] as Data[], node: [] as Data[] };
   const dead: number[] = [];
   /** When the page got anything over a line. */
@@ -40,6 +40,7 @@ function connect() {
     signalMs: () => RELAY_MS,
   };
   const dial: Dial = (on, starts) => {
+    if (!starts && isOff()) throw new Error("There are to be no lines");
     if (starts) lines.push({ isCut: net.isShut, ms: LINE_MS, ends: [] });
     const line = lines.at(-1)!;
     const own = { on, isOpen: true };
@@ -422,6 +423,66 @@ test("whoever only speaks hears over the line that the other end is there", asyn
   page.wire.send("b");
   await pass(1500);
   expect(heardAt.length).toBeGreaterThan(0);
+});
+
+test("it says how it leads there, how long that takes, and what became of the last line", async () => {
+  const { page, lines } = connect();
+  page.route("relay");
+  await pass(3 * RELAY_MS);
+  expect(page.route("relay")).toEqual({ by: "relay", ms: 2 * RELAY_MS, last: undefined });
+  for (let at = 0; at < 30; at++) page.wire.send("a");
+  await pass(1000);
+  page.route("relay");
+  await pass(1000);
+  expect(page.route("relay")).toEqual({ by: "straight", ms: 2 * LINE_MS, last: undefined });
+  lines[0]!.isCut = true;
+  page.wire.send("b");
+  await pass(3000);
+  expect(page.route("relay")).toMatchObject({ by: "relay", last: { was: "broken" } });
+});
+
+test("the end that was called can give up a line for good, and allow one again", async () => {
+  let isOff = false;
+  const { page, node, heard, lines } = connect(() => isOff);
+  const talk = async () => {
+    for (let at = 0; at < 40; at++) {
+      page.wire.send(String(at));
+      await pass(50);
+    }
+  };
+  await talk();
+  expect([lines.length, page.route("relay").by]).toEqual([1, "straight"]);
+  isOff = true;
+  node.hurry();
+  await talk();
+  await talk();
+  expect(page.route("relay").by).toBe("relay");
+  isOff = false;
+  node.hurry();
+  await talk();
+  expect(page.route("relay").by).toBe("straight");
+  await pass(500);
+  expect(heard.node).toEqual([...upTo(40), ...upTo(40), ...upTo(40), ...upTo(40)]);
+});
+
+test.each(["page", "node"] as const)("a line that opens as the %s is to have none does not open", async (end) => {
+  let isOff = false;
+  const ends = connect(() => isOff);
+  ends.net.signalMs = () => 300;
+  for (let at = 0; at < 30; at++) ends.page.wire.send("a");
+  await pass(400);
+  expect(ends.lines).toHaveLength(1);
+  isOff = true;
+  ends[end].hurry();
+  for (let at = 0; at < 60; at++) {
+    ends.page.wire.send("a");
+    await pass(50);
+    expect(ends.page.route("relay").by).toBe("relay");
+  }
+  isOff = false;
+  ends[end].hurry();
+  await pass(RELAY_MS + 1);
+  expect(ends.page.route("relay").last).toBeUndefined();
 });
 
 test("one that was closed opens no more lines", () => {

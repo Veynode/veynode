@@ -408,12 +408,16 @@ export class McpServer {
       throw words.trim() ? new Error(words.trim(), { cause: error }) : error;
     }
     client.onclose = () => {
-      void this.#client?.then((current) => {
-        if (current !== client) return;
-        this.#client = undefined;
-        this.#speaks = undefined;
-        this.#show("off");
-      });
+      void this.#client?.then(
+        (current) => {
+          if (current !== client) return;
+          this.#client = undefined;
+          this.#speaks = undefined;
+          this.#show("off");
+        },
+        // By now it may be the next one, which fails or is ended: whoever asked for that hears it.
+        () => undefined,
+      );
     };
     return client;
   }

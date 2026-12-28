@@ -469,7 +469,9 @@ async function tryIt(): Promise<void> {
       const { value } = await node.stdout.getReader().read();
       const page = new URL(/http\S+/.exec(new TextDecoder().decode(value))?.[0] ?? "", "http://nowhere");
       const text = await (await fetch(page)).text();
-      const script = await fetch(new URL(/\/assets\/[\w-]+\.js/.exec(text)?.[0] ?? "/none.js", page));
+      // The one it begins with: the map of names before it has some that are no files.
+      const first = /<script type="module"[^>]* src="([^"]+)"/.exec(text)?.[1];
+      const script = await fetch(new URL(first ?? "/none.js", page));
       if (!script.ok) throw new Error(`${vn} shows no page`);
       // It comes by itself, from the registry above.
       const git = join(env.VEYNODE_HOME, "node/own-apps/git", gitVersion);

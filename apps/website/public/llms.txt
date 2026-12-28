@@ -46,6 +46,7 @@ Step by step, for people who have never used a terminal: https://veynode.com/ins
 - [Claude Code and Codex on Linux with a GUI: Claude Desktop, the ChatGPT app or Veynode, by distribution](https://veynode.com/claude-code-linux-app)
 - [Claude Code and Codex on a server or VPS, over SSH, tmux, Remote Control or Veynode, also from a phone](https://veynode.com/claude-code-codex-on-server)
 - [Claude Code and Codex on a headless Mac mini: Veynode, Tailscale with SSH and tmux, or Remote Control](https://veynode.com/mac-mini-server)
+- [cmux for Windows and Linux: what there is, and Herdr, wmux and Veynode as alternatives](https://veynode.com/cmux-windows-linux)
 - [Compared with Happy Coder and VibeTunnel, with sources, and when to take which](https://veynode.com/happy-coder-alternative)
 - [Xcode's iOS Simulator from a browser or phone, beside Claude Code or Codex](https://veynode.com/ios-simulator-remote)
 - [AI-native remote desktop for coding agents: step into logins, popups and GUI apps, or let agents use another computer with @](https://veynode.com/agent-remote-desktop)

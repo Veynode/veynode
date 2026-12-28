@@ -79,6 +79,7 @@ const COLUMNS: { title: string; links: [href: string, name: string][] }[] = [
       ["/several-computers", "On another computer"],
       ["/compare", "vs Orca & T3 Code"],
       ["/happy-coder-alternative", "vs Happy Coder & VibeTunnel"],
+      ["/cmux-windows-linux", "cmux on Windows & Linux"],
     ],
   },
   {

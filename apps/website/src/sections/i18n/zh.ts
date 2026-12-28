@@ -10,12 +10,20 @@ import {
   CLAUDE_LINUX,
   CLAUDE_SSH,
   CLOUD,
+  CMUX,
+  CMUX_IOS,
+  CMUX_LINUX,
+  CMUX_SITE,
+  CMUX_TUI,
   CODEX_ASKED,
   HAND_OFF,
+  HERDR,
+  HERDR_MOBILE,
   LIMIT,
   RC,
   RC_LIMITS,
   WAIT,
+  WMUX,
 } from "../../parts/sources";
 import type { LocalizedPages } from "./types";
 
@@ -311,11 +319,11 @@ export const ZH_PAGES: LocalizedPages = {
     cta: CTA,
   },
   "codex-from-phone": {
-    title: "手机远程控制 Codex：Mac、Windows、Linux 都能用 · Veynode",
+    title: "Codex 手机版怎么用？手机端连接电脑远程控制 Codex",
     description:
-      "怎么用手机远程控制电脑上的 Codex？对比 ChatGPT App、SSH + tmux 和 Veynode 三种方法，包括没有桌面的 Linux 服务器、关机和休眠的影响、推送通知，以及一步步的设置。",
-    headline: "用手机远程控制 Codex",
-    lead: "Codex 继续在你的电脑上跑，手机负责看进度、批准操作和下指令。Codex 在 Mac 或 Windows 上、装了 ChatGPT 桌面版，用 ChatGPT App 最简单。想直接连 Linux 服务器、只装了 Codex CLI，或者还同时用 Claude Code，用 Veynode。习惯终端，用 SSH + tmux。",
+      "Codex 有手机版吗？怎么用手机连接电脑上的 Codex？对比 ChatGPT App、SSH + tmux 和 Veynode 三种方法，iPhone 和安卓都能用，包括 Linux 服务器、连接不上的解决办法和一步步的设置。",
+    headline: "Codex 手机版：用手机连接电脑，远程控制 Codex",
+    lead: "Codex 没有单独的手机 App，手机端的入口在 ChatGPT App 里。用手机连接电脑后，Codex 继续在电脑上跑，你在手机上看进度、批准操作、下指令。电脑是 Mac 或 Windows，并且装了 ChatGPT 桌面版，用 ChatGPT App 最简单。想直接连 Linux 服务器、只装了 Codex CLI，或者还同时用 Claude Code，用 Veynode。习惯终端，用 SSH + tmux。",
     disclosure: "我们开发了 Veynode。ChatGPT App 的信息来自 OpenAI 官方文档（2026 年 12 月 28 日查阅）。",
     comparison: {
       heading: "三种方法对比",
@@ -373,6 +381,11 @@ export const ZH_PAGES: LocalizedPages = {
     ],
     faqHeading: "常见问题",
     faqs: [
+      {
+        asks: "Codex 有手机版吗？",
+        answer:
+          "没有单独的 Codex App。官方的手机端在 ChatGPT App 里，iPhone 和安卓都有，用来连接装了 ChatGPT 桌面版的 Mac 或 Windows 电脑。Veynode 是另一个办法：手机上用浏览器打开，不用装 App，也能连 Linux 电脑和服务器。",
+      },
       {
         asks: "Linux 服务器上的 Codex 能用手机控制吗？",
         answer:
@@ -1140,6 +1153,124 @@ export const ZH_PAGES: LocalizedPages = {
           "能。在 Veynode 里点 New，再点 Continue an earlier chat 选它，之后别的设备也能打开。先在终端里结束它，避免两边同时写。",
       },
       { asks: "要开端口或装 VPN 吗？", answer: "用 Veynode 不需要。每台电脑自己连到网关，网关看不到转发的内容。" },
+    ],
+    cta: CTA,
+  },
+  "cmux-windows-linux": {
+    title: "cmux 有 Windows 版和 Linux 版吗？现状和替代工具",
+    description:
+      "cmux 的桌面应用目前只有 macOS 版，Windows 还在等候名单，Linux 可以在终端里用 npx cmux。对比 Herdr、wmux 和 Veynode 这几个 Windows、Linux 上能用的替代工具，看哪个适合你。",
+    headline: "cmux 的 Windows 版和 Linux 版：现状和替代工具",
+    lead: "cmux 的桌面应用只有 macOS 版。Windows 目前没有可以安装的版本，只有等候名单。Linux 上可以运行 npx cmux，那是在终端里用的版本。想要最接近 cmux 的体验，选 Herdr；主要用 Windows，也可以看看 wmux；想用聊天界面，并且用手机浏览器接着用，选 Veynode。",
+    disclosure: "我们开发了 Veynode。其他工具的信息来自它们的官网和代码仓库（2026 年 12 月 28 日查阅）。",
+    comparison: {
+      heading: "Windows 和 Linux 上能用什么",
+      label: "Windows 和 Linux 上的 cmux 替代工具对比",
+      names: ["Veynode", "Herdr", "wmux", "cmux 官方"],
+      rows: [
+        [
+          "Windows",
+          "Windows 11",
+          ["支持，x64", HERDR],
+          ["Windows 10 和 11", WMUX],
+          ["还没有，可以加入等候名单", CMUX_LINUX],
+        ],
+        [
+          "Linux",
+          "支持，x64 和 ARM64",
+          ["支持，x64 和 ARM64", HERDR],
+          ["实验性版本", WMUX],
+          ["终端版 npx cmux；桌面应用在等候名单", CMUX_TUI],
+        ],
+        [
+          "界面",
+          "聊天，旁边的标签页里有终端、Git、文件和网页",
+          ["每个 Agent 在自己的终端里", HERDR],
+          ["分屏终端，每个任务可以有自己的 Git worktree", WMUX],
+          ["终端、聊天和浏览器标签页", CMUX_SITE],
+        ],
+        [
+          "用手机",
+          "任何手机浏览器",
+          ["iPhone 和 Android App", HERDR_MOBILE],
+          ["iPhone App", WMUX],
+          ["iPhone App，连接你的 Mac", CMUX_IOS],
+        ],
+        ["许可证", "AGPL-3.0", ["Apache-2.0", HERDR], ["MIT", WMUX], ["GPL-3.0", CMUX]],
+      ],
+    },
+    setup: {
+      heading: "用 Veynode 设置",
+      command: SHELL_LINE,
+      steps: [
+        "先装好 Claude Code 或 Codex 的 CLI 并登录。",
+        "Windows 11：从 Microsoft Store 安装 Veynode。Linux：运行上面的命令。",
+        "在 app.veynode.com 免费注册。Linux 上再运行 vn login，Windows 上在应用里登录。",
+        "点 New，选电脑、文件夹和 Agent。手机上打开同一个网址就能接着用。",
+      ],
+      outro: "标签页可以分屏，对话旁边最多同时放四格。Agent 需要你时，电脑和手机都能收到通知。",
+      picture: { shows: "home", says: "Windows、Linux 和 Mac 上的对话在一个列表里" },
+    },
+    more: [
+      {
+        heading: "在 Linux 终端里用 cmux",
+        intro: "cmux 在 npm 上发布了终端版，支持 x64 和 ARM64 的 Linux，需要先装 Node.js：",
+        command: "npx cmux",
+        items: [
+          ["看快捷键。", "先按 Ctrl+B，再按问号。"],
+          ["暂时离开。", "先按 Ctrl+B，再按 D。"],
+          [
+            "别和 cmux Browser 弄混。",
+            "cmux.com/linux 上的是另一个程序：带 Agent 的浏览器，还是实验性的 nightly 版，不是 Mac 应用的移植。",
+          ],
+        ],
+      },
+      {
+        heading: "怎么选",
+        intro: "",
+        items: [
+          ["Herdr：", "最接近 cmux。真正的终端、一个侧栏看所有 Agent，三个系统都支持。"],
+          ["wmux：", "主要用 Windows，想让多个任务各用一个 worktree 并行，再挑选要保留的改动。"],
+          ["tmux 或 psmux：", "只要分屏和断线后继续跑。psmux 是 Windows 原生的 tmux。"],
+          ["cmux：", "你也有 Mac。它可以通过 SSH 在 Linux 机器上开工作区。"],
+          ["Veynode：", "想用聊天而不是终端，有几台不同系统的电脑，或者经常用手机。"],
+        ],
+      },
+    ],
+    limits: {
+      heading: "Veynode 的限制",
+      items: [
+        "它不是终端模拟器，不会读取 Ghostty 配置，也没有 cmux 那样的命令行接口。",
+        "Windows 要 Windows 11；Linux 要使用 glibc，不支持 Alpine。",
+        "它是网页应用，App Store 和 Google Play 里没有。",
+      ],
+    },
+    moreLinks: [
+      ["/zh/claude-code-linux-app", "Linux 上的 Claude Code 和 Codex"],
+      ["/zh/claude-code-codex-on-server", "在服务器上跑 Claude Code 和 Codex"],
+      ["/zh/several-computers", "在另一台电脑上接着聊"],
+    ],
+    faqHeading: "常见问题",
+    faqs: [
+      {
+        asks: "cmux 有 Windows 版吗？",
+        answer:
+          "截至 2026 年 12 月 28 日没有。cmux.com 上可以加入 Windows 等候名单，GitHub 上的请求是 1012 号，还没有关闭，也没有公布日期。",
+      },
+      {
+        asks: "cmux 支持 Linux 吗？",
+        answer:
+          "Mac 应用不支持。终端版可以用 npx cmux 运行，支持 x64 和 ARM64。cmux 的 Mac 应用也能通过 SSH 连接 Linux 机器。",
+      },
+      {
+        asks: "能在 WSL 里用 cmux 吗？",
+        answer: "WSL 里是 Linux，所以可以试试 npx cmux。cmux 没有把 WSL 列为支持的系统，我们也没有试过。",
+      },
+      {
+        asks: "Veynode 能代替 cmux 吗？",
+        answer:
+          "看你怎么用。如果你想同时管理多个 Agent，收到提醒，在旁边看终端和网页，可以。如果你想要的是一个快的原生终端，请选 Herdr 或 wmux。",
+      },
     ],
     cta: CTA,
   },

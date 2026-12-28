@@ -19,6 +19,7 @@ import { Route as ClaudeCodeLaptopClosedRouteImport } from "./routes/claude-code
 import { Route as ClaudeCodeLinuxAppRouteImport } from "./routes/claude-code-linux-app";
 import { Route as ClaudeCodeOnPhoneRouteImport } from "./routes/claude-code-on-phone";
 import { Route as ClaudeCodeRemoteControlNotWorkingRouteImport } from "./routes/claude-code-remote-control-not-working";
+import { Route as CmuxWindowsLinuxRouteImport } from "./routes/cmux-windows-linux";
 import { Route as CodexFromPhoneRouteImport } from "./routes/codex-from-phone";
 import { Route as CompareRouteImport } from "./routes/compare";
 import { Route as HappyCoderAlternativeRouteImport } from "./routes/happy-coder-alternative";
@@ -86,6 +87,11 @@ const ClaudeCodeRemoteControlNotWorkingRoute =
     path: "/claude-code-remote-control-not-working",
     getParentRoute: () => rootRouteImport,
   } as any);
+const CmuxWindowsLinuxRoute = CmuxWindowsLinuxRouteImport.update({
+  id: "/cmux-windows-linux",
+  path: "/cmux-windows-linux",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const CodexFromPhoneRoute = CodexFromPhoneRouteImport.update({
   id: "/codex-from-phone",
   path: "/codex-from-phone",
@@ -168,6 +174,7 @@ export interface FileRoutesByFullPath {
   "/claude-code-linux-app": typeof ClaudeCodeLinuxAppRoute;
   "/claude-code-on-phone": typeof ClaudeCodeOnPhoneRoute;
   "/claude-code-remote-control-not-working": typeof ClaudeCodeRemoteControlNotWorkingRoute;
+  "/cmux-windows-linux": typeof CmuxWindowsLinuxRoute;
   "/codex-from-phone": typeof CodexFromPhoneRoute;
   "/compare": typeof CompareRoute;
   "/happy-coder-alternative": typeof HappyCoderAlternativeRoute;
@@ -194,6 +201,7 @@ export interface FileRoutesByTo {
   "/claude-code-linux-app": typeof ClaudeCodeLinuxAppRoute;
   "/claude-code-on-phone": typeof ClaudeCodeOnPhoneRoute;
   "/claude-code-remote-control-not-working": typeof ClaudeCodeRemoteControlNotWorkingRoute;
+  "/cmux-windows-linux": typeof CmuxWindowsLinuxRoute;
   "/codex-from-phone": typeof CodexFromPhoneRoute;
   "/compare": typeof CompareRoute;
   "/happy-coder-alternative": typeof HappyCoderAlternativeRoute;
@@ -221,6 +229,7 @@ export interface FileRoutesById {
   "/claude-code-linux-app": typeof ClaudeCodeLinuxAppRoute;
   "/claude-code-on-phone": typeof ClaudeCodeOnPhoneRoute;
   "/claude-code-remote-control-not-working": typeof ClaudeCodeRemoteControlNotWorkingRoute;
+  "/cmux-windows-linux": typeof CmuxWindowsLinuxRoute;
   "/codex-from-phone": typeof CodexFromPhoneRoute;
   "/compare": typeof CompareRoute;
   "/happy-coder-alternative": typeof HappyCoderAlternativeRoute;
@@ -249,6 +258,7 @@ export interface FileRouteTypes {
     | "/claude-code-linux-app"
     | "/claude-code-on-phone"
     | "/claude-code-remote-control-not-working"
+    | "/cmux-windows-linux"
     | "/codex-from-phone"
     | "/compare"
     | "/happy-coder-alternative"
@@ -275,6 +285,7 @@ export interface FileRouteTypes {
     | "/claude-code-linux-app"
     | "/claude-code-on-phone"
     | "/claude-code-remote-control-not-working"
+    | "/cmux-windows-linux"
     | "/codex-from-phone"
     | "/compare"
     | "/happy-coder-alternative"
@@ -301,6 +312,7 @@ export interface FileRouteTypes {
     | "/claude-code-linux-app"
     | "/claude-code-on-phone"
     | "/claude-code-remote-control-not-working"
+    | "/cmux-windows-linux"
     | "/codex-from-phone"
     | "/compare"
     | "/happy-coder-alternative"
@@ -328,6 +340,7 @@ export interface RootRouteChildren {
   ClaudeCodeLinuxAppRoute: typeof ClaudeCodeLinuxAppRoute;
   ClaudeCodeOnPhoneRoute: typeof ClaudeCodeOnPhoneRoute;
   ClaudeCodeRemoteControlNotWorkingRoute: typeof ClaudeCodeRemoteControlNotWorkingRoute;
+  CmuxWindowsLinuxRoute: typeof CmuxWindowsLinuxRoute;
   CodexFromPhoneRoute: typeof CodexFromPhoneRoute;
   CompareRoute: typeof CompareRoute;
   HappyCoderAlternativeRoute: typeof HappyCoderAlternativeRoute;
@@ -414,6 +427,13 @@ declare module "@tanstack/react-router" {
       path: "/claude-code-remote-control-not-working";
       fullPath: "/claude-code-remote-control-not-working";
       preLoaderRoute: typeof ClaudeCodeRemoteControlNotWorkingRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/cmux-windows-linux": {
+      id: "/cmux-windows-linux";
+      path: "/cmux-windows-linux";
+      fullPath: "/cmux-windows-linux";
+      preLoaderRoute: typeof CmuxWindowsLinuxRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/codex-from-phone": {
@@ -529,6 +549,7 @@ const rootRouteChildren: RootRouteChildren = {
   ClaudeCodeOnPhoneRoute: ClaudeCodeOnPhoneRoute,
   ClaudeCodeRemoteControlNotWorkingRoute:
     ClaudeCodeRemoteControlNotWorkingRoute,
+  CmuxWindowsLinuxRoute: CmuxWindowsLinuxRoute,
   CodexFromPhoneRoute: CodexFromPhoneRoute,
   CompareRoute: CompareRoute,
   HappyCoderAlternativeRoute: HappyCoderAlternativeRoute,

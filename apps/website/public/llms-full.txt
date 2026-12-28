@@ -142,6 +142,7 @@ Source pages: https://veynode.com/claude-code-on-phone and https://veynode.com/s
 - localhost on a phone: https://veynode.com/localhost-on-phone
 - Multiple computers: https://veynode.com/several-computers
 - Veynode vs Orca vs T3 Code: https://veynode.com/compare
+- cmux for Windows and Linux, and alternatives: https://veynode.com/cmux-windows-linux
 - Veynode vs Happy Coder vs VibeTunnel: https://veynode.com/happy-coder-alternative
 - Privacy: https://veynode.com/privacy
 - Sitemap: https://veynode.com/sitemap.xml

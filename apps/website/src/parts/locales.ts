@@ -15,6 +15,7 @@ const CORE_SLUGS = [
   "claude-code-linux-app",
   "claude-code-codex-on-server",
   "several-computers",
+  "cmux-windows-linux",
 ] as const;
 export type CoreSlug = (typeof CORE_SLUGS)[number];
 const REMOTE_CONTROL_FIX = "claude-code-remote-control-not-working";

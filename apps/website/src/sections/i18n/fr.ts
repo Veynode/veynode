@@ -10,12 +10,20 @@ import {
   CLAUDE_LINUX,
   CLAUDE_SSH,
   CLOUD,
+  CMUX,
+  CMUX_IOS,
+  CMUX_LINUX,
+  CMUX_SITE,
+  CMUX_TUI,
   CODEX_ASKED,
   HAND_OFF,
+  HERDR,
+  HERDR_MOBILE,
   LIMIT,
   RC,
   RC_LIMITS,
   WAIT,
+  WMUX,
 } from "../../parts/sources";
 import type { LocalizedPages } from "./types";
 
@@ -1337,6 +1345,139 @@ export const FR_PAGES: LocalizedPages = {
         asks: "Faut-il ouvrir un port ou installer un VPN ?",
         answer:
           "Pas avec Veynode. Chaque ordinateur se connecte lui-même à la passerelle, qui ne peut pas lire ce qu'elle transmet.",
+      },
+    ],
+    cta: CTA,
+  },
+  "cmux-windows-linux": {
+    title: "cmux sur Windows et Linux : état des lieux et alternatives",
+    description:
+      "L'application cmux n'existe que pour macOS. Windows a une liste d'attente, et Linux a npx cmux dans le terminal. Herdr, wmux et Veynode comparés : des alternatives qui marchent aujourd'hui sur Windows et Linux.",
+    headline: "cmux sur Windows et Linux : ce qui existe et les alternatives",
+    lead: "L'application de bureau cmux n'existe que pour macOS. Pour Windows, il n'y a encore rien à installer, seulement une liste d'attente. Sur Linux, vous pouvez lancer npx cmux, une version qui s'utilise dans le terminal. Le plus proche de cmux est Herdr ; si vous êtes surtout sur Windows, regardez aussi wmux. Si vous préférez des discussions, à reprendre dans le navigateur du téléphone, prenez Veynode.",
+    disclosure:
+      "Nous développons Veynode. Les informations sur les autres viennent de leurs sites et de leurs dépôts (consultés le 28 décembre 2026).",
+    comparison: {
+      heading: "Ce qui marche sur Windows et Linux",
+      label: "Alternatives à cmux pour Windows et Linux, comparées",
+      names: ["Veynode", "Herdr", "wmux", "cmux lui-même"],
+      rows: [
+        [
+          "Windows",
+          "Windows 11",
+          ["Oui, x64", HERDR],
+          ["Windows 10 et 11", WMUX],
+          ["Pas encore ; il y a une liste d'attente", CMUX_LINUX],
+        ],
+        [
+          "Linux",
+          "Oui, x64 et ARM64",
+          ["Oui, x64 et ARM64", HERDR],
+          ["Versions expérimentales", WMUX],
+          ["npx cmux, dans le terminal ; liste d'attente pour l'application", CMUX_TUI],
+        ],
+        [
+          "Comment on travaille",
+          "Des discussions, avec terminaux, Git, fichiers et pages web en onglets",
+          ["Chaque agent dans son propre terminal", HERDR],
+          ["Des terminaux côte à côte, avec un worktree Git par tâche", WMUX],
+          ["Terminaux, discussions et onglets de navigateur", CMUX_SITE],
+        ],
+        [
+          "Depuis un téléphone",
+          "Dans n'importe quel navigateur",
+          ["Applications iPhone et Android", HERDR_MOBILE],
+          ["Application iPhone", WMUX],
+          ["Application iPhone, reliée à votre Mac", CMUX_IOS],
+        ],
+        ["Licence", "AGPL-3.0", ["Apache-2.0", HERDR], ["MIT", WMUX], ["GPL-3.0", CMUX]],
+      ],
+    },
+    setup: {
+      heading: "Avec Veynode",
+      command: SHELL_LINE,
+      steps: [
+        "Installez la CLI de Claude Code ou de Codex et connectez-vous.",
+        "Sur Windows 11, installez Veynode depuis le Microsoft Store. Sur Linux, lancez la commande ci-dessus.",
+        "Créez un compte gratuit sur app.veynode.com. Sur Linux, lancez ensuite vn login ; sur Windows, connectez-vous dans l'application.",
+        "Appuyez sur New, puis choisissez l'ordinateur, le dossier et l'agent. Sur le téléphone, ouvrez la même adresse et continuez.",
+      ],
+      outro:
+        "Les onglets peuvent être divisés : jusqu'à quatre volets à côté de la discussion. Quand un agent a besoin de vous, une notification arrive sur l'ordinateur et sur le téléphone.",
+      picture: { shows: "home", says: "Des discussions de Windows, Linux et Mac dans une seule liste" },
+    },
+    more: [
+      {
+        heading: "cmux dans le terminal sous Linux",
+        intro: "cmux publie sur npm une version pour le terminal, pour Linux en x64 et ARM64. Il faut Node.js :",
+        command: "npx cmux",
+        items: [
+          ["Voir les raccourcis.", "Appuyez sur Ctrl+B, puis sur le point d'interrogation."],
+          ["Quitter sans arrêter.", "Appuyez sur Ctrl+B, puis sur D."],
+          [
+            "cmux Browser est autre chose.",
+            "Sur cmux.com/linux, il s'agit d'un navigateur avec des agents, en version nightly expérimentale. Ce n'est pas l'application Mac portée sur Linux.",
+          ],
+        ],
+      },
+      {
+        heading: "Lequel choisir",
+        intro: "",
+        items: [
+          [
+            "Herdr :",
+            "le plus proche de cmux. De vrais terminaux, tous les agents dans une barre latérale, sur les trois systèmes.",
+          ],
+          [
+            "wmux :",
+            "vous êtes surtout sur Windows et voulez mener plusieurs tâches de front, chacune dans son worktree, puis choisir les modifications à garder.",
+          ],
+          [
+            "tmux ou psmux :",
+            "il vous faut seulement diviser l'écran et retrouver vos sessions après une déconnexion. psmux est un tmux natif pour Windows.",
+          ],
+          ["cmux :", "vous avez aussi un Mac. Il peut ouvrir des espaces de travail sur des machines Linux en SSH."],
+          [
+            "Veynode :",
+            "vous préférez les discussions au terminal, avez plusieurs ordinateurs sous des systèmes différents ou travaillez souvent au téléphone.",
+          ],
+        ],
+      },
+    ],
+    limits: {
+      heading: "Les limites de Veynode",
+      items: [
+        "Ce n'est pas un émulateur de terminal : il ne lit pas la configuration de Ghostty et ne se pilote pas par commandes comme cmux.",
+        "Il lui faut Windows 11, ou un Linux avec glibc. Alpine ne marche pas.",
+        "C'est une application web, absente de l'App Store et de Google Play.",
+      ],
+    },
+    moreLinks: [
+      ["/fr/claude-code-linux-app", "Claude Code et Codex sous Linux"],
+      ["/fr/claude-code-codex-on-server", "Claude Code et Codex sur un serveur"],
+      ["/fr/several-computers", "Reprendre une discussion sur un autre ordinateur"],
+    ],
+    faqHeading: "Questions fréquentes",
+    faqs: [
+      {
+        asks: "cmux existe-t-il pour Windows ?",
+        answer:
+          "Au 28 décembre 2026, non. Vous pouvez vous inscrire sur la liste d'attente de cmux.com. La demande sur GitHub, la numéro 1012, est toujours ouverte, sans date annoncée.",
+      },
+      {
+        asks: "cmux marche-t-il sous Linux ?",
+        answer:
+          "L'application Mac, non. La version pour le terminal, oui, avec npx cmux, en x64 et ARM64. L'application Mac peut aussi se connecter à des machines Linux en SSH.",
+      },
+      {
+        asks: "Peut-on utiliser cmux dans WSL ?",
+        answer:
+          "WSL contient un Linux : vous pouvez donc essayer npx cmux. cmux ne cite pas WSL parmi les systèmes pris en charge, et nous ne l'avons pas testé.",
+      },
+      {
+        asks: "Veynode peut-il remplacer cmux ?",
+        answer:
+          "Cela dépend. Pour mener plusieurs agents à la fois, recevoir des notifications et garder terminaux et pages web à côté, oui. Si vous cherchez un terminal natif et rapide, prenez Herdr ou wmux.",
       },
     ],
     cta: CTA,

@@ -10,12 +10,20 @@ import {
   CLAUDE_LINUX,
   CLAUDE_SSH,
   CLOUD,
+  CMUX,
+  CMUX_IOS,
+  CMUX_LINUX,
+  CMUX_SITE,
+  CMUX_TUI,
   CODEX_ASKED,
   HAND_OFF,
+  HERDR,
+  HERDR_MOBILE,
   LIMIT,
   RC,
   RC_LIMITS,
   WAIT,
+  WMUX,
 } from "../../parts/sources";
 import type { LocalizedPages } from "./types";
 
@@ -1418,6 +1426,133 @@ export const JA_PAGES: LocalizedPages = {
       {
         asks: "ポート開放や VPN は必要ですか？",
         answer: "Veynode では不要です。各 PC が自分からゲートウェイに接続し、ゲートウェイは中身を読めません。",
+      },
+    ],
+    cta: CTA,
+  },
+  "cmux-windows-linux": {
+    title: "cmux は Windows・Linux で使える？現状と代わりになるツール",
+    description:
+      "cmux のデスクトップアプリは macOS 専用です。Windows は順番待ち、Linux ではターミナル版の npx cmux が使えます。Windows と Linux で動く Herdr・wmux・Veynode を比較し、選び方をまとめました。",
+    headline: "cmux の Windows 版と Linux 版：現状と代わりになるツール",
+    lead: "cmux のデスクトップアプリは macOS 専用です。Windows でインストールできる版はまだなく、順番待ちリストだけがあります。Linux では、ターミナルの中で動く版を npx cmux で使えます。cmux にいちばん近いのは Herdr、Windows 中心なら wmux も候補です。チャット画面で使い、スマホのブラウザからも続けたいなら Veynode が合います。",
+    disclosure:
+      "私たちは Veynode を開発しています。他のツールに関する記載は、各公式サイトとリポジトリに基づいています（2026 年 12 月 28 日確認）。",
+    comparison: {
+      heading: "Windows と Linux で使えるもの",
+      label: "Windows と Linux で使える cmux の代替ツールの比較",
+      names: ["Veynode", "Herdr", "wmux", "cmux 本体"],
+      rows: [
+        [
+          "Windows",
+          "Windows 11",
+          ["対応（x64）", HERDR],
+          ["Windows 10 と 11", WMUX],
+          ["未対応。順番待ちリストあり", CMUX_LINUX],
+        ],
+        [
+          "Linux",
+          "対応（x64・ARM64）",
+          ["対応（x64・ARM64）", HERDR],
+          ["試験版", WMUX],
+          ["ターミナル版の npx cmux。アプリは順番待ち", CMUX_TUI],
+        ],
+        [
+          "画面",
+          "チャット。横のタブにターミナル・Git・ファイル・Web ページ",
+          ["エージェントごとのターミナル", HERDR],
+          ["分割したターミナル。タスクごとに Git worktree", WMUX],
+          ["ターミナル・チャット・ブラウザのタブ", CMUX_SITE],
+        ],
+        [
+          "スマホから",
+          "どのスマホのブラウザでも",
+          ["iPhone と Android のアプリ", HERDR_MOBILE],
+          ["iPhone アプリ", WMUX],
+          ["iPhone アプリ。Mac に接続", CMUX_IOS],
+        ],
+        ["ライセンス", "AGPL-3.0", ["Apache-2.0", HERDR], ["MIT", WMUX], ["GPL-3.0", CMUX]],
+      ],
+    },
+    setup: {
+      heading: "Veynode での設定",
+      command: SHELL_LINE,
+      steps: [
+        "Claude Code か Codex の CLI を入れてサインインします。",
+        "Windows 11 では Microsoft Store から Veynode を入れます。Linux では上のコマンドを実行します。",
+        "app.veynode.com で無料アカウントを作ります。Linux では続けて vn login を実行し、Windows ではアプリでサインインします。",
+        "New からパソコン・フォルダ・エージェントを選びます。スマホでも同じアドレスを開けば続きから使えます。",
+      ],
+      outro:
+        "タブは分割でき、チャットの横に最大 4 つまで並べられます。エージェントが返事を待っているときは、パソコンにもスマホにも通知が届きます。",
+      picture: { shows: "home", says: "Windows・Linux・Mac のチャットを 1 つの一覧で確認" },
+    },
+    more: [
+      {
+        heading: "Linux のターミナルで cmux を使う",
+        intro: "cmux はターミナル版を npm で公開しています。x64 と ARM64 の Linux に対応し、Node.js が必要です。",
+        command: "npx cmux",
+        items: [
+          ["キー操作を見る:", "Ctrl+B のあとに ? を押します。"],
+          ["離れる:", "Ctrl+B のあとに D を押します。"],
+          [
+            "cmux Browser は別のもの:",
+            "cmux.com/linux にあるのは、エージェントを備えたブラウザの試験版（nightly）です。Mac アプリの移植ではありません。",
+          ],
+        ],
+      },
+      {
+        heading: "どれを選ぶか",
+        intro: "",
+        items: [
+          [
+            "Herdr:",
+            "cmux にいちばん近い選択肢です。本物のターミナルで、全エージェントをサイドバーで見られ、3 つの OS に対応します。",
+          ],
+          ["wmux:", "Windows が中心で、タスクごとの worktree で並行して進め、残す変更を選びたい場合。"],
+          [
+            "tmux か psmux:",
+            "画面分割と、切断後も動き続けることだけが必要な場合。psmux は Windows ネイティブの tmux です。",
+          ],
+          ["cmux:", "Mac もある場合。SSH で Linux マシン上にワークスペースを開けます。"],
+          ["Veynode:", "ターミナルよりチャットがよい、OS の違うパソコンが何台かある、スマホからもよく使う場合。"],
+        ],
+      },
+    ],
+    limits: {
+      heading: "Veynode の制限",
+      items: [
+        "ターミナルエミュレータではありません。Ghostty の設定は読み込まず、cmux のようなコマンド操作もできません。",
+        "Windows は Windows 11、Linux は glibc を使うものが必要です。Alpine では動きません。",
+        "Web アプリなので、App Store と Google Play にはありません。",
+      ],
+    },
+    moreLinks: [
+      ["/ja/claude-code-linux-app", "Linux で Claude Code と Codex を使う"],
+      ["/ja/claude-code-codex-on-server", "サーバーで Claude Code と Codex を動かす"],
+      ["/ja/several-computers", "別のパソコンでチャットを続ける"],
+    ],
+    faqHeading: "よくある質問",
+    faqs: [
+      {
+        asks: "cmux に Windows 版はありますか？",
+        answer:
+          "2026 年 12 月 28 日の時点ではありません。cmux.com で Windows の順番待ちに登録できます。GitHub の要望（1012 番）は未完了のままで、公開日も発表されていません。",
+      },
+      {
+        asks: "cmux は Linux で動きますか？",
+        answer:
+          "Mac アプリは動きません。ターミナル版は npx cmux で使え、x64 と ARM64 に対応しています。Mac の cmux から SSH で Linux マシンにつなぐこともできます。",
+      },
+      {
+        asks: "WSL で cmux は使えますか？",
+        answer:
+          "WSL の中は Linux なので、npx cmux を試せます。ただし cmux は WSL を対応環境に挙げておらず、私たちも試していません。",
+      },
+      {
+        asks: "Veynode は cmux の代わりになりますか？",
+        answer:
+          "使い方によります。複数のエージェントを並行して動かし、通知を受け取り、横でターミナルや Web ページを見たいなら代わりになります。速いネイティブのターミナルが欲しいなら、Herdr か wmux が合います。",
       },
     ],
     cta: CTA,

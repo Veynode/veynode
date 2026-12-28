@@ -5,6 +5,7 @@
 - Pages move as iOS's own do, measured on iOS 27: a spring that takes on the speed of the finger, the page behind darker, and in an app on an iPhone's home screen the corners of the screen on the page in front. `duration` of `StackView` is gone.
 - In such an app a drag to the right goes back from anywhere on a page, except on what scrolls sideways or has a `touch-action` of its own. A finger can take a page that is still on its way.
 - On iOS a move shows its first frames too: WebKit skipped them while it handed the move to the system.
+- On iOS a page goes on without a stop when a finger lets go of it: it stood still for two frames and then jumped by a quarter of the screen. Both pages are layers of their own from the first move of the finger on.
 - On iOS a `Link` that prepares its page is clicked as the finger lifts: Safari held the click back for 32 ms.
 - `Link` has `data-followed="there"` while the page it led to is open over it, and `back` from the moment that leaves: a list can keep the row pressed, as iOS does.
 - A move between pages that are there already, such as each Back, begins before React has drawn the app anew.

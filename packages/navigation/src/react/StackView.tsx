@@ -310,20 +310,20 @@ export function StackView(props: StackViewProps): ReactNode {
 
   // A move between pages that are there already, as on each Back, begins before React has drawn it.
   useLayoutEffect(() => {
-    const begin = (next: StackState): boolean => {
-      if (held.current || !shouldAnimate(next, props.animateHistory ?? true)) return false;
-      if (ahead.current?.(next)) return true;
+    const begin = (next: StackState): number | undefined => {
+      if (held.current || !shouldAnimate(next, props.animateHistory ?? true)) return undefined;
+      if (ahead.current?.(next)) return running.current?.ownFor() ?? 0;
       const goal = next.stack.at(-1);
       const isPush = next.stack.length === state.stack.length + 1 && next.stack.at(-2)?.key === top?.key;
       const isPop = next.stack.length === state.stack.length - 1 && goal?.key === under?.key;
-      if (!goal || !top || !(isPush || isPop) || !layers.current.has(goal.key)) return false;
-      if (!(isPush ? start(goal, top, 0) : start(top, goal, 1))) return false;
+      if (!goal || !top || !(isPush || isPop) || !layers.current.has(goal.key)) return undefined;
+      if (!(isPush ? start(goal, top, 0) : start(top, goal, 1))) return undefined;
       for (const el of partsOf(goal)) {
         el.style.visibility = "visible";
         el.style.opacity = "";
       }
       ahead.current = ({ seq }) => seq === next.seq;
-      return true;
+      return running.current?.ownFor() ?? 0;
     };
     moves.begin = begin;
     return () => {

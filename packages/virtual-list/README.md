@@ -134,4 +134,4 @@ Scrolling needs a real layout, so it is tested in the browser: **Check** in the 
 
 ## How it works
 
-[TanStack Virtual](https://tanstack.com/virtual) lays out the rows, holds the reader's row and writes the scroll position; on iOS it keeps a correction back until a fling is over. Ours is around it: heights before drawing (samples, [Pretext](https://github.com/chenglou/pretext) for where lines end, and rows drawn ahead), staying at the end, finding the scroll area and what is around the list, and drawing 800 px ahead. TanStack is not visible outside, so it can be replaced.
+[TanStack Virtual](https://tanstack.com/virtual) lays out the rows, holds the reader's row and writes the scroll position; on iOS it keeps a correction back until a fling is over. Ours is around it: heights before drawing (samples, [Pretext](https://github.com/chenglou/pretext) for where lines end, and rows drawn ahead), staying at the end, finding the scroll area and what is around the list, and drawing 800 px ahead, once the first frame of the list is painted. TanStack is not visible outside, so it can be replaced.

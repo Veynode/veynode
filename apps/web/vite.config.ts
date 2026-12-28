@@ -151,9 +151,12 @@ const serviceWorker: Plugin = {
     const chunks = Object.values(bundle).filter((file) => file.type === "chunk")
     // The terminal's too: a page that is open while Veynode is updated finds its own only here.
     for (const chunk of chunks) if (chunk.isEntry || chunk.name === "screen") addTo(files, chunk.fileName)
-    // Also the button for a passkey: whoever is signed out on a page of the build before finds it only here.
-    for (const { isEntry, name, dynamicImports } of chunks)
-      if (isEntry || name === "SignIn") dynamicImports.forEach((name) => addTo(isHosted ? files : gatewayFiles, name))
+    // Also the other ways to sign in, and what makes the keys: whoever is signed out on a page of the build before finds
+    // them only here. By the modules, as the build puts several into a chunk and calls it after one of them.
+    const isForSignIn = (id: string) => /\/(shell\/SignIn\.tsx|crypto\/src\/secrets\.ts)$/.test(id)
+    for (const { isEntry, moduleIds, dynamicImports } of chunks)
+      if (isEntry || moduleIds.some(isForSignIn))
+        dynamicImports.forEach((name) => addTo(isHosted ? files : gatewayFiles, name))
     for (const chunk of chunks)
       if (!files.has(chunk.fileName)) chunk.viteMetadata?.importedCss.forEach((name) => files.delete(name))
     const FILES = [...files].toSorted()

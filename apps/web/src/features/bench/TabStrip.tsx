@@ -1,14 +1,19 @@
 import {
+  Button,
   ContextMenu,
   ContextMenuTrigger,
+  DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuTrigger,
   motion,
   Reorder,
   transitions,
 } from "@veynode/ui"
-import { XIcon } from "lucide-react"
+import { ChevronDownIcon, XIcon } from "lucide-react"
 import {
   Fragment,
   type KeyboardEvent,
@@ -75,6 +80,8 @@ export function TabStrip({
   const [order, setOrder] = useState<string[] | null>(null)
   /** After a click on an x the widths stay, so the next x comes under the pointer. */
   const [held, setHeld] = useState<Record<string, number> | null>(null)
+  /** There are more tabs than it has room for: then a menu has all of them. */
+  const [isFull, setIsFull] = useState(false)
 
   const elements = () => [...(strip.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])]
 
@@ -97,7 +104,13 @@ export function TabStrip({
     refocus.current = false
   }, [active, tabs.length])
   // A tab gets another title, or the strip another width.
-  const showAgain = useEffectEvent(() => !strip.current?.querySelector("[data-lifted]") && show())
+  const showAgain = useEffectEvent(() => {
+    const el = strip.current
+    if (!el) return
+    // A pixel may be only rounding.
+    setIsFull(el.scrollWidth > el.clientWidth + 1)
+    if (!el.querySelector("[data-lifted]")) show()
+  })
   useEffect(() => {
     const observer = new ResizeObserver(() => showAgain())
     if (strip.current) observer.observe(strip.current)
@@ -258,6 +271,36 @@ export function TabStrip({
         </Reorder.Group>
       </motion.div>
       {children}
+      {isFull && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={<Button variant="ghost" size="icon" className="flex-none" aria-label="All tabs" title="All tabs" />}
+          >
+            <ChevronDownIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-64">
+            <DropdownMenuRadioGroup value={active}>
+              {tabs.map((tab) => (
+                <DropdownMenuRadioItem
+                  key={tab.id}
+                  value={tab.id}
+                  closeOnClick
+                  onClick={() => {
+                    onSelect(tab.id)
+                    // The one in front may have been scrolled away.
+                    if (tab.id === active) show()
+                  }}
+                >
+                  {tab.icon}
+                  <span className="min-w-0 flex-1 truncate">{tab.title}</span>
+                  {tab.count ? <span className="text-xs text-muted-foreground tabular-nums">{tab.count}</span> : null}
+                  {tab.mark}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   )
 }

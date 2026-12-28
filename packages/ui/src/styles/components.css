@@ -350,10 +350,15 @@ html[data-pressed] :where(a, button):focus-visible {
 /* What was looked for in a text. The browser draws it over that by itself: see `markWords` of the web app. `data-marks`:
    something was. Chromium works out each of these for every element there is, which doubles all it does for styles. */
 [data-marks] ::highlight(found) {
-  background: color-mix(in oklab, var(--primary) 15%, transparent);
+  background: color-mix(in oklab, var(--primary) 16%, transparent);
 }
+.dark[data-marks] ::highlight(found) {
+  background: color-mix(in oklab, var(--primary) 36%, transparent);
+}
+/* The present one is filled, so that it is told from the others at once, and from a selection. */
 [data-marks] ::highlight(found-now) {
-  background: color-mix(in oklab, var(--primary) 42%, transparent);
+  color: var(--primary-foreground);
+  background: var(--primary);
 }
 [data-marks] [data-slot="bubble"][data-variant="default"] ::highlight(found) {
   background: color-mix(in oklab, var(--primary-foreground) 24%, transparent);
@@ -540,6 +545,16 @@ html[data-pressed] :where(a, button):focus-visible {
 /* What is looked for in a file or a page is written in it all the time. */
 [data-slot="find-bar"] [data-slot="input"][data-filled]:focus {
   border-color: var(--primary);
+}
+/* In the place of a composer it must not be taken for one: it has the line and the ring of a field that is written in. */
+[data-slot="find-bar"][data-look="composer"] {
+  box-shadow:
+    0 0 0 1.5px var(--primary),
+    0 0 0 5px color-mix(in oklab, var(--primary) 20%, transparent),
+    0 8px 28px rgb(11 13 18 / 0.16);
+  & > div > svg {
+    color: var(--primary);
+  }
 }
 /* What is around it is quiet as well: only what is on, or wrong, stands out. */
 [data-slot="page-bar"]

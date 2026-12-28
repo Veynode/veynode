@@ -59,7 +59,6 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "manifest", href: `${BASE}manifest.webmanifest` },
       { rel: "icon", href: `${BASE}favicon.ico`, sizes: "32x32" },
       { rel: "apple-touch-icon", href: `${BASE}apple-touch-icon.png` },
     ],

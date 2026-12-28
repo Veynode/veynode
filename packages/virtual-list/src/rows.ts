@@ -228,21 +228,37 @@ export function between(ends: readonly number[], most: number): readonly number[
   return Array.from({ length: last - first + 1 }, (_, i) => first + i);
 }
 
+/** So many rows may stay a little longer than they are needed. */
+const LEFT = 3;
+
 /**
  * The rows to draw: those in view, as many as fill `ahead` px on either side, and the `kept` ones. Of a list that is out
  * of view the row next to it counts as in view, and `ahead` is what is left of it at that row: with none, none is drawn.
+ *
+ * `before`: those that are drawn. It is these, the same array, until another one is needed or some more have to go: in a
+ * scroll a row that goes does so together with the next one that comes, and not in a redraw of its own.
  */
 export function rowsToDraw(
   view: { startIndex: number; endIndex: number; count: number },
   sizeAt: (index: number) => number,
   ahead: number,
   kept: readonly number[] = [],
-): number[] {
+  before: readonly number[] = [],
+): readonly number[] {
   let first = view.startIndex;
   let last = view.endIndex;
   for (let room = ahead; first > 0 && room > 0;) room -= Math.max(1, sizeAt(--first));
   for (let room = ahead; last < view.count - 1 && room > 0;) room -= Math.max(1, sizeAt(++last));
+  const used = kept.filter((i) => i >= 0 && i < view.count);
+  if (ahead > 0 && before.length > 0) {
+    const [from, to] = [before[0]!, before.at(-1)!];
+    // Without a gap, as one before a row that was only kept.
+    const isWhole = to - from === before.length - 1;
+    const left = before.length - (last - first + 1);
+    if (isWhole && from <= first && to >= last && left <= LEFT && used.every((i) => i >= from && i <= to))
+      return before;
+  }
   const rows = ahead > 0 ? Array.from({ length: last - first + 1 }, (_, i) => first + i) : [];
-  const more = kept.filter((i) => i >= 0 && i < view.count && (rows.length === 0 || i < first || i > last));
+  const more = used.filter((i) => rows.length === 0 || i < first || i > last);
   return more.length > 0 ? [...new Set([...rows, ...more])].sort((a, b) => a - b) : rows;
 }

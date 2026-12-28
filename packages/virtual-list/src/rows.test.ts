@@ -125,6 +125,20 @@ describe("rowsToDraw", () => {
     expect(rowsToDraw(below, () => 50, 0)).toEqual([]);
     expect(rowsToDraw(below, () => 50, -700, [0, 40])).toEqual([0, 40]);
   });
+
+  test("stays with those that are drawn until one more is needed, or some have to go", () => {
+    const next = (before: number[], by: number, kept?: number[]) => {
+      const moved = { startIndex: 10 + by, endIndex: 12 + by, count: 100 };
+      const rows = rowsToDraw(moved, () => 50, 100, kept, before);
+      return rows === before ? "the same" : rows;
+    };
+    const before = [8, 9, 10, 11, 12, 13, 14, 15, 16];
+    expect([next(before, 0), next(before, 2), next(before, 1, [-1, 11])]).toEqual(["the same", "the same", "the same"]);
+    expect(next(before, 3)).toEqual([11, 12, 13, 14, 15, 16, 17]);
+    expect(next(before, 0, [40])).toEqual([8, 9, 10, 11, 12, 13, 14, 40]);
+    expect(next([7, ...before, 17], 1)).toEqual([9, 10, 11, 12, 13, 14, 15]);
+    expect(next([3, 8, 9, 10, 11, 12, 13, 14], 0)).toEqual([8, 9, 10, 11, 12, 13, 14]);
+  });
 });
 
 test("a row that was drawn counts as high as it was then, in the next list too", () => {

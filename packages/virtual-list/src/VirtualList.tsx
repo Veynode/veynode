@@ -590,6 +590,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
         : ("start" as const),
     scrollEndThreshold: -1,
     rangeExtractor: (view: { startIndex: number; endIndex: number; count: number }): number[] => {
+      const before = chosen.current.items === items ? chosen.current.rows : undefined;
       const near = view.startIndex;
       const { focus, first, last } = inUse(list);
       const at = (key: Key): number => indexOfKey(view.count, rows.getItemKey, key, near);
@@ -604,14 +605,25 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
       });
       const kept = [...(focus === undefined ? [] : [at(focus)]), ...between(ends, SELECTED)];
       away.current = awayAt(v.scrollOffset ?? area.scrollTop);
-      return rowsToDraw(view, (i) => v.measurementsCache[i]?.size ?? estimate, aheadNow() - away.current, kept);
+      const sizeAt = (i: number): number => v.measurementsCache[i]?.size ?? estimate;
+      const next = rowsToDraw(view, sizeAt, aheadNow() - away.current, kept, before);
+      chosen.current = { items, rows: next };
+      return next as number[];
     },
     onChange: (_: unknown, sync: boolean) => {
+      // Others are in view, and all that is drawn stays as it is.
+      const { rows, near, scrolls } = painted.current;
+      if (sync && !busy.current && scrolls && rows === v.getVirtualItems() && near === nearStart())
+        return setMark.current();
       changed.current = true;
       if (busy.current || !sync) redraw();
       else flushSync(redraw);
     },
   };
+  /** The rows chosen last, and of which items. */
+  const chosen = useRef<{ readonly items: readonly T[]; readonly rows: readonly number[] }>({ items, rows: [] });
+  /** What the last redraw has drawn, how near the start that was, and whether in a scroll. */
+  const painted = useRef<{ readonly rows?: unknown; readonly near?: number; readonly scrolls?: boolean }>({});
   /** For a jump to the end that was asked for, until it is made. */
   const jumping = useRef<(px: number) => void>(undefined);
   const lastSize = useRef("");
@@ -829,6 +841,15 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     return () => cancelAnimationFrame(frame);
   });
 
+  /** 2: the older rows are needed soon, 1: only by one who flings. */
+  const nearStart = (): number => {
+    const from = v.range?.startIndex ?? 0;
+    const above = (v.measurementsCache[from]?.start ?? 0) - v.options.scrollMargin;
+    if (above < NEAR * viewHeight()) return 2;
+    return atEnd.current === false && above < NEAR_FLING * viewHeight() ? 1 : 0;
+  };
+  const near = nearStart();
+
   // What is above the list may have changed in the same redraw: known now, it is corrected before the
   // browser moves to the end of what got shorter and says that the reader scrolled there.
   const shifted = useRef(false);
@@ -853,6 +874,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   // the end if that is where the reader is. While hidden all of it waits.
   useLayoutEffect(() => {
     displaced.current = false;
+    painted.current = { rows: visible, near, scrolls: v.isScrolling };
     if (isAway()) return;
     // Safari knows where the reader has scrolled to before it says so. Without this a fling that comes to the end would
     // be drawn as if something had come. What got shorter moves the area as well, and that is news.
@@ -935,10 +957,9 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   const [ahead, setAhead] = useState<readonly number[]>([]);
   const stage = useRef<HTMLDivElement>(null);
   const pace = useRef({ rows: 1, wait: REST_MS, timer: 0 });
-  /** Returns after how long there is more to do, if there is. */
+  /** Returns after how long there is more to do, if there is. A scroll goes on with it when it has come to rest. */
   const measureAhead = (): number | undefined => {
-    if (isHidden(area, list)) return undefined;
-    if (v.isScrolling || dragged.current) return pace.current.wait;
+    if (isHidden(area, list) || v.isScrolling || dragged.current) return undefined;
     if (!fits()) return WIDTH_MS;
     const { rows: next, later } = heights.unsure(items, v.range?.startIndex ?? 0, pace.current.rows);
     const undrawn = next.filter((i) => {
@@ -968,7 +989,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   const more = useRef(measureAhead);
   more.current = measureAhead;
   const goAhead = (): void => {
-    if (!rows.complete || pace.current.timer !== 0) return;
+    if (!rows.complete || v.isScrolling || pace.current.timer !== 0) return;
     const wait = (ms: number): void => {
       pace.current.timer = window.setTimeout(() => {
         pace.current.timer = 0;
@@ -980,7 +1001,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   };
   const resume = useRef(goAhead);
   resume.current = goAhead;
-  useEffect(() => goAhead(), [rows]);
+  useEffect(() => goAhead(), [rows, v.isScrolling]);
   useEffect(
     () => () => {
       clearTimeout(pace.current.timer);
@@ -1023,6 +1044,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
       dragged.current = false;
       flung.current = true;
       if (stays.current) redraw();
+      resume.current();
     };
     // The person does something else than wait for what is held.
     const letGo = (event: Event): void => {
@@ -1077,11 +1099,8 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     };
   }, [area, v]);
 
-  const from = v.range?.startIndex ?? 0;
-  const above = (v.measurementsCache[from]?.start ?? 0) - v.options.scrollMargin;
-  const isClose = above < NEAR * viewHeight();
-  const isNear = isClose || (atEnd.current === false && above < NEAR_FLING * viewHeight());
-  const first = isNear && items.length > 0 ? keyOf(items[0]!) : undefined;
+  const isClose = near === 2;
+  const first = near > 0 && items.length > 0 ? keyOf(items[0]!) : undefined;
   const final = visible.at(-1)?.index === items.length - 1 ? visible.at(-1)!.key : undefined;
   useLayoutEffect(() => {
     if (first !== undefined) latest.current.onNearStart?.(aroundNow, isClose);

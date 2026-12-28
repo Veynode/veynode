@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- iOS: a tap on the status bar brings the page in front to its top again, in a Safari tab and in an app on the home screen.
 - `usePageShown()`: whether a page can be seen, also while it slides or a finger drags the one over it aside, when it is not `active` yet.
 - `navigator.reset(url)`: begins anew at an address, with no page before it to go back to.
 - `routerHistory(history, base)`: for an app that is not at the root of its host.

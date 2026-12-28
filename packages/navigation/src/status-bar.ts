@@ -1,0 +1,174 @@
+/**
+ * A tap on the status bar brings the page in front to its top, as in every app on iOS. A page is not told of the tap.
+ * All that iOS does is to scroll the window up, and here the window does not scroll: what does is an area inside the
+ * page. So the window rests a little way down the document, and when it goes up without a finger, that was the tap.
+ */
+import { scrollersOf } from "@veynode/keyboard";
+import { type BrowserInfo, holdWindow, onIos, setRoomAbove, windowPan } from "@veynode/keyboard/window";
+import { TAPS } from "./taps";
+
+/** A finger in a frame is not heard of here, and the window goes along with it once the frame is at its own top. */
+function isBesideFrame(area: Element): boolean {
+  return [...document.querySelectorAll("iframe")].some((frame) => {
+    if (area.contains(frame) || frame.closest("[inert]")) return false;
+    const box = frame.getBoundingClientRect();
+    const isInWindow =
+      box.width > 0 && box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth;
+    return isInWindow && frame.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  });
+}
+
+/** What scrolls in the middle of the screen: the page, or the sheet over it. Of one in another, the outer. */
+function areaInFront(): HTMLElement | undefined {
+  for (const share of [0.5, 0.35, 0.65]) {
+    const el = document.elementFromPoint(innerWidth / 2, innerHeight * share);
+    if (!(el instanceof HTMLElement)) continue;
+    // An area that is empty there is what was hit itself.
+    const inside = el.firstElementChild instanceof HTMLElement ? el.firstElementChild : el;
+    const area = scrollersOf(inside).at(-1);
+    if (area) return isBesideFrame(area) ? undefined : area;
+  }
+  return undefined;
+}
+
+/** More screens than these are not worth flying over: a list would have to draw them all. */
+const SCREENS = 4;
+
+function toTop(): void {
+  const area = areaInFront();
+  if (!area || area.scrollTop <= 0) return;
+  const isStill = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!isStill) area.scrollTop = Math.min(area.scrollTop, area.clientHeight * SCREENS);
+  area.scrollTo({ top: 0, behavior: isStill ? "instant" : "smooth" });
+}
+
+/** iOS says when it is done, about a second after the window is at the top. Should it not, this is late enough. */
+const DONE = 1500;
+/** Put back too early, the window goes up once more: that is no other tap. */
+const AGAIN = 500;
+
+/** Right after a touch, or as a field gets the focus or loses it, it is the page that has the window moved. */
+const AFTER_TOUCH = 300;
+const AFTER_FOCUS = 700;
+
+/** Holds the window in its place, and lets it go only for a tap on the status bar. */
+export function watchStatusBar(): () => void {
+  /** Until when a move is no tap. */
+  let busy = 0;
+  let isRising = false;
+  let backAt = Number.NEGATIVE_INFINITY;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const back = (): void => {
+    if (!isRising) return;
+    clearTimeout(timer);
+    isRising = false;
+    backAt = performance.now();
+    holdWindow();
+  };
+  const onScroll = (): void => {
+    // iOS takes no order while it scrolls: what is put back meanwhile flickers, and ends up in the wrong place.
+    if (!isRising) {
+      const isTap =
+        windowPan() < -0.5 &&
+        performance.now() >= busy &&
+        !document.documentElement.hasAttribute("data-stack-keyboard");
+      if (!isTap) return holdWindow();
+      isRising = true;
+      if (performance.now() - backAt > AGAIN) toTop();
+    }
+    clearTimeout(timer);
+    timer = setTimeout(back, DONE);
+  };
+  const onScrollEnd = (e: Event): void => {
+    if (e.target === document) back();
+  };
+  const onTouch = (e: TouchEvent): void => {
+    busy = e.touches.length > 0 ? Number.POSITIVE_INFINITY : performance.now() + AFTER_TOUCH;
+  };
+  const onFocus = (): void => {
+    busy = Math.max(busy, performance.now() + AFTER_FOCUS);
+  };
+  const touches = ["touchstart", "touchend", "touchcancel"] as const;
+  const focuses = ["focusin", "focusout"] as const;
+  window.addEventListener("scroll", onScroll, { passive: true });
+  document.addEventListener("scrollend", onScrollEnd);
+  for (const name of touches) document.addEventListener(name, onTouch, { capture: true, passive: true });
+  for (const name of focuses) document.addEventListener(name, onFocus);
+  return () => {
+    clearTimeout(timer);
+    window.removeEventListener("scroll", onScroll);
+    document.removeEventListener("scrollend", onScrollEnd);
+    for (const name of touches) document.removeEventListener(name, onTouch, { capture: true });
+    for (const name of focuses) document.removeEventListener(name, onFocus);
+  };
+}
+
+/** On the view that runs under Safari's bars. */
+const VIEW = "data-stack-still";
+/** On `<html>` while something lies over the view, such as a sheet. */
+const COVERED = "data-stack-covered";
+
+/** Says on `<html>` whether the view is out of reach, as it is behind a dialog, by itself or with all of the app. */
+function watchCovered(view: HTMLElement): () => void {
+  let outer = view;
+  while (outer.parentElement && outer.parentElement !== document.body) outer = outer.parentElement;
+  const both = [view, outer];
+  const say = (): void => {
+    const isCovered = both.some((el) => el.hasAttribute("inert") || el.getAttribute("aria-hidden") === "true");
+    document.documentElement.toggleAttribute(COVERED, isCovered);
+  };
+  const watch = new MutationObserver(say);
+  for (const el of both) watch.observe(el, { attributeFilter: ["inert", "aria-hidden"] });
+  say();
+  return () => {
+    watch.disconnect();
+    document.documentElement.removeAttribute(COVERED);
+  };
+}
+
+/** In a Safari tab, where the view runs under the bars and the window rests as far down as it does (bleed.ts). */
+const IN_TAB =
+  // No finger moves the window. With the keyboard up or a sheet over the view iOS does not either: it stays `hidden`.
+  `html[${TAPS}] { touch-action: pinch-zoom; }` +
+  `html[${TAPS}]:not([data-stack-keyboard], [${COVERED}]) { overflow: visible !important; }` +
+  // As iOS takes the window up, the view goes with it, and seems to stand still. The browser does it by itself: a
+  // script would be a frame late. Not `position: sticky`, for which Safari fills the status bar with one colour.
+  "@keyframes stack-still { from { transform: translateY(calc(-1 * var(--stack-bleed-top))); } to { transform: none; } }" +
+  `[${VIEW}] { animation: stack-still linear both; animation-timeline: scroll(root); animation-range: 0px var(--stack-bleed-top); }`;
+/** An app on the home screen, whose document is as high as the window: 1px more over it is enough. */
+const IN_APP =
+  `html[${TAPS}] { min-height: calc(var(--stack-window, 100svh) + 1px) !important; touch-action: pinch-zoom; }` +
+  `html[${TAPS}] body { padding-top: 1px !important; }`;
+
+let holders = 0;
+let release: () => void = () => {};
+
+function start(isTab: boolean): () => void {
+  const style = document.createElement("style");
+  style.textContent = isTab ? IN_TAB : IN_APP;
+  document.head.append(style);
+  document.documentElement.setAttribute(TAPS, "");
+  const stop = watchStatusBar();
+  if (!isTab) setRoomAbove(1);
+  return () => {
+    stop();
+    document.documentElement.removeAttribute(TAPS);
+    style.remove();
+    if (!isTab) setRoomAbove(0);
+  };
+}
+
+/** From `listenForTaps`: a tap on the status bar brings to its top what is in front, for as long as the view is there. */
+export function followTaps(view: HTMLElement): () => void {
+  const browser = navigator as BrowserInfo;
+  const isTab = !browser.standalone;
+  if (!onIos(browser)) return () => {}; // an app in the Dock of a Mac
+  if (isTab) view.setAttribute(VIEW, "");
+  const stopCovered = isTab ? watchCovered(view) : undefined;
+  if (holders++ === 0) release = start(isTab);
+  return () => {
+    stopCovered?.();
+    view.removeAttribute(VIEW);
+    if (--holders === 0) release();
+  };
+}

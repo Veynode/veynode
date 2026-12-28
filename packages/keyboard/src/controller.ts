@@ -46,7 +46,7 @@ import {
   tween,
 } from "./logic";
 import { standInFor } from "./stand-in";
-import { getBleed, onIos, panWindow, windowPan } from "./window";
+import { getBleed, onIos, panWindow, restingAt, windowPan } from "./window";
 
 export interface KeyboardState {
   /** The keyboard is up, or rising. */
@@ -796,7 +796,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     if (getBleed().bottom > 0) return false; // taller than the window, but held still in it
     const doc = document.scrollingElement ?? document.documentElement;
     // On an iPhone's home screen the window can be higher than what `clientHeight` says (navigation/README.md).
-    return doc.scrollHeight > Math.max(doc.clientHeight, layoutHeight()) + 1;
+    return doc.scrollHeight > Math.max(doc.clientHeight, layoutHeight()) + 1 + restingAt();
   };
   let documentMode = options.scroll === "document" || (options.scroll !== "contained" && pageScrolls());
   // The one CSS rule that makes a page shrink with the keyboard, for an app that names its root.

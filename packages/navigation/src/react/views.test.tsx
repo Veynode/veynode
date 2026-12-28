@@ -697,7 +697,7 @@ describe("under Safari's bars", () => {
     expect(document.documentElement.hasAttribute("data-stack-bleed")).toBe(true);
     expect(y).toBe(72);
 
-    y = 0; // something scrolls the window
+    y = 90; // something scrolls the window
     window.dispatchEvent(new Event("scroll"));
     expect(y).toBe(72);
 

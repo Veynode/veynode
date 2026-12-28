@@ -77,12 +77,20 @@ In a normal Safari tab the browser's own toolbar is at the bottom and `env(safe-
 
 Since iOS 26 the status bar and the address bar float over the page, but Safari still lays the page out only between them, and `env()` also reports 0. By default this leaves a blank strip at the top and bottom that page scrolling and transitions cannot reach. `StackView` extends into them by itself (turn it off with `edgeToEdge={false}`):
 
-- How it works: Safari paints the part of the document that is scrolled out of the window under the two bars. So the document is made taller at the top and bottom (padding on `<body>`), a script holds the window in the middle and fingers cannot scroll it, and the page layer extends by the same amount at the top and bottom. The size and position of the app's own layout do not change.
+- How it works: Safari paints the part of the document that is scrolled out of the window under the two bars. So the document is made taller at the top and bottom (padding on `<body>`), a script holds the window in the middle and fingers cannot scroll it (`touch-action` on `<html>`), and the page layer extends by the same amount at the top and bottom. The size and position of the app's own layout do not change.
 - The extended distance is already included in `--stack-inset-top` / `--stack-inset-bottom`, so pages need no changes. A page that is in no stack, such as an error in place of the app, goes in `LonePage`, which does the same and needs no provider. For anything else there are `--stack-bleed-top` / `--stack-bleed-bottom` and `useBleed()`. They run a little past the screen; `--stack-edge-top` / `--stack-edge-bottom` say how far its edges are from the window, for what has to end there, such as a picture. They go by measured phones and are 0 where the bars are not the usual ones.
 - The person can hide the toolbar (in the menu of Safari's address bar): a small address is left and the window is taller. `--stack-inset-bottom` is less by as much (`--stack-bars-away`), so what rests at the foot of a page glides down with it.
 - Safari clips `position: fixed` to the area between the two bars, so it cannot extend. `OverlayHost` is the exception: `fixed` inside it is relative to the whole screen, so the backdrop and sheets can fill it. The same goes for a custom `render`; just keep clear with `--stack-inset-*`.
 - It is only on when all of these are true: a Safari tab on iOS 26 or later, the view exactly fills the window, and the document itself does not scroll. PWAs, older systems and other browsers are unchanged. `SplitView` (including a phone in landscape) does not do this yet.
 - Pages can no longer rely on `window.scrollY` being 0. The address bar also does not shrink on scroll, because what scrolls is an area inside the page (same as before).
+
+### A tap on the status bar
+
+It brings the page in front to its top, in a Safari tab and in an app on the home screen, as in every app on iOS. Pages need nothing for it: what scrolls in the middle of the screen goes up, of one area in another the outer one, and a long list only flies over its first screens.
+
+- How it works: iOS tells a page nothing of the tap, it only scrolls the window to the top. So the window rests a little way down the document (in an app 1px, in a tab the room under the status bar), and goes up without a finger only for a tap. In a tab the view moves along with an `animation-timeline: scroll()`, so nothing is seen of it. Once iOS is done, after about a second, the window is put back.
+- Because of that animation `position: fixed` inside a view means the view and not the window, in a tab.
+- Nothing happens with the keyboard up, behind a sheet, or where an `<iframe>` outside that area is in view: a finger in a frame that is at its own top moves the window just like the tap does.
 
 ### An app on an iPhone's home screen
 

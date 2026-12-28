@@ -1,0 +1,93 @@
+import { afterAll, afterEach, beforeAll, beforeEach, expect, jest, test } from "bun:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+
+let watchStatusBar: typeof import("./status-bar").watchStatusBar;
+let setRoomAbove: typeof import("@veynode/keyboard/window").setRoomAbove;
+let y = 0;
+let ups = 0;
+let area: HTMLElement;
+let stop: () => void;
+
+beforeAll(async () => {
+  GlobalRegistrator.register({ settings: { enableIframePageLoading: true } });
+  ({ watchStatusBar } = await import("./status-bar"));
+  ({ setRoomAbove } = await import("@veynode/keyboard/window"));
+});
+afterAll(async () => void (await GlobalRegistrator.unregister()));
+
+/** iOS moves the window. */
+const moved = (to: number): void => {
+  y = to;
+  window.dispatchEvent(new Event("scroll"));
+};
+const ended = (): void => void document.dispatchEvent(new Event("scrollend"));
+const finger = (type: string, count: number): void =>
+  void document.dispatchEvent(Object.assign(new Event(type), { touches: Array.from({ length: count }) }));
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  ups = 0;
+  Object.defineProperty(window, "scrollY", { get: () => y, configurable: true });
+  window.scrollTo = ((_x: number, to: number) => void (y = to)) as typeof window.scrollTo;
+  document.body.innerHTML = `<div style="overflow-y: auto"><p>row</p></div>`;
+  area = document.body.firstElementChild as HTMLElement;
+  Object.defineProperty(area, "scrollHeight", { value: 5000 });
+  Object.defineProperty(area, "clientHeight", { value: 700 });
+  area.scrollTop = 900;
+  area.scrollTo = () => void ups++;
+  document.elementFromPoint = () => area.firstElementChild;
+  stop = watchStatusBar();
+  setRoomAbove(72);
+});
+afterEach(() => {
+  stop();
+  setRoomAbove(0);
+  jest.useRealTimers();
+});
+
+test("a tap brings the page to its top once, and the window goes back when iOS is done with it", () => {
+  for (const to of [62, 30, 0]) moved(to);
+  expect([ups, y]).toEqual([1, 0]);
+  ended();
+  expect(y).toBe(72);
+
+  moved(0); // iOS was not done after all
+  ended();
+  expect([ups, y]).toEqual([1, 72]);
+
+  jest.advanceTimersByTime(1000);
+  moved(0);
+  jest.advanceTimersByTime(2000); // and never says that it is
+  expect([ups, y]).toEqual([2, 72]);
+});
+
+test("a window that a finger or the keyboard moves is put back at once", () => {
+  finger("touchstart", 1);
+  moved(62);
+  expect([ups, y]).toEqual([0, 72]);
+  finger("touchend", 0);
+  document.dispatchEvent(new Event("focusin")); // iOS looks for the field a moment before the keyboard is there
+  jest.advanceTimersByTime(400);
+  moved(0);
+  expect([ups, y]).toEqual([0, 72]);
+  jest.advanceTimersByTime(400);
+  document.documentElement.setAttribute("data-stack-keyboard", "");
+  moved(62);
+  expect([ups, y]).toEqual([0, 72]);
+  document.documentElement.removeAttribute("data-stack-keyboard");
+});
+
+test("beside a frame nothing goes up: a finger in there moves the window too", () => {
+  const frame = document.createElement("iframe");
+  frame.getBoundingClientRect = () =>
+    ({ top: 0, bottom: 300, left: 0, right: 300, width: 300, height: 300 }) as DOMRect;
+  frame.checkVisibility = () => true;
+  document.body.append(frame);
+  moved(62);
+  expect(ups).toBe(0);
+  ended();
+  area.append(frame); // in what scrolls, which keeps the finger to itself
+  jest.advanceTimersByTime(1000);
+  moved(62);
+  expect(ups).toBe(1);
+});

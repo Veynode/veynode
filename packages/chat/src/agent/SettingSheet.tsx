@@ -191,6 +191,8 @@ function useTurn(shown: string) {
       pages.map((page) => [page, page.getAnimations().length > 0 && getComputedStyle(page).transform]),
     )
     stop.current?.()
+    // On its way to the height of what was in it (`grow-engine.ts` of @veynode/ui), it would be measured as high as it is now.
+    for (const way of popup.current.getAnimations({ subtree: true })) if (way.id === "grows") way.cancel()
     for (const page of pages) for (const way of page.getAnimations()) way.cancel()
     for (const page of pages) {
       const leaves = page.dataset["page"] !== shown

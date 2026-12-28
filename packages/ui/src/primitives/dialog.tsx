@@ -67,7 +67,7 @@ function DialogPanel({ ref, className, children, showCloseButton = true, ...prop
   const isMobile = useIsMobile()
   const [drawer] = React.useState(isMobile)
   const popup = React.useRef<HTMLDivElement>(null)
-  React.useImperativeHandle(ref, () => popup.current!)
+  React.useImperativeHandle(ref, () => popup.current!, [])
   React.useLayoutEffect(() => growSmoothly(popup.current!), [])
   const closeButton = showCloseButton && (
     <DialogPrimitive.Close

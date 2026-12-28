@@ -1715,6 +1715,10 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 [data-slot="waiting-prompts"] {
   /* Under the line that says what goes on, however large the text of the phone makes that. */
   margin-top: 12px;
+  /* So the talk is as high as when they are in it, and nothing moves as they are read. */
+  &:last-child {
+    margin-bottom: -8px;
+  }
 }
 [data-slot="waiting-prompts"] [data-slot="bubble-content"] {
   --shine-here: var(--shine);

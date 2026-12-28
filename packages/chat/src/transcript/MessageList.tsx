@@ -20,6 +20,7 @@ import {
 
 import { type Kept, KeptContext } from "../parts/kept"
 import { useChatRoom } from "../room/context"
+import { FromWaiting } from "./FromWaiting"
 import { HeldRoom } from "./HeldRoom"
 import { lift } from "./lift"
 import { grow, useGlide } from "./use-glide"
@@ -328,6 +329,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
             </VirtualList>
             {after}
             <div ref={low}>{foot}</div>
+            <FromWaiting area={area} foot={foot} rows={rows} />
             {onNearEndChange && <Foot area={area} onSight={onNearEndChange} />}
             <div ref={end} className="h-[calc(var(--composer-inset,0px)+12px)]" />
           </div>

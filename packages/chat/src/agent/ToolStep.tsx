@@ -75,8 +75,7 @@ export function ToolStep(props: ToolStepProps) {
   const thinking = use(ThinkingContext)
   const thinks = quiet !== undefined
   const title = thinks ? thinking : wordsOf(item, cwd)
-  // The same words move as well when the star before them goes.
-  const words = useRise(`${live} ${title}`)
+  const words = useRise(title, live)
   const about = thinks ? undefined : aroundFolder(title, shorten(item.locations[0]?.path ?? "", cwd))
   const line = (
     <TraceLine {...(still === undefined ? statusOf(item, asks) : { status: "running" as const })}>

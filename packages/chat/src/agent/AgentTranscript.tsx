@@ -193,19 +193,17 @@ export function AgentTranscript({
               {...place}
               after={
                 end && (
-                  <>
-                    <LastLine
-                      end={end}
-                      at={still ? timeline.at : undefined}
-                      again={again}
-                      arrives={end.item.kind === "prompt" && end.item.seq > opened && !again}
-                      // Why it takes long is said then.
-                      unanswered={!retrying && isUnanswered(timeline) ? { onChangeModel, onRetry } : undefined}
-                    />
-                    {waiting && <WaitingPrompts {...waiting} />}
-                  </>
+                  <LastLine
+                    end={end}
+                    at={still ? timeline.at : undefined}
+                    again={again}
+                    arrives={end.item.kind === "prompt" && end.item.seq > opened && !again}
+                    // Why it takes long is said then.
+                    unanswered={!retrying && isUnanswered(timeline) ? { onChangeModel, onRetry } : undefined}
+                  />
                 )
               }
+              foot={end && waiting && <WaitingPrompts {...waiting} />}
             >
               {({
                 item,

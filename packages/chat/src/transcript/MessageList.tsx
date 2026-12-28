@@ -107,6 +107,8 @@ export type MessageListProps<T extends ListRow, S extends Samples> = ReadingPlac
   asks?: string | undefined
   /** Under the last row. */
   after?: ReactNode
+  /** Under that: what is still to come. It stays where it is as the talk above it grows. */
+  foot?: ReactNode
   quoting?: Quoting | undefined
   /** Brings a row into view, by its id, or a place in it. */
   goTo?: RefObject<GoTo | null> | undefined
@@ -131,6 +133,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
   onToEnd,
   asks,
   after,
+  foot,
   quoting,
   goTo,
   defaultPosition,
@@ -155,7 +158,9 @@ export function MessageList<T extends ListRow, S extends Samples>({
   useLayoutEffect(() => {
     last.current = seenIn(rows)
   }, [rows])
-  const glide = useGlide(content)
+  const low = useRef<HTMLDivElement>(null)
+  const lowHeight = useRef(0)
+  const glide = useGlide(content, low)
   const line = useLine({ list, start, end, stopGlide: glide.stop })
   useAppInHand({ area, list, glide })
   const { keptOf, touched } = useKeptRows()
@@ -165,8 +170,15 @@ export function MessageList<T extends ListRow, S extends Samples>({
 
   // What comes pushes the talk up. The place it opens at is just there.
   const onFollow = (px: number) => {
-    if (!still && !line.isFolding()) glide.by(px, area.current?.clientHeight ?? 0)
+    if (still || line.isFolding()) return
+    // Has it grown itself, it goes up as well.
+    const rests = low.current?.offsetHeight === lowHeight.current
+    glide.by(px, area.current?.clientHeight ?? 0, rests)
   }
+  // The list has said by then what it followed.
+  useLayoutEffect(() => {
+    lowHeight.current = low.current?.offsetHeight ?? 0
+  })
 
   const toEnd = () => {
     going.stop()
@@ -195,10 +207,16 @@ export function MessageList<T extends ListRow, S extends Samples>({
     if (!view || fresh.length === 0) return
     for (const { id } of fresh) shown.add(id)
     if (fresh.some(({ how }) => how === "sent")) {
-      // What was sent left the composer: it is lower already, and the room hears of it only after this.
-      room?.fit()
       going.stop()
       list.current?.scrollToEnd({ onJump: (px) => glide.by(px, view.clientHeight) })
+      // What was sent left the composer, which is lower by the next frame. The browser goes back by as much as that gave
+      // way, and it is a part of the glide too: the room would hear of it only after this.
+      requestAnimationFrame(() => {
+        const before = view.scrollTop
+        room?.fit()
+        const px = view.scrollTop - before
+        if (px !== 0) glide.by(px, view.clientHeight)
+      })
     }
     /** Returns those that are not drawn. */
     const show = (some: Arrival[], inFrame: boolean) => {
@@ -296,6 +314,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
               )}
             </VirtualList>
             {after}
+            <div ref={low}>{foot}</div>
             {onNearEndChange && <Foot area={area} onSight={onNearEndChange} />}
             <div ref={end} className="h-[calc(var(--composer-inset,0px)+12px)]" />
           </div>

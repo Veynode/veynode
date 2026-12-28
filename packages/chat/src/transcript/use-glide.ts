@@ -21,35 +21,39 @@ function animate(el: Element, frames: Keyframe[], { ms, inFrame = false }: { ms:
 /**
  * The list goes to its end at once, and what is in it is drawn as if it glided there: `by` px from where it
  * was to where it is. More that comes on the way is added to what is left. `content` needs a parent that
- * clips it, as it hangs out below on its way.
+ * clips it, as it hangs out below on its way. `low` is the last thing in it.
  */
-export function useGlide(content: RefObject<HTMLElement | null>) {
-  const running = useRef<Animation>(undefined)
+export function useGlide(content: RefObject<HTMLElement | null>, low: RefObject<HTMLElement | null>) {
+  const running = useRef<Animation[]>([])
   return useMemo(() => {
     // "none" when it is there.
-    const leftOf = (el: Element) => Number.parseFloat(getComputedStyle(el).translate.split(" ")[1] ?? "") || 0
+    const leftOf = (el: Element | null) =>
+      (el && Number.parseFloat(getComputedStyle(el).translate.split(" ")[1] ?? "")) || 0
     /** Returns how much lower it was drawn than it is now. */
     const stop = () => {
-      const left = content.current ? leftOf(content.current) : 0
-      running.current?.cancel()
+      const left = leftOf(content.current)
+      for (const animation of running.current) animation.cancel()
+      running.current = []
       return left
     }
     return {
       stop,
-      by(px: number, most: number) {
+      /** `rests`: what grew is above `low`, which stays where it is on the screen. */
+      by(px: number, most: number, rests = false) {
         const el = content.current
         if (!el || still()) return
+        const lowLeft = leftOf(low.current)
         const left = stop()
         if (Math.abs(px) > most) return
         // Further than that no rows are drawn.
         const from = Math.max(-most, Math.min(most, left + px))
-        if (Math.abs(from) < 1) return
-        running.current = animate(el, slide(`0 ${from}px`, curve(ease.out)), {
-          ms: duration.glide * 1000,
-        })
+        const lowFrom = lowLeft + (rests ? left - from : 0)
+        for (const [what, by] of [[el, from] as const, [low.current, lowFrom] as const])
+          if (what && Math.abs(by) >= 1)
+            running.current.push(animate(what, slide(`0 ${by}px`, curve(ease.out)), { ms: duration.glide * 1000 }))
       },
     }
-  }, [content])
+  }, [content, low])
 }
 
 /** A box that is as wide as its words glides to its new width when they change, also from the middle of a glide. */

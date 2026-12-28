@@ -1,4 +1,4 @@
-import { TraceLine, TraceSpark, TraceTitle } from "@veynode/ui"
+import { TraceLine, TraceSpark, TraceTitle, useRise } from "@veynode/ui"
 import { cn } from "cn"
 import { use, useState } from "react"
 
@@ -11,6 +11,11 @@ import { useQuiet } from "./use-quiet"
 
 /** Most models have begun to answer by then. */
 const SLOW_MS = 20_000
+
+/** Its own, as it comes and goes with the line. */
+function Words({ children }: { children: string }) {
+  return <TraceTitle ref={useRise(children, true)}>{children}</TraceTitle>
+}
 
 type LastLineProps = {
   /** The last row. */
@@ -57,7 +62,7 @@ export function LastLine({ end, at, again, arrives, unanswered }: LastLineProps)
           data-later={arrives ? "sent" : waits || undefined}
         >
           <TraceSpark />
-          <TraceTitle>{isLate ? "No answer yet" : word}</TraceTitle>
+          <Words>{isLate ? "No answer yet" : word}</Words>
           {/* With its room from the beginning, for what stands behind it. A phone has none beside the ways on. */}
           <span className={cn("min-w-[3ch] flex-none", isLate && "max-md:hidden")}>
             <Elapsed since={since} />

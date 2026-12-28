@@ -27,8 +27,8 @@ export type Comment = {
   draft?: string | undefined
 }
 
-/** What it says now, also in a field that is still open. */
-export const wordsOf = ({ words, draft }: Comment) => (draft ?? words).trim()
+/** What it says now, also in a field that is still open. One that is only emptied there still says what it did. */
+export const wordsOf = ({ words, draft }: Comment) => draft?.trim() || words
 
 /** Those that wait to be sent, wherever they are: not one that is only begun. */
 export const waiting = (comments: readonly Comment[]) => comments.filter(({ words }) => words !== "")

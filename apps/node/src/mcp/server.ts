@@ -1,4 +1,10 @@
-import type { CallToolResult, Client, StreamableHTTPClientTransport, Tool } from "@modelcontextprotocol/client";
+import type {
+  CallToolResult,
+  Client,
+  ProtocolEra,
+  StreamableHTTPClientTransport,
+  Tool,
+} from "@modelcontextprotocol/client";
 import type { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import type {
   AppCsp,
@@ -25,6 +31,8 @@ const UI = "io.modelcontextprotocol/ui";
 const APP_HTML = "text/html;profile=mcp-app";
 /** A first start may have to download the server. */
 const CONNECT_MS = 60_000;
+/** What it speaks is asked again after this: one that was updated may speak more than before. */
+const KNOWN_MS = 24 * 3600_000;
 /** How long one has to end by itself, which is less than the SDK gives it. */
 const END_MS = 1500;
 /** A page shows a letter instead of the logo then. */
@@ -96,6 +104,11 @@ export class McpServer {
   /** What is asked of it now. */
   #asked = 0;
   #idle: Timer | undefined;
+  /**
+   * What a program was found to speak: to ask that, a second one is started. Kept only while it rests by itself. One that
+   * somebody starts anew may have been changed.
+   */
+  #speaks: { era: ProtocolEra | undefined; until: number } | undefined;
   /** Those it may keep something for, such as a browser it has open. */
   readonly #holders = new Set<object>();
 
@@ -303,11 +316,16 @@ export class McpServer {
   #restLater(): void {
     clearTimeout(this.#idle);
     if (this.#idleMs === undefined || this.#asked > 0 || this.#holders.size > 0 || !this.#client) return;
-    this.#idle = setTimeout(() => void this.rest(), this.#idleMs).unref();
+    this.#idle = setTimeout(() => void this.#rest(), this.#idleMs).unref();
   }
 
   /** Ends the connection, also with a server that has yet to answer. The next one who needs it makes another. */
-  async rest(): Promise<void> {
+  rest(): Promise<void> {
+    this.#speaks = undefined;
+    return this.#rest();
+  }
+
+  async #rest(): Promise<void> {
     const client = this.#client;
     this.#client = undefined;
     this.#show("off");
@@ -328,9 +346,29 @@ export class McpServer {
     if (this.signIn) this.signIn.isNeeded = false;
     const stop = new AbortController();
     this.#end = () => Promise.resolve(stop.abort());
+    const known = this.#speaks;
+    if (known && Date.now() < known.until)
+      try {
+        return await this.#connectAs(stop, known.era);
+      } catch (error) {
+        // Somebody has ended it.
+        if (this.#speaks !== known) throw error;
+        // It may be another version now, that speaks something else.
+        this.#speaks = undefined;
+        this.#end = () => Promise.resolve(stop.abort());
+      }
+    const client = await this.#connectAs(stop);
+    // One with an address is asked over the connection there is.
+    if ("command" in this.config && !this.#isOwn && !stop.signal.aborted)
+      this.#speaks = { era: client.getProtocolEra(), until: Date.now() + KNOWN_MS };
+    return client;
+  }
+
+  /** `era`: what it spoke the last time. */
+  async #connectAs(stop: AbortController, era?: ProtocolEra): Promise<Client> {
     // Not before: it is a third of what an idle node takes, and most have no server.
     const { Client } = await import("@modelcontextprotocol/client");
-    const transport = await transportTo(this.config, this.signIn);
+    const transport = await transportTo(this.config, this.signIn, era === "modern");
     stop.signal.throwIfAborted();
     const client = new Client(
       { name: "veynode", title: "Veynode", version },
@@ -356,7 +394,15 @@ export class McpServer {
     if ("stderr" in transport)
       transport.stderr?.on("data", (chunk: Buffer) => (words = (words + String(chunk)).slice(-1000)));
     try {
-      await client.connect(transport, { timeout: CONNECT_MS, signal: stop.signal });
+      const known = era === "legacy" && { prior: { kind: era } };
+      const connected = client.connect(transport, { timeout: CONNECT_MS, signal: stop.signal, ...known });
+      // The SDK does not hear the signal while it asks this one what it speaks. A second process that it asks is waited
+      // for: it ends at once.
+      const ended = new Promise<never>((_, reject) => {
+        if (era === "modern")
+          stop.signal.addEventListener("abort", () => reject(stop.signal.reason as Error), { once: true });
+      });
+      await Promise.race([connected, ended]);
     } catch (error) {
       await client.close().catch(() => undefined);
       throw words.trim() ? new Error(words.trim(), { cause: error }) : error;
@@ -365,6 +411,7 @@ export class McpServer {
       void this.#client?.then((current) => {
         if (current !== client) return;
         this.#client = undefined;
+        this.#speaks = undefined;
         this.#show("off");
       });
     };
@@ -408,9 +455,11 @@ function isLarge({ availableDisplayModes: modes, preferredDisplayMode: wanted }:
   return wanted === "fullscreen" && (!said || said.includes(wanted));
 }
 
+/** `isModern`: it can be asked itself what it speaks. An older one may end when it is asked that. */
 async function transportTo(
   config: McpServerConfig,
   signIn: SignIn | undefined,
+  isModern = false,
 ): Promise<StdioClientTransport | StreamableHTTPClientTransport> {
   if ("url" in config) {
     const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/client");
@@ -422,7 +471,9 @@ async function transportTo(
   const { StdioClientTransport } = await import("@modelcontextprotocol/client/stdio");
   const [command = "", ...args] = wordsOf(config.command);
   const env = { ...environment(), ...(packageOf(config.command)?.isLatest && ASK_NPM), ...config.env };
-  return new StdioClientTransport({ command, args, cwd: homedir(), env, stderr: "pipe" });
+  // The SDK asks a second process, but only for its own class.
+  const Transport = isModern ? class extends StdioClientTransport {} : StdioClientTransport;
+  return new Transport({ command, args, cwd: homedir(), env, stderr: "pipe" });
 }
 
 /** The person's own, as a terminal has it. */

@@ -20,7 +20,7 @@ import { type ReactNode, useEffect, useState } from "react"
 import { node } from "../data/node"
 import { accountQuery } from "./account"
 import { COMPUTERS, IconChoice } from "./IconChoice"
-import { INSTALL, INSTALL_WINDOWS } from "./InstallSteps"
+import { type Guide, GuideLink, INSTALL, INSTALL_WINDOWS, OtherWay, StoreButton, unixGuide } from "./InstallSteps"
 import { lookOf } from "./look"
 import { OnlyControlled } from "./OnlyControlled"
 
@@ -36,11 +36,6 @@ const endOf = ({ until }: { until: number }) => until - SPARE_MS
 
 /** Who has copied it and still waits after this long is told where to look. */
 const LONG_MS = 60_000
-
-/** With pictures, for whoever has never used a terminal. */
-const GUIDE = "https://veynode.com/install"
-
-const STORE = "https://apps.microsoft.com/detail/9N4Q3KRLMJ65"
 
 /**
  * In quotes only where a shell would make something else of it: of a gateway's address such as http://[::1], or of a name
@@ -117,7 +112,7 @@ export function AddComputer() {
           <TabsTrigger value="agent">With AI</TabsTrigger>
         </TabsList>
         <TabsContent value="unix">
-          <Way {...way} around={onUnix} guide={/Linux/.test(navigator.userAgent) ? "linux" : "mac"}>
+          <Way {...way} around={onUnix} guide={unixGuide()}>
             In <b>Terminal</b> on that computer
           </Way>
         </TabsContent>
@@ -130,11 +125,7 @@ export function AddComputer() {
             ) : (
               <FromStore email={account.email} />
             )}
-            {isInStore && (
-              <Button variant="ghost" className="w-full text-muted-foreground" onClick={() => setWantsLine(!wantsLine)}>
-                Use {wantsLine ? "the Microsoft Store" : "PowerShell"} instead
-              </Button>
-            )}
+            {isInStore && <OtherWay wantsLine={wantsLine} onChange={setWantsLine} />}
           </div>
         </TabsContent>
         <TabsContent value="agent">
@@ -204,14 +195,7 @@ export function AddComputer() {
 /** Without a line there is no code: whoever signs in there has the computer in the account. */
 const FromStore = ({ email }: { email: string }) => (
   <>
-    <Button
-      size="lg"
-      className="w-full"
-      nativeButton={false}
-      render={<a href={STORE} target="_blank" rel="noreferrer" />}
-    >
-      Get it from the Microsoft Store
-    </Button>
+    <StoreButton />
     <p className="px-3 text-sm text-muted-foreground [&_b]:font-medium [&_b]:wrap-anywhere [&_b]:text-foreground">
       Install it on that computer. Then sign in there under <b>Settings, Account</b> as <b>{email}</b>.
     </p>
@@ -258,8 +242,7 @@ type WayProps = {
   code: string | undefined
   around: (code: string) => string
   button?: string
-  /** The system whose steps are shown one by one on the website. */
-  guide?: "mac" | "linux" | "windows"
+  guide?: Guide
   onCopied: () => void
 }
 
@@ -271,16 +254,7 @@ function Way({ children, code, around, button = "Copy command", guide, onCopied 
     <div className="flex flex-col gap-3">
       <div className="flex items-baseline justify-between gap-3 px-3 text-muted-foreground [&_b]:font-medium [&_b]:text-foreground">
         <p className="min-w-0">{children}</p>
-        {guide && (
-          <a
-            href={`${GUIDE}#${guide}`}
-            target="_blank"
-            rel="noreferrer"
-            className="flex-none text-sm underline-offset-4 hover:underline"
-          >
-            Step by step
-          </a>
-        )}
+        {guide && <GuideLink guide={guide} />}
       </div>
       <code
         className="max-h-56 overflow-y-auto overscroll-contain rounded-xl bg-muted p-3 font-mono text-sm wrap-anywhere whitespace-pre-wrap select-all"

@@ -22,12 +22,22 @@ import {
   SelectValue,
   Switch,
 } from "@veynode/ui"
-import { AppWindowIcon, CookieIcon, DownloadIcon, GlobeIcon, LayoutGridIcon, LinkIcon } from "lucide-react"
+import {
+  AppWindowIcon,
+  CookieIcon,
+  DownloadIcon,
+  GlobeIcon,
+  LayoutGridIcon,
+  LinkIcon,
+  SparklesIcon,
+} from "lucide-react"
+import type { ReactNode } from "react"
 
 import { type Place, placeKey, yoursAt } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { windowBridge } from "../../data/web"
 import { useAppNavigator } from "../../navigation"
+import { BrowserIcon } from "./BrowserIcon"
 import { PerComputer } from "./PerComputer"
 import { sitesQuery } from "./queries"
 import { Row, RowActions, Rows, Section } from "./Rows"
@@ -63,14 +73,17 @@ function Browser({ place }: { place: Place }) {
   const yours = yoursAt(place)
   // Where Veynode has none of its own yet, it starts one that is installed, without what the person has in theirs.
   const isEmpty = found.some(({ id }) => id === automatic)
-  const choices = [
-    { id: AUTO_ENGINE, name: `Automatic (${isEmpty ? "empty " : ""}${auto})` },
-    ...(own.isInstalled ? [{ id: OWN_ENGINE, name: "Veynode" }] : []),
-    ...found.map(({ id, name }) => ({ id: YOURS_ENGINE + id, name: `Your ${name}` })),
+  const choices: { id: string; name: string; icon: ReactNode; note?: string }[] = [
+    { id: AUTO_ENGINE, name: "Automatic", icon: <SparklesIcon />, note: isEmpty ? `Empty ${auto}` : auto },
+    ...(own.isInstalled ? [{ id: OWN_ENGINE, name: "Veynode", icon: <BrowserIcon id={OWN_ENGINE} /> }] : []),
+    ...found.map(({ id, name }) => ({
+      ...{ id: YOURS_ENGINE + id, name, icon: <BrowserIcon id={id} /> },
+      note: "With your sign-ins",
+    })),
     // As it was chosen in an earlier version.
     ...found
       .filter(({ id, onlyYours }) => id === engine && !onlyYours)
-      .map(({ id, name }) => ({ id, name: `Empty ${name}` })),
+      .map(({ id, name }) => ({ id, name: `Empty ${name}`, icon: <BrowserIcon id={id} /> })),
   ]
   // One that was chosen and is not there any more.
   const isThere = choices.some(({ id }) => id === engine)
@@ -79,7 +92,7 @@ function Browser({ place }: { place: Place }) {
     <Rows>
       <Row
         icon={<GlobeIcon />}
-        name="Web pages"
+        name="Open pages in"
         detail={
           yours ? "With your sign-ins there" : chosen === AUTO_ENGINE && automatic && (isEmpty ? `Empty ${auto}` : auto)
         }
@@ -88,20 +101,29 @@ function Browser({ place }: { place: Place }) {
       >
         {found.length > 0 || own.isInstalled ? (
           <Select value={chosen} onValueChange={(engine) => engine && set.mutate({ web: { engine } })}>
-            <SelectTrigger aria-label="Shows web pages" className="max-w-44">
+            <SelectTrigger aria-label="Open pages in" className="max-w-44">
               {/* Which one that is stands under the row's name: a phone has no room for both here. */}
               <SelectValue>
-                {(value: string) => (
-                  <span className="truncate">
-                    {value === AUTO_ENGINE ? "Automatic" : choices.find(({ id }) => id === value)?.name}
-                  </span>
-                )}
+                {(value: string) => {
+                  const one = choices.find(({ id }) => id === value)
+                  return (
+                    <>
+                      {one?.icon}
+                      <span className="truncate">{one?.name}</span>
+                    </>
+                  )
+                }}
               </SelectValue>
             </SelectTrigger>
             <SelectContent align="end" className="w-auto max-w-(--available-width) min-w-(--anchor-width)">
-              {choices.map(({ id, name }) => (
+              {choices.map(({ id, name, icon, note }) => (
                 <SelectItem key={id} value={id}>
-                  {name}
+                  <span className="flex items-center gap-2">
+                    {icon}
+                    {name}
+                    {/* Not a colour: the row under the pointer sets that of all in it. */}
+                    {note && <span className="opacity-60">{note}</span>}
+                  </span>
                 </SelectItem>
               ))}
             </SelectContent>
@@ -120,9 +142,9 @@ function Browser({ place }: { place: Place }) {
         </Row>
       )}
       {isHere && own.isInstalled && own.isPlaced !== undefined && (
-        <Row icon={<LayoutGridIcon />} name="With your other apps" detail="Open Veynode without a command">
+        <Row icon={<LayoutGridIcon />} name="Show among your apps" detail="Open Veynode without a command">
           <Switch
-            aria-label="Veynode with your other apps"
+            aria-label="Show Veynode among your apps"
             checked={own.isPlaced}
             disabled={put.isPending}
             onCheckedChange={(on) => put.mutate({ on })}

@@ -72,13 +72,23 @@ test("the next node knows the subagents of Codex that still run", async () => {
   const one = connect();
   await one.sends({ id: 0, method: "initialize" });
   await one.says({ id: 0, result: {} });
-  const says = (sessionUpdate: string, subagentSessionId: string) => ({
+  const says = (sessionUpdate: string, subagentSessionId: string, sessionId = "s") => ({
     jsonrpc: "2.0",
     method: "session/update",
-    params: { sessionId: "s", update: { sessionUpdate, subagentSessionId } },
+    params: { sessionId, update: { sessionUpdate, subagentSessionId } },
   });
   await one.says(says("subagent_spawned", "over"));
   await one.says(says("subagent_spawned", "runs"));
   await one.says(says("subagent_state_update", "over"));
   expect(one.wire.state!.told).toEqual([says("subagent_spawned", "runs")] as never);
+  // Only the one that began it says to which chat it belongs.
+  await one.says(says("subagent_spawned", "deep", "runs"));
+  await one.says(says("subagent_state_update", "runs"));
+  expect(one.wire.state!.told).toEqual([
+    says("subagent_spawned", "runs"),
+    says("subagent_spawned", "deep", "runs"),
+    says("subagent_state_update", "runs"),
+  ] as never);
+  await one.says(says("subagent_state_update", "deep", "runs"));
+  expect(one.wire.state!.told).toEqual([]);
 });

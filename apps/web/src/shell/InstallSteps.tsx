@@ -56,7 +56,7 @@ const Step = ({ what, command, guide }: StepProps) => (
       <p className="min-w-0">{what}</p>
       {guide && <GuideLink guide={guide} />}
     </div>
-    {command === undefined ? <StoreButton /> : <Terminal command={command} output="" />}
+    {command === undefined ? <StoreButton /> : <Terminal command={command} output="" oneLine />}
   </>
 )
 

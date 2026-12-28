@@ -181,6 +181,13 @@
   padding-right: 24px;
   font-weight: 600;
 }
+/* A pixel smaller: the line that installs Veynode then fits on a computer. */
+[data-slot="terminal-screen"] pre[data-one-line] {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
 [data-slot="terminal-command"] > span {
   color: var(--muted-foreground);
   user-select: none;

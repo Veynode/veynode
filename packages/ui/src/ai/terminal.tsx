@@ -12,10 +12,12 @@ export type TerminalProps = {
   heading?: string | undefined
   /** It is still running: the end stays in view. */
   streaming?: boolean | undefined
+  /** The command stays in one line and ends in … where there is no room: to copy, not to read. It is copied whole. */
+  oneLine?: boolean | undefined
 }
 
 /** AI Elements' Terminal, flat like our diffs: a command and what it printed, to read and to copy. */
-export function Terminal({ command, output, heading, streaming = false }: TerminalProps) {
+export function Terminal({ command, output, heading, streaming = false, oneLine = false }: TerminalProps) {
   const screen = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (streaming && screen.current) screen.current.scrollTop = screen.current.scrollHeight
@@ -24,7 +26,7 @@ export function Terminal({ command, output, heading, streaming = false }: Termin
     <CopyPanel slot="terminal" heading={heading} content={output || command || ""} className="group/terminal relative">
       <div ref={screen} data-slot="terminal-screen" role="group" aria-label="Terminal output">
         {command && (
-          <pre data-slot="terminal-command">
+          <pre data-slot="terminal-command" data-one-line={oneLine || undefined}>
             <span aria-hidden="true">$ </span>
             {command}
           </pre>

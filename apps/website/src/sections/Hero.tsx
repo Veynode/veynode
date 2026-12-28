@@ -8,12 +8,12 @@ export function Hero() {
       <Dots />
       <div className="say">
         <h1>
-          One ADE for all <br />
-          your computers
+          Take over from <br />
+          your phone
         </h1>
         <p className="lead">
-          A GUI for Claude Code, Codex and other coding agents on your Mac, Windows and Linux computers. Use them, and
-          the whole desktop, from any browser or your phone.
+          A GUI for Claude Code, Codex and other coding agents on all your computers. When one gets stuck, open that
+          computer's desktop on your phone, do the one step, and it goes on.
         </p>
         <InstallCommand />
         <p className="soft" style={{ fontSize: 15 }}>

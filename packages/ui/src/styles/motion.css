@@ -228,6 +228,15 @@
 
 /* Reduced motion keeps state changes (opacity, colour) and drops movement. */
 @media (prefers-reduced-motion: reduce) {
+  /* What has no transition would get one of all it has with the duration below, and a script that sets a style and
+     measures would find what was there before. In a layer: any transition that is written somewhere wins. */
+  @layer base {
+    *,
+    *::before,
+    *::after {
+      transition-property: none;
+    }
+  }
   *:not([data-slot="spinner"]),
   *::before,
   *::after {

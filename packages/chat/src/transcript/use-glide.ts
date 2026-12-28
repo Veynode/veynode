@@ -38,8 +38,9 @@ export function useGlide(content: RefObject<HTMLElement | null>, low: RefObject<
     }
     return {
       stop,
+      isOn: () => leftOf(content.current) !== 0,
       /** `rests`: what grew is above `low`, which stays where it is on the screen. */
-      by(px: number, most: number, rests = false) {
+      by(px: number, most: number, { rests = false, inFrame = false } = {}) {
         const el = content.current
         if (!el || still()) return
         const lowLeft = leftOf(low.current)
@@ -50,7 +51,9 @@ export function useGlide(content: RefObject<HTMLElement | null>, low: RefObject<
         const lowFrom = lowLeft + (rests ? left - from : 0)
         for (const [what, by] of [[el, from] as const, [low.current, lowFrom] as const])
           if (what && Math.abs(by) >= 1)
-            running.current.push(animate(what, slide(`0 ${by}px`, curve(ease.out)), { ms: duration.glide * 1000 }))
+            running.current.push(
+              animate(what, slide(`0 ${by}px`, curve(ease.out)), { ms: duration.glide * 1000, inFrame }),
+            )
       },
     }
   }, [content, low])

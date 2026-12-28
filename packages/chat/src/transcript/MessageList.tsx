@@ -172,8 +172,8 @@ export function MessageList<T extends ListRow, S extends Samples>({
   const onFollow = (px: number) => {
     if (still || line.isFolding()) return
     // Has it grown itself, it goes up as well.
-    const rests = low.current?.offsetHeight === lowHeight.current
-    glide.by(px, area.current?.clientHeight ?? 0, rests)
+    const rests = lowHeight.current > 0 && low.current?.offsetHeight === lowHeight.current
+    glide.by(px, area.current?.clientHeight ?? 0, { rests })
   }
   // The list has said by then what it followed.
   useLayoutEffect(() => {
@@ -215,7 +215,9 @@ export function MessageList<T extends ListRow, S extends Samples>({
         const before = view.scrollTop
         room?.fit()
         const px = view.scrollTop - before
-        if (px !== 0) glide.by(px, view.clientHeight)
+        // Not from far away: there it was just at the end.
+        // Else it begins with this frame, as what rises out of the composer does.
+        if (px !== 0 && glide.isOn()) glide.by(px, view.clientHeight, { inFrame: true })
       })
     }
     /** Returns those that are not drawn. */

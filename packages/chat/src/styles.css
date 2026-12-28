@@ -1695,7 +1695,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   background: var(--muted);
   color: var(--muted-foreground);
 }
-[data-slot="waiting-prompts"] :is(img, [data-slot="attached-file"]) {
+[data-slot="waiting-prompts"] :is(img, canvas, [data-slot="attached-file"]) {
   opacity: 0.6;
 }
 [data-slot="waiting-prompts"] [data-slot="button"] {

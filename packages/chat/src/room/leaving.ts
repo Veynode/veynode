@@ -10,17 +10,23 @@ export type Leaving = {
 /** As wide as a picture gets in the talk on a phone, in its pixels. */
 const WIDEST = 720
 
+/** Large pictures take some 25 ms each to decode. With many of them the button would hang. */
+const DECODES_MS = 16
+
 /** To be asked while they are still there. */
-export const leavingFrom = (composer: Element): Leaving => ({
-  at: performance.now(),
-  parts: [...composer.querySelectorAll("[data-attached]")].map((part) => {
+export function leavingFrom(composer: Element): Leaving {
+  const at = performance.now()
+  const parts = [...composer.querySelectorAll("[data-attached]")].map((part) => {
     const picture = part.querySelector<HTMLImageElement>(":scope > [data-picture] > img")
-    return { box: part.getBoundingClientRect(), name: cardName(part), picture: picture ? copyOf(picture) : undefined }
-  }),
-})
+    const hasTime = performance.now() - at < DECODES_MS
+    const copy = picture ? copyOf(picture, hasTime) : undefined
+    return { box: part.getBoundingClientRect(), name: cardName(part), picture: copy }
+  })
+  return { at, parts }
+}
 
 /** Drawn now, for the first frame of its way: Safari shows nothing of a large image until it has decoded it again. */
-function copyOf(picture: HTMLImageElement): HTMLCanvasElement {
+function copyOf(picture: HTMLImageElement, decodes: boolean): HTMLCanvasElement {
   const { naturalWidth, naturalHeight } = picture
   const smaller = Math.min(1, WIDEST / Math.max(1, naturalWidth))
   const copy = document.createElement("canvas")
@@ -29,6 +35,7 @@ function copyOf(picture: HTMLImageElement): HTMLCanvasElement {
   const pen = copy.getContext("2d")
   if (!pen || copy.width === 0 || copy.height === 0) return copy
   pen.drawImage(picture, 0, 0, copy.width, copy.height)
+  if (!decodes) return copy
   try {
     // Drawing alone is put off, until somebody asks for a pixel.
     pen.getImageData(0, 0, 1, 1)

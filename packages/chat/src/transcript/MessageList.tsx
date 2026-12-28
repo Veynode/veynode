@@ -212,6 +212,9 @@ export function MessageList<T extends ListRow, S extends Samples>({
     const fresh = arrivals.filter(({ id }) => !shown.has(id))
     if (!view || fresh.length === 0) return
     for (const { id } of fresh) shown.add(id)
+    // For these only, and not for one that comes next, as a command.
+    const left = room?.leaving.current
+    if (room) room.leaving.current = undefined
     if (fresh.some(({ how }) => how === "sent")) {
       going.stop()
       list.current?.scrollToEnd({ onJump: (px) => glide.by(px, view.clientHeight) })
@@ -232,7 +235,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
       return some.filter(({ id, how }) => {
         const row = drawn.get(id)
         if (row && how === "received") grow(row, inFrame)
-        else if (row && room?.editor.current) lift(row, room.editor.current, room.leaving.current, inFrame)
+        else if (row && room?.editor.current) lift(row, room.editor.current, left, inFrame)
         return !row
       })
     }

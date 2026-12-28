@@ -1713,9 +1713,8 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 
 /* What the agent has not read yet is grey, and turns blue in the talk when it has. */
 [data-slot="waiting-prompts"] {
-  /* Where it will stand in the talk when the agent reads it at work: 40px under what was said. Between them is the line
-     that says what goes on, 16px under that. */
-  margin-top: calc(24px - var(--text-sm) * var(--text-sm--line-height));
+  /* Under the line that says what goes on, however large the text of the phone makes that. */
+  margin-top: 12px;
 }
 [data-slot="waiting-prompts"] [data-slot="bubble-content"] {
   --shine-here: var(--shine);

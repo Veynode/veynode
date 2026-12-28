@@ -10,7 +10,8 @@ type FromWaitingProps = {
   rows: readonly { id: string }[]
 }
 
-type Places = ReadonlyMap<string, number>
+type Place = { x: number; y: number }
+type Places = ReadonlyMap<string, Place>
 
 /**
  * What waited under the talk becomes a row. Until then it stood still on the screen while the talk glided, and the row
@@ -20,13 +21,13 @@ type Places = ReadonlyMap<string, number>
  */
 export class FromWaiting extends Component<FromWaitingProps> {
   /** Those that came just now, and where they were seen. */
-  #came = new Map<string, { was: number; glide?: Animation | undefined }>()
+  #came = new Map<string, { was: Place; glide?: Animation | undefined }>()
   #watch: MutationObserver | undefined
   #frame = 0
 
   override getSnapshotBeforeUpdate(): Places | null {
     const waits = this.props.area.current?.querySelectorAll<HTMLElement>('[data-slot="waiting-prompts"] [data-row]')
-    return waits?.length ? new Map([...waits].map((row) => [row.dataset.row ?? "", topOf(row)])) : null
+    return waits?.length ? new Map([...waits].map((row) => [row.dataset.row ?? "", placeOf(row)])) : null
   }
 
   override componentDidUpdate(_: FromWaitingProps, __: unknown, places: Places | null) {
@@ -34,7 +35,7 @@ export class FromWaiting extends Component<FromWaitingProps> {
     if (!places || !area || still()) return
     const came = this.props.rows.filter(({ id }) => places.has(id) && !this.#came.has(id))
     if (came.length === 0) return
-    for (const { id } of came) this.#came.set(id, { was: places.get(id) ?? 0 })
+    for (const { id } of came) this.#came.set(id, { was: places.get(id)! })
     this.#place()
     // Until a frame with them was painted the list may place its rows anew: as the next one comes, and once it has
     // measured them, which is after the last moment that a frame could be asked for.
@@ -58,10 +59,11 @@ export class FromWaiting extends Component<FromWaitingProps> {
     for (const [id, one] of this.#came) {
       one.glide?.cancel()
       const row = this.props.area.current?.querySelector(`[role="listitem"] [data-row="${CSS.escape(id)}"]`)
-      const by = row ? one.was - topOf(row) : 0
+      const now = row && placeOf(row)
+      const [x, y] = now ? [one.was.x - now.x, one.was.y - now.y] : [0, 0]
       one.glide =
-        row && Math.abs(by) >= 1
-          ? animate(row, slide(`0 ${by}px`, curve(ease.out)), { ms: duration.glide * 1000 })
+        row && Math.hypot(x, y) >= 1
+          ? animate(row, slide(`${x}px ${y}px`, curve(ease.out)), { ms: duration.glide * 1000 })
           : undefined
     }
   }
@@ -71,5 +73,10 @@ export class FromWaiting extends Component<FromWaitingProps> {
   }
 }
 
-/** Of the message itself: the air above it is another one in the talk. */
-const topOf = (row: Element) => (row.querySelector('[data-slot="message"]') ?? row).getBoundingClientRect().top
+/** Of what was said: it may still be on its way out of the composer. The air above it is another one in the talk. */
+const placeOf = (row: Element): Place =>
+  (
+    row.querySelector('[data-slot="bubble"]') ??
+    row.querySelector('[data-slot="message"]') ??
+    row
+  ).getBoundingClientRect()

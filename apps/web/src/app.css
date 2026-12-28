@@ -115,12 +115,16 @@
         background: color-mix(in srgb, var(--paper-color) 35%, transparent);
         transition: background-color var(--dur-tint) var(--ease-out);
       }
+      /* The dark one is not dark over a bright window: with less paper the quiet words of the list are lost on grey. */
+      html.dark[data-glass] & {
+        background: color-mix(in srgb, var(--paper-color) 70%, transparent);
+      }
       /* While there is none it would be a dull grey: then the paper is whole. */
-      html[data-glass][data-glass-rests] & {
+      html[data-glass][data-glass-rests]:is(.dark, *) & {
         background: var(--paper-color);
       }
       @media (prefers-reduced-transparency: reduce) {
-        html[data-glass] & {
+        html[data-glass]:is(.dark, *) & {
           background: var(--paper-color);
         }
       }

@@ -26,7 +26,7 @@ export function noNotices(): [problem: string, reason: string] | undefined {
     return isIos(navigator)
       ? [
           "Home Screen first",
-          "In Safari press Share, then Add to Home Screen. Open Veynode from there, and switch it on.",
+          "In Safari open the menu beside the address, press Share, and choose Add to Home Screen. Open Veynode from there, and switch it on.",
         ]
       : ["Not possible", "This browser has no notifications for pages that are closed."]
   if (Notification.permission === "denied")

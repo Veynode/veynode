@@ -30,6 +30,7 @@ export class Following {
   readonly #chats: () => AgentSession[];
   readonly #followed = new Map<string, Followed>();
   readonly #filling = new Map<string, Promise<void>>();
+  readonly #looking = new Map<string, Promise<boolean>>();
   #timer: Timer | undefined;
   #isClosed = false;
 
@@ -62,17 +63,48 @@ export class Following {
     this.#timer.unref();
   }
 
-  async #look(chat: AgentSession): Promise<void> {
+  /**
+   * Whether another program works in a chat now, also in one that nobody looks at. All that was said there is in its log
+   * after that. Fails when it cannot be read.
+   */
+  async worksElsewhere(chat: AgentSession): Promise<boolean> {
+    await this.fill(chat);
+    // The first look may still find a turn that is over by now, and only brings in the end of it.
+    return (await this.#look(chat, true)) && (await this.#look(chat, true));
+  }
+
+  /** One after the other: two at once would both bring in the same. */
+  async #look(chat: AgentSession, isWanted = false): Promise<boolean> {
+    const { id } = chat.session;
+    const before = this.#looking.get(id);
+    if (before && !isWanted) return await before;
+    const looking = (async () => {
+      await before?.catch(() => {});
+      return await this.#lookNow(chat, isWanted);
+    })();
+    this.#looking.set(id, looking);
+    try {
+      return await looking;
+    } finally {
+      if (this.#looking.get(id) === looking) this.#looking.delete(id);
+    }
+  }
+
+  /** `isWanted`: somebody waits for it, however long it took the last time. Gives whether another program works in it. */
+  async #lookNow(chat: AgentSession, isWanted: boolean): Promise<boolean> {
     const { id, cwd } = chat.session;
     const which = chat.toFollow;
-    if (!which || chat.isUnread) return;
+    if (!which || chat.isUnread) return false;
     // Any other agent says with its list when a session has changed. Its own turns would look the same.
     const now = which.agent.elsewhere
       ? await which.agent.elsewhere(which.id, cwd)
       : chat.isSynced
         ? { changedAt: chat.session.updatedAt, isOpen: false, works: false }
         : undefined;
-    if (!now) return chat.setElsewhere(false);
+    if (!now) {
+      chat.setElsewhere(false);
+      return false;
+    }
     let one = this.#followed.get(id);
     if (!one) {
       const { events } = chat;
@@ -85,15 +117,15 @@ export class Following {
     // It says that it rests a moment before the last of it is written.
     const works = now.works || (one.works && hasChanged);
     // It comes by itself. To read it as well would be to have it twice.
-    if (works && chat.hearsAll) return;
+    if (works && chat.hearsAll) return true;
     if (works) chat.setElsewhere(true);
     if (hasChanged) {
-      if (Date.now() < one.next) return;
+      if (Date.now() < one.next && !isWanted) return works;
       const began = Date.now();
       try {
         const history = chat.withoutSecrets(await this.#history.updates(which.agent.id, which.id, cwd));
         // The person may have sent something meanwhile.
-        if (chat.toFollow?.id !== which.id) return;
+        if (chat.toFollow?.id !== which.id) return works;
         chat.catchUp(this.#knownOf(chat, one).missing(history, works || chat.events.isInTurn));
         one.changedAt = now.changedAt;
       } finally {
@@ -101,16 +133,17 @@ export class Following {
       }
     }
     one.works = works;
-    if (works) return;
+    if (works) return true;
     if (chat.toFollow && chat.events.isInTurn) chat.catchUp([{ type: "turn_end", stopReason: "end_turn" }]);
     chat.setElsewhere(false);
     // From now on nothing has to be looked for. Not in the middle of a turn, of which it would miss the beginning, and
     // once for each time: only a few agents stay when they have nothing to do.
     const isRecent = Date.now() - now.changedAt < RECENT_MS;
-    if (isRecent && which.agent.isShared?.() && one.heardFrom !== now.changedAt) {
+    if (isRecent && !isWanted && which.agent.isShared?.() && one.heardFrom !== now.changedAt) {
       one.heardFrom = now.changedAt;
       if (!chat.hearsAll) chat.prepare();
     }
+    return false;
   }
 
   /** Reads what was said in a chat that is only known by its title yet. */

@@ -53,11 +53,12 @@ export function useContinue(session: Session | undefined, { replace = false } = 
     /** Where it goes on there, and with which agent, is asked in the dialog. */
     choose: (place: Place) =>
       navigator.openOverlay("continue-on", { param: paramOf(sessionId, placeKey(place)), replace }),
-    start: async (place: Place, how: Omit<Params<"session/move">, "sessionId" | "to">) => {
+    /** `waits`: it goes by itself once what it is at is done. */
+    start: async (place: Place, how: Omit<Params<"session/move">, "sessionId" | "to">, waits: boolean) => {
       const to = place.view.device
       if (to === undefined) return
       const name = computerInWords(place)
-      if (isBusy)
+      if (waits)
         return void here.node
           .request("session/move_when_done", { sessionId, to, ...how })
           .catch((error: Error) => tell(error))

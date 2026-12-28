@@ -40,6 +40,11 @@ type Options = {
   stayAwake: (sessionId: string, on: boolean) => void;
   /** One goes by itself, as the person had said: `taken` is what it is there. */
   onGone: (sessionId: string, taken: Session, computer: string) => void;
+  /**
+   * Whether another program works in a chat, such as its agent in a terminal. What was said there is in its log then,
+   * also when no page has it open.
+   */
+  worksElsewhere: (chat: AgentSession) => Promise<boolean>;
   /** Whether a chat can have an agent here. */
   hasAgents: () => boolean;
   ask: <M extends Method>(computer: string, since: number, method: M, params: Params<M>) => Promise<Results[M]>;
@@ -47,9 +52,12 @@ type Options = {
 
 /** An agent that is done may begin again at once, such as when something in the background is over. */
 const SETTLE_MS = 2000;
+/** Nothing tells when another program is done in a chat that nobody looks at. */
+const ELSEWHERE_MS = 2000;
 const KEPT = {
   command: "A command still runs in the background",
   prompt: "Something waits to be sent",
+  elsewhere: "Its agent is at work in a terminal",
 } as const;
 /** Of `session/find_copy`. */
 const MOST_CHATS = 50;
@@ -62,6 +70,9 @@ const WHY_NOT_BACK = {
   changes: "Its folder on % has changed since. Choose a new folder.",
   branch: "It is on another branch here than when it came, or that has lost commits. Choose a new folder.",
 } satisfies Record<NonNullable<NonNullable<PlacesThere["back"]>["taken"]>, string>;
+
+/** Another program works in the chat: it can go once that is done. */
+class WorksElsewhere extends Error {}
 
 /** Undefined for what is not in the home folder. */
 function inHome(path: string): string | undefined {
@@ -118,15 +129,23 @@ export class Moving {
     // Who goes on here has seen it.
     if (move.failed) return status === "idle" ? undefined : this.stay(id);
     if (!settles && this.#timers.has(id)) return;
+    this.#looksAgain(id, SETTLE_MS);
+  }
+
+  #looksAgain(id: string, ms: number): void {
     clearTimeout(this.#timers.get(id));
-    this.#timers.set(id, setTimeout(() => void this.#goes(id), SETTLE_MS).unref());
+    if (!this.#isClosed) this.#timers.set(id, setTimeout(() => void this.#goes(id), ms).unref());
   }
 
   async #goes(id: string): Promise<void> {
     this.#timers.delete(id);
-    const { sessions, nameOf, isOnline, stayAwake } = this.#options;
+    const { sessions, nameOf, isOnline, stayAwake, worksElsewhere } = this.#options;
     if (this.#isClosed || !sessions.find(id)) return;
     const chat = sessions.withAgent(id);
+    // When that cannot be told, the move itself says why.
+    const isElsewhere = await worksElsewhere(chat).catch(() => false);
+    // Meanwhile the person may have removed it, or something changed: then it is looked at again anyway.
+    if (this.#isClosed || !sessions.find(id) || this.#under.has(id) || this.#timers.has(id)) return;
     const { plan } = chat;
     const { move } = chat.session;
     if (!plan || !move) return;
@@ -136,6 +155,11 @@ export class Moving {
     };
     const { keptBy } = chat;
     if (keptBy) return waitFor(keptBy === "work" ? undefined : KEPT[keptBy]);
+    const waitsElsewhere = () => {
+      waitFor(KEPT.elsewhere);
+      this.#looksAgain(id, ELSEWHERE_MS);
+    };
+    if (isElsewhere) return waitsElsewhere();
     if (!isOnline(plan.to)) return waitFor(notConnected(computer));
     stayAwake(id, true);
     try {
@@ -143,6 +167,7 @@ export class Moving {
       await this.move({ sessionId: id, ...plan });
     } catch (error) {
       if (this.#isClosed || !sessions.find(id)) return;
+      if (error instanceof WorksElsewhere) return waitsElsewhere();
       const change = isOnline(plan.to)
         ? { why: (error as Error).message, failed: true as const }
         : { why: notConnected(computer) };
@@ -166,9 +191,10 @@ export class Moving {
   async places({ sessionId, to, near }: Params<"session/places">): Promise<Results["session/places"]> {
     const { found, repository } = await this.#look(sessionId, to, near);
     if (!found) return null;
+    const worksElsewhere = await this.#options.worksElsewhere(this.#options.sessions.withAgent(sessionId));
     const { top, within } = repository;
     const { copy, beside, taken, back } = found;
-    return { copy, beside, taken, back, env: await envFilesOf(top), installs: installOf(top, within) };
+    return { copy, beside, taken, back, env: await envFilesOf(top), installs: installOf(top, within), worksElsewhere };
   }
 
   async #look(sessionId: string, to: string, near: string | undefined) {
@@ -193,9 +219,14 @@ export class Moving {
   async #move({ sessionId, to, near, into, agent: by, env = [], install }: Params<"session/move">): Promise<Session> {
     const { sessions, store, name, nameOf, ask } = this.#options;
     const chat = sessions.withAgent(sessionId);
+    // First: what was said in a terminal since is something that a chat which arrived there does not have.
+    await this.#mustRestElsewhere(chat);
     const arrived = await this.#asksWhetherArrived(chat, to);
     if (arrived) return arrived;
     chat.mustBeDone();
+    const { seq } = chat.events;
+    // Else it could go from here as one that only its agent has.
+    chat.keep();
     const { cwd, title, icon, agent = "" } = chat.session;
     const { repository, name: called, found, twin } = await this.#look(sessionId, to, near);
     const { top, within } = repository;
@@ -207,7 +238,9 @@ export class Moving {
     if (into === "back" && (!back || back.taken))
       throw new Error(WHY_NOT_BACK[back?.taken ?? "chat"].replace("%", computer));
     const { bundle, ref, state } = await pack(top, found.has);
-    // The person may have gone on with it meanwhile.
+    // The person may have gone on with it meanwhile, here or in a terminal: then the files are not those of its log.
+    await this.#mustRestElsewhere(chat);
+    if (chat.events.seq !== seq) throw new Error("This chat has gone on meanwhile. Move it again.");
     const written = chat.leaving(back && twin?.seq);
     const files = store.filesToGive(sessionId, written, MOST_BYTES);
     const log = Bun.gzipSync(Buffer.from(written));
@@ -236,6 +269,11 @@ export class Moving {
       chat.leaves(undefined);
       throw error;
     }
+  }
+
+  async #mustRestElsewhere(chat: AgentSession): Promise<void> {
+    if (await this.#options.worksElsewhere(chat))
+      throw new WorksElsewhere("Its agent is at work in this chat in a terminal. Wait until it is done.");
   }
 
   /** What was said here since is not there: then both are to be seen, as when it `stays`. */
@@ -323,7 +361,9 @@ export class Moving {
       if (!repository) continue;
       const { top, within } = repository;
       const written = topAsWritten(chat.session.cwd, within);
-      const isAtWork = this.#under.has(id) || this.#hasWork(top) || this.#hasWork(written);
+      // First: what was said in a terminal here is in its log after that.
+      const isElsewhere = await this.#options.worksElsewhere(chat);
+      const isAtWork = isElsewhere || this.#under.has(id) || this.#hasWork(top) || this.#hasWork(written);
       const isAsItWas = async () => isSame(await stateOf(top).catch(() => ({ ...twin, tree: "" })), twin);
       const taken = chat.hasGoneOn(twin) ? "chat" : isAtWork ? "work" : (await isAsItWas()) ? undefined : "changes";
       return { chat, twin, top, written, taken } as const;
@@ -390,7 +430,8 @@ export class Moving {
     const { undo } = await layBack(top, twin, packed);
     try {
       const now = await stateHere(top, state);
-      if (chat.hasGoneOn(twin)) throw new Error(WHY_NOT_BACK.chat.replace("%", this.#options.name()));
+      if ((await this.#options.worksElsewhere(chat)) || chat.hasGoneOn(twin))
+        throw new Error(WHY_NOT_BACK.chat.replace("%", this.#options.name()));
       const left = await putEnv(top, params.env);
       const { seq } = chat.events;
       const taken = this.#options.sessions.takeBack(chat.session.id, params, { top: written, log, left });

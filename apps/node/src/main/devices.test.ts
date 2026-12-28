@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { Elsewhere } from "../acp/claude-elsewhere";
 import { KnownAgents } from "../acp/known-agents";
 import { Desktop, freePort } from "../bench/desktop";
 import { TerminalClient } from "../bench/terminal-client";
@@ -33,7 +34,13 @@ let stopReason = "end_turn";
 agent({ name: "fake" })
   .onNotification(methods.agent.mcp.message, caller.handleNotification)
   .onNotification(methods.agent.session.cancel, () => void (stopReason = "cancelled"))
-  .onRequest(methods.agent.initialize, () => ({ protocolVersion: 1, agentCapabilities: { mcpCapabilities: { acp: true } } }))
+  .onRequest(methods.agent.initialize, () => ({ protocolVersion: 1, agentCapabilities: { loadSession: true, mcpCapabilities: { acp: true } } }))
+  .onRequest(methods.agent.session.load, async ({ params: { sessionId }, client }) => {
+    // What was said here, and then in a terminal.
+    for (const [sessionUpdate, text] of [["user_message_chunk", "[]"], ["user_message_chunk", "And the footer"], ["agent_message_chunk", "Done"]])
+      await client.notify(methods.client.session.update, { sessionId, update: { sessionUpdate, messageId: text, content: { type: "text", text } } });
+    return {};
+  })
   .onRequest(methods.agent.session.new, ({ params }) => ((servers = params.mcpServers), { sessionId: "s1" }))
   .onRequest(methods.agent.session.prompt, async ({ params: { sessionId, prompt }, client }) => {
     const call = (name, args) => caller.request(client, servers[0].serverId, "tools/call", { name, arguments: args }, { sessionId, toolCallId: "t1" });
@@ -266,7 +273,12 @@ async function twoWithChat() {
   const [home, git, clone] = [folder(), realpathSync(folder()), realpathSync(folder())];
   writeFileSync(join(home, "agent.ts"), AGENT);
   const command = () => [process.execPath, join(home, "agent.ts")];
-  const agents = (id: string, name: string) => new KnownAgents([{ id, name, command, signIn: "" }], folder());
+  /** How another program has the session of the chat on the Mac. */
+  const terminal: { now?: Elsewhere } = {};
+  const agents = (id: string, name: string) => {
+    const elsewhere = async () => (id === "one" ? terminal.now : undefined);
+    return new KnownAgents([{ id, name, command, signIn: "", elsewhere }], folder());
+  };
   const run = (cwd: string, ...args: string[]) => {
     const me = ["-c", "user.name=Ann", "-c", "user.email=ann@example.com", "-c", "commit.gpgsign=false"];
     const { exitCode, stderr } = Bun.spawnSync(["git", ...me, ...args], { cwd });
@@ -314,7 +326,7 @@ async function twoWithChat() {
     run(home, "clone", "-q", here, copy);
     await begin(at, agent, copy);
   };
-  return { mac, mini, atMac, atMini, to, here, there, sessionId, agents, run, say, chatOf, cloneTo };
+  return { mac, mini, atMac, atMini, to, here, there, sessionId, agents, terminal, run, say, chatOf, cloneTo };
 }
 
 test("a chat goes on at another computer with what was not committed, and is archived here once it is there", async () => {
@@ -480,6 +492,47 @@ test("a chat goes once its agent is done, with its env files, and what it needs 
   expect(events.at(-1)).toMatchObject({ type: "branch", left: [".env.local"] });
   expect(readFileSync(join(taken.cwd, "..", ".env"), "utf8")).toBe(".env");
   expect(state.bench.tabs).toMatchObject([{ kind: "terminal" }]);
+});
+
+describe("a chat that nobody looks at, and that its agent has open in a terminal", () => {
+  test("goes once that is done, with what was said there", async () => {
+    const { mac, mini, atMac, atMini, to, there, sessionId, terminal, chatOf, cloneTo } = await twoWithChat();
+    await cloneTo(atMini, "two", there);
+    await atMac.ask("session/leave", { sessionId });
+    terminal.now = { changedAt: Date.now() + 60_000, isOpen: true, works: true };
+    const go = { sessionId, to, into: "beside" as const };
+    await expect(atMac.ask("session/move", go)).rejects.toThrow("at work in this chat in a terminal");
+    expect(await atMac.ask("session/places", { sessionId, to })).toMatchObject({ worksElsewhere: true });
+
+    atMac.forget();
+    await atMac.ask("session/move_when_done", go);
+    await atMac.heard((one) => ("session" in one && one.session.move?.why?.includes("terminal") ? true : undefined));
+    expect((await chatOf(mac)).sessions[0]!.archivedAt).toBeUndefined();
+
+    terminal.now = { ...terminal.now, works: false };
+    await atMac.heard((one) => ("session" in one && one.session.archivedAt !== undefined ? true : undefined));
+    const taken = (await chatOf(mini)).sessions.find(({ cwd }) => cwd !== there)!;
+    const { events } = await atMini.ask("session/open", { sessionId: taken.id, after: 0 });
+    expect(JSON.stringify(events).split("And the footer")).toHaveLength(2);
+  });
+
+  test("is not written over by one that comes back", async () => {
+    const { atMac, atMini, mac, to, here, there, sessionId, terminal, chatOf, cloneTo } = await twoWithChat();
+    await cloneTo(atMini, "two", there);
+    const moved = await atMac.ask("session/move", { sessionId, to, into: "beside" });
+    await atMac.ask("session/leave", { sessionId });
+    writeFileSync(join(moved.cwd, "one"), "two");
+    const toMac = (await chatOf(mac)).device!;
+    await atMini.others((all) => all.some((one) => one.id === toMac && one.online));
+    const places = () => atMini.ask("session/places", { sessionId: moved.id, to: toMac });
+    expect((await places())!.back?.taken).toBeUndefined();
+    terminal.now = { changedAt: Date.now() + 60_000, isOpen: true, works: true };
+    expect((await places())!.back).toMatchObject({ taken: "chat" });
+    terminal.now = { ...terminal.now, works: false };
+    const back = atMini.ask("session/move", { sessionId: moved.id, to: toMac, into: "back" });
+    await expect(back).rejects.toThrow("has gone on there");
+    expect(readFileSync(join(here, "src", "one"), "utf8")).toBe("one");
+  });
 });
 
 test("a chat that went over two computers finds back to the first, and from there to each of them", async () => {

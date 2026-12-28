@@ -109,6 +109,8 @@ function Choices({ session, move, place, close }: ChoicesProps) {
   const isNew = into !== "back"
   const env = (isNew && found?.env) || []
   const command = isNew ? found?.installs : undefined
+  // In a terminal it may be at work too, which only its computer can see.
+  const waits = move.isBusy || found?.worksElsewhere === true
 
   if (asks === "folder") {
     const used = sessions.flatMap(({ cwd, noFolder }) => (noFolder ? [] : [cwd]))
@@ -230,7 +232,7 @@ function Choices({ session, move, place, close }: ChoicesProps) {
             )}
           </Actions>
         )}
-        {move.isBusy && (
+        {waits && (
           <p className="px-3.5 text-sm text-muted-foreground">
             It goes once {agentName} is done. Keep {computerInWords(move.here)} open until then.
           </p>
@@ -242,14 +244,15 @@ function Choices({ session, move, place, close }: ChoicesProps) {
           disabled={!found}
           onClick={() => {
             close()
-            void move.start(place, {
+            const how = {
               ...{ near, into, agent: agent.id },
               env: bringsEnv ? env : [],
               install: installs && command !== undefined,
-            })
+            }
+            void move.start(place, how, waits)
           }}
         >
-          {move.isBusy ? "Move when done" : "Move chat"}
+          {waits ? "Move when done" : "Move chat"}
         </Button>
       </DialogFooter>
     </>

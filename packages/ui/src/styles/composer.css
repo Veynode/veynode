@@ -229,6 +229,29 @@ html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
   color: color-mix(in srgb, var(--muted-foreground) 62%, var(--muted));
   box-shadow: none;
 }
+/* Stop is no Send: a quiet red, whatever the accent is. */
+[data-slot="composer-send"][data-stops] {
+  background: color-mix(in srgb, var(--failed) 14%, var(--card));
+  color: var(--failed);
+  box-shadow: none;
+}
+@media (hover: hover) {
+  [data-slot="composer-send"][data-stops]:hover {
+    background: color-mix(in srgb, var(--failed) 22%, var(--card));
+  }
+}
+/* The arrow and the square lie on one another: one shrinks away while the other grows. */
+[data-slot="composer-send"] > [data-icon] {
+  grid-area: 1 / 1;
+  transition:
+    opacity var(--dur-tint) var(--ease-out),
+    scale var(--dur-pop) var(--ease-out);
+}
+[data-slot="composer-send"]:not([data-stops]) > [data-icon="stop"],
+[data-slot="composer-send"][data-stops] > [data-icon="send"] {
+  opacity: 0;
+  scale: 0.4;
+}
 /* Sending: the arrow lifts 3px and springs back. */
 [data-slot="composer-send"] [data-sent] {
   animation: send-lift var(--dur-pop) both;

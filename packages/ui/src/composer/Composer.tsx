@@ -241,16 +241,19 @@ export function Composer({
             <button
               type={stops ? "button" : "submit"}
               data-slot="composer-send"
+              data-stops={stops || undefined}
               aria-label={stops ? "Stop" : "Send"}
               disabled={empty && !stops}
               onClick={stops ? onStop : undefined}
               style={sendColor ? { background: empty ? undefined : sendColor } : undefined}
             >
-              {stops ? (
-                <SquareIcon className="size-3.5" fill="currentColor" />
-              ) : (
+              {/* Both are always there, so that one can turn into the other. */}
+              <span data-icon="send">
                 <ArrowUpIcon key={sent} data-sent={sent > 0 || undefined} className="size-5" strokeWidth={2.4} />
-              )}
+              </span>
+              <span data-icon="stop">
+                <SquareIcon className="size-3.5" fill="currentColor" />
+              </span>
             </button>
           </motion.div>
         </div>

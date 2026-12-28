@@ -1,5 +1,4 @@
 import { SettingButton } from "@veynode/chat"
-import { useMode } from "@veynode/navigation/react"
 import type { Agent } from "@veynode/protocol"
 import { Picker } from "@veynode/ui"
 import { ChevronDownIcon } from "lucide-react"
@@ -9,34 +8,35 @@ import { AgentIcon } from "./AgentIcon"
 
 export type AgentPickerProps = {
   agents: Agent[]
-  value: Agent
-  onChange: (id: string) => void
+  /** Undefined: a terminal. */
+  value: Agent | undefined
+  onChange: (id: string | undefined) => void
 }
 
-/** Which of a computer's agents a new chat is with, at the end of the line under the composer. Later it is in its menu. */
+/** No agent has an empty id. */
+const TERMINAL = ""
+
+/** Which of a computer's agents a new chat is with, or a terminal instead. Later the agent is in the chat's menu. */
 export function AgentPicker({ agents, value, onChange }: AgentPickerProps) {
   const navigator = useAppNavigator()
-  const phone = useMode() === "stack"
+  const name = value?.name ?? "Terminal"
   return (
     <Picker
       title="Work with"
-      button={<SettingButton className="gap-1.5" aria-label={`Agent: ${value.name}`} />}
-      choices={agents.map(({ id, name }) => ({ id, name, icon: <AgentIcon agent={id} /> }))}
-      value={value.id}
-      onChoose={onChange}
+      button={<SettingButton className="gap-1.5" aria-label={value ? `Agent: ${name}` : name} />}
+      choices={[
+        ...agents.map(({ id, name }) => ({ id, name, icon: <AgentIcon agent={id} /> })),
+        { id: TERMINAL, name: "Terminal", icon: <AgentIcon agent={undefined} /> },
+      ]}
+      value={value?.id ?? TERMINAL}
+      onChoose={(id) => onChange(id === TERMINAL ? undefined : id)}
       more={[{ name: "More agents", onClick: () => navigator.openOverlay("store") }]}
-      side="top"
-      align="end"
+      align="start"
       className="w-52"
     >
-      <AgentIcon agent={value.id} size={16} />
-      {/* A phone has no room for the name beside the settings, and the composer has it. */}
-      {!phone && (
-        <>
-          <span className="truncate">{value.name}</span>
-          <ChevronDownIcon />
-        </>
-      )}
+      <AgentIcon agent={value?.id} size={20} />
+      <span className="truncate">{name}</span>
+      <ChevronDownIcon />
     </Picker>
   )
 }

@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { AgentComposer } from "@veynode/chat"
 import { useMode, usePage, useStackState } from "@veynode/navigation/react"
 import { FOLDERS_SINCE, type Session } from "@veynode/protocol"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 
@@ -11,12 +10,10 @@ import { type Place, placeKey } from "../../data/nodes"
 import { keepSent } from "../../data/pictures"
 import { NEW_CHAT, unsent, useUnsent } from "../../data/unsent"
 import { useAppNavigator } from "../../navigation"
-import { AgentIcon } from "../../shell/AgentIcon"
 import { AgentPicker } from "../../shell/AgentPicker"
 import { Page } from "../../shell/Page"
 import { ComputerPicker } from "../agents/ComputerPicker"
 import { foldersIn } from "../agents/earlier"
-import { folderName } from "../agents/folder-name"
 import { FolderPicker } from "../agents/FolderPicker"
 import { MoreFolders } from "../agents/MoreFolders"
 import { NotConnected } from "../../shell/NotConnected"
@@ -34,6 +31,7 @@ import { useMentions } from "../bench/chat/use-mentions"
 import { AgentsToGet } from "./AgentsToGet"
 import { FirstStep } from "./FirstStep"
 import { TerminalStart } from "./TerminalStart"
+import "./new-chat.css"
 
 const RECENT = 5
 const NO_MORE: string[] = []
@@ -123,8 +121,9 @@ type StartOnProps = {
 
 /**
  * A chat, with which agent, how it is set, and the first words; or a terminal, and what runs in it. In which folder, for
- * both. `children`: what is chosen before. On a phone the composer is at the end of the page, where it is in the chat
- * too; on a wide screen all of it is in the middle.
+ * both: one sentence says it, and its words are what changes it. `children`: the word for the computer, where there are
+ * several. On a phone the composer is at the end of the page, where it is in the chat too; on a wide screen all of it is
+ * in the middle.
  */
 function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps) {
   const phone = useMode() === "stack"
@@ -180,70 +179,69 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
   // Who is new here has worked with the agent in a terminal, and is not to look for the folder.
   const earlier = useEarlier(place, offered && used.size < RECENT ? [offered.id] : NO_MORE)
   const folders = new Set([...used, ...foldersIn(earlier.chats)])
-  const kinds = offered && (
-    <TabsList aria-label="What to start" className="flex-none">
-      <TabsTrigger value="chat" className="px-3">
-        Chat
-      </TabsTrigger>
-      <TabsTrigger value="terminal" className="px-3">
-        Terminal
-      </TabsTrigger>
-    </TabsList>
-  )
   const pastChats = agent && <PastChatsButton place={place} agent={agent.id} />
   return (
-    <Tabs
-      value={agent ? "chat" : "terminal"}
-      ref={page}
-      onValueChange={onKind}
-      // Files can be dropped anywhere on the page.
-      data-chat={NEW_CHAT}
-      className="h-full min-w-0 flex-1 gap-0"
-    >
-      {/* On a wide screen its row beside it is the title. The end of the switch is the column's, as a button's glyph. */}
-      <Page untitled={!phone} over={phone} action={phone && kinds && <div className="mr-3 flex">{kinds}</div>}>
+    // Files can be dropped anywhere on the page.
+    <div ref={page} data-chat={NEW_CHAT} className="flex h-full min-w-0 flex-1 flex-col">
+      {/* On a wide screen its row beside it is the title. */}
+      <Page untitled={!phone} over={phone}>
         <div
           data-slot={phone ? "chat-start" : undefined}
           className={`flex w-full flex-1 flex-col px-[max(1rem,calc(50%-24rem))] ${phone ? "" : "justify-center py-4"}`}
         >
           <div
-            className={`flex flex-col items-center gap-4 text-center in-data-stack-tight:hidden ${phone ? "flex-1 justify-center py-4" : "mb-8"}`}
+            className={`flex flex-col items-start gap-4 in-data-stack-tight:hidden ${phone ? "flex-1 justify-center py-4" : "mb-5"}`}
           >
-            <AgentIcon agent={agent?.id} size={56} />
-            <h2 className="max-w-full text-[22px] leading-[30px] font-semibold text-balance wrap-anywhere">
-              {titleOf(agent ? "chat" : "terminal", cwd)}
-            </h2>
-            {agent && <FirstStep place={place} agent={agent} />}
-            {/* It comes later than the rest, which stays where it is. */}
-            {phone && <div className="-mt-2 flex h-9 items-center">{pastChats}</div>}
-          </div>
-          <div className="mb-2 flex items-center justify-between gap-2 px-0.5 in-data-stack-tight:hidden">
-            <div className="flex min-w-0 flex-wrap items-center gap-0.5">
-              {children}
-              <FolderPicker
-                place={place}
-                value={cwd}
-                recent={[...folders].slice(0, RECENT)}
-                onChange={(path) => {
-                  setCwd(path)
-                  setMore(
-                    path === undefined
-                      ? NO_MORE
-                      : (now) => (now.includes(path) ? now.filter((one) => one !== path) : now),
-                  )
-                }}
-              />
+            <h2 data-slot="new-sentence">
+              <span>
+                {agent ? "Ask " : "Open "}
+                <AgentPicker
+                  agents={agents}
+                  value={agent}
+                  onChange={(id) => {
+                    if (id !== undefined) setAgentId(id)
+                    onKind(id === undefined ? "terminal" : "chat")
+                  }}
+                />
+              </span>{" "}
+              <span>
+                {cwd === undefined ? "with " : "in "}
+                <FolderPicker
+                  place={place}
+                  value={cwd}
+                  recent={[...folders].slice(0, RECENT)}
+                  onChange={(path) => {
+                    setCwd(path)
+                    setMore(
+                      path === undefined
+                        ? NO_MORE
+                        : (now) => (now.includes(path) ? now.filter((one) => one !== path) : now),
+                    )
+                  }}
+                />
+              </span>
               {agent &&
                 cwd !== undefined &&
                 place.view.protocol >= FOLDERS_SINCE &&
                 (state.takesFolders || more.length > 0) && (
-                  <MoreFolders place={place} cwd={cwd} folders={more} recent={[...folders]} onChange={setMore} />
+                  <>
+                    {" "}
+                    <MoreFolders place={place} cwd={cwd} folders={more} recent={[...folders]} onChange={setMore} />
+                  </>
                 )}
-            </div>
-            {!phone && kinds}
+              {children && (
+                <>
+                  {" "}
+                  <span>on {children}</span>
+                </>
+              )}
+            </h2>
+            {agent && <FirstStep place={place} agent={agent} />}
+            {/* It comes later than the rest, which stays where it is. */}
+            {phone && <div className="-mt-1 -ml-2 flex h-9 items-center">{pastChats}</div>}
           </div>
           {agent ? (
-            <TabsContent value="chat" className={`flex-none text-base ${phone ? "" : "min-h-[220px]"}`}>
+            <div className={`flex-none text-base ${phone ? "" : "min-h-[280px]"}`}>
               <AgentComposer
                 agent={agent.name}
                 state={state}
@@ -266,25 +264,19 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
                 // It is one already.
                 onAfresh={(words) => written[1]((now) => ({ ...now, text: words }))}
                 onConfigure={onConfigure}
-                end={<AgentPicker agents={agents} value={agent} onChange={setAgentId} />}
                 onPicture={openPicture}
                 onOpen={openUnsent}
               />
               {!phone && <div className="mt-6 flex px-1.5">{pastChats}</div>}
-            </TabsContent>
+            </div>
           ) : (
-            <TabsContent value="terminal" className={`flex-none text-base ${phone ? "" : "min-h-[220px]"}`}>
+            <div className={`flex-none text-base ${phone ? "" : "min-h-[280px]"}`}>
               {!offered && <AgentsToGet place={place} />}
               <TerminalStart place={place} cwd={cwd} />
-            </TabsContent>
+            </div>
           )}
         </div>
       </Page>
-    </Tabs>
+    </div>
   )
-}
-
-function titleOf(kind: Kind, cwd: string | undefined): string {
-  const where = cwd === undefined ? "" : ` in ${folderName(cwd)}`
-  return kind === "chat" ? `What’s next${where}?` : `New terminal${where}`
 }

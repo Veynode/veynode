@@ -8,12 +8,17 @@ const PAUSE = 60 * 60 * 1000
 
 /**
  * The air above a row, by the one before it. A paragraph after a paragraph has more than words and work, and so has what
- * comes of a prompt. A prompt right after a prompt has less. The next turn stands apart: by 48px, of which the row at the
- * end of an answer has 32 (`TurnEnd`), and by 40 where there is none.
+ * is the answer to a prompt. A prompt right after a prompt has less. The next turn stands apart: by 48px, of which the
+ * row at the end of an answer has 32 (`TurnEnd`), and by 40 where there is none.
  */
 const GAP = 16
 const PARAGRAPH = 20
 const ANSWER = 20
+/**
+ * A line of what goes on is close to its prompt, so that the talk goes up by little more than what was sent: the first
+ * words of the answer are what pushes it up. A first step stays there too, in the place of the line that said it thinks.
+ */
+const LINE = 8
 const TURN = 40
 const RUN = 4
 /** Of that the time above a prompt brings so much itself (`TimeMark`). */
@@ -170,12 +175,18 @@ function endTurns(rows: Row[], isOver: boolean): Row | undefined {
   return latest
 }
 
-/** The air between a row and what the agent does next. */
-export const airUnder = (row: Row | undefined) => (row?.item.kind === "prompt" ? ANSWER : GAP)
+/** The air between a row and the line under it that says what goes on. */
+export const airUnder = (row: Row | undefined) => (row?.item.kind === "prompt" ? LINE : GAP)
+
+/** It is a line, and no card. */
+const isLine = (item: TimelineItem) =>
+  item.kind === "thought" ||
+  (item.kind === "tool" && !item.app && !item.workflow && !item.card) ||
+  (item.kind === "notice" && item.about === undefined)
 
 function airAbove({ item, time, joins }: Row, before: Row | undefined): number {
   if (item.kind === "text" && before?.item.kind === "text") return PARAGRAPH
-  if (item.kind !== "prompt") return airUnder(before)
+  if (item.kind !== "prompt") return before?.item.kind !== "prompt" ? GAP : isLine(item) ? LINE : ANSWER
   if (joins?.startsWith("above")) return RUN
   const air = !before || before.ends || before.item.kind === "prompt" ? GAP : TURN
   return time === undefined ? air : air - TIME

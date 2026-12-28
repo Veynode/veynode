@@ -2269,6 +2269,44 @@ describe("drawn by the browser", () => {
     }
   });
 
+  test("a sheet that opens as the keyboard goes only comes up, as long as it is behind the keyboard", async () => {
+    // How far below its place it is when the keyboard begins to go, and whether it takes the keyboard's way too. One
+    // that has not set off is held where it ends.
+    for (const [below, playState, slid] of [
+      [700, "running", false],
+      [0, "paused", false],
+      [200, "running", true],
+    ] as const) {
+      const { rows, field, room } = chat();
+      field.focus();
+      viewport.set(384);
+      await landed();
+      slides = [];
+      const sheet = document.createElement("div");
+      rows.closest("main")!.append(sheet);
+      sheet.style.transform = `matrix(1, 0, 0, 1, 0, ${below})`;
+      Object.defineProperty(sheet, "offsetHeight", { value: 300 });
+      const top = () => 414 - room() + below;
+      sheet.getBoundingClientRect = () => ({ top: top(), bottom: top() + 300, height: 300 }) as DOMRect;
+      const [way] = animated("transform") as [Animation];
+      Object.assign(way, { playState });
+      Object.assign(way.effect!, { target: sheet });
+      sheet.getAnimations = () => [way];
+      Object.assign(document, { getAnimations: () => [way] });
+      try {
+        field.blur();
+        advance(16);
+        expect(slides.map((s) => s.el.id)).toContain("bar");
+        expect(slides.some((s) => s.el === sheet)).toBe(slid);
+      } finally {
+        Reflect.deleteProperty(document, "getAnimations");
+      }
+      await landed();
+      stop();
+      document.body.replaceChildren();
+    }
+  });
+
   test("the move by the frame sets off once the page has been looked at, not that far into the way", () => {
     const { bar, field, room } = chat();
     bar.getAnimations = () => {

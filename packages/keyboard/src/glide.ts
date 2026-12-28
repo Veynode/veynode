@@ -14,6 +14,10 @@ interface Place {
   readonly bottom: number;
   /** How much of `top` is a move of the app's own under way. It goes on while the page is measured. */
   readonly glided: number;
+  /** The app turns it, or moves it by its `transform`: a spinner, a sheet that opens. */
+  readonly isTurning: boolean;
+  /** Its own way is held before the start: a sheet that waits, unseen, for the first frame that can show it. */
+  readonly isWaiting: boolean;
 }
 /** An `svg` is one with all that is in it. */
 export type Part = HTMLElement | SVGSVGElement;
@@ -67,11 +71,13 @@ const placeOf = (el: Element, moving: Moving): Place => {
   const { top, bottom } = el.getBoundingClientRect();
   const names = moving.get(el) ?? [];
   const glided = names.includes("translate") ? glidedBy(el) : 0;
-  if (!turns(names)) return { top, bottom, glided };
+  if (!turns(names)) return { top, bottom, glided, isTurning: false, isWaiting: false };
   // The box of what turns is another each time, but not its middle.
   const height = el instanceof HTMLElement ? el.offsetHeight : el.clientHeight;
   const start = (top + bottom - height) / 2;
-  return { top: start, bottom: start + height, glided: glided + movedBy(getComputedStyle(el).transform) };
+  const moved = movedBy(getComputedStyle(el).transform);
+  const isWaiting = el.getAnimations().some((way) => way.playState === "paused" && turns(keysOf(way)));
+  return { top: start, bottom: start + height, glided: glided + moved, isTurning: true, isWaiting };
 };
 
 /**
@@ -105,8 +111,12 @@ export function placesAgain(known: Places, but: readonly Animation[]): Places {
   return new Map([...known.keys()].map((el) => [el, placeOf(el, moving)]));
 }
 
-/** The parts that move, from what was on screen (`seen`) to where they end, in a page laid out as `laid`. */
-export function slidesBetween(seen: Places, laid: Places, end: Places): Slide[] {
+/**
+ * The parts that move, from what was on screen (`seen`) to where they end, in a page laid out as `laid`. A sheet that
+ * opens as the keyboard goes has not set off yet, or is still behind it, below `edge`: nobody sees it change its place
+ * there, and it only comes up. With the keyboard's way added it would rise too far and sink back.
+ */
+export function slidesBetween(seen: Places, laid: Places, end: Places, edge: number): Slide[] {
   const slides: Slide[] = [];
   const carried = new Map<Element, { from: number; to: number }>();
   for (const [el, at] of laid) {
@@ -120,7 +130,9 @@ export function slidesBetween(seen: Places, laid: Places, end: Places): Slide[] 
     const own = { el, from: all.from - by.from - glided.from, to: all.to - by.to - glided.to };
     const moves = Math.abs(own.from) > STILL || Math.abs(own.to) > STILL;
     carried.set(el, moves || glided.from !== 0 || glided.to !== 0 ? all : by);
-    if (moves) slides.push(own);
+    const isBehind = at.isTurning && before.top >= edge && at.top >= edge;
+    const isUnseen = (at.isWaiting || isBehind) && Math.abs(own.to) <= STILL;
+    if (moves && !isUnseen) slides.push(own);
   }
   return slides;
 }

@@ -752,7 +752,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       // Laid out for its end already: what they scroll from here on is by hand.
       for (const area of areas.keys()) areas.set(area, { before: area.scrollTop, after: area.scrollTop });
     }
-    const slides = slidesBetween(seen, laid, end);
+    const slides = slidesBetween(seen, laid, end, height - from);
     const drawable = !isBusy(slides, but) && !showsThrough(slides, seen, laid, end, to > low ? end : seen);
     // Whoever draws it, it sets off from here: the look at the page took its time, and would be a jump at the start.
     const { duration, curve, lead = 0 } = motion;

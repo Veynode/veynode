@@ -31,6 +31,20 @@ export type PathTarget = {
   kind: "up" | "home" | "path"
 }
 
+/** A folder request that is currently in flight; `path === undefined` opens the home folder. */
+export type Opening = { path: string | undefined }
+
+export type EnterOption =
+  | { kind: "path"; target: PathTarget }
+  | { kind: "recent"; path: string }
+  | { kind: "folder"; path: string }
+
+export type EnterAction =
+  | { kind: "open-target"; target: PathTarget }
+  | { kind: "open-folder"; path: string }
+  | { kind: "choose"; path: string }
+  | undefined
+
 const HOME_PREFIX = /^(?:[a-z]:)?[\\/](?:home|users)[\\/][^\\/]+/i
 const SEPARATOR = /[-_.\s/\\]/
 const UPPER = /^\p{Lu}$/u
@@ -189,39 +203,55 @@ export function filterRecent(recent: readonly string[], query: string): Filtered
 
 const shortPath = (path: string) => path.replace(HOME_PREFIX, "~")
 
+/** Resolves the destination when stepping up one folder (`..`, `../`, `Alt+ArrowUp`). */
+export function parentMove(folder: Folder | undefined, opening?: Opening): { to: string | undefined } | undefined {
+  if (opening !== undefined) {
+    if (opening.path === undefined) return undefined
+    const up = parentPath(opening.path)
+    if (!up) return undefined
+    return up === "~" ? { to: undefined } : { to: up }
+  }
+  return folder?.parent ? { to: folder.parent } : undefined
+}
+
 /**
  * When the user types a trailing `/` or `\` after `..`, `~`, or an exact subfolder name, jumps straight into that
- * directory so they can keep typing to filter inside it. Ignored on paste or deletion.
+ * directory so they can keep typing to filter inside it. Ignored on paste or deletion, and never jumps into a stale
+ * subfolder while another folder request is still in flight.
  */
 export function instantPathMove(
   prev: string,
   next: string,
   folder: Folder | undefined,
-  currentPath: string | undefined = folder?.path,
+  opening?: Opening,
 ): { to: string | undefined } | undefined {
   if (next.length !== prev.length + 1) return undefined
   if (!/[\\/]$/.test(next) || /[\\/]$/.test(prev)) return undefined
   const head = next.slice(0, -1).trim()
-  if (head === "..") {
-    const up = currentPath !== undefined && currentPath !== folder?.path ? parentPath(currentPath) : folder?.parent
-    return up ? { to: up } : undefined
-  }
+  if (head === "..") return parentMove(folder, opening)
   if (head === "~") return { to: undefined }
-  if (!head || /[\\/]/.test(head) || !folder) return undefined
-  if (currentPath !== undefined && currentPath !== folder.path) return undefined
+  if (!head || /[\\/]/.test(head) || !folder || opening !== undefined) return undefined
   const wanted = folded(head)
   const exact = folder.folders.find((one) => folded(one.name) === wanted)
   return exact ? { to: exact.path } : undefined
 }
 
-/** Computes the parent directory of a POSIX or Windows path while another navigation is still in flight. */
+const isTilde = (value: string) => value === "~" || value.startsWith("~/") || value.startsWith("~\\")
+
+/** Computes the parent directory of an in-flight POSIX, Windows, or tilde path. */
 function parentPath(path: string): string | null {
+  if (isTilde(path)) {
+    const rest = path.slice(1).replace(/^[\\/]+|[\\/]+$/g, "")
+    if (!rest) return null
+    const cut = Math.max(rest.lastIndexOf("/"), rest.lastIndexOf("\\"))
+    return cut < 0 ? "~" : `~/${rest.slice(0, cut).replaceAll("\\", "/")}`
+  }
   const drive = /^[a-zA-Z]:/.exec(path)?.[0]
   const rest = path.slice(drive ? drive.length : 0).replace(/[\\/]+$/, "")
   if (!rest || rest === "/" || rest === "\\") return drive ? "/" : null
   const cut = Math.max(rest.lastIndexOf("/"), rest.lastIndexOf("\\"))
-  if (cut <= 0) return drive ? `${drive}/` : path.startsWith("/") ? "/" : null
-  return `${drive ?? ""}${rest.slice(0, cut)}`
+  if (cut <= 0) return drive ? `${drive.toUpperCase()}/` : path.startsWith("/") ? "/" : null
+  return `${drive ? drive.toUpperCase() : ""}${rest.slice(0, cut).replaceAll("\\", "/")}`
 }
 
 const isAbsolute = (value: string) => value.startsWith("/") || /^[a-zA-Z]:[\\/]/.test(value) || value.startsWith("\\\\")
@@ -233,15 +263,29 @@ function normalizeAbsolute(value: string): string {
   return value.replace(/[\\/]+$/, "")
 }
 
-/** Resolves a relative path against the current folder path, handling `.` and `..` on POSIX and Windows. */
+/** Resolves a relative path against a POSIX, Windows, or in-flight tilde base path. */
 function resolveRelative(base: string, rel: string): string | undefined {
+  const relParts = rel.split(/[\\/]/).filter(Boolean)
+  if (isTilde(base)) {
+    const parts = base === "~" ? [] : base.slice(2).split(/[\\/]/).filter(Boolean)
+    for (const part of relParts) {
+      if (part === ".") continue
+      if (part === "..") {
+        // Cannot step above `~` until the node has resolved the home directory.
+        if (parts.length === 0) return undefined
+        parts.pop()
+      } else {
+        parts.push(part)
+      }
+    }
+    return parts.length === 0 ? "~" : `~/${parts.join("/")}`
+  }
   const drive = /^[a-zA-Z]:/.exec(base)?.[0]
-  const prefix = drive ? `${drive}/` : base.startsWith("/") ? "/" : ""
+  const prefix = drive ? `${drive.toUpperCase()}/` : base.startsWith("/") ? "/" : ""
   const baseParts = base
     .slice(drive ? drive.length : 0)
     .split(/[\\/]/)
     .filter(Boolean)
-  const relParts = rel.split(/[\\/]/).filter(Boolean)
   const parts = [...baseParts]
   for (const part of relParts) {
     if (part === ".") continue
@@ -254,19 +298,17 @@ function resolveRelative(base: string, rel: string): string | undefined {
 
 /**
  * Recognises explicit path input (`..`, `~`, `~/...`, `/abs/path`, `C:\path`, or relative `a/b`) so pasting or typing
- * a path offers a direct navigation row.
+ * a path offers a direct navigation row. Uses `opening` only while that request is still in flight; otherwise uses the
+ * loaded `folder`.
  */
-export function pathTarget(
-  query: string,
-  folder: Folder | undefined,
-  currentPath: string | undefined = folder?.path,
-): PathTarget | undefined {
+export function pathTarget(query: string, folder: Folder | undefined, opening?: Opening): PathTarget | undefined {
   const trimmed = query.trim()
   if (!trimmed) return undefined
   if (trimmed === "..") {
-    const up = currentPath !== undefined && currentPath !== folder?.path ? parentPath(currentPath) : folder?.parent
+    const up = parentMove(folder, opening)
     if (!up) return undefined
-    return { path: up, label: folderName(up), detail: up, kind: "up" }
+    if (up.to === undefined) return { path: undefined, label: "Home", detail: "~", kind: "home" }
+    return { path: up.to, label: folderName(up.to) || up.to, detail: up.to, kind: "up" }
   }
   if (trimmed === "~") return { path: undefined, label: "Home", detail: "~", kind: "home" }
   if (/^~[\\/]/.test(trimmed)) {
@@ -278,12 +320,41 @@ export function pathTarget(
     const cleaned = normalizeAbsolute(trimmed)
     return { path: cleaned, label: folderName(cleaned) || cleaned, detail: cleaned, kind: "path" }
   }
-  const base = currentPath ?? folder?.path
+  const base = opening !== undefined ? (opening.path ?? "~") : folder?.path
   if (/[\\/]/.test(trimmed) && base) {
     const resolved = resolveRelative(base, trimmed)
     if (!resolved) return undefined
+    if (resolved === "~") return { path: undefined, label: "Home", detail: "~", kind: "home" }
     return { path: resolved, label: folderName(resolved) || resolved, detail: resolved, kind: "path" }
   }
+  return undefined
+}
+
+/**
+ * What pressing Enter (or Cmd/Ctrl+Enter) does. While another folder is still being opened, ignores stale subfolder
+ * rows and current-folder confirmation so a rapid second Enter cannot choose the previous directory.
+ */
+export function enterAction({
+  active,
+  hasQuery,
+  useDirectly,
+  folder,
+  isOpening,
+}: {
+  active: EnterOption | undefined
+  hasQuery: boolean
+  useDirectly: boolean
+  folder: Folder | undefined
+  isOpening: boolean
+}): EnterAction {
+  if (active) {
+    if (active.kind === "path") return { kind: "open-target", target: active.target }
+    if (active.kind === "recent") return { kind: "choose", path: active.path }
+    if (isOpening) return undefined
+    return useDirectly ? { kind: "choose", path: active.path } : { kind: "open-folder", path: active.path }
+  }
+  if (isOpening) return undefined
+  if ((!hasQuery || useDirectly) && folder && !folder.isKept) return { kind: "choose", path: folder.path }
   return undefined
 }
 

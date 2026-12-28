@@ -2,12 +2,14 @@ import { expect, test } from "bun:test"
 import type { Folder } from "@veynode/protocol"
 
 import {
+  enterAction,
   filterFolders,
   filterRecent,
   highlightPieces,
   instantPathMove,
   isValidFolderName,
   matchFolder,
+  parentMove,
   pathTarget,
 } from "./folder-filter"
 
@@ -109,15 +111,88 @@ test("instantPathMove jumps on typed trailing slash for .., ~, and exact subfold
   expect(instantPathMove("", "docs/", sampleFolder)).toBeUndefined()
   expect(instantPathMove("docs/a", "docs/", sampleFolder)).toBeUndefined()
   // Rapid consecutive ../ steps use the in-flight requested path rather than the stale loaded folder.
-  expect(instantPathMove("..", "../", sampleFolder, "/Users/unclebill/projects")).toEqual({
+  expect(instantPathMove("..", "../", sampleFolder, { path: "/Users/unclebill/projects" })).toEqual({
     to: "/Users/unclebill",
   })
-  expect(pathTarget("other/sub", sampleFolder, "/Users/unclebill")).toEqual({
-    path: "/Users/unclebill/other/sub",
-    label: "sub",
-    detail: "/Users/unclebill/other/sub",
+  // Never jumps into a stale subfolder while another folder is still opening.
+  expect(instantPathMove("docs", "docs/", sampleFolder, { path: "/Users/unclebill/projects" })).toBeUndefined()
+})
+
+test("uses the loaded folder after a refused path, a tilde path, or a Windows backslash path settles", () => {
+  // Refused /x/nope settled: `opening` is undefined, so navigation stays relative to the shown folder.
+  const code: Folder = {
+    path: "/Users/mara/code",
+    parent: "/Users/mara",
+    folders: [{ name: "docs", path: "/Users/mara/code/docs" }],
+  }
+  expect(pathTarget("..", code, undefined)).toEqual({
+    path: "/Users/mara",
+    label: "mara",
+    detail: "/Users/mara",
+    kind: "up",
+  })
+  expect(instantPathMove("docs", "docs/", code, undefined)).toEqual({ to: "/Users/mara/code/docs" })
+
+  // Opened via ~/work: node answered with /Users/mara/work and `opening` is now undefined.
+  const work: Folder = {
+    path: "/Users/mara/work",
+    parent: "/Users/mara",
+    folders: [{ name: "docs", path: "/Users/mara/work/docs" }],
+  }
+  expect(pathTarget("../../foo", work, undefined)).toEqual({
+    path: "/Users/foo",
+    label: "foo",
+    detail: "/Users/foo",
     kind: "path",
   })
+  expect(instantPathMove("docs", "docs/", work, undefined)).toEqual({ to: "/Users/mara/work/docs" })
+
+  // Opened via C:\Users\a: node answered with C:/Users/a and `opening` is now undefined.
+  const win: Folder = {
+    path: "C:/Users/a",
+    parent: "C:/Users",
+    folders: [{ name: "docs", path: "C:/Users/a/docs" }],
+  }
+  expect(instantPathMove("docs", "docs/", win, undefined)).toEqual({ to: "C:/Users/a/docs" })
+})
+
+test("handles tilde and home paths carefully while still in flight", () => {
+  // While `~/work` is in flight: `..` goes to Home, `sub/dir` and `../other` resolve under `~`,
+  // and `../../foo` (stepping above unresolved `~`) is rejected instead of turning into bare `foo`.
+  expect(pathTarget("..", sampleFolder, { path: "~/work" })).toEqual({
+    path: undefined,
+    label: "Home",
+    detail: "~",
+    kind: "home",
+  })
+  expect(instantPathMove("..", "../", sampleFolder, { path: "~/work" })).toEqual({ to: undefined })
+  expect(parentMove(sampleFolder, { path: "~/work/app" })).toEqual({ to: "~/work" })
+  expect(pathTarget("sub/dir", sampleFolder, { path: "~/work" })).toEqual({
+    path: "~/work/sub/dir",
+    label: "dir",
+    detail: "~/work/sub/dir",
+    kind: "path",
+  })
+  expect(pathTarget("../other", sampleFolder, { path: "~/work" })).toEqual({
+    path: "~/other",
+    label: "other",
+    detail: "~/other",
+    kind: "path",
+  })
+  expect(pathTarget("../../foo", sampleFolder, { path: "~/work" })).toBeUndefined()
+  expect(instantPathMove("docs", "docs/", sampleFolder, { path: "~/work" })).toBeUndefined()
+
+  // While Home (`path: undefined`) is in flight: parent is unknown, but relative subpaths resolve under `~`.
+  expect(pathTarget("..", sampleFolder, { path: undefined })).toBeUndefined()
+  expect(instantPathMove("..", "../", sampleFolder, { path: undefined })).toBeUndefined()
+  expect(pathTarget("work/app", sampleFolder, { path: undefined })).toEqual({
+    path: "~/work/app",
+    label: "app",
+    detail: "~/work/app",
+    kind: "path",
+  })
+  expect(pathTarget("../other", sampleFolder, { path: undefined })).toBeUndefined()
+  expect(instantPathMove("docs", "docs/", sampleFolder, { path: undefined })).toBeUndefined()
 })
 
 test("pathTarget resolves absolute, tilde, parent, and relative paths on POSIX and Windows", () => {
@@ -169,7 +244,61 @@ test("pathTarget resolves absolute, tilde, parent, and relative paths on POSIX a
     detail: "C:\\Users\\bill",
     kind: "path",
   })
+  expect(pathTarget("other/sub", sampleFolder, { path: "/Users/unclebill" })).toEqual({
+    path: "/Users/unclebill/other/sub",
+    label: "sub",
+    detail: "/Users/unclebill/other/sub",
+    kind: "path",
+  })
+  expect(pathTarget("..", sampleFolder, { path: "C:\\Users\\a" })).toEqual({
+    path: "C:/Users",
+    label: "Users",
+    detail: "C:/Users",
+    kind: "up",
+  })
   expect(pathTarget("docs", sampleFolder)).toBeUndefined()
+})
+
+test("enterAction refuses stale current-folder confirmation or stale subfolder activation while opening", () => {
+  // Double-Enter while opening another folder must not confirm the old folder.
+  expect(
+    enterAction({ active: undefined, hasQuery: false, useDirectly: false, folder: sampleFolder, isOpening: true }),
+  ).toBeUndefined()
+  expect(
+    enterAction({ active: undefined, hasQuery: false, useDirectly: true, folder: sampleFolder, isOpening: true }),
+  ).toBeUndefined()
+  expect(
+    enterAction({
+      active: { kind: "folder", path: "/Users/unclebill/projects/alchemy-surge/docs" },
+      hasQuery: true,
+      useDirectly: false,
+      folder: sampleFolder,
+      isOpening: true,
+    }),
+  ).toBeUndefined()
+  // Recent selection and explicit path navigation still work while opening.
+  expect(
+    enterAction({
+      active: { kind: "recent", path: "/Users/unclebill/projects/veynode" },
+      hasQuery: true,
+      useDirectly: false,
+      folder: sampleFolder,
+      isOpening: true,
+    }),
+  ).toEqual({ kind: "choose", path: "/Users/unclebill/projects/veynode" })
+  // Once opened, empty Enter confirms the loaded folder and Cmd/Ctrl+Enter picks the active subfolder directly.
+  expect(
+    enterAction({ active: undefined, hasQuery: false, useDirectly: false, folder: sampleFolder, isOpening: false }),
+  ).toEqual({ kind: "choose", path: sampleFolder.path })
+  expect(
+    enterAction({
+      active: { kind: "folder", path: "/Users/unclebill/projects/alchemy-surge/docs" },
+      hasQuery: true,
+      useDirectly: true,
+      folder: sampleFolder,
+      isOpening: false,
+    }),
+  ).toEqual({ kind: "choose", path: "/Users/unclebill/projects/alchemy-surge/docs" })
 })
 
 test("isValidFolderName rejects separators and dot names", () => {

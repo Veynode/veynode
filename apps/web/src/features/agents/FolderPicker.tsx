@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { SettingButton } from "@veynode/chat"
 import { useMode } from "@veynode/navigation/react"
+import type { Folder } from "@veynode/protocol"
 import {
   Actions,
   Button,
@@ -58,11 +59,13 @@ import { tell } from "../../shell/tell"
 import { chosenLook } from "../../shell/use-row-choice"
 import { useShake } from "../../shell/use-shake"
 import {
+  enterAction,
   filterFolders,
   filterRecent,
   highlightPieces,
   instantPathMove,
   isValidFolderName,
+  parentMove,
   type PathTarget,
   pathTarget,
   type Range,
@@ -113,8 +116,7 @@ export function FolderPicker({ place, value, recent, onChange, adds }: FolderPic
     return (
       <Dialog open={open} onOpenChange={(to) => setOpen(to)}>
         <DialogTrigger render={button}>{label}</DialogTrigger>
-        {/* As high in every folder: what a finger is about to press stays where it is. */}
-        <DialogContent className="h-[36rem] grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-4">
+        <DialogContent>
           <FolderChoices place={place} value={value} recent={recent} onChoose={choose} title={adds} />
         </DialogContent>
       </Dialog>
@@ -161,7 +163,8 @@ export function FolderChoices({
   const filter = useFolderFilter({ place, recent, onChoose, walk, search, scroll, canPoint })
   const { query, filteredRecent, filteredFolders, target, chosen, listId, optionId, field, point, leave } = filter
   return (
-    <>
+    // On a phone `data-tall` on `DialogScroll` makes the drawer full height and keeps it still while the keyboard is up.
+    <div className="grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-4 md:h-[min(32rem,calc(100dvh-5rem-var(--stack-keyboard,0px)))]">
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
       </DialogHeader>
@@ -170,6 +173,7 @@ export function FolderChoices({
       </div>
       <DialogScroll
         ref={scroll}
+        data-tall=""
         id={listId}
         role="listbox"
         aria-label="Folders"
@@ -283,7 +287,7 @@ export function FolderChoices({
           <span className="truncate">Use {folder && folderName(folder.path)}</span>
         </Button>
       </DialogFooter>
-    </>
+    </div>
   )
 }
 
@@ -326,8 +330,10 @@ function useWalk(place: Place, from: string | undefined) {
     else setPath(to)
     return true
   }
+  const isOpening = last.isFetching && last.data === undefined
+  const opening = isOpening ? { path: lost ? undefined : path } : undefined
   const asks = useAskedByMac(place, path, asked.isFetching && asked.data === undefined)
-  return { folder, currentPath: path ?? folder?.path, problem, asks, go, naming, setNaming }
+  return { folder, opening, problem, asks, go, naming, setNaming }
 }
 
 type NavItem =
@@ -337,8 +343,9 @@ type NavItem =
 
 type QueryEntry = {
   text: string
-  /** Set while waiting for an arbitrary typed path to open; clears derived query once `folder.path` moves on. */
-  forPath?: string
+  /** Set while waiting for an arbitrary typed path to open; clears derived query once a new `folder` arrives. */
+  forFolder?: Folder | undefined
+  waiting?: boolean
 }
 
 const pathRowId = (target: PathTarget) => `path:${target.detail}`
@@ -377,13 +384,13 @@ function useFolderFilter({
   scroll: RefObject<HTMLDivElement | null>
   canPoint: boolean
 }) {
-  const { folder, currentPath, go, naming, setNaming } = walk
+  const { folder, opening, go, naming, setNaming } = walk
   const [entry, setEntry] = useState<QueryEntry>({ text: "" })
 
-  const query = entry.forPath !== undefined && folder !== undefined && folder.path !== entry.forPath ? "" : entry.text
+  const query = entry.waiting && folder !== entry.forFolder ? "" : entry.text
   const trimmed = query.trim()
   const hasQuery = trimmed !== ""
-  const target = pathTarget(query, folder, currentPath)
+  const target = pathTarget(query, folder, opening)
   const filteredRecent = filterRecent(recent, query)
   const filteredFolders = filterFolders(folder?.folders ?? [], query)
 
@@ -419,7 +426,7 @@ function useFolderFilter({
       setEntry({ text: "" })
       choose(undefined)
     } else {
-      setEntry({ text: query, forPath: folder?.path ?? "" })
+      setEntry({ text: query, forFolder: folder, waiting: true })
     }
     focusSearch()
   }
@@ -459,14 +466,8 @@ function useFolderFilter({
     creating.mutate({ path: folder.path, name: trimmed })
   }
 
-  const activate = (item: NavItem, useDirectly: boolean) => {
-    if (item.kind === "path") return openTarget(item.target)
-    if (item.kind === "recent" || useDirectly) return onChoose(item.path)
-    navigate(item.path)
-  }
-
   const onChange = (next: string) => {
-    const move = instantPathMove(query, next, folder, currentPath)
+    const move = instantPathMove(query, next, folder, opening)
     if (move) {
       navigate(move.to)
       return
@@ -491,9 +492,10 @@ function useFolderFilter({
     }
 
     if (event.altKey && event.key === "ArrowUp" && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-      if (!folder?.parent) return
+      const up = parentMove(folder, opening)
+      if (!up) return
       event.preventDefault()
-      navigate(folder.parent)
+      navigate(up.to)
       return
     }
 
@@ -508,16 +510,15 @@ function useFolderFilter({
     if (event.altKey || event.shiftKey) return
 
     const active = chosen === undefined ? undefined : navItems.find((one) => one.id === chosen)
-    if (active) {
-      event.preventDefault()
-      activate(active, useDirectly)
+    const action = enterAction({ active, hasQuery, useDirectly, folder, isOpening: opening !== undefined })
+    if (!action) {
+      if (opening !== undefined) event.preventDefault()
       return
     }
-    // With nothing highlighted and no active filter (or with Cmd/Ctrl+Enter), confirm the current folder.
-    if ((!hasQuery || useDirectly) && folder && !folder.isKept) {
-      event.preventDefault()
-      onChoose(folder.path)
-    }
+    event.preventDefault()
+    if (action.kind === "open-target") openTarget(action.target)
+    else if (action.kind === "open-folder") navigate(action.path)
+    else onChoose(action.path)
   }
 
   const point = (id: string) => (event: PointerEvent) => {

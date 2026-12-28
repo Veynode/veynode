@@ -93,7 +93,7 @@ export function Sheet({ page, main, bench }: { page: string | undefined; main: R
       ref={sheet}
       data-sheet=""
       // Clipped, not hidden: what takes the focus while it is still outside must not scroll the sheet.
-      className="@container relative flex h-full min-h-0 w-full overflow-clip"
+      className="@container/sheet relative flex h-full min-h-0 w-full overflow-clip"
     >
       <div className={`relative min-w-0 flex-1 ${drawn ? "hidden @min-[720px]:flex" : "flex"}`}>{main}</div>
       {drawn && (

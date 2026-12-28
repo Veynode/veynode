@@ -2183,6 +2183,36 @@ describe("drawn by the browser", () => {
     expect(room()).toBe(0);
   });
 
+  test("a talk that glides after its last words by `translate` slides with the keyboard, and by no more than that", () => {
+    const { rows, bar, field } = chat();
+    const [way] = animated("translate") as [Animation];
+    Object.assign(way.effect!, { target: rows });
+    rows.getAnimations = () => [way];
+    // It goes on while the page is measured: 1px with each look.
+    let left = 40;
+    const atRest = rows.getBoundingClientRect.bind(rows);
+    rows.getBoundingClientRect = () => {
+      rows.style.setProperty("translate", `0px ${--left}px`);
+      const { top, bottom, height } = atRest();
+      return { top: top + left, bottom: bottom + left, height } as DOMRect;
+    };
+    Object.assign(document, { getAnimations: () => [way] });
+    const computed = globalThis.getComputedStyle;
+    globalThis.getComputedStyle = ((el: HTMLElement) =>
+      el === rows ? { translate: `0px ${left}px` } : computed(el)) as typeof getComputedStyle;
+    try {
+      field.focus();
+      viewport.set(384);
+      expect(slides.map((s) => [s.el.id, s.from, s.to])).toEqual([
+        [rows.id, "translateY(0px)", "translateY(-330px)"],
+        [bar.id, "translateY(0px)", "translateY(-330px)"],
+      ]);
+    } finally {
+      globalThis.getComputedStyle = computed;
+      Reflect.deleteProperty(document, "getAnimations");
+    }
+  });
+
   test("the move by the frame sets off once the page has been looked at, not that far into the way", () => {
     const { bar, field, room } = chat();
     bar.getAnimations = () => {

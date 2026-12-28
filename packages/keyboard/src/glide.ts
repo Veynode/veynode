@@ -8,6 +8,8 @@
 interface Place {
   readonly top: number;
   readonly bottom: number;
+  /** How much of `top` is a `translate` of the app's under way. It goes on while the page is measured. */
+  readonly glided: number;
 }
 export type Places = Map<HTMLElement, Place>;
 
@@ -24,9 +26,25 @@ export const INSET_SPACER_ATTRIBUTE = "data-stack-inset-spacer";
 /** Less than this is not a move. */
 const STILL = 0.3;
 
-const placeOf = (el: Element): Place => {
+const keysOf = ({ effect }: Animation): string[] =>
+  effect instanceof KeyframeEffect ? effect.getKeyframes().flatMap((frame) => Object.keys(frame)) : [];
+
+/** What glides by a `translate` of its own at the moment, such as a talk that follows its last words. */
+const gliders = (): Set<Element | null> =>
+  new Set(
+    (document.getAnimations?.() ?? [])
+      .filter((animation) => keysOf(animation).includes("translate"))
+      .map(({ effect }) => (effect as KeyframeEffect).target),
+  );
+
+const glidedBy = (el: Element): number => {
+  const y = getComputedStyle(el).translate?.split(" ")[1] ?? "";
+  return (parseFloat(y) || 0) * (y.endsWith("%") ? (el as HTMLElement).offsetHeight / 100 : 1);
+};
+
+const placeOf = (el: Element, gliding: ReadonlySet<Element | null>): Place => {
   const { top, bottom } = el.getBoundingClientRect();
-  return { top, bottom };
+  return { top, bottom, glided: gliding.has(el) ? glidedBy(el) : 0 };
 };
 
 /**
@@ -35,10 +53,11 @@ const placeOf = (el: Element): Place => {
  */
 export function placesIn(root: HTMLElement, line: number, height: number): Places {
   const found: Places = new Map();
+  const gliding = gliders();
   const visit = (parent: HTMLElement): void => {
     for (const el of parent.children) {
       if (!(el instanceof HTMLElement)) continue;
-      const place = placeOf(el);
+      const place = placeOf(el, gliding);
       if (place.bottom === place.top && getComputedStyle(el).display === "contents") visit(el);
       // A screen above and below as well: a scroll may bring that much in.
       if (place.bottom < -height || place.top > 2 * height || el.offsetWidth === 0) continue;
@@ -51,7 +70,8 @@ export function placesIn(root: HTMLElement, line: number, height: number): Place
 }
 
 export function placesAgain(known: Places): Places {
-  return new Map([...known.keys()].map((el) => [el, placeOf(el)]));
+  const gliding = gliders();
+  return new Map([...known.keys()].map((el) => [el, placeOf(el, gliding)]));
 }
 
 /** The parts that move, from what was on screen (`seen`) to where they end, in a page laid out as `laid`. */
@@ -62,10 +82,13 @@ export function slidesBetween(seen: Places, laid: Places, end: Places): Slide[] 
     let parent = el.parentElement;
     while (parent && !carried.has(parent)) parent = parent.parentElement;
     const by = (parent && carried.get(parent)) ?? { from: 0, to: 0 };
-    const all = { from: (seen.get(el) ?? at).top - at.top, to: (end.get(el) ?? at).top - at.top };
-    const own = { el, from: all.from - by.from, to: all.to - by.to };
+    const [before, after] = [seen.get(el) ?? at, end.get(el) ?? at];
+    const all = { from: before.top - at.top, to: after.top - at.top };
+    // What it glided by itself between two looks is no move of the layout, but takes its parts along.
+    const glided = { from: before.glided - at.glided, to: after.glided - at.glided };
+    const own = { el, from: all.from - by.from - glided.from, to: all.to - by.to - glided.to };
     const moves = Math.abs(own.from) > STILL || Math.abs(own.to) > STILL;
-    carried.set(el, moves ? all : by);
+    carried.set(el, moves || glided.from !== 0 || glided.to !== 0 ? all : by);
     if (moves) slides.push(own);
   }
   return slides;
@@ -94,8 +117,12 @@ export function showsThrough(slides: readonly Slide[], laid: Places, short: Plac
   });
 }
 
-/** What an animation of its own may change on a part that slides: only how it is painted. */
-const PAINT = /color|shadow|opacity|outline|filter|^background|^(offset|computedOffset|easing|composite)$/i;
+/**
+ * What an animation of its own may change on a part that slides: how it is painted, how wide it is, and `translate`,
+ * which the browser adds to a `transform`. A talk follows its last words by one, all the time while an agent writes.
+ */
+const LET_BE =
+  /color|shadow|opacity|outline|filter|^background|^(translate|width|offset|computedOffset|easing|composite)$/i;
 
 /** Whether something else already moves or sizes one of them; its transform is not ours to replace. */
 export function isBusy(slides: readonly Slide[], but: readonly Animation[]): boolean {
@@ -104,7 +131,7 @@ export function isBusy(slides: readonly Slide[], but: readonly Animation[]): boo
       if (but.includes(animation)) return false;
       const { effect } = animation;
       if (!(effect instanceof KeyframeEffect)) return true;
-      return effect.getKeyframes().some((frame) => Object.keys(frame).some((name) => !PAINT.test(name)));
+      return effect.getKeyframes().some((frame) => Object.keys(frame).some((name) => !LET_BE.test(name)));
     }),
   );
 }

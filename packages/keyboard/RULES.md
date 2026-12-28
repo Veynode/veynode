@@ -93,7 +93,7 @@ Read from the top and take the first row that fits.
 - **E2** Move in one direction only: on the way up, do not overshoot and fall back, and do not move a little first and then wait. `stack`
 - **E3** When the target changes midway, continue from the current position. `stack`
 - **E4** With "Reduce motion" on, go straight to the end position. `stack`
-- **E5** Let the browser draw the move: lay out once and slide by `transform`, so that a busy page stays smooth. An app that moves the same parts itself during it takes that away. `stack`
+- **E5** Let the browser draw the move: lay out once and slide by `transform`, so that a busy page stays smooth. An app that moves the same parts itself during it takes that away, unless by `translate`, which adds up. `stack`
 - **E6** Do no large reflows during the keyboard animation: on large pages use the `avoidKeyboard` callback, not a variable that is inherited. `page`
 
 ### F. Putting it away and keeping it

@@ -221,10 +221,11 @@ export function fieldMiddle(): number | undefined {
  */
 const SETUP_MS = 24;
 /**
- * The same when the field has lost the focus already: iOS holds that frame up (see `lower`). Read off recordings of
- * the simulator (iOS 27.3): with 48 the first frame seen was up to 66 px on its way.
+ * The same on the way down: iOS holds up a frame there, once the field has lost the focus, be that before the move or
+ * right after its first frame (see `lower`). Read off recordings of the simulator (iOS 27.3): with 56 or less the page
+ * set off, stood still for that frame and then leapt by up to 80 px.
  */
-const SETUP_AFTER_BLUR_MS = 80;
+const SETUP_DOWN_MS = 80;
 /** iOS raises the keyboard for a field that gets the focus this soon after a tap, not for one that gets it later. */
 const GESTURE_MS = 1000;
 /** A finger that rests this long before it moves is after the text under it, not the keyboard. */
@@ -729,7 +730,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     const drawable = !isBusy(slides, wayIn?.animations ?? []) && !showsThrough(slides, laid, to > low ? end : seen);
     // Whoever draws it, it sets off from here: the look at the page took its time, and would be a jump at the start.
     const { duration, curve, lead = 0 } = motion;
-    const wait = (to > 0 || leaving ? SETUP_MS : SETUP_AFTER_BLUR_MS) - lead;
+    const wait = (to > 0 ? SETUP_MS : SETUP_DOWN_MS) - lead;
     startedAt = performance.now() + wait;
     if (!drawable) {
       wayIn?.goOn();
@@ -1124,7 +1125,8 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       return;
     }
     // iOS holds up the frame after a field has lost the focus, by up to 90 ms, and the page would set off
-    // that much behind the keyboard. So it goes first, and the field is let go of once that frame is out.
+    // that much behind the keyboard. So it goes first, and the field is let go of once that frame is out. The browser
+    // has the move by then, which waits until iOS draws again (`SETUP_DOWN_MS`).
     leaving = el;
     publish(DOWN);
     moveTo(0);

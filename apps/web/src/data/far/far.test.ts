@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, expect, setSystemTime, test } from "bun:test"
+import { afterAll, afterEach, beforeAll, beforeEach, expect, jest, setSystemTime, test } from "bun:test"
 import { Connection, type Identity, relayed, type SignedIn, type Stream } from "@veynode/link"
 import { defaultConfig, type Directory, PROTOCOL_VERSION, RelayEnd, type Session } from "@veynode/protocol"
 
@@ -419,4 +419,30 @@ test("whoever is signed in stays so while the storage fails at the start", async
   await again.load()
   expect(failures).toBe(0)
   expect(again.now().signedIn?.account).toBe("ann")
+})
+
+test("a storage that does not answer for long is told, and once it does the page goes on", async () => {
+  await signInWith(await computer("MacBook"))
+  await until(() => localStorage.getItem("veynode-signed-in") !== null)
+  const path = "./kept?stuck"
+  jest.useFakeTimers()
+  try {
+    const again = ((await import(path)) as typeof import("./kept")).kept
+    failures = Infinity
+    const loading = again.load()
+    for (let second = 0; second < 11; second++) {
+      jest.advanceTimersByTime(1000)
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect(again.isStuck()).toBe(true)
+    expect(again.now().signedIn).toBeUndefined()
+    failures = 0
+    jest.advanceTimersByTime(3000)
+    await loading
+    expect(again.isStuck()).toBe(false)
+    expect(again.now().signedIn?.account).toBe("ann")
+  } finally {
+    failures = 0
+    jest.useRealTimers()
+  }
 })

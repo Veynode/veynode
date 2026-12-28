@@ -3,10 +3,12 @@ import { LonePage } from "@veynode/navigation/react"
 import { Button, Spinner, Sticker } from "@veynode/ui"
 import { useAtom, useAtomValue } from "jotai"
 import type { MyAccount } from "@veynode/protocol"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useState, useSyncExternalStore } from "react"
 
+import { kept } from "../../data/far/kept"
 import { MOVED_TO } from "../../data/hosted"
 import { mailedLink } from "../../data/mailed-link"
+import { loadAnew } from "../../data/new-page"
 import { nodeMutation } from "../../data/queries"
 import { accountQuery, newRecoveryCode, unsavedCode } from "../../shell/account"
 import { AddComputer } from "../../shell/AddComputer"
@@ -104,6 +106,17 @@ function Account({ children }: { children: (account: MyAccount) => ReactNode }) 
   const { data: account, error, isFetchedAfterMount, refetch } = useQuery(accountQuery)
   // A new account may be known here before the person has its code.
   const isNew = useAtomValue(newRecoveryCode) !== undefined
+  const isStuck = useSyncExternalStore(kept.subscribe, kept.isStuck)
+  if (isStuck && !isNew)
+    return (
+      <Lost
+        mood="failed"
+        title="Your sign-in cannot be read"
+        detail="This device's storage does not answer. You are most likely still signed in."
+      >
+        <LostButton onClick={loadAnew}>Reload</LostButton>
+      </Lost>
+    )
   if (error && !isNew)
     return (
       <Lost mood="inactive" title="Not connected" detail={error.message}>

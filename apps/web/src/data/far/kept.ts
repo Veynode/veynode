@@ -101,11 +101,30 @@ async function change(news: Partial<Kept>): Promise<void> {
   }
 }
 
+/** So long somebody waits without a word for what is kept. */
+const STUCK_MS = 10_000
+let isStuck = false
+const setStuck = (stuck: boolean) => {
+  if (stuck === isStuck) return
+  isStuck = stuck
+  become(now)
+}
+
+/** It goes on trying also when it is stuck. */
+async function begin(): Promise<void> {
+  const late = setTimeout(setStuck, STUCK_MS, true)
+  await read()
+  clearTimeout(late)
+  setStuck(false)
+}
+
 let loaded: Promise<void> | undefined
 
 /** What this browser keeps of itself, in IndexedDB, the same for all its tabs. No script can read the keys in it. */
 export const kept = {
-  load: () => (loaded ??= read()),
+  load: () => (loaded ??= begin()),
+  /** The storage has not said for long whether somebody is signed in. */
+  isStuck: () => isStuck,
   now: () => now,
   subscribe(listener: () => void): () => void {
     listeners.add(listener)

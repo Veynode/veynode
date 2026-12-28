@@ -5,13 +5,13 @@ import { type Curve, goingOn, pace, speedAt } from "./pace"
 
 const GLIDE_MS = duration.glide * 1000
 
-const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
+export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 
 /**
  * It begins with the next frame, or with the one that is being made (`inFrame`). Left to itself, Safari begins each
  * animation when it likes, and two that are made for the same thing come apart.
  */
-function animate(el: Element, frames: Keyframe[], { ms, inFrame = false }: { ms: number; inFrame?: boolean }) {
+export function animate(el: Element, frames: Keyframe[], { ms, inFrame = false }: { ms: number; inFrame?: boolean }) {
   const animation = el.animate(frames, ms)
   animation.pause()
   const begin = () => {
@@ -107,22 +107,8 @@ export function useWidthGlide(box: RefObject<HTMLElement | null>, words: string 
   }, [box, words])
 }
 
-const curve = (points: readonly number[]) => `cubic-bezier(${points.join(",")})`
-const slide = (from: string, easing: string): Keyframe[] => [{ translate: from, easing }, { translate: "0 0" }]
-
-/** A sent message rises to its place from where its words stood in the composer, with the pictures it has. */
-export function lift(row: Element, words: Element, inFrame: boolean) {
-  const content = row.querySelector('[data-slot="message-content"]')
-  // Without words the last picture is what rises from there.
-  const last = content?.lastElementChild
-  const picture = last?.matches('[data-slot="sent-pictures"]') ? last.lastElementChild : last
-  const said = content?.querySelector('[data-slot="bubble"]') ?? picture
-  if (!content || !said || still()) return
-  const b = said.getBoundingClientRect()
-  const w = words.getBoundingClientRect()
-  const from = `${w.left + 4 - b.left}px ${w.top + w.height / 2 - (b.top + b.height / 2)}px`
-  animate(content, slide(from, curve(ease.out)), { ms: duration.pop * 1000, inFrame })
-}
+export const curve = (points: readonly number[]) => `cubic-bezier(${points.join(",")})`
+export const slide = (from: string, easing: string): Keyframe[] => [{ translate: from, easing }, { translate: "0 0" }]
 
 const POP = curve(ease.spring)
 

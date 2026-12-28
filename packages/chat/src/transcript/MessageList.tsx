@@ -21,7 +21,8 @@ import {
 import { type Kept, KeptContext } from "../parts/kept"
 import { useChatRoom } from "../room/context"
 import { HeldRoom } from "./HeldRoom"
-import { grow, lift, useGlide } from "./use-glide"
+import { lift } from "./lift"
+import { grow, useGlide } from "./use-glide"
 import { type GoTo, useGoTo } from "./use-go-to"
 import { type Seen, seenIn, newsSince } from "./news"
 import { ScrollToEnd } from "./ScrollToEnd"
@@ -231,7 +232,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
       return some.filter(({ id, how }) => {
         const row = drawn.get(id)
         if (row && how === "received") grow(row, inFrame)
-        else if (row && room?.editor.current) lift(row, room.editor.current, inFrame)
+        else if (row && room?.editor.current) lift(row, room.editor.current, room.leaving.current, inFrame)
         return !row
       })
     }

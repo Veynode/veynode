@@ -13,6 +13,8 @@ import {
 } from "react"
 
 import { Composer } from "../composer/Composer"
+import { useChatRoom } from "../room/context"
+import { leavingFrom } from "../room/leaving"
 import { AddMenu, type Source } from "./AddMenu"
 import { shellIn } from "./asked"
 import { AttachedFile } from "./AttachedFile"
@@ -131,6 +133,7 @@ export function AgentComposer({
   const offered = isAside ? nameable.filter(isNear) : nameable
   const setText = (words: string) =>
     change((now) => (now.starting ? now : { ...now, text: words, named: farIn(words, nameable, now.named) }))
+  const room = useChatRoom()
   const box = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const hasAside = onAside !== undefined
@@ -270,6 +273,7 @@ export function AgentComposer({
     const to = aside === undefined || !onAside ? onSend : onAside
     const sent = { attached, named: farIn(words, nameable, named) }
     const prompt = promptOf({ ...sent, text: aside ?? words })
+    if (room && box.current) room.leaving.current = aside === undefined ? leavingFrom(box.current) : undefined
     try {
       if (!first) return await sendAll(change, { ...sent, text: words }, () => to(prompt))
       change((now) => ({ ...now, starting: true }))

@@ -158,12 +158,42 @@ async function part({ request, clientId }: WorkerFetch): Promise<Response> {
   return new Response(data, { status: 206, headers })
 }
 
+/** Where the page finds what was shared: data/shared.ts. It is there until the person has said which chat it is for. */
+const SHARED = "veynode-shared"
+
+/** Another app shared something with this one (`share_target` of the manifest). It takes the place of what was there. */
+async function receive(request: Request): Promise<Response> {
+  const given = await request.formData()
+  const said = (name: string) => {
+    const one = given.get(name)
+    return typeof one === "string" ? one.trim() : ""
+  }
+  const files = given.getAll("files").filter((one) => one instanceof File && one.size > 0) as File[]
+  const [title, text, url] = [said("title"), said("text"), said("url")]
+  // Many apps say the same in several of them, and the title of a file is its name.
+  const words = [
+    ...(files.length > 0 || text.includes(title) ? [] : [title]),
+    text,
+    ...(text.includes(url) ? [] : [url]),
+  ]
+  await caches.delete(SHARED)
+  const cache = await caches.open(SHARED)
+  await cache.put(`${BASE}shared/text`, new Response(words.filter(Boolean).join("\n")))
+  for (const [i, file] of files.entries()) {
+    const headers = { "Content-Type": file.type, "X-Name": encodeURIComponent(file.name) }
+    await cache.put(`${BASE}shared/${i}`, new Response(file, { headers }))
+  }
+  return Response.redirect(new URL(`${BASE}share`, worker.location.href).href, 303)
+}
+
 worker.addEventListener("install", (event) => event.waitUntil(install()))
 worker.addEventListener("activate", (event) => event.waitUntil(activate()))
 worker.addEventListener("fetch", (event) => {
   const { request } = event
   const { origin, pathname } = new URL(request.url)
-  if (request.method !== "GET" || origin !== worker.location.origin) return
+  if (origin !== worker.location.origin) return
+  if (request.method === "POST" && pathname === `${BASE}share`) return event.respondWith(receive(request))
+  if (request.method !== "GET") return
   if (pathname.startsWith(`${BASE}assets/`)) event.respondWith(file(event))
   else if (pathname.startsWith(STREAM)) event.respondWith(part(event))
   // An address of the app has no file extension.

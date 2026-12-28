@@ -216,3 +216,32 @@ test("a player gets a video from its page in parts", async () => {
   expect((await play("another", "bytes=0-"))?.status).toBe(404)
   expect((await play("a-video", "bytes=0-", "gone"))?.status).toBe(404)
 })
+
+test("what another app shares is kept for the page, in place of what was shared before", async () => {
+  const share = async (given: Record<string, string>, ...files: File[]) => {
+    const body = new FormData()
+    for (const [name, value] of Object.entries(given)) body.set(name, value)
+    for (const file of files) body.append("files", file)
+    const response = await tell("fetch", { request: new Request(`${BASE}share`, { method: "POST", body }) })
+    expect(response?.status).toBe(303)
+    expect(response?.headers.get("location")).toBe(`${BASE}share`)
+    return builds.get("veynode-shared")!
+  }
+  const textIn = async (cache: FakeCache) => (await cache.match(`${BASE}shared/text`))?.text()
+
+  const picture = new File(["abc"], "Bild 1 ü.png", { type: "image/png" })
+  const first = await share({ title: "Bild 1 ü.png" }, picture, new File(["d"], "b.txt", { type: "text/plain" }))
+  expect(await textIn(first)).toBe("")
+  const kept = await first.match(`${BASE}shared/0`)
+  expect(kept?.headers.get("content-type")).toBe("image/png")
+  expect(decodeURIComponent(kept!.headers.get("x-name")!)).toBe("Bild 1 ü.png")
+  expect(await kept!.text()).toBe("abc")
+  expect(await first.match(`${BASE}shared/1`)).toBeDefined()
+
+  const second = await share({ title: "A page", text: "https://a.test/", url: "https://a.test/" })
+  expect(await textIn(second)).toBe("A page\nhttps://a.test/")
+  expect(await second.match(`${BASE}shared/0`)).toBeUndefined()
+  // A new build takes the files of the app from the caches before it, and leaves this one.
+  await tell("activate")
+  expect(builds.has("veynode-shared")).toBe(true)
+})

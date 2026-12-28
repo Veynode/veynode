@@ -15,6 +15,7 @@ import { Route as OverviewRouteImport } from "./routes/overview"
 import { Route as RunningRouteImport } from "./routes/running"
 import { Route as ScheduledRouteImport } from "./routes/scheduled"
 import { Route as SettingsRouteImport } from "./routes/settings"
+import { Route as ShareRouteImport } from "./routes/share"
 import { Route as TabsRouteImport } from "./routes/tabs"
 import { Route as SSessionIdRouteImport } from "./routes/s.$sessionId"
 import { Route as ScheduledTaskIdRouteImport } from "./routes/scheduled.$taskId"
@@ -60,6 +61,11 @@ const ScheduledRoute = ScheduledRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: "/settings",
   path: "/settings",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShareRoute = ShareRouteImport.update({
+  id: "/share",
+  path: "/share",
   getParentRoute: () => rootRouteImport,
 } as any)
 const TabsRoute = TabsRouteImport.update({
@@ -152,6 +158,7 @@ export interface FileRoutesByFullPath {
   "/running": typeof RunningRoute
   "/scheduled": typeof ScheduledRouteWithChildren
   "/settings": typeof SettingsRouteWithChildren
+  "/share": typeof ShareRoute
   "/tabs": typeof TabsRoute
   "/s/$sessionId": typeof SSessionIdRouteWithChildren
   "/scheduled/$taskId": typeof ScheduledTaskIdRoute
@@ -176,6 +183,7 @@ export interface FileRoutesByTo {
   "/running": typeof RunningRoute
   "/scheduled": typeof ScheduledRouteWithChildren
   "/settings": typeof SettingsRouteWithChildren
+  "/share": typeof ShareRoute
   "/tabs": typeof TabsRoute
   "/s/$sessionId": typeof SSessionIdRouteWithChildren
   "/scheduled/$taskId": typeof ScheduledTaskIdRoute
@@ -201,6 +209,7 @@ export interface FileRoutesById {
   "/running": typeof RunningRoute
   "/scheduled": typeof ScheduledRouteWithChildren
   "/settings": typeof SettingsRouteWithChildren
+  "/share": typeof ShareRoute
   "/tabs": typeof TabsRoute
   "/s/$sessionId": typeof SSessionIdRouteWithChildren
   "/scheduled/$taskId": typeof ScheduledTaskIdRoute
@@ -227,6 +236,7 @@ export interface FileRouteTypes {
     | "/running"
     | "/scheduled"
     | "/settings"
+    | "/share"
     | "/tabs"
     | "/s/$sessionId"
     | "/scheduled/$taskId"
@@ -251,6 +261,7 @@ export interface FileRouteTypes {
     | "/running"
     | "/scheduled"
     | "/settings"
+    | "/share"
     | "/tabs"
     | "/s/$sessionId"
     | "/scheduled/$taskId"
@@ -275,6 +286,7 @@ export interface FileRouteTypes {
     | "/running"
     | "/scheduled"
     | "/settings"
+    | "/share"
     | "/tabs"
     | "/s/$sessionId"
     | "/scheduled/$taskId"
@@ -300,6 +312,7 @@ export interface RootRouteChildren {
   RunningRoute: typeof RunningRoute
   ScheduledRoute: typeof ScheduledRouteWithChildren
   SettingsRoute: typeof SettingsRouteWithChildren
+  ShareRoute: typeof ShareRoute
   TabsRoute: typeof TabsRoute
   SSessionIdRoute: typeof SSessionIdRouteWithChildren
 }
@@ -346,6 +359,13 @@ declare module "@tanstack/react-router" {
       path: "/settings"
       fullPath: "/settings"
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/share": {
+      id: "/share"
+      path: "/share"
+      fullPath: "/share"
+      preLoaderRoute: typeof ShareRouteImport
       parentRoute: typeof rootRouteImport
     }
     "/tabs": {
@@ -546,6 +566,7 @@ const rootRouteChildren: RootRouteChildren = {
   RunningRoute: RunningRoute,
   ScheduledRoute: ScheduledRouteWithChildren,
   SettingsRoute: SettingsRouteWithChildren,
+  ShareRoute: ShareRoute,
   TabsRoute: TabsRoute,
   SSessionIdRoute: SSessionIdRouteWithChildren,
 }

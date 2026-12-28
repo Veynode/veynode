@@ -44,6 +44,20 @@ export class Colouring {
     this.#upTo.push(this.#pieces.length / 2)
   }
 
+  /** Of another text the lines from there to before there, which are `by` characters further on in this one. */
+  take(other: Colouring, from: number, to: number, by: number): void {
+    const first = other.#upTo[from - 1] ?? 0
+    const more = this.#pieces.length / 2 - first
+    for (let line = from; line < to; line++) {
+      const start = other.#starts[line]!
+      // An empty one has none.
+      this.#starts.push(start && start + by)
+      this.#upTo.push(other.#upTo[line]! + more)
+    }
+    for (let i = 2 * first; i < 2 * (other.#upTo[to - 1] ?? 0); i += 2)
+      this.#pieces.push(other.#pieces[i]! + by, other.#pieces[i + 1]!)
+  }
+
   /** Forgets all but so many of the lines. */
   cut(lines: number): void {
     this.#starts.length = this.#upTo.length = lines

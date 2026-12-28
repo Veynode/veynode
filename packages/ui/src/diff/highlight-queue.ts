@@ -1,13 +1,9 @@
 import type { Coloured, Colours } from "./coloured"
 
-export type Question = {
-  extension: string
-  text: string
-  /** More of the text is coming. */
-  growing: boolean
-}
+export type Question = { extension: string; text: string }
 export type Answer = Colours | undefined
-type Job = Question & { done: (coloured: Coloured | undefined) => void }
+/** `growing`: more of the text is coming. */
+type Job = Question & { growing: boolean; done: (coloured: Coloured | undefined) => void }
 
 let startWorker: (() => Worker) | undefined
 let worker: Worker | undefined
@@ -51,13 +47,10 @@ function next(): void {
   clearTimeout(resting)
   current = waiting.shift()
   if (!current) return rest()
-  const { extension, text, growing } = current
+  const { extension, text } = current
   worker ??= started()
-  if (worker) worker.postMessage({ extension, text, growing } satisfies Question)
-  else
-    import("./highlight-engine")
-      .then(({ colour }) => colour(extension, text, growing))
-      .then(answer, () => answer(undefined))
+  if (worker) worker.postMessage({ extension, text } satisfies Question)
+  else import("./highlight-engine").then(({ colour }) => colour(extension, text)).then(answer, () => answer(undefined))
 }
 
 /** With its languages it has some 30 MB in Safari, for as long as it is there. */

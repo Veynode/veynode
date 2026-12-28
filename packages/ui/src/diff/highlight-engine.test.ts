@@ -47,11 +47,36 @@ test("a block that is being written has the colours it has as a whole", async ()
   for (const [extension, text] of Object.entries(texts)) {
     const states = Array.from(text, (_, i) => text.slice(0, i + 1))
     const written: unknown[] = []
-    for (const state of states) written.push(await colour(extension, state, true))
+    for (const state of states) written.push(await colour(extension, state))
     for (const [i, state] of states.entries()) {
       // Of what was coloured before nothing is kept.
       await colour("json", "")
       expect([state, written[i]]).toEqual([state, await colour(extension, state)])
+    }
+  }
+})
+
+test("a text that is changed in the middle has the colours it has from scratch", async () => {
+  const texts: Record<string, string> = {
+    ts: "const a = `b ${1}`\r\n// c\r\n\r\nclass D<E> {\r\n  f = /g/\r\n}\r\n",
+    css: "a {\n  color: red;\n}\n\n/* b */\n",
+    py: 'def a():\n    """b"""\n\n    return "c"\n',
+  }
+  const edits = ["/*", "*/", "`", '"""', "x", "\n", "\r\n\r\n", "", "{ y }\n".repeat(700)]
+  for (const [extension, some] of Object.entries(texts)) {
+    const states = [some.repeat(300)]
+    for (const [i, put] of edits.entries()) {
+      const text = states.at(-1)!
+      const at = Math.floor((text.length * (i + 1)) / (edits.length + 1))
+      states.push(text.slice(0, at) + put + text.slice(at + (i % 3) * 50))
+    }
+    // And back again, which closes what was opened.
+    states.push(...states.slice(0, -1).reverse())
+    const written: unknown[] = []
+    for (const state of states) written.push(await linesOf(extension, state))
+    for (const [i, state] of states.entries()) {
+      await colour("json", "")
+      expect(Bun.deepEquals(written[i], await linesOf(extension, state))).toBe(true)
     }
   }
 })

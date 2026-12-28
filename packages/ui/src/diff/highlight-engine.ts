@@ -43,12 +43,11 @@ const loaded = new Map<string, Promise<void>>()
  */
 const PART = 20_000
 const others = () => new Promise((done) => setTimeout(done))
+/** After so many characters it is kept how the grammar stands: from there the next text can go on. */
+const STEP = 2000
 
-/**
- * The colours of `text` as a file with this extension; undefined for one that is not in the table. `growing`: more of it
- * is coming, and what is coloured now is kept for then.
- */
-export async function colour(extension: string, text: string, growing = false): Promise<Colours | undefined> {
+/** The colours of `text` as a file with this extension; undefined for one that is not in the table. */
+export async function colour(extension: string, text: string): Promise<Colours | undefined> {
   const language = LANGUAGES[extension]
   const name = language && (SAME[language] ?? language)
   const load = name && LOADERS[name]
@@ -61,13 +60,16 @@ export async function colour(extension: string, text: string, growing = false): 
     loading.catch(() => loaded.delete(name))
   }
   await loaded.get(name)
-  const whole: Whole =
-    before?.name === name && text.startsWith(before.text)
-      ? before
-      : { name, text: "", colouring: new Colouring(), state: undefined }
+  const last = text.lastIndexOf("\n") + 1
+  const goesOn = before?.name === name && text.startsWith(before.text)
+  const known = goesOn || before?.name !== name ? undefined : before
+  const whole = goesOn ? before! : begun(name, known, text)
+  /** From `end` on it is the same as the one before, where it was so many characters nearer to the beginning. */
+  const longer = known ? text.length - known.all.length : 0
+  const end = known ? text.length - alikeAtEnd(known.all, text, whole.text.length) : 0
   const paint = (part: string) => {
     const from = whole.text.length
-    const { lines, state } = shiki.tokens(part, name, whole.state)
+    const { lines, state } = shiki.tokens(part, name, whole.marks.at(-1)?.state)
     for (const line of lines) {
       const [first] = line
       const pieces = line.map(({ content, offset, variants: { light, dark } }) => ({
@@ -81,26 +83,64 @@ export async function colour(extension: string, text: string, growing = false): 
     }
     return state
   }
-  const last = text.lastIndexOf("\n") + 1
+  let rested = whole.text.length
   while (whole.text.length < last) {
-    const end = text.indexOf("\n", Math.min(whole.text.length + PART, last - 1)) + 1
+    const at = whole.text.length
+    // Where the text before had a mark, if the rest is the same: it may stand there as it did then.
+    const mark = known?.marks.find((one) => one.at + longer > Math.max(at, end))
+    const to = Math.min(text.indexOf("\n", Math.min(at + STEP, last - 1)) + 1, mark ? mark.at + longer : last)
     // Without its last break: that would be another line, an empty one.
-    whole.state = paint(text.slice(whole.text.length, end).replace(/\r?\n$/, ""))
-    whole.text = text.slice(0, end)
-    if (end < last && typeof document !== "undefined") await others()
+    const state = paint(text.slice(at, to).replace(/\r?\n$/, ""))
+    whole.text = text.slice(0, to)
+    whole.marks.push({ at: to, lines: whole.colouring.lines, state })
+    if (known && mark && mark.at + longer === to && shiki.isSame(mark.state, state)) {
+      const by = whole.colouring.lines - mark.lines
+      whole.colouring.take(known.colouring, mark.lines, known.marks.at(-1)!.lines, longer)
+      for (const one of known.marks)
+        if (one.at > mark.at) whole.marks.push({ ...one, at: one.at + longer, lines: one.lines + by })
+      whole.text = text.slice(0, last)
+    }
+    if (whole.text.length < last && to - rested >= PART && typeof document !== "undefined") {
+      rested = to
+      await others()
+    }
   }
   const { colouring } = whole
   const { lines } = colouring
   paint(text.slice(last))
   const { colours } = colouring
   colouring.cut(lines)
-  before = growing ? whole : undefined
+  whole.all = text
+  before = whole
   return colours
 }
 
+/** How the grammar stood after so many characters and lines. */
+type Mark = { at: number; lines: number; state: GrammarState }
 /**
- * The whole lines of a block that is being written, and how the grammar stood after them. It comes again with each of
- * its words, and only what is new of it is coloured.
+ * The whole lines of the text that was coloured last. Mostly the next one is the same but for a few lines, as somebody
+ * writes in it: only from the mark before these to where the grammar stands as before is it coloured again.
+ * `all`: the text with its last line.
  */
-type Whole = { name: string; text: string; colouring: Colouring; state: GrammarState | undefined }
+type Whole = { name: string; all: string; text: string; colouring: Colouring; marks: Mark[] }
 let before: Whole | undefined
+
+/** With what is the same at the beginning of the one before. */
+function begun(name: string, known: Whole | undefined, text: string): Whole {
+  const colouring = new Colouring()
+  if (!known) return { name, all: "", text: "", colouring, marks: [] }
+  let same = 0
+  while (same < known.text.length && known.text[same] === text[same]) same++
+  const marks = known.marks.filter(({ at }) => at <= same)
+  const { at, lines } = marks.at(-1) ?? { at: 0, lines: 0 }
+  colouring.take(known.colouring, 0, lines, 0)
+  return { name, all: "", text: text.slice(0, at), colouring, marks }
+}
+
+/** So many characters at their ends are the same, without the first `from` of both. */
+function alikeAtEnd(one: string, other: string, from: number): number {
+  const most = Math.min(one.length, other.length) - from
+  let same = 0
+  while (same < most && one[one.length - 1 - same] === other[other.length - 1 - same]) same++
+  return same
+}

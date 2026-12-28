@@ -31,6 +31,9 @@ const LINE_MS = 2000
 export async function start() {
   const shiki = await createShikiPrimitiveAsync({ themes: [light, dark], langs: [], engine })
   return {
+    /** Whether what comes next is coloured the same after both. */
+    isSame: (one: GrammarState, other: GrammarState) =>
+      one.themes.every((theme) => one.getInternalStack(theme)!.equals(other.getInternalStack(theme)!)),
     load: (...languages: LanguageRegistration[]) => shiki.loadLanguage(...languages),
     /** `after`: how the grammar stood where this text begins, which is `state` of what is before it. */
     tokens: (text: string, lang: string, after?: GrammarState) => {
@@ -40,7 +43,8 @@ export async function start() {
         tokenizeTimeLimit: LINE_MS,
         ...(after && { grammarState: after }),
       })
-      return { lines, state: getLastGrammarState(shiki, lines) }
+      // It is only missing for lines that have not just been made here.
+      return { lines, state: getLastGrammarState(shiki, lines)! }
     },
   }
 }

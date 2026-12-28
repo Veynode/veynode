@@ -62,7 +62,8 @@ function useNear(ref: RefObject<Element | null>, first: boolean): boolean {
   return near
 }
 
-function scrollAreaOf(element: Element): Element {
+/** What it is scrolled in, up and down. */
+export function scrollAreaOf(element: Element): Element {
   for (let up = element.parentElement; up; up = up.parentElement)
     if (/auto|scroll/.test(getComputedStyle(up).overflowY)) return up
   return document.documentElement

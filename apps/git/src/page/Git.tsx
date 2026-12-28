@@ -4,10 +4,13 @@ import { NO_GIT, NO_REPOSITORY } from "../git"
 import { Bar } from "./Bar"
 import { ChangedFile } from "./ChangedFile"
 import { ChatFile } from "./ChatFile"
+import { waiting } from "./comments"
 import { CommitBar } from "./CommitBar"
 import { ConflictFile } from "./ConflictFile"
+import { Foot } from "./Foot"
 import { History } from "./History"
 import { areSmall } from "./open-files"
+import { CommentsBar } from "./LineComments"
 import { readSelection } from "./selection"
 import { Stashes } from "./Stashes"
 import { addToContext, type ChatFile as File, type Given, useView } from "./store"
@@ -21,7 +24,7 @@ const add = (files: Given[]) => void addToContext(files).catch((error: Error) =>
 
 /** What has changed in the folder: against the last commit, on the whole branch, as the conversation tells it, or ever. */
 export function Git() {
-  const { status, hasGit, error, scope: chosen, left, leftBlocks, amend, edits: told, takesFiles } = useView()
+  const { status, hasGit, error, scope: chosen, left, leftBlocks, amend, edits: told, takesFiles, comments } = useView()
   const outside = status === null
   // A choice that is gone, such as the whole branch once it is the main one, is not kept to.
   const gone =
@@ -62,6 +65,7 @@ export function Git() {
   // Without a change the last commit can still get another message. What waits here makes its own commit.
   const commits =
     scope === "uncommitted" && status && !underWay && (status.uncommitted.total > 0 || amend !== undefined)
+  const count = takesFiles && compared ? waiting(comments).length : 0
   const small = areSmall(changes ?? said)
   const nothing =
     scope === "chat"
@@ -74,14 +78,14 @@ export function Git() {
       <Bar status={status} scope={scope} lines={changes ?? said} withChat={told !== undefined} />
       {scope === "chat" && told === null ? (
         <Spinner className="m-auto translate-y-[calc(var(--inset-bottom)/-2)]" />
-      ) : edits.length === 0 && !changes?.total && !commits && !underWay ? (
+      ) : edits.length === 0 && !changes?.total && !commits && !underWay && count === 0 ? (
         <Empty title={nothing} />
       ) : (
         <main className="flex min-h-0 flex-1 flex-col">
           <Selectable
             className="flex flex-col gap-2 overscroll-contain px-3 pb-[calc(12px+var(--inset-bottom))] *:flex-none"
-            // Where the files end: the bar for the commit is over them, 12px from the foot.
-            inset={commits ? "calc(var(--commit-bar) + 12px + var(--inset-bottom))" : "var(--inset-bottom)"}
+            // Where the files end: the bars are over them, 12px from the foot.
+            inset={commits || count > 0 ? "calc(var(--foot) + 12px + var(--inset-bottom))" : "var(--inset-bottom)"}
             read={readSelection}
             onAdd={onAdd}
           >
@@ -120,7 +124,12 @@ export function Git() {
                 And {changes.total - changes.files.length} more files
               </p>
             )}
-            {commits && <CommitBar status={status} />}
+            {(commits || count > 0) && (
+              <Foot>
+                {count > 0 && <CommentsBar count={count} />}
+                {commits && <CommitBar status={status} />}
+              </Foot>
+            )}
           </Selectable>
         </main>
       )}

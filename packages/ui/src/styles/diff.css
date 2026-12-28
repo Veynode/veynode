@@ -243,6 +243,43 @@
   font-family: var(--font-sans);
   user-select: none;
 }
+/* What stands under a line is as wide as what is seen of the lines, and stays there when they are scrolled. */
+[data-slot="diff"]:has([data-slot="diff-under"]) {
+  container-type: inline-size;
+}
+[data-slot="diff-under"] {
+  position: sticky;
+  left: 0;
+  width: 100cqi;
+  font-family: var(--font-sans);
+  white-space: normal;
+}
+/* A plus in the place of the sign, over what chooses the line. */
+button[data-slot="diff-sign"] {
+  position: relative;
+  z-index: 1;
+}
+@media (hover: hover) {
+  [data-slot="diff-line"]:hover > button[data-slot="diff-sign"]::after {
+    content: "+";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 18px;
+    height: 18px;
+    border-radius: 6px;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font: 600 14px/18px var(--font-sans);
+    transform: translate(-50%, -50%);
+  }
+}
+@media (pointer: coarse) {
+  [data-slot="diff-scroll"][data-comments] [data-slot="diff-text"] {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
 /* The room at the top and the bottom is in the line, so that its tint reaches the border. */
 [data-slot="diff-scroll"] > [data-far]:first-child,
 [data-slot="diff-scroll"] > :first-child > [data-slot="diff-line"]:first-child {

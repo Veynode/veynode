@@ -12,8 +12,9 @@ import {
 } from "@veynode/ui"
 import { type ReactNode, useCallback, useMemo } from "react"
 
-import type { GitFile, GitOmitted, GitSide, GitText } from "../git"
+import type { GitFile, GitOmitted, GitScope, GitSide, GitText } from "../git"
 import { blocksOf, choose, chooseFile, outOf } from "./blocks"
+import { LostComments, useComments } from "./LineComments"
 import { FileMenu } from "./FileActions"
 import { showing } from "./selection"
 import { ask, change, placeOf, read as view } from "./store"
@@ -43,6 +44,8 @@ export function ChangedFile({ scope, file, defaultOpen, chosen, leftBlocks }: Ch
   const [oldText, newText] = text && "oldText" in text ? [text.oldText, text.newText] : [undefined, undefined]
   const model = useMemo(() => fileDiff(oldText, newText), [oldText, newText])
   const beside = chosen !== undefined
+  // The lines of a commit may be elsewhere in the file by now.
+  const now = scope === "uncommitted" || scope === "wholeBranch" ? scope : undefined
   const blocks = beside && kind === "changed" ? blocksOf(model.lines) : []
   const picks = blocks.map((block): DiffPick => {
     const { from, to, lines: own } = block
@@ -84,8 +87,7 @@ export function ChangedFile({ scope, file, defaultOpen, chosen, leftBlocks }: Ch
         <FileText
           path={path}
           place={placeOf(path, scope)}
-          // The lines of a commit may be elsewhere in the file by now.
-          numbered={scope === "uncommitted" || scope === "wholeBranch"}
+          now={now}
           text={text}
           model={model}
           // One change of one line is the file.
@@ -118,7 +120,8 @@ export const Reading = () => (
 type OfFile = {
   path: string
   place: string
-  numbered: boolean
+  /** What the file as it is now is compared in. Undefined: it is one of a commit. */
+  now: GitScope | undefined
   model: FileDiffModel
   picks: DiffPick[] | undefined
   onPick: (at: number, on: boolean, line?: number) => void
@@ -143,15 +146,21 @@ function FileText({ text, beside, ...file }: FileTextProps) {
 
 type TextDiffProps = OfFile & { oldText: string | null; newText: string | null }
 
-function TextDiff({ path, place, numbered, oldText, newText, model, picks, onPick }: TextDiffProps) {
+function TextDiff({ path, place, now, oldText, newText, model, picks, onPick }: TextDiffProps) {
   const sides = useHighlightedSides(path, oldText, newText)
+  const { under, lost, onComment } = useComments(now, path, model.lines)
   return (
-    <DiffView
-      ref={showing({ path: place, lines: model.lines, numbered })}
-      model={model}
-      sides={sides}
-      picks={picks}
-      onPick={onPick}
-    />
+    <>
+      <LostComments comments={lost} />
+      <DiffView
+        ref={showing({ path: place, lines: model.lines, numbered: now !== undefined })}
+        model={model}
+        sides={sides}
+        picks={picks}
+        onPick={onPick}
+        under={under}
+        onComment={onComment}
+      />
+    </>
   )
 }

@@ -26,9 +26,9 @@ const CONFIRM_MS = 5 * 60_000;
 const LOADED_MS = 15_000;
 const LOOK_MS = 500;
 
-/** macOS asks for the password itself, and gives it to nobody. */
-const AS_ADMIN = `on run {line, why}
-do shell script line with prompt why with administrator privileges
+/** macOS asks for the password itself, and gives it to nobody. A parameter called `line` fails: it is a word of AppleScript. */
+export const AS_ADMIN = `on run {theCommand, theReason}
+do shell script theCommand with prompt theReason with administrator privileges
 end run`;
 /** Windows asks in a window of its own. The path comes by the environment, as a name may have any letter in it. */
 const CANCELLED = 99;

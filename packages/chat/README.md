@@ -46,7 +46,7 @@ A card that asks the person something goes with the answer, or when the work is 
 
 A workflow, many agents that one tool call starts, is a card (`WorkflowCard`) where that call is, with a row for each of its phases. They are all there from the beginning, so it is as high at its end: only the strips fill. How it stands comes with the session's tasks while it runs (`TasksContext`), and from the log when it is over (`agent/workflow.ts`). Its agents open in the card at a press, and with `onSteps` in the dialog, in the rows of the background tasks (`WorkflowAgents`). While it runs that is as high from the beginning, as more of them come with each phase.
 
-Words that make the agent work in another way, as "ultracode" does, shine (`agent/ultracode.ts`): in the composer, in what was sent, and on the button of the model.
+Words that make the agent work in another way, as "ultracode" does, shine (`agent/ultracode.ts`): in the composer, in what was sent, and on the button of the model. So does Codex's effort "Ultra" on that button.
 
 ## The list of messages (`transcript/MessageList.tsx`)
 

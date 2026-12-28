@@ -88,6 +88,7 @@ import { ClaudeTimers } from "./claude-timers";
 import { GOAL_CONTROL, goalAfter, goalIn, suggestionIn } from "./goal";
 import { HOLD_MS } from "./agent-host";
 import { isElsewhere } from "./codex-shared";
+import { isSubagentCall } from "./codex-subagents";
 import type { AgentConnection, AgentHandlers, Taken } from "./connection";
 import {
   failureIn,
@@ -2420,7 +2421,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** The agent goes on when the last tool it runs is done: then is the time to steer it. */
   #hearTool(update: SessionUpdate): void {
     if (update.sessionUpdate !== "tool_call" && update.sessionUpdate !== "tool_call_update") return;
-    if (isOfSubagent(update)) return;
+    if (isOfSubagent(update) || isSubagentCall(update)) return;
     const { toolCallId, status } = update;
     if (status !== "completed" && status !== "failed") {
       if (update.sessionUpdate === "tool_call") this.#tools.add(toolCallId);

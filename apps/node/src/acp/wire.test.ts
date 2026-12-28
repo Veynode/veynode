@@ -67,3 +67,18 @@ test("the next node hears that Codex works on its goal", async () => {
   one.wire.hold();
   expect(one.wire.state!.told).toEqual([goal, works] as AnyMessage[]);
 });
+
+test("the next node knows the subagents of Codex that still run", async () => {
+  const one = connect();
+  await one.sends({ id: 0, method: "initialize" });
+  await one.says({ id: 0, result: {} });
+  const says = (sessionUpdate: string, subagentSessionId: string) => ({
+    jsonrpc: "2.0",
+    method: "session/update",
+    params: { sessionId: "s", update: { sessionUpdate, subagentSessionId } },
+  });
+  await one.says(says("subagent_spawned", "over"));
+  await one.says(says("subagent_spawned", "runs"));
+  await one.says(says("subagent_state_update", "over"));
+  expect(one.wire.state!.told).toEqual([says("subagent_spawned", "runs")] as never);
+});

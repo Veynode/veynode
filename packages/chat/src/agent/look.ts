@@ -19,7 +19,7 @@ export function looksAs({ name, size, content }: Attachment): "text" | "media" |
   if (content.type === "path") return mediaType(content.path) ? "media" : undefined
   if (content.type !== "file") return undefined
   if (mediaType(name)) return "media"
-  return content.mimeType && TEXT.test(content.mimeType) && size <= MOST_TEXT ? "text" : undefined
+  return content.mimeType && TEXT.test(content.mimeType) && size > 0 && size <= MOST_TEXT ? "text" : undefined
 }
 
 /** The words of one, as they are in the talk once it is sent. Undefined for one without any. */

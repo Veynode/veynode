@@ -184,9 +184,9 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     justify-self: end;
   }
   button {
-    height: 44px;
+    height: 48px;
     border: 0; /* an unseen one would hold the rim off the edge */
-    border-radius: 22px !important; /* a button has corners of its own */
+    border-radius: 24px !important; /* a button has corners of its own */
     corner-shape: round;
     background: var(--glass);
     backdrop-filter: var(--glass-blur);
@@ -197,8 +197,8 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     background: linear-gradient(var(--pressed), var(--pressed)), var(--glass);
   }
   > div > div button {
-    min-width: 44px;
-    min-height: 44px;
+    min-width: 48px;
+    min-height: 48px;
   }
   h1 > button {
     margin-inline-start: 0;

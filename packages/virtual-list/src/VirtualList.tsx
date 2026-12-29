@@ -293,7 +293,8 @@ export function VirtualList<T, S extends Samples = {}>(props: VirtualListProps<T
       clearTimeout(resting);
       const width = widthOf(el);
       if (width === 0) return;
-      moved ||= conditions(width) !== known;
+      // Shown again before anything was read, as when the styles came late, it has this width from the beginning.
+      moved ||= blank || conditions(width) !== known;
       if (moved) resting = window.setTimeout(again, blank ? 0 : WIDTH_MS);
     });
     const stop = onFonts(again);

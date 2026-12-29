@@ -94,7 +94,7 @@ export class Following {
         const history = chat.withoutSecrets(await this.#history.updates(which.agent.id, which.id, cwd));
         // The person may have sent something meanwhile.
         if (chat.toFollow?.id !== which.id) return;
-        chat.catchUp(this.#knownOf(chat, one).missing(history, works || chat.events.isInTurn));
+        chat.catchUp(this.#knownOf(chat, one).missing(history, works || chat.events.isInTurn), now.changedAt);
         one.changedAt = now.changedAt;
       } finally {
         one.next = Date.now() + (Date.now() - began) * REST;
@@ -102,7 +102,8 @@ export class Following {
     }
     one.works = works;
     if (works) return;
-    if (chat.toFollow && chat.events.isInTurn) chat.catchUp([{ type: "turn_end", stopReason: "end_turn" }]);
+    if (chat.toFollow && chat.events.isInTurn)
+      chat.catchUp([{ type: "turn_end", stopReason: "end_turn" }], now.changedAt);
     chat.setElsewhere(false);
     // From now on nothing has to be looked for. Not in the middle of a turn, of which it would miss the beginning, and
     // once for each time: only a few agents stay when they have nothing to do.

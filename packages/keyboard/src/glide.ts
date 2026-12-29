@@ -48,6 +48,8 @@ function movingNow(but: readonly Animation[]): Moving {
   for (const animation of document.getAnimations?.() ?? []) {
     const { target, pseudoElement } = (animation.effect ?? {}) as Partial<KeyframeEffect>;
     if (!target || pseudoElement || but.includes(animation)) continue;
+    // One that goes by a scroll stands still by itself, such as what holds the view as iOS moves the window (navigation).
+    if (animation.timeline && animation.timeline !== document.timeline) continue;
     moving.set(target, [...(moving.get(target) ?? []), ...keysOf(animation)]);
   }
   return moving;
@@ -80,14 +82,25 @@ const placeOf = (el: Element, moving: Moving): Place => {
   return { top: start, bottom: start + height, glided: glided + moved, isTurning: true, isWaiting };
 };
 
+/** It is moved, and neither turned nor sized: what is in it has its own way within it. */
+const isOnlyMoved = (el: Element): boolean => getComputedStyle(el).transform.startsWith("matrix(1, 0, 0, 1,");
+
 /**
  * What can be seen of the page, parents first. Only a box that reaches below `line`, where the keyboard
  * is or was, can change its size, so only the parts of such a box are looked at one by one. One that the
- * app turns or moves goes as a whole. `but`: moves that are ours, or become a part of ours.
+ * app turns or moves goes as a whole. `but`: moves that are ours, or become a part of ours. `left`: the field that the
+ * keyboard was for. The page it is in may be on its way out, and what is in that goes down with the keyboard all the same.
  */
-export function placesIn(root: HTMLElement, line: number, height: number, but: readonly Animation[]): Places {
+export function placesIn(
+  root: HTMLElement,
+  line: number,
+  height: number,
+  but: readonly Animation[],
+  left?: Element,
+): Places {
   const found: Places = new Map();
   const moving = movingNow(but);
+  const isWayOut = (el: Element): boolean => left !== undefined && el.contains(left) && isOnlyMoved(el);
   const visit = (parent: Element): void => {
     for (const el of parent.children) {
       const isPicture = el instanceof SVGSVGElement;
@@ -98,7 +111,7 @@ export function placesIn(root: HTMLElement, line: number, height: number, but: r
       if (place.bottom < -height || place.top > 2 * height) continue;
       if (!isPicture && el.offsetWidth === 0) continue;
       found.set(el, place);
-      if (isPicture || place.bottom <= line || turns(moving.get(el) ?? [])) continue;
+      if (isPicture || place.bottom <= line || (turns(moving.get(el) ?? []) && !isWayOut(el))) continue;
       if (el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) visit(el);
     }
   };
@@ -241,96 +254,7 @@ function offsetOf(el: Part): (by: number) => { readonly translate: string } | { 
   return (by) => (isTurning ? { translate: `${x} calc(${y} + ${by}px)` } : { transform: `translateY(${by}px)${own}` });
 }
 
-/**
- * Safari hands a move to the system, which shows the first of it some 45 ms after its clock has begun. The keyboard is
- * well on its way by then, and the page would stand still under it and then jump by most of the way. So long the page's
- * own thread moves the parts, and makes up for the start that the keyboard has.
- */
-const HANDED_OVER_MS = 80;
-/** In which it catches up with the keyboard. Longer looks softer, but the composer is under the keyboard so long. */
-const CATCH_UP_MS = 34;
-/** The first picture stands until the page is laid out: it shows where the keyboard is halfway through that. */
-const LAID_OUT_MS = 42;
-/** What the page's own thread draws is seen a frame later than what the system does. */
 const FRAME_MS = 1000 / 60;
-
-/**
- * Starts them all after a keyboard that is `gone` ms into its move already, and has them beside it when the system takes
- * over. They hold their end until they are cancelled; `stop` ends the part of the page's own thread.
- *
- * With `layOut` the page is still laid out as it is seen, and that lays it out for the move. It takes as long as a frame
- * or two, so the first picture goes out before it, in which all is where the keyboard is by the time of the next.
- */
-export function chase(
-  slides: readonly Slide[],
-  move: {
-    readonly duration: number;
-    readonly gone: number;
-    readonly progress: (share: number) => number;
-    readonly layOut?: () => void;
-  },
-): { readonly parts: Animation[]; readonly stop: () => void } {
-  const { duration, progress, layOut } = move;
-  const gone = Math.max(0, Math.min(move.gone, duration - HANDED_OVER_MS - FRAME_MS));
-  const rest = duration - gone;
-  const shareAt = (ms: number): number => {
-    const caught = Math.min(1, ms / CATCH_UP_MS);
-    return progress(Math.min(1, (gone + ms) / duration)) * caught * (2 - caught);
-  };
-  const steps = Math.ceil((rest - HANDED_OVER_MS) / FRAME_MS);
-  const shares = Array.from({ length: steps + 1 }, (_, i) =>
-    shareAt(HANDED_OVER_MS + ((rest - HANDED_OVER_MS) * i) / steps),
-  );
-  const moved = slides.map(({ el, from, to }) => {
-    const at = offsetOf(el);
-    const { transform, translate, transition } = el.style;
-    const put = (share: number): Keyframe => at(from + (to - from) * share);
-    return {
-      put: (share: number) => void Object.assign(el.style, put(share), { transition: "none" }),
-      putAhead: (share: number) => void Object.assign(el.style, at((to - from) * share), { transition: "none" }),
-      undo: () => {
-        Object.assign(el.style, { transform, translate });
-        // Not at once: a transition of its own would take it for a move.
-        requestAnimationFrame(() => (el.style.transition = transition));
-      },
-      start: () =>
-        el.animate(shares.map(put), {
-          duration: rest - HANDED_OVER_MS,
-          delay: HANDED_OVER_MS,
-          easing: "linear",
-          fill: "forwards", // until it begins, what the page's own thread writes counts
-        }),
-    };
-  });
-  if (layOut) for (const { putAhead } of moved) putAhead(progress(Math.min(1, (gone + LAID_OUT_MS) / duration)));
-  else for (const { put } of moved) put(shareAt(0));
-  const parts = moved.map(({ start }) => start());
-  // Both go by one clock. By itself an animation begins a frame later.
-  const began = performance.now();
-  for (const part of parts) part.startTime = began;
-  let frame = 0;
-  const go = (): void => {
-    if (!isLaidOut) {
-      isLaidOut = true;
-      layOut?.();
-    }
-    const ms = performance.now() - began + FRAME_MS;
-    // The system has it by twice that time, and what stands in the style is not seen any more.
-    if (ms > 2 * HANDED_OVER_MS) return stop();
-    if (ms <= HANDED_OVER_MS + FRAME_MS) for (const { put } of moved) put(shareAt(Math.min(ms, HANDED_OVER_MS)));
-    frame = requestAnimationFrame(go);
-  };
-  let isLaidOut = !layOut;
-  let isOver = false;
-  const stop = (): void => {
-    cancelAnimationFrame(frame);
-    if (!isOver) for (const { undo } of moved) undo();
-    isOver = true;
-  };
-  // iOS tells of the keyboard at the start of a frame: the next one to be asked for is that same one.
-  frame = requestAnimationFrame(layOut ? () => (frame = requestAnimationFrame(go)) : go);
-  return { parts, stop };
-}
 
 /**
  * Starts them all, `wait` ms from now, or as far into the move as it is negative. They hold their end until
@@ -353,5 +277,35 @@ export function slide(
       ],
       { duration, delay: Math.min(0, timing.wait), fill: "both" },
     );
+  });
+}
+
+/**
+ * Has them all join a keyboard that set off at `startedAt` and has gone on alone. They are first seen some `seenAfter`
+ * ms after that, and stand where it is then until it is there: Safari draws the first picture by a clock that is up to
+ * a frame ahead of the one for the rest, and they would leap back. They hold their end until they are cancelled.
+ */
+export function join(
+  slides: readonly Slide[],
+  move: {
+    readonly duration: number;
+    readonly progress: (share: number) => number;
+    readonly startedAt: number;
+    readonly seenAfter: number;
+  },
+): Animation[] {
+  const { duration, progress, startedAt, seenAfter } = move;
+  const steps = Math.ceil(duration / FRAME_MS);
+  const shares = Array.from({ length: steps + 1 }, (_, i) =>
+    progress(Math.max(i / steps, Math.min(1, seenAfter / duration))),
+  );
+  return slides.map(({ el, from, to }) => {
+    const at = offsetOf(el);
+    const part = el.animate(
+      shares.map((share) => at(from + (to - from) * share)),
+      { duration, easing: "linear", fill: "both" },
+    );
+    part.startTime = startedAt;
+    return part;
   });
 }

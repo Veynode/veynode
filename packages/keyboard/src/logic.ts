@@ -128,16 +128,14 @@ export interface KeyboardMotion {
 }
 
 /**
- * How the iOS keyboard moves, fitted to the iOS 27 simulator (it rises as a critically damped
- * spring and settles within 400 ms; it leaves in 250 ms) and kept as cubic Béziers so the page
- * can follow without a spring solver.
+ * How the iOS keyboard moves (27.3 simulator, 24 recorded moves): both ways as one critically damped spring, `1 - (1 +
+ * wt) * e^(-wt)` with w = 0.0239 per ms. Kept as a cubic Bézier, at most 5px off, so the page can follow without a
+ * spring solver.
  */
 export const IOS_KEYBOARD_MOTION: Readonly<Record<KeyboardDirection, KeyboardMotion>> = {
-  // The lead was read off recordings of an iPhone and an iPad (iOS 27): two frames from event to pixels.
-  rise: { duration: 400, curve: [0.38, 0.95, 0.2, 0.98], lead: 32 },
-  // None on the way down: nothing hides the page's first frame there, and a lead shows as a jump. It sets
-  // off as softly as the keyboard does, or what stands on the keyboard would sink into it.
-  fall: { duration: 225, curve: [0.35, 0.12, 0.45, 1] },
+  // For a move by the frame, whose pictures are seen some two frames late.
+  rise: { duration: 300, curve: [0.24, 0.24, 0.16, 1.01], lead: 32 },
+  fall: { duration: 300, curve: [0.24, 0.24, 0.16, 1.01] },
 };
 
 /** `cubic-bezier()` as a function of time: x in 0..1 to progress in 0..1 (it may overshoot). */

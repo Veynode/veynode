@@ -33,6 +33,7 @@ import { Route as RemoteDesktopRouteImport } from "./routes/remote-desktop";
 import { Route as SelfHostingRouteImport } from "./routes/self-hosting";
 import { Route as SeveralComputersRouteImport } from "./routes/several-computers";
 import { Route as WebAppRouteImport } from "./routes/web-app";
+import { Route as ZhRouteImport } from "./routes/zh";
 import { Route as LangSlugRouteImport } from "./routes/$lang.$slug";
 
 const IndexRoute = IndexRouteImport.update({
@@ -157,6 +158,11 @@ const WebAppRoute = WebAppRouteImport.update({
   path: "/web-app",
   getParentRoute: () => rootRouteImport,
 } as any);
+const ZhRoute = ZhRouteImport.update({
+  id: "/zh",
+  path: "/zh",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const LangSlugRoute = LangSlugRouteImport.update({
   id: "/$lang/$slug",
   path: "/$lang/$slug",
@@ -188,6 +194,7 @@ export interface FileRoutesByFullPath {
   "/self-hosting": typeof SelfHostingRoute;
   "/several-computers": typeof SeveralComputersRoute;
   "/web-app": typeof WebAppRoute;
+  "/zh": typeof ZhRoute;
   "/$lang/$slug": typeof LangSlugRoute;
 }
 export interface FileRoutesByTo {
@@ -215,6 +222,7 @@ export interface FileRoutesByTo {
   "/self-hosting": typeof SelfHostingRoute;
   "/several-computers": typeof SeveralComputersRoute;
   "/web-app": typeof WebAppRoute;
+  "/zh": typeof ZhRoute;
   "/$lang/$slug": typeof LangSlugRoute;
 }
 export interface FileRoutesById {
@@ -243,6 +251,7 @@ export interface FileRoutesById {
   "/self-hosting": typeof SelfHostingRoute;
   "/several-computers": typeof SeveralComputersRoute;
   "/web-app": typeof WebAppRoute;
+  "/zh": typeof ZhRoute;
   "/$lang/$slug": typeof LangSlugRoute;
 }
 export interface FileRouteTypes {
@@ -272,6 +281,7 @@ export interface FileRouteTypes {
     | "/self-hosting"
     | "/several-computers"
     | "/web-app"
+    | "/zh"
     | "/$lang/$slug";
   fileRoutesByTo: FileRoutesByTo;
   to:
@@ -299,6 +309,7 @@ export interface FileRouteTypes {
     | "/self-hosting"
     | "/several-computers"
     | "/web-app"
+    | "/zh"
     | "/$lang/$slug";
   id:
     | "__root__"
@@ -326,6 +337,7 @@ export interface FileRouteTypes {
     | "/self-hosting"
     | "/several-computers"
     | "/web-app"
+    | "/zh"
     | "/$lang/$slug";
   fileRoutesById: FileRoutesById;
 }
@@ -354,6 +366,7 @@ export interface RootRouteChildren {
   SelfHostingRoute: typeof SelfHostingRoute;
   SeveralComputersRoute: typeof SeveralComputersRoute;
   WebAppRoute: typeof WebAppRoute;
+  ZhRoute: typeof ZhRoute;
   LangSlugRoute: typeof LangSlugRoute;
 }
 
@@ -527,6 +540,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof WebAppRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/zh": {
+      id: "/zh";
+      path: "/zh";
+      fullPath: "/zh";
+      preLoaderRoute: typeof ZhRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/$lang/$slug": {
       id: "/$lang/$slug";
       path: "/$lang/$slug";
@@ -563,6 +583,7 @@ const rootRouteChildren: RootRouteChildren = {
   SelfHostingRoute: SelfHostingRoute,
   SeveralComputersRoute: SeveralComputersRoute,
   WebAppRoute: WebAppRoute,
+  ZhRoute: ZhRoute,
   LangSlugRoute: LangSlugRoute,
 };
 export const routeTree = rootRouteImport

@@ -182,7 +182,7 @@ describe("motion", () => {
   });
 
   test("the iOS rise is front-loaded: most of the way in the first third", () => {
-    expect(cubicBezier(IOS_KEYBOARD_MOTION.rise.curve)(0.33)).toBeGreaterThan(0.8);
+    expect(cubicBezier(IOS_KEYBOARD_MOTION.rise.curve)(0.33)).toBeGreaterThan(0.65);
   });
 
   test("tween interpolates and finishes", () => {

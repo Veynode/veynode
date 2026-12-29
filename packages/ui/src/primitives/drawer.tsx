@@ -4,6 +4,8 @@ import * as React from "react"
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { cn } from "cn"
 
+import { awaitOwnKeyboard } from "../lib/own-keyboard"
+
 /**
  * How high the drawers are. Base UI writes that on the drawer each time it is another, and what is reckoned from it is
  * read by the drawer alone. Handed down, all that is in the drawer would be styled again in each frame in which it grows:
@@ -167,8 +169,13 @@ function DrawerHead({ open, backdrop }: { open: boolean; backdrop: React.RefObje
   const handle = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => {
     const drawer = handle.current!.parentElement!
+    const stop = awaitOwnKeyboard(drawer)
     void drawer.offsetHeight // its way in is known from here on
-    return startInSight(drawer, backdrop.current)
+    const hold = startInSight(drawer, backdrop.current)
+    return () => {
+      stop()
+      hold()
+    }
   }, [backdrop])
   React.useLayoutEffect(() => {
     if (open) return

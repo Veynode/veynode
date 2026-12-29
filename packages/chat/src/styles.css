@@ -43,6 +43,14 @@ html[data-stack-tight] [data-slot="chat-start"] {
     }
   }
 }
+/* In a tab the page goes on below the keyboard, and that part is the inset still: lower than its end, the composer would be
+   under the keyboard, and the whole window moved up for it. By the keyboard's height and not by its attribute, which is
+   there before it: the talk got longer then, and followed its end at once. */
+@media not (display-mode: standalone) {
+  [data-settings="title"] [data-slot="chat-room"] {
+    --composer-foot: max(16px, var(--stack-inset-bottom, 0px) - 10px + min(18px, var(--stack-keyboard, 0px)));
+  }
+}
 html[data-stack-tight] [data-settings="title"] [data-slot="chat-room"] {
   --composer-foot: 3px;
 }

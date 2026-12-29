@@ -11,6 +11,7 @@ import { Button } from "./button"
 import { Drawer, DrawerPanel } from "./drawer"
 import { CheckIcon, XIcon } from "lucide-react"
 import { growSmoothly } from "../lib/grow"
+import { awaitOwnKeyboard } from "../lib/own-keyboard"
 import { ownSlot } from "../lib/own-slot"
 import { pullUp } from "../lib/pull-up"
 
@@ -91,6 +92,7 @@ function DialogPanel({ ref, className, children, showCloseButton = true, ...prop
   const [shape] = React.useState(() => (!isMobile ? "window" : asks ? "alert" : "sheet"))
   const popup = React.useRef<HTMLDivElement>(null)
   React.useImperativeHandle(ref, () => popup.current!, [])
+  React.useLayoutEffect(() => (shape === "sheet" ? undefined : awaitOwnKeyboard(popup.current!)), [shape]) // a sheet does so itself
   React.useLayoutEffect(() => growSmoothly(popup.current!), [])
   React.useLayoutEffect(() => (shape === "sheet" ? pullUp(popup.current!) : undefined), [shape])
   const [sheet, setSheet] = React.useState<HTMLElement | null>(null)

@@ -1,6 +1,5 @@
 import { Live } from "../parts/Live";
-
-const ASKS = ["Try it on @Linux box too", "And on the @Mac mini"];
+import { useText } from "../parts/text";
 
 /** One agent, and the screens of the other computers. The app itself, where an @ has them. */
 export function Across({
@@ -14,6 +13,7 @@ export function Across({
   lead?: string | undefined;
   tryLabel?: string | undefined;
 }) {
+  const t = useText().across;
   return (
     <section className={standalone ? "wrap solo" : "wrap"} id="across">
       <div className="head">
@@ -27,22 +27,19 @@ export function Across({
           </>
         ) : (
           <>
-            <h2>Type @ and name another computer</h2>
-            <p className="lead">
-              The agent on your MacBook can use the apps on your Linux box or your Mac mini. It asks you first, and you
-              watch its pointer at work beside the chat.
-            </p>
+            <h2>{t.title}</h2>
+            <p className="lead">{t.lead}</p>
           </>
         )}
       </div>
       <div className="screen">
-        <Live id="across" shows="across" label="A chat on one computer that uses another" />
+        <Live id="across" shows="across" label={t.label} />
       </div>
       <p className="try">
-        <span>{tryLabel ?? "Take one from the list, or ask right away:"}</span>
-        {ASKS.map((ask) => (
-          <button key={ask} data-across={ask}>
-            {ask}
+        <span>{tryLabel ?? t.try}</span>
+        {t.asks.map(([says, asks]) => (
+          <button key={asks} data-across={asks}>
+            {says}
           </button>
         ))}
       </p>

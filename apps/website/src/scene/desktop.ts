@@ -1,8 +1,6 @@
 import { demo } from "../node/node";
 import { $, $$ } from "./dom";
 import { makeFace } from "./face";
-import { isSeen, makeWeight } from "./loop";
-import { ease, mix, part } from "./maths";
 import { layOn, type Quad } from "./quad";
 
 /** The computer that stays at home, as the demo names it, and its place in `demo.screen`. */
@@ -10,23 +8,10 @@ const [KEY, SCREEN] = ["mini", 1];
 const GLAD_MS = 700;
 
 const room = $(".room");
-const phone = $(".far .phone");
 const lit = $(".lit", room);
 const canvas = $<HTMLCanvasElement>("canvas", lit);
 const arrow = $(".arrow", lit);
 const face = makeFace($(".face", room));
-
-/** The phone is taken from the table and held up. It has a weight: it comes a little after the scroll. */
-const weigh = makeWeight(130);
-export function drawDesktop(box: DOMRect, now: number) {
-  if (!isSeen(box)) return;
-  const seen = (innerHeight - room.getBoundingClientRect().top) / room.offsetHeight;
-  const at = ease(weigh(part(seen, 0.3, 0.85), now));
-  phone.style.transform =
-    at === 1
-      ? ""
-      : `perspective(1500px) translateY(${mix(64, 0, at)}%) rotateX(${mix(46, 0, at)}deg) rotateZ(${mix(-9, 0, at)}deg)`;
-}
 
 /**
  * The screen of the computer is the same desktop that the phone shows: the page paints it itself, and lays it on the

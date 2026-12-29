@@ -835,13 +835,17 @@ test("a permission request waits for its answer", async () => {
   const request = events.find((e) => e.type === "permission");
   if (request?.type !== "permission") throw new Error("It did not ask");
   // In the list too, until it is answered.
-  const listed = async () => (await browser()).hello.sessions.find(({ id }) => id === sessionId)?.asking;
-  expect(await listed()).toMatchObject({ requestId: request.requestId, text: "rm -rf dist" });
+  const listed = async () => (await browser()).hello.sessions.find(({ id }) => id === sessionId);
+  const { asking, askedAt } = (await listed())!;
+  expect(asking).toMatchObject({ requestId: request.requestId, text: "rm -rf dist" });
+  expect(askedAt).toBeNumber();
   const answer = { sessionId, requestId: request.requestId, answer: { kind: "option" as const, optionId: "yes" } };
   await ask("session/answer", answer);
   expect(await entry("update")).toMatchObject({ update: { content: { text: "yes" } } });
   await expect(ask("session/answer", answer)).rejects.toThrow("no longer open");
-  expect(await listed()).toBeUndefined();
+  // Its place in the list stays.
+  expect(await listed()).toMatchObject({ askedAt });
+  expect((await listed())!.asking).toBeUndefined();
 });
 
 test("an agent may do everything while the person has chosen that, but not in a side chat", async () => {
@@ -1918,9 +1922,13 @@ test("a chat is done only once what its agent does in the background is over, to
         ? m.session
         : undefined,
     );
-  expect((await rested(true)).endedAt).toBeUndefined();
+  const goesOn = await rested(true);
+  expect(goesOn.endedAt).toBeUndefined();
+  expect(goesOn.busySince).toBeLessThan(goesOn.updatedAt + 1);
   await ask("session/stop_task", { sessionId, taskId: "t1" });
-  expect((await rested(undefined)).endedAt).toBeNumber();
+  const isDone = await rested(undefined);
+  expect(isDone.endedAt).toBeNumber();
+  expect(isDone.busySince).toBeUndefined();
 });
 
 test("an agent whose tools changed still says what came of its task in the background, and ends only then", async () => {
@@ -1942,6 +1950,7 @@ test("what a chat did in the background is over after a restart, and the chat is
   await restartWith(sessionId);
   const [session] = (await browser()).hello.sessions;
   expect(session!.background).toBeUndefined();
+  expect(session!.busySince).toBeUndefined();
   expect(session!.endedAt).toBe(session!.updatedAt);
 });
 

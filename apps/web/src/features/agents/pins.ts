@@ -16,5 +16,25 @@ export const pinnedOf = (inside: Session[], under: ReadonlyMap<string, string>):
 export const cameAt = (key: string, session: Session): number =>
   (key === PINNED ? session.pinnedAt : undefined) ?? endOf(session)
 
+/**
+ * The same for all in a list. One that asks brings the chat along that it is `under`, where it may be out of sight.
+ * `held`: when those came that are not to move now. What is pinned moves only by the person.
+ */
+export function comingsOf(
+  key: string,
+  inside: Session[],
+  under: ReadonlyMap<string, string>,
+  held?: ReadonlyMap<string, number>,
+): Map<string, number> {
+  const came = new Map(inside.map((one) => [one.id, cameAt(key, one)]))
+  if (key === PINNED) return came
+  for (const { id, askedAt = 0 } of inside) {
+    const top = under.get(id)
+    if (top !== undefined) came.set(top, Math.max(came.get(top) ?? 0, askedAt))
+  }
+  for (const id of came.keys()) if (held?.has(id)) came.set(id, held.get(id)!)
+  return came
+}
+
 export const nameOf = ({ key, inside: [first] }: Folder): string =>
   key === PINNED ? "Pinned" : first!.noFolder ? NO_FOLDER : folderName(first!.cwd)

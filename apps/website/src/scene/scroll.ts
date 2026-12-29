@@ -1,7 +1,6 @@
 import type { StickerName } from "../parts/Sticker";
 import { $, $$, moves, scrollInto } from "./dom";
 import { emptyDesk, landed, screenOf, things, turnDesk, watch } from "./desk";
-import { drawDesktop } from "./desktop";
 import { fly } from "./flight";
 import { lives, pathOf, turn } from "./frames";
 import { add, hide, layerIn, put, readLayers } from "./fly";
@@ -48,7 +47,7 @@ tabs.forEach((tab, i) => {
 
 /**
  * What comes out of the two screens on the desk, and floats beside the first heading. x, y: from the middle, in halves
- * of the first screen; band: on a phone. The first four become the tabs, in their order.
+ * of the first screen; band: on a phone.
  */
 const OUT = {
   globe: { x: -0.79, y: -0.56, size: 118, turn: -14, from: "laptop", band: [-0.8, -30] },
@@ -60,7 +59,6 @@ const OUT = {
 } satisfies Partial<Record<StickerName, object>>;
 type IsOut = keyof typeof OUT;
 const FLOATING = Object.keys(OUT) as IsOut[];
-const TABS = 4;
 /**
  * The stickers around the last heading. x, y: from the middle, in halves of the screen. size: at 1440 px.
  * band: on a phone they lie in two bands, so far above what is written, and so far under it.
@@ -82,17 +80,16 @@ const NAMES = Object.keys(RING) as InRing[];
 const PCS = ["laptop", "server", "mini"] as const;
 
 export function startScroll() {
-  const [hero, end, stage] = [$("#hero"), $("#end"), $(".stage")];
+  const [hero, end, home] = [$("#hero"), $("#end"), $("#desktop")];
   const [pcs, names, board] = [$("#computers"), $(".names"), $(".board")];
   const away = $("#away");
-  const phone = $(".phone", stage);
+  const [far, desk] = [$(".far"), $(".desk-view")];
+  const phone = $(".phone", far);
+  const glass = $(".stack", phone);
   const belts = $$(".belt div");
   const belt = $(".belt");
   const steps = $$(".steps li");
   const [starts, ends] = [$$("[data-from]"), $$(".board [data-to]")];
-  const [screen, glass, desk] = [$(".screen", stage), $(".stack", phone), $(".desk-view")];
-  const slots = $$(".slot");
-  const tablist = $(".tabs");
 
   for (const name of FLOATING) add(name, name);
   for (const name of NAMES) add(`end-${name}`, name);
@@ -163,46 +160,41 @@ export function startScroll() {
     return rect;
   };
 
-  /** Takes an element out of a screen on the desk to where it belongs. */
-  function takeOut(name: "laptop" | "phone", el: HTMLElement, inner: HTMLElement, at: DOMRect, t: number) {
+  /** Takes the phone from the hand of the small computer to where it belongs. */
+  function takeOut(t: number) {
     const isThere = t >= 1;
-    el.classList.toggle("flying", !isThere);
-    el.style.visibility = t <= 0 ? "hidden" : "";
-    el.style.opacity = isThere ? "" : String(part(t, 0, 0.018));
-    el.style.willChange = isThere ? "" : "transform";
-    if (isThere || t <= 0) return void (el.style.transform = "");
-    const home = { x: at.left + el.offsetLeft, y: at.top + el.offsetTop };
-    el.style.transform = fly(name, partOf(el, inner), home, screenOf(name), things.getBoundingClientRect(), t);
+    phone.classList.toggle("flying", !isThere);
+    phone.style.visibility = t <= 0 ? "hidden" : "";
+    // Another picture is on the one on the desk: this one comes over it before it leaves.
+    phone.style.opacity = isThere ? "" : String(part(t, 0, 0.04));
+    phone.style.willChange = isThere ? "" : "transform";
+    if (isThere || t <= 0) return void (phone.style.transform = "");
+    const at = far.getBoundingClientRect();
+    const place = { x: at.left + phone.offsetLeft, y: at.top + phone.offsetTop };
+    phone.style.transform = fly(partOf(phone, glass), place, screenOf("phone"), things.getBoundingClientRect(), t);
   }
 
-  /** How far the app is out of the screens on the desk. */
+  /** How far the phone has come from the desk. */
   let out = 0;
   const weigh = makeWeight(110);
 
-  /** The first screen, and the app that comes out of what stands there. */
-  function drawBench(box: DOMRect, now: number) {
+  /** The first screen, and the phone that leaves its desk and shows the desktop of the computer at home. */
+  function drawOut(box: DOMRect, now: number) {
     const h = innerHeight;
     rest = null;
     readLayers();
-    if (box.bottom <= 0) return FLOATING.forEach(hide);
     out = weigh(part(h - box.top, 0, h * 0.94), now);
     const screens = { laptop: screenOf("laptop"), phone: screenOf("phone") };
-    const home = stage.getBoundingClientRect();
-    takeOut("laptop", screen, screen, home, out);
-    // It holds the phone a moment longer, and looks after it.
-    takeOut("phone", phone, glass, home, part(out, 0, 0.018) < 1 ? out : mix(0.018, 1, part(out, 0.05, 1)));
+    takeOut(out);
     if (out > 0.03 && out < 0.9) watch(phone);
-    emptyDesk(part(out, 0.016, 0.034));
+    emptyDesk(part(out, 0.036, 0.05));
     // It leaves in the blue of the one on the desk, and has its own frame when it is there.
     phone.style.setProperty("--case", String(1 - part(out, 0.12, 0.55)));
-    tablist.style.opacity = String(part(out, 0.5, 0.9));
-    const p = through(box);
-    show(p < 0.27 ? 0 : p < 0.5 ? 1 : p < 0.75 ? 2 : 3);
+    if (out >= 1) return FLOATING.forEach(hide);
 
     const narrow = isNarrow();
     const words = hero.getBoundingClientRect();
     const { top: deskTop, width: deskW } = desk.getBoundingClientRect();
-    const places = slots.map((slot) => middle(slot.getBoundingClientRect()));
     const [cx, cy] = middle(words);
     const halfW = Math.min(innerWidth / 2, 800);
     const halfH = Math.min(words.height, h) / 2;
@@ -229,24 +221,22 @@ export function startScroll() {
           Y = mix((y0 + y2) / 2, Y, q) - Math.sin(here * Math.PI) * 70 * k;
           R += (1 - ease(here)) * -260 * side;
         }
-        if (n < TABS) {
-          const q = ease(part(leave, 0.3 + n * 0.05, 0.8 + n * 0.05));
-          const [slotX, slotY, slotW] = places[n]!;
-          X = mix(X, slotX, q) + Math.sin(q * Math.PI) * 90 * side * k;
-          Y = mix(Y, slotY, q);
-          // There the tab has its own, which goes with it.
-          Z = q === 1 ? 0 : mix(Z, slotW, q);
-          R = mix(R, side * 360 - 5, q);
-          slots[n]!.classList.toggle("in", q === 1);
-        } else if (leave > 0) {
-          const far = leave * leave;
-          X += x * far * innerWidth * 0.55;
-          Y -= far * h * (0.15 + depth * 0.35);
+        if (leave > 0) {
+          const away = leave * leave;
+          X += x * away * innerWidth * 0.55;
+          Y -= away * h * (0.15 + depth * 0.35);
           R += leave * 130 * side;
         }
         put(name, X, Y, Z, R);
       });
     rest(now);
+  }
+
+  /** The tabs beside a chat, one after the other. */
+  function drawBench(box: DOMRect) {
+    if (!isSeen(box)) return;
+    const p = through(box);
+    show(p < 0.27 ? 0 : p < 0.5 ? 1 : p < 0.75 ? 2 : 3);
   }
 
   /** Three computers find their places. */
@@ -324,9 +314,9 @@ export function startScroll() {
   }
   startLoop(
     [
-      { el: bench, draw: drawBench },
-      { el: $("#desktop"), draw: drawDesktop },
+      { el: home, draw: drawOut },
       { el: pcs, draw: drawComputers },
+      { el: bench, draw: drawBench },
       { el: away, draw: drawAway },
       { el: belt, draw: drawBelt },
       // Last: the first one forgets which heading it was.

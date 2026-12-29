@@ -60,8 +60,7 @@ export const DisconnectDialog: OverlayComponent = ({ overlay, close }) => {
       <DialogHeader>
         <DialogTitle>Disconnect {name}?</DialogTitle>
         <DialogDescription className="wrap-anywhere">
-          Then you sign in with {email} and your password, or your recovery code if you never set one. Devices that are
-          signed in stay so. If your {name} account has this same address, signing in with it connects it again.
+          Then you sign in with {email} and your password, or your recovery code if you never set one.
         </DialogDescription>
       </DialogHeader>
       <DialogAnswers>

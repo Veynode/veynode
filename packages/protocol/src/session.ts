@@ -122,8 +122,12 @@ export type Session = {
   background?: true | undefined;
   createdAt: number;
   updatedAt: number;
+  /** Since when it has had something to do, in the background too. Only while it does; no node says it before 121. */
+  busySince?: number | undefined;
   /** When it last had nothing left to do, in the background neither. */
   endedAt?: number | undefined;
+  /** When it last began to wait for the person: it stays known once they have answered. No node says it before 122. */
+  askedAt?: number | undefined;
   /** Its agent was done, or failed, and the person has not looked at it since, on no device. */
   unseen?: true | undefined;
   /** Since when the person has it put away: it is among the archived ones, until something happens in it again. */

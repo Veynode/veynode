@@ -218,7 +218,7 @@ export const DiskSendDialog: OverlayComponent = ({ overlay, close }) => {
   return (
     <>
       <Title>{`Send ${thingsOf(paths)} to`}</Title>
-      <DialogScroll className="flex max-h-[min(34rem,60dvh)] flex-col gap-4">
+      <DialogScroll className="flex flex-col gap-4 md:max-h-[min(34rem,60dvh)]">
         {places.length > 1 && (
           <Actions>
             {places
@@ -296,7 +296,7 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
     <>
       <Title>Search all computers</Title>
       <SearchInput label="Name of a file or folder" autoFocus value={text} onChange={(e) => setText(e.target.value)} />
-      <DialogScroll className="h-[min(26rem,50dvh)]">
+      <DialogScroll data-tall="" className="max-md:flex-1 md:h-[min(26rem,50dvh)]">
         {wanted !== "" && found.length > 0 ? (
           <Actions>
             {found.map(({ place, path, folder }) => (

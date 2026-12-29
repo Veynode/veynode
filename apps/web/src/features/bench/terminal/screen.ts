@@ -536,6 +536,7 @@ export class Screen implements TerminalScreen {
     this.#look = this.#lookNow()
     await wterm.init()
     const field = this.#element.querySelector("textarea")
+    field?.setAttribute("data-stack-own-tap", "") // a program may listen for the mouse
     // How to leave it with Escape and Tab, which does not work here.
     field?.removeAttribute("aria-description")
     for (const kind of ["keydown", "input"])

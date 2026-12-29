@@ -30,7 +30,7 @@ export const keptChats = {
   /** What a chat does is left out: nobody knows that while its computer is away. */
   keep(computerId: string, { sessions, folderIcons, config: { icon, name }, hasDesktop }: KeptChats): void {
     const rows = sessions.map(
-      ({ id, agent, cwd, noFolder, title, icon, createdAt, endedAt, archivedAt, pinnedAt, startedBy }) => ({
+      ({ id, agent, cwd, noFolder, title, icon, createdAt, endedAt, askedAt, archivedAt, pinnedAt, startedBy }) => ({
         id,
         agent,
         cwd,
@@ -39,6 +39,7 @@ export const keptChats = {
         icon,
         createdAt,
         endedAt,
+        askedAt,
         archivedAt,
         pinnedAt,
         startedBy,

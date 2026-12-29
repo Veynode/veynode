@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState, type RefObject } from "react"
 
 import { transitions } from "../motion"
 
-const ONE_LINE = 37
 /** Of the words, without the field's padding. */
 const MOST = 148
 /** A few pictures, in milliseconds. */
@@ -50,7 +49,9 @@ export function useComposerStacked(editor: RefObject<HTMLTextAreaElement | null>
     let next = stacked
     if (!stacked) {
       pillWidth.current = words.clientWidth
-      next = written !== "" && (text.includes("\n") || words.scrollHeight > ONE_LINE)
+      next =
+        written !== "" &&
+        (text.includes("\n") || words.scrollHeight > parseFloat(getComputedStyle(words).minHeight) + 1)
       if (next) stackedAt.current = written.length
     } else if (!written) {
       next = false

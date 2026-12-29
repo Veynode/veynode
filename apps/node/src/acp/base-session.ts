@@ -545,7 +545,9 @@ export abstract class BaseSession {
   }
 
   protected setSession(change: Partial<Session>): void {
-    this.record.session = { ...this.session, ...change };
+    const next = { ...this.session, ...change };
+    const works = next.status !== "idle" || next.background;
+    this.record.session = { ...next, busySince: works ? (next.busySince ?? Date.now()) : undefined };
     // Nobody would see there what it does, or that it waits.
     if (isBusy(this.session)) this.record.session.archivedAt = undefined;
     if (this.draft || this.over) return;

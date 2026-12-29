@@ -1,11 +1,11 @@
 import type { OverlayComponent } from "@veynode/navigation/react"
 import type { Session } from "@veynode/protocol"
 import { Button, Checkbox, DialogDescription, DialogHeader, DialogTitle, Textarea, useCopy } from "@veynode/ui"
-import { useState } from "react"
 
 import { usePlace, useSession } from "../../data/node"
 import { Labeled } from "../../shell/Labeled"
 import { Missing } from "../../shell/Missing"
+import { useDraft } from "../../shell/use-draft"
 import { useSessionOf } from "../../shell/use-session-of"
 import { lastAnswer } from "../bench/chat/last-answer"
 import { openOutside } from "../bench/links"
@@ -32,8 +32,8 @@ export const ReportDialog: OverlayComponent = ({ overlay, close }) => {
 function ReportForm({ session, close }: { session: Session; close: () => void }) {
   const { view } = usePlace(session.id)
   const answer = lastAnswer(useSession(session.id).timeline)
-  const [why, setWhy] = useState("")
-  const [withAnswer, setWithAnswer] = useState(false)
+  const { now, change, drop } = useDraft(`report ${session.id}`, { why: "", withAnswer: false })
+  const { why, withAnswer } = now
   const [copied, copy] = useCopy()
   const report = {
     agent: view.agents.find(({ id }) => id === session.agent)?.name ?? session.agent ?? "",
@@ -48,15 +48,16 @@ function ReportForm({ session, close }: { session: Session; close: () => void })
         e.preventDefault()
         if (isEmpty) return
         openOutside(reportMail(report))
+        drop()
         close()
       }}
     >
       <Labeled label="What is wrong with it?">
-        {(id) => <Textarea id={id} value={why} onChange={(e) => setWhy(e.target.value)} />}
+        {(id) => <Textarea id={id} value={why} onChange={(e) => change({ why: e.target.value })} />}
       </Labeled>
       {answer !== undefined && (
         <label className="flex items-center gap-2.5 py-1 text-sm">
-          <Checkbox checked={withAnswer} onCheckedChange={setWithAnswer} />
+          <Checkbox checked={withAnswer} onCheckedChange={(to) => change({ withAnswer: to })} />
           Add its last answer
         </label>
       )}

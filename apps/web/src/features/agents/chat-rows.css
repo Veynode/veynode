@@ -166,6 +166,20 @@
     }
     [data-part="started"] {
       font-size: 14px;
+      line-height: 24px;
+    }
+    /* In the line of the title, as the time is, and the words go on under it. A button in the row is in its middle. */
+    &[data-started]:not([data-asks], [data-blocked]) {
+      [data-part="started"] {
+        align-items: flex-start;
+        padding-top: 12px;
+        > * {
+          height: 24px;
+        }
+      }
+      [data-part="words"] {
+        margin-right: calc(14px - var(--toggle));
+      }
     }
     [data-part="icon"] {
       grid-area: icon;
@@ -180,6 +194,7 @@
       position: relative;
       display: flex;
       grid-area: state;
+      gap: 5px;
       align-items: center;
       margin-left: 6px;
       color: var(--muted-foreground);
@@ -190,6 +205,19 @@
         position: absolute;
         right: calc(100% + 1px);
       }
+      &[data-failed="unseen"] {
+        color: var(--destructive);
+        font-weight: 500;
+      }
+    }
+    [data-part="computer"] {
+      display: inline-block;
+      max-width: 45%;
+      overflow: hidden;
+      color: color-mix(in oklab, var(--foreground) 72%, var(--muted-foreground));
+      font-weight: 500;
+      text-overflow: ellipsis;
+      vertical-align: bottom;
     }
     [data-part="words"] {
       grid-area: words;
@@ -208,7 +236,7 @@
     }
 
     &[data-blocked] {
-      > [data-slot="sidebar-menu-sub-button"] {
+      > [data-slot="sidebar-menu-sub-button"][data-size="md"] {
         padding-right: calc(var(--toggle) + 100px);
       }
       [data-part="allow"] {
@@ -220,7 +248,7 @@
       }
     }
     &[data-asks] {
-      > [data-slot="sidebar-menu-sub-button"] {
+      > [data-slot="sidebar-menu-sub-button"][data-size="md"] {
         padding-right: calc(var(--toggle) + 100px);
       }
       [data-part="words"] {

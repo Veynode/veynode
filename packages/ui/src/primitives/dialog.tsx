@@ -4,25 +4,48 @@ import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { cn } from "cn"
+import { createPortal } from "react-dom"
 
 import { useIsMobile } from "../hooks/use-mobile"
 import { Button } from "./button"
 import { Drawer, DrawerPanel } from "./drawer"
-import { XIcon } from "lucide-react"
+import { CheckIcon, XIcon } from "lucide-react"
 import { growSmoothly } from "../lib/grow"
+import { awaitOwnKeyboard } from "../lib/own-keyboard"
 import { ownSlot } from "../lib/own-slot"
+import { pullUp } from "../lib/pull-up"
+
+type DialogProps = Omit<
+  DrawerPrimitive.Root.Props,
+  "swipeDirection" | "snapPoints" | "snapPoint" | "defaultSnapPoint" | "onSnapPointChange" | "snapToSequentialPoints"
+> & {
+  /** It only asks: one question, or one short field. On a phone it is then a card in the middle, as an alert of iOS. */
+  alert?: boolean | undefined
+}
+
+/** Whether it only asks, by its `alert`. */
+const AsksContext = React.createContext(false)
+/**
+ * Its shape on a phone, for what is in it. In a window on a wide screen it is neither. `sheet`: null until it is in the
+ * page, which is after what is in it.
+ */
+const ShapeContext = React.createContext<{ alert: boolean; sheet: HTMLElement | null | undefined }>({
+  alert: false,
+  sheet: undefined,
+})
 
 /**
- * On a phone a drawer from the bottom, on a wide screen a window in the middle. Base UI builds both on one
- * root, so whoever uses it writes it once, and only the content differs.
+ * On a phone a sheet from the bottom, or with `alert` a card in the middle, on a wide screen a window there. Base UI
+ * builds all on one root, so whoever uses it writes it once, and only the content differs.
  */
-function Dialog(
-  props: Omit<
-    DrawerPrimitive.Root.Props,
-    "swipeDirection" | "snapPoints" | "snapPoint" | "defaultSnapPoint" | "onSnapPointChange" | "snapToSequentialPoints"
-  >,
-) {
-  return <Drawer {...props} />
+function Dialog({ alert = false, ...props }: DialogProps) {
+  const isMobile = useIsMobile()
+  // An alert waits for an answer: a tap beside it is none.
+  return (
+    <AsksContext value={alert}>
+      <Drawer {...(alert && isMobile && { disablePointerDismissal: true })} {...props} />
+    </AsksContext>
+  )
 }
 
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
@@ -65,10 +88,19 @@ function DialogContent(props: DialogContentProps) {
  */
 function DialogPanel({ ref, className, children, showCloseButton = true, ...props }: DialogContentProps) {
   const isMobile = useIsMobile()
-  const [drawer] = React.useState(isMobile)
+  const asks = React.use(AsksContext)
+  const [shape] = React.useState(() => (!isMobile ? "window" : asks ? "alert" : "sheet"))
   const popup = React.useRef<HTMLDivElement>(null)
   React.useImperativeHandle(ref, () => popup.current!, [])
+  React.useLayoutEffect(() => (shape === "sheet" ? undefined : awaitOwnKeyboard(popup.current!)), [shape]) // a sheet does so itself
   React.useLayoutEffect(() => growSmoothly(popup.current!), [])
+  React.useLayoutEffect(() => (shape === "sheet" ? pullUp(popup.current!) : undefined), [shape])
+  const [sheet, setSheet] = React.useState<HTMLElement | null>(null)
+  React.useLayoutEffect(() => setSheet(popup.current), [])
+  const about = React.useMemo(
+    () => ({ alert: shape === "alert", sheet: shape === "sheet" ? sheet : undefined }),
+    [shape, sheet],
+  )
   const closeButton = showCloseButton && (
     <DialogPrimitive.Close
       render={
@@ -84,7 +116,7 @@ function DialogPanel({ ref, className, children, showCloseButton = true, ...prop
       <span className="sr-only">Close</span>
     </DialogPrimitive.Close>
   )
-  if (drawer)
+  if (shape === "sheet")
     return (
       <DrawerPanel ref={popup} data-dialog="" {...props}>
         <div
@@ -93,11 +125,11 @@ function DialogPanel({ ref, className, children, showCloseButton = true, ...prop
             // What scrolls up to the handle fades out there. Where a browser cannot tie that to the scrolling, the
             // fade is always there, and no taller than the space above the title.
             "min-h-0 scroll-fade-t overflow-y-auto overscroll-contain [--scroll-fade-reveal:2rem] [--scroll-fade-t-size:1rem] supports-[animation-timeline:scroll()]:[--scroll-fade-t-size:2.5rem]",
-            "grid gap-6 p-6 pt-4 pb-(--dialog-foot) text-sm",
+            "grid gap-6 px-(--dialog-side) pt-3.5 pb-(--dialog-foot) text-sm",
             className,
           )}
         >
-          {children}
+          <ShapeContext value={about}>{children}</ShapeContext>
         </div>
         {closeButton}
       </DrawerPanel>
@@ -108,13 +140,15 @@ function DialogPanel({ ref, className, children, showCloseButton = true, ...prop
       <DialogPrimitive.Popup
         ref={popup}
         data-slot="dialog-content"
+        data-alert={shape === "alert" ? "" : undefined}
+        {...(shape === "alert" && { role: "alertdialog" })}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-3xl bg-popover p-6 text-sm text-popover-foreground outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className,
         )}
         {...props}
       >
-        {children}
+        <ShapeContext value={about}>{children}</ShapeContext>
         {closeButton}
       </DialogPrimitive.Popup>
     </>
@@ -123,15 +157,16 @@ function DialogPanel({ ref, className, children, showCloseButton = true, ...prop
 
 /**
  * What scrolls in a dialog while the rest stays, such as a list under a field. It reaches the dialog's edges, and its
- * content is as far from them as all else. The dialog gives it its height, or it has one of its own. With `data-tall`,
- * for one under a field, the dialog is as high as it can be on a phone, and the keyboard lies over the end of the list.
+ * content is as far from them as all else. The dialog gives it its height, or it has one of its own. On a phone one that
+ * is longer opens half as high as the screen, and is pulled up. With `data-tall`, for one under a field, the dialog is as
+ * high as it can be from the start, and the keyboard lies over the end of the list.
  */
 function DialogScroll({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-scroll"
       className={cn(
-        "-mx-6 -mb-(--dialog-foot) min-h-0 overflow-y-auto overscroll-contain px-6 pb-(--dialog-foot)",
+        "-mx-(--dialog-side) -mb-(--dialog-foot) min-h-0 overflow-y-auto overscroll-contain px-(--dialog-side) pb-(--dialog-foot)",
         // What scrolls up fades out at its top, only once it does.
         "[--scroll-fade-reveal:1rem] [--scroll-fade-t-size:1rem] supports-[animation-timeline:scroll()]:scroll-fade-t",
         className,
@@ -165,6 +200,47 @@ function DialogAnswers({ children }: { children: React.ReactNode }) {
   )
 }
 
+type DialogSaveProps = Omit<React.ComponentProps<typeof Button>, "children" | "size" | "variant"> & {
+  /** What it does, in a word: Save, Add. */
+  children: string
+}
+
+/**
+ * What keeps what was written in a dialog: a button under it, on a phone a tick in the corner across from the way out,
+ * which the keyboard never covers. Only for that: what does something else says so in words, on a `Button`. Without an
+ * `onClick` it sends the form it is in.
+ */
+function DialogSave({ children, onClick, ...props }: DialogSaveProps) {
+  const { sheet } = React.use(ShapeContext)
+  const place = React.useRef<HTMLSpanElement>(null)
+  if (sheet === undefined)
+    return (
+      <Button type={onClick ? "button" : "submit"} size="lg" onClick={onClick} {...props}>
+        {children}
+      </Button>
+    )
+  return (
+    <span ref={place} hidden>
+      {sheet &&
+        createPortal(
+          <Button
+            data-corner="end"
+            size="icon-lg"
+            aria-label={children}
+            onClick={onClick ?? (() => place.current?.closest("form")?.requestSubmit())}
+            {...props}
+          >
+            <CheckIcon />
+          </Button>,
+          sheet,
+        )}
+    </span>
+  )
+}
+
+/** Whether this is in an alert on a phone, which needs its Cancel. */
+const useInAlert = (): boolean => React.use(ShapeContext).alert
+
 function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
   return (
     <DialogPrimitive.Title
@@ -195,7 +271,9 @@ export {
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogSave,
   DialogScroll,
   DialogTitle,
   DialogTrigger,
+  useInAlert,
 }

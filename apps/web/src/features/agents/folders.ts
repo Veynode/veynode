@@ -45,8 +45,11 @@ export function markOf(session: Session, open?: string): Mark | undefined {
   return status === "idle" ? (session.unseen && session.id !== open ? "done" : undefined) : status
 }
 
-/** When a chat was last done. One that never was has when it began: that stays as it is while it works. */
-export const endOf = ({ endedAt, createdAt }: Session): number => endedAt ?? createdAt
+/**
+ * When a chat last came to the person: it was done, or asked them something. One that never did has when it began. That
+ * stays as it is while it works, and once they have answered.
+ */
+export const endOf = ({ endedAt, createdAt, askedAt = 0 }: Session): number => Math.max(endedAt ?? createdAt, askedAt)
 
 /** The one mark for the chats of a folder: one that waits for the person comes first. */
 export function markIn({ placeOf, inside }: Pick<Folder, "placeOf" | "inside">, open?: string): Mark | undefined {

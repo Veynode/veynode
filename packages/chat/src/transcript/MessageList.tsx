@@ -331,7 +331,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
             <div ref={low}>{foot}</div>
             <FromWaiting area={area} foot={foot} rows={rows} still={still} atEnd={atEnd} />
             {onNearEndChange && <Foot area={area} onSight={onNearEndChange} />}
-            <div ref={end} className="h-[calc(var(--composer-inset,0px)+12px)]" />
+            <div ref={end} className="h-[calc(var(--composer-inset,0px)+var(--talk-below,0px)+12px)]" />
           </div>
         </div>
       </div>
@@ -358,7 +358,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
           })
         }
         onAside={quoting?.onAside && ((_, text) => quoting.onAside?.(text))}
-        inset={{ top: "var(--title-inset, 0px)", bottom: "var(--composer-inset, 0px)" }}
+        inset={{ top: "var(--title-inset, 0px)", bottom: "calc(var(--composer-inset, 0px) + var(--talk-below, 0px))" }}
         seat={() => {
           const frame = room?.editor.current?.closest('[data-slot="composer-frame"]')
           return frame?.checkVisibility() ? frame : undefined

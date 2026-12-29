@@ -4,6 +4,8 @@ export const $$ = <T extends Element = HTMLElement>(q: string, from: ParentNode 
   ...from.querySelectorAll<T>(q),
 ];
 export const root = document.documentElement;
+/** On the Chinese pages: what the scripts say is in their language too. */
+export const isChinese = root.lang.startsWith("zh");
 
 export const narrow = matchMedia("(max-width: 900px)");
 export const small = narrow.matches;

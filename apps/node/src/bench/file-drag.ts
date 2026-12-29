@@ -125,9 +125,8 @@ class Dragging {
 
   /** The files are where the app wants them, or do not come. */
   settle(areThere: boolean): void {
-    this.write(areThere ? "done" : "failed");
     // It ends by itself, once the app has heard of it.
-    void this.#child.stdin.end();
+    void this.#say(areThere ? "done" : "failed", true);
   }
 
   end(): void {
@@ -135,8 +134,16 @@ class Dragging {
   }
 
   write(line: string): void {
-    void this.#child.stdin.write(`${line}\n`);
-    void this.#child.stdin.flush();
+    void this.#say(line);
+  }
+
+  /** One that has ended meanwhile hears nothing any more: who waits for it is told so by `next`. */
+  async #say(line: string, isLast = false): Promise<void> {
+    const { stdin } = this.#child;
+    try {
+      await stdin.write(`${line}\n`);
+      await (isLast ? stdin.end() : stdin.flush());
+    } catch {}
   }
 
   async #read(): Promise<void> {

@@ -8,7 +8,7 @@ import type { Phase } from "./workflow"
 /** The agents of a workflow in a dialog, phase after phase, in the rows that the background tasks have. */
 export function WorkflowAgents({ id, phases, runs }: { id: string; phases: Phase[]; runs: boolean }) {
   return (
-    <div data-slot="task-list" className="-mx-6">
+    <div data-slot="task-list" className="-mx-(--dialog-side)">
       {phases.map((phase) => (
         <Agents key={phase.id} id={`${id} ${phase.id}`} phase={phase} runs={runs} />
       ))}

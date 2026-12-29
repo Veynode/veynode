@@ -533,23 +533,6 @@ nav .btn {
 :is(.t-phone, .s-phone) {
   opacity: calc(1 - var(--gone, 0));
 }
-/* The laptop's screen without the app. */
-.empty {
-  position: absolute;
-  left: 2.168%;
-  top: 1.957%;
-  width: 82.33%;
-  height: 73.04%;
-  background: 0 0/100% 100%;
-  opacity: var(--gone, 0);
-}
-/* Nobody sees it at first. */
-.there .empty {
-  background-image: url(/pictures/desk/light-screen.webp);
-}
-[data-theme="dark"] .there .empty {
-  background-image: url(/pictures/desk/dark-screen.webp);
-}
 /* They fall onto it one by one, the small one last with its phone, or as their pictures come. A light one jumps higher. */
 .waits .desk-things > :not(.in) {
   visibility: hidden;
@@ -742,40 +725,20 @@ nav .btn {
   height: 36px;
   flex: none;
 }
-.moves .slot {
-  border-radius: 11px;
-  outline: 2px dashed var(--rule);
-  outline-offset: -4px;
-}
-.moves .slot.in {
-  outline-color: transparent;
-}
-.moves .slot.in .st {
-  visibility: visible;
+.slot .st {
   rotate: -5deg;
   transition: scale 0.15s;
 }
-[aria-selected="true"] > .slot.in .st {
+[aria-selected="true"] > .slot .st {
   scale: 1.18;
 }
 .slot .st {
   width: 100%;
   height: 100%;
 }
-.moves .slot:not(.in) .st {
-  visibility: hidden;
-}
-/* On its way out of the screens on the desk the app lies over them. */
-#bench .pin {
-  overflow: visible;
-  z-index: 7;
-}
 .persp {
   position: relative;
   z-index: 1;
-}
-:is(.screen, .stage .phone) {
-  transform-origin: 0 0;
 }
 .stage {
   position: relative;
@@ -1006,7 +969,7 @@ nav .btn {
   width: 19.2%;
 }
 /* The blue of the phone on the desk: what is outside goes behind it, what lies on its frame fades. */
-.stage .phone:before {
+.far .phone:before {
   content: "";
   position: absolute;
   z-index: -1;
@@ -1015,7 +978,7 @@ nav .btn {
   background: #3f92ff;
   transform: scale(calc(0.925 + 0.075 * var(--case, 0)));
 }
-.stage .body:after {
+.far .body:after {
   content: "";
   position: absolute;
   inset: 0;
@@ -1055,8 +1018,10 @@ section {
   align-items: center;
 }
 /* desktop */
+/* On its way from the desk above, the phone lies over that. */
 #desktop {
   position: relative;
+  z-index: 7;
 }
 #desktop .head {
   position: relative;
@@ -1132,11 +1097,13 @@ section {
   }
 }
 .far .phone {
+  /* How blue its frame is: only on its way from the desk. */
+  --case: 0;
   position: absolute;
   right: 0;
   bottom: 0;
   width: 21.6%;
-  transform-origin: 50% 100%;
+  transform-origin: 0 0;
 }
 #desktop dl {
   display: grid;
@@ -3029,16 +2996,12 @@ footer li a:hover {
     padding-block: 28px 12px;
     place-content: space-evenly stretch;
   }
-  /* Here only the phone comes out. */
-  .empty {
-    display: none;
-  }
   .hero .say {
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
   }
   .hero h1 {
-    font-size: clamp(44px, 13vw, 92px);
+    font-size: clamp(38px, 12.4vw, 92px);
   }
   .desk-view {
     --h: clamp(200px, calc(100svh - 78px - 480px), 250px);
@@ -4555,4 +4518,12 @@ kbd {
 :lang(ja) :is(h1, h2, summary) {
   overflow-wrap: anywhere;
   word-break: auto-phrase;
+}
+/* Between any two characters a line may end, also in the middle of a word: in what is short, only after a comma. */
+:lang(zh) :is(h1, h2, h3, summary, .hero .soft) {
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+:lang(zh) h2 {
+  line-height: 1.16;
 }

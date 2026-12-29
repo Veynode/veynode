@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
   AgentComposer,
   BackgroundShelf,
@@ -48,10 +48,8 @@ import { startLike } from "../../../shell/new-chat"
 import { NotConnected } from "../../../shell/NotConnected"
 import { newsOf } from "../../../shell/reach"
 import { tell } from "../../../shell/tell"
-import { contextQuery } from "../queries"
 import { useOpenFile } from "../use-open-file"
 import { useBringTab, useOpenTab } from "../use-tabs"
-import { useQuota } from "../use-quota"
 import { shownItemAtom, useTaskActions, useTaskChats } from "../use-tasks"
 import { useUsing } from "./use-using"
 import { useAtWorkBeside } from "./use-at-work"
@@ -67,7 +65,8 @@ import { MentionIcon } from "./MentionIcon"
 import { useOpenPicture } from "./PictureOverlay"
 import { SideChatNotice } from "./SideChatNotice"
 import { useOpenUnsent } from "./UnsentOverlays"
-import { useConfigure } from "./use-configure"
+import { useSettings } from "./use-configure"
+import { useContextReport } from "./use-context"
 import { useEditing, useWritingIn } from "./use-editing"
 import { useMentions } from "./use-mentions"
 import { useRowParts } from "./use-row-parts"
@@ -76,13 +75,21 @@ import { useWatchedCards } from "./watched-cards"
 import { useWithoutRepeats } from "./use-without-repeats"
 import { WatchedCard } from "./WatchedCard"
 
+type SessionRoomProps = {
+  session: Session
+  /** The composer has the model and the context in it, and no line under it. */
+  modelInside?: boolean
+  action?: ReactNode
+  /** Which agent it has, where it can have another. */
+  other?: ComponentProps<typeof AgentComposer>["other"]
+}
+
 /** The talk of a session, and where the person writes. */
-export function SessionRoom({ session, action }: { session: Session; action?: ReactNode }) {
+export function SessionRoom({ session, modelInside = false, action, other }: SessionRoomProps) {
   const { id: sessionId } = session
   const place = usePlace(sessionId)
   const { node: there } = place
   const { status, agents, removedAgents } = place.view
-  const told = useOfSession(sessionId, (view) => view.state)
   const readable = useOfSession(sessionId, (view) => view.readable)
   const loaded = useOfSession(sessionId, (view) => view.loaded)
   const gone = isGone(place)
@@ -91,13 +98,9 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   // That it worked is in the session itself, which the node sends.
   const stop = useMutation(nodeMutation("session/cancel", there))
   const sendNow = () => stop.mutate({ sessionId })
-  const { config, onConfigure } = useConfigure(sessionId, told.config, (configId, value) =>
-    there.request("session/configure", { sessionId, configId, value }),
-  )
-  const state = useMemo(() => ({ ...told, config }), [told, config])
+  const { state, onConfigure } = useSettings(sessionId)
   const note = useMutation(nodeMutation("app/note", there))
-  const context = useQuery(contextQuery(session))
-  const quota = useQuota(session, false)
+  const context = useContextReport(session)
   const onNearEndChange = useCallback((near: boolean) => there.seesEnd(sessionId, near), [there, sessionId])
   const parts = useRowParts(session)
   const navigator = useAppNavigator()
@@ -111,6 +114,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   const openUnsent = useOpenUnsent(writingIn)
   const goToChat = useCallback((id: string) => navigator.to(sessionPages.session, { sessionId: id }), [navigator])
   const hasModels = state.config.some(({ category }) => category === "model")
+  const isSide = session.parentSessionId !== undefined
   const changeModel = useCallback(() => {
     backToComposer(sessionId)
     openModels(composer.current)
@@ -138,7 +142,6 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
     unsent.change(sessionId, (now) => putBack(now, prompts))
   }
   const takeQueue = () => void takeBack(state.queue.map(({ id }) => id))
-  const isSide = session.parentSessionId !== undefined
   const using = useUsing(sessionId)
   // It may not be installed any more.
   const { agent: agentId = "" } = session
@@ -255,16 +258,9 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                   onForget={(appId) => note.mutate({ sessionId, appId, text: null })}
                   // What is chosen there goes to the chat the tab belongs to.
                   onFolder={isSide ? undefined : () => openTab({ kind: "files" })}
-                  context={{
-                    details: context.data,
-                    failed: context.isPaused || (context.isError && !context.isFetching),
-                    // Nothing is said of them when they cannot be read: the context is what was asked for.
-                    limits: quota.limits,
-                    onOpen: () => {
-                      void context.refetch()
-                      void quota.read().catch(() => {})
-                    },
-                  }}
+                  settings={modelInside ? "inside" : "under"}
+                  other={other}
+                  context={context}
                   onPicture={openUnsentPicture}
                   onOpen={openUnsent}
                 />

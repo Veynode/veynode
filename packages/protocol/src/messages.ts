@@ -393,7 +393,7 @@ export type NodeMessage =
       /** Undefined from a node before 0.2.0-beta.12, and from one in development. */
       update?: Update | undefined;
       scheduled: ScheduledTask[];
-      /** As the event `copies`. Undefined from a node before 121. */
+      /** As the event `copies`. Undefined from a node before 123. */
       copies?: DiskCopy[] | undefined;
       /** The others of the person's account. Only a page on the computer itself hears of them. */
       computers: Computer[];

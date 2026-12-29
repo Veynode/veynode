@@ -20,9 +20,11 @@ import {
 } from "@veynode/ui"
 import { type ReactElement, useRef } from "react"
 
-import { Choices, modeNameOf, modeTitleOf, type OnConfigure, type Select, settingOf, SubTrigger } from "./choices"
+import { Choices, type OnConfigure, type Select, settingOf, SubTrigger } from "./choices"
 import { commandIn } from "./commands"
-import { ChoiceRows, SearchedRows, SettingRows, Sheet } from "./SettingSheet"
+import { MODEL_SEARCH } from "./ModelMenu"
+import { modelsOf } from "./models"
+import { AgentRows, ChoiceRows, modePage, type OtherAgent, SearchedRows, Sheet } from "./SettingSheet"
 import type { Mention } from "./use-suggestions"
 
 /** Where something to send along is. `folder`: on the chat's computer, the others on this device. */
@@ -51,6 +53,7 @@ export type AddMenuProps = {
   onLater?: (() => void) | undefined
   config: SessionConfigOption[]
   onConfigure: OnConfigure
+  other: OtherAgent | undefined
   commands: Command[]
   /** The agent is on its way, and tells its mode and its commands when it is here. */
   starting: boolean
@@ -67,8 +70,8 @@ export type AddMenuProps = {
 
 /**
  * What goes with the words: pictures and files, what can be named with an @, and one of the agent's skills. An agent that does not mark them has its
- * commands. In a menu, on a phone in a sheet, which also has the mode the agent works in: there is no room under the
- * composer (`ConfigBar`).
+ * commands. In a menu, on a phone in a sheet, which also has the model, the mode and the agent: there is no room under
+ * the composer (`ConfigBar`).
  */
 export function AddMenu(props: AddMenuProps) {
   const { button, hasFolder, onSource, onLater, config, onConfigure, commands, starting, text, onCommand, editor } =
@@ -142,7 +145,15 @@ export function AddMenu(props: AddMenuProps) {
     backTo: () => (toWords.current ? editor() : undefined),
   }
   if (!phone) return <AddDropdown {...shared} />
-  return <AddSheet {...shared} mode={settingOf(config, "mode")} onConfigure={onConfigure} />
+  return (
+    <AddSheet
+      {...shared}
+      mode={settingOf(config, "mode")}
+      model={settingOf(config, "model")}
+      other={props.other}
+      onConfigure={onConfigure}
+    />
+  )
 }
 
 type Rows = Parameters<typeof ChoiceRows>[0]
@@ -253,14 +264,23 @@ const closing = (rows: Rows, close: () => void): Rows => ({
   },
 })
 
+type AddSheetProps = {
+  mode: Select | undefined
+  model: Select | undefined
+  other: OtherAgent | undefined
+  onConfigure: OnConfigure
+}
+
 /** The same for a finger. What is long has a page of its own, with all of the sheet for it. */
-function AddSheet(props: SharedProps & { mode: Select | undefined; onConfigure: OnConfigure }) {
+function AddSheet(props: SharedProps & AddSheetProps) {
   const {
     button,
     sources,
     onSource,
     onLater,
     mode,
+    model,
+    other,
     onConfigure,
     waits,
     title,
@@ -271,17 +291,32 @@ function AddSheet(props: SharedProps & { mode: Select | undefined; onConfigure: 
     backTo,
   } = props
   const { mentions } = props
+  const models = model && modelsOf(model)
   return (
     <Sheet
       trigger={<DialogTrigger render={button} />}
       title="Add"
       pages={{
-        ...(mode && {
-          mode: {
-            title: modeTitleOf(mode),
-            content: (close) => <SettingRows option={mode} onConfigure={onConfigure} close={close} />,
-          },
-        }),
+        ...modePage(mode, onConfigure),
+        ...(model &&
+          models && {
+            model: {
+              title: model.name,
+              tall: models.search,
+              content: (close) => {
+                const all = {
+                  value: models.value,
+                  // Where they are searched, `more` has them all.
+                  choices: models.search ? models.more : [...models.first, ...models.more],
+                  onChoose: (value: string) => {
+                    close()
+                    onConfigure(model.id, value)
+                  },
+                }
+                return models.search ? <SearchedRows {...all} {...MODEL_SEARCH} /> : <ChoiceRows {...all} />
+              },
+            },
+          }),
         ...(mentions && {
           mention: {
             title: MENTION,
@@ -323,7 +358,7 @@ function AddSheet(props: SharedProps & { mode: Select | undefined; onConfigure: 
               </button>
             ))}
           </div>
-          {(mode || onLater || mentions || searched) && (
+          {(onLater || mentions || searched) && (
             <div className="flex-none">
               <Actions>
                 {mentions && <PageRow name={MENTION} value={undefined} onClick={() => go("mention")} />}
@@ -338,7 +373,14 @@ function AddSheet(props: SharedProps & { mode: Select | undefined; onConfigure: 
                     }}
                   />
                 )}
-                {mode && <PageRow name={modeTitleOf(mode)} value={modeNameOf(mode)} onClick={() => go("mode")} />}
+              </Actions>
+            </div>
+          )}
+          {(mode || models || other) && (
+            <div className="flex-none">
+              <Actions>
+                {models && <PageRow name="Model" value={models.name} onClick={() => go("model")} />}
+                <AgentRows mode={mode} other={other} close={close} go={go} />
               </Actions>
             </div>
           )}

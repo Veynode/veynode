@@ -2,11 +2,11 @@
 
 ## Unreleased
 
-- iOS: the page sets off together with the keyboard. It gives an empty field the focus itself as the finger leaves it, and goes by the time the keyboard took to come before. `data-stack-own-tap` on a field leaves the tap to iOS.
+- iOS: the page sets off together with the keyboard. It gives an empty field the focus itself as the finger leaves it, and goes by the time the keyboard took to come before. The page is laid out anew only once all has arrived: before, a list that follows its end could scroll on meanwhile and leap back. `data-stack-own-tap` on a field leaves the tap to iOS.
 - iOS: in a Safari tab the browser draws the move again. What holds a view still with a scroll-driven animation was taken for one that turns, and nothing in it was moved.
 - iOS: back from another app with the keyboard up the page stays where it was. iOS first tells of no keyboard, so the field dropped to the bottom, was panned up with the whole window and glided back. In a Safari tab iOS then leaves the bar over the keys out for good, and the field ended up behind it.
 - iOS: an app on an iPhone's home screen makes room for the bar iOS shows with a hardware keyboard, of which it does not tell the page.
-- iOS: the page no longer trails the keyboard. On the way up it is laid out twice before it sets off, not four times, its own thread moves it until the system shows the move, and it is there when the keyboard is. On the way down it makes up for the frames that iOS did not draw.
+- iOS: the page no longer trails the keyboard. On the way up it is laid out twice before it sets off, not four times, and it is there when the keyboard is. On the way down it makes up for the frames that iOS did not draw.
 - iOS: the arrows over the keyboard no longer make the page jump by up to 118 px and glide back. iOS looks for the field only 65 to 130 ms after they gave it the focus: it is held out of the keyboard's way until then, with a still copy in its place.
 - iOS: the browser draws the move of a page whose content fits, too. The empty box that keeps the bottom inset there (`INSET_SPACER_ATTRIBUTE`, `PageScroll` has it) was taken for a see-through bar, and a composer in the middle of the page first dropped by half the inset.
 - A drag down that takes a sheet along (`data-stack-sheet`) leaves the keyboard until the sheet goes. On iOS the sheet fell with the keyboard instead of following the finger, and was gone in one frame.

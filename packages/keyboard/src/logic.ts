@@ -133,7 +133,7 @@ export interface KeyboardMotion {
  * spring solver.
  */
 export const IOS_KEYBOARD_MOTION: Readonly<Record<KeyboardDirection, KeyboardMotion>> = {
-  // The lead was read off recordings of an iPhone and an iPad (iOS 27): two frames from event to pixels.
+  // For a move by the frame, whose pictures are seen some two frames late.
   rise: { duration: 300, curve: [0.24, 0.24, 0.16, 1.01], lead: 32 },
   fall: { duration: 300, curve: [0.24, 0.24, 0.16, 1.01] },
 };

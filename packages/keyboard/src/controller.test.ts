@@ -2062,7 +2062,16 @@ describe("drawn by the browser", () => {
       const [from = "", to = ""] = [first, frames.at(-1)!].map(
         (frame) => (frame as Frame).transform ?? frame.translate,
       );
-      const animation: { currentTime?: number; startTime?: number } = {};
+      let moved: number | undefined;
+      const animation = {
+        startTime: undefined as number | undefined,
+        get currentTime(): number {
+          return moved ?? clock.now - (this.startTime ?? clock.now);
+        },
+        set currentTime(to: number) {
+          moved = to;
+        },
+      };
       const slide = {
         el: this,
         from,
@@ -2070,7 +2079,7 @@ describe("drawn by the browser", () => {
         end,
         cancelled: false,
         hold: (frames[1]?.offset ?? 0) * duration,
-        movedTo: () => animation.currentTime,
+        movedTo: () => moved,
         began: () => animation.startTime,
       };
       slides.push(slide);
@@ -2146,6 +2155,7 @@ describe("drawn by the browser", () => {
     expect(room()).toBe(0);
     expect(field.style.caretColor).toBe("transparent");
     expect(getKeyboardState()).toEqual({ up: true, height: 330, lift: 330 });
+    advance(32); // it styles all anew, so the first picture goes out before it
     expect(root().hasAttribute("data-stack-gliding")).toBe(true);
     await landed();
     expect(root().hasAttribute("data-stack-gliding")).toBe(false);
@@ -2155,8 +2165,8 @@ describe("drawn by the browser", () => {
     expect(slides.every((s) => s.cancelled)).toBe(true);
   });
 
-  test("the way up is looked at once where it ends and once where it starts, each lays out the whole page", async () => {
-    const { field, bar } = chat();
+  test("the way up is looked at once, where it ends: each look lays out the whole page", async () => {
+    const { field } = chat();
     const values: string[] = [];
     const { setProperty } = root().style;
     root().style.setProperty = function (name: string, value: string) {
@@ -2166,13 +2176,7 @@ describe("drawn by the browser", () => {
     try {
       field.focus();
       viewport.set(384);
-      expect(values).toEqual(["330px", "0px"]);
-      // The page's own thread moves it until the system does, and leaves nothing behind.
-      expect(bar.style.transform).toBe("translateY(0px)");
-      advance(50);
-      expect(bar.style.transform).toMatch(/^translateY\(-\d/);
-      await landed();
-      expect(bar.style.transform).toBe("");
+      expect(values).toEqual(["330px"]);
     } finally {
       root().style.setProperty = setProperty;
     }
@@ -2193,11 +2197,12 @@ describe("drawn by the browser", () => {
     field.focus();
     viewport.set(384);
     await landed();
-    expect(values).toEqual(["330px"]);
+    const up = ["330px", "", "330px"]; // for the look, back, and once it has landed
+    expect(values).toEqual(up);
     field.blur();
     advance(16);
     await landed();
-    expect(values).toEqual(["330px", ""]);
+    expect(values).toEqual([...up, ""]);
   });
 
   test("the root's variables, which style the whole document anew, wait until the page is at rest", async () => {
@@ -2213,11 +2218,10 @@ describe("drawn by the browser", () => {
     const own = (el: HTMLElement): string => el.style.getPropertyValue("--stack-keyboard");
     field.focus();
     viewport.set(384);
-    expect([cssVar("--stack-keyboard"), own(page), own(back), own(front)]).toEqual(["", "", "", "330px"]);
-    expect(rests).not.toContain(true);
+    expect([cssVar("--stack-keyboard"), own(page), own(back), own(front)]).toEqual(["", "", "", ""]);
     await landed();
     advance(600);
-    expect(cssVar("--stack-keyboard")).toBe("330px");
+    expect([cssVar("--stack-keyboard"), own(front)]).toEqual(["330px", "330px"]);
     expect(rests.at(-1)).toBe(true);
     field.blur();
     advance(0);
@@ -2229,12 +2233,12 @@ describe("drawn by the browser", () => {
     off();
   });
 
-  test("looked at as the finger comes down, it sets off before the page is laid out, unless that has changed since", async () => {
+  test("looked at as the finger comes down, it is not looked at again as the keyboard comes, unless it has changed since", async () => {
     const { bar, field, room } = chat();
     field.focus();
     viewport.set(384);
     await landed();
-    const again = async (between: () => void): Promise<boolean> => {
+    const again = async (between: () => void): Promise<number> => {
       field.blur();
       advance(16);
       await landed();
@@ -2244,21 +2248,25 @@ describe("drawn by the browser", () => {
       advance(16);
       expect([room(), cssVar("--stack-keyboard"), slides.length]).toEqual([0, "", 0]);
       between();
+      let looks = 0;
+      const { setProperty } = root().style;
+      root().style.setProperty = (name: string, value: string) => {
+        if (name === "--stack-keyboard") looks++;
+        setProperty.call(root().style, name, value);
+      };
       field.focus();
       viewport.set(384);
-      const isAhead = !root().hasAttribute("data-stack-gliding");
+      Reflect.deleteProperty(root().style, "setProperty");
       expect(slides.map((s) => s.el.id)).toEqual(["rows", "bar"]);
-      advance(50);
-      expect(root().hasAttribute("data-stack-gliding")).toBe(true);
       await landed();
       expect(room()).toBe(330);
-      return isAhead;
+      return looks;
     };
-    expect(await again(() => {})).toBe(true);
+    expect(await again(() => {})).toBe(0);
     const grown = (): void => {
       bar.getBoundingClientRect = () => ({ top: 633 - room(), bottom: 714 - room(), height: 81 }) as DOMRect;
     };
-    expect(await again(grown)).toBe(false);
+    expect(await again(grown)).toBe(1);
   });
 
   test("the way down: the page has its whole height at once, and what moves slides from where it was", async () => {
@@ -2277,7 +2285,7 @@ describe("drawn by the browser", () => {
     ]);
     // Not from where it was: the keyboard is on its way by the time iOS draws the page again, and it joins that there.
     for (const s of slides) {
-      expect(px(s.from)).toBeGreaterThan(-250);
+      expect(px(s.from)).toBeGreaterThan(-330);
       expect(px(s.from)).toBeLessThan(-100);
     }
     await landed();
@@ -2354,7 +2362,7 @@ describe("drawn by the browser", () => {
     expect(document.activeElement).not.toBe(field);
     expect(had).toEqual([undefined, undefined]);
     advance(32);
-    expect(slides.map((s) => s.movedTo())).toEqual([992, 992]); // half a frame before the end of its wait
+    expect(slides.map((s) => s.movedTo())).toEqual([952, 952]); // half a frame and the keyboard's own 40 ms before the end of its wait
   });
 
   test("the way down goes by the clock of the keyboard, however late the page gets to it", async () => {
@@ -2368,7 +2376,7 @@ describe("drawn by the browser", () => {
     // The page was busy as the timer was due.
     clock.now += 40;
     advance(0);
-    expect(slides.map((s) => s.began())).toEqual([lostAt, lostAt]);
+    expect(slides.map((s) => s.began())).toEqual([lostAt + 40, lostAt + 40]);
   });
 
   describe("a tap on a field", () => {
@@ -2423,6 +2431,20 @@ describe("drawn by the browser", () => {
       expect(slides).toHaveLength(2);
       await landed();
       expect(room()).toBe(330);
+    });
+
+    test("iOS tells of the keyboard before that sets off: later than the last time, the page waits as well", async () => {
+      const { field } = await known();
+      tap(field);
+      const at = clock.now;
+      advance(16);
+      const [slide] = slides;
+      const began = slide!.began()!;
+      advance(at + 132 - clock.now);
+      viewport.set(384);
+      // 45 ms from here to the end of its hold.
+      expect(slide!.hold - slide!.movedTo()!).toBeCloseTo(45);
+      expect(slide!.hold - (clock.now - began)).toBeLessThan(45);
     });
 
     test("with text it is left to iOS, which alone knows where the caret goes", async () => {

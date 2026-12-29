@@ -31,7 +31,7 @@ import { Looked } from "./Looked"
 import { useProjects } from "./Places"
 import { aboutQuery, canBrowse, diskFindQuery, diskQuery } from "./queries"
 import { useListed } from "./shown"
-import { askedAtom, give, placeOf, spotName, usePut, whyNot } from "./transfer"
+import { askedAtom, give, newFolder, placeOf, rename, spotName, usePut, whyNot } from "./transfer"
 import { childOf, countOf, homeOf, kindOf, nameOf, parentOf, type Spot, thingsOf, topsOf, weightOf } from "./where"
 import "./disk.css"
 
@@ -54,8 +54,8 @@ export const DiskFolderDialog: OverlayComponent = ({ overlay, close }) => {
   const { spot, place } = aboutIn(overlay.param)
   const [, choose] = useChosen(aboutIn(overlay.param).tab, `${spot.on} ${spot.path}`)
   const making = useMutation({
-    ...nodeMutation("folder/create", place?.node),
-    onSuccess: (_folder, { name }) => {
+    mutationFn: (name: string) => newFolder(place!, spot.path, name),
+    onSuccess: (_made, name) => {
       choose({ names: [name], last: name, from: name })
       close()
     },
@@ -71,7 +71,7 @@ export const DiskFolderDialog: OverlayComponent = ({ overlay, close }) => {
         action="Create"
         busy={making.isPending}
         error={making.error}
-        onRename={(name) => making.mutate({ path: spot.path, name })}
+        onRename={(name) => making.mutate(name)}
         onSame={close}
       />
     </>
@@ -83,12 +83,12 @@ export const DiskRenameDialog: OverlayComponent = ({ overlay, close }) => {
   const { tab, spot, place } = aboutIn(overlay.param)
   const [, choose] = useChosen(tab, `${spot.on} ${parentOf(spot.path)}`)
   const renaming = useMutation({
-    ...nodeMutation("disk/rename", place?.node),
-    onSuccess: (path) => {
-      const name = nameOf(path)
-      choose({ names: [name], last: name, from: name })
-      close()
-    },
+    mutationFn: (to: string) =>
+      rename(place!, spot.path, to, (path) => {
+        const name = nameOf(path)
+        choose({ names: [name], last: name, from: name })
+      }),
+    onSuccess: close,
   })
   if (!place) return <Away />
   return (
@@ -101,7 +101,7 @@ export const DiskRenameDialog: OverlayComponent = ({ overlay, close }) => {
         selects={nameOf(spot.path).lastIndexOf(".")}
         busy={renaming.isPending}
         error={renaming.error}
-        onRename={(name) => renaming.mutate({ path: spot.path, name })}
+        onRename={(name) => renaming.mutate(name)}
         onSame={close}
       />
     </>
@@ -202,7 +202,7 @@ export const DiskSendDialog: OverlayComponent = ({ overlay, close }) => {
   const put = usePut()
   if (!place) return <Away />
   if (names.length === 0) return <Title>Nothing is chosen</Title>
-  const paths = names.map((name) => childOf(spot.path, name))
+  const paths = topsOf(names).map((name) => childOf(spot.path, name))
   const held = { from: spot.on, paths }
   const done = (go: () => void) => () => {
     close()

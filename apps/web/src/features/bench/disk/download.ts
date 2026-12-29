@@ -36,6 +36,8 @@ export async function download(place: Place, paths: string[], tab: string): Prom
     store.set(downloadsAtom, (all) => all.map((one) => (one.id === mine.id ? { ...one, ...to } : one)))
   store.set(downloadsAtom, (all) => [...all, mine])
   try {
+    const rootOf = new Map(paths.map((path) => [nameOf(path), path]))
+    if (rootOf.size < paths.length) throw new Error("Two of these have the same name. Download them one by one")
     const { items } = await node.request("disk/walk", { paths })
     // A link leads nowhere on another computer.
     const kept = items.filter(({ is }) => is !== "link")
@@ -45,7 +47,6 @@ export async function download(place: Place, paths: string[], tab: string): Prom
     if (kept.length > MOST_ZIPPED) throw new Error("These are too many files at once. Pack them into one first")
     change({ bytes })
     let done = 0
-    const rootOf = new Map(paths.map((path) => [nameOf(path), path]))
     const read = async ({ path, version, bytes: size }: DiskItem) => {
       const [top = "", ...rest] = path.split("/")
       const at = [rootOf.get(top)!, ...rest].join("/")

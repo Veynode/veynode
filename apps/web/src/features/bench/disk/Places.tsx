@@ -1,15 +1,26 @@
 import { useQuery } from "@tanstack/react-query"
 import type { Session } from "@veynode/protocol"
-import { ContextMenu, ContextMenuTrigger, DropdownMenuContent, DropdownMenuItem, Sticker } from "@veynode/ui"
-import { atom, useAtom } from "jotai"
-import { ArrowDownToLineIcon, FileTextIcon, FolderIcon, MonitorIcon } from "lucide-react"
+import {
+  Button,
+  ContextMenu,
+  ContextMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+  Sticker,
+} from "@veynode/ui"
+import { atom, useAtom, useAtomValue } from "jotai"
+import { ArrowDownToLineIcon, ChevronDownIcon, FileTextIcon, FolderIcon, MonitorIcon } from "lucide-react"
 import { type ReactNode, useEffect } from "react"
 
 import { useNodes } from "../../../data/node"
 import { isPlaceHeld, type Place, placeKey } from "../../../data/nodes"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { isMac } from "../../../shell/shortcuts"
-import { dropsAt } from "./held"
+import { dropsAt, isHeldAtom } from "./held"
 import { canBrowse, placesQuery } from "./queries"
 import { homeOf, nameOf, recentFolders, type Spot } from "./where"
 
@@ -168,28 +179,61 @@ function PlaceRow({
   )
 }
 
-/** In the place of that where there is no room for it. */
-export function ComputerChips({ at, onGo }: { at: string | undefined; onGo: Go }) {
+/** Where there is no room for those beside the folder: the computer it is on, and the others to go to. */
+export function ComputerMenu({ at, onGo }: { at: Place; onGo: Go }) {
   const { places } = useNodes()
   if (places.length < 2) return null
   return (
-    <div data-part="chips">
-      {places.map((place) => {
-        const home = homeOf(place)
-        return (
-          <button
-            key={placeKey(place)}
-            type="button"
-            aria-pressed={at === placeKey(place)}
-            disabled={home === undefined}
-            onClick={() => home !== undefined && onGo({ place, path: home })}
-            {...dropsAt({ on: placeKey(place), path: "" }, "row", "click")}
-          >
-            <ComputerIcon place={place} size={20} />
-            {place.name}
-          </button>
-        )
-      })}
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button variant="ghost" size="sm" data-part="computer" aria-label={`On ${at.name}`} title="Other computers" />
+        }
+      >
+        <ComputerIcon place={at} size={20} />
+        <ChevronDownIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-52">
+        <DropdownMenuRadioGroup value={placeKey(at)}>
+          {places.map((place) => {
+            const home = homeOf(place)
+            return (
+              <DropdownMenuRadioItem
+                key={placeKey(place)}
+                value={placeKey(place)}
+                disabled={home === undefined}
+                closeOnClick
+                onClick={() => home !== undefined && onGo({ place, path: home })}
+              >
+                <ComputerIcon place={place} size={20} />
+                {place.name}
+              </DropdownMenuRadioItem>
+            )
+          })}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** There, only while files are held: the computers to drop them on, over the files, so that nothing moves away. */
+export function ComputerDrops() {
+  const { places } = useNodes()
+  const isHeld = useAtomValue(isHeldAtom)
+  if (places.length < 2 || !isHeld) return null
+  return (
+    <div data-part="drops">
+      {places.map((place) => (
+        <button
+          key={placeKey(place)}
+          type="button"
+          disabled={homeOf(place) === undefined}
+          {...dropsAt({ on: placeKey(place), path: "" }, "row")}
+        >
+          <ComputerIcon place={place} size={20} />
+          {place.name}
+        </button>
+      ))}
     </div>
   )
 }

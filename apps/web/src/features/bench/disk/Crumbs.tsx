@@ -35,7 +35,11 @@ export function Crumbs({
             onClick={() => onGo({ place, path: part.path })}
             {...dropsAt({ on: placeKey(place), path: part.path }, "row", "click")}
           >
-            {i === 0 && <ComputerIcon place={place} size={20} />}
+            {i === 0 && (
+              <span data-part="own">
+                <ComputerIcon place={place} size={20} />
+              </span>
+            )}
             {part.name}
           </button>
         </Fragment>

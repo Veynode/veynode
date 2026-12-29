@@ -4,6 +4,7 @@ import { type StickerKind, toast } from "@veynode/ui"
 import { atom, getDefaultStore } from "jotai"
 import { useCallback } from "react"
 
+import { Disconnected } from "../../../data/link"
 import { madeId, nodes, type NodeStore } from "../../../data/node"
 import { type Place, placeKey } from "../../../data/nodes"
 import { unsent } from "../../../data/unsent"
@@ -11,7 +12,7 @@ import { useAppNavigator } from "../../../navigation"
 import { connected } from "../../../shell/connected"
 import { tell } from "../../../shell/tell"
 import { canBrowse, showNow } from "./queries"
-import { goesTo, type Held, homeOf, nameOf, OUTSIDE, parentOf, type Spot, thingsOf } from "./where"
+import { childOf, goesTo, type Held, homeOf, nameOf, OUTSIDE, parentOf, type Spot, thingsOf } from "./where"
 
 /** What this page has begun, for the tab it was begun in. How far it is, its computer tells. */
 export type Job = { id: string; on: string; tab: string | undefined; things: string; to: string }
@@ -107,7 +108,7 @@ async function follow(job: Job, node: NodeStore, begin: () => Promise<boolean>):
     if (!(await begin())) return undefined
     const copy = await over(node, job.id)
     if (copy?.is === "failed") throw new Error(copy.why ?? "Not all of this could be copied")
-    if (!copy) throw new Error(`Veynode was started again there. ${job.things} may not have been copied`)
+    if (!copy) throw new Error(`Nobody knows there any more how it went. ${job.things} may not have been copied`)
     return copy
   } finally {
     store.set(jobsAtom, (all) => all.filter((one) => one !== job))
@@ -123,21 +124,18 @@ function undoable(
   undo: () => Promise<unknown>,
   again: () => Promise<unknown>,
 ): void {
-  // Once: by the toast, or by the keys, also when it is gone.
-  let isDone = false
-  const once = async () => {
-    if (isDone) return
-    isDone = true
+  // By the toast, or by the keys, also when it is gone.
+  const byKeys = async () => {
     close()
     await undo()
   }
   const close = toast.undo(
     title,
-    () => void takeBack(step).catch(tell),
+    () => void inTurn(() => takeBack(step)).catch(tell),
     () => {},
     { sticker },
   )
-  const step = canUndo(once, again)
+  const step = canUndo(byKeys, again)
 }
 
 /** `again`: does it once more, and says then itself how that is taken back. */
@@ -159,27 +157,80 @@ export function cannotUndo(): void {
   done = []
   undone = []
 }
+/** One after the other: a folder that was made goes only once what was moved into it is back. */
+let turn: Promise<unknown> = Promise.resolve()
+function inTurn(work: () => Promise<void>): Promise<void> {
+  const mine = turn.then(work)
+  turn = mine.catch(() => {})
+  return mine
+}
 async function takeBack(step: Step): Promise<void> {
-  if (!done.includes(step)) return
+  if (!done.includes(step)) throw new Error("This cannot be taken back any more")
+  try {
+    await step.undo()
+  } catch (error) {
+    // Without a connection it can be tried once more. Else what was done before it may rest on what is still there.
+    if (!(error instanceof Disconnected)) cannotUndo()
+    throw error
+  }
   done = done.filter((one) => one !== step)
-  await step.undo()
   undone.push(step)
 }
-export function undoLast(): void {
-  const step = done.at(-1)
-  if (step) takeBack(step).catch(tell)
+export const undoLast = (): void =>
+  void inTurn(async () => {
+    const step = done.at(-1)
+    if (step) await takeBack(step)
+  }).catch(tell)
+export const redoLast = (): void =>
+  void inTurn(async () => {
+    const step = undone.at(-1)
+    if (!step) return
+    isAgain = true
+    try {
+      await step.again()
+      undone = undone.filter((one) => one !== step)
+    } catch (error) {
+      if (!(error instanceof Disconnected)) undone = []
+      throw error
+    } finally {
+      isAgain = false
+    }
+  }).catch(tell)
+
+/** Done once more, it does not ask: the person has seen what was there the first time. */
+async function putAgain(put: () => Promise<Put>): Promise<void> {
+  const { same } = await put()
+  if (same.length > 0) throw new Error(`${thingsOf(same)} is there again by now`)
 }
-export async function redoLast(): Promise<void> {
-  const step = undone.pop()
-  if (!step || isAgain) return
-  isAgain = true
-  try {
-    await step.again()
-  } catch (error) {
-    tell(error as Error)
-  } finally {
-    isAgain = false
-  }
+
+/** `shows`: hears where it is, each time that it has got another name. */
+export async function rename(place: Place, path: string, name: string, shows: (path: string) => void): Promise<void> {
+  const { node } = place
+  const made = await node.request("disk/rename", { path, name })
+  canUndo(
+    async () => {
+      await node.request("disk/rename", { path: made, name: nameOf(path) })
+      await showNow(place, [path])
+      shows(path)
+    },
+    () => rename(place, path, name, shows),
+  )
+  shows(made)
+  await showNow(place, [made])
+}
+
+export async function newFolder(place: Place, path: string, name: string): Promise<void> {
+  const { node } = place
+  await node.request("folder/create", { path, name })
+  const made = [childOf(path, name)]
+  canUndo(
+    async () => {
+      await node.request("disk/trash", { paths: made })
+      await showNow(place, made)
+    },
+    () => newFolder(place, path, name),
+  )
+  await showNow(place, made)
 }
 
 /** `same`: what is there by the same name, and then nothing was done. `made`: where they are now. */
@@ -212,7 +263,7 @@ async function move(held: Held, place: Place, to: Spot, same: SameName | undefin
             if (nameOf(path) !== nameOf(paths[i]!)) await node.request("disk/rename", { path, name: nameOf(paths[i]!) })
         await showNow(place, [...paths, ...made])
       },
-      () => move(held, place, to, same),
+      () => putAgain(() => move(held, place, to, same)),
     )
   return answer
 }
@@ -252,7 +303,7 @@ async function copy(
         await node.request("disk/trash", { paths: done.made })
         await showNow(there, done.made)
       },
-      () => copy(held, from, there, to, same, tab),
+      () => putAgain(() => copy(held, from, there, to, same, tab)),
     )
   return { same: names, made: done.made }
 }

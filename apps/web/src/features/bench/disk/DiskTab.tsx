@@ -62,13 +62,14 @@ import { BesideContext } from "../beside"
 import type { Tab } from "../look"
 import { paramOf } from "../tab-menu"
 import { useOpenTab } from "../use-tabs"
+import { useTalk } from "../use-talk"
 import { pullBand, startsBand } from "./band"
 import { type Chosen, choose, NOTHING, step, stepRow, stillThere, useChosen } from "./chosen"
 import { Crumbs } from "./Crumbs"
 import { diskParam } from "./dialogs"
 import { canDownload, download } from "./download"
-import { dropsAt, hold, isHolding, type Target } from "./held"
-import { ComputerChips, type Folder, type Opens, Places } from "./Places"
+import { askMenu, dropsAt, hold, isHolding, type Target } from "./held"
+import { ComputerDrops, ComputerMenu, type Folder, type Opens, Places } from "./Places"
 import { DiskColumns } from "./Columns"
 import { DiskGallery } from "./Gallery"
 import { DiskIcons } from "./Icons"
@@ -81,12 +82,13 @@ import { foldersFirstAtom, openedAtom, openedKey, orderAtom, showsHiddenAtom, us
 import { useTrail } from "./trail"
 import {
   cannotUndo,
-  canUndo,
   copiedAtom,
   give,
   MOST_TABS,
+  newFolder,
   placeOf,
   redoLast,
+  rename as renameIt,
   toTrash,
   undoLast,
   usePut,
@@ -176,7 +178,7 @@ export function DiskTab({ session, tab }: { session: Session; tab: Tab<"disk"> }
     <div data-slot="disk">
       <Places at={place && { on: placeKey(place), path }} onGo={go} opens={openFolder} />
       <div data-part="folder">
-        <ComputerChips at={place && placeKey(place)} onGo={go} />
+        <ComputerDrops />
         {place ? (
           <FolderOf
             key={placeKey(place)}
@@ -190,7 +192,11 @@ export function DiskTab({ session, tab }: { session: Session; tab: Tab<"disk"> }
             opens={openFolder}
           />
         ) : (
-          <Empty title="This computer is not in your account any more" sticker="monitor" state="gone" />
+          <Empty title="This computer is not in your account any more" sticker="monitor" state="gone">
+            <Button variant="outline" onClick={() => go({ place: own, path: session.cwd })}>
+              Go to {own.name}
+            </Button>
+          </Empty>
         )}
         <Shelf tab={key} on={place && placeKey(place)} />
       </div>
@@ -400,11 +406,26 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     void bring({ from: copied.from, paths: copied.paths, ...(!moves && { copies: true as const }) })
     if (copied.cuts) setCopied(undefined)
   }
-  const twice = () => paths.length > 0 && void bring({ from: on, paths, copies: true })
+  /** Each beside the first one, which may be in a folder that is opened in place. */
+  const twice = async () => {
+    const made: string[] = []
+    for (const folder of new Set(paths.map((one) => parentOf(one) ?? one))) {
+      const those = paths.filter((one) => parentOf(one) === folder)
+      // oxlint-disable-next-line no-await-in-loop
+      made.push(...(await put({ from: on, paths: those, copies: true }, { on, path: folder }, tab)))
+    }
+    const come = made.map((one) => one.slice(childOf(path, "").length))
+    if (come.length > 0 && chosenNow.current === kept) change({ names: come, last: come.at(-1), from: come[0] })
+  }
   const trash = () => {
     if (paths.length > 0) void toTrash(place, paths).catch(tell)
   }
   const send = () => dialog("disk-send")
+  const talk = useTalk()
+  const addToChat = () => {
+    give({ from: on, paths }, session.id, tab)
+    talk.show()
+  }
   const rename = () => {
     const [name] = chosen.names
     if (name === undefined || chosen.names.length > 1) return
@@ -416,24 +437,10 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     box.current?.focus({ preventScroll: true })
     if (to === undefined || !naming) return setNaming(undefined)
     const { name } = naming
-    const next = name.slice(0, name.lastIndexOf("/") + 1) + to
+    const before = name.slice(0, name.lastIndexOf("/") + 1)
     setNaming({ name, to })
     try {
-      const made = await place.node.request("disk/rename", { path: childOf(path, name), name: to })
-      const undo = async () => {
-        await place.node.request("disk/rename", { path: made, name: nameOf(name) })
-        await showNow(place, [made])
-        chooseOne(name)
-      }
-      const again = async () => {
-        await place.node.request("disk/rename", { path: childOf(path, name), name: to })
-        canUndo(undo, again)
-        await showNow(place, [made])
-        chooseOne(next)
-      }
-      canUndo(undo, again)
-      chooseOne(next)
-      await showNow(place, [made])
+      await renameIt(place, childOf(path, name), to, (at) => chooseOne(before + nameOf(at)))
     } catch (error) {
       setNaming(undefined)
       tell(error as Error)
@@ -448,20 +455,12 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       "untitled folder",
     )
     try {
-      const made = childOf(path, name)
-      const create = async () => {
-        await place.node.request("folder/create", { path, name })
-        canUndo(async () => {
-          await place.node.request("disk/trash", { paths: [made] })
-          await showNow(place, [made])
-        }, create)
-        await showNow(place, [made])
-      }
-      await create()
+      await newFolder(place, path, name)
       if (into) {
-        await place.node.request("disk/move", { paths, to: childOf(path, name) })
-        // It gets another name in a moment, where nothing would find them to bring them back.
+        // It gets another name in a moment, where nothing would find them to bring them back. And before they are in it:
+        // if not all of them get there, the folder would take the others along to the Trash.
         cannotUndo()
+        await place.node.request("disk/move", { paths, to: childOf(path, name) })
       }
       await showNow(place, [childOf(path, name), ...(into ? paths : [])])
       chooseOne(name)
@@ -500,10 +499,6 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     const paths = pathsOf(held, folder)
     return { held: { from: on, paths }, folders: paths.filter((path) => folders.includes(path)), tab }
   }
-  const askMenu = ({ x: clientX, y: clientY }: { x: number; y: number }) =>
-    document
-      .elementFromPoint(clientX, clientY)
-      ?.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX, clientY }))
   const handsOf = (folder: string, all: DiskEntry[], there: Chosen): Hands => ({
     label: folder === path ? tab : `${tab} ${folder}`,
     folder: { on, path: folder },
@@ -600,8 +595,8 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       if (e.key === "]") return trail.forward?.()
       // On a Mac Alt makes another letter of it.
       if (e.code === "KeyV" && (copied || e.altKey)) return paste(e.altKey || undefined)
-      if (letter === "z" && !e.altKey) return e.shiftKey ? void redoLast() : undoLast()
-      if (letter === "y" && !isMac()) return void redoLast()
+      if (letter === "z" && !e.altKey) return e.shiftKey ? redoLast() : undoLast()
+      if (letter === "y" && !isMac()) return redoLast()
       if (e.code === "KeyA" && e.altKey) return setChosen(NOTHING)
       if (e.code === "KeyC" && e.altKey) return copyPaths()
       if (letter === "n" && e.shiftKey) return void makeFolder()
@@ -617,7 +612,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       if (letter === "a") return setChosen({ names, last: names.at(-1), from: names[0] })
       if (letter === "c") return copy()
       if (letter === "x" && !isMac()) return copy(true)
-      if (letter === "d") return twice()
+      if (letter === "d") return void twice()
       if (letter === "i") return showAbout()
       if (letter === "f") return dialog("disk-find")
       return false
@@ -698,7 +693,10 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
             ? [
                 "line" as const,
                 { label: `Paste ${thingsOf(copied.paths)}`, keys: "Main+V", onChoose: () => paste() },
-                ...(copied.cuts ? [] : [{ label: "Move here", keys: "Alt+Main+V", onChoose: () => paste(true) }]),
+                // From another computer they are only copied.
+                ...(copied.cuts || copied.from !== on
+                  ? []
+                  : [{ label: "Move here", keys: "Alt+Main+V", onChoose: () => paste(true) }]),
               ]
             : []),
         ]
@@ -741,9 +739,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
           "line",
           { label: "Send to…", onChoose: send },
           ...(canSave ? [{ label: "Download", onChoose: save }] : []),
-          ...(session.agent === undefined
-            ? []
-            : [{ label: "Add to this chat", onChoose: () => give({ from: on, paths }, session.id, tab) }]),
+          ...(session.agent === undefined ? [] : [{ label: "Add to this chat", onChoose: addToChat }]),
         ]
   /** What was chosen in the menu, which is done once that is gone. */
   const picked = useRef<Item>(undefined)
@@ -803,6 +799,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   )
   return (
     <>
+      {talk.mark}
       <header data-part="head" onMouseDown={keepKeys}>
         {!phone && (
           <div data-part="trail">
@@ -814,6 +811,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
             </Tool>
           </div>
         )}
+        <ComputerMenu at={place} onGo={onGo} />
         <Crumbs place={place} path={path} home={homeOf(place)} onGo={onGo} />
         <Tool label="Search all computers" onClick={() => dialog("disk-find")}>
           <SearchIcon />

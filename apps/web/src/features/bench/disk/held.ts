@@ -27,6 +27,7 @@ type Now = Files & { over: Over | undefined }
 
 /** The files that the person holds. `HeldFiles` draws them. */
 export const heldAtom = atom<Now | undefined>(undefined)
+export const isHeldAtom = atom((get) => get(heldAtom) !== undefined)
 const store = getDefaultStore()
 
 /** So far a mouse goes until it drags, and a finger may tremble. */
@@ -97,8 +98,10 @@ function find(files: Files): Found | undefined {
   const chat = session ?? element.dataset.chat
   const isStrip = drop === undefined && strip !== undefined
   if (drop === undefined && chat === undefined && !isStrip && !taker) return { element }
-  const [on = "", path = ""] = (drop ?? "").split("\n")
-  const target = taker ?? (isStrip ? "strip" : drop === undefined ? { chat: chat! } : { spot: { on, path } })
+  // There may be a line break in the name of a folder, too.
+  const [on = "", ...path] = (drop ?? "").split("\n")
+  const target =
+    taker ?? (isStrip ? "strip" : drop === undefined ? { chat: chat! } : { spot: { on, path: path.join("\n") } })
   const says =
     target === "strip"
       ? saysOfStrip(held, folders, strip || undefined)
@@ -157,6 +160,12 @@ export function hold(
 ): void {
   if (event.button === 0 && !event.ctrlKey) follows(event, take, onLand, onRest)
 }
+
+/** A finger rested there: it gets the menu that a mouse has with its other button. */
+export const askMenu = ({ x: clientX, y: clientY }: Point) =>
+  document
+    .elementFromPoint(clientX, clientY)
+    ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX, clientY }))
 
 /** Files that are dragged already, such as out of a picture of a screen, by a mouse that is down. */
 export const goOnHolding = (mouse: PointerEvent, files: Files, onLand: (held: Held, target: Target) => void): void =>

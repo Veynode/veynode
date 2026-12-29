@@ -91,6 +91,7 @@ import type { KnownAgents } from "./known-agents";
 import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
 import { type Around, BaseSession } from "./base-session";
+import { lacksAws } from "./claude-aws";
 import { STOP_TASK, stopItself, TASKS_WANTED } from "./claude-tasks";
 import { ClaudeWriting, WRITING_WANTED } from "./claude-writing";
 import { ClaudeTimers } from "./claude-timers";
@@ -2182,9 +2183,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     return failureOf(error, agent) ?? (error instanceof Error ? error.message : String(error));
   }
 
-  #logFailure(why: Failure | string): void {
-    const { id, name: agent, signIn: advice, isAdded: canSignIn } = this.#program;
-    if (typeof why === "string") return this.log({ type: "error", message: why, failure: { kind: "other", agent } });
+  #logFailure(said: Failure | string): void {
+    const { id, name: agent, signIn, isAdded: canSignIn } = this.#program;
+    if (typeof said === "string") return this.log({ type: "error", message: said, failure: { kind: "other", agent } });
+    const through = this.#program.through?.();
+    const why = through && lacksAws(said) ? { ...said, kind: "sign_in" as const } : said;
+    const advice = through?.signIn ?? signIn;
     if (why.kind === "sign_in") {
       this.#program.onSignedOut?.();
       this.#agents.answered(this.#program.id, false);

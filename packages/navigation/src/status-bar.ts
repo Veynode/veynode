@@ -68,11 +68,12 @@ export function watchStatusBar(): () => void {
   const onScroll = (): void => {
     // iOS takes no order while it scrolls: what is put back meanwhile flickers, and ends up in the wrong place.
     if (!isRising) {
-      const isTap =
-        windowPan() < -0.5 &&
-        performance.now() >= busy &&
-        !document.documentElement.hasAttribute("data-stack-keyboard");
-      if (!isTap) return holdWindow();
+      const pan = windowPan();
+      const now = performance.now();
+      const isMoved = now < busy || document.documentElement.hasAttribute("data-stack-keyboard");
+      // A flick on the composer goes on moving the window long after the finger has left: until that is still, no tap.
+      if (isMoved && Math.abs(pan) > 0.5) busy = Math.max(busy, now + AFTER_TOUCH);
+      if (isMoved || pan >= -0.5) return holdWindow();
       isRising = true;
       if (performance.now() - backAt > AGAIN) toTop();
     }

@@ -77,6 +77,19 @@ test("a window that a finger or the keyboard moves is put back at once", () => {
   document.documentElement.removeAttribute("data-stack-keyboard");
 });
 
+test("a flick that goes on moving the window after the finger has left is no tap, however long it lasts", () => {
+  finger("touchstart", 1);
+  finger("touchend", 0);
+  for (let i = 0; i < 20; i++) {
+    jest.advanceTimersByTime(50);
+    moved(56);
+  }
+  expect([ups, y]).toEqual([0, 72]);
+  jest.advanceTimersByTime(400);
+  moved(56);
+  expect(ups).toBe(1);
+});
+
 test("beside a frame nothing goes up: a finger in there moves the window too", () => {
   const frame = document.createElement("iframe");
   frame.getBoundingClientRect = () =>

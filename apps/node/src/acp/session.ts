@@ -428,6 +428,7 @@ export class AgentSession extends BaseSession implements Correspondent {
         const tab = this.bench.state.tabs.find(({ id }) => id === tabId);
         if (tab && !this.#parent) this.atWork.uses(tab);
       },
+      onLook: (tabId) => this.atWork.looksAt(tabId),
       keep: (name, data) => {
         const file = { type: "file" as const, name, data: Buffer.from(data).toString("base64") };
         return this.store.keepFile(record.session.id, file).uri;

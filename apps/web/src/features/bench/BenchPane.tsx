@@ -40,10 +40,7 @@ export function BenchPane({
     <div
       data-pane={id}
       className="flex min-h-0 min-w-0 flex-1 flex-col"
-      onPointerDownCapture={() => {
-        if (front) node.keepTab(session.id, front.id)
-        onUse()
-      }}
+      onPointerDownCapture={onUse}
       onFocusCapture={onUse}
       onClick={useLinks(session.id)}
     >
@@ -59,7 +56,12 @@ export function BenchPane({
         active={front?.id}
       />
       {notice}
-      <div data-content="" className="flex min-h-0 flex-1 flex-col">
+      <div
+        data-content=""
+        className="flex min-h-0 flex-1 flex-col"
+        // Not in the row of tabs: who goes from this one to another there may never have wanted it.
+        onPointerDownCapture={() => front && node.keepTab(session.id, front.id)}
+      >
         {front && front.kind !== "blank" ? (
           <TabPanel key={front.id} sessionId={session.id} tab={front}>
             {contentOf(front, session, fromAbove)}

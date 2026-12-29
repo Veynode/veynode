@@ -86,10 +86,11 @@ test("with the end of a turn only the page used last stays, and those the person
   expect(shown()).toEqual([a, c, "desktop"]);
   // Whoever brings one back wants it.
   bench.reopen(b);
-  opens("http://localhost:4/");
+  const d = opens("http://localhost:4/");
+  opens("https://example.com/");
+  atWork.looksAt(d);
   atWork.end();
-  expect(shown()).toHaveLength(4);
-  expect(shown()).toContain(b);
+  expect(new Set(shown())).toEqual(new Set([b, c, "desktop", d]));
   bench.end();
 });
 

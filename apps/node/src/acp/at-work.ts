@@ -70,6 +70,11 @@ export class AtWork {
     this.#isUsed(id);
   }
 
+  /** The agent looks at a page: nothing for the person to watch, but it may be the one it used last. */
+  looksAt(id: string): void {
+    if (this.#mine.some((tab) => tab.id === id)) this.#isUsed(id);
+  }
+
   /** The turn is over. Of the web pages only the one used last stays. */
   end(): void {
     const pages = this.#mine.filter(({ kind }) => kind === "web");

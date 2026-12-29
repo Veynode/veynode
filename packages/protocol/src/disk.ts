@@ -8,6 +8,8 @@ export type DiskEntry = {
   changed: number;
   /** The system or its name says that it is not shown without being asked for. */
   hidden?: true | undefined;
+  /** It is only in the cloud so far, and comes as soon as somebody reads it. */
+  away?: true | undefined;
 };
 
 /** `path` and `parent` have `/` on every system. `more`: these are not all. `isKept`: as in `Folder`. */

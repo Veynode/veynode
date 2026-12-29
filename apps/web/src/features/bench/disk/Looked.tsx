@@ -22,13 +22,11 @@ import { linesOf } from "../file/places"
 import { MOST_SAVED } from "../file/saved-as"
 import { followLinks } from "../follow-links"
 import { LARGE, Thumb } from "./Preview"
-import { aboutQuery, lookQuery } from "./queries"
+import { aboutQuery, lookQuery, useStays } from "./queries"
 import { kindOf, nameOf, weightOf } from "./where"
 
 /** Nobody reads more of a file that they have not opened. */
 const MOST_READ = 40_000
-/** Who goes on to the next one sooner than this has not looked at it, and it does not have to come. */
-const STAYS_MS = 120
 
 /** How large it would like to be, in px. `free`: it may as well have another shape. */
 export type Wish = Size & { free?: true }
@@ -48,11 +46,7 @@ type LookedProps = {
 export function Looked(props: LookedProps) {
   const { place, path, entry } = props
   const { name, folder, changed } = entry
-  const [stays, setStays] = useState(false)
-  useEffect(() => {
-    const timer = setTimeout(() => setStays(true), STAYS_MS)
-    return () => clearTimeout(timer)
-  }, [])
+  const stays = useStays(path)
   const { data, error } = useQuery({
     ...lookQuery(place, path, changed, LARGE),
     ...((folder || !stays) && { enabled: false }),

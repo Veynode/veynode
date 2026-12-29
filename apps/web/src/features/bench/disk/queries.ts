@@ -1,6 +1,6 @@
 import { type QueryClient, queryOptions, useQueryClient } from "@tanstack/react-query"
 import { BROWSES_SINCE, type DiskFolder } from "@veynode/protocol"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 
 import { type Place, placeKey } from "../../../data/nodes"
 import { parentOf } from "./where"
@@ -63,6 +63,17 @@ export const lookQuery = (place: Place, path: string, changed: number, most: num
     enabled: canBrowse(place),
     staleTime: Number.POSITIVE_INFINITY,
   })
+
+/** Who goes on to the next one sooner than this has not looked at it, and it does not have to come. */
+const STAYS_MS = 120
+export function useStays(path: string): boolean {
+  const [at, setAt] = useState<string>()
+  useEffect(() => {
+    const timer = setTimeout(() => setAt(path), STAYS_MS)
+    return () => clearTimeout(timer)
+  }, [path])
+  return at === path
+}
 
 export const aboutQuery = (place: Place | undefined, path: string) =>
   queryOptions({

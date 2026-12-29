@@ -73,6 +73,10 @@ export class Copying {
     this.#options = options;
   }
 
+  get isAtWork(): boolean {
+    return this.all.some(({ is }) => is === "going" || is === "waiting");
+  }
+
   /** Also of those that no change tells of any more. */
   get all(): DiskCopy[] {
     return [...this.#jobs.values()].map(({ copy }) => copy);
@@ -160,7 +164,9 @@ export class Copying {
     const coming = join(folder, COMING + crypto.randomUUID().slice(0, 8));
     this.#coming.add(coming);
     try {
-      await mkdir(coming, { mode: 0o700 });
+      await mkdir(coming, { mode: 0o700 }).catch((error: unknown) => {
+        throw refused(error, basename(folder));
+      });
       await this.#fetch(items, tops, coming, source, copy, signal);
       if (same === "replace" && (await sameNames(folder, [...tops.keys()])).length > 0) copy.replaced = true;
       for (const [name, path] of tops) {

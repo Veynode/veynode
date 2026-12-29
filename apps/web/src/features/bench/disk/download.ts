@@ -4,6 +4,7 @@ import { atom, getDefaultStore } from "jotai"
 
 import { madeId } from "../../../data/node"
 import type { Place } from "../../../data/nodes"
+import { holdPage } from "../../../data/page-work"
 import { tell } from "../../../shell/tell"
 import { typeOfFile } from "../web/file-type"
 import { nameOf, parentOf } from "./where"
@@ -35,6 +36,7 @@ export async function download(place: Place, paths: string[], tab: string): Prom
   const change = (to: Partial<Download>) =>
     store.set(downloadsAtom, (all) => all.map((one) => (one.id === mine.id ? { ...one, ...to } : one)))
   store.set(downloadsAtom, (all) => [...all, mine])
+  const letGo = holdPage()
   try {
     const rootOf = new Map(paths.map((path) => [nameOf(path), path]))
     if (rootOf.size < paths.length) throw new Error("Two of these have the same name. Download them one by one")
@@ -84,6 +86,7 @@ export async function download(place: Place, paths: string[], tab: string): Prom
   } catch (error) {
     if (!stopping.signal.aborted) tell(error as Error)
   } finally {
+    letGo()
     store.set(downloadsAtom, (all) => all.filter(({ id }) => id !== mine.id))
   }
 }

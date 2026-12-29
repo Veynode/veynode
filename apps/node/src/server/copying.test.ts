@@ -189,8 +189,11 @@ test("files that only a page has come over, and go on when it is there again", a
   const waits = until(({ is }) => is === "waiting");
   lost();
   await waits;
+  // Veynode does not update itself meanwhile.
+  expect(all.isAtWork).toBe(true);
   connect();
   expect(await over()).toMatchObject({ is: "done", bytes: 6, made: [join(to, "app"), join(to, "b.txt")] });
+  expect(all.isAtWork).toBe(false);
   expect(readFileSync(join(to, "app/in/a.txt"), "utf8")).toBe("one");
 });
 

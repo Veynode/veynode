@@ -618,6 +618,9 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       return false
     }
     const act = (): unknown => {
+      // Held down too long, it is not to be done again and again.
+      const mayRepeat = e.key.startsWith("Arrow") || (isCommand && (letter === "z" || letter === "y"))
+      if (e.repeat && !mayRepeat && (isCommand || e.key === "Enter" || e.key === "Delete")) return
       if (isCommand) return command()
       if (isLooking) {
         if (e.key === "Escape") return endLook()

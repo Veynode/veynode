@@ -43,6 +43,8 @@ const REFUSED: Record<string, string> = {
   ENOENT: "This is not there any more",
   ENOSPC: "The disk is full",
   ENAMETOOLONG: "This name is too long",
+  // Such as from Linux, where large and small letters are not the same.
+  EEXIST: "Two of these have the same name here",
 };
 export function refused(error: unknown, name: string): Error {
   const why = REFUSED[codeOf(error)];
@@ -89,6 +91,9 @@ export async function listDisk(path: string, known?: string): Promise<DiskFolder
   return { ...place, version, entries, ...(more && { more }), ...(disk && { free: disk.bavail * disk.bsize }) };
 }
 
+/** A Mac keeps the size of what is in iCloud, and has nothing of it on the disk. Of a small file that may be so anyway. */
+const isAway = ({ size, blocks }: Stats) => process.platform === "darwin" && blocks === 0 && size > 64 * 1024;
+
 async function entryOf(folder: string, name: string): Promise<DiskEntry[]> {
   const path = join(folder, name);
   const own = await lstat(path).catch(() => undefined);
@@ -104,6 +109,7 @@ async function entryOf(folder: string, name: string): Promise<DiskEntry[]> {
       bytes: isFolder ? 0 : about.size,
       changed: Math.round(about.mtimeMs),
       ...(hidden && { hidden: true as const }),
+      ...(isAway(about) && { away: true as const }),
     },
   ];
 }
@@ -344,35 +350,47 @@ export async function moveOnDisk(
     if (there.length > 0) return { same: there, made: [] };
   }
   const made: string[] = [];
+  /** Of those that were moved. The names are the same to a Mac if only their letters are larger. */
+  const taken = new Set<string>();
+  const told = (error: unknown) => {
+    if (made.length === 0) throw error;
+    const { message } = error as Error;
+    throw new Error(`${message}. ${made.length} of ${from.length} were moved before that`, { cause: error });
+  };
   for (const path of from) {
     // Two of these may have the same name, and are not to replace each other.
-    const how = made.includes(plainPath(join(folder, basename(path)))) ? "both" : same;
-    const isNear = (await lstat(path)).dev === dev;
+    const how = taken.has(plain(basename(path))) ? "both" : same;
+    const about = await lstat(path).catch(() => undefined);
+    const isNear = !about || about.dev === dev;
     const near = isNear ? settle(path, folder, how) : Promise.reject(Object.assign(new Error(), { code: "EXDEV" }));
-    const at = await near.catch(async (error: unknown) => {
-      if (codeOf(error) !== "EXDEV") throw refused(error, basename(path));
-      // On another disk it is copied. What was there, here or by its name, goes once all of it has come.
-      const coming = join(folder, COMING + crypto.randomUUID().slice(0, 8));
-      try {
-        await mkdir(coming);
-        await cp(path, join(coming, basename(path)), {
-          recursive: true,
-          preserveTimestamps: true,
-          verbatimSymlinks: true,
-        });
-        const there = await settle(join(coming, basename(path)), folder, how);
-        if (there !== undefined)
-          await trash([path]).catch((cause: unknown) => {
-            throw new Error(`It was copied, but is still where it was: that disk has no Trash. ${basename(path)}`, {
-              cause,
-            });
+    const at = await near
+      .catch(async (error: unknown) => {
+        if (codeOf(error) !== "EXDEV") throw error;
+        // On another disk it is copied. What was there, here or by its name, goes once all of it has come.
+        const coming = join(folder, COMING + crypto.randomUUID().slice(0, 8));
+        try {
+          await mkdir(coming);
+          await cp(path, join(coming, basename(path)), {
+            recursive: true,
+            preserveTimestamps: true,
+            verbatimSymlinks: true,
           });
-        return there;
-      } finally {
-        await removeComing(coming);
-      }
-    });
-    if (at !== undefined) made.push(at);
+          const there = await settle(join(coming, basename(path)), folder, how);
+          if (there !== undefined)
+            await trash([path]).catch((cause: unknown) => {
+              throw new Error(`It was copied, but is still where it was: that disk has no Trash. ${basename(path)}`, {
+                cause,
+              });
+            });
+          return there;
+        } finally {
+          await removeComing(coming);
+        }
+      })
+      .catch((error: unknown) => told(refused(error, basename(path))));
+    if (at === undefined) continue;
+    made.push(at);
+    taken.add(plain(basename(path)));
   }
   return { same: [], made };
 }

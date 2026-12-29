@@ -413,7 +413,20 @@ export function serve(options: ServerOptions) {
   const staysForGiving = () => {
     clearTimeout(given);
     awake.set("gives files", true);
-    given = setTimeout(() => awake.set("gives files", false), GIVES_MS).unref();
+    given = setTimeout(() => {
+      given = undefined;
+      awake.set("gives files", false);
+    }, GIVES_MS).unref();
+  };
+  /** To another disk one takes as long as a copy. */
+  let moves = 0;
+  const moveFiles = async ({ paths, to, same }: Params<"disk/move">) => {
+    awake.set("moves files", ++moves > 0);
+    try {
+      return await moveOnDisk(paths, to, same);
+    } finally {
+      awake.set("moves files", --moves > 0);
+    }
   };
   const othersNow = () => others.all(name());
   const apps = new InstalledApps(options.macApps);
@@ -801,7 +814,10 @@ export function serve(options: ServerOptions) {
         signInTabs.isGoing() ||
         sessions.isDueWithin(DUE_MS) ||
         scheduled.isDueWithin(DUE_MS) ||
-        serversForOthers.isAtWork,
+        serversForOthers.isAtWork ||
+        copying.isAtWork ||
+        moves > 0 ||
+        given !== undefined,
       endsToo: options.updater.endsAll ? async () => sessions.withTerminals(await options.terminals.busy()) : undefined,
       tell: (update) => toAll({ event: "update", update }),
     });
@@ -1497,7 +1513,7 @@ export function serve(options: ServerOptions) {
     "disk/find": ({ text }) => findOnDisk(text),
     "disk/rename": ({ path, name }) => renameOnDisk(path, name),
     "disk/trash": ({ paths }) => done(trash(paths)),
-    "disk/move": ({ paths, to, same }) => moveOnDisk(paths, to, same),
+    "disk/move": moveFiles,
     "disk/copy": beginCopy,
     "disk/drag_soon": () => {
       desktop.dragSoon();

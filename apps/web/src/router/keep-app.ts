@@ -4,6 +4,7 @@ import { wouldLoseUnsent } from "../data/kept-unsent"
 import { pageIsOld, setPageOld } from "../data/new-page"
 import { node, nodes } from "../data/node"
 import { tooOld } from "../data/nodes"
+import { pageHasWork } from "../data/page-work"
 import { theRest } from "../shell/later"
 
 /** An app on a phone is not loaded for days, only looked at again: so often it asks then whether there is a new build. */
@@ -13,6 +14,7 @@ const LOOK_MS = 60_000
 const wouldLose = () =>
   wouldLoseUnsent() ||
   wouldLoseDrafts() ||
+  pageHasWork() ||
   // An MCP App that was used, also one out of sight, a dialog, which may have words in it, and who is about to sign in.
   document.querySelector("iframe:not([data-unused]), webview, [role=dialog], [role=alertdialog], [data-unfinished]") !==
     null

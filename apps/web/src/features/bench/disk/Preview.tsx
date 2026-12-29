@@ -3,7 +3,7 @@ import type { DiskEntry } from "@veynode/protocol"
 import { fileSticker, Sticker, whenOf } from "@veynode/ui"
 
 import type { Place } from "../../../data/nodes"
-import { lookQuery } from "./queries"
+import { lookQuery, useStays } from "./queries"
 import { countOf, kindOf, weightOf } from "./where"
 
 /** What the node makes a small copy of, or sends as it is. */
@@ -18,10 +18,10 @@ const MOST_READ = 20_000
 type Props = { place: Place; path: string; entry: DiskEntry }
 
 /** Its sticker, or of a picture what is in it. */
-export function Thumb({ place, path, entry: { name, folder, changed }, size }: Props & { size: number }) {
+export function Thumb({ place, path, entry: { name, folder, changed, away }, size }: Props & { size: number }) {
   const { data } = useQuery({
     ...lookQuery(place, path, changed, THUMB),
-    ...((folder || !PICTURE.test(name)) && { enabled: false }),
+    ...((folder || away || !PICTURE.test(name)) && { enabled: false }),
   })
   if (data?.kind === "picture")
     return <img data-part="thumb" src={`data:${data.mimeType};base64,${data.data}`} alt="" draggable={false} />
@@ -31,7 +31,11 @@ export function Thumb({ place, path, entry: { name, folder, changed }, size }: P
 /** What is in a file, without opening it. */
 export function Preview({ place, path, entry }: Props) {
   const { name, folder, changed } = entry
-  const { data, error } = useQuery({ ...lookQuery(place, path, changed, LARGE), ...(folder && { enabled: false }) })
+  const stays = useStays(path)
+  const { data, error } = useQuery({
+    ...lookQuery(place, path, changed, LARGE),
+    ...((folder || !stays) && { enabled: false }),
+  })
   if (data?.kind === "picture")
     return (
       <div data-part="preview">

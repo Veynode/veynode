@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
 import { Gives } from "./gives"
+import { pageHasWork } from "./page-work"
 
 test("a node gets the piece it asks for, and again on the next connection", async () => {
   const asked: [method: string, params: object][] = []
@@ -19,7 +20,10 @@ test("a node gets the piece it asks for, and again on the next connection", asyn
   expect(sent).toEqual([[channel, new Uint8Array([0, 0, 1, 2, 1, ...new TextEncoder().encode("ell")])]])
   gives.online()
   expect(asked).toEqual([["disk/give", { id: "copy", channel }]])
+  // Loaded anew, the page would have the files no more.
+  expect(pageHasWork()).toBe(true)
   close()
+  expect(pageHasWork()).toBe(false)
   gives.online()
   await gives.hear(channel, { id: 259, path: "app/a.txt", from: 0, bytes: 1 })
   expect(sent).toHaveLength(1)

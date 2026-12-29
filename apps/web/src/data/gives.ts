@@ -1,5 +1,7 @@
 import type { FileWanted, GivenItem, Method, Params, Results } from "@veynode/protocol"
 
+import { holdPage } from "./page-work"
+
 type Request = <M extends Method>(method: M, params: Params<M>) => Promise<Results[M]>
 
 /** Files that this page has: those that were dragged into it from the computer it is on. */
@@ -23,7 +25,9 @@ export class Gives {
   open(id: string, { items, files }: Bag): { from: { channel: number; items: GivenItem[] }; close: () => void } {
     const channel = ++this.#last
     this.#given.set(channel, { id, files })
+    const letGo = holdPage()
     const close = () => {
+      letGo()
       if (this.#given.delete(channel)) this.request("channel/close", { channel }).catch(() => {})
     }
     return { from: { channel, items }, close }

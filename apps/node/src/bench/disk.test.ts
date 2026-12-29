@@ -127,6 +127,17 @@ test("two of the same name that move together do not replace each other", async 
   const at = folder({ "x/a": "1", "y/a": "2", "to/b": "" });
   await moveOnDisk([join(at, "x/a"), join(at, "y/a")], join(at, "to"), "replace");
   expect(readdirSync(join(at, "to")).toSorted()).toEqual(["a", "a 2", "b"]);
+
+  const left = folder({ "x/a": "1", "y/a": "2", "to/a": "old" });
+  expect((await moveOnDisk([join(left, "x/a"), join(left, "y/a")], join(left, "to"), "skip")).made).toEqual([]);
+  expect(readdirSync(join(left, "to"))).toEqual(["a"]);
+});
+
+test("a move that ends halfway says how much of it was done", async () => {
+  const at = folder({ "x/a": "1", "to/b": "" });
+  // The second one goes along with the first.
+  await expect(moveOnDisk([join(at, "x"), join(at, "x/a")], join(at, "to"))).rejects.toThrow("1 of 2 were moved");
+  expect(readdirSync(join(at, "to")).toSorted()).toEqual(["b", "x"]);
 });
 
 test("a tree has each folder before what is in it, and a link as a link", async () => {

@@ -10,7 +10,8 @@ export function playFar(socket: PageSocket, computerId: string, mayGoStraight = 
       // As the node reads it: from no other node, and for no page of one.
       const stream = connection.open("")
       stream.onMessage = (data) => socket.hear(data)
-      stream.onClose = () => end()
+      // Also when the line broke.
+      stream.onClose = () => end(false)
       socket.send = (data) => {
         stream.send(data)
         sent()
@@ -19,6 +20,6 @@ export function playFar(socket: PageSocket, computerId: string, mayGoStraight = 
     aside: (stream) => (stream.onMessage = (data) => socket.hear(data)),
     closed: (code) => socket.lose(code),
   })
-  socket.close = end
+  socket.close = () => end()
   socket.giveUp = hurry
 }

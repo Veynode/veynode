@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, jest, setSystemTime, test } from "bun:test"
 import { Connection, type Identity, relayed, type SignedIn, type Stream } from "@veynode/link"
-import { defaultConfig, type Directory, PROTOCOL_VERSION, RelayEnd, type Session } from "@veynode/protocol"
+import { defaultConfig, type Directory, PROTOCOL_VERSION, RELAY, RelayEnd, type Session } from "@veynode/protocol"
 
 import { Link, PageSocket } from "../link"
 import { NodeStore } from "../node"
@@ -10,6 +10,10 @@ import { NEW_CHAT, unsent } from "../unsent"
 import { browserName } from "./browser-name"
 
 const { subtle } = crypto
+/** So much of it goes on. */
+let signing = 0
+const signs = ["generateKey", "importKey", "exportKey", "sign", "verify", "deriveBits", "deriveKey", "digest"] as const
+const seals = ["encrypt", "decrypt"] as const
 const textOf = (bytes: ArrayBuffer | Uint8Array<ArrayBuffer>) =>
   Buffer.from(bytes instanceof Uint8Array ? bytes.buffer : bytes).toString("base64url")
 
@@ -21,6 +25,8 @@ async function createIdentity(): Promise<Identity> {
 /** A computer at the other end of the relay, with the real connection. */
 class Computer {
   isOn = true
+  /** So long the gateway waits for it. */
+  answersAfter = 0
   /** Its calls that are open, each with the socket of the browser. */
   calls = new Map<RelaySocket, Connection>()
 
@@ -103,13 +109,16 @@ class RelaySocket {
     calledTo.push(to)
     const computer = computers.get(to)
     if (hangs || Date.now() < placeUntil) return
-    queueMicrotask(() => {
+    const answer = () => {
+      if (this.#isOver) return
       if (!isSignedIn) return this.end(RelayEnd.signedOut)
       if (!computer?.isOn) return this.end(RelayEnd.off)
       computer.take(this)
       this.readyState = 1
       this.onopen()
-    })
+    }
+    if (computer?.answersAfter) setTimeout(answer, computer.answersAfter)
+    else queueMicrotask(answer)
   }
   send(data: string | Uint8Array) {
     queueMicrotask(() => this.#isOver || this.other(data))
@@ -130,8 +139,9 @@ class RelaySocket {
   }
 }
 
-/** The gateway cannot be asked, but it says when this browser is signed out. */
-const gateway = async () => {
+/** The gateway cannot be asked, but it says when this browser is signed out, and that it is there. */
+const gateway = async (url?: unknown) => {
+  if (String(url).endsWith(RELAY) && !hangs) return new Response(null, { status: 404 })
   if (isSignedIn) throw new TypeError("There is no network")
   return Response.json({ error: "You are signed out" }, { status: 401 })
 }
@@ -176,6 +186,14 @@ const put = (name: (typeof names)[number], value: unknown) =>
 let far: typeof import("./own-node") & typeof import("./far-socket")
 let kept: typeof import("./kept").kept
 beforeAll(async () => {
+  for (const name of [...signs, ...seals]) {
+    const does = subtle[name].bind(subtle) as (...of: unknown[]) => Promise<unknown>
+    const counted = (...of: unknown[]) => {
+      signing++
+      return does(...of).finally(() => signing--)
+    }
+    Object.defineProperty(subtle, name, { value: counted, configurable: true })
+  }
   put("location", { origin: "http://localhost", hostname: "localhost" })
   put("WebSocket", RelaySocket)
   put("fetch", gateway)
@@ -187,6 +205,7 @@ beforeAll(async () => {
   kept = (await import("./kept")).kept
 })
 afterAll(() => {
+  for (const name of [...signs, ...seals]) Reflect.deleteProperty(subtle, name)
   Reflect.deleteProperty(globalThis, "GestureEvent")
   for (const [name, was] of before)
     if (was) Object.defineProperty(globalThis, name, was)
@@ -219,11 +238,11 @@ const until = async (is: () => boolean) => {
   while (!is()) await new Promise((resolve) => setImmediate(resolve))
 }
 
-/** What has begun goes on, also what is signed: that takes real time. */
+/** What has begun goes on, also what is signed: that takes real time, and more of it on a busy computer. */
 const worked = async () => {
-  for (let i = 0; i < 3; i++) {
-    await createIdentity()
+  for (let i = 0; i < 6; i++) {
     await new Promise((resolve) => setImmediate(resolve))
+    if (signing > 0) i = 0
   }
 }
 /** So long after it on the fake clock, with what comes of that. */
@@ -234,6 +253,27 @@ const later = async (ms: number) => {
 }
 /** By then Safari has let go of one that was ended, and the next one is made. */
 const PLACE_MS = 6000
+
+/** Until so many calls were made. Where the gateway is silent it is asked first, for a while. */
+const made = async (calls: number) => {
+  await worked()
+  for (let i = 0; i < 60 && called < calls; i++) await later(1000)
+  expect(called).toBe(calls)
+}
+
+/** Until it is so. Once a computer has taken the call, what they agree on takes real time, and no more of the other. */
+const comes = async (is: () => boolean) => {
+  const isTaken = () => [...computers.values()].some(({ calls }) => calls.size > 0)
+  for (let i = 0; i < 60 && !is() && !isTaken(); i++) await later(1000)
+  await until(is)
+}
+
+/** Until all calls that were ended have forgotten what they waited for, which the next test would else wait for. */
+const realTimers = async () => {
+  hangs = false
+  for (let i = 0; i < 50; i++) await later(1000)
+  jest.useRealTimers()
+}
 
 const settled = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve()
@@ -372,7 +412,9 @@ test("a line that died without a word is found when the page is seen, has a netw
     queueMicrotask(() => far.playFar(socket, mac.id))
     return socket
   }
-  const link = new Link(connect, { status: () => {}, event: () => {}, channel: () => {} })
+  let lost = () => {}
+  const status = () => link.status === "offline" && lost()
+  const link: Link = new Link(connect, { status, event: () => {}, channel: () => {} })
   const isOnline = () => link.status === "online"
   link.start()
   const ways = {
@@ -408,9 +450,29 @@ test("a line that died without a word is found when the page is seen, has a netw
       link.hurry()
       await until(isOnline)
     }
+    // Nobody does anything. Somebody who looks at the page hears of it all the same.
+    const goesQuiet = async (seconds: number) => {
+      const [socket] = mac.calls.keys()
+      Object.assign(socket!, { other: () => {}, hear: () => {} })
+      for (let i = 0; i < seconds; i++) await later(1000)
+    }
+    Object.assign(document, { visibilityState: "hidden" })
+    dispatchEvent(new Event("visibilitychange"))
+    await goesQuiet(20)
+    expect(link.status).toBe("online")
+    Object.assign(document, { visibilityState: "visible" })
+    dispatchEvent(new Event("visibilitychange"))
+    for (let i = 0; i < 10 && isOnline(); i++) await later(1000)
+    link.hurry()
+    await until(isOnline)
+    let isLost = false
+    lost = () => (isLost = true)
+    await goesQuiet(18)
+    expect(isLost).toBe(true)
   } finally {
-    jest.useRealTimers()
+    Object.assign(document, { visibilityState: "visible" })
     link.stop()
+    await realTimers()
   }
 })
 
@@ -435,7 +497,7 @@ test("a call that hangs since the network before is made anew once the page has 
       hangs = true
       const first = called
       link.start()
-      await until(() => called === first + 1)
+      await made(first + 1)
       // A slow one goes on for a while.
       await later(2000)
       act()
@@ -445,14 +507,14 @@ test("a call that hangs since the network before is made anew once the page has 
       if (isAsked) act()
       await later(1000)
       await later(PLACE_MS)
-      await until(() => called === first + 2)
+      await made(first + 2)
       await until(() => link.status === "online")
       link.stop()
     }
   } finally {
-    jest.useRealTimers()
     removeEventListener("online", back)
     link.stop()
+    await realTimers()
   }
 })
 
@@ -472,16 +534,15 @@ test("calls wait for each other, and the time of each begins with its turn", asy
     hangs = true
     const first = called
     const [slow, left, next] = [socketOf(one), socketOf(other), socketOf(other)]
-    await until(() => called === first + 1)
+    await made(first + 1)
     // It is ended while it waits, which lets nobody past the first.
     left.socket.close()
     await new Promise((resolve) => setImmediate(resolve))
     expect(called).toBe(first + 1)
     await later(20_000)
     expect([slow.is.ended, next.is.ended]).toEqual([true, false])
-    await later(PLACE_MS)
-    await until(() => called === first + 2)
-    await later(19_000)
+    await made(first + 2)
+    await later(15_000)
     expect(next.is.ended).toBe(false)
     next.socket.close()
     hangs = false
@@ -490,7 +551,7 @@ test("calls wait for each other, and the time of each begins with its turn", asy
     await until(() => last.is.there)
     last.socket.close()
   } finally {
-    jest.useRealTimers()
+    await realTimers()
   }
 })
 
@@ -512,11 +573,10 @@ test("the computer that the person asks for is called next, and one that hangs d
     hangs = true
     const first = called
     for (const link of links) link.start()
-    await until(() => called === first + 1)
+    await made(first + 1)
     await later(4000)
     links[2]!.hurry(true)
-    await later(PLACE_MS)
-    await until(() => called === first + 2)
+    await made(first + 2)
     expect(links.map(({ status }) => status)).toEqual(["offline", "connecting", "connecting"])
     // Now it hangs itself. Asked for again it lets the one that it went before have its turn, whoever is asked for.
     await later(7000)
@@ -526,8 +586,8 @@ test("the computer that the person asks for is called next, and one that hangs d
     await until(() => links[2]!.status === "online")
     expect(calledTo.slice(first, first + 4)).toEqual([one.id, asked.id, other.id, asked.id])
   } finally {
-    jest.useRealTimers()
     for (const link of links) link.stop()
+    await realTimers()
   }
 })
 
@@ -546,7 +606,7 @@ test("a page that is loaded again while a call hangs waits until Safari has let 
     const first = called
     far.playFar(socket, mac.id)
     await later(PLACE_MS)
-    await until(() => called === first + 1)
+    await made(first + 1)
     dispatchEvent(new Event("pagehide"))
     // The query makes it another module, as in a new page.
     const { call } = (await import(`${"./call"}?again`)) as typeof import("./call")
@@ -554,12 +614,120 @@ test("a page that is loaded again while a call hangs waits until Safari has let 
     await later(PLACE_MS - 500)
     expect(called).toBe(first + 1)
     await later(500)
-    await until(() => called === first + 2)
+    // The new page doubts the network as the one before did.
+    expect(called).toBe(first + 1)
+    await made(first + 2)
     end()
   } finally {
     socket.close()
-    jest.useRealTimers()
     Reflect.deleteProperty(globalThis, "sessionStorage")
+    await realTimers()
+  }
+})
+
+test("a call that hangs is made anew without a word from the browser, once the gateway answers a request", async () => {
+  const mac = await computer("MacBook")
+  await signInWith()
+  let answersAfter: number | undefined
+  put("fetch", async () => {
+    if (answersAfter === undefined) throw new TypeError("There is no network")
+    await new Promise((resolve) => setTimeout(resolve, answersAfter))
+    return new Response(null, { status: 404 })
+  })
+  const link = new Link(
+    () => {
+      const socket = new PageSocket()
+      queueMicrotask(() => far.playFar(socket, mac.id))
+      return socket
+    },
+    { status: () => {}, event: () => {}, channel: () => {} },
+  )
+  jest.useFakeTimers()
+  try {
+    hangs = true
+    const first = called
+    link.start()
+    // The test before may have ended one.
+    await made(first + 1)
+    // Without a network another one would get no further.
+    for (let i = 0; i < 6; i++) await later(1000)
+    expect(called).toBe(first + 1)
+    hangs = false
+    answersAfter = 100
+    await made(first + 2)
+    await until(() => link.status === "online")
+
+    // Where the gateway answers at once, it may only wait for the computer, which takes a while.
+    link.stop()
+    mac.answersAfter = 9000
+    link.start()
+    await made(first + 3)
+    for (let i = 0; i < 10; i++) await later(1000)
+    await until(() => link.status === "online")
+    expect(called).toBe(first + 3)
+  } finally {
+    link.stop()
+    put("fetch", gateway)
+    await realTimers()
+  }
+})
+
+test("a computer that has just gone to sleep is waited for as long as the gateway does", async () => {
+  const mac = await computer("MacBook")
+  await signInWith()
+  let reloads = 0
+  sockets.onStuck(() => reloads++)
+  mac.isOn = false
+  // Ten seconds for the computer, and the way there and back.
+  mac.answersAfter = 11_500
+  const codes: (number | undefined)[] = []
+  jest.useFakeTimers()
+  try {
+    for (let nth = 1; nth <= 3; nth++) {
+      const socket = new PageSocket()
+      socket.onclose = ({ code }) => void codes.push(code)
+      far.playFar(socket, mac.id)
+      for (let i = 0; i < 40 && codes.length < nth; i++) await later(1000)
+    }
+    expect(codes).toEqual([RelayEnd.off, RelayEnd.off, RelayEnd.off])
+    expect(reloads).toBe(0)
+  } finally {
+    sockets.onStuck(() => {})
+    await realTimers()
+  }
+})
+
+test("after a line broke Safari makes no socket before the gateway answers a request", async () => {
+  const mac = await computer("MacBook")
+  await signInWith()
+  let answers = true
+  put("fetch", async () => {
+    if (!answers) throw new TypeError("There is no network")
+    return new Response(null, { status: 404 })
+  })
+  const connect = () => {
+    const socket = new PageSocket()
+    queueMicrotask(() => far.playFar(socket, mac.id))
+    return socket
+  }
+  const link = new Link(connect, { status: () => {}, event: () => {}, channel: () => {} })
+  jest.useFakeTimers()
+  try {
+    link.start()
+    await comes(() => link.status === "online")
+    const first = called
+    answers = false
+    for (const socket of mac.calls.keys()) socket.end()
+    for (let i = 0; i < 3; i++) await later(1000)
+    expect(called).toBe(first)
+    answers = true
+    for (let i = 0; i < 2; i++) await later(1000)
+    await until(() => link.status === "online")
+    expect(called).toBe(first + 1)
+  } finally {
+    link.stop()
+    put("fetch", gateway)
+    await realTimers()
   }
 })
 
@@ -573,18 +741,21 @@ test("a page is loaded again only when its sockets get nowhere again and again, 
     if (!answers) throw new TypeError("There is no network")
     return new Response(null, { status: 404 })
   })
-  const runOut = async (meanwhile = () => {}) => {
-    const [first, over] = [called, Promise.withResolvers<void>()]
-    const socket = new PageSocket()
-    socket.onclose = () => over.resolve()
-    far.playFar(socket, mac.id)
-    await later(PLACE_MS)
-    await until(() => called === first + 1)
-    jest.advanceTimersByTime(13_000)
-    meanwhile()
-    jest.advanceTimersByTime(7000)
-    await over.promise
-    await settled()
+  /** So long each call hangs, and the next one follows. */
+  const hang = async (seconds: number, meanwhile = () => {}) => {
+    let isOver = true
+    let socket: PageSocket | undefined
+    for (let i = 0; i < seconds; i++) {
+      if (isOver) {
+        isOver = false
+        socket = new PageSocket()
+        socket.onclose = () => void (isOver = true)
+        far.playFar(socket, mac.id)
+      }
+      await later(1000)
+      meanwhile()
+    }
+    socket?.close()
   }
   const getThere = async () => {
     hangs = false
@@ -592,36 +763,35 @@ test("a page is loaded again only when its sockets get nowhere again and again, 
     let isThere = false
     socket.onmessage = () => void (isThere = true)
     far.playFar(socket, mac.id)
-    await later(PLACE_MS)
-    await until(() => isThere)
+    await comes(() => isThere)
     socket.close()
     hangs = true
   }
   jest.useFakeTimers()
   try {
     hangs = true
-    await runOut()
-    await runOut()
+    await hang(60)
     // Without a network a new page would get no further.
     expect(reloads).toBe(0)
     answers = true
-    // This one may hang since then.
-    await runOut()
+    // One that is only slow says nothing yet.
+    await hang(15)
     expect(reloads).toBe(0)
-    await runOut()
-    expect(reloads).toBe(1)
+    await hang(60)
+    expect(reloads).toBeGreaterThan(0)
     // One is answered, and it counts anew.
     await getThere()
-    await runOut()
-    expect(reloads).toBe(1)
+    reloads = 0
+    await hang(15)
+    expect(reloads).toBe(0)
     // Also with somebody who looks at the page meanwhile.
-    await runOut(() => dispatchEvent(new Event("visibilitychange")))
-    expect(reloads).toBe(2)
+    await hang(60, () => dispatchEvent(new Event("visibilitychange")))
+    expect(reloads).toBeGreaterThan(0)
     await getThere()
   } finally {
-    jest.useRealTimers()
     sockets.onStuck(() => {})
     put("fetch", gateway)
+    await realTimers()
   }
 })
 

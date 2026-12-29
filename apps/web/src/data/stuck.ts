@@ -5,6 +5,8 @@ import { useSyncExternalStore } from "react"
  * be reached already: what hangs since a network that was gone tells nothing.
  */
 const NEXT_MS = 19_000
+/** What was longer ago has nothing to do with it. */
+const AGO_MS = 120_000
 
 /** When the first of them ran out, while the gateway could be asked another way. */
 let since: number | undefined
@@ -34,7 +36,7 @@ export const sockets = {
     const now = Date.now()
     // Without a network a new page would get no further.
     if (!(await reaches())) return sockets.answered()
-    since ??= now
+    if (since === undefined || now - since > AGO_MS) since = now
     if (now - since < NEXT_MS) return
     become(true)
     reload()

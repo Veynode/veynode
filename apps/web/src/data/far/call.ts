@@ -3,7 +3,7 @@ import { RELAY, RelayEnd, type Route } from "@veynode/protocol"
 
 import { KEPT_AS } from "../hosted"
 import { sockets } from "../stuck"
-import { account, GATEWAY_AT } from "./account"
+import { account, answered, GATEWAY_AT } from "./account"
 import { browserName } from "./browser-name"
 import { note } from "./connection-log"
 import { dialer } from "./dial"
@@ -38,6 +38,31 @@ const QUIET_MS = 30_000
 const ANSWER_MS = 8000
 /** So long the gateway has for a word when no socket gets there. */
 const ASKED_MS = 4000
+/** The first requests follow each other after so long, each beside those that hang. */
+const ASKED_AGAIN_AFTER_MS = 2000
+/** One that fails sooner found no network at all. */
+const AT_ONCE_MS = 500
+/** So many seconds a call waits for an answer before it tries a socket all the same, which most likely hangs. */
+const DOUBTS = 45
+/**
+ * The same when the gateway has answered this page of late: Safari then keeps a connection for requests, which may be
+ * dead since the network before, while a new socket gets there.
+ */
+const FEW_DOUBTS = 4
+const OF_LATE_MS = 300_000
+/** The gateway waits ten seconds for the computer before it takes a socket, and that has to get there first and back. */
+const COMPUTER_MS = 14_000
+/** A page that is loaded anew this long after still doubts the network. */
+const DOUBTED_MS = 60_000
+/** At least so long a socket has once the gateway has answered. */
+const ASKS_MS = 1000
+/** Making a socket takes about so many times as long as a request on a connection that is there. */
+const ROUNDS = 4
+/**
+ * After so long without a word a page that is seen asks whether the line is still there. A bit more than half of the
+ * time between two pulses, so that it asks once between them: a relay counts its messages.
+ */
+const STILL_MS = 8000
 /** A timer that comes so late has waited for the page. */
 const LATE_MS = 400
 /** As small as those parts are, also of what is not long. */
@@ -77,6 +102,8 @@ function moves(then: () => void): () => void {
 const SEEN = ["visibilitychange", "online"]
 /** Of a WebSocket. */
 const CONNECTING = 0
+/** What a browser says of a line that broke. The relay has codes of its own. */
+const BROKE = 1006
 
 /**
  * How old one has to be to be ended, for all computers: they have the same gateway. It grows with each that is ended, as
@@ -102,8 +129,13 @@ let isOwed = false
 const PLACE = `${KEPT_AS}place`
 /** When the browser has let go of the last one that got nowhere, also of one of this page before it was loaded again. */
 let freeAt = 0
+const DOUBT = `${KEPT_AS}doubt`
+let isDoubted = false
+const ANSWERED = `${KEPT_AS}answered`
 try {
   freeAt = Number(sessionStorage.getItem(PLACE) ?? 0)
+  isDoubted = Math.abs(Date.now() - Number(sessionStorage.getItem(DOUBT) ?? 0)) < DOUBTED_MS
+  answered.at ||= Number(sessionStorage.getItem(ANSWERED) ?? 0)
 } catch {
   // Then the first one may take longer.
 }
@@ -131,32 +163,118 @@ addEventListener("pagehide", () => {
   const at = dialing?.isMaking() ? Date.now() + PLACE_MS : freeAt
   try {
     sessionStorage.setItem(PLACE, String(at))
+    sessionStorage.setItem(ANSWERED, String(answered.at))
+    if (isInDoubt || dialing?.isMaking()) sessionStorage.setItem(DOUBT, String(Date.now()))
+    else sessionStorage.removeItem(DOUBT)
   } catch {}
 })
 
-/** Whether the gateway answers, whatever it says. */
-const reaches = () =>
-  fetch(GATEWAY_AT + RELAY, { cache: "no-store", signal: AbortSignal.timeout(ASKED_MS) }).then(
-    () => true,
+/**
+ * Whether the gateway answers, whatever it says. Without credentials Safari takes another connection than for the files
+ * of the page, and one that is still being made holds up no socket. The requests of the account go over the same.
+ */
+const reaches = (ms = ASKED_MS) =>
+  fetch(GATEWAY_AT + RELAY, {
+    ...{ cache: "no-store", credentials: "omit", redirect: "manual" },
+    signal: AbortSignal.timeout(ms),
+  }).then(
+    () => {
+      answered.at = Date.now()
+      return true
+    },
     () => false,
   )
 
-/** Calls a computer of the account through the relay, and goes on without it while it can and is worth it. What is said is encrypted from here to there. `end` ends it. `hurry`: the person does not want to wait for it any more. */
-export function call(computerId: string, on: Call): { end: () => void; hurry: () => void } {
+let asking: Promise<void> | undefined
+/** Whether a request of these got no answer. */
+let isSilent = false
+let stopAsking = () => {}
+/**
+ * Asks the gateway until it answers, or no call has its turn any more. The next request does not wait for one that
+ * hangs: Safari gives up a dead connection much sooner when several wait for it.
+ */
+const answers = () =>
+  (asking ??= new Promise((resolve) => {
+    isSilent = false
+    let every = ASKED_AGAIN_AFTER_MS
+    let isDone = false
+    let next: ReturnType<typeof setTimeout>
+    const done = () => {
+      if (isDone) return
+      isDone = true
+      clearTimeout(next)
+      asking = undefined
+      resolve()
+    }
+    stopAsking = done
+    const ask = () => {
+      if (!dialing) return done()
+      if (document.visibilityState !== "visible") return void (next = setTimeout(ask, ASKS_MS))
+      const at = Date.now()
+      next = setTimeout(ask, every)
+      void reaches(every + AT_ONCE_MS).then((isThere) => {
+        if (isDone) return
+        if (isThere) return done()
+        isSilent = true
+        if (Date.now() - at >= AT_ONCE_MS) return
+        clearTimeout(next)
+        next = setTimeout(ask, ASKS_MS)
+      })
+      every = Math.min(every + 1000, ASKED_MS)
+    }
+    ask()
+  }))
+
+/**
+ * A line broke, or a socket hung, and none has got there since: the network may be another one, or on its way. In Safari
+ * a socket that is made too early holds up the next one for seconds, and a request does not. So that goes first then.
+ */
+let isInDoubt = isDoubted
+let doubting: Promise<void> | undefined
+/**
+ * Once the gateway has answered, or after `DOUBTS`. All calls wait for the same one: a call that is made anew meanwhile,
+ * as the person asks for it, does not begin again. It counts the seconds, as a phone stops the page.
+ */
+const answersAgain = () =>
+  (doubting ??= new Promise((resolve) => {
+    let left = Date.now() - answered.at < OF_LATE_MS ? FEW_DOUBTS : DOUBTS
+    let isDone = false
+    let next: ReturnType<typeof setTimeout>
+    const done = () => {
+      if (isDone) return
+      isDone = true
+      clearTimeout(next)
+      doubting = undefined
+      resolve()
+    }
+    const wait = () => {
+      if (left-- === 0) return done()
+      next = setTimeout(wait, 1000)
+    }
+    wait()
+    void answers().then(done)
+  }))
+
+/** Calls a computer of the account through the relay, and goes on without it while it can and is worth it. What is said is encrypted from here to there. `end` ends it, `isAsked`: on purpose. `hurry`: the person does not want to wait for it any more. */
+export function call(computerId: string, on: Call): { end: (isAsked?: boolean) => void; hurry: () => void } {
   let socket: WebSocket | undefined
   let connection: Connection | undefined
   let code: number | undefined
-  /** Since when it is made: undefined while it waits for its turn. */
+  /** Since when it has its turn. */
   let began: number | undefined
+  /** Since when its socket is made. */
+  let madeAt: number | undefined
   let heardAt = 0
   let late: ReturnType<typeof setTimeout> | undefined
   let again: ReturnType<typeof setTimeout> | undefined
+  let watching: ReturnType<typeof setTimeout> | undefined
+  let listening: ReturnType<typeof setTimeout> | undefined
   let isReady = false
   let isOver = false
   let forgets = () => {}
   let ownRoute: (() => Route) | undefined
   let answer: ReturnType<typeof setTimeout> | undefined
-  const since = () => (began === undefined ? "no turn" : `${((Date.now() - began) / 1000).toFixed(1)} s`)
+  const since = () => (madeAt === undefined ? "no try" : `${((Date.now() - madeAt) / 1000).toFixed(1)} s`)
   const say = (what: string) => note(`${computerId.slice(0, 4)} ${what}`)
   const isDone = () => {
     const at = waiting.indexOf(mine)
@@ -165,16 +283,21 @@ export function call(computerId: string, on: Call): { end: () => void; hurry: ()
     dialing = undefined
     next()
   }
-  const end = () => {
+  const end = (isAsked = false) => {
     if (isOver) return
     isOver = true
     if (isMaking() && isSafari()) freeAt = Date.now() + PLACE_MS
+    // It was tried beside a connection that may have been dead, which Safari has given up by now.
+    if (isMaking()) answered.at = 0
+    if (isMaking() || (isReady && !isAsked && (code ?? BROKE) === BROKE)) isInDoubt = true
     isDone()
     // A computer that is off is tried again and again.
     if (code !== RelayEnd.off)
       say(`${isReady ? `ended (${ownRoute?.().by})` : "not reached"} after ${since()}, ${code ?? "no code"}`)
     clearTimeout(late)
     clearTimeout(again)
+    clearTimeout(watching)
+    clearTimeout(listening)
     forgets()
     if (routes.get(computerId) === ownRoute) routes.delete(computerId)
     clearTimeout(answer)
@@ -202,6 +325,7 @@ export function call(computerId: string, on: Call): { end: () => void; hurry: ()
   // A phone stops a page that nobody looks at, and nobody tells it then that a connection has gone. It ends before the
   // link is told to hurry (node.ts), which listens further in.
   const look = () => {
+    listen()
     if (document.visibilityState !== "visible" || began === undefined) return
     const age = Date.now() - heardAt
     if (!isMaking()) return age <= QUIET_MS ? ask() : end()
@@ -212,6 +336,34 @@ export function call(computerId: string, on: Call): { end: () => void; hurry: ()
   const lookAgain = () => {
     again = undefined
     if (isMaking() && !isRunningOut() && document.visibilityState === "visible") cut("seen")
+  }
+  /**
+   * An iPhone that goes over to its mobile data may say nothing of that, and a socket from that moment hangs. When the
+   * gateway was silent and then answers a request, the socket began too early and gets nowhere. When it answers at once,
+   * the socket may only be waiting for the computer.
+   */
+  const watch = async (): Promise<void> => {
+    if (!isMaking()) return
+    if (document.visibilityState !== "visible") return void (watching = setTimeout(() => void watch(), ASKS_MS))
+    await answers()
+    if (isOver || !isMaking()) return
+    const wasSilent = isSilent
+    say(`still tried after ${since()}, the gateway answers${wasSilent ? " again" : ""}`)
+    // That one may have hung for long on a line that is fast.
+    const at = Date.now()
+    const isThere = await reaches()
+    if (isOver || !isMaking()) return
+    if (!isThere) return watch()
+    const least = wasSilent ? ROUNDS * (Date.now() - at) : COMPUTER_MS - (Date.now() - madeAt!)
+    watching = setTimeout(
+      () => {
+        if (!isMaking()) return
+        // One that began in silence tells nothing of the sockets.
+        if (!wasSilent) void sockets.ranOut(async () => true)
+        cut("seen")
+      },
+      Math.max(ASKS_MS, least),
+    )
   }
   /** It may be dead for a shorter time: another network, such as the phone's own after the Wi-Fi, says nothing of it. */
   const ask = () => {
@@ -228,6 +380,17 @@ export function call(computerId: string, on: Call): { end: () => void; hurry: ()
       else end()
     }, ANSWER_MS)
   }
+  /**
+   * A change of network that nobody tells of leaves a line that is only quiet. Only in Safari, which has no event for
+   * it, and while the page is seen.
+   */
+  const listen = () => {
+    clearTimeout(listening)
+    if (!isReady || isOver || !isSafari() || document.visibilityState !== "visible") return
+    const quiet = Date.now() - heardAt
+    if (quiet >= STILL_MS) ask()
+    listening = setTimeout(listen, quiet >= STILL_MS ? STILL_MS : STILL_MS - quiet)
+  }
   /** On either way to it: while a line is there, that is where it says what it has had. */
   const heard = () => {
     heardAt = Date.now()
@@ -238,7 +401,7 @@ export function call(computerId: string, on: Call): { end: () => void; hurry: ()
   const tooLate = () => {
     // A page that stood still meanwhile has not waited.
     const hasWaited = Date.now() - heardAt < PATIENCE_MS + LATE_MS && document.visibilityState === "visible"
-    if (hasWaited && isMaking()) void sockets.ranOut(reaches)
+    if (hasWaited && isMaking()) void sockets.ranOut(() => reaches())
     end()
   }
 
@@ -246,16 +409,24 @@ export function call(computerId: string, on: Call): { end: () => void; hurry: ()
     began = Date.now()
     // Its clock may have been set back.
     heardAt = Math.max(began, Math.min(freeAt, began + PLACE_MS))
-    late = setTimeout(tooLate, heardAt - began + PATIENCE_MS)
     if (heardAt > began) await new Promise((resolve) => setTimeout(resolve, heardAt - began!))
     if (isOver) return
     freeAt = 0
+    if (isInDoubt && isSafari()) {
+      say("asks the gateway first")
+      await answersAgain()
+      if (isOver) return
+      heardAt = Date.now()
+    }
+    late = setTimeout(tooLate, PATIENCE_MS)
     const { signedIn } = kept.now()
     if (!signedIn) return end()
     const [url, protocols] = await relaySocket(signedIn, { to: computerId }, GATEWAY_AT)
     if (isOver) return
+    madeAt = Date.now()
     socket = new WebSocket(url, protocols)
     socket.binaryType = "arraybuffer"
+    watching = setTimeout(() => void watch(), patience.seen)
     const straight = dialer()
     const dial: typeof straight =
       straight &&
@@ -268,6 +439,10 @@ export function call(computerId: string, on: Call): { end: () => void; hurry: ()
     forgets = moves(hurry)
     socket.onopen = () => {
       clearTimeout(late)
+      clearTimeout(watching)
+      // Before the next one has its turn. A request that still hangs tells nothing of it.
+      isInDoubt = false
+      stopAsking()
       isDone()
       if (Date.now() - heardAt < STALE_MS) patience.seen = patience.asked = STALE_MS
       heardAt = Date.now()
@@ -281,12 +456,13 @@ export function call(computerId: string, on: Call): { end: () => void; hurry: ()
           ready: () => {
             isReady = true
             say(`there after ${since()}`)
+            listen()
             routes.set(computerId, (ownRoute = () => route("relay")))
             on.ready(connection!, sent)
             return true
           },
           stream: (stream) => (on.aside ? on.aside(stream) : stream.close()),
-          closed: end,
+          closed: () => end(),
         },
       )
     }
@@ -309,11 +485,11 @@ export function call(computerId: string, on: Call): { end: () => void; hurry: ()
   const giveWay = () => {
     if (!isOwed && !goesOn()) giveUp()
   }
-  const mine: Turn = { computerId, begin: () => void begin().catch(end), giveWay, isMaking }
+  const mine: Turn = { computerId, begin: () => void begin().catch(() => end()), giveWay, isMaking }
   waiting.push(mine)
   next()
   return {
-    end,
+    end: (isAsked = true) => end(isAsked),
     hurry: () => {
       if (isReady || isOver) return
       wanted = computerId

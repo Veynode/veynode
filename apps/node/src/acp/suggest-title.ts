@@ -5,7 +5,7 @@ import type { AgentProgram } from "./agents";
 import { failureOf, sentenceOf } from "./failures";
 import { transcriptOf } from "./handoff";
 import { plain } from "./last-words";
-import { choose, configOf, onlyReading, sameModel, type Setting } from "./session-state";
+import { choose, configOf, onlyReading, sameAs, type Setting } from "./session-state";
 import { NOBODY, visit } from "./visit";
 
 const ANSWER_MS = 60_000;
@@ -69,7 +69,7 @@ export async function suggestTitle(
 
 /** The chat's model, which is known to work, with the least thought, and in a mode that changes nothing. */
 function modest(config: SessionConfigOption[], model: SessionConfigOption["currentValue"] | undefined): Setting[] {
-  const same = sameModel(config, typeof model === "string" ? model : undefined);
+  const same = sameAs(config, "model", typeof model === "string" ? model : undefined);
   const mode = onlyReading(config);
   const thought = config.find(({ category }) => category === "thought_level");
   const levels =

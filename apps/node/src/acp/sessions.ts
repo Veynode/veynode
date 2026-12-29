@@ -866,6 +866,16 @@ export class Sessions {
     for (const { bench } of this.#sessions.values()) bench.drop(tabId);
   }
 
+  async configure(id: string, configId: string, value: string | boolean): Promise<void> {
+    const chat = this.withAgent(id);
+    if (!(await chat.configure(configId, value))) return;
+    for (const one of this.#agentSessions())
+      if (one !== chat && one.session.agent === chat.session.agent)
+        one
+          .followChosen()
+          .catch((error: unknown) => console.warn(`Chat ${one.session.id} stays as it was set:`, error));
+  }
+
   isDraft(id: string): boolean {
     return this.#sessions.get(id)?.draft ?? false;
   }

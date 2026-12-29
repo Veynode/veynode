@@ -15,6 +15,6 @@ export {
 } from "motion/react"
 export { MotionProvider } from "./MotionProvider"
 export { hop, settle, shake } from "./signals"
-export { duration, ease, transitions } from "./tokens"
+export { duration, ease, transitions, wayMs } from "./tokens"
 export { useRise } from "./use-rise"
 export type { DragControls } from "motion/react"

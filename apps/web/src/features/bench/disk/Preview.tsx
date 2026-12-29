@@ -3,11 +3,12 @@ import type { DiskEntry } from "@veynode/protocol"
 import { fileSticker, Sticker, whenOf } from "@veynode/ui"
 
 import type { Place } from "../../../data/nodes"
+import { OpenPicture } from "./OpenPicture"
 import { lookQuery, useStays } from "./queries"
 import { countOf, kindOf, weightOf } from "./where"
 
 /** What the node makes a small copy of, or sends as it is. */
-const PICTURE = /\.(avif|gif|ico|jpe?g|png|svg|webp)$/i
+export const PICTURE = /\.(avif|gif|ico|jpe?g|png|svg|webp)$/i
 /** Twice as many px as the largest icon has. */
 const THUMB = 256
 /** What a quick look asks for too: then it is here already. */
@@ -39,7 +40,9 @@ export function Preview({ place, path, entry }: Props) {
   if (data?.kind === "picture")
     return (
       <div data-part="preview">
-        <img src={`data:${data.mimeType};base64,${data.data}`} alt={name} draggable={false} />
+        <OpenPicture place={place} path={path} name={name}>
+          <img src={`data:${data.mimeType};base64,${data.data}`} alt={name} draggable={false} />
+        </OpenPicture>
       </div>
     )
   if (data?.kind === "text" && data.text.trim() !== "")

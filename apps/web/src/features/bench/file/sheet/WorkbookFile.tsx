@@ -1,9 +1,10 @@
 import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query"
 import { fileSticker, Tabs, TabsList, TabsTrigger } from "@veynode/ui"
-import { type ReactNode, useState } from "react"
+import type { ReactNode } from "react"
 
 import { readFrom, type Source } from "../../../../data/media"
 import { Empty } from "../../../../shell/Page"
+import { useKept } from "../../left"
 import { SheetTable } from "./SheetTable"
 import { openWorkbook } from "./xlsx"
 
@@ -29,7 +30,7 @@ type WorkbookFileProps = {
 export default function WorkbookFile({ source, waits, instead }: WorkbookFileProps) {
   // While the agent writes it anew, what was there stays until the new one is here.
   const book = useQuery({ ...workbookQuery(source), placeholderData: keepPreviousData })
-  const [chosen, setChosen] = useState<string>()
+  const [chosen, setChosen] = useKept<string | undefined>(`${source.key} sheet`, undefined)
   const sheets = book.data?.sheets ?? []
   const shown = sheets.find(({ name }) => name === chosen) ?? sheets[0]
   const sheet = useQuery({
@@ -60,7 +61,7 @@ export default function WorkbookFile({ source, waits, instead }: WorkbookFilePro
       ) : sheet.data.rows.length === 0 ? (
         <Empty title="This sheet is empty" sticker={fileSticker("a.xlsx")} />
       ) : (
-        <SheetTable key={shown.name} sheet={sheet.data} />
+        <SheetTable key={shown.name} keptAs={`${source.key} ${shown.name}`} sheet={sheet.data} />
       )}
     </>
   )

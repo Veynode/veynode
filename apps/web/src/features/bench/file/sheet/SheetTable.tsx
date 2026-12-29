@@ -1,6 +1,7 @@
 import { useIsMobile } from "@veynode/ui"
 import { useLayoutEffect, useMemo, useRef, useState } from "react"
 
+import { useKeptScroll } from "../../left"
 import { type Cell, columnName, CUT_NOTE, type Merge, type Sheet, widthsOf } from "./sheet"
 
 import "./sheet.css"
@@ -45,10 +46,11 @@ function usePart() {
 }
 
 /** A table to look through: only what is near the view is in the page. Its columns line up and its headings stay. */
-export function SheetTable({ sheet }: { sheet: Sheet }) {
+export function SheetTable({ keptAs, sheet }: { keptAs: string; sheet: Sheet }) {
   const { rows, columns, merges, frozen, cut } = sheet
   const { row: height, letter, numbers } = useIsMobile() ? SIZES.phone : SIZES.wide
   const { area, part, read } = usePart()
+  const all = useKeptScroll(keptAs)
   const [pressed, setPressed] = useState<{ row: number; column: number }>()
   /** Where each column begins, and where the last one ends. */
   const starts = useMemo(() => {
@@ -136,7 +138,11 @@ export function SheetTable({ sheet }: { sheet: Sheet }) {
         </span>
       </div>
       <div ref={area} role="grid" aria-rowcount={rows.length} data-slot="sheet-area" tabIndex={0} onScroll={read}>
-        <div data-slot="sheet-all" style={{ width: numbers + starts.at(-1)!, height: height * (rows.length + 1) }}>
+        <div
+          ref={all}
+          data-slot="sheet-all"
+          style={{ width: numbers + starts.at(-1)!, height: height * (rows.length + 1) }}
+        >
           <div data-slot="sheet-head" style={{ height: height * (frozen + 1) }}>
             {numbersOf(Array.from({ length: frozen + 1 }, (_, at) => at - 1))}
             <div role="row" data-slot="sheet-row">

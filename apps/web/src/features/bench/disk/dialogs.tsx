@@ -32,6 +32,7 @@ import { tabIn } from "../tab-menu"
 import { useOpenTab } from "../use-tabs"
 import { useChosen } from "./chosen"
 import { Looked } from "./Looked"
+import { DiskTabContext } from "./OpenPicture"
 import { useProjects } from "./Places"
 import { notesOnFiles, useFoundFiles } from "./found"
 import { aboutQuery, diskQuery } from "./queries"
@@ -373,7 +374,9 @@ export const DiskLookDialog: OverlayComponent = ({ overlay, close }) => {
     <>
       <Title>{name}</Title>
       <div data-slot="disk-look-sheet">
-        <Looked place={place} path={spot.path} entry={entry} />
+        <DiskTabContext value={tab}>
+          <Looked place={place} path={spot.path} entry={entry} />
+        </DiskTabContext>
       </div>
       <Button
         size="lg"

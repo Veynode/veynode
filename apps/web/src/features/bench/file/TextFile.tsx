@@ -22,6 +22,7 @@ import { lazy, type RefObject, Suspense, useEffect, useMemo, useRef, useState } 
 import { useFinder } from "../../../shell/finders"
 import { Empty } from "../../../shell/Page"
 import { followLinks } from "../follow-links"
+import { useKeptScroll } from "../left"
 import { type Pointed, usePointed } from "../pointed"
 import { useOpenFile } from "../use-open-file"
 import { Changes } from "./Changes"
@@ -231,16 +232,14 @@ export function TextFile({ text, note, editing, ...file }: TextFileProps) {
           <Empty title="This file is empty" sticker={fileSticker(path)} />
         ) : isTable && !showsLines ? (
           <Suspense>
-            <CsvTable path={path} text={text} />
+            <CsvTable keptAs={id} path={path} text={text} />
           </Suspense>
         ) : isPicture && !showsLines ? (
           <FilePicture sessionId={session.id} path={path} src={svgSrc(text)} isDraft={editing?.draft !== undefined} />
         ) : (
           <Readable session={session} path={path} text={text} area={area}>
             {!showsLines ? (
-              <div data-slot="file-prose" className="mx-auto max-w-3xl px-4 py-2" {...follow}>
-                <MessageResponse>{withFrontMatter(text)}</MessageResponse>
-              </div>
+              <Prose id={id} text={text} follow={follow} />
             ) : (
               <Lines id={id} path={path} text={text} pointed={pointed} list={list} />
             )}
@@ -271,6 +270,16 @@ export function TextFile({ text, note, editing, ...file }: TextFileProps) {
           />
         )}
       </div>
+    </div>
+  )
+}
+
+/** Markdown as what it means. */
+function Prose({ id, text, follow }: { id: string; text: string; follow: ReturnType<typeof followLinks> }) {
+  const all = useKeptScroll(id)
+  return (
+    <div ref={all} data-slot="file-prose" className="mx-auto max-w-3xl px-4 py-2" {...follow}>
+      <MessageResponse>{withFrontMatter(text)}</MessageResponse>
     </div>
   )
 }

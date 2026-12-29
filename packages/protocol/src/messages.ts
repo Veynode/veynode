@@ -16,7 +16,7 @@ import type { Appearance, Config } from "./config";
 import type { DiskAbout, DiskCopy, DiskFolder, DiskFound, DiskPlaces, DiskTree, FileWanted, InTrash } from "./disk";
 import type { Notice, NoticesLet } from "./notices";
 import type { Size } from "./pictures";
-import type { ChosenIcon, Method, PromptContent } from "./requests";
+import type { ChosenIcon, Method, Params, PromptContent } from "./requests";
 import type {
   Agent,
   AgentInfo,
@@ -261,6 +261,8 @@ export type Results = {
   "disk/piece": null;
   "folder/list": Folder;
   "folder/create": Folder;
+  "folder/project": Params<"folder/same"> | null;
+  "folder/same": string | null;
   "folder/icon": null;
   "notices/set": null;
   "notices/remove": null;

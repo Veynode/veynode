@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react"
 
 import { ChatRoomContext, type ChatRoomContextValue } from "./context"
+import { followComposer } from "./follow-composer"
 
 export type ChatRoomProps = {
   /** The transcript: `Transcript`, or `AgentTranscript` for an agent. */
@@ -25,25 +26,20 @@ export function ChatRoom({ children, composer, chat, fadeColor }: ChatRoomProps)
   const compose = useRef<HTMLDivElement>(null)
   const editor = useRef<HTMLTextAreaElement>(null)
   const leaving = useRef<ChatRoomContextValue["leaving"]["current"]>(undefined)
-  const context = useMemo(() => {
-    const fit = () => {
-      if (!room.current || !compose.current) return
-      const box = compose.current
-      const height = box.offsetHeight - (Number.parseFloat(getComputedStyle(box).paddingBottom) || 0)
-      const inset = `calc(${height}px + var(--composer-foot, 0px) - var(--composer-lowered, 0px))`
-      room.current.style.setProperty("--composer-inset", inset)
-    }
-    return { editor, leaving, fit }
-  }, [])
+  const height = useMemo(() => followComposer(room, compose), [])
+  const context = useMemo(() => ({ editor, leaving, fit: height.fit }), [height])
 
   useLayoutEffect(() => {
     const box = compose.current
     if (!box) return
-    context.fit()
-    const observer = new ResizeObserver(context.fit)
+    height.fit()
+    const observer = new ResizeObserver(height.follow)
     observer.observe(box)
-    return () => observer.disconnect()
-  }, [context])
+    return () => {
+      observer.disconnect()
+      height.stop()
+    }
+  }, [height])
 
   return (
     <ChatRoomContext.Provider value={context}>

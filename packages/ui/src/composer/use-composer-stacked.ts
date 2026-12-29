@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react"
 
 import { transitions } from "../motion"
+import { grow, hideCaret, keepInside, moveStart, startOf, stopGrowing } from "./grow"
 
 /** Of the words, without the field's padding. */
 const MOST = 148
@@ -14,10 +15,6 @@ export function lineWidth(words: HTMLTextAreaElement, text = words.value) {
   ctx.font = getComputedStyle(words).font
   return ctx.measureText(text).width
 }
-
-/** iOS draws the caret itself, and not always where the words are: it is gone for so many milliseconds. */
-const hideCaret = (words: HTMLTextAreaElement, duration: number) =>
-  words.animate({ caretColor: ["transparent", "transparent"] }, duration)
 
 /** What goes in with a new line. Of words that wrap iOS thinks nothing (measured on iOS 27.3). */
 const NEW_LINE = /^insert(LineBreak|Paragraph|FromPaste)$/
@@ -57,8 +54,8 @@ function keepRoomForALine(words: HTMLTextAreaElement): () => void {
  * Whether the composer is "stacked": the words on a row of their own, the buttons on a second
  * row. The rule: stack once the words wrap or hold a new line; go back only when they are
  * shorter than when it stacked and fit the pill again.
- * The textarea also grows with its words here, up to ten lines. The movement between the two
- * shapes is Motion's layout animation, in the Composer.
+ * The textarea also grows with its words here, up to ten lines, and the composer glides to that
+ * height (`grow`). The movement between the two shapes is Motion's layout animation, in the Composer.
  */
 export function useComposerStacked(editor: RefObject<HTMLTextAreaElement | null>, text: string) {
   const [stacked, setStacked] = useState(false)
@@ -76,9 +73,21 @@ export function useComposerStacked(editor: RefObject<HTMLTextAreaElement | null>
 
   useLayoutEffect(() => (stacked || !editor.current ? undefined : keepRoomForALine(editor.current)), [editor, stacked])
 
+  useLayoutEffect(() => (stacked && editor.current ? keepInside(editor.current) : undefined), [editor, stacked])
+
+  /** Where the words began in the shape before, until they have set off from there. */
+  const start = useRef<ReturnType<typeof startOf>>(undefined)
+  useLayoutEffect(() => {
+    if (editor.current && start.current) moveStart(editor.current, start.current)
+    start.current = undefined
+  }, [editor, stacked])
+
+  /** The words that the field was made as high as, and in which shape. */
+  const fitted = useRef<{ text: string; stacked: boolean }>(undefined)
   useLayoutEffect(() => {
     const words = editor.current
     if (!words) return
+    const seen = words.offsetHeight + stopGrowing(words)
     const { height } = words.style
     words.style.height = "auto"
     const written = words.value
@@ -97,6 +106,7 @@ export function useComposerStacked(editor: RefObject<HTMLTextAreaElement | null>
     if (next !== stacked) {
       words.style.height = height // the move to the other shape starts from this one as it is seen
       hideCaret(words, transitions.morph.duration * 1000) // it would be where the words will be, or were
+      start.current = startOf(words)
       setStacked(next)
       return
     }
@@ -104,6 +114,10 @@ export function useComposerStacked(editor: RefObject<HTMLTextAreaElement | null>
     const most = MOST + parseFloat(paddingTop) + parseFloat(paddingBottom)
     const now = Math.min(words.scrollHeight, most)
     words.style.height = `${now}px`
+    const before = fitted.current
+    fitted.current = { text, stacked }
+    // The other shape is Motion's, and a window that is resized has it at once.
+    if (stacked && before?.stacked && before.text !== text) grow(words, words.offsetHeight - seen)
     // With a line gone, a caret that comes to stand after a character gets there a picture or more late.
     if (now < parseFloat(height) && written[words.selectionStart - 1] !== "\n") hideCaret(words, CARET_LATE)
   }, [editor, text, stacked, width])

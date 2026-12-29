@@ -95,7 +95,7 @@ export function TitleBar(props: TitleBarProps) {
       ref={ref}
       data-over-talk={floats ? "capsules" : over ? "" : undefined}
       // Beside the keyboard on a phone on its side there is room for the words, and for nothing else.
-      className={`flex-none px-4 ${broad ? "@container" : ""} pt-[var(--stack-inset-top,0px)] in-data-stack-tight:not-focus-within:hidden ${over ? "" : "bg-background"} ${over || title === undefined ? "" : "border-b"}`}
+      className={`flex-none px-4 ${broad ? "@container" : ""} pt-[var(--stack-inset-top,0px)] in-data-keyboard-tight:not-focus-within:hidden ${over ? "" : "bg-background"} ${over || title === undefined ? "" : "border-b"}`}
     >
       <div
         className={`mx-auto ${floats ? "grid grid-cols-[1fr_minmax(0,auto)_1fr]" : "flex"} h-(--title-bar) w-full ${wide ? "" : "max-w-3xl"} ${broad ? "@[54rem]:max-w-[70rem]" : ""} items-center gap-2`}

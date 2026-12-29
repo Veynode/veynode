@@ -246,17 +246,17 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     el.focus();
 
     raise(384);
-    expect(cssVar("--stack-keyboard")).toBe("330px");
+    expect(cssVar("--keyboard-inset")).toBe("330px");
     expect(getKeyboardState()).toEqual({ up: true, height: 330, lift: 330 });
 
-    expect(root().dataset["stackKeyboard"]).toBe("");
+    expect(root().dataset["keyboard"]).toBe("");
     el.blur();
     viewport.set(714);
     advance(100);
-    expect(root().dataset["stackKeyboard"]).toBe("leaving");
+    expect(root().dataset["keyboard"]).toBe("leaving");
     advance(500);
-    expect(cssVar("--stack-keyboard")).toBe("");
-    expect(root().hasAttribute("data-stack-keyboard")).toBe(false);
+    expect(cssVar("--keyboard-inset")).toBe("");
+    expect(root().hasAttribute("data-keyboard")).toBe(false);
     expect(getKeyboardState().up).toBe(false);
   });
 
@@ -264,7 +264,7 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     stop = installKeyboard();
     input().focus();
     raise(384);
-    expect(cssVar("--stack-safe-bottom")).toBe("0px");
+    expect(cssVar("--keyboard-safe-bottom")).toBe("0px");
   });
 
   test("undoes the pan iOS adds, so the lift is not applied twice", () => {
@@ -278,10 +278,10 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     stop = installKeyboard();
     input().focus();
     raise(384);
-    expect(cssVar("--stack-keyboard")).toBe("330px");
+    expect(cssVar("--keyboard-inset")).toBe("330px");
     layout = 707;
     raise(384, { offsetTop: 14 });
-    expect(cssVar("--stack-keyboard")).toBe("330px");
+    expect(cssVar("--keyboard-inset")).toBe("330px");
   });
 
   test("what belongs under a field comes into view with it, where there is room for both", () => {
@@ -291,7 +291,7 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
       stop = installKeyboard();
       const area = scroller(document.body, { top: 0, bottom: 714, clientHeight: 714, scrollHeight: 2000 });
       const around = document.createElement("div");
-      around.dataset["field"] = "";
+      around.dataset["keyboardField"] = "";
       around.style.scrollMarginBottom = "38px";
       area.append(around);
       const el = input("a", around);
@@ -315,7 +315,7 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     expect(during).toBe("translateY(-560px)");
     advance(0);
     expect(el.style.transform).toBe("scale(1)");
-    expect(cssVar("--stack-keyboard")).toBe(""); // nothing moves until there is a keyboard
+    expect(cssVar("--keyboard-inset")).toBe(""); // nothing moves until there is a keyboard
   });
 
   test("the field is back in place in the next frame, also when that comes before the timer", () => {
@@ -453,7 +453,7 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     input().focus();
     for (let i = 0; i < 20; i++) {
       advance(100);
-      expect(cssVar("--stack-keyboard")).toBe("");
+      expect(cssVar("--keyboard-inset")).toBe("");
     }
   });
 
@@ -467,7 +467,7 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     advance(600);
     expect(document.activeElement === el).toBe(true); // with the floating one the person is still typing
     expect(getKeyboardState().up).toBe(false);
-    expect(cssVar("--stack-keyboard")).toBe("");
+    expect(cssVar("--keyboard-inset")).toBe("");
     let focused = 0;
     el.addEventListener("focus", () => focused++);
     el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
@@ -475,7 +475,7 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     expect(focused).toBe(1);
     raise(384);
     expect(getKeyboardState().up).toBe(true);
-    expect(cssVar("--stack-keyboard")).toBe("330px");
+    expect(cssVar("--keyboard-inset")).toBe("330px");
   });
 
   test("a field focused by code, for which iOS raises no keyboard, gets the focus anew with the first tap", () => {
@@ -504,7 +504,7 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
   test("a page with little left above the keyboard is told so, for as long as it is", () => {
     stop = installKeyboard();
     const el = input();
-    const said = (): boolean => root().hasAttribute("data-stack-tight");
+    const said = (): boolean => root().hasAttribute("data-keyboard-tight");
     el.focus();
     raise(384);
     expect(said()).toBe(false);
@@ -532,7 +532,7 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     };
     Object.defineProperties(el, {
       scrollHeight: { value: 96 },
-      clientHeight: { get: () => (root().hasAttribute("data-stack-tight") ? 24 : 96) },
+      clientHeight: { get: () => (root().hasAttribute("data-keyboard-tight") ? 24 : 96) },
     });
     const shows = (at: number): number => {
       el.scrollTop = 0;
@@ -558,7 +558,7 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     b.focus();
     advance(300);
     expect(getKeyboardState().up).toBe(true);
-    expect(cssVar("--stack-keyboard")).toBe("330px");
+    expect(cssVar("--keyboard-inset")).toBe("330px");
   });
 
   test("a field in a frame: room once the keyboard is there, none as soon as the frame says that it lost the focus", () => {
@@ -567,18 +567,18 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     document.body.append(frame);
     frame.focus();
     raise(384);
-    expect(cssVar("--stack-keyboard")).toBe("330px");
+    expect(cssVar("--keyboard-inset")).toBe("330px");
 
     // The frame still has the focus, and the keyboard is still where it was.
     typingInFrame(frame, false);
     advance(600);
-    expect(cssVar("--stack-keyboard")).toBe("");
+    expect(cssVar("--keyboard-inset")).toBe("");
     raise(500);
-    expect(cssVar("--stack-keyboard")).toBe("");
+    expect(cssVar("--keyboard-inset")).toBe("");
 
     typingInFrame(frame, true);
     raise(384);
-    expect(cssVar("--stack-keyboard")).toBe("330px");
+    expect(cssVar("--keyboard-inset")).toBe("330px");
   });
 
   test("a change of keyboard size while it is up is followed", () => {
@@ -586,7 +586,7 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     input().focus();
     raise(384);
     raise(330); // a taller keyboard (number pad → full)
-    expect(cssVar("--stack-keyboard")).toBe("384px");
+    expect(cssVar("--keyboard-inset")).toBe("384px");
   });
 
   test("a pinch zoom is not a keyboard", () => {
@@ -603,14 +603,14 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     viewport.set(952);
     stop = installKeyboard();
     advance(16);
-    expect(cssVar("--stack-page-zoom")).toBe("0.750");
+    expect(cssVar("--keyboard-page-zoom")).toBe("0.750");
     input().focus();
     raise(512);
-    expect(cssVar("--stack-keyboard")).toBe("440px");
+    expect(cssVar("--keyboard-inset")).toBe("440px");
     [pageZoom, layoutWidth, layout] = [1.25, 322, 571];
     raise(307);
-    expect(cssVar("--stack-keyboard")).toBe("264px");
-    expect(cssVar("--stack-page-zoom")).toBe("");
+    expect(cssVar("--keyboard-inset")).toBe("264px");
+    expect(cssVar("--keyboard-page-zoom")).toBe("");
   });
 
   test("a small change (a toolbar) is not a keyboard", () => {
@@ -627,12 +627,12 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     document.body.append(box);
     box.focus();
     advance(200);
-    expect(cssVar("--stack-keyboard")).toBe("");
+    expect(cssVar("--keyboard-inset")).toBe("");
     const readonly = input("ro");
     readonly.readOnly = true;
     readonly.focus();
     advance(200);
-    expect(cssVar("--stack-keyboard")).toBe("");
+    expect(cssVar("--keyboard-inset")).toBe("");
   });
 });
 
@@ -642,10 +642,10 @@ test("typing on the screen is told from a hardware keyboard, whose bar takes a l
   expect(typesOnScreen()).toBe(false);
   raise(714 - 57);
   expect([getKeyboardState().up, typesOnScreen()]).toEqual([true, false]);
-  expect(root().dataset["stackKeyboard"]).toBe("bar");
+  expect(root().dataset["keyboard"]).toBe("bar");
   raise(384);
   expect(typesOnScreen()).toBe(true);
-  expect(root().dataset["stackKeyboard"]).toBe("");
+  expect(root().dataset["keyboard"]).toBe("");
   (document.activeElement as HTMLElement).blur();
   viewport.set(714);
   advance(600);
@@ -659,7 +659,7 @@ test("an iPhone tells nothing of its bar for a hardware keyboard: room for it af
     el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
     el.focus();
   };
-  const bar = (): string => cssVar("--stack-keyboard");
+  const bar = (): string => cssVar("--keyboard-inset");
   tap();
   advance(1000);
   expect(bar()).toBe(""); // in a browser it lies on the browser's own bar
@@ -710,19 +710,19 @@ test("back from another app the page waits for the keyboard where it was, and go
   raise(384);
   rects.set(el, { top: 300, bottom: 340 });
   leaveAndReturn();
-  expect(cssVar("--stack-keyboard")).toBe("330px");
+  expect(cssVar("--keyboard-inset")).toBe("330px");
   expect(el.style.transform).not.toBe(""); // iOS has not looked for the field yet
   raise(384);
   advance(2000);
-  expect([cssVar("--stack-keyboard"), getKeyboardState().up]).toEqual(["330px", true]);
+  expect([cssVar("--keyboard-inset"), getKeyboardState().up]).toEqual(["330px", true]);
   leaveAndReturn();
   raise(484); // a tab does not count the bar over the keys then
   advance(2000);
-  expect(cssVar("--stack-keyboard")).toBe("330px");
+  expect(cssVar("--keyboard-inset")).toBe("330px");
   leaveAndReturn();
   expect(getKeyboardState().up).toBe(true);
   advance(2000);
-  expect([cssVar("--stack-keyboard"), getKeyboardState().up]).toEqual(["", false]);
+  expect([cssVar("--keyboard-inset"), getKeyboardState().up]).toEqual(["", false]);
   Reflect.deleteProperty(document, "visibilityState");
 });
 
@@ -736,7 +736,7 @@ describe("scrolling", () => {
     input().focus();
     raise(384, { offsetTop: 330 });
     expect(getKeyboardState()).toEqual({ up: true, height: 330, lift: 330 });
-    expect(cssVar("--stack-keyboard")).toBe(""); // not shrunk
+    expect(cssVar("--keyboard-inset")).toBe(""); // not shrunk
     expect(scrolled).toEqual([]); // the pan is left alone
   });
 
@@ -750,7 +750,7 @@ describe("scrolling", () => {
     stop = installKeyboard();
     input().focus();
     raise(478);
-    expect(cssVar("--stack-keyboard")).toBe("396px");
+    expect(cssVar("--keyboard-inset")).toBe("396px");
   });
 
   test("`scroll: contained` wins over what the document looks like", () => {
@@ -761,7 +761,7 @@ describe("scrolling", () => {
     stop = installKeyboard({ scroll: "contained" });
     input().focus();
     raise(384);
-    expect(cssVar("--stack-keyboard")).toBe("330px");
+    expect(cssVar("--keyboard-inset")).toBe("330px");
   });
 
   test("a scroll area resting at its end stays at its end as the page shrinks", () => {
@@ -773,7 +773,7 @@ describe("scrolling", () => {
       clientHeight: 600,
       scrollHeight: 1600,
     });
-    list.setAttribute("data-stack-scroll", "");
+    list.setAttribute("data-keyboard-scroll", "");
     const middle = scroller(document.body, {
       top: 0,
       bottom: 600,
@@ -781,7 +781,7 @@ describe("scrolling", () => {
       clientHeight: 600,
       scrollHeight: 1600,
     });
-    middle.setAttribute("data-stack-scroll", "");
+    middle.setAttribute("data-keyboard-scroll", "");
     input().focus();
     raise(384);
     expect(list.scrollTop).toBe(1600);
@@ -815,7 +815,7 @@ describe("scrolling", () => {
     stop = installKeyboard();
     const box = { top: 0, bottom: 714, scrollTop: 300, clientHeight: 714, scrollHeight: 1014 };
     const form = scroller(document.body, box);
-    form.setAttribute("data-stack-scroll", "");
+    form.setAttribute("data-keyboard-scroll", "");
     const el = input("high", form);
     rects.set(el, { top: 180, bottom: 220 });
     el.focus();
@@ -833,7 +833,7 @@ describe("scrolling", () => {
     stop = installKeyboard();
     const box = { top: 0, bottom: 714, scrollTop: 300, clientHeight: 714, scrollHeight: 1014 };
     const form = scroller(document.body, box);
-    form.setAttribute("data-stack-scroll", "");
+    form.setAttribute("data-keyboard-scroll", "");
     const el = input("low", form);
     rects.set(el, { top: 640, bottom: 680 });
     form.scrollBy = ((o: ScrollToOptions) => {
@@ -858,7 +858,7 @@ describe("scrolling", () => {
       clientHeight: 600,
       scrollHeight: 1600,
     });
-    list.setAttribute("data-stack-scroll", "");
+    list.setAttribute("data-keyboard-scroll", "");
     input().focus();
     raise(384);
     expect(list.scrollTop).toBe(1000);
@@ -897,10 +897,10 @@ describe("scrolling", () => {
     expect(area.scrolledBy.reduce((sum, by) => sum + by, 0)).toBeGreaterThanOrEqual(340 + 16 - 284);
   });
 
-  test("an area marked `data-stack-stay` is not scrolled to the field in it, as the keyboard comes or on a new focus", () => {
+  test("an area marked `data-keyboard-stay` is not scrolled to the field in it, as the keyboard comes or on a new focus", () => {
     stop = installKeyboard();
     const area = scroller(document.body, { top: 0, bottom: 700, clientHeight: 700, scrollHeight: 2000 });
-    area.setAttribute("data-stack-stay", "");
+    area.setAttribute("data-keyboard-stay", "");
     const el = input("low", area);
     rects.set(el, { top: 1900, bottom: 1920 });
     el.focus();
@@ -909,7 +909,7 @@ describe("scrolling", () => {
     el.focus();
     advance(600);
     expect(area.scrolledBy).toEqual([]);
-    area.removeAttribute("data-stack-stay");
+    area.removeAttribute("data-keyboard-stay");
     el.blur();
     el.focus();
     advance(600);
@@ -920,7 +920,7 @@ describe("scrolling", () => {
     stop = installKeyboard();
     const make = (value: string) => {
       const el = scroller(document.body, { top: 0, bottom: 600, clientHeight: 600, scrollHeight: 600 });
-      el.setAttribute("data-stack-scroll", value);
+      el.setAttribute("data-keyboard-scroll", value);
       return el;
     };
     const [chat, form] = [make("end"), make("")];
@@ -934,7 +934,7 @@ describe("scrolling", () => {
 });
 
 describe("avoidKeyboard", () => {
-  const overlap = (el: HTMLElement): string => el.style.getPropertyValue("--stack-keyboard-overlap");
+  const overlap = (el: HTMLElement): string => el.style.getPropertyValue("--keyboard-overlap");
   const boxTo = (bottom: number, parent: HTMLElement = document.body): HTMLElement => {
     const el = document.createElement("div");
     rects.set(el, { top: 0, bottom });
@@ -971,13 +971,13 @@ describe("avoidKeyboard", () => {
 
   test("an app that shrinks its root itself is not made to shrink twice", () => {
     const el = boxTo(714);
-    // The root has `height: calc(100dvh - var(--stack-keyboard))`, so the box ends higher already.
-    el.getBoundingClientRect = () => ({ bottom: layout - (parseFloat(cssVar("--stack-keyboard")) || 0) }) as DOMRect;
+    // The root has `height: calc(100dvh - var(--keyboard-inset))`, so the box ends higher already.
+    el.getBoundingClientRect = () => ({ bottom: layout - (parseFloat(cssVar("--keyboard-inset")) || 0) }) as DOMRect;
     const off = avoidKeyboard(el);
     stop = installKeyboard();
     input().focus();
     raise(384);
-    expect(cssVar("--stack-keyboard")).toBe("330px");
+    expect(cssVar("--keyboard-inset")).toBe("330px");
     expect(overlap(el)).toBe("0px");
     off();
   });
@@ -1002,14 +1002,14 @@ describe("avoidKeyboard", () => {
     input().focus();
     raise(384);
     expect(given.at(-1)).toBe(330);
-    expect(el.style.getPropertyValue("--stack-keyboard")).toBe("330px");
+    expect(el.style.getPropertyValue("--keyboard-inset")).toBe("330px");
     expect(given).toEqual([...new Set(given)]); // only when it changes
     expect(overlap(el)).toBe("");
     off();
     expect(given.at(-1)).toBe(0);
   });
 
-  test("inside such an element `--stack-keyboard` takes one step, so its content is not restyled by the frame", () => {
+  test("inside such an element `--keyboard-inset` takes one step, so its content is not restyled by the frame", () => {
     const el = boxTo(714);
     const off = avoidKeyboard(el, () => {});
     stop = installKeyboard();
@@ -1020,15 +1020,15 @@ describe("avoidKeyboard", () => {
     const outside = new Set<string>();
     for (let t = 0; t < 600; t += 16) {
       advance(16);
-      inside.add(el.style.getPropertyValue("--stack-keyboard"));
-      outside.add(cssVar("--stack-keyboard"));
+      inside.add(el.style.getPropertyValue("--keyboard-inset"));
+      outside.add(cssVar("--keyboard-inset"));
     }
     expect([...inside].filter(Boolean)).toEqual(["330px"]);
     expect(outside.size).toBeGreaterThan(10);
     field.blur();
     viewport.set(714);
     advance(600);
-    expect(el.style.getPropertyValue("--stack-keyboard")).toBe("");
+    expect(el.style.getPropertyValue("--keyboard-inset")).toBe("");
     off();
   });
 
@@ -1045,9 +1045,9 @@ describe("avoidKeyboard", () => {
     inSheet.remove();
     viewport.set(714);
     advance(32);
-    expect(page.hasAttribute("data-stack-behind")).toBe(true); // for as long as the keyboard is there
+    expect(page.hasAttribute("data-keyboard-behind")).toBe(true); // for as long as the keyboard is there
     advance(600);
-    expect(page.hasAttribute("data-stack-behind")).toBe(false);
+    expect(page.hasAttribute("data-keyboard-behind")).toBe(false);
     expect(given).toEqual([]);
 
     // The next time the keyboard is for the page itself.
@@ -1073,7 +1073,7 @@ describe("avoidKeyboard", () => {
         stop = installKeyboard();
         const insets = new Set<number>();
         const foot = (): number => {
-          const inset = parseFloat(el.style.getPropertyValue("--stack-safe-bottom") || "34");
+          const inset = parseFloat(el.style.getPropertyValue("--keyboard-safe-bottom") || "34");
           insets.add(inset);
           return room + (uses ? inset : 0);
         };
@@ -1173,7 +1173,7 @@ describe("a layout that makes no room", () => {
   test("a page that does make room is never moved", () => {
     stop = installKeyboard();
     const el = input();
-    const y = movable(el, { top: 640, bottom: 690 }, () => parseFloat(cssVar("--stack-keyboard")) || 0);
+    const y = movable(el, { top: 640, bottom: 690 }, () => parseFloat(cssVar("--keyboard-inset")) || 0);
     el.focus();
     viewport.set(384);
     for (let t = 0; t < 600; t += 16) {
@@ -1182,12 +1182,12 @@ describe("a layout that makes no room", () => {
     }
   });
 
-  test("a field that grew and glides to its new place is measured by its `data-field`, which stands there already", () => {
+  test("a field that grew and glides to its new place is measured by its `data-keyboard-field`, which stands there already", () => {
     stop = installKeyboard();
     const composer = document.createElement("div");
-    composer.setAttribute("data-field", "");
+    composer.setAttribute("data-keyboard-field", "");
     document.body.append(composer);
-    const room = () => parseFloat(cssVar("--stack-keyboard")) || 0;
+    const room = () => parseFloat(cssVar("--keyboard-inset")) || 0;
     movable(composer, { top: 640, bottom: 690 }, room);
     const el = input("a", composer);
     movable(el, { top: 640, bottom: 690 }, room);
@@ -1230,7 +1230,7 @@ describe("keeping up with the keyboard", () => {
     advance(16);
     viewport.set(384);
     advance(16);
-    expect(parseFloat(cssVar("--stack-keyboard"))).toBeGreaterThan(330 * 0.3);
+    expect(parseFloat(cssVar("--keyboard-inset"))).toBeGreaterThan(330 * 0.3);
   });
 
   test("the iPad's hide-keyboard key is followed at once", () => {
@@ -1240,7 +1240,7 @@ describe("keeping up with the keyboard", () => {
     viewport.set(714);
     expect(getKeyboardState().up).toBe(false);
     advance(48);
-    expect(parseFloat(cssVar("--stack-keyboard"))).toBeLessThan(330);
+    expect(parseFloat(cssVar("--keyboard-inset"))).toBeLessThan(330);
   });
 
   test("a pinch while the keyboard is up is not the keyboard leaving", () => {
@@ -1250,7 +1250,7 @@ describe("keeping up with the keyboard", () => {
     viewport.set(192, { pinch: 2 });
     advance(600);
     expect(getKeyboardState()).toEqual({ up: true, height: 330, lift: 330 });
-    expect(cssVar("--stack-keyboard")).toBe("330px");
+    expect(cssVar("--keyboard-inset")).toBe("330px");
   });
 });
 
@@ -1332,7 +1332,7 @@ describe("putting the keyboard away", () => {
     stop = installKeyboard();
     const el = input();
     const [sheet, list] = [document.createElement("div"), document.createElement("div")];
-    sheet.setAttribute("data-stack-sheet", "");
+    sheet.setAttribute("data-keyboard-sheet", "");
     sheet.append(list);
     document.body.append(sheet);
     el.focus();
@@ -1363,14 +1363,14 @@ describe("putting the keyboard away", () => {
     expect(keepsFocus(el)).toBe(false);
     viewport.set(714);
     advance(600);
-    expect(cssVar("--stack-keyboard")).toBe("");
+    expect(cssVar("--keyboard-inset")).toBe("");
     el.focus();
     raise(384);
     drag();
     other.focus();
     expect(keepsFocus(other)).toBe(true);
     advance(600);
-    expect(cssVar("--stack-keyboard")).toBe("330px");
+    expect(cssVar("--keyboard-inset")).toBe("330px");
   });
 
   test("the list whose drag lowers the keyboard follows the finger, not its end", () => {
@@ -1389,7 +1389,7 @@ describe("putting the keyboard away", () => {
       clientHeight: 600,
       scrollHeight: 1600,
     });
-    for (const el of [list, other]) el.setAttribute("data-stack-scroll", "");
+    for (const el of [list, other]) el.setAttribute("data-keyboard-scroll", "");
     const row = document.createElement("p");
     list.append(row);
     input().focus();
@@ -1453,7 +1453,7 @@ describe("putting the keyboard away", () => {
     // Or what scrolls its text, as in an editor.
     el.scrollTop = 0;
     const lines = document.createElement("div");
-    lines.setAttribute("data-stack-text", "");
+    lines.setAttribute("data-keyboard-text", "");
     el.replaceWith(lines);
     lines.append(el);
     el.focus();
@@ -1478,11 +1478,11 @@ describe("putting the keyboard away", () => {
     expect(keepsFocus(el)).toBe(false);
   });
 
-  test("`data-stack-keep-keyboard` keeps it", () => {
+  test("`data-keyboard-keep` keeps it", () => {
     stop = installKeyboard();
     const el = input();
     const keep = document.createElement("div");
-    keep.setAttribute("data-stack-keep-keyboard", "");
+    keep.setAttribute("data-keyboard-keep", "");
     document.body.append(keep);
     el.focus();
     raise(384);
@@ -1547,12 +1547,12 @@ describe("on Android", () => {
     layout = 400; // `100dvh` followed the keyboard down
     raise(400);
     expect(getKeyboardState()).toEqual({ up: true, height: 314, lift: 0 });
-    expect(cssVar("--stack-keyboard")).toBe("");
-    expect(root().hasAttribute("data-stack-keyboard")).toBe(true);
+    expect(cssVar("--keyboard-inset")).toBe("");
+    expect(root().hasAttribute("data-keyboard")).toBe(true);
     layout = 714; // the back button: the field keeps the focus
     raise(714);
     expect(getKeyboardState().up).toBe(false);
-    expect(root().hasAttribute("data-stack-keyboard")).toBe(false);
+    expect(root().hasAttribute("data-keyboard")).toBe(false);
   });
 
   test("one that does not know how leaves it to the page", () => {
@@ -1560,7 +1560,7 @@ describe("on Android", () => {
     stop = installKeyboard();
     input().focus();
     advance(200);
-    expect(cssVar("--stack-keyboard")).toBe("");
+    expect(cssVar("--keyboard-inset")).toBe("");
     raise(400);
     expect(getKeyboardState()).toEqual({ up: true, height: 314, lift: 314 });
   });
@@ -1575,7 +1575,7 @@ describe("installing", () => {
     again();
     expect(getKeyboardState().up).toBe(true);
     stop();
-    expect(cssVar("--stack-keyboard")).toBe("");
+    expect(cssVar("--keyboard-inset")).toBe("");
     expect(getKeyboardState().up).toBe(false);
     expect(document.querySelector("[aria-hidden]")).toBeNull();
     stop = installKeyboard();
@@ -1636,7 +1636,7 @@ describe("attacks on what shows", () => {
     Object.defineProperty(window, "scrollY", { get: () => windowY, configurable: true });
     window.scrollTo = ((_x: number, y: number) => void (windowY = y)) as typeof window.scrollTo;
   });
-  const keyboard = (): number => parseFloat(cssVar("--stack-keyboard")) || 0;
+  const keyboard = (): number => parseFloat(cssVar("--keyboard-inset")) || 0;
   const box = (top: number, bottom: number): DOMRect =>
     ({ top, bottom, left: 0, width: 402, height: bottom - top }) as DOMRect;
 
@@ -1725,7 +1725,7 @@ describe("attacks on what shows", () => {
     stop = installKeyboard();
     const form = area(document.body, page, 1600, 300);
     const card = document.createElement("div");
-    card.setAttribute("data-field", "");
+    card.setAttribute("data-keyboard-field", "");
     form.append(card);
     place(card, form, 400, 420);
     const el = input("foot", card);
@@ -1763,7 +1763,7 @@ describe("attacks on what shows", () => {
   test("a field among the rows of a chat at its end is not carried away by it", () => {
     stop = installKeyboard();
     const chat = area(document.body, page, 2000, 1286);
-    chat.setAttribute("data-stack-scroll", "end");
+    chat.setAttribute("data-keyboard-scroll", "end");
     const el = input("inline", chat);
     place(el, chat, 1400);
     el.focus();
@@ -1867,7 +1867,7 @@ describe("attacks on what shows", () => {
       viewport.set(714);
       const off = installKeyboard();
       const form = area(document.body, page, 1400, 686);
-      form.setAttribute("data-stack-scroll", "");
+      form.setAttribute("data-keyboard-scroll", "");
       const fields = [690, 800, 900, 1000, 1100, 1200, 1300].map((top, i) => {
         const el = input(`f${i}`, form);
         place(el, form, top);
@@ -2146,7 +2146,7 @@ describe("drawn by the browser", () => {
     page.append(title, list, bar);
     list.append(rows);
     list.style.overflowY = "auto";
-    list.setAttribute("data-stack-scroll", "end");
+    list.setAttribute("data-keyboard-scroll", "end");
     let scrolledTo = 1400;
     Object.defineProperties(list, {
       clientHeight: { get: () => 600 - room },
@@ -2188,11 +2188,11 @@ describe("drawn by the browser", () => {
     expect(field.style.caretColor).toBe("transparent");
     expect(getKeyboardState()).toEqual({ up: true, height: 330, lift: 330 });
     advance(32); // it styles all anew, so the first picture goes out before it
-    expect(root().getAttribute("data-stack-gliding")).toBe("up");
+    expect(root().getAttribute("data-keyboard-gliding")).toBe("up");
     await landed();
-    expect(root().hasAttribute("data-stack-gliding")).toBe(false);
+    expect(root().hasAttribute("data-keyboard-gliding")).toBe(false);
     expect(room()).toBe(330);
-    expect(cssVar("--stack-keyboard")).toBe("330px");
+    expect(cssVar("--keyboard-inset")).toBe("330px");
     expect(field.style.caretColor).toBe("");
     expect(slides.every((s) => s.cancelled)).toBe(true);
   });
@@ -2202,7 +2202,7 @@ describe("drawn by the browser", () => {
     const values: string[] = [];
     const { setProperty } = root().style;
     root().style.setProperty = function (name: string, value: string) {
-      if (name === "--stack-keyboard") values.push(value);
+      if (name === "--keyboard-inset") values.push(value);
       setProperty.call(this, name, value);
     };
     try {
@@ -2219,11 +2219,11 @@ describe("drawn by the browser", () => {
     const values: string[] = [];
     const { setProperty, removeProperty } = outer.style;
     outer.style.setProperty = function (name: string, value: string) {
-      if (name === "--stack-keyboard") values.push(value);
+      if (name === "--keyboard-inset") values.push(value);
       setProperty.call(this, name, value);
     };
     outer.style.removeProperty = function (name: string) {
-      if (name === "--stack-keyboard") values.push("");
+      if (name === "--keyboard-inset") values.push("");
       return removeProperty.call(this, name);
     };
     field.focus();
@@ -2247,21 +2247,21 @@ describe("drawn by the browser", () => {
     const rests: boolean[] = [];
     const off = avoidKeyboard(page, (_px, isAtRest) => rests.push(isAtRest), () => front); // prettier-ignore
     const field = input("say", front);
-    const own = (el: HTMLElement): string => el.style.getPropertyValue("--stack-keyboard");
+    const own = (el: HTMLElement): string => el.style.getPropertyValue("--keyboard-inset");
     field.focus();
     viewport.set(384);
-    expect([cssVar("--stack-keyboard"), own(page), own(back), own(front)]).toEqual(["", "", "", ""]);
+    expect([cssVar("--keyboard-inset"), own(page), own(back), own(front)]).toEqual(["", "", "", ""]);
     await landed();
     advance(600);
-    expect([cssVar("--stack-keyboard"), own(front)]).toEqual(["330px", "330px"]);
+    expect([cssVar("--keyboard-inset"), own(front)]).toEqual(["330px", "330px"]);
     expect(rests.at(-1)).toBe(true);
     field.blur();
     advance(0);
     // Taken away already it would have the root's, which are still there.
-    expect([cssVar("--stack-keyboard"), own(front)]).toEqual(["330px", "0px"]);
+    expect([cssVar("--keyboard-inset"), own(front)]).toEqual(["330px", "0px"]);
     await landed();
     advance(600);
-    expect([cssVar("--stack-keyboard"), own(front)]).toEqual(["", ""]);
+    expect([cssVar("--keyboard-inset"), own(front)]).toEqual(["", ""]);
     off();
   });
 
@@ -2278,12 +2278,12 @@ describe("drawn by the browser", () => {
       slides = [];
       field.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", pointerId: 1 }));
       advance(16);
-      expect([room(), cssVar("--stack-keyboard"), slides.length]).toEqual([0, "", 0]);
+      expect([room(), cssVar("--keyboard-inset"), slides.length]).toEqual([0, "", 0]);
       between();
       let looks = 0;
       const { setProperty } = root().style;
       root().style.setProperty = (name: string, value: string) => {
-        if (name === "--stack-keyboard") looks++;
+        if (name === "--keyboard-inset") looks++;
         setProperty.call(root().style, name, value);
       };
       field.focus();
@@ -2310,7 +2310,7 @@ describe("drawn by the browser", () => {
     expect(bar.style.willChange).toBe("opacity"); // its layer is kept for the way back
     field.blur();
     advance(16);
-    expect(root().getAttribute("data-stack-gliding")).toBe("down");
+    expect(root().getAttribute("data-keyboard-gliding")).toBe("down");
     expect(room()).toBe(0);
     expect(slides.map((s) => [s.el.id, s.to])).toEqual([
       ["rows", "translateY(0px)"],
@@ -2323,7 +2323,7 @@ describe("drawn by the browser", () => {
     }
     await landed();
     expect(bar.style.willChange).toBe("");
-    expect(cssVar("--stack-keyboard")).toBe("");
+    expect(cssVar("--keyboard-inset")).toBe("");
   });
 
   test("a window that iOS scrolls as the page is laid out for the way down is put back before anything is measured", async () => {
@@ -2374,7 +2374,7 @@ describe("drawn by the browser", () => {
     viewport.set(714);
     advance(400);
     await landed();
-    expect(cssVar("--stack-keyboard")).toBe("");
+    expect(cssVar("--keyboard-inset")).toBe("");
     expect(list.scrollTop).toBe(1400);
   });
 
@@ -2518,7 +2518,7 @@ describe("drawn by the browser", () => {
       advance(400);
       await landed();
       advance(600);
-      expect([room(), root().hasAttribute("data-stack-keyboard")]).toEqual([0, false]);
+      expect([room(), root().hasAttribute("data-keyboard")]).toEqual([0, false]);
       field.blur();
       advance(600);
       slides = [];
@@ -2539,7 +2539,7 @@ describe("drawn by the browser", () => {
     expect(up.every((s) => s.cancelled)).toBe(true);
     await landed();
     expect(room()).toBe(0);
-    expect(cssVar("--stack-keyboard")).toBe("");
+    expect(cssVar("--keyboard-inset")).toBe("");
   });
 
   /** An animation of the app's on a part, of these properties. */
@@ -2649,7 +2649,7 @@ describe("drawn by the browser", () => {
     page.getBoundingClientRect = () => ({ top: 0, bottom: 714, height: 714 }) as DOMRect;
     let front = left;
     const off = avoidKeyboard(page, () => {}, () => front); // prettier-ignore
-    const own = (el: HTMLElement): string => el.style.getPropertyValue("--stack-keyboard");
+    const own = (el: HTMLElement): string => el.style.getPropertyValue("--keyboard-inset");
     const field = input("say", left);
     field.focus();
     viewport.set(384);
@@ -2742,7 +2742,7 @@ describe("drawn by the browser", () => {
     for (const color of ["rgb(20, 20, 20)", "transparent"]) {
       slides = [];
       const { rows, bar, field } = chat();
-      rows.parentElement!.removeAttribute("data-stack-scroll");
+      rows.parentElement!.removeAttribute("data-keyboard-scroll");
       Object.assign(bar.style, { backgroundColor: color, transform: "matrix(1, 0, 0, 1, 0, 90)" });
       const [way] = animated("transform") as [Animation];
       Object.assign(way.effect!, { getComputedTiming: () => ({ endTime: 450 }) });
@@ -2775,8 +2775,8 @@ describe("drawn by the browser", () => {
     // What the page is laid out with, each time the browser has to: less, and a list in it is no longer at its end.
     const insets = new Set<string>();
     HTMLElement.prototype.getBoundingClientRect = function () {
-      const own = page.style.getPropertyValue("--stack-safe-bottom");
-      insets.add(own || cssVar("--stack-safe-bottom") || "34px");
+      const own = page.style.getPropertyValue("--keyboard-safe-bottom");
+      insets.add(own || cssVar("--keyboard-safe-bottom") || "34px");
       return rect.call(this);
     };
     try {
@@ -2794,9 +2794,9 @@ describe("drawn by the browser", () => {
       document.querySelector<HTMLElement>("#say")!.blur();
       viewport.set(714);
       advance(32);
-      expect(page.hasAttribute("data-stack-behind")).toBe(true);
+      expect(page.hasAttribute("data-keyboard-behind")).toBe(true);
       advance(600);
-      expect(page.hasAttribute("data-stack-behind")).toBe(false);
+      expect(page.hasAttribute("data-keyboard-behind")).toBe(false);
       expect(given).toEqual([]);
       expect([...insets]).toEqual(["34px"]);
     } finally {
@@ -2820,7 +2820,7 @@ describe("drawn by the browser", () => {
     ] as const) {
       slides = [];
       const { rows, bar, field, room } = chat();
-      rows.parentElement!.removeAttribute("data-stack-scroll");
+      rows.parentElement!.removeAttribute("data-keyboard-scroll");
       bar.style.backgroundColor = color;
       field.focus();
       viewport.set(384);
@@ -2838,7 +2838,7 @@ describe("drawn by the browser", () => {
       slides = [];
       const { list, rows, bar, field, room } = chat();
       rows.remove();
-      list.removeAttribute("data-stack-scroll");
+      list.removeAttribute("data-keyboard-scroll");
       bar.style.backgroundColor = "transparent";
       const mark = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       const words = document.createElement("h2");
@@ -2870,7 +2870,7 @@ describe("drawn by the browser", () => {
 
   test("the empty box that keeps the bottom inset slides over anything: nothing of it is seen", () => {
     const { rows, bar, field } = chat();
-    rows.parentElement!.removeAttribute("data-stack-scroll");
+    rows.parentElement!.removeAttribute("data-keyboard-scroll");
     bar.style.backgroundColor = "transparent";
     bar.setAttribute(INSET_SPACER_ATTRIBUTE, "");
     field.focus();
@@ -2946,7 +2946,7 @@ describe("drawn by the browser", () => {
     for (const el of [rows, bar, field]) el.getBoundingClientRect = moved(el.getBoundingClientRect.bind(el));
     const { removeAttribute } = root();
     root().removeAttribute = function (name: string) {
-      if (name === "data-stack-gliding") isShown = false; // the slides are cancelled with it
+      if (name === "data-keyboard-gliding") isShown = false; // the slides are cancelled with it
       removeAttribute.call(this, name);
     };
     document.body.dispatchEvent(new PointerEvent("pointerdown", at));
@@ -2984,7 +2984,7 @@ describe("drawn by the browser", () => {
   const form = () => {
     const parts = chat();
     const { list, rows, room } = parts;
-    list.removeAttribute("data-stack-scroll");
+    list.removeAttribute("data-keyboard-scroll");
     let top = 300;
     Object.defineProperty(list, "scrollTop", {
       configurable: true,
@@ -3038,7 +3038,7 @@ describe("drawn by the browser", () => {
     slides.find((s) => s.el === rows)!.cancel();
     await landed();
     advance(1000);
-    expect([room(), root().hasAttribute("data-stack-gliding"), field.style.caretColor]).toEqual([330, false, ""]);
+    expect([room(), root().hasAttribute("data-keyboard-gliding"), field.style.caretColor]).toEqual([330, false, ""]);
   });
 
   test("from the composer to a field in a dialog outside of the page, then Done: the dialog goes down with the keyboard", async () => {
@@ -3049,7 +3049,7 @@ describe("drawn by the browser", () => {
     dialog.id = "dialog";
     document.body.append(dialog);
     // It stands on the keyboard by the root's variable, as sheets and dialogs do.
-    const lift = () => parseFloat(cssVar("--stack-keyboard")) || 0;
+    const lift = () => parseFloat(cssVar("--keyboard-inset")) || 0;
     dialog.getBoundingClientRect = () => ({ top: 414 - lift(), bottom: 714 - lift(), height: 300 }) as DOMRect;
     const name = input("name", dialog);
     name.getBoundingClientRect = () => ({ top: 500 - lift(), bottom: 540 - lift(), height: 40 }) as DOMRect;
@@ -3087,7 +3087,7 @@ describe("drawn by the browser", () => {
       advance(32);
       el.blur(); // its page is not the one in front any more
       advance(450);
-      expect(cssVar("--stack-keyboard")).toBe("");
+      expect(cssVar("--keyboard-inset")).toBe("");
     } finally {
       Reflect.deleteProperty(document, "visibilityState");
     }
@@ -3110,7 +3110,7 @@ describe("drawn by the browser", () => {
       Object.defineProperty(window, "innerWidth", { value: 756, configurable: true });
       [layoutWidth, layout] = [756, 330];
       raise(330 - 235);
-      expect(cssVar("--stack-keyboard")).toBe("235px");
+      expect(cssVar("--keyboard-inset")).toBe("235px");
     } finally {
       Reflect.deleteProperty(document, "visibilityState");
     }
@@ -3172,7 +3172,7 @@ describe("drawn by the browser", () => {
     ) as [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement];
     [rows.id, bar.id] = ["rows", "bar"];
     list.style.overflowY = "auto";
-    list.setAttribute("data-stack-scroll", "end");
+    list.setAttribute("data-keyboard-scroll", "end");
     document.body.append(outer);
     outer.append(title, list, bar);
     list.append(rows);

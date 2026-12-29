@@ -546,7 +546,7 @@ export function Desktop({
     <div
       ref={root}
       // A tap on the picture is for the computer, which has the keyboard.
-      data-stack-keep-keyboard=""
+      data-keyboard-keep=""
       // On a phone on its side the rest of the app makes room: see app.css.
       data-remote-screen={full.on ? "full" : ""}
       className={`group/screen @container-[size]/desk relative flex min-h-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)] sideways:bg-black sideways:pb-0 ${
@@ -652,7 +652,7 @@ export function Desktop({
         )}
       </Notice>
       {looksActive && (
-        <div className="hidden flex-none grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-3 pt-2.5 pointer-coarse:grid sideways:hidden in-data-stack-keyboard:[@container_desk_(max-height:480px)]:hidden">
+        <div className="hidden flex-none grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-3 pt-2.5 pointer-coarse:grid sideways:hidden in-data-keyboard:[@container_desk_(max-height:480px)]:hidden">
           <div className={GROUP}>{tools}</div>
           <ScrollStick onScroll={roll} />
           <div className={`${GROUP} justify-self-end`}>

@@ -158,7 +158,11 @@ export function StackView(props: StackViewProps): ReactNode {
     /** The page that was in front as the keyboard came. */
     let cameTo: HTMLElement | null = null;
     const front = (): HTMLElement | null => inner.querySelector<HTMLElement>(":scope > [data-stack-top]");
-    const safe = getComputedStyle(view).getPropertyValue("--stack-safe-bottom") || "env(safe-area-inset-bottom, 0px)";
+    const own = getComputedStyle(view);
+    const safe =
+      own.getPropertyValue("--keyboard-safe-bottom") ||
+      own.getPropertyValue("--stack-safe-bottom") ||
+      "env(safe-area-inset-bottom, 0px)";
     /**
      * For the pages. While they move only for the one that is seen: each of these is inherited by all there is in a page,
      * which is styled anew for it, and that takes longer than a frame for all of the pages. On the way from one page to
@@ -188,8 +192,8 @@ export function StackView(props: StackViewProps): ReactNode {
       // The tab bar stays where it is and the keyboard comes over it; the pages end where the keyboard starts.
       if (bar.current) {
         bar.current.style.bottom = `${-under}px`;
-        if (under > 0) bar.current.style.setProperty("--stack-safe-bottom", safe);
-        else bar.current.style.removeProperty("--stack-safe-bottom");
+        if (under > 0) bar.current.style.setProperty("--keyboard-safe-bottom", safe);
+        else bar.current.style.removeProperty("--keyboard-safe-bottom");
         // Nor does a root page keep clear of it then. In steps, not by the frame: the page is laid out for each.
         const share = taken > 0 ? 0 : tabBarShare(room, most);
         tell(TAB_BAR_SHARE, share < 1 ? `${share}` : undefined, isAtRest);

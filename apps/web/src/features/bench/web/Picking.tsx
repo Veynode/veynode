@@ -310,7 +310,7 @@ function CommentCard({
       ref={card}
       data-slot="panel"
       aria-label="Comment on this element"
-      className="absolute flex flex-col gap-2 bg-popover p-2 text-popover-foreground in-data-stack-keyboard:mb-5"
+      className="absolute flex flex-col gap-2 bg-popover p-2 text-popover-foreground in-data-keyboard:mb-5"
       style={fits ? place : { left: 0, right: 0, bottom: above(0) }}
       onSubmit={(e) => {
         e.preventDefault()

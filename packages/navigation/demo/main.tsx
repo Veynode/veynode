@@ -212,7 +212,7 @@ function FormPage({ entry }: { readonly entry: Entry }): ReactNode {
       <Bar title={entry.title} />
       <form className="content" onSubmit={(e) => e.preventDefault()}>
         {fields.map((label, i) => (
-          <label className="field" key={label} data-field="">
+          <label className="field" key={label} data-keyboard-field="">
             <span>{label}</span>
             {i === 6 ? (
               <textarea rows={3} />

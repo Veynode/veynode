@@ -35,7 +35,7 @@ export function pullUp(sheet: HTMLElement): () => void {
   const list = () => sheet.querySelector<HTMLElement>(LIST)
   const isUp = () => sheet.hasAttribute("data-up")
   const canPull = () => sheet.hasAttribute("data-pulls")
-  const hasKeyboard = () => document.documentElement.hasAttribute("data-stack-keyboard")
+  const hasKeyboard = () => document.documentElement.hasAttribute("data-keyboard")
 
   /** While it is held or on its way. */
   let held: { low: number; high: number; height: number } | undefined

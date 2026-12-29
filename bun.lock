@@ -155,14 +155,14 @@
     },
     "packages/keyboard": {
       "name": "@veynode/keyboard",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "devDependencies": {
         "@happy-dom/global-registrator": "^21.0.4",
         "@types/react": "^19.2.0",
         "react": "^19.2.0",
       },
       "peerDependencies": {
-        "react": ">=19",
+        "react": ">=18",
       },
       "optionalPeers": [
         "react",

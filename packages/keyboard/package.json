@@ -1,15 +1,22 @@
 {
   "name": "@veynode/keyboard",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "The on-screen keyboard on phones: the page makes room, the field stays in view, chats stay at the end, and it dismisses. No framework; React's useKeyboard is in ./react.",
+  "description": "Makes a web page behave like a native app around the phone's on-screen keyboard: the page ends above it and moves with it, the field stays in view, a chat stays at its end. iOS Safari, home-screen apps and Android. No framework needed, with a React hook.",
+  "license": "MIT",
   "keywords": [
-    "keyboard",
+    "ios-keyboard",
+    "virtual-keyboard",
+    "on-screen-keyboard",
+    "keyboard-avoiding",
     "visualviewport",
-    "virtualkeyboard",
-    "ios",
-    "mobile-web"
+    "interactive-widget",
+    "ios-safari",
+    "mobile-web",
+    "pwa",
+    "chat",
+    "react"
   ],
   "exports": {
     ".": "./src/index.ts",
@@ -17,10 +24,11 @@
     "./window": "./src/window.ts"
   },
   "scripts": {
-    "demo": "bun --hot demo/document.html"
+    "demo": "bun --hot demo/chat.html",
+    "demo:document": "bun --hot demo/document.html"
   },
   "peerDependencies": {
-    "react": ">=19"
+    "react": ">=18"
   },
   "peerDependenciesMeta": {
     "react": {

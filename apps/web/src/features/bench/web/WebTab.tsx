@@ -276,7 +276,7 @@ function Shown({
         role="toolbar"
         aria-label="Browser"
         data-slot="page-bar"
-        className="flex h-10 flex-none items-center gap-0.5 border-b px-2 max-md:h-12 max-md:gap-1 in-data-stack-tight:hidden"
+        className="flex h-10 flex-none items-center gap-0.5 border-b px-2 max-md:h-12 max-md:gap-1 in-data-keyboard-tight:hidden"
       >
         <Button
           variant="ghost"

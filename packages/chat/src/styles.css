@@ -14,7 +14,7 @@
   --config-bar-closer: min(16px, var(--stack-inset-bottom, 0px) / 2);
   --composer-foot: calc(16px + var(--stack-inset-bottom, 0px)); /* the room below the composer */
 }
-html[data-stack-tight] [data-slot="chat-room"] {
+html[data-keyboard-tight] [data-slot="chat-room"] {
   --composer-foot: 3px;
 }
 /* On a phone a chat is started at the end of the page too, where the composer then stays. The page has the room for the
@@ -23,14 +23,14 @@ html[data-stack-tight] [data-slot="chat-room"] {
   --config-bar-closer: min(16px, var(--stack-inset-bottom, 0px) / 2);
   padding-bottom: 16px;
 }
-html[data-stack-keyboard] [data-slot="chat-start"] {
+html[data-keyboard] [data-slot="chat-start"] {
   padding-bottom: 28px;
 }
 /* With the field the line of settings is brought into view, down to the end of the page (`packages/keyboard/RULES.md`, C2). */
 [data-slot="chat-start"] [data-slot="composer-frame"] {
   scroll-margin-bottom: 38px;
 }
-html[data-stack-tight] [data-slot="chat-start"] {
+html[data-keyboard-tight] [data-slot="chat-start"] {
   padding-bottom: 3px;
 
   [data-slot="composer-frame"] {
@@ -56,10 +56,10 @@ html[data-stack-tight] [data-slot="chat-start"] {
    there before it: the talk got longer then, and followed its end at once. */
 @media not (display-mode: standalone) {
   [data-settings="title"] [data-slot="chat-room"] {
-    --composer-foot: max(16px, var(--stack-inset-bottom, 0px) - 10px + min(18px, var(--stack-keyboard, 0px)));
+    --composer-foot: max(16px, var(--stack-inset-bottom, 0px) - 10px + min(18px, var(--keyboard-inset, 0px)));
   }
 }
-html[data-stack-tight] [data-settings="title"] [data-slot="chat-room"] {
+html[data-keyboard-tight] [data-settings="title"] [data-slot="chat-room"] {
   --composer-foot: 3px;
 }
 /* The command menu asks how high the room is. Not of the room itself: Safari goes through all that is in a container
@@ -106,8 +106,8 @@ html[data-stack-tight] [data-settings="title"] [data-slot="chat-room"] {
   --talk-below: 120px;
 }
 /* Only the bar for a hardware keyboard is there: not past the screen, or the whole window could be scrolled. */
-html[data-stack-keyboard="bar"] [data-settings="title"] [data-slot="chat-room"] {
-  --talk-below: var(--stack-keyboard, 0px);
+html[data-keyboard="bar"] [data-settings="title"] [data-slot="chat-room"] {
+  --talk-below: var(--keyboard-inset, 0px);
 }
 [data-settings="title"] [data-slot="transcript"] {
   margin-bottom: calc(-1 * var(--talk-below, 0px));
@@ -124,14 +124,14 @@ html[data-stack-keyboard="bar"] [data-settings="title"] [data-slot="chat-room"] 
   );
   transition: opacity var(--dur-tint) var(--ease-out);
 }
-html:is([data-stack-keyboard], [data-stack-gliding])
+html:is([data-keyboard], [data-keyboard-gliding])
   [data-settings="title"]
   [data-slot="chat-compose"]
   [data-slot="composer-frame"]:not([data-instead])::before {
   opacity: 0;
 }
 /* Back again as it nears its place, and there before it arrives: the page is laid out then, and what fades would leap. */
-html[data-stack-gliding="down"]
+html[data-keyboard-gliding="down"]
   [data-settings="title"]
   [data-slot="chat-compose"]
   [data-slot="composer-frame"]:not([data-instead])::before {
@@ -140,7 +140,7 @@ html[data-stack-gliding="down"]
 }
 /* On its way with the keyboard the composer slides over a talk that goes on below it, and the keyboard is clear glass:
    the ground then reaches down behind that. */
-html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]::before {
+html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]::before {
   bottom: -100dvh;
 }
 
@@ -272,7 +272,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
       var(--corner) right / 24px 100% no-repeat,
       linear-gradient(to top, var(--composer-fade-color) var(--below), transparent calc(var(--below) + 20px));
   }
-  html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]:not([data-instead])::before {
+  html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]:not([data-instead])::before {
     --below: 1400px; /* behind the keyboard, as above */
   }
 }
@@ -2075,10 +2075,10 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 [data-slot="command-menu"]:not(:is([data-slot="chat-room"], [data-slot="chat-start"]) *) {
   top: calc(100% + 8px);
   bottom: auto;
-  max-height: clamp(96px, 100dvh - var(--stack-keyboard, 0px) - 200px, 260px);
+  max-height: clamp(96px, 100dvh - var(--keyboard-inset, 0px) - 200px, 260px);
 }
 [data-slot="chat-start"] [data-slot="command-menu"] {
-  max-height: clamp(96px, 100dvh - var(--stack-keyboard, 0px) - 240px, 260px);
+  max-height: clamp(96px, 100dvh - var(--keyboard-inset, 0px) - 240px, 260px);
 }
 /* What lies over the ends of the talk, for a field in it that is brought into view: the title bar, the composer and
    the button above that. */
@@ -2173,7 +2173,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   }
 }
 /* The line on the composer has no room of its own: the button goes above it. */
-html:not([data-stack-tight])
+html:not([data-keyboard-tight])
   [data-slot="chat-room"]:has([data-slot="background-shelf"][data-shown]:not([data-room]))
   [data-slot="scroll-to-end"] {
   margin-bottom: 32px;
@@ -2224,8 +2224,8 @@ html:not([data-stack-tight])
    lowers it out of the pane: were it taken out, the transcript would hear of the other height only after the move with
    the keyboard has begun. It stays with a hardware keyboard, and behind a sheet that has the field. That is asked of the room by its
    name: with a `*` at the end, Chrome styles the whole page again for each dialog that opens or closes over it. */
-html[data-stack-keyboard=""]
-  [data-slot="chat-room"]:not(:is([inert], [aria-hidden="true"], [data-stack-behind]) [data-slot="chat-room"]) {
+html[data-keyboard=""]
+  [data-slot="chat-room"]:not(:is([inert], [aria-hidden="true"], [data-keyboard-behind]) [data-slot="chat-room"]) {
   [data-slot="config-bar"] {
     opacity: 0;
     visibility: hidden; /* its buttons follow this one a little later */
@@ -2235,9 +2235,9 @@ html[data-stack-keyboard=""]
   }
 }
 /* Where the page follows the keyboard down frame by frame, the room rises on the way. */
-html[data-stack-keyboard="leaving"]
+html[data-keyboard="leaving"]
   [data-slot="chat-room"]:has([data-slot="config-bar"]):not(
-    :is([inert], [aria-hidden="true"], [data-stack-behind]) [data-slot="chat-room"]
+    :is([inert], [aria-hidden="true"], [data-keyboard-behind]) [data-slot="chat-room"]
   ) {
   animation: composer-rises 250ms var(--ease-out); /* the time a keyboard takes */
 }
@@ -2256,19 +2256,19 @@ html[data-stack-keyboard="leaving"]
 [data-slot="chat-room"]:has([data-slot="question"] :is(input, textarea):focus) {
   --beside-answer: none;
 }
-html[data-stack-tight] [data-slot="chat-compose"] {
+html[data-keyboard-tight] [data-slot="chat-compose"] {
   display: var(--beside-answer, block);
 }
-html[data-stack-tight] [data-slot="scroll-to-end"] {
+html[data-keyboard-tight] [data-slot="scroll-to-end"] {
   display: var(--beside-answer, flex);
 }
 /* Without a room, where a chat begins, the line stays: that is when one chooses. Only here it has no place. */
-html[data-stack-tight] [data-slot="config-bar"]:not([data-slot="chat-room"] *) {
+html[data-keyboard-tight] [data-slot="config-bar"]:not([data-slot="chat-room"] *) {
   display: none;
 }
-html[data-stack-tight] [data-slot="background-shelf"] {
+html[data-keyboard-tight] [data-slot="background-shelf"] {
   display: none;
 }
-html[data-stack-tight] [data-slot="transcript-viewport"] {
+html[data-keyboard-tight] [data-slot="transcript-viewport"] {
   scroll-padding: 0;
 }

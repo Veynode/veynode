@@ -406,12 +406,12 @@ button[data-slot="diff-sign"] {
   --code: 14px/20px var(--font-mono);
   /* iOS zooms in on a field with smaller letters. */
   @media (pointer: coarse) {
-    --code: max(16px / var(--stack-page-zoom, 1), 1rem) / 24px var(--font-mono);
+    --code: max(16px / var(--keyboard-page-zoom, 1), 1rem) / 24px var(--font-mono);
   }
 }
 /* Markdown has those that it is shown in once it is drawn as what it means. */
 [data-prose] {
-  --code: max(16px / var(--stack-page-zoom, 1), 1rem) / 24px var(--font-sans);
+  --code: max(16px / var(--keyboard-page-zoom, 1), 1rem) / 24px var(--font-sans);
   /* The field has one weight. */
   [data-slot="code-text"] span {
     font-weight: inherit !important;
@@ -476,7 +476,7 @@ button[data-slot="diff-sign"] {
   --foot: calc(var(--stack-inset-bottom, 0px) + 16px);
   padding-bottom: var(--foot);
   scroll-padding-bottom: var(--foot);
-  html[data-stack-tight] & {
+  html[data-keyboard-tight] & {
     --foot: 0px;
   }
 }

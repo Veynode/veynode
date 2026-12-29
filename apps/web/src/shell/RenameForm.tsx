@@ -58,7 +58,7 @@ export function RenameForm({
         onRename(next)
       }}
     >
-      <div data-field="" className="relative">
+      <div data-keyboard-field="" className="relative">
         <Input
           ref={field}
           autoFocus

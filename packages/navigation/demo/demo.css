@@ -299,6 +299,6 @@ button {
   resize: none;
 }
 /* The tab bar stays under the keyboard, as in a native tab bar controller. */
-html[data-stack-keyboard] .tabs {
+html[data-keyboard] .tabs {
   visibility: hidden;
 }

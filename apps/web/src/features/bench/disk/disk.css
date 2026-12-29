@@ -518,7 +518,7 @@
   }
   @media (pointer: coarse) {
     [data-part="naming"][data-slot="input"] {
-      font-size: max(16px / var(--stack-page-zoom, 1), 1rem);
+      font-size: max(16px / var(--keyboard-page-zoom, 1), 1rem);
     }
   }
   [data-part="name"] {

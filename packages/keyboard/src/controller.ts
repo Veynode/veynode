@@ -2,23 +2,21 @@
  * The soft keyboard, the way a native app sees it: a rectangle that takes the bottom of the screen,
  * and a page that ends above it.
  *
- * `installKeyboard()` (done for you by `<StackProvider>` in React) reads the visual viewport and writes
+ * `installKeyboard()` reads the visual viewport and writes
  * CSS variables on the root element, so a layout needs no JavaScript to follow the keyboard:
  *
- * - `--stack-keyboard`         px the page gives up at the bottom, set once where the browser draws the
+ * - `--keyboard-inset`         px the page gives up at the bottom, set once where the browser draws the
  *                              move (see `./glide`), else animated like the keyboard
- * - `--stack-safe-bottom`      the home-indicator inset, going to 0 as the keyboard covers it. The
- *                              bottom `--stack-inset-bottom` of every page is built on this
- * - `html[data-stack-keyboard]` while it is up, `="bar"` when it is only the bar iOS shows for a hardware one,
+ * - `--keyboard-safe-bottom`   the home-indicator inset, going to 0 as the keyboard covers it
+ * - `html[data-keyboard]` while it is up, `="bar"` when it is only the bar iOS shows for a hardware one,
  *                              `="leaving"` on its way down where the page follows it frame by frame
- * - `html[data-stack-tight]`   while it leaves less than 200px of the page
- * - `html[data-stack-gliding]` (`="up"`, `="down"`) while the browser draws the move: the page is laid out down to the lower of its two ends,
+ * - `html[data-keyboard-tight]`   while it leaves less than 200px of the page
+ * - `html[data-keyboard-gliding]` (`="up"`, `="down"`) while the browser draws the move: the page is laid out down to the lower of its two ends,
  *                              and a bar slides over that, so what lies under the bar shows below it
  *
- * `StackView` and `SplitView` end their pages above the keyboard by themselves (`avoidKeyboard`).
- * A page without them gives its root `height: calc(100dvh - var(--stack-keyboard, 0px))` (see
- * `KEYBOARD_CSS`); everything inside lays itself out with flex as it always did. Sheets (`OverlayHost`) stand on the
- * keyboard through the same variable, a bar at the foot of a page rides up because its page got
+ * A page gives its root `height: calc(100dvh - var(--keyboard-inset, 0px))`, or names it as `fit`;
+ * everything inside lays itself out with flex as it always did. (`StackView` and `SplitView` of
+ * `@veynode/navigation` do it by themselves, with `avoidKeyboard`.) Sheets stand on the keyboard through the same variable, a bar at the foot of a page rides up because its page got
  * shorter, and a focused field in a scroll area is brought above the keyboard.
  *
  * All of that is for iOS. Other browsers are asked to make the room themselves
@@ -124,19 +122,19 @@ export interface KeyboardOptions {
 }
 
 /** Elements that keep the keyboard up when tapped or dragged on. The controls below do so when tapped. */
-export const KEEP_KEYBOARD_ATTRIBUTE = "data-stack-keep-keyboard";
+export const KEEP_KEYBOARD_ATTRIBUTE = "data-keyboard-keep";
 
 /** A sheet that a finger drags down and away. */
-const SHEET = "[data-stack-sheet]";
+const SHEET = "[data-keyboard-sheet]";
 
 /** On a box of `avoidKeyboard` while the keyboard is there for a sheet over it, until it is gone, also once the sheet is. */
-const BEHIND_ATTRIBUTE = "data-stack-behind";
+const BEHIND_ATTRIBUTE = "data-keyboard-behind";
 
 /** What scrolls the text of one field as if it was that field: of an editor. */
-const TEXT = "[data-stack-text]";
+const TEXT = "[data-keyboard-text]";
 
 /** An area that stays where it is, whichever field in it has the focus. It may come and go as the area is scrolled. */
-const STAY = "[data-stack-stay]";
+const STAY = "[data-keyboard-stay]";
 
 const INTERACTIVE = `input, textarea, select, button, a[href], label, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="switch"], [${KEEP_KEYBOARD_ATTRIBUTE}]`;
 
@@ -199,7 +197,7 @@ const LIKELY_SHARE = 0.47;
 /** What the last keyboard took of the layout. */
 let lastLift = 0;
 /** Kept for the next time the page is opened, by the width: on its side a phone has another keyboard. */
-const liftKey = (): string => `stack-keyboard ${window.innerWidth}`;
+const liftKey = (): string => `veynode-keyboard ${window.innerWidth}`;
 const keptLift = (): number => {
   try {
     return Number(localStorage.getItem(liftKey())) || 0;
@@ -359,9 +357,9 @@ function pinnedOver(
 }
 
 /** Written on an element passed to `avoidKeyboard`: px of it that the keyboard covers now. */
-const OVERLAP = "--stack-keyboard-overlap";
-const LIFT = "--stack-keyboard";
-const SAFE_BOTTOM = "--stack-safe-bottom";
+const OVERLAP = "--keyboard-overlap";
+const LIFT = "--keyboard-inset";
+const SAFE_BOTTOM = "--keyboard-safe-bottom";
 interface Avoider {
   /** What has the variables for all that is in it, so that it needs none of the root's. */
   readonly own: () => HTMLElement | undefined;
@@ -369,7 +367,7 @@ interface Avoider {
   readonly given: () => number;
   readonly give: (px: number, isAtRest: boolean) => void;
   /**
-   * `--stack-keyboard` and `--stack-safe-bottom` for everything inside; undefined takes them away. `all`: also for what
+   * `--keyboard-inset` and `--keyboard-safe-bottom` for everything inside; undefined takes them away. `all`: also for what
    * is not in front.
    */
   readonly inside: (vars: { readonly lift: number; readonly inset: number } | undefined, all?: boolean) => void;
@@ -379,14 +377,14 @@ const roomMakers = new Set<() => void>();
 
 /**
  * Keeps an element's content clear of the keyboard, like UIKit's keyboard layout guide: while the
- * keyboard is up the element carries `--stack-keyboard-overlap`, the part of it that is covered,
+ * keyboard is up the element carries `--keyboard-overlap`, the part of it that is covered,
  * animated with the keyboard. Pad or shorten its content by that much:
  *
- *   padding-bottom: var(--stack-keyboard-overlap, 0px);   box-sizing: border-box;
+ *   padding-bottom: var(--keyboard-overlap, 0px);   box-sizing: border-box;
  *
  * With `apply` the number goes to that function and no variable is written. Prefer it around a large
  * page: a variable is inherited, so each frame of it restyles everything inside the element. For the
- * same reason `--stack-keyboard` and `--stack-safe-bottom` then change in a step or three inside the
+ * same reason `--keyboard-inset` and `--keyboard-safe-bottom` then change in a step or three inside the
  * element (`insetInSteps`); outside (sheets, bars fixed to the window) they move by the frame.
  *
  * `front` is the part of the element that is seen, of several that lie over each other. As long as the page moves only
@@ -454,7 +452,7 @@ export function avoidKeyboard(
  * everything fitted before the keyboard took its room, where any other area shows its start. An area
  * with `flex-direction: column-reverse` holds its end by itself and needs none of this.
  */
-export const END_ANCHOR_ATTRIBUTE = "data-stack-scroll";
+export const END_ANCHOR_ATTRIBUTE = "data-keyboard-scroll";
 
 let glide: typeof import("./glide") | undefined;
 /** Gets what has the browser draw the move. Until it is here, or if it cannot be had, the page moves by the frame. */
@@ -477,7 +475,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
 
   // A probe in the layout viewport. `100dvh` is the layout's height: `innerHeight` follows the
   // visual viewport down on iOS. Its padding reads the device's bottom inset, which `env()` hides
-  // from us as soon as we override `--stack-safe-bottom`.
+  // from us as soon as we override `--keyboard-safe-bottom`.
   const probe = document.createElement("div");
   probe.setAttribute("aria-hidden", "true");
   probe.style.cssText =
@@ -502,8 +500,8 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   const noteZoom = (): void => {
     if (!ios || pinched() || zoom === viewport.scale) return;
     zoom = viewport.scale;
-    if (zoom < 0.99) root.style.setProperty("--stack-page-zoom", zoom.toFixed(3));
-    else root.style.removeProperty("--stack-page-zoom");
+    if (zoom < 0.99) root.style.setProperty("--keyboard-page-zoom", zoom.toFixed(3));
+    else root.style.removeProperty("--keyboard-page-zoom");
   };
 
   let rest = { width: window.innerWidth, height: probe.getBoundingClientRect().height };
@@ -662,9 +660,9 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     const isUp = state.up || isEarly;
     const there = isUp || shown > 0;
     const how = isBar ? "bar" : isUp ? "" : "leaving";
-    if (!there) delete root.dataset["stackKeyboard"];
-    else if (root.dataset["stackKeyboard"] !== how) root.dataset["stackKeyboard"] = how;
-    root.toggleAttribute("data-stack-tight", there && tight);
+    if (!there) delete root.dataset["keyboard"];
+    else if (root.dataset["keyboard"] !== how) root.dataset["keyboard"] = how;
+    root.toggleAttribute("data-keyboard-tight", there && tight);
   };
 
   /**
@@ -802,7 +800,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     flight?.showCaret();
     flight = undefined;
     isLate = false;
-    root.removeAttribute("data-stack-gliding");
+    root.removeAttribute("data-keyboard-gliding");
   };
   const land = (): void => {
     isLate = false;
@@ -872,8 +870,8 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     ({ tight, isEarly } = was);
     to = 0;
     // iOS may have told of the keyboard already, and `mark` would write these again: a layout more.
-    delete root.dataset["stackKeyboard"];
-    root.toggleAttribute("data-stack-tight", false);
+    delete root.dataset["keyboard"];
+    root.toggleAttribute("data-keyboard-tight", false);
     isLate = true;
     write(0, true);
     isLate = false;
@@ -937,7 +935,8 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     };
     const now: Flight = { parts, areas, showCaret };
     flight = now;
-    const tell = (): void => void (flight === now && root.setAttribute("data-stack-gliding", to > 0 ? "up" : "down"));
+    const tell = (): void =>
+      void (flight === now && root.setAttribute("data-keyboard-gliding", to > 0 ? "up" : "down"));
     // All is styled anew for it: once the first picture is out.
     if (isLate) requestAnimationFrame(() => requestAnimationFrame(tell));
     else tell();
@@ -1045,14 +1044,14 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   const pageScrolls = (): boolean => {
     if (getBleed().bottom > 0) return false; // taller than the window, but held still in it
     const doc = document.scrollingElement ?? document.documentElement;
-    // On an iPhone's home screen the window can be higher than what `clientHeight` says (navigation/README.md).
+    // On an iPhone's home screen the window can be higher than what `clientHeight` says.
     return doc.scrollHeight > Math.max(doc.clientHeight, layoutHeight()) + 1 + restingAt();
   };
   let documentMode = options.scroll === "document" || (options.scroll !== "contained" && pageScrolls());
   // The one CSS rule that makes a page shrink with the keyboard, for an app that names its root.
   const fitStyle = options.fit ? document.createElement("style") : undefined;
   if (fitStyle) {
-    fitStyle.textContent = `${options.fit} { height: calc(100dvh - var(--stack-keyboard, 0px)); }`;
+    fitStyle.textContent = `${options.fit} { height: calc(100dvh - var(--keyboard-inset, 0px)); }`;
     document.head.append(fitStyle);
   }
   const refreshMode = (): void => {
@@ -1065,7 +1064,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
    */
   const partToShow = (el: HTMLElement, room: number): { top: number; bottom: number } => {
     const mine = el.getBoundingClientRect();
-    const both = el.closest("[data-field]")?.getBoundingClientRect() ?? mine;
+    const both = el.closest("[data-keyboard-field]")?.getBoundingClientRect() ?? mine;
     if (both.bottom - both.top < room) return both;
     if (mine.bottom - mine.top < room) return mine;
     return caretLine(el, atStart) ?? mine;
@@ -1092,7 +1091,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     const room = areaBottom - areaTop - 2 * GAP;
     const part = partToShow(el, room);
     // What goes with the field and stands under it, such as a line of settings, if there is room for that too.
-    const around = el.closest("[data-field]");
+    const around = el.closest("[data-keyboard-field]");
     const under = around ? parseFloat(getComputedStyle(around).scrollMarginBottom) || 0 : 0;
     const bottom = part.bottom + (part.bottom - part.top + under < room ? under : 0);
     return revealDelta({ top: part.top - coming, bottom: bottom - coming, areaTop, areaBottom, gap: GAP });
@@ -1678,7 +1677,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     if (!isTap({ dx: at.clientX - touch.x, dy: at.clientY - touch.y })) return;
     // An editor may be more than its text, and a number field shows what is no number without telling.
     if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
-    if (el.value !== "" || el.validity.badInput || el.closest("[data-stack-own-tap]")) return;
+    if (el.value !== "" || el.validity.badInput || el.closest("[data-keyboard-own-tap]")) return;
     e.preventDefault();
     const now = performance.now();
     el.focus({ preventScroll: true });
@@ -1839,7 +1838,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     to = 0;
     isEarly = false;
     write(0, true);
-    root.style.removeProperty("--stack-page-zoom");
+    root.style.removeProperty("--keyboard-page-zoom");
     roomMakers.delete(makeRoomNow);
     lookers.delete(syncNow);
     document.removeEventListener("scroll", onScroll, { capture: true });
@@ -1850,15 +1849,14 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
 }
 
 /** For anything fixed to the bottom of the window (it sits in the layout viewport, under the keyboard). */
-export const KEYBOARD_OFFSET = "var(--stack-keyboard, 0px)";
+export const KEYBOARD_OFFSET = "var(--keyboard-inset, 0px)";
 
 /**
  * The CSS a page needs next to the variables. 16px is the smallest text iOS will focus without
- * zooming the page in; `text-size-adjust` stops it enlarging text after a rotation. The last rule is
- * for a page without `StackView` / `SplitView`; with one it does no harm, the room is made once.
+ * zooming the page in; `text-size-adjust` stops it enlarging text after a rotation. Which element
+ * shrinks with the keyboard is up to the page: see `fit`.
  */
 export const KEYBOARD_CSS = `
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-input, textarea, select, [contenteditable]:not([contenteditable="false"]) { font-size: max(16px / var(--stack-page-zoom, 1), 1em); }
-#root { height: calc(100dvh - var(--stack-keyboard, 0px)); }
+input, textarea, select, [contenteditable]:not([contenteditable="false"]) { font-size: max(16px / var(--keyboard-page-zoom, 1), 1em); }
 `;

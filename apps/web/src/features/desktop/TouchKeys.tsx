@@ -152,7 +152,7 @@ export function TouchKeys({ system, held, onHold, onPress, onDown, onKeyboard }:
       role="group"
       aria-label="Keys"
       // With the keyboard up, Safari takes the taps on the lowest 18px of the page as well.
-      className="hidden flex-none gap-2 px-3 pt-3 pb-2 in-data-stack-keyboard:pb-5 pointer-coarse:flex sideways:absolute sideways:top-3 sideways:right-[calc(var(--stack-inset-right,0px)+12px)] sideways:bottom-3 sideways:flex-col sideways:items-end sideways:justify-end sideways:p-0"
+      className="hidden flex-none gap-2 px-3 pt-3 pb-2 in-data-keyboard:pb-5 pointer-coarse:flex sideways:absolute sideways:top-3 sideways:right-[calc(var(--stack-inset-right,0px)+12px)] sideways:bottom-3 sideways:flex-col sideways:items-end sideways:justify-end sideways:p-0"
     >
       <div
         ref={strip}

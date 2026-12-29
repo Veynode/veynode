@@ -47,7 +47,7 @@ export interface StackProviderProps {
   /** Sets `document.title` from the top page. Pass `false` to leave the title alone. */
   readonly title?: false | ((state: StackState) => string) | undefined;
   /**
-   * The soft keyboard: writes `--stack-keyboard` and friends on `<html>` (see `installKeyboard`).
+   * The soft keyboard: writes `--keyboard-inset` and friends on `<html>` (see `installKeyboard`).
    * Pass `false` to leave the keyboard to the app, or options to tune it.
    */
   readonly keyboard?: false | KeyboardOptions | undefined;

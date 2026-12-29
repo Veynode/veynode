@@ -129,7 +129,7 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
       data-slot="shell"
       {...terminalLook(config)}
       // A tap in it is for the terminal, which has the keyboard.
-      data-stack-keep-keyboard=""
+      data-keyboard-keep=""
       className="[container-type:size] flex min-h-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)]"
     >
       <div ref={place} data-takes-keys="" className="relative min-h-0 flex-1 overflow-clip">
@@ -221,7 +221,7 @@ function Keys({ screen, control }: { screen: Screen; control: boolean }) {
       // With the keyboard up Safari takes the taps on the lowest 18px of the page as well, for its address, and puts the
       // keyboard away. So it moves by less than the lines above it, which must not show through it: the keyboard's
       // controller would not leave the move to the browser then. Where that leaves a line or two, they are the terminal's.
-      className="no-scrollbar [@container(max-height:6rem)]:hidden! hidden bg-(--term-bg) flex-none gap-1.5 overflow-x-auto overscroll-x-contain px-3 pt-1 pb-2 in-data-stack-keyboard:pb-5 pointer-coarse:flex"
+      className="no-scrollbar [@container(max-height:6rem)]:hidden! hidden bg-(--term-bg) flex-none gap-1.5 overflow-x-auto overscroll-x-contain px-3 pt-1 pb-2 in-data-keyboard:pb-5 pointer-coarse:flex"
     >
       {/* A page that did not come over HTTPS has no clipboard. */}
       {KEYS.filter(({ key }) => key !== "Paste" || isSecureContext).map((one) => {

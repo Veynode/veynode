@@ -32,10 +32,10 @@ const MORE: Record<string, string[]> = {
   "apps/git": ["vite.config.ts"],
   // `public`: what has an address of its own. `demo`: how the app is built that runs in the page.
   "apps/website": ["vite.config.ts", "public", "demo", "wrangler.jsonc"],
-  // Packages for other projects too: their manuals and the demo their manual tests run on.
-  "packages/keyboard": ["CHANGELOG.md", "REFERENCE.md", "RULES.md", "TESTING.md", "demo"],
+  // Packages for other projects too: their licence (MIT, not that of the repository), their manuals and the demo their manual tests run on.
+  "packages/keyboard": ["LICENSE", "CHANGELOG.md", "REFERENCE.md", "RULES.md", "TESTING.md", "demo"],
   "packages/navigation": ["CHANGELOG.md", "RULES.md", "demo"],
-  "packages/virtual-list": ["RULES.md", "demo"],
+  "packages/virtual-list": ["LICENSE", "RULES.md", "demo"],
 };
 
 /** Outside the workspace and outside git. */

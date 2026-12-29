@@ -27,7 +27,7 @@ export function FileBar({
 }: FileProps & { /** Right after its path. */ mark?: ReactNode; children?: ReactNode }) {
   const phone = useMode() === "stack"
   return (
-    <div className="flex h-10 flex-none items-center gap-1 pr-2 pl-4 max-md:h-12 has-[>button:first-child]:pl-2 in-data-stack-tight:hidden">
+    <div className="flex h-10 flex-none items-center gap-1 pr-2 pl-4 max-md:h-12 has-[>button:first-child]:pl-2 in-data-keyboard-tight:hidden">
       {start}
       <span className="flex min-w-0 flex-1 items-center">
         <span className="truncate text-xs text-muted-foreground max-md:text-sm" title={path}>

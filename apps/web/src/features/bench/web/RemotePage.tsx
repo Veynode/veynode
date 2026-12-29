@@ -159,7 +159,7 @@ export function RemotePage({
       {pads && (
         // A tap on it is for the page, which has the keyboard.
         <div
-          data-stack-keep-keyboard=""
+          data-keyboard-keep=""
           className="absolute inset-x-0 top-[60%] bottom-0 flex flex-col pb-[calc(10px+var(--page-foot))] sideways:hidden"
         >
           <TouchPad ref={setPad} drags={drags} />
@@ -196,7 +196,7 @@ export function RemotePage({
       {offersKeys && (
         <Button
           variant="outline"
-          className={`absolute right-3 bg-background shadow-md ${pads ? "bottom-[calc(40%+12px)] sideways:bottom-3" : "bottom-[calc(12px+var(--page-foot))] in-data-stack-keyboard:bottom-5"}`}
+          className={`absolute right-3 bg-background shadow-md ${pads ? "bottom-[calc(40%+12px)] sideways:bottom-3" : "bottom-[calc(12px+var(--page-foot))] in-data-keyboard:bottom-5"}`}
           onClick={writes}
         >
           <KeyboardIcon /> Keyboard

@@ -61,7 +61,7 @@ export function EditFile({ path, text, area, list, field, place, onPlace, ...on 
       ref={area}
       data-slot="code-scroll"
       // Down through the lines the keyboard stays, as in a field that scrolls by itself.
-      data-stack-text=""
+      data-keyboard-text=""
       className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
     >
       <CodeEditor

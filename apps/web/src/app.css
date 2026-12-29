@@ -199,7 +199,7 @@
 }
 /* A talk goes on behind the keyboard, below the end of its page. Not `clip visible`: Safari draws all in a box that is
    cut on one side only up to 2px too low, so the title and the composer jumped each time the keyboard came or went. */
-html[data-stack-keyboard] :is([data-stack-view] > div, [data-stack-page]):has([data-settings="title"]) {
+html[data-keyboard] :is([data-stack-view] > div, [data-stack-page]):has([data-settings="title"]) {
   overflow: visible !important;
 }
 

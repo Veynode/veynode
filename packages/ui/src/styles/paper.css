@@ -121,7 +121,7 @@ body,
   }
 }
 /* With the keyboard up there as well, the sheet has all of the height there is. */
-html[data-stack-tight] [data-slot="sidebar-inset"] {
+html[data-keyboard-tight] [data-slot="sidebar-inset"] {
   margin-block: 0;
 }
 [data-slot="card"] {

@@ -75,7 +75,7 @@ export function watchStatusBar(): () => void {
     if (!isRising) {
       const pan = windowPan();
       const now = performance.now();
-      const isMoved = now < busy || document.documentElement.hasAttribute("data-stack-keyboard");
+      const isMoved = now < busy || document.documentElement.hasAttribute("data-keyboard");
       // A flick on the composer goes on moving the window long after the finger has left: until that is still, no tap.
       if (isMoved && Math.abs(pan) > 0.5) busy = Math.max(busy, now + AFTER_TOUCH);
       // In an app it is 1px, which nobody sees. Put back under the finger, iOS would leave the window at the top and say
@@ -140,7 +140,7 @@ function watchCovered(view: HTMLElement): () => void {
 const IN_TAB =
   // No finger moves the window. With the keyboard up or a sheet over the view iOS does not either: it stays `hidden`.
   `html[${TAPS}] { touch-action: pinch-zoom; }` +
-  `html[${TAPS}]:not([data-stack-keyboard], [${COVERED}]) { overflow: visible !important; }` +
+  `html[${TAPS}]:not([data-keyboard], [${COVERED}]) { overflow: visible !important; }` +
   // As iOS takes the window up, the view goes with it, and seems to stand still. The browser does it by itself: a
   // script would be a frame late. Not `position: sticky`, for which Safari fills the status bar with one colour.
   "@keyframes stack-still { from { transform: translateY(calc(-1 * var(--stack-bleed-top))); } to { transform: none; } }" +

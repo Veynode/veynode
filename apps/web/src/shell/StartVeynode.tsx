@@ -26,7 +26,7 @@ function Unlock() {
           if (key !== undefined) openWith(key)
         }}
       >
-        <div data-field="" className="min-w-0 flex-1">
+        <div data-keyboard-field="" className="min-w-0 flex-1">
           <Input
             data-quiet=""
             aria-label="The address that vn printed"

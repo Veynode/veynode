@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 125;
+export const PROTOCOL_VERSION = 126;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -64,6 +64,8 @@ export const ROUTES_SINCE = 120;
 export const KEEPS_TABS_SINCE = 124;
 /** Since when an App can give the chat a video or a sound that its server has just made: `app/file`. */
 export const APP_FILES_SINCE = 125;
+/** Since when what is at `localhost` on one computer can be opened on another: `localhost/open`, `localhost/give`. */
+export const LOCALHOSTS_SINCE = 126;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;

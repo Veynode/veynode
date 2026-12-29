@@ -11,7 +11,7 @@ import type {
   StoreApp,
 } from "./apps";
 import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
-import type { Computer, OnlyControlled, Route } from "./computers";
+import type { Computer, Localhost, OnlyControlled, Route } from "./computers";
 import type { Appearance, Config } from "./config";
 import type { Notice, NoticesLet } from "./notices";
 import type { Size } from "./pictures";
@@ -164,6 +164,9 @@ export type Results = {
   "disk/status": DiskAccess | null;
   /** null: there is no connection to it. */
   "computer/route": Route | null;
+  "localhost/open": { url: string };
+  "localhost/close": null;
+  "localhost/give": null;
   "disk/settings": null;
   "disk/restart": null;
   "computer_use/stop": null;
@@ -370,6 +373,8 @@ export type NodeMessage =
       here?: string | undefined;
       /** Only where this computer itself is only controlled, and told only to a page on it. */
       controlled?: OnlyControlled | undefined;
+      /** Undefined from a node before 126, and for a page that another computer brought. */
+      localhosts?: Localhost[];
     }
   /** A session is new or its line in the list changed. */
   | { event: "session"; session: Session }
@@ -398,6 +403,8 @@ export type NodeMessage =
       here?: string | undefined;
       controlled?: OnlyControlled | undefined;
     }
+  /** All that is open now with `localhost/open`. */
+  | { event: "localhosts"; localhosts: Localhost[] }
   /** An agent began to use this computer's apps, or is done with it. */
   | { event: "computer_use"; using: ComputerUse | null }
   /** The person at that computer ended what the agent of this session does there. For the computer the session is on. */

@@ -153,6 +153,11 @@ export class Devices {
     return this.#me;
   }
 
+  /** Where others in the local network connect, if they may. */
+  get port(): number | undefined {
+    return this.#listener?.port;
+  }
+
   /** Undefined: it is not only controlled. */
   get controlled(): OnlyControlled | undefined {
     return this.options.store.isControlled ? { reached: this.#isTold } : undefined;

@@ -83,6 +83,7 @@ import { SignInTabs } from "./mcp/sign-in-tabs";
 import { isWindows, responsibleProgram, toAllow } from "./programs";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { dial } from "./server/dial";
+import { giveLocalhost, Localhosts } from "./server/localhosts";
 import { Notices } from "./server/notices";
 import { type NoticeProgram, SystemNotices } from "./server/system-notices";
 import { isPushService, MOST_PUSHED, pushed, pushTo } from "./server/push";
@@ -126,6 +127,8 @@ type Browser = {
   usedAt?: number | undefined;
   /** The chat whose pages it has itself: see `web/host`. */
   hosts?: string | undefined;
+  /** All that comes as bytes from this node is for that: see `localhost/give`. */
+  tunnel?: Awaited<ReturnType<typeof giveLocalhost>> | undefined;
   /** It has Apps open that have tools in themselves: see `app/tools`. */
   page?: AppPageOpen | undefined;
 };
@@ -207,6 +210,8 @@ export type ServerOptions = {
   suggested: SuggestedApps;
   /** Where the other computers in the local network connect. */
   peers: Pick<DevicesOptions, "port" | "addresses">;
+  /** Where else on this computer something of Veynode's listens, which no other computer may get at as if it were here. */
+  ownPorts?: (() => number[]) | undefined;
   /** Undefined in development: there is nothing to put another version in the place of. */
   updater?: Updater | undefined;
 };
@@ -342,6 +347,21 @@ export function serve(options: ServerOptions) {
     },
   });
   const othersNow = () => others.all(name());
+  const localhosts = new Localhosts({
+    open: (id) => devices.open(id, server.port!),
+    route: (id) => devices.route(id),
+    onChange: () => {
+      const told: NodeMessage = { event: "localhosts", localhosts: localhosts.list() };
+      for (const socket of sockets) if (maySitHere(socket)) send(socket, told);
+    },
+  });
+  /** One of this computer, or of a gateway, which may be open here too. Not one that another computer brought. */
+  const maySitHere = ({ data: { remote } }: Socket) => !remote?.port;
+  const isOwnPort = async (port: number) =>
+    [
+      ...[server.port, devices.port, ...localhosts.ports, ...(options.ownPorts?.() ?? [])],
+      ...[...options.web.ports, ...screens.ports, ...(await desktop.ports())],
+    ].includes(port);
   const apps = new InstalledApps(options.macApps);
   const screens = new Screens({
     own: computer,
@@ -630,6 +650,7 @@ export function serve(options: ServerOptions) {
     onChange: () => {
       const told: NodeMessage = { event: "computers", ...devicesNow() };
       for (const socket of sockets) if (!socket.data.remote) send(socket, told);
+      localhosts.keep(devices.list().map(({ id }) => id));
       toolsMayChange();
     },
     onOff: confirm,
@@ -725,6 +746,8 @@ export function serve(options: ServerOptions) {
         agents.isAtWork ||
         pages.isInstalling ||
         signInTabs.isGoing() ||
+        // The browser would have lost its page.
+        localhosts.list().length > 0 ||
         sessions.isDueWithin(DUE_MS) ||
         scheduled.isDueWithin(DUE_MS) ||
         serversForOthers.isAtWork,
@@ -1267,6 +1290,25 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "computer/route": ({ id }) => devices.route(id) ?? null,
+    "localhost/open": async (params, socket) => {
+      if (!maySitHere(socket)) throw new Error("Only Veynode on that computer itself can do this");
+      return { url: await localhosts.open(params) };
+    },
+    "localhost/close": ({ id }) => {
+      localhosts.end(id);
+      return null;
+    },
+    "localhost/give": async ({ port }, socket) => {
+      const { data } = socket;
+      if (!data.remote || data.tunnel) throw new Error("This is only for another computer");
+      const tunnel = await giveLocalhost(port, socket, isOwnPort);
+      // It went meanwhile.
+      if (!sockets.has(socket)) tunnel.close();
+      data.tunnel = tunnel;
+      // It is no page, and hears of nothing else.
+      sockets.delete(socket);
+      return null;
+    },
     "disk/status": () => diskAccess(options.access),
     "disk/settings": ({ only }) => {
       if (only) openSettings(only);
@@ -1493,6 +1535,7 @@ export function serve(options: ServerOptions) {
       update: updates?.now,
       scheduled: scheduled.told(),
       ...(socket.data.remote ? { computers: [] } : devicesNow()),
+      ...(maySitHere(socket) && { localhosts: localhosts.list() }),
     });
   }
 
@@ -1502,6 +1545,7 @@ export function serve(options: ServerOptions) {
     // Without an answer the page asks the next node. An answer would say that it was done.
     if (isStopping) return;
     if (typeof message !== "string") {
+      if (socket.data.tunnel) return socket.data.tunnel.hear(message);
       if (message.length < 4) return socket.close(1007, "Not a channel's message");
       const { channel, payload } = readFrame(message);
       updates?.used();
@@ -1525,6 +1569,7 @@ export function serve(options: ServerOptions) {
 
   function end(socket: Socket): void {
     sockets.delete(socket);
+    socket.data.tunnel?.close();
     for (const channel of socket.data.channels.values()) channel.leave();
     forOthers.left(socket);
     serversForOthers.left(socket);
@@ -1583,6 +1628,7 @@ export function serve(options: ServerOptions) {
       clearInterval(confirming);
       line.keep(undefined);
       others.stop();
+      localhosts.stop();
       await devices.stop();
       await servers.close();
       await ended;

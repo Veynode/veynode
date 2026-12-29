@@ -23,6 +23,12 @@ export function distinctNames(computers: { id: string | undefined; name: string 
   );
 }
 
+/**
+ * What is at `localhost` on another computer, and for now on this one too. `computer`: the id of that one. `sessionId`: of
+ * the chat beside which its page was. `url`: where a browser here finds it, maybe at another port.
+ */
+export type Localhost = { id: string; computer: string; sessionId: string; url: string };
+
 /** The way to another computer, as it is now. */
 export type Route = {
   /** `straight`: from one to the other without the relay. `network`: in the same one. */

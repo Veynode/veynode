@@ -10,7 +10,7 @@ import { markOf } from "./folders"
 import { SessionIcon } from "./SessionIcon"
 
 /** How long the pointer rests on a session row before its floating preview card appears. */
-const REST_MS = 320
+const REST_MS = 600
 /** While moving from one row to the next, skip the initial wait. */
 const WARM_MS = 180
 

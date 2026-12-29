@@ -513,8 +513,7 @@ const SessionRow = memo(function SessionRow(props: {
   const [renaming, setRenaming] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const isActiveState = mark === "running" || mark === "waiting"
-  const canTick =
-    !phone && online && session.agent !== undefined && !isBusy(session) && !renaming && !isBlocked && !uses
+  const canTick = !phone && online && session.agent !== undefined && !isBusy(session) && !renaming && !isBlocked
   const canMore = !phone && !canTick && !renaming && !isBlocked && !uses && !isActiveState
   const isMenuOpen = canMore && menuOpen
   const hasAction = canTick || canMore
@@ -602,6 +601,7 @@ const SessionRow = memo(function SessionRow(props: {
           <Lines session={session} mark={mark} computer={props.computer} />
         ) : renaming ? null : uses ? (
           <MousePointerClickIcon
+            data-part="uses"
             className="text-muted-foreground"
             aria-label={`Uses ${uses.isHere ? "this computer" : uses.name}`}
           />

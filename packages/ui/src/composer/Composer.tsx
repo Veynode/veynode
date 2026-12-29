@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react"
+import { flushSync } from "react-dom"
 import { ArrowUpIcon, PlusIcon, SquareIcon } from "lucide-react"
 import { cn } from "cn"
 
@@ -15,6 +16,7 @@ import { useControllableState } from "../lib/use-controllable-state"
 import { motion, transitions } from "../motion"
 import { enterSends } from "./enter-sends"
 import { type Mark, Marks } from "./Marks"
+import { takeOffer } from "./take-offer"
 import { useComposerStacked } from "./use-composer-stacked"
 import { useOfferFits } from "./use-offer-fits"
 import { useShine } from "./use-shine"
@@ -100,6 +102,7 @@ export function Composer({
   const [sent, setSent] = useState(0)
   const form = useRef<HTMLFormElement>(null)
   const own = useRef<HTMLTextAreaElement>(null)
+  const line = useRef<HTMLButtonElement>(null)
   const input = editorRef ?? own
   const stacked = useComposerStacked(input, text)
   useShine(input, text, shining)
@@ -110,11 +113,20 @@ export function Composer({
   const within = fits ? offer : undefined
   const take = () => {
     if (offer === undefined) return
-    setText(offer)
     const field = input.current
-    field?.focus()
-    // Once the words are in it.
-    requestAnimationFrame(() => field?.setSelectionRange(offer.length, offer.length))
+    if (!field) return setText(offer)
+    const write = () => {
+      const move = line.current && takeOffer(field, line.current)
+      flushSync(() => setText(offer))
+      field.setSelectionRange(offer.length, offer.length)
+      if (move) queueMicrotask(move) // Motion has put everything where it was by then
+    }
+    // A keyboard on the screen that comes up holds up the page's pictures, some 100ms on an iPhone, and the words would be
+    // there before one is drawn of their way. The second is drawn after that.
+    const waits = line.current && document.activeElement !== field && matchMedia("(pointer: coarse)").matches
+    field.focus()
+    if (waits) requestAnimationFrame(() => requestAnimationFrame(write))
+    else write()
   }
   const corner = useIsMobile() ? 26 : 22 // half of one line, see styles/composer.css
   const stops = empty && onStop !== undefined
@@ -137,6 +149,7 @@ export function Composer({
       {/* What would be cut off there floats over the composer, and must not look like something that was sent. */}
       {offer !== undefined && !fits && (
         <button
+          ref={line}
           type="button"
           data-slot="composer-offer"
           data-stack-keep-keyboard=""

@@ -65,7 +65,7 @@ import { MentionIcon } from "./MentionIcon"
 import { useOpenPicture } from "./PictureOverlay"
 import { SideChatNotice } from "./SideChatNotice"
 import { useOpenUnsent } from "./UnsentOverlays"
-import { useSettings } from "./use-configure"
+import { useAskFirst, useSettings } from "./use-configure"
 import { useContextReport } from "./use-context"
 import { useEditing, useWritingIn } from "./use-editing"
 import { useMentions } from "./use-mentions"
@@ -117,6 +117,7 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
   const openUnsentPicture = useOpenPicture(writingIn)
   const openUnsent = useOpenUnsent(writingIn)
   const goToChat = useCallback((id: string) => navigator.to(sessionPages.session, { sessionId: id }), [navigator])
+  const askFirst = useAskFirst(session, state.config, onConfigure)
   const hasModels = state.config.some(({ category }) => category === "model")
   const isSide = session.parentSessionId !== undefined
   const changeModel = useCallback(() => {
@@ -283,6 +284,7 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
                       sent={sent}
                       onChat={goToChat}
                       editing={editing}
+                      askFirst={status === "online" ? askFirst : undefined}
                       onChangeModel={hasModels && status === "online" ? changeModel : undefined}
                       sessionId={sessionId}
                       waiting={{

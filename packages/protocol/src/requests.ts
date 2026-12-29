@@ -725,6 +725,17 @@ const requestSchemas = {
       name: computerName.nullable(),
     })
     .partial(),
+  /**
+   * Has a page at `localhost` on another computer of the account at `localhost` on this one too, for a browser here, and
+   * answers with its address. It ends by itself. Only for who may sit at this computer. Since 127.
+   */
+  "localhost/open": z.object({ computer: z.string(), url: z.string().max(MOST_ADDRESS), sessionId }),
+  "localhost/close": z.object({ id: z.string() }),
+  /**
+   * From another node, which then lets a browser there at this port of `localhost` here. After the answer its stream has
+   * nothing else on it (`apps/node/src/server/tunnel.ts`).
+   */
+  "localhost/give": z.object({ port: z.number().int().min(1).max(65_535) }),
   /** How this computer reaches another one of the account now. `id`: that of `Computer`. */
   "computer/route": z.object({ id: z.string() }),
   /** What is still missing before an agent can use this computer's apps. */

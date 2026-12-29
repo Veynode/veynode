@@ -259,6 +259,53 @@ test("an agent uses the apps of another computer once the person allowed it in i
   await using(false);
 });
 
+test("a page at localhost of another computer is brought to the browser here, until that server ends", async () => {
+  const mini = computer();
+  const mac = computer();
+  const [atMac, atMini] = [page(mac), page(mini)];
+  await Promise.all([atMac.hello(), atMini.hello()]);
+  // The gateway makes only a few accounts a minute.
+  await atMac.ask("account/sign_in", { email: "ada@example.com", password: "correct horse battery" });
+  await atMini.ask("config/set", { name: "Shop" });
+  await atMini.ask("account/join", await atMac.ask("account/login_code", {}));
+  const isIt = ({ name, online }: Computer) => name === "Shop" && online;
+  const { id } = (await atMac.others((all) => all.some(isIt))).find(isIt)!;
+
+  const app = Bun.serve({
+    ...{ hostname: "127.0.0.1", port: 0 },
+    fetch: (request, server) =>
+      server.upgrade(request) ? undefined : new Response(`page ${new URL(request.url).pathname}`),
+    websocket: { message: (socket, said) => void socket.send(`heard ${String(said)}`) },
+  });
+  ends.push(() => app.stop(true));
+  const bring = (port: number, by = atMac) =>
+    by.ask("localhost/open", { computer: id, url: `http://localhost:${port}/shop`, sessionId: "s" });
+  const { url } = await bring(app.port!);
+  expect(await (await fetch(url)).text()).toBe("page /shop");
+  const socket = new WebSocket(url.replace("http", "ws"));
+  socket.onopen = () => socket.send("a change");
+  expect(await new Promise((resolve) => (socket.onmessage = ({ data }) => resolve(data)))).toBe("heard a change");
+  socket.close();
+  expect(
+    await atMac.heard((one) => ("event" in one && one.event === "localhosts" ? one.localhosts : undefined)),
+  ).toEqual([{ id: `${id} ${app.port}`, computer: id, sessionId: "s", url }]);
+
+  // Veynode there would take what comes for a page on that computer itself.
+  await expect(bring(mini.port!)).rejects.toThrow("Veynode itself");
+  // A page that this computer brought sits elsewhere, and none but a node may ask for the other half.
+  const brought = page(mini, (await atMac.ask("account/read", {}))!.here);
+  await brought.hello();
+  await expect(bring(app.port!, brought)).rejects.toThrow("Only Veynode");
+  await expect(atMini.ask("localhost/give", { port: app.port! })).rejects.toThrow("another computer");
+
+  atMac.forget();
+  await atMac.ask("localhost/close", { id: `${id} ${app.port}` });
+  expect(
+    await atMac.heard((one) => ("event" in one && one.event === "localhosts" ? one.localhosts : undefined)),
+  ).toEqual([]);
+  await expect(fetch(url)).rejects.toThrow();
+});
+
 test("a computer that is only controlled is used by the others, and uses and hears of none of them", async () => {
   const [mac, mini] = [computer(), computer()];
   const [atMac, atMini] = [page(mac), page(mini)];

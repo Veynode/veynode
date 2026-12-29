@@ -8,6 +8,7 @@ import {
   type DiskCopy,
   type FolderIcons,
   type GlobalTabs,
+  type Localhost,
   type McpServerInfo,
   type OnlyControlled,
   type Running,
@@ -67,6 +68,8 @@ export type NodeView = {
   computers: Computer[]
   /** The id that those know it by. */
   here: string | undefined
+  /** What of others is at its `localhost` now. Told only to who may sit at it, and by none before 127. */
+  localhosts: Localhost[]
   /** That computer is only controlled. Told only to its own pages. */
   controlled: OnlyControlled | undefined
   /** What can show web pages there. Undefined until it said so. */
@@ -108,6 +111,7 @@ export const nothingYet: NodeView = {
   dragsOut: false,
   computers: [],
   here: undefined,
+  localhosts: [],
   controlled: undefined,
   webEngines: undefined,
   update: undefined,
@@ -153,6 +157,7 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
         dragsOut: event.dragsOut ?? false,
         computers: event.computers,
         here: event.here,
+        localhosts: event.localhosts ?? [],
         controlled: event.controlled,
         webEngines: event.webEngines,
         update: event.update,
@@ -194,6 +199,8 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
       return { config: wholeConfig(event.config) }
     case "computers":
       return { computers: event.computers, here: event.here, controlled: event.controlled }
+    case "localhosts":
+      return { localhosts: event.localhosts }
     case "computer_use":
       return { computerUse: event.using }
     case "folder_icons":

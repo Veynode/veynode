@@ -404,6 +404,8 @@ export function avoidKeyboard(
   /** It was told on the way, and has to hear that the page is at rest. */
   let isOwed = false;
   let held: { readonly by: HTMLElement; readonly vars: string } | undefined;
+  /** The part that was in front as the keyboard came. Once another is, both are seen as they change over. */
+  let cameTo: HTMLElement | undefined;
   const avoider: Avoider = {
     own: () => (apply ? (front() ?? element) : undefined),
     given: () => given,
@@ -420,7 +422,10 @@ export function avoidKeyboard(
     },
     inside(vars, all = false) {
       if (!apply) return;
-      const by = all ? element : (front() ?? element);
+      const now = front() ?? element;
+      if (!vars) cameTo = undefined;
+      else if (!all) cameTo ??= now;
+      const by = all || (cameTo && cameTo !== now) ? element : now;
       const next = vars && `${vars.lift} ${vars.inset}`;
       if (held?.vars === next && (!held || held.by === by)) return;
       if (held && (!vars || held.by !== by)) {
@@ -516,13 +521,14 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   };
   if (options.stickToEnd !== false) document.addEventListener("scroll", onScroll, { capture: true, passive: true });
   let pinned: HTMLElement[] = [];
-  const pin = (): void => {
+  const pin = (isGoing = false): void => {
     pinned = [];
     if (options.stickToEnd === false || documentMode) return;
     for (const el of scrolled) if (!el.isConnected) scrolled.delete(el);
     const areas = new Set([...scrolled, ...document.querySelectorAll<HTMLElement>(`[${END_ANCHOR_ATTRIBUTE}]`)]);
     // The one under a finger goes where the finger takes it: the drag may be what put the keyboard away.
-    const dragged = touch?.target;
+    // On the way up it rises with the rest, and would fall back where it has landed.
+    const dragged = isGoing ? touch?.target : undefined;
     // A form at its end is not a chat: its last rows may stay behind, the field being typed in may not.
     const typing = field();
     const moving = new Set(typing ? scrollersOf(typing) : []);
@@ -544,8 +550,16 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     else behind.delete(el);
     el.toggleAttribute(BEHIND_ATTRIBUTE, is);
   };
+  /** Who is behind a sheet is settled as a move begins: one that landed has slid along until now. */
+  let isLanding = false;
   const stays = (el: HTMLElement): boolean => {
-    if (!behind.has(el) && avoiding.get(el)?.given() === 0 && el.closest('[inert], [aria-hidden="true"]'))
+    if (
+      !flight &&
+      !isLanding &&
+      !behind.has(el) &&
+      avoiding.get(el)?.given() === 0 &&
+      el.closest('[inert], [aria-hidden="true"]')
+    )
       setBehind(el, true);
     if (behind.has(el) && el.contains(activeElement()) && field()) setBehind(el, false);
     return behind.has(el);
@@ -691,7 +705,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   const arrive = (): void => {
     const el = field();
     if (el) scrollToCaret(el, atStart);
-    reveal(false);
+    if (!leftAlone) reveal(false); // unless it was scrolled away by hand meanwhile
     pan();
     watch();
   };
@@ -699,10 +713,13 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   const moveTo = (next: number): void => {
     if (next === to) return;
     if (next <= 0) isEarly = false;
-    const toldAt = performance.now(); // the keyboard does not wait for the look
+    if (to === 0) leftAlone = false;
+    // The keyboard does not wait for the look. One that only gets higher waits no second time.
+    const now = performance.now();
+    const goesAt = flight && to > 0 ? Math.max(startedAt, now) : now + SETS_OFF_AFTER_MS;
     const el = next > 0 ? field() : undefined;
     if (el && !hasLookedAt(el, next)) lookAhead(el, next);
-    pin();
+    pin(next < to);
     riding = [];
     from = flight ? tween(from, to, performance.now() - startedAt, motion).value : shown;
     pannedFrom = panned;
@@ -718,7 +735,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     raf = 0;
     watch();
     const still = reducedMotion() || motion.duration <= 0;
-    if (still || !fly(toldAt)) {
+    if (still || !fly(goesAt)) {
       drop();
       keepLayers([]);
       if (still) {
@@ -746,6 +763,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   let flight: Flight | undefined;
   /** When a field lost the focus last: the keyboard begins to go then. */
   let lostAt = Number.NEGATIVE_INFINITY;
+  let lost: HTMLElement | undefined;
   /** Lets a move down that stands at its start go, with the next frame that iOS draws. */
   const setOff = (): void => {
     const waiting = flight;
@@ -781,13 +799,18 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     isLate = false;
     const areas = flight?.areas ?? new Map();
     const scrolledBy = new Map([...areas].map(([area, at]) => [area, area.scrollTop - at.before]));
+    // Each look at the page after a write lays it out: so what does not change is read before, and all is written at once.
+    looking = { height: layoutHeight(), bottoms: new Map() };
+    drop();
+    isLanding = true;
     write(to, true);
+    isLanding = false;
+    looking = undefined;
     for (const [area, at] of areas) {
       if (pinned.includes(area)) continue;
       area.scrollTop = at.after + (scrolledBy.get(area) ?? 0);
       ours.set(area, area.scrollTop);
     }
-    drop();
     if (to <= 0) {
       keepLayers([]);
       return;
@@ -839,10 +862,12 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     // Before a frame is drawn all is as it was. From there it slides too: the page is laid out anew once it has landed.
     ({ tight, isEarly } = was);
     to = 0;
-    write(0, true);
-    // iOS may have told of the keyboard already.
+    // iOS may have told of the keyboard already, and `mark` would write these again: a layout more.
     delete root.dataset["stackKeyboard"];
     root.toggleAttribute("data-stack-tight", false);
+    isLate = true;
+    write(0, true);
+    isLate = false;
     for (const [area, { before }] of areas) {
       area.scrollTop = before;
       ours.set(area, area.scrollTop);
@@ -885,6 +910,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     const { isBusy, slide, wayInOf } = glide;
     if (wayInOf(known.el).animations.length > 0 || isBusy(known.slides, [])) return false;
     // The page stays as it is laid out until all have arrived: to do it now takes as long as the keyboard waits.
+    for (const box of avoiding.keys()) stays(box); // as it is now, not once a dialog has opened on the way
     isLate = true;
     board(known.el, known.slides, rise(slide, known.slides, setOffAt), known.areas);
     return true;
@@ -907,17 +933,15 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     if (isLate) requestAnimationFrame(() => requestAnimationFrame(tell));
     else tell();
     keepLayers(slides.map(({ el }) => el));
-    void Promise.all(now.parts.map((part) => part.finished)).then(
-      () => flight === now && land(),
-      () => {}, // cancelled
-    );
+    // Also if something else has cancelled one: it has to land all the same.
+    void Promise.allSettled(now.parts.map((part) => part.finished)).then(() => flight === now && land());
   };
-  /** Starts the move to `to`, of which iOS has told at `toldAt`. `false`: not one for this, and the page is laid out as it is seen. */
-  const fly = (toldAt: number): boolean => {
+  /** Starts the move to `to`, with a keyboard that sets off at `goesAt`. `false`: not one for this, and the page is laid out as it is seen. */
+  const fly = (goesAt: number): boolean => {
     // What moves in a frame is not ours to slide: the frame gets shorter with the keyboard, and its page follows.
     if (!ios || !glide || documentMode || forFrame || pannedFrom > 0) return false;
     if (typeof root.animate !== "function") return false;
-    const setOffAt = dueAt ?? toldAt + SETS_OFF_AFTER_MS;
+    const setOffAt = dueAt ?? goesAt;
     if (flyAhead(setOffAt)) return true;
     const { isBusy, placesAgain, placesIn, showsThrough, join, slide, slidesBetween, wayInOf } = glide;
     const height = layoutHeight();
@@ -927,8 +951,8 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     const wayIn = typing && to > from ? wayInOf(typing) : undefined;
     const but = wayIn?.animations ?? [];
     // Laid out for a keyboard that is up, a box ends that much higher than it can.
-    const line = height - Math.max(shown, from, to) - shown - 1;
-    const seen = placesIn(document.body, line, height, [...but, ...(flight?.parts ?? [])]);
+    const line = height - Math.max(shown, from, to, flight ? peak : 0) - shown - 1;
+    const seen = placesIn(document.body, line, height, [...but, ...(flight?.parts ?? [])], to > 0 ? undefined : lost);
     drop();
     wayIn?.skip();
     const areas = new Map(
@@ -1064,7 +1088,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   /** Where this last put each area, to tell its own scrolls from others'. */
   const ours = new WeakMap<HTMLElement, number>();
   function reveal(smooth: boolean): void {
-    if (options.reveal === false || documentMode) return;
+    if (options.reveal === false || documentMode || flight) return;
     const el = field();
     if (!el || el.closest(STAY)) return;
     // A scroll still under way was for where things stood before; it would carry this field along.
@@ -1146,6 +1170,8 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     glided = { area: e.target, at: performance.now() };
     const el = field();
     const area = e.target;
+    if (flight && to > 0 && touch && el && area instanceof HTMLElement && area !== el && area.contains(el))
+      if (ours.get(area) !== area.scrollTop) leftAlone = true;
     if (
       !el ||
       to <= 0 ||
@@ -1288,6 +1314,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       // Turned: the keyboard has another height there.
       lastLift = keptLift();
       ahead = undefined;
+      before = 0;
     }
     if (!typing && to === 0) restInset = insetNow();
     noteZoom();
@@ -1298,6 +1325,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       restHeight: rest.height,
       visual: viewport,
     });
+    if (away && !editing) stay(); // no field, so no keyboard comes back
     if (away) {
       // What iOS says until then comes and goes, also how high the window is.
       if (measured) {
@@ -1431,11 +1459,16 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   };
 
   const onFocus = (e: FocusEvent): void => {
-    if (e.type === "focusout") lostAt = performance.now();
+    if (e.type === "focusout") {
+      lostAt = performance.now();
+      if (e.target instanceof HTMLElement && isTextEntry(e.target)) lost = e.target;
+    }
     if (e.type === "focusin") {
       if (to === 0) refreshMode();
       const el = field();
       leftAlone = atStart = false;
+      // A dialog may have it now, which stands on the root's variables.
+      if (to > 0 && e.target instanceof HTMLElement) noteInside(e.target);
       if (ios && to === 0 && performance.now() - pressedAt > GESTURE_MS) left = el;
       if (el && !(ios && !documentMode && hold(el)) && to > 0) follow();
       if (el && performance.now() - pressedAt <= GESTURE_MS) expectBar(hadBar ? 0 : NO_KEYS_MS);
@@ -1579,7 +1612,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
             stops: glides(e.target),
           }
         : undefined;
-    pinned = pinned.filter((el) => !(e.target instanceof Node && el.contains(e.target)));
+    if (!(flight && to > 0)) pinned = pinned.filter((el) => !(e.target instanceof Node && el.contains(e.target)));
   };
   const onTouchMove = (e: TouchEvent): void => {
     const t = e.touches[0];
@@ -1790,6 +1823,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     undoResize?.();
     publish(DOWN);
     to = 0;
+    isEarly = false;
     write(0, true);
     root.style.removeProperty("--stack-page-zoom");
     roomMakers.delete(makeRoomNow);

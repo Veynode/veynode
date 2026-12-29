@@ -2030,6 +2030,7 @@ describe("drawn by the browser", () => {
     readonly to: string;
     readonly end: () => void;
     cancelled: boolean;
+    readonly cancel: () => void;
     /** Where it was moved on to. */
     readonly movedTo: () => number | undefined;
     /** How long it stands at its start. */
@@ -2072,22 +2073,22 @@ describe("drawn by the browser", () => {
           moved = to;
         },
       };
-      const slide = {
+      const slide: Slide = {
         el: this,
         from,
         to,
         end,
         cancelled: false,
+        cancel: () => {
+          slide.cancelled = true;
+          fail(new Error("cancelled"));
+        },
         hold: (frames[1]?.offset ?? 0) * duration,
         movedTo: () => moved,
         began: () => animation.startTime,
       };
       slides.push(slide);
-      const cancel = (): void => {
-        slide.cancelled = true;
-        fail(new Error("cancelled"));
-      };
-      return Object.assign(animation, { finished, cancel });
+      return Object.assign(animation, { finished, cancel: slide.cancel });
     });
   });
   afterEach(() => {
@@ -2121,6 +2122,7 @@ describe("drawn by the browser", () => {
       clientHeight: { get: () => 600 - room },
       scrollHeight: { value: 2000 },
       scrollTop: {
+        configurable: true,
         get: () => (scrolledTo = Math.min(scrolledTo, 1400 + room)),
         set: (v: number) => void (scrolledTo = Math.max(0, Math.min(v, 1400 + room))),
       },
@@ -2585,6 +2587,50 @@ describe("drawn by the browser", () => {
     }
   });
 
+  test("in a page that is being left all goes down with the keyboard", async () => {
+    const { rows, bar, field, room } = chat();
+    const page = bar.closest("main")!;
+    field.focus();
+    viewport.set(384);
+    await landed();
+    slides = [];
+    const [way] = animated("transform") as [Animation];
+    Object.assign(way.effect!, { target: page });
+    page.getAnimations = () => [way];
+    page.style.transform = "matrix(1, 0, 0, 1, 120, 0)";
+    Object.defineProperty(page, "offsetHeight", { get: () => 714 - room() });
+    Object.assign(document, { getAnimations: () => [way] });
+    try {
+      field.blur();
+      viewport.set(714);
+      expect(slides.map((s) => s.el.id)).toEqual([rows.id, bar.id]);
+    } finally {
+      Reflect.deleteProperty(document, "getAnimations");
+    }
+  });
+
+  test("once another page is in front, what is told on the way down is for both", async () => {
+    stop = installKeyboard();
+    const page = document.createElement("main");
+    const [left, next] = [document.createElement("section"), document.createElement("section")];
+    page.append(next, left);
+    document.body.append(page);
+    page.getBoundingClientRect = () => ({ top: 0, bottom: 714, height: 714 }) as DOMRect;
+    let front = left;
+    const off = avoidKeyboard(page, () => {}, () => front); // prettier-ignore
+    const own = (el: HTMLElement): string => el.style.getPropertyValue("--stack-keyboard");
+    const field = input("say", left);
+    field.focus();
+    viewport.set(384);
+    await landed();
+    expect([own(page), own(left)]).toEqual(["", "330px"]);
+    front = next;
+    field.blur();
+    viewport.set(714);
+    expect([own(page), own(left)]).toEqual(["0px", ""]);
+    off();
+  });
+
   test("a sheet that opens or closes meanwhile goes its own way, and by `translate` the way of the keyboard", () => {
     const { rows, field } = chat();
     const [way] = animated("transform") as [Animation];
@@ -2835,5 +2881,365 @@ describe("drawn by the browser", () => {
     (field as HTMLInputElement).value = "words";
     (field as HTMLInputElement).setSelectionRange(0, 3);
     expect(drag(field, -20)).toBe(false);
+  });
+
+  test("a finger on the talk while the composer rises: the talk does not drop as it lands", async () => {
+    const { field, list, rows } = chat();
+    field.focus();
+    viewport.set(384);
+    const end = rows.getBoundingClientRect().top + px(slides.find((s) => s.el === rows)!.to);
+    advance(100);
+    const at = { clientX: 100, clientY: 200 };
+    rows.dispatchEvent(
+      Object.assign(new Event("touchstart", { bubbles: true }), { touches: [at], changedTouches: [at] }),
+    );
+    await landed();
+    expect([rows.getBoundingClientRect().top, list.scrollTop]).toEqual([end, 1730]);
+  });
+
+  test("turned round in its first 60 px, the talk goes back with the composer", () => {
+    const { field, rows } = chat();
+    field.focus();
+    viewport.set(384);
+    advance(45 + 24);
+    slides = [];
+    const at = { bubbles: true, pointerType: "touch", pointerId: 1, clientX: 100, clientY: 20 };
+    // What the browser shows by then: the rects of the harness know no transforms.
+    const bar = document.getElementById("bar")!;
+    let isShown = true;
+    const moved = (get: () => DOMRect) => () => {
+      const { top, bottom, height } = get();
+      const off = isShown ? -30 : 0;
+      return { top: top + off, bottom: bottom + off, height } as DOMRect;
+    };
+    for (const el of [rows, bar, field]) el.getBoundingClientRect = moved(el.getBoundingClientRect.bind(el));
+    const { removeAttribute } = root();
+    root().removeAttribute = function (name: string) {
+      if (name === "data-stack-gliding") isShown = false; // the slides are cancelled with it
+      removeAttribute.call(this, name);
+    };
+    document.body.dispatchEvent(new PointerEvent("pointerdown", at));
+    document.body.dispatchEvent(new PointerEvent("pointerup", at));
+    Reflect.deleteProperty(root(), "removeAttribute");
+    expect(slides.map((s) => [s.el.id, s.from])).toEqual([
+      ["rows", "translateY(-30px)"],
+      ["bar", "translateY(-30px)"],
+    ]);
+  });
+
+  test("told of a higher one 32 ms later, before it has set off: that does not put it off", () => {
+    const { field } = chat();
+    field.focus();
+    viewport.set(384);
+    const told = clock.now;
+    advance(32);
+    viewport.set(340);
+    const last = slides.filter((s) => !s.cancelled);
+    expect(last.map((s) => s.to)).toEqual(["translateY(-374px)", "translateY(-374px)"]);
+    expect(last[0]!.began()! + last[0]!.hold - told).toBeLessThanOrEqual(46);
+  });
+
+  test("told of a higher one half way: it does not stop in the air", () => {
+    const { field } = chat();
+    field.focus();
+    viewport.set(384);
+    advance(112);
+    viewport.set(340);
+    // Without a wait its second keyframe is its end, 300 ms on.
+    expect(slides.filter((s) => !s.cancelled)[0]!.hold).toBe(300);
+  });
+
+  /** The same page as a form that scrolls. */
+  const form = () => {
+    const parts = chat();
+    const { list, rows, room } = parts;
+    list.removeAttribute("data-stack-scroll");
+    let top = 300;
+    Object.defineProperty(list, "scrollTop", {
+      configurable: true,
+      get: () => (top = Math.min(top, 1400 + room())),
+      set: (v: number) => void (top = Math.max(0, Math.min(v, 1400 + room()))),
+    });
+    list.scrollBy = ((o: ScrollToOptions) => void (list.scrollTop += o.top ?? 0)) as typeof list.scrollBy;
+    const put = (id: string, y: number) => {
+      const el = input(id, rows);
+      el.getBoundingClientRect = () => {
+        const t = 53 - list.scrollTop + y;
+        return { top: t, bottom: t + 40, height: 40 } as DOMRect;
+      };
+      return el;
+    };
+    return { ...parts, low: put("low", 800), next: put("next", 860) };
+  };
+
+  test("typing on the way up does not scroll a form twice", async () => {
+    const { list, low } = form();
+    low.focus();
+    advance(16);
+    viewport.set(384);
+    low.dispatchEvent(new Event("input", { bubbles: true }));
+    const mid = list.scrollTop;
+    await landed();
+    expect([mid, list.scrollTop]).toEqual([300, 586]); // 586 is also where it lands without typing
+  });
+
+  test("scrolled by hand on the way up, a form stays there", async () => {
+    const { list, low } = form();
+    low.focus();
+    advance(16);
+    viewport.set(384);
+    advance(200);
+    const at = { clientX: 100, clientY: 600 };
+    list.dispatchEvent(
+      Object.assign(new Event("touchstart", { bubbles: true }), { touches: [at], changedTouches: [at] }),
+    );
+    list.scrollTop += 350;
+    list.dispatchEvent(new Event("scroll"));
+    await landed();
+    expect(list.scrollTop).toBe(586 + 350);
+  });
+
+  test("a slide that the app cancels does not keep the page from landing", async () => {
+    const { rows, field, room } = chat();
+    field.focus();
+    viewport.set(384);
+    advance(200);
+    slides.find((s) => s.el === rows)!.cancel();
+    await landed();
+    advance(1000);
+    expect([room(), root().hasAttribute("data-stack-gliding"), field.style.caretColor]).toEqual([330, false, ""]);
+  });
+
+  test("from the composer to a field in a dialog outside of the page, then Done: the dialog goes down with the keyboard", async () => {
+    const { outer, field } = chat();
+    outer.append(document.querySelector("main")!); // the page is in the box that makes room, as in a `StackView`
+    document.body.append(outer);
+    const dialog = document.createElement("div");
+    dialog.id = "dialog";
+    document.body.append(dialog);
+    // It stands on the keyboard by the root's variable, as sheets and dialogs do.
+    const lift = () => parseFloat(cssVar("--stack-keyboard")) || 0;
+    dialog.getBoundingClientRect = () => ({ top: 414 - lift(), bottom: 714 - lift(), height: 300 }) as DOMRect;
+    const name = input("name", dialog);
+    name.getBoundingClientRect = () => ({ top: 500 - lift(), bottom: 540 - lift(), height: 40 }) as DOMRect;
+    field.focus();
+    viewport.set(384);
+    await landed();
+    advance(600);
+    expect(dialog.getBoundingClientRect().bottom).toBe(384);
+    name.focus();
+    advance(600);
+    slides = [];
+    name.blur(); // Done over the keys
+    advance(16);
+    viewport.set(714);
+    expect(slides.map((s) => s.el.id)).toContain("dialog");
+  });
+
+  /** Another app comes to the front, or this one does again. */
+  const turn = (visibility: string): void => {
+    Object.defineProperty(document, "visibilityState", { value: visibility, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+
+  test("back from another app to another chat: no keyboard comes, and the page does not wait for one", () => {
+    setAnimate(undefined);
+    stop = installKeyboard();
+    const el = input();
+    el.focus();
+    raise(384);
+    try {
+      turn("hidden");
+      advance(3000);
+      turn("visible");
+      viewport.set(714);
+      advance(32);
+      el.blur(); // its page is not the one in front any more
+      advance(450);
+      expect(cssVar("--stack-keyboard")).toBe("");
+    } finally {
+      Reflect.deleteProperty(document, "visibilityState");
+    }
+  });
+
+  test("back from another app, then the phone is turned: the lift is that of the keyboard there", () => {
+    setAnimate(undefined);
+    stop = installKeyboard();
+    const el = input();
+    el.focus();
+    raise(384);
+    try {
+      turn("hidden");
+      advance(3000);
+      turn("visible");
+      viewport.set(714);
+      advance(300);
+      raise(384);
+      advance(2000);
+      Object.defineProperty(window, "innerWidth", { value: 756, configurable: true });
+      [layoutWidth, layout] = [756, 330];
+      raise(330 - 235);
+      expect(cssVar("--stack-keyboard")).toBe("235px");
+    } finally {
+      Reflect.deleteProperty(document, "visibilityState");
+    }
+  });
+
+  test("a dialog with a field opens over the page while that rises: the page keeps the place it has slid to", async () => {
+    const { outer, field, room } = chat();
+    outer.append(document.querySelector("main")!);
+    document.body.append(outer);
+    field.focus();
+    viewport.set(384);
+    expect(slides.map((s) => s.el.id)).toContain("bar");
+    advance(100);
+    const dialog = document.createElement("div");
+    document.body.append(dialog);
+    const name = input("name", dialog);
+    outer.setAttribute("aria-hidden", "true");
+    name.focus();
+    advance(300);
+    await landed();
+    advance(600);
+    expect(room()).toBe(330);
+  });
+
+  test("a sheet closes in mid-rise and the way down is left to the frame: the page behind it is not thrown up", async () => {
+    const { field, bar } = chat(); // stands for the sheet, whose field it is
+    const page = document.createElement("div");
+    page.getBoundingClientRect = () => ({ top: 0, bottom: 714, height: 714 }) as DOMRect;
+    page.toggleAttribute("inert", true);
+    document.body.append(page);
+    const given: number[] = [];
+    const off = avoidKeyboard(page, (px) => given.push(px));
+    field.focus();
+    viewport.set(384);
+    expect(slides.length).toBeGreaterThan(0);
+    advance(200);
+    // Safari's boxes have the slide in them, those of the harness do not.
+    const still = bar.getBoundingClientRect.bind(bar);
+    bar.getBoundingClientRect = () => {
+      const { top, bottom, height } = still();
+      const by = slides[0]!.cancelled ? 0 : 200;
+      return { top: top - by, bottom: bottom - by, height } as DOMRect;
+    };
+    page.toggleAttribute("inert", false);
+    bar.getAnimations = () => animated("height");
+    field.blur();
+    viewport.set(714);
+    advance(600);
+    off();
+    expect(given).toEqual([]);
+  });
+
+  /** A chat as StackView has it: the field is inside the box that makes room. Counts what a browser would do for the reads: one after a write styles anew what has changed and lays the page out. */
+  const counted = () => {
+    stop = installKeyboard();
+    let [room, y] = [0, 1400];
+    const [outer, title, list, rows, bar] = ["main", "header", "div", "div", "form"].map((name) =>
+      document.createElement(name),
+    ) as [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    [rows.id, bar.id] = ["rows", "bar"];
+    list.style.overflowY = "auto";
+    list.setAttribute("data-stack-scroll", "end");
+    document.body.append(outer);
+    outer.append(title, list, bar);
+    list.append(rows);
+    const field = input("say", bar);
+    const now = (): string[] => [
+      root()
+        .getAttributeNames()
+        .map((name) => `${name}=${root().getAttribute(name)}`)
+        .join(),
+      outer.style.cssText,
+      String(room),
+    ];
+    let before = now();
+    let log: string[] = [];
+    const read = (): void => {
+      const next = now();
+      const why = ["root", "page", "room"].filter((_, i) => next[i] !== before[i]);
+      before = next;
+      if (why.length > 0) log.push(why.join("+"));
+    };
+    const at = (el: HTMLElement, top: () => number, height: () => number): void => {
+      el.getBoundingClientRect = () => (read(), { top: top(), bottom: top() + height(), height: height() } as DOMRect);
+    };
+    Object.defineProperties(list, {
+      clientHeight: { get: () => (read(), 600 - room) },
+      scrollHeight: { get: () => (read(), 2000) },
+      scrollTop: {
+        get: () => (read(), (y = Math.min(y, 1400 + room))),
+        set: (v: number) => void (read(), (y = Math.max(0, Math.min(v, 1400 + room)))),
+      },
+    });
+    at(
+      outer,
+      () => 0,
+      () => 714,
+    );
+    at(
+      title,
+      () => 0,
+      () => 53,
+    );
+    at(
+      list,
+      () => 53,
+      () => 600 - room,
+    );
+    at(
+      rows,
+      () => 53 - list.scrollTop,
+      () => 2000,
+    );
+    at(
+      bar,
+      () => 653 - room,
+      () => 61,
+    );
+    at(
+      field,
+      () => 660 - room,
+      () => 40,
+    );
+    const probe = document.querySelector<HTMLElement>('body > [aria-hidden="true"]')!;
+    probe.getBoundingClientRect = () => (read(), { top: 0, bottom: 714, height: 714 } as DOMRect);
+    avoidKeyboard(outer, (px) => (room = px));
+    /** Those since it was last asked. The frame drawn at the end needs one as well if something is left. */
+    const flushes = (): string[] => {
+      read();
+      const all = log;
+      log = [];
+      return all;
+    };
+    const touchDown = (): void =>
+      void field.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", pointerId: 1 }));
+    return { outer, list, bar, field, room: () => room, flushes, touchDown };
+  };
+
+  test("landing styles the page anew once for its variables and attributes, and once for its room", async () => {
+    const { field, flushes } = counted();
+    field.focus();
+    viewport.set(384);
+    await landed();
+    field.blur();
+    advance(16);
+    viewport.set(714);
+    await landed();
+    advance(600);
+    slides = [];
+    field.focus();
+    viewport.set(384);
+    advance(200);
+    flushes();
+    await landed();
+    expect(flushes()).toEqual(["root+page", "room"]);
+    field.blur();
+    advance(200);
+    viewport.set(714);
+    flushes();
+    await landed();
+    expect(flushes()).toEqual(["root+page"]);
   });
 });

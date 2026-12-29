@@ -155,15 +155,18 @@ export function StackView(props: StackViewProps): ReactNode {
     if (!view || !inner) return undefined;
     let room = 0;
     let most = 0;
+    /** The page that was in front as the keyboard came. */
+    let cameTo: HTMLElement | null = null;
     const front = (): HTMLElement | null => inner.querySelector<HTMLElement>(":scope > [data-stack-top]");
     const safe = getComputedStyle(view).getPropertyValue("--stack-safe-bottom") || "env(safe-area-inset-bottom, 0px)";
     /**
      * For the pages. While they move only for the one that is seen: each of these is inherited by all there is in a page,
-     * which is styled anew for it, and that takes longer than a frame for all of the pages.
+     * which is styled anew for it, and that takes longer than a frame for all of the pages. On the way from one page to
+     * another two are seen.
      */
     const tell = (name: string, value: string | undefined, isAtRest: boolean): void => {
       const top = front();
-      if (!isAtRest && top) {
+      if (!isAtRest && top && top === cameTo) {
         // Taken away it would have what the others still have: it gets what there is without a keyboard.
         const without = (): string => getComputedStyle(view).getPropertyValue(name) || "initial";
         top.style.setProperty(name, value ?? without());
@@ -201,6 +204,7 @@ export function StackView(props: StackViewProps): ReactNode {
     const stop = avoidKeyboard(
       view,
       (px, isAtRest) => {
+        if (room === 0) cameTo = front();
         most = px > room || px === 0 ? px : most;
         room = px;
         end(isAtRest);

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- iOS: a page that is left with the keyboard up goes down with it as it slides away, on a push as on the way back. All in it leapt down in one frame, as what the app moves was taken as a whole.
+- iOS: what breaks into the way up no longer has the page leap or hang: a finger on the page, a dialog that takes the focus, an animation of ours that somebody else cancels, another height of the keyboard, a turn of the phone. A page scrolled by hand meanwhile stays where it was scrolled to.
+- iOS: landing styles and lays out the page twice on the way up, not four times, and once on the way down, not twice.
 - iOS: the page sets off together with the keyboard. It gives an empty field the focus itself as the finger leaves it, and goes by the time the keyboard took to come before. The page is laid out anew only once all has arrived: before, a list that follows its end could scroll on meanwhile and leap back. `data-stack-own-tap` on a field leaves the tap to iOS.
 - iOS: in a Safari tab the browser draws the move again. What holds a view still with a scroll-driven animation was taken for one that turns, and nothing in it was moved.
 - iOS: back from another app with the keyboard up the page stays where it was. iOS first tells of no keyboard, so the field dropped to the bottom, was panned up with the whole window and glided back. In a Safari tab iOS then leaves the bar over the keys out for good, and the field ended up behind it.

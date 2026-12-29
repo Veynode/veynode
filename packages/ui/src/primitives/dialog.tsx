@@ -10,6 +10,7 @@ import { Button } from "./button"
 import { Drawer, DrawerPanel } from "./drawer"
 import { XIcon } from "lucide-react"
 import { growSmoothly } from "../lib/grow"
+import { awaitOwnKeyboard } from "../lib/own-keyboard"
 import { ownSlot } from "../lib/own-slot"
 
 /**
@@ -68,6 +69,7 @@ function DialogPanel({ ref, className, children, showCloseButton = true, ...prop
   const [drawer] = React.useState(isMobile)
   const popup = React.useRef<HTMLDivElement>(null)
   React.useImperativeHandle(ref, () => popup.current!, [])
+  React.useLayoutEffect(() => (drawer ? undefined : awaitOwnKeyboard(popup.current!)), [drawer]) // a drawer does so itself
   React.useLayoutEffect(() => growSmoothly(popup.current!), [])
   const closeButton = showCloseButton && (
     <DialogPrimitive.Close

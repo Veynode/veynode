@@ -82,14 +82,25 @@ const placeOf = (el: Element, moving: Moving): Place => {
   return { top: start, bottom: start + height, glided: glided + moved, isTurning: true, isWaiting };
 };
 
+/** It is moved, and neither turned nor sized: what is in it has its own way within it. */
+const isOnlyMoved = (el: Element): boolean => getComputedStyle(el).transform.startsWith("matrix(1, 0, 0, 1,");
+
 /**
  * What can be seen of the page, parents first. Only a box that reaches below `line`, where the keyboard
  * is or was, can change its size, so only the parts of such a box are looked at one by one. One that the
- * app turns or moves goes as a whole. `but`: moves that are ours, or become a part of ours.
+ * app turns or moves goes as a whole. `but`: moves that are ours, or become a part of ours. `left`: the field that the
+ * keyboard was for. The page it is in may be on its way out, and what is in that goes down with the keyboard all the same.
  */
-export function placesIn(root: HTMLElement, line: number, height: number, but: readonly Animation[]): Places {
+export function placesIn(
+  root: HTMLElement,
+  line: number,
+  height: number,
+  but: readonly Animation[],
+  left?: Element,
+): Places {
   const found: Places = new Map();
   const moving = movingNow(but);
+  const isWayOut = (el: Element): boolean => left !== undefined && el.contains(left) && isOnlyMoved(el);
   const visit = (parent: Element): void => {
     for (const el of parent.children) {
       const isPicture = el instanceof SVGSVGElement;
@@ -100,7 +111,7 @@ export function placesIn(root: HTMLElement, line: number, height: number, but: r
       if (place.bottom < -height || place.top > 2 * height) continue;
       if (!isPicture && el.offsetWidth === 0) continue;
       found.set(el, place);
-      if (isPicture || place.bottom <= line || turns(moving.get(el) ?? [])) continue;
+      if (isPicture || place.bottom <= line || (turns(moving.get(el) ?? []) && !isWayOut(el))) continue;
       if (el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) visit(el);
     }
   };

@@ -1,9 +1,12 @@
 import type { DesktopPicture, DesktopShown, DesktopWindow } from "@veynode/protocol"
 
 import type { DesktopEnd, DesktopStore } from "../../data/desktop"
-import { ackOf, canDecode, playerOn } from "../../shell/frames"
+import { noter } from "../../data/far/connection-log"
+import { routeTo } from "../../data/far/routes"
+import { ackOf, canDecode, playerOn, takenAt } from "../../shell/frames"
 import type { Size } from "../../shell/pad/view"
 import { soundForm } from "../../shell/sound/player"
+import { pictureLog } from "./picture-log"
 import { type Audio, type Cursor, type Input, inputOf, maskOf, readMessage, type Sound, speechOf } from "./wire"
 
 export type DesktopScreen = {
@@ -41,12 +44,17 @@ type Handlers = {
 
 /**
  * Draws the screen of a node's computer, or this display of it. With `control` it takes what the person does there.
- * `comesBack`: it does so by itself, and not in place of another page.
+ * `comesBack`: it does so by itself, and not in place of another page. `far`: that computer is another one.
  */
 export function openScreen(
   desktop: DesktopStore,
   canvas: HTMLCanvasElement,
-  { control, comesBack, display }: { control: boolean; comesBack: boolean; display: string | undefined },
+  {
+    control,
+    comesBack,
+    display,
+    far,
+  }: { control: boolean; comesBack: boolean; display: string | undefined; far?: string | undefined },
   on: Handlers,
 ): DesktopScreen {
   let over = false
@@ -55,8 +63,17 @@ export function openScreen(
   let audio: number | undefined
   let spoken = 0
 
+  const note = noter()
+  const log =
+    far === undefined
+      ? undefined
+      : pictureLog(
+          (what) => note(`${far.slice(0, 4)} ${what}`),
+          () => routeTo(far),
+        )
   const stop = () => {
     over = true
+    log?.ended()
     player.close()
     link.close()
   }
@@ -83,6 +100,7 @@ export function openScreen(
       opened: on.opened,
       paused: () => {
         audio = undefined
+        log?.paused()
         player.restart()
         on.paused()
       },
@@ -98,6 +116,7 @@ export function openScreen(
           on.audio(message)
         }
         if (message?.type !== "frame") return
+        log?.came(takenAt(bytes), performance.now())
         try {
           player.play(message)
         } catch (error) {
@@ -106,6 +125,7 @@ export function openScreen(
       },
       closed: (end) => {
         over = true
+        log?.ended()
         player.close()
         on.closed(end)
       },

@@ -15,6 +15,7 @@ import {
 } from "lucide-react"
 import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 
+import { HOSTED } from "../../data/hosted"
 import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { allowComputerUse, computerUseQuery, computerUsers, useStopComputerUse } from "../../shell/computer-use"
@@ -80,7 +81,7 @@ export function Desktop({
   notice?: ReactNode
   onBack: (() => void) | undefined
 }) {
-  const { name, node: there } = place
+  const { id, name, node: there } = place
   /** The keys that leave the picture: see `useHands`. */
   const leaving = written("Shift+Esc", isMac())
   const root = useRef<HTMLDivElement>(null)
@@ -218,7 +219,7 @@ export function Desktop({
     const one = openScreen(
       there.desktop,
       picture,
-      { control, comesBack, display },
+      { control, comesBack, display, far: HOSTED ? id : undefined },
       {
         sized: (now) => {
           size.current = now

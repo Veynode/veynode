@@ -8,6 +8,7 @@ import { browserName } from "./browser-name"
 import { note } from "./connection-log"
 import { dialer } from "./dial"
 import { kept } from "./kept"
+import { routes } from "./routes"
 
 /** The relay waits ten seconds for the computer. A network that swallows everything says nothing for minutes. */
 const PATIENCE_MS = 20_000
@@ -78,10 +79,6 @@ type Call = {
   /** Once, also when it could not begin, or was ended here. `code`: `RelayEnd`, if the relay closed it. */
   closed: (code?: number) => void
 }
-
-const routes = new Map<string, () => Route>()
-/** How this page reaches that computer now. null: it does not. */
-export const routeTo = (computerId: string): Route | null => routes.get(computerId)?.() ?? null
 
 /**
  * Calls `then` when this device is in another network, where the browser says so. Returns what ends that. `change` would

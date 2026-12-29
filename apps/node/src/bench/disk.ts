@@ -7,16 +7,18 @@ import type {
   DiskPlaces,
   DiskTree,
   FileContent,
+  Params,
   SameName,
   Size,
 } from "@veynode/protocol";
 import type { BigIntStats, Stats } from "node:fs";
-import { cp, lstat, mkdir, open, readdir, readlink, realpath, rename, rm, stat, statfs } from "node:fs/promises";
+import { lstat, open, readdir, readlink, realpath, rename, rmdir, stat, statfs, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { answerOf, find, isWindows, plainPath } from "../programs";
 import { readFile, versionOf } from "./file";
+import { extrasOf, forkOf, keepsBeside, withoutBeside } from "./mac-extras";
 import { systemLook } from "./system-look";
 
 /** More would be long to send and to draw. */
@@ -29,8 +31,11 @@ const FIND_MS = 4000;
 const MOST_ITEMS = 200_000;
 /** What is on its way is in a folder that begins like this, and nothing of it is shown. */
 export const COMING = ".veynode-coming-";
+const isComing = (name: string) => name.startsWith(COMING) || name.startsWith(`._${COMING}`);
 /** Nobody looks for something in these, and they have more files than all the rest. */
 const NEVER_WALKED = new Set(["node_modules", "Library", "AppData", "__pycache__", "target", "venv"]);
+
+export type Piece = Omit<Params<"disk/piece">, "channel">;
 
 const { compare } = new Intl.Collator("en", { numeric: true });
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code ?? "";
@@ -44,6 +49,7 @@ const REFUSED: Record<string, string> = {
   ENOSPC: "The disk is full",
   ENAMETOOLONG: "This name is too long",
   // Such as from Linux, where large and small letters are not the same.
+  EXDEV: "This is on another disk",
   EEXIST: "Two of these have the same name here",
 };
 export function refused(error: unknown, name: string): Error {
@@ -81,7 +87,7 @@ export async function listDisk(path: string, known?: string): Promise<DiskFolder
     throw refused(error, basename(at));
   });
   if (!names) return known === "kept" ? null : { ...place, version: "kept", entries: [], isKept: true };
-  const shown = names.filter((name) => !name.startsWith(COMING));
+  const shown = names.filter((name) => !isComing(name));
   const entries = (await Promise.all(shown.slice(0, MOST_LISTED).map((name) => entryOf(at, name)))).flat();
   entries.sort((a, b) => Number(b.folder ?? 0) - Number(a.folder ?? 0) || compare(a.name, b.name));
   const more = shown.length > MOST_LISTED;
@@ -292,9 +298,11 @@ export async function keepsItself(path: string, folder: string): Promise<void> {
       throw new Error(`It is in what it would replace. Take it out of there first. ${basename(path)}`);
 }
 
+const hasTrash = () => process.platform === "darwin" || isWindows || !!find("gio");
+
 /** Before anything is done: where there is no Trash, nothing can be replaced. */
 export function mayReplace(): void {
-  if (process.platform === "darwin" || isWindows || find("gio")) return;
+  if (hasTrash()) return;
   throw new Error("This computer has no Trash for what would be replaced. Keep both");
 }
 
@@ -324,81 +332,106 @@ async function settleNow(
   return plainPath(to);
 }
 
-export async function moveOnDisk(
-  paths: string[],
-  to: string,
-  same?: SameName,
-): Promise<{ same: string[]; made: string[] }> {
+/** What can move. `far`: those on another disk, which only a copy gets there. */
+export type Move = { from: string[]; folder: string; same?: SameName | undefined; far: ReadonlySet<string> };
+
+/** Nothing is done yet. `there`: names that need an answer first. */
+async function planMove(paths: string[], to: string, same?: SameName): Promise<Move & { there: string[] }> {
   const folder = rooted(to);
   if (isWithin(folder, paths)) throw new Error("A folder cannot go into itself");
   const { dev } = await stat(folder).catch(() => {
     throw new Error("This folder is gone");
   });
   const from: string[] = [];
+  const far = new Set<string>();
   for (const path of paths.map(rooted)) {
-    if (!(await isThere(path))) throw new Error(`This is not there any more. ${basename(path)}`);
+    const about = await lstat(path).catch(() => undefined);
+    if (!about) throw new Error(`This is not there any more. ${basename(path)}`);
     if (await isRightIn(path, folder)) continue;
     if (same === "replace") await keepsItself(path, folder);
     from.push(path);
+    if (about.dev !== dev) far.add(path);
   }
   if (same === "replace") mayReplace();
-  if (same === undefined) {
-    const there = await sameNames(
-      folder,
-      from.map((path) => basename(path)),
-    );
-    if (there.length > 0) return { same: there, made: [] };
-  }
-  const made: string[] = [];
+  const names = from.map((path) => basename(path));
+  return { from, folder, same, far, there: same === undefined ? await sameNames(folder, names) : [] };
+}
+
+/**
+ * Moves one after the other, and puts into `made` where each is then. `bring` copies one of another disk and gives it
+ * its place: what was there, here or by its name, goes only once all of it has come.
+ */
+export async function moveAll(
+  { from, folder, same, far }: Move,
+  made: string[],
+  bring?: (path: string, how: SameName | undefined) => Promise<string | undefined>,
+  signal?: AbortSignal,
+): Promise<void> {
   /** Of those that were moved. The names are the same to a Mac if only their letters are larger. */
   const taken = new Set<string>();
-  const told = (error: unknown) => {
-    if (made.length === 0) throw error;
-    const { message } = error as Error;
-    throw new Error(`${message}. ${made.length} of ${from.length} were moved before that`, { cause: error });
-  };
   for (const path of from) {
+    signal?.throwIfAborted();
+    const name = basename(path);
     // Two of these may have the same name, and are not to replace each other.
-    const how = taken.has(plain(basename(path))) ? "both" : same;
-    const about = await lstat(path).catch(() => undefined);
-    const isNear = !about || about.dev === dev;
-    const near = isNear ? settle(path, folder, how) : Promise.reject(Object.assign(new Error(), { code: "EXDEV" }));
-    const at = await near
-      .catch(async (error: unknown) => {
-        if (codeOf(error) !== "EXDEV") throw error;
-        // On another disk it is copied. What was there, here or by its name, goes once all of it has come.
-        const coming = join(folder, COMING + crypto.randomUUID().slice(0, 8));
-        try {
-          await mkdir(coming);
-          await cp(path, join(coming, basename(path)), {
-            recursive: true,
-            preserveTimestamps: true,
-            verbatimSymlinks: true,
-          });
-          const there = await settle(join(coming, basename(path)), folder, how);
-          if (there !== undefined)
-            await trash([path]).catch((cause: unknown) => {
-              throw new Error(`It was copied, but is still where it was: that disk has no Trash. ${basename(path)}`, {
-                cause,
-              });
-            });
-          return there;
-        } finally {
-          await removeComing(coming);
-        }
-      })
-      .catch((error: unknown) => told(refused(error, basename(path))));
-    if (at === undefined) continue;
-    made.push(at);
-    taken.add(plain(basename(path)));
+    const how = taken.has(plain(name)) ? "both" : same;
+    try {
+      const at = await (bring && far.has(path) ? bring(path, how) : settle(path, folder, how));
+      if (at === undefined) continue;
+      made.push(at);
+      taken.add(plain(name));
+    } catch (error) {
+      const why = refused(error, name);
+      if (made.length === 0) throw why;
+      const told = `${why.message}. ${made.length} of ${from.length} were moved before that`;
+      throw new Error(told, { cause: error });
+    }
   }
-  return { same: [], made };
+}
+
+/** Without `same` nothing is done where a name is there already. `begin`: does one that takes as long as a copy. */
+export async function moveOnDisk(
+  paths: string[],
+  to: string,
+  same: SameName | undefined,
+  begin: (move: Move) => void,
+): Promise<{ same: string[]; made: string[]; comes?: true }> {
+  const { there, ...move } = await planMove(paths, to, same);
+  if (there.length > 0) return { same: there, made: [] };
+  const made: string[] = [];
+  let far = move.far;
+  if (far.size === 0)
+    try {
+      await moveAll(move, made);
+      return { same: [], made };
+    } catch (error) {
+      // Linux can have two places on one disk that nothing moves between.
+      if (made.length > 0 || codeOf((error as Error).cause) !== "EXDEV") throw error;
+      far = new Set(move.from);
+    }
+  if (!hasTrash()) throw new Error("This computer has no Trash for what goes to another disk. Copy it there");
+  begin({ ...move, far });
+  return { same: [], made, comes: true };
 }
 
 /** Deletes what Veynode itself has made there, and nothing else. */
 export async function removeComing(path: string): Promise<void> {
   if (!basename(path).startsWith(COMING)) throw new Error("This is not Veynode's to delete");
-  await rm(path, { recursive: true, force: true });
+  await removeAll(path);
+}
+/**
+ * Not `rm`: on a disk where a Mac keeps a file "._a" with each "a", that one is gone with the other, and `rm` of Bun
+ * then ends without a word and leaves the rest.
+ */
+async function removeAll(path: string): Promise<void> {
+  const unlessGone = (error: unknown) => {
+    if (codeOf(error) !== "ENOENT") throw error;
+    return [];
+  };
+  for (const entry of await readdir(path, { withFileTypes: true }).catch(unlessGone)) {
+    const at = join(path, entry.name);
+    await (entry.isDirectory() ? removeAll(at) : unlink(at).catch(unlessGone));
+  }
+  await rmdir(path).catch(unlessGone);
 }
 
 /** The system's own way, so that the person finds it there and can put it back. It says nothing when all went well. */
@@ -458,11 +491,11 @@ export async function trash(paths: string[]): Promise<void> {
   }
 }
 
-/** All that is in these, each folder before what is in it. */
-export async function walkDisk(paths: string[]): Promise<DiskTree> {
+/** All that is in these, each folder before what is in it. `isHere`: they stay on this computer. */
+export async function walkDisk(paths: string[], isHere = false): Promise<DiskTree> {
   const items: DiskItem[] = [];
   let left = 0;
-  const add = async (at: string, path: string): Promise<void> => {
+  const add = async (at: string, path: string, isBeside: boolean): Promise<void> => {
     const about = await lstat(at).catch((error: unknown) => {
       throw refused(error, basename(at));
     });
@@ -470,26 +503,31 @@ export async function walkDisk(paths: string[]): Promise<DiskTree> {
     const { mode, mtimeMs } = about;
     const known = { path, bytes: 0, version: versionOf(about), mode: mode & 0o777, changed: Math.round(mtimeMs) };
     if (about.isSymbolicLink()) return void items.push({ ...known, is: "link", link: await readlink(at) });
-    if (about.isFile()) return void items.push({ ...known, is: "file", bytes: about.size });
-    if (!about.isDirectory()) return void left++;
-    items.push({ ...known, is: "folder" });
+    const isFile = about.isFile();
+    if (!isFile && !about.isDirectory()) return void left++;
+    const extras = extrasOf(at, isHere);
+    if (isFile) return void items.push({ ...known, ...extras, is: "file", bytes: about.size });
+    items.push({ ...known, ...extras, is: "folder" });
     const names = await readdir(at).catch((error: unknown) => {
       throw refused(error, basename(at));
     });
-    for (const name of names) if (!name.startsWith(COMING)) await add(join(at, name), `${path}/${name}`);
+    for (const name of isBeside ? withoutBeside(names) : names)
+      if (!isComing(name)) await add(join(at, name), `${path}/${name}`, isBeside);
   };
-  for (const path of paths) await add(rooted(path), basename(rooted(path)));
+  for (const path of paths) await add(rooted(path), basename(rooted(path)), keepsBeside(path));
   return { items, left };
 }
 
-/** Some of a file that is still this version, from its beginning to its end. */
-export async function readPiece(path: string, version: string, from: number, bytes: number): Promise<Uint8Array> {
-  const file = await open(rooted(path), "r").catch((error: unknown) => {
+/** Some of a file that is still this version, from its beginning to its end. `isFork`: of its resource fork. */
+export async function readPiece({ path, version, from, bytes, isFork }: Piece): Promise<Uint8Array> {
+  const at = rooted(path);
+  const file = await open(isFork ? forkOf(at) : at, "r").catch((error: unknown) => {
     throw refused(error, basename(path));
   });
   try {
     const about: Stats = await file.stat();
-    if (!about.isFile() || versionOf(about) !== version)
+    const whole = isFork ? await lstat(at) : about;
+    if (!whole.isFile() || versionOf(whole) !== version)
       throw new Error(`This was changed while it was copied. ${basename(path)}`);
     const into = new Uint8Array(Math.min(bytes, about.size - from));
     for (let at = 0; at < into.length;) {

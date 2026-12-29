@@ -85,6 +85,7 @@ import {
   copiedAtom,
   give,
   MOST_TABS,
+  moveTo,
   newFolder,
   placeOf,
   redoLast,
@@ -198,7 +199,7 @@ export function DiskTab({ session, tab }: { session: Session; tab: Tab<"disk"> }
             </Button>
           </Empty>
         )}
-        <Shelf tab={key} on={place && placeKey(place)} />
+        <Shelf tab={key} on={place && placeKey(place)} path={path} />
       </div>
     </div>
   )
@@ -460,7 +461,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
         // It gets another name in a moment, where nothing would find them to bring them back. And before they are in it:
         // if not all of them get there, the folder would take the others along to the Trash.
         cannotUndo()
-        await place.node.request("disk/move", { paths, to: childOf(path, name) })
+        await moveTo(place, paths, { on, path: childOf(path, name) }, undefined, tab)
       }
       await showNow(place, [childOf(path, name), ...(into ? paths : [])])
       chooseOne(name)

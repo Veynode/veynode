@@ -1,5 +1,18 @@
 import { type DiskCopy, type DiskItem, type DiskTree, MOST_PIECE, type Params, type SameName } from "@veynode/protocol";
-import { chmod, type FileHandle, lstat, mkdir, open, readdir, stat, statfs, symlink, utimes } from "node:fs/promises";
+import {
+  chmod,
+  constants,
+  copyFile,
+  type FileHandle,
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  stat,
+  statfs,
+  symlink,
+  utimes,
+} from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 
 import {
@@ -9,17 +22,21 @@ import {
   isWithin,
   keepsItself,
   mayReplace,
+  type Move,
+  moveAll,
+  type Piece,
   readPiece,
   refused,
   removeComing,
   sameNames,
   settle,
+  trash,
   walkDisk,
 } from "../bench/disk";
+import { forkOf, giveExtras, kept } from "../bench/mac-extras";
 import { isWindows, plainPath } from "../programs";
 import { Refused } from "./others";
 
-type Piece = { path: string; version: string; from: number; bytes: number };
 /** Where files come from. */
 export type Source = {
   walk: (paths: string[]) => Promise<DiskTree>;
@@ -29,10 +46,7 @@ export type Source = {
 };
 /** What is copied. `from`: another computer, or what else has the files. */
 export type Copy = Omit<Params<"disk/copy">, "from"> & { from?: string | Source | undefined };
-const HERE: Source = {
-  walk: walkDisk,
-  piece: ({ path, version, from, bytes }) => readPiece(path, version, from, bytes),
-};
+const HERE: Source = { walk: (paths) => walkDisk(paths, true), piece: readPiece };
 
 type Options = {
   /** Another computer of the account. */
@@ -43,6 +57,8 @@ type Options = {
   stayAwake: (id: string, atWork: boolean) => void;
   /** For so long a computer that went away is waited for. */
   patience?: number;
+  /** Where what has moved to another disk is put. Not the person's own Trash in a test. */
+  trash?: typeof trash;
 };
 
 /** What is asked for and has not come yet, at the most: enough to fill a fast line, and little to have in memory. */
@@ -102,15 +118,32 @@ export class Copying {
       await mkdir(folder, { mode: 0o700 });
     }
     if (this.#jobs.has(id)) return { same: [] };
-    const copy: DiskCopy = { id, to: plainPath(folder), names, bytes: 0, done: 0, is: "going", made: [] };
+    const far = typeof from === "string" ? this.#options.source(from) : from;
+    this.#start({ id, to: folder, names }, (job) =>
+      this.#copy(job, far === undefined ? HERE : this.#patient(far, job), paths, folder, same),
+    );
+    return { same: [] };
+  }
+
+  has(id: string): boolean {
+    return this.#jobs.has(id);
+  }
+
+  /** What `moveOnDisk` cannot do at once, as some of it is on another disk. */
+  move(id: string, what: Move): void {
+    const names = what.from.map(nameIn);
+    this.#start({ id, to: what.folder, names, moves: true }, (job) => this.#move(job, what));
+  }
+
+  #start(about: Pick<DiskCopy, "id" | "to" | "names" | "moves">, work: (job: Job) => Promise<void>): void {
+    const { id } = about;
+    const copy: DiskCopy = { ...about, to: plainPath(about.to), bytes: 0, done: 0, is: "going", made: [] };
     const { promise: over, resolve: end } = Promise.withResolvers<void>();
     const job: Job = { copy, stop: new AbortController(), over };
     this.#jobs.set(id, job);
     this.#options.stayAwake(id, true);
     this.#tell();
-    const far = typeof from === "string" ? this.#options.source(from) : from;
-    const source = far === undefined ? HERE : this.#patient(far, job);
-    void this.#run(job, source, paths, folder, same)
+    void work(job)
       .then(
         () => (copy.is = "done"),
         (error: unknown) => {
@@ -128,7 +161,6 @@ export class Copying {
         }, NEWS_MS).unref();
         setTimeout(() => this.#jobs.delete(id), KEPT_MS).unref();
       });
-    return { same: [] };
   }
 
   /** Once it has ended: whether all of it is there. */
@@ -147,34 +179,79 @@ export class Copying {
     clearTimeout(this.#telling);
   }
 
-  async #run({ copy, stop: { signal } }: Job, source: Source, paths: string[], folder: string, same?: SameName) {
+  async #copy(job: Job, source: Source, paths: string[], folder: string, same?: SameName) {
+    const { copy } = job;
+    const { signal } = job.stop;
     await this.#sweep(folder);
     const skipped = new Set(same === "skip" ? await sameNames(folder, copy.names) : []);
     const wanted = paths.filter((path) => !skipped.has(nameIn(path)));
     if (wanted.length === 0) return;
     if (new Set(wanted.map(nameIn)).size < wanted.length) throw new Error("Two of these have the same name");
-    const { items } = await source.walk(wanted);
+    const tree = await this.#look(job, source, wanted);
+    if (!(await mayClone(source, wanted, folder))) await fits(copy.bytes, folder);
+    await this.#fetch(job, source, tree, folder, async (coming) => {
+      if (same === "replace" && (await sameNames(folder, [...tree.tops.keys()])).length > 0) copy.replaced = true;
+      for (const [name, path] of tree.tops) {
+        signal.throwIfAborted();
+        const isBeside = source === HERE && same === "both" && resolve(dirname(path)) === resolve(folder);
+        const at = await settle(join(coming, name), folder, same, isBeside ? copyName : freeName);
+        if (at !== undefined) copy.made.push(at);
+      }
+    });
+  }
+
+  async #move(job: Job, what: Move) {
+    const { from, folder, same, far } = what;
+    const { signal } = job.stop;
+    await this.#sweep(folder);
+    const skipped = new Set(same === "skip" ? await sameNames(folder, from.map(nameIn)) : []);
+    const trees = new Map<string, Tree>();
+    // All of them before the first: only then it is known how much it is.
+    for (const path of far) if (!skipped.has(nameIn(path))) trees.set(path, await this.#look(job, HERE, [path]));
+    await fits(job.copy.bytes, folder);
+    await moveAll(
+      what,
+      job.copy.made,
+      async (path, how) => {
+        const tree = trees.get(path);
+        if (!tree) return undefined;
+        let at: string | undefined;
+        await this.#fetch(job, HERE, tree, folder, async (coming) => {
+          signal.throwIfAborted();
+          at = await settle(join(coming, nameIn(path)), folder, how);
+        });
+        if (at !== undefined)
+          await (this.#options.trash ?? trash)([path]).catch((cause: unknown) => {
+            const why = "It was copied, but is still where it was: that disk has no Trash";
+            throw new Error(`${why}. ${nameIn(path)}`, { cause });
+          });
+        return at;
+      },
+      signal,
+    );
+  }
+
+  async #look({ copy, stop: { signal } }: Job, source: Source, paths: string[]): Promise<Tree> {
+    const { items } = await source.walk(paths);
     signal.throwIfAborted();
-    const tops = new Map(wanted.map((path) => [nameIn(path), path]));
+    const tops = new Map(paths.map((path) => [nameIn(path), path]));
     checkPaths(items, tops);
-    copy.bytes = items.reduce((sum, { bytes }) => sum + bytes, 0);
+    const tree = { tops, items: kept(items) };
+    copy.bytes += tree.items.reduce((sum, { bytes, fork = 0 }) => sum + bytes + fork, 0);
     this.#tell();
-    const { bavail, bsize } = await statfs(folder);
-    if (copy.bytes > bavail * bsize) throw new Error("There is not enough room for this on the disk");
+    return tree;
+  }
+
+  /** Gets them into a folder that nobody sees. `place` takes them out of it once all are there. */
+  async #fetch(job: Job, source: Source, tree: Tree, folder: string, place: (coming: string) => Promise<void>) {
     const coming = join(folder, COMING + crypto.randomUUID().slice(0, 8));
     this.#coming.add(coming);
     try {
       await mkdir(coming, { mode: 0o700 }).catch((error: unknown) => {
         throw refused(error, basename(folder));
       });
-      await this.#fetch(items, tops, coming, source, copy, signal);
-      if (same === "replace" && (await sameNames(folder, [...tops.keys()])).length > 0) copy.replaced = true;
-      for (const [name, path] of tops) {
-        signal.throwIfAborted();
-        const isBeside = source === HERE && same === "both" && resolve(dirname(path)) === resolve(folder);
-        const at = await settle(join(coming, name), folder, same, isBeside ? copyName : freeName);
-        if (at !== undefined) copy.made.push(at);
-      }
+      await this.#get(tree, coming, source, job.copy, job.stop.signal);
+      await place(coming);
     } finally {
       await removeComing(coming);
       this.#coming.delete(coming);
@@ -190,9 +267,8 @@ export class Copying {
     }
   }
 
-  async #fetch(
-    items: DiskItem[],
-    tops: ReadonlyMap<string, string>,
+  async #get(
+    { items, tops }: Tree,
     coming: string,
     source: Source,
     copy: DiskCopy,
@@ -211,29 +287,51 @@ export class Copying {
           failed.abort(error);
         }),
       );
+    const isHere = source === HERE;
+    let canClone = isHere && process.platform === "darwin";
     for (const item of items) {
       if (over.aborted) break;
       if (item.is === "link") await symlink(item.link, at(item)).catch(failing(item));
       if (item.is !== "file") continue;
       const [top, ...rest] = item.path.split("/");
       const from = [tops.get(top!)!, ...rest].join("/");
+      const { bytes: size, fork = 0, version } = item;
+      if (canClone) {
+        // Both share their place on the disk until one is changed. What a Mac keeps beside it comes along.
+        canClone = await copyFile(from, at(item), constants.COPYFILE_FICLONE_FORCE).then(
+          () => true,
+          () => false,
+        );
+        if (canClone) {
+          copy.done += size + fork;
+          this.#tellSoon();
+          continue;
+        }
+        await fits(copy.bytes - copy.done, coming);
+      }
       let file: Promise<FileHandle> | undefined;
-      const parts = Math.max(1, Math.ceil(item.bytes / MOST_PIECE));
-      let left = parts;
-      for (let i = 0; i < parts && !over.aborted; i++) {
-        const start = i * MOST_PIECE;
-        const bytes = Math.min(MOST_PIECE, item.bytes - start);
+      let forked: Promise<FileHandle> | undefined;
+      const intoFile = () => (file ??= open(at(item), "wx").then((one) => (opened.add(one), one)));
+      const intoFork = async () => {
+        await intoFile();
+        return await (forked ??= open(forkOf(at(item)), "w").then((one) => (opened.add(one), one)));
+      };
+      const parts = [...partsOf(size), ...partsOf(fork).map((part) => ({ ...part, isFork: true }))];
+      if (size === 0) parts.unshift({ from: 0, bytes: 0 });
+      let left = parts.length;
+      for (const part of parts) {
+        if (over.aborted) break;
+        const { bytes } = part;
         await room.take(bytes);
         work(async () => {
           try {
             over.throwIfAborted();
-            file ??= open(at(item), "wx").then((one) => (opened.add(one), one));
-            const into = await file;
+            const into = await ("isFork" in part ? intoFork() : intoFile());
             if (bytes > 0) {
-              const piece = await source.piece({ path: from, version: item.version, from: start, bytes });
+              const piece = await source.piece({ path: from, version, ...part });
               if (piece.length !== bytes) throw new Error(`Not all of this came. ${basename(item.path)}`);
               over.throwIfAborted();
-              await writeAll(into, piece, start);
+              await writeAll(into, piece, part.from);
               copy.done += bytes;
               this.#tellSoon();
             }
@@ -242,10 +340,14 @@ export class Copying {
           } finally {
             room.give(bytes);
             left--;
-            const whole = left === 0 && !over.aborted ? await file : undefined;
-            if (whole) {
-              opened.delete(whole);
-              await finish(whole, at(item), item);
+            if (left === 0 && !over.aborted) {
+              for (const one of [await file, await forked])
+                if (one) {
+                  opened.delete(one);
+                  await one.close();
+                }
+              giveExtras(at(item), item, isHere);
+              await finish(at(item), item);
             }
           }
         });
@@ -259,6 +361,7 @@ export class Copying {
     // Whatever was put into it has changed when, and one that may not be written in could not have got anything.
     for (const item of items.toReversed())
       if (item.is === "folder") {
+        giveExtras(at(item), item, isHere);
         if (!isWindows) await chmod(at(item), item.mode | 0o700);
         await utimes(at(item), item.changed / 1000, item.changed / 1000);
       }
@@ -304,6 +407,27 @@ export class Copying {
   }
 }
 
+/** What is in these, by their names in the folder they come to. */
+type Tree = { tops: ReadonlyMap<string, string>; items: DiskItem[] };
+
+const partsOf = (bytes: number): { from: number; bytes: number }[] =>
+  Array.from({ length: Math.ceil(bytes / MOST_PIECE) }, (_, i) => {
+    const from = i * MOST_PIECE;
+    return { from, bytes: Math.min(MOST_PIECE, bytes - from) };
+  });
+
+async function fits(bytes: number, folder: string): Promise<void> {
+  const { bavail, bsize } = await statfs(folder);
+  if (bytes > bavail * bsize) throw new Error("There is not enough room for this on the disk");
+}
+
+/** Whether they may need no room of their own: most disks of a Mac can have the same bytes for both. */
+async function mayClone(source: Source, paths: string[], folder: string): Promise<boolean> {
+  if (source !== HERE || process.platform !== "darwin") return false;
+  const [there, ...own] = await Promise.all([stat(folder), ...paths.map((path) => lstat(path))]);
+  return own.every(({ dev }) => dev === there.dev);
+}
+
 /** Of a path of any system. Only on Windows a backslash is not a part of the name. */
 function nameIn(path: string): string {
   const cuts = /^([a-z]:|\\\\)/i.test(path) ? /[/\\]+/ : /\/+/;
@@ -338,8 +462,7 @@ async function writeAll(file: FileHandle, bytes: Uint8Array, from: number): Prom
   }
 }
 
-async function finish(file: FileHandle, path: string, { mode, changed }: DiskItem): Promise<void> {
-  await file.close();
+async function finish(path: string, { mode, changed }: DiskItem): Promise<void> {
   if (!isWindows) await chmod(path, mode);
   await utimes(path, changed / 1000, changed / 1000);
 }

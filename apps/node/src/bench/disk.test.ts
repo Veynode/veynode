@@ -26,6 +26,7 @@ import {
   settle,
   walkDisk,
 } from "./disk";
+import { withoutBeside } from "./mac-extras";
 
 const homes: string[] = [];
 afterAll(() => homes.forEach((home) => rmSync(home, { recursive: true, force: true })));
@@ -99,44 +100,49 @@ test("a copy is called one, and a copy of that has the next number", async () =>
   expect(names).toEqual(["a copy 2.txt", "a copy 2.txt", "b copy.txt"]);
 });
 
+const move = (paths: string[], to: string, same?: "both" | "replace" | "skip") =>
+  moveOnDisk(paths, to, same, () => {
+    throw new Error("It is on one disk");
+  });
+
 test("a move asks first where a name is there, and can keep both or leave one out", async () => {
   const at = folder({ "a.txt": "new", "c.txt": "c", "to/a.txt": "old" });
   const [paths, to] = [[join(at, "a.txt"), join(at, "c.txt")], join(at, "to")];
-  expect(await moveOnDisk(paths, to)).toEqual({ same: ["a.txt"], made: [] });
+  expect(await move(paths, to)).toEqual({ same: ["a.txt"], made: [] });
   expect(readdirSync(to)).toEqual(["a.txt"]);
-  expect((await moveOnDisk(paths, to, "skip")).made).toHaveLength(1);
-  await moveOnDisk([paths[0]!], to, "both");
+  expect((await move(paths, to, "skip")).made).toHaveLength(1);
+  await move([paths[0]!], to, "both");
   expect(readdirSync(to).toSorted()).toEqual(["a 2.txt", "a.txt", "c.txt"]);
   expect(readFileSync(join(to, "a.txt"), "utf8")).toBe("old");
-  await expect(moveOnDisk([to], to)).rejects.toThrow("into itself");
+  await expect(move([to], to)).rejects.toThrow("into itself");
 });
 
 test("a move that would replace the folder it comes out of, or itself, throws nothing away", async () => {
   const at = folder({ "a/a": "in it", "b.txt": "b" });
-  await expect(moveOnDisk([join(at, "a/a")], at, "replace")).rejects.toThrow("It is in what it would replace");
+  await expect(move([join(at, "a/a")], at, "replace")).rejects.toThrow("It is in what it would replace");
   expect(readFileSync(join(at, "a/a"), "utf8")).toBe("in it");
   const link = join(folder(), "link");
   symlinkSync(at, link);
-  expect(await moveOnDisk([join(link, "b.txt")], at, "replace")).toEqual({ same: [], made: [] });
+  expect(await move([join(link, "b.txt")], at, "replace")).toEqual({ same: [], made: [] });
   expect(readFileSync(join(at, "b.txt"), "utf8")).toBe("b");
-  await expect(moveOnDisk([join(at, "gone"), join(at, "b.txt")], join(at, "a"))).rejects.toThrow("not there any more");
+  await expect(move([join(at, "gone"), join(at, "b.txt")], join(at, "a"))).rejects.toThrow("not there any more");
   expect(readdirSync(at).toSorted()).toEqual(["a", "b.txt"]);
 });
 
 test("two of the same name that move together do not replace each other", async () => {
   const at = folder({ "x/a": "1", "y/a": "2", "to/b": "" });
-  await moveOnDisk([join(at, "x/a"), join(at, "y/a")], join(at, "to"), "replace");
+  await move([join(at, "x/a"), join(at, "y/a")], join(at, "to"), "replace");
   expect(readdirSync(join(at, "to")).toSorted()).toEqual(["a", "a 2", "b"]);
 
   const left = folder({ "x/a": "1", "y/a": "2", "to/a": "old" });
-  expect((await moveOnDisk([join(left, "x/a"), join(left, "y/a")], join(left, "to"), "skip")).made).toEqual([]);
+  expect((await move([join(left, "x/a"), join(left, "y/a")], join(left, "to"), "skip")).made).toEqual([]);
   expect(readdirSync(join(left, "to"))).toEqual(["a"]);
 });
 
 test("a move that ends halfway says how much of it was done", async () => {
   const at = folder({ "x/a": "1", "to/b": "" });
   // The second one goes along with the first.
-  await expect(moveOnDisk([join(at, "x"), join(at, "x/a")], join(at, "to"))).rejects.toThrow("1 of 2 were moved");
+  await expect(move([join(at, "x"), join(at, "x/a")], join(at, "to"))).rejects.toThrow("1 of 2 were moved");
   expect(readdirSync(join(at, "to")).toSorted()).toEqual(["b", "x"]);
 });
 
@@ -153,9 +159,11 @@ test("a tree has each folder before what is in it, and a link as a link", async 
 test("a piece is only of the version that was asked for", async () => {
   const at = join(folder({ "a.txt": "hello world" }), "a.txt");
   const [item] = (await walkDisk([at])).items;
-  expect(new TextDecoder().decode(await readPiece(at, item!.version, 6, 100))).toBe("world");
+  expect(new TextDecoder().decode(await readPiece({ path: at, version: item!.version, from: 6, bytes: 100 }))).toBe(
+    "world",
+  );
   writeFileSync(at, "something else");
-  await expect(readPiece(at, item!.version, 0, 5)).rejects.toThrow("was changed");
+  await expect(readPiece({ path: at, version: item!.version, from: 0, bytes: 5 })).rejects.toThrow("was changed");
 });
 
 test("what is searched for is found by its name, and not in packages", async () => {
@@ -169,4 +177,8 @@ test("a disk, the home folder and what it is in never go to the Trash", () => {
   expect(
     ["/", "/Users", "/Users/ada", "/Users/ada/a.txt", "/Users/bob"].map((path) => mayTrash(path, "/Users/ada")),
   ).toEqual([false, false, false, true, true]);
+});
+
+test("what a Mac keeps beside a file on a USB stick is none of its own, and one alone is", () => {
+  expect(withoutBeside(["a", "._a", "._b", ".c"])).toEqual(["a", "._b", ".c"]);
 });

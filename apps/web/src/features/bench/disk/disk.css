@@ -966,7 +966,10 @@
     }
   }
 
-  /* What is on its way. */
+  /* What is on its way is at the edge of the screen then, and nothing over it is. */
+  [data-part="folder"]:has(> [data-slot="disk-shelf"]) > :not([data-slot="disk-shelf"]) {
+    --stack-inset-bottom: 0px;
+  }
 }
 
 /* What is on its way, under a folder or over a screen. */

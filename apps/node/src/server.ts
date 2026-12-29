@@ -418,12 +418,13 @@ export function serve(options: ServerOptions) {
       awake.set("gives files", false);
     }, GIVES_MS).unref();
   };
-  /** To another disk one takes as long as a copy. */
   let moves = 0;
-  const moveFiles = async ({ paths, to, same }: Params<"disk/move">) => {
+  const moveFiles = async ({ id, paths, to, same }: Params<"disk/move">) => {
+    // Asked for once more, as the connection went before the answer.
+    if (copying.has(id)) return { same: [], made: [], comes: true as const };
     awake.set("moves files", ++moves > 0);
     try {
-      return await moveOnDisk(paths, to, same);
+      return await moveOnDisk(paths, to, same, (move) => copying.move(id, move));
     } finally {
       awake.set("moves files", --moves > 0);
     }
@@ -1540,9 +1541,9 @@ export function serve(options: ServerOptions) {
       staysForGiving();
       return walkDisk(paths);
     },
-    "disk/piece": async ({ path, version, from, bytes, channel }, socket) => {
+    "disk/piece": async ({ channel, ...piece }, socket) => {
       staysForGiving();
-      socket.send(packFrame(channel, await readPiece(path, version, from, bytes)));
+      socket.send(packFrame(channel, await readPiece(piece)));
       return null;
     },
     "folder/list": (params) => listFolders(params.path),

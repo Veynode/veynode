@@ -107,8 +107,8 @@ async function follow(job: Job, node: NodeStore, begin: () => Promise<boolean>):
   try {
     if (!(await begin())) return undefined
     const copy = await over(node, job.id)
-    if (copy?.is === "failed") throw new Error(copy.why ?? "Not all of this could be copied")
-    if (!copy) throw new Error(`Nobody knows there any more how it went. ${job.things} may not have been copied`)
+    if (copy?.is === "failed") throw new Error(copy.why ?? "Not all of this came there")
+    if (!copy) throw new Error(`Nobody knows there any more how it went. ${job.things} may not have come there`)
     return copy
   } finally {
     store.set(jobsAtom, (all) => all.filter((one) => one !== job))
@@ -236,10 +236,35 @@ export async function newFolder(place: Place, path: string, name: string): Promi
 /** `same`: what is there by the same name, and then nothing was done. `made`: where they are now. */
 type Put = { same: string[]; made: string[] }
 
-async function move(held: Held, place: Place, to: Spot, same: SameName | undefined): Promise<Put> {
+/** Answers once they are there: to another disk that takes as long as a copy, and the shelf tells how far it is. */
+export async function moveTo(
+  { node }: Place,
+  paths: string[],
+  to: Spot,
+  same: SameName | undefined,
+  tab: string | undefined,
+): Promise<Put> {
+  const id = madeId()
+  let put: Put = { same: [], made: [] }
+  const job = { id, on: to.on, tab, things: thingsOf(paths), to: spotName(to) }
+  const done = await follow(job, node, async () => {
+    const { comes, ...answer } = await node.request("disk/move", { id, paths, to: to.path, ...(same && { same }) })
+    put = answer
+    return comes === true
+  })
+  return done ? { same: [], made: done.made } : put
+}
+
+async function move(
+  held: Held,
+  place: Place,
+  to: Spot,
+  same: SameName | undefined,
+  tab: string | undefined,
+): Promise<Put> {
   const { node } = place
   const { paths } = held
-  const answer = await node.request("disk/move", { paths, to: to.path, ...(same && { same }) })
+  const answer = await moveTo(place, paths, to, same, tab)
   const { made } = answer
   if (made.length === 0) return answer
   await showNow(place, [...paths, ...made])
@@ -256,14 +281,16 @@ async function move(held: Held, place: Place, to: Spot, same: SameName | undefin
       title,
       sticker,
       async () => {
-        const { made: again } = await node.request("disk/move", { paths: made, to: back, same: "both" })
+        const { made: again } = await moveTo(place, made, { on: to.on, path: back }, "both", tab)
         // One that got another name there has its own again.
         if (same === "both" && again.length === paths.length)
           for (const [i, path] of again.entries())
             if (nameOf(path) !== nameOf(paths[i]!)) await node.request("disk/rename", { path, name: nameOf(paths[i]!) })
         await showNow(place, [...paths, ...made])
+        // The person stopped it halfway.
+        if (again.length < made.length) throw new Error(`${again.length} of ${made.length} are back where they were`)
       },
-      () => putAgain(() => move(held, place, to, same)),
+      () => putAgain(() => move(held, place, to, same, tab)),
     )
   return answer
 }
@@ -327,7 +354,7 @@ export function usePut() {
         const isBeside = from === there && held.paths.every((path) => parentOf(path) === spot.path)
         const { same: names, made } =
           from === there && !held.copies
-            ? await move(held, there, spot, same)
+            ? await move(held, there, spot, same, tab)
             : await copy(held, from, there, spot, same ?? (isBeside ? "both" : undefined), tab)
         if (names.length === 0) return made
         store.set(askedAtom, { held, to: spot, names, tab })

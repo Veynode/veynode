@@ -240,8 +240,8 @@ export type Results = {
   /** Where it is now. */
   "disk/rename": string;
   "disk/trash": null;
-  /** `same`: these names are there already, and nothing was done yet. `made`: where they are now. */
-  "disk/move": { same: string[]; made: string[] };
+  /** `same`: these names are there already, and nothing was done yet. `made`: where they are now. `comes`: `copies` tells it. */
+  "disk/move": { same: string[]; made: string[]; comes?: true | undefined };
   /** The same. Without any it has begun, and `copies` tells how it goes. */
   "disk/copy": { same: string[] };
   "disk/stop": null;

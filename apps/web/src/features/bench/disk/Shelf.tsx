@@ -8,8 +8,8 @@ import { downloadsAtom } from "./download"
 import { jobsAtom, spotName, stickerOf, stopCopy } from "./transfer"
 import { thingsOf, weightOf } from "./where"
 
-/** What is on its way: what was begun in this tab, and what comes to the computer in it by another page. */
-export function Shelf({ tab, on }: { tab: string; on: string | undefined }) {
+/** What is on its way: what was begun in this tab or comes to its folder, and what another page has begun there. */
+export function Shelf({ tab, on, path }: { tab: string; on: string | undefined; path?: string }) {
   const { places } = useNodes()
   const jobs = useAtomValue(jobsAtom)
   const downloads = useAtomValue(downloadsAtom).filter((one) => one.tab === tab)
@@ -18,7 +18,9 @@ export function Shelf({ tab, on }: { tab: string; on: string | undefined }) {
       .filter(({ is }) => is === "going" || is === "waiting")
       .flatMap((copy) => {
         const job = jobs.find(({ id }) => id === copy.id)
-        const isHere = job?.tab === undefined ? placeKey(place) === on : job.tab === tab
+        const isOn = placeKey(place) === on
+        // Dragged to another tab, the person is in that one now.
+        const isHere = job?.tab === undefined ? isOn : job.tab === tab || (isOn && copy.to === path)
         const to = job?.to ?? spotName({ on: placeKey(place), path: copy.to })
         return isHere ? [{ place, copy, to }] : []
       }),
@@ -26,10 +28,10 @@ export function Shelf({ tab, on }: { tab: string; on: string | undefined }) {
   if (going.length + downloads.length === 0) return null
   return (
     <ul data-slot="disk-shelf" role="status">
-      {going.map(({ place, copy: { id, names, bytes, done, is }, to }) => (
+      {going.map(({ place, copy: { id, names, moves, bytes, done, is }, to }) => (
         <Line
           key={id}
-          says={`Copying ${thingsOf(names)}`}
+          says={`${moves ? "Moving" : "Copying"} ${thingsOf(names)}`}
           to={` to ${to}`}
           of={names}
           done={done}

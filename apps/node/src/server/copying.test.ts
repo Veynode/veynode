@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { readPiece, walkDisk } from "../bench/disk";
+import { extrasOf, forkOf, giveExtras, kept } from "../bench/mac-extras";
 import { Copying, type Source } from "./copying";
 import { Given } from "./given";
 import { Refused } from "./others";
@@ -16,13 +17,10 @@ function folder(): string {
   homes.push(home);
   return home;
 }
-const real: Source = {
-  walk: walkDisk,
-  piece: ({ path, version, from, bytes }) => readPiece(path, version, from, bytes),
-};
+const real: Source = { walk: (paths) => walkDisk(paths), piece: readPiece };
 
 /** Copies from "far", which is this disk behind `source`. */
-function copying(source: Partial<Source> = {}) {
+function copying(source: Partial<Source> = {}, trash?: (paths: string[]) => Promise<void>) {
   let heard: (copy: DiskCopy) => void = () => {};
   const all = new Copying({
     source: () => ({ ...real, ...source }),
@@ -30,6 +28,7 @@ function copying(source: Partial<Source> = {}) {
     onChange: (copies) => copies.forEach((copy) => heard({ ...copy })),
     stayAwake: () => {},
     patience: 5000,
+    ...(trash && { trash }),
   });
   const until = (is: (copy: DiskCopy) => boolean) =>
     new Promise<DiskCopy>((resolve) => {
@@ -205,4 +204,81 @@ test("what a page cannot read any more ends the copy, and nothing of it stays", 
   await all.begin({ id: "1", from: given, paths: ["a.txt", "b.txt"], to: { folder: to } });
   expect(await over()).toMatchObject({ is: "failed", made: [] });
   expect(readdirSync(to)).toEqual([]);
+});
+
+test("what moves to another disk leaves its place only once it is there, and stays where it is after a stop", async () => {
+  const [from, to] = [folder(), folder()];
+  for (const name of ["x", "y"]) mkdirSync(join(from, name));
+  writeFileSync(join(from, "x/a"), "1");
+  writeFileSync(join(from, "y/a"), "2");
+  writeFileSync(join(from, "near"), "near");
+  writeFileSync(join(from, "last"), "last");
+  const paths = ["x/a", "near", "y/a", "last"].map((name) => join(from, name));
+  const gone: string[] = [];
+  const { all, over } = copying({}, async ([path]) => {
+    // What came by the same name before is not what this one replaces.
+    expect(readFileSync(join(to, gone.length === 0 ? "a" : "a 2"), "utf8")).toBe(String(gone.length + 1));
+    gone.push(path!);
+    rmSync(path!);
+    if (gone.length === 2) all.stop("1");
+  });
+  all.move("1", { from: paths, folder: to, same: "both", far: new Set([paths[0]!, paths[2]!, paths[3]!]) });
+  const made = ["a", "near", "a 2"].map((name) => join(to, name));
+  expect(await over()).toMatchObject({ is: "stopped", moves: true, bytes: 6, done: 2, made });
+  expect(gone).toEqual([paths[0]!, paths[2]!]);
+  expect(readdirSync(from).toSorted()).toEqual(["last", "x", "y"]);
+  expect(readdirSync(to).toSorted()).toEqual(["a", "a 2", "near"]);
+});
+
+test("what a disk without a Trash keeps is said, and is in both places", async () => {
+  const [from, to] = [folder(), folder()];
+  const path = join(from, "a");
+  writeFileSync(path, "a");
+  const { all, over } = copying({}, () => Promise.reject(new Error("No")));
+  all.move("1", { from: [path], folder: to, far: new Set([path]) });
+  expect((await over()).why).toBe("It was copied, but is still where it was: that disk has no Trash. a");
+  expect([readdirSync(from), readdirSync(to)]).toEqual([["a"], ["a"]]);
+});
+
+const TAGS = "com.apple.metadata:_kMDItemUserTags";
+test.if(process.platform === "darwin")("tags and icons come along, also from another Mac", async () => {
+  const from = folder();
+  const value = (text: string) => Buffer.from(text).toString("base64");
+  const app = join(from, "app");
+  mkdirSync(app);
+  writeFileSync(join(app, "a"), "a");
+  const icon = new Uint8Array(1024 * 1024 + 5).map((_, i) => i % 251);
+  writeFileSync(forkOf(join(app, "a")), icon);
+  giveExtras(join(app, "a"), { extra: { [TAGS]: value("red"), "com.example.own": value("own") } }, true);
+  giveExtras(app, { extra: { [TAGS]: value("blue") } }, true);
+  // It cannot be written in once it is there.
+  chmodSync(join(app, "a"), 0o444);
+  const bytes = 1 + icon.length;
+
+  for (const far of [true, false]) {
+    const to = folder();
+    const { all, over } = copying();
+    // oxlint-disable-next-line no-await-in-loop
+    await all.begin({ id: "1", ...(far && { from: "far" }), paths: [app], to: { folder: to } });
+    // oxlint-disable-next-line no-await-in-loop
+    expect(await over()).toMatchObject({ is: "done", bytes, done: bytes });
+    expect(readFileSync(forkOf(join(to, "app/a"))).equals(icon)).toBe(true);
+    const own = far ? {} : { "com.example.own": value("own") };
+    expect(extrasOf(join(to, "app/a"), true).extra).toEqual({ [TAGS]: value("red"), ...own });
+    expect(extrasOf(join(to, "app"), true).extra).toEqual({ [TAGS]: value("blue") });
+    expect(statSync(join(to, "app/a")).mode & 0o777).toBe(0o444);
+    expect(statSync(join(to, "app/a")).mtimeMs).toBeCloseTo(statSync(join(app, "a")).mtimeMs, -1);
+  }
+});
+
+test("a computer that is no Mac gets nothing of a Mac's that it could not keep", () => {
+  const item = { is: "file", bytes: 0, version: "", mode: 0o644, changed: 0 } as const;
+  const all = kept(
+    [
+      { ...item, path: "app/Icon\r", fork: 9 },
+      { ...item, path: "app/a", fork: 9, extra: {} },
+    ],
+    false,
+  );
+  expect(all).toEqual([{ ...item, path: "app/a" }]);
 });

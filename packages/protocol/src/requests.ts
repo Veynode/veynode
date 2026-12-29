@@ -928,8 +928,16 @@ const requestSchemas = {
   "disk/about": z.object({ path: diskPath }),
   "disk/rename": z.object({ path: diskPath, name: z.string().trim().min(1).max(255) }),
   "disk/trash": z.object({ paths: diskPaths }),
-  /** To another folder of this computer. Without `same` nothing is done where a name is there already. */
-  "disk/move": z.object({ paths: diskPaths, to: diskPath, same: z.enum(SAME_NAMES).optional() }),
+  /**
+   * To another folder of this computer. Without `same` nothing is done where a name is there already. To another disk
+   * it takes as long as a copy, and is one of the `copies` by this `id` from then on.
+   */
+  "disk/move": z.object({
+    id: z.string().min(1).max(100),
+    paths: diskPaths,
+    to: diskPath,
+    same: z.enum(SAME_NAMES).optional(),
+  }),
   /**
    * Has this computer get files, from another one of the account or from itself, into the folder `to`, or for a chat here
    * into the folder with what the person sends in it. It goes on without the page. Until all is there, nothing of it is
@@ -963,6 +971,8 @@ const requestSchemas = {
     version: z.string(),
     from: z.number().int().min(0),
     bytes: z.number().int().min(1).max(MOST_PIECE),
+    /** Of its resource fork, on a Mac. */
+    isFork: z.boolean().optional(),
     channel,
   }),
   /** The folders in a folder; without a path, in the home folder. */

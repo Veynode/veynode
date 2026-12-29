@@ -262,6 +262,11 @@ export const DiskSendDialog: OverlayComponent = ({ overlay, close }) => {
             ))}
           </Actions>
         )}
+        {places.length === 1 && folders.length + chats.length === 0 && (
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            Your other computers, projects and chats will be here
+          </p>
+        )}
       </DialogScroll>
     </>
   )

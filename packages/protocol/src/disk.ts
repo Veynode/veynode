@@ -51,6 +51,10 @@ export type DiskItem = {
   version: string;
   mode: number;
   changed: number;
+  /** What a Mac keeps beside it, such as its tags: attributes by their names, in base64. */
+  extra?: Record<string, string> | undefined;
+  /** So many bytes its resource fork has, with the icon somebody gave it. */
+  fork?: number | undefined;
 } & ({ is: "file" } | { is: "folder" } | { is: "link"; link: string });
 
 /** `left`: so many that are no file, folder or link were left out. */
@@ -75,6 +79,8 @@ export type DiskCopy = {
   to: string;
   /** Of what was asked for, not of all that is in it. */
   names: string[];
+  /** To another disk of this computer: each goes from its old place once it is here. */
+  moves?: true | undefined;
   bytes: number;
   done: number;
   is: "going" | "waiting" | "done" | "failed" | "stopped";

@@ -217,7 +217,10 @@ export class Desktop {
   #mayPass(watching: Watching, message: Uint8Array): boolean {
     const carried = this.#carried.get(watching);
     const does = carried && pointingOf(message);
-    return does === undefined || (does === "moves" && carried!.carry.isLifted && !carried!.lands);
+    if (does === undefined) return true;
+    if (does === "presses" || !carried!.carry.isLifted || carried!.lands) return false;
+    carried!.carry.moved(message);
+    return true;
   }
 
   /** Before the engine lets go of the button by itself, which would drop them. */

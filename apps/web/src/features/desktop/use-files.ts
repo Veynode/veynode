@@ -8,13 +8,11 @@ import { type Files, goOnHolding, isHolding, isOverTaker, type Taker, takesAt } 
 import { give, landOnScreen, saysOfScreen, screenKey, usePut } from "../bench/disk/transfer"
 import { nameOf } from "../bench/disk/where"
 import type { DesktopScreen } from "./screen"
-import { pictureIn } from "./use-hands"
+import { placeOn } from "./use-hands"
 import type { Place } from "./wire"
 
 /** So often a drag that leaves the picture is asked whether it has files: there it may only be about to begin. */
 const AGAIN_MS = 400
-
-const between = (value: number) => Math.max(0, Math.min(1, value))
 
 type Drag = { key: string; screen: DesktopScreen; at: Place; begun: Promise<boolean>; isLifted: boolean }
 
@@ -45,13 +43,12 @@ export function useFiles({
   /** The last word from the mouse, while it is asked what it drags. */
   const mouse = useRef<PointerEvent>(undefined)
   const asked = useRef(Number.NEGATIVE_INFINITY)
+  const again = useRef<ReturnType<typeof setTimeout>>(undefined)
+  /** Where it left the picture. */
+  const left = useRef<Place>({ x: 0, y: 0 })
 
-  const placeOf = ({ x, y }: Place): Place | undefined => {
-    const [el, of] = [canvas.current, size.current]
-    if (!el || !of) return undefined
-    const { left, top, width, height } = pictureIn(el, of)
-    return { x: between((x - left) / width), y: between((y - top) / height) }
-  }
+  const placeOf = (point: Place): Place | undefined =>
+    canvas.current && size.current ? placeOn(canvas.current, size.current, point, true) : undefined
   const says = useEffectEvent(({ held }: Files) => {
     const said = saysOfScreen(held, place, drags)
     return said && { ...said, isDrawn: drag.current?.isLifted === true }
@@ -124,12 +121,22 @@ export function useFiles({
     takesAt(frame.current, taker)
   })
 
-  // The one that lets go outside the window tells nobody of it.
   useEffect(() => {
-    const over = () => void (mouse.current = undefined)
+    const over = () => {
+      mouse.current = undefined
+      clearTimeout(again.current)
+    }
+    const move = (e: PointerEvent) => {
+      // Let go outside the window, it says so only when it is back.
+      if (e.buttons === 0) over()
+      else if (mouse.current) mouse.current = e
+    }
+    window.addEventListener("pointermove", move, { capture: true })
     window.addEventListener("pointerup", over, { capture: true })
     window.addEventListener("pointercancel", over, { capture: true })
     return () => {
+      over()
+      window.removeEventListener("pointermove", move, { capture: true })
       window.removeEventListener("pointerup", over, { capture: true })
       window.removeEventListener("pointercancel", over, { capture: true })
     }
@@ -137,12 +144,26 @@ export function useFiles({
 
   const onOutside = (e: PointerEvent, at: Place) => {
     mouse.current = e
-    if (!drags || !screen.current || !isOverTaker(e.clientX, e.clientY)) return
+    left.current = at
+    ask()
+  }
+  /** Goes on while the mouse rests, as over a tab that is to open: that computer may lift them only after it was asked. */
+  const ask = () => {
+    const [now, own] = [mouse.current, screen.current]
+    if (!drags || !now || !own || isHolding() || !isOverTaker(now.clientX, now.clientY)) return
+    // It went back onto the picture.
+    if (frame.current?.contains(document.elementFromPoint(now.clientX, now.clientY))) return
     if (performance.now() - asked.current < AGAIN_MS) return
     asked.current = performance.now()
-    screen.current.take(at).then(({ paths, folders }) => {
+    clearTimeout(again.current)
+    own.take(left.current).then(({ paths, folders }) => {
       // Let go meanwhile, they are where they were.
-      if (paths.length === 0 || !mouse.current || isHolding()) return
+      if (!mouse.current || isHolding()) return
+      if (paths.length === 0) {
+        clearTimeout(again.current)
+        again.current = setTimeout(ask, AGAIN_MS)
+        return
+      }
       goOnHolding(mouse.current, { held: { from: placeKey(place), paths }, folders }, (held, target) => {
         if ("chat" in target) give(held, target.chat)
         else void put(held, target.spot, undefined)

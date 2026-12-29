@@ -29,11 +29,24 @@ const SWIPES: Record<Way, string> = { up: "ArrowUp", down: "ArrowDown", left: "A
 const between = (value: number) => Math.max(0, Math.min(1, value))
 
 /** Where the picture is in the canvas's box, which it does not fill. */
-export function pictureIn(canvas: HTMLCanvasElement, size: Size) {
+function pictureIn(canvas: HTMLCanvasElement, size: Size) {
   const box = canvas.getBoundingClientRect()
   const scale = wholeScale(box, size)
   const [width, height] = [size.width * scale, size.height * scale]
   return { left: box.left + (box.width - width) / 2, top: box.top + (box.height - height) / 2, width, height }
+}
+
+/** What is dragged out of the picture at its top stays here, as a part of its height: below the menu bar of any Mac. */
+const BELOW_TOP = 0.05
+
+/**
+ * Where the mouse is on the picture, or the nearest place on it. `drags`: something on a Mac. Held on its
+ * menu bar it would open Mission Control, and the way to the tabs of this page goes over that edge.
+ */
+export function placeOn(canvas: HTMLCanvasElement, size: Size, mouse: Place, drags: boolean): Place {
+  const { left, top, width, height } = pictureIn(canvas, size)
+  const y = between((mouse.y - top) / height)
+  return { x: between((mouse.x - left) / width), y: drags && mouse.y < top ? BELOW_TOP : y }
 }
 
 /** Of the pictures: `opening` is before the first one, and `paused` before the first one after an end that nobody wanted. */
@@ -213,8 +226,7 @@ export function useHands({
 
     const follow = (e: Pick<PointerEvent, "clientX" | "clientY">) => {
       if (!size.current) return
-      const picture = pictureIn(el, size.current)
-      point({ x: (e.clientX - picture.left) / picture.width, y: (e.clientY - picture.top) / picture.height })
+      point(placeOn(el, size.current, { x: e.clientX, y: e.clientY }, system === "mac" && clicked === 1))
     }
     const isIn = (e: Pick<PointerEvent, "clientX" | "clientY">) => {
       const box = el.getBoundingClientRect()

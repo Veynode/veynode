@@ -12,6 +12,10 @@ const TAKEN_MS = 30_000;
 /** What is held has to move for that, by so much of the screen. */
 const STEPS = [0.002, 0.004, 0.004, 0.002, 0];
 const STEP_MS = 10;
+/** A mouse that rests says nothing, and the Finder opens a folder under it only while it hears of it. */
+const STILL_MS = 100;
+/** The same place once more counts for nothing: it is so much beside it each second time, which nobody sees. */
+const ASIDE = 4 / 0xffff;
 /** Before where a file is to come, in what the program says. */
 const TO = "to ";
 const LEFT = 1;
@@ -106,12 +110,19 @@ export class Carry {
     this.lifted = this.#lift(at).catch(() => false);
   }
 
+  /** The page has moved its pointer, and they go along. */
+  moved(message: Uint8Array): void {
+    const view = viewOf(message);
+    this.#at = { x: view.getUint16(HEAD + 8) / 0xffff, y: view.getUint16(HEAD + 10) / 0xffff };
+  }
+
   /** `at` undefined: they are given up, and stay where they are. */
   async letGo(at: Point | undefined): Promise<Landed> {
     if (!(await this.lifted)) {
       this.end();
       return { took: false };
     }
+    clearInterval(this.#still);
     const tell = handOf(this.#hand);
     if (at === undefined) {
       this.#write("give up");
@@ -157,10 +168,12 @@ export class Carry {
   }
 
   end(): void {
+    clearInterval(this.#still);
     this.#child.kill();
   }
 
   #at: Point = { x: 0, y: 0 };
+  #still: Timer | undefined;
 
   async #lift(at: Point): Promise<boolean> {
     this.#at = at;
@@ -170,6 +183,13 @@ export class Carry {
     tell(PRESS, LEFT, at);
     this.isLifted = (await this.#next(word, LIFTED_MS)) === "lifted";
     if (!this.isLifted) tell(RELEASE, LEFT, at);
+    else {
+      let aside = 0;
+      this.#still = setInterval(() => {
+        aside = aside === 0 ? (this.#at.x > 0.5 ? -ASIDE : ASIDE) : 0;
+        tell(MOVE, 0, { x: this.#at.x + aside, y: this.#at.y });
+      }, STILL_MS);
+    }
     this.#since = performance.now();
     return this.isLifted;
   }

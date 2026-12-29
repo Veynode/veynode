@@ -59,6 +59,22 @@ test("files of another computer come to the folder that the app names, in whatev
   expect((await carry(said, files, at)).answer).toEqual({ took: true, folder: "/there/in it" });
 });
 
+test("while the pointer rests the computer goes on hearing where it is", async () => {
+  await trial("read files; echo ready; echo lifted; read word", async (program, { generation }) => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const places: number[] = [];
+    const send = (message: Uint8Array) => {
+      if (message[20] === 3 && places.push(message[28]!) === 4) resolve();
+    };
+    const one = new Carry(program, { generation, send }, { paths: ["/a"] }, at);
+    await one.lifted;
+    one.moved(inputOf(7, 3, 0, { x: 1, y: 1 }));
+    await promise;
+    one.end();
+    expect(places).toEqual([0x80, 0xff, 0xff, 0xff]);
+  });
+});
+
 test("a drag without files goes on, and one with files is given up before the button is let go", async () => {
   const take = (held: object) =>
     trial(`echo '${JSON.stringify(held)}'`, (program, hand) => takeFiles(program, hand, at));

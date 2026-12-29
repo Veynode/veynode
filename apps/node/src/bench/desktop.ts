@@ -210,7 +210,8 @@ export class Desktop {
     const carry = new Carry(program, hand, files, at);
     this.#carried.set(watching, { carry, lands: false });
     const isLifted = await carry.lifted;
-    if (!isLifted) this.#carried.delete(watching);
+    // It may only be late, and would go on under the pointer with nobody to end it.
+    if (!isLifted) this.#endCarry(watching);
     return isLifted;
   }
 
@@ -269,11 +270,12 @@ export class Desktop {
     return await takeFiles(program, hand, at);
   }
 
-  /** While files are dragged for a page its mouse only moves them, and not before they are held or once they are let go. */
+  /** While files are dragged for a page its mouse only moves them, and not before they are held or while they are let go. */
   #mayPass(watching: Watching, message: Uint8Array): boolean {
     const carried = this.#carried.get(watching);
     const does = carried && pointingOf(message);
-    if (does === undefined) return true;
+    // The app under them may ask something first, which is for that mouse to answer.
+    if (does === undefined || carried!.carry.isDropped) return true;
     if (does === "presses" || !carried!.carry.isLifted || carried!.lands) return false;
     carried!.carry.moved(message);
     return true;

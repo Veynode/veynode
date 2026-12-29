@@ -190,6 +190,8 @@ export class Carry {
   /** Whether they follow the pointer now. Until then it has to stay where it is. */
   readonly lifted: Promise<boolean>;
   isLifted = false;
+  /** The button is up: from then on only the app under them has them. */
+  isDropped = false;
 
   constructor(program: string, hand: Hand, files: Carried, at: Point) {
     this.#hand = hand;
@@ -229,6 +231,7 @@ export class Carry {
       }
     } finally {
       tell(RELEASE, LEFT, at);
+      this.isDropped = true;
     }
     return await this.#dragging.landed(TAKEN_MS);
   }

@@ -1,10 +1,20 @@
 import type { DiskCopy } from "@veynode/protocol";
 import { afterAll, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { readPiece, walkDisk } from "../bench/disk";
+import { COMING, readPiece, walkDisk } from "../bench/disk";
 import { extrasOf, forkOf, giveExtras, kept } from "../bench/mac-extras";
 import { Copying, type Source } from "./copying";
 import { Given } from "./given";
@@ -288,3 +298,33 @@ test("a computer that is no Mac gets nothing of a Mac's that it could not keep",
   );
   expect(all).toEqual([{ ...item, path: "app/a" }]);
 });
+
+test.if(process.platform === "darwin")(
+  "a file that is locked in the Finder is copied, and left ones block nothing",
+  async () => {
+    const [from, to] = [folder(), folder()];
+    const lock = (path: string, how: string) => expect(Bun.spawnSync(["chflags", how, path]).exitCode).toBe(0);
+    const locked = join(from, "a");
+    writeFileSync(locked, "a");
+    // Of a node that ended while it copied, more than a day ago.
+    const left = join(to, `${COMING}1`);
+    mkdirSync(left);
+    writeFileSync(join(left, "b"), "b");
+    utimesSync(left, 1000, 1000);
+    for (const path of [locked, join(left, "b")]) lock(path, "uchg,hidden");
+    try {
+      const { all, over } = copying();
+      await all.begin({ id: "1", paths: [locked], to: { folder: to } });
+      expect(await over()).toMatchObject({ is: "done", made: [join(to, "a")] });
+      expect(readdirSync(to).toSorted()).toEqual([`${COMING}1`, "a"]);
+      // What else is said of it stays.
+      expect(
+        Bun.spawnSync(["stat", "-f", "%Sf", join(to, "a")])
+          .stdout.toString()
+          .trim(),
+      ).toBe("hidden");
+    } finally {
+      for (const path of [locked, join(left, "b")]) lock(path, "nouchg");
+    }
+  },
+);

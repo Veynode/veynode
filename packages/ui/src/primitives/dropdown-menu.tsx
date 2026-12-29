@@ -193,7 +193,7 @@ function DropdownMenuSwitchItem({ className, children, ...props }: MenuPrimitive
       <span
         aria-hidden
         data-slot="switch-track"
-        className="h-5 w-8 flex-none rounded-full bg-foreground/20 p-0.5 transition-colors group-data-checked/switch-item:bg-primary"
+        className="ml-auto h-5 w-8 flex-none rounded-full bg-foreground/20 p-0.5 transition-colors group-data-checked/switch-item:bg-primary"
       >
         <span className="block size-4 rounded-full bg-primary-foreground shadow-sm transition-transform group-data-checked/switch-item:translate-x-3" />
       </span>

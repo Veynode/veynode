@@ -236,6 +236,46 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
       0 4px 18px rgb(11 13 18 / 0.08);
   }
 }
+/* On a wide screen it is glass too, clearer and with more blur, as the words behind it are larger than it is high. The talk
+   goes on behind it and is gone at its foot: no letters beside its lower corners, and none behind the line of settings.
+   Where a chat is started it is the same one. */
+@variant md {
+  :is([data-slot="chat-compose"], [data-slot="chat-start"]) [data-slot="composer"]:not([data-dropping]) {
+    --glass-clear: var(--raised);
+    background: color-mix(in srgb, var(--glass-clear) 56%, transparent);
+    backdrop-filter: blur(16px) saturate(1.8);
+    /* On the dark paper in the colour of the phone's glass, as the raised one is lost on the page when it is seen through,
+       and with a quiet edge: a bright rim looks like plastic. That of `--shadow-glass` is one, on a screen of two pixels. */
+    .dark & {
+      --glass-clear: rgb(58 58 62);
+      box-shadow:
+        inset 0 0 0 var(--edge-line) rgb(255 255 255 / 0.07),
+        inset 0 var(--edge-line) rgb(255 255 255 / 0.06),
+        0 4px 18px rgb(11 13 18 / 0.16);
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      background: var(--raised);
+      backdrop-filter: none;
+    }
+  }
+  [data-slot="chat-compose"] [data-slot="composer-frame"]:not([data-instead])::before {
+    --below: calc(var(--stack-inset-bottom, 0px) - var(--fade-end, -18px));
+    top: 0;
+    bottom: calc(-1 * var(--below));
+    --corner: linear-gradient(
+      to top,
+      var(--composer-fade-color) calc(var(--below) + 14px),
+      transparent calc(var(--below) + 26px)
+    );
+    background:
+      var(--corner) left / 24px 100% no-repeat,
+      var(--corner) right / 24px 100% no-repeat,
+      linear-gradient(to top, var(--composer-fade-color) var(--below), transparent calc(var(--below) + 20px));
+  }
+  html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]:not([data-instead])::before {
+    --below: 1400px; /* behind the keyboard, as above */
+  }
+}
 /* On white paper iOS's own glass is brighter than white, all of it a little and its rim more: read from an HDR screenshot
    of an iPhone, which these numbers are of. A page has no colour for that yet, but a picture may be: the one below is white of
    1600 nits (PQ), and so little of it is laid over the glass, under the words, that it stays white when the screen has no

@@ -3581,8 +3581,8 @@ main > section > #topic:last-child {
 }
 #topic .films {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 290px));
-  gap: clamp(12px, 4vw, 56px);
+  grid-template-columns: repeat(4, minmax(0, 290px));
+  gap: clamp(12px, 3vw, 40px);
   margin-top: 28px;
 }
 #topic .films figure {
@@ -3647,7 +3647,7 @@ main > section > #topic:last-child {
 @media (max-width: 640px) {
   /* Beside each other here too, to be compared: a row to swipe, to the edges of the screen. */
   #topic .films {
-    grid-template-columns: repeat(3, 210px);
+    grid-template-columns: repeat(4, 210px);
     gap: 16px;
     margin-inline: calc(-1 * var(--pad));
     padding-inline: var(--pad);

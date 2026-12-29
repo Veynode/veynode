@@ -4,6 +4,7 @@ import { Command } from "../parts/Command";
 import { FaqList, type FaqItem } from "../parts/FaqList";
 
 const CHROME = "https://developer.chrome.com/blog/viewport-resize-behavior";
+const SAFARI = "https://webkit.org/blog/18661/webkit-features-for-safari-27-3/";
 const WIDGET = "https://bugs.webkit.org/show_bug.cgi?id=259770";
 const INSETS = "https://developer.chrome.com/docs/web-platform/virtual-keyboard";
 const SOURCE = `${GITHUB}/tree/main/packages/keyboard`;
@@ -17,6 +18,11 @@ const FILMS = [
     "A few lines of visualViewport",
     "The page is cut to size too early: the title bar drops, and the last messages are out of sight.",
   ],
+  [
+    "word",
+    "The line for iOS 27.3",
+    "The page gets shorter and is pushed up as well: no title bar, and a gap between the field and the keyboard.",
+  ],
   ["with", "@veynode/keyboard", "The title bar stays, the field goes with the keyboard, the last message is there."],
 ] as const;
 
@@ -29,6 +35,12 @@ function fit() {
 }
 view.addEventListener("resize", fit);
 view.addEventListener("scroll", fit);`;
+
+const WORD = `<meta name="viewport" content="
+  width=device-width,
+  initial-scale=1,
+  interactive-widget=resizes-content
+">`;
 
 const INSTALLED = `import { installKeyboard } from "@veynode/keyboard";
 
@@ -68,12 +80,13 @@ export const KEYBOARD_FAQS: readonly FaqItem[] = [
   {
     asks: "Is interactive-widget=resizes-content enough?",
     answer:
-      "In Chrome on Android, yes: the page itself gets shorter. On an iPhone, no: Safari does not know it before iOS 27.3, and in iOS 27.3 it makes the page shorter and pushes the window up as well, as we measured it. @veynode/keyboard sets it on Android only.",
+      "In Chrome on Android, yes: the page itself gets shorter. On an iPhone, Safari does not know it before iOS 27.3. In iOS 27.3 it is enough for a page that scrolls as a whole, after a jump of about 0.4 seconds. In a chat with a list of its own the title bar went out of sight and the field stood 98 px too high, as we measured it. @veynode/keyboard sets it on Android only.",
     body: (
       <>
-        <a href={CHROME}>In Chrome on Android</a>, yes: the page itself gets shorter. On an iPhone, no: Safari{" "}
-        <a href={WIDGET}>does not know it</a> before iOS 27.3, and in iOS 27.3 it makes the page shorter and pushes the
-        window up as well, as we measured it. <code>@veynode/keyboard</code> sets it on Android only.
+        <a href={CHROME}>In Chrome on Android</a>, yes: the page itself gets shorter. On an iPhone, Safari{" "}
+        <a href={WIDGET}>does not know it</a> before iOS 27.3. In iOS 27.3 it is enough for a page that scrolls as a
+        whole, after a jump of about 0.4 seconds. In a chat with a list of its own the title bar went out of sight and
+        the field stood 98 px too high, as we measured it. <code>@veynode/keyboard</code> sets it on Android only.
       </>
     ),
   },
@@ -105,7 +118,7 @@ export const KEYBOARD_FAQS: readonly FaqItem[] = [
   },
 ];
 
-/** The films are of the demo in packages/keyboard on iOS 27.3, all three with the same taps. */
+/** The films are of the demo in packages/keyboard on iOS 27.3, all four with the same taps. */
 export function Keyboard() {
   return (
     <main className="wrap" id="topic">
@@ -118,7 +131,7 @@ export function Keyboard() {
       </p>
       <p className="soft">We make it, for our own app. It is free, under the MIT licence, and needs no framework.</p>
 
-      <h2>The same chat, three times</h2>
+      <h2>The same chat, four times</h2>
       <div className="films">
         {FILMS.map(([name, title, says]) => (
           <figure key={name}>
@@ -142,7 +155,8 @@ export function Keyboard() {
         ))}
       </div>
       <p className="soft">
-        Filmed in the simulator of an iPhone 18 Pro, iOS 27.3, on 30 December 2026. We tried it on a real iPhone too.
+        Filmed in the simulator of an iPhone 18 Pro, iOS 27.3, on 30 December 2026. We tried the package on a real
+        iPhone too.
       </p>
 
       <h2>Try it on your phone</h2>
@@ -174,6 +188,32 @@ export function Keyboard() {
         For a form in a small app this can do. What it leaves to you: Safari tells of the keyboard in one step and not
         along the way, so the page jumps while the keyboard glides. A list does not stay at its last message. When the
         keyboard goes, the field hangs in the air until it is gone.
+      </p>
+
+      <h2>Do you still need this after iOS 27.3?</h2>
+      <p>
+        <a href={SAFARI}>Safari 27.3</a>, out since 14 December 2026, knows the word that Chrome has:
+      </p>
+      <Code lang="html">{WORD}</Code>
+      <p>We tried it on three pages, in the same simulator as the films:</p>
+      <ul>
+        <li>
+          <b>A page that scrolls as a whole, with a fixed bar at the bottom.</b> It ends up right. Before that the page
+          is out of place for about 0.4 seconds. If you can live with that jump, use the line and no library.
+        </li>
+        <li>
+          <b>An app with a title bar, a list that scrolls by itself, and a field below it.</b> It was wrong each time.
+          The page gets shorter, but Safari pushes it up as well: the title bar is out of sight, the field stands 98 px
+          too high, and the last messages are hidden. It is right again once the keyboard is gone.
+        </li>
+        <li>
+          <b>The same app, and the push undone with scrollTo(0, 0).</b> The title bar and the field end up right. The
+          page still jumps while the keyboard glides, and the list does not stay at its last message.
+        </li>
+      </ul>
+      <p>
+        iOS 27.2 and earlier <a href={WIDGET}>ignore the line</a>, so people who have not updated see no change. Do not
+        combine it with <code>@veynode/keyboard</code>, which adds it by itself where it helps: on Android.
       </p>
 
       <h2>With @veynode/keyboard</h2>

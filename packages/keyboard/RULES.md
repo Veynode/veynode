@@ -22,7 +22,7 @@ Read this before you write a field, an overlay or a bottom bar, or change this p
 | Environment | When the keyboard appears | What we do |
 | --- | --- | --- |
 | iOS Safari, default (= `resizes-visual`) | The layout does not change, `visualViewport` shrinks, and the window is panned to show the field (measured: 714 → 384, pan 330) | Make room ourselves and undo the pan |
-| iOS 27.3, `resizes-content` | The layout shrinks, the window is **still** panned by 324, and `visualViewport.height` is also reported 98 px too small (measured; a report in the WebKit bug also says it misbehaves [2]) | **Do not use** |
+| iOS 27.3, `resizes-content` | The layout shrinks, the window is **still** panned by 324, and `visualViewport.height` is also reported 98 px too small (measured; a report in the WebKit bug also says it misbehaves [2]). A page that scrolls as a whole ends right, after about 400 ms out of place (measured) | **Do not use** |
 | iOS 27.3, `overlays-content` | Nothing shrinks or pans, the keyboard simply covers the field, and the page **gets no height at all** (measured) | **Do not use** |
 | iOS 27.2 and earlier | Ignores `interactive-widget` [2] | Same as the first row |
 | Android Chrome, default | Only `visualViewport` shrinks; `dvh` and `position: fixed` do not change and get covered [3]. The window is panned: the title bar leaves the screen, and a composer standing on the bottom inset is half covered (measured, Pixel 6) | Not used |

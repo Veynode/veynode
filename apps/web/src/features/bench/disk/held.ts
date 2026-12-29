@@ -28,6 +28,8 @@ type Now = Files & { over: Over | undefined }
 /** The files that the person holds. `HeldFiles` draws them. */
 export const heldAtom = atom<Now | undefined>(undefined)
 export const isHeldAtom = atom((get) => get(heldAtom) !== undefined)
+/** The computer they are on. */
+export const heldFromAtom = atom((get) => get(heldAtom)?.held.from)
 const store = getDefaultStore()
 
 /** So far a mouse goes until it drags, and a finger may tremble. */
@@ -75,6 +77,8 @@ export type Taker = {
   over: (files: Files, at: Point) => void
   leave: () => void
   land: (files: Files, at: Point) => void
+  /** As a row of a list, and not as a screen, which has to be seen through it. */
+  isRow?: true
 }
 const takers = new WeakMap<HTMLElement, Taker>()
 /** For an element that has `data-takes`. */
@@ -82,22 +86,32 @@ export function takesAt(element: HTMLElement | null, taker: Taker): void {
   if (element) takers.set(element, taker)
 }
 
+const returns = new WeakMap<HTMLElement, () => (() => void) | undefined>()
+/**
+ * For what goes to another folder when files are held over one, with `data-returns`: what `keep` answers with brings it
+ * back to where it was, if they are not let go in there in the end, as in the Finder.
+ */
+export function returnsAt(element: HTMLElement | null, keep: () => (() => void) | undefined): void {
+  if (element) returns.set(element, keep)
+}
+
 const TAKES = "[data-drop], [data-tab], [data-strip], [data-chat], [data-session], [data-takes]"
 /** Whether files that are held there are over something that may take them. */
 export const isOverTaker = (x: number, y: number): boolean => document.elementFromPoint(x, y)?.closest(TAKES) != null
 
-type Found = { element: HTMLElement; target?: Target | "strip" | Taker; over?: Over }
+type Found = { under: Element; element?: HTMLElement; target?: Target | "strip" | Taker; over?: Over }
 function find(files: Files): Found | undefined {
   const { held, folders } = files
   const under = document.elementsFromPoint(at.x, at.y).find((one) => !layer?.contains(one))
-  const element = under?.closest<HTMLElement>(TAKES)
-  if (!element) return undefined
+  if (!under) return undefined
+  const element = under.closest<HTMLElement>(TAKES)
+  if (!element) return { under }
   const { drop, session, strip, dropLook, takes } = element.dataset
   const taker = takes === undefined ? undefined : takers.get(element)
   // Of the row of a chat in the sidebar, or of the chat itself.
   const chat = session ?? element.dataset.chat
   const isStrip = drop === undefined && strip !== undefined
-  if (drop === undefined && chat === undefined && !isStrip && !taker) return { element }
+  if (drop === undefined && chat === undefined && !isStrip && !taker) return { under, element }
   // There may be a line break in the name of a folder, too.
   const [on = "", ...path] = (drop ?? "").split("\n")
   const target =
@@ -110,15 +124,27 @@ function find(files: Files): Found | undefined {
         : "chat" in target
           ? saysOfChat(held, target.chat)
           : saysOf(held, target.spot)
-  if (!says) return { element }
+  if (!says) return { under, element }
   const { left, top, width, height } = element.getBoundingClientRect()
   const over: Over = {
     ...says,
     key: drop ?? chat ?? (taker ? `takes ${takes}` : `strip ${strip}`),
     box: { left, top, width, height },
-    look: taker ? "screen" : dropLook === "row" || session !== undefined || isStrip ? "row" : "room",
+    look:
+      taker && !taker.isRow
+        ? "screen"
+        : taker || dropLook === "row" || session !== undefined || isStrip
+          ? "row"
+          : "room",
   }
-  return { element, target, over }
+  return { under, element, target, over }
+}
+
+/** How far something goes on with this frame where the pointer is so near one of its ends, or past it. */
+function pull(at: number, start: number, end: number): number {
+  const [back, on] = [start + EDGE - at, at - (end - EDGE)]
+  const by = back > 0 ? -back : Math.max(0, on)
+  return Math.max(-1, Math.min(1, by / EDGE)) * FASTEST
 }
 
 /** The list under it goes on where it is held near an edge. */
@@ -127,9 +153,15 @@ export function scrollNear(list: HTMLElement | null | undefined, y: number): voi
   const { top, bottom } = list.getBoundingClientRect()
   // What floats over its foot.
   const under = Number.parseFloat(getComputedStyle(list).scrollPaddingBottom) || 0
-  const [up, down] = [top + EDGE - y, y - (bottom - under - EDGE)]
-  const by = up > 0 ? -up : down > 0 ? down : 0
-  if (by !== 0) list.scrollTop += Math.max(-1, Math.min(1, by / EDGE)) * FASTEST
+  const by = pull(y, top, bottom - under)
+  if (by !== 0) list.scrollTop += by
+}
+/** The same for what scrolls sideways, such as the columns. */
+function scrollAside(row: HTMLElement | null | undefined, x: number): void {
+  if (!row) return
+  const { left, right } = row.getBoundingClientRect()
+  const by = pull(x, left, right)
+  if (by !== 0) row.scrollLeft += by
 }
 
 /** With these keys the person says what is to become of them, as in the Finder and the Explorer. */
@@ -184,6 +216,9 @@ function seeking(now: () => Files, mayOpen: () => boolean) {
   let frame = 0
   let taker: Taker | undefined
   let opening: { key: string; since: number } | undefined
+  /** What has gone elsewhere under them, and how it comes back. */
+  const gone = new Map<HTMLElement, () => void>()
+  let landed: HTMLElement | undefined
 
   const goTo = (next: Taker | undefined) => {
     if (taker !== next) taker?.leave()
@@ -191,10 +226,11 @@ function seeking(now: () => Files, mayOpen: () => boolean) {
   }
   const look = () => {
     const files = now()
-    const { element, over, target } = find(files) ?? {}
+    const { under, element, over, target } = find(files) ?? {}
     goTo(over?.can && typeof target === "object" && "land" in target ? target : undefined)
     taker?.over(files, { ...at })
-    scrollNear(element?.closest<HTMLElement>("[data-scrolls]"), at.y)
+    scrollNear(under?.closest<HTMLElement>("[data-scrolls]"), at.y)
+    scrollAside(under?.closest<HTMLElement>("[data-scrolls-aside]"), at.x)
     const { tab, session, drop, dropOpens } = element?.dataset ?? {}
     const opened = tab ?? session
     const opens = opened !== undefined ? "click" : (dropOpens as "click" | undefined)
@@ -204,6 +240,9 @@ function seeking(now: () => Files, mayOpen: () => boolean) {
     else if (performance.now() - opening.since > OPENS_MS) {
       // Not again and again while it stays there.
       opening.since = Number.POSITIVE_INFINITY
+      const room = element!.closest<HTMLElement>("[data-returns]")
+      const back = room && !gone.has(room) ? returns.get(room)?.() : undefined
+      if (room && back) gone.set(room, back)
       element!.dispatchEvent(new MouseEvent(opens!, { bubbles: true, cancelable: true }))
     }
     if (!same(store.get(heldAtom)?.over, over)) store.set(heldAtom, { ...files, over })
@@ -222,8 +261,9 @@ function seeking(now: () => Files, mayOpen: () => boolean) {
     /** What takes them where they are let go. */
     landing: () => {
       const found = find(now())
-      if (!found?.target || !found.over?.can) return undefined
+      if (!found?.element || !found.target || !found.over?.can) return undefined
       const { element, target } = found
+      if (typeof target === "object" && "spot" in target) landed = element
       // It has them now.
       if (typeof target === "object" && "land" in target) {
         goTo(target)
@@ -235,6 +275,8 @@ function seeking(now: () => Files, mayOpen: () => boolean) {
       goTo(undefined)
       cancelAnimationFrame(frame)
       store.set(heldAtom, undefined)
+      for (const [room, back] of gone) if (!landed || !room.contains(landed)) back()
+      gone.clear()
     },
   }
 }

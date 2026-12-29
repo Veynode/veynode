@@ -47,7 +47,7 @@ export function DiskColumns({
     if (box.current) box.current.scrollLeft = box.current.scrollWidth
   }, [path, inside, isSeveral])
   return (
-    <div ref={box} data-part="columns" style={{ "--column": `${usual}px` } as CSSProperties}>
+    <div ref={box} data-part="columns" data-scrolls-aside="" style={{ "--column": `${usual}px` } as CSSProperties}>
       {way.map((folder, i) => {
         const next = way[i + 1]
         const isLast = next === undefined

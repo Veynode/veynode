@@ -71,8 +71,8 @@ import { type Chosen, choose, NOTHING, step, stepRow, stillThere, useChosen } fr
 import { Crumbs } from "./Crumbs"
 import { diskParam } from "./dialogs"
 import { canDownload, download } from "./download"
-import { askMenu, dropsAt, hold, isHolding, type Target } from "./held"
-import { ComputerDrops, ComputerMenu, type Folder, type Opens, Places } from "./Places"
+import { askMenu, dropsAt, hold, isHolding, returnsAt, type Target } from "./held"
+import { ComputerMenu, type Folder, HeldDrops, type Opens, Places } from "./Places"
 import { DiskColumns } from "./Columns"
 import { DiskGallery } from "./Gallery"
 import { DiskIcons } from "./Icons"
@@ -180,10 +180,15 @@ export function DiskTab({ session, tab }: { session: Session; tab: Tab<"disk"> }
   })
   const phone = useMode() === "stack"
   return (
-    <div data-slot="disk" data-floats={phone ? "" : undefined}>
+    <div
+      ref={(element) => returnsAt(element, trail.keep)}
+      data-slot="disk"
+      data-returns=""
+      data-floats={phone ? "" : undefined}
+    >
       <Places at={place && { on: placeKey(place), path }} onGo={go} opens={openFolder} />
       <div data-part="folder">
-        <ComputerDrops />
+        <HeldDrops />
         {place ? (
           <FolderOf
             key={placeKey(place)}

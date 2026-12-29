@@ -40,5 +40,12 @@ export function useTrail(tab: string, spot: Spot | undefined, go: (to: Spot) => 
       go(to)
     }
   }
-  return { back: by(-1), forward: by(1) }
+  /** What brings the tab back to where it is now, as if it had never been elsewhere. */
+  const keep = () =>
+    spot &&
+    (() => {
+      if (trail) setTrails((all) => new Map(all).set(tab, trail))
+      go(spot)
+    })
+  return { back: by(-1), forward: by(1), keep }
 }

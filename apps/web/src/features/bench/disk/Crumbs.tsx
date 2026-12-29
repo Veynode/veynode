@@ -30,7 +30,13 @@ export function Crumbs({
     fade(line.current)
   }, [path, place.name])
   return (
-    <nav ref={line} data-part="crumbs" aria-label="Folder" onScroll={(e) => fade(e.currentTarget)}>
+    <nav
+      ref={line}
+      data-part="crumbs"
+      data-scrolls-aside=""
+      aria-label="Folder"
+      onScroll={(e) => fade(e.currentTarget)}
+    >
       {way.map((part, i) => (
         <Fragment key={part.path}>
           {i > 0 && <ChevronRightIcon aria-hidden />}

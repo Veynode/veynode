@@ -61,7 +61,15 @@ export function DiskGallery({
           <Facts entry={large} />
         </>
       )}
-      <div ref={strip} data-part="strip" role="listbox" aria-label="Files" aria-multiselectable onScroll={look}>
+      <div
+        ref={strip}
+        data-part="strip"
+        data-scrolls-aside=""
+        role="listbox"
+        aria-label="Files"
+        aria-multiselectable
+        onScroll={look}
+      >
         <div style={{ width: entries.length * WIDE }}>
           {entries.slice(seen.from, seen.to).map((entry, i) => (
             <div key={entry.name} data-part="still" style={{ left: (seen.from + i) * WIDE }}>

@@ -21,6 +21,7 @@ import {
   FolderIcon,
   HardDriveIcon,
   MonitorIcon,
+  Trash2Icon,
 } from "lucide-react"
 import { type ReactNode, useEffect } from "react"
 
@@ -28,9 +29,11 @@ import { useNodes } from "../../../data/node"
 import { isPlaceHeld, type Place, placeKey } from "../../../data/nodes"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { isMac } from "../../../shell/shortcuts"
+import { tell } from "../../../shell/tell"
 import { useFollowed } from "../queries"
-import { dropsAt, isHeldAtom } from "./held"
+import { dropsAt, heldFromAtom, isHeldAtom, type Taker, takesAt } from "./held"
 import { canBrowse, placesQuery } from "./queries"
+import { placeOf, toTrash } from "./transfer"
 import { homeOf, nameOf, recentFolders, type Spot } from "./where"
 
 const MOST_PROJECTS = 6
@@ -99,6 +102,7 @@ export function Places({ at, onGo, opens }: { at: Spot | undefined; onGo: Go; op
           </div>
         )
       })}
+      <TrashDrop />
     </nav>
   )
 }
@@ -246,14 +250,44 @@ export function ComputerMenu({ at, onGo }: { at: Place; onGo: Go }) {
   )
 }
 
-/** There, only while files are held: the computers to drop them on, over the files, so that nothing moves away. */
-export function ComputerDrops() {
+/** The Trash of the computer that the files are on. */
+const TRASH: Taker = {
+  isRow: true,
+  says: ({ held }) => {
+    const place = placeOf(held.from)
+    if (!place) return undefined
+    return canBrowse(place)
+      ? { says: "Move to Trash", can: true }
+      : { says: `${place.name} is not connected`, can: false }
+  },
+  over: () => {},
+  leave: () => {},
+  land: ({ held }) => {
+    const place = placeOf(held.from)
+    if (place) void toTrash(place, held.paths).catch(tell)
+  },
+}
+
+/** Only while files are held that can go there: nobody can look into it from here. */
+function TrashDrop() {
+  const from = useAtomValue(heldFromAtom)
+  if (from === undefined || !placeOf(from)) return null
+  return (
+    <div ref={(element) => takesAt(element, TRASH)} data-part="trash" data-takes="trash">
+      <Trash2Icon aria-hidden />
+      Trash
+    </div>
+  )
+}
+
+/** There, only while files are held: the computers and the Trash, over the files, so that nothing moves away. */
+export function HeldDrops() {
   const { places } = useNodes()
   const isHeld = useAtomValue(isHeldAtom)
-  if (places.length < 2 || !isHeld) return null
+  if (!isHeld) return null
   return (
     <div data-part="drops">
-      {places.map((place) => (
+      {(places.length > 1 ? places : []).map((place) => (
         <button
           key={placeKey(place)}
           type="button"
@@ -264,6 +298,7 @@ export function ComputerDrops() {
           {place.name}
         </button>
       ))}
+      <TrashDrop />
     </div>
   )
 }

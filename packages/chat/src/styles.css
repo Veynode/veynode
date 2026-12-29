@@ -43,6 +43,13 @@ html[data-stack-tight] [data-slot="chat-start"] {
     }
   }
 }
+/* In a tab the page goes on below the keyboard, and that part is the inset still: lower than its end, the composer would be
+   under the keyboard, and the whole window moved up for it. */
+@media not (display-mode: standalone) {
+  html[data-stack-keyboard=""] [data-settings="title"] [data-slot="chat-room"] {
+    --composer-foot: calc(var(--stack-inset-bottom, 0px) + 8px);
+  }
+}
 html[data-stack-tight] [data-settings="title"] [data-slot="chat-room"] {
   --composer-foot: 3px;
 }

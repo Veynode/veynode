@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- iOS: the page sets off together with the keyboard. It gives an empty field the focus itself as the finger leaves it, and goes by the time the keyboard took to come before. `data-stack-own-tap` on a field leaves the tap to iOS.
+- iOS: in a Safari tab the browser draws the move again. What holds a view still with a scroll-driven animation was taken for one that turns, and nothing in it was moved.
 - iOS: back from another app with the keyboard up the page stays where it was. iOS first tells of no keyboard, so the field dropped to the bottom, was panned up with the whole window and glided back. In a Safari tab iOS then leaves the bar over the keys out for good, and the field ended up behind it.
 - iOS: an app on an iPhone's home screen makes room for the bar iOS shows with a hardware keyboard, of which it does not tell the page.
 - iOS: the page no longer trails the keyboard. On the way up it is laid out twice before it sets off, not four times, its own thread moves it until the system shows the move, and it is there when the keyboard is. On the way down it makes up for the frames that iOS did not draw.

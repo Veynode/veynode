@@ -2032,7 +2032,10 @@ describe("drawn by the browser", () => {
     cancelled: boolean;
     /** Where it was moved on to. */
     readonly movedTo: () => number | undefined;
-    readonly rate: () => number | undefined;
+    /** How long it stands at its start. */
+    readonly hold: number;
+    /** When it began, by the clock. */
+    readonly began: () => number | undefined;
   }
   let slides: Slide[] = [];
   let width: PropertyDescriptor | undefined;
@@ -2041,8 +2044,12 @@ describe("drawn by the browser", () => {
     width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
     Object.defineProperty(HTMLElement.prototype, "offsetWidth", { value: 402, configurable: true });
     Object.assign(HTMLElement.prototype, { checkVisibility: () => true, getAnimations: () => [] });
-    type Frame = { transform?: string; translate?: string };
-    setAnimate(function (this: HTMLElement, frames: Frame[], { fill }: { fill?: string } = {}) {
+    type Frame = { transform?: string; translate?: string; offset?: number };
+    setAnimate(function (
+      this: HTMLElement,
+      frames: Frame[],
+      { fill, duration = 0 }: { fill?: string; duration?: number } = {},
+    ) {
       let end = (): void => {};
       let fail: (reason: Error) => void = () => {};
       const finished = new Promise<void>((resolve, reject) => {
@@ -2055,15 +2062,16 @@ describe("drawn by the browser", () => {
       const [from = "", to = ""] = [first, frames.at(-1)!].map(
         (frame) => (frame as Frame).transform ?? frame.translate,
       );
-      const animation: { currentTime?: number; playbackRate?: number } = {};
+      const animation: { currentTime?: number; startTime?: number } = {};
       const slide = {
         el: this,
         from,
         to,
         end,
         cancelled: false,
+        hold: (frames[1]?.offset ?? 0) * duration,
         movedTo: () => animation.currentTime,
-        rate: () => animation.playbackRate,
+        began: () => animation.startTime,
       };
       slides.push(slide);
       const cancel = (): void => {
@@ -2120,6 +2128,7 @@ describe("drawn by the browser", () => {
     avoidKeyboard(outer, (px) => (room = px));
     return { outer, list, rows, bar, field, title, room: () => room };
   };
+  const px = (transform: string): number => parseFloat(transform.slice("translateY(".length));
   const landed = async (): Promise<void> => {
     for (const s of slides.filter((s) => !s.cancelled)) s.end();
     await new Promise((done) => real.setTimeout(done, 0));
@@ -2262,10 +2271,15 @@ describe("drawn by the browser", () => {
     field.blur();
     advance(16);
     expect(room()).toBe(0);
-    expect(slides.map((s) => [s.el.id, s.from, s.to])).toEqual([
-      ["rows", "translateY(-330px)", "translateY(0px)"],
-      ["bar", "translateY(-330px)", "translateY(0px)"],
+    expect(slides.map((s) => [s.el.id, s.to])).toEqual([
+      ["rows", "translateY(0px)"],
+      ["bar", "translateY(0px)"],
     ]);
+    // Not from where it was: the keyboard is on its way by the time iOS draws the page again, and it joins that there.
+    for (const s of slides) {
+      expect(px(s.from)).toBeGreaterThan(-250);
+      expect(px(s.from)).toBeLessThan(-100);
+    }
     await landed();
     expect(bar.style.willChange).toBe("");
     expect(cssVar("--stack-keyboard")).toBe("");
@@ -2299,7 +2313,8 @@ describe("drawn by the browser", () => {
       root().style.removeProperty = removeProperty;
       expect(windowY).toBe(72);
       expect(slides.map((s) => s.el.id)).toEqual(["rows", "bar"]);
-      expect(slides.map((s) => s.from)).toEqual(["translateY(-330px)", "translateY(-330px)"]);
+      expect(slides.map((s) => s.to)).toEqual(["translateY(0px)", "translateY(0px)"]);
+      for (const s of slides) expect(px(s.from)).toBeGreaterThan(-330);
     } finally {
       setBleed({ top: 0, bottom: 0 });
     }
@@ -2339,21 +2354,123 @@ describe("drawn by the browser", () => {
     expect(document.activeElement).not.toBe(field);
     expect(had).toEqual([undefined, undefined]);
     advance(32);
-    expect(slides.map((s) => s.movedTo())).toEqual([984, 984]);
+    expect(slides.map((s) => s.movedTo())).toEqual([992, 992]); // half a frame before the end of its wait
   });
 
-  test("the way down takes less time by what the keyboard has gone alone", async () => {
+  test("the way down goes by the clock of the keyboard, however late the page gets to it", async () => {
     const { field } = chat();
     field.focus();
     viewport.set(384);
     await landed();
     slides = [];
+    const lostAt = clock.now;
     field.blur();
     // The page was busy as the timer was due.
     clock.now += 40;
     advance(0);
-    const [rate = 0] = slides.map((s) => s.rate());
-    expect(rate).toBeCloseTo(225 / 185);
+    expect(slides.map((s) => s.began())).toEqual([lostAt, lostAt]);
+  });
+
+  describe("a tap on a field", () => {
+    const finger = (type: string, el: Element): void => {
+      const at = { clientX: 100, clientY: 680 };
+      const touches = type === "touchend" ? [] : [at];
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      el.dispatchEvent(Object.assign(e, { touches, changedTouches: [at] }));
+    };
+    /** The focus is iOS's only if the page has not taken it. */
+    const tap = (el: HTMLInputElement): "page" | "iOS" => {
+      el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", pointerId: 1 }));
+      finger("touchstart", el);
+      advance(48);
+      finger("touchend", el);
+      if (document.activeElement === el) return "page";
+      el.focus();
+      return "iOS";
+    };
+    const down = async (el: HTMLElement): Promise<void> => {
+      el.blur();
+      advance(16);
+      viewport.set(714);
+      await landed();
+      advance(600);
+      slides = [];
+    };
+    /** Up twice: by the second time the page knows the keyboard and how long it takes to come. */
+    const known = async () => {
+      const parts = chat();
+      for (let i = 0; i < 2; i++) {
+        tap(parts.field);
+        advance(112);
+        viewport.set(384);
+        await landed();
+        await down(parts.field);
+      }
+      return parts;
+    };
+
+    test("empty, it gets the focus from the page, which is on its way before iOS tells of the keyboard", async () => {
+      const { field, room } = await known();
+      const at = clock.now;
+      expect(tap(field)).toBe("page");
+      advance(16);
+      expect(slides.map((s) => s.el.id)).toEqual(["rows", "bar"]);
+      expect(slides[0]!.began()).toBe(clock.now);
+      expect(getKeyboardState().up).toBe(false); // that only iOS can say
+      advance(at + 48 + 112 - clock.now);
+      viewport.set(384);
+      expect(getKeyboardState().up).toBe(true);
+      expect(slides).toHaveLength(2);
+      await landed();
+      expect(room()).toBe(330);
+    });
+
+    test("with text it is left to iOS, which alone knows where the caret goes", async () => {
+      const { field } = await known();
+      field.value = "Tide";
+      expect(tap(field)).toBe("iOS");
+      advance(32);
+      expect(slides).toEqual([]);
+    });
+
+    test("back on it while the keyboard is up, nothing is learnt of how long one takes to come", async () => {
+      const { field, bar } = await known();
+      const other = input("other", bar);
+      const wait = async (): Promise<number> => {
+        tap(field);
+        advance(16);
+        const { hold } = slides[0]!;
+        advance(96);
+        viewport.set(384);
+        await landed();
+        return hold;
+      };
+      const before = await wait();
+      expect(before).toBeGreaterThan(50);
+      other.focus();
+      advance(100);
+      expect(tap(field)).toBe("iOS");
+      advance(100);
+      await down(field);
+      expect(await wait()).toBeCloseTo(before);
+    });
+
+    test("no keyboard comes, as with one on the table: the page goes back, and waits the next time", async () => {
+      const { field, room } = await known();
+      tap(field);
+      advance(16);
+      expect(slides).toHaveLength(2);
+      advance(400);
+      await landed();
+      advance(600);
+      expect([room(), root().hasAttribute("data-stack-keyboard")]).toEqual([0, false]);
+      field.blur();
+      advance(600);
+      slides = [];
+      tap(field);
+      advance(32);
+      expect(slides).toEqual([]);
+    });
   });
 
   test("turned round half way, it goes on from there and never lands twice", async () => {
@@ -2399,6 +2516,21 @@ describe("drawn by the browser", () => {
     expect(room()).toBe(330);
     advance(600);
     expect(room()).toBe(0);
+  });
+
+  test("what a scroll moves stands still by itself, and the parts in it slide all the same", () => {
+    const { bar, field } = chat();
+    const [way] = animated("transform") as [Animation];
+    Object.assign(way.effect!, { target: bar.parentElement });
+    Object.assign(way, { timeline: {} });
+    Object.assign(document, { getAnimations: () => [way] });
+    try {
+      field.focus();
+      viewport.set(384);
+      expect(slides.map((s) => s.el.id)).toEqual(["rows", "bar"]);
+    } finally {
+      Reflect.deleteProperty(document, "getAnimations");
+    }
   });
 
   test("a talk that glides after its last words by `translate` slides with the keyboard, and by no more than that", () => {

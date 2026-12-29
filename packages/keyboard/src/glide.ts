@@ -48,6 +48,8 @@ function movingNow(but: readonly Animation[]): Moving {
   for (const animation of document.getAnimations?.() ?? []) {
     const { target, pseudoElement } = (animation.effect ?? {}) as Partial<KeyframeEffect>;
     if (!target || pseudoElement || but.includes(animation)) continue;
+    // One that goes by a scroll stands still by itself, such as what holds the view as iOS moves the window (navigation).
+    if (animation.timeline && animation.timeline !== document.timeline) continue;
     moving.set(target, [...(moving.get(target) ?? []), ...keysOf(animation)]);
   }
   return moving;
@@ -353,5 +355,35 @@ export function slide(
       ],
       { duration, delay: Math.min(0, timing.wait), fill: "both" },
     );
+  });
+}
+
+/**
+ * Has them all join a keyboard that set off at `startedAt` and has gone on alone. They are first seen some `seenAfter`
+ * ms after that, and stand where it is then until it is there: Safari draws the first picture by a clock that is up to
+ * a frame ahead of the one for the rest, and they would leap back. They hold their end until they are cancelled.
+ */
+export function join(
+  slides: readonly Slide[],
+  move: {
+    readonly duration: number;
+    readonly progress: (share: number) => number;
+    readonly startedAt: number;
+    readonly seenAfter: number;
+  },
+): Animation[] {
+  const { duration, progress, startedAt, seenAfter } = move;
+  const steps = Math.ceil(duration / FRAME_MS);
+  const shares = Array.from({ length: steps + 1 }, (_, i) =>
+    progress(Math.max(i / steps, Math.min(1, seenAfter / duration))),
+  );
+  return slides.map(({ el, from, to }) => {
+    const at = offsetOf(el);
+    const part = el.animate(
+      shares.map((share) => at(from + (to - from) * share)),
+      { duration, easing: "linear", fill: "both" },
+    );
+    part.startTime = startedAt;
+    return part;
   });
 }

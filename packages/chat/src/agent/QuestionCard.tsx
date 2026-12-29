@@ -21,9 +21,12 @@ export function QuestionCard({ item, onAnswer }: { item: QuestionItem; onAnswer:
 
   const content = contentOf(item.fields, values)
   const asked = askedIn(item.fields)
+  const isBegun = JSON.stringify(values) !== JSON.stringify(defaultsOf(item.fields))
   return (
     <form
       data-slot="question"
+      // The page does not load itself again over answers that are begun.
+      data-unfinished={isBegun ? "" : undefined}
       className="wrap-anywhere"
       onSubmit={(event) => {
         event.preventDefault()

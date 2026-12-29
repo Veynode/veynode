@@ -28,7 +28,7 @@ import {
 } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 import { useAtom } from "jotai"
-import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { Disconnected } from "../../../data/link"
 import { useNodes, useOfSession, usePlace, useSession } from "../../../data/node"
@@ -79,19 +79,23 @@ type SessionRoomProps = {
   session: Session
   /** The composer has the model and the context in it, and no line under it. */
   modelInside?: boolean
-  action?: ReactNode
   /** Which agent it has, where it can have another. */
   other?: ComponentProps<typeof AgentComposer>["other"]
 }
 
 /** The talk of a session, and where the person writes. */
-export function SessionRoom({ session, modelInside = false, action, other }: SessionRoomProps) {
+export function SessionRoom({ session, modelInside = false, other }: SessionRoomProps) {
   const { id: sessionId } = session
   const place = usePlace(sessionId)
   const { node: there } = place
   const { status, agents, removedAgents } = place.view
   const readable = useOfSession(sessionId, (view) => view.readable)
   const loaded = useOfSession(sessionId, (view) => view.loaded)
+  // One that waited is read in the middle of the work.
+  const turn = useOfSession(
+    sessionId,
+    ({ timeline }) => timeline.items.findLast((item) => item.kind === "prompt" && !item.waited)?.id,
+  )
   const gone = isGone(place)
   const showsTalk = (readable && (loaded || status !== "outdated")) || status === "online"
   const works = session.status !== "idle" && !gone
@@ -200,9 +204,9 @@ export function SessionRoom({ session, modelInside = false, action, other }: Ses
         <FindRoom key={sessionId} session={session}>
           <ChatRoom
             chat={sessionId}
-            action={action}
             composer={
-              <div ref={composer}>
+              // Where nothing of it is, such as the room of the shelf, the talk can be touched.
+              <div ref={composer} className="pointer-events-none! *:pointer-events-auto">
                 <ComputersNotAllowed sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
                 {!isSide && <SideChatNotice sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />}
                 <FindInstead session={session} />
@@ -218,11 +222,13 @@ export function SessionRoom({ session, modelInside = false, action, other }: Ses
                   onGoal={onGoal}
                   wakes={loaded && !gone ? state.wakes : undefined}
                   using={using}
+                  turn={turn}
                   instead={
                     editing !== undefined && newsOf(place) === undefined
                       ? { isShown: true, line: <EditingLine onCancel={edit.onCancel} /> }
                       : {
                           isShown: newsOf(place) !== undefined || (sends && status === "connecting"),
+                          isBrief: place.reach === "reconnecting" || status === "connecting",
                           line: <ConnectionLine place={place} sends={sends} />,
                         }
                   }
@@ -263,6 +269,7 @@ export function SessionRoom({ session, modelInside = false, action, other }: Ses
                   context={context}
                   onPicture={openUnsentPicture}
                   onOpen={openUnsent}
+                  drawPoster={parts.drawPoster}
                 />
               </div>
             }

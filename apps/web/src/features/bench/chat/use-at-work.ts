@@ -38,7 +38,7 @@ export function useAtWorkBeside(sessionId: string) {
   const { active } = usePage()
   const wide = useMode() !== "stack"
   const navigator = useAppNavigator()
-  const bringTab = useBringTab(sessionId)
+  const bringTab = useBringTab(sessionId, true)
   const tabs = useOfSession(sessionId, ({ state }) => state.bench.tabs)
   const tab = useAtWork(sessionId)
   const watch = useSetAtom(watchedAtom)

@@ -49,6 +49,7 @@ export function pageTools(bench: Bench, user: PageUser): OwnTool[] {
   const see = <T>(id: string, does: (seen: Seen) => Promise<T>, size?: PageSize, call = begin()): Promise<T> => {
     const { url } = webTabOf(bench, id, user.isTaken);
     if (url === "") throw new Error("There is no page in this tab yet");
+    user.onLook?.(id);
     if (size) return seeAt(user, id, call, url, does, (look) => web.lookApart(id, url, size, look));
     if (web.isOpen(id)) return seeAt(user, id, call, undefined, does, (look) => web.look(id, url, look));
     const toldSo = (seen: Seen) => does({ ...seen, about: [...seen.about, ANEW] });

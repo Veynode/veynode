@@ -166,6 +166,19 @@ test("an App's message brings its pictures, also without words, and nothing that
   expect(await pictures[0]!.text()).toBe("png")
 })
 
+test("an App's message names files of the computer, where they are taken", async () => {
+  const given: string[][] = []
+  const content = [
+    { type: "resource_link", uri: "file:///tmp/a%20b.mp4", name: "a b.mp4" },
+    { type: "resource_link", uri: "https://example.com/c.mp4", name: "c.mp4" },
+  ]
+  const { did, request } = setup({ onNamedFiles: async (uris) => void given.push(uris) })
+  expect(await request("ui/message", { role: "user", content })).toMatchObject({ result: {} })
+  expect(given).toEqual([["file:///tmp/a%20b.mp4"]])
+  expect(did).toEqual([])
+  expect(await setup().request("ui/message", { role: "user", content })).toMatchObject({ result: { isError: true } })
+})
+
 test("files are saved with their content, under a name that leads nowhere else", async () => {
   const { did, request } = setup({
     onRead: async (uri) => ({ contents: uri === "ui://s/empty" ? [] : [{ uri, text: "read" }] }),

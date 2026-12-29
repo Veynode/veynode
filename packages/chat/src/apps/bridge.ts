@@ -7,7 +7,7 @@
 import type { AppResult, AppTool, FileSelection } from "@veynode/protocol"
 
 import { AppTools } from "./app-tools"
-import { downloadsOf, fileOfResource, picturesOf } from "./downloads"
+import { downloadsOf, fileOfResource, filesNamedIn, picturesOf } from "./downloads"
 import { FAILED, INVALID, isObject, type Json, NOT_FOUND, RpcError, textOf } from "./rpc"
 import type { ViewState } from "./view-state"
 
@@ -41,6 +41,8 @@ export type AppHandlers = {
   onNote: (text: string | null) => void
   /** The App wants to say something for the person, or to show it: one of the two may be empty. */
   onMessage: (text: string, pictures: File[]) => void | Promise<void>
+  /** It gives the chat files that its server has made, by their addresses. Undefined: here it cannot. */
+  onNamedFiles?: ((uris: string[]) => Promise<void>) | undefined
   /** Only ever an http or https address. */
   onLink: (url: string) => void
   /** The App has files for the person to keep. */
@@ -278,7 +280,7 @@ export class AppBridge {
             openLinks: {},
             downloadFile: {},
             updateModelContext: { text: {}, structuredContent: {} },
-            message: { text: {}, image: {} },
+            message: { text: {}, image: {}, ...(this.handlers.onNamedFiles && { resourceLink: {} }) },
             logging: {},
             sandbox: { permissions: this.handlers.given?.() ?? {} },
             ...(kept && { viewState: { maxBytes: kept.maxBytes } }),
@@ -312,8 +314,12 @@ export class AppBridge {
       case "ui/message": {
         const text = textOf(params.content).trim()
         const pictures = picturesOf(params.content, this.app.title)
-        if (!text && pictures.length === 0) return { isError: true }
-        await this.handlers.onMessage(text, pictures)
+        const { onNamedFiles } = this.handlers
+        const files = onNamedFiles ? filesNamedIn(params.content) : []
+        if (!text && pictures.length + files.length === 0) return { isError: true }
+        // First what can be refused: the App then says it in another way, and nothing is there twice.
+        if (files.length > 0) await onNamedFiles?.(files)
+        if (text || pictures.length > 0) await this.handlers.onMessage(text, pictures)
         return {}
       }
       case "ui/open-link": {

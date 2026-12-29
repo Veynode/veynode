@@ -43,6 +43,18 @@ export function picturesOf(content: unknown, name: string): File[] {
   })
 }
 
+/** The files on the disk that a message names, by their addresses. Whether they may be had is for the node to say. */
+export function filesNamedIn(content: unknown): string[] {
+  if (!Array.isArray(content)) return []
+  return content
+    .slice(0, MOST_FILES)
+    .flatMap((one: unknown) =>
+      isObject(one) && one.type === "resource_link" && typeof one.uri === "string" && one.uri.startsWith("file:")
+        ? [one.uri]
+        : [],
+    )
+}
+
 function bytesOf(base64: string): Uint8Array<ArrayBuffer> | undefined {
   try {
     return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))

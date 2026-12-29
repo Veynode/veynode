@@ -82,7 +82,7 @@ import type { KnownAgents } from "./known-agents";
 import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
 import { type Around, BaseSession } from "./base-session";
-import { STOP_TASK, stopItself, TASKS_WANTED, type Unlisted } from "./claude-tasks";
+import { STOP_TASK, stopItself, TASKS_WANTED } from "./claude-tasks";
 import { ClaudeWriting, WRITING_WANTED } from "./claude-writing";
 import { ClaudeTimers } from "./claude-timers";
 import { GOAL_CONTROL, goalAfter, goalIn, suggestionIn } from "./goal";
@@ -176,6 +176,8 @@ type Left = {
   asked: string[];
   tools: string[];
   workflows: TaskBoard["workflows"];
+  /** Not from a node before 0.2.13. */
+  tasksHeardAt?: TaskBoard["heardAt"];
   wakeup: number;
   next?: Wake | undefined;
   known: Known;
@@ -309,8 +311,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   });
   /** The chats that agents in a workflow script wait for. */
   readonly #forScripts = new Set<string>();
-  /** What more its agent has: it is not to end meanwhile. */
-  #unlisted: Unlisted = NONE;
+  /** How many turns its agent works on without having been asked: it is not to end meanwhile. */
+  #ownTurns = 0;
   #draft: boolean;
   /** Settings to make once the agent is there. */
   #wanted: Setting[];
@@ -426,6 +428,7 @@ export class AgentSession extends BaseSession implements Correspondent {
         const tab = this.bench.state.tabs.find(({ id }) => id === tabId);
         if (tab && !this.#parent) this.atWork.uses(tab);
       },
+      onLook: (tabId) => this.atWork.looksAt(tabId),
       keep: (name, data) => {
         const file = { type: "file" as const, name, data: Buffer.from(data).toString("base64") };
         return this.store.keepFile(record.session.id, file).uri;
@@ -526,6 +529,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       asked: this.#questions.ofAgent,
       tools: [...this.#tools],
       workflows: this.#background.workflows,
+      tasksHeardAt: this.#background.heardAt,
       wakeup: this.#timers.wakeup,
       next: this.#timers.next,
       known: this.#known,
@@ -554,13 +558,14 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   #resume(taken: Taken): void {
-    const { turn, asked, tools, workflows, wakeup, next } = taken.state as Left;
+    const { turn, asked, tools, workflows, tasksHeardAt = [], wakeup, next } = taken.state as Left;
     if (this.over) return;
     this.#askedAt = turn.askedAt;
     this.#timers.wakeup = wakeup;
     this.#timers.next = next;
     for (const id of tools) this.#tools.add(id);
     this.#background.workflows = workflows;
+    this.#background.heardAt = tasksHeardAt;
     // What a tool of ours had asked is over with it. The agent asks the rest again, and that is still in the log.
     this.#questions.closeOld(asked);
     this.apps.endComing();
@@ -771,22 +776,26 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.prepare();
   }
 
+  #mustNotWork(): void {
+    if (this.#works || this.#goesOn)
+      throw new Error(`${this.#program.name} is still at work. Stop it first, or wait until it is done.`);
+  }
+
   #mustRest(): void {
     const { name } = this.#program;
-    if (this.#works || this.#goesOn)
-      throw new Error(`${name} is still at work. Stop it first, or wait until it is done.`);
+    this.#mustNotWork();
     if (this.#background.running.length > 0)
       throw new Error(`${name} still has something running in the background. Stop it first.`);
   }
 
   /** A prompt of the person's that can be sent once more, another way. */
-  #sentAt(seq: number): { at: number; content: ContentBlock[] } {
+  #sentAt(seq: number): { at: number; time: number; content: ContentBlock[] } {
     const { events } = this;
     const at = events.indexOf(seq);
     const event = at < events.length && events.is(at, "prompt") ? events.at(at) : undefined;
     if (event?.type !== "prompt" || event.seq !== seq || event.again || event.content.some(isLetter))
       throw new Error("This message is not there any more");
-    return { at, content: event.content };
+    return { at, time: event.at, content: event.content };
   }
 
   /** What was sent with it, for a composer. Its files stay where they are. */
@@ -798,12 +807,18 @@ export class AgentSession extends BaseSession implements Correspondent {
     });
   }
 
-  /** Sends this in the place of a prompt, as if nothing had come of that. What the agent did to files stays. */
+  /**
+   * Sends this in the place of a prompt, as if nothing had come of that: what runs in the background since then ends with
+   * the agent's process. What the agent did to files stays.
+   */
   edit(seq: number, content: PromptContent[], id: string): void {
     if (this.hasHeard(id)) return;
     if (this.#parent) throw new Error("What was said in a side chat cannot be changed");
-    const { at } = this.#sentAt(seq);
-    this.#mustRest();
+    const { at, time } = this.#sentAt(seq);
+    this.#mustNotWork();
+    // It would end as well, and the message has nothing to do with it.
+    const [older] = this.#background.begunBefore(time);
+    if (older) throw new Error(`“${older.title}” runs in the background since before this message. Stop it first.`);
     if (this.#queue.length > 0) throw new Error("Something else waits to be sent. Take it back first.");
     // First: if a file is not there, nothing has changed.
     const kept = this.#kept(content);
@@ -819,8 +834,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** All of its log, and what its agent knows of that: for another chat that goes on from here. */
   whole(): Pick<SessionRecord, "from" | "backTo" | "seen"> & { log: string } {
     if (this.#draft) throw new Error("This chat has not begun yet");
-    if (this.#works || this.#goesOn)
-      throw new Error(`${this.#program.name} is still at work. Stop it first, or wait until it is done.`);
+    this.#mustNotWork();
     const { agentSessionId, from, backTo, seen } = this.record;
     return { log: this.events.textBefore(), from: agentSessionId ?? from, backTo, seen };
   }
@@ -1595,6 +1609,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     return isBusy || status !== "idle" || takeover !== undefined || this.#timers.hasWakeup;
   }
 
+  /** What the agent has opened and nobody has gone to does not stay for good. */
+  tidyTabs(): void {
+    const { updatedAt, endedAt = updatedAt, background } = this.session;
+    if (!this.isAtWork && !background) this.atWork.rests(Math.max(updatedAt, endedAt));
+  }
+
   /** Something that the person chose a time for is due within so many ms. */
   isDueWithin(ms: number): boolean {
     return this.#later.isWithin(ms);
@@ -1602,7 +1622,7 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** Whether the agent works: on what the person asked, or on something it began itself. */
   get #works(): boolean {
-    return this.#working || this.#unlisted.turns > 0;
+    return this.#working || this.#ownTurns > 0;
   }
 
   /** Whether something of its own works in the background. A command alone is no work: it may be a server. */
@@ -1616,7 +1636,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   get #isBusy(): boolean {
-    return this.#working || this.#background.running.length > 0 || this.#unlisted.count > 0;
+    return this.#working || this.#background.running.length > 0 || this.#ownTurns > 0;
   }
 
   /** `content`: before what waits. `how`: also the turn of another node, which goes on. */
@@ -1872,7 +1892,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       clearTimeout(this.#overdue);
       this.#setRetrying(null);
       this.#questions.drop("agent");
-      if (!isAnew) this.#setStatus(this.#questions.isOpen ? "waiting" : this.#unlisted.turns > 0 ? "running" : "idle");
+      if (!isAnew) this.#setStatus(this.#questions.isOpen ? "waiting" : this.#ownTurns > 0 ? "running" : "idle");
     }
     return undefined;
   }
@@ -1981,7 +2001,11 @@ export class AgentSession extends BaseSession implements Correspondent {
       onStream: (sessionId, piece) => {
         if (sessionId === this.#agentSessionId) this.#writing.hear(piece);
       },
-      onUnlisted: (now) => this.#setUnlisted(now),
+      onShells: (shells, ended) => {
+        if (ended) this.#background.ends(ended.id, ended.status);
+        this.#setTasks(shells, false);
+      },
+      onOwnTurns: (turns) => this.#setOwnTurns(turns),
       onPermission: (request, signal) => this.#askPermission(request, signal),
       onQuestion: (request, signal) => this.#askQuestion(request, signal),
       onExit: () => {
@@ -1991,7 +2015,7 @@ export class AgentSession extends BaseSession implements Correspondent {
             if (current !== mine) return;
             this.#questions.drop("agent");
             // A turn that the person asked for says so itself. Before the status: whoever hears that it rests hears why.
-            if (!this.#working && !this.#cancelled && this.#unlisted.turns > 0 && !this.events.hasFailed)
+            if (!this.#working && !this.#cancelled && this.#ownTurns > 0 && !this.events.hasFailed)
               this.#logFailure({ kind: "stopped", agent: this.#program.name });
             this.#letGo();
             // What it is to do at a time is in its process. Not at once: it may end again and again.
@@ -2733,7 +2757,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#tellsUntil = 0;
     this.#agentSessionId = undefined;
     this.#questions.drop("agent");
-    this.#setUnlisted(NONE);
+    this.#setOwnTurns(0);
     this.#closeEntry?.();
     this.#closeEntry = undefined;
     this.apps.agentEnded();
@@ -2869,10 +2893,11 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.listener.onState(this.session.id, { starting });
   }
 
-  #setTasks(tasks: BackgroundTask[]): void {
+  /** `tells`: it mostly begins a turn about what has ended. Codex does not. */
+  #setTasks(tasks: BackgroundTask[], tells = true): void {
     if (!this.#background.set(tasks)) return;
     // Not when its process is gone: that says nothing more.
-    if (tasks.length === 0 && this.#connection) {
+    if (tells && tasks.length === 0 && this.#connection) {
       this.#tellsUntil = Date.now() + WAITING_MS;
       if (!this.#works) this.#waitAnew(true);
     }
@@ -2882,10 +2907,10 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#restWhenIdle();
   }
 
-  #setUnlisted(now: Unlisted): void {
-    const did = this.#unlisted.turns > 0;
-    this.#unlisted = now;
-    const does = now.turns > 0;
+  #setOwnTurns(turns: number): void {
+    const did = this.#ownTurns > 0;
+    this.#ownTurns = turns;
+    const does = turns > 0;
     if (did !== does) {
       if (does) {
         this.#waitAnew(false);
@@ -2963,7 +2988,6 @@ type Asked = { id?: string | undefined; content: ContentBlock[] };
 const HAS_TOOLS = "You have its tools now";
 /** So long an agent has to stop one of its own. */
 const STOPS_MS = 30_000;
-const NONE: Unlisted = { count: 0, turns: 0 };
 
 /** The context its agent said it has, as it was kept. */
 const windowOf = (state: SessionRecord["state"]) =>

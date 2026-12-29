@@ -9,6 +9,7 @@ import {
   type AppView,
   type BenchTab,
   type ContentBlock,
+  mediaType,
   opensFile,
   OWN_APPS,
   type OwnApp,
@@ -20,8 +21,11 @@ import {
   serverOfKey,
 } from "@veynode/protocol";
 import { beginning } from "@veynode/protocol/printed";
+import { stat } from "node:fs/promises";
 import { basename } from "node:path";
+import { fileURLToPath } from "node:url";
 
+import { realPath } from "../bench/file";
 import { type Allowances, idOfTool, isOfServer } from "./allowances";
 import { inputFor, isFileOf, mustOpen, readFor } from "./file-apps";
 import { type AppPageOpen, OpenApps } from "./open-apps";
@@ -41,6 +45,8 @@ export type AppsSession = {
   where: { folder: string; alone: boolean };
   /** Where a file is that may be read here, without links. */
   fileAt: (path: string) => Promise<string>;
+  /** The person gave the chat this file: from now on it may be read here. */
+  letRead: (path: string) => void;
   /** What its log has of these types. */
   events: (...types: SessionEvent["type"][]) => Iterable<SessionEvent>;
   log: (entry: SessionEntry) => void;
@@ -448,6 +454,22 @@ export class SessionApps {
     return this.#serverOf(app.server).read(uri);
   }
 
+  /** See `app/file` in the protocol. An App may be anybody's: it cannot have a page read what else is on the disk. */
+  async file(appId: string, uri: string): Promise<string> {
+    const { server } = this.#app(appId);
+    if (serverOfKey(server).of !== undefined) throw new Error("This file is on another computer");
+    // One of a Windows share would be asked for over the network.
+    if (!/^file:\/\/\/(?!\/)/.test(uri)) throw new Error("This is not a file of this computer");
+    // What a link leads to counts, and not what the link is called.
+    const path = await realPath(fileURLToPath(uri));
+    if (mediaType(path) === undefined) throw new Error("Only a video or a sound can be given");
+    const about = await stat(path).catch(() => undefined);
+    if (!about?.isFile() || about.size === 0) throw new Error("This file is not there");
+    if (about.mtimeMs < this.#cameAt(appId)) throw new Error("This file is older than the App");
+    this.#session.letRead(path);
+    return path;
+  }
+
   /** See `app/state` in the protocol. */
   state(appId: string): ViewState {
     return this.#session.readState(this.#app(appId).id);
@@ -657,6 +679,13 @@ export class SessionApps {
     for (const event of this.#session.events("app"))
       if (event.type === "app" && event.app.id === appId) return event.app;
     return this.coming.find(({ id }) => id === appId);
+  }
+
+  #cameAt(appId: string): number {
+    for (const event of this.#session.events("app"))
+      if (event.type === "app" && event.app.id === appId) return event.at;
+    // It comes only now.
+    return Date.now();
   }
 
   #app(appId: string): AppCall {

@@ -48,20 +48,62 @@ test("those from the turns before go once the agent uses something else, but not
   bench.end();
 });
 
-test("a page the agent opens takes the place of its earlier one of the same site, but of no other", () => {
-  const { bench, atWork, shown } = setup();
-  const theirs = bench.openWeb("http://localhost:5173/theirs");
+/** With what the agent does to open a page. */
+function withPages(tabs?: BenchTab[]) {
+  const all = setup(tabs);
+  const { bench, atWork } = all;
   const opens = (url: string) => {
     const id = bench.openWeb(url);
     atWork.opens(bench.state.tabs.find((tab) => tab.id === id) as Extract<BenchTab, { kind: "web" }>);
     return id;
   };
+  return { ...all, opens };
+}
+
+test("a page the agent opens takes the place of its earlier one of the same site, whatever its port here", () => {
+  const { bench, atWork, shown, opens } = withPages();
+  const theirs = bench.openWeb("http://localhost:5173/theirs");
   opens("http://localhost:5173/a");
-  const other = opens("http://localhost:3000/");
-  opens("http://localhost:5173/b");
-  expect(shown()).toHaveLength(4);
   atWork.end();
-  const last = opens("http://localhost:5173/c");
+  const other = opens("https://example.com/");
+  expect(shown()).toHaveLength(3);
+  const last = opens("http://127.0.0.1:3000/");
   expect(shown()).toEqual([theirs, other, last]);
+  bench.end();
+});
+
+test("with the end of a turn only the page used last stays, and those the person has gone to", () => {
+  const { bench, atWork, shown, opens } = withPages();
+  const [a, b, c] = [opens("http://localhost:1/"), opens("http://localhost:2/"), opens("http://localhost:3/")];
+  bench.keep(c);
+  atWork.uses(bench.state.tabs.find(({ id }) => id === a)!);
+  expect(shown()).toEqual([a, b, c]);
+  atWork.end();
+  expect(shown()).toEqual([a, c]);
+  // One without a page changes nothing.
+  atWork.uses(desktop);
+  atWork.end();
+  expect(shown()).toEqual([a, c, "desktop"]);
+  // Whoever brings one back wants it.
+  bench.reopen(b);
+  const d = opens("http://localhost:4/");
+  opens("https://example.com/");
+  atWork.looksAt(d);
+  atWork.end();
+  expect(new Set(shown())).toEqual(new Set([b, c, "desktop", d]));
+  bench.end();
+});
+
+test("after a day of rest the pages and Apps of the agent go, also those from before the node started anew", () => {
+  const before = withPages([app("theirs")]);
+  before.atWork.uses(app("phone"));
+  before.opens("http://localhost:1/");
+  const { bench, atWork, shown } = setup(before.bench.state.tabs);
+  const hour = 60 * 60_000;
+  atWork.rests(0, 23 * hour);
+  expect(shown()).toHaveLength(3);
+  atWork.rests(0, 24 * hour);
+  expect(shown()).toEqual(["theirs"]);
+  before.bench.end();
   bench.end();
 });

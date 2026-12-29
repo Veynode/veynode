@@ -1123,13 +1123,24 @@ export function serve(options: ServerOptions) {
       const { agent, id } = params;
       return sessions.of(agent, id) ?? sessions.add(agent, await history.read(agent, id));
     },
-    "bench/open": (params, { data }) => sessions.openTab(params, data.remote !== undefined),
+    "bench/open": async (params, { data }) => {
+      const id = await sessions.openTab(params, data.remote !== undefined);
+      // It may be one that the agent has opened before.
+      sessions.get(params.sessionId).bench.keep(id);
+      return id;
+    },
     "bench/close": (params) => {
       sessions.get(params.sessionId).bench.close(params.tabIds);
       return null;
     },
     "bench/move": (params) => {
-      sessions.get(params.sessionId).bench.move(params.tabId, params.to);
+      const { bench } = sessions.get(params.sessionId);
+      bench.move(params.tabId, params.to);
+      bench.keep(params.tabId);
+      return null;
+    },
+    "bench/keep": (params) => {
+      sessions.get(params.sessionId).bench.keep(params.tabId);
       return null;
     },
     "bench/go": ({ sessionId, tabId, path, of }) => {
@@ -1320,6 +1331,7 @@ export function serve(options: ServerOptions) {
     "app/call": ({ sessionId, appId, tool, arguments: args, ...how }) =>
       sessions.get(sessionId).apps.call(appId, tool, args, how),
     "app/read": (params) => sessions.get(params.sessionId).apps.read(params.appId, params.uri),
+    "app/file": async ({ sessionId, appId, uri }) => ({ path: await sessions.get(sessionId).apps.file(appId, uri) }),
     "app/note": (params) => {
       sessions.get(params.sessionId).apps.note(params.appId, params.text, params.pressed);
       return null;

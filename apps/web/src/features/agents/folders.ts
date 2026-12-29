@@ -1,6 +1,6 @@
 import type { Session, SessionStatus } from "@veynode/protocol"
 
-import type { Place } from "../../data/nodes"
+import { isPlaceHeld, type Place } from "../../data/nodes"
 import { NO_FOLDER } from "./folder-name"
 
 /**
@@ -53,8 +53,9 @@ export const endOf = ({ endedAt, createdAt, askedAt = 0 }: Session): number => M
 
 /** The one mark for the chats of a folder: one that waits for the person comes first. */
 export function markIn({ placeOf, inside }: Pick<Folder, "placeOf" | "inside">, open?: string): Mark | undefined {
-  const all = inside.flatMap((session) =>
-    placeOf.get(session.id)?.view.status === "online" ? [markOf(session, open)] : [],
-  )
+  const all = inside.flatMap((session) => {
+    const place = placeOf.get(session.id)
+    return place && isPlaceHeld(place) ? [markOf(session, open)] : []
+  })
   return (["waiting", "running", "done"] as const).find((mark) => all.includes(mark))
 }

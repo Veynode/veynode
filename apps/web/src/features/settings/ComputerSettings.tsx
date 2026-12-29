@@ -19,8 +19,10 @@ import {
   SelectTrigger,
   SelectValue,
   SwitchAction,
+  useCopy,
 } from "@veynode/ui"
 
+import { connectionLog } from "../../data/far/connection-log"
 import { HOSTED } from "../../data/hosted"
 import { useNode } from "../../data/node"
 import { isPlaceHeld, type Place, placeKey } from "../../data/nodes"
@@ -67,6 +69,7 @@ function Away({ place }: { place: Place }) {
           </Button>
         )}
       </Row>
+      {HOSTED && <ConnectionLog />}
     </Rows>
   )
 }
@@ -232,7 +235,20 @@ function Way({ place }: { place: Place }) {
           onChange={(directLines) => set.mutate({ directLines })}
         />
       )}
+      {HOSTED && <ConnectionLog />}
     </Rows>
+  )
+}
+
+/** Only this browser knows why it lost a computer. */
+function ConnectionLog() {
+  const [copied, copy] = useCopy()
+  return (
+    <Row name="Connection log" detail="Of this browser, when a connection fails">
+      <Button size="sm" variant="outline" onClick={() => void copy(connectionLog())}>
+        {copied ? "Copied" : "Copy"}
+      </Button>
+    </Row>
   )
 }
 

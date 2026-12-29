@@ -10,7 +10,9 @@ afterEach(() => void jest.useRealTimers());
 function listen() {
   const turns: number[] = [];
   const through = withGoalTurns();
-  void through.readable.pipeThrough(withoutTaskUpdates((now) => turns.push(now.turns))).pipeTo(new WritableStream());
+  void through.readable
+    .pipeThrough(withoutTaskUpdates({ onTurns: (now) => turns.push(now), onShells: () => {} }))
+    .pipeTo(new WritableStream());
   const writer = through.writable.getWriter();
   const settle = async () => {
     for (let i = 0; i < 20; i++) await Promise.resolve();

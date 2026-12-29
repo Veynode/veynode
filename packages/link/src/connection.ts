@@ -359,13 +359,16 @@ export class Connection {
     this.#closed = true;
     clearTimeout(this.#late);
     clearTimeout(this.#ping);
-    this.wire.close();
-    const streams = [...this.#streams.values()];
-    this.#streams.clear();
-    this.#parts.clear();
-    this.#waiting.clear();
-    for (const stream of streams) stream.onClose();
-    this.on.closed(reason);
+    try {
+      this.wire.close();
+    } finally {
+      const streams = [...this.#streams.values()];
+      this.#streams.clear();
+      this.#parts.clear();
+      this.#waiting.clear();
+      for (const stream of streams) stream.onClose();
+      this.on.closed(reason);
+    }
   }
 }
 

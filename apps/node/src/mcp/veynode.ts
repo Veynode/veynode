@@ -213,8 +213,9 @@ export function veynodeServer(beside: Beside): OwnServer {
         "Opens a web page in a tab beside this conversation, or finds the tab that has it. The person sees it in the row " +
         "of tabs, and it comes to the front only once you do something in it. What you have built is open to them there on " +
         "all their devices, also at localhost of this computer. They can point at an element of it and tell you what to " +
-        "change. It takes the place of the one you opened for the same site in an earlier turn. Keep the tabs few: close " +
-        "those you have opened and nobody needs any more.",
+        "change. It takes the place of the one you opened for the same site in an earlier turn; all ports of this " +
+        "computer are one site. When your turn ends, only the page you used last stays of those you opened and the " +
+        "person has not gone to: open an earlier one again when you need it.",
       reads: false,
       input: z.object({
         url: z

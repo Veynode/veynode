@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react"
+import { flushSync } from "react-dom"
 import { ArrowUpIcon, PlusIcon, SquareIcon } from "lucide-react"
 import { cn } from "cn"
 
@@ -14,8 +15,11 @@ import { useIsMobile } from "../hooks/use-mobile"
 import { useControllableState } from "../lib/use-controllable-state"
 import { motion, transitions } from "../motion"
 import { enterSends } from "./enter-sends"
+import { useLowering } from "./grow"
 import { type Mark, Marks } from "./Marks"
+import { takeOffer } from "./take-offer"
 import { useComposerStacked } from "./use-composer-stacked"
+import { useOfferFits } from "./use-offer-fits"
 import { useShine } from "./use-shine"
 
 export type ComposerProps = {
@@ -67,8 +71,8 @@ export type ComposerProps = {
  * The composer: one capsule, a round + on the left, the words, a round send on the right. When
  * the words no longer fit on one line they take the first row and the buttons drop to a second,
  * keeping the corner of the pill: 22px, on a small screen 26px, where all of it is larger. Which shape it takes is up to useComposerStacked; the move between
- * them is Motion's layout animation, 200ms, the form's height and every part together. A line
- * more or less is just there, as the caret and the chat above are.
+ * them is Motion's layout animation, 200ms, the form's height and every part together. With a line
+ * more or less only its upper edge glides, and the chat above with it (grow.ts).
  * Enter sends, Shift+Enter is a new line; on a keyboard on the screen Enter is a new line and the
  * button sends (enterSends).
  */
@@ -99,18 +103,33 @@ export function Composer({
   const [sent, setSent] = useState(0)
   const form = useRef<HTMLFormElement>(null)
   const own = useRef<HTMLTextAreaElement>(null)
+  const line = useRef<HTMLButtonElement>(null)
   const input = editorRef ?? own
   const stacked = useComposerStacked(input, text)
+  const above = useRef<HTMLDivElement>(null)
+  useLowering(input, above, top)
   useShine(input, text, shining)
   const empty = !(canSend ?? text.trim())
   const offer = text === "" ? suggestion : undefined
+  const fits = useOfferFits(input, offer)
+  /** In the field itself. */
+  const within = fits ? offer : undefined
   const take = () => {
     if (offer === undefined) return
-    setText(offer)
     const field = input.current
-    field?.focus()
-    // Once the words are in it.
-    requestAnimationFrame(() => field?.setSelectionRange(offer.length, offer.length))
+    if (!field) return setText(offer)
+    const write = () => {
+      const move = line.current && takeOffer(field, line.current)
+      flushSync(() => setText(offer))
+      field.setSelectionRange(offer.length, offer.length)
+      if (move) queueMicrotask(move) // Motion has put everything where it was by then
+    }
+    // A keyboard on the screen that comes up holds up the page's pictures, some 100ms on an iPhone, and the words would be
+    // there before one is drawn of their way. The second is drawn after that.
+    const waits = line.current && document.activeElement !== field && matchMedia("(pointer: coarse)").matches
+    field.focus()
+    if (waits) requestAnimationFrame(() => requestAnimationFrame(write))
+    else write()
   }
   const corner = useIsMobile() ? 26 : 22 // half of one line, see styles/composer.css
   const stops = empty && onStop !== undefined
@@ -123,12 +142,31 @@ export function Composer({
     if (onSend?.(text.trim()) === false) return
     setText("")
     setSent((n) => n + 1)
-    input.current?.focus()
+    // The next words come here. Not where that would bring up a keyboard on the screen that was away: one that is up stays.
+    if (!matchMedia("(pointer: coarse)").matches) input.current?.focus()
   }
 
   return (
     // data-field: all of it is kept above the keyboard, the send button too, and this box does not move with the form.
     <div data-slot="composer-frame" data-field="" className={cn("relative", className)}>
+      {/* What would be cut off there floats over the composer, and must not look like something that was sent. */}
+      {offer !== undefined && !fits && (
+        <button
+          ref={line}
+          type="button"
+          data-slot="composer-offer"
+          data-stack-keep-keyboard=""
+          aria-label={`Write “${offer}”`}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={take}
+        >
+          <span>{offer}</span>
+          <b>
+            <span className="pointer-coarse:hidden">Tab</span>
+            <span className="hidden pointer-coarse:inline">Use</span>
+          </b>
+        </button>
+      )}
       <motion.form
         ref={form}
         layout
@@ -144,7 +182,10 @@ export function Composer({
           send()
         }}
       >
-        {top}
+        {/* It keeps its shape while the form is scaled. */}
+        <motion.div ref={above} layout="position" {...morph}>
+          {top}
+        </motion.div>
         <div
           data-slot="composer-row"
           className={cn(
@@ -191,8 +232,8 @@ export function Composer({
                 "aria-controls": list.id,
                 "aria-activedescendant": list.option,
               })}
-              placeholder={offer ?? placeholder}
-              data-offers={offer === undefined ? undefined : ""}
+              placeholder={within ?? placeholder}
+              data-offers={within === undefined ? undefined : ""}
               onChange={(e) => {
                 setText(e.target.value)
                 onCaretChange?.(e.target.selectionEnd)
@@ -216,12 +257,12 @@ export function Composer({
             />
             {/* Behind the field, which has to be there when they are first drawn. */}
             {marks && marks.length > 0 && <Marks editor={input} text={text} marks={marks} />}
-            {offer !== undefined && (
+            {within !== undefined && (
               <button
                 type="button"
                 data-slot="composer-take"
                 data-stack-keep-keyboard=""
-                aria-label={`Write “${offer}”`}
+                aria-label={`Write “${within}”`}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={take}
               >

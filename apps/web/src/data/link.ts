@@ -42,6 +42,8 @@ export const isHidden = (): boolean => typeof document !== "undefined" && docume
 export type LinkSocket = Pick<WebSocket, "binaryType" | "onmessage" | "onclose"> & {
   send(data: string | Uint8Array<ArrayBuffer>): void
   close(): void
+  /** The person does not want to wait any more for one that is still being made. */
+  giveUp?: () => void
 }
 
 /** One whose other end is played by this page. Who plays it sets `send` and `close`, which do nothing until then. */
@@ -52,6 +54,7 @@ export class PageSocket implements LinkSocket {
   isClosed = false
   send = (_data: string | Uint8Array<ArrayBuffer>): void => {}
   close = (): void => void (this.isClosed = true)
+  giveUp = (): void => {}
 
   hear(data: string | Uint8Array): void {
     this.onmessage?.call(this as never, new MessageEvent("message", { data }))
@@ -97,22 +100,31 @@ export class Link {
     }
     // A socket that could not open closes too.
     socket.onclose = ({ code }) => {
-      this.#lose(code === LOCKED ? "locked" : "offline")
-      if (this.away) return
-      const isOff = code === RelayEnd.off
-      const isSeldom = isOff && this.#retry === LAST_RETRY_OFF_MS
-      const wait = isSeldom ? BEFORE_PULSE_MS + untilPulse() : this.#retry
-      this.#again = setTimeout(() => {
-        // By now it did not only start again for an update. A page that is seen again is told to hurry (node.ts).
-        if (isSeldom && isHidden()) return
-        this.start()
-      }, wait)
-      this.#retry = Math.min(this.#retry * 2, isOff ? LAST_RETRY_OFF_MS : LAST_RETRY_MS)
+      try {
+        this.#lose(code === LOCKED ? "locked" : "offline")
+      } finally {
+        // Also when somebody who hears of it fails.
+        this.#later(code)
+      }
     }
   }
 
-  /** Tries again now, if it waits for that. */
-  hurry(): void {
+  #later(code: number): void {
+    if (this.away) return
+    const isOff = code === RelayEnd.off
+    const isSeldom = isOff && this.#retry === LAST_RETRY_OFF_MS
+    const wait = isSeldom ? BEFORE_PULSE_MS + untilPulse() : this.#retry
+    this.#again = setTimeout(() => {
+      // By now it did not only start again for an update. A page that is seen again is told to hurry (node.ts).
+      if (isSeldom && isHidden()) return
+      this.start()
+    }, wait)
+    this.#retry = Math.min(this.#retry * 2, isOff ? LAST_RETRY_OFF_MS : LAST_RETRY_MS)
+  }
+
+  /** Tries again now, if it waits for that. `isAsked`: also if it is trying already. */
+  hurry(isAsked = false): void {
+    if (isAsked) this.#socket?.giveUp?.()
     if (this.#socket) return
     clearTimeout(this.#again)
     this.#retry = FIRST_RETRY_MS

@@ -3,7 +3,7 @@ import { Button, Notice } from "@veynode/ui"
 import { MousePointerClickIcon } from "lucide-react"
 
 import { useNodes } from "../data/node"
-import { type Place, placeKey } from "../data/nodes"
+import { isPlaceHeld, type Place, placeKey } from "../data/nodes"
 import { computerUsers, useComputerUseSettings, useStopComputerUse } from "./computer-use"
 
 /**
@@ -51,7 +51,7 @@ export function ComputerUseNotice({
 export function ComputersNotAllowed({ sessionId, className }: { sessionId: string; className: string }) {
   const { places } = useNodes()
   return places
-    .filter(({ view }) => view.status === "online" && view.protocol < ASKS_TO_PERMIT_SINCE)
+    .filter((place) => isPlaceHeld(place) && place.view.protocol < ASKS_TO_PERMIT_SINCE)
     .filter((place) => computerUsers(place).some((user) => user.sessionId === sessionId && user.isBlocked))
     .map((place) => <ComputerUseNotice key={placeKey(place)} {...{ place, sessionId, className }} />)
 }

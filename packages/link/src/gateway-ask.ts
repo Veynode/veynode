@@ -43,11 +43,12 @@ export class Ask {
     private readonly at: string,
     readonly token: string | undefined,
     private readonly signedOut: () => void,
+    private readonly answered = () => {},
   ) {}
 
   /** The same in another session. */
   with(token: string | undefined): Ask {
-    return new Ask(this.gateway, this.at, token, () => {});
+    return new Ask(this.gateway, this.at, token, () => {}, this.answered);
   }
 
   get<T>(path: string): Promise<Answer<T>> {
@@ -74,6 +75,7 @@ export class Ask {
         redirect: "error",
         signal: AbortSignal.timeout(PATIENCE_MS),
       });
+      this.answered();
       said = await answer.json().catch(() => undefined);
     } catch (error) {
       throw new Error(`${this.gateway} cannot be reached. Try again later`, { cause: error });

@@ -487,6 +487,8 @@ const requestSchemas = {
   "bench/close": z.object({ sessionId, tabIds: z.array(z.string()).min(1) }),
   /** `to`: its place among the tabs once it is there. */
   "bench/move": z.object({ sessionId, tabId: z.string(), to: z.number().int().min(0) }),
+  /** The person has gone to a tab that is `byAgent`: it is theirs from now on. */
+  "bench/keep": z.object({ sessionId, tabId: z.string() }),
   /** The tab that was closed last comes back to its place, or the one with this id. */
   "bench/reopen": z.object({ sessionId, tabId: z.string().optional() }),
   /** A `disk` tab shows another folder now, maybe one of another computer. */
@@ -654,6 +656,11 @@ const requestSchemas = {
   }),
   /** The App reads a resource of its own server. */
   "app/read": z.object({ sessionId, appId, uri: z.string() }),
+  /**
+   * The person gives the chat a file that the App names with a `file:` address. Only a video or a sound that was written
+   * on this computer since the App came to the chat. Pages may read it from then on. Since 125.
+   */
+  "app/file": z.object({ sessionId, appId, uri: z.string().max(4000) }),
   /**
    * What the agent gets to know with the next prompt, in place of what this App said before. Null: nothing. Not
    * `pressed`: nobody has pressed anything in this copy of the App since it loaded, so what the person did in another one

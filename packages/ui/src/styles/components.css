@@ -202,9 +202,18 @@ html[data-pressed] :where(a, button):focus-visible {
 [data-slot="select-content"],
 [data-slot="popover-content"],
 [data-slot="dropdown-menu-content"],
-[data-slot="dropdown-menu-sub-content"] {
+[data-slot="dropdown-menu-sub-content"],
+[data-slot="tooltip-content"][data-card] {
   border-radius: var(--corner-panel);
   box-shadow: var(--shadow-float);
+}
+/* A floating hover card: same elevated surface as a popover, without stealing focus. */
+[data-slot="tooltip-content"][data-card] {
+  display: block;
+  max-width: none;
+  padding: 0;
+  background: var(--popover);
+  color: var(--popover-foreground);
 }
 [data-slot="select-item"],
 [role^="menuitem"][data-slot^="dropdown-menu-"] {
@@ -689,7 +698,8 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
     [data-slot="dropdown-menu-sub-content"],
     [data-slot="popover-content"],
     [data-slot="select-content"],
-    [data-slot="toast"]
+    [data-slot="toast"],
+    [data-slot="tooltip-content"][data-card]
   ) {
   --popover: #303034;
   --raised: #3a3a3f;

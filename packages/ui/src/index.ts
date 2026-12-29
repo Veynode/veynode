@@ -100,6 +100,7 @@ export * from "./ai/code-block"
 export * from "./ai/context"
 
 export {
+  ageOf,
   atTimeOf,
   clockOf,
   dateAndTimeOf,

@@ -1,6 +1,7 @@
 import type { BenchTab, Session } from "@veynode/protocol"
 import type { ComponentProps, ReactNode } from "react"
 
+import { usePlace } from "../../data/node"
 import { BesideContext } from "./beside"
 import { contentOf, type FromAbove } from "./kinds"
 import { useLinks } from "./links"
@@ -34,6 +35,7 @@ export function BenchPane({
   /** Puts a new tab next to it, where there is room. */
   onBeside: ((tabId: string) => void) | undefined
 } & Omit<ComponentProps<typeof TabBar>, "about" | "tabs" | "active">) {
+  const { node } = usePlace(session.id)
   const changes = useGit(
     session.id,
     tabs.some(({ id }) => id === "git"),
@@ -59,7 +61,12 @@ export function BenchPane({
         active={front?.id}
       />
       {notice}
-      <div data-content="" className="flex min-h-0 flex-1 flex-col">
+      <div
+        data-content=""
+        className="flex min-h-0 flex-1 flex-col"
+        // Not in the row of tabs: who goes from this one to another there may never have wanted it.
+        onPointerDownCapture={() => front && node.keepTab(session.id, front.id)}
+      >
         {front && front.kind !== "blank" ? (
           <TabPanel key={front.id} sessionId={session.id} tab={front}>
             <BesideContext value={onBeside}>{contentOf(front, session, fromAbove)}</BesideContext>

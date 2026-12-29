@@ -101,6 +101,8 @@ export function pullUp(sheet: HTMLElement): () => void {
   const onStart = (e: TouchEvent) => {
     const { target } = e
     const [touch, second] = e.touches
+    // A second finger ends the pull, or the sheet would stand where it is.
+    if (second && finger?.isOurs && held) letGo(0)
     finger = undefined
     if (!touch || second || !(target instanceof Node) || !sheet.contains(target)) return
     if (!canPull() || hasKeyboard()) return

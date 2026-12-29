@@ -2353,6 +2353,27 @@ test("a message is not changed while the agent works", async () => {
   await answer(page, sessionId, 1);
 });
 
+test("changing a message ends what began in the background after it, but nothing from before it", async () => {
+  const page = await browser();
+  const sessionId = await page.begin("one");
+  await answer(page, sessionId, 1);
+  await page.ask("session/prompt", { sessionId, prompt: text("background") });
+  await answer(page, sessionId, 2);
+  await page.ask("session/prompt", { sessionId, prompt: text("three") });
+  const { events } = await answer(page, sessionId, 3);
+  const change = (i: number) =>
+    page.ask("session/edit", {
+      sessionId,
+      seq: promptsIn(events)[i]!.seq,
+      prompt: text("said"),
+      id: crypto.randomUUID(),
+    });
+  await expect(change(2)).rejects.toThrow("“Dev server” runs in the background since before this message");
+  await change(1);
+  expect((await answer(page, sessionId, 2)).said).toBe("Before: one");
+  expect((await page.ask("session/open", { sessionId, after: 0 })).state.tasks).toEqual([]);
+});
+
 test("another chat goes on from before a message, and the first stays as it was", async () => {
   const page = await browser();
   const sessionId = await page.begin("one");

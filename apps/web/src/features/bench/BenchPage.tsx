@@ -90,8 +90,12 @@ export function BenchPage(fromAbove: FromAbove) {
       const pane = activeElement?.matches("iframe") && activeElement.closest<HTMLElement>("[data-pane]")
       // One that this window has itself is not in the pane, but over it.
       const web = activeElement?.matches("webview") && tabs.find(({ id }) => activeElement.id === id)
+      if (web) place.node.keepTab(sessionId, web.id)
       if (web && web.id !== front?.id) return select(web.id)
-      if (pane) use(Number(pane.dataset.pane))
+      if (!pane) return
+      const pressed = panes.find(({ id }) => id === Number(pane.dataset.pane))?.front
+      if (pressed) place.node.keepTab(sessionId, pressed.id)
+      use(Number(pane.dataset.pane))
     }
     window.addEventListener("blur", left)
     return () => window.removeEventListener("blur", left)

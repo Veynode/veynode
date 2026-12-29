@@ -97,7 +97,8 @@ export const wide =
         if (said === "wide") return void widen();
         const { nth, message } = said as Exclude<Said, "wide">;
         if (!Number.isInteger(nth) || nth < 0) return;
-        if (!starts) open(nth);
+        // What is said of a later one may come first, and none may be missing between.
+        if (!starts) for (let one = 1; one <= Math.min(nth, MOST - 1); one++) open(one);
         all[nth]?.line?.signal(message);
       },
       send: (bytes) => {

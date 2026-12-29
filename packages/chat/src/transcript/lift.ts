@@ -1,6 +1,6 @@
 import { duration, ease } from "@veynode/ui"
 
-import { cardName, type Leaving } from "../room/leaving"
+import { cardName, type Leaving, type LeavingNote } from "../room/leaving"
 import { animate, curve, slide, still } from "./use-glide"
 
 /** A message that took longer to come has nothing to do with it any more. */
@@ -9,6 +9,12 @@ const SOON_MS = 5000
 const SAME = 8
 
 const GLIDE = curve(ease.out)
+/** After this part of its way a line has become its card. */
+const SEEN = 0.5
+/** And after this one its words are gone, and those of the card come. */
+const READ = 0.12
+/** Its ground stays under the card until then, or both would be pale. */
+const HELD = 0.35
 
 /**
  * A sent message comes out of the composer: the words rise from where they stood, and each picture and card from its own
@@ -19,14 +25,15 @@ export function lift(row: Element, words: Element, left: Leaving | undefined, in
   if (!content || still()) return
   const bubble = content.querySelector('[data-slot="bubble"]')
   const pictures = [...content.querySelectorAll('[data-slot="sent-pictures"] > [data-slot="picture-tile"]')]
-  const cards = [...content.children].filter(
+  const all = [...content.children].filter(
     (part) => !part.matches('[data-slot="sent-pictures"]') && !isIn(bubble, part),
   )
-  const parts = left && performance.now() - left.at < SOON_MS ? left.parts : []
+  const cards = all.filter((card) => !card.querySelector("[data-app]"))
+  const { parts = [], notes = [] } = left && performance.now() - left.at < SOON_MS ? left : {}
   const fromPictures = parts.filter(({ picture }) => picture)
   const fromCards = parts.filter(({ picture }) => !picture)
   const flights: (() => void)[] = []
-  /** What nobody knows the place of goes with the words, as what an App said. */
+  /** What nobody knows the place of goes with the words. */
   const rest: Element[] = bubble ? [[...content.children].find((part) => isIn(bubble, part)) ?? bubble] : []
   if (pictures.length === fromPictures.length)
     for (const [i, tile] of pictures.entries()) flights.push(growing(tile, fromPictures[i]!, inFrame))
@@ -46,6 +53,13 @@ export function lift(row: Element, words: Element, left: Leaving | undefined, in
       flights.push(moving(card, from!.box, inFrame))
     }
   } else rest.push(...cards)
+  const lines = [...notes]
+  for (const card of all.filter((one) => !cards.includes(one))) {
+    const i = lines.findIndex(({ name }) => name === cardName(card))
+    const [note] = i < 0 ? [] : lines.splice(i, 1)
+    if (note) flights.push(unfolding(card, note, inFrame))
+    else rest.push(card)
+  }
   const said = bubble ?? rest.at(-1)
   if (said) {
     const b = said.getBoundingClientRect()
@@ -81,6 +95,67 @@ function moving(card: Element, from: DOMRect, inFrame: boolean): () => void {
   const there = { translate: "0 0", scale: 1, opacity: 1, transformOrigin: "0 0" }
   return () => animate(card, [small, there], { ms, inFrame })
 }
+
+/**
+ * What an App tells was a line, half as high as its card: the card grows out of that. The line's words go first, and its
+ * ground and icon once the card is there, as wide as that by then.
+ */
+function unfolding(card: Element, { box: from, line }: LeavingNote, inFrame: boolean): () => void {
+  const to = card.getBoundingClientRect()
+  // The last part of a message is in a box with its time, which stands before it.
+  const { left } = (card.querySelector('[data-slot="attached-file"]')?.parentElement ?? card).getBoundingClientRect()
+  const scale = from.height / to.height
+  const small = {
+    translate: `${from.left - (left - to.left) * scale - to.left}px ${from.top - to.top}px`,
+    scale,
+    opacity: 0,
+    transformOrigin: "0 0",
+    easing: GLIDE,
+  }
+  const there = { translate: "0 0", scale: 1, transformOrigin: "0 0" }
+  // The one of the line comes to stand on that of the card.
+  const icon = line.firstElementChild?.firstElementChild
+  const toIcon = card.querySelector('[data-slot="attached-file"]')?.firstElementChild?.getBoundingClientRect()
+  const lines = document.createElement("div")
+  lines.dataset.slot = "shared-notes"
+  lines.inert = true
+  lines.style.cssText = `position:absolute;left:0;top:0;width:${from.width}px;padding:0;transform-origin:0 0`
+  lines.append(line)
+  return () => {
+    const ms = duration.glide * 1000
+    animate(card, [small, { opacity: 0, offset: READ }, { opacity: 1, offset: SEEN }, there], { ms, inFrame })
+    card.before(lines) // under it
+    const own = lines.getBoundingClientRect()
+    const corner = getComputedStyle(line).borderTopLeftRadius
+    const more = Math.max(0, from.width - (to.right - left) * scale)
+    const begins = {
+      translate: `${from.left - own.left}px ${from.top - own.top}px`,
+      scale: 1,
+      opacity: 1,
+      clipPath: `inset(0px 0px 0px 0px round ${corner})`,
+      easing: GLIDE,
+    }
+    const stays = { opacity: 1, offset: HELD }
+    const gone = { opacity: 0, clipPath: `inset(0px ${more}px 0px 0px round ${corner})`, offset: SEEN }
+    const ends = {
+      translate: `${left - own.left}px ${to.top - own.top}px`,
+      scale: 1 / scale,
+      opacity: 0,
+      clipPath: gone.clipPath,
+    }
+    const goes = animate(lines, [begins, stays, gone, ends], { ms, inFrame })
+    for (const word of lines.querySelectorAll("span, b, [data-slot='shared-note-remove']"))
+      animate(word, [{ opacity: 1 }, { opacity: 0, offset: READ }, { opacity: 0 }], { ms, inFrame })
+    if (icon && toIcon) {
+      const x =
+        (middle(toIcon) - left) * scale - (middle(icon.getBoundingClientRect()) - lines.getBoundingClientRect().left)
+      animate(icon, [{ translate: "0 0", easing: GLIDE }, { translate: `${x}px 0` }], { ms, inFrame })
+    }
+    goes.onfinish = goes.oncancel = () => lines.remove()
+  }
+}
+
+const middle = ({ left, width }: DOMRect) => left + width / 2
 
 /** The small one is cut to a square: what is cut off comes as it grows. */
 function growing(tile: Element, { box: from, picture }: Leaving["parts"][number], inFrame: boolean): () => void {

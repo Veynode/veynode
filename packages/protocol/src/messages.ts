@@ -108,6 +108,7 @@ export type Results = {
   "bench/close": null;
   "bench/move": null;
   "bench/go": null;
+  "bench/keep": null;
   "bench/reopen": string;
   /** The id of the tab there. */
   "bench/send": string;
@@ -152,6 +153,8 @@ export type Results = {
   "app/open": AppPage;
   "app/call": AppResult;
   "app/read": AppResult;
+  /** Where it is, without links. */
+  "app/file": { path: string };
   "app/note": null;
   "app/tools": null;
   "app/answer": null;

@@ -179,6 +179,7 @@ function TabRow({ part, place, sessionId, tab, name, isInChat }: Extract<Line, {
           ? navigator.href(sessionPages.bench, { sessionId }, { tab: tab.id })
           : globalHref(paramOf(sessionId, tab.id))
       }
+      onGo={() => place.node.keepTab(sessionId, tab.id)}
     >
       <Button variant="ghost" size="sm" aria-label={`Close ${name}`} onClick={() => close(place, [{ sessionId, tab }])}>
         Close
@@ -227,17 +228,25 @@ function TaskRow({ part, sessionId, task, chat, agent, isStopping, onStopping }:
   )
 }
 
-type RowProps = { part: CardPart; icon: ReactNode; name: string; detail: string; to: string; children: ReactNode }
+type RowProps = {
+  part: CardPart
+  icon: ReactNode
+  name: string
+  detail: string
+  to: string
+  onGo?: () => void
+  children: ReactNode
+}
 
 /** All of it leads to the thing, but for the button at its end. */
-const Row = ({ part, icon, name, detail, to, children }: RowProps) => (
+const Row = ({ part, icon, name, detail, to, onGo, children }: RowProps) => (
   <ActionsRow part={part}>
     <div role="listitem" className="relative">
       <Item size="sm">
         <ItemMedia variant="icon">{icon}</ItemMedia>
         <ItemContent className="min-w-0">
           <ItemTitle>
-            <Link to={to} title={name} className="after:absolute after:inset-0">
+            <Link to={to} title={name} className="after:absolute after:inset-0" onClick={onGo}>
               {name}
             </Link>
           </ItemTitle>

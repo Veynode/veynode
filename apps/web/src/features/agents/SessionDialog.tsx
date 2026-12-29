@@ -99,7 +99,7 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
               close()
             }}
           />
-          {session.agent !== undefined && (
+          {report && session.agent !== undefined && (
             <Action icon={<FlagIcon />} name={NAMES.report} onClick={() => report(session)} />
           )}
           {archive && (

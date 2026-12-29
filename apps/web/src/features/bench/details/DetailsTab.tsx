@@ -10,10 +10,10 @@ import {
   type SessionState,
   serverOfKey,
 } from "@veynode/protocol"
-import { Button, fileSticker, Spinner, Sticker, type StickerKind, UsageLines } from "@veynode/ui"
+import { Badge, Button, fileSticker, Spinner, Sticker, type StickerKind, UsageLines } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useSetAtom } from "jotai"
-import { PlusIcon, XIcon } from "lucide-react"
+import { ChevronDownIcon, PlusIcon, XIcon } from "lucide-react"
 import { type ReactNode, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
@@ -28,10 +28,11 @@ import { FolderIcon } from "../../../shell/FolderIcon"
 import { Problem } from "../../../shell/Problem"
 import { useServerSignIn, whyNoSignIn } from "../../../shell/server-sign-in"
 import { tell } from "../../../shell/tell"
-import { editingCalls, outputsOf } from "../chat-edits"
+import { filesByLast } from "../chat-edits"
 import { lentServers } from "../offered-apps"
 import { splitPath } from "../paths"
 import { useAll } from "../use-all"
+import { useEditingCalls } from "../use-editing-calls"
 import { useGit } from "../use-git"
 import { useQuota } from "../use-quota"
 import { useBenchTabs } from "../use-tabs"
@@ -44,34 +45,20 @@ const sticker = (kind: StickerKind) => <Sticker kind={kind} size={20} flat={fals
 const buttonLook = "max-md:text-base"
 
 const MOST_TASKS = 5
-const MOST_SERVERS = 3
 const MOST_ALLOWED = 5
-const MOST_OUTPUTS = 5
+const MOST_FILES = 5
 
-/** What there is to know of a session: where it works, what it can use, what it made and what is not committed. */
+/** What there is to know of a session: what it does and changed, then where it works and what it can use. */
 export function DetailsTab({ session }: { session: Session }) {
   const { id, cwd, noFolder } = session
   const place = usePlace(id)
   const {
     name,
-    view: { agents, servers },
+    view: { agents },
   } = place
   const state = useOfSession(id, (view) => view.state)
-  const { all } = useAll(id, "edits")
   const { open } = useBenchTabs(id)
   const git = useGit(id)
-  const outputs = useMemo(() => outputsOf(editingCalls(all), cwd), [all, cwd])
-  const { places } = useNodes()
-  // The others the agent does not have. Those of this computer that need something come first.
-  const usable = [
-    ...servers
-      .filter(({ switchedOff }) => !switchedOff)
-      .toSorted((a, b) => Number(needsPerson(b)) - Number(needsPerson(a)))
-      .map((server) => ({ place, server })),
-    ...places
-      .filter((other) => other !== place && isPlaceHeld(other))
-      .flatMap((other) => lentServers(other, place).map((server) => ({ place: other, server }))),
-  ]
   const [folder, parent] = splitPath(cwd)
   const chats = useTaskChats(id)
   const tasks = useMemo(
@@ -82,28 +69,24 @@ export function DetailsTab({ session }: { session: Session }) {
   const show = useSetAtom(shownItemAtom)
   const talk = useTalk()
   const openGit = () => open({ kind: "own", app: "git" })
+  const { usable, troubled } = useServers(place)
+  const isTroubled = session.agent !== undefined && troubled > 0
+  // The agent's: a terminal's programs have their own.
+  const servers = session.agent !== undefined && usable.length > 0 && (
+    <LongSection
+      title="MCP servers"
+      most={troubled}
+      more={`${usable.length - troubled} available`}
+      items={usable}
+      keyOf={(one) => `${placeKey(one.place)} ${one.server.name}`}
+    >
+      {(one) => (one.place === place ? <Server {...one} /> : <Lent {...one} />)}
+    </LongSection>
+  )
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-[calc(var(--stack-inset-bottom,0px)+16px)]">
       {talk.mark}
-      <Section title="Environment">
-        <Row icon={<ComputerIcon place={place} size={20} />} name={name} />
-        <Row
-          icon={<FolderIcon place={place} path={noFolder ? undefined : cwd} size={20} flat={false} />}
-          {...(noFolder ? { name: "No folder" } : { name: folder, detail: parent, title: cwd })}
-        />
-        {session.agent !== undefined && !noFolder && (
-          <Folders place={place} session={session} canAdd={state.takesFolders ?? false} />
-        )}
-        {git && <Row icon={sticker("git")} name={git.branch ?? "No branch"} onClick={openGit} />}
-        {session.agent !== undefined && (
-          <Row
-            icon={<AgentIcon agent={session.agent} size={16} />}
-            name={agents.find((agent) => agent.id === session.agent)?.name ?? session.agent}
-            detail={modelNameOf(state.config)}
-          />
-        )}
-      </Section>
-      {session.agent !== undefined && <Usage session={session} context={state.usage} />}
+      {isTroubled && servers}
       {state.goal && (
         <Section title="Goal">
           <div className={nextLook}>
@@ -141,17 +124,37 @@ export function DetailsTab({ session }: { session: Session }) {
           )}
         </LongSection>
       )}
-      {/* The agent's: a terminal's programs have their own. */}
-      {session.agent !== undefined && usable.length > 0 && (
-        <LongSection
-          title="MCP servers"
-          most={MOST_SERVERS}
-          items={usable}
-          keyOf={(one) => `${placeKey(one.place)} ${one.server.name}`}
-        >
-          {(one) => (one.place === place ? <Server {...one} /> : <Lent {...one} />)}
-        </LongSection>
-      )}
+      <Files session={session} onReview={git ? openGit : undefined} />
+      {session.agent !== undefined && <Usage session={session} context={state.usage} />}
+      <Section title="Environment">
+        <Row icon={<ComputerIcon place={place} size={20} />} name={name} />
+        <Row
+          icon={<FolderIcon place={place} path={noFolder ? undefined : cwd} size={20} flat={false} />}
+          {...(noFolder
+            ? { name: "No folder" }
+            : { name: folder, detail: parent, title: cwd, onClick: () => open({ kind: "files" }) })}
+        />
+        {session.agent !== undefined && !noFolder && (
+          <Folders place={place} session={session} canAdd={state.takesFolders ?? false} />
+        )}
+        {git && (
+          <Row
+            icon={sticker("git")}
+            name={git.branch ?? "No branch"}
+            detail={git.uncommitted.total > 0 ? "uncommitted" : undefined}
+            value={<Counts {...git.uncommitted} />}
+            onClick={openGit}
+          />
+        )}
+        {session.agent !== undefined && (
+          <Row
+            icon={<AgentIcon agent={session.agent} size={16} />}
+            name={agents.find((agent) => agent.id === session.agent)?.name ?? session.agent}
+            detail={modelNameOf(state.config)}
+          />
+        )}
+      </Section>
+      {!isTroubled && servers}
       {/* Not what an agent allows itself, by its own settings: nobody here knows of that. */}
       {state.allowed && state.allowed.length > 0 && (
         <LongSection
@@ -163,38 +166,65 @@ export function DetailsTab({ session }: { session: Session }) {
           {(allowed) => <AllowedRow place={place} sessionId={id} allowed={allowed} />}
         </LongSection>
       )}
-      {outputs.length > 0 && (
-        <LongSection title="Outputs" most={MOST_OUTPUTS} items={outputs} keyOf={(path) => path}>
-          {(path) => (
-            <Row
-              icon={sticker(fileSticker(path))}
-              name={splitPath(path)[0]}
-              title={path}
-              onClick={() => open({ kind: "file", path })}
-            />
-          )}
-        </LongSection>
-      )}
-      {git && git.uncommitted.total > 0 && (
-        <Section title="Changes">
-          <Row
-            icon={sticker("git")}
-            name={
-              <span className="flex gap-1.5 tabular-nums">
-                <span className="text-(--done)">+{git.uncommitted.added.toLocaleString("en-US")}</span>
-                <span className="text-(--failed)">−{git.uncommitted.deleted.toLocaleString("en-US")}</span>
-              </span>
-            }
-          >
-            <Button variant="secondary" size="sm" className={buttonLook} onClick={openGit}>
-              Review
-            </Button>
-          </Row>
-        </Section>
-      )}
     </div>
   )
 }
+
+/** The files the agent said it changed here. What a command did to one is not known. */
+function Files({ session: { id, cwd }, onReview }: { session: Session; onReview: (() => void) | undefined }) {
+  const calls = useEditingCalls(useAll(id, "edits").all)
+  const { open } = useBenchTabs(id)
+  const files = useMemo(() => filesByLast(calls, cwd), [calls, cwd])
+  const twins = useMemo(() => {
+    const seen = new Set<string>()
+    const names = files.map(({ path }) => splitPath(path)[0])
+    return new Set(names.filter((name) => seen.has(name) || !seen.add(name)))
+  }, [files])
+  if (files.length === 0) return null
+  return (
+    <LongSection
+      title="Files"
+      most={MOST_FILES}
+      items={files}
+      keyOf={({ path }) => path}
+      end={
+        onReview ? (
+          <Button variant="secondary" size="sm" className={buttonLook} onClick={onReview}>
+            Review
+          </Button>
+        ) : null
+      }
+    >
+      {({ path, isNew, isThere, added, deleted }) => {
+        const [name, folder] = splitPath(path)
+        return (
+          <Row
+            icon={sticker(fileSticker(path))}
+            name={name}
+            detail={folder}
+            // A phone has no room for it, but where it tells two files apart.
+            isDetailSpare={!twins.has(name)}
+            title={path}
+            value={
+              <>
+                {isNew && <Badge variant="secondary">New</Badge>}
+                <Counts added={added} deleted={deleted} />
+              </>
+            }
+            onClick={isThere ? () => open({ kind: "file", path }) : undefined}
+          />
+        )
+      }}
+    </LongSection>
+  )
+}
+
+const Counts = ({ added, deleted }: { added: number; deleted: number }) => (
+  <span className="flex gap-1.5 tabular-nums">
+    {added > 0 && <span className="text-(--done)">+{added.toLocaleString("en-US")}</span>}
+    {deleted > 0 && <span className="text-(--failed)">−{deleted.toLocaleString("en-US")}</span>}
+  </span>
+)
 
 /** How full its context is, and what is left of the account its agent runs on. */
 function Usage({ session, context }: { session: Session; context: SessionState["usage"] }) {
@@ -232,6 +262,27 @@ function Usage({ session, context }: { session: Session; context: SessionState["
 }
 
 const needsPerson = ({ status }: McpServerInfo) => status === "failed" || status === "sign_in"
+
+/**
+ * What the agent can use: the servers of this computer, and those of others that it does not have. The first ones,
+ * `troubled` of them, need the person, or did while this page was open: one that is well again does not leave from
+ * under the finger.
+ */
+function useServers(place: Place) {
+  const { places } = useNodes()
+  const [known, setKnown] = useState<string[]>([])
+  const own = place.view.servers.filter(({ switchedOff }) => !switchedOff)
+  const news = own.filter((server) => needsPerson(server) && !known.includes(server.name))
+  if (news.length > 0) setKnown([...known, ...news.map(({ name }) => name)])
+  const isTroubled = (server: McpServerInfo) => needsPerson(server) || known.includes(server.name)
+  const usable = [
+    ...own.toSorted((a, b) => Number(isTroubled(b)) - Number(isTroubled(a))).map((server) => ({ place, server })),
+    ...places
+      .filter((other) => other !== place && isPlaceHeld(other))
+      .flatMap((other) => lentServers(other, place).map((server) => ({ place: other, server }))),
+  ]
+  return { usable, troubled: own.filter(isTroubled).length }
+}
 
 type ServerProps = { place: Place; server: McpServerInfo }
 
@@ -401,33 +452,46 @@ type LongSectionProps<T> = {
   items: T[]
   keyOf: (item: T) => string
   row?: keyof typeof samples
+  /** What the button for the others says, instead of that there are more. */
+  more?: string
+  /** At the end of its title. The button for the others is under the rows then, until they are there. */
+  end?: ReactNode
   children: (item: T) => ReactNode
 }
 
-function LongSection<T>({ title, most, items, keyOf, row = "line", children }: LongSectionProps<T>) {
+function LongSection<T>({ title, most, items, keyOf, row = "line", more, end, children }: LongSectionProps<T>) {
   const [all, setAll] = useState(false)
   const section = useRef<HTMLElement>(null)
+  const isUnder = end !== undefined && !all
   const toggle = () => {
     flushSync(() => setAll(!all))
     // Folded from far down, its title would be above what is seen.
     if (all) section.current?.scrollIntoView({ block: "nearest" })
+    // It may be another button now, at the other end of the rows.
+    section.current?.querySelector<HTMLElement>("[data-toggle]")?.focus({ preventScroll: true })
   }
+  const button = items.length > most && (
+    <Button
+      data-toggle
+      variant="ghost"
+      size="sm"
+      className={`${isUnder ? "-ml-3" : end ? "" : "-mr-3"} font-normal text-muted-foreground not-hover:aria-expanded:bg-transparent aria-expanded:text-muted-foreground ${buttonLook}`}
+      aria-expanded={all}
+      onClick={toggle}
+    >
+      {more ?? (all ? "Show less" : isUnder ? `Show ${items.length - most} more` : "Show more")}
+      {more && <ChevronDownIcon className={`size-3.5 transition-transform ${all ? "" : "-rotate-90"}`} />}
+    </Button>
+  )
   return (
     <section ref={section} aria-label={title} className={sectionLook}>
       {/* It stays while its rows go by, to fold them from anywhere. */}
       <div className="sticky top-0 z-10 flex h-8 items-center justify-between bg-background max-md:h-10">
         <h2 className="text-sm font-medium max-md:text-base">{title}</h2>
-        {items.length > most && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className={`-mr-3 font-normal text-muted-foreground not-hover:aria-expanded:bg-transparent aria-expanded:text-muted-foreground ${buttonLook}`}
-            aria-expanded={all}
-            onClick={toggle}
-          >
-            {all ? "Show less" : "Show more"}
-          </Button>
-        )}
+        <div className="flex items-center gap-1">
+          {!isUnder && button}
+          {end}
+        </div>
       </div>
       {all ? (
         <VirtualList items={items} keyOf={keyOf} samples={samples} height={(_item, _width, by) => by[row]}>
@@ -440,6 +504,7 @@ function LongSection<T>({ title, most, items, keyOf, row = "line", children }: L
           ))}
         </ul>
       )}
+      {isUnder && button}
     </section>
   )
 }
@@ -460,14 +525,18 @@ type RowProps = {
   name: ReactNode
   /** After the name, quieter. */
   detail?: string | undefined
+  /** A phone leaves that out. */
+  isDetailSpare?: boolean
   /** All of it, where the row has room for a part. */
   title?: string | undefined
-  onClick?: () => void
-  /** At the end: how it is, or what to do about it. */
+  /** At the end, and pressed with the row. */
+  value?: ReactNode
+  onClick?: (() => void) | undefined
+  /** After that: how it is, or what to do about it. */
   children?: ReactNode
 }
 
-function Row({ icon, name, detail, title, onClick, children }: RowProps) {
+function Row({ icon, name, detail, isDetailSpare, title, value, onClick, children }: RowProps) {
   const line = (
     <>
       {/* A sticker's outline needs more room than a mark. The words stand where they would after the mark. */}
@@ -476,8 +545,9 @@ function Row({ icon, name, detail, title, onClick, children }: RowProps) {
       </span>
       <span className="min-w-0 truncate">
         {name}
-        {detail && <span className="text-muted-foreground"> · {detail}</span>}
+        {detail && <span className={`text-muted-foreground ${isDetailSpare ? "max-md:hidden" : ""}`}> · {detail}</span>}
       </span>
+      {value && <span className="ml-auto flex flex-none items-center gap-2">{value}</span>}
     </>
   )
   return (

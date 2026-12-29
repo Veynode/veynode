@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { timesAt } from "./times"
+import { ageOf, timesAt } from "./times"
 
 const at = (month: number, day: number, hour = 0, minute = 0, year = 2026) =>
   new Date(year, month - 1, day, hour, minute).getTime()
@@ -30,4 +30,23 @@ test("names the day only when it is not today, and the year only when it is anot
     "Dec 23, 23:59",
   ])
   expect(times.time(at(12, 24, 9, 0, 2025))).toBe("Dec 24, 2025, 09:00")
+})
+
+test("writes a compact relative age across seconds, minutes, hours, days, weeks and years", () => {
+  const m = 60_000
+  const h = 60 * m
+  const d = 24 * h
+  expect(ageOf(now + 10_000, now)).toBe("now")
+  expect(ageOf(now, now)).toBe("now")
+  expect(ageOf(now - 59_999, now)).toBe("now")
+  expect(ageOf(now - m, now)).toBe("1m")
+  expect(ageOf(now - 45 * m, now)).toBe("45m")
+  expect(ageOf(now - (h - 1), now)).toBe("59m")
+  expect(ageOf(now - h, now)).toBe("1h")
+  expect(ageOf(now - 23 * h, now)).toBe("23h")
+  expect(ageOf(now - d, now)).toBe("1d")
+  expect(ageOf(now - 6 * d, now)).toBe("6d")
+  expect(ageOf(now - 7 * d, now)).toBe("1w")
+  expect(ageOf(now - 364 * d, now)).toBe("52w")
+  expect(ageOf(now - 365 * d, now)).toBe("1y")
 })

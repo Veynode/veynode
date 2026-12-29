@@ -5,7 +5,12 @@
 export type Leaving = {
   at: number
   parts: { box: DOMRect; name: string | undefined; picture: HTMLCanvasElement | undefined }[]
+  /** The lines about what Apps tell with it. They go a little later, once the node has taken them, and say so then. */
+  notes: LeavingNote[]
 }
+
+/** `line`: a copy of it. */
+export type LeavingNote = { box: DOMRect; name: string; line: HTMLElement }
 
 /** As wide as a picture gets in the talk on a phone, in its pixels. */
 const WIDEST = 720
@@ -22,7 +27,7 @@ export function leavingFrom(composer: Element): Leaving {
     const copy = picture ? copyOf(picture, hasTime) : undefined
     return { box: part.getBoundingClientRect(), name: cardName(part), picture: copy }
   })
-  return { at, parts }
+  return { at, parts, notes: [] }
 }
 
 /** Drawn now: a large image is decoded again, and what that takes would be missing from the beginning of its way. */

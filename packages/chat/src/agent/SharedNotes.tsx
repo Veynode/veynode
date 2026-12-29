@@ -1,9 +1,10 @@
 import type { AppNote } from "@veynode/protocol"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, Popover, PopoverContent, useIsMobile } from "@veynode/ui"
 import { XIcon } from "lucide-react"
-import { type MouseEvent, use, useRef, useState } from "react"
+import { type MouseEvent, use, useLayoutEffect, useRef, useState } from "react"
 
 import { AppIconContext, useElsewhere } from "../apps/AppCard"
+import { useChatRoom } from "../room/context"
 
 export type SharedNotesProps = {
   notes: AppNote[]
@@ -29,7 +30,18 @@ function SharedNote({ note, onForget }: { note: AppNote; onForget: (() => void) 
   const { title, server, text } = note
   const phone = useIsMobile()
   const button = useRef<HTMLButtonElement>(null)
+  const itself = useRef<HTMLLIElement>(null)
+  const room = useChatRoom()
   const [open, setOpen] = useState(false)
+  // With a message it becomes a card of that (transcript/lift.ts), from where it is seen last.
+  useLayoutEffect(() => {
+    const li = itself.current
+    return () => {
+      if (!li) return
+      const line = li.cloneNode(true) as HTMLElement
+      room?.leaving.current?.notes.push({ box: li.getBoundingClientRect(), name: title, line })
+    }
+  }, [room, title])
   const icon = use(AppIconContext)(server, 16)
   const where = useElsewhere()(server)
   const heading = `${title} tells the agent`
@@ -43,7 +55,7 @@ function SharedNote({ note, onForget }: { note: AppNote; onForget: (() => void) 
   )
   const said = <p data-slot="shared-note-text">{text}</p>
   return (
-    <li>
+    <li ref={itself}>
       {/* A node from before does not say what it is. */}
       {text ? (
         <button

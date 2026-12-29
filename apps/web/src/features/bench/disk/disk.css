@@ -1,5 +1,5 @@
-/* What is in a file, in a folder and in a dialog of its own. */
-:is([data-slot="disk"], [data-slot="disk-look"]) [data-part="preview"] {
+/* What is in a file, in a folder. */
+[data-slot="disk"] [data-part="preview"] {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -33,13 +33,133 @@
     overflow-wrap: anywhere;
   }
 }
+
+/* A quick look: over the window, and under every dialog. It has the shape of what is in it (`--wide`, `--high`). */
 [data-slot="disk-look"] {
+  --head: 44px;
+  --most-wide: 82vw;
+  --most-high: calc(86dvh - var(--head));
+  position: absolute;
+  z-index: 40;
+  inset: 0;
   display: flex;
-  height: min(68dvh, 720px);
-  min-width: 0;
+  flex-direction: column;
+  margin: auto;
+  width: max(360px, min(var(--wide) * 1px, var(--most-wide), var(--most-high) * var(--wide) / var(--high)));
+  height: calc(
+    var(--head) + max(180px, min(var(--high) * 1px, var(--most-high), var(--most-wide) * var(--high) / var(--wide)))
+  );
+  border-radius: var(--corner-panel);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-dialog);
+  outline: none;
+  overflow: clip;
+  transition:
+    width var(--dur-pop) var(--ease-out),
+    height var(--dur-pop) var(--ease-out);
+  &[data-free] {
+    width: min(var(--wide) * 1px, var(--most-wide));
+    height: calc(var(--head) + min(var(--high) * 1px, var(--most-high)));
+  }
+  &[data-full] {
+    inset: 8px;
+    width: auto;
+    height: auto;
+  }
+  > header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    height: var(--head);
+    padding: 0 8px;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    > b {
+      flex: 1;
+      min-width: 0;
+      padding: 0 4px;
+      font-size: 14px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    > small {
+      color: var(--muted-foreground);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+  }
 }
-[data-slot="dialog-content"]:has([data-slot="disk-look"]) {
-  max-width: min(900px, calc(100% - 2rem));
+/* On a phone it is in a sheet. */
+[data-slot="disk-look-sheet"] {
+  display: flex;
+  height: 62dvh;
+  min-width: 0;
+  border-radius: var(--corner-inner);
+  overflow: clip;
+}
+:is([data-slot="disk-look"], [data-slot="disk-look-sheet"]) [data-part="looked"] {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  > img,
+  > video {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    object-fit: contain;
+  }
+  > audio {
+    width: calc(100% - 48px);
+  }
+  &[data-waits] > img {
+    opacity: 0.6;
+  }
+  &[data-text] {
+    display: block;
+    padding: 4px 24px 24px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    user-select: text;
+    -webkit-user-select: text;
+    /* As large as the window its lines are no longer than one reads. */
+    > [data-slot="response"] {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+    &:has(> [data-slot="code-line"]) {
+      padding: 4px 8px 16px 0;
+    }
+  }
+  &[data-card] {
+    gap: 24px;
+    padding: 8px 32px 24px;
+    > div {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+      color: var(--muted-foreground);
+      font-size: 14px;
+    }
+    b {
+      color: var(--foreground);
+      font-size: 18px;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+  }
+}
+[data-slot="disk-look-sheet"] [data-part="looked"][data-card] {
+  flex-direction: column;
+  text-align: center;
 }
 
 /* A folder of any computer, and beside it the others. What its rows and buttons do is in DiskTab.tsx. */

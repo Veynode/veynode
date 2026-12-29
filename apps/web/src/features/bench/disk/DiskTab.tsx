@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
   Spinner,
 } from "@veynode/ui"
-import { useMode } from "@veynode/navigation/react"
+import { useMode, usePage } from "@veynode/navigation/react"
 import { useAtom, useSetAtom } from "jotai"
 import {
   ChevronLeftIcon,
@@ -74,6 +74,7 @@ import { DiskGallery } from "./Gallery"
 import { DiskIcons } from "./Icons"
 import { type Hands, idOf, type ViewHandle } from "./Item"
 import { DiskRows, RowsHead, SORT_NAMES } from "./Rows"
+import { Look, lookingAtom } from "./Look"
 import { Shelf } from "./Shelf"
 import { canBrowse, placesQuery, showNow, useShowsNow } from "./queries"
 import { foldersFirstAtom, openedAtom, openedKey, orderAtom, showsHiddenAtom, useShown, viewAtom } from "./shown"
@@ -291,6 +292,8 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   }
   const openEntry = (folder: string, { name, folder: isFolder }: DiskEntry) => {
     if (isFolder) enter(childOf(folder, name))
+    // There a tab is a page of its own, and back from it would be no folder.
+    else if (phone) dialog("disk-look", { on, path: childOf(folder, name) })
     else openFile({ kind: "file", path: childOf(folder, name), chosen: true })
   }
   const open = (name: string) => {
@@ -354,7 +357,33 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       | "disk-go",
     about: Spot = here,
   ) => navigator.openOverlay(id, { param: diskParam(tab, about) })
-  const look = () => chosen.last !== undefined && dialog("disk-look")
+  const { active } = usePage()
+  const [looking, setLooking] = useAtom(lookingAtom)
+  const isLooking = looking?.tab === tab && !looking.leaves
+  // Of several that are chosen it goes through these, and they stay so.
+  const several = chosen.names.length > 1 ? names.filter((name) => chosen.names.includes(name)) : []
+  const [among, goAmong] = useState<string>()
+  const lookedAt = several.length === 0 ? chosen.last : (several.find((name) => name === among) ?? several[0])
+  const looked = active && !phone ? entries.find(({ name }) => name === lookedAt) : undefined
+  const stepLook = (by: number) => {
+    if (several.length > 0) goAmong(step({ names: [], last: lookedAt }, several, by, "only").last)
+    else change(step(chosen, names, by, "only"))
+  }
+  /** When the space bar opened it: held down, it is only a glance. */
+  const pressed = useRef<number>(undefined)
+  const endLook = () => setLooking(isLooking ? { tab, leaves: true } : undefined)
+  const look = () => (isLooking ? endLook() : looked && setLooking({ tab }))
+  const lift = (e: KeyboardEvent) => {
+    if (e.key !== " " || pressed.current === undefined) return
+    if (Date.now() - pressed.current > GLANCE_MS && isLooking) endLook()
+    pressed.current = undefined
+  }
+  // Nothing is chosen any more, or the tab is not seen.
+  const hasNoLook = looking?.tab === tab && (!active || phone || (data !== undefined && !looked))
+  useEffect(() => {
+    if (hasNoLook) setLooking(undefined)
+  }, [hasNoLook, setLooking])
+  useEffect(() => () => setLooking((now) => (now?.tab === tab ? undefined : now)), [tab, setLooking])
   const showAbout = () =>
     paths.length > 1 ? dialog("disk-several") : dialog("disk-about", { on, path: paths[0] ?? path })
   const copy = (cuts?: true) => paths.length > 0 && setCopied({ from: on, paths, ...(cuts && { cuts }) })
@@ -536,7 +565,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   })
 
   const press = (e: KeyboardEvent) => {
-    if (e.target !== e.currentTarget || e.nativeEvent.isComposing || isHolding()) return
+    if (e.nativeEvent.isComposing || isHolding()) return
     const isCommand = e.metaKey || e.ctrlKey
     // An arrow ends a name that is typed: a space after it is none of it.
     if (e.key.startsWith("Arrow")) typed.current.at = 0
@@ -595,6 +624,11 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     }
     const act = (): unknown => {
       if (isCommand) return command()
+      if (isLooking) {
+        if (e.key === "Escape") return endLook()
+        const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
+        if (by !== undefined && several.length > 0) return stepLook(by)
+      }
       if (e.key === "ArrowDown") return goRow(1)
       if (e.key === "ArrowUp") return goRow(-1)
       if (e.key === "ArrowRight" && view === "columns") {
@@ -626,7 +660,11 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       }
       if (e.key === "Home" && !isMac()) return go(-names.length)
       if (e.key === "End" && !isMac()) return go(names.length)
-      if (e.key === " " && Date.now() - typed.current.at > TYPING_MS) return look()
+      if (e.key === " " && Date.now() - typed.current.at > TYPING_MS) {
+        if (e.repeat) return
+        if (!isLooking) pressed.current = Date.now()
+        return look()
+      }
       // As in the Finder, and elsewhere as in the Explorer.
       if (e.key === "Enter") return isMac() ? rename() : openChosen()
       if (e.key === "Escape" && chosen.names.length > 0) return setChosen(NOTHING)
@@ -752,7 +790,10 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       tabIndex={0}
       aria-label={`Files in ${path}`}
       aria-activedescendant={chosen.last === undefined ? undefined : idOf({ label: tab }, chosen.last)}
-      onKeyDown={press}
+      onKeyDown={(e) => e.target === e.currentTarget && press(e)}
+      onKeyUp={lift}
+      // It goes along to the folder the person goes on in.
+      onFocus={() => looking && looking.tab !== tab && setLooking(looked && { tab })}
       onMouseDown={keepKeys}
       onPointerDown={view === "columns" ? undefined : handsOf(path, entries, chosen).onBand}
       onContextMenuCapture={menuFor}
@@ -861,6 +902,37 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
           </DropdownMenuContent>
         </ContextMenu>
       )}
+      {looked && looking?.tab === tab && (
+        <Look
+          place={place}
+          path={childOf(path, looked.name)}
+          entry={looked}
+          among={several.length > 0 ? { at: several.indexOf(looked.name), of: several.length } : undefined}
+          leaves={looking.leaves === true}
+          thumbOf={() =>
+            [...(box.current?.querySelectorAll(`[data-name="${CSS.escape(looked.name)}"]`) ?? [])]
+              .find((one) => (one as HTMLElement).dataset.in === path)
+              ?.querySelector("[data-part=thumb], [data-slot=sticker], img, svg")
+          }
+          onStep={stepLook}
+          onOpen={() => {
+            setLooking(undefined)
+            openEntry(path, looked)
+          }}
+          onClose={endLook}
+          onGone={() => setLooking((now) => (now?.tab === tab && now.leaves ? undefined : now))}
+          onKeyDown={(e) => {
+            // One that was reached with the keys is pressed with them.
+            if (
+              (e.key === " " || e.key === "Enter" || e.key === "Tab") &&
+              (e.target as Element).closest("button, a, header")
+            )
+              return
+            press(e)
+          }}
+          onKeyUp={lift}
+        />
+      )}
       {data && (!phone || data.more) && (
         <p data-part="more">
           {[
@@ -904,6 +976,8 @@ type Item = { names?: true; label: string; keys?: string; destructive?: boolean;
 
 /** So long after it led somewhere a dialog is gone. */
 const DIALOG_GOES_MS = 1000
+/** The space bar held down for longer than this ends the look when it is let go, as in the Finder. */
+const GLANCE_MS = 500
 /** So long after a letter the next one goes on with the same name. */
 const TYPING_MS = 800
 /** Keys that do something here, though maybe not now. */

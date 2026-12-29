@@ -14,7 +14,7 @@ import {
   whenOf,
 } from "@veynode/ui"
 import { getDefaultStore } from "jotai"
-import { Fragment, useEffect, useEffectEvent, useState } from "react"
+import { Fragment, useState } from "react"
 
 import { nodes, useNodes } from "../../../data/node"
 import { type Place, placeKey } from "../../../data/nodes"
@@ -25,10 +25,11 @@ import { RenameForm } from "../../../shell/RenameForm"
 import { tell } from "../../../shell/tell"
 import { homely, splitPath } from "../paths"
 import { tabIn } from "../tab-menu"
-import { step, useChosen } from "./chosen"
+import { useOpenTab } from "../use-tabs"
+import { useChosen } from "./chosen"
+import { Looked } from "./Looked"
 import { useProjects } from "./Places"
-import { Preview } from "./Preview"
-import { aboutQuery, canBrowse, diskFindQuery } from "./queries"
+import { aboutQuery, canBrowse, diskFindQuery, diskQuery } from "./queries"
 import { useListed } from "./shown"
 import { askedAtom, give, placeOf, spotName, usePut, whyNot } from "./transfer"
 import { childOf, countOf, homeOf, kindOf, nameOf, parentOf, type Spot, thingsOf, topsOf, weightOf } from "./where"
@@ -323,45 +324,37 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
   )
 }
 
-/** What is chosen in a tab, large. The arrows go on to the next one. */
+/** What is in a file, for a finger: the folder is still there behind it. `param` has the file itself. */
 export const DiskLookDialog: OverlayComponent = ({ overlay, close }) => {
   useNodes()
   const { tab, spot, place } = aboutIn(overlay.param)
-  if (!place) return <Away />
-  return <Look tab={tab} spot={spot} place={place} close={close} />
-}
-
-function Look({ tab, spot, place, close }: { tab: string; spot: Spot; place: Place; close: () => void }) {
-  const [chosen, choose] = useChosen(tab, `${spot.on} ${spot.path}`)
-  const { entries, names } = useListed(place, spot.path)
-  // Of several that are chosen it goes through these, and they stay so.
-  const several = chosen.names.length > 1 ? names.filter((name) => chosen.names.includes(name)) : []
-  const [among, goAmong] = useState<string>()
-  const at = several.length === 0 ? chosen.last : (several.find((name) => name === among) ?? several[0])
-  const entry = entries.find(({ name }) => name === at)
-  const key = useEffectEvent((e: KeyboardEvent) => {
-    const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
-    if (by === undefined && e.key !== " ") return
-    e.preventDefault()
-    e.stopPropagation()
-    if (by === undefined) {
-      if (!e.repeat) close()
-    } else if (several.length > 0) goAmong(step({ names: [], last: at }, several, by, "only").last)
-    else choose(step(chosen, names, by, "only"))
+  const { sessionId } = tabIn(tab)
+  const own = nodes.of(sessionId)
+  const open = useOpenTab(place === own ? sessionId : (place?.view.global?.session.id ?? ""))
+  const { data } = useQuery({
+    ...diskQuery(place ?? own, parentOf(spot.path) ?? "/"),
+    ...(!place && { enabled: false }),
   })
-  useEffect(() => {
-    window.addEventListener("keydown", key, { capture: true })
-    return () => window.removeEventListener("keydown", key, { capture: true })
-  }, [])
-  if (!entry) return <Title>Nothing is chosen</Title>
+  if (!place) return <Away />
+  const name = nameOf(spot.path)
+  const entry = data?.entries.find((one) => one.name === name)
+  if (!entry) return <Title>{data ? "This file is not there any more" : name}</Title>
   return (
     <>
-      <Title>
-        {nameOf(entry.name) + (several.length > 0 ? ` (${several.indexOf(entry.name) + 1} of ${several.length})` : "")}
-      </Title>
-      <div data-slot="disk-look">
-        <Preview key={entry.name} place={place} path={childOf(spot.path, entry.name)} entry={entry} />
+      <Title>{name}</Title>
+      <div data-slot="disk-look-sheet">
+        <Looked place={place} path={spot.path} entry={entry} />
       </div>
+      <Button
+        size="lg"
+        variant="outline"
+        onClick={() => {
+          close()
+          open({ kind: "file", path: spot.path, chosen: true })
+        }}
+      >
+        Open in a tab
+      </Button>
     </>
   )
 }

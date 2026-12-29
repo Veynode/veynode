@@ -1,8 +1,10 @@
 import { type QueryClient, QueryObserver, queryOptions, skipToken } from "@tanstack/react-query"
+import { MOST_PIECE } from "@veynode/protocol"
 
 import { MEDIA } from "./blobs"
-import { nodes } from "./node"
-import { streamOf } from "./streams"
+import { type NodeStore, nodes } from "./node"
+import { type Place, placeKey } from "./nodes"
+import { streamOf, streamOfChat } from "./streams"
 
 /** `grown`: it is still wanted when more was written at its end meanwhile. */
 type MediaFile = { version: string; mimeType: string; bytes: number; grown?: boolean | undefined }
@@ -46,11 +48,44 @@ export const mediaQuery = (sessionId: string, path: string, { version, mimeType,
 export const streamQuery = (sessionId: string, path: string, { version, mimeType, bytes }: MediaFile) =>
   queryOptions({
     queryKey: ["stream", sessionId, path, version],
-    queryFn: () => streamOf({ sessionId, path, version, mimeType, bytes }),
+    queryFn: () => streamOfChat({ sessionId, path, version, mimeType, bytes }),
     // Without a connection too: a player waits for that by itself.
     networkMode: "always",
     // There may be a way the next time.
     staleTime: ({ state }) => (state.data === null ? 0 : Number.POSITIVE_INFINITY),
+  })
+
+const pieceOf = (node: NodeStore, path: string, { version, bytes }: MediaFile, from: number) =>
+  node.piece({ path, version, from, bytes: Math.min(MOST_PIECE, bytes - from) })
+
+/**
+ * The address of a video or a sound anywhere on the disk of a computer, for a player. It gets it in parts where it can
+ * (`streamOf`), and else all of it comes first, if that is no more than `most`: null if it is more.
+ */
+export const diskMediaQuery = (place: Place, path: string, file: MediaFile, most: number) =>
+  queryOptions({
+    queryKey: [MEDIA, "disk", placeKey(place), path, file.version],
+    queryFn: async ({ signal }): Promise<string | null> => {
+      const { version, mimeType, bytes } = file
+      const stream = await streamOf({
+        key: JSON.stringify(["disk", placeKey(place), path, version]),
+        ...{ mimeType, bytes },
+        nodeOf: () => place.node,
+        read: (node, from) => pieceOf(node, path, file, from),
+      })
+      if (stream !== null) return stream
+      if (bytes > most) return null
+      const parts: Uint8Array<ArrayBuffer>[] = []
+      for (let from = 0; from < bytes;) {
+        signal.throwIfAborted()
+        const part = await pieceOf(place.node, path, file, from)
+        if (part.length === 0) throw new Error("This file did not come whole")
+        parts.push(part)
+        from += part.length
+      }
+      return URL.createObjectURL(new Blob(parts, { type: mimeType }))
+    },
+    staleTime: Number.POSITIVE_INFINITY,
   })
 
 /** The same for one that is to be saved. It goes on coming when the person looks at something else meanwhile. */

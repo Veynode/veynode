@@ -10,7 +10,8 @@ import { countOf, kindOf, weightOf } from "./where"
 const PICTURE = /\.(avif|gif|ico|jpe?g|png|svg|webp)$/i
 /** Twice as many px as the largest icon has. */
 const THUMB = 256
-const LARGE = 1600
+/** What a quick look asks for too: then it is here already. */
+export const LARGE = 1600
 /** Nobody reads more of a file that they have not opened. */
 const MOST_READ = 20_000
 

@@ -15,7 +15,16 @@ const WORKER_MS = 3000
 type Ask = { stream: string; from: number; to?: number | undefined }
 type Part = { data: ArrayBuffer; bytes: number; mimeType: string }
 
-type StreamedFile = { sessionId: string; path: string; version: string; mimeType: string; bytes: number }
+type StreamedFile = {
+  /** The same one, in this version. */
+  key: string
+  mimeType: string
+  bytes: number
+  /** The computer it is on now. */
+  nodeOf: () => NodeStore
+  /** What is in it from this byte on, one part at most. */
+  read: (node: NodeStore, from: number) => Promise<Uint8Array<ArrayBuffer>>
+}
 
 const files = new Map<string, StreamedFile>()
 const names = new Map<string, string>()
@@ -25,7 +34,7 @@ const cutOff = new Set<string>()
 const parts = new Map<string, Promise<Uint8Array<ArrayBuffer>>>()
 
 /**
- * An address that a player reads a file on the disk of the chat's computer from, as it needs it: the service worker
+ * An address that a player reads a file on the disk of a computer from, as it needs it: the service worker
  * passes on here what is asked for. Null where there is none, such as over http: then all of the file has to come first.
  */
 export async function streamOf(file: StreamedFile): Promise<string | null> {
@@ -33,15 +42,26 @@ export async function streamOf(file: StreamedFile): Promise<string | null> {
     ready = undefined
     return null
   }
-  const key = JSON.stringify([file.sessionId, file.path, file.version])
-  const name = names.get(key) ?? crypto.randomUUID()
-  names.set(key, name)
+  const name = names.get(file.key) ?? crypto.randomUUID()
+  names.set(file.key, name)
   files.set(name, file)
   return `${BASE}stream/${name}`
 }
 
 /** Whether a player of this address failed because the file did not come, and not for what is in it. */
 export const didNotCome = (src: string): boolean => cutOff.has(src.slice(src.lastIndexOf("/") + 1))
+
+type ChatFile = { sessionId: string; path: string; version: string; mimeType: string; bytes: number }
+
+/** The same of a file that belongs to a chat, on the computer that has the chat. */
+export const streamOfChat = ({ sessionId, path, version, mimeType, bytes }: ChatFile): Promise<string | null> =>
+  streamOf({
+    key: JSON.stringify([sessionId, path, version]),
+    mimeType,
+    bytes,
+    nodeOf: () => nodes.of(sessionId).node,
+    read: (node, from) => node.parts.ofFile({ sessionId, path, version, from }),
+  })
 
 let ready: Promise<boolean> | undefined
 
@@ -97,12 +117,12 @@ function partOf(name: string, file: StreamedFile, from: number): Promise<Uint8Ar
   return part
 }
 
-async function bring({ sessionId, path, version }: StreamedFile, from: number): Promise<Uint8Array<ArrayBuffer>> {
+async function bring({ nodeOf, read }: StreamedFile, from: number): Promise<Uint8Array<ArrayBuffer>> {
   const until = Date.now() + AWAY_MS
   while (true) {
-    const { node } = nodes.of(sessionId)
+    const node = nodeOf()
     try {
-      return await node.parts.ofFile({ sessionId, path, version, from })
+      return await read(node, from)
     } catch (error) {
       if (!(error instanceof Disconnected) || !(await isBack(node, until - Date.now()))) throw error
     }

@@ -17,6 +17,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 
 import { answerOf, find, isWindows, plainPath } from "../programs";
 import { readFile, versionOf } from "./file";
+import { systemLook } from "./system-look";
 
 /** More would be long to send and to draw. */
 const MOST_LISTED = 5000;
@@ -109,10 +110,18 @@ async function entryOf(folder: string, name: string): Promise<DiskEntry[]> {
 
 /** What a page shows of a file without opening it. `within`: as in `readFile`. */
 export async function lookOnDisk(path: string, within?: Size): Promise<FileContent> {
+  const at = rooted(path);
   // Without a known version there is always an answer.
-  return (await readFile(rooted(path), undefined, within).catch((error: unknown) => {
+  const file = (await readFile(at, undefined, within).catch((error: unknown) => {
     throw refused(error, basename(path));
   }))!;
+  // The text of an RTF is not what somebody wrote in it.
+  if (!within || !(file.kind === "text" ? /\.rtf$/i.test(at) : file.kind === "other" && file.why === "format"))
+    return file;
+  const drawn = await systemLook(at, within).catch(() => undefined);
+  if (!drawn) return file;
+  const { mimeType, bytes, of } = drawn;
+  return { kind: "picture", version: file.version, mimeType, data: bytes.toString("base64"), of };
 }
 
 /** A folder with very much in it is not counted to its end. */

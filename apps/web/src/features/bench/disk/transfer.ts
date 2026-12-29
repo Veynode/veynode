@@ -11,6 +11,7 @@ import { unsent } from "../../../data/unsent"
 import { useAppNavigator } from "../../../navigation"
 import { connected } from "../../../shell/connected"
 import { tell } from "../../../shell/tell"
+import { writingInOf } from "../chat/use-editing"
 import { canBrowse, disksOf, showNow } from "./queries"
 import { childOf, goesTo, type Held, homeOf, isCopy, nameOf, OUTSIDE, parentOf, type Spot, thingsOf } from "./where"
 
@@ -507,12 +508,20 @@ export const dragBack = (isBack: boolean): void =>
 /** What the person has copied with the keys or the menu, for any folder of any computer. `cuts`: it moves there. */
 export const copiedAtom = atom<(Held & { cuts?: true | undefined }) | undefined>(undefined)
 
+/** Why nothing of `from` can go to a chat on `to`. On the same computer only the path is added. */
+export const whyForChat = (from: Place, to: Place): string | undefined => (from === to ? undefined : whyNot(from, to))
+
 /** What would become of them over a chat. */
-export function saysOfChat(held: Held, chat: string): { says: string; can: boolean } | undefined {
+export function saysOfChat(
+  held: Held,
+  chat: string,
+  folders: readonly string[] = [],
+): { says: string; can: boolean } | undefined {
   const [from, there] = [placeOf(held.from), nodes.of(chat)]
   const session = sessionIn(there, chat)
   if (!from || !session?.agent) return undefined
-  const why = whyNot(from, there)
+  if (folders.length > 0) return { says: "Only files can be added to a chat", can: false }
+  const why = whyForChat(from, there)
   if (why !== undefined) return { says: why, can: false }
   const name = there.view.agents.find(({ id }) => id === session.agent)?.name ?? session.agent
   return { says: `Give to ${name}`, can: true }
@@ -524,7 +533,8 @@ const sessionIn = ({ view: { sessions, sides } }: Place, chat: string): Session 
 export function give({ from: key, paths }: Held, chat: string, tab?: string): void {
   const [from, there] = [placeOf(key), nodes.of(chat)]
   if (!from) return
-  if (from === there) return paths.forEach((path) => unsent.addFile(chat, path))
+  const into = writingInOf(chat)
+  if (from === there) return paths.forEach((path) => unsent.addFile(into, path))
   const why = whyNot(from, there)
   if (why !== undefined || from.device === undefined) return tell(new Error(why))
   const { node } = there
@@ -535,7 +545,7 @@ export function give({ from: key, paths }: Held, chat: string, tab?: string): vo
     await node.request("disk/copy", { id, from: device, paths, to: { chat } })
     return true
   }).then((copied) => (copied?.made ?? []).map((path) => attachPath(path)))
-  unsent.addComing(chat, things, coming, { giveUp: () => stopCopy(node, id) }).catch(tell)
+  unsent.addComing(into, things, coming, { giveUp: () => stopCopy(node, id) }).catch(tell)
 }
 
 export const stopCopy = (node: NodeStore, id: string): void => void node.request("disk/stop", { id }).catch(tell)

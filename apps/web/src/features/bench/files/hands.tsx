@@ -63,7 +63,7 @@ export function WithMenu({ session: { id, cwd, agent }, children }: { session: S
       {talk.mark}
       {row && (
         <DropdownMenuContent className="w-52">
-          {agent !== undefined && (
+          {agent !== undefined && !row.folder && (
             <DropdownMenuItem
               onClick={() => {
                 give({ from, paths: [row.path] }, id)

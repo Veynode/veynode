@@ -717,6 +717,12 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   /** What can be done with what is chosen, or with the folder itself. */
   const [about, setAbout] = useState<"chosen" | "folder">("folder")
   const [only] = chosen.names.length === 1 ? entries.filter(({ name }) => name === chosen.names[0]) : []
+  const allFiles =
+    chosen.names.length > 0 &&
+    chosen.names.every((name) => {
+      const entry = entries.find((one) => one.name === name)
+      return entry !== undefined && !entry.folder
+    })
   const weight = entries.reduce((sum, { name, bytes }) => (chosen.names.includes(name) ? sum + bytes : sum), 0)
   const items: (Item | "line")[] =
     about === "folder"
@@ -775,7 +781,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
           "line",
           { label: "Send to…", onChoose: send },
           ...(canSave ? [{ label: "Download", onChoose: save }] : []),
-          ...(session.agent === undefined ? [] : [{ label: "Add to this chat", onChoose: addToChat }]),
+          ...(session.agent === undefined || !allFiles ? [] : [{ label: "Add to this chat", onChoose: addToChat }]),
         ]
   /** What was chosen in the menu, which is done once that is gone. */
   const picked = useRef<Item>(undefined)

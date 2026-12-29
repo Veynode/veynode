@@ -1,7 +1,7 @@
 import type { DesktopSystem } from "@veynode/protocol"
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react"
 
-import { isHolding } from "../bench/disk/held"
+import { isHolding, isOverTaker } from "../bench/disk/held"
 import { fingerEnds } from "../../shell/finger-ends"
 import { glide } from "../../shell/pad/glide"
 import { reachOf, trackpad, type Way } from "../../shell/pad/trackpad"
@@ -43,8 +43,8 @@ function pictureIn(canvas: HTMLCanvasElement, size: Size) {
 const BELOW_TOP = 0.05
 
 /**
- * Where the mouse is on the picture, or the nearest place on it. `drags`: something on a Mac. Held on its
- * menu bar it would open Mission Control, and the way to the tabs of this page goes over that edge.
+ * Where the mouse is on the picture, or the nearest place on it. `drags`: files on a Mac, as far as anybody can tell.
+ * Held on its menu bar they would open Mission Control, and the way to the tabs of this page goes over that edge.
  */
 export function placeOn(canvas: HTMLCanvasElement, size: Size, mouse: Place, drags: boolean): Place {
   const { left, top, width, height } = pictureIn(canvas, size)
@@ -238,7 +238,13 @@ export function useHands({
 
     const follow = (e: Pick<PointerEvent, "clientX" | "clientY">) => {
       if (!size.current) return
-      point(placeOn(el, size.current, { x: e.clientX, y: e.clientY }, system === "mac" && clicked === 1))
+      // A menu, a window or a selection that only slips over the edge stays at it.
+      const drags =
+        system === "mac" &&
+        clicked === 1 &&
+        isFromBelow &&
+        isOverTaker(e.clientX, e.clientY, el.closest("[data-takes]"))
+      point(placeOn(el, size.current, { x: e.clientX, y: e.clientY }, drags))
     }
     const isIn = (e: Pick<PointerEvent, "clientX" | "clientY">) => {
       const box = el.getBoundingClientRect()
@@ -317,6 +323,8 @@ export function useHands({
     })
     /** Of the mouse. When several were down, the end is told of the last one only. */
     let clicked: number | undefined
+    /** It was pressed below the menu bar. */
+    let isFromBelow = false
     const down = (e: PointerEvent) => {
       if (!(e.currentTarget instanceof HTMLElement) || !(e.target instanceof Element)) return
       e.currentTarget.setPointerCapture(e.pointerId)
@@ -343,6 +351,7 @@ export function useHands({
       follow(e)
       // The computer knows no others, such as the one that goes back.
       clicked = pressed[e.button]
+      isFromBelow = at.current.y > BELOW_TOP
       if (clicked === undefined) return
       tellModifiers(e)
       button(true, clicked)

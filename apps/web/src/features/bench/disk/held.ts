@@ -96,8 +96,11 @@ export function returnsAt(element: HTMLElement | null, keep: () => (() => void) 
 }
 
 const TAKES = "[data-drop], [data-tab], [data-strip], [data-chat], [data-session], [data-takes]"
-/** Whether files that are held there are over something that may take them. */
-export const isOverTaker = (x: number, y: number): boolean => document.elementFromPoint(x, y)?.closest(TAKES) != null
+/** Whether files that are held there are over something that may take them, and that is not in `from`. */
+export function isOverTaker(x: number, y: number, from: Element | null): boolean {
+  const under = document.elementFromPoint(x, y)
+  return under?.closest(TAKES) != null && !from?.contains(under)
+}
 
 type Found = { under: Element; element?: HTMLElement; target?: Target | "strip" | Taker; over?: Over }
 function find(files: Files): Found | undefined {

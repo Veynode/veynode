@@ -66,6 +66,8 @@ export function useComposerStacked(editor: RefObject<HTMLTextAreaElement | null>
   useLayoutEffect(() => {
     const words = editor.current
     if (!words) return
+    // The observer says it too, a frame later, and would end a glide that has begun by then.
+    setWidth(words.clientWidth)
     const observer = new ResizeObserver(() => setWidth(words.clientWidth))
     observer.observe(words)
     return () => observer.disconnect()

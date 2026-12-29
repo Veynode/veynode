@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { AgentComposer } from "@veynode/chat"
+import { AgentComposer, type Leaving } from "@veynode/chat"
 import { nothingUnsent, promptOf, type Unsent } from "@veynode/chat/log"
 import { useMode, usePage, useStackState } from "@veynode/navigation/react"
 import { FOLDERS_SINCE, type PromptContent, type Session } from "@veynode/protocol"
@@ -25,7 +25,7 @@ import { PastChatsButton } from "../agents/PastChatsButton"
 import { useBenchComes, useSessionLink } from "../agents/session-link"
 import { useEarlier } from "../agents/use-earlier"
 import { likeIn, wantedIn, writesAtOnceAtom } from "../../shell/new-chat"
-import { startTransition, takeOver } from "../agents/start-transition"
+import { startChat, takeOver } from "../agents/start-transition"
 import { useOpenPicture } from "../bench/chat/PictureOverlay"
 import { useOpenUnsent } from "../bench/chat/UnsentOverlays"
 import { useConfigure } from "../bench/chat/use-configure"
@@ -199,6 +199,8 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
   const folders = new Set([...used, ...foldersIn(earlier.chats)])
   // Who comes back while it is still on its way sees it, too.
   const [first, setFirst] = useState(() => (written[0].starting ? firstOf(promptOf(written[0])) : undefined))
+  /** The chat is there, and it is just about to be sent. */
+  const [leaves, setLeaves] = useState<{ left: Leaving | undefined }>()
   // What is written after it, for the chat.
   const [next, setNext] = useState(nothingUnsent)
   const latest = useRef(next)
@@ -207,7 +209,14 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
     const from = navigator.getState().stack.at(-1)?.key
     const one = firstOf(prompt)
     keepSent(queries, NEW_CHAT, prompt)
-    const isThere = startTransition(NEW_CHAT, () => setFirst(one))
+    const isThere = startChat(
+      NEW_CHAT,
+      (left) => {
+        setLeaves({ left })
+        setFirst(one)
+      },
+      () => setLeaves(undefined),
+    )
     try {
       const sessionId = await place.node.begin(agentId, cwd, prompt, more, one.id)
       keepSent(queries, sessionId, prompt)
@@ -243,9 +252,10 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
             place={place}
             agent={offered}
             cwd={cwd}
-            first={first}
+            first={leaves ? undefined : first}
+            leaving={leaves?.left}
             // Nothing can be sent before the first is there.
-            unsent={[{ ...next, starting: true }, changeNext]}
+            unsent={[{ ...(leaves ? written[0] : next), starting: true }, changeNext]}
             state={state}
             mentions={mentions}
             onConfigure={onConfigure}

@@ -37,6 +37,7 @@ type Preference =
   | "desktop-microphone"
   | "desktop-shortcuts"
   | "desktop-zoom-hint"
+  | "desktop-slide-hint"
   | "trackpad-found"
   | "unsaved-code"
   | "move-brings-env"

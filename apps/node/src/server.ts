@@ -1227,6 +1227,7 @@ export function serve(options: ServerOptions) {
     "app/call": ({ sessionId, appId, tool, arguments: args, ...how }) =>
       sessions.get(sessionId).apps.call(appId, tool, args, how),
     "app/read": (params) => sessions.get(params.sessionId).apps.read(params.appId, params.uri),
+    "app/file": async ({ sessionId, appId, uri }) => ({ path: await sessions.get(sessionId).apps.file(appId, uri) }),
     "app/note": (params) => {
       sessions.get(params.sessionId).apps.note(params.appId, params.text, params.pressed);
       return null;

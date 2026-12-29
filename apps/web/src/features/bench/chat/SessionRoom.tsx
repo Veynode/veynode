@@ -268,6 +268,7 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
                   context={context}
                   onPicture={openUnsentPicture}
                   onOpen={openUnsent}
+                  drawPoster={parts.drawPoster}
                 />
               </div>
             }

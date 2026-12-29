@@ -855,6 +855,59 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     object-position: center top;
   }
 }
+/* A video on the chat's computer, in the composer: as an element of a page has its picture. */
+[data-slot="card-video"] {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 56px;
+  height: 40px;
+  margin-left: 8px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #000;
+
+  > img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  > svg {
+    position: relative;
+    width: 20px;
+    height: 20px;
+    padding: 5px;
+    border-radius: var(--corner-round);
+    background: rgb(48 48 48 / 0.75); /* as on a video in the talk */
+    color: #fff;
+    fill: currentColor;
+  }
+  /* Without a picture it has the sticker that other files have: there is no room to say why. */
+  &:has([data-slot="video-why"]) {
+    width: 40px;
+    background: none;
+
+    > svg {
+      display: none;
+    }
+  }
+  [data-slot="video-why"] {
+    inset: 0;
+    gap: 0;
+    font-size: 0;
+
+    > svg {
+      scale: 1.6;
+    }
+  }
+}
+/* No wider than its card, or the button that takes it out stands beside that. */
+[data-attached]:has([data-slot="composer-pictured"]) {
+  max-width: min(100%, 288px);
+}
 /* A text that went with a message. It opens in its own panel, as wide as a bubble gets. */
 [data-slot="sent-text"] {
   overflow: hidden;

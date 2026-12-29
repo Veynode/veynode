@@ -1,6 +1,6 @@
-import type { Command, PromptContent, SessionState } from "@veynode/protocol"
+import { type Command, mediaType, type PromptContent, type SessionState } from "@veynode/protocol"
 import { Spinner, toast } from "@veynode/ui"
-import { XIcon } from "lucide-react"
+import { PlayIcon, XIcon } from "lucide-react"
 import {
   type ComponentProps,
   use,
@@ -24,7 +24,7 @@ import { askedAfresh, commandsIn, withCommand } from "./commands"
 import { ComposerSettings, ConfigBar, type ConfigBarProps } from "./ConfigBar"
 import { apartFrom, erasedAt, farIn, MentionIconContext, mentionsIn, PathIcon } from "./mentions"
 import { looksAs } from "./look"
-import { isPictured, shownOf, unsentId } from "./pictures"
+import { type DrawPoster, isPictured, shownOf, unsentId } from "./pictures"
 import { CardPicture } from "./PictureTiles"
 import { askedAside } from "./prompt-text"
 import type { OtherAgent } from "./SettingSheet"
@@ -97,6 +97,8 @@ export type AgentComposerProps = {
   onPicture?: ((id: string) => void) | undefined
   /** Something else that is not sent was pressed: words, or a video or a sound. Its id is as that of a picture. */
   onOpen?: ((id: string, as: "text" | "media") => void) | undefined
+  /** Draws a picture out of a video on the chat's computer. Keep it the same function. */
+  drawPoster?: DrawPoster | undefined
 }
 
 const notKnown = { details: null }
@@ -130,6 +132,7 @@ export function AgentComposer({
   end,
   onPicture,
   onOpen,
+  drawPoster,
 }: AgentComposerProps) {
   const own = useState(nothingUnsent)
   const [{ text, attached, named = [], starting, reading }, change] = unsent ?? own
@@ -439,6 +442,19 @@ export function AgentComposer({
                             className="pr-6 pl-2.5"
                           />
                         </div>
+                      ) : drawPoster && one.content.type === "path" && isVideo(one.content.path) ? (
+                        <FileCard
+                          one={one}
+                          onOpen={onOpen && ((as) => onOpen(unsentId(i), as))}
+                          sticker={null}
+                          before={
+                            <span data-slot="card-video">
+                              {drawPoster(one.content.path)}
+                              <PlayIcon />
+                            </span>
+                          }
+                          className="min-w-0 pr-6 pl-2.5"
+                        />
                       ) : (
                         <FileCard
                           one={one}
@@ -511,12 +527,24 @@ type FileCardProps = Pick<ComponentProps<typeof AttachedFile>, "detail" | "stick
   one: Attachment
   onPicture?: (() => void) | undefined
   onOpen: ((as: "text" | "media") => void) | undefined
+  /** Stands at its head. */
+  before?: ReactNode
 }
 
+const isVideo = (path: string) => mediaType(path)?.startsWith("video/") === true
+
 /** A file that goes along. A press opens it where there is something to see, to read or to play. */
-function FileCard({ one, onPicture, onOpen, ...look }: FileCardProps) {
+function FileCard({ one, onPicture, onOpen, before, ...look }: FileCardProps) {
   const { name, size, content } = one
-  const file = <AttachedFile name={name} {...(content.type === "path" ? { path: content.path } : { size })} {...look} />
+  const card = <AttachedFile name={name} {...(content.type === "path" ? { path: content.path } : { size })} {...look} />
+  const file = before ? (
+    <div data-slot="composer-pictured">
+      {before}
+      {card}
+    </div>
+  ) : (
+    card
+  )
   const as = looksAs(one)
   const open = onPicture && isPictured(one) ? onPicture : onOpen && as && (() => onOpen(as))
   if (!open) return file

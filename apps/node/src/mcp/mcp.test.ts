@@ -6,14 +6,17 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
   unlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { KnownAgents } from "../acp/known-agents";
 import { Desktop } from "../bench/desktop";
@@ -459,6 +462,34 @@ test("an App whose note the person took away can still tell the agent something 
   expect(await turn(sessionId, "prompt")).toEqual(["prompt"]);
   await ask("app/note", { sessionId, appId, text: "4 games are on", pressed: false });
   expect(((await turn(sessionId, "prompt")) as string[]).at(-1)).toContain("4 games are on");
+});
+
+test("an App gives the chat a video that was just made, and nothing else of the disk", async () => {
+  const { ask, sessionId, appId } = await withApp();
+  const folder = join(home, "captures");
+  mkdirSync(folder);
+  const made = (name: string) => {
+    const path = join(realpathSync(folder), name);
+    writeFileSync(path, "film");
+    return path;
+  };
+  const give = (path: string) => ask("app/file", { sessionId, appId, uri: pathToFileURL(path).href });
+  const film = made("Screen (1).mp4");
+  expect(await refusal(ask("file/read", { sessionId, path: film }))).toContain("outside");
+  expect(await give(film)).toEqual({ path: film });
+  expect(await ask("file/read", { sessionId, path: film })).toMatchObject({ kind: "media", mimeType: "video/mp4" });
+
+  expect(await refusal(give(made("secret.txt")))).toContain("Only a video");
+  const old = made("old.mp4");
+  utimesSync(old, 1, 1);
+  expect(await refusal(give(old))).toContain("older than the App");
+  // By what it leads to, and not by what it is called.
+  const link = join(folder, "link.mp4");
+  symlinkSync(join(folder, "secret.txt"), link);
+  expect(await refusal(give(link))).toContain("Only a video");
+  expect(await refusal(ask("app/file", { sessionId, appId, uri: "file://elsewhere/a.mp4" }))).toContain(
+    "this computer",
+  );
 });
 
 test("what the person does live in an App goes to its server, and into neither the log nor the next prompt", async () => {

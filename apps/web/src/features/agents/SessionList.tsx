@@ -27,9 +27,11 @@ import { ArchiveIcon, CheckIcon, ChevronDownIcon, EllipsisIcon, MousePointerClic
 import {
   type KeyboardEvent,
   memo,
+  type PointerEvent,
   type ReactNode,
   type Ref,
   type RefObject,
+  type TouchEvent,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -46,6 +48,7 @@ import { later } from "../../shell/later"
 import { NEW_CHAT_HERE, startIn } from "../../shell/new-chat"
 import { RowMenu } from "../../shell/RowMenu"
 import { useLift } from "../../shell/use-lift"
+import { useSwipe } from "../../shell/use-swipe"
 import { isIn, useDropZone } from "../bench/carry"
 import { canTake } from "../bench/send-tab"
 import { useSendTab } from "../bench/use-tabs"
@@ -64,10 +67,12 @@ import { SessionHoverCard, type SessionPreview } from "./SessionHoverCard"
 import { useSessionLink } from "./session-link"
 import { markWords, StatusMark } from "./StatusMark"
 import { StartedToggle } from "./StartedToggle"
+import { SwipeButtons } from "./SwipeButtons"
 import { TitleField } from "./TitleField"
 import { isArchived, isBusy, useArchiving } from "./use-archive"
 import { useHold } from "./use-hold"
 import { useHop } from "./use-hop"
+import { setPinned, takesPins } from "./use-pin"
 
 /** Out of sight, so nothing waits for it, and the list is there without it. */
 const FirstTalk = later(
@@ -114,7 +119,8 @@ type Hands = {
   step: (list: string, id: string, by: number) => void
   /** Shows those that a chat began, or hides them. */
   unfold: (id: string) => void
-  archive: (session: Session) => void
+  /** Says whether it is away now. */
+  archive: (session: Session) => Promise<boolean>
 }
 
 /** Advances once a minute while visible, so compact relative ages stay current without per-row timers. */
@@ -161,10 +167,11 @@ export function SessionList() {
   /** When each chat came, as it was when the hand came upon the list: until that goes they stay where they are. */
   const [held, setHeld] = useState<ReadonlyMap<string, number>>()
 
-  // Not passive, and there before the touch: a lifted row must keep the list from scrolling.
+  // Not passive, and there before the touch: a row that is lifted or swiped must keep the list from scrolling.
   useEffect(() => {
     const el = box.current
-    const touch = (e: TouchEvent) => el?.querySelector("[data-lifted]") && e.cancelable && e.preventDefault()
+    const touch = (e: globalThis.TouchEvent) =>
+      el?.querySelector("[data-lifted], [data-swiping]") && e.cancelable && e.preventDefault()
     el?.addEventListener("touchmove", touch, { passive: false })
     return () => el?.removeEventListener("touchmove", touch)
   }, [isFolded])
@@ -394,12 +401,18 @@ function FolderGroup(props: {
     return saysWhere && at.id !== undefined ? at.name : undefined
   }
   const chats = useRef<HTMLDivElement>(null)
-  const lift = useLift({ axis: "y", onLift: () => hands.lift(FOLDERS), onDrop: (keep) => hands.drop(FOLDERS, keep) })
+  const lift = useLift({
+    axis: "y",
+    within: props.list,
+    onLift: () => hands.lift(FOLDERS),
+    onDrop: (keep) => hands.drop(FOLDERS, keep),
+  })
   const ids = props.shown.map(({ id }) => id)
   const isOpenInside = inside.some(({ id }) => id === props.open)
   return (
     <SidebarMenuItem
-      className={lift.up ? "rounded-lg bg-(--raised) shadow-lg" : ""}
+      // On a phone it hides what comes above it until it has slid down off that.
+      className={lift.up ? "rounded-lg bg-(--raised) shadow-lg" : "max-md:bg-(--stack-page-bg)"}
       // Those that are pinned stay at the top.
       render={
         place && (
@@ -410,7 +423,6 @@ function FolderGroup(props: {
             layoutDependency={layout}
             transition={transitions.settle}
             dragTransition={DROP}
-            dragConstraints={props.list}
             tabIndex={undefined}
             {...lift.item}
           />
@@ -448,6 +460,7 @@ function FolderGroup(props: {
                   isUnfolded: props.unfolded.includes(session.id),
                   node: placeOf.get(session.id)!.node,
                   online: placeOf.get(session.id)!.view.status === "online",
+                  canPin: takesPins(placeOf.get(session.id)!),
                   isHeld: isPlaceHeld(placeOf.get(session.id)!),
                   computer: computerOf(session.id),
                   open: props.open === session.id,
@@ -490,6 +503,8 @@ const SessionRow = memo(function SessionRow(props: {
   isUnfolded: boolean
   node: Place["node"]
   online: boolean
+  /** Its computer keeps which chats are pinned. */
+  canPin: boolean
   /** It is, or was until just now and is tried again. */
   isHeld: boolean
   /** The name of the one it is on, where nothing else says it. */
@@ -517,12 +532,25 @@ const SessionRow = memo(function SessionRow(props: {
   const [renaming, setRenaming] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const isActiveState = mark === "running" || mark === "waiting"
-  const canTick = !phone && online && session.agent !== undefined && !isBusy(session) && !renaming && !isBlocked
+  const canArchive = online && session.agent !== undefined && !isBusy(session)
+  const canTick = !phone && canArchive && !renaming && !isBlocked
   const canMore = !phone && !canTick && !renaming && !isBlocked && !uses && !isActiveState
   const isMenuOpen = canMore && menuOpen
   const hasAction = canTick || canMore
   const showAge = !phone && !renaming && !uses && !isActiveState && age !== undefined
-  const lift = useLift({ axis: "y", onLift: () => hands.lift(folder), onDrop: (keep) => hands.drop(folder, keep) })
+  const lift = useLift({
+    axis: "y",
+    within: props.list,
+    onLift: () => hands.lift(folder),
+    onDrop: (keep) => hands.drop(folder, keep),
+  })
+  const pins = props.canPin && session.parentSessionId === undefined
+  const swipe = useSwipe({
+    buttons: phone ? Number(pins) + Number(canArchive) : 0,
+    goesFull: canArchive,
+    // It comes back when it is asked about first, or did not work.
+    onFull: () => void hands.archive(session).then((isAway) => isAway || swipe.shut()),
+  })
   const icon = useHop(online ? Number(session.status === "waiting") : undefined)
   // As a tab of the bench is moved, but up and down.
   const key = (e: KeyboardEvent) => {
@@ -540,10 +568,35 @@ const SessionRow = memo(function SessionRow(props: {
     <RowMenu
       overlay="chat"
       param={session.id}
-      onOpen={lift.onMenu}
+      onOpen={() => {
+        const opens = lift.onMenu()
+        if (opens && swipe.isOpen) swipe.shut()
+        return opens
+      }}
       row={
         <SidebarMenuSubItem
           {...lift.handle}
+          onPointerDown={(e: PointerEvent<HTMLLIElement>) => {
+            if (!swipe.isOpen) lift.handle.onPointerDown(e)
+            swipe.handle.onPointerDown(e)
+          }}
+          onPointerMove={(e: PointerEvent<HTMLLIElement>) => {
+            lift.handle.onPointerMove(e)
+            swipe.handle.onPointerMove(e)
+          }}
+          onPointerUp={(e: PointerEvent<HTMLLIElement>) => {
+            lift.handle.onPointerUp(e)
+            swipe.handle.onPointerUp(e)
+          }}
+          onPointerCancel={() => {
+            lift.handle.onPointerCancel()
+            swipe.handle.onPointerCancel()
+          }}
+          onTouchEnd={(e: TouchEvent<HTMLLIElement>) => {
+            lift.handle.onTouchEnd(e)
+            swipe.handle.onTouchEnd(e)
+          }}
+          data-swiped={swipe.isOut || undefined}
           data-chat-row
           data-asks={asks || undefined}
           data-blocked={(isBlocked && !asks) || undefined}
@@ -561,7 +614,6 @@ const SessionRow = memo(function SessionRow(props: {
               layoutDependency={props.layout}
               transition={transitions.settle}
               dragTransition={DROP}
-              dragConstraints={props.list}
               tabIndex={undefined}
               onDrag={(_, { point }) => over(point.y)}
               {...lift.item}
@@ -639,7 +691,7 @@ const SessionRow = memo(function SessionRow(props: {
           aria-label={NAMES.archive}
           onPointerDown={(press) => press.stopPropagation()}
           // The next row comes under the pointer: a double click is for this one only.
-          onClick={({ detail }) => detail < 2 && hands.archive(session)}
+          onClick={({ detail }) => detail < 2 && void hands.archive(session)}
         >
           <CheckIcon />
         </button>
@@ -677,6 +729,30 @@ const SessionRow = memo(function SessionRow(props: {
           }
           isOpen={props.isUnfolded}
           onPress={() => hands.unfold(session.id)}
+        />
+      )}
+      {swipe.isOut && (
+        <SwipeButtons
+          isFull={swipe.isFull}
+          pin={
+            pins
+              ? {
+                  isPinned: session.pinnedAt !== undefined,
+                  change: () => {
+                    swipe.shut()
+                    setPinned(node, session, session.pinnedAt === undefined)
+                  },
+                }
+              : undefined
+          }
+          archive={
+            canArchive
+              ? () => {
+                  swipe.shut()
+                  void hands.archive(session)
+                }
+              : undefined
+          }
         />
       )}
     </RowMenu>

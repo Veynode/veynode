@@ -2,6 +2,7 @@ import {
   type EnvChange,
   MOVES_SINCE,
   SETS_UP_SINCE,
+  type MoveSent,
   type Method,
   type Params,
   type PlacesThere,
@@ -52,7 +53,7 @@ import {
   stateOf,
   unpack,
 } from "./moving-git";
-import { LostAnswer } from "./others";
+import { LostAnswer, type OnSent } from "./others";
 
 type Options = {
   sessions: Sessions;
@@ -71,7 +72,14 @@ type Options = {
   device: () => string | undefined;
   /** Those a chat can have here. */
   agents: () => { id: string; name: string }[];
-  ask: <M extends Method>(computer: string, since: number, method: M, params: Params<M>) => Promise<Results[M]>;
+  ask: <M extends Method>(
+    computer: string,
+    since: number,
+    method: M,
+    params: Params<M>,
+    onSent?: OnSent,
+  ) => Promise<Results[M]>;
+  onSent: (moves: MoveSent[]) => void;
 };
 
 /** An agent that is done may begin again at once, such as when something in the background is over. */
@@ -142,6 +150,9 @@ class NotYet extends Error {
   }
 }
 
+/** Nearly all of it goes in base64. The person knows how large their files are, and not that. */
+const rawOf = (bytes: number): number => Math.round((bytes * 3) / 4);
+
 /** Undefined for what is not in the home folder. */
 function inHome(path: string): string | undefined {
   const way = relative(homedir(), path);
@@ -161,6 +172,9 @@ export class Moving {
   #lastTaken: Promise<unknown> = Promise.resolve();
   /** Those that another computer may have, while it is asked. */
   readonly #settling = new Map<string, Promise<Session | undefined>>();
+
+  /** How far those are that are on their way. */
+  readonly #sent = new Map<string, MoveSent>();
 
   /** Those that go back to where they were: who presses twice means one move. */
   readonly #goingBack = new Map<string, Promise<Results["session/move_back"]>>();
@@ -524,7 +538,8 @@ export class Moving {
     };
     chat.leaves(leaving, { stays, env: Object.fromEntries(envTold) } satisfies Told);
     try {
-      const taken = await ask(to, MOVES_SINCE, "session/take", given);
+      const onSent: OnSent = (done, bytes) => this.#tellSent(sessionId, { done: rawOf(done), bytes: rawOf(bytes) });
+      const taken = await ask(to, MOVES_SINCE, "session/take", given, onSent).finally(() => this.#tellSent(sessionId));
       this.#hasLeft(chat, leaving, taken, !(await this.#isFolderAsItWas(chat, leaving)));
       return taken;
     } catch (error) {
@@ -533,6 +548,13 @@ export class Moving {
       if (chat.leavingNow) chat.leaves(undefined);
       throw error;
     }
+  }
+
+  /** Without `sent` it is on its way no more. */
+  #tellSent(sessionId: string, sent?: Omit<MoveSent, "sessionId">): void {
+    if (sent) this.#sent.set(sessionId, { sessionId, ...sent });
+    else if (!this.#sent.delete(sessionId)) return;
+    this.#options.onSent([...this.#sent.values()]);
   }
 
   /** On a slow line the person may have saved something meanwhile, which is not there then. */

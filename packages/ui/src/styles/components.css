@@ -767,6 +767,15 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
 [data-slot="toast-detail"] {
   color: var(--muted-foreground);
 }
+[data-slot="toast"] [data-slot="progress"] {
+  margin: 6px 0 4px;
+  & + [data-slot="toast-detail"] {
+    font-variant-numeric: tabular-nums;
+  }
+}
+[data-slot="toast"] [data-slot="progress-track"] {
+  height: 4px;
+}
 /* The name of what is gone may be long; that it is gone, and Undo, are what counts. */
 [data-slot="toast"][data-type="undo"] [data-slot="toast-detail"] {
   overflow: hidden;

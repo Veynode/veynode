@@ -69,6 +69,16 @@ test("the other end goes along from one kind to the other, and back only with th
   expect(rtc.all[0]!.heard[0]).toEqual(offer);
 });
 
+test("whoever widens a line hears when it is wide, whichever kind it is of", () => {
+  let told = 0;
+  const wide: Dial = () => ({ signal: () => {}, send: () => {}, widen: (then) => (then?.(), true), close: () => {} });
+  const line = either(wide, wide)({} as LineEvents, false);
+  line.signal({ type: "offer", sdp: "" });
+  line.widen!(() => told++);
+  nearElse(wide, wide)({} as LineEvents, true).widen!(() => told++);
+  expect(told).toBe(2);
+});
+
 test("of ways that answer as fast the one that carries more is taken, and none that carries nothing", async () => {
   jest.useRealTimers();
   const { promise: used, resolve } = Promise.withResolvers<string>();

@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query"
 import { DISK_SINCE, type Results, type Route, ROUTES_SINCE } from "@veynode/protocol"
 
+import { routeTo } from "../../data/far/routes"
 import { HOSTED } from "../../data/hosted"
 import { node } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
@@ -46,8 +47,7 @@ const ROUTE_MS = 3000
 export const routeQuery = ({ id = "", view }: Place) =>
   queryOptions({
     queryKey: ["route", id],
-    queryFn: async (): Promise<Route | null> =>
-      HOSTED ? (await import("../../data/far/call")).routeTo(id) : node.request("computer/route", { id }),
+    queryFn: async (): Promise<Route | null> => (HOSTED ? routeTo(id) : node.request("computer/route", { id })),
     enabled: id !== "" && view.status === "online" && (HOSTED || node.view().protocol >= ROUTES_SINCE),
     refetchInterval: ROUTE_MS,
     gcTime: 0,

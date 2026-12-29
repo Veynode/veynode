@@ -231,7 +231,7 @@ export type ServerOptions = {
   config: ConfigStore;
   suggested: SuggestedApps;
   /** Where the other computers in the local network connect. */
-  peers: Pick<DevicesOptions, "port" | "addresses">;
+  peers: Pick<DevicesOptions, "port" | "addresses" | "dial">;
   /** Where else on this computer something of Veynode's listens, which no other computer may get at as if it were here. */
   ownPorts?: (() => number[]) | undefined;
   /** Undefined in development: there is nothing to put another version in the place of. */
@@ -732,6 +732,7 @@ export function serve(options: ServerOptions) {
       catchUp: async (chat) => await following.catchUp(chat),
     },
     ask: (...asked) => others.ask(...asked),
+    onSent: (moves) => toAll({ event: "moves", moves }),
     isOnline: (id) => devices.list().some((one) => one.id === id && one.online),
     stayAwake: (id, why) => awake.set(`move ${id}`, why === "works", why === "asks"),
     onGone: (id, taken, computer, changed) =>
@@ -793,12 +794,12 @@ export function serve(options: ServerOptions) {
   });
 
   const devices = new Devices({
+    dial,
     ...options.peers,
     store: options.account,
     devices: () => account.devices(),
     name,
     serve: serveRemote,
-    dial,
     hasLines: () => config.get().directLines,
     onChange: () => {
       const told: NodeMessage = { event: "computers", ...devicesNow() };

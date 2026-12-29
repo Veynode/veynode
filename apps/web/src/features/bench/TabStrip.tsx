@@ -339,7 +339,7 @@ type TabProps = {
 function Tab(props: TabProps) {
   const { tab, selected, width, layout, still, list, out, onDrag, onDrop, onSelect, onClose, onCloseWithX, onKeyDown } =
     props
-  const { up, onMenu, item, handle } = useLift({ axis: "x", onDrop })
+  const { up, onMenu, item, handle } = useLift({ axis: "x", within: list, onDrop })
 
   return (
     <ContextMenu onOpenChange={(opens, details) => opens && !onMenu() && details.cancel()}>
@@ -351,8 +351,6 @@ function Tab(props: TabProps) {
             layout="position"
             layoutDependency={layout}
             transition={still ? { duration: 0 } : transitions.settle}
-            // Between the first tab and the last.
-            dragConstraints={list}
             dragTransition={DROP}
             onDrag={(_, { point }) => onDrag(point)}
             {...item}

@@ -1,4 +1,4 @@
-import { type Dial, LEAST_MESSAGE, readSignal, STUN, wide } from "@veynode/link";
+import { type Dial, type Line, type LineEvents, LEAST_MESSAGE, readSignal, STUN, wide } from "@veynode/link";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { DataChannel, PeerConnection } from "node-datachannel";
@@ -24,8 +24,12 @@ function load(): Native {
 const GNU: Partial<Record<NodeJS.Platform, string>> = { linux: "-gnu", win32: "-msvc" };
 
 /** Lets a browser reach this computer without the relay, by WebRTC. */
-const dialRtc: Dial = (on, starts) => {
-  const peer = new (load().PeerConnection)("veynode", { iceServers: [STUN], maxMessageSize: 2 * LEAST_MESSAGE });
+const dialRtc = (on: LineEvents, starts: boolean, bindAddress?: string): Line => {
+  const peer = new (load().PeerConnection)("veynode", {
+    iceServers: bindAddress ? [] : [STUN],
+    ...(bindAddress && { bindAddress }),
+    maxMessageSize: 2 * LEAST_MESSAGE,
+  });
   let channel: DataChannel | undefined;
   let isClosed = false;
   // What it says comes from another thread, also after it was closed.
@@ -78,4 +82,13 @@ const dialRtc: Dial = (on, starts) => {
   };
 };
 
-export const dial: Dial | undefined = !isInstalled || existsSync(FILE) ? wide(dialRtc, dialRtc) : undefined;
+/**
+ * `bindAddress`: only by this address, and no server is asked for others. Tests stay on 127.0.0.1 with it: the firewall
+ * of macOS looks at what goes to any other address, also to one of this computer, and may take many seconds for that.
+ */
+export const dialBy = (bindAddress?: string): Dial => {
+  const one: Dial = (on, starts) => dialRtc(on, starts, bindAddress);
+  return wide(one, one);
+};
+
+export const dial: Dial | undefined = !isInstalled || existsSync(FILE) ? dialBy() : undefined;

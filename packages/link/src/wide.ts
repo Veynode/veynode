@@ -1,7 +1,17 @@
 import type { Dial, Line, LineEvents } from "./ways";
 
-/** So many together. More would take too much from others in the same network. */
-const MOST = 4;
+/**
+ * So many together. Four were too few for a screen where one packet in a hundred is lost, and eight no better than six.
+ * More would also take too much from others in the same network.
+ */
+const MOST = 6;
+/** Versions up to 0.2.12 open only so many, and the rest is not waited for. */
+const LEAST = 4;
+/**
+ * What is so small goes on two of them, and the first one counts: a word that a picture has come costs nothing, and the
+ * next pictures wait for it. Those older versions do not expect that.
+ */
+const LITTLE = 200;
 /** With more than one a message goes in pieces that fit in a packet each, or a lost one would hold up a long piece. */
 const PIECE = 1150;
 /** So long they need to get up to speed. */
@@ -21,8 +31,10 @@ type Said = { nth: number; message: unknown } | "wide";
 export const wide =
   (dial: Dial, more: Dial): Dial =>
   (on, starts) => {
-    const all: { line?: Line; isOpen: boolean }[] = [];
+    const all: { line?: Line; isOpen: boolean; hasFailed?: boolean }[] = [];
     let widened: number | undefined;
+    /** What is to be told once each of the others is open, or could not be. */
+    let whenWide: (() => void) | undefined;
     let isClosed = false;
     let sent = 0;
     let turn = 0;
@@ -32,7 +44,9 @@ export const wide =
     let parts: Uint8Array[] = [];
 
     const hear = (piece: Uint8Array) => {
-      early.set(new DataView(piece.buffer, piece.byteOffset, piece.byteLength).getUint32(0), piece);
+      const nth = new DataView(piece.buffer, piece.byteOffset, piece.byteLength).getUint32(0);
+      if (nth < next) return;
+      early.set(nth, piece);
       for (let one = early.get(next); one && !isClosed; one = early.get(next)) {
         early.delete(next++);
         parts.push(one.subarray(HEAD));
@@ -42,6 +56,12 @@ export const wide =
         parts = [];
         on.hear(message);
       }
+    };
+    const isDone = () => {
+      if (isClosed || all.length < LEAST || !all.every(({ isOpen, hasFailed }) => isOpen || hasFailed)) return;
+      const then = whenWide;
+      whenWide = undefined;
+      then?.();
     };
     const open = (nth: number, first = false) => {
       if (all[nth] || nth >= MOST) return;
@@ -54,10 +74,13 @@ export const wide =
         open: () => {
           one.isOpen = true;
           if (first) on.open();
+          isDone();
         },
         // The first one goes on without another that could not open.
         closed: () => {
-          if (first || one.isOpen) on.closed();
+          if (first || one.isOpen) return on.closed();
+          one.hasFailed = true;
+          isDone();
         },
       };
       try {
@@ -65,13 +88,16 @@ export const wide =
         if (isClosed) one.line.close("done");
       } catch (error) {
         if (first) throw error;
+        one.hasFailed = true;
+        isDone();
       }
     };
-    const widen = () => {
+    const widen = (then?: () => void) => {
       if (isClosed) return false;
       const now = performance.now();
       if (widened !== undefined) return now - widened < WIDENS_MS;
       widened = now;
+      whenWide = then;
       if (!starts) on.signal("wide" satisfies Said);
       else for (let nth = 1; nth < MOST; nth++) open(nth);
       return true;
@@ -102,6 +128,7 @@ export const wide =
         all[nth]?.line?.signal(message);
       },
       send: (bytes) => {
+        const isTwice = bytes.length <= LITTLE && all[LEAST]?.isOpen === true;
         const size = all.filter(({ isOpen }) => isOpen).length > 1 ? PIECE : bytes.length;
         let at = 0;
         do {
@@ -111,7 +138,9 @@ export const wide =
           new DataView(piece.buffer).setUint32(0, sent++);
           piece[4] = at >= bytes.length ? 1 : 0;
           piece.set(part, HEAD);
-          best().send(piece);
+          if (!isTwice) best().send(piece);
+          // Always on the same: with a few on each a lost one is not missed there for half a second.
+          else for (const { line } of [all[0]!, all[LEAST]!]) line!.send(piece);
         } while (at < bytes.length);
       },
       widen,

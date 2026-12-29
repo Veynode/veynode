@@ -3,6 +3,7 @@ import { type Config, defaultConfig, type TerminalConfig } from "@veynode/protoc
 import { createStore, get, update, type UseStore } from "idb-keyval"
 
 import { KEPT_AS } from "../hosted"
+import { unread } from "../unread"
 
 type Kept = {
   signedIn: SignedIn | undefined
@@ -90,6 +91,7 @@ async function read(): Promise<boolean> {
   try {
     const found = { ...known(await surely(find)), ...unwritten }
     mark(found)
+    unread.is = false
     become(found)
     return true
   } catch {
@@ -107,6 +109,7 @@ async function readBehind(): Promise<void> {
 /** Here at once, and then in the storage, where another tab may have changed something else. */
 async function change(news: Partial<Kept>): Promise<void> {
   Object.assign(unwritten, news)
+  if ("signedIn" in news) unread.is = false
   become({ ...now, ...news })
   try {
     // As they are then: a later change may have been written while this one was tried again.
@@ -135,6 +138,7 @@ const setStuck = (stuck: boolean) => {
 async function begin(): Promise<void> {
   const late = setTimeout(setStuck, STUCK_MS, true)
   const isRead = await read()
+  unread.is = !isRead && !("signedIn" in unwritten)
   clearTimeout(late)
   setStuck(false)
   if (!isRead) void readBehind()

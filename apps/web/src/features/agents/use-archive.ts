@@ -33,12 +33,12 @@ export const shellsBeside = ({ view }: Pick<Place, "view">, { id }: Session): Be
     ?.find(({ sessionId }) => sessionId === id)
     ?.tabs.filter((tab) => tab.kind === "terminal" && !tab.ended) ?? []
 
-/** Puts a chat away at once, with Undo. */
+/** Puts a chat away at once, with Undo. Says whether it did. */
 export function useArchiveNow() {
   const leave = useLeaveSession()
   return (session: Session) =>
-    void archive(session, true).then((isDone) => {
-      if (!isDone) return
+    archive(session, true).then((isDone) => {
+      if (!isDone) return false
       leave(session.id)
       toast.undo(
         "Chat archived",
@@ -46,16 +46,18 @@ export function useArchiveNow() {
         () => {},
         { sticker: "archive", detail: session.title },
       )
+      return true
     })
 }
 
-/** Puts a chat away, and asks first when a terminal beside it would end. */
+/** Puts a chat away, and asks first when a terminal beside it would end. Says whether it is away now. */
 export function useArchiving() {
   const navigator = useAppNavigator()
   const now = useArchiveNow()
-  return (session: Session) => {
+  return async (session: Session): Promise<boolean> => {
     if (shellsBeside(nodes.of(session.id), session).length === 0) return now(session)
     navigator.openOverlay("archive-chat", { param: session.id })
+    return false
   }
 }
 
@@ -65,5 +67,5 @@ export function useArchive(session: Session | undefined) {
   const put = useArchiving()
   if (session?.agent === undefined || !view.understood) return undefined
   if (isArchived(session)) return { isArchived: true, isBusy: false, change: () => unarchive(session) }
-  return { isArchived: false, isBusy: isBusy(session), change: () => put(session) }
+  return { isArchived: false, isBusy: isBusy(session), change: () => void put(session) }
 }

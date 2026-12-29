@@ -2,7 +2,9 @@ import { createIdentity } from "@veynode/crypto";
 import { Connection, farWire, type Stream } from "@veynode/link";
 import { expect, test } from "bun:test";
 
-import { dial } from "./dial";
+import { dialBy } from "./dial";
+
+const dial = dialBy("127.0.0.1");
 
 test("much goes to the other end without the relay", async () => {
   const [page, node] = await Promise.all([createIdentity(), createIdentity()]);

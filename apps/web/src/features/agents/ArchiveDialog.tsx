@@ -27,7 +27,7 @@ export const ArchiveDialog: OverlayComponent = ({ overlay, close }) => {
           size="lg"
           onClick={() => {
             close()
-            archive(session)
+            void archive(session)
           }}
         >
           Archive

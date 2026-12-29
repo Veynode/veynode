@@ -208,17 +208,29 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   backdrop-filter: var(--glass-blur);
   box-shadow: var(--shadow-glass);
 }
+/* On a phone with little room at its top, where the title is a bar, both are solid, and have only the edge of that glass:
+   nothing is worked out anew while the talk scrolls. */
+@variant max-md {
+  [data-slot="chat-compose"] [data-slot="composer"]:not([data-dropping]),
+  [data-slot="scroll-to-end"]:not([data-news]) {
+    isolation: isolate; /* the light below lies on its ground, and not under it */
+    /* On white paper that edge alone hardly shows on a white ground: with the soft shadow of `--shadow-rest`. */
+    box-shadow:
+      var(--shadow-glass),
+      0 4px 18px rgb(11 13 18 / 0.08);
+  }
+}
 /* On white paper iOS's own glass is brighter than white, all of it a little and its rim more: read from an HDR screenshot
    of an iPhone, which these numbers are of. A page has no colour for that yet, but a picture may be: the one below is white of
    1600 nits (PQ), and so little of it is laid over the glass, under the words, that it stays white when the screen has no
    light to spare. A JPEG with a gain map is only white in a background of Safari's. No simulator and no ordinary
    screenshot shows any of it. The dark paper's glass needs none. */
-@media (dynamic-range: high) {
+@media (dynamic-range: high) and (width < 48rem) {
   html:not(.dark)
     :is(
       [data-over-talk="capsules"] button,
-      [data-settings="title"] [data-slot="chat-compose"] [data-slot="composer"]:not([data-dropping]),
-      [data-settings="title"] [data-slot="scroll-to-end"]:not([data-news])
+      [data-slot="chat-compose"] [data-slot="composer"]:not([data-dropping]),
+      [data-slot="scroll-to-end"]:not([data-news])
     )::before {
     content: "";
     position: absolute;

@@ -79,7 +79,9 @@ export function getKeyboardState(): KeyboardState {
 
 /** Less than any keyboard, more than the bar iOS shows at the bottom for a hardware one. */
 const LEAST_KEYS = 120;
-/** What that bar takes of an iPhone's screen, with its gap, where iOS has not told (measured on iOS 27). */
+/** Less than any keyboard of an iPad that stands on the bottom of its screen. */
+const LEAST_IPAD_KEYS = 200;
+/** What that bar takes of the screen, with its gap, where iOS has not told or tells too much (measured on iOS 27). */
 const BAR = 68;
 /** No keyboard this long after a tap on a field: iOS tells of one after some 200 ms. */
 const NO_KEYS_MS = 600;
@@ -1312,6 +1314,26 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       ? { ...told, height: told.height + less, lift: before }
       : told;
   };
+  /** A keyboard on the screen of an iPad was there for this field. */
+  let hadKeys = false;
+  /** A window smaller than the screen: a keyboard may cover little of it, as a bar does. */
+  const isSmaller = (): boolean =>
+    [window.screen.width, window.screen.height].every((side) => Math.abs(side - window.outerHeight) > 40);
+  /**
+   * When that makes way for the bar of a hardware keyboard, an iPad tells of the bar or of nothing, and half a second
+   * later of 40 to 81 px more than the bar takes, by the language. It never takes that back (measured on iPadOS 27.3).
+   */
+  const ofBar = (told: ReturnType<typeof measureKeyboard>): ReturnType<typeof measureKeyboard> => {
+    if (!ios || !told || /iPhone/.test(navigator.userAgent) || isSmaller()) return told;
+    // Safari's menu makes the px of the page larger or smaller, and not the bar.
+    const scale = viewport.scale || 1;
+    if (told.height * scale >= LEAST_IPAD_KEYS) hadKeys = true;
+    else if (hadKeys) {
+      const height = Math.min(told.height, Math.round(BAR / scale));
+      return { ...told, height, lift: Math.max(0, told.lift - (told.height - height)) };
+    }
+    return told;
+  };
   const sync = (): void => {
     frame = 0;
     // A move that starts now is measured from where the field really is. One a copy stands in for waits for iOS.
@@ -1348,7 +1370,8 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       return;
     }
     if (!measured || !typing) before = 0;
-    const told = whole(measured);
+    if (!typing) hadKeys = false;
+    const told = ofBar(whole(measured));
     if (told || !typing) untold = false;
     if (told) hadBar = told.height < LEAST_KEYS;
     const frameNow = told ?? (untold && !pinched() ? { height: BAR, lift: BAR } : null);

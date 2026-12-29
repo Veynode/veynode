@@ -652,6 +652,39 @@ test("typing on the screen is told from a hardware keyboard, whose bar takes a l
   expect(typesOnScreen()).toBe(false);
 });
 
+const windowHeight = (value: number): void => {
+  Object.defineProperty(window, "outerHeight", { value, configurable: true });
+};
+
+test("an iPad tells too much of that bar once a keyboard on the screen has gone", () => {
+  defineNavigator(IPHONE.replaceAll("iPhone", "iPad"));
+  layout = 702;
+  viewport.set(702);
+  windowHeight(window.screen.height);
+  stop = installKeyboard();
+  input().focus();
+  // Measured on iPadOS 27.3, on its side, with the keyboard for Pinyin.
+  for (const first of [633.5, 699.5]) {
+    raise(274);
+    expect([root().dataset["keyboard"], cssVar("--keyboard-inset")]).toEqual(["", "428px"]);
+    raise(first);
+    raise(552.5);
+    expect([root().dataset["keyboard"], cssVar("--keyboard-inset")]).toEqual(["bar", "68px"]);
+  }
+});
+
+test("in a window of an iPad smaller than the screen a keyboard that covers little of it is no bar", () => {
+  defineNavigator(IPHONE.replaceAll("iPhone", "iPad"));
+  layout = 702;
+  viewport.set(702);
+  windowHeight(window.screen.height - 200);
+  stop = installKeyboard();
+  input().focus();
+  raise(402);
+  raise(552); // the window was moved up
+  expect([root().dataset["keyboard"], cssVar("--keyboard-inset")]).toEqual(["", "150px"]);
+});
+
 test("an iPhone tells nothing of its bar for a hardware keyboard: room for it after a tap, or a key", () => {
   stop = installKeyboard();
   const el = input();

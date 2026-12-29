@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- iPad: no empty strip over the bar of a hardware keyboard once it takes the place of the keyboard on the screen. iPadOS 27.3 then tells some 40 to 80 px more than the bar takes. In a window smaller than the screen nothing changed.
+- The README says what the package and Safari's own `interactive-widget=resizes-content` do together, as measured: the layout makes room in one step, and a list does not stay at its end. 0.1.0 said that room was made twice.
+
 ## 0.1.0
 
 The first version on npm.

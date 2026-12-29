@@ -171,6 +171,18 @@ async function clearShown(): Promise<void> {
   await navigator.clearAppBadge?.()
 }
 
+/** All windows of `vn desktop` hear of a notice of another computer, and one of them has it shown. */
+let showsNotices = false
+function showNotices(): void {
+  if (!windowBridge() || showsNotices) return
+  // The next one gets the lock when this window closes.
+  const forGood = () => {
+    showsNotices = true
+    return new Promise(() => {})
+  }
+  navigator.locks.request("veynode-shows-notices", forGood).catch(console.warn)
+}
+
 /** Notifications of the chats: see `Notices` of the node, which finds out when there is something to tell. */
 export function Notices(): null {
   const navigator = useAppNavigator()
@@ -179,6 +191,7 @@ export function Notices(): null {
   const there = useThere()
   useRegister(there)
   useEffect(attend, [])
+  useEffect(showNotices, [])
   // One that was not there yet did not hear it, and takes a chat for unseen that is open here.
   useEffect(() => {
     if (there !== "" && usedAt > 0 && isInFront()) sayUsed(Date.now() - usedAt)
@@ -195,7 +208,9 @@ export function Notices(): null {
     const here = bridge && places.find(({ isHere }) => isHere)
     if (here)
       for (const { node } of places)
-        node.onNotice = (notice) => void here.node.request("notices/show", { notice }).catch(console.warn)
+        node.onNotice = (notice) => {
+          if (showsNotices) here.node.request("notices/show", { notice }).catch(console.warn)
+        }
     const unlisten = bridge?.onNoticePressed(({ sessionId, take, task, start }) => {
       if (start && here) {
         getDefaultStore().set(writesAtOnceAtom, true)

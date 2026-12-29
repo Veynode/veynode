@@ -16,6 +16,7 @@ import { useAgentChoice } from "./use-agent-choice"
 import { useArchive } from "./use-archive"
 import { useDuplicate } from "./use-duplicate"
 import { useFind } from "./use-find"
+import { useOwnWindow } from "./use-own-window"
 import { usePin } from "./use-pin"
 
 /** What each is called, in the menu and in the dialog. */
@@ -26,6 +27,7 @@ export const NAMES = {
   find: "Find in chat",
   agent: "Agent",
   icon: "Change icon",
+  window: "Open in new window",
   duplicate: "Duplicate",
   copy: "Copy folder path",
   report: "Report an answer",
@@ -67,10 +69,12 @@ export function SessionMenuItems({ session, onRename }: { session: Session; onRe
   const duplicate = useDuplicate(session)
   const find = useFind(session)
   const pin = usePin(session)
+  const openWindow = useOwnWindow(session)
   return (
     <>
       <DropdownMenuItem onClick={onRename}>{NAMES.rename}</DropdownMenuItem>
       {pin && <DropdownMenuItem onClick={pin.change}>{pin.isPinned ? NAMES.unpin : NAMES.pin}</DropdownMenuItem>}
+      {openWindow && <DropdownMenuItem onClick={openWindow}>{NAMES.window}</DropdownMenuItem>}
       {find && <DropdownMenuItem onClick={find}>{NAMES.find}</DropdownMenuItem>}
       {choice && (
         <DropdownMenuSub>

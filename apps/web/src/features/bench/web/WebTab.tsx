@@ -101,7 +101,7 @@ function Browser({ session, tab, place, isHere }: { session: Session; tab: Tab; 
   if (view.status === "taken" || view.status === "ended")
     return (
       <Instead
-        title={view.status === "taken" ? "This page is open on another device now" : (view.why ?? "The page has ended")}
+        title={view.status === "taken" ? "This page is open somewhere else now" : (view.why ?? "The page has ended")}
         isGone={view.status === "ended"}
       >
         <Button variant="outline" onClick={() => setAttempt(attempt + 1)}>

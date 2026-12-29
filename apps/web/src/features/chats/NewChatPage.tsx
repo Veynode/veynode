@@ -13,6 +13,7 @@ import { NEW_CHAT, unsent, useUnsent } from "../../data/unsent"
 import { useAppNavigator } from "../../navigation"
 import { AgentPicker } from "../../shell/AgentPicker"
 import { Page } from "../../shell/Page"
+import { BenchRoom } from "../../shell/Sheet"
 import { ComputerPicker } from "../agents/ComputerPicker"
 import { foldersIn } from "../agents/earlier"
 import { FolderPicker } from "../agents/FolderPicker"
@@ -21,7 +22,7 @@ import { NotConnected } from "../../shell/NotConnected"
 import { tell } from "../../shell/tell"
 import { installedAgentsQuery } from "../agents/queries"
 import { PastChatsButton } from "../agents/PastChatsButton"
-import { useSessionLink } from "../agents/session-link"
+import { useBenchComes, useSessionLink } from "../agents/session-link"
 import { useEarlier } from "../agents/use-earlier"
 import { likeIn, wantedIn, writesAtOnceAtom } from "../../shell/new-chat"
 import { startTransition, takeOver } from "../agents/start-transition"
@@ -97,6 +98,8 @@ function Start() {
   })
   // The same on another computer, once the person has said it.
   const [kind, setKind] = useState<Kind>()
+  const [lands, setLands] = useState(false)
+  const phone = useMode() === "stack"
   const place = places.find(({ id }) => id === chosen) ?? places[0]!
   return (
     <StartOn
@@ -107,7 +110,17 @@ function Start() {
       chosen={kind ?? ((wanted ?? like) && "chat")}
       onKind={setKind}
     >
-      {places.length > 1 && <ComputerPicker places={places} value={place} onChange={setChosen} />}
+      {places.length > 1 && (
+        <ComputerPicker
+          places={places}
+          value={place}
+          onChange={(id) => {
+            setLands(true)
+            setChosen(id)
+          }}
+          large={!phone && (lands ? "lands" : true)}
+        />
+      )}
     </StartOn>
   )
 }
@@ -125,14 +138,15 @@ type StartOnProps = {
 
 /**
  * A chat, with which agent, how it is set, and the first words; or a terminal, and what runs in it. In which folder, for
- * both: one sentence says it, and its words are what changes it. `children`: the word for the computer, where there are
- * several. On a phone the composer is at the end of the page, where it is in the chat too; on a wide screen all of it is
- * in the middle.
+ * both: one sentence says it, and its words are what changes it; on a wide screen these are things as on a desk.
+ * `children`: the one for the computer, where there are several. The composer is at the end of the page, where it is in
+ * the chat too.
  */
 function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps) {
   const phone = useMode() === "stack"
   const navigator = useAppNavigator()
   const linkTo = useSessionLink()
+  const benchComes = useBenchComes()
   const { agents, sessions } = place.view
   const written = useUnsent(NEW_CHAT)
   const openPicture = useOpenPicture(NEW_CHAT)
@@ -223,36 +237,42 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
   }
   if (first && offered && written[0].starting)
     return (
-      <div ref={page} data-chat={NEW_CHAT} className="relative flex h-full min-w-0 flex-1 flex-col">
-        <StartingChat
-          place={place}
-          agent={offered}
-          cwd={cwd}
-          first={first}
-          // Nothing can be sent before the first is there.
-          unsent={[{ ...next, starting: true }, changeNext]}
-          state={state}
-          mentions={mentions}
-          onConfigure={onConfigure}
-        />
+      <div className="flex h-full min-w-0 flex-1">
+        <div ref={page} data-chat={NEW_CHAT} className="relative flex h-full min-w-0 flex-1 flex-col">
+          <StartingChat
+            place={place}
+            agent={offered}
+            cwd={cwd}
+            first={first}
+            // Nothing can be sent before the first is there.
+            unsent={[{ ...next, starting: true }, changeNext]}
+            state={state}
+            mentions={mentions}
+            onConfigure={onConfigure}
+          />
+        </div>
+        {benchComes && <BenchRoom />}
       </div>
     )
   const pastChats = agent && <PastChatsButton place={place} agent={agent.id} />
+  const moreFolders = agent &&
+    cwd !== undefined &&
+    place.view.protocol >= FOLDERS_SINCE &&
+    (state.takesFolders || more.length > 0) && (
+      <MoreFolders place={place} cwd={cwd} folders={more} recent={[...folders]} onChange={setMore} large={!phone} />
+    )
   return (
     // Files can be dropped anywhere on the page.
     <div ref={page} data-chat={NEW_CHAT} className="flex h-full min-w-0 flex-1 flex-col">
       {/* On a wide screen its row beside it is the title. */}
       <Page untitled={!phone} over={phone}>
-        <div
-          data-slot={phone ? "chat-start" : undefined}
-          className={`flex w-full flex-1 flex-col px-[max(1rem,calc(50%-24rem))] ${phone ? "" : "justify-center py-4"}`}
-        >
+        <div data-slot="chat-start" className="flex w-full flex-1 flex-col px-[max(1rem,calc(50%-24rem))]">
           <div
-            className={`flex flex-col items-start gap-4 in-data-stack-tight:hidden ${phone ? "flex-1 justify-center py-4" : "mb-5"}`}
+            className={`flex flex-1 flex-col justify-center gap-4 py-4 in-data-stack-tight:hidden ${phone ? "items-start" : "items-center"}`}
           >
-            <h2 data-slot="new-sentence">
+            <h2 data-slot={phone ? "new-sentence" : "new-things"}>
               <span>
-                {agent ? "Ask " : "Open "}
+                <span className={phone ? "" : "sr-only"}>{agent ? "Ask " : "Open "}</span>
                 <AgentPicker
                   agents={agents}
                   value={agent}
@@ -260,10 +280,11 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
                     if (id !== undefined) setAgentId(id)
                     onKind(id === undefined ? "terminal" : "chat")
                   }}
+                  large={!phone}
                 />
               </span>{" "}
               <span>
-                {cwd === undefined ? "with " : "in "}
+                <span>{cwd === undefined ? "with " : "in "}</span>
                 <FolderPicker
                   place={place}
                   value={cwd}
@@ -276,30 +297,31 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
                         : (now) => (now.includes(path) ? now.filter((one) => one !== path) : now),
                     )
                   }}
+                  large={!phone}
                 />
               </span>
-              {agent &&
-                cwd !== undefined &&
-                place.view.protocol >= FOLDERS_SINCE &&
-                (state.takesFolders || more.length > 0) && (
-                  <>
-                    {" "}
-                    <MoreFolders place={place} cwd={cwd} folders={more} recent={[...folders]} onChange={setMore} />
-                  </>
-                )}
+              {phone && moreFolders && <> {moreFolders}</>}
               {children && (
                 <>
                   {" "}
-                  <span>on {children}</span>
+                  <span>
+                    <span>on </span>
+                    {children}
+                  </span>
                 </>
               )}
             </h2>
             {agent && <FirstStep place={place} agent={agent} />}
-            {/* It comes later than the rest, which stays where it is. */}
-            {phone && <div className="-mt-1 -ml-2 flex h-9 items-center">{pastChats}</div>}
+            {/* They come later than the rest, which stays where it is. */}
+            <div
+              className={`flex min-h-9 items-center ${phone ? "-mt-1 -ml-2" : "max-w-full flex-wrap justify-center"}`}
+            >
+              {!phone && moreFolders}
+              {pastChats}
+            </div>
           </div>
-          {agent ? (
-            <div className={`flex-none text-base ${phone ? "" : "min-h-[280px]"}`}>
+          <div className="flex-none text-base">
+            {agent ? (
               <AgentComposer
                 agent={agent.name}
                 state={state}
@@ -314,14 +336,13 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
                 onPicture={openPicture}
                 onOpen={openUnsent}
               />
-              {!phone && <div className="mt-6 flex px-1.5">{pastChats}</div>}
-            </div>
-          ) : (
-            <div className={`flex-none text-base ${phone ? "" : "min-h-[280px]"}`}>
-              {!offered && <AgentsToGet place={place} />}
-              <TerminalStart place={place} cwd={cwd} />
-            </div>
-          )}
+            ) : (
+              <>
+                {!offered && <AgentsToGet place={place} />}
+                <TerminalStart place={place} cwd={cwd} />
+              </>
+            )}
+          </div>
         </div>
       </Page>
     </div>

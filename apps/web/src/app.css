@@ -400,12 +400,16 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
     opacity: 0;
   }
 }
-/* Of several lines it is higher than the empty one: neither is stretched, both stand on the same line. */
+/* Of several lines it is higher than the empty one, and beside a bench it gets narrower: neither is stretched, both
+   stand on the same line, in the middle. */
 [data-starting]::view-transition-old(composer),
 [data-starting]::view-transition-new(composer) {
   top: auto;
   bottom: 0;
+  left: 50%;
+  width: auto;
   height: auto;
+  translate: -50%;
 }
 /* As a message sent in a chat (`lift` in @veynode/chat's lift.ts): it is the message from the first moment. */
 [data-starting]::view-transition-group(first-message) {

@@ -4,6 +4,8 @@ import { useEffect, useState } from "react"
 import { createPortal } from "react-dom"
 
 import { node } from "../../data/node"
+import { BenchRoom } from "../../shell/Sheet"
+import { useBenchComes } from "./session-link"
 
 /** Also between two frames of what moves a browser is idle: the logo has to be gone, or this would hold up how it goes. */
 const whenIdle = (run: () => void): unknown => {
@@ -34,6 +36,7 @@ const talk = extend(emptyTimeline, [
  */
 export function FirstTalk() {
   const [step, setStep] = useState<"waits" | "rows" | "talk" | "done">("waits")
+  const benchComes = useBenchComes()
   useEffect(() => {
     let current = true
     const go = (to: typeof step) => current && setStep(to)
@@ -52,13 +55,15 @@ export function FirstTalk() {
   const composer = step === "talk" && (
     <AgentComposer agent="" state={node.session("").state} onSend={() => Promise.resolve()} onConfigure={nothing} />
   )
-  // As wide as a page: on a phone the window, on a wide screen as wide as a talk gets.
+  // As wide as the talk will be, or its rows are drawn again for that: on a phone the window, on a wide screen the sheet
+  // without the bench that comes with it.
   return createPortal(
-    <div className="invisible fixed inset-0 flex" aria-hidden="true" inert>
+    <div className="invisible fixed inset-0 flex in-data-sheet:absolute" aria-hidden="true" inert>
       <ChatRoom composer={composer}>
         <AgentTranscript key={step} timeline={step === "talk" ? talk : emptyTimeline} cwd="" onAnswer={nothing} />
       </ChatRoom>
+      {benchComes && <BenchRoom />}
     </div>,
-    document.body,
+    document.querySelector("[data-sheet]") ?? document.body,
   )
 }

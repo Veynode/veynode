@@ -1,6 +1,6 @@
 import { useStackState } from "@veynode/navigation/react"
 import { useMediaQuery } from "@veynode/ui"
-import { getDefaultStore } from "jotai"
+import { getDefaultStore, useAtomValue } from "jotai"
 import { useCallback, useEffect } from "react"
 
 import { isBench, isSession, sessionPages, useAppNavigator } from "../../navigation"
@@ -36,6 +36,12 @@ export function useSessionLink(): (sessionId: string) => string {
     },
     [navigator, room, inSession, benchOpen],
   )
+}
+
+/** Whether a session that is opened from a page without a bench comes with one. */
+export function useBenchComes(): boolean {
+  const open = useAtomValue(benchOpenAtom)
+  return useRoom() && open
 }
 
 /** Goes up from the page of a session that leaves the list, if it is open. */

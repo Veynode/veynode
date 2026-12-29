@@ -56,6 +56,7 @@ import { connected } from "../../shell/connected"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { newsOf } from "../../shell/reach"
 import { tell } from "../../shell/tell"
+import { Thing, THING } from "../../shell/Thing"
 import { chosenLook } from "../../shell/use-row-choice"
 import { useShake } from "../../shell/use-shake"
 import {
@@ -84,10 +85,12 @@ export type FolderPickerProps = {
   onChange: (path: string | undefined) => void
   /** It adds one to those there are: a + with these words. */
   adds?: string
+  /** As a `Thing`; one that `adds` shows its words. */
+  large?: boolean
 }
 
 /** The folder an agent works in: one used before, or any other by walking to it. */
-export function FolderPicker({ place, value, recent, onChange, adds }: FolderPickerProps) {
+export function FolderPicker({ place, value, recent, onChange, adds, large = false }: FolderPickerProps) {
   const phone = useMode() === "stack"
   const canPoint = useMediaQuery("(any-pointer: fine)")
   const [open, setOpen] = useState(false)
@@ -103,12 +106,20 @@ export function FolderPicker({ place, value, recent, onChange, adds }: FolderPic
       title={adds}
     />
   )
+  const name = value ? folderName(value) : NO_FOLDER
   const label = adds ? (
-    <PlusIcon />
+    <>
+      <PlusIcon />
+      {large && adds}
+    </>
+  ) : large ? (
+    <Thing id={value ?? ""} name={name}>
+      <FolderIcon place={place} path={value} size={THING} />
+    </Thing>
   ) : (
     <>
       <FolderIcon place={place} path={value} size={20} flat={false} />
-      <span className="truncate">{value ? folderName(value) : NO_FOLDER}</span>
+      <span className="truncate">{name}</span>
       <ChevronDownIcon />
     </>
   )

@@ -212,8 +212,12 @@ export function Keyboard() {
         </li>
       </ul>
       <p>
-        iOS 27.2 and earlier <a href={WIDGET}>ignore the line</a>, so people who have not updated see no change. Do not
-        combine it with <code>@veynode/keyboard</code>, which adds it by itself where it helps: on Android.
+        iOS 27.2 and earlier <a href={WIDGET}>ignore the line</a>, so people who have not updated see no change.
+      </p>
+      <p>
+        Do not combine it with <code>@veynode/keyboard</code>. We tried that too: the title bar and the field end up
+        right, but the page jumps there in one step, and the list does not stay at its last message. On Android the
+        package adds the line by itself.
       </p>
 
       <h2>With @veynode/keyboard</h2>

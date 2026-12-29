@@ -6,6 +6,7 @@ type Preference =
   | "sidebar-width"
   | "sidebar-open"
   | "chat-order"
+  | "searches-files"
   | "closed-folders"
   | "unfolded-chats"
   | "bench-share"

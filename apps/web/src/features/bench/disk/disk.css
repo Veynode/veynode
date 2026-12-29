@@ -138,6 +138,15 @@
       padding: 4px 8px 16px 0;
     }
   }
+  /* Its parts have all of the room, one below the other. */
+  &[data-read] {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    > [data-part="looked"] {
+      align-self: stretch;
+    }
+  }
   &[data-card] {
     gap: 24px;
     padding: 8px 32px 24px;

@@ -30,7 +30,7 @@ type Shortcut = {
  */
 export const SHORTCUTS: Shortcut[] = [
   { deed: "new-chat", name: "New chat", combo: { key: "o", main: true, shift: true }, inWindow: "Main+N" },
-  { deed: "search", name: "Search chats", combo: { key: "k", main: true } },
+  { deed: "search", name: "Search", combo: { key: "k", main: true } },
   { deed: "find", name: "Find in chat", combo: { key: "f", main: true } },
   {
     deed: "next-waiting",

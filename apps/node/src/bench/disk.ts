@@ -158,11 +158,26 @@ export async function aboutOnDisk(path: string, most = MOST_WALKED): Promise<Dis
 /** As it is compared: macOS may keep a letter and its accent apart. */
 const plain = (text: string) => text.normalize("NFC").toLowerCase();
 
-/** What has all of these words in its name, the best first. */
-export async function findOnDisk(text: string, root = homedir()): Promise<DiskFound> {
-  const words = plain(text).split(/\s+/).filter(Boolean);
+type Walk = { all: { path: string; folder: boolean; name: string }[]; more: boolean };
+/** While the person types, each letter asks again: the disk is read once for all of them, and that is soon forgotten. */
+const WALK_KEPT_MS = 10_000;
+let lastWalk: { root: string; walk: Promise<Walk> } | undefined;
+
+function walkFrom(root: string): Promise<Walk> {
+  if (lastWalk?.root === root) return lastWalk.walk;
+  const own = { root, walk: walkNames(root) };
+  lastWalk = own;
+  const forget = () => {
+    if (lastWalk === own) lastWalk = undefined;
+  };
+  own.walk.then(() => setTimeout(forget, WALK_KEPT_MS).unref(), forget);
+  return own.walk;
+}
+
+/** The names of what is in a folder and in those inside, the nearest first. */
+async function walkNames(root: string): Promise<Walk> {
   const until = Date.now() + FIND_MS;
-  const found: { path: string; folder: boolean; rank: number }[] = [];
+  const all: Walk["all"] = [];
   const folders = [root];
   let left = MOST_WALKED;
   let more = false;
@@ -180,13 +195,23 @@ export async function findOnDisk(text: string, root = homedir()): Promise<DiskFo
         if (entry.name.startsWith(".")) continue;
         const path = join(some[i]!, entry.name);
         const folder = entry.isDirectory();
-        const name = plain(entry.name);
-        if (words.every((word) => name.includes(word)))
-          found.push({ path, folder, rank: name === words.join(" ") ? 0 : name.startsWith(words[0]!) ? 1 : 2 });
+        all.push({ path, folder, name: plain(entry.name) });
         if (folder && !NEVER_WALKED.has(entry.name)) folders.push(path);
       }
     });
   }
+  return { all, more };
+}
+
+/** What has all of these words in its name, the best first. */
+export async function findOnDisk(text: string, root = homedir()): Promise<DiskFound> {
+  const words = plain(text).split(/\s+/).filter(Boolean);
+  const { all, more } = await walkFrom(root);
+  const found = all
+    .filter(({ name }) => words.every((word) => name.includes(word)))
+    .map(({ path, folder, name }) => {
+      return { path, folder, rank: name === words.join(" ") ? 0 : name.startsWith(words[0]!) ? 1 : 2 };
+    });
   found.sort((a, b) => a.rank - b.rank || a.path.length - b.path.length || compare(a.path, b.path));
   return {
     found: found

@@ -13,12 +13,12 @@ import {
 } from "@veynode/ui"
 import { MessageResponse } from "@veynode/ui/markdown"
 import { VirtualList } from "@veynode/virtual-list"
-import { type ReactNode, useEffect, useState } from "react"
+import { type ComponentType, lazy, type ReactNode, Suspense, useEffect, useState } from "react"
 
-import { diskMediaQuery } from "../../../data/media"
+import { diskMediaQuery, type Source, sourceOnDisk } from "../../../data/media"
 import type { Place } from "../../../data/nodes"
 import { didNotCome } from "../../../data/streams"
-import { type MediaFile, mediaIn, noPreview, tooLargeToPlay } from "../file/no-preview"
+import { type MediaFile, mediaIn, noPreview, type ReadAs, readAs, readIn, tooLargeToPlay } from "../file/no-preview"
 import { LINE, lineHeight, lineSamples } from "../file/line-heights"
 import { linesOf } from "../file/places"
 import { MOST_SAVED } from "../file/saved-as"
@@ -35,6 +35,19 @@ export type Wish = Size & { free?: true }
 const TEXT: Wish = { width: 760, height: 900, free: true }
 const CARD: Wish = { width: 480, height: 220, free: true }
 const SOUND: Wish = { width: 480, height: 180, free: true }
+const TABLE: Wish = { width: 1040, height: 720, free: true }
+
+/** What reads one of these only loads with the first one. */
+const READERS: Record<ReadAs, { Reader: ReturnType<typeof reader>; wish: Wish }> = {
+  workbook: { Reader: reader(() => import("../file/sheet/WorkbookFile")), wish: TABLE },
+  pdf: { Reader: reader(() => import("../file/pdf/PdfFile")), wish: { width: 860, height: 1100, free: true } },
+  zip: { Reader: reader(() => import("../file/archive/ZipFile")), wish: { width: 600, height: 680, free: true } },
+}
+type ReaderProps = { source: Source; waits: ReactNode; instead: (why: string) => ReactNode }
+function reader(load: () => Promise<{ default: ComponentType<ReaderProps> }>) {
+  return lazy(load)
+}
+const CsvTable = lazy(() => import("../file/sheet/CsvTable"))
 
 type LookedProps = {
   place: Place
@@ -46,7 +59,57 @@ type LookedProps = {
 
 /** What is in a file or a folder, as large as there is room for, and without opening it. */
 export function Looked(props: LookedProps) {
-  const { place, path, entry } = props
+  return !props.entry.folder && readAs(props.path) ? <Inside {...props} /> : <Shown {...props} />
+}
+
+/** What the page reads by itself, all of it. Where it cannot, there is what the computer makes of it. */
+function Inside(props: LookedProps) {
+  const { place, path, entry, onWish } = props
+  const stays = useStays(path)
+  // As it is, and no picture of it, for which the computer would take its time.
+  const { data, error } = useQuery({
+    ...lookQuery(place, path, entry.changed),
+    ...(!stays && { enabled: false }),
+  })
+  const inside = data && readIn(data, path)
+  if (error || (data && !inside)) return <Shown {...props} />
+  const waits = <Waits {...props} />
+  if (!inside) return waits
+  const { Reader, wish } = READERS[inside.as]
+  return (
+    <Suspense fallback={waits}>
+      <Read wish={wish} onWish={onWish}>
+        <Reader
+          source={sourceOnDisk(place, path, inside.version, inside.bytes)}
+          waits={waits}
+          instead={(why) =>
+            // Of a spreadsheet a Mac may still know what it looks like.
+            inside.as === "workbook" ? <Shown {...props} why={why} /> : <Card {...props} says={why} />
+          }
+        />
+      </Read>
+    </Suspense>
+  )
+}
+
+function Read({ wish, onWish, children }: { wish: Wish; onWish: LookedProps["onWish"]; children: ReactNode }) {
+  useWish(onWish, wish)
+  return (
+    <div data-part="looked" data-read="">
+      {children}
+    </div>
+  )
+}
+
+const Waits = ({ place, path, entry }: LookedProps) => (
+  <div data-part="looked" data-waits="">
+    <Thumb place={place} path={path} entry={entry} size={128} />
+  </div>
+)
+
+/** `why`: the page could not read it by itself. */
+function Shown(props: LookedProps & { why?: string }) {
+  const { place, path, entry, why } = props
   const { name, folder, changed } = entry
   const stays = useStays(path)
   const { data, error } = useQuery({
@@ -55,22 +118,23 @@ export function Looked(props: LookedProps) {
   })
   if (folder) return <FolderCard {...props} />
   if (error) return <Card {...props} says={error.message} />
-  if (!data)
-    return (
-      <div data-part="looked" data-waits="">
-        <Thumb place={place} path={path} entry={entry} size={128} />
-      </div>
-    )
+  if (!data) return <Waits {...props} />
   if (data.kind === "picture") return <Picture {...props} picture={data} />
-  if (data.kind === "text")
+  if (data.kind === "text" && !why)
     return data.text.trim() === "" ? (
       <Card {...props} says="This file is empty" />
+    ) : /\.[ct]sv$/i.test(name) ? (
+      <Suspense fallback={<Waits {...props} />}>
+        <Read wish={TABLE} onWish={props.onWish}>
+          <CsvTable path={path} text={data.cut ? data.text.slice(0, data.text.lastIndexOf("\n")) : data.text} />
+        </Read>
+      </Suspense>
     ) : (
       <Text {...props} text={data.text.slice(0, MOST_READ)} />
     )
   const media = mediaIn(data, path)
   if (media) return <Played {...props} file={media} />
-  return <Card {...props} says={noPreview(data, name)} />
+  return <Card {...props} says={why ?? noPreview(data, name)} />
 }
 
 function useWish(onWish: LookedProps["onWish"], wish: Wish) {

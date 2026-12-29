@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQueries, useQuery } from "@tanstack/react-query"
+import { useMutation, useQueries, useQuery } from "@tanstack/react-query"
 import { type OverlayComponent, useMode } from "@veynode/navigation/react"
 import type { SameName } from "@veynode/protocol"
 import {
@@ -33,7 +33,8 @@ import { useOpenTab } from "../use-tabs"
 import { useChosen } from "./chosen"
 import { Looked } from "./Looked"
 import { useProjects } from "./Places"
-import { aboutQuery, canBrowse, diskFindQuery, diskQuery } from "./queries"
+import { useFoundFiles } from "./found"
+import { aboutQuery, diskQuery } from "./queries"
 import { useListed } from "./shown"
 import { askedAtom, give, newFolder, placeOf, rename, spotName, usePut, whyNot } from "./transfer"
 import { childOf, countOf, homeOf, kindOf, nameOf, parentOf, type Spot, thingsOf, topsOf, weightOf } from "./where"
@@ -295,26 +296,18 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
   const { tab } = aboutIn(overlay.param)
   const [text, setText] = useState("")
   const wanted = text.trim()
-  const able = places.filter(canBrowse)
-  const all = useQueries({
-    queries: able.map((place) => ({ ...diskFindQuery(place, wanted), placeholderData: keepPreviousData })),
-  })
+  const { able, found: files, isLooking } = useFoundFiles(places, wanted)
   const { sessionId, tabId } = tabIn(tab)
   const own = nodes.of(sessionId)
   const going = useMutation({ ...nodeMutation("bench/go", own.node), onSuccess: close, onError: tell })
   const [, choose] = useChosen(tab, "")
-  // The best of each computer first.
-  const found = all
-    .flatMap(({ data }, i) => (data?.found ?? []).map((one, rank) => ({ ...one, rank, place: able[i]! })))
-    .toSorted((a, b) => a.rank - b.rank)
-    .map((one, i, { length }) => ({ ...one, id: `${placeKey(one.place)} ${one.path}`, part: partOf(i, length) }))
+  const found = files.map((one, i, { length }) => ({ ...one, part: partOf(i, length) }))
   const go = (place: Place, path: string, isFolder: boolean) => {
     const folder = isFolder ? path : (parentOf(path) ?? path)
     const name = nameOf(path)
     if (!isFolder) choose({ names: [name], last: name, from: name }, `${placeKey(place)} ${folder}`)
     going.mutate({ sessionId, tabId, path: folder, ...(place !== own && { of: place.device }) })
   }
-  const isLooking = all.some(({ isFetching }) => isFetching)
   return (
     // One box, or the title would take the height that is for the list.
     <div className="flex min-h-0 flex-col gap-6">
@@ -335,7 +328,7 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
                   icon={<Sticker kind={folder ? "folder" : fileSticker(nameOf(path))} size="row" />}
                   name={nameOf(path)}
                   detail={`${place.name} · ${splitPath(homely(path))[1] || "/"}`}
-                  onClick={() => go(place, path, folder === true)}
+                  onClick={() => go(place, path, folder)}
                 />
               </ActionsRow>
             )}

@@ -14,7 +14,7 @@ export const mediaShareQuery = (sessionId: string, path: string, version: string
   queryOptions<number>({ queryKey: ["media-share", sessionId, path, version], queryFn: skipToken, gcTime: 60_000 })
 
 /** All that is in a file on the disk of the chat's computer. */
-export async function bringParts(
+async function bringParts(
   client: QueryClient,
   sessionId: string,
   path: string,
@@ -103,4 +103,56 @@ export async function bringFile(
   } finally {
     leave()
   }
+}
+
+/** A file that is read a part at a time, wherever it is. */
+export type Source = {
+  /** Which file it is, whatever is in it. */
+  key: string
+  version: string
+  bytes: number
+  /** So much of it comes at once. */
+  step: number
+  /** `bytes`: no more than `step`. */
+  read: (from: number, bytes: number) => Promise<Uint8Array<ArrayBuffer>>
+}
+
+/** One of the chat's computer. */
+export const sourceOfChat = (sessionId: string, path: string, version: string, bytes: number): Source => ({
+  key: `${sessionId} ${path}`,
+  version,
+  bytes,
+  // It always gets as much.
+  step: MOST_PIECE,
+  read: async (from, count) =>
+    (await nodes.of(sessionId).node.parts.ofFile({ sessionId, path, version, from })).subarray(0, count),
+})
+
+/** One anywhere on the disk of a computer. */
+export const sourceOnDisk = (place: Place, path: string, version: string, bytes: number): Source => ({
+  key: `${placeKey(place)} ${path}`,
+  version,
+  bytes,
+  step: MOST_PIECE / 4,
+  read: (from, count) => place.node.piece({ path, version, from, bytes: count }),
+})
+
+/** What is in it from there on. */
+export async function readFrom(
+  { step, read }: Source,
+  from: number,
+  bytes: number,
+  signal?: AbortSignal,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const all = new Uint8Array(bytes)
+  for (let at = 0; at < bytes;) {
+    signal?.throwIfAborted()
+    // One after the other: on a slow line what else is asked has its turn between two of them.
+    // oxlint-disable-next-line no-await-in-loop
+    const part = await read(from + at, Math.min(step, bytes - at))
+    if (part.length === 0) throw new Error("This file did not come whole")
+    all.set(part, at)
+    at += part.length
+  }
+  return all
 }

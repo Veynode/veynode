@@ -65,11 +65,12 @@ export async function showNow(place: Place, paths: string[]): Promise<void> {
   )
 }
 
-/** What is in a file, as it was when its folder was listed. `most`: a picture need not be larger, in px. */
-export const lookQuery = (place: Place, path: string, changed: number, most: number) =>
+/** What is in a file, as it was when its folder was listed. `most`: a picture of it will do, no larger than so many px. */
+export const lookQuery = (place: Place, path: string, changed: number, most?: number) =>
   queryOptions({
-    queryKey: ["disk-look", placeKey(place), path, changed, most],
-    queryFn: () => place.node.request("disk/look", { path, within: { width: most, height: most } }),
+    queryKey: ["disk-look", placeKey(place), path, changed, most ?? null],
+    queryFn: () =>
+      place.node.request("disk/look", { path, ...(most !== undefined && { within: { width: most, height: most } }) }),
     enabled: canBrowse(place),
     staleTime: Number.POSITIVE_INFINITY,
   })

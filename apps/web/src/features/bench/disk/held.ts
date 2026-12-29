@@ -125,7 +125,9 @@ function find(files: Files): Found | undefined {
 export function scrollNear(list: HTMLElement | null | undefined, y: number): void {
   if (!list) return
   const { top, bottom } = list.getBoundingClientRect()
-  const [up, down] = [top + EDGE - y, y - (bottom - EDGE)]
+  // What floats over its foot.
+  const under = Number.parseFloat(getComputedStyle(list).scrollPaddingBottom) || 0
+  const [up, down] = [top + EDGE - y, y - (bottom - under - EDGE)]
   const by = up > 0 ? -up : down > 0 ? down : 0
   if (by !== 0) list.scrollTop += Math.max(-1, Math.min(1, by / EDGE)) * FASTEST
 }

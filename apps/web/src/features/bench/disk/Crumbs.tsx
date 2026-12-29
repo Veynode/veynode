@@ -6,6 +6,9 @@ import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { dropsAt } from "./held"
 import { wayTo } from "./where"
 
+/** Where its beginning is scrolled away it fades, and no word is cut through. */
+const fade = (line: HTMLElement) => line.toggleAttribute("data-cut", line.scrollLeft > 0)
+
 /** The way to the folder, each part of which can be gone to and dropped on. */
 export function Crumbs({
   place,
@@ -22,10 +25,12 @@ export function Crumbs({
   const way = wayTo(path, home, place.name)
   // The end is what the person looks for, where there is no room for all.
   useLayoutEffect(() => {
-    if (line.current) line.current.scrollLeft = line.current.scrollWidth
+    if (!line.current) return
+    line.current.scrollLeft = line.current.scrollWidth
+    fade(line.current)
   }, [path, place.name])
   return (
-    <nav ref={line} data-part="crumbs" aria-label="Folder">
+    <nav ref={line} data-part="crumbs" aria-label="Folder" onScroll={(e) => fade(e.currentTarget)}>
       {way.map((part, i) => (
         <Fragment key={part.path}>
           {i > 0 && <ChevronRightIcon aria-hidden />}

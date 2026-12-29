@@ -29,6 +29,8 @@ export type Hands = {
   onHold: ((e: PointerEvent<HTMLElement>, entry: DiskEntry) => void) | undefined
   /** A press anywhere in the folder, which may pull a band over what is to be chosen. */
   onBand: ((e: PointerEvent<HTMLElement>) => void) | undefined
+  /** A press on the circle of one, which may be drawn on over others. */
+  onSweep: (e: PointerEvent<HTMLElement>, name: string) => void
 }
 
 /** So long after a click on a name it was not the first of two, but is to be written anew, as in the Finder. */
@@ -52,7 +54,7 @@ export function Item({
   children: ReactNode
 }) {
   const { name, folder: isFolder } = entry
-  const { folder, chosen, isPicking, onChoose, onOpen, onHold, onRename } = hands
+  const { folder, chosen, isPicking, onChoose, onOpen, onHold, onSweep, onRename } = hands
   /** A click does not say everywhere what it was made with. */
   const byMouse = useRef(true)
   /** It was the only one chosen when its name was pressed. */
@@ -74,7 +76,8 @@ export function Item({
           chosen.names[0] === name &&
           e.currentTarget.closest("[data-part=rows]") === document.activeElement &&
           isOnFile(e, e.currentTarget, "name")
-        if (!(e.target as Element).closest("[data-pick]")) onHold?.(e, entry)
+        if ((e.target as Element).closest("[data-pick]")) onSweep(e, name)
+        else onHold?.(e, entry)
       }}
       onClick={(e) => {
         if (byMouse.current && onHold) {

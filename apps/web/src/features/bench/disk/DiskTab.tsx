@@ -66,7 +66,7 @@ import { paramOf } from "../tab-menu"
 import { useOpenTab } from "../use-tabs"
 import { useTalk } from "../use-talk"
 import { useFollowed } from "../queries"
-import { pullBand, startsBand } from "./band"
+import { type Over, pullBand, startsBand, sweepOver } from "./band"
 import { type Chosen, choose, NOTHING, step, stepRow, stillThere, useChosen } from "./chosen"
 import { Crumbs } from "./Crumbs"
 import { diskParam } from "./dialogs"
@@ -280,7 +280,12 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   }, [path, view])
   /** What a mouse presses around the files leaves the keys with them, as in the Finder. */
   const keepKeys = (e: MouseEvent) => {
-    if (!(e.target as Element).closest(":is([data-part=trail], [data-part=views], [data-part=rows]) button")) return
+    if (
+      !(e.target as Element).closest(
+        ":is([data-part=trail], [data-part=views], [data-part=rows]) button, [data-part=all]",
+      )
+    )
+      return
     e.preventDefault()
     box.current?.focus({ preventScroll: true })
     keepsKeys.current = true
@@ -483,6 +488,9 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     if (to.last !== undefined) list.current?.scrollTo(to.last)
   }
 
+  const chooseAll = () => setChosen({ names, last: names.at(-1), from: names[0] })
+  const hasAll = chosen.names.length >= names.length
+
   const land = (held: Held, target: Target) => {
     if ("chat" in target) give(held, target.chat, tab)
     else void put(held, target.spot, tab)
@@ -505,6 +513,19 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     const paths = pathsOf(held, folder)
     return { held: { from: on, paths }, folders: paths.filter((path) => folders.includes(path)), tab }
   }
+  /** For a drag that chooses what it goes over in a folder. */
+  const overOf = (folder: string, all: DiskEntry[], there: Chosen): Over => ({
+    all: all.map(({ name }) => name),
+    // In a column before the last one that is only the way.
+    before: folder === path ? there : NOTHING,
+    across: view === "icons" ? (list.current?.across ?? 1) : 1,
+    areaOf: () =>
+      view === "columns"
+        ? box.current?.querySelector<HTMLElement>(`[data-scrolls][data-in="${CSS.escape(folder)}"]`)
+        : box.current,
+    onBegin: () => folder !== path && pick(folder, NOTHING),
+    onChoose: (to) => setChosen(to, `${on} ${folder}`),
+  })
   const handsOf = (folder: string, all: DiskEntry[], there: Chosen): Hands => ({
     label: folder === path ? tab : `${tab} ${folder}`,
     folder: { on, path: folder },
@@ -548,21 +569,9 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       phone || view === "gallery"
         ? undefined
         : (e: PointerEvent<HTMLElement>) => {
-            if (all.length === 0 || !startsBand(e)) return
-            const isColumn = view === "columns"
-            pullBand(e, {
-              all: all.map(({ name }) => name),
-              // In a column before the last one that is only the way.
-              before: folder === path ? there : NOTHING,
-              across: view === "icons" ? (list.current?.across ?? 1) : 1,
-              areaOf: () =>
-                isColumn
-                  ? box.current?.querySelector<HTMLElement>(`[data-scrolls][data-in="${CSS.escape(folder)}"]`)
-                  : box.current,
-              onBegin: () => folder !== path && pick(folder, NOTHING),
-              onChoose: (to) => setChosen(to, `${on} ${folder}`),
-            })
+            if (all.length > 0 && startsBand(e)) pullBand(e, overOf(folder, all, there))
           },
+    onSweep: (e, name) => sweepOver(e, name, overOf(folder, all, there)),
   })
 
   const press = (e: KeyboardEvent) => {
@@ -615,7 +624,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       }
       if (e.altKey || e.shiftKey) return false
       if (letter === "y") return look()
-      if (letter === "a") return setChosen({ names, last: names.at(-1), from: names[0] })
+      if (letter === "a") return chooseAll()
       if (letter === "c") return copy()
       if (letter === "x" && !isMac()) return copy(true)
       if (letter === "d") return void twice()
@@ -793,6 +802,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       ref={box}
       data-part="rows"
       data-view={view}
+      data-picking={chosen.names.length > 0 ? "" : undefined}
       data-scrolls=""
       tabIndex={0}
       aria-label={`Files in ${path}`}
@@ -971,23 +981,28 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       )}
       {data && !isGone && (!phone || data.more) && (
         <p data-part="more">
-          {[
-            chosen.names.length > 0
-              ? `${chosen.names.length} of ${entries.length} selected`
-              : `${entries.length} ${entries.length === 1 ? "item" : "items"}`,
-            weight > 0 && weightOf(weight),
-            data.free !== undefined && `${weightOf(data.free)} available`,
-            data.more && "not all files are shown",
-          ]
-            .filter(Boolean)
-            .join(", ")}
+          <span>
+            {[
+              chosen.names.length > 0
+                ? `${chosen.names.length} of ${entries.length} selected`
+                : `${entries.length} ${entries.length === 1 ? "item" : "items"}`,
+              weight > 0 && weightOf(weight),
+              data.more && "not all files are shown",
+            ]
+              .filter(Boolean)
+              .join(", ")}
+          </span>
+          {data.free !== undefined && <span>{weightOf(data.free)} available</span>}
         </p>
       )}
       {/* For a finger, which has no menu and nothing to drag with on a phone. */}
       {phone && !hasFoot && head}
       {hasFoot && (
-        <footer data-part="foot">
-          <span>{chosen.names.length} selected</span>
+        <footer data-part="foot" onMouseDown={keepKeys}>
+          <button type="button" data-part="all" onClick={() => (hasAll ? setChosen(NOTHING) : chooseAll())}>
+            <span>{chosen.names.length} selected</span>
+            <span>{hasAll ? "Deselect all" : "Select all"}</span>
+          </button>
           {only && (
             <Tool label="Rename" onClick={rename}>
               <PencilIcon />

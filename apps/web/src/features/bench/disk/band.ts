@@ -2,7 +2,7 @@ import type { PointerEvent as Press } from "react"
 
 import { isMac } from "../../../shell/shortcuts"
 import type { Point } from "../carry"
-import type { Chosen } from "./chosen"
+import { type Chosen, NOTHING } from "./chosen"
 import { hushClick, hushRelease, isHolding, scrollNear, SLOP } from "./held"
 
 /** Where the items of a folder lie: all are as large as the first one. In px of what scrolls. */
@@ -43,6 +43,22 @@ export function chooseIn(before: Chosen, all: string[], hits: number[], adds: Ad
   const ends = [names[0], names.at(-1)]
   const [from, last] = isUp ? ends.toReversed() : ends
   return { names, last, from }
+}
+
+/** The one a finger is at, by its place in the list: beside or past them the nearest. */
+export function nearest({ count, across, left, top, width, height }: Grid, { x, y }: Point): number {
+  const row = Math.max(0, Math.floor((y - top) / height))
+  const column = Math.max(0, Math.min(across - 1, Math.floor((x - left) / width)))
+  return Math.min(count - 1, row * across + column)
+}
+
+/** A finger went over the circles from one of these to another: all it passed are as the first one is by then. */
+export function chooseOver(before: Chosen, all: string[], from: number, to: number): Chosen {
+  const had = new Set(before.names)
+  const takes = !had.has(all[from]!)
+  const [first, last] = [Math.min(from, to), Math.max(from, to)]
+  const names = all.filter((name, i) => (i >= first && i <= last ? takes : had.has(name)))
+  return names.length === 0 ? NOTHING : { names, last: all[to], from: all[from] }
 }
 
 /** Whether a press is on the picture or the name of an item, and not on what is empty beside them. */
@@ -96,28 +112,18 @@ function gridOf(area: HTMLElement, all: string[], across: number): Grid | undefi
   }
 }
 
-/**
- * A press beside the files: from there a band is pulled over those that are to be chosen. `areaOf`: what scrolls, which
- * may be another element by and by. `onBegin`: it is a band, and no click.
- */
-export function pullBand(
-  event: Press<HTMLElement>,
-  {
-    all,
-    before,
-    across,
-    areaOf,
-    onBegin,
-    onChoose,
-  }: {
-    all: string[]
-    before: Chosen
-    across: number
-    areaOf: () => HTMLElement | null | undefined
-    onBegin: () => void
-    onChoose: (to: Chosen) => void
-  },
-): void {
+/** `areaOf`: what scrolls, which may be another element by and by. `onBegin`: it is a drag, and no click. */
+export type Over = {
+  all: string[]
+  before: Chosen
+  across: number
+  areaOf: () => HTMLElement | null | undefined
+  onBegin: () => void
+  onChoose: (to: Chosen) => void
+}
+
+/** A press beside the files: from there a band is pulled over those that are to be chosen. */
+export function pullBand(event: Press<HTMLElement>, { all, before, across, areaOf, onBegin, onChoose }: Over): void {
   const { clientX, clientY, pointerId } = event
   const adds: Adds = event.metaKey || event.ctrlKey ? "turn" : event.shiftKey ? "too" : "only"
   const at: Point = { x: clientX, y: clientY }
@@ -198,4 +204,59 @@ export function pullBand(
   window.addEventListener("pointerup", up)
   window.addEventListener("pointercancel", end)
   window.addEventListener("keydown", key, { capture: true })
+}
+
+/**
+ * A press on the circle of a file: drawn on over others it chooses them too, or none of them any more. A finger does so
+ * once something is chosen; before that it scrolls the list.
+ */
+export function sweepOver(
+  event: Press<HTMLElement>,
+  name: string,
+  { all, before, across, areaOf, onBegin, onChoose }: Over,
+): void {
+  const { clientX, clientY, pointerId, pointerType, button } = event
+  const from = all.indexOf(name)
+  if (from < 0 || button !== 0 || (pointerType !== "mouse" && before.names.length === 0)) return
+  const at: Point = { x: clientX, y: clientY }
+  let frame = 0
+  let reached = -1
+
+  const look = () => {
+    frame = requestAnimationFrame(look)
+    const area = areaOf()
+    if (!area) return
+    scrollNear(area, at.y)
+    const grid = gridOf(area, all, across)
+    if (!grid) return
+    const { left, top } = area.getBoundingClientRect()
+    const to = nearest(grid, { x: at.x - left + area.scrollLeft, y: at.y - top + area.scrollTop })
+    if (to === reached) return
+    reached = to
+    onChoose(chooseOver(before, all, from, to))
+  }
+  const move = (e: PointerEvent) => {
+    if (e.pointerId !== pointerId) return
+    if (e.buttons === 0) return end()
+    Object.assign(at, { x: e.clientX, y: e.clientY })
+    if (frame !== 0 || Math.hypot(at.x - clientX, at.y - clientY) <= SLOP) return
+    // The circle it began on goes once it is scrolled away, and would take the finger with it.
+    areaOf()?.setPointerCapture(pointerId)
+    onBegin()
+    look()
+  }
+  const up = (e: PointerEvent) => {
+    if (e.pointerId !== pointerId) return
+    if (frame !== 0) hushClick()
+    end()
+  }
+  const end = () => {
+    cancelAnimationFrame(frame)
+    window.removeEventListener("pointermove", move)
+    window.removeEventListener("pointerup", up)
+    window.removeEventListener("pointercancel", end)
+  }
+  window.addEventListener("pointermove", move)
+  window.addEventListener("pointerup", up)
+  window.addEventListener("pointercancel", end)
 }

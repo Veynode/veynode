@@ -23,8 +23,10 @@ import { NotConnected } from "../../../shell/NotConnected"
 import { Empty } from "../../../shell/Page"
 import { tell } from "../../../shell/tell"
 import { useIsDark } from "../../../shell/theme"
+import { useHere } from "../../../shell/use-here"
 import { useIsVisible } from "../../../shell/use-visible"
 import { OUTSIDE, openOutside } from "../links"
+import { bringHere, canBring } from "../localhost"
 import { paramOf } from "../tab-menu"
 import { useOpenTab } from "../use-tabs"
 import { useTalk } from "../use-talk"
@@ -235,6 +237,15 @@ function Shown({
     setSizes((sizes) => ({ ...sizes, [tab.id]: chosen }))
     page.keepSize(chosen)
   }
+  // On another device `localhost` is that device.
+  const isOfPlace = !place.isHere && isLocalAddress(url)
+  const here = useHere(isOfPlace && isSeen)
+  const goOutside =
+    !isOfPlace || here === place
+      ? () => openOutside(url)
+      : canBring(here, place)
+        ? () => void bringHere(here, place, url, session.id).catch(tell)
+        : undefined
   const more = [
     ...(phone && yours && !isEmpty ? [{ name: "Reload", onClick: () => page.reload() }] : []),
     ...(phone && canGoForward ? [{ name: "Forward", onClick: () => void page.step(1) }] : []),
@@ -256,10 +267,7 @@ function Shown({
     { name: "Reload without cache", onClick: () => page.reload(true) },
     // That would sign them out where they are signed in for everything else.
     ...(yours ? [] : [{ name: "Clear this site's data", onClick: () => void page.clearSite().catch(tell) }]),
-    // On another device `localhost` is that device.
-    ...(/^https?:/.test(url) && (place.isHere || !isLocalAddress(url))
-      ? [{ name: OUTSIDE, onClick: () => openOutside(url) }]
-      : []),
+    ...(/^https?:/.test(url) && goOutside ? [{ name: OUTSIDE, onClick: goOutside }] : []),
   ]
   return (
     <div ref={box} className="flex min-h-0 flex-1 flex-col">

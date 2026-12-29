@@ -1,6 +1,7 @@
+import { useMutation } from "@tanstack/react-query"
 import { saidOf, spent, useSeconds } from "@veynode/chat"
 import { Link } from "@veynode/navigation/react"
-import type { BackgroundTask, BenchTab } from "@veynode/protocol"
+import type { BackgroundTask, BenchTab, Localhost } from "@veynode/protocol"
 import {
   ActionsRow,
   Button,
@@ -20,6 +21,7 @@ import { type ReactNode, useState } from "react"
 
 import { useNodes } from "../../data/node"
 import type { Place } from "../../data/nodes"
+import { nodeMutation } from "../../data/queries"
 import { sessionPages, useAppNavigator } from "../../navigation"
 import { AgentIcon } from "../../shell/AgentIcon"
 import { connected } from "../../shell/connected"
@@ -27,6 +29,7 @@ import { NotConnected } from "../../shell/NotConnected"
 import { Empty, Page } from "../../shell/Page"
 import { PageClock } from "../../shell/PageClock"
 import { hasRunning, type RunningGroup, runningOn } from "../../shell/running"
+import { useHere } from "../../shell/use-here"
 import { SessionIcon } from "../agents/SessionIcon"
 import { useSessionLink } from "../agents/session-link"
 import { closeTabs } from "../bench/close-tabs"
@@ -43,6 +46,7 @@ type Head = Pick<RunningGroup, "place" | "session" | "tabs"> & {
 type Line = { id: string } & (
   | ({ kind: "head"; isFirst: boolean; chat: string } & Head)
   | { kind: "task"; part: CardPart; sessionId: string; task: BackgroundTask; chat: string; agent: string | undefined }
+  | { kind: "page"; part: CardPart; here: Place; page: Localhost }
   | {
       kind: "tab"
       part: CardPart
@@ -55,9 +59,9 @@ type Line = { id: string } & (
     }
 )
 
-const linesOf = (groups: RunningGroup[], isNamed: boolean): Line[] =>
-  groups.flatMap(({ id, place, session, tasks, tabs }, index): Line[] => {
-    const count = tasks.length + tabs.length
+const linesOf = (groups: RunningGroup[], isNamed: boolean, here: Place | undefined): Line[] =>
+  groups.flatMap(({ id, place, session, tasks, tabs, pages }, index): Line[] => {
+    const count = tasks.length + pages.length + tabs.length
     const where = isNamed ? place.name : undefined
     return [
       { id: `head ${id}`, kind: "head", isFirst: index === 0, chat: id, place, session, tabs, where },
@@ -65,8 +69,12 @@ const linesOf = (groups: RunningGroup[], isNamed: boolean): Line[] =>
         ...{ id: `task ${sessionId} ${task.id}`, kind: "task", part: partOf(i, count) },
         ...{ sessionId, task, chat: id, agent: session?.agent },
       })),
+      ...pages.map((page, i): Line => ({
+        ...{ id: `page ${page.id}`, kind: "page", part: partOf(tasks.length + i, count) },
+        ...{ here: here!, page },
+      })),
       ...tabs.map(({ sessionId, tab }, i): Line => ({
-        ...{ id: `tab ${sessionId} ${tab.id}`, kind: "tab", part: partOf(tasks.length + i, count) },
+        ...{ id: `tab ${sessionId} ${tab.id}`, kind: "tab", part: partOf(tasks.length + pages.length + i, count) },
         ...{ place, sessionId, tab, name: titleOf(sessionId, tab), isInChat: session !== undefined },
       })),
     ]
@@ -75,7 +83,8 @@ const linesOf = (groups: RunningGroup[], isNamed: boolean): Line[] =>
 /** What agents do in the background and the tabs that are open, on all computers, by the chat they are beside. */
 export function RunningPage() {
   const { places } = useNodes()
-  const groups = runningOn(places)
+  const here = useHere(places.some(({ view }) => view.localhosts.length > 0))
+  const groups = runningOn(places, here)
   if (!hasRunning(places)) {
     const online = places.some(({ view }) => view.status === "online")
     return (
@@ -95,7 +104,7 @@ export function RunningPage() {
       ) : (
         <div className="mx-auto w-full max-w-3xl px-4 pt-5 pb-[calc(2rem+var(--stack-inset-bottom,0px))]">
           <PageClock>
-            <Lines lines={linesOf(groups, places.length > 1)} />
+            <Lines lines={linesOf(groups, places.length > 1, here)} />
           </PageClock>
         </div>
       )}
@@ -122,6 +131,8 @@ function Lines({ lines }: { lines: Line[] }) {
               setStopping((all) => new Set(is ? [...all, line.id] : [...all].filter((id) => id !== line.id)))
             }
           />
+        ) : line.kind === "page" ? (
+          <PageRow {...line} />
         ) : (
           <TabRow {...line} />
         )
@@ -188,6 +199,32 @@ function TabRow({ part, place, sessionId, tab, name, isInChat }: Extract<Line, {
   )
 }
 
+/** A page of another computer that is open in the browser here. */
+function PageRow({ part, here, page }: Extract<Line, { kind: "page" }>) {
+  const { mutate, isPending } = useMutation(nodeMutation("localhost/close", here.node))
+  const { host } = new URL(page.url)
+  return (
+    <Row
+      part={part}
+      icon={<Sticker kind="globe" size="row" />}
+      name={host}
+      detail="Open in your browser"
+      to={page.url}
+      isOutside
+    >
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={`Stop ${host}`}
+        busy={isPending}
+        onClick={() => mutate({ id: page.id })}
+      >
+        Stop
+      </Button>
+    </Row>
+  )
+}
+
 type TaskRowProps = Extract<Line, { kind: "task" }> & { isStopping: boolean; onStopping: (is: boolean) => void }
 
 function TaskRow({ part, sessionId, task, chat, agent, isStopping, onStopping }: TaskRowProps) {
@@ -234,21 +271,29 @@ type RowProps = {
   name: string
   detail: string
   to: string
+  /** It is no page of the app. */
+  isOutside?: boolean
   onGo?: () => void
   children: ReactNode
 }
 
 /** All of it leads to the thing, but for the button at its end. */
-const Row = ({ part, icon, name, detail, to, onGo, children }: RowProps) => (
+const Row = ({ part, icon, name, detail, to, isOutside, onGo, children }: RowProps) => (
   <ActionsRow part={part}>
     <div role="listitem" className="relative">
       <Item size="sm">
         <ItemMedia variant="icon">{icon}</ItemMedia>
         <ItemContent className="min-w-0">
           <ItemTitle>
-            <Link to={to} title={name} className="after:absolute after:inset-0" onClick={onGo}>
-              {name}
-            </Link>
+            {isOutside ? (
+              <a href={to} target="_blank" rel="noreferrer" title={name} className="after:absolute after:inset-0">
+                {name}
+              </a>
+            ) : (
+              <Link to={to} title={name} className="after:absolute after:inset-0" onClick={onGo}>
+                {name}
+              </Link>
+            )}
           </ItemTitle>
           {detail && <ItemDescription>{detail}</ItemDescription>}
         </ItemContent>

@@ -1970,9 +1970,9 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   --composer-inset: initial;
 }
 
-/* What floats over the end of the talk: the button back to the end, and what can be done with the talk. Words of any
-   length are behind them, so their line and their shadow are stronger than the composer's. */
-:is([data-slot="scroll-to-end"], [data-slot="chat-action"]) {
+/* The button back to the end floats over the talk. Words of any length are behind it, so its line and its shadow are
+   stronger than the composer's. */
+[data-slot="scroll-to-end"] {
   --ground: var(--raised);
   .dark & {
     --ground: var(--secondary); /* a shadow does not show there */
@@ -2049,37 +2049,6 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     opacity: 0;
     transition-duration: var(--dur-pop-out);
     transition-timing-function: var(--ease-in);
-  }
-}
-/* The line over the composer: what can be done with the talk is at its start, the button to the end at its end. Between
-   them the talk can be touched. */
-[data-slot="chat-actions"] {
-  display: flex;
-  width: 100%;
-  max-width: 48rem;
-  margin-inline: auto;
-  padding-bottom: 12px;
-  pointer-events: none;
-}
-[data-slot="chat-action"] {
-  position: relative;
-  gap: 6px;
-  max-width: var(--beside-news, none);
-  padding-inline: 12px 14px;
-  pointer-events: auto;
-}
-[data-slot="chat-room"][data-action] [data-slot="scroll-to-end"] {
-  inset-inline: max(16px, (100% - 48rem) / 2);
-  bottom: calc(var(--composer-inset, 0px) + var(--talk-below, 0px) - 36px);
-  margin-inline-end: 0;
-}
-/* On a narrow phone its words make room for those of the other. */
-[data-slot="chat-room"][data-action] {
-  &:has([data-news]) {
-    --beside-news: calc(100% - 163px);
-  }
-  &:has([data-news="asks"]) {
-    --beside-news: calc(100% - 187px);
   }
 }
 /* For a finger, what can be done with a selection is in its place. */

@@ -7,8 +7,6 @@ export type ChatRoomProps = {
   children: ReactNode
   /** The composer (Composer), floated over the transcript's end. */
   composer: ReactNode
-  /** What can be done with the talk: a `ChatAction` over the composer, in one line with the button to the end. */
-  action?: ReactNode
   /** Which chat it is, for who looks for something in it: `data-chat`. */
   chat?: string | undefined
   /** The pane's colour, which the fade above the composer is painted in. Default: a page's. */
@@ -22,7 +20,7 @@ export type ChatRoomProps = {
  * that as a style, --composer-foot, and not as a measure: the keyboard and Safari's bars change it, and the
  * transcript has to know at once. --composer-lowered: how much of the foot is out of the pane for now, a style too.
  */
-export function ChatRoom({ children, composer, action, chat, fadeColor }: ChatRoomProps) {
+export function ChatRoom({ children, composer, chat, fadeColor }: ChatRoomProps) {
   const room = useRef<HTMLDivElement>(null)
   const compose = useRef<HTMLDivElement>(null)
   const editor = useRef<HTMLTextAreaElement>(null)
@@ -53,7 +51,6 @@ export function ChatRoom({ children, composer, action, chat, fadeColor }: ChatRo
         ref={room}
         data-slot="chat-room"
         data-chat={chat}
-        data-action={action ? "" : undefined}
         className="relative flex min-h-0 flex-1 flex-col"
         style={fadeColor ? ({ "--composer-fade-color": fadeColor } as CSSProperties) : undefined}
       >
@@ -64,7 +61,6 @@ export function ChatRoom({ children, composer, action, chat, fadeColor }: ChatRo
             data-slot="chat-compose"
             className="pointer-events-none absolute inset-x-0 bottom-[calc(-1*var(--composer-lowered,0px))] isolate px-4 pb-(--composer-foot) *:pointer-events-auto"
           >
-            {action && <div data-slot="chat-actions">{action}</div>}
             {composer}
           </div>
         </div>

@@ -45,7 +45,7 @@ import {
 import type { StickerKind } from "@veynode/ui"
 
 import type { ChatApp } from "../apps/bridge"
-import { noticeOf, type Trouble } from "./failures"
+import { noticeOf, type Trouble, uncheckedIn } from "./failures"
 import { readPrompt, shortened, shortOf, wasStopped, wasSummarised } from "./prompt-text"
 import { type Field, fieldsOf } from "./question-fields"
 
@@ -958,7 +958,18 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
   if (known) timeline.items[place] = item
   else push(timeline, item, at)
   timeline.places.set(id, known ? place : timeline.items.length - 1)
+  const text = [item.output, ...content.map((part) => (part.type === "content" ? textOf(part.content) : ""))].join("\n")
+  const unchecked = uncheckedIn(metaOf(said._meta).claudeCode?.nonExecutionKind, text.trim())
+  if (unchecked && !hasSaidUnchecked(timeline)) push(timeline, { ...base, kind: "notice", ...unchecked }, at)
 }
+
+/** Once a turn is enough: the agent may try the same many times. */
+function hasSaidUnchecked({ items }: Timeline): boolean {
+  const last = items.findLast((item) => isUnchecked(item) || (item.kind === "prompt" && !item.waited))
+  return last !== undefined && isUnchecked(last)
+}
+
+export const isUnchecked = (item: TimelineItem) => item.kind === "notice" && item.about === "unchecked"
 
 /** OpenCode only names its tool ("write"): then the file it is about says more. */
 function titleOf(title: string, kind: ToolKind, locations: ToolCallLocation[]): string {

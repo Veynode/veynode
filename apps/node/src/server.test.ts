@@ -37,6 +37,8 @@ import { pack } from "./server/moving-git";
 import { AgentKeeper, agentPlace } from "./acp/agent-keeper";
 import type { AgentProgram } from "./acp/agents";
 import { KnownAgents } from "./acp/known-agents";
+import { useShell } from "./acp/shell-environment";
+import { isWindows } from "./programs";
 import { Desktop } from "./bench/desktop";
 import { WebPages } from "./bench/web/pages";
 import { TerminalClient } from "./bench/terminal-client";
@@ -1917,6 +1919,52 @@ test("the context is as large as the smallest size the agent says, and its parts
   expect(await ask("session/context", { sessionId })).toEqual(report);
   expect((await ask("session/open", { sessionId, after: 0 })).state.usage).toEqual({ used: 40, size: 100 });
 });
+
+test.skipIf(isWindows)(
+  "an agent starts anew for what the shell sets by now, but not while something would end with it",
+  async () => {
+    const [folder, was] = [process.env.ZDOTDIR, process.env.SHELL];
+    Object.assign(process.env, { ZDOTDIR: home, SHELL: "/bin/zsh" });
+    let key = "old";
+    const change = (now: string) => {
+      key = now;
+      writeFileSync(join(home, ".zshrc"), `# ${now}`);
+    };
+    try {
+      await useShell(async () => ({ VEYNODE_TEST_KEY: key }));
+      const { ask, begin, entry } = await browser();
+      const sessionId = await begin("one");
+      await ask("session/open", { sessionId, after: 0 });
+      await entry("turn_end");
+      const prompt = async (said: string, turn: number) => {
+        await ask("session/prompt", { sessionId, prompt: text(said) });
+        await entry("turn_end", turn);
+        return pids().length;
+      };
+      const first = pids().length;
+      expect(await prompt("same", 2)).toBe(first);
+      change("newer");
+      expect(await prompt("background", 3)).toBe(first + 1);
+      change("the newest");
+      expect(await prompt("busy", 4)).toBe(first + 1);
+      for (const taskId of ["t1", "t2"]) await ask("session/stop_task", { sessionId, taskId });
+      // It may still say what came of them, for a moment.
+      const later = Date.now() + 60_000;
+      const clock = spyOn(Date, "now").mockImplementation(() => later);
+      try {
+        expect(await prompt("free", 5)).toBe(first + 2);
+      } finally {
+        clock.mockRestore();
+      }
+    } finally {
+      for (const [name, value] of Object.entries({ ZDOTDIR: folder, SHELL: was }))
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      delete process.env.VEYNODE_TEST_KEY;
+      await useShell(async () => undefined);
+    }
+  },
+);
 
 test("what the agent does in the background can be seen and stopped, and is over when the agent is", async () => {
   const { ask, begin, entry } = await browser();

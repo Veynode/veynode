@@ -101,7 +101,10 @@ async function answer({ name, words, options }: Command): Promise<string | undef
       cutLog(logOf(home));
       sayWhen(logOf(home));
       const heldBy = await (await import("./main/access")).throughHolder(root, here.program, process.argv.slice(2));
-      Object.assign(process.env, await shellEnvironment(here.program));
+      // As the service gave it, each time: or what the person has taken out of a file of their shell would stay.
+      const given = { ...process.env };
+      const { useShell } = await import("./acp/shell-environment");
+      await useShell(() => shellEnvironment(here.program, given));
       return void (await run(here, true, heldBy));
     }
     // What Windows starts instead, which looks after that one.

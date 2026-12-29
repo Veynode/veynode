@@ -24,6 +24,7 @@ import {
   lockKeyOf,
   mustBeAsAsked,
   putEnv,
+  wantsOf,
 } from "./moving-env";
 
 let home: string;
@@ -123,4 +124,15 @@ test("the nearest lock file says how packages are installed, and none outside th
   expect(lockKeyOf(here, "")).toBe(before!);
   write(here, "pnpm-lock.yaml", "one more");
   expect(lockKeyOf(here, "")).not.toBe(before!);
+});
+
+test("a package that somebody adds is seen anywhere in a repository, and one that is installed is not", async () => {
+  write(here, "package.json", "{}");
+  const before = await wantsOf(here);
+  mkdirSync(join(here, "node_modules", "one"), { recursive: true });
+  write(here, "node_modules/one/package.json");
+  write(here, "bun.lock");
+  expect(await wantsOf(here)).toBe(before);
+  write(here, "apps/web/package.json");
+  expect(await wantsOf(here)).not.toBe(before);
 });

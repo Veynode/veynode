@@ -238,6 +238,8 @@ const NOT_FOUND = -32002;
 const SHARE_OF_OTHERS = 1 / 4;
 /** Of what it said last, for whoever asked for it. `read_chat` has the rest. */
 const LONGEST_REPORT = 8000;
+/** Steps of an agent that change no file. */
+const LOOKS = new Set(["read", "search", "fetch", "think"]);
 /** The person may answer before it is worth a word. */
 const WAITING_MS = 60_000;
 /** A longer one was not typed, and nobody looks for it with the arrows. */
@@ -1013,14 +1015,29 @@ export class AgentSession extends BaseSession implements Correspondent {
     ];
   }
 
-  /** Gets the packages of its folder, in a terminal for the person to see it. The one of the last time goes. */
-  async install(command: string): Promise<void> {
+  /**
+   * Gets the packages of its folder, in a terminal for the person to see it. The one of the last time goes. Whether that
+   * is over, and the agent has changed nothing meanwhile.
+   */
+  async install(command: string): Promise<boolean> {
+    const { seq } = this.events;
     const before = this.record.installedIn;
     const tabId = this.terminals.add(undefined, `${command}\r`);
     this.record.installedIn = tabId;
     this.save();
     if (before !== undefined) await this.terminals.dropIdle(before).catch(() => {});
     await this.terminals.start(tabId);
+    const isAlone = () => !this.mayHaveChanged(seq);
+    return await this.terminals.isOver(tabId, isAlone);
+  }
+
+  /** Whether its agent did more than look, after this entry. */
+  private mayHaveChanged(after: number): boolean {
+    for (const event of this.events.entries(this.events.indexOf(after + 1))) {
+      if (event.type !== "update" || event.update.sessionUpdate !== "tool_call") continue;
+      if (!LOOKS.has(event.update.kind ?? "other")) return true;
+    }
+    return false;
   }
 
   /** What the person was told when it went away last. */

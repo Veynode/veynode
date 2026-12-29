@@ -138,6 +138,25 @@ test("where a name is there it is asked first, and one that is left out is not e
   expect(readFileSync(join(to, "a"), "utf8")).toBe("old");
 });
 
+test("nothing is written through a link that came with it", async () => {
+  const [to, outside] = [folder(), folder()];
+  const known = { version: "1", mode: 0o644, changed: 1000 };
+  const { begin, over } = copying({
+    walk: async () => ({
+      items: [
+        { ...known, is: "folder", path: "app", bytes: 0 },
+        { ...known, is: "link", path: "app/out", bytes: 0, link: outside },
+        { ...known, is: "file", path: "app/out/a", bytes: 1 },
+      ],
+      left: 0,
+    }),
+    piece: async () => Uint8Array.of(1),
+  });
+  await begin(["/far/app"], to);
+  expect((await over()).is).toBe("failed");
+  expect(readdirSync(outside)).toEqual([]);
+});
+
 /** A page that has these files, and answers what it is asked for. */
 function page(files: Record<string, string>) {
   const given = new Given(

@@ -118,7 +118,11 @@ class Dragging {
       folders.add(dirname((JSON.parse(line.slice(TO.length)) as { path: string }).path));
     }
     const [folder, ...others] = folders;
-    if (others.length > 0) throw new Error("That app wants each file in another place");
+    if (others.length > 0) {
+      // Or it would wait for them.
+      this.settle(false);
+      throw new Error("That app wants each file in another place");
+    }
     if (folder === undefined) this.end();
     return { took: true, folder };
   }

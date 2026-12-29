@@ -10,8 +10,8 @@ import type {
   SameName,
   Size,
 } from "@veynode/protocol";
-import type { Stats } from "node:fs";
-import { cp, lstat, mkdir, open, readdir, readlink, rename, rm, stat, statfs } from "node:fs/promises";
+import type { BigIntStats, Stats } from "node:fs";
+import { cp, lstat, mkdir, open, readdir, readlink, realpath, rename, rm, stat, statfs } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
@@ -228,8 +228,9 @@ export async function renameOnDisk(path: string, name: string): Promise<string> 
   if (to === from) return plainPath(to);
   const [before, there] = await Promise.all([lstat(from).catch(() => undefined), lstat(to).catch(() => undefined)]);
   if (!before) throw new Error("This is not there any more");
-  // The same one where a disk makes no difference between large and small letters.
-  if (there && there.ino !== before.ino) throw new Error("There is already something with this name");
+  // The same one where a disk makes no difference between large and small letters. A file may have two names, too.
+  const isItself = there?.ino === before.ino && plain(name) === plain(basename(from));
+  if (there && !isItself) throw new Error("There is already something with this name");
   await rename(from, to).catch((error: unknown) => {
     throw refused(error, basename(from));
   });
@@ -267,8 +268,40 @@ export const isWithin = (folder: string, paths: string[]): boolean =>
     return way === "" || (way !== ".." && !way.startsWith(`..${sep}`) && !isAbsolute(way));
   });
 
+const isSame = (a: BigIntStats | undefined, b: BigIntStats | undefined) => !!a && a.ino === b?.ino && a.dev === b.dev;
+
+/** Whether the folder this is in is the other one, whatever way leads to it. */
+async function isRightIn(path: string, folder: string): Promise<boolean> {
+  const [own, other] = await Promise.all([dirname(path), folder].map((one) => stat(one, { bigint: true })));
+  return isSame(own, other);
+}
+
+/** What would be replaced may have in it what is to take its place, and both would go. */
+export async function keepsItself(path: string, folder: string): Promise<void> {
+  const about = (one: string) => lstat(one, { bigint: true }).catch(() => undefined);
+  const wanted = await about(join(folder, basename(path)));
+  if (!wanted) return;
+  for (let at = await realpath(dirname(path)); at !== dirname(at); at = dirname(at))
+    if (isSame(wanted, await about(at)))
+      throw new Error(`It is in what it would replace. Take it out of there first. ${basename(path)}`);
+}
+
+/** Before anything is done: where there is no Trash, nothing can be replaced. */
+export function mayReplace(): void {
+  if (process.platform === "darwin" || isWindows || find("gio")) return;
+  throw new Error("This computer has no Trash for what would be replaced. Keep both");
+}
+
+/** One after the other: two that come at the same time by the same name would both find it free. */
+let settling: Promise<unknown> = Promise.resolve();
+export function settle(...what: Parameters<typeof settleNow>): Promise<string | undefined> {
+  const mine = settling.then(() => settleNow(...what));
+  settling = mine.catch(() => {});
+  return mine;
+}
+
 /** Something that is whole gets its place in a folder. Undefined: it was to be left out. */
-export async function settle(
+async function settleNow(
   at: string,
   folder: string,
   same: SameName | undefined,
@@ -292,7 +325,17 @@ export async function moveOnDisk(
 ): Promise<{ same: string[]; made: string[] }> {
   const folder = rooted(to);
   if (isWithin(folder, paths)) throw new Error("A folder cannot go into itself");
-  const from = paths.map(rooted).filter((path) => dirname(path) !== folder);
+  const { dev } = await stat(folder).catch(() => {
+    throw new Error("This folder is gone");
+  });
+  const from: string[] = [];
+  for (const path of paths.map(rooted)) {
+    if (!(await isThere(path))) throw new Error(`This is not there any more. ${basename(path)}`);
+    if (await isRightIn(path, folder)) continue;
+    if (same === "replace") await keepsItself(path, folder);
+    from.push(path);
+  }
+  if (same === "replace") mayReplace();
   if (same === undefined) {
     const there = await sameNames(
       folder,
@@ -302,9 +345,13 @@ export async function moveOnDisk(
   }
   const made: string[] = [];
   for (const path of from) {
-    const at = await settle(path, folder, same).catch(async (error: unknown) => {
+    // Two of these may have the same name, and are not to replace each other.
+    const how = made.includes(plainPath(join(folder, basename(path)))) ? "both" : same;
+    const isNear = (await lstat(path)).dev === dev;
+    const near = isNear ? settle(path, folder, how) : Promise.reject(Object.assign(new Error(), { code: "EXDEV" }));
+    const at = await near.catch(async (error: unknown) => {
       if (codeOf(error) !== "EXDEV") throw refused(error, basename(path));
-      // On another disk it is copied, and what was there goes once all of it is here.
+      // On another disk it is copied. What was there, here or by its name, goes once all of it has come.
       const coming = join(folder, COMING + crypto.randomUUID().slice(0, 8));
       try {
         await mkdir(coming);
@@ -313,8 +360,13 @@ export async function moveOnDisk(
           preserveTimestamps: true,
           verbatimSymlinks: true,
         });
-        const there = await settle(join(coming, basename(path)), folder, same);
-        if (there !== undefined) await trash([path]);
+        const there = await settle(join(coming, basename(path)), folder, how);
+        if (there !== undefined)
+          await trash([path]).catch((cause: unknown) => {
+            throw new Error(`It was copied, but is still where it was: that disk has no Trash. ${basename(path)}`, {
+              cause,
+            });
+          });
         return there;
       } finally {
         await removeComing(coming);

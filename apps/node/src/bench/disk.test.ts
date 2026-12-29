@@ -1,5 +1,14 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -14,6 +23,7 @@ import {
   moveOnDisk,
   readPiece,
   renameOnDisk,
+  settle,
   walkDisk,
 } from "./disk";
 
@@ -65,6 +75,16 @@ test("a name is only a name, and never another's", async () => {
   await expect(renameOnDisk(join(at, "a.txt"), "b.txt")).rejects.toThrow("already something");
   await renameOnDisk(join(at, "a.txt"), "A.txt");
   expect(readdirSync(at).toSorted()).toEqual(["A.txt", "b.txt"]);
+  // Two names of one file: the system would do nothing, and say that all went well.
+  linkSync(join(at, "b.txt"), join(at, "c.txt"));
+  await expect(renameOnDisk(join(at, "b.txt"), "c.txt")).rejects.toThrow("already something");
+});
+
+test("two that come by the same name in the same moment both stay", async () => {
+  const [one, two, to] = [folder({ "a.txt": "one" }), folder({ "a.txt": "two" }), folder()];
+  await Promise.all([one, two].map((from) => settle(join(from, "a.txt"), to, "both")));
+  const names = readdirSync(to);
+  expect(names.map((name) => readFileSync(join(to, name), "utf8")).toSorted()).toEqual(["one", "two"]);
 });
 
 test("a free name has its number before the ending", async () => {
@@ -89,6 +109,24 @@ test("a move asks first where a name is there, and can keep both or leave one ou
   expect(readdirSync(to).toSorted()).toEqual(["a 2.txt", "a.txt", "c.txt"]);
   expect(readFileSync(join(to, "a.txt"), "utf8")).toBe("old");
   await expect(moveOnDisk([to], to)).rejects.toThrow("into itself");
+});
+
+test("a move that would replace the folder it comes out of, or itself, throws nothing away", async () => {
+  const at = folder({ "a/a": "in it", "b.txt": "b" });
+  await expect(moveOnDisk([join(at, "a/a")], at, "replace")).rejects.toThrow("It is in what it would replace");
+  expect(readFileSync(join(at, "a/a"), "utf8")).toBe("in it");
+  const link = join(folder(), "link");
+  symlinkSync(at, link);
+  expect(await moveOnDisk([join(link, "b.txt")], at, "replace")).toEqual({ same: [], made: [] });
+  expect(readFileSync(join(at, "b.txt"), "utf8")).toBe("b");
+  await expect(moveOnDisk([join(at, "gone"), join(at, "b.txt")], join(at, "a"))).rejects.toThrow("not there any more");
+  expect(readdirSync(at).toSorted()).toEqual(["a", "b.txt"]);
+});
+
+test("two of the same name that move together do not replace each other", async () => {
+  const at = folder({ "x/a": "1", "y/a": "2", "to/b": "" });
+  await moveOnDisk([join(at, "x/a"), join(at, "y/a")], join(at, "to"), "replace");
+  expect(readdirSync(join(at, "to")).toSorted()).toEqual(["a", "a 2", "b"]);
 });
 
 test("a tree has each folder before what is in it, and a link as a link", async () => {

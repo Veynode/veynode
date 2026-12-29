@@ -7,6 +7,8 @@ import {
   copyName,
   freeName,
   isWithin,
+  keepsItself,
+  mayReplace,
   readPiece,
   refused,
   removeComing,
@@ -48,25 +50,30 @@ const MOST_ASKED = 64;
 const MOST_ASKED_BYTES = 8 * MOST_PIECE;
 /** How often it is told how far they are. */
 const TOLD_MS = 500;
-/** So long it is known that one is over. */
-const KEPT_MS = 60_000;
+/** So long each change tells of one that is over, too. */
+const NEWS_MS = 60_000;
+/** So long it is known: a page that was away meanwhile, as on a locked phone, hears of it when it is back. */
+const KEPT_MS = 3600_000;
 const PATIENCE_MS = 120_000;
 const AGAIN_MS = 1000;
 /** What a node left behind that ended meanwhile. Another one may still work at something younger. */
 const LEFT_MS = 86_400_000;
 
-type Job = { copy: DiskCopy; stop: AbortController; over: Promise<void> };
+type Job = { copy: DiskCopy; stop: AbortController; over: Promise<void>; isOld?: true };
 
 /** Gets files to this computer. The one they come to does the work: the page that asked for it may be gone by then. */
 export class Copying {
   readonly #options: Options;
   readonly #jobs = new Map<string, Job>();
+  /** Where files are on their way to now. */
+  readonly #coming = new Set<string>();
   #telling: Timer | undefined;
 
   constructor(options: Options) {
     this.#options = options;
   }
 
+  /** Also of those that no change tells of any more. */
   get all(): DiskCopy[] {
     return [...this.#jobs.values()].map(({ copy }) => copy);
   }
@@ -76,11 +83,13 @@ export class Copying {
     // Asked for once more, as the connection went before the answer.
     if (this.#jobs.has(id)) return { same: [] };
     const names = paths.map(nameIn);
+    if (same === "replace") mayReplace();
     let folder: string;
     if ("folder" in to) {
       folder = to.folder;
       if (!(await stat(folder).catch(() => undefined))?.isDirectory()) throw new Error("This folder is gone");
       if (from === undefined && isWithin(folder, paths)) throw new Error("A folder cannot go into itself");
+      if (from === undefined && same === "replace") for (const path of paths) await keepsItself(path, folder);
       const there = same === undefined ? await sameNames(folder, names) : [];
       if (there.length > 0) return { same: there };
     } else {
@@ -110,9 +119,10 @@ export class Copying {
         end();
         this.#tell();
         setTimeout(() => {
-          this.#jobs.delete(id);
+          job.isOld = true;
           this.#tell();
-        }, KEPT_MS).unref();
+        }, NEWS_MS).unref();
+        setTimeout(() => this.#jobs.delete(id), KEPT_MS).unref();
       });
     return { same: [] };
   }
@@ -134,7 +144,7 @@ export class Copying {
   }
 
   async #run({ copy, stop: { signal } }: Job, source: Source, paths: string[], folder: string, same?: SameName) {
-    await sweep(folder);
+    await this.#sweep(folder);
     const skipped = new Set(same === "skip" ? await sameNames(folder, copy.names) : []);
     const wanted = paths.filter((path) => !skipped.has(nameIn(path)));
     if (wanted.length === 0) return;
@@ -142,14 +152,15 @@ export class Copying {
     const { items } = await source.walk(wanted);
     signal.throwIfAborted();
     const tops = new Map(wanted.map((path) => [nameIn(path), path]));
-    for (const { path } of items) checkPath(path, tops);
+    checkPaths(items, tops);
     copy.bytes = items.reduce((sum, { bytes }) => sum + bytes, 0);
     this.#tell();
     const { bavail, bsize } = await statfs(folder);
     if (copy.bytes > bavail * bsize) throw new Error("There is not enough room for this on the disk");
     const coming = join(folder, COMING + crypto.randomUUID().slice(0, 8));
-    await mkdir(coming, { mode: 0o700 });
+    this.#coming.add(coming);
     try {
+      await mkdir(coming, { mode: 0o700 });
       await this.#fetch(items, tops, coming, source, copy, signal);
       if (same === "replace" && (await sameNames(folder, [...tops.keys()])).length > 0) copy.replaced = true;
       for (const [name, path] of tops) {
@@ -160,6 +171,16 @@ export class Copying {
       }
     } finally {
       await removeComing(coming);
+      this.#coming.delete(coming);
+    }
+  }
+
+  async #sweep(folder: string): Promise<void> {
+    for (const name of await readdir(folder).catch(() => [])) {
+      const at = join(folder, name);
+      if (!name.startsWith(COMING) || this.#coming.has(at)) continue;
+      const about = await lstat(at).catch(() => undefined);
+      if (about?.isDirectory() && Date.now() - about.mtimeMs > LEFT_MS) await removeComing(at);
     }
   }
 
@@ -273,27 +294,31 @@ export class Copying {
   #tell(): void {
     clearTimeout(this.#telling);
     this.#telling = undefined;
-    this.#options.onChange(this.all);
+    this.#options.onChange([...this.#jobs.values()].flatMap(({ copy, isOld }) => (isOld ? [] : [copy])));
   }
 }
 
-/** Of a path of any system. */
-const nameIn = (path: string): string =>
-  path
-    .replace(/[/\\]+$/, "")
-    .split(/[/\\]/)
-    .at(-1) ?? "";
+/** Of a path of any system. Only on Windows a backslash is not a part of the name. */
+function nameIn(path: string): string {
+  const cuts = /^([a-z]:|\\\\)/i.test(path) ? /[/\\]+/ : /\/+/;
+  return path.split(cuts).findLast((part) => part !== "") ?? "";
+}
 
 /** Nothing gets out of the folder that it is for, whatever the other computer says. */
-function checkPath(path: string, tops: ReadonlyMap<string, string>): void {
-  const parts = path.split("/");
+function checkPaths(items: DiskItem[], tops: ReadonlyMap<string, string>): void {
+  const folders = new Set(items.flatMap(({ is, path }) => (is === "folder" ? [path] : [])));
   const isBad = (part: string) =>
     part === "" ||
     part === "." ||
     part === ".." ||
     part.includes("\0") ||
     (isWindows && /[\\:*?"<>|]|[. ]$/.test(part));
-  if (!tops.has(parts[0]!) || parts.some(isBad)) throw new Error(`This name cannot be used here. ${path}`);
+  for (const { path } of items) {
+    const parts = path.split("/");
+    // In a link it would be written to wherever that leads.
+    const isLoose = parts.length > 1 && !folders.has(parts.slice(0, -1).join("/"));
+    if (!tops.has(parts[0]!) || isLoose || parts.some(isBad)) throw new Error(`This name cannot be used here. ${path}`);
+  }
 }
 
 const failing = (item: DiskItem) => (error: unknown) => {
@@ -318,15 +343,6 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   const stop = () => reject(signal.reason);
   signal.addEventListener("abort", stop, { once: true });
   return Promise.race([work, promise]).finally(() => signal.removeEventListener("abort", stop));
-}
-
-async function sweep(folder: string): Promise<void> {
-  for (const name of await readdir(folder).catch(() => [])) {
-    if (!name.startsWith(COMING)) continue;
-    const at = join(folder, name);
-    const about = await lstat(at).catch(() => undefined);
-    if (about?.isDirectory() && Date.now() - about.mtimeMs > LEFT_MS) await removeComing(at);
-  }
 }
 
 /** For so many at once, which are so large together. One that is larger than all gets in alone. */

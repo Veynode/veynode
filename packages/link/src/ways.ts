@@ -77,6 +77,11 @@ const LITTLE = 64 * 1024;
 const SLOWER = 0.6;
 const SLOW = 1500;
 const TRY_MS = 5000;
+/**
+ * An answer that takes longer comes from another network, where packets are lost now and then. With much to say the line
+ * takes more of it at once there, or pictures of a screen would come seconds late until it seems slow.
+ */
+const FAR_MS = 25;
 /** So long it is remembered what the relay carries. */
 const KNOWN_MS = 600_000;
 /** The other end hears at the latest after so much what has come, also when nothing is said to it. */
@@ -103,6 +108,8 @@ type Way = {
   /** Whether the other end said that it sends over it, and what came before that word did. */
   isTheirs: boolean;
   isOpen: boolean;
+  /** There was much to say already when it began. */
+  isBusy: boolean;
   early: Data[];
   came: number;
   /** How many of them whoever is above has dealt with: until then they are in its way, and no more should come. */
@@ -168,7 +175,9 @@ class Meter {
   }
 
   get rate(): number {
-    return this.#last.reduce((sum, one) => sum + one, 0) / (this.#last.length || 1);
+    // In the first second it is that much at least.
+    if (this.#last.length === 0) return this.#bytes / 1000;
+    return this.#last.reduce((sum, one) => sum + one, 0) / this.#last.length;
   }
 }
 
@@ -338,6 +347,7 @@ export class Ways {
         id,
         isTheirs: false,
         isOpen: false,
+        isBusy: false,
         early: [],
         came: 0,
         taken: 0,
@@ -406,8 +416,10 @@ export class Ways {
     way.since = way.heard = performance.now();
     // The other end may have seen enough a little sooner.
     this.#tried();
+    way.isBusy = this.#meter.rate * ASK_MS >= LITTLE;
     this.#meter = new Meter();
     this.#askRelay(way);
+    if (way.isBusy) this.#ask(way, true);
     this.#count = 0;
     way.beat = setInterval(
       () => {
@@ -505,7 +517,9 @@ export class Ways {
     if (way.asked === undefined) return;
     const took = performance.now() - way.asked;
     clearTimeout(way.doubts);
-    this.#judge(way, took, true);
+    const isMuch = way.isBusy || way.moved + way.before >= LITTLE;
+    way.isBusy = false;
+    if (!(isMuch && took > FAR_MS && this.#widens(way))) this.#judge(way, took, true);
     way.asked = undefined;
     if (way.isLost) return;
     clearTimeout(way.asks);

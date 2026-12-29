@@ -19,7 +19,7 @@
     "wrangler": "^4.176.2"
   },
   "scripts": {
-    "demo": "bun demo/build.ts",
+    "demo": "bun demo/build.ts && bun ../../scripts/build-keyboard-demo.ts",
     "dev": "vite dev",
     "build": "vite build",
     "preview": "wrangler dev --port 5341",

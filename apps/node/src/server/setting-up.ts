@@ -19,7 +19,7 @@ import { GUARDED } from "../bench/files";
 import { runOnce } from "../bench/run-once";
 import { answerOf, find, isWindows, plainPath } from "../programs";
 import { readJson, replaceFile } from "../store/json-file";
-import { installOf, putEnv } from "./moving-env";
+import { installOf, keepLock, putEnv } from "./moving-env";
 import { Refused } from "./others";
 import { comingBeside, isEmptyFolder, isKnownNow, isLaidOut, layOut } from "./setup-git";
 
@@ -33,6 +33,8 @@ type Job = Bring & {
   packed?: PackedProject | undefined;
   /** What the command that failed printed last. */
   output?: string | undefined;
+  /** The process that installs: it goes on when this node is ended the hard way. */
+  installing?: { pid: number; since: string } | undefined;
 };
 
 /** What this computer has, and what macOS can give it. Others in a test. */
@@ -87,6 +89,23 @@ async function hasGit(): Promise<boolean> {
   if (process.platform !== "darwin" || git !== "/usr/bin/git") return true;
   const said = await answerOf(["/usr/bin/xcode-select", "-p"], process.env);
   return said?.code === 0 && existsSync(join(said.out.trim(), "usr/bin/git"));
+}
+
+/** When a process began: with that nobody takes another one for it that has its number later. */
+async function begun(pid: number): Promise<string | undefined> {
+  if (isWindows) return undefined;
+  const said = await answerOf(["ps", "-o", "lstart=", "-p", String(pid)], { ...process.env, LC_ALL: "C" });
+  return (said?.code === 0 && said.out.trim()) || undefined;
+}
+
+/** Ends with all it started what a node before this one left running. */
+async function endLeft({ pid, since }: NonNullable<Job["installing"]>): Promise<void> {
+  if ((await begun(pid)) !== since) return;
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    // It has just ended.
+  }
 }
 
 const HERE: Machine = {
@@ -543,7 +562,19 @@ export class SettingUp {
     this.#change(job.id, { command });
     const within = join(folder, job.within);
     const at = existsSync(within) ? within : folder;
-    const { stdout, stderr, code } = await runOnce(command, at, { ms: INSTALL_MS, signal, end: true });
+    if (job.installing) await endLeft(job.installing);
+    signal.throwIfAborted();
+    const putBack = keepLock(folder, job.within, join(this.#folder, job.id, "lock"));
+    const started = async (pid: number) => {
+      const since = await begun(pid);
+      if (since === undefined || signal.aborted) return;
+      job.installing = { pid, since };
+      this.#save(job.id);
+    };
+    const how = { ms: INSTALL_MS, signal, end: true, started: (pid: number) => void started(pid) };
+    const { stdout, stderr, code } = await runOnce(command, at, how);
+    putBack();
+    job.installing = undefined;
     signal.throwIfAborted();
     job.output = undefined;
     // Undefined: it ended, and nobody knows how.

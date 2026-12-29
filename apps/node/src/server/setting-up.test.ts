@@ -227,30 +227,57 @@ test("waits for Git once macOS installs it", async () => {
   expect((await until(({ is }) => is === "done")).is).toBe("done");
 });
 
-test("keeps the project when its dependencies cannot be installed", async () => {
-  const bin = join(place, "bin");
-  mkdirSync(bin);
-  const { PATH, SHELL } = process.env;
-  Object.assign(process.env, { SHELL: "/bin/sh" });
-  writeFileSync(join(shop, "Gemfile.lock"), "");
-  // A shell that signs in would set the path anew.
-  const put = (code: number) =>
-    writeFileSync(join(shop, "..", "bundle"), `#!/bin/sh\necho "no such gem"\nexit ${code}\n`, { mode: 0o755 });
-  put(1);
-  process.env.PATH = `${join(shop, "..")}:${PATH}`;
+/** What installs for the time of `work`. It is the shell: one that signs in would find the real programs. */
+async function withShell(script: string, work: () => Promise<void>): Promise<void> {
+  const { SHELL } = process.env;
+  process.env.SHELL = join(place, "shell");
+  writeFileSync(process.env.SHELL, `#!/bin/sh\n[ "$3" = "bun install" ] || exec /bin/sh "$@"\n${script}\n`, {
+    mode: 0o755,
+  });
   try {
+    await work();
+  } finally {
+    if (SHELL === undefined) delete process.env.SHELL;
+    else process.env.SHELL = SHELL;
+  }
+}
+
+test("keeps the project when its dependencies cannot be installed", async () => {
+  writeFileSync(join(shop, "bun.lock"), "as it came");
+  await withShell("echo other > bun.lock; echo no such package; exit 1", async () => {
     const { setting, until } = start();
     await setting.begin(bring({ install: true }));
     const failed = await until(isOver);
-    if (failed.why?.kind !== "install") throw new Error("It did not fail there");
+    expect(failed.why).toEqual({ kind: "install", said: "no such package" });
     expect(failed.steps.map(({ is }) => is)).toEqual(["done", "failed"]);
-    expect(failed.command).toBe("bundle install");
-    expect(setting.toFix(ID)).toContain("bundle install");
+    expect(failed.command).toBe("bun install");
+    expect(setting.toFix(ID)).toContain("no such package");
+    // Another version of the program may write it anew, and nobody has changed the project.
+    expect(readFileSync(join(failed.folder, "bun.lock"), "utf8")).toBe("as it came");
     setting.anyway(ID);
     expect(setting.get(ID)).toMatchObject({ is: "done", steps: [{ is: "done" }, { is: "skipped" }] });
-  } finally {
-    Object.assign(process.env, { PATH, SHELL });
-  }
+  });
+});
+
+test.skipIf(process.platform === "win32")("ends an install that a node before it left running", async () => {
+  writeFileSync(join(shop, "bun.lock"), "as it came");
+  const data = join(place, "data-to", "setups", ID);
+  const slow = "echo other > bun.lock; echo $$ >> ../ran; [ $(wc -l < ../ran) -gt 1 ] || sleep 600";
+  await withShell(slow, async () => {
+    const first = start();
+    await first.setting.begin(bring({ install: true }));
+    // As it is on the disk when the node is killed in the middle of it.
+    const saved = () => existsSync(join(data, "setup.json")) && readFileSync(join(data, "setup.json"), "utf8");
+    while (!(saved() || "").includes('"installing"')) await Bun.sleep(5);
+    const ran = join(home, "Developer", "ran");
+    while (!existsSync(ran) || readFileSync(ran, "utf8") === "") await Bun.sleep(5);
+    const { until } = start();
+    const { folder } = await until(({ is }) => is === "done");
+    const [pid] = readFileSync(ran, "utf8").split("\n");
+    expect(readFileSync(ran, "utf8").trim().split("\n")).toHaveLength(2);
+    expect(Bun.spawnSync(["ps", "-o", "stat=", "-p", pid!]).stdout.toString().trim()).not.toMatch(/^[^Z]/);
+    expect(readFileSync(join(folder, "bun.lock"), "utf8")).toBe("as it came");
+  });
 });
 
 test("takes away what it began for a chat that is gone, and nothing else", async () => {

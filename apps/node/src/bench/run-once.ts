@@ -9,12 +9,18 @@ const MOST = 30_000;
 
 /**
  * One command of the person's in their shell, and what it printed. For who waits for nothing it may ask. `end`: of much
- * the last is kept, and not the first. `code`: how it ended, which Bun may miss. `cut`: it was ended here.
+ * the last is kept, and not the first. `started`: hears which process it is. `code`: how it
+ * ended, which Bun may miss. `cut`: it was ended here.
  */
 export async function runOnce(
   command: string,
   cwd: string,
-  { ms = MOST_MS, signal, end: keepsEnd = false }: { ms?: number; signal?: AbortSignal; end?: boolean } = {},
+  {
+    ms = MOST_MS,
+    signal,
+    end: keepsEnd = false,
+    started,
+  }: { ms?: number; signal?: AbortSignal; end?: boolean; started?: (pid: number) => void } = {},
 ): Promise<{ stdout: string; stderr: string; code: number | "cut" | undefined }> {
   // `detached`: what it started can be ended with it.
   const child = Bun.spawn(outside(commandOf(command)), {
@@ -22,6 +28,7 @@ export async function runOnce(
     env: withSearchPath(process.env),
     ...{ stdin: "ignore", stdout: "pipe", stderr: "pipe", detached: OWN_GROUP, windowsHide: true },
   });
+  started?.(child.pid);
   const [stdout, stderr] = [new Kept(keepsEnd), new Kept(keepsEnd)];
   let timer: Timer | undefined;
   const late = new Promise<"late">((resolve) => {

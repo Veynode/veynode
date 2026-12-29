@@ -1,4 +1,5 @@
 import { GITHUB } from "../links";
+import { Code } from "../parts/Code";
 import { Command } from "../parts/Command";
 import { FaqList, type FaqItem } from "../parts/FaqList";
 
@@ -104,12 +105,6 @@ export const KEYBOARD_FAQS: readonly FaqItem[] = [
   },
 ];
 
-const Code = ({ children }: { children: string }) => (
-  <pre className="code" tabIndex={0}>
-    <code>{children}</code>
-  </pre>
-);
-
 /** The films are of the demo in packages/keyboard on iOS 27.3, all three with the same taps. */
 export function Keyboard() {
   return (
@@ -146,7 +141,9 @@ export function Keyboard() {
           </figure>
         ))}
       </div>
-      <p className="soft">Safari in the simulator of an iPhone 18 Pro, iOS 27.3, on 30 December 2026.</p>
+      <p className="soft">
+        Filmed in the simulator of an iPhone 18 Pro, iOS 27.3, on 30 December 2026. We tried it on a real iPhone too.
+      </p>
 
       <h2>Try it on your phone</h2>
       <div className="scan">
@@ -172,7 +169,7 @@ export function Keyboard() {
 
       <h2>The short way, without a library</h2>
       <p>Give the page the height that is left, and undo the push:</p>
-      <Code>{SHORT}</Code>
+      <Code lang="javascript">{SHORT}</Code>
       <p>
         For a form in a small app this can do. What it leaves to you: Safari tells of the keyboard in one step and not
         along the way, so the page jumps while the keyboard glides. A list does not stay at its last message. When the
@@ -181,11 +178,11 @@ export function Keyboard() {
 
       <h2>With @veynode/keyboard</h2>
       <Command text="npm install @veynode/keyboard" />
-      <Code>{INSTALLED}</Code>
+      <Code lang="javascript">{INSTALLED}</Code>
       <p>The page is a column, with the field last in it:</p>
-      <Code>{LAYOUT}</Code>
+      <Code lang="html">{LAYOUT}</Code>
       <p>In React, 18 or later:</p>
-      <Code>{REACT}</Code>
+      <Code lang="javascript">{REACT}</Code>
       <ul>
         <li>The page is laid out once and the browser draws the move, so it stays smooth while your code is busy.</li>
         <li>The field being typed in is always in view, also a tall one: then it is the line with the caret.</li>

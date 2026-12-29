@@ -3638,6 +3638,12 @@ main > section > #topic:last-child {
   background: none;
   font: inherit;
 }
+#topic .code span {
+  color: var(--light);
+}
+[data-theme="dark"] #topic .code span {
+  color: var(--dark);
+}
 @media (max-width: 640px) {
   /* Beside each other here too, to be compared: a row to swipe, to the edges of the screen. */
   #topic .films {

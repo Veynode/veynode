@@ -23,6 +23,7 @@ type Preference =
   | "notices"
   | "notices-offered"
   | "phone-offered"
+  | "allow-closed"
   | "moved-seen"
   | "install-offered"
   | "disk-column"

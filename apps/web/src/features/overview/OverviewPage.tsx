@@ -1,4 +1,4 @@
-import { usePage } from "@veynode/navigation/react"
+import { useMode, usePage } from "@veynode/navigation/react"
 import type { Session } from "@veynode/protocol"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { CheckIcon, PlusIcon } from "lucide-react"
@@ -18,6 +18,8 @@ import { keyOf, type Offered, offeredBy, rowOf } from "./offered"
 import { columnsOf, needsPerson, NOBODY, standsOf } from "./stands"
 import "./overview.css"
 
+/** Seldom there: at a Mac that lacks a permission. */
+const AllowMac = later(async () => (await import("./AllowMac")).AllowMac, null)
 /** Seldom there: until the first chat. */
 const FirstStart = later(async () => (await import("./FirstStart")).FirstStart, null)
 
@@ -52,6 +54,7 @@ export function OverviewPage() {
   const apps = useApps(places, isSettled)
   const now = useNow()
   const newcomer = useNewcomer(places, isSettled)
+  const mac = useMacHere(places)
   const first = [waiting, working, finished].find((chats) => chats.length > 0)
   const count = sessions.filter(needsPerson).length
   const needs = count === 0 ? "Nothing needs you" : count === 1 ? "1 chat needs you" : `${count} chats need you`
@@ -74,29 +77,32 @@ export function OverviewPage() {
     </section>
   )
   return (
-    <Page broad>
-      {!isThere ? (
-        <NotConnected main />
-      ) : (
-        <div data-slot="overview">
-          <div>
-            {newcomer && <FirstStart place={newcomer} />}
-            <Computers places={places}>{places.length < IN_A_ROW && <NextComputer />}</Computers>
-            {apps.length > 0 && <Apps apps={apps} />}
-            {!newcomer && (
-              <>
-                <h2>{needs}</h2>
-                <div data-slot="overview-chats">
-                  {column(needs, count === 0 ? <CheckIcon aria-hidden /> : "In the other columns", waiting, true)}
-                  {column("Working", "Nothing is running", working)}
-                  {column("Finished", "Nothing is finished yet", finished)}
-                </div>
-              </>
-            )}
+    <div data-slot="overview-page" className="relative flex h-full min-w-0 flex-1">
+      <Page broad>
+        {!isThere ? (
+          <NotConnected main />
+        ) : (
+          <div data-slot="overview">
+            <div>
+              {newcomer && <FirstStart place={newcomer} />}
+              <Computers places={places}>{places.length < IN_A_ROW && <NextComputer />}</Computers>
+              {apps.length > 0 && <Apps apps={apps} />}
+              {!newcomer && (
+                <>
+                  <h2>{needs}</h2>
+                  <div data-slot="overview-chats">
+                    {column(needs, count === 0 ? <CheckIcon aria-hidden /> : "In the other columns", waiting, true)}
+                    {column("Working", "Nothing is running", working)}
+                    {column("Finished", "Nothing is finished yet", finished)}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
-        </div>
-      )}
-    </Page>
+        )}
+      </Page>
+      {isThere && mac && <AllowMac place={mac} />}
+    </div>
   )
 }
 
@@ -131,6 +137,14 @@ function useNewcomer(places: Place[], isSettled: boolean): Place | undefined {
   const key = first && placeKey(first)
   if (key !== kept) setKept(key)
   return first
+}
+
+/** The Mac the person sits at, while they see the page. On a phone or an iPad they sit at none. */
+function useMacHere(places: Place[]): Place | undefined {
+  const { active } = usePage()
+  const isWide = useMode() !== "stack"
+  if (!active || !isWide) return undefined
+  return places.find(({ isHere, view }) => isHere && view.status === "online" && view.system === "mac")
 }
 
 /** The page is seen, and the computers have answered. From then on, until it is left, nothing on it moves. */

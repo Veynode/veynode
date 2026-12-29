@@ -90,6 +90,19 @@ test("a flick that goes on moving the window after the finger has left is no tap
   expect(ups).toBe(1);
 });
 
+test("in an app a flick moves the window by its 1px, which is put back only once all is still", () => {
+  setRoomAbove(1);
+  finger("touchstart", 1);
+  moved(0);
+  jest.advanceTimersByTime(1000);
+  expect([ups, y]).toEqual([0, 0]);
+  finger("touchend", 0);
+  jest.advanceTimersByTime(1000);
+  expect([ups, y]).toEqual([0, 1]);
+  moved(0);
+  expect(ups).toBe(1);
+});
+
 test("beside a frame nothing goes up: a finger in there moves the window too", () => {
   const frame = document.createElement("iframe");
   frame.getBoundingClientRect = () =>

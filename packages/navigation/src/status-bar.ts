@@ -65,6 +65,11 @@ export function watchStatusBar(): () => void {
     backAt = performance.now();
     holdWindow();
   };
+  let still: ReturnType<typeof setTimeout> | undefined;
+  const backOnceStill = (): void => {
+    clearTimeout(still);
+    still = setTimeout(() => (performance.now() < busy ? backOnceStill() : holdWindow()), AFTER_TOUCH);
+  };
   const onScroll = (): void => {
     // iOS takes no order while it scrolls: what is put back meanwhile flickers, and ends up in the wrong place.
     if (!isRising) {
@@ -73,6 +78,9 @@ export function watchStatusBar(): () => void {
       const isMoved = now < busy || document.documentElement.hasAttribute("data-stack-keyboard");
       // A flick on the composer goes on moving the window long after the finger has left: until that is still, no tap.
       if (isMoved && Math.abs(pan) > 0.5) busy = Math.max(busy, now + AFTER_TOUCH);
+      // In an app it is 1px, which nobody sees. Put back under the finger, iOS would leave the window at the top and say
+      // that it is in its place: from then on it had nowhere to go for a tap.
+      if (isMoved && pan !== 0 && Math.abs(pan) <= 1) return backOnceStill();
       if (isMoved || pan >= -0.5) return holdWindow();
       isRising = true;
       if (performance.now() - backAt > AGAIN) toTop();
@@ -97,6 +105,7 @@ export function watchStatusBar(): () => void {
   for (const name of focuses) document.addEventListener(name, onFocus);
   return () => {
     clearTimeout(timer);
+    clearTimeout(still);
     window.removeEventListener("scroll", onScroll);
     document.removeEventListener("scrollend", onScrollEnd);
     for (const name of touches) document.removeEventListener(name, onTouch, { capture: true });

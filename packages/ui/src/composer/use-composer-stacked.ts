@@ -8,11 +8,11 @@ const MOST = 148
 const CARET_LATE = 60
 
 /** How wide the words would be on one line, in the editor's own font. */
-function lineWidth(words: HTMLTextAreaElement) {
+export function lineWidth(words: HTMLTextAreaElement, text = words.value) {
   const ctx = document.createElement("canvas").getContext("2d")
   if (!ctx) return Number.POSITIVE_INFINITY
   ctx.font = getComputedStyle(words).font
-  return ctx.measureText(words.value).width
+  return ctx.measureText(text).width
 }
 
 /** iOS draws the caret itself, and not always where the words are: it is gone for so many milliseconds. */

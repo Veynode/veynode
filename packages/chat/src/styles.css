@@ -1263,6 +1263,17 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   color: var(--foreground);
   font-size: var(--text-sm);
   font-weight: 500;
+  --offer-up: 32px;
+}
+/* Who reads further up is not to have the words that are offered over the talk. The button to the end is there then. */
+[data-slot="chat-room"]:has([data-slot="scroll-to-end"]:not([inert])) [data-slot="composer-offer"] {
+  opacity: 0;
+  visibility: hidden;
+  translate: 0 8px;
+}
+/* They lie on the line under the last answer, and would cut its time in two. */
+[data-slot="chat-room"]:has([data-slot="composer-offer"]) [data-slot="turn-end"][data-latest] > time {
+  visibility: hidden;
   line-height: 20px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

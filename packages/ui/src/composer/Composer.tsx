@@ -16,6 +16,7 @@ import { motion, transitions } from "../motion"
 import { enterSends } from "./enter-sends"
 import { type Mark, Marks } from "./Marks"
 import { useComposerStacked } from "./use-composer-stacked"
+import { useOfferFits } from "./use-offer-fits"
 import { useShine } from "./use-shine"
 
 export type ComposerProps = {
@@ -104,6 +105,9 @@ export function Composer({
   useShine(input, text, shining)
   const empty = !(canSend ?? text.trim())
   const offer = text === "" ? suggestion : undefined
+  const fits = useOfferFits(input, offer)
+  /** In the field itself. */
+  const within = fits ? offer : undefined
   const take = () => {
     if (offer === undefined) return
     setText(offer)
@@ -129,6 +133,23 @@ export function Composer({
   return (
     // data-field: all of it is kept above the keyboard, the send button too, and this box does not move with the form.
     <div data-slot="composer-frame" data-field="" className={cn("relative", className)}>
+      {/* What would be cut off there floats over the composer, and must not look like something that was sent. */}
+      {offer !== undefined && !fits && (
+        <button
+          type="button"
+          data-slot="composer-offer"
+          data-stack-keep-keyboard=""
+          aria-label={`Write “${offer}”`}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={take}
+        >
+          <span>{offer}</span>
+          <b>
+            <span className="pointer-coarse:hidden">Tab</span>
+            <span className="hidden pointer-coarse:inline">Use</span>
+          </b>
+        </button>
+      )}
       <motion.form
         ref={form}
         layout
@@ -191,8 +212,8 @@ export function Composer({
                 "aria-controls": list.id,
                 "aria-activedescendant": list.option,
               })}
-              placeholder={offer ?? placeholder}
-              data-offers={offer === undefined ? undefined : ""}
+              placeholder={within ?? placeholder}
+              data-offers={within === undefined ? undefined : ""}
               onChange={(e) => {
                 setText(e.target.value)
                 onCaretChange?.(e.target.selectionEnd)
@@ -216,12 +237,12 @@ export function Composer({
             />
             {/* Behind the field, which has to be there when they are first drawn. */}
             {marks && marks.length > 0 && <Marks editor={input} text={text} marks={marks} />}
-            {offer !== undefined && (
+            {within !== undefined && (
               <button
                 type="button"
                 data-slot="composer-take"
                 data-stack-keep-keyboard=""
-                aria-label={`Write “${offer}”`}
+                aria-label={`Write “${within}”`}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={take}
               >

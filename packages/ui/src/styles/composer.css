@@ -136,6 +136,8 @@ html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
 /* Words that are offered: up to the button that takes them. */
 [data-slot="composer-editor"][data-offers] {
   padding-right: 52px;
+  /* A placeholder of several lines takes no ellipsis: what goes on beyond the end fades. */
+  mask-image: linear-gradient(to left, transparent 52px, #000 72px);
 }
 [data-slot="composer-take"] {
   position: absolute;
@@ -160,6 +162,57 @@ html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
       color: var(--foreground);
     }
   }
+}
+/* Words that are offered and have no room in the field: one line over the composer, which takes no room of its own, so the
+   talk stays where it is. It is as high as the line under an answer, and leaves the button at the start of that free.
+   `--offer-up`: what else stands on the composer's upper edge. */
+[data-slot="composer-offer"] {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px + var(--offer-up, 0px));
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 40px);
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--background); /* only a line around it: what was sent is filled */
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  transition:
+    opacity var(--dur-pop) var(--ease-out),
+    translate var(--dur-pop) var(--ease-out),
+    visibility var(--dur-pop);
+  @starting-style {
+    opacity: 0;
+    translate: 0 8px;
+  }
+
+  /* What a finger hits is larger. */
+  &::after {
+    position: absolute;
+    inset: -6px 0;
+    content: "";
+  }
+  > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  > b {
+    flex: none;
+    color: var(--foreground);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+}
+/* The keyboard leaves about a line of the talk. */
+html[data-stack-tight] [data-slot="composer-offer"] {
+  display: none;
 }
 /* Takes a picture or a file out of what will be sent: a small copy of the capsule's own surface, on the curve
    of the corner. What a finger hits is larger than what is seen. */

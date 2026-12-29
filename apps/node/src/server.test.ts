@@ -835,13 +835,17 @@ test("a permission request waits for its answer", async () => {
   const request = events.find((e) => e.type === "permission");
   if (request?.type !== "permission") throw new Error("It did not ask");
   // In the list too, until it is answered.
-  const listed = async () => (await browser()).hello.sessions.find(({ id }) => id === sessionId)?.asking;
-  expect(await listed()).toMatchObject({ requestId: request.requestId, text: "rm -rf dist" });
+  const listed = async () => (await browser()).hello.sessions.find(({ id }) => id === sessionId);
+  const { asking, askedAt } = (await listed())!;
+  expect(asking).toMatchObject({ requestId: request.requestId, text: "rm -rf dist" });
+  expect(askedAt).toBeNumber();
   const answer = { sessionId, requestId: request.requestId, answer: { kind: "option" as const, optionId: "yes" } };
   await ask("session/answer", answer);
   expect(await entry("update")).toMatchObject({ update: { content: { text: "yes" } } });
   await expect(ask("session/answer", answer)).rejects.toThrow("no longer open");
-  expect(await listed()).toBeUndefined();
+  // Its place in the list stays.
+  expect(await listed()).toMatchObject({ askedAt });
+  expect((await listed())!.asking).toBeUndefined();
 });
 
 test("an agent may do everything while the person has chosen that, but not in a side chat", async () => {

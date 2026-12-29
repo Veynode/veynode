@@ -52,7 +52,7 @@ import { BusyFor } from "./BusyFor"
 import { doingOf, type Folder, keyOf, type Mark, markIn, markOf, underIn } from "./folders"
 import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
 import { byEnd, closedAtom, inOrder, movedTo, nested, orderAtom, reordered, unfoldedAtom } from "./order"
-import { cameAt, nameOf, PINNED, pinnedOf } from "./pins"
+import { comingsOf, nameOf, PINNED, pinnedOf } from "./pins"
 import { NAMES, SessionMenuItems } from "./SessionActions"
 import { SessionIcon } from "./SessionIcon"
 import { useSessionLink } from "./session-link"
@@ -60,6 +60,7 @@ import { StatusMark } from "./StatusMark"
 import { StartedToggle } from "./StartedToggle"
 import { TitleField } from "./TitleField"
 import { isArchived, isBusy, useArchiving } from "./use-archive"
+import { useHold } from "./use-hold"
 import { useHop } from "./use-hop"
 
 /** Out of sight, so nothing waits for it, and the list is there without it. */
@@ -127,6 +128,9 @@ export function SessionList() {
   const [drag, setDrag] = useState<{ list: string; ids: string[] }>()
   const box = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLUListElement>(null)
+  const isHeld = useHold(box, isFolded)
+  /** When each chat came, as it was when the hand came upon the list: until that goes they stay where they are. */
+  const [held, setHeld] = useState<ReadonlyMap<string, number>>()
 
   // Not passive, and there before the touch: a lifted row must keep the list from scrolling.
   useEffect(() => {
@@ -182,19 +186,24 @@ export function SessionList() {
   const dragged = (name: string) => (drag?.list === name ? drag.ids : undefined)
   const keys = inOrder([...byKey.keys()], dragged(FOLDERS) ?? order.folders)
   if (top.length > 0) byKey.set(PINNED, { place: undefined, inside: top, under: underTop })
+  const comings = new Map<string, number>()
   const folders = (top.length > 0 ? [PINNED, ...keys] : keys).map((key): Folder => {
     const { place, inside, under } = byKey.get(key)!
     const byId = new Map(inside.map((session) => [session.id, session]))
-    const ends = new Map(inside.map((session) => [session.id, cameAt(key, session)]))
-    const held = dragged(key)
-    const ids = nested(held ? inOrder([...byId.keys()], held) : byEnd(ends, order.chats[key]), under)
+    const came = comingsOf(key, inside, under, isHeld ? held : undefined)
+    if (key !== PINNED) for (const [id, at] of came) comings.set(id, at)
+    const lifted = dragged(key)
+    const ids = nested(lifted ? inOrder([...byId.keys()], lifted) : byEnd(came, order.chats[key]), under)
     return { key, place, placeOf, under, inside: ids.map((id) => byId.get(id)!) }
   })
+
+  if (isHeld !== (held !== undefined)) setHeld(isHeld ? comings : undefined)
 
   const keep = (name: string, ids: string[]) => {
     if (name === FOLDERS) return setOrder({ ...order, folders: reordered(order.folders, ids) })
     // Of the chats and not of this device's clock: their computer may have another time.
-    const at = Math.max(0, ...(byKey.get(name)?.inside.map((one) => cameAt(name, one)) ?? []))
+    const { inside, under } = byKey.get(name) ?? { inside: [], under: new Map<string, string>() }
+    const at = Math.max(0, ...comingsOf(name, inside, under).values())
     setOrder({ ...order, chats: { ...order.chats, [name]: { at, ids } } })
   }
   /** One whose page is open is there in any case. */

@@ -696,6 +696,7 @@ export class Sessions {
         said: undefined,
         unseen: undefined,
         busySince: undefined,
+        askedAt: undefined,
         createdAt: now,
         updatedAt: now,
       },

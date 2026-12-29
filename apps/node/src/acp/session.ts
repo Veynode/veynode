@@ -152,6 +152,7 @@ import {
   withoutRepeats,
   type State,
 } from "./session-state";
+import { wentOn } from "./went-on";
 
 type Beside = Pick<BaseSession, "bench" | "terminals" | "hidden">;
 /** What a side chat needs of the session it belongs to. */
@@ -655,12 +656,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     const now = this.record.renamed || !title ? before : title;
     if (updatedAt <= at && now === before) return;
     // One that was put away and goes on is there again.
-    const goesOn = updatedAt > at && { updatedAt, archivedAt: undefined };
+    const goesOn = updatedAt > at && { ...wentOn(this.session, updatedAt, undefined), archivedAt: undefined };
     this.setSession({ title: now, ...goesOn });
   }
 
-  /** Something was said or done in it elsewhere. */
-  catchUp(entries: SessionEntry[]): void {
+  /** Something was said or done in it elsewhere, the last of it `at` then. */
+  catchUp(entries: SessionEntry[], at: number): void {
     if (this.#isBusy || entries.length === 0) return;
     // Its own process has read the session before that, or hears of it too.
     if (this.#connection && !this.#program.isShared?.()) this.#disconnect();
@@ -668,7 +669,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     for (const entry of entries) this.log(entry);
     // It is all there already: nothing goes on after it.
     this.#pieces.flush();
-    this.setSession({ updatedAt: Date.now(), said: lastWords(this.events) });
+    this.setSession({ ...wentOn(this.session, at, !this.events.isInTurn), said: lastWords(this.events) });
   }
 
   setElsewhere(works: boolean): void {
@@ -2796,7 +2797,9 @@ export class AgentSession extends BaseSession implements Correspondent {
       }, WAITING_MS).unref();
     if (now.status !== status) {
       const ended = status === "idle" && !this.#worksBeside && endedNow();
-      this.setSession({ status, asking, takeover, ...this.#wordsWhen(status), updatedAt: Date.now(), ...ended });
+      const asked = status === "waiting" && { askedAt: Date.now() };
+      const words = this.#wordsWhen(status);
+      this.setSession({ status, asking, takeover, ...words, updatedAt: Date.now(), ...ended, ...asked });
     } else if (
       now.asking !== asking ||
       now.takeover?.requestId !== takeover?.requestId ||

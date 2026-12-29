@@ -25,5 +25,15 @@ export function useFoundFiles(places: Place[], words: string) {
     found: words === "" ? [] : found,
     isLooking: all.some(({ isFetching }) => isFetching),
     failed: able.filter((_, i) => all[i]!.isError),
+    /** On these there are more files than were looked at. */
+    cut: able.filter((_, i) => all[i]!.data?.cut),
+    more: all.some(({ data }) => data?.more),
   }
 }
+
+/** What the person does not see in what was found. */
+export const notesOnFiles = ({ failed, cut, more }: { failed: Place[]; cut: Place[]; more: boolean }): string[] => [
+  ...(more ? ["There are more files with this name. Another word finds fewer"] : []),
+  ...cut.map(({ name }) => `Not all files on ${name} were searched`),
+  ...failed.map(({ name }) => `The files on ${name} could not be searched`),
+]

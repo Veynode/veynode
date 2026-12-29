@@ -2,7 +2,6 @@ import type {
   DiskAbout,
   DiskEntry,
   DiskFolder,
-  DiskFound,
   DiskItem,
   DiskTree,
   FileContent,
@@ -12,10 +11,10 @@ import type {
 } from "@veynode/protocol";
 import type { BigIntStats, Stats } from "node:fs";
 import { lstat, open, readdir, readlink, realpath, rename, rmdir, stat, statfs, unlink } from "node:fs/promises";
-import { homedir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 
 import { plainPath } from "../programs";
+import { plain } from "./disk-find";
 import { readFile, versionOf } from "./file";
 import { extrasOf, forkOf, keepsBeside, withoutBeside } from "./mac-extras";
 import { codeOf, isThere, isWithin, refused, rooted } from "./on-disk";
@@ -24,17 +23,13 @@ import { type Gone, hasTrash, putBack, trash } from "./trash";
 
 /** More would be long to send and to draw. */
 const MOST_LISTED = 5000;
-const MOST_FOUND = 100;
-/** So many files and folders are looked at for a search, the nearest first, and for no longer than this. */
+/** So many files and folders are counted. */
 const MOST_WALKED = 200_000;
-const FIND_MS = 4000;
 /** So many go to another computer at once: their list is one message. */
 const MOST_ITEMS = 200_000;
 /** What is on its way is in a folder that begins like this, and nothing of it is shown. */
 export const COMING = ".veynode-coming-";
 const isComing = (name: string) => name.startsWith(COMING) || name.startsWith(`._${COMING}`);
-/** Nobody looks for something in these, and they have more files than all the rest. */
-const NEVER_WALKED = new Set(["node_modules", "Library", "AppData", "__pycache__", "target", "venv"]);
 
 export type Piece = Omit<Params<"disk/piece">, "channel">;
 
@@ -153,72 +148,6 @@ export async function aboutOnDisk(path: string, most = MOST_WALKED): Promise<Dis
     }
   }
   return { ...known, folder: true, bytes, items, ...(more && { more }) };
-}
-
-/** As it is compared: macOS may keep a letter and its accent apart. */
-const plain = (text: string) => text.normalize("NFC").toLowerCase();
-
-type Walk = { all: { path: string; folder: boolean; name: string }[]; more: boolean };
-/** While the person types, each letter asks again: the disk is read once for all of them, and that is soon forgotten. */
-const WALK_KEPT_MS = 10_000;
-let lastWalk: { root: string; walk: Promise<Walk> } | undefined;
-
-function walkFrom(root: string): Promise<Walk> {
-  if (lastWalk?.root === root) return lastWalk.walk;
-  const own = { root, walk: walkNames(root) };
-  lastWalk = own;
-  const forget = () => {
-    if (lastWalk === own) lastWalk = undefined;
-  };
-  own.walk.then(() => setTimeout(forget, WALK_KEPT_MS).unref(), forget);
-  return own.walk;
-}
-
-/** The names of what is in a folder and in those inside, the nearest first. */
-async function walkNames(root: string): Promise<Walk> {
-  const until = Date.now() + FIND_MS;
-  const all: Walk["all"] = [];
-  const folders = [root];
-  let left = MOST_WALKED;
-  let more = false;
-  for (let at = 0; at < folders.length;) {
-    if (left <= 0 || Date.now() > until) {
-      more = true;
-      break;
-    }
-    const some = folders.slice(at, at + 16);
-    at += some.length;
-    const listed = await Promise.all(some.map((folder) => readdir(folder, { withFileTypes: true }).catch(() => [])));
-    listed.forEach((entries, i) => {
-      left -= entries.length;
-      for (const entry of entries) {
-        if (entry.name.startsWith(".")) continue;
-        const path = join(some[i]!, entry.name);
-        const folder = entry.isDirectory();
-        all.push({ path, folder, name: plain(entry.name) });
-        if (folder && !NEVER_WALKED.has(entry.name)) folders.push(path);
-      }
-    });
-  }
-  return { all, more };
-}
-
-/** What has all of these words in its name, the best first. */
-export async function findOnDisk(text: string, root = homedir()): Promise<DiskFound> {
-  const words = plain(text).split(/\s+/).filter(Boolean);
-  const { all, more } = await walkFrom(root);
-  const found = all
-    .filter(({ name }) => words.every((word) => name.includes(word)))
-    .map(({ path, folder, name }) => {
-      return { path, folder, rank: name === words.join(" ") ? 0 : name.startsWith(words[0]!) ? 1 : 2 };
-    });
-  found.sort((a, b) => a.rank - b.rank || a.path.length - b.path.length || compare(a.path, b.path));
-  return {
-    found: found
-      .slice(0, MOST_FOUND)
-      .map(({ path, folder }) => ({ path: plainPath(path), ...(folder && { folder: true as const }) })),
-    more: more || found.length > MOST_FOUND,
-  };
 }
 
 export async function renameOnDisk(path: string, name: string): Promise<string> {

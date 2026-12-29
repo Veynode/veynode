@@ -24,7 +24,7 @@ import { useAppNavigator } from "../../navigation"
 import { orElse, savedAtom } from "../../shell/use-saved"
 import { chosenLook, useRowChoice } from "../../shell/use-row-choice"
 import { findAt } from "../bench/chat/finding"
-import { type FoundFile, useFoundFiles } from "../bench/disk/found"
+import { type FoundFile, notesOnFiles, useFoundFiles } from "../bench/disk/found"
 import { canBrowse } from "../bench/disk/queries"
 import { useOpenFiles } from "../bench/disk/use-open-files"
 import { nameOf as fileName } from "../bench/disk/where"
@@ -157,7 +157,7 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
   else if (fitting.length > fileRows.length)
     fileRows.push({
       ...{ id: "files", does: "all", words: "" },
-      title: `Show all ${fitting.length} files`,
+      title: `Show ${files.more ? "the first" : "all"} ${fitting.length} files`,
       line: "On all your computers",
     })
   const rows: (Row | FileRow)[] = [
@@ -166,7 +166,7 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
     ...fileRows.map((row, i) => (i === 0 ? { ...row, head: "Files" } : row)),
     ...inside.map((row, i) => (i === 0 ? { ...row, head: "Messages" } : row)),
   ]
-  const notes = asked && isEnough(words) ? notesOn(places, data, files.failed) : []
+  const notes = asked && isEnough(words) ? [...notesOn(places, data), ...notesOnFiles(files)] : []
 
   const choose = (row: Row | FileRow) => {
     if ("does" in row) {
@@ -247,21 +247,16 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
 const isEnough = (words: string[]) => words.some((word) => word.length > 1 || word > "\u2e80")
 
 /** What was not searched, and why. */
-function notesOn(
-  places: Place[],
-  data: { failed: string[]; more: boolean } | undefined,
-  withoutFiles: Place[],
-): string[] {
+function notesOn(places: Place[], data: { failed: string[]; more: boolean } | undefined): string[] {
   const only = (place: Place, why: string) => `${computerName(place)} ${why}. Only its titles were searched`
   return [
-    ...(data?.more ? ["There are more. Another word finds fewer"] : []),
+    ...(data?.more ? ["There are more chats. Another word finds fewer"] : []),
     ...places.flatMap((place) => {
       if (tooOld(place.view) === "computer" || (place.view.status === "online" && !canSearch(place)))
         return [only(place, "is out of date")]
       if (place.view.status !== "online") return [only(place, "is not connected")]
       return data?.failed.includes(placeKey(place)) ? [only(place, "did not answer")] : []
     }),
-    ...withoutFiles.map((place) => `The files of ${computerName(place)} could not be searched`),
   ]
 }
 

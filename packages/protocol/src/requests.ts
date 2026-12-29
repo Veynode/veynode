@@ -921,8 +921,8 @@ const requestSchemas = {
   "disk/places": z.object({ known: z.string().optional() }),
   /** `known`: the version the page has. The answer then waits until there is another, or for a while. */
   "disk/list": z.object({ path: diskPath, known: z.string().optional() }),
-  /** Files and folders in the home folder with all of these words in their name. */
-  "disk/find": z.object({ text: z.string().trim().min(1).max(200) }),
+  /** Files and folders in the home folder with all of these words in their name. `again`: after one that `goesOn`. */
+  "disk/find": z.object({ text: z.string().trim().min(1).max(200), again: z.boolean().optional() }),
   /** What is in a file, as with `file/read`. Of one that no page can show, only its type and size. */
   "disk/look": z.object({ path: diskPath, within }),
   "disk/about": z.object({ path: diskPath }),

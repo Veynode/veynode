@@ -1,5 +1,5 @@
 import { type QueryClient, queryOptions, useQueryClient } from "@tanstack/react-query"
-import { BROWSES_SINCE, type DiskFolder, type DiskPlaces } from "@veynode/protocol"
+import { BROWSES_SINCE, type DiskFolder, type DiskFound, type DiskPlaces } from "@veynode/protocol"
 import { useEffect, useState } from "react"
 
 import { type Place, placeKey } from "../../../data/nodes"
@@ -93,9 +93,19 @@ export const aboutQuery = (place: Place | undefined, path: string) =>
     enabled: place !== undefined && canBrowse(place),
   })
 
+/** What was found until now is there while that computer still looks. */
 export const diskFindQuery = (place: Place, text: string) =>
   queryOptions({
     queryKey: ["disk-find", placeKey(place), text],
-    queryFn: () => place.node.request("disk/find", { text }),
+    queryFn: async ({ client, queryKey, signal }): Promise<DiskFound> => {
+      let now = await place.node.request("disk/find", { text })
+      // The person may have typed on, or closed the search.
+      while (now.goesOn && !signal.aborted) {
+        client.setQueryData(queryKey, now)
+        // oxlint-disable-next-line no-await-in-loop
+        now = await place.node.request("disk/find", { text, again: true })
+      }
+      return now
+    },
     enabled: canBrowse(place) && text !== "",
   })

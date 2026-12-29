@@ -62,16 +62,8 @@ import type { TerminalClient } from "./bench/terminal-client";
 import { letToFront } from "./bench/web/front";
 import type { WebPages } from "./bench/web/pages";
 import { wslDistros } from "./bench/wsl";
-import {
-  aboutOnDisk,
-  findOnDisk,
-  listDisk,
-  lookOnDisk,
-  moveOnDisk,
-  readPiece,
-  renameOnDisk,
-  walkDisk,
-} from "./bench/disk";
+import { aboutOnDisk, listDisk, lookOnDisk, moveOnDisk, readPiece, renameOnDisk, walkDisk } from "./bench/disk";
+import { findOnDisk } from "./bench/disk-find";
 import { diskPlaces, whereDisks } from "./bench/disks";
 import { keepGone, returnKept, trashKept } from "./bench/trash";
 import { createFolder, listFolders } from "./folders";
@@ -1519,7 +1511,7 @@ export function serve(options: ServerOptions) {
         follows: `disk ${path}`,
         known,
       }),
-    "disk/find": ({ text }) => findOnDisk(text),
+    "disk/find": ({ text, again }) => findOnDisk(text, { again }),
     "disk/rename": ({ path, name }) => renameOnDisk(path, name),
     "disk/trash": ({ id, paths }) => trashKept(id, paths),
     "disk/put_back": ({ id }) => done(returnKept(id)),

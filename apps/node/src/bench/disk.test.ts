@@ -15,7 +15,6 @@ import { join } from "node:path";
 import {
   aboutOnDisk,
   COMING,
-  findOnDisk,
   copyName,
   freeName,
   listDisk,
@@ -163,13 +162,6 @@ test("a piece is only of the version that was asked for", async () => {
   );
   writeFileSync(at, "something else");
   await expect(readPiece({ path: at, version: item!.version, from: 0, bytes: 5 })).rejects.toThrow("was changed");
-});
-
-test("what is searched for is found by its name, and not in packages", async () => {
-  const at = folder({ "x/Tide table.md": "", "node_modules/tide/table.md": "", "tide.md": "" });
-  const { found, more } = await findOnDisk("tide", at);
-  expect(found.map(({ path }) => path.slice(at.length + 1))).toEqual(["tide.md", "x/Tide table.md"]);
-  expect(more).toBe(false);
 });
 
 test("what a Mac keeps beside a file on a USB stick is none of its own, and one alone is", () => {

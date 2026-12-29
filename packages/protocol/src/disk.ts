@@ -36,7 +36,16 @@ export type DiskPlaces = {
 /** Something is in the Trash. `canReturn`: `disk/put_back` can bring it back from there. */
 export type InTrash = { canReturn: boolean };
 
-export type DiskFound = { found: { path: string; folder?: true | undefined }[]; more: boolean };
+/**
+ * The best of what was found, and whether there is `more` with these words. `goesOn`: the disk is still read, and asked
+ * `again` there may be others. `cut`: that has ended before all of it was seen.
+ */
+export type DiskFound = {
+  found: { path: string; folder?: true | undefined }[];
+  more: boolean;
+  goesOn?: true | undefined;
+  cut?: true | undefined;
+};
 
 /** `bytes`: with all that is in it, and `items` how many files that are; `more`: at least so many. */
 export type DiskAbout = {

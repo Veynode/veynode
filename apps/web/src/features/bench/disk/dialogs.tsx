@@ -33,7 +33,7 @@ import { useOpenTab } from "../use-tabs"
 import { useChosen } from "./chosen"
 import { Looked } from "./Looked"
 import { useProjects } from "./Places"
-import { useFoundFiles } from "./found"
+import { notesOnFiles, useFoundFiles } from "./found"
 import { aboutQuery, diskQuery } from "./queries"
 import { useListed } from "./shown"
 import { askedAtom, give, newFolder, placeOf, rename, spotName, usePut, whyNot } from "./transfer"
@@ -296,7 +296,7 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
   const { tab } = aboutIn(overlay.param)
   const [text, setText] = useState("")
   const wanted = text.trim()
-  const { able, found: files, isLooking } = useFoundFiles(places, wanted)
+  const { able, found: files, isLooking, failed, cut, more } = useFoundFiles(places, wanted)
   const { sessionId, tabId } = tabIn(tab)
   const own = nodes.of(sessionId)
   const going = useMutation({ ...nodeMutation("bench/go", own.node), onSuccess: close, onError: tell })
@@ -334,13 +334,20 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
             )}
           </VirtualList>
         ) : (
-          <p className="py-8 text-center text-sm text-muted-foreground">
+          <p className="pt-8 pb-1 text-center text-sm text-muted-foreground">
             {wanted === ""
               ? `In the home folders of ${able.length === 1 ? able[0]!.name : `${able.length} computers`}`
               : isLooking
                 ? "Looking"
                 : "Nothing has this name"}
           </p>
+        )}
+        {wanted !== "" && (
+          <div role="status" className="flex flex-col gap-1 py-3 text-center text-sm text-muted-foreground">
+            {isLooking
+              ? found.length > 0 && <p>Looking for more</p>
+              : notesOnFiles({ failed, cut, more }).map((note) => <p key={note}>{note}</p>)}
+          </div>
         )}
       </DialogScroll>
     </div>

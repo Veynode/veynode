@@ -246,18 +246,20 @@ const textOf = (said: unknown) => (typeof said === "string" ? said : Bun.inspect
 /**
  * What the person's shell sets when they open a terminal: a service is started without any of it, and the agents need
  * their `PATH`, keys and proxies. `program`: this one, which then prints what it was given. Windows keeps all of it for
- * the person, and gives it to every program.
+ * the person, and gives it to every program. `env`: what the shell itself gets. Undefined: it does not say.
  */
-export async function shellEnvironment(program: string[]): Promise<Record<string, string>> {
-  if (isWindows) return {};
+export async function shellEnvironment(
+  program: string[],
+  env: Record<string, string | undefined>,
+): Promise<Record<string, string> | undefined> {
   const mark = crypto.randomUUID();
   const command = [...program, "environment", mark].map((word) => quoted(word)).join(" ");
-  const text = await between(mark, [shell(), "-i", "-l", "-c", command]);
+  const text = await between(mark, [shell(), "-i", "-l", "-c", command], env);
   if (text === undefined) {
     console.warn(
       "Your shell does not say what it sets: agents here go without the PATH, keys and proxies of a terminal",
     );
-    return {};
+    return undefined;
   }
   const environment = JSON.parse(text) as Record<string, string>;
   // Of that shell itself.
@@ -266,8 +268,12 @@ export async function shellEnvironment(program: string[]): Promise<Record<string
 }
 
 /** What a program prints between two marks. It may end later, or something that it started may go on printing. */
-async function between(mark: string, command: string[]): Promise<string | undefined> {
-  const child = Bun.spawn(command, { cwd: homedir(), detached: true, stdio: ["ignore", "pipe", "ignore"] });
+async function between(
+  mark: string,
+  command: string[],
+  env: Record<string, string | undefined>,
+): Promise<string | undefined> {
+  const child = Bun.spawn(command, { cwd: homedir(), env, detached: true, stdio: ["ignore", "pipe", "ignore"] });
   const read = async () => {
     let said = "";
     for await (const part of child.stdout.pipeThrough(new TextDecoderStream())) {

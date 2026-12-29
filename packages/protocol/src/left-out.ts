@@ -75,10 +75,11 @@ export function inputOf(rawInput: unknown): { command?: string; description?: st
 
 /**
  * The same of what is said beside a call: the call a subagent does it for, as Claude's adapter has it, what its command
- * printed (all of it, or what came to it) and how that ended, and what Veynode says of it.
+ * printed (all of it, or what came to it) and how that ended, and what Veynode says of it. `nonExecutionKind`: why Claude
+ * Code did not run it.
  */
 export type CallMeta = {
-  claudeCode?: { parentToolUseId: string };
+  claudeCode?: { parentToolUseId?: string; nonExecutionKind?: string };
   terminal_output?: { data: string };
   terminal_output_delta?: { data: string };
   terminal_exit?: { exit_code: number };
@@ -88,12 +89,16 @@ export type CallMeta = {
 };
 export function metaOf(meta: ToolCallUpdate["_meta"]): CallMeta {
   if (!meta) return {};
-  const { parentToolUseId } = record(meta.claudeCode);
+  const { parentToolUseId, nonExecutionKind } = record(meta.claudeCode);
+  const claudeCode = {
+    ...(typeof parentToolUseId === "string" && { parentToolUseId }),
+    ...(typeof nonExecutionKind === "string" && { nonExecutionKind }),
+  };
   const [whole, more] = [record(meta.terminal_output).data, record(meta.terminal_output_delta).data];
   const { exit_code } = record(meta.terminal_exit);
   const { contextCompaction } = record(record(meta.jetbrains).air);
   return {
-    ...(typeof parentToolUseId === "string" && { claudeCode: { parentToolUseId } }),
+    ...(Object.keys(claudeCode).length > 0 && { claudeCode }),
     ...(typeof whole === "string" && { terminal_output: { data: whole } }),
     ...(typeof more === "string" && { terminal_output_delta: { data: more } }),
     ...(typeof exit_code === "number" && { terminal_exit: { exit_code } }),

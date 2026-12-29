@@ -1,7 +1,7 @@
 import { timeOf } from "@veynode/ui"
 
 import { cameToNothing, editsIn, runs, type Step, textOf } from "./steps"
-import { type ImageItem, type TextItem, type Timeline, type TimelineItem, waits } from "./timeline"
+import { type ImageItem, isUnchecked, type TextItem, type Timeline, type TimelineItem, waits } from "./timeline"
 
 /** A prompt this long after the one before has its time above it. */
 const PAUSE = 60 * 60 * 1000
@@ -59,7 +59,7 @@ export type Row = {
   joins: string | undefined
   /** It is news to a reader who is further up, or so many are. */
   news: boolean | number
-  /** The turn failed with this, and nothing came after it. */
+  /** The turn failed with this, and nothing came after it. Or a call could not be checked, and this is the last word of it. */
   fails?: boolean | undefined
   /** Of one with pictures: how sharp the screen is that they are drawn for (see use-density.ts). */
   density?: number | undefined
@@ -249,11 +249,14 @@ export function rowsOf(timeline: Timeline): Row[] {
   const asked = new Set(items.flatMap((item) => (item.kind === "question" && item.toolCallId ? [item.toolCallId] : [])))
   const nested = new Map<string, TimelineItem[]>()
   const rows: Row[] = []
+  const unchecked = items.findLast(isUnchecked)
   let before = earlier?.promptAt ?? Number.NEGATIVE_INFINITY
   for (const item of items) {
     // The question is drawn in the place of the call that asks it.
     if (item.kind === "tool" && asked.has(item.id)) continue
     if (item.kind === "notice" && item.past) continue
+    // One card a chat: the newest.
+    if (isUnchecked(item) && item !== unchecked) continue
     if (item.kind === "tool" && item.forFile) continue
     // However deep subagents go, their work is one list under the first.
     let root = item
@@ -285,6 +288,7 @@ export function rowsOf(timeline: Timeline): Row[] {
       above: 0,
       joins: undefined,
       news: isNews(item),
+      ...(item === unchecked && { fails: true }),
     }
     if (item.kind === "prompt") {
       if (item.at - before > PAUSE) row.time = timeOf(item.at)

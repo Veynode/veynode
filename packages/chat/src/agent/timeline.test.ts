@@ -806,3 +806,40 @@ test("moves are told once too where a part of the log ends between them, and are
   const talk = extend(emptyTimeline, said.slice(0, 7))
   expect(extend(cutAfter(talk, 3), said.slice(7)).items).toEqual(talk.items.slice(0, 3))
 })
+
+/** A call of Claude Code's in Auto that was not run, as its adapter tells it. */
+const unchecked = (toolCallId: string, text: string): SessionEntry[] => [
+  update({ sessionUpdate: "tool_call", toolCallId, title: "notes: list_workspaces", kind: "other" }),
+  update({
+    sessionUpdate: "tool_call_update",
+    toolCallId,
+    status: "failed",
+    content: [{ type: "content", content: { type: "text", text: "Permission denied: Classifier unavailable" } }],
+  }),
+  update({
+    sessionUpdate: "tool_call_update",
+    toolCallId,
+    content: [{ type: "content", content: { type: "text", text: `\`\`\`\n${text}\n\`\`\`` } }],
+    _meta: { claudeCode: { nonExecutionKind: "automode-unavailable" } },
+  }),
+]
+const NO_MODEL =
+  "other/claude-fable-5-2[1m] is temporarily unavailable (server error), so auto mode cannot determine the safety of mcp__notes__list_workspaces right now."
+
+test("a safety check whose model does not answer is one card, which names the model, however often it is tried", () => {
+  const timeline = read(prompt, ...unchecked("a", NO_MODEL), ...unchecked("b", NO_MODEL), say("I cannot"), end)
+  const cards = timeline.items.filter(({ kind }) => kind === "notice")
+  expect(cards).toMatchObject([{ about: "unchecked", words: NO_MODEL }])
+  expect(cards[0]).toHaveProperty("detail", expect.stringContaining("other/claude-fable-5-2[1m] is unavailable"))
+  const again = read(prompt, ...unchecked("a", NO_MODEL), end, prompt, ...unchecked("b", NO_MODEL), end)
+  const shown = rowsOf(again).filter(({ item }) => item.kind === "notice")
+  expect(shown.map(({ item, fails }) => [item.id, fails])).toEqual([[again.items.at(-1)!.id, true]])
+})
+
+test("a safety check that only wants the same call once more is nothing to tell, nor is a text that says the same", () => {
+  const retry = "This is not a judgement against Bash. Repeat the identical Bash call once now."
+  expect(kinds(read(prompt, ...unchecked("a", retry)))).toEqual(["prompt", "tool"])
+  const [call, , last] = unchecked("a", NO_MODEL)
+  const plain = { ...last, update: { ...(last as { update: object }).update, _meta: {} } } as SessionEntry
+  expect(kinds(read(prompt, call!, plain))).toEqual(["prompt", "tool"])
+})

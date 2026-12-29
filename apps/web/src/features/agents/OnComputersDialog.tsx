@@ -25,7 +25,7 @@ import { computerName, folderName, ON_COMPUTERS } from "./folder-name"
 import { canSay, onComputersQuery } from "./project-query"
 import { newestFor, type Standing, standingsTo } from "./project-state"
 import { awayWords, ownWords, wordsOf } from "./project-words"
-import { canSetUp } from "./about-project"
+import { canSetUp, tooOldToSetUp } from "./about-project"
 import { useSessionLink } from "./session-link"
 import { useContinue } from "./use-continue"
 import { envInWords, useSetUp } from "./use-set-up"
@@ -66,7 +66,10 @@ export const OnComputersDialog: OverlayComponent = ({ overlay, close }) => {
       return ownWords(mine.state, { ahead: next?.behind, behind: next?.ahead })
     }
     if (data === null) return key === own ? "Not in a Git repository with a commit" : "Cannot be compared"
-    if (data?.absent.includes(key)) return "Not on this computer"
+    if (data?.absent.includes(key))
+      return tooOldToSetUp(here, place) === place
+        ? "Not on this computer. To set it up, update Veynode there"
+        : "Not on this computer"
     const there = seen[key]
     return there && mine
       ? wordsOf(there.state, standings[key]!, mine.state, phone ? here.name : "here")

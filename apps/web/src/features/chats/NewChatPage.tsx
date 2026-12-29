@@ -35,7 +35,7 @@ import { useMentions } from "../bench/chat/use-mentions"
 import { AgentsToGet } from "./AgentsToGet"
 import { FirstStep } from "./FirstStep"
 import { NewerNotice } from "./NewerNotice"
-import { SetUpNotice } from "./SetUpNotice"
+import { OutdatedNotice, SetUpNotice } from "./SetUpNotice"
 import { type First, StartingChat } from "./StartingChat"
 import { TerminalStart } from "./TerminalStart"
 import { type ChosenFolder, folderOf, lastOf, useFolder } from "./use-folder"
@@ -158,7 +158,7 @@ type StartOnProps = {
  * the page, where it is in the chat too.
  */
 function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, children }: StartOnProps) {
-  const { cwd, standIn, missing } = folder
+  const { cwd, standIn, missing, outdated } = folder
   const { active } = usePage()
   const phone = useMode() === "stack"
   const navigator = useAppNavigator()
@@ -394,7 +394,8 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
             {setUp && offered && !written[0].starting && (
               <SetUpNotice place={place} setUp={setUp} onSetUp={() => prepare(offered.id)} />
             )}
-            {agent && cwd !== undefined && !written[0].starting && (
+            {agent && outdated && !written[0].starting && <OutdatedNotice place={place} {...outdated} />}
+            {agent && cwd !== undefined && !outdated && !written[0].starting && (
               <NewerNotice key={`${placeKey(place)} ${cwd}`} place={place} path={cwd} onWorkThere={onComputer} />
             )}
             {agent ? (

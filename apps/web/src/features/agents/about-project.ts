@@ -30,6 +30,10 @@ export const canSetUp = (from: Place, to: Place): boolean =>
   to.view.agents.length > 0 &&
   [from, to].every((place) => speaks(place, SETS_UP_SINCE))
 
+/** The one of the two whose Veynode is too old for that, while the other could: once it is updated it goes. */
+export const tooOldToSetUp = (from: Place, to: Place): Place | undefined =>
+  to.isControlled ? undefined : [to, from].find((place) => !speaks(place, SETS_UP_SINCE))
+
 type Known = { at: number; about: ProjectAbout }
 const readKnown = (saved: unknown): Record<string, Known> => {
   if (typeof saved !== "object" || saved === null) return {}

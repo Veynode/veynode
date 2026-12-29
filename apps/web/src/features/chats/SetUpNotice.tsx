@@ -10,6 +10,25 @@ import { computerInWords, computerName } from "../agents/folder-name"
 import { SetUpChoices } from "../agents/SetUpChoices"
 import { envInWords, type SetsUpThere } from "../agents/use-set-up"
 
+type OutdatedNoticeProps = { place: Place; name: string; old: Place }
+
+/** In its place when a Veynode is too old for that: the page has gone to another folder, and that is not to go unseen. */
+export function OutdatedNotice({ place, name, old }: OutdatedNoticeProps) {
+  return (
+    <div data-slot="newer-work">
+      <Notice>
+        <ComputerIcon place={place} size={32} />
+        <div data-part="words">
+          <b>
+            {name} is not on {computerInWords(place)}
+          </b>
+          <small>Update Veynode on {computerInWords(old)} to set it up from here</small>
+        </div>
+      </Notice>
+    </div>
+  )
+}
+
 type SetUpNoticeProps = {
   /** The computer that is chosen on the page. */
   place: Place

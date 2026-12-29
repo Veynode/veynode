@@ -65,6 +65,13 @@ test("an answer that comes late changes nothing", () => {
   }
 })
 
+test("that a Veynode is too old to bring it is said until another folder is chosen", () => {
+  const asked = goTo(begun, "mini")
+  const old = notFound(asked, asked, "/mini/last", true)
+  expect(folderThere(old)).toMatchObject({ cwd: "/mini/last", isTooOld: true })
+  expect(folderThere(choose(old, "/mini/last"))?.isTooOld).toBeUndefined()
+})
+
 test("no folder is no folder on every computer, both ways", () => {
   const none = choose(foundOn(begun, "mini", "/mini/shop"), undefined)
   expect(folderThere(goTo(none, "mac"))).toMatchObject({ cwd: undefined })

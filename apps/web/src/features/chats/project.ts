@@ -9,6 +9,8 @@ type There = {
   other?: true
   /** That one is not there, and can be brought. */
   isMissing?: true
+  /** That one is surely not there, and could be brought if no Veynode were too old for it. */
+  isTooOld?: boolean
 }
 
 /** In which folder a new chat begins on each computer that was chosen for it, by `placeKey`. */
@@ -56,8 +58,8 @@ export const missing = (now: Folders, asked: Asked): Folders =>
   isOver(now, asked) ? now : withThere(now, { cwd: undefined, of: now.project, isMissing: true })
 
 /** It is not there: then in the folder that one had there before, or else in the `last` one used there. */
-export function notFound(now: Folders, asked: Asked, last: string | undefined): Folders {
+export function notFound(now: Folders, asked: Asked, last: string | undefined, isTooOld = false): Folders {
   if (isOver(now, asked)) return now
   const before = now.there[now.on]
-  return withThere(now, { cwd: before ? before.cwd : last, of: now.project, other: true })
+  return withThere(now, { cwd: before ? before.cwd : last, of: now.project, other: true, isTooOld })
 }

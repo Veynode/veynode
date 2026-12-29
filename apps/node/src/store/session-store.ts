@@ -166,6 +166,7 @@ const LONGEST_NAME = 200;
 /** A file that stays where it is. The agent reads it with its own rights, as if the person had written the path. */
 export function linkTo(path: string): FileLink {
   const about = statSync(path, { throwIfNoEntry: false });
+  if (about?.isDirectory()) throw new Error(`${basename(path)} is a folder`);
   if (!about?.isFile()) throw new Error(`${basename(path)} is not there any more`);
   return { type: "resource_link", uri: pathToFileURL(path).href, name: basename(path), size: about.size };
 }

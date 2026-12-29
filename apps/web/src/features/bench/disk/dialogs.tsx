@@ -1,6 +1,6 @@
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query"
 import { type OverlayComponent, useMode } from "@veynode/navigation/react"
-import type { SameName } from "@veynode/protocol"
+import type { SameName, Session } from "@veynode/protocol"
 import {
   Action,
   Actions,
@@ -36,7 +36,7 @@ import { useProjects } from "./Places"
 import { notesOnFiles, useFoundFiles } from "./found"
 import { aboutQuery, diskQuery } from "./queries"
 import { useListed } from "./shown"
-import { askedAtom, give, newFolder, placeOf, rename, spotName, usePut, whyNot } from "./transfer"
+import { askedAtom, give, newFolder, placeOf, rename, spotName, usePut, whyForChat, whyNot } from "./transfer"
 import { childOf, countOf, homeOf, kindOf, nameOf, parentOf, type Spot, thingsOf, topsOf, weightOf } from "./where"
 import "./disk.css"
 
@@ -199,14 +199,41 @@ const MOST_CHATS = 8
 /** What is chosen in a tab goes to another computer, folder or chat, without being dragged. */
 export const DiskSendDialog: OverlayComponent = ({ overlay, close }) => {
   const { places, sessions } = useNodes()
-  const projects = useProjects()
   const { tab, spot, place } = aboutIn(overlay.param)
+  return place ? (
+    <SendTo tab={tab} spot={spot} place={place} places={places} sessions={sessions} close={close} />
+  ) : (
+    <Away />
+  )
+}
+
+function SendTo({
+  tab,
+  spot,
+  place,
+  places,
+  sessions,
+  close,
+}: {
+  tab: string
+  spot: Spot
+  place: Place
+  places: readonly Place[]
+  sessions: readonly Session[]
+  close: () => void
+}) {
+  const projects = useProjects()
   const [{ names }, choose] = useChosen(tab, `${spot.on} ${spot.path}`)
+  const { entries } = useListed(place, spot.path)
   const put = usePut()
-  if (!place) return <Away />
   if (names.length === 0) return <Title>Nothing is chosen</Title>
-  const paths = topsOf(names).map((name) => childOf(spot.path, name))
+  const tops = topsOf(names)
+  const paths = tops.map((name) => childOf(spot.path, name))
   const held = { from: spot.on, paths }
+  const allFiles = tops.every((name) => {
+    const entry = entries.find((one) => one.name === name)
+    return entry !== undefined && !entry.folder
+  })
   const done = (go: () => void) => () => {
     close()
     choose({ names: [] })
@@ -214,10 +241,12 @@ export const DiskSendDialog: OverlayComponent = ({ overlay, close }) => {
   }
   const to = (there: Place, path: string) => done(() => void put(held, { on: placeKey(there), path }, tab))
   const takes = (there: Place) => whyNot(place, there) === undefined
-  const chats = sessions
-    .filter(({ id, agent }) => agent !== undefined && takes(nodes.of(id)))
-    .toSorted((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, MOST_CHATS)
+  const chats = allFiles
+    ? sessions
+        .filter(({ id, agent }) => agent !== undefined && whyForChat(place, nodes.of(id)) === undefined)
+        .toSorted((a, b) => b.updatedAt - a.updatedAt)
+        .slice(0, MOST_CHATS)
+    : []
   const folders = projects.filter((one) => takes(one.place) && !(one.place === place && one.path === spot.path))
   return (
     <>

@@ -125,7 +125,7 @@ function find(files: Files): Found | undefined {
       : "land" in target
         ? target.says(files)
         : "chat" in target
-          ? saysOfChat(held, target.chat)
+          ? saysOfChat(held, target.chat, folders)
           : saysOf(held, target.spot)
   if (!says) return { under, element }
   const { left, top, width, height } = element.getBoundingClientRect()

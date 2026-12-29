@@ -18,7 +18,6 @@ import type {
   GitText,
   Moved,
 } from "../git";
-import { BOTH_NEW, CONFLICTS, FOLLOWS, LEAVES, TAKES_ALONG } from "../git";
 import { existsSync, realpathSync, type Stats } from "node:fs";
 import { lstat, mkdir, mkdtemp, readFile, readlink, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -42,6 +41,7 @@ import {
 import { asOnDisk, bring, canBring, inTheWay, meeting, rewrite, takeBack } from "./files";
 import { readBlame, readCommit, readLog } from "./history";
 import { copyIndex, freeFromDead, holdIndex } from "./index-lock";
+import { Refusal } from "./refusal";
 import { filesOf, mergedTree, replay, treeAfter, type Run, type Step } from "./replay";
 import { readStashes } from "./stashes";
 
@@ -499,7 +499,7 @@ export class Repository {
       );
       await mergedTree(this.#run, await this.#line(["write-tree"], { env: beside }), commit, stash).catch(
         (error: Error) => {
-          if (!error.message.startsWith(CONFLICTS)) throw error;
+          if (!(error instanceof Refusal && error.why === "conflicts")) throw error;
           throw new Error(
             "These lines are next to changes that stay. Take those too, or Git could not bring them back",
           );
@@ -538,7 +538,9 @@ export class Repository {
       const where = distance && !asOwn ? [] : ["--set-upstream", remote, `refs/heads/${branch}:refs/heads/${branch}`];
       const how = ["-c", "push.default=simple", "push", ...where];
       await this.#git(how, { timeout: LONG_MS, env: IN_ENGLISH }).catch((error: Error) => {
-        throw /^The upstream branch .* does not match/.test(error.message) ? new Error(`${FOLLOWS}${upstream}`) : error;
+        throw /^The upstream branch .* does not match/.test(error.message)
+          ? new Refusal("follows", `This branch follows another one, ${upstream}`)
+          : error;
       });
     });
   }
@@ -576,7 +578,7 @@ export class Repository {
       await this.#git(["fetch"], { timeout: LONG_MS });
       const { branch, upstream, distance } = await this.#head();
       if (distance && distance.ahead > 0 && distance.behind > 0)
-        throw new Error(`${branch} and ${upstream} ${BOTH_NEW}`);
+        throw new Refusal("bothNew", `${branch} and ${upstream} both have new commits`);
       const to = await this.#line(["rev-parse", "@{upstream}"]);
       await this.#wholly(to, () =>
         this.#git([...NO_AUTOSTASH, "merge", "--ff-only", "--no-overwrite-ignore", "@{upstream}"], {
@@ -625,7 +627,8 @@ export class Repository {
     if (!commit || branch !== null || (await this.#waits())) return;
     const others = ["--branches", "--remotes", "--tags", ...(to === undefined ? [] : [to])];
     const count = Number(await this.#line(["rev-list", "--count", commit, "--not", ...others]));
-    if (count > 0) throw new Error(`${LEAVES}${count} ${count === 1 ? "commit" : "commits"} on no branch`);
+    if (count > 0)
+      throw new Refusal("leaves", `This would leave ${count} ${count === 1 ? "commit" : "commits"} on no branch`);
   }
 
   /** Only one whose commits are all somewhere else: Git refuses any other. */
@@ -740,7 +743,7 @@ export class Repository {
         const others = sure
           ? []
           : [...(await this.#commitsSince(what)), ...new Set([...(await this.#othersThan(what, conflicts)), ...since])];
-        if (others.length > 0) throw new Error(`${TAKES_ALONG}${listOf(others)}`);
+        if (others.length > 0) throw new Refusal("takesAlong", `This would also take back ${listOf(others)}`);
         await this.#forgetIntents();
         // Git leaves everything as it is because of these, unless they are staged.
         await this.#stageAgain(since);
@@ -1481,7 +1484,7 @@ export class Repository {
         if (!isConflict && command === "cherry-pick" && /is now empty/.test((error as Error).message))
           throw new Error("This branch has the change already");
         if (!isConflict) throw error;
-        throw new Error(`${CONFLICTS}${filesOf(size || 1)}. Nothing was changed`);
+        throw new Refusal("conflicts", `Conflicts in ${filesOf(size || 1)}. Nothing was changed`);
       }
     });
   }

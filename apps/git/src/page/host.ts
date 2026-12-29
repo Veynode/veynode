@@ -1,5 +1,7 @@
 /** The page's side of an MCP App (spec 2026-01-26): JSON-RPC with whoever shows it, over `postMessage`. */
 
+import type { GitRefusal } from "../git"
+
 type Json = Record<string, unknown>
 type ToolResult = { content?: { type: string; text?: string }[]; structuredContent?: unknown; isError?: boolean }
 
@@ -24,6 +26,18 @@ export const request = (method: string, params: Json) =>
 
 export const notify = (method: string, params: Json) => post({ method, params })
 
+/** The server did not do it. `why`: what the person can still have in another way. */
+class ToolError extends Error {
+  constructor(
+    message: string,
+    readonly why: GitRefusal | undefined,
+  ) {
+    super(message)
+  }
+}
+export const isRefused = (error: unknown, why: GitRefusal): error is Error =>
+  error instanceof ToolError && error.why === why
+
 /** Calls a tool of the App's own server. What went wrong is for the person to read. */
 export async function call<Result>(name: string, args: Json): Promise<Result> {
   const {
@@ -34,7 +48,11 @@ export async function call<Result>(name: string, args: Json): Promise<Result> {
     name,
     arguments: args,
   })) as ToolResult
-  if (isError) throw new Error(content.map(({ text = "" }) => text).join("\n") || "It did not work")
+  if (isError)
+    throw new ToolError(
+      content.map(({ text = "" }) => text).join("\n") || "It did not work",
+      (structuredContent as { refused?: GitRefusal } | undefined)?.refused,
+    )
   return structuredContent as Result
 }
 

@@ -17,16 +17,8 @@ import {
   UploadIcon,
 } from "lucide-react"
 
-import {
-  CONFLICTS,
-  FOLLOWS,
-  LEAVES,
-  type GitCommit,
-  type GitCommitDetail,
-  type GitStash,
-  type GitStatus,
-  type Moved,
-} from "../git"
+import { type GitCommit, type GitCommitDetail, type GitStash, type GitStatus, type Moved } from "../git"
+import { isRefused } from "./host"
 import type { Deed } from "./MoreMenu"
 import type { Naming } from "./NameDialog"
 import type { Goal } from "./ResetDialog"
@@ -72,14 +64,13 @@ async function bring(tool: string, args: Record<string, unknown>, doing = act(to
   try {
     await doing
   } catch (error) {
-    const { message } = error as Error
-    if (!message.startsWith(CONFLICTS)) throw error
+    if (!isRefused(error, "conflicts")) throw error
     const resolve = async () => {
       await act(tool, { ...args, stays: true })
       change({ scope: "uncommitted", opened: undefined })
     }
     const onClick = () => void resolve().catch((failed: Error) => toast.error(failed.message))
-    const [title = "", detail] = message.split(". ")
+    const [title = "", detail] = error.message.split(". ")
     toast.offer(title, "Resolve", onClick, { detail })
   }
 }
@@ -95,10 +86,9 @@ async function go(tool: string, args: Record<string, unknown>): Promise<void> {
   try {
     await act(tool, args)
   } catch (error) {
-    const { message } = error as Error
-    if (!message.startsWith(LEAVES)) throw error
+    if (!isRefused(error, "leaves")) throw error
     const leave = () => void act(tool, { ...args, sure: true }).catch((failed: Error) => toast.error(failed.message))
-    toast.offer(message, "Switch anyway", leave, { detail: "A new branch keeps them" })
+    toast.offer(error.message, "Switch anyway", leave, { detail: "A new branch keeps them" })
   }
 }
 
@@ -160,10 +150,9 @@ export async function push(on: string | null): Promise<void> {
   try {
     await act("push", { on })
   } catch (error) {
-    const { message } = error as Error
-    if (!message.startsWith(FOLLOWS)) throw error
+    if (!isRefused(error, "follows")) throw error
     const pushOwn = () => void act("push", { on, asOwn: true }).catch((failed: Error) => toast.error(failed.message))
-    toast.offer(message, "Push as its own", pushOwn, { detail: `${on} gets a branch of its name there` })
+    toast.offer(error.message, "Push as its own", pushOwn, { detail: `${on} gets a branch of its name there` })
   }
 }
 

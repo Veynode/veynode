@@ -141,3 +141,44 @@ test("some of a file's changes are committed, and the others put aside", async (
   });
   expect((await call("drop_stash", { stash })).status!.stashes).toEqual([]);
 });
+
+test("a refusal that can be got round says which one it is, and any other does not", async () => {
+  const why = async (name: string, args: Record<string, unknown> = {}) => {
+    const { isError, structuredContent } = await client.callTool({ name, arguments: { folder, ...args } });
+    expect(isError).toBe(true);
+    return (structuredContent as { refused?: string } | undefined)?.refused;
+  };
+  const write = async (text: string, message: string) => {
+    writeFileSync(join(folder, "a.txt"), text);
+    await call("commit", { message, paths: null });
+  };
+  makeRepository();
+  await write("a\n", "First");
+  git("switch", "--quiet", "--create", "side");
+  await write("side\n", "Side");
+  git("switch", "--quiet", "main");
+  await write("main\n", "Main");
+  expect(await why("merge", { ref: "refs/heads/side" })).toBe("conflicts");
+
+  await call("merge", { ref: "refs/heads/side", stays: true });
+  writeFileSync(join(folder, "b.txt"), "b\n");
+  git("add", "b.txt");
+  expect(await why("go_on", { how: "abort" })).toBe("takesAlong");
+  await call("go_on", { how: "abort", sure: true });
+
+  const remote = join(folder, ".git", "remote");
+  git("init", "--quiet", "--bare", remote);
+  git("remote", "add", "origin", remote);
+  git("push", "--quiet", "--set-upstream", "origin", "main");
+  git("reset", "--quiet", "--hard", "HEAD~1");
+  await write("other\n", "Other");
+  expect(await why("pull")).toBe("bothNew");
+  git("switch", "--quiet", "--create", "own", "--track", "origin/main");
+  await write("own\n", "Own");
+  expect(await why("push")).toBe("follows");
+
+  git("switch", "--quiet", "--detach");
+  await write("nobody's\n", "Nobody's");
+  expect(await why("switch", { branch: "main", create: false })).toBe("leaves");
+  expect(await why("delete_branch", { branch: "missing" })).toBeUndefined();
+});

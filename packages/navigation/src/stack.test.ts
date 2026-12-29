@@ -191,66 +191,6 @@ describe("navigator", () => {
     expect(urls()).toEqual(["/agents", "/agents/s/1", "/agents"]);
   });
 
-  test("a step inside a page is undone by Back, and to where it came from it goes back", () => {
-    const { nav, at } = setup();
-    nav.to("session", { sessionId: "1" }, { search: { tab: "a" } });
-    nav.step({ in: "/" }, { in: "/x" });
-    nav.step({ in: "/x" }, { in: "/x/y" });
-    expect(nav.getState()).toMatchObject({ search: "tab=a&in=%2Fx%2Fy", steps: 2 });
-    nav.step({ in: "/x/y" }, { in: "/x" });
-    expect([at(), nav.getState().steps]).toEqual([2, 1]);
-    expect(nav.stepBack()).toBe(true);
-    expect(nav.getState()).toMatchObject({ search: "tab=a&in=%2F", steps: 0 });
-    expect(nav.stepBack()).toBe(false);
-  });
-
-  test("whatever leaves a page leaves all steps in it", () => {
-    const { nav, at, urls } = setup();
-    const goIn = () => {
-      nav.to("session", { sessionId: "1" });
-      nav.step({ in: "/" }, { in: "/x" });
-      nav.step({ in: "/x" }, { in: "/x/y" });
-    };
-    goIn();
-    nav.up();
-    expect([at(), nav.getState().path]).toEqual([0, "/agents"]);
-    goIn();
-    nav.to("session", { sessionId: "2" }, { replace: true });
-    expect([at(), nav.getState().path, nav.getState().steps]).toEqual([1, "/agents/s/2", 0]);
-    expect(urls()[1]).toBe("/agents/s/2");
-    // From a deep link there is no page before it.
-    const deep = setup("/agents/s/1").nav;
-    deep.step({ in: "/" }, { in: "/x" });
-    deep.up();
-    expect(deep.getState()).toMatchObject({ path: "/agents", index: 0 });
-  });
-
-  test("steps inside an overlay are undone one by one, and closing it leaves none of them, but those of the page", () => {
-    const { nav, at } = setup();
-    nav.to("session", { sessionId: "1" });
-    nav.step({ in: "/" }, { in: "/x" });
-    const goIn = () => {
-      nav.openOverlay("window", { param: "a" });
-      nav.openOverlay("window", { param: "b", step: true });
-      nav.openOverlay("window", { param: "c", step: true });
-    };
-    goIn();
-    expect([at(), nav.getState().overlays.length]).toEqual([5, 1]);
-    nav.back();
-    expect(nav.getState().overlays[0]?.param).toBe("b");
-    nav.openOverlay("window", { param: "a", step: true });
-    expect([at(), nav.getState().overlays[0]?.param]).toEqual([3, "a"]);
-    nav.closeOverlay();
-    goIn();
-    nav.closeOverlay();
-    expect([at(), nav.getState().overlays.length, nav.getState().steps]).toEqual([2, 0, 1]);
-    // Opened by its address, there is nothing before it.
-    const deep = setup("/agents?sheet=window:a").nav;
-    deep.openOverlay("window", { param: "b", step: true });
-    deep.closeOverlay();
-    expect(deep.getState()).toMatchObject({ url: "/agents", index: 0 });
-  });
-
   test("up({ from }) closes everything above that page", () => {
     const { nav } = setup("/agents/s/1/info");
     const session = nav.getState().stack[1];

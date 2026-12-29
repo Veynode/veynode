@@ -16,14 +16,14 @@ import {
 import { VirtualList } from "@veynode/virtual-list"
 import { useAtomValue } from "jotai"
 import { ChevronLeftIcon, ChevronRightIcon, HardDriveIcon } from "lucide-react"
+import { useState } from "react"
 
 import { useNodes } from "../../../data/node"
 import { type Place, placeKey } from "../../../data/nodes"
-import { useAppNavigator } from "../../../navigation"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { KeptFolder } from "../../../shell/KeptFolder"
 import { useChosen } from "./chosen"
-import { aboutIn, moveParam, movesIn } from "./dialogs"
+import { aboutIn } from "./dialogs"
 import { useProjects } from "./Places"
 import { diskQuery, placesQuery } from "./queries"
 import { showsHiddenAtom } from "./shown"
@@ -33,12 +33,9 @@ import { childOf, goesTo, homeOf, nameOf, parentOf, thingsOf, topsOf } from "./w
 /** What is chosen in a tab goes to any folder of its computer, without being dragged: the person walks to it here. */
 export const DiskMoveDialog: OverlayComponent = ({ overlay, close }) => {
   useNodes()
-  const navigator = useAppNavigator()
-  const { at, about } = movesIn(overlay.param)
-  const { tab, spot, place } = aboutIn(about)
+  const { tab, spot, place } = aboutIn(overlay.param)
   const [{ names }, choose] = useChosen(tab, `${spot.on} ${spot.path}`)
-  /** In its address, so that Back undoes it. */
-  const goTo: Go = (path) => navigator.openOverlay("disk-move", { param: moveParam(path, about), step: true })
+  const [at, setAt] = useState<string | undefined>(spot.path)
   const put = usePut()
   if (!place || names.length === 0)
     return (
@@ -63,9 +60,9 @@ export const DiskMoveDialog: OverlayComponent = ({ overlay, close }) => {
         <DialogTitle className="truncate">{`Move ${thingsOf(paths)} to`}</DialogTitle>
       </DialogHeader>
       {at === undefined ? (
-        <Beginnings place={place} onGo={goTo} />
+        <Beginnings place={place} onGo={setAt} />
       ) : (
-        <Folders place={place} path={at} leftOut={paths} onGo={goTo} />
+        <Folders place={place} path={at} leftOut={paths} onGo={setAt} />
       )}
       <DialogFooter>
         <Button size="lg" variant="outline" disabled={!takes({ copies: true })} onClick={() => land({ copies: true })}>

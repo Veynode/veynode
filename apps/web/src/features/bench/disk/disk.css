@@ -331,6 +331,9 @@
     height: 44px;
     padding: 0 8px;
   }
+  [data-part="address"] {
+    display: contents;
+  }
   [data-part="crumbs"] {
     display: flex;
     flex: 1;
@@ -964,6 +967,88 @@
     }
     @media (pointer: coarse), (max-width: 767px) {
       display: flex;
+    }
+  }
+
+  /* On a phone these float over the foot of the list, as the icons of the first page do. */
+  &[data-floats] {
+    --rest: max(8px, var(--stack-inset-bottom, 0px));
+    [data-part="rows"] {
+      padding-top: 8px;
+      padding-bottom: calc(80px + var(--stack-inset-bottom, 0px));
+      scroll-padding-bottom: calc(64px + var(--stack-inset-bottom, 0px));
+    }
+    [data-part="rows"]:has(+ [data-part="more"]) {
+      padding-bottom: 8px;
+    }
+    [data-part="more"] {
+      padding-bottom: calc(72px + var(--stack-inset-bottom, 0px));
+    }
+    [data-part="drops"] {
+      bottom: calc(64px + var(--rest));
+    }
+    :is([data-part="head"], [data-part="foot"]) {
+      position: relative;
+      z-index: 2;
+      gap: 8px;
+      height: calc(88px + var(--rest));
+      margin-top: calc(-88px - var(--rest));
+      padding: 40px 12px var(--rest);
+      border: 0;
+      background: linear-gradient(
+        to bottom,
+        transparent,
+        color-mix(in srgb, var(--stack-page-bg) 38%, transparent) 32px,
+        var(--stack-page-bg) 72px
+      );
+      pointer-events: none;
+    }
+    [data-part="head"] > *,
+    [data-part="foot"]::before {
+      height: 48px;
+      border-radius: var(--corner-round);
+      background: var(--raised);
+      box-shadow: var(--shadow-float);
+    }
+    [data-part="head"] > * {
+      flex: none;
+      pointer-events: auto;
+    }
+    [data-part="head"] > button {
+      width: 48px;
+      opacity: 1;
+      &:disabled > svg {
+        opacity: 0.35;
+      }
+    }
+    [data-part="address"] {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      min-width: 0;
+      padding: 0 4px;
+      > button:last-child {
+        width: 40px;
+        height: 40px;
+        border-radius: var(--corner-round);
+      }
+    }
+    [data-part="foot"] {
+      gap: 4px;
+      padding-right: 16px;
+      padding-left: 28px;
+      > button {
+        border-radius: var(--corner-round);
+      }
+      &::before {
+        position: absolute;
+        z-index: -1;
+        inset: 40px 12px auto;
+        content: "";
+      }
+      > * {
+        pointer-events: auto;
+      }
     }
   }
 

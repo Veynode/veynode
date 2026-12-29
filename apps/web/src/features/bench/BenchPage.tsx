@@ -29,17 +29,16 @@ import { LeaveFull } from "./use-talk"
 
 /** Beside a session: its tabs, which the node keeps, in one pane or in several. */
 export function BenchPage(fromAbove: FromAbove) {
-  const { entry, backTo, active } = usePage()
+  const { entry, backTo, goBack, active } = usePage()
   const sessionId = entry.params.sessionId ?? ""
   const phone = useMode() === "stack"
+  const back = phone && backTo && <BackButton onClick={goBack} />
   const place = usePlace(sessionId)
   const { status, agents, config, servers, webEngines } = place.view
   const loaded = useOfSession(sessionId, (view) => view.loaded)
   const appAsk = useOfSession(sessionId, (view) => appAskIn(view))
   const bench = useBenchTabs(sessionId, { isBench: true })
   const navigator = useAppNavigator()
-  // It leaves the page whatever tab is in front: a swipe undoes a step in there, such as into a folder.
-  const back = phone && backTo && <BackButton onClick={() => navigator.up({ from: entry })} />
   const { tabs, panes, layout, used, front, select } = bench
   const frontAsks = useOfSession(
     sessionId,
@@ -190,7 +189,7 @@ export function BenchPage(fromAbove: FromAbove) {
                                 : (agents.find((agent) => agent.id === session.agent)?.name ?? session.agent)}{" "}
                               is waiting for your answer
                             </span>
-                            <Button size="sm" onClick={full.on ? full.toggle : () => navigator.up({ from: entry })}>
+                            <Button size="sm" onClick={full.on ? full.toggle : goBack}>
                               Show
                             </Button>
                           </Notice>

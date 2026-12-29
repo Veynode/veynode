@@ -29,12 +29,9 @@ navigator.to("session", { sessionId: "42" });   // params are typed; a missing o
 navigator.href("info", { sessionId: "42" });     // "/agents/s/42/info"
 navigator.openOverlay("new-session");            // ?sheet=new-session
 navigator.openOverlay("rename", { param: "42" }); // ?sheet=rename:42; the view reads overlay.param
-navigator.openOverlay("move", { param: "a/b", step: true }); // a step inside the one that is open: Back undoes it
 navigator.up();                                  // up one level
 navigator.back();                                // browser back
 navigator.backTo(url);                           // the same if url is the page before, otherwise replaces
-navigator.step({ in: "a" }, { in: "a/b" });      // a step inside the page, such as into a folder: Back undoes it, the page stays
-navigator.stepBack();                            // undoes the last one; false if there is none
 navigator.reset(url);                            // begins anew there, with nothing to go back to, such as after signing out
 
 function Shell() {
@@ -53,7 +50,7 @@ A `Link` with `prepare` has its page built while it is still pressed, so that it
 
 `OverlayHost` draws a plain sheet or dialog. To use the dialog of your own design system, pass `render`: it gets `content`, `close`, `closing` and `onGone`. Draw it closed while `closing` is true and call `onGone` when it has left the screen; until then the host keeps it. A dialog that handles Escape itself also needs `closeOnEscape={false}`. The host gives the focus back.
 
-Page components call `usePage()`: `entry` (name, params, title), `backTo` (where the back button should go in the current layout; `undefined` means do not show it) and `goBack()`, which first undoes the steps inside the page. Use `<PageScroll>` for the scroll container (for a chat, `<PageScroll anchor="end">`: it opens at the last message and stays there when the keyboard rises or falls and when the screen rotates; whether to scroll down when a new message arrives is up to the app). Use `<Link to={navigator.href(...)}>` for links.
+Page components call `usePage()`: `entry` (name, params, title), `backTo` (where the back button should go in the current layout; `undefined` means do not show it) and `goBack()`. Use `<PageScroll>` for the scroll container (for a chat, `<PageScroll anchor="end">`: it opens at the last message and stays there when the keyboard rises or falls and when the screen rotates; whether to scroll down when a new message arrives is up to the app). Use `<Link to={navigator.href(...)}>` for links.
 
 ## Safe area
 
@@ -146,7 +143,6 @@ What a page, an overlay or a menu has to do is in [RULES.md](RULES.md). This is 
 | Slot | Each `slot` shows the deepest page in the stack that fills it |
 | Back button | Phone: the page below in the stack. Wide screen: shown only when the parent page is in the same slot as this page (and so is covered) |
 | Up one level, `up` | Goes back in the browser when the previous history entry is the parent page; otherwise replaces with the parent page (deep links) |
-| Step, `step` | Another value of a search param of the page, with a history entry of its own. `up()`, and whatever takes the place of the page, go back over all of its steps at once |
 | Overlay | A search param; several can be stacked, each with one history entry; Esc and back close only the top one. One with pages of its own is `paged` in the table: its `param` is the page, and `openOverlay(id, { param, replace: true })` turns to another while it stays open. One that covers the screen by itself, such as a picture, is `bare`: it gets no frame, but `closing` and `onGone` |
 | Redirect | `redirect(resolved)` returns a new URL; it runs on first load, navigation and browser back, and throws after more than 8 redirects |
 | Not found | `state.notFound` is true, and `stack` holds the prefix that did match |

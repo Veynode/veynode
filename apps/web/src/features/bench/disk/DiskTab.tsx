@@ -18,6 +18,7 @@ import {
 import { useMode, usePage } from "@veynode/navigation/react"
 import { useAtom, useSetAtom } from "jotai"
 import {
+  ArrowUpIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   Columns2Icon,
@@ -68,7 +69,7 @@ import { useFollowed } from "../queries"
 import { pullBand, startsBand } from "./band"
 import { type Chosen, choose, NOTHING, step, stepRow, stillThere, useChosen } from "./chosen"
 import { Crumbs } from "./Crumbs"
-import { diskParam, moveParam } from "./dialogs"
+import { diskParam } from "./dialogs"
 import { canDownload, download } from "./download"
 import { askMenu, dropsAt, hold, isHolding, type Target } from "./held"
 import { ComputerDrops, ComputerMenu, type Folder, type Opens, Places } from "./Places"
@@ -81,7 +82,6 @@ import { Look, lookingAtom } from "./Look"
 import { Shelf } from "./Shelf"
 import { canBrowse, placesQuery, showNow, useShowsNow } from "./queries"
 import { foldersFirstAtom, openedAtom, openedKey, orderAtom, showsHiddenAtom, useShown, viewAtom } from "./shown"
-import { useSteps } from "./steps"
 import { useTrail } from "./trail"
 import {
   cannotUndo,
@@ -178,13 +178,9 @@ export function DiskTab({ session, tab }: { session: Session; tab: Tab<"disk"> }
     }
     go({ place: there, path: to.path })
   })
-  const kept = tab.of === undefined || tab.of === own.device ? own : other
-  useSteps(key, kept && { on: placeKey(kept), path: tab.path }, going.isPending, (to) => {
-    const there = placeOf(to.on)
-    if (there) go({ place: there, path: to.path })
-  })
+  const phone = useMode() === "stack"
   return (
-    <div data-slot="disk">
+    <div data-slot="disk" data-floats={phone ? "" : undefined}>
       <Places at={place && { on: placeKey(place), path }} onGo={go} opens={openFolder} />
       <div data-part="folder">
         <ComputerDrops />
@@ -372,10 +368,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       | "disk-several"
       | "disk-go",
     about: Spot = here,
-  ) => {
-    const param = diskParam(tab, about)
-    navigator.openOverlay(id, { param: id === "disk-move" ? moveParam(about.path, param) : param })
-  }
+  ) => navigator.openOverlay(id, { param: diskParam(tab, about) })
   const { active } = usePage()
   const [looking, setLooking] = useAtom(lookingAtom)
   const isLooking = looking?.tab === tab && !looking.leaves
@@ -815,74 +808,101 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       {...dropsAt(here, "room")}
     />
   )
-  return (
-    <>
-      {talk.mark}
-      <header data-part="head" onMouseDown={keepKeys}>
-        {!phone && (
-          <div data-part="trail">
-            <Tool label="Back" onClick={() => trail.back?.()} disabled={!trail.back}>
-              <ChevronLeftIcon />
-            </Tool>
-            <Tool label="Forward" onClick={() => trail.forward?.()} disabled={!trail.forward}>
-              <ChevronRightIcon />
-            </Tool>
-          </div>
-        )}
+  const above = path === homeOf(place) ? undefined : parentOf(path)
+  const hasFoot = chosen.names.length > 0 && !isGone
+  /** On a phone it is at the foot, for the thumb, and what can be done with what is chosen takes its place. */
+  const head = (
+    <header data-part="head" onMouseDown={keepKeys}>
+      {phone ? (
+        // The folder is no page: Back leaves the tab, and this the folder, as far as the way beside it goes. The one it
+        // comes from is not chosen there: what can be done with that would take the place of this button.
+        <Tool label="Folder above" onClick={() => above !== undefined && enter(above)} disabled={above === undefined}>
+          <ArrowUpIcon />
+        </Tool>
+      ) : (
+        <div data-part="trail">
+          <Tool label="Back" onClick={() => trail.back?.()} disabled={!trail.back}>
+            <ChevronLeftIcon />
+          </Tool>
+          <Tool label="Forward" onClick={() => trail.forward?.()} disabled={!trail.forward}>
+            <ChevronRightIcon />
+          </Tool>
+        </div>
+      )}
+      <div data-part="address">
         <ComputerMenu at={place} onGo={onGo} />
         <Crumbs place={place} path={path} home={homeOf(place)} onGo={onGo} />
         <Tool label="Search all computers" onClick={() => dialog("disk-find")}>
           <SearchIcon />
         </Tool>
+      </div>
+      {!phone && (
         <Tool label="New folder" onClick={() => void makeFolder()} disabled={!data || data.isKept}>
           <FolderPlusIcon />
         </Tool>
-        {opens.beside && <BesideButton here={{ place, path }} onOpen={opens.beside} />}
-        {!phone && (
-          <div data-part="views" role="group" aria-label="View">
-            {IN_ORDER.map((one) => (
-              <Tool key={one} label={LOOKS[one].name} isOn={view === one} onClick={() => setView(one)}>
+      )}
+      {opens.beside && <BesideButton here={{ place, path }} onOpen={opens.beside} />}
+      {!phone && (
+        <div data-part="views" role="group" aria-label="View">
+          {IN_ORDER.map((one) => (
+            <Tool key={one} label={LOOKS[one].name} isOn={view === one} onClick={() => setView(one)}>
+              {LOOKS[one].icon}
+            </Tool>
+          ))}
+        </div>
+      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={<Button variant="ghost" size="icon-sm" aria-label={phone ? "More" : "How files are shown"} />}
+        >
+          {/* Where the views have buttons of their own, theirs says it already. */}
+          {!phone && <span data-part="view">{LOOKS[view].icon}</span>}
+          <EllipsisIcon data-part={phone ? undefined : "more-views"} />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52">
+          {phone && (
+            <>
+              <DropdownMenuItem onClick={() => void makeFolder()} disabled={!data || data.isKept}>
+                <FolderPlusIcon />
+                New folder
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          <DropdownMenuRadioGroup value={view} onValueChange={(to: View) => setView(to)}>
+            {IN_ORDER.filter((one) => !phone || one === "icons" || one === "list").map((one) => (
+              <DropdownMenuRadioItem key={one} value={one} closeOnClick>
                 {LOOKS[one].icon}
-              </Tool>
+                {LOOKS[one].name}
+              </DropdownMenuRadioItem>
             ))}
-          </div>
-        )}
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="How files are shown" />}>
-            {/* Where the views have buttons of their own, theirs says it already. */}
-            <span data-part="view">{LOOKS[view].icon}</span>
-            <EllipsisIcon data-part="more-views" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52">
-            <DropdownMenuRadioGroup value={view} onValueChange={(to: View) => setView(to)}>
-              {IN_ORDER.filter((one) => !phone || one === "icons" || one === "list").map((one) => (
-                <DropdownMenuRadioItem key={one} value={one} closeOnClick>
-                  {LOOKS[one].icon}
-                  {LOOKS[one].name}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuRadioGroup value={order.by} onValueChange={(to: Sort) => setOrder(orderBy(order, to))}>
-              {SORTS.map((one) => (
-                <DropdownMenuRadioItem key={one} value={one} closeOnClick>
-                  {SORT_NAMES[one]}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSwitchItem checked={order.down} onCheckedChange={(down) => setOrder({ ...order, down })}>
-              Reverse order
-            </DropdownMenuSwitchItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuSwitchItem checked={foldersFirst} onCheckedChange={(to) => setFoldersFirst(to)}>
-              Folders first
-            </DropdownMenuSwitchItem>
-            <DropdownMenuSwitchItem checked={showsHidden} onCheckedChange={(to) => setShowsHidden(to)}>
-              Hidden files
-            </DropdownMenuSwitchItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </header>
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuRadioGroup value={order.by} onValueChange={(to: Sort) => setOrder(orderBy(order, to))}>
+            {SORTS.map((one) => (
+              <DropdownMenuRadioItem key={one} value={one} closeOnClick>
+                {SORT_NAMES[one]}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSwitchItem checked={order.down} onCheckedChange={(down) => setOrder({ ...order, down })}>
+            Reverse order
+          </DropdownMenuSwitchItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuSwitchItem checked={foldersFirst} onCheckedChange={(to) => setFoldersFirst(to)}>
+            Folders first
+          </DropdownMenuSwitchItem>
+          <DropdownMenuSwitchItem checked={showsHidden} onCheckedChange={(to) => setShowsHidden(to)}>
+            Hidden files
+          </DropdownMenuSwitchItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </header>
+  )
+  return (
+    <>
+      {talk.mark}
+      {!phone && head}
       {phone ? (
         <div key={path} {...room.props}>
           {shown}
@@ -964,7 +984,8 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
         </p>
       )}
       {/* For a finger, which has no menu and nothing to drag with on a phone. */}
-      {chosen.names.length > 0 && !isGone && (
+      {phone && !hasFoot && head}
+      {hasFoot && (
         <footer data-part="foot">
           <span>{chosen.names.length} selected</span>
           {only && (

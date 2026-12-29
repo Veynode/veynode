@@ -60,9 +60,6 @@ const EDGE = 28;
 const SLOP = 8;
 /** A finger that has rested so long on what is not the edge is selecting text or lifting something. */
 const REST_MS = 350;
-/** So much of the finger's way a page goes along when only a step inside it is undone, and how long it takes back. */
-const GIVES = 0.3;
-const STEP_MS = 200;
 /** The speed a finger lets go with is that of its last moments. */
 const SPEED_MS = 80;
 /**
@@ -359,8 +356,6 @@ export function StackView(props: StackViewProps): ReactNode {
     width: number;
     atEdge: boolean;
     started: boolean;
-    /** What it undoes is a step inside the page, which stays, and only gives way a little. */
-    step?: HTMLElement;
     /** The last places of the finger. */
     trail: { readonly t: number; readonly x: number }[];
   } | null>(null);
@@ -436,32 +431,24 @@ export function StackView(props: StackViewProps): ReactNode {
         return;
       }
       d.started = true;
-      if (state.steps > 0) d.step = parts.front;
       d.base = Math.max(0, running.current?.placeOf(parts.front) ?? 0);
       running.current?.stop();
       running.current = undefined;
       // It follows from here on, as iOS's do: what the finger went before would be a jump. Its speed counts, though.
       d.trail = [{ t: d.t0, x: d.base - dx / d.width }];
       d.x0 = e.clientX;
-      if (!d.step) held.current = parts;
+      held.current = parts;
       setDoneSeq((done) => Math.max(done, state.seq));
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
         // The pointer is already gone; the drag simply ends on the next up or cancel.
       }
-      if (!d.step) setDragging(true);
+      setDragging(true);
     }
     d.x = Math.min(1, Math.max(0, d.base + (e.clientX - d.x0) / d.width));
     d.trail = [...d.trail.filter(({ t }) => e.timeStamp - t < SPEED_MS), { t: e.timeStamp, x: d.x }];
-    if (d.step) d.step.style.translate = `${d.x * d.width * GIVES}px`;
     if (held.current) place(held.current, top.depth, d.x);
-  };
-  const endStep = (page: HTMLElement, undoes: boolean): void => {
-    const { translate } = page.style;
-    page.style.translate = "";
-    if (!reducedMotion()) page.animate({ translate: [translate, "0px"] }, { duration: STEP_MS, easing: "ease-out" });
-    if (undoes) navigator.stepBack();
   };
   const onPointerEnd = (e: React.PointerEvent<HTMLDivElement>): void => {
     const d = drag.current;
@@ -469,10 +456,9 @@ export function StackView(props: StackViewProps): ReactNode {
     drag.current = null;
     const parts = held.current;
     held.current = undefined;
-    if (!d.started || !top || !under || !(parts || d.step)) return;
+    if (!d.started || !top || !under || !parts) return;
     const first = d.trail.find(({ t }) => e.timeStamp - t < SPEED_MS);
     const speed = first && e.timeStamp > first.t ? ((d.x - first.x) / (e.timeStamp - first.t)) * 1000 : 0;
-    if (d.step || !parts) return endStep(d.step!, e.type === "pointerup" && goesOn(d.x, speed));
     const from = { place: d.x, speed };
     if (e.type === "pointerup" && goesOn(d.x, speed)) {
       running.current = slide(parts, top.depth, 1, from);

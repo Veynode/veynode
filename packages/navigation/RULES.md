@@ -39,7 +39,6 @@ Read this before you add a page, an overlay or a menu, or change this package. T
 - **C3** Never ask "Leave without saving?". What was typed is kept by the id of what it belongs to and is there again on return: after going back, after switching tabs, and when the layout changes between phone and wide. In Veynode the composer does it with `useUnsent(id)` (`apps/web/src/data/unsent.ts`). `page`
 - **C4** An action that must not be done by accident is confirmed where it is started, not on the way out. `page`
 - **C5** With a menu or a picker open, Back closes it and the page stays. `gap`
-- **C6** Where a page leads further in without being another one, as a folder does to those in it, each time is a `step`: Back undoes it, by the button as by the swipe. The page reads the search param and shows what it says. `goBack()` undoes a step first; a button that is to leave the page, whatever it shows, calls `up()`. `page`
 
 ### D. The life of a page
 
@@ -69,7 +68,6 @@ Read this before you add a page, an overlay or a menu, or change this package. T
 - **F5** `openOverlay` twice opens two. Where one gesture may report twice (a long press on Android), check first that none is open. `page`
 - **F6** To close an overlay and go somewhere, call both one after the other. They are done in order. `stack`
 - **F7** A frame of your own (`render`) stays until it has called `onGone`, takes no taps while `closing`, and leaves Escape to one side only (`closeOnEscape={false}` if it handles it). The same goes for an overlay that is `bare`, which has no frame. `page`
-- **F8** Where an overlay leads further in, as a list of folders does, it is `paged`, its `param` says where it is, and each time is `openOverlay(id, { param, step: true })`: Back undoes it, and closing leaves none of them behind. `page`
 
 ### G. Menus and pickers
 

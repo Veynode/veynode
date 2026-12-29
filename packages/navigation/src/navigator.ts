@@ -27,8 +27,6 @@ export interface StackState extends Resolved {
   /** History position; above 0 means `back()` stays inside the app. */
   readonly index: number;
   readonly canGoBack: boolean;
-  /** So many steps were made inside the top page, or the overlay on it: see `step`. */
-  readonly steps: number;
   readonly transition: Transition;
 }
 
@@ -72,14 +70,6 @@ export interface Navigator<R extends Record<string, RouteConfig> = Record<string
   up(options?: UpOptions): boolean;
   /** Browser back while it stays inside the app; otherwise `up()`. */
   back(options?: { readonly animate?: boolean | undefined }): void;
-  /**
-   * A step inside the top page, such as into a folder that it shows: Back undoes it, and the page stays. Both are search
-   * parameters: `now` is what the page shows, and `next` what it goes to. To where the last step came from it goes back.
-   * What takes the place of the page, and `up`, leave none of its steps behind.
-   */
-  step(now: Readonly<Record<string, string>>, next: Readonly<Record<string, string>>): void;
-  /** Undoes the last step inside the top page. False: there is none. A double tap undoes one. */
-  stepBack(): boolean;
   /** Goes back to an address: a browser back when the entry before this one is it, otherwise it takes this one's place. */
   backTo(url: string): void;
   /** Begins anew at an address: it goes back over all the app's entries at once, and that one takes the place of the first. */
@@ -87,13 +77,8 @@ export interface Navigator<R extends Record<string, RouteConfig> = Record<string
   /**
    * Opens an overlay on top of the current page. It is a history entry, so Back closes it. `param`: what it is about.
    * `replace`: it takes the place of the top overlay, if there is one, and is no history entry of its own.
-   * `step`: so does it, but Back leads to the one before, as with `step` in a page. For one that is `paged`: closing it
-   * leaves none of its steps behind.
    */
-  openOverlay(
-    id: string,
-    options?: NavigateOptions & { readonly param?: string | undefined; readonly step?: boolean | undefined },
-  ): void;
+  openOverlay(id: string, options?: NavigateOptions & { readonly param?: string | undefined }): void;
   /** Closes the top overlay. With `from`, only while that one is on top, so a double tap closes one. */
   closeOverlay(options?: { readonly from?: OverlayEntry | undefined }): void;
   /** The page an entry stands on, if the entry is still in the stack. */
@@ -178,7 +163,6 @@ export function createNavigator<R extends Record<string, RouteConfig>>(
       seq: seq++,
       index,
       canGoBack: index > 0,
-      steps: location.state?.steps?.count ?? 0,
       transition: { kind, source, animate, from },
     };
   };
@@ -202,21 +186,13 @@ export function createNavigator<R extends Record<string, RouteConfig>>(
     emit();
   };
 
-  const now = (): HistoryState => history.read().state ?? { idx: state.index };
-
   const go = (url: string, replace: boolean, source: NavigationSource, animate: boolean | undefined): void => {
     const target = settle(url);
     if (target === state.url) return;
-    const put = () => {
-      if (replace) history.replace(target, now());
-      else history.push(target, { idx: state.index + 1, from: state.url });
-      commit(source, animate);
-    };
-    const { steps } = now();
-    if (!replace || !steps) return put();
-    // It takes the place of the page, and of all the steps in it. Before any move that waits already.
-    waiting.unshift(put);
-    goBack(source, false, steps.count);
+    const current = history.read().state ?? { idx: state.index };
+    if (replace) history.replace(target, current);
+    else history.push(target, { idx: state.index + 1, from: state.url });
+    commit(source, animate);
   };
 
   const goBack = (source: NavigationSource, animate: boolean | undefined, steps = 1): void => {
@@ -247,32 +223,6 @@ export function createNavigator<R extends Record<string, RouteConfig>>(
     return compare === "path" ? splitUrl(s.from).path === splitUrl(url).path : s.from === url;
   };
 
-  const step = (shown: Readonly<Record<string, string>>, next: Readonly<Record<string, string>>): void => {
-    const at = (search: Readonly<Record<string, string>>) => {
-      const params = new URLSearchParams(state.search);
-      for (const [key, value] of Object.entries(search)) params.set(key, value);
-      return settle(joinUrl(state.path, params.toString()));
-    };
-    const [here, there] = [at(shown), at(next)];
-    if (here !== state.url) {
-      history.replace(here, now());
-      commit("replace", false);
-    }
-    stepTo(there);
-  };
-
-  const stepTo = (there: string): void => {
-    if (there === state.url) return;
-    const { from, steps } = now();
-    if (steps && previousIs(there, "url")) return goBack("back", undefined);
-    history.push(there, {
-      idx: state.index + 1,
-      from: state.url,
-      steps: { count: (steps?.count ?? 0) + 1, from: steps ? steps.from : from },
-    });
-    commit("push", false);
-  };
-
   const href = (name: string, params?: Readonly<Record<string, string>>, search?: SearchInit): string => {
     const route = table.byName.get(name);
     if (!route) throw new RouteError(`No route named "${name}"`);
@@ -284,10 +234,7 @@ export function createNavigator<R extends Record<string, RouteConfig>>(
     if (!base || base.depth === 0) return false;
     const parent = state.stack[base.depth - 1];
     if (!parent) return false;
-    const { steps } = now();
-    if (steps?.from !== undefined && splitUrl(steps.from).path === splitUrl(parent.path).path)
-      goBack("up", opts?.animate, steps.count + 1);
-    else if (previousIs(parent.path, "path")) goBack("up", opts?.animate);
+    if (previousIs(parent.path, "path")) goBack("up", opts?.animate);
     else go(parent.path, true, "up", opts?.animate);
     return true;
   };
@@ -312,10 +259,7 @@ export function createNavigator<R extends Record<string, RouteConfig>>(
     const open = params.getAll(overlayParam);
     params.delete(overlayParam);
     for (const id of open.slice(0, -1)) params.append(overlayParam, id);
-    const url = joinUrl(state.path, params.toString());
-    const { steps } = now();
-    if (steps?.from === url) goBack("back", undefined, steps.count + 1);
-    else backTo(url);
+    backTo(joinUrl(state.path, params.toString()));
   };
 
   const navigator: Navigator<Record<string, RouteConfig>> = {
@@ -346,29 +290,17 @@ export function createNavigator<R extends Record<string, RouteConfig>>(
         if (state.index > 0) goBack("back", opts?.animate);
         else up(opts);
       }),
-    step: (shown, next) => inTurn(() => step(shown, next)),
-    stepBack: () => {
-      const { steps, index } = state;
-      if (steps === 0) return false;
-      inTurn(() => {
-        if (state.index === index) goBack("back", undefined);
-      });
-      return true;
-    },
     backTo: (url) => inTurn(() => backTo(normalizeUrl(url))),
     reset: (url) => inTurn(() => reset(url)),
     openOverlay: (id, opts) => {
       if (!Object.hasOwn(table.overlays, id)) throw new RouteError(`No overlay named "${id}"`);
       inTurn(() => {
         const params = new URLSearchParams(state.search);
-        const open =
-          opts?.replace || opts?.step ? params.getAll(overlayParam).slice(0, -1) : params.getAll(overlayParam);
+        const open = opts?.replace ? params.getAll(overlayParam).slice(0, -1) : params.getAll(overlayParam);
         params.delete(overlayParam);
         for (const value of [...open, overlayValue(id, opts?.param)]) params.append(overlayParam, value);
-        const url = joinUrl(state.path, params.toString());
-        if (opts?.step) return stepTo(settle(url));
         const replace = opts?.replace ?? false;
-        go(url, replace, replace ? "replace" : "push", opts?.animate);
+        go(joinUrl(state.path, params.toString()), replace, replace ? "replace" : "push", opts?.animate);
       });
     },
     closeOverlay: (opts) => inTurn(() => closeOverlay(opts?.from)),

@@ -78,10 +78,7 @@ export const overlays = {
     view: later(async () => (await import("./features/bench/disk/dialogs")).DiskRenameDialog, WAITING),
     alert: true,
   },
-  "disk-move": {
-    view: later(async () => (await import("./features/bench/disk/MoveDialog")).DiskMoveDialog, WAITING),
-    paged: true,
-  },
+  "disk-move": { view: later(async () => (await import("./features/bench/disk/MoveDialog")).DiskMoveDialog, WAITING) },
   "disk-send": { view: later(async () => (await import("./features/bench/disk/dialogs")).DiskSendDialog, WAITING) },
   "same-names": { view: later(async () => (await import("./features/bench/disk/dialogs")).SameNamesDialog, WAITING) },
   "file-media": {

@@ -136,7 +136,7 @@ export interface PageInfo {
   readonly entry: Entry;
   /** Where this page's back button goes in the current mode; `undefined` means show none. */
   readonly backTo: Entry | undefined;
-  /** Undoes the last step inside this page (`Navigator.step`), and without one closes it and everything above it. */
+  /** Closes this page and everything above it. */
   readonly goBack: () => void;
   /** This page is the top of the stack (in split mode: it is on screen). */
   readonly active: boolean;
@@ -151,10 +151,7 @@ export function usePage(): PageInfo {
   const backTo = backTargetOf(state.stack, entry, mode);
   const inStack = state.stack[entry.depth]?.key === entry.key;
   const active = inStack && (mode === "split" || entry.depth === state.stack.length - 1);
-  const goBack = () => {
-    if (!(active && navigator.stepBack())) navigator.up({ from: entry });
-  };
-  return { entry, backTo, active, goBack };
+  return { entry, backTo, active, goBack: () => navigator.up({ from: entry }) };
 }
 
 /**

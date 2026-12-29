@@ -6,6 +6,7 @@ import {
   type TouchEvent,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react"
@@ -61,7 +62,6 @@ export function useLift({ axis, within, onLift, onDrop }: Options) {
     controls.cancel()
     letGo()
     setCanDrag(false)
-    if (dragged.current) onDrop(false)
   }
   /** Its menu is asked for. False: not now, as the finger moves, or has it already. */
   const onMenu = () => {
@@ -83,8 +83,14 @@ export function useLift({ axis, within, onLift, onDrop }: Options) {
       e.stopPropagation()
       giveUp()
     }
+    // The only finger there is has just come down: nobody told that the one before had gone.
+    const touched = ({ touches }: globalThis.TouchEvent) => touches.length === 1 && giveUp()
     window.addEventListener("keydown", escape, { capture: true })
-    return () => window.removeEventListener("keydown", escape, { capture: true })
+    window.addEventListener("touchstart", touched, { capture: true, passive: true })
+    return () => {
+      window.removeEventListener("keydown", escape, { capture: true })
+      window.removeEventListener("touchstart", touched, { capture: true })
+    }
   }, [up])
   useEffect(() => {
     if (!canDrag) return
@@ -97,7 +103,15 @@ export function useLift({ axis, within, onLift, onDrop }: Options) {
       window.removeEventListener("pointercancel", release)
     }
   }, [canDrag])
-  useEffect(() => () => clearTimeout(press.current?.timer), [])
+  // Motion goes on with a row that is taken away, and iOS tells nobody but that row that the finger has gone.
+  useLayoutEffect(
+    () => () => {
+      clearTimeout(press.current?.timer)
+      kept.current = false
+      controls.stop()
+    },
+    [controls],
+  )
 
   return {
     up,
@@ -122,12 +136,16 @@ export function useLift({ axis, within, onLift, onDrop }: Options) {
       onDragEnd: () => {
         letGo()
         setCanDrag(false)
-        if (kept.current) onDrop(true)
+        // Also of one that was cancelled, and only here: Motion tells of its start and its last move a frame late, and what
+        // had been dropped before that would be dragged on for good.
+        onDrop(kept.current)
       },
     },
     handle: {
       "data-lifted": up || undefined,
       onPointerDown: (e: PointerEvent) => {
+        // A second finger changes nothing of what the first one does.
+        if (!e.isPrimary) return
         dragged.current = false
         opened.current = false
         isTouched.current = false
@@ -147,7 +165,7 @@ export function useLift({ axis, within, onLift, onDrop }: Options) {
       },
       // A finger that moves before the row is lifted scrolls the list.
       onPointerMove: (e: PointerEvent) => {
-        if (!press.current) return
+        if (!press.current || !e.isPrimary) return
         const { down, isLifted } = press.current
         const right = Math.abs(e.clientX - down.clientX)
         const along = Math.abs(e.clientY - down.clientY)
@@ -159,6 +177,7 @@ export function useLift({ axis, within, onLift, onDrop }: Options) {
         controls.start(down)
       },
       onPointerUp: (e: PointerEvent) => {
+        if (!e.isPrimary) return
         const asks = press.current?.isLifted
         isTouched.current = false
         letGo()

@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQueries, useQuery } from "@tanstack/react-query"
-import type { OverlayComponent } from "@veynode/navigation/react"
+import { type OverlayComponent, useMode } from "@veynode/navigation/react"
 import type { SameName } from "@veynode/protocol"
 import {
   Action,
@@ -275,6 +275,7 @@ export const DiskSendDialog: OverlayComponent = ({ overlay, close }) => {
 /** Looks for a name on all computers at once. What is found is shown in its folder, in the tab this came from. */
 export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
   const { places } = useNodes()
+  const phone = useMode() === "stack"
   const { tab } = aboutIn(overlay.param)
   const [text, setText] = useState("")
   const wanted = text.trim()
@@ -299,9 +300,15 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
   }
   const isLooking = all.some(({ isFetching }) => isFetching)
   return (
-    <>
+    // One box, or the title would take the height that is for the list.
+    <div className="flex min-h-0 flex-col gap-6">
       <Title>Search all computers</Title>
-      <SearchInput label="Name of a file or folder" autoFocus value={text} onChange={(e) => setText(e.target.value)} />
+      <SearchInput
+        label="Name of a file or folder"
+        autoFocus={!phone}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
       <DialogScroll data-tall="" className="max-md:flex-1 md:h-[min(26rem,50dvh)]">
         {wanted !== "" && found.length > 0 ? (
           <Actions>
@@ -325,7 +332,7 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
           </p>
         )}
       </DialogScroll>
-    </>
+    </div>
   )
 }
 

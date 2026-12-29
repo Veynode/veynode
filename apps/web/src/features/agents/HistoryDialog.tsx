@@ -1,9 +1,10 @@
-import { type OverlayComponent, useMode } from "@veynode/navigation/react"
+import type { OverlayComponent } from "@veynode/navigation/react"
 import { DialogHeader, DialogScroll, DialogTitle, SearchInput, Spinner } from "@veynode/ui"
 import { useState } from "react"
 
 import { OWN, type Place } from "../../data/nodes"
 import { Missing } from "../../shell/Missing"
+import { useFocusesUnasked } from "../../shell/keys-free"
 import { usePlaceOf } from "../../shell/use-place-of"
 import { useRowChoice } from "../../shell/use-row-choice"
 import { PastChats, useImport, usePastChats } from "./PastChats"
@@ -20,7 +21,7 @@ export const HistoryDialog: OverlayComponent = ({ overlay, close }) => {
 }
 
 function History({ place, agent, close }: { place: Place; agent: string; close: () => void }) {
-  const phone = useMode() === "stack"
+  const focuses = useFocusesUnasked()
   const [query, setQuery] = useState("")
   const [limit, setLimit] = useState(PAGE)
   const { found, error } = usePastChats(place, agent, limit, query)
@@ -41,7 +42,7 @@ function History({ place, agent, close }: { place: Place; agent: string; close: 
       <SearchInput
         label="Search by title or folder"
         className="z-10"
-        autoFocus={!phone}
+        autoFocus={focuses}
         value={query}
         {...field}
         onChange={(e) => {

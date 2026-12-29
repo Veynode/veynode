@@ -18,7 +18,7 @@ import { unsent } from "../../../data/unsent"
 import { windowBridge } from "../../../data/web"
 import { Divider } from "../../../shell/Divider"
 import { useFinder } from "../../../shell/finders"
-import { areKeysFree } from "../../../shell/keys-free"
+import { areKeysFree, useFocusesUnasked } from "../../../shell/keys-free"
 import { NotConnected } from "../../../shell/NotConnected"
 import { Empty } from "../../../shell/Page"
 import { tell } from "../../../shell/tell"
@@ -141,6 +141,7 @@ function Shown({
   const open = useOpenTab(session.id)
   const talk = useTalk()
   const phone = useMode() === "stack"
+  const focuses = useFocusesUnasked()
   const address = useRef<HTMLInputElement>(null)
   const [sizes, setSizes] = useAtom(sizesAtom)
   const [muted, setMuted] = useAtom(mutedAtom)
@@ -187,8 +188,8 @@ function Shown({
     }
   }, [page])
   useEffect(() => {
-    if (isEmpty && isSeen && !phone && areKeysFree()) address.current?.focus()
-  }, [isEmpty, isSeen, phone])
+    if (isEmpty && isSeen && focuses && areKeysFree()) address.current?.focus()
+  }, [isEmpty, isSeen, focuses])
   const refused = problem?.includes("CONNECTION_REFUSED") === true && isLocalAddress(url)
   useEffect(() => {
     if (!refused || !isSeen) return

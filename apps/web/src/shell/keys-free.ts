@@ -1,3 +1,15 @@
+import { useMode } from "@veynode/navigation/react"
+import { useMediaQuery } from "@veynode/ui"
+
+/**
+ * Whether a field may have the focus before anybody asked for it, on what is there to be looked through as well. With
+ * nothing but a finger, also on an iPad, that brings up the keyboard, which covers what the person came to see.
+ */
+export function useFocusesUnasked(): boolean {
+  const canPoint = useMediaQuery("(any-pointer: fine)")
+  return useMode() !== "stack" && canPoint
+}
+
 /** Where the focus was after the last step through the tabs with a shortcut. */
 let stayed: Element | null = null
 

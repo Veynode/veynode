@@ -10,8 +10,8 @@ const overPageAtom = atom(false)
 
 /** For a finger the sidebar goes away whole; with a mouse it folds to its icons. app.css asks the same. */
 export const useTouched = () => useMediaQuery("(pointer: coarse)")
-/** An upright iPad has no room for the list and a page beside each other: the list comes over the page. */
-export const useListOverPage = () => useMediaQuery("(pointer: coarse) and (width < 1000px)")
+/** A narrow window, or a small iPad held upright, has no room for the list and a page beside each other: the list comes over the page. */
+export const useListOverPage = () => useMediaQuery("(pointer: coarse) and (width < 880px)")
 
 /** Whether the sidebar of a wide screen is open. */
 export function useSidebarOpen() {

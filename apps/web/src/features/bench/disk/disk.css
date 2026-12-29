@@ -997,6 +997,10 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    /* An iPad's window has its handle in that corner, over the page. */
+    @media (pointer: coarse) and (min-width: 768px) {
+      padding-right: 28px;
+    }
   }
 
   /* What can be done with what is chosen, for a finger. */

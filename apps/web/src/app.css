@@ -172,7 +172,7 @@
   }
 }
 /* Over the page (shell/sidebar-open.ts). */
-@media (pointer: coarse) and (width >= 48rem) and (width < 1000px) {
+@media (pointer: coarse) and (width >= 48rem) and (width < 880px) {
   [data-slot="sidebar"] {
     > [data-slot="sidebar-gap"] {
       width: 0;
@@ -601,5 +601,45 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
 @media (prefers-reduced-motion: reduce) {
   [data-starting]::view-transition-group(*) {
     animation: none;
+  }
+}
+
+/* Where the strip of tabs goes on, it fades: a tab that is cut off there is one to scroll to, and not a broken one. */
+@property --strip-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --strip-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes strip-goes-on {
+  0% {
+    --strip-start: 0px;
+    --strip-end: 28px;
+  }
+  5%,
+  95% {
+    --strip-start: 28px;
+    --strip-end: 28px;
+  }
+  100% {
+    --strip-start: 28px;
+    --strip-end: 0px;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  [data-slot="tab-strip"] {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--strip-start),
+      #000 calc(100% - var(--strip-end)),
+      transparent
+    );
+    animation: strip-goes-on 1ms linear both;
+    animation-timeline: scroll(self x);
   }
 }

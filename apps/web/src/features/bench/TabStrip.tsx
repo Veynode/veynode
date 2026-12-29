@@ -222,6 +222,7 @@ export function TabStrip({
     <div ref={line} className="flex h-full min-w-0 flex-1 items-center gap-1" onPointerLeave={() => setHeld(null)}>
       <motion.div
         ref={strip}
+        data-slot="tab-strip"
         layoutScroll
         // It cuts off what leaves it: so it is as high as its line and 3px wider than the tabs, for the shadow of one
         // that is lifted.
@@ -393,11 +394,11 @@ function Tab(props: TabProps) {
         </span>
         {tab.count ? <span className="pr-1 text-xs text-muted-foreground tabular-nums">{tab.count}</span> : null}
         {tab.mark}
-        {/* Delete does the same from the keyboard. */}
+        {/* Delete does the same from the keyboard. A finger hits it in the whole end of the tab, as high as the strip. */}
         <span
           data-close=""
           aria-hidden
-          className={`grid size-[18px] flex-none place-items-center rounded-full hover:bg-foreground/10 ${selected ? "" : "opacity-0 group-hover/tab:opacity-100 pointer-coarse:invisible"}`}
+          className={`relative grid size-[18px] flex-none place-items-center rounded-full hover:bg-foreground/10 ${selected ? "" : "opacity-0 group-hover/tab:opacity-100 pointer-coarse:invisible"} pointer-coarse:after:absolute pointer-coarse:after:-inset-y-3.5 pointer-coarse:after:-right-2 pointer-coarse:after:-left-4`}
           onClick={onCloseWithX}
         >
           <XIcon className="size-3" />

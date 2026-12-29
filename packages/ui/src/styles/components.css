@@ -864,7 +864,11 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   gap: 0;
   width: calc(100% - 96px);
   max-width: 800px;
-  height: min(720px, 100% - 96px - var(--stack-keyboard, 0px));
+  /* Where the keyboard leaves little, the room around it goes first. */
+  height: min(
+    720px,
+    max(100% - 96px - var(--stack-keyboard, 0px), min(360px, 100% - 2rem - var(--stack-keyboard, 0px)))
+  );
   padding: 0;
 }
 /* A dialog on a phone: as wide as the screen, whatever width the window has on a desktop; on a wider
@@ -1051,6 +1055,17 @@ html[data-stack-tight] [data-slot="dialog-content"] {
   max-height: calc(100% - 8px - var(--stack-keyboard, 0px));
   padding-block: 8px;
   --dialog-foot: 8px;
+  &:has(> [data-slot="dialog-pages"]) {
+    height: calc(100% - 8px - var(--stack-keyboard, 0px));
+    padding-block: 0;
+  }
+  > [data-slot="dialog-pages"] {
+    padding-top: 12px;
+    gap: 10px;
+  }
+  > [data-corner] {
+    top: 8px;
+  }
 }
 [data-slot="drawer-popup"] {
   /* As a sheet of iOS. */

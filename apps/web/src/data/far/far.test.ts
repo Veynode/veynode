@@ -227,6 +227,9 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  // They would call the computers of the next test too, and clear what is written there.
+  for (const { own, nodes } of opened.splice(0))
+    for (const node of [own, ...nodes.view().places.map((one) => one.node)]) node.end()
   setSystemTime()
   kept.setSignedIn(undefined)
   computers.clear()
@@ -286,6 +289,8 @@ async function computer(name: string, sessions?: string[]): Promise<Computer> {
   return made
 }
 
+/** The pages of this test. */
+const opened: { own: NodeStore; nodes: Nodes }[] = []
 /** A page that was just loaded. */
 function open() {
   const played = (play: (socket: PageSocket) => void) => () => {
@@ -305,7 +310,9 @@ function open() {
     undefined,
   )
   nodes.subscribe(() => {})
-  return { own, nodes }
+  const page = { own, nodes }
+  opened.push(page)
+  return page
 }
 /** What a sign-in leaves, with these computers in the account. That itself is tested in packages/link. */
 async function signInWith(...mine: Computer[]): Promise<SignedIn> {
@@ -867,6 +874,37 @@ test("what was written before a start that could not read who is signed in is fo
   expect(await found("ann", "bob")).toBe("")
   // As an older version wrote it: nobody knows whose it is.
   expect(await found("1", "bob")).toBe("")
+})
+
+test("who signs out while the names of their computers are still being read leaves none of them here", async () => {
+  const { own } = open()
+  await until(() => own.view().status === "online")
+  await signInWith(await computer("MacBook"))
+  kept.setSignedIn(undefined)
+  await worked()
+  expect(own.view().computers).toEqual([])
+})
+
+test("a draft stays when it can be read after all who is signed in, with settings of their own", async () => {
+  const signedIn = await signInWith(await computer("MacBook"))
+  kept.setSignedIn(undefined)
+  await until(() => localStorage.getItem("veynode-signed-in") === null)
+  unread.is = true
+  const { own } = open()
+  await until(() => own.view().status === "online")
+  unsent.add(NEW_CHAT, "a draft")
+  localStorage.setItem("veynode-signed-in", "ann")
+  const terminal = { ...defaultConfig.terminal, fontSize: defaultConfig.terminal.fontSize + 1 }
+  stored.set("kept", { signedIn, config: { ...defaultConfig, terminal } })
+  // As another tab says it that could read it: this one reads it anew.
+  const tab = new BroadcastChannel("veynode-next")
+  tab.postMessage(null)
+  await until(() => own.view().computers.length === 1)
+  tab.close()
+  expect(unsent.of(NEW_CHAT).text).toBe("a draft")
+  expect(own.view().config.terminal).toEqual(terminal)
+  unsent.clear()
+  kept.setTerminal(defaultConfig.terminal)
 })
 
 test("all tabs share what is kept, and nothing is left of what an older version kept", async () => {

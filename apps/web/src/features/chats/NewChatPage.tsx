@@ -34,6 +34,7 @@ import { AgentsToGet } from "./AgentsToGet"
 import { FirstStep } from "./FirstStep"
 import { type First, StartingChat } from "./StartingChat"
 import { TerminalStart } from "./TerminalStart"
+import { type ChosenFolder, folderOf, lastOf, useFolder } from "./use-folder"
 import "./new-chat.css"
 
 const RECENT = 5
@@ -101,12 +102,16 @@ function Start() {
   const [lands, setLands] = useState(false)
   const phone = useMode() === "stack"
   const place = places.find(({ id }) => id === chosen) ?? places[0]!
+  const likeHere = like && place.node.has(like.id) ? like : undefined
+  const wantedHere = wanted && placeKey(place) === wanted.on ? wanted : undefined
+  const folder = useFolder(place, () => wantedHere?.folder ?? folderOf(likeHere ?? lastOf(place.view.sessions)))
   return (
     <StartOn
       key={place.id ?? ""}
       place={place}
-      like={like && place.node.has(like.id) ? like : undefined}
-      wanted={wanted && placeKey(place) === wanted.on ? wanted : undefined}
+      like={likeHere}
+      wanted={wantedHere}
+      folder={folder}
       chosen={kind ?? ((wanted ?? like) && "chat")}
       onKind={setKind}
     >
@@ -127,22 +132,24 @@ function Start() {
 
 type StartOnProps = {
   place: Place
-  /** The chat whose agent and folder it begins with. Default: the last ones. */
+  /** The chat whose agent it begins with. Default: the last one. */
   like: Session | undefined
-  /** The agent or the folder it begins with, before that. */
-  wanted: { agent?: string | undefined; folder?: string | undefined } | undefined
+  /** The agent it begins with, before that. */
+  wanted: { agent?: string | undefined } | undefined
+  folder: ChosenFolder
   chosen: Kind | undefined
   onKind: (kind: Kind) => void
   children: ReactNode
 }
 
 /**
- * A chat, with which agent, how it is set, and the first words; or a terminal, and what runs in it. In which folder, for
- * both: one sentence says it, and its words are what changes it; on a wide screen these are things as on a desk.
- * `children`: the one for the computer, where there are several. The composer is at the end of the page, where it is in
- * the chat too.
+ * A chat, with which agent, how it is set, and the first words; or a terminal, and what runs in it. On which computer
+ * and in which folder of it, for both: one sentence says it, and its words are what changes it; on a wide screen these
+ * are things as on a desk. `children`: the one for the computer, where there are several. The composer is at the end of
+ * the page, where it is in the chat too.
  */
-function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps) {
+function StartOn({ place, like, wanted, folder, chosen, onKind, children }: StartOnProps) {
+  const { cwd, standIn } = folder
   const phone = useMode() === "stack"
   const navigator = useAppNavigator()
   const linkTo = useSessionLink()
@@ -153,7 +160,7 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
   const openUnsent = useOpenUnsent(NEW_CHAT)
   const queries = useQueryClient()
   // As last time, until the person says otherwise. A chat started elsewhere meanwhile changes nothing here.
-  const [last] = useState(like ?? sessions.find(({ signsInTo, installs }) => signsInTo === undefined && !installs))
+  const [last] = useState(like ?? lastOf(sessions))
   // The first agent was installed in one, to chat with it.
   const [hadNone] = useState(agents.length === 0)
   // What was written and not sent is to be seen again. It stays the chat when that is deleted.
@@ -167,12 +174,11 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
     const recent = sessions.find(({ agent, signsInTo, installs }) => agent ?? signsInTo ?? installs)
     return wanted?.agent ?? like?.agent ?? recent?.agent ?? recent?.signsInTo ?? recent?.installs?.agent
   })
-  const [cwd, setCwd] = useState(wanted?.folder ?? (last?.noFolder ? undefined : last?.cwd))
   const [more, setMore] = useState(NO_MORE)
   /** Without one there are only terminals. */
   const offered = agents.find(({ id }) => id === agentId) ?? agents[0]
   const agent = kind === "chat" ? offered : undefined
-  const { id: draft, state: told, refusal } = useDraft(place, agent?.id, cwd, more)
+  const { id: draft, state: told, refusal } = useDraft(place, standIn ? undefined : agent?.id, cwd, more)
   const { config, onConfigure } = useConfigure(
     `new ${placeKey(place)} ${agent?.id}`,
     told.config,
@@ -207,6 +213,7 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
   const changeNext = (change: (now: Unsent) => Unsent) => setNext((latest.current = change(latest.current)))
   const start = async (agentId: string, prompt: PromptContent[]) => {
     const from = navigator.getState().stack.at(-1)?.key
+    const cwd = await folder.settled()
     const one = firstOf(prompt)
     keepSent(queries, NEW_CHAT, prompt)
     const isThere = startChat(
@@ -280,7 +287,8 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
           <div
             className={`flex flex-1 flex-col justify-center gap-4 py-4 in-data-stack-tight:hidden ${phone ? "items-start" : "items-center"}`}
           >
-            <h2 data-slot={phone ? "new-sentence" : "new-things"}>
+            {/* What was sent goes where it says now. */}
+            <h2 data-slot={phone ? "new-sentence" : "new-things"} inert={written[0].starting}>
               <span>
                 <span className={phone ? "" : "sr-only"}>{agent ? "Ask " : "Open "}</span>
                 <AgentPicker
@@ -293,14 +301,24 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
                   large={!phone}
                 />
               </span>{" "}
-              <span>
-                <span>{cwd === undefined ? "with " : "in "}</span>
+              {children && (
+                <>
+                  <span>
+                    <span>on </span>
+                    {children}
+                  </span>{" "}
+                </>
+              )}
+              <span data-slot="new-folders">
+                <span>{cwd === undefined && !standIn ? "with " : "in "}</span>
                 <FolderPicker
                   place={place}
                   value={cwd}
+                  standIn={standIn}
+                  id={folder.id}
                   recent={[...folders].slice(0, RECENT)}
                   onChange={(path) => {
-                    setCwd(path)
+                    folder.choose(path)
                     setMore(
                       path === undefined
                         ? NO_MORE
@@ -309,17 +327,8 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
                   }}
                   large={!phone}
                 />
+                {phone && moreFolders}
               </span>
-              {phone && moreFolders && <> {moreFolders}</>}
-              {children && (
-                <>
-                  {" "}
-                  <span>
-                    <span>on </span>
-                    {children}
-                  </span>
-                </>
-              )}
             </h2>
             {agent && <FirstStep place={place} agent={agent} />}
             {/* They come later than the rest, which stays where it is. */}
@@ -349,7 +358,7 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
             ) : (
               <>
                 {!offered && <AgentsToGet place={place} />}
-                <TerminalStart place={place} cwd={cwd} />
+                <TerminalStart place={place} folder={folder} />
               </>
             )}
           </div>

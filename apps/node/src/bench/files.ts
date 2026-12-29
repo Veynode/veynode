@@ -13,7 +13,7 @@ const MOST_FOUND = 200;
 /** So many files and folders are looked at where Git does not know them. */
 const MOST_WALKED = 20_000;
 /** In the home folder: macOS asks the person before a program looks into these, and lets it wait for the answer. */
-const GUARDED = ["Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures"];
+export const GUARDED = ["Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures"];
 
 /**
  * Looks at what is in these folders of `root`: folders first, then files. Null: it is still the `known` version. To be

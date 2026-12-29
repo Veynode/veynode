@@ -1074,6 +1074,8 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
     ),
     more: false,
   }),
+  "folder/project": () => null,
+  "folder/same": () => null,
   "folder/list": ({ path }) => ({
     path: path ?? "/Users/mara",
     parent: path && path !== "/Users/mara" ? path.replace(/\/[^/]+$/, "") : null,

@@ -752,6 +752,7 @@ function wayTo(port: number): Stream {
   const stream: Stream = {
     send: (said) => void isOpen.then(() => socket.send(String(said))),
     close: () => socket.close(),
+    waits: () => 0,
     onMessage: () => {},
     onClose: () => {},
   };

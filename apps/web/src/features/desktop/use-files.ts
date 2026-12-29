@@ -6,7 +6,7 @@ import type { Size } from "../../shell/pad/view"
 import { tell } from "../../shell/tell"
 import { type Files, goOnHolding, isHolding, isOverTaker, type Taker, takesAt } from "../bench/disk/held"
 import { give, landOnScreen, saysOfScreen, screenKey, usePut } from "../bench/disk/transfer"
-import { nameOf } from "../bench/disk/where"
+import { nameOf, OUTSIDE } from "../bench/disk/where"
 import type { DesktopScreen } from "./screen"
 import { placeOn } from "./use-hands"
 import type { Place } from "./wire"
@@ -62,8 +62,9 @@ export function useFiles({
   })
   const over = useEffectEvent(({ held, folders }: Files, point: Place) => {
     const [at, own] = [placeOf(point), screen.current]
-    if (!drags || !at || !own) return
-    const { from, paths, copies } = held
+    const { from, paths, copies, bag } = held
+    // From outside they have no names before they are let go, and an app is told those from the start.
+    if (!drags || !at || !own || (from === OUTSIDE && !bag)) return
     const isOwn = from === placeKey(place)
     const key = JSON.stringify([paths, isOwn && copies])
     const now = drag.current
@@ -164,10 +165,14 @@ export function useFiles({
         again.current = setTimeout(ask, AGAIN_MS)
         return
       }
-      goOnHolding(mouse.current, { held: { from: placeKey(place), paths }, folders }, (held, target) => {
-        if ("chat" in target) give(held, target.chat)
-        else void put(held, target.spot, undefined)
-      })
+      goOnHolding(
+        mouse.current,
+        { held: { from: placeKey(place), paths }, folders, tab: screenKey(place) },
+        (held, target) => {
+          if ("chat" in target) give(held, target.chat)
+          else void put(held, target.spot, undefined)
+        },
+      )
     }, tell)
   }
   return { onOutside }

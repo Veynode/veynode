@@ -3,12 +3,17 @@ import type { PointerEvent as Press } from "react"
 
 import { isMac } from "../../../shell/shortcuts"
 import { type Box, type Point } from "../carry"
-import { saysOf, saysOfChat, saysOfStrip } from "./transfer"
-import type { Held, Spot } from "./where"
+import { tell } from "../../../shell/tell"
+import { dragBack, dragOut, dragSoon, goesOut, saysOf, saysOfChat, saysOfStrip } from "./transfer"
+import { bagOf, topsOf } from "./outside"
+import { type Held, OUTSIDE, type Spot } from "./where"
 
 export type Target = { spot: Spot } | { chat: string }
-/** What is held. `folders`: those of its paths that are one. */
-export type Files = { held: Held; folders: string[] }
+/**
+ * What is held. `folders`: those of its paths that are one. `tab`: where it was taken from. `isDrawn`: the browser or the
+ * system draws it, and the page still has to hear what is dragged through it.
+ */
+export type Files = { held: Held; folders: string[]; tab?: string | undefined; isDrawn?: true }
 /** What is under the files that are held. `can`: false says only why not. */
 type Over = {
   key: string
@@ -157,6 +162,193 @@ export function hold(
 export const goOnHolding = (mouse: PointerEvent, files: Files, onLand: (held: Held, target: Target) => void): void =>
   follows(mouse, () => files, onLand)
 
+/** Looks with each frame what the files are over, as long as they are held: says it, scrolls there, and opens what opens. */
+function seeking(now: () => Files, mayOpen: () => boolean) {
+  let frame = 0
+  let taker: Taker | undefined
+  let opening: { key: string; since: number } | undefined
+
+  const goTo = (next: Taker | undefined) => {
+    if (taker !== next) taker?.leave()
+    taker = next
+  }
+  const look = () => {
+    const files = now()
+    const { element, over, target } = find(files) ?? {}
+    goTo(over?.can && typeof target === "object" && "land" in target ? target : undefined)
+    taker?.over(files, { ...at })
+    scrollNear(element?.closest<HTMLElement>("[data-scrolls]"), at.y)
+    const { tab, session, drop, dropOpens } = element?.dataset ?? {}
+    const opened = tab ?? session
+    const opens = opened !== undefined ? "click" : (dropOpens as "click" | undefined)
+    const key = opens && `${opened ?? drop}`
+    if (key === undefined || !mayOpen()) opening = undefined
+    else if (opening?.key !== key) opening = { key, since: performance.now() }
+    else if (performance.now() - opening.since > OPENS_MS) {
+      // Not again and again while it stays there.
+      opening.since = Number.POSITIVE_INFINITY
+      element!.dispatchEvent(new MouseEvent(opens!, { bubbles: true, cancelable: true }))
+    }
+    if (!same(store.get(heldAtom)?.over, over)) store.set(heldAtom, { ...files, over })
+    frame = requestAnimationFrame(look)
+  }
+  return {
+    begin: () => {
+      store.set(heldAtom, { ...now(), over: undefined })
+      frame = requestAnimationFrame(look)
+    },
+    /** What they are over opens at once. False: that does not open. */
+    hurry: () => {
+      if (opening) opening.since = Math.min(opening.since, performance.now() - OPENS_MS)
+      return opening !== undefined
+    },
+    /** What takes them where they are let go. */
+    landing: () => {
+      const found = find(now())
+      if (!found?.target || !found.over?.can) return undefined
+      const { element, target } = found
+      // It has them now.
+      if (typeof target === "object" && "land" in target) {
+        goTo(target)
+        taker = undefined
+      }
+      return { element, target }
+    },
+    end: () => {
+      goTo(undefined)
+      cancelAnimationFrame(frame)
+      store.set(heldAtom, undefined)
+    },
+  }
+}
+
+type OnLand = (held: Held, target: Target) => void
+function giveTo(target: Target | "strip" | Taker, element: HTMLElement, files: Files, where: Point, onLand: OnLand) {
+  if (target === "strip") strips.get(element)?.(files)
+  else if ("land" in target) target.land(files, where)
+  else onLand(files.held, target)
+}
+
+const isOutside = ({ clientX: x, clientY: y }: MouseEvent) => x < 0 || y < 0 || x >= innerWidth || y >= innerHeight
+
+/** What the person dragged out of the window, until it is let go. `end`: the page holds it no more itself. */
+let out: { files: Files; end: () => void } | undefined
+
+/** The system drags them on. If it does not, the page goes on holding them. */
+function handOver(files: Files, end: () => void): void {
+  const mine = { files, end }
+  out = mine
+  dragOut(files.held, files.folders, files.tab)
+    .then(
+      (isLifted) => isLifted && end(),
+      (error: Error) => {
+        end()
+        tell(error)
+      },
+    )
+    .finally(() => {
+      if (out === mine) out = undefined
+    })
+}
+
+/** A browser says again and again that they are still there. One that they left for an App in the page says nothing. */
+const GONE_MS = 600
+
+/**
+ * Files that are dragged into the window from the computer it is on. The browser draws them, and what they are it says
+ * only when they are let go. Those over a chat are its own (`useDroppedFiles`). What was dragged out of this window and
+ * comes back is known, and goes anywhere it could before. It answers with what ends it.
+ */
+export function takeFromOutside(onLand: OnLand): () => void {
+  let files: Files | undefined
+  let seeks: ReturnType<typeof seeking> | undefined
+  let gone: ReturnType<typeof setTimeout> | undefined
+  let copies = false
+  /** `isLeft`: they were not let go here. */
+  const end = (isLeft: boolean) => {
+    clearTimeout(gone)
+    seeks?.end()
+    if (files && isLeft && out) dragBack(false)
+    files = seeks = undefined
+  }
+  const listening = new AbortController()
+  const on = (
+    type: "dragenter" | "dragover" | "dragleave" | "drop",
+    hear: (event: DragEvent, dropped: DataTransfer) => void,
+  ) =>
+    window.addEventListener(
+      type,
+      (event) => {
+        const { dataTransfer } = event
+        if (!dataTransfer?.types.includes("Files")) return
+        Object.assign(at, { x: event.clientX, y: event.clientY })
+        hear(event, dataTransfer)
+      },
+      { capture: true, signal: listening.signal },
+    )
+  const now = (): Files => ({ ...files!, held: { ...files!.held, ...(copies && { copies }) } })
+  const take = (event: DragEvent) => {
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  const over = (event: DragEvent, dropped: DataTransfer) => {
+    copies = event.altKey
+    if (!files && out) {
+      const { held, ...rest } = out.files
+      out.end()
+      dragBack(true)
+      files = { ...rest, held, isDrawn: true }
+      seeks = seeking(now, () => true)
+      seeks.begin()
+    } else if (!files) {
+      if (isHolding()) return
+      // Safari says none of them yet.
+      const count = Math.max(1, [...dropped.items].filter(({ kind }) => kind === "file").length)
+      files = {
+        held: { from: OUTSIDE, paths: Array.from({ length: count }, () => "") },
+        folders: [],
+        isDrawn: true,
+      }
+      seeks = seeking(now, () => true)
+      seeks.begin()
+    }
+    follow()
+    clearTimeout(gone)
+    gone = setTimeout(end, GONE_MS, true)
+    if (!find(now())?.over?.can) return
+    take(event)
+    dropped.dropEffect = "copy"
+  }
+  on("dragenter", over)
+  on("dragover", over)
+  on("dragleave", ({ clientX: x, clientY: y }) => {
+    if (x <= 0 || y <= 0 || x >= innerWidth || y >= innerHeight) end(true)
+  })
+  on("drop", (event, dropped) => {
+    const lands = seeks?.landing()
+    if (lands) {
+      take(event)
+      const where = { ...at }
+      // By now it may have been heard that they were let go.
+      if (now().held.from !== OUTSIDE) {
+        giveTo(lands.target, lands.element, now(), where, onLand)
+        if (lands.element.dataset.session !== undefined) lands.element.click()
+      } else
+        bagOf(dropped).then((bag) => {
+          const paths = topsOf(bag)
+          const folders = bag.items.filter(({ folder }) => folder).map(({ path }) => path)
+          if (paths.length > 0)
+            giveTo(lands.target, lands.element, { held: { from: OUTSIDE, paths, bag }, folders }, where, onLand)
+        }, tell)
+    }
+    end(false)
+  })
+  return () => {
+    listening.abort()
+    end(true)
+  }
+}
+
 /** `onRest` undefined: they are lifted already. */
 function follows(
   event: Pick<PointerEvent, "clientX" | "clientY" | "pointerId" | "pointerType">,
@@ -172,38 +364,13 @@ function follows(
   let copies = false
   const now = (): Files => ({ ...taken!, held: { ...taken!.held, ...(copies && { copies }) } })
   let hasMoved = onRest === undefined
-  let frame = 0
-  let taker: Taker | undefined
-  let opening: { key: string; since: number } | undefined
+  let isOut = false
+  const seeks = seeking(now, () => hasMoved)
 
-  const goTo = (next: Taker | undefined) => {
-    if (taker !== next) taker?.leave()
-    taker = next
-  }
-  const look = () => {
-    const found = find(now())
-    const { element, over, target } = found ?? {}
-    goTo(over?.can && typeof target === "object" && "land" in target ? target : undefined)
-    taker?.over(now(), { ...at })
-    scrollNear(element?.closest<HTMLElement>("[data-scrolls]"), at.y)
-    const { tab, session, drop, dropOpens } = element?.dataset ?? {}
-    const opened = tab ?? session
-    const opens = opened !== undefined ? "click" : (dropOpens as "click" | undefined)
-    const key = opens && `${opened ?? drop}`
-    if (key === undefined || !hasMoved) opening = undefined
-    else if (opening?.key !== key) opening = { key, since: performance.now() }
-    else if (performance.now() - opening.since > OPENS_MS) {
-      // Not again and again while it stays there.
-      opening.since = Number.POSITIVE_INFINITY
-      element!.dispatchEvent(new MouseEvent(opens!, { bubbles: true, cancelable: true }))
-    }
-    if (!same(store.get(heldAtom)?.over, over)) store.set(heldAtom, { ...taken!, over })
-    frame = requestAnimationFrame(look)
-  }
   const lift = () => {
     taken = take()
-    store.set(heldAtom, { ...taken, over: undefined })
-    frame = requestAnimationFrame(look)
+    seeks.begin()
+    if (isMouse) dragSoon(taken.held)
   }
   const rest = isMouse
     ? undefined
@@ -221,27 +388,21 @@ function follows(
     follow()
     if (Math.hypot(e.clientX - clientX, e.clientY - clientY) <= SLOP) return
     hasMoved = true
-    if (taken) return
-    if (isMouse) lift()
-    else end()
+    if (!taken) return isMouse ? lift() : end()
+    const wasOut = isOut
+    isOut = isOutside(e)
+    if (isMouse && isOut && !wasOut && !out && goesOut(taken.held)) handOver(taken, end)
   }
   const up = (e: PointerEvent) => {
     if (e.pointerId !== pointerId) return
     const held = taken && now()
-    const found = held && hasMoved ? find(held) : undefined
-    const wasLifted = taken !== undefined
-    const target = hasMoved && found?.over?.can ? found.target : undefined
-    // It has them now.
-    if (typeof target === "object" && "land" in target) {
-      goTo(target)
-      taker = undefined
-    }
+    // Let go in here before the system had them. Outside it is told of that too, and there an app may take them.
+    const isMine = out !== undefined && out.files === taken && !isOutside(e)
+    const lands = held && hasMoved ? seeks.landing() : undefined
     end()
-    if (!wasLifted) return
-    const lands = target && found
-    if (target === "strip") strips.get(lands!.element)?.(held!)
-    else if (target && "land" in target) target.land(held!, { ...at })
-    else if (target) onLand(held!.held, target)
+    if (!held) return
+    if (isMine) dragBack(true)
+    if (lands) giveTo(lands.target, lands.element, held, { ...at }, onLand)
     // They are in its composer now, where the person says what they are for.
     if (lands?.element.dataset.session !== undefined) lands.element.click()
     hushClick()
@@ -251,8 +412,7 @@ function follows(
   const key = (e: KeyboardEvent) => {
     if (e.key === (isMac() ? "Alt" : "Control")) copies = e.type === "keydown"
     // What it is held over opens at once, as in the Finder.
-    if (e.key === " " && taken && opening && e.type === "keydown") {
-      opening.since = Math.min(opening.since, performance.now() - OPENS_MS)
+    if (e.key === " " && taken && e.type === "keydown" && seeks.hurry()) {
       e.stopPropagation()
       e.preventDefault()
     }
@@ -263,11 +423,9 @@ function follows(
     hushRelease()
   }
   const end = () => {
-    goTo(undefined)
     clearTimeout(rest)
-    cancelAnimationFrame(frame)
+    seeks.end()
     taken = undefined
-    store.set(heldAtom, undefined)
     window.removeEventListener("pointermove", move)
     window.removeEventListener("pointerup", up)
     window.removeEventListener("pointercancel", cancel)

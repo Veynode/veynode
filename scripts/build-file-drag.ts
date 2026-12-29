@@ -14,6 +14,10 @@ const SOURCE = String.raw`
  * not here yet. It prints "ready", then "lifted" once they are dragged, and "took" or "refused" when they were let go, or
  * cannot be had. Where those that are not here yet are to come it prints as "to" and JSON, one line for each; then it waits
  * for "done" or "failed". After "give up" nothing gets them any more. It ends with its input.
+ *
+ * file-drag take: the same for files that somebody at this computer drags already with the button down, out of a window that
+ * is not to have them any more: it says "lifted" without "ready". After "back" the pointer is over that window again, which
+ * knows them itself: let go of there they are "refused". "away" ends that.
  */
 #import <AppKit/AppKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -21,6 +25,7 @@ const SOURCE = String.raw`
 /* Nobody pressed the mouse. */
 static const NSTimeInterval PATIENCE = 10;
 static const CGFloat SIDE = 40;
+static const NSTimeInterval SHOWN = 0.05;
 /* The window is on the screen a moment after it was asked for. */
 static const NSTimeInterval LOOK = 0.02;
 static const int MOST_LOOKS = 50;
@@ -69,6 +74,10 @@ typedef void (^Settle)(NSError *);
 @property NSOperationQueue *queue;
 @property BOOL isLifted;
 @property BOOL isGivenUp;
+@property BOOL isHeldHere;
+@property BOOL isBack;
+@property BOOL isOver;
+@property NSPanel *panel;
 @end
 
 @implementation Under
@@ -81,7 +90,8 @@ typedef void (^Settle)(NSError *);
   return self;
 }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
-- (void)mouseDown:(NSEvent *)event {
+- (void)mouseDown:(NSEvent *)event { [self lift:event]; }
+- (void)lift:(NSEvent *)event {
   NSMutableArray *items = [NSMutableArray array];
   NSPoint at = [self convertPoint:event.locationInWindow fromView:nil];
   void (^add)(id<NSPasteboardWriting>, NSImage *) = ^(id<NSPasteboardWriting> writer, NSImage *icon) {
@@ -110,14 +120,18 @@ typedef void (^Settle)(NSError *);
   if (self.files[@"names"] || [self.files[@"copies"] boolValue]) return NSDragOperationCopy;
   return NSDragOperationCopy | NSDragOperationMove | NSDragOperationGeneric | NSDragOperationLink;
 }
-- (BOOL)ignoreModifierKeysForDraggingSession:(NSDraggingSession *)session { return YES; }
+/* Somebody here copies with Option, as from any window. */
+- (BOOL)ignoreModifierKeysForDraggingSession:(NSDraggingSession *)session { return !self.isHeldHere; }
 - (void)draggingSession:(NSDraggingSession *)session endedAtPoint:(NSPoint)point operation:(NSDragOperation)operation {
+  self.isOver = YES;
+  if (self.isBack) operation = NSDragOperationNone;
   say(operation == NSDragOperationNone ? @"refused" : @"took");
   if (operation == NSDragOperationNone || !self.files[@"names"]) exit(0);
 }
 - (NSOperationQueue *)operationQueueForFilePromiseProvider:(NSFilePromiseProvider *)promise { return self.queue; }
 - (NSString *)filePromiseProvider:(NSFilePromiseProvider *)promise fileNameForType:(NSString *)type { return promise.userInfo; }
 - (void)filePromiseProvider:(NSFilePromiseProvider *)promise writePromiseToURL:(NSURL *)url completionHandler:(Settle)settle {
+  if (self.isBack) return settle([NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil]);
   @synchronized(self) {
     [self.waiting addObject:[settle copy]];
     say([@"to " stringByAppendingString:json(@{@"name" : promise.userInfo, @"path" : url.path})]);
@@ -141,50 +155,97 @@ static NSString *nextLine(void) {
   return [said stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
 }
 
-static int give(void) {
-  NSData *said = [nextLine() dataUsingEncoding:NSUTF8StringEncoding];
-  NSDictionary *files = said ? [NSJSONSerialization JSONObjectWithData:said options:0 error:nil] : nil;
-  if (![files isKindOfClass:NSDictionary.class] || [files[@"paths"] count] + [files[@"names"] count] == 0) return 2;
-  NSApplication *app = NSApplication.sharedApplication;
-  app.activationPolicy = NSApplicationActivationPolicyAccessory;
+/* Clear, under the pointer: a drag has to begin in a window. The app that is in front stays there. */
+static Under *show(NSDictionary *files) {
   NSPoint at = NSEvent.mouseLocation;
-  /* The app that is in front stays there. */
   NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(at.x - SIDE / 2, at.y - SIDE / 2, SIDE, SIDE)
                                               styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
                                                 backing:NSBackingStoreBuffered
                                                   defer:NO];
   Under *under = [[Under alloc] initWithFiles:files];
   panel.contentView = under;
+  under.panel = panel;
   panel.level = NSScreenSaverWindowLevel;
   panel.opaque = NO;
   panel.hasShadow = NO;
   /* What is wholly clear gets no clicks. */
   panel.backgroundColor = [NSColor colorWithWhite:0.5 alpha:0.02];
   panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
+  return under;
+}
+
+static void refuse(void) {
+  say(@"refused");
+  exit(0);
+}
+static void after(NSTimeInterval seconds, dispatch_block_t then) {
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), then);
+}
+
+static void waitForPress(Under *under) {
+  NSPanel *panel = under.panel;
   [panel orderFrontRegardless];
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(PATIENCE * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-    if (under.isLifted) return;
-    say(@"refused");
-    exit(0);
-  });
   __block int looks = 0;
   [NSTimer scheduledTimerWithTimeInterval:LOOK repeats:YES block:^(NSTimer *timer) {
     /* With something else there, or the pointer gone, the press would be for that. */
     if ([NSWindow windowNumberAtPoint:NSEvent.mouseLocation belowWindowWithWindowNumber:0] == panel.windowNumber) {
       [timer invalidate];
       say(@"ready");
-    } else if (++looks == MOST_LOOKS) {
-      say(@"refused");
-      exit(0);
-    }
+    } else if (++looks == MOST_LOOKS) refuse();
   }];
+  after(PATIENCE, ^{ if (!under.isLifted) refuse(); });
+}
+
+static void takeOver(Under *under) {
+  NSPanel *panel = under.panel;
+  under.isHeldHere = YES;
+  panel.ignoresMouseEvents = YES;
+  [panel orderFrontRegardless];
+  after(SHOWN, ^{
+    if (!(NSEvent.pressedMouseButtons & 1)) refuse();
+    /* The press was in another program. The system only asks for one, and goes by the button from then on. */
+    [under lift:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown
+                                   location:[panel convertPointFromScreen:NSEvent.mouseLocation]
+                              modifierFlags:0
+                                  timestamp:NSProcessInfo.processInfo.systemUptime
+                               windowNumber:panel.windowNumber
+                                    context:nil
+                                eventNumber:0
+                                 clickCount:1
+                                   pressure:1]];
+    /* Let go just as it began, it would never end. */
+    __block int looks = 0;
+    NSTimer *still = [NSTimer timerWithTimeInterval:LOOK repeats:YES block:^(NSTimer *timer) {
+      looks = NSEvent.pressedMouseButtons & 1 ? 0 : looks + 1;
+      if (under.isOver) [timer invalidate];
+      else if (looks == MOST_LOOKS) refuse();
+    }];
+    [NSRunLoop.mainRunLoop addTimer:still forMode:NSRunLoopCommonModes];
+  });
+}
+
+static int give(BOOL isHeldHere) {
+  NSApplication *app = NSApplication.sharedApplication;
+  app.activationPolicy = NSApplicationActivationPolicyAccessory;
+  /* The app runs meanwhile: files to take over may come only later, and then at once. */
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    NSData *said = [nextLine() dataUsingEncoding:NSUTF8StringEncoding];
+    NSDictionary *files = said ? [NSJSONSerialization JSONObjectWithData:said options:0 error:nil] : nil;
+    if (![files isKindOfClass:NSDictionary.class] || [files[@"paths"] count] + [files[@"names"] count] == 0) exit(2);
+    __block Under *under;
+    dispatch_sync(dispatch_get_main_queue(), ^{
+      under = show(files);
+      if (isHeldHere) takeOver(under);
+      else waitForPress(under);
+    });
     for (NSString *word; (word = nextLine());) {
       if ([word isEqual:@"give up"]) under.isGivenUp = YES;
+      else if ([word isEqual:@"back"]) under.isBack = YES;
+      else if ([word isEqual:@"away"]) under.isBack = NO;
       else [under settle:[word isEqual:@"done"]];
     }
     /* What was said last still has to reach the app that waits for it. */
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ exit(0); });
+    after(1, ^{ exit(0); });
   });
   [app run];
   return 0;
@@ -194,7 +255,8 @@ int main(int count, const char **words) {
   @autoreleasepool {
     NSString *what = count > 1 ? @(words[1]) : @"";
     if ([what isEqual:@"held"]) return held();
-    if ([what isEqual:@"give"]) return give();
+    if ([what isEqual:@"give"]) return give(NO);
+    if ([what isEqual:@"take"]) return give(YES);
     return 2;
   }
 }

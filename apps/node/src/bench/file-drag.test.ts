@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { type Carried, Carry, generationIn, inputOf, pointingOf, takeFiles } from "./file-drag";
+import { type Carried, Carry, DragOut, generationIn, inputOf, pointingOf, takeFiles } from "./file-drag";
 
 /** What the engine is told, and a program that says these words. */
 async function trial<T>(words: string, run: (program: string, hand: Parameters<typeof takeFiles>[1]) => Promise<T>) {
@@ -96,4 +96,26 @@ test("the mouse of a page is told from its keys, and a picture from other messag
   expect(generationIn(picture)).toBeUndefined();
   picture[5] = 1;
   expect(generationIn(picture)).toBe(7);
+});
+
+test("what somebody drags out of a page is only waited for while they hold it", async () => {
+  const out = async (words: string, files: Carried) => {
+    const { answer } = await trial(`read files; ${words}`, async (program) => {
+      const one = new DragOut(program);
+      const lifted = await one.lift(files);
+      one.isBack(true);
+      return { lifted, landed: lifted ? await one.landed() : undefined };
+    });
+    return answer;
+  };
+  expect(await out("echo refused", { paths: ["/a"] })).toEqual({ lifted: false, landed: undefined });
+  expect(await out("echo lifted; read word; [ $word = back ] && echo refused", { paths: ["/a"] })).toEqual({
+    lifted: true,
+    landed: { took: false },
+  });
+  const to = `echo 'to {"name":"a.txt","path":"/there/a.txt"}'`;
+  expect(await out(`echo lifted; read word; echo took; ${to}; read word`, { names: [{ name: "a.txt" }] })).toEqual({
+    lifted: true,
+    landed: { took: true, folder: "/there" },
+  });
 });

@@ -54,6 +54,13 @@ export type DiskItem = {
 /** `left`: so many that are no file, folder or link were left out. */
 export type DiskTree = { items: DiskItem[]; left: number };
 
+/** Of what a page gives: `path` as in `DiskItem`. */
+export type GivenItem = { path: string; folder?: true | undefined; bytes?: number | undefined; changed: number };
+/** So many of them at the most. */
+export const MOST_GIVEN = 50_000;
+/** Some of one of them. The page answers on its channel with `[u32 id][u8 1][bytes]`, or with 0 and why it cannot. */
+export type FileWanted = { id: number; path: string; from: number; bytes: number };
+
 /** What the person does with one of the same name that is there already. */
 export const SAME_NAMES = ["both", "replace", "skip"] as const;
 export type SameName = (typeof SAME_NAMES)[number];

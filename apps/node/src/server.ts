@@ -53,7 +53,7 @@ import { Syncing } from "./acp/syncing";
 import { Sessions } from "./acp/sessions";
 import { InstalledApps } from "./bench/apps";
 import type { Desk } from "./bench/desk";
-import type { Desktop } from "./bench/desktop";
+import type { Desktop, LetGo } from "./bench/desktop";
 import { hasDesktop } from "./bench/displays";
 import { openSoundSettings } from "./bench/microphone-driver";
 import { news } from "./bench/news";
@@ -94,9 +94,10 @@ import { FrontWindow } from "./mcp/front-window";
 import { McpServers, type OwnPrograms } from "./mcp/servers";
 import { SignInTabs } from "./mcp/sign-in-tabs";
 import { isWindows, responsibleProgram, toAllow } from "./programs";
-import { Copying } from "./server/copying";
+import { type Copy, Copying } from "./server/copying";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { dial } from "./server/dial";
+import { Given } from "./server/given";
 import { Notices } from "./server/notices";
 import { type NoticeProgram, SystemNotices } from "./server/system-notices";
 import { isPushService, MOST_PUSHED, pushed, pushTo } from "./server/push";
@@ -233,7 +234,7 @@ export type ServerOptions = {
  * a sign-in to an MCP server comes back to an address that only a browser on this computer reaches. The window opens on
  * the screen here.
  */
-const ONLY_HERE = /^(account|window)\/|^server\/sign_in$/;
+const ONLY_HERE = /^(account|window)\/|^server\/sign_in$|^disk\/drag_/;
 
 /** This often the gateway hears that this computer is there. It connects none that did not say so for a day. */
 const CONFIRM_MS = 12 * 3600_000;
@@ -370,6 +371,43 @@ export function serve(options: ServerOptions) {
     onChange: (copies) => toAll({ event: "copies", copies }),
     stayAwake: (id, atWork) => awake.set(`copy ${id}`, atWork),
   });
+  /** The copies of files that only a page has. */
+  const givenOf = new Map<string, Given>();
+  const connectGiven = (one: Given, channel: number, socket: Socket) => {
+    const { hear: type, lost: leave } = one.connect((want) => send(socket, { event: "file_wanted", channel, want }));
+    socket.data.channels.get(channel)?.leave();
+    socket.data.channels.set(channel, { type, leave, resize: () => {}, ack: () => {} });
+  };
+  const beginCopy = async (params: Params<"disk/copy">, socket: Socket): Promise<{ same: string[] }> => {
+    const { id, from } = params;
+    if (typeof from !== "object") return await copying.begin(params as Copy);
+    // Asked for once more, as the connection went before the answer.
+    if (givenOf.has(id)) return { same: [] };
+    const one = new Given(from.items);
+    givenOf.set(id, one);
+    connectGiven(one, from.channel, socket);
+    try {
+      return await copying.begin({ ...params, from: one });
+    } finally {
+      void copying.isThere(id).then(() => givenOf.delete(id));
+    }
+  };
+  /** An app took files that were let go over it. Those that are not here yet come to where it wants them. */
+  const bring = async (
+    { took, folder, settle }: LetGo,
+    copy: Params<"desktop/let_go">["copy"],
+    socket: Socket,
+  ): Promise<{ took: boolean; comes: boolean }> => {
+    if (folder === undefined || !copy) return { took, comes: false };
+    try {
+      await beginCopy({ ...copy, to: { folder }, same: "both" }, socket);
+    } catch (error) {
+      settle(false);
+      throw error;
+    }
+    void copying.isThere(copy.id).then(settle);
+    return { took, comes: true };
+  };
   /** Another computer gets files from here, and says nothing when it has them all. */
   let given: Timer | undefined;
   const staysForGiving = () => {
@@ -1145,19 +1183,11 @@ export function serve(options: ServerOptions) {
       if (!watching) throw new Error("The desktop is not open any more");
       return await desktop.carry(watching, files, at);
     },
-    "desktop/let_go": async ({ channel, at, copy }, { data }) => {
+    "desktop/let_go": async ({ channel, at, copy }, socket) => {
+      const { data } = socket;
       const watching = data.channels.get(channel);
       if (!watching) return { took: false, comes: false };
-      const { took, folder, settle } = await desktop.letGo(watching, at);
-      if (folder === undefined || !copy) return { took, comes: false };
-      try {
-        await copying.begin({ ...copy, to: { folder }, same: "both" });
-      } catch (error) {
-        settle(false);
-        throw error;
-      }
-      void copying.isThere(copy.id).then(settle);
-      return { took, comes: true };
+      return await bring(await desktop.letGo(watching, at), copy, socket);
     },
     "desktop/take": async ({ channel, at }, { data }) => {
       const watching = data.channels.get(channel);
@@ -1468,7 +1498,24 @@ export function serve(options: ServerOptions) {
     "disk/rename": ({ path, name }) => renameOnDisk(path, name),
     "disk/trash": ({ paths }) => done(trash(paths)),
     "disk/move": ({ paths, to, same }) => moveOnDisk(paths, to, same),
-    "disk/copy": (params) => copying.begin(params),
+    "disk/copy": beginCopy,
+    "disk/drag_soon": () => {
+      desktop.dragSoon();
+      return null;
+    },
+    "disk/drag_out": async ({ files, copy }, socket) => {
+      const { lifted, ...landed } = await desktop.dragOut(files);
+      return { lifted, ...(await bring(landed, copy, socket)) };
+    },
+    "disk/drag_back": ({ isBack }) => {
+      desktop.dragBack(isBack);
+      return null;
+    },
+    "disk/give": ({ id, channel }, socket) => {
+      const one = givenOf.get(id);
+      if (one) connectGiven(one, channel, socket);
+      return null;
+    },
     "disk/stop": ({ id }) => {
       copying.stop(id);
       return null;
@@ -1570,6 +1617,7 @@ export function serve(options: ServerOptions) {
       system: SYSTEM,
       hasDesktop: hasDesktop(),
       canPreventSleep: options.holdOffSleep !== undefined,
+      dragsOut: !socket.data.remote && desktop.dragsOut,
       webEngines: pages.engines,
       update: updates?.now,
       scheduled: scheduled.told(),

@@ -20,6 +20,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 
 import { AppStore, type Keeping } from "./apps"
 import { DesktopStore } from "./desktop"
+import { Gives } from "./gives"
 import { HOSTED } from "./hosted"
 import { earlyOf } from "./early"
 import type { KeptChats } from "./kept-chats"
@@ -82,6 +83,11 @@ export class NodeStore {
   onNotice: (notice: Notice) => void = () => {}
   /** An agent changes how this page looks, for the person. */
   onAppearance: (appearance: Appearance) => void = () => {}
+  /** The files that this page has for it. */
+  readonly gives = new Gives(
+    (method, params) => this.request(method, params),
+    (channel, payload) => this.#link.send(channel, payload),
+  )
   readonly parts = new Parts((method, params) => this.request(method, params))
   /** What the node said last, and what the page shows of it: all but what is leaving. */
   #known = nothingYet
@@ -426,6 +432,11 @@ export class NodeStore {
     }
   }
 
+  /** Some of a file of that computer, for the page itself. A connection that goes and comes back does no harm. */
+  piece(which: Omit<Params<"disk/piece">, "channel">): Promise<Uint8Array<ArrayBuffer>> {
+    return this.#surely(() => this.parts.ofDisk(which), AWAY_MS)
+  }
+
   /** Until so many ms are over in which the page runs, or no new connection will be of use. */
   async #hope(ms: number): Promise<false> {
     const isOfNoUse = () => this.#isOver || this.#link.status === "outdated" || this.#link.status === "locked"
@@ -619,6 +630,7 @@ export class NodeStore {
         if (isHidden()) this.#sessions.rest()
         void this.talks?.only(event.sessions.map(({ id }) => id))
         this.terminals.online()
+        this.gives.online()
         this.apps.connected()
         for (const goOn of this.#waiting.splice(0)) goOn()
         return
@@ -642,6 +654,8 @@ export class NodeStore {
         return this.desktop.ended(event.channel, event.taken)
       case "web_closed":
         return this.web.ended(event.channel, event.taken, event.why)
+      case "file_wanted":
+        return void this.gives.hear(event.channel, event.want)
       case "app_call":
         return void this.apps.use(event)
       case "web_wanted":

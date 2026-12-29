@@ -61,6 +61,8 @@ export type NodeView = {
   hasDesktop: boolean | undefined
   /** Not where the system has nothing for it, nor where Veynode is too old to have the setting. */
   canPreventSleep: boolean
+  /** Whether files can be dragged out of this page to the apps there: only on that computer itself. */
+  dragsOut: boolean
   /** The others of the person's account, told only to its own pages. */
   computers: Computer[]
   /** The id that those know it by. */
@@ -103,6 +105,7 @@ export const nothingYet: NodeView = {
   system: undefined,
   hasDesktop: undefined,
   canPreventSleep: false,
+  dragsOut: false,
   computers: [],
   here: undefined,
   controlled: undefined,
@@ -147,6 +150,7 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
         system: event.system,
         hasDesktop: event.hasDesktop,
         canPreventSleep: event.canPreventSleep ?? false,
+        dragsOut: event.dragsOut ?? false,
         computers: event.computers,
         here: event.here,
         controlled: event.controlled,

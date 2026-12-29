@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { readPiece, walkDisk } from "../bench/disk";
 import { Copying, type Source } from "./copying";
+import { Given } from "./given";
 import { Refused } from "./others";
 
 const homes: string[] = [];
@@ -135,4 +136,51 @@ test("where a name is there it is asked first, and one that is left out is not e
   expect((await over()).made).toEqual([join(to, "b")]);
   expect(fetched).toEqual([paths[1]!]);
   expect(readFileSync(join(to, "a"), "utf8")).toBe("old");
+});
+
+/** A page that has these files, and answers what it is asked for. */
+function page(files: Record<string, string>) {
+  const given = new Given(
+    Object.entries(files).map(([path, text]) =>
+      path.endsWith("/")
+        ? { path: path.slice(0, -1), folder: true as const, changed: 1000 }
+        : { path, bytes: text.length, changed: 1000 },
+    ),
+  );
+  const connect = (onAsked?: () => void) => {
+    const { hear, lost } = given.connect(({ id, path, from, bytes }) => {
+      if (onAsked) return onAsked();
+      const text = files[path]!;
+      const said = Buffer.from(text === "?" ? "It was changed" : text.slice(from, from + bytes));
+      hear(Buffer.concat([Buffer.of(0, 0, 0, id, text === "?" ? 0 : 1), said]));
+    });
+    return lost;
+  };
+  return { given, connect };
+}
+
+test("files that only a page has come over, and go on when it is there again", async () => {
+  const to = folder();
+  const { given, connect } = page({ "app/": "", "app/in/": "", "app/in/a.txt": "one", "b.txt": "two" });
+  const asked = Promise.withResolvers<void>();
+  const lost = connect(asked.resolve);
+  const { all, until, over } = copying();
+  await all.begin({ id: "1", from: given, paths: ["app", "b.txt"], to: { folder: to } });
+  await asked.promise;
+  const waits = until(({ is }) => is === "waiting");
+  lost();
+  await waits;
+  connect();
+  expect(await over()).toMatchObject({ is: "done", bytes: 6, made: [join(to, "app"), join(to, "b.txt")] });
+  expect(readFileSync(join(to, "app/in/a.txt"), "utf8")).toBe("one");
+});
+
+test("what a page cannot read any more ends the copy, and nothing of it stays", async () => {
+  const to = folder();
+  const { given, connect } = page({ "a.txt": "one", "b.txt": "?" });
+  connect();
+  const { all, over } = copying();
+  await all.begin({ id: "1", from: given, paths: ["a.txt", "b.txt"], to: { folder: to } });
+  expect(await over()).toMatchObject({ is: "failed", made: [] });
+  expect(readdirSync(to)).toEqual([]);
 });

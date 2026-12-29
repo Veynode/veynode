@@ -19,7 +19,14 @@ import { Refused } from "./others";
 
 type Piece = { path: string; version: string; from: number; bytes: number };
 /** Where files come from. */
-export type Source = { walk: (paths: string[]) => Promise<DiskTree>; piece: (piece: Piece) => Promise<Uint8Array> };
+export type Source = {
+  walk: (paths: string[]) => Promise<DiskTree>;
+  piece: (piece: Piece) => Promise<Uint8Array>;
+  /** So many bytes are asked for at once. */
+  most?: number;
+};
+/** What is copied. `from`: another computer, or what else has the files. */
+export type Copy = Omit<Params<"disk/copy">, "from"> & { from?: string | Source | undefined };
 const HERE: Source = {
   walk: walkDisk,
   piece: ({ path, version, from, bytes }) => readPiece(path, version, from, bytes),
@@ -65,7 +72,7 @@ export class Copying {
   }
 
   /** Begins, or says which names are there already and need an answer first. */
-  async begin({ id, from, paths, to, same }: Params<"disk/copy">): Promise<{ same: string[] }> {
+  async begin({ id, from, paths, to, same }: Copy): Promise<{ same: string[] }> {
     // Asked for once more, as the connection went before the answer.
     if (this.#jobs.has(id)) return { same: [] };
     const names = paths.map(nameIn);
@@ -88,7 +95,8 @@ export class Copying {
     this.#jobs.set(id, job);
     this.#options.stayAwake(id, true);
     this.#tell();
-    const source = from === undefined ? HERE : this.#patient(this.#options.source(from), job);
+    const far = typeof from === "string" ? this.#options.source(from) : from;
+    const source = far === undefined ? HERE : this.#patient(far, job);
     void this.#run(job, source, paths, folder, same)
       .then(
         () => (copy.is = "done"),
@@ -167,7 +175,7 @@ export class Copying {
     for (const item of items) if (item.is === "folder") await mkdir(at(item)).catch(failing(item));
     const failed = new AbortController();
     const over = AbortSignal.any([signal, failed.signal]);
-    const room = new Room(MOST_ASKED, MOST_ASKED_BYTES);
+    const room = new Room(MOST_ASKED, source.most ?? MOST_ASKED_BYTES);
     const opened = new Set<FileHandle>();
     const all: Promise<void>[] = [];
     const work = (job: () => Promise<void>) =>
@@ -230,7 +238,7 @@ export class Copying {
   }
 
   /** A line that breaks is made again: what has come is not asked for a second time. */
-  #patient({ walk, piece }: Source, { copy, stop: { signal } }: Job): Source {
+  #patient({ walk, piece, most }: Source, { copy, stop: { signal } }: Job): Source {
     const patience = this.#options.patience ?? PATIENCE_MS;
     const insist = async <T>(ask: () => Promise<T>): Promise<T> => {
       for (let since: number | undefined; ;) {
@@ -251,7 +259,11 @@ export class Copying {
         }
       }
     };
-    return { walk: (paths) => insist(() => walk(paths)), piece: (which) => insist(() => piece(which)) };
+    return {
+      walk: (paths) => insist(() => walk(paths)),
+      piece: (which) => insist(() => piece(which)),
+      ...(most && { most }),
+    };
   }
 
   #tellSoon(): void {

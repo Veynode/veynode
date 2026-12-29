@@ -1,16 +1,21 @@
 import { sizeOf } from "@veynode/chat/log"
 import type { DiskEntry, Session } from "@veynode/protocol"
 
+import type { Bag } from "../../../data/gives"
 import type { Place } from "../../../data/nodes"
 
 /** A folder on one of the computers. `on`: its `placeKey`. An empty `path` is what a computer has for what comes to it. */
 export type Spot = { on: string; path: string }
+/** In `Held.from`: the computer the person sits at, whose files the page gets from the browser. */
+export const OUTSIDE = "outside"
 /** What the person moves or copies. */
 export type Held = {
   from: string
   paths: string[]
   /** They stay where they are too, though it is the same computer. */
   copies?: true | undefined
+  /** From `OUTSIDE`, once they are let go: before, a browser only says how many there are. */
+  bag?: Bag | undefined
 }
 
 /** The home folder of a computer, once it has said so: what belongs to no chat is in there. */

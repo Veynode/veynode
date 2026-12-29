@@ -9,6 +9,7 @@ import { listDisplays } from "./displays";
 import {
   type Carried,
   Carry,
+  DragOut,
   generationIn,
   type Hand,
   type Landed,
@@ -54,6 +55,12 @@ const FOR_THE_LINE = process.platform === "linux" ? ["--behind-tls-proxy", "--bi
  * 4 Mbit/s the encoder leaves out most pictures of a large screen that scrolls.
  */
 const FOR_SMALL = ["--fps", "30", "--bitrate-max", "8000000"];
+
+/***/
+export type LetGo = Landed & { settle: (areThere: boolean) => void };
+
+/** So long the program waits for files that are dragged to leave the page. */
+const SOON_MS = 30_000;
 
 type Engine = { port: number; token: string };
 type Page = {
@@ -114,6 +121,8 @@ export class Desktop {
   readonly #handOf = new Map<Watching, Hand>();
   /** The files a page drags over the screen. `lands`: they are being let go, and its mouse would carry them away. */
   readonly #carried = new Map<Watching, { carry: Carry; lands: boolean }>();
+  #out: DragOut | undefined;
+  #soon: { out: DragOut; over: Timer } | undefined;
   /** The one the engine shows, where there are some to choose from. */
   #display: string | undefined;
   /** Those who want all of the screen, and not only a small window with it: from when they ask until they leave. */
@@ -196,7 +205,7 @@ export class Desktop {
   }
 
   /** Lets them go there, or gives them up. `settle` is for files with a `folder` to come to, once they are there or not. */
-  async letGo(watching: Watching, at: Point | undefined): Promise<Landed & { settle: (areThere: boolean) => void }> {
+  async letGo(watching: Watching, at: Point | undefined): Promise<LetGo> {
     const carried = this.#carried.get(watching);
     if (!carried) return { took: false, settle: () => {} };
     carried.lands = true;
@@ -205,6 +214,43 @@ export class Desktop {
     } finally {
       this.#carried.delete(watching);
     }
+  }
+
+  /** Whether the person at this computer can drag files out of a page. */
+  get dragsOut(): boolean {
+    return this.#files !== undefined;
+  }
+
+  /** They drag some in a page, and may leave it with them. */
+  dragSoon(): void {
+    if (this.#files === undefined || this.#soon) return;
+    const out = new DragOut(this.#files);
+    const end = () => {
+      out.end();
+      this.#soon = undefined;
+    };
+    this.#soon = { out, over: setTimeout(end, SOON_MS) };
+  }
+
+  /** Drags on what they drag out of one, and answers when it is let go. They have one mouse, so there is one of these. */
+  async dragOut(files: Carried): Promise<LetGo & { lifted: boolean }> {
+    if (this.#files === undefined) throw new Error("Files cannot be dragged out of Veynode on this computer");
+    this.#out?.end();
+    const out = this.#soon?.out ?? new DragOut(this.#files);
+    clearTimeout(this.#soon?.over);
+    this.#soon = undefined;
+    this.#out = out;
+    try {
+      const lifted = await out.lift(files);
+      const landed = lifted ? await out.landed() : { took: false };
+      return { ...landed, lifted, settle: (areThere) => out.settle(areThere) };
+    } finally {
+      if (this.#out === out) this.#out = undefined;
+    }
+  }
+
+  dragBack(isBack: boolean): void {
+    this.#out?.isBack(isBack);
   }
 
   /** The files that this page drags on the screen, which are not dragged there any more then. */

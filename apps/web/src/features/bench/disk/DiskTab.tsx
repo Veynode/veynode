@@ -27,6 +27,7 @@ import {
   GalleryThumbnailsIcon,
   LayoutGridIcon,
   ListIcon,
+  DownloadIcon,
   PencilIcon,
   SearchIcon,
   Trash2Icon,
@@ -65,6 +66,7 @@ import { pullBand, startsBand } from "./band"
 import { type Chosen, choose, NOTHING, step, stepRow, stillThere, useChosen } from "./chosen"
 import { Crumbs } from "./Crumbs"
 import { diskParam } from "./dialogs"
+import { canDownload, download } from "./download"
 import { dropsAt, hold, isHolding, type Target } from "./held"
 import { ComputerChips, type Folder, type Opens, Places } from "./Places"
 import { DiskColumns } from "./Columns"
@@ -439,6 +441,8 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       tell(error as Error)
     }
   }
+  const canSave = canDownload(useNodes().places)
+  const save = () => void download(place, paths, tab)
   const copyPaths = () => void copyText((paths.length > 0 ? paths : [path]).join("\n"))
   const change = (to: Chosen) => {
     setChosen(to)
@@ -465,7 +469,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     const held = isOne ? there.names : [entry.name]
     const folders = all.flatMap(({ name, folder: isFolder }) => (isFolder ? [childOf(folder, name)] : []))
     const paths = pathsOf(held, folder)
-    return { held: { from: on, paths }, folders: paths.filter((path) => folders.includes(path)) }
+    return { held: { from: on, paths }, folders: paths.filter((path) => folders.includes(path)), tab }
   }
   const askMenu = ({ x: clientX, y: clientY }: { x: number; y: number }) =>
     document
@@ -698,6 +702,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
           { label: paths.length === 1 ? "Copy path" : "Copy paths", keys: "Alt+Main+C", onChoose: copyPaths },
           "line",
           { label: "Send to…", onChoose: send },
+          ...(canSave ? [{ label: "Download", onChoose: save }] : []),
           ...(session.agent === undefined
             ? []
             : [{ label: "Add to this chat", onChoose: () => give({ from: on, paths }, session.id, tab) }]),
@@ -883,6 +888,11 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
           <Tool label="Move to Trash" onClick={trash}>
             <Trash2Icon />
           </Tool>
+          {canSave && (
+            <Tool label="Download" onClick={save}>
+              <DownloadIcon />
+            </Tool>
+          )}
           <Button onClick={send}>Send to…</Button>
         </footer>
       )}

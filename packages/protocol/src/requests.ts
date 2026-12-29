@@ -5,7 +5,7 @@ import { MOST_APP_TOOLS, MOST_VIEW_STATE, OWN_APPS, viewStateSize } from "./apps
 import { LONGEST_COPY } from "./channels";
 import { COMPUTER_PERMISSIONS } from "./computer-use";
 import { type Config, PREVENT_SLEEP, SYNC_SINCE, TERMINAL_THEMES } from "./config";
-import { SAME_NAMES } from "./disk";
+import { MOST_GIVEN, SAME_NAMES } from "./disk";
 import type { PushAddress } from "./notices";
 import { scheduledConfig } from "./scheduled";
 import { MOST_ADDRESS, MOST_ICON, siteIn } from "./web";
@@ -178,6 +178,33 @@ const diskPaths = z.array(diskPath).min(1).max(5000);
 const part = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) });
 /** What the computers of an account know one of them by. */
 const device = z.string().min(1).max(200);
+/** Files that only the page has, which it gives on this channel: see `FileWanted`. */
+const given = z.object({
+  channel,
+  items: z
+    .array(
+      z.object({
+        path: diskPath,
+        folder: z.literal(true).optional(),
+        bytes: z.number().int().min(0).optional(),
+        changed: z.number().int().min(0),
+      }),
+    )
+    .min(1)
+    .max(MOST_GIVEN),
+});
+/** Files as an app gets them that they are dragged over: `names` are not on its computer yet. With `copies` none is moved. */
+const dragged = z.union([
+  z.object({ paths: diskPaths, copies: z.literal(true).optional() }),
+  z.object({
+    names: z
+      .array(z.object({ name: z.string().min(1).max(255), folder: z.literal(true).optional() }))
+      .min(1)
+      .max(5000),
+  }),
+]);
+/** What gets those, as in `disk/copy`, to the folder that the app names. */
+const fetched = z.object({ id: z.string().min(1).max(100), from: z.union([device, given]), paths: diskPaths });
 /** So much of a file goes from one computer to another at once. */
 export const MOST_PIECE = 1024 * 1024;
 
@@ -516,15 +543,7 @@ const requestSchemas = {
    */
   "desktop/carry": z.object({
     channel,
-    files: z.union([
-      z.object({ paths: diskPaths, copies: z.literal(true).optional() }),
-      z.object({
-        names: z
-          .array(z.object({ name: z.string().min(1).max(255), folder: z.literal(true).optional() }))
-          .min(1)
-          .max(5000),
-      }),
-    ]),
+    files: dragged,
     at: part,
   }),
   /**
@@ -534,7 +553,7 @@ const requestSchemas = {
   "desktop/let_go": z.object({
     channel,
     at: part.optional(),
-    copy: z.object({ id: z.string().min(1).max(100), from: device, paths: diskPaths }).optional(),
+    copy: fetched.optional(),
   }),
   /** The files the page drags on that screen, which it goes on dragging by itself: there they are let go of. */
   "desktop/take": z.object({ channel, at: part }),
@@ -914,17 +933,29 @@ const requestSchemas = {
   /**
    * Has this computer get files, from another one of the account or from itself, into the folder `to`, or for a chat here
    * into the folder with what the person sends in it. It goes on without the page. Until all is there, nothing of it is
-   * to be seen by its name.
+   * to be seen by its name. With files that only the page has (`given`), `paths` are their names, and it has to stay.
    */
   "disk/copy": z.object({
     id: z.string().min(1).max(100),
-    from: device.optional(),
+    from: z.union([device, given]).optional(),
     paths: diskPaths,
     to: z.union([z.object({ folder: diskPath }), z.object({ chat: sessionId })]),
     same: z.enum(SAME_NAMES).optional(),
   }),
   "disk/stop": z.object({ id: z.string() }),
-  /** The next two are what one computer asks another for that. All that is in these. */
+  /** The person drags files in the window, and may leave it with them: then this computer is ready sooner. */
+  "disk/drag_soon": z.object({}),
+  /**
+   * The person drags these out of the window, on this computer, and has the button down: from now on they are dragged by
+   * the system, to any app. `files` and `copy` are as in `desktop/carry` and `desktop/let_go`. It answers once they are
+   * let go. Only for a page on the computer itself, where `hello` says `dragsOut`.
+   */
+  "disk/drag_out": z.object({ files: dragged, copy: fetched.optional() }),
+  /** They are over the window again, which takes them itself if they are let go there, or have left it once more. */
+  "disk/drag_back": z.object({ isBack: z.boolean() }),
+  /** The page is there again that has the files of this copy, and gives them on this channel now. */
+  "disk/give": z.object({ id: z.string(), channel }),
+  /** The next two are what one computer asks another for that, and a page for a download. All that is in these. */
   "disk/walk": z.object({ paths: diskPaths }),
   /** Some of a file that is still this `version`, on `channel`, just before the answer. */
   "disk/piece": z.object({

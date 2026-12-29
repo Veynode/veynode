@@ -84,17 +84,97 @@ export type Carried =
 /** `folder`: where files that are not here yet are to come. Without it the app does without them. */
 export type Landed = { took: boolean; folder?: string | undefined };
 
+/** The program while files are dragged with it. */
+class Dragging {
+  readonly #child: Bun.Subprocess<"pipe", "pipe", "ignore">;
+  #count = 0;
+  readonly #heard: string[] = [];
+  #hears: (() => void) | undefined;
+  #isOver = false;
+
+  constructor(program: string, how: "give" | "take") {
+    this.#child = Bun.spawn([program, how], { stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+    void this.#read();
+  }
+
+  begin(files: Carried): this {
+    this.#count = "names" in files ? files.names.length : 0;
+    this.write(JSON.stringify(files));
+    return this;
+  }
+
+  /** What became of them, within so many ms. */
+  async landed(within: number): Promise<Landed> {
+    const said = await this.next((line) => line === "took" || line === "refused", within);
+    if (said !== "took") {
+      this.end();
+      return { took: false };
+    }
+    if (this.#count === 0) return { took: true };
+    const folders = new Set<string>();
+    for (let i = 0; i < this.#count; i++) {
+      const line = await this.next((one) => one.startsWith(TO), i === 0 ? TAKEN_MS : READY_MS);
+      if (line === undefined) break;
+      folders.add(dirname((JSON.parse(line.slice(TO.length)) as { path: string }).path));
+    }
+    const [folder, ...others] = folders;
+    if (others.length > 0) throw new Error("That app wants each file in another place");
+    if (folder === undefined) this.end();
+    return { took: true, folder };
+  }
+
+  /** The files are where the app wants them, or do not come. */
+  settle(areThere: boolean): void {
+    this.write(areThere ? "done" : "failed");
+    // It ends by itself, once the app has heard of it.
+    void this.#child.stdin.end();
+  }
+
+  end(): void {
+    this.#child.kill();
+  }
+
+  write(line: string): void {
+    void this.#child.stdin.write(`${line}\n`);
+    void this.#child.stdin.flush();
+  }
+
+  async #read(): Promise<void> {
+    let rest = "";
+    for await (const text of this.#child.stdout.pipeThrough(new TextDecoderStream())) {
+      const lines = (rest + text).split("\n");
+      rest = lines.pop()!;
+      this.#heard.push(...lines);
+      this.#hears?.();
+    }
+    this.#isOver = true;
+    this.#hears?.();
+  }
+
+  /** The next line of this kind. Those of another one are for who asks later. */
+  async next(is: (line: string) => boolean, within: number): Promise<string | undefined> {
+    const late = Date.now() + within;
+    for (;;) {
+      const i = this.#heard.findIndex(is);
+      if (i >= 0) return this.#heard.splice(i, 1)[0];
+      const left = late - Date.now();
+      if (this.#isOver || left <= 0) return undefined;
+      const { promise, resolve } = Promise.withResolvers<void>();
+      this.#hears = resolve;
+      const timer = setTimeout(resolve, left);
+      await promise;
+      clearTimeout(timer);
+    }
+  }
+}
+
 /**
  * Files that are dragged over the screen as if somebody there did it: the program has them under the pointer, and the
  * engine presses, moves and lets go. So the apps show where they would go, and the Finder opens folders.
  */
 export class Carry {
-  readonly #child: Bun.Subprocess<"pipe", "pipe", "ignore">;
+  readonly #dragging: Dragging;
   readonly #hand: Hand;
-  readonly #count: number;
-  readonly #heard: string[] = [];
-  #hears: (() => void) | undefined;
-  #isOver = false;
   #since = 0;
   /** Whether they follow the pointer now. Until then it has to stay where it is. */
   readonly lifted: Promise<boolean>;
@@ -102,11 +182,8 @@ export class Carry {
 
   constructor(program: string, hand: Hand, files: Carried, at: Point) {
     this.#hand = hand;
-    this.#count = "names" in files ? files.names.length : 0;
     handOf(hand)(MOVE, 0, at);
-    this.#child = Bun.spawn([program, "give"], { stdin: "pipe", stdout: "pipe", stderr: "ignore" });
-    this.#write(JSON.stringify(files));
-    void this.#read();
+    this.#dragging = new Dragging(program, "give").begin(files);
     this.lifted = this.#lift(at).catch(() => false);
   }
 
@@ -125,7 +202,7 @@ export class Carry {
     clearInterval(this.#still);
     const tell = handOf(this.#hand);
     if (at === undefined) {
-      this.#write("give up");
+      this.#dragging.write("give up");
       tell(KEY_DOWN, ESCAPE);
       tell(KEY_UP, ESCAPE);
       await Bun.sleep(POINTS_MS);
@@ -142,34 +219,17 @@ export class Carry {
     } finally {
       tell(RELEASE, LEFT, at);
     }
-    const said = await this.#next((line) => line === "took" || line === "refused", TAKEN_MS);
-    if (said !== "took") {
-      this.end();
-      return { took: false };
-    }
-    if (this.#count === 0) return { took: true };
-    const folders = new Set<string>();
-    for (let i = 0; i < this.#count; i++) {
-      const line = await this.#next((one) => one.startsWith(TO), i === 0 ? TAKEN_MS : READY_MS);
-      if (line === undefined) break;
-      folders.add(dirname((JSON.parse(line.slice(TO.length)) as { path: string }).path));
-    }
-    const [folder, ...others] = folders;
-    if (others.length > 0) throw new Error("That app wants each file in another place");
-    if (folder === undefined) this.end();
-    return { took: true, folder };
+    return await this.#dragging.landed(TAKEN_MS);
   }
 
   /** The files are where the app wants them, or do not come. */
   settle(areThere: boolean): void {
-    this.#write(areThere ? "done" : "failed");
-    // It ends by itself, once the app has heard of it.
-    void this.#child.stdin.end();
+    this.#dragging.settle(areThere);
   }
 
   end(): void {
     clearInterval(this.#still);
-    this.#child.kill();
+    this.#dragging.end();
   }
 
   #at: Point = { x: 0, y: 0 };
@@ -178,10 +238,10 @@ export class Carry {
   async #lift(at: Point): Promise<boolean> {
     this.#at = at;
     const word = (one: string) => one === "refused" || one === "ready" || one === "lifted";
-    if ((await this.#next(word, READY_MS)) !== "ready") return false;
+    if ((await this.#dragging.next(word, READY_MS)) !== "ready") return false;
     const tell = handOf(this.#hand);
     tell(PRESS, LEFT, at);
-    this.isLifted = (await this.#next(word, LIFTED_MS)) === "lifted";
+    this.isLifted = (await this.#dragging.next(word, LIFTED_MS)) === "lifted";
     if (!this.isLifted) tell(RELEASE, LEFT, at);
     else {
       let aside = 0;
@@ -193,38 +253,47 @@ export class Carry {
     this.#since = performance.now();
     return this.isLifted;
   }
+}
 
-  #write(line: string): void {
-    void this.#child.stdin.write(`${line}\n`);
-    void this.#child.stdin.flush();
+/** So long somebody may hold them before they let go. */
+const HELD_MS = 600_000;
+
+/**
+ * Files that the person at this computer drags out of a page of Veynode: from where the pointer has left it they are
+ * dragged by the program, to the Finder or any app here.
+ */
+export class DragOut {
+  readonly #dragging: Dragging;
+
+  /** The program takes a moment to start, and somebody may be quick: so it is before they leave the page. */
+  constructor(program: string) {
+    this.#dragging = new Dragging(program, "take");
   }
 
-  async #read(): Promise<void> {
-    let rest = "";
-    for await (const text of this.#child.stdout.pipeThrough(new TextDecoderStream())) {
-      const lines = (rest + text).split("\n");
-      rest = lines.pop()!;
-      this.#heard.push(...lines);
-      this.#hears?.();
-    }
-    this.#isOver = true;
-    this.#hears?.();
+  /** False when the button was up already. */
+  async lift(files: Carried): Promise<boolean> {
+    this.#dragging.begin(files);
+    const said = await this.#dragging.next((one) => one === "refused" || one === "lifted", READY_MS);
+    if (said !== "lifted") this.end();
+    return said === "lifted";
   }
 
-  /** The next line of this kind. Those of another one are for who asks later. */
-  async #next(is: (line: string) => boolean, within: number): Promise<string | undefined> {
-    const late = Date.now() + within;
-    for (;;) {
-      const i = this.#heard.findIndex(is);
-      if (i >= 0) return this.#heard.splice(i, 1)[0];
-      const left = late - Date.now();
-      if (this.#isOver || left <= 0) return undefined;
-      const { promise, resolve } = Promise.withResolvers<void>();
-      this.#hears = resolve;
-      const timer = setTimeout(resolve, left);
-      await promise;
-      clearTimeout(timer);
-    }
+  /** What became of them once they are let go. */
+  async landed(): Promise<Landed> {
+    return await this.#dragging.landed(HELD_MS);
+  }
+
+  /** The pointer is over the page again, or has left it once more. What is let go there is not for the page twice. */
+  isBack(isBack: boolean): void {
+    this.#dragging.write(isBack ? "back" : "away");
+  }
+
+  settle(areThere: boolean): void {
+    this.#dragging.settle(areThere);
+  }
+
+  end(): void {
+    this.#dragging.end();
   }
 }
 

@@ -1,5 +1,5 @@
 import { attachPath } from "@veynode/chat/log"
-import { BROWSES_SINCE, type DiskCopy, type SameName, type Session } from "@veynode/protocol"
+import { BROWSES_SINCE, type DiskCopy, type Params, type SameName, type Session } from "@veynode/protocol"
 import { type StickerKind, toast } from "@veynode/ui"
 import { atom, getDefaultStore } from "jotai"
 import { useCallback } from "react"
@@ -11,7 +11,7 @@ import { useAppNavigator } from "../../../navigation"
 import { connected } from "../../../shell/connected"
 import { tell } from "../../../shell/tell"
 import { canBrowse, showNow } from "./queries"
-import { goesTo, type Held, homeOf, nameOf, parentOf, type Spot, thingsOf } from "./where"
+import { goesTo, type Held, homeOf, nameOf, OUTSIDE, parentOf, type Spot, thingsOf } from "./where"
 
 /** What this page has begun, for the tab it was begun in. How far it is, its computer tells. */
 export type Job = { id: string; on: string; tab: string | undefined; things: string; to: string }
@@ -32,13 +32,18 @@ export function spotName({ on, path }: Spot): string {
   return path === "" || (place && path === homeOf(place)) ? name : `${nameOf(path)} on ${name}`
 }
 
+/** Where files are that are held. Undefined: that computer is gone. */
+type Source = Place | typeof OUTSIDE
+const sourceOf = (key: string): Source | undefined => (key === OUTSIDE ? OUTSIDE : placeOf(key))
+
 /** Why nothing of `from` can come to that computer. Undefined: it can. */
-export function whyNot(from: Place, to: Place): string | undefined {
-  for (const one of [to, from]) {
+export function whyNot(from: Source, to: Place): string | undefined {
+  for (const one of from === OUTSIDE ? [to] : [to, from]) {
     if (one.view.status !== "online") return `${one.name} is not connected`
     if (one.view.protocol < BROWSES_SINCE) return `Update Veynode on ${one.name} first`
   }
-  if (from === to) return undefined
+  // This page brings them itself.
+  if (from === to || from === OUTSIDE) return undefined
   // It knows none of the others, so it cannot ask them for anything.
   if (to.isControlled) return `${to.name} is only controlled, and gets no files from others`
   return from.device === undefined ? `${from.name} is in no account` : undefined
@@ -46,7 +51,7 @@ export function whyNot(from: Place, to: Place): string | undefined {
 
 /** What would become of them there, for whoever holds them. Undefined: nothing. */
 export function saysOf(held: Held, to: Spot): { says: string; can: boolean } | undefined {
-  const [from, there] = [placeOf(held.from), placeOf(to.on)]
+  const [from, there] = [sourceOf(held.from), placeOf(to.on)]
   if (!from || !there || !goesTo(held, to)) return undefined
   const why = whyNot(from, there)
   if (why !== undefined) return { says: why, can: false }
@@ -214,7 +219,7 @@ async function move(held: Held, place: Place, to: Spot, same: SameName | undefin
 
 async function copy(
   held: Held,
-  from: Place,
+  from: Source,
   there: Place,
   to: Spot,
   same: SameName | undefined,
@@ -225,12 +230,13 @@ async function copy(
   const { node } = there
   let names: string[] = []
   const things = thingsOf(paths)
+  const given = held.bag && node.gives.open(id, held.bag)
   const done = await follow({ id, on: to.on, tab, things, to: spotName(to) }, node, async () => {
     const params = { id, paths, to: { folder: to.path }, ...(same && { same }) }
-    const of = from === there ? undefined : from.device
+    const of = from === OUTSIDE ? given?.from : from === there ? undefined : from.device
     names = (await node.request("disk/copy", of === undefined ? params : { ...params, from: of })).same
     return names.length === 0
-  })
+  }).finally(() => given?.close())
   if (done?.is !== "done" || done.made.length === 0) return { same: names, made: [] }
   await showNow(there, done.made)
   const title = `Copied ${thingsOf(done.made)} to ${spotName(to)}`
@@ -259,7 +265,7 @@ export function usePut() {
   const navigator = useAppNavigator()
   return useCallback(
     async (held: Held, to: Spot, tab: string | undefined, same?: SameName): Promise<string[]> => {
-      const [from, there] = [placeOf(held.from), placeOf(to.on)]
+      const [from, there] = [sourceOf(held.from), placeOf(to.on)]
       if (!from || !there || !connected(there.node)) return []
       try {
         const why = whyNot(from, there)
@@ -289,7 +295,7 @@ export const screenKey = (there: Place): string => `screen ${placeKey(there)}`
 
 /** What would become of them on the screen of that computer. */
 export function saysOfScreen(held: Held, there: Place, drags: boolean): { says: string; can: boolean } | undefined {
-  const from = placeOf(held.from)
+  const from = sourceOf(held.from)
   if (!from) return undefined
   const why = whyNot(from, there)
   if (why !== undefined) return { says: why, can: false }
@@ -298,7 +304,7 @@ export function saysOfScreen(held: Held, there: Place, drags: boolean): { says: 
 }
 
 /** What gets files from another computer, once an app has said where it wants them. */
-type Fetch = { id: string; from: string; paths: string[] }
+type Fetch = NonNullable<Params<"desktop/let_go">["copy"]>
 
 /**
  * Files were let go on the screen of a computer. `letGo` does it there, and says whether an app took them. Those of
@@ -311,7 +317,7 @@ export async function landOnScreen(
   letGo: (copy?: Fetch) => Promise<{ took: boolean; comes: boolean }>,
   instead: () => void,
 ): Promise<void> {
-  const from = placeOf(held.from)
+  const from = sourceOf(held.from)
   if (!from) return
   const { paths } = held
   const things = thingsOf(paths)
@@ -320,19 +326,20 @@ export async function landOnScreen(
     cannotUndo()
     return showNow(there, paths)
   }
-  const { device } = from
-  if (device === undefined) return
   const id = madeId()
+  const given = held.bag && there.node.gives.open(id, held.bag)
+  const source = from === OUTSIDE ? given?.from : from.device
+  if (source === undefined) return
   let isTaken = false
   const copy = await follow(
     { id, on: placeKey(there), tab: screenKey(there), things, to: there.name },
     there.node,
     async () => {
-      const { took, comes } = await letGo({ id, from: device, paths })
+      const { took, comes } = await letGo({ id, from: source, paths })
       isTaken = took
       return comes
     },
-  )
+  ).finally(() => given?.close())
   if (!isTaken) {
     const detail = `${there.name} can still have it in Downloads`
     return toast.offer(`Nothing takes ${things} there`, "Copy", instead, {
@@ -344,6 +351,62 @@ export async function landOnScreen(
   cannotUndo()
   await showNow(there, copy.made)
 }
+
+const hereNow = (): Place | undefined => nodes.view().places.find(({ isHere }) => isHere)
+
+/** Whether the apps of the computer that this page is open on can have them. */
+export function goesOut({ from, paths }: Held): boolean {
+  const [source, here] = [placeOf(from), hereNow()]
+  return !!source && !!here?.view.dragsOut && whyNot(source, here) === undefined && paths.length <= MOST_OUT
+}
+const MOST_OUT = 5000
+
+/** They are lifted, and may be dragged out of the window. */
+export function dragSoon(held: Held): void {
+  if (goesOut(held)) void hereNow()!.node.request("disk/drag_soon", {}).catch(tell)
+}
+
+/**
+ * They are dragged out of the window: the system drags them on, and an app here says itself where it wants those of
+ * another computer. False: the button was up before that, and nothing has happened. Else it answers once they are let go.
+ */
+export async function dragOut({ from, paths }: Held, folders: string[], tab: string | undefined): Promise<boolean> {
+  const [source, here] = [placeOf(from), hereNow()]
+  if (!source || !here) return false
+  const { node } = here
+  if (source === here) {
+    const { lifted, took } = await node.request("disk/drag_out", { files: { paths } })
+    if (took) {
+      cannotUndo()
+      await showNow(here, paths)
+    }
+    return lifted
+  }
+  const id = madeId()
+  const names = paths.map((path) => ({ name: nameOf(path), ...(folders.includes(path) && { folder: true as const }) }))
+  const copy = { id, from: source.device!, paths }
+  let isLifted = false
+  const job = { id, on: placeKey(here), tab, things: thingsOf(paths), to: here.name }
+  // What comes is told by the shelf of the tab it was taken from.
+  const begin = async () => {
+    const { lifted, comes } = await node.request("disk/drag_out", { files: { names }, copy })
+    isLifted = lifted
+    return comes
+  }
+  if (!(await begin())) return isLifted
+  void follow(job, node, () => Promise.resolve(true))
+    .then((done) => {
+      if (!done?.made.length) return
+      cannotUndo()
+      return showNow(here, done.made)
+    })
+    .catch(tell)
+  return true
+}
+
+/** They are over the window again, which takes them itself there, or have left it once more. */
+export const dragBack = (isBack: boolean): void =>
+  void hereNow()?.node.request("disk/drag_back", { isBack }).catch(tell)
 
 /** What the person has copied with the keys or the menu, for any folder of any computer. `cuts`: it moves there. */
 export const copiedAtom = atom<(Held & { cuts?: true | undefined }) | undefined>(undefined)

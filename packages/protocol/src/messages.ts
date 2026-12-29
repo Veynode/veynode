@@ -13,7 +13,7 @@ import type {
 import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
 import type { Computer, OnlyControlled, Route } from "./computers";
 import type { Appearance, Config } from "./config";
-import type { DiskAbout, DiskCopy, DiskFolder, DiskFound, DiskPlaces, DiskTree } from "./disk";
+import type { DiskAbout, DiskCopy, DiskFolder, DiskFound, DiskPlaces, DiskTree, FileWanted } from "./disk";
 import type { Notice, NoticesLet } from "./notices";
 import type { Size } from "./pictures";
 import type { ChosenIcon, Method, PromptContent } from "./requests";
@@ -245,6 +245,11 @@ export type Results = {
   /** The same. Without any it has begun, and `copies` tells how it goes. */
   "disk/copy": { same: string[] };
   "disk/stop": null;
+  "disk/drag_soon": null;
+  /** `lifted`: false when the button was up already. The others are as with `desktop/let_go`. */
+  "disk/drag_out": { lifted: boolean; took: boolean; comes: boolean };
+  "disk/drag_back": null;
+  "disk/give": null;
   "disk/walk": DiskTree;
   "disk/piece": null;
   "folder/list": Folder;
@@ -381,6 +386,8 @@ export type NodeMessage =
       hasDesktop: boolean;
       /** Whether it can be kept from falling asleep, as `config.preventSleep` says. Undefined from one before 63. */
       canPreventSleep?: boolean;
+      /** Whether the person can drag files out of this page to the apps of the computer (`disk/drag_out`). */
+      dragsOut?: boolean;
       /** Undefined as `global`. */
       webEngines?: WebEngines;
       /** Undefined from a node before 0.2.0-beta.12, and from one in development. */
@@ -428,6 +435,8 @@ export type NodeMessage =
   | { event: "computer_use_stopped"; sessionId: string }
   /** All files that are on their way here, and for a moment those that have come. */
   | { event: "copies"; copies: DiskCopy[] }
+  /** Of the files that this page gives on that channel. */
+  | { event: "file_wanted"; channel: number; want: FileWanted }
   /** A desktop's channel has ended. `taken`: another page has the control now. */
   | { event: "desktop_closed"; channel: number; taken: boolean }
   | { event: "web_engines"; webEngines: WebEngines }

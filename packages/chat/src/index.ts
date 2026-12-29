@@ -4,6 +4,7 @@
  */
 export * from "./model"
 export { ChatRoom } from "./room/ChatRoom"
+export { type Leaving, leavingFrom } from "./room/leaving"
 export { bringPlace, type PlaceInRow, uncovered, useGoTo } from "./transcript/use-go-to"
 export { AgentComposer } from "./agent/AgentComposer"
 export { putBack } from "./agent/attachments"

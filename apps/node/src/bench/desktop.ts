@@ -36,9 +36,19 @@ const PROGRAM = isWindows ? "relay-engine.exe" : "relay-engine";
  * The engine's connection ends here, and the line to the page only begins. On Linux it would measure the one, take it for
  * the other, and wait after every few pictures. Behind a "proxy" it goes by what the page confirms, as on a Mac. Then it
  * would begin with 8 Mbit/s: a long line does not carry that at first, the pictures come late, and at 3 s it ends the
- * connection. With less it may stay less sharp while things move, on a computer that is slow to encode.
+ * connection, as the encoder of a Mac does with the first scrolling after a rest. With less it is less sharp in the first
+ * seconds in which things move, and may stay so on a computer that is slow to encode.
  */
-const FOR_THE_LINE = process.platform === "linux" ? ["--behind-tls-proxy", "--bitrate-start", "2500000"] : [];
+const FOR_THE_LINE = [
+  ...(process.platform === "linux" ? ["--behind-tls-proxy"] : []),
+  ...(isWindows ? [] : ["--bitrate-start", "2500000"]),
+];
+/**
+ * Left to itself the engine takes the encoder of a Mac for too slow on a large screen, also while that keeps up, and goes
+ * on with x264. On a slow line that leaves grey blocks and scraps of the window before, which stay until something moves.
+ * Where there is no such encoder it takes x264 all the same.
+ */
+const FOR_THE_ENCODER = process.platform === "darwin" ? ["--encoder", "videotoolbox"] : [];
 /**
  * For small windows half the pictures are enough, in a fifth of the bits at most. That spares the battery of a phone. With
  * 4 Mbit/s the encoder leaves out most pictures of a large screen that scrolls.
@@ -394,7 +404,7 @@ export class Desktop {
       const started = Bun.spawn(
         [
           ...[...this.#holder, program, "--bind", "127.0.0.1", "--port", String(port), "--token-file", at(tokenFile)],
-          ...["--viewer-dir", at(folder), "--audio-attached", ...FOR_THE_LINE],
+          ...["--viewer-dir", at(folder), "--audio-attached", ...FOR_THE_LINE, ...FOR_THE_ENCODER],
           ...(this.#isForSmall ? FOR_SMALL : []),
           ...(this.#display === undefined ? [] : ["--output", this.#display]),
         ],
@@ -415,7 +425,15 @@ export class Desktop {
       if (isWindows) writeFileSync(pidFile, String(started.pid));
       this.#process = started;
       const decoder = new TextDecoder();
-      const hear = (bytes: Uint8Array) => void (said = (said + decoder.decode(bytes)).slice(-1000));
+      let isSoft = false;
+      const hear = (bytes: Uint8Array) => {
+        said = (said + decoder.decode(bytes)).slice(-1000);
+        // Pictures look worse from then on, and nothing else says why.
+        const why = /.*(?:switching to x264|encoder unavailable|failed probe).*/.exec(said)?.[0];
+        if (process.platform !== "darwin" || isSoft || why === undefined) return;
+        isSoft = true;
+        console.error(`Remote desktop: ${why}`);
+      };
       void started.stderr.pipeTo(new WritableStream({ write: hear })).catch(() => {});
       const late = Date.now() + START_MS;
       while (!(await answers(port))) {

@@ -221,6 +221,8 @@ function DialogSave({ children, onClick, ...props }: DialogSaveProps) {
     )
   return (
     <span ref={place} hidden>
+      {/* Return sends a form with several fields only if there is such a button in it. */}
+      {!onClick && <button type="submit" tabIndex={-1} disabled={props.disabled || props.busy} />}
       {sheet &&
         createPortal(
           <Button

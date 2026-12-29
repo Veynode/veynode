@@ -22,6 +22,8 @@ import {
   readFrame,
   type Results,
   type SyncSince,
+  SETS_UP_SINCE,
+  type Setup,
   sandboxResponse,
   sandboxUrl,
   tabOf,
@@ -33,6 +35,8 @@ import {
   type SignInPage,
 } from "@veynode/protocol";
 import { AccountClient, type Stream } from "@veynode/link";
+
+import { join } from "node:path";
 
 import { Awake, type Hold } from "./acp/awake";
 import { configured, type Draft, Drafts } from "./acp/drafts";
@@ -51,6 +55,7 @@ import { partOf, pictureIn, withoutPictures } from "./acp/pictures";
 import { lastMessage } from "./acp/last-words";
 import { RunningBoard } from "./acp/running";
 import { isNothing, Scheduled } from "./acp/scheduled";
+import type { AgentSession } from "./acp/session";
 import { Syncing } from "./acp/syncing";
 import { Sessions } from "./acp/sessions";
 import { InstalledApps } from "./bench/apps";
@@ -87,7 +92,7 @@ import { ServersForOthers } from "./mcp/servers-for-others";
 import { FrontWindow } from "./mcp/front-window";
 import { McpServers, type OwnPrograms } from "./mcp/servers";
 import { SignInTabs } from "./mcp/sign-in-tabs";
-import { isWindows, responsibleProgram, toAllow } from "./programs";
+import { isWindows, plainPath, responsibleProgram, toAllow } from "./programs";
 import { type Copy, Copying } from "./server/copying";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { dial } from "./server/dial";
@@ -96,7 +101,9 @@ import { Given } from "./server/given";
 import { Notices } from "./server/notices";
 import { type NoticeProgram, SystemNotices } from "./server/system-notices";
 import { isPushService, MOST_PUSHED, pushed, pushTo } from "./server/push";
+import { aboutProject, envOf, GivingProjects } from "./server/giving-projects";
 import { Moving } from "./server/moving";
+import { type Machine, SettingUp } from "./server/setting-up";
 import { Others } from "./server/others";
 import { compareProject, projectState } from "./server/project-state";
 import { projectOf, sameProject } from "./server/projects";
@@ -173,6 +180,8 @@ const DAY_MS = 86_400_000;
 const SYNCED_MS: Record<SyncSince, number> = { week: 7 * DAY_MS, month: 30 * DAY_MS, all: Infinity };
 
 export type ServerOptions = {
+  /** Another home folder, room and Git than those of this computer, in a test. */
+  machine?: Partial<Machine> | undefined;
   port: number;
   /** The pages that may connect. Whoever connects can run programs here, so there is no "any". */
   origins: string[];
@@ -643,6 +652,7 @@ export function serve(options: ServerOptions) {
   let tray: Tray | undefined;
   /** Not there while the sessions are read: it looks at them itself then. */
   let moving: Moving | undefined;
+  let settingUp: SettingUp | undefined;
   const sessions = new Sessions(
     {
       agents,
@@ -710,6 +720,8 @@ export function serve(options: ServerOptions) {
         notices.forget(sessionId);
         running.forget(sessionId);
         toAll({ event: "session_removed", sessionId });
+        // Not while the sessions are being read.
+        settingUp?.keepFor(new Set(sessions.settingUp().map(({ setup }) => setup)));
       },
     },
   );
@@ -736,6 +748,37 @@ export function serve(options: ServerOptions) {
           : `Goes on at ${computer} now. You can close ${name()}.`,
       }),
   });
+
+  const giving = new GivingProjects(store.home, (id, atWork) => awake.set(`gives ${id}`, atWork));
+  const setting = new SettingUp({
+    home: store.home,
+    machine: options.machine,
+    nameOf: (id) => devices.list().find((one) => one.id === id)?.name ?? "that computer",
+    isOnline: (id) => devices.list().some((one) => one.id === id && one.online),
+    ask: (device, method, params) => others.ask(device, SETS_UP_SINCE, method, params),
+    piece: (device, piece) => others.askBytes(device, SETS_UP_SINCE, "disk/piece", piece),
+    stayAwake: (id, atWork) => awake.set(`setup ${id}`, atWork),
+    onChange: (setup) => {
+      for (const { chat, setup: id } of sessions.settingUp())
+        if (id === setup.id) {
+          const was = chat.session.settingUp?.is;
+          chat.setUp(setup);
+          tellOfSetup(chat, setup, was);
+        }
+    },
+  });
+  /** Who has left hears that it is there, unless its agent says something itself then, and what it waits for. */
+  function tellOfSetup({ session }: AgentSession, { project, is, why }: Setup, was: string | undefined): void {
+    if (was === is || (is !== "failed" && (is !== "done" || session.status !== "idle"))) return;
+    const isFixable = why?.kind === "install";
+    const body =
+      is === "done"
+        ? `${project} is ready on ${name()}.`
+        : isFixable
+          ? `${project} is on ${name()}, but its dependencies could not be installed.`
+          : `${project} could not be set up on ${name()}.`;
+    notices.came(session.id, { sessionId: session.id, title: session.title || project, body });
+  }
 
   sessions.adoptRuns((task) => scheduled.find(task) !== undefined);
   scheduled.start();
@@ -769,9 +812,20 @@ export function serve(options: ServerOptions) {
       localhosts.keep(devices.list().map(({ id }) => id));
       toolsMayChange();
       mover.look();
+      setting.look();
     },
     onOff: confirm,
   });
+  // As it was when the node stopped: one may have ended, or its chat be gone, without the other having heard.
+  for (const { chat, setup } of sessions.settingUp()) {
+    const { state } = chat;
+    const lost = { kind: "other", words: "What was here of it is gone. Start a new chat." } as const;
+    const now = setting.get(setup) ?? (state.setup?.is === "done" ? state.setup : undefined);
+    if (now ?? state.setup) chat.setUp(now ?? { ...state.setup!, is: "failed", why: lost });
+  }
+  setting.keepFor(new Set(sessions.settingUp().map(({ setup }) => setup)));
+  settingUp = setting;
+  setting.start();
   // Not before: it asks which of them are there.
   moving = mover;
   mover.look();
@@ -873,6 +927,8 @@ export function serve(options: ServerOptions) {
         serversForOthers.isAtWork ||
         copying.isAtWork ||
         mover.isAtWork ||
+        setting.isAtWork ||
+        giving.isAtWork ||
         moves > 0 ||
         given !== undefined,
       endsToo: options.updater.endsAll ? async () => sessions.withTerminals(await options.terminals.busy()) : undefined,
@@ -995,6 +1051,41 @@ export function serve(options: ServerOptions) {
       sessions.dropDraft(data.draft?.id);
       data.draft = { id: session.id, params };
       return session;
+    },
+    "session/set_up": async (params, { data }) => {
+      const { id, agent, config, prompt, promptId, ...bring } = params;
+      const before = sessions.setUpBy(id);
+      const setup = before ? undefined : (setting.same(bring) ?? (await setting.begin({ id, ...bring })));
+      // Asked twice at once, both come here one after the other.
+      const chat =
+        before ??
+        sessions.createFor(setup!, {
+          ...{ agent, cwd: plainPath(join(setup!.folder, bring.within)), config: Object.entries(config) },
+          ...{ like: data.draft?.id, by: id },
+        });
+      if (prompt) chat.prompt(prompt, promptId);
+      sessions.dropDraft(data.draft?.id);
+      delete data.draft;
+      // It may have come further meanwhile, or be there already.
+      const now = setting.get(chat.setUpBy.setup ?? "");
+      if (now) chat.setUp(now);
+      return chat.session;
+    },
+    "session/setup": async ({ sessionId, to }) => {
+      const chat = sessions.withAgent(sessionId);
+      const id = chat.setUpBy.setup;
+      if (id === undefined) {
+        if (to === "stop") mover.stay(sessionId);
+        else if (to === "again" || to === "git") mover.goesOn(sessionId, to);
+        return null;
+      }
+      if (to === "git") await setting.installGit(id);
+      else if (to === "fix") {
+        const text = setting.toFix(id);
+        chat.promptFirst(text);
+        setting.anyway(id);
+      } else setting[to](id);
+      return null;
     },
     "session/open": async (params, { data }) => {
       const unread = sessions.unread(params.sessionId);
@@ -1656,12 +1747,31 @@ export function serve(options: ServerOptions) {
     },
     "disk/piece": async ({ channel, ...piece }, socket) => {
       staysForGiving();
+      giving.used(piece.path);
       socket.send(packFrame(channel, await readPiece(piece)));
       return null;
     },
     "folder/list": (params) => listFolders(params.path),
     "folder/create": (params) => createFolder(params.path, params.name),
     "folder/project": (params) => projectOf(params.path),
+    "project/about": async ({ path }) => await aboutProject(path),
+    "project/place": async (params) => await setting.place(params),
+    "project/pack": async (params) => await giving.pack(params),
+    "project/packed": ({ id }) => {
+      giving.letGo(id);
+      return null;
+    },
+    "project/env": async ({ path }) => await envOf(path),
+    "project/set_up": async ({ to, ...bring }) => {
+      const { id } = setting.same(bring) ?? (await setting.begin(bring, false));
+      if (to === "again") setting.again(id);
+      else if (to === "git") await setting.installGit(id);
+      return setting.get(id)!;
+    },
+    "project/stop": ({ id }) => {
+      setting.stop(id);
+      return null;
+    },
     "folder/same": (params) => sameProject(params, sessions.foldersUsed()),
     "folder/state": async ({ path }) => await projectState(path, sessions.chatsInFolders()),
     "folder/compare": async (params) => await compareProject(params, sessions.chatsInFolders()),
@@ -1834,6 +1944,8 @@ export function serve(options: ServerOptions) {
       drafts.close();
       notices.stop();
       mover.close();
+      setting.close();
+      giving.close();
       copying.close();
       clearTimeout(given);
       shots.watch(false);

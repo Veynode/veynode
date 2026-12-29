@@ -17,6 +17,7 @@ import { PlanList } from "./PlanList"
 import { QuestionCard } from "./QuestionCard"
 import type { Row } from "./rows"
 import { SecretCard } from "./SecretCard"
+import { SetupDone } from "./SetupCard"
 import { SentEnd } from "./SentEnd"
 import { SentCommand } from "./SentCommand"
 import { ShownCard } from "./ShownCard"
@@ -114,6 +115,8 @@ export const AgentRow = memo((props: AgentRowProps) => {
       return <TakeoverStep item={item} onAnswer={onAnswer} />
     case "secret":
       return <SecretCard item={item} onAnswer={onAnswer} />
+    case "setup":
+      return <SetupDone setup={item.setup} />
     case "notice":
       return fails ? <FailureCard item={item} /> : <NoticeLine item={item} />
     case "tool":

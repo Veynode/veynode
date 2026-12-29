@@ -43,6 +43,7 @@ type Preference =
   | "move-brings-env"
   | "move-installs"
   | "projects-seen"
+  | "projects-known"
 
 /** Where a preference is in `localStorage`. */
 export const savedKey = (preference: Preference) => KEPT_AS + preference

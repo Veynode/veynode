@@ -41,6 +41,7 @@ const IS = {
   allow: 1 << 21,
   disallow: 1 << 22,
   moved: 1 << 23,
+  setup: 1 << 24,
 } satisfies { [T in SessionEvent["type"]]: number } & Record<string, number>;
 type What = keyof typeof IS;
 type Asked = Extract<SessionEvent, { type: "permission" | "question" | "takeover" | "secret" }>;

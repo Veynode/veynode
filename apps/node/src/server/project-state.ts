@@ -53,7 +53,7 @@ const topOf = async (folder: string): Promise<string | undefined> => {
 };
 
 /** Their paths, new files too, but for a repository within this one and what is still being copied in. */
-async function changedIn(top: string, how: Asking): Promise<string[]> {
+export async function changedIn(top: string, how: Asking): Promise<string[]> {
   const all = ["--untracked-files=all", "--no-renames", "--ignore-submodules=dirty"];
   const said = await git(top, ["status", "--porcelain", "-z", ...all], how);
   const paths = said.split("\0").flatMap((line) => (line ? [line.slice(3)] : []));

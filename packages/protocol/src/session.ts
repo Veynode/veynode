@@ -9,6 +9,7 @@ import type {
 } from "./acp";
 import type { AppCall, AppNote, AppResult, OwnApp } from "./apps";
 import type { Answer, ChosenIcon } from "./requests";
+import type { SettingUpNow, Setup } from "./setup";
 import type { PageIcon } from "./web";
 
 /** A coding agent this computer can run. `inTerminal`: the person has its own program, which a terminal can start. */
@@ -137,6 +138,8 @@ export type Session = {
    * it did not go when it `failed`.
    */
   move?: { computer: string; why?: string | undefined; failed?: true | undefined } | undefined;
+  /** Its project is still on its way to this computer, or could not come. What the person writes waits until it is there. */
+  settingUp?: SettingUpNow | undefined;
   /** The computer it was at last, by its id in the account: it can move back there (`session/move_back`). */
   wasOn?: string | undefined;
   /** Since when the person has it at the top of the list. One that is put away meanwhile comes back to there. */
@@ -276,6 +279,8 @@ export type SessionState = {
   atWork?: string | null | undefined;
   /** Another program works in it, such as the agent's own in a terminal. What the person sends waits until that rests. */
   worksElsewhere?: boolean | undefined;
+  /** How its project comes here, or to the computer that it is to go on at. Once that is over the log has it. */
+  setup?: Setup | null | undefined;
 };
 
 /** What the person allowed with "Always in this chat", until they take it back (`session/disallow`). */
@@ -564,6 +569,8 @@ export type SessionEntry =
   | { type: "branch"; sessionId: string; title: string; computer?: string | undefined; left?: string[] | undefined }
   /** It goes on as that chat on another computer. `changed`: its folder has changed here while it was on its way. */
   | { type: "moved"; sessionId: string; title: string; computer: string; changed?: true | undefined }
+  /** Its project has come from another computer. */
+  | { type: "setup"; setup: Setup }
   /** The turn failed. `message` is all that a log from before there was the `failure` has. */
   | { type: "error"; message: string; failure?: Failure };
 

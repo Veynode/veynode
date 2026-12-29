@@ -480,6 +480,9 @@ function heightInside(
       if (item.summary) return by.summary
       if (item.chat) return by.branched
       return item.tone === "info" ? by.info(item.title, item.detail) : by.failed(item.title)
+    // There is one at most.
+    case "setup":
+      return undefined
     case "question":
       return item.answer === undefined ? by.question(item) : by.answered(item)
     case "takeover":

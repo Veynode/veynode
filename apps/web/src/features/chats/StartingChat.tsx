@@ -9,7 +9,7 @@ import {
 } from "@veynode/chat"
 import { emptyTimeline, withComing } from "@veynode/chat/log"
 import { useMode, usePage } from "@veynode/navigation/react"
-import type { Agent, PromptContent } from "@veynode/protocol"
+import type { Agent, PromptContent, Setup } from "@veynode/protocol"
 import { readSelection } from "@veynode/protocol"
 import { type ComponentProps, useCallback, useMemo } from "react"
 
@@ -17,10 +17,13 @@ import { blocksOf } from "../../data/coming"
 import type { Place } from "../../data/nodes"
 import { NEW_CHAT } from "../../data/unsent"
 import { AgentIcon } from "../../shell/AgentIcon"
+import { usualComputer } from "../../shell/ComputerIcon"
 import { ConnectionLine } from "../../shell/ConnectionLine"
+import { lookOf } from "../../shell/look"
 import { TitleBar } from "../../shell/Page"
 import { newsOf } from "../../shell/reach"
 import { useTallTop } from "../../shell/use-tall-top"
+import { computerInWords } from "../agents/folder-name"
 import { NamedPicture } from "../bench/chat/NamedPicture"
 
 /** The first message, before the computer has it. Its id is the one it has in the log. */
@@ -34,6 +37,8 @@ type StartingChatProps = {
   first: First | undefined
   /** Where it comes from, as the chat opens. */
   leaving: Leaving | undefined
+  /** Its project comes from another computer first, and it waits for that. */
+  setup: Setup | undefined
   /** What is written meanwhile: it goes along to the chat. */
   unsent: ComponentProps<typeof AgentComposer>["unsent"]
   state: ComponentProps<typeof AgentComposer>["state"]
@@ -54,6 +59,7 @@ export function StartingChat({
   cwd,
   first,
   leaving,
+  setup,
   unsent,
   state,
   mentions,
@@ -65,11 +71,15 @@ export function StartingChat({
   const floats = phone && top.isTall
   const timeline = useMemo(
     () =>
-      first
+      first && !setup
         ? withComing(emptyTimeline, [{ id: first.id, at: first.at, content: blocksOf(first.prompt) }])
         : emptyTimeline,
-    [first],
+    [first, setup],
   )
+  const setsUp = {
+    computer: computerInWords(place),
+    sticker: lookOf(place.view.config.icon, usualComputer(place)).kind,
+  }
   const drawPicture = useCallback<DrawPicture>(
     (named, room) => <NamedPicture {...room} chat={NEW_CHAT} named={named} />,
     [],
@@ -101,7 +111,7 @@ export function StartingChat({
             <BackgroundShelf
               tasks={undefined}
               endedTasks={undefined}
-              works={first !== undefined}
+              works={first !== undefined && !setup}
               agentIcon={<AgentIcon agent={agent.id} />}
               onStop={notYet}
               onWorkflow={nothing}
@@ -111,7 +121,7 @@ export function StartingChat({
               agent={agent.name}
               state={state}
               unsent={unsent}
-              running={first !== undefined}
+              running={first !== undefined && !setup}
               onSend={notYet}
               mentions={mentions}
               onConfigure={onConfigure}
@@ -126,6 +136,14 @@ export function StartingChat({
           commands={state.commands}
           shining={wordsThatShine(state.config)}
           onAnswer={nothing}
+          setsUp={setsUp}
+          waiting={
+            first &&
+            setup && {
+              queue: [{ id: first.id, content: blocksOf(first.prompt) }],
+              setup: { of: setup, agent: agent.name },
+            }
+          }
           drawPicture={drawPicture}
         />
       </ChatRoom>

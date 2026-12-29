@@ -23,7 +23,12 @@ import { AgentIcon } from "../../shell/AgentIcon"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { useWhyMissing } from "../../shell/use-session-of"
+import { homely } from "../bench/paths"
 import { tabIn } from "../bench/tab-menu"
+import { bytesInWords } from "@veynode/chat"
+import { aboutQuery, canSetUp } from "./about-project"
+import { madeUuid } from "../../data/node"
+import { BringSwitches } from "./SetUpChoices"
 import { computerInWords, computerName, folderName } from "./folder-name"
 import { FolderChoices } from "./FolderPicker"
 import { bringsEnvAtom, installsAtom, targetAtom } from "./move-choices"
@@ -105,6 +110,10 @@ function Choices({ session, move, place, close }: ChoicesProps) {
   const [chosenAgent, setChosenAgent] = useState<string>()
   const agentName = move.here.view.agents.find(({ id }) => id === session.agent)?.name ?? "its agent"
   const { data: found, error } = useQuery(placesQuery(move.here, session.id, place.view.device!, near))
+  // It is not there: then it comes along, into the folder that was chosen.
+  const comes = found === null && canSetUp(move.here, place)
+  const { data: about, error: silent } = useQuery({ ...aboutQuery(move.here, session.cwd), enabled: comes })
+  const brings = comes ? (about ?? undefined) : undefined
   const back = found?.back
   /** Not a second time where the chat was before. */
   const hasCopy = found && found.copy !== back?.folder
@@ -120,9 +129,9 @@ function Choices({ session, move, place, close }: ChoicesProps) {
   const [replaced, setReplaced] = useState<string[]>([])
   // Where it was before, both are there already, but may be old.
   const isNew = into !== "back"
-  const env = (isNew && found?.env) || []
+  const env = (isNew && (found?.env ?? brings?.env)) || []
   const changes = (!isNew && back?.env) || []
-  const command = isNew ? found?.installs : back?.installs
+  const command = isNew ? (found ? found.installs : brings?.installs) : back?.installs
   // In a terminal it may be at work too, which only its computer can see.
   const waits = move.isBusy || found?.elsewhere !== undefined
 
@@ -175,14 +184,15 @@ function Choices({ session, move, place, close }: ChoicesProps) {
         </DialogTitle>
       </DialogHeader>
       <DialogScroll className="flex flex-col gap-3 *:flex-none">
-        {found === undefined && !error && (
+        {(found === undefined || (comes && about === undefined && !silent)) && !error && (
           <div className="flex h-29 items-center justify-center">
             <Spinner />
           </div>
         )}
-        {(error || found === null) && (
+        {(error || (found === null && (!comes || silent || about === null))) && (
           <p role="alert" className="px-3.5 text-sm text-muted-foreground">
-            {error?.message ?? `This repository was not found on ${name}. Choose its folder, or clone it there first.`}
+            {(error ?? silent)?.message ??
+              `This repository was not found on ${name}. Choose its folder, or clone it there first.`}
           </p>
         )}
         {found && found.asks.length > 0 && <p className="px-3.5 text-sm break-words">{found.asks.join(" ")}</p>}
@@ -230,6 +240,15 @@ function Choices({ session, move, place, close }: ChoicesProps) {
               onClick={() => setInto("copy")}
             />
           )}
+          {brings && (
+            <Action
+              icon={<Sticker kind="folder" size="row" />}
+              name={brings.name}
+              detail={`${near ? `Comes into ${homely(near)}` : "Not there yet, comes along"} · ${bytesInWords(brings.bytes)}`}
+              chosen
+              onClick={() => {}}
+            />
+          )}
           <PageRow
             icon={<Sticker kind="folder" size="row" />}
             name="Another folder"
@@ -248,17 +267,7 @@ function Choices({ session, move, place, close }: ChoicesProps) {
         </Actions>
         {(env.length > 0 || command) && (
           <Actions>
-            {env.length > 0 && (
-              <SwitchAction
-                name={env.length === 1 ? `Bring ${env[0]} along` : "Bring env files along"}
-                detail={env.length === 1 ? "Git ignores it, and it may have keys in it" : env.join(", ")}
-                checked={bringsEnv}
-                onChange={setBringsEnv}
-              />
-            )}
-            {command && (
-              <SwitchAction name="Install dependencies" detail={command} checked={installs} onChange={setInstalls} />
-            )}
+            <BringSwitches {...{ env, command, bringsEnv, setBringsEnv, installs, setInstalls }} />
           </Actions>
         )}
         {found && found.stays.length > 0 && (
@@ -278,17 +287,20 @@ function Choices({ session, move, place, close }: ChoicesProps) {
       <DialogFooter>
         <Button
           size="lg"
-          disabled={!found}
+          disabled={!found && !brings}
           onClick={() => {
             close()
             const how = {
-              ...{ near, into, agent: agent.id },
+              ...(brings
+                ? { bring: { id: madeUuid(), under: near }, into: "copy" as const, agent: agent.id }
+                : { near, into, agent: agent.id }),
               env: isNew
                 ? (bringsEnv ? env : []).map((path) => ({ path, is: "new" as const }))
                 : changes.filter(({ path }) => replaced.includes(path)),
               install: installs && command !== undefined,
             }
-            void move.start(place, how, waits)
+            // Its computer sees to that first, whoever looks.
+            void move.start(place, how, waits || brings !== undefined)
           }}
         >
           {waits ? "Move when done" : "Move chat"}

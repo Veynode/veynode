@@ -1,10 +1,14 @@
 import type { Session } from "@veynode/protocol"
 import { Link, useMode, useStackState } from "@veynode/navigation/react"
 import {
+  ageOf,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuTrigger,
   motion,
   Reorder,
   SidebarGroup,
@@ -19,7 +23,7 @@ import {
 } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useAtom } from "jotai"
-import { ArchiveIcon, CheckIcon, ChevronDownIcon, MousePointerClickIcon, PinIcon } from "lucide-react"
+import { ArchiveIcon, CheckIcon, ChevronDownIcon, EllipsisIcon, MousePointerClickIcon, PinIcon } from "lucide-react"
 import {
   type KeyboardEvent,
   memo,
@@ -55,8 +59,9 @@ import { byEnd, closedAtom, inOrder, movedTo, nested, orderAtom, reordered, unfo
 import { comingsOf, nameOf, PINNED, pinnedOf } from "./pins"
 import { NAMES, SessionMenuItems } from "./SessionActions"
 import { SessionIcon } from "./SessionIcon"
+import { SessionHoverCard, type SessionPreview } from "./SessionHoverCard"
 import { useSessionLink } from "./session-link"
-import { StatusMark } from "./StatusMark"
+import { markWords, StatusMark } from "./StatusMark"
 import { StartedToggle } from "./StartedToggle"
 import { TitleField } from "./TitleField"
 import { isArchived, isBusy, useArchiving } from "./use-archive"
@@ -111,6 +116,28 @@ type Hands = {
   archive: (session: Session) => void
 }
 
+/** Advances once a minute while visible, so compact relative ages stay current without per-row timers. */
+function useMinute(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!active) return
+    let timer: ReturnType<typeof setInterval> | undefined
+    const sync = () => {
+      clearInterval(timer)
+      if (document.visibilityState !== "visible") return
+      setNow(Date.now())
+      timer = setInterval(() => setNow(Date.now()), 60_000)
+    }
+    sync()
+    document.addEventListener("visibilitychange", sync)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener("visibilitychange", sync)
+    }
+  }, [active])
+  return now
+}
+
 /**
  * The agents' sessions on all computers, by the folder they work in. The newest folder comes first, and in it the chat that
  * was done last, until the person drags them into another order. Those that are pinned are together before all folders.
@@ -119,6 +146,7 @@ export function SessionList() {
   const { places, sessions } = useNodes()
   const wide = useMode() !== "stack"
   const isFolded = useSidebar().state === "collapsed" && wide
+  const now = useMinute(wide && !isFolded)
   const open = useStackState().stack.find(isSession)?.params.sessionId
   const linkTo = useSessionLink()
   const [order, setOrder] = useAtom(orderAtom)
@@ -253,14 +281,32 @@ export function SessionList() {
     unfold: (id) => drawn.current.unfold(id),
     archive: (session) => drawn.current.archive(session),
   }))
+  const showComputer = places.length > 1
+  const previewById = new Map<string, SessionPreview>()
+  for (const folder of folders) {
+    for (const session of folder.inside) {
+      previewById.set(session.id, {
+        session,
+        place: folder.placeOf.get(session.id)!,
+        showComputer,
+        started: startedIn(folder, session.id, open).started,
+        open: open === session.id,
+      })
+    }
+  }
+  const lookupPreview = (id: string) => previewById.get(id)
+
   if (isFolded)
     return (
-      <FoldedFolders
-        folders={folders}
-        open={open}
-        linkTo={linkTo}
-        onUnfold={(key) => setClosed(closed.filter((one) => one !== key))}
-      />
+      <>
+        <FoldedFolders
+          folders={folders}
+          open={open}
+          linkTo={linkTo}
+          onUnfold={(key) => setClosed(closed.filter((one) => one !== key))}
+        />
+        <SessionHoverCard lookup={lookupPreview} />
+      </>
     )
   return (
     <SidebarGroup ref={box}>
@@ -281,6 +327,7 @@ export function SessionList() {
               }
               list={list}
               layout={layout}
+              now={now}
               hands={hands}
               linkTo={linkTo}
               used={used}
@@ -291,6 +338,7 @@ export function SessionList() {
         <ArchivedRow count={sessions.filter(isArchived).length} />
         <FirstTalk />
       </Scroller>
+      {wide && <SessionHoverCard lookup={lookupPreview} />}
     </SidebarGroup>
   )
 }
@@ -328,6 +376,8 @@ function FolderGroup(props: {
   list: RefObject<HTMLUListElement | null>
   /** Another one: the rows were laid out again. */
   layout: string
+  /** Current minute timestamp for compact relative ages. */
+  now: number
   hands: Hands
   linkTo: ReturnType<typeof useSessionLink>
   used: Map<string, Place>
@@ -402,6 +452,7 @@ function FolderGroup(props: {
                   folder: folder.key,
                   // Its own page says it, when that is beside the list.
                   uses: props.open === session.id ? undefined : props.used.get(session.id),
+                  age: session.updatedAt > 0 ? ageOf(session.updatedAt, props.now) : undefined,
                   layout,
                 }))}
                 samples={samples}
@@ -442,6 +493,8 @@ const SessionRow = memo(function SessionRow(props: {
   open: boolean
   /** The computer that its agent uses, or has no permission for. */
   uses: Place | undefined
+  /** Compact relative time since last update, shown at rest on desktop. */
+  age: string | undefined
   folder: string
   /** How many are in its list. */
   count: number
@@ -450,7 +503,7 @@ const SessionRow = memo(function SessionRow(props: {
   hands: Hands
   linkTo: ReturnType<typeof useSessionLink>
 }) {
-  const { session, node, online, open, uses, folder, hands, linkTo } = props
+  const { session, node, online, open, uses, age, folder, hands, linkTo } = props
   const phone = useMode() === "stack"
   // What it does now, nobody knows without the node.
   const mark = online ? markOf(session, open ? session.id : undefined) : undefined
@@ -458,7 +511,13 @@ const SessionRow = memo(function SessionRow(props: {
   // Only the person at that computer can give a permission.
   const isBlocked = uses?.isHere && computerUsers(uses).some((user) => user.isBlocked)
   const [renaming, setRenaming] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const isActiveState = mark === "running" || mark === "waiting"
   const canTick = !phone && online && session.agent !== undefined && !isBusy(session) && !renaming && !isBlocked
+  const canMore = !phone && !canTick && !renaming && !isBlocked && !uses && !isActiveState
+  const isMenuOpen = canMore && menuOpen
+  const hasAction = canTick || canMore
+  const showAge = !phone && !renaming && !uses && !isActiveState && age !== undefined
   const lift = useLift({ axis: "y", onLift: () => hands.lift(folder), onDrop: (keep) => hands.drop(folder, keep) })
   const icon = useHop(online ? Number(session.status === "waiting") : undefined)
   // As a tab of the bench is moved, but up and down.
@@ -486,7 +545,8 @@ const SessionRow = memo(function SessionRow(props: {
           data-blocked={(isBlocked && !asks) || undefined}
           data-under={props.isUnder || undefined}
           data-started={props.started > 0 || undefined}
-          data-tick={canTick || undefined}
+          data-action={hasAction || undefined}
+          data-menu-open={isMenuOpen || undefined}
           className={CHAT_ROW}
           onKeyDown={key}
           render={
@@ -512,6 +572,7 @@ const SessionRow = memo(function SessionRow(props: {
         className={`overflow-visible group-data-popup-open/menu-sub-item:bg-sidebar-hover has-[input]:bg-muted has-[input]:ring-2 has-[input]:ring-ring ${lift.up ? "scale-[1.03] bg-(--raised) shadow-lg" : ""}`}
         isActive={open}
         data-session={session.id}
+        data-preview-session={!phone && !renaming ? session.id : undefined}
         // Or the browser drags the link itself.
         draggable={false}
         render={
@@ -538,11 +599,17 @@ const SessionRow = memo(function SessionRow(props: {
         )}
         {phone ? (
           <Lines session={session} mark={mark} computer={props.computer} />
-        ) : uses ? (
+        ) : renaming ? null : uses ? (
           <MousePointerClickIcon
+            data-part="uses"
             className="text-muted-foreground"
             aria-label={`Uses ${uses.isHere ? "this computer" : uses.name}`}
           />
+        ) : showAge ? (
+          <span data-part="meta">
+            {mark === "done" && <span data-state-dot="done" role="img" aria-label={markWords.done} />}
+            <span data-part="age">{age}</span>
+          </span>
         ) : (
           <StatusMark mark={mark} />
         )}
@@ -565,12 +632,37 @@ const SessionRow = memo(function SessionRow(props: {
           data-part="tick"
           tabIndex={-1}
           title={NAMES.archive}
+          aria-label={NAMES.archive}
           onPointerDown={(press) => press.stopPropagation()}
           // The next row comes under the pointer: a double click is for this one only.
           onClick={({ detail }) => detail < 2 && hands.archive(session)}
         >
           <CheckIcon />
         </button>
+      )}
+      {canMore && (
+        <DropdownMenu open={isMenuOpen} onOpenChange={setMenuOpen}>
+          <DropdownMenuTrigger
+            data-part="more"
+            tabIndex={-1}
+            title="More"
+            aria-label="More"
+            onPointerDown={(press) => press.stopPropagation()}
+          >
+            <EllipsisIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            {isMenuOpen && (
+              <SessionMenuItems
+                session={session}
+                onRename={() => {
+                  setMenuOpen(false)
+                  setRenaming(true)
+                }}
+              />
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       )}
       {props.started > 0 && (
         <StartedToggle

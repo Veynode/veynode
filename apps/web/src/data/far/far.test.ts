@@ -6,6 +6,7 @@ import { Link, PageSocket } from "../link"
 import { NodeStore } from "../node"
 import { Nodes } from "../nodes"
 import { sockets } from "../stuck"
+import { unread } from "../unread"
 import { NEW_CHAT, unsent } from "../unsent"
 import { browserName } from "./browser-name"
 
@@ -813,6 +814,22 @@ test("signed out, here or by another device, it knows no computer and keeps none
   }
 })
 
+test("what is kept here stays while nobody can read who is signed in", async () => {
+  const left = async (isUnread: boolean) => {
+    unread.is = isUnread
+    localStorage.setItem("veynode-chats-mac", "{}")
+    unsent.add(NEW_CHAT, "a draft")
+    const { own } = open()
+    await until(() => own.view().status === "online")
+    unread.is = false
+    const found = [localStorage.getItem("veynode-chats-mac"), unsent.of(NEW_CHAT).text]
+    unsent.clear()
+    return found
+  }
+  expect(await left(true)).toEqual(["{}", "a draft"])
+  expect(await left(false)).toEqual([null, ""])
+})
+
 test("who signs in over somebody else finds nothing that they wrote", async () => {
   const signedIn = await signInWith(await computer("MacBook"))
   const { own, nodes } = open()
@@ -887,6 +904,49 @@ test("whoever is signed in stays so while the storage fails at the start", async
   await again.load()
   expect(failures).toBe(0)
   expect(again.now().signedIn?.account).toBe("ann")
+})
+
+test("a storage that is empty at first does not sign anybody out", async () => {
+  await signInWith(await computer("MacBook"))
+  await until(() => localStorage.getItem("veynode-signed-in") !== null)
+  const path = "./kept?empty"
+  const again = ((await import(path)) as typeof import("./kept")).kept
+  const record = stored.get("kept")
+  stored.delete("kept")
+  const loading = again.load()
+  await new Promise((resolve) => setImmediate(resolve))
+  stored.set("kept", record)
+  await loading
+  expect(again.now().signedIn?.account).toBe("ann")
+  expect(localStorage.getItem("veynode-signed-in")).not.toBeNull()
+})
+
+test("whoever was asked to sign in as both storages failed is in again once one answers", async () => {
+  await signInWith(await computer("MacBook"))
+  await until(() => localStorage.getItem("veynode-signed-in") !== null)
+  const path = "./kept?behind"
+  jest.useFakeTimers()
+  try {
+    const again = ((await import(path)) as typeof import("./kept")).kept
+    localStorage.removeItem("veynode-signed-in")
+    failures = Infinity
+    let isLoaded = false
+    void again.load().then(() => (isLoaded = true))
+    const wait = async (seconds: number) => {
+      for (let second = 0; second < seconds; second++) {
+        jest.advanceTimersByTime(1000)
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+    }
+    await wait(6)
+    expect([isLoaded, again.now().signedIn, unread.is]).toEqual([true, undefined, true])
+    failures = 0
+    await wait(6)
+    expect([again.now().signedIn?.account, unread.is]).toEqual(["ann", false])
+  } finally {
+    failures = 0
+    jest.useRealTimers()
+  }
 })
 
 test("what is read as somebody signs out does not bring them back", async () => {

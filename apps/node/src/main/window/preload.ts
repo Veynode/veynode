@@ -25,6 +25,7 @@ const bridge: WindowBridge = {
     take();
     return () => void ipcRenderer.off("notice", take);
   },
+  openWindow: (path, sessionId) => ipcRenderer.send("open-window", path, sessionId),
   land: (shot, to) => ipcRenderer.invoke("land", shot, to),
   setChats:
     process.platform === "win32" || process.platform === "darwin"

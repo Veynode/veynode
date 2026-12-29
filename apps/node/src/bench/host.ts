@@ -29,6 +29,16 @@ function addressOf(path: string): string {
   return `ws://127.0.0.1:${port}/${token}`;
 }
 
+/** Where that is, on Windows. */
+export function portAt(path: string): number | undefined {
+  if (!isPort(path) || !existsSync(path)) return undefined;
+  try {
+    return (JSON.parse(readFileSync(path, "utf8")) as Port).port;
+  } catch {
+    return undefined;
+  }
+}
+
 type Hosting<T> = {
   version: number;
   most: number;

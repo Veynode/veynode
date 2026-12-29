@@ -10,6 +10,7 @@ import { type Size, wholeScale } from "../../shell/pad/view"
 import { isMac } from "../../shell/shortcuts"
 import { fillField, softKeyOf } from "../../shell/soft-keyboard"
 import { isModifier, LostKeys, Modifiers } from "./lost-keys"
+import { codesOf } from "./shortcuts"
 import { codeOf, type Input, KEYS, keyThere, MOST_NOTCHES, notchesOf, type Place, slideOf, tellsOf } from "./wire"
 
 /** A finger on a button of the trackpad moves the pointer when it has gone so far. */
@@ -34,6 +35,8 @@ const pressed: Record<number, number> = { 0: 1, 1: 2, 2: 3 }
  * those of the app, and the space on the other side, which they pull in.
  */
 const SWIPES: Record<Way, string> = { up: "ArrowUp", down: "ArrowDown", left: "ArrowRight", right: "ArrowLeft" }
+/** The same on Windows, where three fingers drag. Nothing there is only for the windows of one app. */
+const SLIDES_ON_WINDOWS: Partial<Record<Way, string>> = { up: "Win+Tab", left: "Win+Ctrl+→", right: "Win+Ctrl+←" }
 const between = (value: number) => Math.max(0, Math.min(1, value))
 
 /** Where the picture is in the canvas's box, which it does not fill. */
@@ -87,10 +90,10 @@ export function useHands({
   onLook,
   onMouse,
   onPush,
-  isCut,
   onDrag,
   onLeave,
   onOutside,
+  isWhole,
 }: {
   canvas: RefObject<HTMLCanvasElement | null>
   size: RefObject<Size | null>
@@ -105,14 +108,14 @@ export function useHands({
   /** `stays`: a mouse, or a finger on the picture, is there already, and the picture is not to follow. */
   onPoint: (at: Place, stays: boolean) => void
   onZoom: (by: number) => void
-  /** Not all of the picture is seen. */
-  isCut: () => boolean
   onLook: (x: number, y: number, by: number, middle: Place) => void
   onMouse: (is: boolean) => void
   onPush: (from: Place, to: Place) => void
   onDrag: (drags: boolean) => void
   onLeave: () => void
   onOutside: (mouse: PointerEvent, at: Place) => void
+  /** All of the picture is seen. Then fingers on it have nothing to look for: one changes the space, two scroll. */
+  isWhole: () => boolean
 }): {
   held: readonly string[]
   hold: (code: string) => void
@@ -215,6 +218,12 @@ export function useHands({
   const tellKeys = useEffectEvent(press)
   /** As with the pointer, nothing typed before it has to be whole. */
   const tellSwipe = useEffectEvent((way: Way) => strike(["ControlLeft", SWIPES[way]]))
+  const tellSlide = useEffectEvent((way: Way) => {
+    if (system === "mac") return tellSwipe(way)
+    const keys = SLIDES_ON_WINDOWS[way]
+    if (keys !== undefined) strike(codesOf(keys))
+  })
+  const slides = useEffectEvent(() => system !== "linux" && isWhole())
   const scroll = useEffectEvent(scrollBy)
   const tellText = useEffectEvent(type)
   const used = useEffectEvent(letGo)
@@ -227,7 +236,7 @@ export function useHands({
   })
   const zoom = useEffectEvent(onZoom)
   const look = useEffectEvent(onLook)
-  const seesAll = useEffectEvent(() => !isCut())
+  const seesAll = useEffectEvent(isWhole)
   const mouse = useEffectEvent(onMouse)
   const push = useEffectEvent(onPush)
   const drag = useEffectEvent(onDrag)
@@ -309,6 +318,9 @@ export function useHands({
       },
       stay: holdDrags ? drag : undefined,
       swipe: system === "mac" ? (way: Way) => tellSwipe(way) : undefined,
+      slide: (way: Way) => tellSlide(way),
+      // The trackpad under the picture is there to move the pointer.
+      slides: () => touched !== undefined && slides(),
     }
     const fingers = trackpad(onTrackpad)
     const pointAt = ({ x, y }: Place) => {

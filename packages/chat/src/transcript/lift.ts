@@ -1,4 +1,4 @@
-import { duration, ease } from "@veynode/ui"
+import { duration, ease, wayMs } from "@veynode/ui"
 
 import { cardName, type Leaving, type LeavingNote } from "../room/leaving"
 import { animate, curve, slide, still } from "./use-glide"
@@ -18,7 +18,7 @@ const HELD = 0.35
 
 /**
  * A sent message comes out of the composer: the words rise from where they stood, and each picture and card from its own
- * place there. A picture grows from its small one.
+ * place there. A picture grows from its small one. In a talk that is still short it goes far, and takes longer for that.
  */
 export function lift(row: Element, words: Element, left: Leaving | undefined, inFrame: boolean) {
   const content = row.querySelector('[data-slot="message-content"]')
@@ -33,10 +33,14 @@ export function lift(row: Element, words: Element, left: Leaving | undefined, in
   const fromPictures = parts.filter(({ picture }) => picture)
   const fromCards = parts.filter(({ picture }) => !picture)
   const flights: (() => void)[] = []
+  // Up, and one way for all of it, or its parts would come apart. From below, where a high one is as near as any. It is
+  // less than none while the talk glides up a long way: what is sent goes against that, and has to keep its time.
+  const way = words.getBoundingClientRect().bottom - content.getBoundingClientRect().bottom
+  const ms = wayMs(way, duration.glide)
   /** What nobody knows the place of goes with the words. */
   const rest: Element[] = bubble ? [[...content.children].find((part) => isIn(bubble, part)) ?? bubble] : []
   if (pictures.length === fromPictures.length)
-    for (const [i, tile] of pictures.entries()) flights.push(growing(tile, fromPictures[i]!, inFrame))
+    for (const [i, tile] of pictures.entries()) flights.push(growing(tile, fromPictures[i]!, { ms, inFrame }))
   else rest.push(...pictures)
   if (cards.length === fromCards.length) {
     // They stand in another order in the talk: texts before files.
@@ -50,14 +54,14 @@ export function lift(row: Element, words: Element, left: Leaving | undefined, in
         ),
         1,
       )
-      flights.push(moving(card, from!.box, inFrame))
+      flights.push(moving(card, from!.box, { ms, inFrame }))
     }
   } else rest.push(...cards)
   const lines = [...notes]
   for (const card of all.filter((one) => !cards.includes(one))) {
     const i = lines.findIndex(({ name }) => name === cardName(card))
     const [note] = i < 0 ? [] : lines.splice(i, 1)
-    if (note) flights.push(unfolding(card, note, inFrame))
+    if (note) flights.push(unfolding(card, note, { ms, inFrame }))
     else rest.push(card)
   }
   const said = bubble ?? rest.at(-1)
@@ -65,23 +69,25 @@ export function lift(row: Element, words: Element, left: Leaving | undefined, in
     const b = said.getBoundingClientRect()
     const w = words.getBoundingClientRect()
     const from = `${w.left + 4 - b.left}px ${w.top + w.height / 2 - (b.top + b.height / 2)}px`
-    for (const part of rest) flights.push(() => animate(part, slide(from, GLIDE), { ms: duration.pop * 1000, inFrame }))
+    for (const part of rest)
+      flights.push(() => animate(part, slide(from, GLIDE), { ms: wayMs(way, duration.pop), inFrame }))
   }
   // Everything is measured before anything moves.
   for (const fly of flights) fly()
 }
 
+type Timing = { ms: number; inFrame: boolean }
+
 const isIn = (what: Element | null, part: Element) => what !== null && part.contains(what)
 
 /** A card keeps its size. One that is something else in the talk, as a video, comes out of the place of its card. */
-function moving(card: Element, from: DOMRect, inFrame: boolean): () => void {
+function moving(card: Element, from: DOMRect, timing: Timing): () => void {
   const to = card.getBoundingClientRect()
   const translate = `${from.left - to.left}px ${from.top - to.top}px`
-  const ms = duration.glide * 1000
   if (Math.abs(to.height - from.height) <= SAME) {
     // One that is wider in the talk opens to that, or it would hang out of the screen at first.
     const more = Math.max(0, to.width - from.width)
-    if (more === 0) return () => animate(card, slide(translate, GLIDE), { ms, inFrame })
+    if (more === 0) return () => animate(card, slide(translate, GLIDE), timing)
     // The last part of a message is in a box with its time, and a video in one that opens. They have no corners.
     let itself = card
     while (itself.matches('[data-slot="sent-last"], [data-slot="sent-media"]') && itself.firstElementChild)
@@ -89,18 +95,18 @@ function moving(card: Element, from: DOMRect, inFrame: boolean): () => void {
     const corner = getComputedStyle(itself).borderTopLeftRadius
     const small = { translate, clipPath: `inset(0px ${more}px 0px 0px round ${corner})`, easing: GLIDE }
     const there = { translate: "0 0", clipPath: `inset(0px 0px 0px 0px round ${corner})` }
-    return () => animate(card, [small, there], { ms, inFrame })
+    return () => animate(card, [small, there], timing)
   }
   const small = { translate, scale: from.height / to.height, opacity: 0, transformOrigin: "0 0", easing: GLIDE }
   const there = { translate: "0 0", scale: 1, opacity: 1, transformOrigin: "0 0" }
-  return () => animate(card, [small, there], { ms, inFrame })
+  return () => animate(card, [small, there], timing)
 }
 
 /**
  * What an App tells was a line, half as high as its card: the card grows out of that. The line's words go first, and its
  * ground and icon once the card is there, as wide as that by then.
  */
-function unfolding(card: Element, { box: from, line }: LeavingNote, inFrame: boolean): () => void {
+function unfolding(card: Element, { box: from, line }: LeavingNote, timing: Timing): () => void {
   const to = card.getBoundingClientRect()
   // The last part of a message is in a box with its time, which stands before it.
   const { left } = (card.querySelector('[data-slot="attached-file"]')?.parentElement ?? card).getBoundingClientRect()
@@ -122,8 +128,7 @@ function unfolding(card: Element, { box: from, line }: LeavingNote, inFrame: boo
   lines.style.cssText = `position:absolute;left:0;top:0;width:${from.width}px;padding:0;transform-origin:0 0`
   lines.append(line)
   return () => {
-    const ms = duration.glide * 1000
-    animate(card, [small, { opacity: 0, offset: READ }, { opacity: 1, offset: SEEN }, there], { ms, inFrame })
+    animate(card, [small, { opacity: 0, offset: READ }, { opacity: 1, offset: SEEN }, there], timing)
     card.before(lines) // under it
     const own = lines.getBoundingClientRect()
     const corner = getComputedStyle(line).borderTopLeftRadius
@@ -143,13 +148,13 @@ function unfolding(card: Element, { box: from, line }: LeavingNote, inFrame: boo
       opacity: 0,
       clipPath: gone.clipPath,
     }
-    const goes = animate(lines, [begins, stays, gone, ends], { ms, inFrame })
+    const goes = animate(lines, [begins, stays, gone, ends], timing)
     for (const word of lines.querySelectorAll("span, b, [data-slot='shared-note-remove']"))
-      animate(word, [{ opacity: 1 }, { opacity: 0, offset: READ }, { opacity: 0 }], { ms, inFrame })
+      animate(word, [{ opacity: 1 }, { opacity: 0, offset: READ }, { opacity: 0 }], timing)
     if (icon && toIcon) {
       const x =
         (middle(toIcon) - left) * scale - (middle(icon.getBoundingClientRect()) - lines.getBoundingClientRect().left)
-      animate(icon, [{ translate: "0 0", easing: GLIDE }, { translate: `${x}px 0` }], { ms, inFrame })
+      animate(icon, [{ translate: "0 0", easing: GLIDE }, { translate: `${x}px 0` }], timing)
     }
     goes.onfinish = goes.oncancel = () => lines.remove()
   }
@@ -158,7 +163,7 @@ function unfolding(card: Element, { box: from, line }: LeavingNote, inFrame: boo
 const middle = ({ left, width }: DOMRect) => left + width / 2
 
 /** The small one is cut to a square: what is cut off comes as it grows. */
-function growing(tile: Element, { box: from, picture }: Leaving["parts"][number], inFrame: boolean): () => void {
+function growing(tile: Element, { box: from, picture }: Leaving["parts"][number], timing: Timing): () => void {
   const to = tile.getBoundingClientRect()
   const corner = Number.parseFloat(getComputedStyle(tile).borderTopLeftRadius) || 0
   const scale = Math.max(from.width / to.width, from.height / to.height)
@@ -173,7 +178,7 @@ function growing(tile: Element, { box: from, picture }: Leaving["parts"][number]
   }
   const there = { translate: "0 0", scale: 1, clipPath: `inset(0px 0px round ${corner}px)`, transformOrigin: "0 0" }
   return () => {
-    const flight = animate(tile, [small, there], { ms: duration.glide * 1000, inFrame })
+    const flight = animate(tile, [small, there], timing)
     if (picture && isOnItsWay(tile)) cover(tile, picture, flight)
   }
 }

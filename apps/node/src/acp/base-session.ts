@@ -43,7 +43,7 @@ import { Allowances } from "../mcp/allowances";
 import { SessionApps } from "../mcp/session-apps";
 import { plainPath } from "../programs";
 import type { ConfigStore } from "../store/config";
-import type { BackTo, SessionRecord, SessionStore } from "../store/session-store";
+import { type BackTo, CUT, lastPlaceOf, type SessionRecord, type SessionStore } from "../store/session-store";
 import type { SuggestedApps } from "../store/suggested-apps";
 import type { Awake } from "./awake";
 import type { AgentKeeper } from "./agent-keeper";
@@ -526,6 +526,14 @@ export abstract class BaseSession {
     const { events } = this;
     const apps = [...events.only(["app"], at)].flatMap((event) => (event.type === "app" ? [event.app.id] : []));
     const { seq } = events.at(at)!;
+    // Its log is not the one any more that they have.
+    if (this.record.twins) {
+      this.record.twins = Object.fromEntries(Object.entries(this.record.twins).filter(([, twin]) => twin.seq < seq));
+      this.setSession({ wasOn: lastPlaceOf(this.record.twins) });
+    }
+    // Nor the one that another computer may have been given, which has not said so yet.
+    const { leaving } = this.record;
+    if (leaving && leaving.seq >= seq) this.record.leaving = { ...leaving, seq: CUT };
     this.allowances.over(() => {
       events.cut(at);
       this.#events = undefined;

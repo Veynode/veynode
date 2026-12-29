@@ -11,12 +11,12 @@ import type {
   StoreApp,
 } from "./apps";
 import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
-import type { Computer, OnlyControlled, Route } from "./computers";
+import type { Computer, Localhost, OnlyControlled, Route } from "./computers";
 import type { Appearance, Config } from "./config";
 import type { DiskAbout, DiskCopy, DiskFolder, DiskFound, DiskPlaces, DiskTree, FileWanted, InTrash } from "./disk";
 import type { Notice, NoticesLet } from "./notices";
 import type { Size } from "./pictures";
-import type { ChosenIcon, Method, PromptContent } from "./requests";
+import type { ChosenIcon, Method, Params, PromptContent } from "./requests";
 import type {
   Agent,
   AgentInfo,
@@ -75,6 +75,48 @@ export type Results = {
   "session/edit": null;
   /** `prompt`: the one it was begun from, which is not in it. Empty for a copy of the whole chat. */
   "session/branch": { session: Session; prompt: PromptContent[] };
+  /** As it is on the other computer. */
+  "session/move": Session;
+  "session/move_when_done": null;
+  /** `gone`: the chat it is there. `waits`: it goes when its agent is done. `asks`: it stays until the person has chosen. */
+  "session/move_back": { is: "gone"; chat: string } | { is: "waits" } | { is: "asks" };
+  "session/stay": null;
+  /**
+   * Null: no copy of the repository is known there. `env`: files such as `.env`, which Git ignores here, by their paths
+   * in the repository. `installs`: the command that gets the packages of the project. `elsewhere`: what another program
+   * does in it, such as its agent in a terminal. The chat can only go after that. `stays`: what does not go along, in words.
+   * `asks`: why it does not go back to where it was last without the person, in whole sentences.
+   */
+  "session/places":
+    | (PlacesThere & {
+        env: string[];
+        installs?: string | undefined;
+        elsewhere?: "works" | "asks" | undefined;
+        stays: string[];
+        asks: string[];
+        back?: (NonNullable<PlacesThere["back"]> & BackThere) | undefined;
+      })
+    | null;
+  /**
+   * `has`: which of the commits are there. `agents`: those that are there. Of `back`, `agent`: the one it has there,
+   * `env`: the files that were asked for, as hashes, `lock`: the command that installs, with the hash of the lock file.
+   */
+  "session/find_copy":
+    | (PlacesThere & {
+        has: string[];
+        agents: string[];
+        back?:
+          | (NonNullable<PlacesThere["back"]> & {
+              agent: string;
+              env: Record<string, string>;
+              lock?: string | undefined;
+            })
+          | undefined;
+      })
+    | null;
+  "session/take": Session;
+  /** Null: it never came. */
+  "session/taken": Session | null;
   "session/cancel": null;
   "session/shell": null;
   "session/prompts": string[];
@@ -170,6 +212,9 @@ export type Results = {
   "disk/status": DiskAccess | null;
   /** null: there is no connection to it. */
   "computer/route": Route | null;
+  "localhost/open": { url: string };
+  "localhost/close": null;
+  "localhost/give": null;
   "disk/settings": null;
   "disk/restart": null;
   "computer_use/stop": null;
@@ -258,6 +303,8 @@ export type Results = {
   "disk/piece": null;
   "folder/list": Folder;
   "folder/create": Folder;
+  "folder/project": Params<"folder/same"> | null;
+  "folder/same": string | null;
   "folder/icon": null;
   "notices/set": null;
   "notices/remove": null;
@@ -356,6 +403,32 @@ export type DesktopApp = { id: string; name: string; runs: boolean };
 /** `data` is base64. */
 export type DesktopPicture = { data: string; mimeType: string };
 
+/**
+ * Where a chat from another computer can go on. `copy`: the repository as it is there. `beside`: the new folder there
+ * would be, or one with a number behind it. `taken`: why it cannot work in the copy itself. `back`: the chat it was there
+ * before, with its folder, and why it cannot go back to that: the folder or the chat `there` have changed since, or
+ * the one `here` is on another branch or has lost commits.
+ */
+export type PlacesThere = {
+  copy: string;
+  beside: string;
+  taken?: "changes" | "work" | undefined;
+  back?:
+    | { chat: string; folder: string; taken?: "changes" | "work" | "chat" | "branch" | "unread" | undefined }
+    | undefined;
+};
+
+/**
+ * How a file such as `.env` differs from the one where a chat was before: there is none there, only the one here has
+ * `changed` since both were the same, or `both` have.
+ */
+export type EnvChange = { path: string; is: "new" | "changed" | "both" };
+/** `agent`: the one that would go on there. `installs`: the command, if the lock file there is another one. */
+type BackThere = { agent: string; env: EnvChange[]; installs?: string | undefined };
+
+/** How much of a chat, with its changes, has left for the other computer. With all of it that one still lays it out. */
+export type MoveSent = { sessionId: string; done: number; bytes: number };
+
 /** What a node sends: the answer to a request, or something that happened. */
 export type NodeMessage =
   | { id: number; result: Results[Method] }
@@ -382,6 +455,8 @@ export type NodeMessage =
       computerUse: ComputerUse | null;
       /** Whether it has what it takes for agents to use its apps. `config.computerUse` says whether they may. */
       hasScreen: boolean;
+      /** Its id in the account, by which the others know it. Undefined without an account, and from a node before 129. */
+      device?: string | undefined;
       /** What this computer's system calls it. The person may call it something else: `Config.name`. */
       name: string;
       /** Undefined from a node before 0.2.0-beta.22, and as `global`. */
@@ -405,6 +480,8 @@ export type NodeMessage =
       here?: string | undefined;
       /** Only where this computer itself is only controlled, and told only to a page on it. */
       controlled?: OnlyControlled | undefined;
+      /** Undefined from a node before 127, and for a page that another computer brought. */
+      localhosts?: Localhost[];
     }
   /** A session is new or its line in the list changed. */
   | { event: "session"; session: Session }
@@ -433,12 +510,16 @@ export type NodeMessage =
       here?: string | undefined;
       controlled?: OnlyControlled | undefined;
     }
+  /** All that is open now with `localhost/open`. */
+  | { event: "localhosts"; localhosts: Localhost[] }
   /** An agent began to use this computer's apps, or is done with it. */
   | { event: "computer_use"; using: ComputerUse | null }
   /** The person at that computer ended what the agent of this session does there. For the computer the session is on. */
   | { event: "computer_use_stopped"; sessionId: string }
   /** All files that are on their way here, and for a moment those that have come. */
   | { event: "copies"; copies: DiskCopy[] }
+  /** The chats that are being sent to another computer now, once that takes a moment. */
+  | { event: "moves"; moves: MoveSent[] }
   /** Of the files that this page gives on that channel. */
   | { event: "file_wanted"; channel: number; want: FileWanted }
   /** A desktop's channel has ended. `taken`: another page has the control now. */

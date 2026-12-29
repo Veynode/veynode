@@ -10,6 +10,8 @@ export type Elsewhere = {
   isOpen: boolean;
   /** That one is in the middle of a turn, or waits there for an answer. */
   works: boolean;
+  /** It waits there for an answer of the person's, as far as the agent says so. */
+  asks?: boolean;
 };
 
 const home = () => process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
@@ -30,7 +32,12 @@ export async function claudeElsewhere(sessionId: string, cwd: string, root = hom
   const running = join(root, "sessions");
   const names = (await readdir(running).catch(() => [])).filter((name) => /^\d+\.json$/.test(name));
   const others = (await Promise.all(names.map((name) => statusIn(join(running, name), sessionId)))).filter(Boolean);
-  return { changedAt: log.mtimeMs, isOpen: others.length > 0, works: others.some((status) => status !== "idle") };
+  return {
+    changedAt: log.mtimeMs,
+    isOpen: others.length > 0,
+    works: others.some((status) => status !== "idle"),
+    asks: others.includes("waiting"),
+  };
 }
 
 /** What a Claude Code that is not Veynode's says it does in that session. */

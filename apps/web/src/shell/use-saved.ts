@@ -23,6 +23,7 @@ type Preference =
   | "notices"
   | "notices-offered"
   | "phone-offered"
+  | "allow-closed"
   | "moved-seen"
   | "install-offered"
   | "disk-column"
@@ -36,11 +37,14 @@ type Preference =
   | "desktop-microphone"
   | "desktop-shortcuts"
   | "desktop-zoom-hint"
+  | "desktop-slide-hint"
   | "tablet-trackpad"
   | "tablet-ways"
   | "tablet-mouse-hint"
   | "trackpad-found"
   | "unsaved-code"
+  | "move-brings-env"
+  | "move-installs"
 
 /** Where a preference is in `localStorage`. */
 export const savedKey = (preference: Preference) => KEPT_AS + preference

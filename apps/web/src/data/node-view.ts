@@ -8,7 +8,9 @@ import {
   type DiskCopy,
   type FolderIcons,
   type GlobalTabs,
+  type Localhost,
   type McpServerInfo,
+  type MoveSent,
   type OnlyControlled,
   type Running,
   type ScheduledTask,
@@ -55,6 +57,8 @@ export type NodeView = {
   computerUse: ComputerUse | null
   /** What the system of its computer calls it. Empty until it said so. For a person it is the name of its `Place`. */
   name: string
+  /** Its id in the account. Undefined without one, until it said so, and from one before 129. */
+  device: string | undefined
   /** Undefined until it said so, and from one before 0.2.0-beta.22. */
   system: DesktopSystem | undefined
   /** Undefined until it said so. */
@@ -67,6 +71,8 @@ export type NodeView = {
   computers: Computer[]
   /** The id that those know it by. */
   here: string | undefined
+  /** What of others is at its `localhost` now. Told only to who may sit at it, and by none before 127. */
+  localhosts: Localhost[]
   /** That computer is only controlled. Told only to its own pages. */
   controlled: OnlyControlled | undefined
   /** What can show web pages there. Undefined until it said so. */
@@ -77,6 +83,8 @@ export type NodeView = {
   scheduled: ScheduledTask[] | undefined
   /** The files that are on their way to it, and for a moment those that have come. */
   copies: DiskCopy[]
+  /** The chats that are on their way from there. */
+  moves: MoveSent[]
   /** Undefined until it said so. */
   global: GlobalTabs | undefined
   /** What runs beside its chats, some of which may be gone or have nothing any more: see shell/running.ts. Undefined until it said so, and from one before 79. */
@@ -102,17 +110,20 @@ export const nothingYet: NodeView = {
   config: defaultConfig,
   computerUse: null,
   name: "",
+  device: undefined,
   system: undefined,
   hasDesktop: undefined,
   canPreventSleep: false,
   dragsOut: false,
   computers: [],
   here: undefined,
+  localhosts: [],
   controlled: undefined,
   webEngines: undefined,
   update: undefined,
   scheduled: undefined,
   copies: [],
+  moves: [],
   global: undefined,
   running: undefined,
 }
@@ -147,17 +158,21 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
         config: wholeConfig(event.config),
         computerUse: event.computerUse,
         name: event.name,
+        device: event.device,
         system: event.system,
         hasDesktop: event.hasDesktop,
         canPreventSleep: event.canPreventSleep ?? false,
         dragsOut: event.dragsOut ?? false,
         computers: event.computers,
         here: event.here,
+        localhosts: event.localhosts ?? [],
         controlled: event.controlled,
         webEngines: event.webEngines,
         update: event.update,
         scheduled: event.scheduled,
         copies: event.copies ?? [],
+        // It tells of them again in a moment.
+        moves: [],
         global: event.global,
         running: event.running,
       }
@@ -190,10 +205,14 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
       return { scheduled: event.scheduled }
     case "copies":
       return { copies: event.copies }
+    case "moves":
+      return { moves: event.moves }
     case "config":
       return { config: wholeConfig(event.config) }
     case "computers":
       return { computers: event.computers, here: event.here, controlled: event.controlled }
+    case "localhosts":
+      return { localhosts: event.localhosts }
     case "computer_use":
       return { computerUse: event.using }
     case "folder_icons":

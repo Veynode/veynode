@@ -322,7 +322,7 @@ export function nearElse(near: Dial, rtc: Dial | undefined): Dial {
       signal: (message) => line.signal(message),
       send: (bytes) => line.send(bytes),
       by: () => line.by?.() ?? "straight",
-      widen: () => line.widen?.() ?? false,
+      widen: (then) => line.widen?.(then) ?? false,
       close: (end) => {
         clearTimeout(late);
         if (performance.now() - openAt > GOOD_MS) retries = 0;
@@ -352,7 +352,7 @@ export const either =
         line?.signal(message);
       },
       send: (bytes) => line!.send(bytes),
-      widen: () => line?.widen?.() ?? false,
+      widen: (then) => line?.widen?.(then) ?? false,
       close: (end) => line?.close(end),
     };
   };

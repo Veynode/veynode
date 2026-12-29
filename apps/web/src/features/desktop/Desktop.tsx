@@ -6,16 +6,28 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai"
 import {
   CameraIcon,
   ChevronLeft,
+  ChevronRight,
   CircleQuestionMarkIcon,
   ClipboardIcon,
   CommandIcon,
+  LayoutGridIcon,
   MaximizeIcon,
   MinimizeIcon,
   MonitorIcon,
   MousePointer2Icon,
 } from "lucide-react"
-import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
+import {
+  type CSSProperties,
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 
+import { HOSTED } from "../../data/hosted"
 import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { allowComputerUse, computerUseQuery, computerUsers, useStopComputerUse } from "../../shell/computer-use"
@@ -24,13 +36,13 @@ import { areKeysFree } from "../../shell/keys-free"
 import { microphoneQuery } from "../../shell/microphone"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, TitleBar } from "../../shell/Page"
-import { LeaveHint, MouseHint, TouchHint, WayHint, ZoomHint } from "../../shell/pad/hints"
+import { LeaveHint, MouseHint, SlideHint, TouchHint, WayHint, ZoomHint } from "../../shell/pad/hints"
 import { isIpad } from "../../shell/install"
 import { Pointer, type Shape } from "../../shell/pad/Pointer"
 import { TouchPad } from "../../shell/pad/TouchPad"
 import { tabletPadAtom, useTablet } from "../../shell/pad/use-tablet"
 import { useView } from "../../shell/pad/use-view"
-import { seenOf, type Size, type View, wholeScale } from "../../shell/pad/view"
+import { NEARLY, seenOf, type Size, type View, wholeScale } from "../../shell/pad/view"
 import { newsOf } from "../../shell/reach"
 import { isMac, written } from "../../shell/shortcuts"
 import { useFullScreen } from "../../shell/use-full-screen"
@@ -40,10 +52,10 @@ import { useWork } from "./Choice"
 import { FullScreenBar } from "./FullScreenBar"
 import { cssOf, shapeOf } from "./pointer-shape"
 import { type DesktopScreen, openScreen } from "./screen"
-import { isSameComputer } from "./same-computer"
+import { isSameComputer } from "../../shell/same-computer"
 import { ScrollStick } from "./ScrollStick"
 import { SoundPanel } from "./SoundPanel"
-import { type ChatBeside, openDesktopAtom, type OpenDesktop } from "./shortcuts"
+import { type ChatBeside, openDesktopAtom, type OpenDesktop, pressKeys, SPACES } from "./shortcuts"
 import { TouchKeys } from "./TouchKeys"
 import { type Stream, useHands } from "./use-hands"
 import { Shelf } from "../bench/disk/Shelf"
@@ -59,6 +71,9 @@ const mirrors = new Map<string | undefined, boolean>()
 
 /** Buttons on one ground. One that is on has its own. */
 const GROUP = "flex w-fit rounded-lg bg-muted [&>:not([data-on])]:bg-transparent"
+
+/** Of `SPACES`. */
+const SPACE_ICONS = [<ChevronLeft key="left" />, <LayoutGridIcon key="all" />, <ChevronRight key="right" />]
 
 /**
  * The screen of a computer the person does not sit at. Whoever looks at it controls it, until they look at something else or another page is
@@ -231,7 +246,7 @@ export function Desktop({
     const one = openScreen(
       there.desktop,
       picture,
-      { control, comesBack, display },
+      { control, comesBack, display, far: HOSTED ? place.id : undefined },
       {
         sized: (now) => {
           size.current = now
@@ -310,12 +325,15 @@ export function Desktop({
     system,
     send: (input) => screen.current?.send(input),
     onOutside,
+    isWhole: () => {
+      const [box, picture, now] = [frame.current?.getBoundingClientRect(), size.current, view.now()]
+      return !box || !picture || !now || now.scale <= wholeScale(box, picture) * NEARLY
+    },
     onPoint: view.point,
     onZoom: view.zoom,
     onLook: view.move,
     onMouse: setMouse,
     onPush: view.push,
-    isCut: view.isCut,
     onDrag: setDrags,
     onLeave: () => {
       const buttons = [...(root.current?.querySelectorAll("button") ?? [])]
@@ -508,6 +526,14 @@ export function Desktop({
         )}
     </>
   )
+  // Only with a mouse: the system here keeps those keys and swipes for itself. On a phone a finger slides on the picture.
+  const spaces = looksActive && system !== "linux" && (
+    <div role="group" aria-label="Spaces" className={`${GROUP} @max-[440px]/desk:hidden`}>
+      {SPACES.map(({ name, [system]: keys }, i) => (
+        <Fragment key={name}>{keys && tool(name, SPACE_ICONS[i], () => pressKeys(keys, press))}</Fragment>
+      ))}
+    </div>
+  )
   const shortcuts = looksActive && tool("Shortcuts", <CommandIcon />, () => navigator.openOverlay("desktop-shortcuts"))
   const guide = tool("How to use", <CircleQuestionMarkIcon />, () => navigator.openOverlay("desktop-guide"))
   const clipboard =
@@ -550,6 +576,7 @@ export function Desktop({
           <>
             {notice}
             <FullScreenBar>
+              {spaces}
               {tools}
               {clipboard}
               {shortcuts}
@@ -559,6 +586,7 @@ export function Desktop({
         ) : (
           bar(
             <div className="contents pointer-coarse:hidden">
+              {spaces}
               {tools}
               {clipboard}
               {shortcuts}
@@ -586,7 +614,7 @@ export function Desktop({
           className={`size-full origin-top-left object-contain ${shown ? "" : "invisible"} ${active ? "touch-none" : ""}`}
         />
         {looksActive && <Pointer ref={pointer} shape={pointerShape} drags={drags} isMouse={isMouse} />}
-        {looksActive && shown && !isTablet && <ZoomHint />}
+        {looksActive && shown && !isTablet && (system === "linux" ? <ZoomHint /> : <SlideHint />)}
         {looksActive && shown && isTablet && isMouse && <MouseHint />}
         {looksActive && shown && isTablet && !isPad && !isMouse && <TouchHint hasSpaces={system === "mac"} />}
         {looksActive && isTablet && changes > 0 && (

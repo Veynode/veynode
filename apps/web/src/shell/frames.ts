@@ -53,6 +53,10 @@ export function readFrame(bytes: Uint8Array): Frame | undefined {
   }
 }
 
+/** When a frame was taken, in ms by the clock of its computer. */
+export const takenAt = (frame: Uint8Array): number =>
+  Number(new DataView(frame.buffer, frame.byteOffset, frame.byteLength).getBigUint64(HEAD + 4)) / 1000
+
 /** The codec's name for a decoder, from the settings a key frame starts with. */
 export function codecOf(data: Uint8Array): string | undefined {
   for (let i = 0; i + 6 < data.length; i++)

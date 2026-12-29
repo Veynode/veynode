@@ -3,8 +3,12 @@ import type { ReactNode } from "react"
 
 import { RETRYING } from "./failures"
 import {
+  type AskFirst,
+  AskFirstContext,
   ChangeModelContext,
   ChatContext,
+  type DrawComputer,
+  DrawComputerContext,
   type GoOn,
   GoOnContext,
   type OnRetry,
@@ -44,8 +48,12 @@ export type RowParts = {
   sent?: SentActions | undefined
   /** Goes to another chat. Keep it the same function. */
   onChat?: ((id: string) => void) | undefined
+  /** Draws the icon of the computer a chat went to or came from. Keep it the same function. */
+  drawComputer?: DrawComputer | undefined
   /** Opens what chooses the model. Without it there is none to choose. */
   onChangeModel?: (() => void) | undefined
+  /** Without it the agent asks already, or cannot. Keep it the same as long as that is. */
+  askFirst?: AskFirst | undefined
   /** Without it the session cannot go on by itself after a limit. */
   goOn?: GoOn | undefined
   /** Keep it the same function: every item gets it. */
@@ -78,6 +86,7 @@ export function RowContexts({
   onRetry,
   onSignIn,
   onChangeModel,
+  askFirst,
   goOn,
   readWhole,
   drawPicture,
@@ -88,6 +97,7 @@ export function RowContexts({
   onShown,
   sent,
   onChat,
+  drawComputer,
   children,
 }: Pick<
   RowParts,
@@ -95,6 +105,7 @@ export function RowContexts({
   | "onRetry"
   | "onSignIn"
   | "onChangeModel"
+  | "askFirst"
   | "goOn"
   | "readWhole"
   | "drawPicture"
@@ -105,6 +116,7 @@ export function RowContexts({
   | "onShown"
   | "sent"
   | "onChat"
+  | "drawComputer"
 > & {
   items: Timeline["items"]
   children: ReactNode
@@ -125,7 +137,11 @@ export function RowContexts({
                         <OpenMediaContext value={onMedia ?? null}>
                           <OpenShownContext value={onShown ?? null}>
                             <SentActionsContext value={sent ?? null}>
-                              <ChatContext value={onChat ?? null}>{children}</ChatContext>
+                              <ChatContext value={onChat ?? null}>
+                                <DrawComputerContext value={drawComputer ?? null}>
+                                  <AskFirstContext value={askFirst ?? null}>{children}</AskFirstContext>
+                                </DrawComputerContext>
+                              </ChatContext>
                             </SentActionsContext>
                           </OpenShownContext>
                         </OpenMediaContext>

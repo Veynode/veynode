@@ -108,6 +108,10 @@ Claude Code also needs Anthropic's Claude Agent SDK here, which is not ours to p
 
 The first time, `vn desktop` gets Electron (121 MB, 271 MB on the disk), which also shows web pages in a tab beside a chat, such as what the agent is building. In a browser those tabs can use Chrome, Edge, Brave or Chromium instead, where one is installed: Settings, Browser.
 
+File, New Window (⇧⌘N, or Ctrl+Shift+N) opens one more window, and "Open in new window" in the menu of a chat shows that chat in its own. A web page is in one window at a time: the other says so, and has a button that brings it there.
+
+A `localhost` page of another computer can also open in your own browser: "Open in my browser" in the ⋯ menu of its tab. Veynode has to run on the computer you sit at. While it is open, Running has a row for it, with Stop.
+
 ## The screen of a Linux computer
 
 It needs X11, and nothing more to install. Under Wayland it does not work: where the login screen offers a session with X11 or "Xorg", choose that one.

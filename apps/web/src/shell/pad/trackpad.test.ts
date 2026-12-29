@@ -151,6 +151,39 @@ test("three fingers drag, by what they go together", () => {
   expect(did).toEqual(["hold", "move 0 10", "move 0 10", "move 0 10", "let go"])
 })
 
+describe("one finger where it slides", () => {
+  const slide = (by: { x: number; y: number }, lost = false) => {
+    did = []
+    const on = trackpad({
+      move: (x, y) => did.push(`move ${x} ${y}`),
+      scroll: (x, y) => did.push(`scroll ${x} ${y}`),
+      zoom: () => did.push("zoom"),
+      click: (button) => did.push(`click ${button}`),
+      hold: (down) => did.push(down ? "hold" : "let go"),
+      swipe: (way) => did.push(`swipe ${way}`),
+      slide: (way) => did.push(`slide ${way}`),
+      slides: () => true,
+    })
+    on.down(1, { x: 0, y: 0 })
+    on.move(1, { x: by.x / 2, y: by.y / 2 })
+    on.move(1, by)
+    on.up(1, lost)
+    return did
+  }
+
+  test("slides once, moves nothing, and does nothing when it was not meant", () => {
+    expect(slide({ x: -120, y: 10 })).toEqual(["slide left"])
+    expect(slide({ x: 5, y: -120 })).toEqual(["slide up"])
+    expect(slide({ x: 40, y: 0 })).toEqual([])
+    expect(slide({ x: 100, y: 90 })).toEqual([])
+    expect(slide({ x: -120, y: 0 }, true)).toEqual([])
+  })
+
+  test("still taps when it has only rolled over its tip", () => {
+    expect(slide({ x: 8, y: 0 })).toEqual(["click 1"])
+  })
+})
+
 describe("three fingers", () => {
   type Go = { x?: number; y?: number }
   /** They land `apart` ms from each other, go in steps, each by its own or all by the same, and leave. */

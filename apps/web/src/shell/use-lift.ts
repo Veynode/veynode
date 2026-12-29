@@ -1,14 +1,25 @@
 import { type DragControls, useDragControls } from "@veynode/ui"
-import { type MouseEvent, type PointerEvent, type TouchEvent, useEffect, useEffectEvent, useRef, useState } from "react"
+import {
+  type MouseEvent,
+  type PointerEvent,
+  type RefObject,
+  type TouchEvent,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react"
 
 /** How long a finger rests on it to lift it; before that it scrolls the list. */
 const LIFT = 250
-/** How far it may tremble meanwhile. */
-const SLOP = 8
+/** How far it may tremble, before and after. */
+export const SLOP = 8
 
 type Options = {
   /** Which way its list goes. */
   axis: "x" | "y"
+  /** What it cannot be dragged out of. */
+  within: RefObject<HTMLElement | null>
   onLift?: () => void
   /** Whether it is to be kept: not after Escape, or once its menu came. */
   onDrop: (keep: boolean) => void
@@ -19,15 +30,14 @@ type Options = {
  * `Reorder.Item` that moves, `handle` for the part that is pressed. Whatever scrolls the list keeps still while
  * something in it is `data-lifted`.
  *
- * A long press is also how a finger asks for the menu. That comes when the finger lets go of a row it did not drag:
- * before, there is no telling which of the two it will be, and no hurry to begin.
+ * A long press is also how a finger asks for the menu. It comes while the finger is still down, unless that has set off
+ * with the row by then, or as soon as it lets go of a lifted one: what was lifted is never opened as by a tap.
  */
-export function useLift({ axis, onLift, onDrop }: Options) {
+export function useLift({ axis, within, onLift, onDrop }: Options) {
   const controls: DragControls = useDragControls()
-  /** A finger that has not lifted it yet: where it came down, and its last event. */
-  const press = useRef<{ x: number; y: number; timer: number; last: globalThis.PointerEvent } | undefined>(undefined)
-  /** A finger is on it, and whether it was there long enough for the menu. */
-  const finger = useRef<{ wantsMenu: boolean } | undefined>(undefined)
+  /** A finger that has not moved yet: how it came down, and whether it was there long enough to lift the row. */
+  const press = useRef<{ down: globalThis.PointerEvent; timer: number; isLifted: boolean } | undefined>(undefined)
+  const isTouched = useRef(false)
   const pressed = useRef<{ by: Element; pointer: number } | undefined>(undefined)
   /** Its menu came with this press. */
   const opened = useRef(false)
@@ -53,13 +63,13 @@ export function useLift({ axis, onLift, onDrop }: Options) {
     setCanDrag(false)
     if (dragged.current) onDrop(false)
   }
-  /** Its menu is asked for. False: later, if at all. */
+  /** Its menu is asked for. False: not now, as the finger moves, or has it already. */
   const onMenu = () => {
-    if (finger.current) {
-      finger.current.wantsMenu = true
-      return false
-    }
-    cancel()
+    if (isTouched.current) {
+      if (!press.current?.isLifted) return false
+      // It stays lifted until the finger goes, so that the list does not scroll under the menu.
+      press.current = undefined
+    } else cancel()
     opened.current = true
     return true
   }
@@ -94,6 +104,9 @@ export function useLift({ axis, onLift, onDrop }: Options) {
     onMenu,
     item: {
       drag: canDrag && axis,
+      // With one Motion watches the size of the list for each row, and as that changes takes a row that glides off its way
+      // for a frame.
+      dragConstraints: canDrag && within,
       dragListener: false,
       dragControls: controls,
       dragElastic: 0,
@@ -117,33 +130,38 @@ export function useLift({ axis, onLift, onDrop }: Options) {
       onPointerDown: (e: PointerEvent) => {
         dragged.current = false
         opened.current = false
-        finger.current = undefined
+        isTouched.current = false
         if (e.button !== 0 || (e.target as Element).closest("input, [data-close]")) return
         kept.current = true
         setCanDrag(true)
         pressed.current = { by: e.currentTarget, pointer: e.pointerId }
         if (e.pointerType !== "touch") return controls.start(e)
-        finger.current = { wantsMenu: false }
+        isTouched.current = true
         const timer = window.setTimeout(() => {
-          const { last } = press.current!
-          press.current = undefined
+          press.current!.isLifted = true
           setUp(true)
           // To be felt, where the device can.
           navigator.vibrate?.(10)
-          controls.start(last)
         }, LIFT)
-        press.current = { x: e.clientX, y: e.clientY, timer, last: e.nativeEvent }
+        press.current = { down: e.nativeEvent, timer, isLifted: false }
       },
       // A finger that moves before the row is lifted scrolls the list.
       onPointerMove: (e: PointerEvent) => {
         if (!press.current) return
-        press.current.last = e.nativeEvent
-        if (Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > SLOP) letGo()
+        const { down, isLifted } = press.current
+        const right = Math.abs(e.clientX - down.clientX)
+        const along = Math.abs(e.clientY - down.clientY)
+        if (Math.hypot(right, along) <= SLOP) return
+        // A row of a list only goes up and down: sideways it is swiped.
+        if (!isLifted || (axis === "y" && right >= along)) return letGo()
+        press.current = undefined
+        // As if from where the finger came down, so that the row is under it.
+        controls.start(down)
       },
       onPointerUp: (e: PointerEvent) => {
+        const asks = press.current?.isLifted
+        isTouched.current = false
         letGo()
-        const asks = finger.current?.wantsMenu && !dragged.current
-        finger.current = undefined
         if (!asks) return
         const { clientX, clientY } = e
         e.currentTarget.dispatchEvent(
@@ -153,7 +171,7 @@ export function useLift({ axis, onLift, onDrop }: Options) {
       // The finger that opened the menu does not tap as well.
       onTouchEnd: (e: TouchEvent) => opened.current && e.preventDefault(),
       onPointerCancel: () => {
-        finger.current = undefined
+        isTouched.current = false
         cancel()
       },
       // What was dragged is not opened as well.

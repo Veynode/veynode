@@ -19,7 +19,7 @@ export type Attending = {
 
 type Told = { isBusy: boolean; asked?: string | undefined };
 /** `asked`: the question that waits. Without one the agent is done. */
-type Waiting = { at: number; asked?: string | undefined };
+type Waiting = { at: number; asked?: string | undefined; notice?: Notice };
 
 type Options = {
   pages: () => Iterable<Attending>;
@@ -76,6 +76,13 @@ export class Notices {
     this.look();
   }
 
+  /** Its agent was done, and now it goes on elsewhere: that is what is said of it then. */
+  gone(sessionId: string, notice: Notice): void {
+    const waits = this.#waiting.get(sessionId);
+    if (!waits || waits.asked !== undefined) return;
+    this.#waiting.set(sessionId, { at: Date.now(), notice });
+  }
+
   forget(sessionId: string): void {
     this.#told.delete(sessionId);
     this.#waiting.delete(sessionId);
@@ -101,20 +108,22 @@ export class Notices {
       ({ open, attendedAt = -Infinity }: Attending) =>
         attendedAt > at && open.has(pageOf(session));
     let next = Infinity;
-    for (const [id, { at, asked }] of this.#waiting) {
+    for (const [id, { at, asked, notice }] of this.#waiting) {
       const session = this.options.find(id);
       // A question that they saw and left is still one.
       if (!session || (asked === undefined && pages.some(isSeen(session, at)))) {
         this.#waiting.delete(id);
         continue;
       }
+      // It is about to go on elsewhere, and there is only something to say once it has.
+      if (asked === undefined && session.move && session.move.why === undefined) continue;
       const due = Math.max(at + SETTLE_MS, left);
       if (due > now) {
         next = Math.min(next, due);
         continue;
       }
       this.#waiting.delete(id);
-      if (asked !== undefined || now - at < OLD_MS) this.options.tell(noticeOf(session), asked === undefined);
+      if (asked !== undefined || now - at < OLD_MS) this.options.tell(notice ?? noticeOf(session), asked === undefined);
     }
     const marks: [sessionId: string, unseen: boolean][] = [];
     for (const [id, at] of this.#ended) {
@@ -164,12 +173,13 @@ const cut = (text: string, most: number) => {
 };
 
 function noticeOf(session: Session): Notice {
-  const { title, said, asking, takeover, run } = session;
+  const { title, said, asking, takeover, run, move } = session;
   const asked = asking?.text ?? takeover?.task;
+  const stays = move?.why && `${move.failed ? "Could not move" : "Waits to move"} to ${move.computer}: ${move.why}`;
   return {
     sessionId: pageOf(session),
     title: cut(title || "New chat", 100),
-    body: cut(asked === undefined ? said || "Done" : `Waits for you: ${asked}`, 300),
+    body: cut(asked === undefined ? stays || said || "Done" : `Waits for you: ${asked}`, 300),
     ...(run && { task: run.task }),
     // Not when something else is asked first, which stands in the chat.
     ...(takeover && (asking?.requestId ?? takeover.requestId) === takeover.requestId && { take: takeover.requestId }),

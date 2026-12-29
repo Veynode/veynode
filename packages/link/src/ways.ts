@@ -22,8 +22,11 @@ export type Line = {
   send: (bytes: Uint8Array) => void;
   /** How many bytes it has not sent yet. */
   waits?: () => number;
-  /** It is slow, and may take more of the network. True: that has just begun, and it is too early to say how it is. */
-  widen?: () => boolean;
+  /**
+   * It is slow, and may take more of the network. True: that has just begun, and it is too early to say how it is.
+   * `then`: once all of it is there, if it had not begun before.
+   */
+  widen?: (then?: () => void) => boolean;
   close: (end: End) => void;
   /** Where it leads along. Without it, straight to the other device through whatever is between. */
   by?: () => Route["by"];
@@ -82,6 +85,12 @@ const TRY_MS = 5000;
  * takes more of it at once there, or pictures of a screen would come seconds late until it seems slow.
  */
 const FAR_MS = 25;
+/** With so much waiting on such a line it does not wait for the next answer to see that. */
+const MUCH = 32 * 1024;
+/** So long all goes on over the relay while such a line gets ready, or the first of it would come late. */
+const READY_MS = 5000;
+/** But not until the other end gives it up, which has counted `OPEN_MS` since before this one heard of the line. */
+const SPARE_MS = 2000;
 /** So long it is remembered what the relay carries. */
 const KNOWN_MS = 600_000;
 /** The other end hears at the latest after so much what has come, also when nothing is said to it. */
@@ -102,13 +111,17 @@ const decoder = new TextDecoder();
 
 type Way = {
   id: number;
+  madeAt: number;
   line?: Line;
   /** Since when all that this end sends goes over it. */
   since?: number;
   /** Whether the other end said that it sends over it, and what came before that word did. */
   isTheirs: boolean;
   isOpen: boolean;
-  /** There was much to say already when it began. */
+  /** The end that begins first has asked how far it leads, or lets it get ready for much. Until this it does not begin. */
+  readies?: ReturnType<typeof setTimeout> | undefined;
+  isWidening?: boolean;
+  /** For the end that starts: there was much to say already when it began. The other end may be too old to look after that. */
   isBusy: boolean;
   early: Data[];
   came: number;
@@ -345,6 +358,7 @@ export class Ways {
     const way: Way = {
       ...{
         id,
+        madeAt: performance.now(),
         isTheirs: false,
         isOpen: false,
         isBusy: false,
@@ -378,7 +392,7 @@ export class Ways {
       way.line = this.dial!(
         {
           signal: (message) => way.isLost || this.#signal?.({ way: id, message }),
-          open: () => this.#begin(way),
+          open: () => this.#opened(way),
           hear: (bytes) => this.#hearLine(way, bytes),
           closed: () => this.#lose(way),
           none: (retryMs, hasFailed = false) => {
@@ -406,8 +420,24 @@ export class Ways {
     if (way?.id === id && !way.isLost) way.line?.signal(message);
   }
 
+  /** With much to say it is first seen how far the line leads: to another network it takes several channels from the start. */
+  #opened(way: Way): void {
+    if (way.readies || way.isOpen || way.isLost || this.#isClosed) return;
+    // The end that starts begins after the other one, so that one is enough.
+    if (this.#starts || !way.line?.widen || this.#meter.rate * ASK_MS < LITTLE) return this.#begin(way);
+    // The answer may be lost and take a second more, so it is far as soon as that is late.
+    way.readies = setTimeout(() => {
+      way.isWidening = true;
+      const left = way.madeAt + OPEN_MS - SPARE_MS - performance.now();
+      way.readies = setTimeout(() => this.#begin(way), Math.max(0, Math.min(READY_MS, left)));
+      if (!way.line!.widen!(() => this.#begin(way))) this.#begin(way);
+    }, FAR_MS);
+    this.#sendLine(way, Kind.ping);
+  }
+
   #begin(way: Way): void {
     if (this.#isClosed || way.isLost || way.since !== undefined) return;
+    clearTimeout(way.readies);
     way.isOpen = true;
     // Whoever is on the line may be somebody else in this network, who cannot say `begin` over the relay.
     if (this.#starts && !way.isTheirs) return;
@@ -416,10 +446,12 @@ export class Ways {
     way.since = way.heard = performance.now();
     // The other end may have seen enough a little sooner.
     this.#tried();
-    way.isBusy = this.#meter.rate * ASK_MS >= LITTLE;
+    way.isBusy = this.#starts && this.#meter.rate * ASK_MS >= LITTLE;
     this.#meter = new Meter();
     this.#askRelay(way);
     if (way.isBusy) this.#ask(way, true);
+    // It may have closed just now.
+    if (way.isLost) return;
     this.#count = 0;
     way.beat = setInterval(
       () => {
@@ -445,6 +477,7 @@ export class Ways {
     way.unsure.push(data);
     way.unsureBytes += data.length;
     this.#sendLine(way, typeof data === "string" ? Kind.text : Kind.bytes, data);
+    if (way.unsureBytes >= MUCH && way.trip > FAR_MS && way.trip < Infinity) this.#widens(way);
     if (!way.asks && !way.isLost) way.asks = setTimeout(() => this.#ask(way), ASK_MS);
   }
 
@@ -594,7 +627,9 @@ export class Ways {
     const payload = bytes.subarray(HEAD);
     const [kind] = bytes;
     if (kind === Kind.ping) return this.#sendLine(way, Kind.pong);
-    if (kind === Kind.pong) return this.#answered(way);
+    // Before it began: it is so near that it needs no more.
+    if (kind === Kind.pong)
+      return way.since !== undefined ? this.#answered(way) : way.isWidening ? undefined : this.#begin(way);
     if (kind !== Kind.bytes && kind !== Kind.text) return;
     const data = kind === Kind.text ? decoder.decode(payload) : payload;
     this.#carries(payload.length);
@@ -695,6 +730,7 @@ export class Ways {
     clearTimeout(way.asks);
     clearTimeout(way.doubts);
     clearTimeout(way.late);
+    clearTimeout(way.readies);
     clearInterval(way.beat);
   }
 

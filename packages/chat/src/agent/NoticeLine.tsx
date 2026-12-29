@@ -16,16 +16,16 @@ import {
   CloudAlertIcon,
   FileTextIcon,
   GitBranchIcon,
+  LaptopIcon,
   HourglassIcon,
   KeyRoundIcon,
-  LaptopIcon,
   type LucideIcon,
   MessageSquarePlusIcon,
   OctagonMinusIcon,
   SquareTerminalIcon,
   UnplugIcon,
 } from "lucide-react"
-import { createContext, use, useState } from "react"
+import { createContext, type ReactNode, use, useState } from "react"
 
 import { Elapsed } from "../parts/Elapsed"
 import { useKept } from "../parts/kept"
@@ -45,8 +45,16 @@ export const SignInContext = createContext<OnSignIn | null>(null)
 /** Goes to another chat, by its id. */
 export const ChatContext = createContext<((id: string) => void) | null>(null)
 
+/** Draws the icon of the computer where another chat is. */
+export type DrawComputer = (chat: { id: string; name: string }) => ReactNode
+export const DrawComputerContext = createContext<DrawComputer | null>(null)
+
 /** Opens what chooses the model. */
 export const ChangeModelContext = createContext<(() => void) | null>(null)
+
+/** Has the agent ask before it does something, instead of what checks that in its place. `name`: what it calls that mode. */
+export type AskFirst = { name: string; onChoose: () => void }
+export const AskFirstContext = createContext<AskFirst | null>(null)
 
 /**
  * Whether the session goes on by itself when its limit resets. `at`: when, or null. It is over as `OnRetry`. Keep it the
@@ -67,6 +75,7 @@ const THINGS: Partial<Record<Trouble, [StickerKind, LucideIcon]>> = {
   refusal: ["stop", OctagonMinusIcon],
   stopped: ["terminal", SquareTerminalIcon],
   restarted: ["laptop", LaptopIcon],
+  unchecked: ["cloud", CloudAlertIcon],
 }
 const thingOf = ({ about }: NoticeItem) => (about ? THINGS[about] : undefined)
 
@@ -82,6 +91,7 @@ export function NoticeLine({ item }: { item: NoticeItem }) {
   const { tone, title, detail, chat } = item
   const [open, setOpen] = useWords(item)
   const goTo = use(ChatContext)
+  const drawComputer = use(DrawComputerContext)
   if (item.summary)
     return (
       <Marker variant="separator" data-status={item.summary} className="py-2 text-sm tabular-nums">
@@ -97,14 +107,14 @@ export function NoticeLine({ item }: { item: NoticeItem }) {
   if (chat)
     return (
       <div data-slot="branched">
-        <GitBranchIcon aria-hidden />
-        <span>Branched from</span>
+        {chat.isElsewhere ? (drawComputer?.(chat) ?? <LaptopIcon aria-hidden />) : <GitBranchIcon aria-hidden />}
+        <span>{title}</span>
         {goTo ? (
           <button type="button" onClick={() => goTo(chat.id)}>
-            {chat.title}
+            {chat.name}
           </button>
         ) : (
-          <b>{chat.title}</b>
+          <b>{chat.name}</b>
         )}
       </div>
     )
@@ -155,6 +165,8 @@ export function FailureCard({ item }: { item: NoticeItem }) {
   const signsIn = signIn !== null && (item.canSignIn === true || item.signsInTo !== undefined)
   const changeModel = use(ChangeModelContext)
   const changesModel = changeModel !== null && item.needsModel === true
+  const askFirst = use(AskFirstContext)
+  const asksFirst = askFirst !== null && item.about === "unchecked"
   const isPast = useIsPast(item.resetsAt)
   const detail = isPast ? "You can go on now" : detailOf(item)
   return (
@@ -166,7 +178,7 @@ export function FailureCard({ item }: { item: NoticeItem }) {
           </CollapsibleContent>
         )}
         {item.resetsAt !== undefined && <GoOnChoice resetsAt={item.resetsAt} isPast={isPast} />}
-        {(words || signsIn || changesModel || retries) && (
+        {(words || signsIn || changesModel || asksFirst || retries) && (
           <TalkCardFoot>
             {words && (
               <CollapsibleTrigger render={<Button data-wide="" variant="ghost" size="lg" />}>
@@ -187,6 +199,11 @@ export function FailureCard({ item }: { item: NoticeItem }) {
             {changesModel && (
               <Button data-wide="" data-way-on="" variant="ghost" size="lg" onClick={changeModel}>
                 Change model
+              </Button>
+            )}
+            {asksFirst && (
+              <Button data-wide="" data-way-on="" variant="ghost" size="lg" onClick={askFirst.onChoose}>
+                Switch to {askFirst.name}
               </Button>
             )}
             {retries && (

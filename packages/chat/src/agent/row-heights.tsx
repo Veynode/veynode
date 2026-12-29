@@ -393,7 +393,7 @@ export const agentSamples = {
   summary: heightSample(row({ kind: "notice", tone: "info", title: "Sample", summary: "done" })),
   failed,
   branched: heightSample(
-    row({ kind: "notice", tone: "info", title: "Sample", chat: { id: "sample", title: "Sample" } }),
+    row({ kind: "notice", tone: "info", title: "Sample", chat: { id: "sample", name: "Sample", isElsewhere: false } }),
   ),
   plan,
   line: heightSample(tool([])),
@@ -475,7 +475,7 @@ function heightInside(
     case "plan":
       return by.plan(item.entries)
     case "notice":
-      // There is only one, at the end.
+      // There are two at most.
       if (fails) return undefined
       if (item.summary) return by.summary
       if (item.chat) return by.branched

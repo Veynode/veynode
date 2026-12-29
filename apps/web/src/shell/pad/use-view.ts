@@ -106,11 +106,6 @@ export function useView({
         return pushView(box, size, now, inFrame(from), inFrame(to))
       })
     },
-    /** Not all of it is seen: the person has made it larger, or the keyboard has taken of its frame. */
-    isCut: () => {
-      const [box, size, now] = [frame.current?.getBoundingClientRect(), picture.current, view.current]
-      return !!box && !!size && !!now && now.scale > wholeScale(box, size) * 1.01
-    },
     /** All of it is seen again, as for another picture. */
     whole: () => {
       zoomed.current = false

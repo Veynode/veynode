@@ -5,8 +5,11 @@ import { type ReactNode, useEffect, useState } from "react"
 import { savedAtom } from "../use-saved"
 
 const SEEN_MS = 4000
-const seenAtom = savedAtom("desktop-zoom-hint", (saved) => saved === true)
-const mouseSeenAtom = savedAtom("tablet-mouse-hint", (saved) => saved === true)
+const seenAtoms = {
+  zoom: savedAtom("desktop-zoom-hint", (saved) => saved === true),
+  slide: savedAtom("desktop-slide-hint", (saved) => saved === true),
+  mouse: savedAtom("tablet-mouse-hint", (saved) => saved === true),
+}
 const waysAtom = savedAtom("tablet-ways", (saved) => saved === true)
 
 /** On the lower edge of the picture. */
@@ -42,28 +45,46 @@ export function WayHint({ children }: { children: ReactNode }) {
   return <Hint>{children}</Hint>
 }
 
-/** Once, on the picture: no button says that it can be made larger. */
-export function ZoomHint() {
-  const [seen, setSeen] = useAtom(seenAtom)
+/** Once, on the picture: no button says what fingers can do there. */
+function OnceHint({
+  of,
+  className = "",
+  children,
+}: {
+  of: keyof typeof seenAtoms
+  className?: string
+  children: ReactNode
+}) {
+  const [seen, setSeen] = useAtom(seenAtoms[of])
   useEffect(() => {
     if (seen) return
     const timer = setTimeout(() => setSeen(true), SEEN_MS)
     return () => clearTimeout(timer)
   }, [seen, setSeen])
   if (seen) return undefined
-  return <Hint className="hidden pointer-coarse:block">Pinch to zoom</Hint>
+  return <Hint className={className}>{children}</Hint>
 }
 
-/** Once, when a mouse or a trackpad comes to a picture that fingers were for: its pinch does nothing there. */
+export function ZoomHint() {
+  return (
+    <OnceHint of="zoom" className="hidden pointer-coarse:block">
+      Pinch to zoom
+    </OnceHint>
+  )
+}
+
+/** Only an upright phone has a trackpad besides, so that a finger on the picture is free for that. */
+export function SlideHint() {
+  return (
+    <OnceHint of="slide" className="hidden pointer-coarse:block sideways:hidden">
+      Slide to change space, pinch to zoom
+    </OnceHint>
+  )
+}
+
+/** When a mouse or a trackpad comes to a picture that fingers were for: a pinch on it does nothing there. */
 export function MouseHint() {
-  const [seen, setSeen] = useAtom(mouseSeenAtom)
-  useEffect(() => {
-    if (seen) return
-    const timer = setTimeout(() => setSeen(true), SEEN_MS)
-    return () => clearTimeout(timer)
-  }, [seen, setSeen])
-  if (seen) return undefined
-  return <Hint>Hold Control and scroll to zoom</Hint>
+  return <OnceHint of="mouse">Hold Control and scroll to zoom</OnceHint>
 }
 
 const WAYS = [

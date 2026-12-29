@@ -92,6 +92,9 @@ function addressIn(folder: string): { port: number; path: string } | undefined {
   }
 }
 
+/** Where it lets them in, or did last. */
+export const portIn = (folder: string): number | undefined => addressIn(folder)?.port;
+
 /** Whether the browser with this folder lets programs in, as far as its folder says. */
 export const letsIn = (folder: string): boolean => existsSync(join(folder, ADDRESS_FILE));
 

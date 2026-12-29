@@ -1,0 +1,110 @@
+import { MOVES_SINCE, type MoveSent, type Params, type Session } from "@veynode/protocol"
+import { toast } from "@veynode/ui"
+import { useAtomValue } from "jotai"
+
+import { nodes, useNodes, usePlace } from "../../data/node"
+import { type Place, placeKey } from "../../data/nodes"
+import { sessionPages, useAppNavigator } from "../../navigation"
+import { paramOf } from "../../shell/tab-param"
+import { tell } from "../../shell/tell"
+import { weightOf } from "../bench/disk/where"
+import { computerInWords } from "./folder-name"
+import { installsAtom } from "./move-choices"
+
+/** A computer says of a new chat before the answer comes, but over another line. */
+const HEARD_MS = 5000
+
+/** Resolves once a computer has told of the chat, or when it has not for a while. */
+function heardOf(sessionId: string): Promise<void> {
+  const isThere = () => nodes.view().sessions.some(({ id }) => id === sessionId)
+  return new Promise((resolve) => {
+    if (isThere()) return resolve()
+    const done = () => {
+      clearTimeout(late)
+      leave()
+      resolve()
+    }
+    const late = setTimeout(done, HEARD_MS)
+    const leave = nodes.subscribe(() => isThere() && done())
+  })
+}
+
+const sentInWords = ({ done, bytes }: MoveSent): string =>
+  done < bytes ? `${weightOf(done)} of ${weightOf(bytes)}` : "Setting it up there"
+
+const canTake = ({ view }: Place): boolean =>
+  view.status === "online" && view.protocol >= MOVES_SINCE && view.device !== undefined && view.agents.length > 0
+
+/** One that is not connected has not said which device it is. */
+const isAt = ({ id, view }: Place, device: string): boolean => id === device || view.device === device
+
+/**
+ * Has a chat go on at another computer, with what is not committed in its folder. Undefined for a terminal, a side chat
+ * and one without a folder, and where no other computer could take it. `replace`: from a dialog.
+ */
+export function useContinue(session: Session | undefined, { replace = false } = {}) {
+  const here = usePlace(session?.id ?? "")
+  const { places } = useNodes()
+  const navigator = useAppNavigator()
+  const install = useAtomValue(installsAtom)
+  if (session?.agent === undefined || session.parentSessionId !== undefined || session.noFolder) return undefined
+  if (session.archivedAt !== undefined) return undefined
+  if (here.view.status !== "online" || here.view.protocol < MOVES_SINCE) return undefined
+  const others = places.filter(({ node }) => node !== here.node)
+  if (!others.some(canTake)) return undefined
+  const { id: sessionId, title, wasOn, move: planned } = session
+  const isPlanned = planned !== undefined && !planned.failed
+  const before = wasOn === undefined || isPlanned ? undefined : others.find((one) => isAt(one, wasOn))
+  const isBusy = session.status !== "idle" || session.background === true || session.takeover !== undefined
+  /** Where it goes on there, and with which agent, is asked in the dialog. */
+  const choose = (place: Place) =>
+    navigator.openOverlay("continue-on", { param: paramOf(sessionId, placeKey(place)), replace })
+  /** Shows that it is on its way until the other computer has told of it. `go` gives the chat there. */
+  const follow = async (place: Place, go: () => Promise<string | undefined>) => {
+    const { tell: say, end } = toast.going(`Moving to ${computerInWords(place)}`, { sticker: "laptop", detail: title })
+    const leave = here.node.subscribe(() => {
+      const sent = here.node.view().moves.find((one) => one.sessionId === sessionId)
+      if (sent) say(sent.done / sent.bytes, sentInWords(sent))
+    })
+    try {
+      const id = await go()
+      if (id === undefined) return
+      await heardOf(id)
+      navigator.to(sessionPages.session, { sessionId: id })
+    } catch (error) {
+      tell(error as Error)
+    } finally {
+      leave()
+      end()
+    }
+  }
+  return {
+    here,
+    places: others,
+    canTake,
+    /** What it is at has to end first: then it goes by itself. */
+    isBusy,
+    choose,
+    /** To where it was last, as it was there. Its computer says whether something has to be asked first. */
+    back: before && {
+      name: `Move back to ${computerInWords(before)}${isBusy ? " when done" : ""}`,
+      canStart: canTake(before),
+      start: () =>
+        follow(before, async () => {
+          const answer = await here.node.request("session/move_back", { sessionId, install })
+          if (answer.is === "asks") choose(before)
+          return answer.is === "gone" ? answer.chat : undefined
+        }),
+    },
+    /** `waits`: it goes by itself once what it is at is done. */
+    start: async (place: Place, how: Omit<Params<"session/move">, "sessionId" | "to">, waits: boolean) => {
+      const to = place.view.device
+      if (to === undefined) return
+      if (waits)
+        return void here.node
+          .request("session/move_when_done", { sessionId, to, ...how })
+          .catch((error: Error) => tell(error))
+      await follow(place, async () => (await here.node.request("session/move", { sessionId, to, ...how })).id)
+    },
+  }
+}

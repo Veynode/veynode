@@ -45,7 +45,7 @@ import {
 import type { StickerKind } from "@veynode/ui"
 
 import type { ChatApp } from "../apps/bridge"
-import { noticeOf, type Trouble } from "./failures"
+import { noticeOf, type Trouble, uncheckedIn } from "./failures"
 import { readPrompt, shortened, shortOf, wasStopped, wasSummarised } from "./prompt-text"
 import { type Field, fieldsOf } from "./question-fields"
 
@@ -126,8 +126,10 @@ export type NoticeItem = Base & {
   summary?: "running" | "done" | undefined
   /** Since when it is being summarised. */
   startedAt?: number | undefined
-  /** The chat that it is about, and leads to. */
-  chat?: { id: string; title: string } | undefined
+  /** The chat that `title` is about, and leads to. `name`: its title, or the computer it is on when that is another. */
+  chat?: { id: string; name: string; isElsewhere: boolean } | undefined
+  /** It is under a line of a chat that moved: each thing that it says did not go along. */
+  left?: string[] | undefined
   /** A turn failed with it. */
   about?: Trouble | undefined
   /** What the agent said of it itself. */
@@ -289,7 +291,10 @@ export function precede(timeline: Timeline, part: LogPart): Timeline {
   const plan = before.findLastIndex(({ kind }) => kind === "plan" || kind === "prompt")
   const later = timeline.items.find(({ kind }) => kind === "plan" || kind === "prompt")
   if (before[plan]?.kind === "plan" && later?.kind === "plan") before.splice(plan, 1)
-  return { ...timeline, items: [...before, ...timeline.items], earlier }
+  const said = timeline.items.findIndex(({ kind }) => kind !== "notice")
+  const moves = movesIn(said < 0 ? timeline.items : timeline.items.slice(0, said))
+  const known = moves.reduce((all, left) => withoutMoves(all, left), before)
+  return { ...timeline, items: [...known, ...timeline.items], earlier }
 }
 
 function handedBack(answer: Given): TakeoverItem["answer"] {
@@ -337,12 +342,14 @@ export function follow(timeline: Timeline, { events, later }: LaterPart): Timeli
   const { items, cut = [], later: from = 1 } = timeline
   const all = extend({ ...timeline, seq: from - 1, cut: undefined }, events)
   // Its own items have in them what this part says of them.
-  const came = all.items.slice(items.length)
-  if (later === undefined) return { ...all, items: [...items, ...came] }
+  const still = new Set(all.items.map(({ id }) => id))
+  const own = items.filter(({ id }) => still.has(id))
+  const came = all.items.slice(own.length)
+  if (later === undefined) return { ...all, items: [...own, ...came] }
   const known = new Set(came.map(({ id }) => id))
   return {
     ...timeline,
-    items: [...items, ...thoughtUntil(came, later.at)],
+    items: [...own, ...thoughtUntil(came, later.at)],
     cut: cut.filter(({ id }) => !known.has(id)),
     later: later.seq,
   }
@@ -406,18 +413,19 @@ export function goesBack(
 
 /**
  * The timeline with more of the log in it. Entries it has already are left out; items that did not change stay the same
- * objects. What a tool brought back can be a whole file: of a call that has ended only the beginning is kept.
+ * objects. What a tool brought back can be a whole file: of a call that has ended only the beginning is kept. `fixed`: so
+ * many of its first items stay whatever comes, as something is left out behind them.
  */
-export function extend(timeline: Timeline, events: SessionEvent[]): Timeline {
+export function extend(timeline: Timeline, events: SessionEvent[], fixed = 0): Timeline {
   const { items, cut, later, missing } = timeline
   if (cut) {
     const known = [...items, ...cut]
-    const all = extend({ ...timeline, items: known, cut: undefined }, events)
+    const all = extend({ ...timeline, items: known, cut: undefined }, events, items.length)
     // Also one that is not left out yet, but has changed.
     const isMissing = all.items.some((item, i) => item !== known[i] && isPicked(item))
     return { ...cutAfter(all, items.length), later, missing: isMissing ? all.seq : missing }
   }
-  const next = grown(timeline, events)
+  const next = grown(timeline, events, fixed)
   /** The last entry about each call: the same one, however much of the log comes at once. */
   const last = new Map<string, number>()
   for (const event of events) {
@@ -481,12 +489,20 @@ export const isWaiting = ({ items }: Timeline, requestId: string): boolean =>
 type Growing = Timeline & {
   /** How many items it had before. */
   had: number
+  /** So many of the first ones stay. */
+  fixed?: number
   /** Where the calls are that these entries are about. */
   places: Map<string, number>
 }
 
-function grown(timeline: Timeline, events: SessionEvent[]): Timeline {
-  const next: Growing = { ...timeline, items: [...timeline.items], had: timeline.items.length, places: new Map() }
+function grown(timeline: Timeline, events: SessionEvent[], fixed = 0): Timeline {
+  const next: Growing = {
+    ...timeline,
+    items: [...timeline.items],
+    had: timeline.items.length,
+    places: new Map(),
+    fixed,
+  }
   for (const event of events) {
     if (event.seq <= next.seq) continue
     next.seq = event.until ?? event.seq
@@ -705,11 +721,30 @@ function add(timeline: Growing, event: SessionEvent): void {
         { ...base, kind: "notice", tone: "info", title: `${event.name} goes on from here` },
         event.at,
       )
-    case "branch": {
-      const chat = { id: event.sessionId, title: event.title }
+    case "branch":
+    case "moved": {
+      const { sessionId: id, computer, title } = event
+      const words =
+        event.type === "moved" ? "Continued on" : computer === undefined ? "Branched from" : "Continued from"
+      const chat = { id, name: computer ?? title, isElsewhere: computer !== undefined }
+      const left = event.type === "moved" ? (event.changed ? [CHANGED_HERE] : []) : (event.left ?? [])
+      if (chat.isElsewhere) {
+        timeline.items = withoutMoves(timeline.items, left, timeline.fixed)
+        // Calls are never among those that went.
+        timeline.had = Math.min(timeline.had, timeline.items.length)
+      }
+      push(timeline, { ...base, kind: "notice", tone: "info", title: words, chat }, event.at)
+      if (left.length === 0) return
       return push(
         timeline,
-        { ...base, kind: "notice", tone: "info", title: `Branched from ${chat.title}`, chat },
+        {
+          ...base,
+          id: `${base.id} left`,
+          kind: "notice",
+          tone: "info",
+          title: event.type === "moved" ? CHANGED_HERE : `Did not come along: ${left.join(", ")}`,
+          left,
+        },
         event.at,
       )
     }
@@ -923,7 +958,18 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
   if (known) timeline.items[place] = item
   else push(timeline, item, at)
   timeline.places.set(id, known ? place : timeline.items.length - 1)
+  const text = [item.output, ...content.map((part) => (part.type === "content" ? textOf(part.content) : ""))].join("\n")
+  const unchecked = uncheckedIn(metaOf(said._meta).claudeCode?.nonExecutionKind, text.trim())
+  if (unchecked && !hasSaidUnchecked(timeline)) push(timeline, { ...base, kind: "notice", ...unchecked }, at)
 }
+
+/** Once a turn is enough: the agent may try the same many times. */
+function hasSaidUnchecked({ items }: Timeline): boolean {
+  const last = items.findLast((item) => isUnchecked(item) || (item.kind === "prompt" && !item.waited))
+  return last !== undefined && isUnchecked(last)
+}
+
+export const isUnchecked = (item: TimelineItem) => item.kind === "notice" && item.about === "unchecked"
 
 /** OpenCode only names its tool ("write"): then the file it is about says more. */
 function titleOf(title: string, kind: ToolKind, locations: ToolCallLocation[]): string {
@@ -963,6 +1009,28 @@ export function atRest(timeline: Timeline): Timeline {
   )
   return { ...timeline, running: next.running, items }
 }
+
+const CHANGED_HERE = "Its folder has changed here while it was on its way: that is not there"
+
+/**
+ * The chat moves once more, and nothing was said since the last time: only the last of these lines is of use. One under
+ * which something is told that this one, with `left`, does not tell stays. `fixed`: see `extend`.
+ */
+function withoutMoves(items: TimelineItem[], left: string[], fixed = 0): TimelineItem[] {
+  const from = Math.max(fixed, items.findLastIndex(({ kind }) => kind !== "notice") + 1)
+  const isOver = (told: string[] | undefined) => told?.every((one) => left.includes(one)) !== false
+  return items.filter((item, i) => i < from || !isMove(item) || !isOver(leftAt(items, i)))
+}
+/** Such a line, or what is told under it. */
+const isMove = (item: TimelineItem) => item.kind === "notice" && (item.chat?.isElsewhere || item.left !== undefined)
+/** What did not go along by the move at this place, whichever of its two lines that is. */
+function leftAt(items: TimelineItem[], at: number): string[] | undefined {
+  const [item, under] = [items[at], items[at + 1]]
+  return item?.kind !== "notice" ? undefined : (item.left ?? (under?.kind === "notice" ? under.left : undefined))
+}
+/** What did not go along by each move that is told here. */
+const movesIn = (items: TimelineItem[]): string[][] =>
+  items.flatMap((item, i) => (item.kind === "notice" && item.chat?.isElsewhere ? [leftAt(items, i) ?? []] : []))
 
 /** The turn is over: whatever still ran does not any more. `all`: nor does what outlives it. */
 function finish(timeline: Growing, at: number, all = false, status: ToolItem["status"] = "stopped"): void {

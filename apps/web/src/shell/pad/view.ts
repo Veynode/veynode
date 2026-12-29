@@ -12,6 +12,8 @@ const CLOSEST = 4
 const ratios = (frame: Size, picture: Size) => [frame.width / picture.width, frame.height / picture.height] as const
 /** The scale at which all of it is seen. */
 export const wholeScale = (frame: Size, picture: Size) => Math.min(...ratios(frame, picture))
+/** Hardly larger than all of it: that is what the person means then. */
+export const NEARLY = 1.03
 /** The scale at which it leaves nothing of the frame empty. */
 export const fullScale = (frame: Size, picture: Size) => Math.max(...ratios(frame, picture))
 

@@ -30,7 +30,7 @@ import { Flight } from "./flight";
 import { isActedOn, letGo, wrote } from "./hand";
 import { answerLogin, showsLogins } from "./logins";
 import { openContextMenu } from "./menus";
-import { giveDetails, setChats } from "./taskbar";
+import { giveDetails, mark, setChats } from "./taskbar";
 
 const IS_MAC = process.platform === "darwin";
 /** Windows 11 22H2, the first that draws glass behind a window by itself. preload.ts asks the same. */
@@ -45,19 +45,38 @@ const USUAL = { width: 1280, height: 860 };
 /** The colours of the app's paper, until it is drawn (`theme.css` of packages/ui). */
 const PAPER = { light: "#f2f2f3", dark: "#0c0c0e" };
 
-let window: BrowserWindow | undefined;
-/** The app that is in it: anything else opens in the person's browser. */
+/** The windows with the app, the one that was used last first: what is not for a certain one goes to that. */
+let windows: BrowserWindow[] = [];
+/** The address of the app in them, with the key in it. */
+let start = "";
+/** The app that is in them: anything else opens in the person's browser. */
 let origin = "";
 /** What the node is to hear. */
 let tell: Tell = () => {};
 type Tell = (method: string, params: object) => void;
 
 /** What the person chose in the menu goes to the app too. */
-const say = (said: WindowSaid) => window?.webContents.send("said", said);
-export const isOpen = () => window !== undefined;
-export const closeWindow = () => window?.close();
-/** For the next time, when all ends and the window is not closed first. */
-export const keepPlace = () => window && writePlace(window);
+const say = (said: WindowSaid, to = windows[0]) => to?.webContents.send("said", said);
+export const isOpen = () => windows.length > 0;
+export const closeWindows = () => windows.forEach((one) => one.close());
+/** For the next time, when all ends and no window is closed first. */
+export const keepPlace = () => windows[0] && writePlace(windows[0]);
+
+/** The one with this page of a tab in it. */
+const windowOf = (guest: WebContents) => windows.find(({ webContents }) => webContents === guest.hostWebContents);
+/** The one whose app asks for something, if it is one: a frame in it has nothing to ask for. */
+const windowAsking = ({ senderFrame }: IpcMainEvent | IpcMainInvokeEvent) =>
+  windows.find(({ webContents }) => webContents.mainFrame === senderFrame);
+/** The one that shows this chat: `sessionPages` of the web app has it in the address. */
+const windowWith = (sessionId: string) =>
+  windows.find(({ webContents }) => {
+    const [, kind, id] = new URL(webContents.getURL() || start).pathname.split("/");
+    return kind === "s" && id !== undefined && decodeURIComponent(id) === sessionId;
+  });
+
+function putFirst(used: BrowserWindow): void {
+  windows = [used, ...windows.filter((one) => one !== used)];
+}
 
 function showWindow(opened: BrowserWindow): void {
   if (opened.isMinimized()) opened.restore();
@@ -71,24 +90,31 @@ function showAfterShot(opened: BrowserWindow): void {
   if (!opened.isVisible()) opened.showInactive();
 }
 
-/** What was pressed outside of the window, and the app has not opened yet. */
+/** What was pressed outside of the windows, and the app has not opened yet. */
 let pressed: Notice | undefined;
 
-/** Has the app open what was pressed, such as the chat of a notification, now or once there is a window. */
+/**
+ * Has the app open what was pressed, such as the chat of a notification, now or once there is a window. One that shows
+ * the chat already comes to the front for it.
+ */
 export function openNotice(notice: Notice): void {
   pressed = notice;
-  window?.webContents.send("notice");
+  const there = notice.sessionId === "" ? undefined : windowWith(notice.sessionId);
+  if (there) putFirst(there);
+  windows[0]?.webContents.send("notice");
 }
 
-/** The picture that is on its way into the window. */
+/** The picture that is on its way into a window. */
 let flight: Flight | undefined;
+/** That window: the words of the picture come later, and the person may have gone to another one meanwhile. */
+let shotIn: BrowserWindow | undefined;
 
 /** The node has something for the web app. With `front` the person is to see it at once. */
 export async function sayInWindow({ said, front }: { said: WindowSaid; front: boolean }): Promise<void> {
   if ("command" in said && said.command === "shot-pressed") return Flight.prepare();
   if ("command" in said && said.command === "shot-begins") {
     flight?.end();
-    flight = window && Flight.begin(said.shot, said.at);
+    flight = isOpen() ? Flight.begin(said.shot, said.at) : undefined;
     return;
   }
   const isShot = "command" in said && said.command === "shot";
@@ -97,45 +123,68 @@ export async function sayInWindow({ said, front }: { said: WindowSaid; front: bo
     if (picture) await flight?.show(`data:${picture.mimeType};base64,${picture.data}`);
     else flight?.end();
     Flight.forget();
+    [shotIn] = windows;
   }
-  if (front && window) (isShot ? showAfterShot : showWindow)(window);
-  say(said);
+  const isText = "command" in said && said.command === "shot-text";
+  const to = isText && shotIn && windows.includes(shotIn) ? shotIn : windows[0];
+  if (front && to) (isShot ? showAfterShot : showWindow)(to);
+  say(said, to);
 }
 
-/** So long the window goes on after an agent has done something in it: what it did there may still move. */
+/** So long a window goes on after an agent has done something in it: what it did there may still move. */
 const REST_MS = 5000;
-let acting = 0;
+/** How much is being done in each, and when it rests again. */
+const acting = new WeakMap<BrowserWindow, { count: number; resting?: NodeJS.Timeout }>();
 /** When an agent last did something in a page. */
 const actedOn = new WeakMap<WebContents, number>();
 /** Those in which the person has done something themselves. */
 const used = new WeakSet<WebContents>();
-let resting: NodeJS.Timeout | undefined;
 
 /**
- * Has the window go on while this is done, and for a moment after. One that is covered or minimised draws nothing and
+ * Has the window of a page go on while this is done, and for a moment after. One that is covered or minimised draws nothing and
  * hardly runs, as in any browser. An agent uses the pages in it all the same, and what it presses gets to a page only by
  * way of the app around it.
  */
-export async function goOnFor<T>(does: () => Promise<T>, page?: WebContents): Promise<T> {
-  acting++;
-  if (page) actedOn.set(page, Date.now());
-  clearTimeout(resting);
-  window?.webContents.setBackgroundThrottling(false);
+export async function goOnFor<T>(does: () => Promise<T>, page: WebContents): Promise<T> {
+  actedOn.set(page, Date.now());
+  const window = windowOf(page);
+  return window ? await goOnIn(window, does) : await does();
+}
+
+async function goOnIn<T>(window: BrowserWindow, does: () => Promise<T>): Promise<T> {
+  const now = acting.get(window) ?? { count: 0 };
+  acting.set(window, now);
+  now.count++;
+  clearTimeout(now.resting);
+  const throttle = (isOn: boolean) => window.isDestroyed() || window.webContents.setBackgroundThrottling(isOn);
+  throttle(false);
   try {
     return await does();
   } finally {
-    if (--acting === 0) resting = setTimeout(() => window?.webContents.setBackgroundThrottling(true), REST_MS);
+    if (--now.count === 0) now.resting = setTimeout(throttle, REST_MS, true);
   }
 }
 
-/** Opens the window with the web app, or brings it to the front. */
+/** Opens a window with the web app, or brings the one that was used last to the front. */
 export async function openWindow(url: string, onTell: Tell): Promise<void> {
-  if (window) return showWindow(window);
+  if (windows[0]) return showWindow(windows[0]);
   browsing();
   tell = onTell;
+  start = url;
   origin = new URL(url).origin;
   if (IS_MAC) app.setActivationPolicy("regular");
-  const { isMaximized, ...place } = lastPlace();
+  await addWindow(url, lastPlace());
+}
+
+/** Opens one more, at this address of the app. */
+function openAnother(path = "/"): void {
+  const url = new URL(path, start);
+  if (!isOpen() || url.origin !== origin) return;
+  url.hash = new URL(start).hash;
+  addWindow(url.href, placeBeside(windows[0]!)).catch(console.error);
+}
+
+async function addWindow(url: string, { isMaximized, ...place }: Partial<WindowPlace>): Promise<void> {
   const opened = new BrowserWindow({
     ...place,
     ...{ minWidth: 380, minHeight: 480, title: "Veynode", show: false },
@@ -160,10 +209,13 @@ export async function openWindow(url: string, onTell: Tell): Promise<void> {
       : !IS_MAC && { backgroundColor: nativeTheme.shouldUseDarkColors ? PAPER.dark : PAPER.light }),
     webPreferences: { preload: join(HERE, "preload.js"), webviewTag: true },
   });
-  window = opened;
+  putFirst(opened);
+  opened.on("focus", () => putFirst(opened));
   const { webContents: page } = opened;
+  // All windows have the same session.
   page.session.setPermissionRequestHandler((asking, permission, answer, about) => {
-    const isApp = asking === page && new URL(page.getURL()).origin === origin;
+    const isApp =
+      windows.some(({ webContents }) => webContents === asking) && new URL(asking.getURL()).origin === origin;
     // For the desktop or a page of another computer it hears the person too.
     const kinds = isApp && permission === "media" ? ((about as MediaAccessPermissionRequest).mediaTypes ?? []) : [];
     void Promise.all(kinds.map(systemLets)).then((lets) => answer(isApp && lets.every(Boolean)));
@@ -187,7 +239,7 @@ export async function openWindow(url: string, onTell: Tell): Promise<void> {
     preferences.autoplayPolicy = "document-user-activation-required";
   });
   page.on("did-attach-webview", (_event, guest) => keepTab(guest));
-  page.on("render-process-gone", () => setTimeout(() => window === opened && page.reload(), 1000));
+  page.on("render-process-gone", () => setTimeout(() => opened.isDestroyed() || page.reload(), 1000));
   page.on("context-menu", (_event, about) => openContextMenu(opened, page, about));
   page.on("input-event", (_event, { type }) => {
     if (type === "rawKeyDown") wrote();
@@ -205,13 +257,16 @@ export async function openWindow(url: string, onTell: Tell): Promise<void> {
   opened.once("ready-to-show", () => (isMaximized ? opened.maximize() : opened.show()));
   if (process.platform === "win32") {
     giveDetails(opened);
+    mark(opened);
     opened.on("focus", () => opened.flashFrame(false));
   }
   // Also when nothing covers it any more.
-  opened.on("show", () => void goOnFor(async () => {}));
+  opened.on("show", () => void goOnIn(opened, async () => {}));
   opened.on("close", () => writePlace(opened));
   opened.on("closed", () => {
-    window = undefined;
+    windows = windows.filter((one) => one !== opened);
+    chatsOf.delete(opened);
+    if (isOpen()) return showChats();
     if (IS_MAC) app.setActivationPolicy("accessory");
     tell("Veynode.windowClosed", {});
   });
@@ -225,9 +280,11 @@ export async function openWindow(url: string, onTell: Tell): Promise<void> {
 /** More than a mouse that moves over it. */
 const USES = /^(mouseDown|mouseUp|mouseWheel|rawKeyDown|char|touchStart|gestureScrollBegin|gestureTap)$/;
 
-/** A page of a tab, in the app's own window. */
+/** A page of a tab, in a window of the app's own. */
 function keepTab(guest: WebContents): void {
-  keep(guest, () => window);
+  const over = () => windowOf(guest);
+  const say = (said: WindowSaid) => over()?.webContents.send("said", said);
+  keep(guest, over);
   askInApp(guest);
   guest.debugger.on("message", (_event, method, params: object, sessionId) => {
     // Of an agent that looks at it: see sessions.ts.
@@ -299,30 +356,30 @@ function createWindow(opener: WebContents, wanted: BrowserWindowConstructorOptio
   return child.webContents;
 }
 
-const isInTab = (page: WebContents) => window !== undefined && page.hostWebContents === window.webContents;
 showsLogins((page, login) => {
-  if (!isInTab(page)) return false;
-  say({ page: page.id, method: "Veynode.login", params: login });
-  return true;
+  const over = windowOf(page);
+  if (over) say({ page: page.id, method: "Veynode.login", params: login }, over);
+  return over !== undefined;
 });
 
 showsWants((page, wants) => {
-  if (!isInTab(page)) return false;
-  say({ page: page.id, method: "Veynode.wants", params: wants });
-  return true;
+  const over = windowOf(page);
+  if (over) say({ page: page.id, method: "Veynode.wants", params: wants }, over);
+  return over !== undefined;
 });
 
-/** The page of a tab in the window. */
+/** The page of a tab in a window. */
 export function guestWith(id: number): WebContents {
   const guest = webContents.fromId(id);
-  if (!guest || !window || guest.hostWebContents !== window.webContents) throw new Error("There is no such page");
+  if (!guest || !windowOf(guest)) throw new Error("There is no such page");
   return guest;
 }
 
-/** The page of a tab that the app asks about, if it is the app that asks. */
-function guestOf({ senderFrame }: IpcMainEvent | IpcMainInvokeEvent, id: number): WebContents {
-  if (senderFrame !== window?.webContents.mainFrame) throw new Error("There is no such page");
-  return guestWith(id);
+/** The page of a tab that the app asks about, if it is the app that asks, and in its own window. */
+function guestOf(event: IpcMainEvent | IpcMainInvokeEvent, id: number): WebContents {
+  const guest = guestWith(id);
+  if (windowOf(guest) !== windowAsking(event)) throw new Error("There is no such page");
+  return guest;
 }
 
 /** Whether something goes on in the page of a tab that the app does not see. `ms`: an agent did something in it since. */
@@ -340,8 +397,9 @@ ipcMain.handle("send", async (event, id: number, method: string, params: object)
   if (!guest.debugger.isAttached()) guest.debugger.attach("1.3");
   return await ask(guest, method, params);
 });
-ipcMain.handle("land", async ({ senderFrame }, shot: string, to: ScreenBox | undefined) => {
-  if (!window || senderFrame !== window.webContents.mainFrame || flight?.shot !== shot) return;
+ipcMain.handle("land", async (event, shot: string, to: ScreenBox | undefined) => {
+  const window = windowAsking(event);
+  if (!window || flight?.shot !== shot) return;
   const landing = flight;
   flight = undefined;
   if (!to) return landing.end();
@@ -350,22 +408,44 @@ ipcMain.handle("land", async ({ senderFrame }, shot: string, to: ScreenBox | und
   const zoom = window.webContents.getZoomFactor();
   await landing.land({ x: at.x + x * zoom, y: at.y + y * zoom, width: width * zoom, height: height * zoom });
 });
-ipcMain.handle("notice-pressed", ({ senderFrame }) => {
-  if (!window || senderFrame !== window.webContents.mainFrame) return undefined;
+ipcMain.handle("notice-pressed", (event) => {
+  const asking = windowAsking(event);
+  if (!asking || asking !== windows[0]) return undefined;
   const notice = pressed;
   pressed = undefined;
   return notice;
 });
-ipcMain.on("chats", ({ senderFrame }, chats: TaskbarChats) => {
-  if (window === undefined || senderFrame !== window.webContents.mainFrame) return;
+/** What each window says of the chats. */
+const chatsOf = new Map<BrowserWindow, TaskbarChats>();
+/** A chat that is open in one of them is seen, though the others do not know that. */
+function showChats(): void {
+  const all = [...chatsOf.values()];
+  const last = all.at(-1);
+  if (!last) return;
+  const least = (of: "waiting" | "done") => Math.min(...all.map((one) => one[of]));
+  const chats = { ...last, waiting: least("waiting"), done: least("done") };
   if (IS_MAC) setDock(chats);
-  else setChats(window, chats);
+  else setChats(windows, chats);
+}
+ipcMain.on("chats", (event, chats: TaskbarChats) => {
+  const window = windowAsking(event);
+  if (!window) return;
+  chatsOf.delete(window);
+  chatsOf.set(window, chats);
+  showChats();
 });
-ipcMain.on("theme", ({ senderFrame }, theme: "system" | "light" | "dark") => {
-  if (window !== undefined && senderFrame === window.webContents.mainFrame) nativeTheme.themeSource = theme;
+ipcMain.on("theme", (event, theme: "system" | "light" | "dark") => {
+  if (windowAsking(event)) nativeTheme.themeSource = theme;
+});
+ipcMain.on("open-window", (event, path: string, sessionId: string) => {
+  const asking = windowAsking(event);
+  if (!asking) return;
+  const there = windowWith(sessionId);
+  if (there && there !== asking) showWindow(there);
+  else openAnother(path);
 });
 // Also when the system changes.
-if (IS_WINDOWS_GLASS) nativeTheme.on("updated", () => window?.setTitleBarOverlay(windowsBar()));
+if (IS_WINDOWS_GLASS) nativeTheme.on("updated", () => windows.forEach((one) => one.setTitleBarOverlay(windowsBar())));
 ipcMain.on("devtools", (event, id: number) => {
   const guest = guestOf(event, id);
   if (guest.isDevToolsOpened()) guest.devToolsWebContents?.focus();
@@ -400,6 +480,24 @@ function lastPlace(): Partial<WindowPlace> {
   }
 }
 
+/** So far to the right and down of the last one, as on a Mac. */
+const STEP = 28;
+/**
+ * Where one more window goes: beside the corner of this one, and as large, but for what would be off the display. Where
+ * too little is left, the next ones begin again at the corner of the display.
+ */
+function placeBeside(last: BrowserWindow): Partial<WindowPlace> {
+  const { width, height, ...at } = last.getNormalBounds();
+  const { workArea } = screen.getDisplayMatching(last.getBounds());
+  const [right, bottom] = [workArea.x + workArea.width, workArea.y + workArea.height];
+  const isRoom = right - at.x - STEP >= LEAST.width && bottom - at.y - STEP >= LEAST.height;
+  const { x, y } = isRoom ? { x: at.x + STEP, y: at.y + STEP } : workArea;
+  const most = isRoom ? { width, height } : USUAL;
+  return { x, y, width: Math.min(most.width, right - x), height: Math.min(most.height, bottom - y) };
+}
+/** In less than that a chat has no room for anything beside it. */
+const LEAST = { width: 800, height: 560 };
+
 /** The keys of what is everywhere in the app are also in its list: apps/web/src/shell/shortcuts.ts. */
 export function setMenu(): void {
   const settings: MenuItemConstructorOptions = {
@@ -419,6 +517,8 @@ export function setMenu(): void {
       label: "File",
       submenu: [
         { label: "New Chat", accelerator: "CmdOrCtrl+N", click: () => say({ command: "new-chat" }) },
+        // The app has the keys first: in a tab with files they make a folder.
+        { label: "New Window", accelerator: "Shift+CmdOrCtrl+N", click: () => openAnother() },
         line,
         ...(IS_MAC ? [] : [settings, line]),
         { role: IS_MAC ? "close" : "quit" },

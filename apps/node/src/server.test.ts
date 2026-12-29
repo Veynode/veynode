@@ -33,9 +33,12 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { version } from "../package.json";
+import { pack } from "./server/moving-git";
 import { AgentKeeper, agentPlace } from "./acp/agent-keeper";
 import type { AgentProgram } from "./acp/agents";
 import { KnownAgents } from "./acp/known-agents";
+import { useShell } from "./acp/shell-environment";
+import { isWindows } from "./programs";
 import { Desktop } from "./bench/desktop";
 import { WebPages } from "./bench/web/pages";
 import { TerminalClient } from "./bench/terminal-client";
@@ -543,8 +546,8 @@ const pids = () => readFileSync(join(home, "pids"), "utf8").trim().split("\n").m
 /** Not one that has ended and that Bun has not heard of: see `ended` of programs.ts. */
 const runs = (pid: number) => /^[^Z]/.test(Bun.spawnSync(["ps", "-o", "stat=", "-p", `${pid}`]).stdout.toString());
 /** Waits for what no message tells. */
-async function eventually(holds: () => boolean): Promise<void> {
-  while (!holds()) await Bun.sleep(20);
+async function eventually(holds: () => boolean | Promise<boolean>): Promise<void> {
+  while (!(await holds())) await Bun.sleep(20);
 }
 /** The agent has written to its file. That is there a moment before what is in it. */
 const written = (name: string) =>
@@ -1845,6 +1848,51 @@ test("a session whose agent goes before the first prompt starts anew, set as it 
   expect(await entry("update")).toMatchObject({ update: { content: { text: "large" } } });
 });
 
+test("a new chat begins as the person had the last one, also after a restart, and not as a side chat was", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("hello");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  await ask("session/configure", { sessionId, configId: "model", value: "large" });
+  await ask("bench/open", { sessionId, kind: "chat" });
+  const [tab] = (await ask("session/open", { sessionId, after: 0 })).state.bench.tabs;
+  if (tab?.kind !== "chat") throw new Error("There is no side chat");
+  await ask("session/configure", { sessionId: tab.sessionId, configId: "model", value: "small" });
+  await node.stop();
+  node = start();
+  const next = await browser();
+  const { id } = await next.ask("session/create", { agent: "fake", cwd: home, config: {} });
+  await next.ask("session/open", { sessionId: id, after: 0 });
+  await next.ask("session/prompt", { sessionId: id, prompt: text("model") });
+  expect(await next.entry("update")).toMatchObject({ update: { content: { text: "large" } } });
+});
+
+test("a chat that waits for its first prompt gets the model chosen in another, unless it has one of its own", async () => {
+  const [one, two, three] = [await browser(), await browser(), await browser()];
+  const sessionId = await one.begin("hello");
+  const draft = async ({ ask }: typeof one, config: Record<string, string>) => {
+    const { id } = await ask("session/create", { agent: "fake", cwd: home, config });
+    await ask("session/open", { sessionId: id, after: 0 });
+    return id;
+  };
+  const open = await draft(two, {});
+  const own = await draft(three, { model: "small" });
+  const modelOf = async ({ ask }: typeof one, id: string) => {
+    const { state } = await ask("session/open", { sessionId: id, after: 0 });
+    return state.starting ? undefined : state.config.find(({ id: name }) => name === "model")?.currentValue;
+  };
+  await eventually(async () => (await modelOf(two, open)) === "small" && (await modelOf(three, own)) === "small");
+  await one.ask("session/configure", { sessionId, configId: "model", value: "large" });
+  await eventually(async () => (await modelOf(two, open)) === "large");
+  await two.ask("session/prompt", { sessionId: open, prompt: text("model") });
+  expect(await two.entry("update")).toMatchObject({ update: { content: { text: "large" } } });
+  await three.ask("session/prompt", { sessionId: own, prompt: text("model") });
+  expect(await three.entry("update")).toMatchObject({ update: { content: { text: "small" } } });
+  // One that has begun is left as it is.
+  await one.ask("session/configure", { sessionId, configId: "model", value: "small" });
+  expect(await modelOf(two, open)).toBe("large");
+});
+
 test("what an agent says before the first prompt is kept", async () => {
   const { ask, entry } = await browser();
   writeFileSync(join(home, "notice"), "");
@@ -1871,6 +1919,52 @@ test("the context is as large as the smallest size the agent says, and its parts
   expect(await ask("session/context", { sessionId })).toEqual(report);
   expect((await ask("session/open", { sessionId, after: 0 })).state.usage).toEqual({ used: 40, size: 100 });
 });
+
+test.skipIf(isWindows)(
+  "an agent starts anew for what the shell sets by now, but not while something would end with it",
+  async () => {
+    const [folder, was] = [process.env.ZDOTDIR, process.env.SHELL];
+    Object.assign(process.env, { ZDOTDIR: home, SHELL: "/bin/zsh" });
+    let key = "old";
+    const change = (now: string) => {
+      key = now;
+      writeFileSync(join(home, ".zshrc"), `# ${now}`);
+    };
+    try {
+      await useShell(async () => ({ VEYNODE_TEST_KEY: key }));
+      const { ask, begin, entry } = await browser();
+      const sessionId = await begin("one");
+      await ask("session/open", { sessionId, after: 0 });
+      await entry("turn_end");
+      const prompt = async (said: string, turn: number) => {
+        await ask("session/prompt", { sessionId, prompt: text(said) });
+        await entry("turn_end", turn);
+        return pids().length;
+      };
+      const first = pids().length;
+      expect(await prompt("same", 2)).toBe(first);
+      change("newer");
+      expect(await prompt("background", 3)).toBe(first + 1);
+      change("the newest");
+      expect(await prompt("busy", 4)).toBe(first + 1);
+      for (const taskId of ["t1", "t2"]) await ask("session/stop_task", { sessionId, taskId });
+      // It may still say what came of them, for a moment.
+      const later = Date.now() + 60_000;
+      const clock = spyOn(Date, "now").mockImplementation(() => later);
+      try {
+        expect(await prompt("free", 5)).toBe(first + 2);
+      } finally {
+        clock.mockRestore();
+      }
+    } finally {
+      for (const [name, value] of Object.entries({ ZDOTDIR: folder, SHELL: was }))
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      delete process.env.VEYNODE_TEST_KEY;
+      await useShell(async () => undefined);
+    }
+  },
+);
 
 test("what the agent does in the background can be seen and stopped, and is over when the agent is", async () => {
   const { ask, begin, entry } = await browser();
@@ -2439,6 +2533,97 @@ test("an agent that cannot copy its session is told what was said in the chat", 
   const { said } = await answer(page, session.id, 2);
   expect(said).toContain("You said one");
   expect(said).toEndWith("two");
+});
+
+test("a chat from another computer goes on in a new worktree, and its agent is told what was said", async () => {
+  const [top, copy] = [join(home, "there", "deck"), join(home, "deck")];
+  mkdirSync(top, { recursive: true });
+  const git = (folder: string, ...args: string[]) => {
+    const me = ["-c", "user.name=Ann", "-c", "user.email=ann@example.com", "-c", "commit.gpgsign=false"];
+    const { exitCode, stdout, stderr } = Bun.spawnSync(["git", ...me, ...args], { cwd: folder });
+    if (exitCode !== 0) throw new Error(stderr.toString());
+    return stdout.toString().trim();
+  };
+  git(top, "init", "-q");
+  git(top, "commit", "-q", "--allow-empty", "-m", "First");
+  git(home, "clone", "-q", top, copy);
+  writeFileSync(join(top, "new"), "new");
+  const page = await browser();
+  await page.ask("session/create", { agent: "fake", cwd: copy, config: {} }).then(async ({ id }) => {
+    await page.ask("session/prompt", { sessionId: id, prompt: text("here") });
+    await answer(page, id, 1);
+  });
+  const commits = [git(top, "rev-parse", "HEAD")];
+  expect(
+    await page.ask("session/find_copy", {
+      roots: ["0".repeat(40)],
+      commits,
+      name: "deck",
+      title: "Fix it",
+      chats: [],
+      env: [],
+    }),
+  ).toBeNull();
+  const found = (await page.ask("session/find_copy", {
+    roots: commits,
+    commits,
+    name: "deck",
+    title: "Fix it",
+    chats: [],
+    env: [],
+  }))!;
+  expect(found.has).toEqual(commits);
+
+  const { bundle, ref, state } = await pack(top, found.has);
+  const files = "/Users/ann/.veynode/files/a";
+  const entries: SessionEntry[] = [
+    {
+      type: "prompt",
+      content: [
+        { type: "text", text: `look at ${top}/new and ${top}-old` },
+        { type: "resource_link", uri: `file://${files}/1/a.txt`, name: "a.txt" },
+      ],
+    },
+    { type: "update", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "I looked" } } },
+    { type: "turn_end", stopReason: "end_turn" },
+  ];
+  const log = entries.map((entry, i) => `${JSON.stringify({ seq: i + 1, at: 1, ...entry })}\n`).join("");
+  const take = {
+    ...{
+      move: crypto.randomUUID(),
+      twins: [],
+      env: [],
+      left: [],
+      from: { sessionId: "a", computer: "Mini", device: "mini" },
+    },
+    ...{ title: "Fix it", agent: "not-here", config: [] },
+    log: Buffer.from(Bun.gzipSync(Buffer.from(log))).toString("base64"),
+    files: [{ of: "files" as const, path: "1/a.txt", data: btoa("sent") }],
+    named: { files, tops: [top] },
+    ...{ copy: found.copy, into: "beside" as const, state, within: "", ref, bundle: bundle.toString("base64") },
+  };
+  await expect(
+    page.ask("session/take", { ...take, files: [{ of: "files", path: "../../a", data: "" }] }),
+  ).rejects.toThrow("no place");
+  expect(git(copy, "worktree", "list").split("\n")).toHaveLength(1);
+  expect(await page.ask("session/taken", { move: take.move })).toBeNull();
+
+  // Who asks while it is being laid out hears of it once it is.
+  const taking = page.ask("session/take", take);
+  const asked = page.ask("session/taken", { move: take.move });
+  const chat = await taking;
+  expect(await asked).toMatchObject({ id: chat.id });
+  expect(chat).toMatchObject({ agent: "fake", title: "Fix it", status: "idle" });
+  expect(chat.cwd).toEndWith("/deck-fix-it");
+  expect(readFileSync(join(chat.cwd, "new"), "utf8")).toBe("new");
+  await page.ask("session/prompt", { sessionId: chat.id, prompt: text("go on") });
+  const { events, said } = await answer(page, chat.id, 2);
+  expect(said).toContain("I looked");
+  const [first] = promptsIn(events);
+  expect(first!.content[0]).toEqual({ type: "text", text: `look at ${chat.cwd}/new and ${top}-old` });
+  const link = first!.content[1] as { uri: string };
+  expect(readFileSync(new URL(link.uri), "utf8")).toBe("sent");
+  expect(events).toContainEqual(expect.objectContaining({ type: "branch", computer: "Mini" }));
 });
 
 test("a chat is not copied while its agent works", async () => {

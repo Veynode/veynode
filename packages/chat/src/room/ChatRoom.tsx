@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } 
 
 import { ChatRoomContext, type ChatRoomContextValue } from "./context"
 import { followComposer } from "./follow-composer"
+import type { Leaving } from "./leaving"
 
 export type ChatRoomProps = {
   /** The transcript: `Transcript`, or `AgentTranscript` for an agent. */
@@ -10,6 +11,8 @@ export type ChatRoomProps = {
   composer: ReactNode
   /** Which chat it is, for who looks for something in it: `data-chat`. */
   chat?: string | undefined
+  /** Where in a composer that was here before what is sent first comes out of: `leavingFrom`. */
+  leaving?: Leaving | undefined
   /** The pane's colour, which the fade above the composer is painted in. Default: a page's. */
   fadeColor?: string | undefined
 }
@@ -21,11 +24,11 @@ export type ChatRoomProps = {
  * that as a style, --composer-foot, and not as a measure: the keyboard and Safari's bars change it, and the
  * transcript has to know at once. --composer-lowered: how much of the foot is out of the pane for now, a style too.
  */
-export function ChatRoom({ children, composer, chat, fadeColor }: ChatRoomProps) {
+export function ChatRoom({ children, composer, chat, leaving: left, fadeColor }: ChatRoomProps) {
   const room = useRef<HTMLDivElement>(null)
   const compose = useRef<HTMLDivElement>(null)
   const editor = useRef<HTMLTextAreaElement>(null)
-  const leaving = useRef<ChatRoomContextValue["leaving"]["current"]>(undefined)
+  const leaving = useRef<ChatRoomContextValue["leaving"]["current"]>(left)
   const height = useMemo(() => followComposer(room, compose), [])
   const context = useMemo(() => ({ editor, leaving, fit: height.fit }), [height])
 

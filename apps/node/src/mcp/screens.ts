@@ -51,6 +51,11 @@ export class Screens {
 
   readonly #openApps: OpenApps = new Map();
 
+  /** Where the apps can be reached that were opened to be used as pages. */
+  get ports(): number[] {
+    return [...this.#openApps.values()].map(({ port }) => port);
+  }
+
   constructor(options: Options) {
     this.#options = options;
   }

@@ -49,9 +49,14 @@ const ON_MAC: Way[] = [
 const DRAG: Way = ["Drag", "Hold Click and move, tap and move at once, or use three fingers"]
 /** What three fingers do depends on it. */
 const OWN: Record<DesktopSystem, Way[]> = {
-  mac: [["Drag", "Hold Click and move, or tap and move at once"], ...ON_MAC],
+  mac: [
+    ["Drag", "Hold Click and move, or tap and move at once"],
+    ["Change space", "Slide the picture left or right, or the trackpad with three fingers"],
+    ["All windows", "The same, up"],
+    ["App windows", "The same, down"],
+  ],
   linux: [DRAG],
-  windows: [DRAG],
+  windows: [DRAG, ["Change desktop", "Slide the picture left or right"], ["All windows", "Slide the picture up"]],
 }
 
 function Ways({ ways }: { ways: Way[] }) {
@@ -93,7 +98,7 @@ export const GuideDialog: OverlayComponent = () => {
             ? isPad
               ? "The button with the arrow lets you tap the picture where you want to click again."
               : "The button with the arrow makes the screen a trackpad, for what is too small to tap."
-            : "A phone on its side has no room for the trackpad: there the picture is the trackpad, and a tap clicks at the pointer."}
+            : "A phone on its side has no room for the trackpad: there the picture is the trackpad, and a tap clicks at the pointer. A picture that was made larger does not slide: a finger moves the pointer there, and the picture follows."}
         </p>
       </div>
     </>

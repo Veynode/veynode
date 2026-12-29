@@ -3,6 +3,7 @@ import { type Config, defaultConfig, type TerminalConfig } from "@veynode/protoc
 import { createStore, get, update, type UseStore } from "idb-keyval"
 
 import { KEPT_AS } from "../hosted"
+import { unread } from "../unread"
 
 type Kept = {
   signedIn: SignedIn | undefined
@@ -32,11 +33,13 @@ const mark = ({ signedIn }: Pick<Kept, "signedIn">) => {
   }
 }
 
-const TRIES = 3
+const TRIES = 5
 const FIRST_WAIT_MS = 100
 const LAST_WAIT_MS = 3000
 /** It may also never answer. */
 const PATIENCE_MS = 3000
+/** So long it is still tried behind the sign-in, where not even the mark could be read. */
+const BEHIND_MS = 60_000
 
 /**
  * An iPhone that has just started the app, or had it asleep, may lose the connection to its storage, and gives it with
@@ -76,19 +79,37 @@ function become(next: Kept): void {
   for (const listener of listeners) listener()
 }
 
-async function read(): Promise<void> {
+async function find(store: UseStore): Promise<Kept | undefined> {
+  const found = await get<Kept>(KEPT, store)
+  // Whoever signs out leaves a record that says so. None at all is a storage that is not there yet.
+  if (!found && isMarked()) throw new Error("The storage has lost what the mark speaks of")
+  return found
+}
+
+/** Whether the storage has answered. If not, it is off: what is here lasts as long as the page does. */
+async function read(): Promise<boolean> {
   try {
-    const found = { ...known(await surely((store) => get<Kept>(KEPT, store))), ...unwritten }
+    const found = { ...known(await surely(find)), ...unwritten }
     mark(found)
+    unread.is = false
     become(found)
+    return true
   } catch {
-    // Storage is off: it lasts as long as the page does.
+    return false
   }
+}
+
+/** The mark is in a storage that may fail along with the other: then somebody signed in is asked to sign in, until this finds them. */
+async function readBehind(): Promise<void> {
+  const end = Date.now() + BEHIND_MS
+  do await new Promise((resolve) => setTimeout(resolve, LAST_WAIT_MS))
+  while (!(await read()) && Date.now() < end)
 }
 
 /** Here at once, and then in the storage, where another tab may have changed something else. */
 async function change(news: Partial<Kept>): Promise<void> {
   Object.assign(unwritten, news)
+  if ("signedIn" in news) unread.is = false
   become({ ...now, ...news })
   try {
     // As they are then: a later change may have been written while this one was tried again.
@@ -116,9 +137,11 @@ const setStuck = (stuck: boolean) => {
 /** It goes on trying also when it is stuck. */
 async function begin(): Promise<void> {
   const late = setTimeout(setStuck, STUCK_MS, true)
-  await read()
+  const isRead = await read()
+  unread.is = !isRead && !("signedIn" in unwritten)
   clearTimeout(late)
   setStuck(false)
+  if (!isRead) void readBehind()
 }
 
 let loaded: Promise<void> | undefined

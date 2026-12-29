@@ -59,6 +59,36 @@ const gateway = z
   .max(500)
   .optional();
 
+/** What the computers of an account know one of them by. */
+const device = z.string().min(1).max(200);
+const near = z.string().min(1).max(4000).optional();
+/**
+ * Where a chat goes on at another computer: `back` in the chat and the folder it was in there before, `beside` in a new
+ * folder, or in the `copy` itself, on a new branch.
+ */
+const into = z.enum(["back", "beside", "copy"]);
+/** The paths in the repository of files such as `.env`, which Git ignores. */
+const envPath = z.string().min(1).max(1000);
+/**
+ * Those that go along, each with what the person was told of it (`EnvChange`): one that is there is only replaced when that
+ * is still so.
+ */
+const envFiles = z.array(z.object({ path: envPath, is: z.enum(["new", "changed", "both"]) })).max(50);
+/** What is in such files, by their paths, as hashes: `-` where there is none, `?` for what is no small file. */
+const envHashes = z.record(envPath, z.string().max(64));
+/** One time that a chat went to another computer. Both sides keep it. */
+const move = z.uuid();
+const moving = z.object({
+  sessionId,
+  to: device,
+  near,
+  into,
+  agent: z.string().optional(),
+  env: envFiles.optional(),
+  install: z.boolean().optional(),
+});
+/** The hash of one of Git's. */
+const commit = z.string().regex(/^[0-9a-f]{40,64}$/);
 const chosenIcon = z.object({ kind: z.string().max(32), color: z.string().max(32).optional() });
 /**
  * The picture a person gave a folder, a terminal or a computer, by the names the page knows it by. Without `color` it
@@ -176,8 +206,6 @@ const diskPath = z.string().min(1).max(4000);
 const diskPaths = z.array(diskPath).min(1).max(5000);
 /** A place in a picture, from 0 to 1 each way. */
 const part = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) });
-/** What the computers of an account know one of them by. */
-const device = z.string().min(1).max(200);
 /** Files that only the page has, which it gives on this channel: see `FileWanted`. */
 const given = z.object({
   channel,
@@ -361,6 +389,113 @@ const requestSchemas = {
    * may not be at work then. This one stays as it is.
    */
   "session/branch": z.object({ sessionId, seq: seq.optional() }),
+  /**
+   * Has a chat go on at another computer of the account, `to`: its node gets all that was said, and the repository's
+   * commits and changes that it does not have. When it has them the chat here is archived. `near`: a folder there, as in
+   * `session/places`. `agent`: which one goes on with it, else the same if that is there. `env`: which of the files that
+   * `session/places` named come along. `install`: the packages of the project are installed there, in a terminal.
+   */
+  "session/move": moving,
+  /** The same once its agent is done, also with what is written to it until then: `Session.move`. */
+  "session/move_when_done": moving,
+  /**
+   * Has it go on at the computer it was at last (`Session.wasOn`), in the chat and the folder it was in, as it did then:
+   * at once, or when its agent is done. When there is something to ask the person first it stays: `session/places` says
+   * what. `install`: also there when the lock file is another one.
+   */
+  "session/move_back": z.object({ sessionId, install: z.boolean().optional() }),
+  /** It does not go on elsewhere after all. Fails when it is on its way. */
+  "session/stay": z.object({ sessionId }),
+  /**
+   * Where a chat could go on at that computer. `near`: a folder there that the person chose. In a copy of the repository
+   * it is that copy, and any other is where the new folder comes. Without it the node there looks for a copy.
+   */
+  "session/places": z.object({ sessionId, to: device, near }),
+  /**
+   * The same from one node to the other. `roots`: the first commits of the repository. `commits`: the last ones. `name`:
+   * of its folder, and `inHome`: where that is in the home folder. `title`: of the chat, for the name of the new folder.
+   */
+  "session/find_copy": z.object({
+    roots: z.array(commit).min(1).max(100),
+    commits: z.array(commit).min(1).max(1000),
+    name: z.string().max(300),
+    inHome: z.string().max(4000).optional(),
+    title: z.string().max(1000),
+    /**
+     * The chats that this one was at other computers, the last one first: it may go back to one of them. `move`: the last
+     * one that chat had a part in, as far as this one knows.
+     */
+    chats: z.array(z.object({ chat: sessionId, move })).max(50),
+    near,
+    /** The files such as `.env` that it has, to hear of these too. */
+    env: z.array(envPath).max(50),
+  }),
+  /** One node gives another a chat to go on with, and what its repository there does not have. */
+  "session/take": z.object({
+    move,
+    /** What it was on the other computer, and what that is called. */
+    from: z.object({ sessionId, computer: z.string().max(200), device }),
+    title: z.string().max(1000),
+    agent: z.string(),
+    /** The settings of its agent, as in `SessionState.config`. */
+    config: z.array(z.record(z.string(), z.unknown())).max(100),
+    icon: chosenIcon.optional(),
+    /** The log as it is on the disk, packed with gzip, in base64. For `back` only what that chat does not have. */
+    log: z.string(),
+    /** What was sent with its prompts, the pages of its Apps, and what these keep. `path`: in the folder of these. `data`: base64. */
+    files: z.array(
+      z.object({ of: z.enum(["files", "views", "app-states"]), path: z.string().min(1).max(1000), data: z.string() }),
+    ),
+    /** What the log calls the folder of those files, and that of the repository, for this one's to stand there instead. */
+    named: z.object({ files: z.string().min(1), tops: z.array(z.string().min(1)).max(4) }),
+    /** The one the person chose, if they did. */
+    by: z.string().optional(),
+    /** The copy that `session/find_copy` named, and what was said to it. */
+    copy: z.string().min(1),
+    near,
+    into,
+    /** For `back`: the chat that `session/find_copy` named. */
+    chat: sessionId.optional(),
+    /** The move by which that one was named. */
+    known: move.optional(),
+    /**
+     * The other chats that it was, for it to go back to them from there too. `seq`: the last entry of the log they know
+     * of, and for `back` how many of those in `log` they do. `head`: the last commit they have.
+     */
+    twins: z
+      .array(
+        z.object({ chat: sessionId, move, seq, head: commit, computer: device.optional(), env: envHashes.optional() }),
+      )
+      .max(50),
+    /**
+     * What is in files such as `.env`, in base64. Without `data` one stays where it was. `over`: the hash of the one that
+     * it replaces there, at the person's word. If that is another one by now nothing is laid out. `was`: how both were when
+     * they were the same last.
+     */
+    env: z
+      .array(
+        z.object({
+          path: envPath,
+          hash: z.string().max(64),
+          data: z.string().max(400_000).optional(),
+          over: z.string().max(64).optional(),
+          was: z.string().max(64).optional(),
+        }),
+      )
+      .max(50),
+    install: z.boolean().optional(),
+    /** What stays where it was, in words, for the person and the agent to know. */
+    left: z.array(z.string().max(5000)).max(300),
+    /** The last commit it goes on from, and the tree that has what was not committed too. */
+    state: z.object({ head: commit, tree: commit }),
+    /** Where the chat works in the repository. */
+    within: z.string().max(4000),
+    /** A bundle of Git's, in base64, and what it calls its last commit, which has what was not committed. */
+    bundle: z.string(),
+    ref: z.string().regex(/^refs\/veynode\/[0-9a-f-]{36}$/),
+  }),
+  /** Whether that chat has arrived, when the connection was lost before the answer. Waits while it is being laid out. */
+  "session/taken": z.object({ move }),
   /**
    * Stops the turn, so that the agent reads at once what waits in `SessionState.queue`: also when none runs. `stay`: it
    * only stops, and what waits stays there.
@@ -725,6 +860,17 @@ const requestSchemas = {
       name: computerName.nullable(),
     })
     .partial(),
+  /**
+   * Has a page at `localhost` on another computer of the account at `localhost` on this one too, for a browser here, and
+   * answers with its address. It ends by itself. Only for who may sit at this computer. Since 127.
+   */
+  "localhost/open": z.object({ computer: z.string(), url: z.string().max(MOST_ADDRESS), sessionId }),
+  "localhost/close": z.object({ id: z.string() }),
+  /**
+   * From another node, which then lets a browser there at this port of `localhost` here. After the answer its stream has
+   * nothing else on it (`apps/node/src/server/tunnel.ts`).
+   */
+  "localhost/give": z.object({ port: z.number().int().min(1).max(65_535) }),
   /** How this computer reaches another one of the account now. `id`: that of `Computer`. */
   "computer/route": z.object({ id: z.string() }),
   /** What is still missing before an agent can use this computer's apps. */
@@ -988,6 +1134,17 @@ const requestSchemas = {
   "folder/list": z.object({ path: z.string().optional() }),
   /** Makes an empty folder in the folder `path`, and answers with it. An error says why it did not. */
   "folder/create": z.object({ path: z.string().min(1), name: z.string().trim().min(1) }),
+  /** The Git repository that a folder is in, for `folder/same` on another computer. Null: it is in none. */
+  "folder/project": z.object({ path: z.string().min(1) }),
+  /** The folder here of a project that another computer has told of. Null: it is not known here. */
+  "folder/same": z.object({
+    /** Its first commits, by which it is known everywhere, whatever its folder is called. */
+    roots: z.array(z.string().regex(/^[0-9a-f]{40,64}$/)).min(1),
+    /** Where in it the folder is: empty at its top. */
+    within: z.string(),
+    /** Where in the home folder the repository is there. Undefined: elsewhere. */
+    fromHome: z.string().optional(),
+  }),
   /** Null: the usual one again. */
   "folder/icon": z.object({ path: z.string().min(1), icon: chosenIcon.nullable() }),
   /**

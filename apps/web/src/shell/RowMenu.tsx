@@ -11,7 +11,7 @@ export function RowMenu(props: {
   param: string
   row: ReactElement
   items: ReactNode
-  /** It is asked for. False: not now, for the finger may still drag the row. */
+  /** It is asked for. False: not now, as the finger drags the row. */
   onOpen: () => boolean
   children: ReactNode
 }) {

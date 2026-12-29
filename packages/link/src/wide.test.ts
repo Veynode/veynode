@@ -11,7 +11,7 @@ function connect() {
   const parts = { page: [] as LineEvents[], node: [] as LineEvents[] };
   const sent = { count: 0 };
   /** How long each takes. */
-  const ms = [5, 90, 40, 1];
+  const ms = [5, 90, 40, 1, 20, 60];
   const dialOf =
     (me: "page" | "node", other: "page" | "node"): Dial =>
     (on) => {
@@ -53,15 +53,19 @@ test("a line made of several keeps the order and the messages, whichever end fin
     const said = Array.from({ length: 60 }, (_, at) => new Uint8Array(at * 397).fill(at));
     for (const one of said.slice(0, 20)) node.send(one);
     expect(sent.count).toBe(20);
-    expect(ends[slow].widen!()).toBe(true);
+    let isWide = false;
+    expect(ends[slow].widen!(() => (isWide = true))).toBe(true);
     await Promise.resolve();
     // The other end only gets its own once something is said of them.
-    for (const nth of [1, 2, 3]) parts.page[nth]!.signal("offer");
+    for (const nth of [1, 2, 3, 4, 5]) parts.page[nth]!.signal("offer");
     await Promise.resolve();
-    expect([parts.page.length, parts.node.length]).toEqual([4, 4]);
+    expect([parts.page.length, parts.node.length]).toEqual([6, 6]);
     // One that does not open is not missed.
     parts.node[3]!.closed();
-    for (const nth of [1, 2]) for (const on of [parts.page[nth]!, parts.node[nth]!]) on.open();
+    expect(isWide).toBe(false);
+    for (const nth of [1, 2, 4, 5]) for (const on of [parts.page[nth]!, parts.node[nth]!]) on.open();
+    // The other end has not heard yet that one of its own is not wanted.
+    expect(isWide).toBe(slow === "node");
     for (const one of said.slice(20)) node.send(one);
     page.send(said[50]!);
     jest.advanceTimersByTime(200);
@@ -81,7 +85,7 @@ test("a part of which something is said before the one that comes first leaves n
   node.signal({ nth: 3, message: "offer" });
   expect(parts.node.length).toBe(4);
   node.signal({ nth: 99, message: "offer" });
-  expect(parts.node.length).toBe(4);
+  expect(parts.node.length).toBe(6);
   node.send(new Uint8Array(10));
   node.close("done");
   expect(closed).toEqual([]);

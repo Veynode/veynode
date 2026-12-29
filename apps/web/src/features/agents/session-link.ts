@@ -6,8 +6,8 @@ import { useCallback, useEffect } from "react"
 import { isBench, isSession, sessionPages, useAppNavigator } from "../../navigation"
 import { orElse, savedAtom } from "../../shell/use-saved"
 
-/** Whether it was open last. */
-const benchOpenAtom = savedAtom("bench-open", orElse<boolean>(false), true)
+/** Whether it was open last. Each window has its own, and a new one begins as the last. */
+const benchOpenAtom = savedAtom("bench-open", orElse<boolean>(false))
 
 /** From here on the bench has room beside the chat, with the sidebar open. In less it would cover the chat. */
 const ROOM = "(min-width: 1024px)"

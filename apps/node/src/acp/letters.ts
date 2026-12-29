@@ -19,6 +19,8 @@ export type Correspondent = {
   readonly isJoined: boolean;
   /** Stops its turn. */
   stop(): void;
+  /** Where it goes on now, on another computer, if it does: what is written here would begin it here once more. */
+  readonly goneTo?: string | undefined;
 };
 
 /** What the chats of this computer write to each other. */
@@ -55,6 +57,8 @@ export class Letters {
   send(from: string, to: string, text: string, reports: boolean): void {
     const wants = reports && !this.#get(from).askers.includes(to);
     const pair = pairOf(from, to);
+    const { goneTo } = this.#get(to);
+    if (goneTo !== undefined) throw new Error(`This chat goes on ${goneTo} now. Nobody reads it here`);
     this.#get(to).receive(this.letter("message", from, text), wants ? from : undefined);
     this.#alone.set(pair, (this.#alone.get(pair) ?? 0) + 1);
   }

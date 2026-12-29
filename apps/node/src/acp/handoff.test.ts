@@ -18,6 +18,12 @@ const textOf = (events: SessionEvent[], kept: Kept[] = []) => {
   return block?.type === "text" ? block.text : undefined;
 };
 
+test("an agent hears that the conversation came from another computer, and what stayed there", () => {
+  const came = { type: "branch", sessionId: "a", title: "Fix it", computer: "Mini" } as const;
+  expect(textOf(log(prompt("Go"), { ...came, left: ["lib", ".env"] }))).toContain("not here: lib, .env");
+  expect(textOf(log(prompt("Go"), came))).toContain("from another computer, Mini");
+});
+
 test("another agent hears what was said and which steps were taken, in order", () => {
   const text = textOf(
     log(

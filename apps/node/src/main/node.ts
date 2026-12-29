@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 import { version } from "../../package.json";
-import { AgentKeeper } from "../acp/agent-keeper";
+import { AgentKeeper, agentPlace } from "../acp/agent-keeper";
 import { macDesk } from "../bench/desk";
 import { frontPath, restedMs } from "../bench/last-input";
 import { agentsIn } from "../acp/agents";
@@ -12,6 +12,7 @@ import { KnownAgents } from "../acp/known-agents";
 import { canHoldOffSleep, holdOffSleep } from "../acp/awake";
 import { Desktop, findEngine } from "../bench/desktop";
 import { hasDesktop } from "../bench/displays";
+import { meetingPlace, portAt } from "../bench/host";
 import { TerminalClient } from "../bench/terminal-client";
 import { appsFolder } from "../bench/web/app-place";
 import { shellLine } from "../bench/web/mac-finder";
@@ -50,6 +51,9 @@ type Options = Here & {
   /** The program that holds the permissions of macOS for this one: see access.ts. */
   heldBy?: string | undefined;
 };
+
+/** Another Veynode of the person's may run beside this one: the installed one, or one of those in development. */
+const USUAL_PORTS = [11421, 11431, ...Array.from({ length: 10 }, (_, i) => [11422 + 100 * i, 11432 + 100 * i]).flat()];
 
 const EXE = isWindows ? ".exe" : "";
 
@@ -265,6 +269,13 @@ export async function runNode(here: Options): Promise<void> {
     config: new ConfigStore(home),
     suggested: new SuggestedApps(home),
     peers: { port: dev ? 11432 + 100 * nth : 11431 },
+    ownPorts: () =>
+      [
+        ownGateway(home)?.port,
+        portAt(join(home, meetingPlace("terminals"))),
+        portAt(join(home, agentPlace())),
+        ...USUAL_PORTS,
+      ].filter((one) => one !== undefined),
   };
   const startGateway = await loadGateway(home, client);
   server = await start(options, here);

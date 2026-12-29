@@ -57,19 +57,79 @@ export function stickSpeed(far: number): number {
   return Math.sign(far) * (STICK_SPEED.from + part ** 2 * (STICK_SPEED.to - STICK_SPEED.from))
 }
 
-/** Scrolling that goes on for a while after the fingers have left. */
-export function glide(scroll: (x: number, y: number) => void) {
-  let steps: Step[] = []
+/** Goes on by itself, slower and slower. */
+function coast(scroll: (x: number, y: number) => void) {
   let frame: number | undefined
-  let leftAt = 0
+  return {
+    goes: () => frame !== undefined,
+    start(speed: Point) {
+      if (Math.hypot(speed.x, speed.y) < START) return
+      let { x, y } = speed
+      let before = performance.now()
+      const go = (now: number) => {
+        const ms = Math.max(0, now - before)
+        before = now
+        scroll(x * ms, y * ms)
+        const fade = Math.exp(-ms / FADE_MS)
+        x *= fade
+        y *= fade
+        frame = Math.hypot(x, y) < SLOW ? undefined : requestAnimationFrame(go)
+      }
+      frame = requestAnimationFrame(go)
+    },
+    stop() {
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      frame = undefined
+    },
+  }
+}
+
+/** Nothing for so long: two fingers on a trackpad have left it, which an iPad does not say. */
+const GONE_MS = 40
+/** A wheel that clicks says less than that, and stays where it is. */
+const LEAST_STEPS = 4
+
+/** The same for a trackpad whose scrolling ends with the fingers, as an iPad tells it to a page. */
+export function glideAlone(scroll: (x: number, y: number) => void) {
+  const on = coast(scroll)
+  let steps: Step[] = []
+  let timer: ReturnType<typeof setTimeout> | undefined
   const stop = () => {
-    if (frame !== undefined) cancelAnimationFrame(frame)
-    frame = undefined
+    clearTimeout(timer)
+    on.stop()
     steps = []
   }
   return {
     by(x: number, y: number) {
-      if (frame !== undefined) {
+      on.stop()
+      clearTimeout(timer)
+      steps = [...steps.slice(-20), { x, y, at: performance.now() }]
+      scroll(x, y)
+      timer = setTimeout(() => {
+        const last = steps.at(-1)!.at
+        const isSwipe = steps.filter(({ at }) => last - at <= LAST_MS).length >= LEAST_STEPS
+        // Fingers that brake and rest there are not to be gone: only the very last counts.
+        const speed = speedOf(steps.slice(-LEAST_STEPS), last)
+        steps = []
+        if (isSwipe) on.start(speed)
+      }, GONE_MS)
+    },
+    stop,
+  }
+}
+
+/** Scrolling that goes on for a while after the fingers have left. */
+export function glide(scroll: (x: number, y: number) => void) {
+  const on = coast(scroll)
+  let steps: Step[] = []
+  let leftAt = 0
+  const stop = () => {
+    on.stop()
+    steps = []
+  }
+  return {
+    by(x: number, y: number) {
+      if (on.goes()) {
         if (performance.now() - leftAt < LEAVING_MS) return
         // It has stayed, and scrolls by itself.
         stop()
@@ -81,21 +141,10 @@ export function glide(scroll: (x: number, y: number) => void) {
     leave() {
       // After the first of two it goes on already.
       if (steps.length === 0) return
-      let before = performance.now()
-      leftAt = before
-      const speed = speedOf(steps, before)
+      leftAt = performance.now()
+      const speed = speedOf(steps, leftAt)
       stop()
-      if (Math.hypot(speed.x, speed.y) < START) return
-      const go = (now: number) => {
-        const ms = Math.max(0, now - before)
-        before = now
-        scroll(speed.x * ms, speed.y * ms)
-        const fade = Math.exp(-ms / FADE_MS)
-        speed.x *= fade
-        speed.y *= fade
-        frame = Math.hypot(speed.x, speed.y) < SLOW ? undefined : requestAnimationFrame(go)
-      }
-      frame = requestAnimationFrame(go)
+      on.start(speed)
     },
     stop,
   }

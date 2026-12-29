@@ -38,6 +38,7 @@ type Preference =
   | "desktop-zoom-hint"
   | "tablet-trackpad"
   | "tablet-ways"
+  | "tablet-mouse-hint"
   | "trackpad-found"
   | "unsaved-code"
 

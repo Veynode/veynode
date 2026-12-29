@@ -77,8 +77,9 @@ export const MOST_NOTCHES = 10
 /** So many px of a wheel are one notch, and so many lines, where a browser does not say it. */
 const NOTCH_PX = 100
 const NOTCH_LINES = 3
-/** Fingers hold what they scroll. A notch moves that by one line on a Mac, which is so high on the page. */
-export const LINE_PX = 8
+const LINE_PX = 8
+/** So many px of fingers are a notch: they hold what they scroll, which that moves by one line on a Mac, else by more. */
+export const slideOf = (system: DesktopSystem) => (system === "mac" ? LINE_PX : NOTCH_LINES * LINE_PX)
 
 /** One thing the person did, as the message that tells it. */
 export function inputOf(input: Input, generation: number): Uint8Array {

@@ -1,6 +1,6 @@
-import { afterEach, expect, spyOn, test } from "bun:test"
+import { afterEach, expect, jest, spyOn, test } from "bun:test"
 
-import { glide, pushStick, speedOf, stickPlace, stickSpeed } from "./glide"
+import { glide, glideAlone, pushStick, speedOf, stickPlace, stickSpeed } from "./glide"
 
 const steps = (...at: number[]) => at.map((one) => ({ x: 0, y: 10, at: one }))
 
@@ -81,6 +81,42 @@ test("the second finger does not change how it goes on by moving on its way out,
     expect(flick([1, 1, 1, 1], 120)).toEqual({ byHand: 64, after: 0 })
   } finally {
     clock.mockRestore()
+  }
+})
+
+test("a trackpad that does not say when the fingers leave: a swipe goes on, a click of a wheel and a slow end do not", () => {
+  jest.useFakeTimers()
+  let now = 1000
+  const clock = spyOn(performance, "now").mockImplementation(() => now)
+  let next: FrameRequestCallback | undefined
+  Object.assign(globalThis, {
+    requestAnimationFrame: (run: FrameRequestCallback) => ((next = run), 1),
+    cancelAnimationFrame: () => (next = undefined),
+  })
+  const after = (steps: number[]) => {
+    let gone = 0
+    const { by } = glideAlone((_, y) => void (gone += y))
+    for (const y of steps) {
+      by(0, y)
+      now += 16
+      jest.advanceTimersByTime(16)
+    }
+    const byHand = gone
+    jest.advanceTimersByTime(50)
+    while (next) {
+      const run = next
+      next = undefined
+      run((now += 16))
+    }
+    return gone - byHand
+  }
+  try {
+    expect(after([10, 10, 10, 10, 10])).toBeGreaterThan(100)
+    expect(after([40])).toBe(0)
+    expect(after([20, 20, 20, 8, 3, 1, 1])).toBe(0)
+  } finally {
+    clock.mockRestore()
+    jest.useRealTimers()
   }
 })
 

@@ -35,6 +35,11 @@ const AS_PAD: Way[] = [
   ["Zoom", "Pinch"],
   ["Hold a key", "Keep the finger on it. A tap on ⌘, ctrl and the like holds it for the next key or click"],
 ]
+/** With the trackpad of a keyboard, or a mouse. */
+const WITH_MOUSE: Way[] = [
+  ["Zoom", "Hold Control and scroll"],
+  ["See the rest", "Move to an edge of the picture"],
+]
 /** What three fingers do on a Mac. */
 const ON_MAC: Way[] = [
   ["All windows", "Three fingers up"],
@@ -49,12 +54,26 @@ const OWN: Record<DesktopSystem, Way[]> = {
   windows: [DRAG],
 }
 
+function Ways({ ways }: { ways: Way[] }) {
+  return (
+    <dl className="divide-y">
+      {ways.map(([does, how]) => (
+        <div key={does} className="flex gap-4 py-2.5">
+          <dt className="w-32 flex-none font-medium">{does}</dt>
+          <dd className="text-muted-foreground">{how}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 /** What fingers do on another computer's screen. On its side a phone has no trackpad: there the picture is one. */
 export const GuideDialog: OverlayComponent = () => {
   const system = useAtomValue(openDesktopAtom)?.system ?? "mac"
   const isTablet = useTablet()
   const isPad = useAtomValue(tabletPadAtom)
   const onTablet = [...(isPad ? AS_PAD : ON_TABLET), ...(system === "mac" ? ON_MAC : [])]
+  const hasMouse = isTablet && matchMedia("(any-pointer: fine)").matches
   const ways = isTablet ? onTablet : [...WAYS, ...OWN[system]]
   return (
     <>
@@ -62,14 +81,13 @@ export const GuideDialog: OverlayComponent = () => {
         <DialogTitle>How to use</DialogTitle>
       </DialogHeader>
       <div className="flex flex-col gap-5 text-sm">
-        <dl className="divide-y">
-          {ways.map(([does, how]) => (
-            <div key={does} className="flex gap-4 py-2.5">
-              <dt className="w-32 flex-none font-medium">{does}</dt>
-              <dd className="text-muted-foreground">{how}</dd>
-            </div>
-          ))}
-        </dl>
+        <Ways ways={ways} />
+        {hasMouse && (
+          <div>
+            <h3 className="text-xs text-muted-foreground">With a trackpad or a mouse</h3>
+            <Ways ways={WITH_MOUSE} />
+          </div>
+        )}
         <p className="text-muted-foreground">
           {isTablet
             ? isPad

@@ -3,14 +3,14 @@ import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "rea
 
 import { isHolding } from "../bench/disk/held"
 import { fingerEnds } from "../../shell/finger-ends"
-import { glide } from "../../shell/pad/glide"
+import { glide, glideAlone } from "../../shell/pad/glide"
 import { touch } from "../../shell/pad/touch"
 import { reachOf, trackpad, type Way } from "../../shell/pad/trackpad"
 import { type Size, wholeScale } from "../../shell/pad/view"
 import { isMac } from "../../shell/shortcuts"
 import { fillField, softKeyOf } from "../../shell/soft-keyboard"
 import { isModifier, LostKeys, Modifiers } from "./lost-keys"
-import { codeOf, type Input, KEYS, keyThere, LINE_PX, MOST_NOTCHES, notchesOf, type Place, tellsOf } from "./wire"
+import { codeOf, type Input, KEYS, keyThere, MOST_NOTCHES, notchesOf, type Place, slideOf, tellsOf } from "./wire"
 
 /** A finger on a button of the trackpad moves the pointer when it has gone so far. */
 const STILL_PX = 6
@@ -23,8 +23,10 @@ const REPEAT_MS = 80
 
 /** So many px of a wheel, which a pinch on a trackpad can come as, make the picture about three times as large. */
 const PINCH_PX = 100
-/** Of Safari. */
-type GestureEvent = UIEvent & { scale: number; clientX: number; clientY: number }
+/** The same of one that is turned while Control is down, which goes further. */
+const TURN_PX = 300
+/** What comes so soon after a turn of the wheel belongs to it, also when Control is up by then. */
+const TURN_MS = 100
 
 const pressed: Record<number, number> = { 0: 1, 1: 2, 2: 3 }
 /**
@@ -62,7 +64,7 @@ export type Stream = "opening" | "live" | "paused"
  * The person's mouse, fingers and keys on the picture of a screen. A mouse points where it is. Fingers use the picture
  * as a trackpad, and `pad` where there is one: then a tap on the picture clicks where the finger is. On a Mac three of
  * them do what they do on its own, and do not drag. `points`: fingers point at the picture itself, and `onLook` is what
- * two of them do with it, or a pinch on a trackpad. `holdDrags`: on a
+ * two of them do with it, or a wheel with Control. `holdDrags`: on a
  * trackpad a finger that has stayed drags. `onMouse`: a mouse is on the picture, or a finger again, and `onPush` is where
  * it goes. `size`: of the picture. `onPoint`: where the pointer is now. `onDrag`: a finger holds the
  * button, or lets it go. `onLeave`: the keys are to be this page's again. What it returns is for what
@@ -207,7 +209,7 @@ export function useHands({
       }
     }
   }
-  const roll = (x: number, y: number) => scrollBy(x, y, LINE_PX)
+  const roll = (x: number, y: number) => scrollBy(x, y, slideOf(system))
 
   const tell = useEffectEvent(send)
   const tellKeys = useEffectEvent(press)
@@ -280,7 +282,7 @@ export function useHands({
       tapped = touched && { ...touched, at: performance.now() }
       click(which)
     }
-    const rolls = glide((x, y) => scroll(x, y, LINE_PX))
+    const rolls = glide((x, y) => scroll(x, y, slideOf(system)))
     const movePointer = (x: number, y: number, reach: number) => {
       if (!size.current) return
       const picture = pictureIn(el, size.current)
@@ -357,10 +359,7 @@ export function useHands({
     /** All that points at the trackpad is a finger. */
     const isFinger = (e: PointerEvent) => e.pointerType === "touch" || e.currentTarget === pad
     const surfaces = pad ? [el, pad] : [el]
-    /** Fingers on the glass, whose pinch Safari tells of a second time. */
-    const onGlass = new Set<number>()
     const ends = fingerEnds(surfaces, (id, cancelled) => {
-      onGlass.delete(id)
       if (leaveButton(id)) return
       if (pointing.delete(id)) onPicture.up(id, cancelled)
       else fingers.up(id, cancelled)
@@ -383,10 +382,10 @@ export function useHands({
       e.currentTarget.setPointerCapture(e.pointerId)
       if (isFinger(e)) {
         ends.down(e)
-        onGlass.add(e.pointerId)
         mouseAt = undefined
         mouse(false)
         rolls.stop()
+        turns.stop()
         movedAt = e.timeStamp
         const zone = e.target.closest<HTMLElement>("[data-button]")
         if (zone) {
@@ -405,6 +404,7 @@ export function useHands({
           touched = e.currentTarget === el && pad?.checkVisibility() ? { x: e.clientX, y: e.clientY } : undefined
         return fingers.down(e.pointerId, { x: e.clientX, y: e.clientY })
       }
+      turns.stop()
       // The field keeps the focus.
       e.preventDefault()
       field.current?.focus({ preventScroll: true })
@@ -442,20 +442,25 @@ export function useHands({
     }
     // On an iPad, where the picture can be made larger. Elsewhere it is for the computer.
     const zooms = matchMedia("(pointer: coarse)").matches
+    const turns = glideAlone((x, y) => scroll(x, y, slideOf(system)))
+    let turn = { zooms: false, at: -Infinity }
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
-      if (zooms && e.ctrlKey && !modifiers.hasControl())
-        return look(0, 0, Math.exp(-e.deltaY / PINCH_PX), { x: e.clientX, y: e.clientY })
+      if (zooms) {
+        // Safari on an iPad says nothing of a pinch on its trackpad, so there it is Control, as on a Mac. A computer that
+        // zooms with Ctrl itself has it from ⌘.
+        const isPinch = e.ctrlKey && !modifiers.hasControl()
+        const isOther = e.timeStamp - turn.at > TURN_MS
+        turn = { zooms: isOther ? isPinch || modifiers.hasControl() : turn.zooms, at: e.timeStamp }
+        if (turn.zooms) {
+          turns.stop()
+          return look(0, 0, Math.exp(-e.deltaY / (isPinch ? PINCH_PX : TURN_PX)), { x: e.clientX, y: e.clientY })
+        }
+      }
       tellModifiers(e)
+      if (zooms && e.deltaMode === 0) return turns.by(e.deltaX, e.deltaY)
       const { x, y } = notchesOf(e, system)
       scroll(x, y, 1)
-    }
-    let pinched = 1
-    const pinch = (event: Event) => {
-      event.preventDefault()
-      const { type, scale, clientX, clientY } = event as GestureEvent
-      if (type === "gesturechange" && onGlass.size === 0) look(0, 0, scale / pinched, { x: clientX, y: clientY })
-      pinched = scale
     }
     const menu = (e: Event) => e.preventDefault()
     for (const surface of surfaces) {
@@ -466,10 +471,9 @@ export function useHands({
       surface.addEventListener("contextmenu", menu)
     }
     el.addEventListener("wheel", wheel, { passive: false })
-    if (zooms)
-      for (const name of ["gesturestart", "gesturechange"]) el.addEventListener(name, pinch, { passive: false })
     return () => {
       rolls.stop()
+      turns.stop()
       fingers.end()
       onPicture.end()
       for (const id of [...onButtons.keys()]) leaveButton(id)
@@ -482,7 +486,6 @@ export function useHands({
         surface.removeEventListener("contextmenu", menu)
       }
       el.removeEventListener("wheel", wheel)
-      for (const name of ["gesturestart", "gesturechange"]) el.removeEventListener(name, pinch)
     }
   }, [active, points, holdDrags, system, canvas, size, pad, field])
 

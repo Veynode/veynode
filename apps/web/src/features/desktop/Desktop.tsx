@@ -24,7 +24,7 @@ import { areKeysFree } from "../../shell/keys-free"
 import { microphoneQuery } from "../../shell/microphone"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, TitleBar } from "../../shell/Page"
-import { LeaveHint, TouchHint, WayHint, ZoomHint } from "../../shell/pad/hints"
+import { LeaveHint, MouseHint, TouchHint, WayHint, ZoomHint } from "../../shell/pad/hints"
 import { isIpad } from "../../shell/install"
 import { Pointer, type Shape } from "../../shell/pad/Pointer"
 import { TouchPad } from "../../shell/pad/TouchPad"
@@ -587,7 +587,8 @@ export function Desktop({
         />
         {looksActive && <Pointer ref={pointer} shape={pointerShape} drags={drags} isMouse={isMouse} />}
         {looksActive && shown && !isTablet && <ZoomHint />}
-        {looksActive && shown && isTablet && !isPad && <TouchHint hasSpaces={system === "mac"} />}
+        {looksActive && shown && isTablet && isMouse && <MouseHint />}
+        {looksActive && shown && isTablet && !isPad && !isMouse && <TouchHint hasSpaces={system === "mac"} />}
         {looksActive && isTablet && changes > 0 && (
           <WayHint key={changes}>
             {isPad ? "Slide anywhere to move the pointer" : "Tap where you want to click"}

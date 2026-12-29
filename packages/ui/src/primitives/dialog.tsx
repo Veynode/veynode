@@ -146,6 +146,8 @@ function DialogPanel({ ref, className, children, showCloseButton = true, ...prop
           "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-3xl bg-popover p-6 text-sm text-popover-foreground outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className,
         )}
+        // With fingers alone a field would bring up the keyboard, over what the person came to see. As in a sheet.
+        initialFocus={() => matchMedia("(any-pointer: fine)").matches || popup.current}
         {...props}
       >
         <ShapeContext value={about}>{children}</ShapeContext>

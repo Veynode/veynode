@@ -6,13 +6,14 @@ import { savedAtom } from "../use-saved"
 
 const SEEN_MS = 4000
 const seenAtom = savedAtom("desktop-zoom-hint", (saved) => saved === true)
+const mouseSeenAtom = savedAtom("tablet-mouse-hint", (saved) => saved === true)
 const waysAtom = savedAtom("tablet-ways", (saved) => saved === true)
 
 /** On the lower edge of the picture. */
-function Hint({ className, children }: { className: string; children: ReactNode }) {
+function Hint({ className = "", children }: { className?: string; children: ReactNode }) {
   return (
     <p
-      className={`pointer-events-none absolute inset-x-0 bottom-3 mx-auto hidden w-fit animate-in rounded-full bg-black/65 px-3 py-1 text-xs text-white fade-in ${className}`}
+      className={`pointer-events-none absolute inset-x-0 bottom-3 mx-auto w-fit animate-in rounded-full bg-black/65 px-3 py-1 text-xs text-white fade-in ${className}`}
     >
       {children}
     </p>
@@ -27,7 +28,7 @@ export function LeaveHint({ keys }: { keys: string }) {
     return () => clearTimeout(timer)
   }, [])
   if (seen) return undefined
-  return <Hint className="pointer-fine:block">{keys} for the buttons</Hint>
+  return <Hint className="hidden pointer-fine:block">{keys} for the buttons</Hint>
 }
 
 /** What fingers do on the picture, after the person has changed it. */
@@ -38,7 +39,7 @@ export function WayHint({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer)
   }, [])
   if (seen) return undefined
-  return <Hint className="block">{children}</Hint>
+  return <Hint>{children}</Hint>
 }
 
 /** Once, on the picture: no button says that it can be made larger. */
@@ -50,7 +51,19 @@ export function ZoomHint() {
     return () => clearTimeout(timer)
   }, [seen, setSeen])
   if (seen) return undefined
-  return <Hint className="pointer-coarse:block">Pinch to zoom</Hint>
+  return <Hint className="hidden pointer-coarse:block">Pinch to zoom</Hint>
+}
+
+/** Once, when a mouse or a trackpad comes to a picture that fingers were for: its pinch does nothing there. */
+export function MouseHint() {
+  const [seen, setSeen] = useAtom(mouseSeenAtom)
+  useEffect(() => {
+    if (seen) return
+    const timer = setTimeout(() => setSeen(true), SEEN_MS)
+    return () => clearTimeout(timer)
+  }, [seen, setSeen])
+  if (seen) return undefined
+  return <Hint>Hold Control and scroll to zoom</Hint>
 }
 
 const WAYS = [

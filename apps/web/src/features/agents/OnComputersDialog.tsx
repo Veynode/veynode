@@ -1,0 +1,144 @@
+import { useQuery } from "@tanstack/react-query"
+import { type OverlayComponent, useMode } from "@veynode/navigation/react"
+import {
+  Actions,
+  Button,
+  DialogScroll,
+  DialogSubject,
+  Item,
+  ItemContent,
+  ItemMedia,
+  ItemTitle,
+  Spinner,
+} from "@veynode/ui"
+import { useEffect, useRef, useState } from "react"
+
+import { useAnySession, useNodes, usePlace } from "../../data/node"
+import { type Place, placeKey } from "../../data/nodes"
+import { ComputerIcon } from "../../shell/ComputerIcon"
+import { FolderIcon } from "../../shell/FolderIcon"
+import { Missing } from "../../shell/Missing"
+import { useSessionOf } from "../../shell/use-session-of"
+import { computerName, folderName, ON_COMPUTERS } from "./folder-name"
+import { canSay, onComputersQuery } from "./project-query"
+import { newestFor, standingsTo } from "./project-state"
+import { awayWords, ownWords, wordsOf } from "./project-words"
+import { useContinue } from "./use-continue"
+
+/** Nobody waits for the card to do something else. */
+const WAIT_MS = 15_000
+
+/** How far the project in a folder is on each computer. The address names a session in the folder, as for `folder`. */
+export const OnComputersDialog: OverlayComponent = ({ overlay, close }) => {
+  const { session, missing } = useSessionOf(overlay)
+  const here = usePlace(session?.id ?? "")
+  const { places } = useNodes()
+  const phone = useMode() === "stack"
+  const path = session?.cwd
+  const { data, error } = useQuery({
+    ...onComputersQuery(places, here, path ?? "", WAIT_MS),
+    enabled: path !== undefined && canSay(here),
+  })
+  if (path === undefined) return <Missing>{missing}</Missing>
+  const own = placeKey(here)
+  const seen = Object.fromEntries(
+    Object.entries(data?.seen ?? {}).filter(([key]) => places.some((one) => placeKey(one) === key && canSay(one))),
+  )
+  const mine = seen[own]
+  const standings = mine ? standingsTo(seen, own) : {}
+  const [newest, ...rivals] = mine ? newestFor(seen, own) : []
+  const waits = canSay(here) && data === undefined && !error
+  const wordsFor = (place: Place): string => {
+    const key = placeKey(place)
+    if (place.view.status !== "online") return awayWords(data?.known[key])
+    if (!canSay(place)) return "Cannot say: Veynode is older there"
+    if (waits) return "Looking"
+    if (key === own && mine) {
+      const behind = newest === undefined || rivals.length > 0 ? 0 : (standings[newest]?.ahead ?? 0)
+      return ownWords(mine.state, behind)
+    }
+    if (data === null) return key === own ? "Not in a Git repository with a commit" : "Cannot be compared"
+    if (data?.absent.includes(key)) return "Not on this computer"
+    const there = seen[key]
+    return there && mine
+      ? wordsOf(there.state, standings[key]!, mine.state, phone ? here.name : "here")
+      : "Cannot say now"
+  }
+  return (
+    <>
+      <DialogSubject
+        icon={<FolderIcon place={here} path={path} size={32} />}
+        name={folderName(path)}
+        place={ON_COMPUTERS}
+      />
+      <DialogScroll>
+        <Actions>
+          {places.map((place) => {
+            const key = placeKey(place)
+            const isNewest = key === newest && rivals.length === 0
+            return (
+              <div role="listitem" key={key}>
+                <Item size="sm">
+                  <ItemMedia variant="icon">
+                    <ComputerIcon place={place} size="row" />
+                  </ItemMedia>
+                  <ItemContent className="min-w-0">
+                    <ItemTitle>{computerName(place)}</ItemTitle>
+                    <span data-slot="item-description" className="text-muted-foreground">
+                      {wordsFor(place)}
+                    </span>
+                    {isNewest && <ChatName id={seen[key]!.state.chat} />}
+                  </ItemContent>
+                  {isNewest && (
+                    <MoveHere
+                      id={seen[key]!.state.chat}
+                      here={here}
+                      path={path}
+                      label={phone ? `To ${here.name}` : "Move here"}
+                      close={close}
+                    />
+                  )}
+                  {key === own && !phone && <span className="text-muted-foreground">Here</span>}
+                </Item>
+              </div>
+            )
+          })}
+        </Actions>
+      </DialogScroll>
+    </>
+  )
+}
+
+/** Which chat would go along. */
+function ChatName({ id }: { id: string | undefined }) {
+  const chat = useAnySession(id ?? "")
+  return chat ? <span className="truncate text-muted-foreground">{chat.title}</span> : null
+}
+
+type MoveHereProps = { id: string | undefined; here: Place; path: string; label: string; close: () => void }
+
+function MoveHere({ id, here, path, label, close }: MoveHereProps) {
+  const move = useContinue(useAnySession(id ?? ""), { replace: true })
+  const [isAsking, setAsking] = useState(false)
+  const isThere = useRef(true)
+  useEffect(() => {
+    isThere.current = true
+    return () => void (isThere.current = false)
+  }, [])
+  if (!move?.canTake(here)) return null
+  return (
+    <Button
+      size="sm"
+      disabled={isAsking}
+      onClick={() => {
+        setAsking(true)
+        void move
+          .moveTo(here, { near: path, into: "copy" }, { isWanted: () => isThere.current, onGo: close })
+          .finally(() => setAsking(false))
+      }}
+    >
+      {isAsking && <Spinner />}
+      <span className="max-w-32 truncate">{label}</span>
+    </Button>
+  )
+}

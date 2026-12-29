@@ -6,7 +6,7 @@ import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { computerName, folderName } from "../agents/folder-name"
 import { beginWith, choose, folderThere, type Folders, found, goTo, notFound } from "./project"
-import { canCompare, sameFolder } from "./queries"
+import { canCompare, sameFolder } from "../agents/same-project"
 
 /** What was started last there, and not only to sign in to an agent or to install one. */
 export const lastOf = (sessions: Session[]) =>

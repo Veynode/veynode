@@ -53,6 +53,7 @@ import { FoldedFolders } from "./FoldedFolders"
 import { AnswerButton } from "./AnswerButton"
 import { AllowComputerUse } from "./AllowComputerUse"
 import { BusyFor } from "./BusyFor"
+import { ON_COMPUTERS } from "./folder-name"
 import { doingOf, type Folder, keyOf, type Mark, markIn, markOf, underIn } from "./folders"
 import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
 import { byEnd, closedAtom, inOrder, movedTo, nested, orderAtom, reordered, unfoldedAtom } from "./order"
@@ -729,6 +730,7 @@ function FolderRow(props: {
   const session = folder.inside[0]!
   const navigator = useAppNavigator()
   const { cwd, noFolder } = session
+  const hasOthers = useNodes().places.length > 1
   const waiting = folder.inside.filter(({ status }) => status === "waiting").length
   const icon = useHop(hides && (!place || place.view.status === "online") ? waiting : undefined)
   const inside = (
@@ -774,6 +776,11 @@ function FolderRow(props: {
           <DropdownMenuItem disabled={place.view.status !== "online"} onClick={() => startIn(navigator, place, cwd)}>
             {NEW_CHAT_HERE}
           </DropdownMenuItem>
+          {hasOthers && (
+            <DropdownMenuItem onClick={() => navigator.openOverlay("on-computers", { param: session.id })}>
+              {ON_COMPUTERS}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onClick={() => navigator.openOverlay("folder", { param: session.id })}>
             Change icon
           </DropdownMenuItem>

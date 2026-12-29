@@ -101,6 +101,7 @@ export * from "./ai/context"
 
 export {
   ageOf,
+  agoOf,
   atTimeOf,
   clockOf,
   dateAndTimeOf,

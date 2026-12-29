@@ -305,6 +305,8 @@ export type Results = {
   "folder/create": Folder;
   "folder/project": Params<"folder/same"> | null;
   "folder/same": string | null;
+  "folder/state": ProjectState | null;
+  "folder/compare": ProjectCompared[];
   "folder/icon": null;
   "notices/set": null;
   "notices/remove": null;
@@ -416,6 +418,36 @@ export type PlacesThere = {
   back?:
     | { chat: string; folder: string; taken?: "changes" | "work" | "chat" | "branch" | "unread" | undefined }
     | undefined;
+};
+
+/** How a repository is, in the folder where one works. */
+export type ProjectState = {
+  head: string;
+  /** The last ones, `head` the first. */
+  commits: string[];
+  /** When the last one was made. */
+  committedAt: number;
+  /** Empty when it is on none. */
+  branch: string;
+  /** How many files are not committed, new ones too, and when the last of these was written. */
+  changes: number;
+  changedAt?: number | undefined;
+  /** All of its files, those not committed too. Undefined: that would take too long, or Git is in the middle of something. */
+  tree?: string | undefined;
+  /** The chat that worked in it last, of those that are not put away. */
+  chat?: string | undefined;
+};
+/**
+ * How a repository is to another one. `ahead`: how many of its commits that one does not have, and `behind` the other way
+ * round; undefined where it cannot say. `had`: a chat went from the one to the other when that was as it is now: in this
+ * `folder`, or another one of this `computer`. `onBranch`: its last commit is on a branch here, but not on the one that is
+ * worked on.
+ */
+export type ProjectCompared = {
+  ahead?: number | undefined;
+  behind?: number | undefined;
+  had?: "folder" | "computer" | undefined;
+  onBranch?: true | undefined;
 };
 
 /**

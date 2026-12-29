@@ -1,6 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query"
 import { MOVES_SINCE, type Params, type Session } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
-import { useAtomValue } from "jotai"
+import { useAtomValue, useSetAtom } from "jotai"
 
 import { nodes, useNodes, usePlace } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
@@ -8,7 +9,8 @@ import { sessionPages, useAppNavigator } from "../../navigation"
 import { paramOf } from "../../shell/tab-param"
 import { tell } from "../../shell/tell"
 import { computerInWords } from "./folder-name"
-import { installsAtom } from "./move-choices"
+import { bringsEnvAtom, installsAtom, type Target, targetAtom } from "./move-choices"
+import { PROJECT_STATE } from "./project-query"
 
 /** A computer says of a new chat before the answer comes, but over another line. */
 const HEARD_MS = 5000
@@ -31,8 +33,14 @@ function heardOf(sessionId: string): Promise<void> {
 const canTake = ({ view }: Place): boolean =>
   view.status === "online" && view.protocol >= MOVES_SINCE && view.device !== undefined && view.agents.length > 0
 
+/** Those that `moveTo` has in hand: who presses twice means one move. */
+const pressed = new Set<string>()
+
 /** One that is not connected has not said which device it is. */
 const isAt = ({ id, view }: Place, device: string): boolean => id === device || view.device === device
+
+type How = Omit<Params<"session/move">, "sessionId" | "to">
+type Moment = { isWanted: () => boolean; onGo?: () => void }
 
 /**
  * Has a chat go on at another computer, with what is not committed in its folder. Undefined for a terminal, a side chat
@@ -42,7 +50,10 @@ export function useContinue(session: Session | undefined, { replace = false } = 
   const here = usePlace(session?.id ?? "")
   const { places } = useNodes()
   const navigator = useAppNavigator()
+  const queries = useQueryClient()
   const install = useAtomValue(installsAtom)
+  const bringsEnv = useAtomValue(bringsEnvAtom)
+  const setTarget = useSetAtom(targetAtom)
   if (session?.agent === undefined || session.parentSessionId !== undefined || session.noFolder) return undefined
   if (session.archivedAt !== undefined) return undefined
   if (here.view.status !== "online" || here.view.protocol < MOVES_SINCE) return undefined
@@ -53,8 +64,10 @@ export function useContinue(session: Session | undefined, { replace = false } = 
   const before = wasOn === undefined || isPlanned ? undefined : others.find((one) => isAt(one, wasOn))
   const isBusy = session.status !== "idle" || session.background === true || session.takeover !== undefined
   /** Where it goes on there, and with which agent, is asked in the dialog. */
-  const choose = (place: Place) =>
+  const choose = (place: Place, target?: Target) => {
+    setTarget(target && { sessionId, ...target })
     navigator.openOverlay("continue-on", { param: paramOf(sessionId, placeKey(place)), replace })
+  }
   /** Shows that it is on its way until the other computer has told of it. `go` gives the chat there. */
   const follow = async (place: Place, go: () => Promise<string | undefined>) => {
     const done = toast.busy(`Moving to ${computerInWords(place)}`, { sticker: "laptop", detail: title })
@@ -62,6 +75,7 @@ export function useContinue(session: Session | undefined, { replace = false } = 
       const id = await go()
       if (id === undefined) return
       await heardOf(id)
+      queries.removeQueries({ queryKey: [PROJECT_STATE] })
       navigator.to(sessionPages.session, { sessionId: id })
     } catch (error) {
       tell(error as Error)
@@ -69,8 +83,47 @@ export function useContinue(session: Session | undefined, { replace = false } = 
       done()
     }
   }
+  const move = (place: Place, to: string, how: How) =>
+    follow(place, async () => (await here.node.request("session/move", { sessionId, to, ...how })).id)
+  /**
+   * To a folder that the person has chosen, at once. When that cannot take it, or something has to be said or asked first,
+   * the dialog comes. `isWanted`: they have not chosen something else meanwhile. `onGo`: it is on its way.
+   */
+  const moveTo = async (place: Place, target: Target, { isWanted, onGo }: Moment): Promise<void> => {
+    const to = place.view.device
+    if (to === undefined || pressed.has(sessionId)) return
+    pressed.add(sessionId)
+    try {
+      const found = await here.node.request("session/places", { sessionId, to, near: target.near })
+      if (!isWanted()) return
+      const { back } = found ?? {}
+      // It was in this very folder before, which is as it was then.
+      const goesBack = target.into === "copy" && back?.folder === found?.copy && !back?.taken ? back : undefined
+      const by = goesBack?.agent ?? session.agent
+      if (
+        !found ||
+        isBusy ||
+        found.elsewhere ||
+        found.stays.length > 0 ||
+        !place.view.agents.some(({ id }) => id === by) ||
+        (goesBack ? goesBack.env.length > 0 : target.into === "copy" && found.taken)
+      )
+        // What has to be said about going back the dialog knows by itself.
+        return choose(place, goesBack ? undefined : target)
+      const command = goesBack ? goesBack.installs : found.installs
+      const env = goesBack || !bringsEnv ? [] : found.env.map((path) => ({ path, is: "new" as const }))
+      onGo?.()
+      const into = goesBack ? "back" : target.into
+      await move(place, to, { near: target.near, into, agent: by, env, install: install && command !== undefined })
+    } catch (error) {
+      tell(error as Error)
+    } finally {
+      pressed.delete(sessionId)
+    }
+  }
   return {
     here,
+    moveTo,
     places: others,
     canTake,
     /** What it is at has to end first: then it goes by itself. */
@@ -88,14 +141,14 @@ export function useContinue(session: Session | undefined, { replace = false } = 
         }),
     },
     /** `waits`: it goes by itself once what it is at is done. */
-    start: async (place: Place, how: Omit<Params<"session/move">, "sessionId" | "to">, waits: boolean) => {
+    start: async (place: Place, how: How, waits: boolean) => {
       const to = place.view.device
       if (to === undefined) return
       if (waits)
         return void here.node
           .request("session/move_when_done", { sessionId, to, ...how })
           .catch((error: Error) => tell(error))
-      await follow(place, async () => (await here.node.request("session/move", { sessionId, to, ...how })).id)
+      await move(place, to, how)
     },
   }
 }

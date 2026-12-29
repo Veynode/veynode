@@ -22,7 +22,7 @@ import { startAgent } from "./agent-process";
 import { type AgentProgram, checkAgent, environment } from "./agents";
 import { bridged } from "./bridge";
 import { CLAUDE_MESSAGE, type ClaudeContext, type ClaudeMessage } from "./claude-context";
-import { TASKS, tasksOf, type Unlisted, withoutTaskUpdates } from "./claude-tasks";
+import { TASKS, tasksOf, withoutTaskUpdates } from "./claude-tasks";
 import type { ClaudeTaskNews } from "./claude-workflow";
 import type { ClaudeStream } from "./claude-writing";
 import { isEnding } from "./ending";
@@ -48,8 +48,10 @@ export type AgentHandlers = {
   onTask?: (sessionId: string, news: ClaudeTaskNews) => void;
   /** What its model says, as it comes. */
   onStream?: (sessionId: string, piece: ClaudeStream) => void;
-  /** How many more tasks it has. */
-  onUnlisted?: (now: Unlisted) => void;
+  /** The commands Codex leaves running, all of them. `ended`: the one that is over since the last time. */
+  onShells?: (shells: BackgroundTask[], ended?: { id: string; status: string }) => void;
+  /** How many turns it works on without having been asked. */
+  onOwnTurns?: (turns: number) => void;
   /** The page on which the person signs in, which it opens itself in the browser here. */
   onSignInPage?: (page: SignInPage) => void;
   /** The process is gone, whoever ended it. */
@@ -156,7 +158,12 @@ export async function connectAgent(
         .pipeThrough(withSubagents())
         .pipeThrough(withElsewhere())
         .pipeThrough(withGoalTurns())
-        .pipeThrough(withoutTaskUpdates((now) => handlers.onUnlisted?.(now)))
+        .pipeThrough(
+          withoutTaskUpdates({
+            onTurns: (turns) => handlers.onOwnTurns?.(turns),
+            onShells: (shells, ended) => handlers.onShells?.(shells, ended),
+          }),
+        )
         .pipeThrough(withoutCursors((sessionId, cursor) => handlers.onCursor?.(sessionId, cursor))),
     });
 

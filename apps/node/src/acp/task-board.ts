@@ -86,6 +86,11 @@ export class TaskBoard {
     this.#log(workflow);
   }
 
+  /** How one ended that is about to go from the list. */
+  ends(id: string, status: string): void {
+    this.#tasks.ends(id, status);
+  }
+
   /** The person has looked at them. */
   see(): void {
     if (this.#tasks.see()) this.#tell();

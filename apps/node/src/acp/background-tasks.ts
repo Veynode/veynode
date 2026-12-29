@@ -31,7 +31,9 @@ export class BackgroundTasks {
     // One can be taken up again.
     this.ended = [...this.ended.filter(({ id }) => !runs.has(id)), ...over].slice(-MOST_ENDED);
     this.running = running;
-    this.#heardAt = new Map(running.map(({ id }) => [id, this.#heardAt.get(id) ?? now]));
+    // Of what the last node has left, some may only be told of in a moment.
+    for (const { id } of over) this.#heardAt.delete(id);
+    for (const { id } of running) if (!this.#heardAt.has(id)) this.#heardAt.set(id, now);
     this.#ends.clear();
   }
 

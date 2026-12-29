@@ -31,3 +31,16 @@ test("one that is taken up again is not over", () => {
   background.set([task("agent")], 3);
   expect(background.ended).toEqual([]);
 });
+
+test("what ran before a restart is known to be older, also when it is told of one by one", () => {
+  const { startedAt: _, ...plain } = task("a");
+  const tasks = new BackgroundTasks();
+  tasks.heardAt = [
+    ["a", 1],
+    ["b", 2],
+  ];
+  tasks.set([plain], 10);
+  tasks.set([plain, { ...plain, id: "b" }], 10);
+  tasks.set([plain, { ...plain, id: "b" }, { ...plain, id: "c" }], 10);
+  expect(tasks.begunBefore(5).map(({ id }) => id)).toEqual(["a", "b"]);
+});

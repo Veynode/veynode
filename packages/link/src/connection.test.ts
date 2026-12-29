@@ -109,6 +109,26 @@ test("a long message goes in parts and comes as one, and what is closed on the w
 const deflate = (bytes: Uint8Array) => Bun.deflateSync(new Uint8Array(bytes));
 const bytesOf = (seen: { length: number }[]) => seen.reduce((sum, { length }) => sum + length, 0);
 
+test("a stream says how much of what it sent has not left yet", async () => {
+  const { a, b, one, two } = connect();
+  await Promise.all([a.until("ready Server"), b.until("ready Laptop")]);
+  const [stream, other] = [one.open("page"), one.open("other")];
+  await b.until("stream other");
+  const waited: number[] = [];
+  const { hear } = two;
+  two.hear = (data) => {
+    waited.push(stream.waits());
+    return hear.call(two, data);
+  };
+  stream.send("x".repeat(3 * 1024 * 1024));
+  expect([stream.waits(), other.waits()]).toEqual([3 * 1024 * 1024, 0]);
+  stream.send("end");
+  await b.until("end");
+  expect(waited).toEqual(waited.toSorted((x, y) => y - x));
+  expect(new Set(waited).size).toBeGreaterThan(2);
+  expect(stream.waits()).toBe(0);
+});
+
 test("what is long goes packed, and comes whole and in order with what is not", async () => {
   const { a, b, one, seen } = connect(side(), side(), undefined, deflate);
   await Promise.all([a.until("ready Server"), b.until("ready Laptop")]);

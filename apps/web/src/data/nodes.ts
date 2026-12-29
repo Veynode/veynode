@@ -5,6 +5,7 @@ import { type KeptChats, keptChats } from "./kept-chats"
 import { onlyTalksOf } from "./kept-talks"
 import type { NodeStore } from "./node"
 import type { NodeView, Reach } from "./node-view"
+import { unread } from "./unread"
 import { unsent } from "./unsent"
 
 /** A computer whose chats the pages show. */
@@ -147,8 +148,9 @@ export class Nodes {
   /** The others are those that this computer's node tells of. */
   #follow(): void {
     const { status, computers } = this.#own.view()
-    // Not before it has said which there are.
-    if (status === "online" && computers !== this.#known) {
+    // Not before it has said which there are, nor while nobody can tell whose they are.
+    const isUnknown = computers.length === 0 && unread.is
+    if (status === "online" && computers !== this.#known && !isUnknown) {
       this.#known = computers
       const ids = computers.map(({ id }) => id)
       keptChats.only(ids)

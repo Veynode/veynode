@@ -26,6 +26,7 @@ import {
   useState,
 } from "react"
 
+import { HOSTED } from "../../data/hosted"
 import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { allowComputerUse, computerUseQuery, computerUsers, useStopComputerUse } from "../../shell/computer-use"
@@ -235,7 +236,7 @@ export function Desktop({
     const one = openScreen(
       there.desktop,
       picture,
-      { control, comesBack, display },
+      { control, comesBack, display, far: HOSTED ? place.id : undefined },
       {
         sized: (now) => {
           size.current = now

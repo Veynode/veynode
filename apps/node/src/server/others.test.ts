@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import { Others } from "./others";
 
 /** The ways that were opened, each to a node that says what a test has it say. */
-let ways: { stream: Stream; heard: { id: number; method: string }[]; isClosed: boolean }[];
+let ways: { stream: Stream; heard: { id: number; method: string }[]; isClosed: boolean; waits: number }[];
 let stopped: string[];
 let computers: { id: string; name: string; online: boolean }[];
 let others: Others;
@@ -19,9 +19,11 @@ beforeEach(() => {
       const way: (typeof ways)[number] = {
         heard: [],
         isClosed: false,
+        waits: 0,
         stream: {
           send: (data) => void way.heard.push(JSON.parse(data as string)),
           close: () => void (way.isClosed = true),
+          waits: () => way.waits,
           onMessage: () => {},
           onClose: () => {},
         },
@@ -191,6 +193,40 @@ test("what a computer has is asked for once in a while, kept while it is away, a
   await mini().askOffers();
   expect(ways).toHaveLength(1);
   expect(mini().offers()).toEqual({ apps, servers: ["notes"], isOld: true });
+});
+
+test("it is told how much of something long has left, up to the answer and never less than before", async () => {
+  const told: string[] = [];
+  const ask = () =>
+    others.ask("mini", 1, "session/taken", { move: "x".repeat(1000) }, (done, bytes) =>
+      told.push(`${Math.round((100 * done) / bytes)}%`),
+    );
+  const asked = ask();
+  hello();
+  const way = ways[0]!;
+  // What waits is counted once it is packed, which makes it shorter.
+  way.waits = 400;
+  await settled();
+  // The last two: something else is asked behind it, and then all of it has left.
+  for (const waits of [400, 300, 100, 200, 0, 0]) {
+    way.waits = waits;
+    jest.advanceTimersByTime(500);
+  }
+  expect(told).toEqual(["25%", "75%", "100%"]);
+  say({ id: way.heard[0]!.id, result: null });
+  await asked;
+
+  // What is there at once is not spoken of, nor what was answered or lost.
+  way.waits = 400;
+  const [quick, lost] = [ask(), ask().catch(() => {})];
+  await settled();
+  say({ id: way.heard[1]!.id, result: null });
+  await quick;
+  way.stream.onClose();
+  await lost;
+  way.waits = 100;
+  jest.advanceTimersByTime(2000);
+  expect(told).toHaveLength(3);
 });
 
 test("no two computers have the same name", () => {

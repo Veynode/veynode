@@ -46,6 +46,8 @@ export type Stream = {
    */
   send(data: string | Uint8Array, packs?: boolean, mayWait?: boolean): void;
   close(): void;
+  /** How many bytes of what was sent have not left yet. */
+  waits(): number;
   onMessage: (data: string | Uint8Array) => void;
   onClose: () => void;
 };
@@ -301,6 +303,7 @@ export class Connection {
         this.#parts.delete(id);
         this.#send(Kind.close, id, nothing);
       },
+      waits: () => this.#waiting.get(id)?.reduce((sum, { bytes }) => sum + bytes.length - HEAD, 0) ?? 0,
       onMessage: () => {},
       onClose: () => {},
     };

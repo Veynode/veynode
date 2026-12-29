@@ -17,7 +17,13 @@ const until = async (is: () => boolean) => {
 
 /** Two ends of one stream. What is sent is with the other one a moment later, in order. */
 function pair(): [Stream, Stream] {
-  const make = (): Stream => ({ send: () => {}, close: () => {}, onMessage: () => {}, onClose: () => {} });
+  const make = (): Stream => ({
+    send: () => {},
+    close: () => {},
+    waits: () => 0,
+    onMessage: () => {},
+    onClose: () => {},
+  });
   const [a, b] = [make(), make()];
   let isOpen = true;
   for (const [from, to] of [

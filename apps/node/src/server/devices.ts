@@ -220,6 +220,7 @@ export class Devices {
         leave();
         way?.close();
       },
+      waits: () => way?.waits() ?? 0,
       onMessage: () => {},
       onClose: () => {},
     };

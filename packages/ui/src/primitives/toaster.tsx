@@ -4,6 +4,7 @@ import { Toast } from "@base-ui/react/toast"
 import { XIcon } from "lucide-react"
 import { type ComponentType, type PointerEvent, useEffect, useRef } from "react"
 
+import { Progress } from "./progress"
 import { Spinner } from "./spinner"
 import { hear, manager, type Thing, type ToastData, type Way } from "./toast"
 
@@ -72,9 +73,13 @@ function Toasts({ picture: Picture }: ToasterProps) {
         <Picture sticker={item.data?.sticker} failed={item.type === "error"} />
         <div data-slot="toast-words">
           <Toast.Title data-slot="toast-title" render={<p />} />
-          <Toast.Description data-slot="toast-detail" />
+          {item.data?.share !== undefined && <Progress value={100 * item.data.share} aria-label="Progress" />}
+          {/* Read aloud each time that it changes, it would never end. */}
+          <Toast.Description data-slot="toast-detail" aria-hidden={item.data?.share !== undefined || undefined} />
         </div>
-        {item.data?.isBusy && <Spinner className="mr-1 flex-none text-muted-foreground" />}
+        {item.data?.isBusy && item.data.share === undefined && (
+          <Spinner className="mr-1 flex-none text-muted-foreground" />
+        )}
         {item.actionProps && <Toast.Action data-slot="toast-action" />}
         {/* What can be undone is there for a moment only, and goes by itself. */}
         {item.type !== "undo" && (

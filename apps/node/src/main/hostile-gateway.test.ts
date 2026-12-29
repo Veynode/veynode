@@ -42,7 +42,7 @@ import { WebPages } from "../bench/web/pages";
 import { McpConfigStore } from "../mcp/config";
 import { serve } from "../server";
 import { pack } from "../server/devices";
-import { dial } from "../server/dial";
+import { dialBy } from "../server/dial";
 import { AccountStore } from "../store/account-store";
 import { ConfigStore } from "../store/config";
 import { FolderIconStore } from "../store/folder-icons";
@@ -51,6 +51,8 @@ import { ScheduledStore } from "../store/scheduled-store";
 import { SessionStore } from "../store/session-store";
 import { SuggestedApps } from "../store/suggested-apps";
 import { serveGateway } from "./gateway";
+
+const dial = dialBy("127.0.0.1");
 
 /*
  * What whoever runs a gateway could try on the people who use it. The gateway, the computers and the encryption are the
@@ -213,7 +215,7 @@ function computer(name: string) {
     account: store,
     gateway: url,
     config,
-    peers: { port: 0, addresses: () => [] },
+    peers: { port: 0, addresses: () => [], dial },
   });
   ends.push(node.stop);
   const socket = new WebSocket(`ws://127.0.0.1:${node.port}/link`, { headers: { origin: url } } as unknown as string[]);

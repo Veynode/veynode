@@ -1,30 +1,25 @@
 import { useLocation } from "@tanstack/react-router";
 
 import { APP, GITHUB } from "../links";
-
-const PAGES = [
-  ["/install", "Install"],
-  ["/mcp-apps", "Apps"],
-  ["/self-hosting", "Self-hosting"],
-  ["/compare", "Compare"],
-] as const;
+import { useText } from "../parts/text";
 
 export function Header() {
+  const { home, open, header } = useText();
   const { pathname } = useLocation();
   return (
     <header className="wrap">
-      <nav aria-label="Main">
-        <a className="logo" href="/">
+      <nav aria-label={header.label}>
+        <a className="logo" href={home}>
           <img src="/icon-192.png" alt="" width="32" height="32" />
           Veynode
         </a>
-        {PAGES.map(([href, name]) => (
+        {header.pages.map(([href, name]) => (
           <a key={href} href={href} aria-current={pathname === href ? "page" : undefined}>
             {name}
           </a>
         ))}
         <a href={GITHUB}>GitHub</a>
-        <button id="theme" aria-label="Switch between light and dark">
+        <button id="theme" aria-label={header.theme}>
           <svg className="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M20 14.500A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500Z" strokeLinejoin="round" />
           </svg>
@@ -41,7 +36,7 @@ export function Header() {
           </svg>
         </button>
         <a className="btn" href={APP}>
-          Open Veynode
+          {open}
         </a>
       </nav>
     </header>

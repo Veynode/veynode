@@ -44,7 +44,7 @@ for(const[at,g,more,p]of[[5,["figure","phone"],["eyes","mouth","happy"],"high"],
 
 /**
  * All the computers around the small one, each a picture of its own: they fall onto the desk, and have a depth.
- * scene/desk.ts turns it and moves the eyes, scene/scroll.ts takes the app out of the two screens.
+ * scene/desk.ts turns it and moves the eyes, scene/scroll.ts takes the phone from it.
  */
 export const Desk = () => (
   <div className="desk-view" aria-hidden="true">
@@ -57,7 +57,6 @@ export const Desk = () => (
       {THINGS.map(({ name, box, depth }) => (
         <div key={name} className={`thing t-${name}`} style={{ "--z": depth } as CSSProperties}>
           <i style={place(box)}>
-            {name === "laptop" && <span className="empty" />}
             {name === "figure" && (
               <span className="face">
                 <i className="eyes" />

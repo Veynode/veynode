@@ -197,6 +197,11 @@
     background: var(--background);
   }
 }
+/* A talk goes on behind the keyboard, below the end of its page. Not `clip visible`: Safari draws all in a box that is
+   cut on one side only up to 2px too low, so the title and the composer jumped each time the keyboard came or went. */
+html[data-stack-keyboard] :is([data-stack-view] > div, [data-stack-page]):has([data-settings="title"]) {
+  overflow: visible !important;
+}
 
 /* A page under another one on a phone: Safari shows it with the swipe back, so it is drawn, and what moves in it for as
    long as something works would have the phone draw it 60 times a second. */

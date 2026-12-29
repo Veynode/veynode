@@ -3,17 +3,30 @@ import { Command } from "../parts/Command";
 import { FaqList, type FaqItem } from "../parts/FaqList";
 import { LangBar } from "../parts/LangBar";
 import { PhonePicture } from "../parts/PhonePicture";
-import { CHATGPT_REMOTE, HAND_OFF, RC, TRANSCRIPTS } from "../parts/sources";
+import {
+  CHATGPT_REMOTE,
+  CLAUDE_MEMORY,
+  CLAUDE_SETTINGS,
+  CLAUDE_SKILLS,
+  HAND_OFF,
+  RC,
+  TRANSCRIPTS,
+} from "../parts/sources";
 import { type Row, Ways } from "../parts/Ways";
 
 export const SEVERAL_FAQS: readonly FaqItem[] = [
   {
-    asks: "Does Claude Code sync sessions between computers?",
+    asks: "Can I use Claude Code on multiple computers?",
+    answer:
+      "Yes. Install it on each one and sign in there. The chats do not come along by themselves: each stays on the computer where it began.",
+  },
+  {
+    asks: "Does Claude Code sync sessions across devices?",
     answer:
       "Not those that run on your computer: they stay in the .claude folder there. With Remote Control you open such a session from another device, while the first computer is on. Cloud sessions are on Anthropic's servers, and so on all of your devices.",
   },
   {
-    asks: "Does Codex sync chats between computers?",
+    asks: "Does Codex sync chats across multiple devices?",
     answer:
       "A local chat stays on its computer. In the ChatGPT app you can open it from another device, or move it with Hand off to a connected computer that has the same Git repository.",
   },
@@ -70,18 +83,18 @@ const ROWS: Row[] = [
 export function Several() {
   return (
     <main className="wrap" id="topic">
-      <h1>Continue Claude Code and Codex chats on another computer</h1>
+      <h1>Use Claude Code and Codex on multiple computers</h1>
       <p className="lead">
-        A chat with a coding agent stays on the computer where it began. The simplest way to go on from another one is
-        to open it there from afar, not to copy it. Claude Code and Codex can each do that for their own chats. Veynode
-        does it for both, with the chats of all your computers in one list.
+        You can use both on as many computers as you like, but a chat stays on the one where it began. To continue it on
+        another computer or your phone, open it from afar instead of syncing its files. Claude Code and Codex can each
+        do that for their own chats. Veynode does it for both, with the chats of all your computers in one list.
       </p>
       <p className="soft">
         We make Veynode. What we say about the others is from <a href={RC}>Anthropic's</a> and{" "}
-        <a href={CHATGPT_REMOTE}>OpenAI's</a> docs, read on 28 December 2026.
+        <a href={CHATGPT_REMOTE}>OpenAI's</a> docs, read on 28 and 29 December 2026.
       </p>
 
-      <h2>Four ways to do it</h2>
+      <h2>Four ways to continue a chat on another device</h2>
       <Ways
         label="Four ways to continue a coding agent's chat on another computer"
         names={["Veynode", "Claude Code", "Codex in the ChatGPT app", "Tools that sync files"]}
@@ -118,6 +131,30 @@ export function Several() {
         </div>
         <PhonePicture shows="home" says="The chats of three computers in one list, on a phone" />
       </div>
+
+      <h2>What Claude Code syncs across computers</h2>
+      <ul>
+        <li>
+          <b>Sessions:</b> no. They are files <a href={TRANSCRIPTS}>on the computer where they ran</a>.
+        </li>
+        <li>
+          <b>Your own settings:</b> no. <code>~/.claude/settings.json</code>{" "}
+          <a href={CLAUDE_SETTINGS}>applies to one computer</a>. Those of a project, in{" "}
+          <code>.claude/settings.json</code>, come along with Git once they are committed.
+        </li>
+        <li>
+          <b>Memory:</b> a <code>CLAUDE.md</code> in the project comes along with Git. What Claude notes by itself{" "}
+          <a href={CLAUDE_MEMORY}>is kept in your home folder</a>, and stays there.
+        </li>
+        <li>
+          <b>Skills:</b> those of your claude.ai account <a href={CLAUDE_SKILLS}>are downloaded</a> where you sign in
+          with it. Those in <code>~/.claude/skills</code> stay.
+        </li>
+      </ul>
+      <p>
+        With Veynode there is nothing to sync for this: you open the chat on the computer that has the settings and the
+        memory already.
+      </p>
 
       <h2>Move a Claude Code session by hand</h2>
       <p>For when the first computer will be off, or is being replaced.</p>

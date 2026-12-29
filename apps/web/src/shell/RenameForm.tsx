@@ -1,4 +1,4 @@
-import { Button, Input } from "@veynode/ui"
+import { Button, DialogAnswers, Input, useInAlert } from "@veynode/ui"
 import { type ReactNode, type RefObject, useState } from "react"
 
 import { useShake } from "./use-shake"
@@ -25,7 +25,13 @@ export function RenameForm({ label, name, usual, maxLength, busy, error, onRenam
   // Until something is written it is the name there is, which may only come once the page is connected.
   const [written, setWritten] = useState<string>()
   const field = useShake(error)
+  const inAlert = useInAlert()
   const next = (written ?? name).trim() || (usual ?? "")
+  const rename = (
+    <Button type="submit" size="lg" busy={busy} disabled={!next}>
+      Rename
+    </Button>
+  )
   return (
     <form
       className="flex flex-col gap-4"
@@ -51,9 +57,7 @@ export function RenameForm({ label, name, usual, maxLength, busy, error, onRenam
         />
         {inField && <div className="absolute inset-y-0 right-1.5 flex items-center">{inField(field, setWritten)}</div>}
       </div>
-      <Button type="submit" size="lg" busy={busy} disabled={!next}>
-        Rename
-      </Button>
+      {inAlert ? <DialogAnswers>{rename}</DialogAnswers> : rename}
     </form>
   )
 }

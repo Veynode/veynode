@@ -151,6 +151,7 @@ export default defineConfig({
       prerender: { enabled: true, crawlLinks: false },
       pages: [
         { path: "/" },
+        { path: "/zh", prerender: { outputPath: "/zh.html" } },
         { path: "/install", prerender: { outputPath: "/install.html" } },
         { path: "/compare", prerender: { outputPath: "/compare.html" } },
         { path: "/web-app", prerender: { outputPath: "/web-app.html" } },

@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 
 import { Live } from "../parts/Live";
 import { Sticker } from "../parts/Sticker";
+import { useText } from "../parts/text";
 
 /** x: where its picture ends in the overview, in hundredths of the width. */
 const COMPUTERS = [
@@ -11,11 +12,12 @@ const COMPUTERS = [
 ] as const;
 
 export function Computers() {
+  const t = useText().computers;
   return (
     <div className="scene" id="computers">
       <div className="pin">
         <div className="names">
-          <h2>The laptop, the Linux box and the Mac mini in one list</h2>
+          <h2>{t.title}</h2>
           <div className="row">
             {COMPUTERS.map(({ sticker, name }) => (
               <div key={sticker}>
@@ -27,13 +29,12 @@ export function Computers() {
             ))}
           </div>
           <p className="lead">
-            Veynode runs on each computer, and your code and logins stay there. Open one of them, and its whole desktop
-            is yours. <a href="/several-computers">How to put them together</a>
+            {t.lead} <a href={t.more[0]}>{t.more[1]}</a>
           </p>
         </div>
         <div className="board">
           <div className="screen">
-            <Live id="overview" shows="overview" label="The overview of three computers" />
+            <Live id="overview" shows="overview" label={t.label} />
           </div>
           {COMPUTERS.map(({ sticker, x }) => (
             <i key={sticker} data-to={sticker} style={{ "--x": x, "--y": 8.9 } as CSSProperties} />

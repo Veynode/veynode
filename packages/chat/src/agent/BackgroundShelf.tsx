@@ -1,5 +1,14 @@
 import type { EndedTask, Goal, Wake } from "@veynode/protocol"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, Popover, PopoverContent, useIsMobile } from "@veynode/ui"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogScroll,
+  DialogTitle,
+  Popover,
+  PopoverContent,
+  useIsMobile,
+} from "@veynode/ui"
 import { ClockIcon, TargetIcon } from "lucide-react"
 import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 
@@ -10,6 +19,8 @@ import { type TaskActions, TaskRow } from "./TaskRow"
 
 /** That all of it is done is said for so long. */
 const DONE_MS = 2500
+/** A line that is there so long after a prompt belongs to the new turn, too. */
+const CARRIED_MS = 1000
 const TITLE = "Background tasks"
 
 /** A page, an App or a computer that the agent uses now. */
@@ -37,7 +48,8 @@ type Line = {
 
 /**
  * What the agent does in the background, the goal it has, when it goes on by itself, and what it uses now, in one line on
- * the upper edge of the composer: put it right above that. Pressed, it opens the list. It rises and goes down again, and the talk goes with it.
+ * the upper edge of the composer: put it right above that. Pressed, it opens the list. It rises and goes down again, and the
+ * talk makes room for it once in a turn: after that it stays where it is.
  */
 export function BackgroundShelf({
   tasks: running,
@@ -52,6 +64,7 @@ export function BackgroundShelf({
   wakes = NEVER,
   using = NOTHING,
   instead,
+  turn,
 }: TaskActions & {
   tasks: Task[] | undefined
   /** What it did there since the person's last prompt. */
@@ -70,6 +83,8 @@ export function BackgroundShelf({
   using?: Using[]
   /** What matters more than all of it while it is shown, such as that there is no connection. */
   instead?: { isShown: boolean; line: ReactNode }
+  /** The prompt that began the turn. With another one the room is given back, as the talk goes up then anyway. */
+  turn?: string | undefined
 }) {
   const phone = useIsMobile()
   const button = useRef<HTMLButtonElement>(null)
@@ -109,6 +124,7 @@ export function BackgroundShelf({
   const [hasLine, setHasLine] = useState(isInstead)
   const isShown = isInstead || isSaid || using.length > 0
   if (hasLine !== isInstead && isShown) setHasLine(isInstead)
+  const keepsRoom = useKeptRoom(isShown, turn)
   // And so does what else it said.
   const [last, setLast] = useState({ hasTasks: isSaid, using })
   if (isShown && (last.hasTasks !== isSaid || !isSame(last.using, using))) setLast({ hasTasks: isSaid, using })
@@ -135,54 +151,61 @@ export function BackgroundShelf({
     </>
   )
   return (
-    <div data-slot="background-shelf" data-shown={isShown || undefined} inert={!isShown}>
-      {hasLine ? (
-        <div data-slot="background">{instead?.line}</div>
-      ) : (
-        <>
-          {hasTasks && (
-            <button
-              ref={button}
-              type="button"
-              data-slot="background"
-              aria-haspopup="dialog"
-              aria-expanded={open}
-              data-goal={mark === "goal" || said.isShort || undefined}
-              aria-label={alsoFailed > 0 ? `${words}, ${alsoFailed} failed` : words}
-              onMouseDown={keepWriting}
-              onClick={() => setOpen(!open)}
-            >
-              {mark === "goal" ? (
-                <TargetIcon />
-              ) : mark === "wake" ? (
-                <ClockIcon />
-              ) : mark === "waiting" ? (
-                <span data-slot="state-mark">
-                  <span data-state-dot="waiting" />
-                </span>
-              ) : (
-                <StateMark state={mark} />
-              )}
-              {/* The name of what is used needs the room, on a phone above all. */}
-              <span>{used.length > 0 || said.isShort ? words.replace(" in background", "") : words}</span>
-              {alsoFailed > 0 && <i />}
-            </button>
-          )}
-          {used.map((one) => (
-            <UsingItem key={one.id} {...one} isAlone={!hasTasks && used.length === 1} />
-          ))}
-        </>
-      )}
+    <div
+      data-slot="background-shelf"
+      data-shown={isShown || undefined}
+      data-room={isShown || keepsRoom || undefined}
+      inert={!isShown}
+    >
+      <div data-slot="background-line">
+        {hasLine ? (
+          <div data-slot="background">{instead?.line}</div>
+        ) : (
+          <>
+            {hasTasks && (
+              <button
+                ref={button}
+                type="button"
+                data-slot="background"
+                aria-haspopup="dialog"
+                aria-expanded={open}
+                data-goal={mark === "goal" || said.isShort || undefined}
+                aria-label={alsoFailed > 0 ? `${words}, ${alsoFailed} failed` : words}
+                onMouseDown={keepWriting}
+                onClick={() => setOpen(!open)}
+              >
+                {mark === "goal" ? (
+                  <TargetIcon />
+                ) : mark === "wake" ? (
+                  <ClockIcon />
+                ) : mark === "waiting" ? (
+                  <span data-slot="state-mark">
+                    <span data-state-dot="waiting" />
+                  </span>
+                ) : (
+                  <StateMark state={mark} />
+                )}
+                {/* The name of what is used needs the room, on a phone above all. */}
+                <span>{used.length > 0 || said.isShort ? words.replace(" in background", "") : words}</span>
+                {alsoFailed > 0 && <i />}
+              </button>
+            )}
+            {used.map((one) => (
+              <UsingItem key={one.id} {...one} isAlone={!hasTasks && used.length === 1} />
+            ))}
+          </>
+        )}
+      </div>
       {phone ? (
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent className="gap-3">
             <DialogHeader>
               <DialogTitle>{title}</DialogTitle>
             </DialogHeader>
-            <div className="-mx-6">
+            <DialogScroll className="px-0">
               {before}
               <ul data-slot="task-list">{rows}</ul>
-            </div>
+            </DialogScroll>
           </DialogContent>
         </Dialog>
       ) : (
@@ -262,6 +285,23 @@ function UsingItem({
       )}
     </div>
   )
+}
+
+/** Whether the room of the line stays without it: once it came in this turn. */
+function useKeptRoom(isShown: boolean, turn: string | undefined): boolean {
+  const [keptIn, setKeptIn] = useState<string | undefined | null>(null)
+  const [before, setBefore] = useState({ isShown, turn })
+  if (before.isShown !== isShown || before.turn !== turn) {
+    setBefore({ isShown, turn })
+    if (isShown && before.turn === turn) setKeptIn(turn)
+  }
+  // One from the turn before may be about to go, as that a task failed: that is told a moment after the prompt.
+  useEffect(() => {
+    if (!isShown) return
+    const timer = setTimeout(() => setKeptIn(turn), CARRIED_MS)
+    return () => clearTimeout(timer)
+  }, [isShown, turn])
+  return keptIn === turn
 }
 
 /** The last one has just ended, and none failed. */

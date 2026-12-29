@@ -1,6 +1,6 @@
 # Veynode — Full Reference
 
-> One ADE (agentic development environment) for all your computers: run Claude Code, Codex, OpenCode and other coding agents on your Mac, Windows and Linux computers, and work with all of them — plus their terminals, Git diffs, localhost pages, phone simulators and whole desktops — from any browser or phone.
+> One workspace for all your computers, with remote desktop and an ADE (agentic development environment): open the desktop of each from a phone or a browser, run Claude Code, Codex, OpenCode and other coding agents on your Mac, Windows and Linux computers, and work with all of them — plus their terminals, Git diffs, localhost pages, phone simulators and whole desktops — from any browser or phone.
 
 ## Identity and disambiguation
 

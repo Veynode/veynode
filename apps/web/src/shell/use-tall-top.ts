@@ -1,0 +1,19 @@
+import { useCallback, useState } from "react"
+
+/** Beside a notch or an island the status bar is higher than this. Without one, as on most Androids, it is far lower. */
+const TALL = 40
+
+/** Whether the title bar with this `ref` has much room kept clear above its line, for the clock and a notch or an island. */
+export function useTallTop() {
+  const [isTall, setTall] = useState(false)
+  const ref = useCallback((bar: HTMLElement | null) => {
+    if (!bar) return
+    const measure = () => setTall(parseFloat(getComputedStyle(bar).paddingTop) >= TALL)
+    measure()
+    // That room is a part of its height, and changes when the phone is turned.
+    const observer = new ResizeObserver(measure)
+    observer.observe(bar, { box: "border-box" })
+    return () => observer.disconnect()
+  }, [])
+  return { ref, isTall }
+}

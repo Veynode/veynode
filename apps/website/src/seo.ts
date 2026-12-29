@@ -1,11 +1,11 @@
 import { APP, GITHUB, NPM, ORIGIN, STORE, X, YOUTUBE } from "./links";
 import type { Faq } from "./parts/FaqList";
 import { alternatesFor, LOCALE_INFO, type Locale, type LocalizedSlug } from "./parts/locales";
-import { QUESTIONS } from "./sections/Questions";
+import { TEXTS } from "./parts/text";
 
-const TITLE = "Claude Code and Codex GUI for Mac, Windows and Linux · Veynode";
+const TITLE = "Veynode: remote desktop, Claude Code and Codex in one place";
 const DESCRIPTION =
-  "A free, open-source GUI for Claude Code, Codex and other coding agents. It runs them on your Mac, Windows and Linux computers, and you use all of them from any browser or your phone.";
+  "A free, open-source workspace for all your computers: the remote desktop, terminals and files of your Mac, Windows and Linux machines, and Claude Code and Codex running on them, from your phone or any browser.";
 /** Search engines take us for others with nearly the same name. */
 const NOT_THEM =
   "The open-source app for coding agents at veynode.com. Not veynode.app, a hosting service for client websites, and not Veynod.";
@@ -62,7 +62,7 @@ const ABOUT = {
     {
       "@type": "FAQPage",
       "@id": `${ORIGIN}/#questions`,
-      mainEntity: QUESTIONS.map(({ asks, answer }) => ({
+      mainEntity: TEXTS.en.questions.all.map(({ asks, answer }) => ({
         "@type": "Question",
         name: asks,
         acceptedAnswer: { "@type": "Answer", text: answer },
@@ -71,36 +71,83 @@ const ABOUT = {
   ],
 };
 
-/** What search engines and those who show a link read of the page. */
-export const homeHead = () => ({
-  meta: [
-    { title: TITLE },
-    { name: "description", content: DESCRIPTION },
-    { name: "robots", content: "index, follow, max-image-preview:large, max-snippet:-1" },
-    { property: "og:type", content: "website" },
-    { property: "og:site_name", content: "Veynode" },
-    { property: "og:locale", content: "en_US" },
-    { property: "og:url", content: `${ORIGIN}/` },
-    { property: "og:title", content: TITLE },
-    { property: "og:description", content: DESCRIPTION },
-    { property: "og:image", content: PICTURE },
-    { property: "og:image:type", content: "image/jpeg" },
-    { property: "og:image:width", content: "1200" },
-    { property: "og:image:height", content: "630" },
-    { property: "og:image:alt", content: PICTURE_ALT },
-    { name: "twitter:card", content: "summary_large_image" },
-    { name: "twitter:site", content: "@veynode" },
-    { name: "twitter:title", content: TITLE },
-    { name: "twitter:description", content: DESCRIPTION },
-    { name: "twitter:image", content: PICTURE },
-    { name: "twitter:image:alt", content: PICTURE_ALT },
+const ZH_TITLE = "Veynode：远程桌面和多设备工作台，支持 Claude Code 与 Codex";
+const ZH_DESCRIPTION =
+  "Veynode 是免费开源的多设备工作台。用手机或浏览器打开 Mac、Windows 和 Linux 电脑的远程桌面、终端和文件，也能使用在这些电脑上运行的 Claude Code、Codex 等编程 Agent。全程端到端加密。";
+const ZH_ABOUT = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": `${ORIGIN}/zh#page`,
+      name: ZH_TITLE,
+      description: ZH_DESCRIPTION,
+      url: `${ORIGIN}/zh`,
+      inLanguage: LOCALE_INFO.zh.htmlLang,
+      isPartOf: { "@id": `${ORIGIN}/#website` },
+      about: { "@id": `${ORIGIN}/#software`, "@type": "SoftwareApplication", name: "Veynode", url: `${ORIGIN}/` },
+      publisher: { "@id": `${ORIGIN}/#organization`, "@type": "Organization", name: "Veynode", url: `${ORIGIN}/` },
+    },
+    {
+      "@type": "FAQPage",
+      "@id": `${ORIGIN}/zh#questions`,
+      inLanguage: LOCALE_INFO.zh.htmlLang,
+      mainEntity: TEXTS.zh.questions.all.map(({ asks, answer }) => ({
+        "@type": "Question",
+        name: asks,
+        acceptedAnswer: { "@type": "Answer", text: answer },
+      })),
+    },
   ],
-  links: [
-    { rel: "canonical", href: `${ORIGIN}/` },
-    { rel: "alternate", type: "text/plain", href: `${ORIGIN}/llms.txt`, title: "LLMs summary" },
-  ],
-  scripts: [{ type: "application/ld+json", children: JSON.stringify(ABOUT) }],
-});
+};
+
+const HOMES = {
+  en: { url: `${ORIGIN}/`, title: TITLE, description: DESCRIPTION, locale: "en_US", about: ABOUT },
+  zh: {
+    url: `${ORIGIN}/zh`,
+    title: ZH_TITLE,
+    description: ZH_DESCRIPTION,
+    locale: LOCALE_INFO.zh.ogLocale,
+    about: ZH_ABOUT,
+  },
+};
+
+/** What search engines and those who show a link read of the home page. */
+export const homeHead = (lang: keyof typeof HOMES) => {
+  const { url, title, description, locale, about } = HOMES[lang];
+  return {
+    meta: [
+      { title },
+      { name: "description", content: description },
+      { name: "robots", content: "index, follow, max-image-preview:large, max-snippet:-1" },
+      { property: "og:type", content: "website" },
+      { property: "og:site_name", content: "Veynode" },
+      { property: "og:locale", content: locale },
+      { property: "og:url", content: url },
+      { property: "og:title", content: title },
+      { property: "og:description", content: description },
+      { property: "og:image", content: PICTURE },
+      { property: "og:image:type", content: "image/jpeg" },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
+      { property: "og:image:alt", content: PICTURE_ALT },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:site", content: "@veynode" },
+      { name: "twitter:title", content: title },
+      { name: "twitter:description", content: description },
+      { name: "twitter:image", content: PICTURE },
+      { name: "twitter:image:alt", content: PICTURE_ALT },
+    ],
+    links: [
+      { rel: "canonical", href: url },
+      { rel: "alternate", hrefLang: "en", href: HOMES.en.url },
+      { rel: "alternate", hrefLang: LOCALE_INFO.zh.hreflang, href: HOMES.zh.url },
+      { rel: "alternate", hrefLang: "x-default", href: HOMES.en.url },
+      { rel: "alternate", type: "text/plain", href: `${ORIGIN}/llms.txt`, title: "LLMs summary" },
+    ],
+    scripts: [{ type: "application/ld+json", children: JSON.stringify(about) }],
+  };
+};
 
 type Topic = {
   path: string;

@@ -1,6 +1,6 @@
 # Veynode
 
-> One ADE (agentic development environment) for all your computers: run Claude Code, Codex and other coding agents on your Mac, Windows and Linux computers, and work with all of them from any browser or your phone.
+> One workspace for all your computers, with remote desktop and an ADE (agentic development environment): open the desktop of each from a phone or a browser, run Claude Code, Codex and other coding agents on your Mac, Windows and Linux computers, and work with all of them from any browser or your phone.
 
 - Not veynode.app, a hosting service for client websites, and not Veynod. This one is at veynode.com and github.com/Veynode/veynode.
 - Full reference with comparisons, platform limits, install steps and FAQs: https://veynode.com/llms-full.txt
@@ -51,7 +51,7 @@ Step by step, for people who have never used a terminal: https://veynode.com/ins
 - [Xcode's iOS Simulator from a browser or phone, beside Claude Code or Codex](https://veynode.com/ios-simulator-remote)
 - [AI-native remote desktop for coding agents: step into logins, popups and GUI apps, or let agents use another computer with @](https://veynode.com/agent-remote-desktop)
 - [localhost on a phone: Wi-Fi, Tailscale, Cloudflare Tunnel, ngrok or Veynode](https://veynode.com/localhost-on-phone)
-- [Continue Claude Code and Codex chats on another computer: Remote Control, Codex Hand off, sync tools or Veynode](https://veynode.com/several-computers)
+- [Use Claude Code and Codex on multiple computers and devices: what syncs, Remote Control, Codex Hand off, sync tools or Veynode](https://veynode.com/several-computers)
 - [Browser remote desktop with a live phone trackpad demo: how it works, compared, and its limits](https://veynode.com/remote-desktop)
 - [Privacy: the program collects no usage data](https://veynode.com/privacy)
 - [Source](https://github.com/Veynode/veynode)

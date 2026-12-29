@@ -6,6 +6,7 @@ import {
   Button,
   DatePicker,
   DialogHeader,
+  DialogSave,
   DialogTitle,
   Input,
   Item,
@@ -189,9 +190,9 @@ function Form({ able, at, task, close }: FormProps) {
         )}
       </Actions>
       <div className="flex flex-col gap-2">
-        <Button size="lg" busy={save.isPending} disabled={!draft.text.trim() || agentId === undefined} onClick={submit}>
+        <DialogSave busy={save.isPending} disabled={!draft.text.trim() || agentId === undefined} onClick={submit}>
           {task ? "Save" : "Schedule"}
-        </Button>
+        </DialogSave>
         <p className="text-center text-xs text-muted-foreground">
           {chat && "Sent as if you wrote it then, after what the chat is doing. "}
           If the computer is asleep or off then, it runs once it is back.

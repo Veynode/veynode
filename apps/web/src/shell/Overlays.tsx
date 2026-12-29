@@ -51,6 +51,7 @@ function Frame({ overlay, content, top, closing, close, onGone, there }: Overlay
   }, [closing, hasLeft, onGone])
   return (
     <Dialog
+      alert={overlay.config.alert}
       open={open && !closing}
       onOpenChange={(to) => {
         // To a dialog, a tap in the one above it is a tap outside. Only the top one closes.

@@ -5,7 +5,9 @@ import { createPortal } from "react-dom"
 
 import { node } from "../../data/node"
 
-const whenIdle = (run: () => void) => {
+/** Also between two frames of what moves a browser is idle: the logo has to be gone, or this would hold up how it goes. */
+const whenIdle = (run: () => void): unknown => {
+  if (document.querySelector('[data-slot="splash"]')) return setTimeout(() => whenIdle(run), 100)
   if (!("requestIdleCallback" in window)) return setTimeout(run, 300)
   return requestIdleCallback(run)
 }

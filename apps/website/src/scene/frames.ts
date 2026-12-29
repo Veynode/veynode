@@ -1,5 +1,5 @@
 import { demo } from "../node/node";
-import { $, $$, narrow, root, touch } from "./dom";
+import { $, $$, isChinese, narrow, root, touch } from "./dom";
 
 /** The app in a frame: `demo/build.ts` makes it. */
 type AppWindow = Window & typeof globalThis & { __go?: (path: string) => void };
@@ -157,7 +157,7 @@ const cover = (l: Live) => {
   l.isOpen = false;
   if (l.frame) l.frame.style.pointerEvents = "none";
   lid.className = "tap";
-  lid.innerHTML = "<span>Tap to try it</span>";
+  lid.innerHTML = `<span>${isChinese ? "点一下试试" : "Tap to try it"}</span>`;
   l.el.append(lid);
   lid.addEventListener("click", () => {
     l.isOpen = true;
@@ -165,7 +165,10 @@ const cover = (l: Live) => {
     want(l);
     lid.remove();
     if (l.isPhone) return;
-    const done = Object.assign(document.createElement("button"), { className: "done btn", textContent: "Done" });
+    const done = Object.assign(document.createElement("button"), {
+      className: "done btn",
+      textContent: isChinese ? "完成" : "Done",
+    });
     const end = () => {
       eye.disconnect();
       done.remove();

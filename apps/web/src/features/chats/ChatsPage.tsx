@@ -1,5 +1,5 @@
 import { useMode } from "@veynode/navigation/react"
-import { Button, SidebarContent, SidebarGroup, SidebarMenu, Sticker, useSidebar } from "@veynode/ui"
+import { Button, SidebarContent, SidebarGroup, SidebarMenu, Sticker } from "@veynode/ui"
 import { useAtomValue } from "jotai"
 import { useEffect } from "react"
 
@@ -16,6 +16,7 @@ import { Empty } from "../../shell/Page"
 import { newsOf } from "../../shell/reach"
 import { hasScheduled, markOf, scheduledOn } from "../../shell/scheduled"
 import { StartVeynode, useNeverStarted } from "../../shell/NotConnected"
+import { useSidebarFolded } from "../../shell/sidebar-open"
 import { SessionListSkeleton } from "../agents/SessionListSkeleton"
 import { Computers } from "../bench/Computers"
 import { GlobalRow } from "../bench/GlobalRow"
@@ -66,7 +67,7 @@ export function ChatsPage() {
   useEffect(() => void getSessionList().catch(() => {}), [])
   // On a wide screen the page beside the list says it.
   const phone = useMode() === "stack"
-  const isFolded = useSidebar().state === "collapsed" && !phone
+  const isFolded = useSidebarFolded()
   const start = useNeverStarted() && phone
   // Also while only another computer has not said yet what it has.
   const coming =

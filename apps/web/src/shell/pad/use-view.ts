@@ -1,10 +1,11 @@
 import { type RefObject, useCallback, useEffectEvent, useLayoutEffect, useRef } from "react"
 
-import { fullScale, lookAt, type Place, type Size, type View, wholeScale } from "./view"
+import { fullScale, lookAt, moveView, type Place, type Size, type View, wholeScale } from "./view"
 
 /**
  * For fingers, which cannot point at what is small: the picture is larger than its frame and follows the pointer. An
  * upright phone starts so, and one on its side with the whole screen, which fits it. With a mouse all of it is seen.
+ * `free`: they point at the picture itself, which begins whole and stays where they have put it.
  * `picture`: how large it is in px of its own. `show` draws it so, or without a view as it is by itself.
  */
 export function useView({
@@ -12,27 +13,30 @@ export function useView({
   picture,
   pointer,
   active,
+  free = false,
   show,
 }: {
   frame: RefObject<HTMLElement | null>
   picture: RefObject<Size | null>
   pointer: RefObject<HTMLElement | null>
   active: boolean
+  free?: boolean
   show: (frame: Size, view: View | undefined) => void
 }) {
   const view = useRef<View>(undefined)
   const at = useRef<Place>({ x: 0.5, y: 0.5 })
+  /** The person has made it larger than all of it. */
+  const zoomed = useRef(false)
   const showNow = useRef(show)
   useLayoutEffect(() => {
     showNow.current = show
   })
 
-  /** `scaled`: the scale to draw it at, from the frame and the picture. */
-  const draw = useCallback(
-    (scaled: (frame: Size, picture: Size) => number) => {
+  const drawAs = useCallback(
+    (viewed: (frame: DOMRect, picture: Size) => View) => {
       const [box, size] = [frame.current?.getBoundingClientRect(), picture.current]
       if (!box || !size) return
-      const next = lookAt(box, size, at.current, scaled(box, size), view.current)
+      const next = viewed(box, size)
       view.current = next
       showNow.current(box, next)
       const [x, y] = [at.current.x * size.width, at.current.y * size.height]
@@ -42,6 +46,12 @@ export function useView({
     },
     [frame, picture, pointer],
   )
+  /** So that the pointer is seen. `scaled`: the scale to draw it at, from the frame and the picture. */
+  const draw = useCallback(
+    (scaled: (frame: Size, picture: Size) => number) =>
+      drawAs((box, size) => lookAt(box, size, at.current, scaled(box, size), view.current)),
+    [drawAs],
+  )
   const reset = useEffectEvent((box: Size) => show(box, undefined))
 
   useLayoutEffect(() => {
@@ -50,10 +60,13 @@ export function useView({
     let width = 0
     const observer = new ResizeObserver(() => {
       // The keyboard takes from the height only, and the words stay as large as they were.
-      if (box.clientWidth === width && view.current) return draw(() => view.current!.scale)
+      const isWriting = document.documentElement.dataset.stackKeyboard === ""
+      if (box.clientWidth === width && view.current && (!free || zoomed.current || isWriting))
+        return draw(() => view.current!.scale)
       width = box.clientWidth
       view.current = undefined
-      draw(box.clientHeight > width ? fullScale : wholeScale)
+      zoomed.current = false
+      draw(!free && box.clientHeight > width ? fullScale : wholeScale)
     })
     observer.observe(box)
     return () => {
@@ -61,21 +74,44 @@ export function useView({
       view.current = undefined
       reset({ width: box.clientWidth, height: box.clientHeight })
     }
-  }, [active, frame, draw])
+  }, [active, free, frame, draw])
 
   return {
     /** How it is drawn now. */
     now: () => view.current,
-    point: (place: Place) => {
+    /** `stays`: what is seen of the picture does not follow, as the finger is there already. */
+    point: (place: Place, stays = false) => {
       at.current = place
-      if (view.current) draw(() => view.current!.scale)
+      const now = view.current
+      if (now) drawAs((box, size) => (stays ? now : lookAt(box, size, place, now.scale, now)))
+    },
+    /** Two fingers move it by so many px, and make it so many times as large, around `middle` on the screen. */
+    move: (x: number, y: number, by: number, middle: Place) => {
+      const now = view.current
+      if (!now) return
+      drawAs((box, size) => {
+        const next = moveView(box, size, now, x, y, by, { x: middle.x - box.left, y: middle.y - box.top })
+        if (by !== 1) zoomed.current = next.scale > wholeScale(box, size) * 1.01
+        return next
+      })
+    },
+    /** Not all of it is seen: the person has made it larger, or the keyboard has taken of its frame. */
+    isCut: () => {
+      const [box, size, now] = [frame.current?.getBoundingClientRect(), picture.current, view.current]
+      return !!box && !!size && !!now && now.scale > wholeScale(box, size) * 1.01
     },
     /** All of it is seen again, as for another picture. */
     whole: () => {
+      zoomed.current = false
       if (view.current) draw(wholeScale)
     },
     zoom: (by: number) => {
-      if (view.current) draw(() => view.current!.scale * by)
+      const now = view.current
+      if (!now) return
+      draw((box, size) => {
+        zoomed.current = now.scale * by > wholeScale(box, size) * 1.01
+        return now.scale * by
+      })
     },
   }
 }

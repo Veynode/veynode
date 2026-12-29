@@ -239,7 +239,7 @@ export function TabGrid({
     >
       <div data-ground="" data-arrives="" />
       <header className="relative flex-none pt-[var(--stack-inset-top,0px)]">
-        <div className="flex h-(--title-bar) items-center px-2">
+        <div data-title-line="" className="flex h-(--title-bar) items-center pr-2 pl-[calc(8px+var(--title-start))]">
           <BackButton onClick={onLeave} />
           <h2 data-arrives="" className="min-w-0 flex-1 truncate px-2 font-medium">
             {tabs.length === 1 ? "1 tab" : `${tabs.length} tabs`}

@@ -10,7 +10,8 @@ import { later } from "./later"
 import { NotFound } from "./Lost"
 import { PageError } from "./Page"
 import { Sheet } from "./Sheet"
-import { sidebarOpenAtom } from "./sidebar-open"
+import { SidebarToggle } from "./SidebarToggle"
+import { useListOverPage, useSidebarOpen, useTouched } from "./sidebar-open"
 import { useFit } from "./use-fit"
 import { orElse, savedAtom } from "./use-saved"
 import { useFlyIn } from "./use-fly-in"
@@ -30,7 +31,7 @@ const sidebarWidthAtom = savedAtom("sidebar-width", orElse<number>(sidebarSize.d
 export function Shell() {
   const wide = useMode() === "split"
   const [sidebarWidth, setSidebarWidth] = useAtom(sidebarWidthAtom)
-  const [sidebarOpen, setSidebarOpen] = useAtom(sidebarOpenAtom)
+  const [sidebarOpen, setSidebarOpen] = useSidebarOpen()
   useFit()
   useStrayFiles()
   useFlyIn(wide)
@@ -86,6 +87,10 @@ const PREPARED = ["main"]
 /** `children` goes on the sidebar's edge; the rest is the sidebar's state. */
 function WideFrame({ children, ...sidebar }: ComponentProps<typeof SidebarProvider>) {
   const { notFound } = useStackState()
+  const isTouched = useTouched()
+  const isOver = useListOverPage()
+  const isAlone = isTouched && (isOver || !sidebar.open)
+  const putAway = () => sidebar.onOpenChange?.(false)
   return (
     <SplitView
       style={{ height: "var(--stack-window)" }}
@@ -93,13 +98,34 @@ function WideFrame({ children, ...sidebar }: ComponentProps<typeof SidebarProvid
       prepares={PREPARED}
       layout={({ list, main, bench }: { [slot in Slot]?: ReactNode }, entries) => (
         // `h-full`, not a screen height: the view gives the keyboard its room, and this follows.
-        <SidebarProvider className="h-full min-h-0" {...sidebar}>
+        <SidebarProvider className="relative h-full min-h-0" {...sidebar}>
           <WindowBar />
-          <Sidebar variant="inset" collapsible="icon">
+          {isOver && (
+            // There before it is needed and after, so that it comes and goes with the list.
+            <button
+              type="button"
+              data-slot="sidebar-scrim"
+              data-open={sidebar.open ? "" : undefined}
+              inert={!sidebar.open}
+              aria-label="Hide the sidebar"
+              onClick={putAway}
+            />
+          )}
+          {/* One for both, that stays where it is while the list and the page move under it. */}
+          {isTouched && <SidebarToggle isLow={!isAlone} />}
+          <Sidebar
+            variant="inset"
+            collapsible={isTouched ? "offcanvas" : "icon"}
+            // What it was opened for is found.
+            onClick={(e) =>
+              isOver && (e.target as Element).closest('a, [data-slot="sidebar-menu-button"]') !== null && putAway()
+            }
+          >
+            {isTouched && <div data-slot="sidebar-line" />}
             {list}
             {children}
           </Sidebar>
-          <SidebarInset className="min-h-0 overflow-hidden">
+          <SidebarInset className="min-h-0 overflow-hidden" data-alone={isAlone ? "" : undefined}>
             {notFound ? <NotFound /> : <Sheet page={entries.main?.key} main={main} bench={bench} />}
           </SidebarInset>
         </SidebarProvider>

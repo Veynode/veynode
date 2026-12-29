@@ -140,7 +140,14 @@ export function BenchPage(fromAbove: FromAbove) {
       )}
       {!session || !loaded ? (
         <>
-          {back && <div className="flex flex-none px-2 pt-[calc(var(--stack-inset-top,0px)+8px)]">{back}</div>}
+          {back && (
+            <div
+              data-title-line=""
+              className="flex flex-none pt-[calc(var(--stack-inset-top,0px)+8px)] pr-2 pl-[calc(8px+var(--title-start))]"
+            >
+              {back}
+            </div>
+          )}
           {!session ? (
             <NoChat />
           ) : status !== "online" ? (

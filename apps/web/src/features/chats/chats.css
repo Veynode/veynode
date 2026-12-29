@@ -2,6 +2,12 @@
 [data-slot="chats-page"] {
   --head: var(--stack-inset-top, 0px);
   --foot: var(--stack-inset-bottom, 0px);
+  /* The line with the button that folds it (app.css), which has that room then. */
+  --line: 0px;
+  @media (pointer: coarse) and (width >= 48rem) {
+    --head: 0px;
+    --line: var(--sidebar-line);
+  }
 }
 
 /* In the sidebar the rows go on to the edge of the window, over the 8px that lie around the list, unless a notice is
@@ -40,7 +46,7 @@
             flex: none;
             content: "";
             background: var(--paper);
-            background-position: var(--dots-x) -8px; /* its dots begin in the corner */
+            background-position: var(--dots-x) calc(-8px - var(--line)); /* its dots begin in the corner */
             pointer-events: none;
             --dots-x: calc(-8px - var(--stack-inset-left, 0px));
           }
@@ -64,7 +70,7 @@
               height: 2rem;
               /* The gap again, and what is under the last row. No row is in the last 8px, but the shadow of the sheet. */
               margin: -8px 8px -2rem 0;
-              background-position-y: calc(-8px - var(--head) - 100cqh);
+              background-position-y: calc(-8px - var(--line) - var(--head) - 100cqh);
               /* The list may end within a pixel of the screen, which only the shadow covers. */
               box-shadow: 0 1px var(--paper-color);
               mask: linear-gradient(to top, #000 1px, transparent) 0 0 / 100% calc(100% + 1px) no-clip;
@@ -90,7 +96,7 @@
 /* On a phone New, Tabs and so on float over the foot of the list, in reach of the thumb wherever it is scrolled to.
    No `:has()` on the page itself: with one, each row that comes while the list scrolls has all of it styled anew. */
 [data-slot="chats-page"][data-floats] {
-  --head: calc(var(--stack-inset-top, 0px) + 8px);
+  --head: calc(var(--stack-inset-top, 0px) + var(--window-corner, 0px) + 8px);
   --rest: max(8px, var(--stack-inset-bottom, 0px));
   --foot: calc(var(--rest) + 76px);
   /* The notices float there as well, over the rows: these go on behind them and are gone behind the icons, as without

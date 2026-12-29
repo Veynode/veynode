@@ -6,6 +6,8 @@ export type View = { scale: number; left: number; top: number }
 
 /** The pointer keeps this share of the frame between itself and each edge, as long as the picture goes on there. */
 const MARGIN = 0.25
+/** Two fingers make the picture so many times as large as all of it is, or as large as it is by itself. */
+const CLOSEST = 4
 
 const ratios = (frame: Size, picture: Size) => [frame.width / picture.width, frame.height / picture.height] as const
 /** The scale at which all of it is seen. */
@@ -19,7 +21,7 @@ export const fullScale = (frame: Size, picture: Size) => Math.max(...ratios(fram
  */
 export function lookAt(frame: Size, picture: Size, at: Place, scale: number, last?: View): View {
   const least = wholeScale(frame, picture)
-  const now = Math.max(least, Math.min(scale, Math.max(1, fullScale(frame, picture))))
+  const now = Math.max(least, Math.min(scale, Math.max(1, fullScale(frame, picture), last?.scale ?? 0)))
   const corner = (room: number, length: number, part: number, before: number | undefined) => {
     const size = length * now
     if (size <= room) return (room - size) / 2
@@ -31,6 +33,31 @@ export function lookAt(frame: Size, picture: Size, at: Place, scale: number, las
     scale: now,
     left: corner(frame.width, picture.width, at.x, last?.left),
     top: corner(frame.height, picture.height, at.y, last?.top),
+  }
+}
+
+/** The picture moved by so many px, and so many times as large, around `middle`: no edge of it comes into the frame. */
+export function moveView(
+  frame: Size,
+  picture: Size,
+  view: View,
+  x: number,
+  y: number,
+  by: number,
+  middle: Place,
+): View {
+  const least = wholeScale(frame, picture)
+  const scale = Math.max(least, Math.min(view.scale * by, Math.max(1, least * CLOSEST)))
+  const corner = (room: number, length: number, before: number, moved: number, around: number) => {
+    const size = length * scale
+    if (size <= room) return (room - size) / 2
+    const at = around + moved - ((around - before) * scale) / view.scale
+    return Math.max(room - size, Math.min(0, at))
+  }
+  return {
+    scale,
+    left: corner(frame.width, picture.width, view.left, x, middle.x - x),
+    top: corner(frame.height, picture.height, view.top, y, middle.y - y),
   }
 }
 

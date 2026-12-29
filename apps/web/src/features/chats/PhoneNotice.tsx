@@ -1,24 +1,32 @@
 import { useQuery } from "@tanstack/react-query"
 import { Button, Notice, SidebarFooter } from "@veynode/ui"
-import { useAtom } from "jotai"
+import { useAtom, useAtomValue } from "jotai"
 import { SmartphoneIcon, XIcon } from "lucide-react"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 
 import { useAppNavigator } from "../../navigation"
 import { accountQuery } from "../../shell/account"
+import { installOffered, installWay } from "../../shell/install"
 import { COMES } from "../../shell/later"
+import { InstallNotice } from "./InstallNotice"
 import { phoneOffered } from "./phone-offered"
 
-/** Under the list, until the person has their phone here too, or does not want it. Settings, Account has the same. */
+/**
+ * Under the list, until the person has their phone here too, or does not want it. Settings, Account has the same. In
+ * Safari on an iPad the app for its own Home Screen comes first: only there it can tell that an agent waits.
+ */
 export function PhoneNotice() {
   const navigator = useAppNavigator()
   const [, setOffered] = useAtom(phoneOffered)
+  const [way] = useState(installWay)
+  const wasInstallOffered = useAtomValue(installOffered)
   // The gateway is not asked each time somebody comes back to the page.
   const { data: account, isPending } = useQuery({ ...accountQuery, staleTime: Infinity, refetchOnWindowFocus: false })
   const hasAnother = account?.devices.some(({ id, kind }) => kind === "browser" && id !== account.here) ?? false
   useEffect(() => {
     if (hasAnother) setOffered(true)
   }, [hasAnother, setOffered])
+  if (way === "ios" && !wasInstallOffered) return <InstallNotice />
   if (isPending) return <i hidden {...COMES} />
   if (account === undefined || account?.controlled || hasAnother) return null
   return (

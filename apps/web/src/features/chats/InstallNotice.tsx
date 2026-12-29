@@ -7,7 +7,7 @@ import { useAppNavigator } from "../../navigation"
 import { installOffered, installWay } from "../../shell/install"
 import { Logo } from "../../shell/Logo"
 
-/** Over the foot of a phone's list, until the person has seen how, or does not want it. Settings, Appearance has the same. */
+/** Over the foot of the list on a phone or an iPad, until the person has seen how, or does not want it. Settings, Appearance has the same. */
 export function InstallNotice() {
   const navigator = useAppNavigator()
   const setOffered = useSetAtom(installOffered)
@@ -15,10 +15,10 @@ export function InstallNotice() {
   // A narrow window on a computer is no phone.
   if (way !== "ios" && way !== "android") return null
   return (
-    <SidebarFooter className="flex-none px-2 pb-[calc(8px+var(--foot))]">
+    <SidebarFooter className="flex-none px-2 pb-[calc(8px+var(--foot))] group-data-[collapsible=icon]:hidden">
       <Notice>
         <Logo size={28} />
-        <span className="min-w-0 flex-1 truncate font-medium">On your Home Screen</span>
+        <span className="min-w-0 flex-1 truncate font-medium">Get the app</span>
         <Button size="sm" variant="outline" onClick={() => navigator.openOverlay("install")}>
           Add
         </Button>

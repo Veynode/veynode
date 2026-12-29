@@ -3,6 +3,7 @@ import type { DesktopSystem } from "@veynode/protocol"
 import { DialogHeader, DialogTitle } from "@veynode/ui"
 import { useAtomValue } from "jotai"
 
+import { tabletPadAtom, useTablet } from "../../shell/pad/use-tablet"
 import { openDesktopAtom } from "./shortcuts"
 
 type Way = [does: string, how: string]
@@ -12,6 +13,25 @@ const WAYS: Way[] = [
   ["Click", "Tap the picture where you want it, or tap the trackpad to click at the pointer"],
   ["Right click", "Tap with two fingers, or press Right click"],
   ["Scroll", "Two fingers, or hold the ball and push it"],
+  ["Zoom", "Pinch"],
+  ["Hold a key", "Keep the finger on it. A tap on ⌘, ctrl and the like holds it for the next key or click"],
+]
+/** Where fingers point at the picture itself. */
+const ON_TABLET: Way[] = [
+  ["Click", "Tap where you want it"],
+  ["Right click", "Hold and let go, or tap with two fingers"],
+  ["Scroll", "Slide one finger, or two"],
+  ["Drag", "Hold, then move"],
+  ["Zoom", "Pinch. Then two fingers move the picture"],
+  ["Hold a key", "Keep the finger on it. A tap on ⌘, ctrl and the like holds it for the next key or click"],
+]
+/** Where the picture is a trackpad. */
+const AS_PAD: Way[] = [
+  ["Move the pointer", "One finger, anywhere. A fast one goes further"],
+  ["Click", "Tap anywhere: it clicks at the pointer"],
+  ["Right click", "Tap with two fingers"],
+  ["Scroll", "Two fingers"],
+  ["Drag", "Tap and move at once"],
   ["Zoom", "Pinch"],
   ["Hold a key", "Keep the finger on it. A tap on ⌘, ctrl and the like holds it for the next key or click"],
 ]
@@ -31,6 +51,9 @@ const OWN: Record<DesktopSystem, Way[]> = {
 /** What fingers do on another computer's screen. On its side a phone has no trackpad: there the picture is one. */
 export const GuideDialog: OverlayComponent = () => {
   const system = useAtomValue(openDesktopAtom)?.system ?? "mac"
+  const isTablet = useTablet()
+  const isPad = useAtomValue(tabletPadAtom)
+  const ways = isTablet ? (isPad ? AS_PAD : ON_TABLET) : [...WAYS, ...OWN[system]]
   return (
     <>
       <DialogHeader>
@@ -38,7 +61,7 @@ export const GuideDialog: OverlayComponent = () => {
       </DialogHeader>
       <div className="flex flex-col gap-5 text-sm">
         <dl className="divide-y">
-          {[...WAYS, ...OWN[system]].map(([does, how]) => (
+          {ways.map(([does, how]) => (
             <div key={does} className="flex gap-4 py-2.5">
               <dt className="w-32 flex-none font-medium">{does}</dt>
               <dd className="text-muted-foreground">{how}</dd>
@@ -46,8 +69,11 @@ export const GuideDialog: OverlayComponent = () => {
           ))}
         </dl>
         <p className="text-muted-foreground">
-          A phone on its side has no room for the trackpad: there the picture is the trackpad, and a tap clicks at the
-          pointer.
+          {isTablet
+            ? isPad
+              ? "The button with the arrow lets you tap the picture where you want to click again."
+              : "The button with the arrow makes the screen a trackpad, for what is too small to tap."
+            : "A phone on its side has no room for the trackpad: there the picture is the trackpad, and a tap clicks at the pointer."}
         </p>
       </div>
     </>

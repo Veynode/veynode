@@ -32,6 +32,9 @@ type Browser = Pick<Navigator, "userAgent" | "maxTouchPoints">
 export const isIos = ({ userAgent, maxTouchPoints }: Browser): boolean =>
   /iPhone|iPad/.test(userAgent) || (/Mac/.test(userAgent) && maxTouchPoints > 1)
 
+/** Its Safari has the Share button in the bar, and its apps can be in windows. */
+export const isIpad = (browser: Browser): boolean => isIos(browser) && !/iPhone/.test(browser.userAgent)
+
 /** How this browser makes an app of a page, if it does and that app would work. */
 export function wayOf(browser: Browser, isHosted: boolean): InstallWay | undefined {
   const { userAgent } = browser

@@ -1,11 +1,11 @@
 import { useMode } from "@veynode/navigation/react"
 import { toast } from "@veynode/ui"
-import { useAtom, useSetAtom } from "jotai"
+import { useSetAtom } from "jotai"
 
 import { nodes } from "../../data/node"
 import { useAppNavigator } from "../../navigation"
 import { writesAtOnceAtom } from "../../shell/new-chat"
-import { sidebarOpenAtom } from "../../shell/sidebar-open"
+import { useSidebarOpen } from "../../shell/sidebar-open"
 import { useShortcuts } from "../../shell/use-shortcuts"
 import { nextWaiting } from "./next-waiting"
 import { useFrontWindow } from "./use-front-window"
@@ -17,7 +17,7 @@ export function Keys() {
   const open = useOpenSession()
   const linkTo = useSessionLink()
   const wide = useMode() === "split"
-  const [sidebarOpen, setSidebarOpen] = useAtom(sidebarOpenAtom)
+  const [sidebarOpen, setSidebarOpen] = useSidebarOpen()
   const setWritesAtOnce = useSetAtom(writesAtOnceAtom)
   const startNew = () => {
     setWritesAtOnce(true)

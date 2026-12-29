@@ -36,6 +36,7 @@ type Preference =
   | "desktop-microphone"
   | "desktop-shortcuts"
   | "desktop-zoom-hint"
+  | "tablet-trackpad"
   | "trackpad-found"
   | "unsaved-code"
 

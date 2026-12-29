@@ -557,13 +557,15 @@ function Row({ icon, name, detail, isDetailSpare, title, value, onClick, childre
         <Button
           data-wide
           variant="ghost"
-          className="-mx-[9px] h-8 min-w-0 flex-1 justify-start gap-3 px-2 font-normal max-md:h-12 max-md:text-base"
+          className="-mx-[9px] h-8 min-w-0 flex-1 justify-start gap-3 px-2 font-normal md:pointer-coarse:h-10 max-md:h-12 max-md:text-base"
           onClick={onClick}
         >
           {line}
         </Button>
       ) : (
-        <div className="flex h-8 min-w-0 flex-1 items-center gap-3 text-sm max-md:h-12 max-md:text-base">{line}</div>
+        <div className="flex h-8 min-w-0 flex-1 items-center gap-3 text-sm md:pointer-coarse:h-10 max-md:h-12 max-md:text-base">
+          {line}
+        </div>
       )}
       {children}
     </div>

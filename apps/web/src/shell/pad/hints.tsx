@@ -28,6 +28,17 @@ export function LeaveHint({ keys }: { keys: string }) {
   return <Hint className="pointer-fine:block">{keys} for the buttons</Hint>
 }
 
+/** What fingers do on the picture, after the person has changed it. */
+export function WayHint({ children }: { children: ReactNode }) {
+  const [seen, setSeen] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setSeen(true), SEEN_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  if (seen) return undefined
+  return <Hint className="block">{children}</Hint>
+}
+
 /** Once, on the picture: no button says that it can be made larger. */
 export function ZoomHint() {
   const [seen, setSeen] = useAtom(seenAtom)

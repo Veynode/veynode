@@ -1,5 +1,5 @@
 /** A finger that is not further than this from where it came down has not moved. */
-const STILL_PX = 6
+export const STILL_PX = 6
 /** With two, one is told before the other. So far the first may go before it counts as the only one that moves. */
 const ALONE_PX = 32
 /** So long after the first finger others still land with it. */
@@ -17,7 +17,7 @@ export const AGAIN_MS = 300
 const NEAR_PX = 40
 
 type Point = { x: number; y: number }
-type Finger = { from: Point; at: Point }
+export type Finger = { from: Point; at: Point }
 export type Way = "left" | "right" | "up" | "down"
 
 type Does = {
@@ -35,6 +35,19 @@ type Does = {
 }
 
 const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+
+/** What two fingers do, as soon as it can be told. */
+export function kindOfTwo([a, b]: Finger[]): "zoom" | "scroll" | undefined {
+  if (!a || !b) return "scroll"
+  const gone = [a, b].map(({ from, at }) => apart(from, at))
+  if (Math.min(...gone) < 2 && Math.max(...gone) < ALONE_PX) return undefined
+  const middle = apart(
+    { x: (a.from.x + b.from.x) / 2, y: (a.from.y + b.from.y) / 2 },
+    { x: (a.at.x + b.at.x) / 2, y: (a.at.y + b.at.y) / 2 },
+  )
+  // One that stays while the other goes moves the middle by half of it.
+  return Math.abs(apart(a.at, b.at) - apart(a.from, b.from)) > middle ? "zoom" : "scroll"
+}
 
 /** How far the pointer goes for each px of a finger: slow ones are exact, and fast ones cross the screen. */
 export const reachOf = (px: number, ms: number) => Math.min(2.5, 0.4 + (px / Math.max(8, ms)) * 1.4)
@@ -61,18 +74,6 @@ export function trackpad(does: Does) {
   const spread = (part: keyof Finger) => {
     const [a, b] = [...fingers.values()]
     return a && b ? apart(a[part], b[part]) : 0
-  }
-  const kindOfTwo = () => {
-    const [a, b] = [...fingers.values()]
-    if (!a || !b) return "scroll"
-    const gone = [a, b].map(({ from, at }) => apart(from, at))
-    if (Math.min(...gone) < 2 && Math.max(...gone) < ALONE_PX) return undefined
-    const middle = apart(
-      { x: (a.from.x + b.from.x) / 2, y: (a.from.y + b.from.y) / 2 },
-      { x: (a.at.x + b.at.x) / 2, y: (a.at.y + b.at.y) / 2 },
-    )
-    // One that stays while the other goes moves the middle by half of it.
-    return Math.abs(spread("at") - spread("from")) > middle ? "zoom" : "scroll"
   }
   /** Where they have all gone, if that is one way and far enough. */
   const wayOfAll = (): Way | undefined => {
@@ -124,7 +125,7 @@ export function trackpad(does: Does) {
         taps = false
         const ofThree = does.swipe ? "swipe" : "hold"
         const ofMore = most > 3 ? "done" : ofThree
-        const now = most > 2 ? ofMore : most > 1 ? kindOfTwo() : again ? "hold" : "move"
+        const now = most > 2 ? ofMore : most > 1 ? kindOfTwo([...fingers.values()]) : again ? "hold" : "move"
         if (!now) return
         kind = now
         if (now === "hold") does.hold(true)

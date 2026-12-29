@@ -270,7 +270,10 @@
       font-weight: 500;
     }
     @media (pointer: coarse) {
-      height: 40px;
+      &,
+      &[data-inside] {
+        height: 40px;
+      }
     }
   }
   /* Only there while files are held, and then always in view. */

@@ -45,7 +45,7 @@ export function FileRow(props: FileRowProps) {
       title={path}
       aria-expanded={folder ? open : undefined}
       aria-current={chosen || undefined}
-      className="h-8 w-full justify-start gap-2 pr-2.5 font-normal not-hover:aria-expanded:bg-transparent aria-[current]:bg-muted max-md:h-11 max-md:text-base"
+      className="h-8 w-full justify-start gap-2 pr-2.5 font-normal not-hover:aria-expanded:bg-transparent aria-[current]:bg-muted md:pointer-coarse:h-10 max-md:h-11 max-md:text-base"
       style={{ paddingLeft: 8 + STEP * (depth ?? 0) }}
       onClick={onClick}
       onPointerDown={onHold}

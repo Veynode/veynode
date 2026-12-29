@@ -5,6 +5,7 @@ import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useLayou
 import { createPortal } from "react-dom"
 
 import { canDecode } from "../../../shell/frames"
+import { useTablet } from "../../../shell/pad/use-tablet"
 import { fullScale } from "../../../shell/pad/view"
 import { useIsVisible } from "../../../shell/use-visible"
 import { AgentPointer } from "./AgentPointer"
@@ -66,7 +67,7 @@ function useRoomIn(box: HTMLElement | null) {
 
 /**
  * Where a page is seen: as large as there is room, or as a device has it, and then smaller if it has to be. `children`
- * stands over the page and is told how it is drawn. Fingers have a trackpad for one that is shown as on a computer, but
+ * stands over the page and is told how it is drawn. On a phone fingers have a trackpad for one that is shown as on a computer, but
  * not while they are `isPicking` on it.
  */
 export function Stage({
@@ -101,7 +102,9 @@ export function Stage({
   const isOpen = !isHere && !isTools && !(tabId in sizes)
   const asks = isOpen && isTouched && stood !== undefined
   const size = asks ? { width: within(stood.width), height: within(stood.height), mobile: false } : sizes[tabId]
-  const pads = !isHere && isTouched && size?.mobile === false && !isPicking
+  // On a tablet it is large enough for fingers as it is.
+  const isTablet = useTablet()
+  const pads = !isHere && isTouched && !isTablet && size?.mobile === false && !isPicking
   const over = useAtomValue(overAtom)[tabId]
   const zoom = useAtomValue(zoomsAtom)[tabId] ?? 1
   const isVisible = useIsVisible()

@@ -5,7 +5,7 @@ import "./chat-rows.css"
  * folder are its own too, or the hand would blink to an arrow there.
  */
 export const FOLDER_ROW =
-  "relative flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-sm md:after:absolute md:after:inset-x-0 md:after:top-full md:after:h-0.5 max-md:h-11 max-md:rounded-xl max-md:text-base"
+  "relative flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-sm md:after:absolute md:pointer-coarse:h-10 md:pointer-coarse:text-[15px] md:after:inset-x-0 md:after:top-full md:after:h-0.5 max-md:h-11 max-md:rounded-xl max-md:text-base"
 /** As wide as the icons of the rows above, which are larger on a phone, and with the icon in the middle. */
 export const ROW_ICON = "grid w-6 flex-none place-items-center max-md:w-8"
 /**

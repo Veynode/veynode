@@ -268,7 +268,7 @@ function Shown({
         role="toolbar"
         aria-label="Browser"
         data-slot="page-bar"
-        className="flex h-10 flex-none items-center gap-0.5 border-b px-2 max-md:h-12 max-md:gap-1 in-data-stack-tight:hidden"
+        className="flex h-10 flex-none items-center gap-0.5 border-b px-2 max-md:h-12 max-md:gap-1 pointer-coarse:h-12 pointer-coarse:gap-1 pointer-coarse:[--finger:8px] in-data-stack-tight:hidden"
       >
         <Button
           variant="ghost"
@@ -314,7 +314,7 @@ function Shown({
         {hasAgent && (
           <Toggle
             size="sm"
-            className="ml-0.5 w-7 px-0"
+            className="ml-0.5 w-7 px-0 pointer-coarse:w-9"
             aria-label="Comment on an element"
             title="Comment on an element"
             disabled={isEmpty || problem !== undefined}
@@ -341,7 +341,7 @@ function Shown({
         {!phone && hasTools && (
           <Toggle
             size="sm"
-            className="w-7 px-0"
+            className="w-7 px-0 pointer-coarse:w-9"
             aria-label="Developer tools"
             title="Developer tools"
             pressed={tools !== undefined}

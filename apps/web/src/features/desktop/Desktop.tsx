@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query"
 import { usePage } from "@veynode/navigation/react"
 import type { DesktopShown } from "@veynode/protocol"
 import { Button, Notice, Picker, Spinner } from "@veynode/ui"
-import { useAtomValue, useSetAtom } from "jotai"
+import { useAtom, useAtomValue, useSetAtom } from "jotai"
 import {
   CameraIcon,
   ChevronLeft,
@@ -12,6 +12,7 @@ import {
   MaximizeIcon,
   MinimizeIcon,
   MonitorIcon,
+  MousePointer2Icon,
 } from "lucide-react"
 import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 
@@ -23,9 +24,10 @@ import { areKeysFree } from "../../shell/keys-free"
 import { microphoneQuery } from "../../shell/microphone"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, TitleBar } from "../../shell/Page"
-import { LeaveHint, ZoomHint } from "../../shell/pad/hints"
+import { LeaveHint, WayHint, ZoomHint } from "../../shell/pad/hints"
 import { Pointer, type Shape } from "../../shell/pad/Pointer"
 import { TouchPad } from "../../shell/pad/TouchPad"
+import { tabletPadAtom, useTablet } from "../../shell/pad/use-tablet"
 import { useView } from "../../shell/pad/use-view"
 import { seenOf, type Size, type View, wholeScale } from "../../shell/pad/view"
 import { newsOf } from "../../shell/reach"
@@ -84,6 +86,11 @@ export function Desktop({
   onBack: (() => void) | undefined
 }) {
   const { name, node: there } = place
+  /** Fingers point at the picture itself, or it is a trackpad: there is none under it. */
+  const isTablet = useTablet()
+  const [isPad, setPadded] = useAtom(tabletPadAtom)
+  /** How often the person has changed that. */
+  const [changes, setChanges] = useState(0)
   /** The keys that leave the picture: see `useHands`. */
   const leaving = written("Shift+Esc", isMac())
   const root = useRef<HTMLDivElement>(null)
@@ -178,7 +185,7 @@ export function Desktop({
     observer.observe(el)
     return () => observer.disconnect()
   }, [error, online, shown])
-  const view = useView({ frame, picture: size, pointer, active: looksActive, show })
+  const view = useView({ frame, picture: size, pointer, active: looksActive, free: isTablet, show })
   const showAnew = useEffectEvent(() => {
     if (frame.current) show(frame.current.getBoundingClientRect(), view.now())
   })
@@ -292,12 +299,15 @@ export function Desktop({
     pad,
     field,
     active,
+    points: isTablet && !isPad,
     stream,
     system,
     send: (input) => screen.current?.send(input),
     onOutside,
     onPoint: view.point,
     onZoom: view.zoom,
+    onLook: view.move,
+    isCut: view.isCut,
     onDrag: setDrags,
     onLeave: () => {
       const buttons = [...(root.current?.querySelectorAll("button") ?? [])]
@@ -491,6 +501,7 @@ export function Desktop({
     </>
   )
   const shortcuts = looksActive && tool("Shortcuts", <CommandIcon />, () => navigator.openOverlay("desktop-shortcuts"))
+  const guide = tool("How to use", <CircleQuestionMarkIcon />, () => navigator.openOverlay("desktop-guide"))
   const clipboard =
     looksActive && tool("Clipboard", <ClipboardIcon />, () => navigator.openOverlay("desktop-clipboard"))
   const toggleFull = () => {
@@ -553,9 +564,11 @@ export function Desktop({
         data-takes={placeKey(place)}
         className={`relative min-h-0 flex-1 overflow-clip [-webkit-touch-callout:none] select-none pointer-coarse:m-0 ${full.on ? "" : "mx-3 my-2"} ${
           // The trackpad gets the rest.
-          looksActive
+          looksActive && !isTablet
             ? "pointer-coarse:aspect-(--picture) pointer-coarse:w-full pointer-coarse:max-h-[calc(var(--room,100%)*0.6)] pointer-coarse:flex-initial sideways:aspect-auto sideways:max-h-none sideways:flex-1"
-            : ""
+            : isTablet
+              ? "bg-muted"
+              : ""
         }`}
         style={{ "--picture": ratio } as CSSProperties}
       >
@@ -565,7 +578,12 @@ export function Desktop({
           className={`size-full origin-top-left object-contain ${shown ? "" : "invisible"} ${active ? "touch-none" : ""}`}
         />
         {looksActive && <Pointer ref={pointer} shape={pointerShape} drags={drags} />}
-        {looksActive && shown && <ZoomHint />}
+        {looksActive && shown && changes === 0 && <ZoomHint />}
+        {looksActive && isTablet && changes > 0 && (
+          <WayHint key={changes}>
+            {isPad ? "Slide anywhere to move the pointer" : "Tap where you want to click"}
+          </WayHint>
+        )}
         {looksActive && full.on && <LeaveHint keys={leaving} />}
         {/* In the picture and not outside it: iOS moves the page to where the field is. */}
         <textarea
@@ -622,18 +640,18 @@ export function Desktop({
           </Button>
         )}
       </Notice>
-      {looksActive && (
+      {looksActive && !isTablet && (
         <div className="hidden flex-none grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-3 pt-2.5 pointer-coarse:grid sideways:hidden in-data-stack-keyboard:[@container_desk_(max-height:480px)]:hidden">
           <div className={GROUP}>{tools}</div>
           <ScrollStick onScroll={roll} />
           <div className={`${GROUP} justify-self-end`}>
             {clipboard}
-            {tool("How to use", <CircleQuestionMarkIcon />, () => navigator.openOverlay("desktop-guide"))}
+            {guide}
             {shortcuts}
           </div>
         </div>
       )}
-      {looksActive && <TouchPad ref={setPad} drags={drags} />}
+      {looksActive && !isTablet && <TouchPad ref={setPad} drags={drags} />}
       {looksActive && (
         <TouchKeys
           system={system}
@@ -642,6 +660,31 @@ export function Desktop({
           onPress={press}
           onDown={keepDown}
           onKeyboard={() => field.current?.focus({ preventScroll: true })}
+          tools={
+            isTablet && (
+              <div className={GROUP}>
+                {tools}
+                {clipboard}
+                {shortcuts}
+                {guide}
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  className="flex-none [--control:40px]"
+                  aria-label="Use the screen as a trackpad"
+                  aria-pressed={isPad}
+                  data-on={isPad ? "" : undefined}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setPadded(!isPad)
+                    setChanges(changes + 1)
+                  }}
+                >
+                  <MousePointer2Icon />
+                </Button>
+              </div>
+            )
+          }
         />
       )}
       {/* Beside the picture, and what is between the buttons is still the picture's. */}

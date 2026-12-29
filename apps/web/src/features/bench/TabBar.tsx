@@ -57,7 +57,8 @@ export function TabBar({
           })
         }
         data-strip={phone ? undefined : (about ?? "")}
-        className="flex h-(--title-bar) items-center gap-1 pr-2 pl-3 max-md:gap-0 max-md:pl-2"
+        data-title-line=""
+        className="flex h-(--title-bar) items-center gap-1 pr-2 pl-[calc(12px+var(--title-start))] max-md:gap-0 max-md:pl-[calc(8px+var(--title-start))]"
       >
         {back}
         {phone ? (

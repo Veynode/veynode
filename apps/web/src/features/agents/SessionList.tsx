@@ -18,7 +18,6 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   transitions,
-  useSidebar,
   whenOf,
 } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
@@ -45,6 +44,7 @@ import { FolderIcon } from "../../shell/FolderIcon"
 import { later } from "../../shell/later"
 import { NEW_CHAT_HERE, startIn } from "../../shell/new-chat"
 import { RowMenu } from "../../shell/RowMenu"
+import { useSidebarFolded } from "../../shell/sidebar-open"
 import { useLift } from "../../shell/use-lift"
 import { isIn, useDropZone } from "../bench/carry"
 import { canTake } from "../bench/send-tab"
@@ -145,7 +145,7 @@ function useMinute(active: boolean): number {
 export function SessionList() {
   const { places, sessions } = useNodes()
   const wide = useMode() !== "stack"
-  const isFolded = useSidebar().state === "collapsed" && wide
+  const isFolded = useSidebarFolded()
   const now = useMinute(wide && !isFolded)
   const open = useStackState().stack.find(isSession)?.params.sessionId
   const linkTo = useSessionLink()

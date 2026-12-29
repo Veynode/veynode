@@ -63,7 +63,7 @@ export function AddressBar({
         aria-label="Search or address"
         placeholder="Search or enter an address"
         data-filled=""
-        className={`${isAtRest ? "text-transparent" : ""} ${yours ? "[--badge:80px] max-md:[--badge:56px]" : "[--badge:0px]"} pr-[calc(8px+var(--badge)+24px*var(--buttons))] [--control:28px] max-md:pr-[calc(4px+var(--badge)+36px*var(--buttons))] md:text-sm max-md:[--control:36px]`}
+        className={`${isAtRest ? "text-transparent" : ""} ${yours ? "[--badge:80px] max-md:[--badge:56px]" : "[--badge:0px]"} pr-[calc(8px+var(--badge)+24px*var(--buttons))] [--control:28px] max-md:pr-[calc(4px+var(--badge)+36px*var(--buttons))] md:text-sm max-md:[--control:36px] pointer-coarse:pr-[calc(4px+var(--badge)+36px*var(--buttons))] pointer-coarse:[--control:36px]`}
         style={{ "--buttons": buttons } as CSSProperties}
         value={written ?? short}
         onFocus={(e) => {

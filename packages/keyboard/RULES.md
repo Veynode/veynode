@@ -85,7 +85,7 @@ Read from the top and take the first row that fits.
 - **D2** Treat a growing composer by the same rule: a list at its end stays at its end, any other does not move. `page`
 - **D3** While a reply is streaming, the keyboard opening or closing must not change the decision on whether the list is at its end. `page`
 - **D4** When a message just sent has been pushed to the top with blank space below it, the keyboard uses up the blank space first and does not push the message further up [10]. `page`
-- **D5** After sending, the keyboard stays up and the focus stays in the composer. `page`
+- **D5** After sending, the keyboard stays up and the focus stays in the composer. If the keyboard was away, it stays away. `page`
 
 ### E. Animation
 

@@ -127,7 +127,8 @@ export function Composer({
     if (onSend?.(text.trim()) === false) return
     setText("")
     setSent((n) => n + 1)
-    input.current?.focus()
+    // The next words come here. Not where that would bring up a keyboard on the screen that was away: one that is up stays.
+    if (!matchMedia("(pointer: coarse)").matches) input.current?.focus()
   }
 
   return (

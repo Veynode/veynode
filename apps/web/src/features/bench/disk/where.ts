@@ -12,8 +12,10 @@ export const OUTSIDE = "outside"
 export type Held = {
   from: string
   paths: string[]
-  /** They stay where they are too, though it is the same computer. */
+  /** They stay where they are too, though it is the same disk. */
   copies?: true | undefined
+  /** They go from where they are, though it is to another disk of the same computer. */
+  moves?: true | undefined
   /** From `OUTSIDE`, once they are let go: before, a browser only says how many there are. */
   bag?: Bag | undefined
 }
@@ -53,6 +55,19 @@ export function wayTo(path: string, home: string | undefined, computer: string):
 /** Whether anything would come of these there: a folder does not go into itself, nor a thing to where it is. */
 export const goesTo = ({ from, paths, copies }: Held, { on, path }: Spot): boolean =>
   from !== on || (!paths.some((one) => isIn(path, one)) && (copies || paths.some((one) => parentOf(one) !== path)))
+
+/** Which of these a path is on. Undefined: the one that the system is on. */
+const diskAt = (path: string, disks: readonly string[]): string | undefined =>
+  disks.filter((disk) => isIn(path, disk)).toSorted((a, b) => b.length - a.length)[0]
+
+/**
+ * Whether they are copied there. On their own disk they move, and to another one a copy is made, as in the Finder and the
+ * Explorer, if the person does not say otherwise. `disks`: where those of their computer begin.
+ */
+export const isCopy = (held: Held, to: Spot, disks: readonly string[]): boolean => {
+  if (held.from !== to.on || held.copies) return true
+  return !held.moves && held.paths.some((path) => diskAt(path, disks) !== diskAt(to.path, disks))
+}
 
 export const thingsOf = (paths: string[]): string => (paths.length === 1 ? nameOf(paths[0]!) : `${paths.length} items`)
 

@@ -1,5 +1,5 @@
 import { type QueryClient, queryOptions, useQueryClient } from "@tanstack/react-query"
-import { BROWSES_SINCE, type DiskFolder } from "@veynode/protocol"
+import { BROWSES_SINCE, type DiskFolder, type DiskPlaces } from "@veynode/protocol"
 import { useEffect, useState } from "react"
 
 import { type Place, placeKey } from "../../../data/nodes"
@@ -7,13 +7,23 @@ import { parentOf } from "./where"
 
 export const canBrowse = ({ view }: Place): boolean => view.status === "online" && view.protocol >= BROWSES_SINCE
 
+/** Where to look first on a computer, and its disks. Asked again, it is sent once one has come or gone. */
 export const placesQuery = (place: Place) =>
   queryOptions({
     queryKey: ["disk-places", placeKey(place)],
-    queryFn: () => place.node.request("disk/places", {}),
+    queryFn: async ({ client, queryKey }): Promise<DiskPlaces> => {
+      const before = client.getQueryData<DiskPlaces>(queryKey)
+      return (await place.node.request("disk/places", { known: before?.version })) ?? before!
+    },
     enabled: canBrowse(place),
-    staleTime: Number.POSITIVE_INFINITY,
   })
+
+/** Where the disks of a computer begin, as far as a page with files knows them by now. */
+export function disksOf(place: Place): string[] {
+  const { queryKey } = placesQuery(place)
+  const known = [...clients].map((client) => client.getQueryData(queryKey)).find((one) => one !== undefined)
+  return known?.disks.map(({ path }) => path) ?? []
+}
 
 /** What is in a folder of a computer. Asked again, it is sent once it has changed. */
 export const diskQuery = (place: Place, path: string) =>

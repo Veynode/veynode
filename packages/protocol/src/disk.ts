@@ -25,8 +25,16 @@ export type DiskFolder = {
   isKept?: true | undefined;
 };
 
-/** Where a person looks first. `home` is one of them. */
-export type DiskPlaces = { home: string; places: { name: string; path: string }[] };
+/** Where a person looks first. `disks`: those beside the one that the system is on, such as what is plugged in. */
+export type DiskPlaces = {
+  version: string;
+  home: string;
+  places: { name: string; path: string }[];
+  disks: { name: string; path: string }[];
+};
+
+/** Something is in the Trash. `canReturn`: `disk/put_back` can bring it back from there. */
+export type InTrash = { canReturn: boolean };
 
 export type DiskFound = { found: { path: string; folder?: true | undefined }[]; more: boolean };
 
@@ -87,6 +95,6 @@ export type DiskCopy = {
   /** Where they are now, once they are there. */
   made: string[];
   /** What was there by the same name is in the Trash. */
-  replaced?: true | undefined;
+  replaced?: InTrash | undefined;
   why?: string | undefined;
 };

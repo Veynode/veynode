@@ -130,6 +130,12 @@ export function scrollNear(list: HTMLElement | null | undefined, y: number): voi
   if (by !== 0) list.scrollTop += Math.max(-1, Math.min(1, by / EDGE)) * FASTEST
 }
 
+/** With these keys the person says what is to become of them, as in the Finder and the Explorer. */
+type How = Pick<Held, "copies" | "moves">
+type Keys = { altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }
+const howBy = ({ altKey, ctrlKey, metaKey, shiftKey }: Keys): How =>
+  (isMac() ? altKey : ctrlKey) ? { copies: true } : (isMac() ? metaKey : shiftKey) ? { moves: true } : {}
+
 const same = (a: Over | undefined, b: Over | undefined) => JSON.stringify(a) === JSON.stringify(b)
 
 /** The click that follows a drag is none. */
@@ -272,7 +278,7 @@ export function takeFromOutside(onLand: OnLand): () => void {
   let files: Files | undefined
   let seeks: ReturnType<typeof seeking> | undefined
   let gone: ReturnType<typeof setTimeout> | undefined
-  let copies = false
+  let how: How = {}
   /** `isLeft`: they were not let go here. */
   const end = (isLeft: boolean) => {
     clearTimeout(gone)
@@ -295,13 +301,13 @@ export function takeFromOutside(onLand: OnLand): () => void {
       },
       { capture: true, signal: listening.signal },
     )
-  const now = (): Files => ({ ...files!, held: { ...files!.held, ...(copies && { copies }) } })
+  const now = (): Files => ({ ...files!, held: { ...files!.held, ...how } })
   const take = (event: DragEvent) => {
     event.preventDefault()
     event.stopPropagation()
   }
   const over = (event: DragEvent, dropped: DataTransfer) => {
-    copies = event.altKey
+    how = howBy(event)
     if (!files && out) {
       const { held, ...rest } = out.files
       out.end()
@@ -369,9 +375,8 @@ function follows(
   const { clientX, clientY, pointerId } = event
   const isMouse = event.pointerType === "mouse"
   let taken: ReturnType<typeof take> | undefined
-  /** With this key they are copied on their own computer too, as in the Finder and the Explorer. */
-  let copies = false
-  const now = (): Files => ({ ...taken!, held: { ...taken!.held, ...(copies && { copies }) } })
+  let how: How = {}
+  const now = (): Files => ({ ...taken!, held: { ...taken!.held, ...how } })
   let hasMoved = onRest === undefined
   let isOut = false
   const seeks = seeking(now, () => hasMoved)
@@ -393,7 +398,7 @@ function follows(
     // It was let go outside the window.
     if (isMouse && e.buttons === 0) return end()
     Object.assign(at, { x: e.clientX, y: e.clientY })
-    copies = isMac() ? e.altKey : e.ctrlKey
+    how = howBy(e)
     follow()
     if (Math.hypot(e.clientX - clientX, e.clientY - clientY) <= SLOP) return
     hasMoved = true
@@ -419,7 +424,7 @@ function follows(
   }
   const cancel = (e: PointerEvent) => e.pointerId === pointerId && end()
   const key = (e: KeyboardEvent) => {
-    if (e.key === (isMac() ? "Alt" : "Control")) copies = e.type === "keydown"
+    if (/^(Alt|Control|Meta|Shift)$/.test(e.key)) how = howBy(e)
     // What it is held over opens at once, as in the Finder.
     if (e.key === " " && taken && e.type === "keydown" && seeks.hurry()) {
       e.stopPropagation()

@@ -64,16 +64,16 @@ import type { WebPages } from "./bench/web/pages";
 import { wslDistros } from "./bench/wsl";
 import {
   aboutOnDisk,
-  diskPlaces,
   findOnDisk,
   listDisk,
   lookOnDisk,
   moveOnDisk,
   readPiece,
   renameOnDisk,
-  trash,
   walkDisk,
 } from "./bench/disk";
+import { diskPlaces, whereDisks } from "./bench/disks";
+import { keepGone, returnKept, trashKept } from "./bench/trash";
 import { createFolder, listFolders } from "./folders";
 import { Computer } from "./mcp/computer";
 import {
@@ -424,7 +424,8 @@ export function serve(options: ServerOptions) {
     if (copying.has(id)) return { same: [], made: [], comes: true as const };
     awake.set("moves files", ++moves > 0);
     try {
-      return await moveOnDisk(paths, to, same, (move) => copying.move(id, move));
+      const { replaced, ...moved } = await moveOnDisk(paths, to, same, (move) => copying.move(id, move));
+      return { ...moved, ...(replaced.length > 0 && { replaced: keepGone(id, replaced) }) };
     } finally {
       awake.set("moves files", --moves > 0);
     }
@@ -1500,7 +1501,14 @@ export function serve(options: ServerOptions) {
       }),
     "file/find": (params) => sessions.get(params.sessionId).findFiles(params.text),
     "file/where": (params) => sessions.get(params.sessionId).whereIs(params.path),
-    "disk/places": () => diskPlaces(),
+    "disk/places": ({ known }, socket) =>
+      news({
+        look: () => diskPlaces(known),
+        isWanted: () => sockets.has(socket),
+        where: whereDisks,
+        follows: "disk places",
+        known,
+      }),
     "disk/look": ({ path, within }) => lookOnDisk(path, within),
     "disk/about": ({ path }) => aboutOnDisk(path),
     "disk/list": ({ path, known }, socket) =>
@@ -1513,7 +1521,8 @@ export function serve(options: ServerOptions) {
       }),
     "disk/find": ({ text }) => findOnDisk(text),
     "disk/rename": ({ path, name }) => renameOnDisk(path, name),
-    "disk/trash": ({ paths }) => done(trash(paths)),
+    "disk/trash": ({ id, paths }) => trashKept(id, paths),
+    "disk/put_back": ({ id }) => done(returnKept(id)),
     "disk/move": moveFiles,
     "disk/copy": beginCopy,
     "disk/drag_soon": () => {

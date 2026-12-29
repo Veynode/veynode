@@ -10,6 +10,8 @@ export interface HistoryState {
   readonly idx: number;
   /** The URL this entry was pushed from, so "up" can tell whether going back lands on the parent. */
   readonly from?: string | undefined;
+  /** Of a step inside a page: how many there are since the page was opened, and from where that was. */
+  readonly steps?: { readonly count: number; readonly from?: string | undefined } | undefined;
 }
 
 export interface HistoryLocation {

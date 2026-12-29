@@ -918,7 +918,7 @@ const requestSchemas = {
    * The files of the whole computer, for the person: no agent has these. All paths are from the root on. They may do there
    * what they may in a terminal, so nothing but the system's own rights keeps them from anything.
    */
-  "disk/places": z.object({}),
+  "disk/places": z.object({ known: z.string().optional() }),
   /** `known`: the version the page has. The answer then waits until there is another, or for a while. */
   "disk/list": z.object({ path: diskPath, known: z.string().optional() }),
   /** Files and folders in the home folder with all of these words in their name. */
@@ -927,7 +927,9 @@ const requestSchemas = {
   "disk/look": z.object({ path: diskPath, within }),
   "disk/about": z.object({ path: diskPath }),
   "disk/rename": z.object({ path: diskPath, name: z.string().trim().min(1).max(255) }),
-  "disk/trash": z.object({ paths: diskPaths }),
+  "disk/trash": z.object({ id: z.string().min(1).max(100), paths: diskPaths }),
+  /** Brings back what is in the Trash by this `id`: of a `disk/trash`, or what a move or a copy has replaced. */
+  "disk/put_back": z.object({ id: z.string().min(1).max(100) }),
   /**
    * To another folder of this computer. Without `same` nothing is done where a name is there already. To another disk
    * it takes as long as a copy, and is one of the `copies` by this `id` from then on.

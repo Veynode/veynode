@@ -39,6 +39,7 @@ Read this before you add a page, an overlay or a menu, or change this package. T
 - **C3** Never ask "Leave without saving?". What was typed is kept by the id of what it belongs to and is there again on return: after going back, after switching tabs, and when the layout changes between phone and wide. In Veynode the composer does it with `useUnsent(id)` (`apps/web/src/data/unsent.ts`). `page`
 - **C4** An action that must not be done by accident is confirmed where it is started, not on the way out. `page`
 - **C5** With a menu or a picker open, Back closes it and the page stays. `gap`
+- **C6** Where a page leads further in without being another one, as a folder does to those in it, each time is a `step`: Back undoes it, by the button as by the swipe. The page reads the search param and shows what it says. `goBack()` undoes a step first; a button that is to leave the page, whatever it shows, calls `up()`. `page`
 
 ### D. The life of a page
 

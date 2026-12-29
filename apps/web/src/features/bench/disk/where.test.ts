@@ -4,6 +4,7 @@ import {
   childOf,
   freeAmong,
   goesTo,
+  isCopy,
   kindOf,
   orderBy,
   parentOf,
@@ -38,6 +39,23 @@ test("nothing goes into itself or to where it is, but to the same place on anoth
   // A copy may lie beside the first one, but still not in itself.
   const copies = { ...held, copies: true as const }
   expect(["/p", "/p/a/x"].map((path) => goesTo(copies, { on: "mac", path }))).toEqual([true, false])
+})
+
+test("on one disk things move, and to another one they are copied, unless the person says otherwise", () => {
+  const disks = ["/Volumes/Stick", "/Volumes/Stick 2", "D:/"]
+  const goes = (path: string, to: string, how: { copies?: true; moves?: true } = {}, on = "mac") =>
+    isCopy({ from: "mac", paths: ["/p/a", path], ...how }, { on, path: to }, disks) ? "copy" : "move"
+  expect([goes("/p/b", "/q"), goes("/p/b", "/Volumes/Stick"), goes("/p/b", "/Volumes")]).toEqual([
+    "move",
+    "copy",
+    "move",
+  ])
+  const own = isCopy({ from: "mac", paths: ["/Volumes/Stick/a"] }, { on: "mac", path: "/Volumes/Stick/x" }, disks)
+  const other = isCopy({ from: "mac", paths: ["/Volumes/Stick 2/a"] }, { on: "mac", path: "/Volumes/Stick" }, disks)
+  expect([own, other]).toEqual([false, true])
+  expect([goes("/p/b", "D:/x", { moves: true }), goes("/p/b", "/q", { copies: true })]).toEqual(["move", "copy"])
+  // Nothing leaves its computer.
+  expect(goes("/p/b", "/q", { moves: true }, "ubuntu")).toBe("copy")
 })
 
 test("folders are among the files or first in every order, and hidden ones are only there when they are wanted", () => {

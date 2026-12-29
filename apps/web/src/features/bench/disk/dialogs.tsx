@@ -37,7 +37,7 @@ import "./disk.css"
 
 /** What a dialog about a tab with files is about: the tab, and a folder or a file. */
 export const diskParam = (tab: string, { on, path }: Spot): string => [tab, on, path].join("|")
-function aboutIn(param = ""): { tab: string; spot: Spot; place: Place | undefined } {
+export function aboutIn(param = ""): { tab: string; spot: Spot; place: Place | undefined } {
   const [tab = "", on = "", ...path] = param.split("|")
   return { tab, spot: { on, path: path.join("|") }, place: placeOf(on) }
 }

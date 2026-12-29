@@ -20,7 +20,7 @@ function folder(): string {
 const real: Source = { walk: (paths) => walkDisk(paths), piece: readPiece };
 
 /** Copies from "far", which is this disk behind `source`. */
-function copying(source: Partial<Source> = {}, trash?: (paths: string[]) => Promise<void>) {
+function copying(source: Partial<Source> = {}, trash?: (paths: string[]) => Promise<unknown>) {
   let heard: (copy: DiskCopy) => void = () => {};
   const all = new Copying({
     source: () => ({ ...real, ...source }),
@@ -222,7 +222,13 @@ test("what moves to another disk leaves its place only once it is there, and sta
     rmSync(path!);
     if (gone.length === 2) all.stop("1");
   });
-  all.move("1", { from: paths, folder: to, same: "both", far: new Set([paths[0]!, paths[2]!, paths[3]!]) });
+  all.move("1", {
+    from: paths,
+    folder: to,
+    same: "both",
+    far: new Set([paths[0]!, paths[2]!, paths[3]!]),
+    replaced: [],
+  });
   const made = ["a", "near", "a 2"].map((name) => join(to, name));
   expect(await over()).toMatchObject({ is: "stopped", moves: true, bytes: 6, done: 2, made });
   expect(gone).toEqual([paths[0]!, paths[2]!]);
@@ -235,7 +241,7 @@ test("what a disk without a Trash keeps is said, and is in both places", async (
   const path = join(from, "a");
   writeFileSync(path, "a");
   const { all, over } = copying({}, () => Promise.reject(new Error("No")));
-  all.move("1", { from: [path], folder: to, far: new Set([path]) });
+  all.move("1", { from: [path], folder: to, far: new Set([path]), replaced: [] });
   expect((await over()).why).toBe("It was copied, but is still where it was: that disk has no Trash. a");
   expect([readdirSync(from), readdirSync(to)]).toEqual([["a"], ["a"]]);
 });

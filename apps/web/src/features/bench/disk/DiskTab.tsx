@@ -23,6 +23,7 @@ import {
   Columns2Icon,
   Columns3Icon,
   EllipsisIcon,
+  FolderInputIcon,
   FolderPlusIcon,
   GalleryThumbnailsIcon,
   LayoutGridIcon,
@@ -63,6 +64,7 @@ import type { Tab } from "../look"
 import { paramOf } from "../tab-menu"
 import { useOpenTab } from "../use-tabs"
 import { useTalk } from "../use-talk"
+import { useFollowed } from "../queries"
 import { pullBand, startsBand } from "./band"
 import { type Chosen, choose, NOTHING, step, stepRow, stillThere, useChosen } from "./chosen"
 import { Crumbs } from "./Crumbs"
@@ -79,6 +81,7 @@ import { Look, lookingAtom } from "./Look"
 import { Shelf } from "./Shelf"
 import { canBrowse, placesQuery, showNow, useShowsNow } from "./queries"
 import { foldersFirstAtom, openedAtom, openedKey, orderAtom, showsHiddenAtom, useShown, viewAtom } from "./shown"
+import { useSteps } from "./steps"
 import { useTrail } from "./trail"
 import {
   cannotUndo,
@@ -175,6 +178,11 @@ export function DiskTab({ session, tab }: { session: Session; tab: Tab<"disk"> }
     }
     go({ place: there, path: to.path })
   })
+  const kept = tab.of === undefined || tab.of === own.device ? own : other
+  useSteps(kept && { on: placeKey(kept), path: tab.path }, going.isPending, (to) => {
+    const there = placeOf(to.on)
+    if (there) go({ place: there, path: to.path })
+  })
   return (
     <div data-slot="disk">
       <Places at={place && { on: placeKey(place), path }} onGo={go} opens={openFolder} />
@@ -241,7 +249,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   // A file of another computer is a tab there, among those of no chat.
   const openFile = useOpenTab(place === own ? session.id : (place.view.global?.session.id ?? ""))
   const typed = useRef({ text: "", at: 0 })
-  const { data: places } = useQuery(placesQuery(place))
+  const { data: places } = useQuery({ ...placesQuery(place), ...useFollowed() })
   /** What gets another name where it stands. `to`: it has it, and the list will say so in a moment. */
   const [naming, setNaming] = useState<{ name: string; to?: string }>()
   if (naming?.to !== undefined && data && !names.includes(naming.name)) setNaming(undefined)
@@ -356,6 +364,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     id:
       | "disk-folder"
       | "disk-rename"
+      | "disk-move"
       | "disk-send"
       | "disk-find"
       | "disk-look"
@@ -404,7 +413,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   }
   const paste = (moves = copied?.cuts === true) => {
     if (!copied) return
-    void bring({ from: copied.from, paths: copied.paths, ...(!moves && { copies: true as const }) })
+    void bring({ from: copied.from, paths: copied.paths, [moves ? "moves" : "copies"]: true })
     if (copied.cuts) setCopied(undefined)
   }
   /** Each beside the first one, which may be in a folder that is opened in place. */
@@ -757,6 +766,8 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     } else if (folder !== path || !chosen.names.includes(name)) pick(folder, { names: [name], last: name, from: name })
   }
 
+  /** Such as of a disk that was taken out. What was in there is no use any more. */
+  const isGone = error && !(error instanceof Disconnected)
   const isOld = place.view.status === "online" && place.view.protocol < BROWSES_SINCE
   const shown = (() => {
     if (isOld) return <Empty title={`Update Veynode on ${place.name} to see its files here`} sticker="monitor" />
@@ -765,7 +776,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       const way = wayTo(path, homeOf(place), place.name).map((one) => one.path)
       return <DiskColumns ref={list} place={place} way={way} chosen={chosen} handsOf={handsOf} />
     }
-    if (!data && error && !(error instanceof Disconnected)) return <Empty title={error.message} state="failed" />
+    if (isGone) return <Empty title={error.message} state="failed" />
     if (!data) return <Waiting />
     if (data.isKept) return <KeptFolder place={place} folder={data} asks={undefined} className="m-auto max-w-sm p-6" />
     if (entries.length === 0)
@@ -935,7 +946,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
           onKeyUp={lift}
         />
       )}
-      {data && (!phone || data.more) && (
+      {data && !isGone && (!phone || data.more) && (
         <p data-part="more">
           {[
             chosen.names.length > 0
@@ -950,7 +961,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
         </p>
       )}
       {/* For a finger, which has no menu and nothing to drag with on a phone. */}
-      {chosen.names.length > 0 && (
+      {chosen.names.length > 0 && !isGone && (
         <footer data-part="foot">
           <span>{chosen.names.length} selected</span>
           {only && (
@@ -966,6 +977,9 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
               <DownloadIcon />
             </Tool>
           )}
+          <Tool label="Move to…" onClick={() => dialog("disk-move")}>
+            <FolderInputIcon />
+          </Tool>
           <Button onClick={send}>Send to…</Button>
         </footer>
       )}

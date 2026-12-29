@@ -189,7 +189,7 @@ export function BenchPage(fromAbove: FromAbove) {
                                 : (agents.find((agent) => agent.id === session.agent)?.name ?? session.agent)}{" "}
                               is waiting for your answer
                             </span>
-                            <Button size="sm" onClick={full.on ? full.toggle : goBack}>
+                            <Button size="sm" onClick={full.on ? full.toggle : () => navigator.up({ from: entry })}>
                               Show
                             </Button>
                           </Notice>

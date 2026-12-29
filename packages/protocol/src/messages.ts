@@ -13,7 +13,7 @@ import type {
 import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
 import type { Computer, OnlyControlled, Route } from "./computers";
 import type { Appearance, Config } from "./config";
-import type { DiskAbout, DiskCopy, DiskFolder, DiskFound, DiskPlaces, DiskTree, FileWanted } from "./disk";
+import type { DiskAbout, DiskCopy, DiskFolder, DiskFound, DiskPlaces, DiskTree, FileWanted, InTrash } from "./disk";
 import type { Notice, NoticesLet } from "./notices";
 import type { Size } from "./pictures";
 import type { ChosenIcon, Method, PromptContent } from "./requests";
@@ -231,17 +231,18 @@ export type Results = {
   "file/list": FileListing | null;
   "file/find": FoundFiles;
   "file/where": string | null;
-  "disk/places": DiskPlaces;
   /** Null: it is still the known version. */
+  "disk/places": DiskPlaces | null;
   "disk/list": DiskFolder | null;
   "disk/find": DiskFound;
   "disk/look": FileContent;
   "disk/about": DiskAbout;
   /** Where it is now. */
   "disk/rename": string;
-  "disk/trash": null;
+  "disk/trash": InTrash;
+  "disk/put_back": null;
   /** `same`: these names are there already, and nothing was done yet. `made`: where they are now. `comes`: `copies` tells it. */
-  "disk/move": { same: string[]; made: string[]; comes?: true | undefined };
+  "disk/move": { same: string[]; made: string[]; comes?: true | undefined; replaced?: InTrash | undefined };
   /** The same. Without any it has begun, and `copies` tells how it goes. */
   "disk/copy": { same: string[] };
   "disk/stop": null;

@@ -4,7 +4,6 @@ import type {
   DiskFolder,
   DiskFound,
   DiskItem,
-  DiskPlaces,
   DiskTree,
   FileContent,
   Params,
@@ -14,12 +13,14 @@ import type {
 import type { BigIntStats, Stats } from "node:fs";
 import { lstat, open, readdir, readlink, realpath, rename, rmdir, stat, statfs, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 
-import { answerOf, find, isWindows, plainPath } from "../programs";
+import { plainPath } from "../programs";
 import { readFile, versionOf } from "./file";
 import { extrasOf, forkOf, keepsBeside, withoutBeside } from "./mac-extras";
+import { codeOf, isThere, isWithin, refused, rooted } from "./on-disk";
 import { systemLook } from "./system-look";
+import { type Gone, hasTrash, putBack, trash } from "./trash";
 
 /** More would be long to send and to draw. */
 const MOST_LISTED = 5000;
@@ -38,42 +39,6 @@ const NEVER_WALKED = new Set(["node_modules", "Library", "AppData", "__pycache__
 export type Piece = Omit<Params<"disk/piece">, "channel">;
 
 const { compare } = new Intl.Collator("en", { numeric: true });
-const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code ?? "";
-
-/** Why the system did not do it, for the person. */
-const REFUSED: Record<string, string> = {
-  EACCES: "You may not change this",
-  EPERM: "You may not change this",
-  EROFS: "This disk can only be read",
-  ENOENT: "This is not there any more",
-  ENOSPC: "The disk is full",
-  ENAMETOOLONG: "This name is too long",
-  // Such as from Linux, where large and small letters are not the same.
-  EXDEV: "This is on another disk",
-  EEXIST: "Two of these have the same name here",
-};
-export function refused(error: unknown, name: string): Error {
-  const why = REFUSED[codeOf(error)];
-  return why ? new Error(`${why}. ${name}`, { cause: error }) : (error as Error);
-}
-
-/** From the root on, whoever asks. */
-function rooted(path: string): string {
-  if (!isAbsolute(path)) throw new Error("This is not a whole path");
-  return resolve(path);
-}
-
-export async function diskPlaces(): Promise<DiskPlaces> {
-  const home = homedir();
-  const names = ["Desktop", "Documents", "Downloads"];
-  // Not what is in them: a Mac would ask the person first.
-  const there = await Promise.all(names.map((name) => stat(join(home, name)).catch(() => undefined)));
-  return {
-    home: plainPath(home),
-    places: names.flatMap((name, i) => (there[i]?.isDirectory() ? [{ name, path: plainPath(join(home, name)) }] : [])),
-  };
-}
-
 /** What is in a folder now, folders first. Null: it is still the `known` version. */
 export async function listDisk(path: string, known?: string): Promise<DiskFolder | null> {
   const at = rooted(path);
@@ -231,8 +196,6 @@ export async function findOnDisk(text: string, root = homedir()): Promise<DiskFo
   };
 }
 
-const isThere = async (path: string) => (await lstat(path).catch(() => undefined)) !== undefined;
-
 export async function renameOnDisk(path: string, name: string): Promise<string> {
   const from = rooted(path);
   if (/[/\\\0]/.test(name) || name === "." || name === "..") throw new Error("Nothing can have this name");
@@ -273,13 +236,6 @@ export async function sameNames(folder: string, names: string[]): Promise<string
   return names.filter((_, i) => there[i]);
 }
 
-/** Whether a folder is one of these, or in one. */
-export const isWithin = (folder: string, paths: string[]): boolean =>
-  paths.some((path) => {
-    const way = relative(rooted(path), rooted(folder));
-    return way === "" || (way !== ".." && !way.startsWith(`..${sep}`) && !isAbsolute(way));
-  });
-
 const isSame = (a: BigIntStats | undefined, b: BigIntStats | undefined) => !!a && a.ino === b?.ino && a.dev === b.dev;
 
 /** Whether the folder this is in is the other one, whatever way leads to it. */
@@ -298,8 +254,6 @@ export async function keepsItself(path: string, folder: string): Promise<void> {
       throw new Error(`It is in what it would replace. Take it out of there first. ${basename(path)}`);
 }
 
-const hasTrash = () => process.platform === "darwin" || isWindows || !!find("gio");
-
 /** Before anything is done: where there is no Trash, nothing can be replaced. */
 export function mayReplace(): void {
   if (hasTrash()) return;
@@ -314,26 +268,44 @@ export function settle(...what: Parameters<typeof settleNow>): Promise<string | 
   return mine;
 }
 
-/** Something that is whole gets its place in a folder. Undefined: it was to be left out. */
+/**
+ * Something that is whole gets its place in a folder. Undefined: it was to be left out. `replaced`: gets what was there
+ * by its name, and is in the Trash.
+ */
 async function settleNow(
   at: string,
   folder: string,
   same: SameName | undefined,
+  replaced: Gone[] = [],
   nameFor = freeName,
 ): Promise<string | undefined> {
   const name = basename(at);
   const wanted = join(folder, name);
+  let before: Gone[] = [];
   if (await isThere(wanted)) {
     if (same === "skip") return undefined;
-    if (same === "replace") await trash([wanted]);
+    if (same === "replace") before = await trash([wanted]);
   }
   const to = join(folder, await nameFor(folder, name));
-  await rename(at, to);
+  try {
+    await rename(at, to);
+  } catch (error) {
+    // Nothing takes its place now.
+    await putBack(before).catch(() => {});
+    throw error;
+  }
+  replaced.push(...before);
   return plainPath(to);
 }
 
-/** What can move. `far`: those on another disk, which only a copy gets there. */
-export type Move = { from: string[]; folder: string; same?: SameName | undefined; far: ReadonlySet<string> };
+/** What can move. `far`: those on another disk, which only a copy gets there. `replaced`: as in `settle`. */
+export type Move = {
+  from: string[];
+  folder: string;
+  same?: SameName | undefined;
+  far: ReadonlySet<string>;
+  replaced: Gone[];
+};
 
 /** Nothing is done yet. `there`: names that need an answer first. */
 async function planMove(paths: string[], to: string, same?: SameName): Promise<Move & { there: string[] }> {
@@ -354,7 +326,7 @@ async function planMove(paths: string[], to: string, same?: SameName): Promise<M
   }
   if (same === "replace") mayReplace();
   const names = from.map((path) => basename(path));
-  return { from, folder, same, far, there: same === undefined ? await sameNames(folder, names) : [] };
+  return { from, folder, same, far, replaced: [], there: same === undefined ? await sameNames(folder, names) : [] };
 }
 
 /**
@@ -362,7 +334,7 @@ async function planMove(paths: string[], to: string, same?: SameName): Promise<M
  * its place: what was there, here or by its name, goes only once all of it has come.
  */
 export async function moveAll(
-  { from, folder, same, far }: Move,
+  { from, folder, same, far, replaced }: Move,
   made: string[],
   bring?: (path: string, how: SameName | undefined) => Promise<string | undefined>,
   signal?: AbortSignal,
@@ -375,7 +347,7 @@ export async function moveAll(
     // Two of these may have the same name, and are not to replace each other.
     const how = taken.has(plain(name)) ? "both" : same;
     try {
-      const at = await (bring && far.has(path) ? bring(path, how) : settle(path, folder, how));
+      const at = await (bring && far.has(path) ? bring(path, how) : settle(path, folder, how, replaced));
       if (at === undefined) continue;
       made.push(at);
       taken.add(plain(name));
@@ -394,15 +366,16 @@ export async function moveOnDisk(
   to: string,
   same: SameName | undefined,
   begin: (move: Move) => void,
-): Promise<{ same: string[]; made: string[]; comes?: true }> {
+): Promise<{ same: string[]; made: string[]; replaced: Gone[]; comes?: true }> {
   const { there, ...move } = await planMove(paths, to, same);
-  if (there.length > 0) return { same: there, made: [] };
+  const { replaced } = move;
+  if (there.length > 0) return { same: there, made: [], replaced };
   const made: string[] = [];
   let far = move.far;
   if (far.size === 0)
     try {
       await moveAll(move, made);
-      return { same: [], made };
+      return { same: [], made, replaced };
     } catch (error) {
       // Linux can have two places on one disk that nothing moves between.
       if (made.length > 0 || codeOf((error as Error).cause) !== "EXDEV") throw error;
@@ -410,7 +383,7 @@ export async function moveOnDisk(
     }
   if (!hasTrash()) throw new Error("This computer has no Trash for what goes to another disk. Copy it there");
   begin({ ...move, far });
-  return { same: [], made, comes: true };
+  return { same: [], made, replaced, comes: true };
 }
 
 /** Deletes what Veynode itself has made there, and nothing else. */
@@ -432,63 +405,6 @@ async function removeAll(path: string): Promise<void> {
     await (entry.isDirectory() ? removeAll(at) : unlink(at).catch(unlessGone));
   }
   await rmdir(path).catch(unlessGone);
-}
-
-/** The system's own way, so that the person finds it there and can put it back. It says nothing when all went well. */
-const MAC_TRASH = `function run(paths) {
-  ObjC.import("Foundation");
-  for (const path of paths) {
-    const error = $();
-    if (!$.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError($.NSURL.fileURLWithPath(path), null, error))
-      return ObjC.unwrap(error.localizedDescription);
-  }
-  return "";
-}`;
-const WINDOWS_TRASH = `$ErrorActionPreference = "Stop"
-Add-Type -AssemblyName Microsoft.VisualBasic
-[Console]::InputEncoding = [Text.Encoding]::UTF8
-foreach ($path in ([Console]::In.ReadToEnd() | ConvertFrom-Json)) {
-  if (Test-Path -LiteralPath $path -PathType Container) {
-    [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($path, "OnlyErrorDialogs", "SendToRecycleBin")
-  } else {
-    [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($path, "OnlyErrorDialogs", "SendToRecycleBin")
-  }
-}`;
-/** So many paths fit into one command. */
-const AT_ONCE = 100;
-const TRASH_MS = 60_000;
-
-/** Not a whole disk, nor the home folder or what that is in. */
-export const mayTrash = (path: string, home = homedir()): boolean => path !== dirname(path) && !isWithin(home, [path]);
-
-/** Puts these into the Trash. Where there is none it fails: nothing is ever deleted for good. */
-export async function trash(paths: string[]): Promise<void> {
-  const all = paths.map(rooted);
-  for (const path of all) {
-    if (!mayTrash(path)) throw new Error("This cannot go to the Trash");
-    if (!(await isThere(path))) throw new Error(`This is not there any more. ${basename(path)}`);
-  }
-  for (let at = 0; at < all.length; at += AT_ONCE) {
-    const some = all.slice(at, at + AT_ONCE);
-    if (process.platform === "darwin") {
-      const said = await answerOf(
-        ["/usr/bin/osascript", "-l", "JavaScript", "-e", MAC_TRASH, ...some],
-        process.env,
-        TRASH_MS,
-      );
-      if (said?.code !== 0 || said.out.trim() !== "")
-        throw new Error(said?.out.trim() || "This could not go to the Trash");
-    } else if (isWindows) {
-      const command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", WINDOWS_TRASH];
-      const said = await answerOf(command, process.env, TRASH_MS, { input: JSON.stringify(some) });
-      if (said?.code !== 0) throw new Error("This could not go to the Recycle Bin");
-    } else {
-      const gio = find("gio");
-      if (!gio) throw new Error("This computer has no Trash. Delete it in a terminal");
-      const said = await answerOf([gio, "trash", "--", ...some], process.env, TRASH_MS);
-      if (said?.code !== 0) throw new Error(said?.text.trim() || "This could not go to the Trash");
-    }
-  }
 }
 
 /** All that is in these, each folder before what is in it. `isHere`: they stay on this computer. */

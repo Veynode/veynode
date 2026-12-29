@@ -19,21 +19,20 @@ import {
   COMING,
   copyName,
   freeName,
-  isWithin,
   keepsItself,
   mayReplace,
   type Move,
   moveAll,
   type Piece,
   readPiece,
-  refused,
   removeComing,
   sameNames,
   settle,
-  trash,
   walkDisk,
 } from "../bench/disk";
 import { forkOf, giveExtras, kept } from "../bench/mac-extras";
+import { isWithin, refused } from "../bench/on-disk";
+import { type Gone, keepGone, trash } from "../bench/trash";
 import { isWindows, plainPath } from "../programs";
 import { Refused } from "./others";
 
@@ -58,7 +57,7 @@ type Options = {
   /** For so long a computer that went away is waited for. */
   patience?: number;
   /** Where what has moved to another disk is put. Not the person's own Trash in a test. */
-  trash?: typeof trash;
+  trash?: (paths: string[]) => Promise<unknown>;
 };
 
 /** What is asked for and has not come yet, at the most: enough to fill a fast line, and little to have in memory. */
@@ -190,18 +189,19 @@ export class Copying {
     const tree = await this.#look(job, source, wanted);
     if (!(await mayClone(source, wanted, folder))) await fits(copy.bytes, folder);
     await this.#fetch(job, source, tree, folder, async (coming) => {
-      if (same === "replace" && (await sameNames(folder, [...tree.tops.keys()])).length > 0) copy.replaced = true;
+      const replaced: Gone[] = [];
       for (const [name, path] of tree.tops) {
         signal.throwIfAborted();
         const isBeside = source === HERE && same === "both" && resolve(dirname(path)) === resolve(folder);
-        const at = await settle(join(coming, name), folder, same, isBeside ? copyName : freeName);
+        const at = await settle(join(coming, name), folder, same, replaced, isBeside ? copyName : freeName);
         if (at !== undefined) copy.made.push(at);
+        if (replaced.length > 0) copy.replaced = keepGone(copy.id, replaced);
       }
     });
   }
 
   async #move(job: Job, what: Move) {
-    const { from, folder, same, far } = what;
+    const { from, folder, same, far, replaced } = what;
     const { signal } = job.stop;
     await this.#sweep(folder);
     const skipped = new Set(same === "skip" ? await sameNames(folder, from.map(nameIn)) : []);
@@ -209,6 +209,9 @@ export class Copying {
     // All of them before the first: only then it is known how much it is.
     for (const path of far) if (!skipped.has(nameIn(path))) trees.set(path, await this.#look(job, HERE, [path]));
     await fits(job.copy.bytes, folder);
+    const keep = () => {
+      if (replaced.length > 0) job.copy.replaced = keepGone(job.copy.id, replaced);
+    };
     await moveAll(
       what,
       job.copy.made,
@@ -218,7 +221,7 @@ export class Copying {
         let at: string | undefined;
         await this.#fetch(job, HERE, tree, folder, async (coming) => {
           signal.throwIfAborted();
-          at = await settle(join(coming, nameIn(path)), folder, how);
+          at = await settle(join(coming, nameIn(path)), folder, how, replaced);
         });
         if (at !== undefined)
           await (this.#options.trash ?? trash)([path]).catch((cause: unknown) => {
@@ -228,7 +231,7 @@ export class Copying {
         return at;
       },
       signal,
-    );
+    ).finally(keep);
   }
 
   async #look({ copy, stop: { signal } }: Job, source: Source, paths: string[]): Promise<Tree> {

@@ -94,6 +94,22 @@ describe("while a browser back is on its way", () => {
     expect(nav.getState().url).toBe("/agents/s/1");
   });
 
+  test("a second tap undoes no second step, and what takes the place of the page waits until its steps are gone", () => {
+    const h = browserLike("/agents");
+    const nav = createNavigator(routes, { history: h.history });
+    nav.to("session", { id: "1" });
+    nav.step({ in: "/" }, { in: "/x" });
+    nav.step({ in: "/x" }, { in: "/x/y" });
+    nav.stepBack();
+    nav.stepBack();
+    h.land();
+    expect(nav.getState().search).toBe("in=%2Fx");
+    nav.to("session", { id: "2" }, { replace: true });
+    nav.openOverlay("create");
+    h.land();
+    expect(nav.getState()).toMatchObject({ url: "/agents/s/2?sheet=create", index: 2 });
+  });
+
   test("beginning anew leaves no page to go back to, and what was asked for meanwhile comes after it", () => {
     const h = browserLike("/agents");
     const nav = createNavigator(routes, { history: h.history });

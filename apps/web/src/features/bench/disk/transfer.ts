@@ -1,5 +1,5 @@
 import { attachPath } from "@veynode/chat/log"
-import { BROWSES_SINCE, type DiskCopy, type Params, type SameName, type Session } from "@veynode/protocol"
+import { BROWSES_SINCE, type DiskCopy, type InTrash, type Params, type SameName, type Session } from "@veynode/protocol"
 import { type StickerKind, toast } from "@veynode/ui"
 import { atom, getDefaultStore } from "jotai"
 import { useCallback } from "react"
@@ -11,8 +11,8 @@ import { unsent } from "../../../data/unsent"
 import { useAppNavigator } from "../../../navigation"
 import { connected } from "../../../shell/connected"
 import { tell } from "../../../shell/tell"
-import { canBrowse, showNow } from "./queries"
-import { childOf, goesTo, type Held, homeOf, nameOf, OUTSIDE, parentOf, type Spot, thingsOf } from "./where"
+import { canBrowse, disksOf, showNow } from "./queries"
+import { childOf, goesTo, type Held, homeOf, isCopy, nameOf, OUTSIDE, parentOf, type Spot, thingsOf } from "./where"
 
 /** What this page has begun, for the tab it was begun in. How far it is, its computer tells. */
 export type Job = { id: string; on: string; tab: string | undefined; things: string; to: string }
@@ -56,7 +56,10 @@ export function saysOf(held: Held, to: Spot): { says: string; can: boolean } | u
   if (!from || !there || !goesTo(held, to)) return undefined
   const why = whyNot(from, there)
   if (why !== undefined) return { says: why, can: false }
-  return { says: from === there && !held.copies ? `Move to ${nameIn(to)}` : `Copy to ${spotName(to)}`, can: true }
+  const copies = isCopy(held, to, disksOf(there))
+  // Which computer it is goes without saying where it is their own.
+  const where = from === there ? nameIn(to) : spotName(to)
+  return { says: `${copies ? "Copy" : "Move"} to ${where}`, can: true }
 }
 const nameIn = (to: Spot) => (to.path === "" ? "Downloads" : spotName(to).replace(/ on .*$/, ""))
 
@@ -83,7 +86,7 @@ export function saysOfStrip(
 
 /** The folder for what comes to a computer without one being named. */
 async function inboxOf({ node }: Place): Promise<string> {
-  const { home, places } = await node.request("disk/places", {})
+  const { home, places } = (await node.request("disk/places", {}))!
   return places.find(({ name }) => name === "Downloads")?.path ?? home
 }
 
@@ -120,7 +123,7 @@ export const stickerOf = (paths: string[]): StickerKind => (paths.length > 1 ? "
 /** Nothing has to be said or done about it before the next: a toast is enough. */
 function undoable(
   title: string,
-  sticker: "cards" | "doc",
+  sticker: "cards" | "doc" | "archive",
   undo: () => Promise<unknown>,
   again: () => Promise<unknown>,
 ): void {
@@ -225,7 +228,7 @@ export async function newFolder(place: Place, path: string, name: string): Promi
   const made = [childOf(path, name)]
   canUndo(
     async () => {
-      await node.request("disk/trash", { paths: made })
+      await node.request("disk/trash", { id: madeId(), paths: made })
       await showNow(place, made)
     },
     () => newFolder(place, path, name),
@@ -233,8 +236,12 @@ export async function newFolder(place: Place, path: string, name: string): Promi
   await showNow(place, made)
 }
 
-/** `same`: what is there by the same name, and then nothing was done. `made`: where they are now. */
-type Put = { same: string[]; made: string[] }
+/**
+ * `same`: what is there by the same name, and then nothing was done. `made`: where they are now. `replaced`: what was
+ * there is in the Trash of their computer, by this id.
+ */
+type Put = { same: string[]; made: string[]; replaced?: Replaced | undefined }
+type Replaced = InTrash & { id: string }
 
 /** Answers once they are there: to another disk that takes as long as a copy, and the shelf tells how far it is. */
 export async function moveTo(
@@ -248,11 +255,16 @@ export async function moveTo(
   let put: Put = { same: [], made: [] }
   const job = { id, on: to.on, tab, things: thingsOf(paths), to: spotName(to) }
   const done = await follow(job, node, async () => {
-    const { comes, ...answer } = await node.request("disk/move", { id, paths, to: to.path, ...(same && { same }) })
-    put = answer
+    const { comes, replaced, ...answer } = await node.request("disk/move", {
+      id,
+      paths,
+      to: to.path,
+      ...(same && { same }),
+    })
+    put = { ...answer, replaced: replaced && { ...replaced, id } }
     return comes === true
   })
-  return done ? { same: [], made: done.made } : put
+  return done ? { same: [], made: done.made, replaced: done.replaced && { ...done.replaced, id } } : put
 }
 
 async function move(
@@ -265,14 +277,13 @@ async function move(
   const { node } = place
   const { paths } = held
   const answer = await moveTo(place, paths, to, same, tab)
-  const { made } = answer
+  const { made, replaced } = answer
   if (made.length === 0) return answer
   await showNow(place, [...paths, ...made])
   const title = `Moved ${thingsOf(made)} to ${nameIn(to)}`
   const sticker = made.length > 1 ? "cards" : "doc"
   const back = parentOf(paths[0]!)
-  // What was there is in the Trash, and would not come back with it.
-  const goesBack = same !== "replace" && back !== undefined && paths.every((path) => parentOf(path) === back)
+  const goesBack = replaced?.canReturn !== false && back !== undefined && paths.every((path) => parentOf(path) === back)
   if (!goesBack) {
     cannotUndo()
     toast.done(title, { sticker })
@@ -286,9 +297,11 @@ async function move(
         if (same === "both" && again.length === paths.length)
           for (const [i, path] of again.entries())
             if (nameOf(path) !== nameOf(paths[i]!)) await node.request("disk/rename", { path, name: nameOf(paths[i]!) })
-        await showNow(place, [...paths, ...made])
         // The person stopped it halfway.
-        if (again.length < made.length) throw new Error(`${again.length} of ${made.length} are back where they were`)
+        const isWhole = again.length === made.length
+        if (replaced && isWhole) await node.request("disk/put_back", { id: replaced.id })
+        await showNow(place, [...paths, ...made])
+        if (!isWhole) throw new Error(`${again.length} of ${made.length} are back where they were`)
       },
       () => putAgain(() => move(held, place, to, same, tab)),
     )
@@ -317,9 +330,10 @@ async function copy(
   }).finally(() => given?.close())
   if (done?.is !== "done" || done.made.length === 0) return { same: names, made: [] }
   await showNow(there, done.made)
-  const title = `Copied ${thingsOf(done.made)} to ${spotName(to)}`
+  const title = `Copied ${thingsOf(done.made)} to ${from === there ? nameIn(to) : spotName(to)}`
   const sticker = done.made.length > 1 ? "cards" : "doc"
-  if (done.replaced) {
+  const { made, replaced } = done
+  if (replaced?.canReturn === false) {
     cannotUndo()
     toast.done(title, { sticker })
   } else
@@ -327,8 +341,9 @@ async function copy(
       title,
       sticker,
       async () => {
-        await node.request("disk/trash", { paths: done.made })
-        await showNow(there, done.made)
+        await node.request("disk/trash", { id: madeId(), paths: made })
+        if (replaced) await node.request("disk/put_back", { id })
+        await showNow(there, made)
       },
       () => putAgain(() => copy(held, from, there, to, same, tab)),
     )
@@ -336,8 +351,8 @@ async function copy(
 }
 
 /**
- * Takes files to a folder: on their own computer they move, if they are not `copies`, and to another one they are
- * copied. It answers with where they are then, and with nothing if the person is asked first.
+ * Takes files to a folder: on their own disk they move, and to another one or another computer they are copied, if the
+ * person has not said otherwise. It answers with where they are then, and with nothing if the person is asked first.
  */
 export function usePut() {
   const navigator = useAppNavigator()
@@ -353,7 +368,7 @@ export function usePut() {
         // Beside the first one it can only have another name.
         const isBeside = from === there && held.paths.every((path) => parentOf(path) === spot.path)
         const { same: names, made } =
-          from === there && !held.copies
+          from === there && !isCopy(held, spot, disksOf(there))
             ? await move(held, there, spot, same, tab)
             : await copy(held, from, there, spot, same ?? (isBeside ? "both" : undefined), tab)
         if (names.length === 0) return made
@@ -524,8 +539,21 @@ export const stopCopy = (node: NodeStore, id: string): void => void node.request
 
 export async function toTrash(place: Place, paths: string[]): Promise<void> {
   if (!canBrowse(place)) return void connected(place.node)
-  await place.node.request("disk/trash", { paths })
+  const { node } = place
+  const id = madeId()
+  const { canReturn } = await node.request("disk/trash", { id, paths })
   await showNow(place, paths)
+  const title = `${thingsOf(paths)} is in the Trash`.replace(/^(\d+ items) is/, "$1 are")
+  if (canReturn)
+    return undoable(
+      title,
+      "archive",
+      async () => {
+        await node.request("disk/put_back", { id })
+        await showNow(place, paths)
+      },
+      () => toTrash(place, paths),
+    )
   cannotUndo()
-  toast.done(`${thingsOf(paths)} is in the Trash`.replace(/^(\d+ items) is/, "$1 are"), { sticker: "archive" })
+  toast.done(title, { sticker: "archive" })
 }

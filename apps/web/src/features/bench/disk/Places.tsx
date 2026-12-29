@@ -10,16 +10,25 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
   Sticker,
 } from "@veynode/ui"
 import { atom, useAtom, useAtomValue } from "jotai"
-import { ArrowDownToLineIcon, ChevronDownIcon, FileTextIcon, FolderIcon, MonitorIcon } from "lucide-react"
+import {
+  ArrowDownToLineIcon,
+  ChevronDownIcon,
+  FileTextIcon,
+  FolderIcon,
+  HardDriveIcon,
+  MonitorIcon,
+} from "lucide-react"
 import { type ReactNode, useEffect } from "react"
 
 import { useNodes } from "../../../data/node"
 import { isPlaceHeld, type Place, placeKey } from "../../../data/nodes"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { isMac } from "../../../shell/shortcuts"
+import { useFollowed } from "../queries"
 import { dropsAt, isHeldAtom } from "./held"
 import { canBrowse, placesQuery } from "./queries"
 import { homeOf, nameOf, recentFolders, type Spot } from "./where"
@@ -104,19 +113,25 @@ function Inside({
   onGo: Go
   opens: Opens
 }) {
-  const { data } = useQuery(placesQuery(place))
-  return data?.places.map(({ name, path }) => (
+  const { data } = useQuery({ ...placesQuery(place), ...useFollowed() })
+  const row = (name: string, path: string, icon: ReactNode) => (
     <PlaceRow
       key={path}
       isInside
       name={name}
-      icon={<PlaceIcon name={name} />}
+      icon={icon}
       isCurrent={isAt(place, path)}
       drop={{ on: placeKey(place), path }}
       to={{ place, path }}
       {...how}
     />
-  ))
+  )
+  return (
+    <>
+      {data?.places.map(({ name, path }) => row(name, path, <PlaceIcon name={name} />))}
+      {data?.disks.map(({ name, path }) => row(name, path, <HardDriveIcon aria-hidden />))}
+    </>
+  )
 }
 
 /** Drawn in a line, so that only the computers and the projects stand out. */
@@ -179,15 +194,23 @@ function PlaceRow({
   )
 }
 
-/** Where there is no room for those beside the folder: the computer it is on, and the others to go to. */
+/** Where there is no room for those beside the folder: the computer it is on with its disks, and the others to go to. */
 export function ComputerMenu({ at, onGo }: { at: Place; onGo: Go }) {
   const { places } = useNodes()
-  if (places.length < 2) return null
+  const { data } = useQuery(placesQuery(at))
+  const disks = data?.disks ?? []
+  if (places.length < 2 && disks.length === 0) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button variant="ghost" size="sm" data-part="computer" aria-label={`On ${at.name}`} title="Other computers" />
+          <Button
+            variant="ghost"
+            size="sm"
+            data-part="computer"
+            aria-label={`On ${at.name}`}
+            title="Computers and disks"
+          />
         }
       >
         <ComputerIcon place={at} size={20} />
@@ -211,6 +234,13 @@ export function ComputerMenu({ at, onGo }: { at: Place; onGo: Go }) {
             )
           })}
         </DropdownMenuRadioGroup>
+        {disks.length > 0 && <DropdownMenuSeparator />}
+        {disks.map(({ name, path }) => (
+          <DropdownMenuItem key={path} onClick={() => onGo({ place: at, path })}>
+            <HardDriveIcon />
+            {name}
+          </DropdownMenuItem>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   )

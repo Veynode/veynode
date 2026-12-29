@@ -19,7 +19,6 @@ import {
   copyName,
   freeName,
   listDisk,
-  mayTrash,
   moveOnDisk,
   readPiece,
   renameOnDisk,
@@ -108,7 +107,7 @@ const move = (paths: string[], to: string, same?: "both" | "replace" | "skip") =
 test("a move asks first where a name is there, and can keep both or leave one out", async () => {
   const at = folder({ "a.txt": "new", "c.txt": "c", "to/a.txt": "old" });
   const [paths, to] = [[join(at, "a.txt"), join(at, "c.txt")], join(at, "to")];
-  expect(await move(paths, to)).toEqual({ same: ["a.txt"], made: [] });
+  expect(await move(paths, to)).toEqual({ same: ["a.txt"], made: [], replaced: [] });
   expect(readdirSync(to)).toEqual(["a.txt"]);
   expect((await move(paths, to, "skip")).made).toHaveLength(1);
   await move([paths[0]!], to, "both");
@@ -123,7 +122,7 @@ test("a move that would replace the folder it comes out of, or itself, throws no
   expect(readFileSync(join(at, "a/a"), "utf8")).toBe("in it");
   const link = join(folder(), "link");
   symlinkSync(at, link);
-  expect(await move([join(link, "b.txt")], at, "replace")).toEqual({ same: [], made: [] });
+  expect(await move([join(link, "b.txt")], at, "replace")).toEqual({ same: [], made: [], replaced: [] });
   expect(readFileSync(join(at, "b.txt"), "utf8")).toBe("b");
   await expect(move([join(at, "gone"), join(at, "b.txt")], join(at, "a"))).rejects.toThrow("not there any more");
   expect(readdirSync(at).toSorted()).toEqual(["a", "b.txt"]);
@@ -171,12 +170,6 @@ test("what is searched for is found by its name, and not in packages", async () 
   const { found, more } = await findOnDisk("tide", at);
   expect(found.map(({ path }) => path.slice(at.length + 1))).toEqual(["tide.md", "x/Tide table.md"]);
   expect(more).toBe(false);
-});
-
-test("a disk, the home folder and what it is in never go to the Trash", () => {
-  expect(
-    ["/", "/Users", "/Users/ada", "/Users/ada/a.txt", "/Users/bob"].map((path) => mayTrash(path, "/Users/ada")),
-  ).toEqual([false, false, false, true, true]);
 });
 
 test("what a Mac keeps beside a file on a USB stick is none of its own, and one alone is", () => {

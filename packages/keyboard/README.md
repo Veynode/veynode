@@ -10,6 +10,8 @@ Makes a web page behave like a native app around the phone's on-screen keyboard.
 npm install @veynode/keyboard
 ```
 
+**An early version.** It comes out of [Veynode](https://veynode.com), whose chats use it; no other project has used it yet, and names may still change before 1.0. The iPad is still being tested. What was tried where is in [TESTING.md](TESTING.md).
+
 ## Usage
 
 ```html
@@ -129,7 +131,7 @@ A `position: fixed` bottom bar outside the root container is covered by the keyb
 - It cannot follow the finger: a native app lets you drag the keyboard down (interactive dismiss), but a web page has no access to that link between finger and keyboard. Here the keyboard goes away when the drag starts.
 - Above the keyboard Safari also has a form accessory bar (previous / next / done) and the address pill, about 100pt. A web page cannot remove them, and they are not counted in `visualViewport`, so there is a gap between the composer and the keyboard. Installed as a PWA, the gap is gone.
 - On a phone in landscape in Safari, the keyboard and the accessory bar take up almost the full height and leave only a few dozen pt of page; that is how the native browser is too. Hide the title bar and the rest there with `html[data-keyboard-tight]`.
-- Tried on a real iPhone, in a Safari tab and as an app on the home screen: when the page sets off with the keyboard is read off recordings of one. Tested on a real Pixel 6 (Android 17, Chrome 158, Gboard) in a tab. Tested in the iPhone and iPad simulators (iOS 27.3), including the iPad's hide key, floating keyboard and hardware keyboard. Real iPads, Stage Manager and other Android browsers have not been tested. The checklist is in [TESTING.md](TESTING.md).
+- Tried on a real iPhone, in a Safari tab and as an app on the home screen: when the page sets off with the keyboard is read off recordings of one. Tested on a real Pixel 6 (Android 17, Chrome 158, Gboard) in a tab. Tested in the iPhone and iPad simulators (iOS 27.3), including the iPad's hide key, floating keyboard and hardware keyboard. Real iPads, Stage Manager, iOS before 27.3 and other Android browsers have not been tested. The checklist is in [TESTING.md](TESTING.md).
 - On Android the page takes its new size in one step as the keyboard starts to move, instead of moving with it, and a downward drag does not put the keyboard away. Both are what the system does by default, and we leave them.
 
 ## Pitfalls

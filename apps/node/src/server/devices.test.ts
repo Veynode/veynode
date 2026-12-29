@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 import { AccountStore } from "../store/account-store";
 import { Devices, nameOfMac, pack } from "./devices";
-import { dial } from "./dial";
+import { dialBy } from "./dial";
 
 const ends: (() => unknown)[] = [];
 afterEach(async () => {
@@ -95,7 +95,7 @@ async function account() {
       store,
       name: () => name,
       port: 0,
-      dial,
+      dial: dialBy("127.0.0.1"),
       addresses: (at) => [`127.0.0.1:${place.isHidden ? 1 : (port = at)}`],
       devices: async () => (store.now()?.directory.devices ?? []).map((one) => ({ ...one, ...one.certificate.claims })),
       serve: (page, { port: from }, aside) => {

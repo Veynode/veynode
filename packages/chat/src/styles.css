@@ -1042,26 +1042,36 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     color: var(--failed);
   }
 }
-/* What goes on in the background and what the agent uses, on the upper edge of the composer: it begins where that edge is straight. Its
-   room is always there, so that the talk stays where it is when the line comes and goes. Without it that room is the
-   talk's, to be read and touched. */
+/* What goes on in the background and what the agent uses, on the upper edge of the composer: it begins where that edge is straight. The
+   room of the talk follows its height: it opens with the line, and stays (`data-room`) when that goes and comes again.
+   Without the line it is the talk's, to be read and touched. */
 [data-slot="background-shelf"] {
+  display: flex;
+  align-items: flex-end;
   width: calc(100% - 48px);
   max-width: calc(48rem - 48px);
   @variant max-md {
     width: calc(100% - 56px);
   }
-  height: 32px;
+  height: 0;
   margin-inline: auto;
   overflow: clip;
+  @media (prefers-reduced-motion: no-preference) {
+    transition: height var(--dur-glide) var(--ease-out);
+  }
 
+  &[data-room] {
+    height: 32px;
+  }
   &:not([data-shown]) {
     pointer-events: none;
   }
 }
 [data-slot="background-line"] {
   display: flex;
-  height: 100%;
+  flex: 1;
+  min-width: 0;
+  height: 32px;
   overflow: clip;
   border-radius: 14px 14px 0 0;
   background: var(--muted);

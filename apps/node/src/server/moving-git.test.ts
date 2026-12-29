@@ -111,6 +111,9 @@ test("with nothing to send there is still a folder, and a second one of that nam
   await second.undo();
   expect(existsSync(second.folder)).toBe(false);
   expect(git(there, "branch", "--format=%(refname:short)").split("\n")).toEqual(["main", "same"]);
+  // Git takes no branch beside others that are under its name.
+  git(there, "branch", "docs/login");
+  expect((await send("Docs")).folder).toEndWith("deck-docs-2");
 });
 
 test("in the copy itself it comes on a new branch, unless something there would be lost", async () => {
@@ -155,6 +158,7 @@ describe("back in the folder it came from", () => {
 
   test("all that was done since is there on the same branch, and what was not committed is not", async () => {
     write(folder, "changed", "committed\n");
+    write(folder, "kept", "committed\n");
     git(folder, "commit", "-qam", "Second");
     write(folder, "kept", "changed there\n");
     rmSync(join(folder, "new"));
@@ -196,6 +200,40 @@ describe("back in the folder it came from", () => {
       [".env", "mine\n"],
     ] as const)
       expect(read(here, name)).toBe(text);
+  });
+
+  test("what is staged and in no file is not lost", async () => {
+    write(here, "kept", "staged\n");
+    git(here, "add", "kept");
+    write(here, "kept", "kept\n");
+    expect(await stateOf(here)).toEqual(was);
+    await expect(back()).rejects.toThrow("staged");
+    expect(git(here, "show", ":kept")).toBe("staged");
+    write(here, "kept", "staged\n");
+    was = await stateOf(here);
+    await back();
+  });
+
+  test("the files are as they were when Git is locked, before or in the middle", async () => {
+    write(folder, "changed", "changed there\n");
+    // One that Git ignores and was told to take all the same.
+    write(folder, ".env", "theirs\n");
+    git(folder, "add", "-f", ".env");
+    git(folder, "commit", "-qam", "Second");
+    const lock = join(here, ".git", "index.lock");
+    writeFileSync(lock, "");
+    await expect(back()).rejects.toThrow("index.lock");
+    rmSync(lock);
+    expect(await stateOf(here)).toEqual(was);
+    // The files are laid out before the branch is.
+    const branch = join(here, ".git", "refs", "heads", "main.lock");
+    writeFileSync(branch, "");
+    await expect(back()).rejects.toThrow("main.lock");
+    rmSync(branch);
+    expect(await stateOf(here)).toEqual(was);
+    expect(existsSync(join(here, ".env"))).toBe(false);
+    await back();
+    expect(read(here, "changed")).toBe("changed there\n");
   });
 
   test("a file takes the place of a folder, and a folder that of a link, but not of what Git ignores in them", async () => {
@@ -323,6 +361,14 @@ test("a repository is found by its first commit, from a folder in it or a worktr
   expect(await findRepository({ roots, name: "copy" }, used, home)).toBe(copy);
   expect(await findRepository({ roots, name: "none" }, used, home)).toBe(last);
   expect(await findRepository({ roots, name: "copy", fromHome: "copy" }, [], home)).toBe(copy);
+
+  // One without files of its own has them in its worktrees.
+  const bare = join(home, "bare");
+  git(home, "clone", "-q", "--bare", here, join(bare, ".bare"));
+  git(join(bare, ".bare"), "worktree", "add", "-q", join(bare, "work"), "main");
+  const worktree = await findRepository({ roots, name: "deck" }, [join(bare, "work")]);
+  expect(worktree).toBe(join(bare, "work"));
+  expect(await isClean(worktree!)).toBe(true);
   if (process.platform !== "darwin") return;
   // Not where macOS would ask somebody who is not there, unless a chat has worked in it.
   mkdirSync(join(home, "Documents"));
@@ -385,6 +431,8 @@ test("two files that would be one there do not go, and nothing is left of them",
   const blob = git(here, "hash-object", "-w", "kept");
   git(here, "config", "core.ignorecase", "false");
   git(here, "update-index", "--add", "--cacheinfo", `100644,${blob},KEPT`);
+  // Where they are two, as on Linux, the second would else count as deleted.
+  write(here, "KEPT", read(here, "kept"));
   git(here, "commit", "-qm", "Two");
   await expect(send("Case")).rejects.toThrow("would be the same file");
   expect(git(there, "branch", "--list", "case")).toBe("");

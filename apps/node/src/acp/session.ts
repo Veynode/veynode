@@ -682,6 +682,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (updatedAt <= at && now === before) return;
     // One that was put away and goes on is there again.
     const goesOn = updatedAt > at && { ...wentOn(this.session, updatedAt, undefined), archivedAt: undefined };
+    if (goesOn) this.record.runsOn = undefined;
     this.setSession({ title: now, ...goesOn });
   }
 
@@ -894,11 +895,18 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** What it is now at another computer, as long as nothing goes on here. */
   get gone(): Extract<SessionEvent, { type: "moved" }> | undefined {
-    const { events } = this;
-    const at = this.session.archivedAt === undefined ? undefined : events.last(["moved"]);
+    const { events, record } = this;
+    const isAway = record.session.archivedAt !== undefined || record.runsOn;
+    const at = isAway ? events.last(["moved"]) : undefined;
     if (at === undefined || events.hasMore(at + 1)) return undefined;
     const moved = events.at(at);
     return moved.type === "moved" ? moved : undefined;
+  }
+
+  /** Whether something would end with its terminals. When that is not known, it may. */
+  async runsInTerminals(): Promise<boolean> {
+    const hasOne = this.bench.state.tabs.some(({ kind }) => kind === "terminal");
+    return hasOne && (await this.terminals.hasWork().catch(() => true));
   }
 
   /** What of it does not go along to another computer, in words. */
@@ -906,7 +914,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     const { folders = [] } = this.session;
     const { goal } = this.record.state;
     const terminals = this.bench.state.tabs.filter(({ kind }) => kind === "terminal");
-    const runs = terminals.length > 0 && (await this.terminals.hasWork().catch(() => true));
+    const runs = await this.runsInTerminals();
     // Nobody misses the one in which packages were installed, once that is over.
     const hasOwn = terminals.some(({ id }) => id !== this.record.installedIn);
     return [
@@ -1028,13 +1036,15 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.setSession({ title: from.title, icon: from.icon, updatedAt: Date.now() });
   }
 
-  /** It goes on as this one. `isDone`: nothing was said here since. */
+  /** It goes on as this one. `isDone`: nothing was said here since. `runsOn`: see `SessionRecord`. */
   hasMoved(
     to: Omit<Extract<SessionEvent, { type: "moved" }>, "type" | "seq" | "at">,
     twin: Twin,
     isDone: boolean,
+    runsOn: boolean,
   ): void {
     this.log({ type: "moved", ...to });
+    this.record.runsOn = runsOn || undefined;
     this.record.leaving = undefined;
     if (this.record.plan) this.setPlan(undefined, undefined);
     // Of what was cut since, the two do not have the same any more: they are two chats from then on.

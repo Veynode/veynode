@@ -67,7 +67,7 @@ const linesOf = (text: string) => text.split("\n").filter(Boolean);
 
 /** The repository a folder is in. */
 export type Repository = {
-  /** Where its files are, and where those of its first worktree are. */
+  /** Where its files are, and where those of its first worktree are: `top` too when that has none, as a bare one. */
   top: string;
   main: string;
   /** Of the folder in it: with a slash at the end, or empty. */
@@ -84,9 +84,11 @@ export async function repositoryOf(folder: string): Promise<Repository | undefin
   const [top = "", within = ""] = said.out.split("\n");
   const roots = top ? await rootsOf(top, GIT_MS) : [];
   if (roots.length === 0) return undefined;
-  const all = await git(folder, ["worktree", "list", "--porcelain"]);
-  const main = /^worktree (.*)$/m.exec(all)?.[1] ?? top;
-  return { top, main, within, roots };
+  const [first = ""] = (await git(folder, ["worktree", "list", "--porcelain"])).split("\n\n");
+  const main = /^worktree (.*)$/m.exec(first)?.[1] ?? top;
+  // Of a submodule, Git names the folder where it keeps the commits.
+  const kept = await git(folder, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  return { top, main: /^bare$/m.test(first) || main === kept ? top : main, within, roots };
 }
 
 /** The last commits, for the other computer to say which it has. */
@@ -145,8 +147,11 @@ async function withIndex<T>(top: string, use: (env: Record<string, string>, plac
   }
 }
 
-/** Has a look at all that is in a folder. Neither the person's index nor a branch is touched. */
-async function withSnapshot<T>(top: string, use: (snapshot: Snapshot) => Promise<T>): Promise<T> {
+/**
+ * Has a look at all that is in a folder. Neither the person's index nor a branch is touched. `from`: the commit whose
+ * files Git is to know there, in place of those in that index.
+ */
+async function withSnapshot<T>(top: string, use: (snapshot: Snapshot) => Promise<T>, from?: string): Promise<T> {
   if (await git(top, ["ls-files", "--unmerged"]))
     throw new Error("There are conflicts in its files. Resolve them first.");
   const underway = await underwayIn(top);
@@ -165,6 +170,7 @@ async function withSnapshot<T>(top: string, use: (snapshot: Snapshot) => Promise
   // Before Git has a copy of it. It packs text to about a quarter.
   if (bytes > 4 * MOST_BYTES) throw new Error(TOO_LARGE);
   return await withIndex(top, async (env, place) => {
+    if (from !== undefined) await git(top, ["read-tree", "-m", "-i", from], { env });
     await git(top, ["add", "--all", "--", ".", ...leftOut.map((path) => `:(exclude,literal)${path}`)], { env });
     const tree = await git(top, ["write-tree"], { env });
     const head = await git(top, ["rev-parse", "HEAD"]);
@@ -246,6 +252,12 @@ export const stateOf = (top: string): Promise<FolderState> =>
 
 export const isSame = (one: FolderState, other: FolderState): boolean =>
   one.head === other.head && one.tree === other.tree && one.branch === other.branch;
+
+/** Whether something is staged there that its file does not have any more. `FolderState` knows nothing of that. */
+export async function hasStagedApart(top: string): Promise<boolean> {
+  const only = ["--no-renames", "--untracked-files=no", "--ignore-submodules=dirty"];
+  return /^\S\S /m.test(await git(top, ["status", "--porcelain", ...only]));
+}
 
 /** Whether a folder is still on the branch it was on then, and that has only got longer. */
 export async function goesOnFrom(top: string, { head, branch }: Omit<FolderState, "tree">): Promise<boolean> {
@@ -347,6 +359,9 @@ export async function layBack(
     const head = await git(top, ["rev-parse", `${sent}~1`]);
     return await withSnapshot(top, async ({ env, ...now }) => {
       if (!isSame(now, was)) throw new Error("This folder has changed since the chat went on elsewhere");
+      if (await hasStagedApart(top)) throw new Error("What is staged in this folder is in no file. Commit it first.");
+      const lock = await git(top, ["rev-parse", "--path-format=absolute", "--git-path", "index.lock"]);
+      if (existsSync(lock)) throw new Error(`Git is at work in this folder. If it is not, delete ${lock}`);
       const gone = await pathsIn(top, "D", was.tree, sent);
       const going = new Set(gone);
       for (const path of await pathsIn(top, "A", was.tree, sent))
@@ -356,9 +371,9 @@ export async function layBack(
       // It takes only files that are as `was.tree` has them, and changes none when it cannot change all.
       await git(top, ["read-tree", "-m", "-u", was.tree, sent], { env });
       const undo = async () => {
+        // The files first: for the rest Git may be locked. From `sent`, or those that came and Git ignores would stay.
+        await withSnapshot(top, (one) => git(top, ["read-tree", "-m", "-u", one.tree, was.tree], one), sent);
         await git(top, ["update-ref", "HEAD", was.head]);
-        await git(top, ["reset", "--quiet", "--mixed"]);
-        await withSnapshot(top, (one) => git(top, ["read-tree", "-m", "-u", one.tree, was.tree], one));
         await git(top, ["reset", "--quiet", "--mixed"]);
       };
       try {
@@ -449,8 +464,9 @@ export async function freeName(copy: string, name: string, under = ""): Promise<
     const branch = i === 1 ? name : `${name}-${i}`;
     const folder = join(under, `${basename(main)}-${branch}`);
     if (under && existsSync(folder)) continue;
-    const { code } = await ask(copy, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]);
-    if (code !== 0) return { folder, branch };
+    // Also one below it, as in a folder of that name.
+    const taken = await git(copy, ["for-each-ref", "--count=1", "--ignore-case", `refs/heads/${branch}`]);
+    if (!taken) return { folder, branch };
   }
 }
 

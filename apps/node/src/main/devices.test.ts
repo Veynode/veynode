@@ -8,6 +8,7 @@ import type { Elsewhere } from "../acp/claude-elsewhere";
 import { KnownAgents } from "../acp/known-agents";
 import { Desktop, freePort } from "../bench/desktop";
 import { TerminalClient } from "../bench/terminal-client";
+import { Terminals } from "../bench/terminals";
 import { WebPages } from "../bench/web/pages";
 import { McpConfigStore } from "../mcp/config";
 import { serve, type ServerOptions } from "../server";
@@ -541,6 +542,40 @@ test("a computer that went down while it gave a chat away starts again, and asks
   const leaving = { move: crypto.randomUUID(), seq: 2, head: "", tree: "", branch: "", to: "gone" };
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), leaving }));
   expect(await page(start()).hello()).toMatchObject({ sessions: [{ id: sessionId }] });
+});
+
+test("a chat stays in the list while something runs in its terminals, but goes on only at the other computer", async () => {
+  const { mac, mini, atMac, atMini, to, there, sessionId, chatOf, cloneTo } = await twoWithChat();
+  await cloneTo(atMini, "two", there);
+  const tabId = await atMac.ask("bench/open", { sessionId, kind: "terminal" });
+  const spy = spyOn(Terminals.prototype, "hasWork").mockResolvedValue(true);
+  const now = async () => {
+    const { archivedAt } = (await chatOf(mac)).sessions.find(({ id }) => id === sessionId)!;
+    const { tabs } = (await atMac.ask("session/open", { sessionId, after: 0 })).state.bench;
+    return { isArchived: archivedAt !== undefined, tabs: tabs.map(({ id }) => id) };
+  };
+  try {
+    expect((await atMac.ask("session/places", { sessionId, to }))!.stays).toEqual(["what runs in its terminals"]);
+    const { id } = await atMac.ask("session/move", { sessionId, to, into: "beside" });
+    const press = () => atMac.ask("session/move_back", { sessionId });
+    const back = () => atMini.ask("session/move_back", { sessionId: id });
+    expect(await now()).toEqual({ isArchived: false, tabs: [tabId] });
+    // A second press gives it nothing to do again.
+    const { length } = (await atMini.ask("session/open", { sessionId: id, after: 0 })).events;
+    expect(await press()).toEqual({ is: "gone", chat: id });
+    expect((await atMini.ask("session/open", { sessionId: id, after: 0 })).events).toHaveLength(length);
+    expect((await chatOf(mini)).sessions).toHaveLength(2);
+
+    expect(await back()).toEqual({ is: "gone", chat: sessionId });
+    expect(await press()).toEqual({ is: "gone", chat: id });
+    expect(await now()).toEqual({ isArchived: false, tabs: [tabId] });
+    expect(await back()).toEqual({ is: "gone", chat: sessionId });
+    spy.mockResolvedValue(false);
+    expect(await press()).toEqual({ is: "gone", chat: id });
+    expect(await now()).toEqual({ isArchived: true, tabs: [] });
+  } finally {
+    spy.mockRestore();
+  }
 });
 
 test("a chat stays in the list when its folder has changed while it was on its way, and names what did not go", async () => {

@@ -38,6 +38,7 @@ import {
   findRepository,
   freeName,
   goesOnFrom,
+  hasStagedApart,
   hiddenIn,
   isClean,
   isSame,
@@ -157,7 +158,8 @@ function inHome(path: string): string | undefined {
 
 /**
  * Has a chat go on at another computer. The nodes do it between them, so it does not end with the page that asked for it.
- * Here nothing changes until the other one has all of it, and then the chat is only archived.
+ * Here nothing changes until the other one has all of it, and then the chat is only archived, or left where it is while
+ * something runs in its terminals.
  */
 export class Moving {
   readonly #options: Options;
@@ -485,7 +487,7 @@ export class Moving {
     try {
       const onSent: OnSent = (done, bytes) => this.#tellSent(sessionId, { done: rawOf(done), bytes: rawOf(bytes) });
       const taken = await ask(to, MOVES_SINCE, "session/take", given, onSent).finally(() => this.#tellSent(sessionId));
-      this.#hasLeft(chat, leaving, taken, !(await this.#isFolderAsItWas(chat, leaving)));
+      await this.#hasLeft(chat, leaving, taken, !(await this.#isFolderAsItWas(chat, leaving)));
       return taken;
     } catch (error) {
       if (error instanceof LostAnswer) return await this.#findOut(chat, leaving);
@@ -531,15 +533,17 @@ export class Moving {
   }
 
   /** What was said or `changed` here since is not there: then both are to be seen, as when it `stays`. */
-  #hasLeft(chat: AgentSession, leaving: Leaving, taken: Session, changed: boolean, stays = changed): void {
+  async #hasLeft(chat: AgentSession, leaving: Leaving, taken: Session, changed: boolean, stays = changed) {
+    // Put away, its terminals would end, with what the person was told stays here.
+    const runs = !stays && (await chat.runsInTerminals());
     const { to, ...known } = leaving;
     const twin = { ...known, computer: to };
     const isDone = chat.events.seq === twin.seq && chat.session.status === "idle";
     const computer = this.#options.nameOf(to);
     if (chat.plan) this.#options.onGone(chat.session.id, taken, computer, changed);
     const there = { sessionId: taken.id, title: taken.title, computer, ...(changed && { changed }) };
-    chat.hasMoved(there, twin, isDone);
-    if (isDone && !stays) this.#options.sessions.archive(chat.session.id, true);
+    chat.hasMoved(there, twin, isDone, isDone && runs);
+    if (isDone && !stays && !runs) this.#options.sessions.archive(chat.session.id, true);
   }
 
   async #findOut(chat: AgentSession, leaving: Leaving): Promise<Session> {
@@ -550,7 +554,7 @@ export class Moving {
       const taken = await ask(leaving.to, MOVES_SINCE, "session/taken", { move: leaving.move }).catch(() => undefined);
       if (taken === undefined) continue;
       if (taken) {
-        this.#hasLeft(chat, leaving, taken, !(await this.#isFolderAsItWas(chat, leaving)));
+        await this.#hasLeft(chat, leaving, taken, !(await this.#isFolderAsItWas(chat, leaving)));
         return taken;
       }
       chat.leaves(undefined);
@@ -590,7 +594,7 @@ export class Moving {
     }
     const isFolderSame = await this.#isFolderAsItWas(chat, leaving);
     const isWanted = chat.events.seq === leaving.seq && isFolderSame && leaving.to === to;
-    this.#hasLeft(chat, leaving, taken, !isFolderSame, !isWanted);
+    await this.#hasLeft(chat, leaving, taken, !isFolderSame, !isWanted);
     if (isWanted) return taken;
     throw new HadArrived(hadReached(nameOf(leaving.to)));
   }
@@ -638,7 +642,8 @@ export class Moving {
         this.#under.has(id) ||
         this.#hasWork(top) ||
         this.#hasWork(written);
-      const isAsItWas = async () => isSame(await stateOf(top).catch(() => ({ ...twin, tree: "" })), twin);
+      const isAsItWas = async () =>
+        isSame(await stateOf(top).catch(() => ({ ...twin, tree: "" })), twin) && !(await hasStagedApart(top));
       const isKept = isAtWork ? "work" : doing;
       const taken = chat.hasGoneOn(twin) ? "chat" : (isKept ?? ((await isAsItWas()) ? undefined : "changes"));
       return { chat, twin, top, within, written, taken } as const;

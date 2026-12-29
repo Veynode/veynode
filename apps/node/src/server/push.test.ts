@@ -38,7 +38,9 @@ test("a browser that opens addresses by itself is told the one of the chat, the 
   const notice = { sessionId: "a", title: "Fix it", body: "Done" };
   const app = "https://veynode.test/next/";
   const leadsTo = (more: object) => JSON.parse(pushed({ ...notice, ...more }, app)).notification.navigate;
-  expect(JSON.parse(pushed(notice, app))).toMatchObject({ web_push: 8030, mutable: true, notification: { tag: "a" } });
+  expect(JSON.parse(pushed(notice, app))).toMatchObject({ web_push: 8030, notification: { tag: "a" } });
+  // With it, WebKit may end the app that is open.
+  expect(JSON.parse(pushed(notice, app))).not.toHaveProperty("mutable");
   expect(leadsTo({})).toBe(`${app}s/a`);
   expect(leadsTo({ take: "t&1" })).toBe(`${app}s/a?take=t%261`);
   expect(leadsTo({ sessionId: "", task: "daily" })).toBe(`${app}scheduled/daily`);

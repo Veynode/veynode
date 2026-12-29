@@ -1051,14 +1051,15 @@ export const ZH_PAGES: LocalizedPages = {
     cta: CTA,
   },
   "several-computers": {
-    title: "Claude Code、Codex 换电脑接着聊：多设备同步对话的方法",
+    title: "Claude Code、Codex 多设备同步：在多台电脑和手机上接着聊",
     description:
-      "换一台电脑，怎么接着用 Claude Code 或 Codex 的对话？对比 Remote Control、Codex 的 Hand off、同步工具和 Veynode，附手动迁移 Claude Code 会话的步骤。",
-    headline: "换一台电脑，接着聊 Claude Code 和 Codex",
-    lead: "对话留在开始它的那台电脑上。想在另一台上接着聊，最省事的办法是远程打开它，不用把文件拷过来。Claude Code 和 Codex 都能这样打开自己的对话；Veynode 两个都行，所有电脑的对话在一个列表里。",
-    disclosure: "我们开发了 Veynode。其他工具的信息来自 Anthropic 和 OpenAI 的官方文档（2026 年 12 月 28 日查阅）。",
+      "Claude Code 和 Codex 能多设备同步吗？对话、设置和记忆，哪些会同步，哪些不会。对比在多台电脑和手机上接着聊的四种方法，附手动迁移 Claude Code 会话的步骤。",
+    headline: "Claude Code 和 Codex 多设备同步：换台电脑接着聊",
+    lead: "Claude Code 和 Codex 可以装在多台电脑上，但本地对话不会自动同步，只留在开始它的那台电脑上。想在另一台电脑或手机上接着聊，最省事的办法是远程打开它，不用同步文件。Claude Code 和 Codex 都能这样打开自己的对话；Veynode 两个都行，所有电脑的对话在一个列表里。",
+    disclosure:
+      "我们开发了 Veynode。其他工具的信息来自 Anthropic 和 OpenAI 的官方文档（2026 年 12 月 28 日和 29 日查阅）。",
     comparison: {
-      heading: "四种方法对比",
+      heading: "多设备接着聊：四种方法对比",
       label: "换电脑接着聊的四种方法",
       names: ["Veynode", "Claude Code", "ChatGPT 应用里的 Codex", "文件同步工具"],
       rows: [
@@ -1102,6 +1103,23 @@ export const ZH_PAGES: LocalizedPages = {
     },
     more: [
       {
+        heading: "Claude Code 哪些会多设备同步",
+        intro: "",
+        items: [
+          ["对话：不会。", "会话文件留在运行它的那台电脑上。"],
+          [
+            "个人设置：不会。",
+            "~/.claude/settings.json 只管这台电脑。项目里的 .claude/settings.json 提交后会跟着 Git 走。",
+          ],
+          [
+            "记忆：看是哪一种。",
+            "项目里的 CLAUDE.md 跟着 Git 走；Claude 自己记下的内容存在本机的用户文件夹里，不会同步。",
+          ],
+          ["技能：账号里的会。", "用 claude.ai 账号登录后，账号里的技能会自动下载；~/.claude/skills 里的不会同步。"],
+          ["用 Veynode 就不必同步这些。", "你打开的是原来那台电脑上的对话，设置和记忆都在那里。"],
+        ],
+      },
+      {
         heading: "手动迁移 Claude Code 会话",
         intro: "适合原来的电脑要关机或换掉的时候。先在旧电脑上找到会话文件：",
         command: "ls -t ~/.claude/projects/*/*.jsonl",
@@ -1138,12 +1156,12 @@ export const ZH_PAGES: LocalizedPages = {
     faqHeading: "常见问题",
     faqs: [
       {
-        asks: "Claude Code 会在电脑之间同步会话吗？",
+        asks: "Claude Code 能多设备同步对话吗？",
         answer:
           "本地会话不会，它们存在那台电脑的 .claude 文件夹里。原来的电脑开着时，可以用 Remote Control 从别的设备打开。云端会话在 Anthropic 的服务器上，所有设备都能看到。",
       },
       {
-        asks: "Codex 会在电脑之间同步聊天记录吗？",
+        asks: "Codex 能多设备同步聊天记录吗？",
         answer:
           "本地对话留在原来的电脑上。在 ChatGPT 应用里，可以从别的设备打开它，也可以用 Hand off 搬到另一台已连接、有同一个 Git 仓库的电脑。",
       },

@@ -96,7 +96,9 @@ export type SessionRecord = AgentRecord & {
   /** It was given to another computer, and that has not said yet whether it has it. */
   leaving?: Leaving | undefined;
   /** How it is to go on at another computer once its agent is done. */
-  plan?: Omit<Params<"session/move">, "sessionId"> | undefined;
+  plan?: (Omit<Params<"session/move">, "sessionId"> & { asks?: true }) | undefined;
+  /** What the person was told last when it went to another computer: that is not asked again. */
+  told?: Told | undefined;
   /** The last moves that brought it here. */
   arrivals?: string[];
   /** Where the secrets are that the person gave for a file. Only where: the rest of what is known of them is nowhere. */
@@ -113,10 +115,25 @@ export type SessionRecord = AgentRecord & {
  * How a chat was when it went on at another computer, or came from there. `move`: that time, and `seq`: the last entry of
  * its own log that the other one knows of. The rest is its folder: `FolderState` of `server/moving-git.ts`. Without a
  * `tree` it was never there itself, but a chat that it goes on from: then `head` is the last commit that one has.
+ * `computer`: where that is. `agent`: which one worked in this one then. `env`: the hashes of files such as `.env` there,
+ * as they were when it had the same as the other one.
  */
-export type Twin = { move: string; seq: number; head: string; branch: string; tree?: string };
+export type Twin = {
+  move: string;
+  seq: number;
+  head: string;
+  branch: string;
+  tree?: string;
+  computer?: string | undefined;
+  agent?: string | undefined;
+  env?: Record<string, string> | undefined;
+};
 /** `to`: the computer. */
-export type Leaving = Required<Twin> & { to: string };
+export type Leaving = Twin & { tree: string; to: string };
+/** The computer of the last one: they are in the order in which it went. */
+export const lastPlaceOf = (twins: Record<string, Twin>): string | undefined => Object.values(twins).at(-1)?.computer;
+/** `stays`: in words. `env`: by path, how it was here and there. */
+export type Told = { stays: string[]; env: Record<string, string> };
 /** The `seq` of one after which the log was cut to before it was given. */
 export const CUT = -1;
 

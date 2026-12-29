@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
-import type { Params, PlacesThere, Session } from "@veynode/protocol"
+import type { EnvChange, Params, PlacesThere, Session } from "@veynode/protocol"
 import {
   Action,
   Actions,
@@ -43,6 +43,12 @@ const NOT_BACK = {
   unread: "Where this chat was, but it cannot be read now",
   branch: "Where this chat was, on another branch",
 } satisfies Record<NonNullable<NonNullable<PlacesThere["back"]>["taken"]>, string>
+
+const ENV_CHANGES = {
+  new: "Git ignores it, and it may have keys in it",
+  changed: "With the one from here, which has changed",
+  both: "Both have changed: what is new there is lost",
+} satisfies Record<EnvChange["is"], string>
 
 /**
  * Has a chat go on at another computer: which, in which folder, and with which agent. The overlay is about
@@ -94,8 +100,7 @@ function Choices({ session, move, place, close }: ChoicesProps) {
   const [near, setNear] = useState<string>()
   const [wanted, setInto] = useState<Params<"session/move">["into"]>()
   const { agents, sessions } = place.view
-  const [agentId, setAgentId] = useState(session.agent)
-  const agent = agents.find(({ id }) => id === agentId) ?? agents[0]!
+  const [chosenAgent, setChosenAgent] = useState<string>()
   const agentName = move.here.view.agents.find(({ id }) => id === session.agent)?.name ?? "its agent"
   const { data: found, error } = useQuery(placesQuery(move.here, session.id, place.view.device!, near))
   const back = found?.back
@@ -103,13 +108,17 @@ function Choices({ session, move, place, close }: ChoicesProps) {
   // Who chose a folder does not mean the one it was in.
   const usual = can.back && near === undefined ? "back" : "beside"
   const into = wanted && can[wanted] ? wanted : usual
+  const agentId = chosenAgent ?? (into === "back" ? back?.agent : undefined) ?? session.agent
+  const agent = agents.find(({ id }) => id === agentId) ?? agents[0]!
   const name = computerInWords(place)
   const [bringsEnv, setBringsEnv] = useAtom(bringsEnvAtom)
   const [installs, setInstalls] = useAtom(installsAtom)
-  // Where it was before, both are there already.
+  const [replaced, setReplaced] = useState<string[]>([])
+  // Where it was before, both are there already, but may be old.
   const isNew = into !== "back"
   const env = (isNew && found?.env) || []
-  const command = isNew ? found?.installs : undefined
+  const changes = (!isNew && back?.env) || []
+  const command = isNew ? found?.installs : back?.installs
   // In a terminal it may be at work too, which only its computer can see.
   const waits = move.isBusy || found?.elsewhere !== undefined
 
@@ -146,7 +155,7 @@ function Choices({ session, move, place, close }: ChoicesProps) {
               name={one.name}
               chosen={one.id === agent.id}
               onClick={() => {
-                setAgentId(one.id)
+                setChosenAgent(one.id)
                 setAsks(undefined)
               }}
             />
@@ -172,6 +181,7 @@ function Choices({ session, move, place, close }: ChoicesProps) {
             {error?.message ?? `This repository was not found on ${name}. Choose its folder, or clone it there first.`}
           </p>
         )}
+        {found && found.asks.length > 0 && <p className="px-3.5 text-sm break-words">{found.asks.join(" ")}</p>}
         <Actions>
           {back && (
             <Action
@@ -218,8 +228,17 @@ function Choices({ session, move, place, close }: ChoicesProps) {
             onClick={() => setAsks("agent")}
           />
         </Actions>
-        {(env.length > 0 || command) && (
+        {(env.length > 0 || changes.length > 0 || command) && (
           <Actions>
+            {changes.map(({ path, is }) => (
+              <SwitchAction
+                key={path}
+                name={is === "new" ? `Bring ${path} along` : `Replace ${path} there`}
+                detail={ENV_CHANGES[is]}
+                checked={replaced.includes(path)}
+                onChange={(on) => setReplaced((all) => (on ? [...all, path] : all.filter((one) => one !== path)))}
+              />
+            ))}
             {env.length > 0 && (
               <SwitchAction
                 name={env.length === 1 ? `Bring ${env[0]} along` : "Bring env files along"}
@@ -255,7 +274,9 @@ function Choices({ session, move, place, close }: ChoicesProps) {
             close()
             const how = {
               ...{ near, into, agent: agent.id },
-              env: bringsEnv ? env : [],
+              env: isNew
+                ? (bringsEnv ? env : []).map((path) => ({ path, is: "new" as const }))
+                : changes.filter(({ path }) => replaced.includes(path)),
               install: installs && command !== undefined,
             }
             void move.start(place, how, waits)

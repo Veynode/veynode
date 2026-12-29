@@ -456,12 +456,12 @@ export class Sessions {
   }
 
   /** What of a chat does not go along to another computer, in words. */
-  staysOf(id: string): string[] {
-    const sides = this.list().filter(({ parentSessionId }) => parentSessionId === id).length;
+  async staysOf(id: string): Promise<string[]> {
+    const sides = this.list().filter(({ parentSessionId }) => parentSessionId === id);
     const tasks = this.#around.scheduled.all().filter(({ chat, next }) => chat === id && next !== undefined);
     return [
-      ...this.withAgent(id).stays,
-      ...(sides > 0 ? [sides === 1 ? "its side chat" : `its ${sides} side chats`] : []),
+      ...(await this.withAgent(id).stays()),
+      ...sides.map(({ title }) => `the side chat “${title}”`),
       ...tasks.map(({ name }) => `the scheduled task “${name}”`),
     ];
   }

@@ -604,7 +604,7 @@ test("a chat goes once its agent is done, with its env files, and what it needs 
   const { mac, mini, atMac, atMini, to, here, there, sessionId, chatOf, cloneTo } = await twoWithChat();
   writeFileSync(join(here, ".gitignore"), ".env*\n");
   for (const name of [".env", ".env.local", "bun.lock"]) writeFileSync(join(here, name), name);
-  const go = { sessionId, to, into: "beside" as const, env: [".env"], install: true };
+  const go = { sessionId, to, into: "beside" as const, env: [{ path: ".env", is: "new" as const }], install: true };
   await expect(atMac.ask("session/move_when_done", go)).rejects.toThrow("not found on Mini");
   await cloneTo(atMini, "two", there);
   expect(await atMac.ask("session/places", { sessionId, to })).toMatchObject({
@@ -637,6 +637,131 @@ test("a chat goes once its agent is done, with its env files, and what it needs 
   expect(events.at(-1)).toMatchObject({ type: "branch", left: [".env.local"] });
   expect(readFileSync(join(taken.cwd, "..", ".env"), "utf8")).toBe(".env");
   expect(state.bench.tabs).toMatchObject([{ kind: "terminal" }]);
+});
+
+test("a chat goes back and forth ten times by one press each, and leaves nothing more behind", async () => {
+  const { mac, mini, atMac, atMini, to, here, there, sessionId, say, chatOf, cloneTo } = await twoWithChat();
+  await cloneTo(atMini, "two", there);
+  const first = await atMac.ask("session/move", { sessionId, to, into: "beside" });
+  const kept = () => {
+    const out = (...args: string[]) => Bun.spawnSync(["git", ...args], { cwd: here }).stdout.toString();
+    const outThere = (...args: string[]) => Bun.spawnSync(["git", ...args], { cwd: there }).stdout.toString();
+    return [out, outThere].map((git) => ({
+      refs: git("for-each-ref", "--format=%(refname)").split("\n").length,
+      folders: git("worktree", "list").split("\n").length,
+    }));
+  };
+  const before = kept();
+  const [alsoMini, alsoMac] = [page(mini), page(mac)];
+  await Promise.all([alsoMini.hello(), alsoMac.hello()]);
+  const sides = [
+    { at: atMini, also: alsoMini, id: first.id, cwd: first.cwd },
+    { at: atMac, also: alsoMac, id: sessionId, cwd: join(here, "src") },
+  ];
+  for (let i = 0; i < 10; i++) {
+    const [{ at, also, id, cwd }, other] = [sides[i % 2]!, sides[(i + 1) % 2]!];
+    writeFileSync(join(cwd, "new"), `${i}`);
+    if (i < 4) await say(at, id);
+    // The second press of an impatient finger, and one on a page that has not heard of it yet.
+    const press = (by: typeof at) => by.ask("session/move_back", { sessionId: id, install: true });
+    const answers = [...(await Promise.all([press(at), press(also)])), await press(at)];
+    expect(answers).toEqual(Array(3).fill({ is: "gone", chat: other.id }));
+    expect(readFileSync(join(other.cwd, "new"), "utf8")).toBe(`${i}`);
+  }
+  expect(kept()).toEqual(before);
+  const [atEnd, atOther] = [(await chatOf(mini)).sessions, (await chatOf(mac)).sessions];
+  expect(atEnd).toHaveLength(2);
+  expect(atEnd.find(({ id }) => id === first.id)).toMatchObject({ agent: "two", wasOn: (await chatOf(mac)).device });
+  expect(atOther).toMatchObject([{ id: sessionId, agent: "one", wasOn: to }]);
+});
+
+test("a chat stays, and says why, when the person has something to answer before it goes back, and only once", async () => {
+  const { atMac, atMini, to, here, there, sessionId, run, cloneTo } = await twoWithChat();
+  writeFileSync(join(here, ".gitignore"), ".env*\n");
+  writeFileSync(join(here, "package-lock.json"), "1");
+  run(here, "add", ".");
+  run(here, "commit", "-qm", "Second");
+  writeFileSync(join(here, ".env"), "KEY=1");
+  await cloneTo(atMini, "two", there);
+  const env = [{ path: ".env", is: "new" as const }];
+  const first = await atMac.ask("session/move", { sessionId, to, into: "beside", env });
+  const top = join(first.cwd, "..");
+  const mac = first.wasOn!;
+  const back = (install = false) => atMini.ask("session/move_back", { sessionId: first.id, install });
+  const again = () => atMac.ask("session/move_back", { sessionId });
+  const leftAt = async (at: typeof atMac, id: string) => {
+    const last = (await at.ask("session/open", { sessionId: id, after: 0 })).events.at(-1);
+    return last?.type === "branch" ? last.left : undefined;
+  };
+
+  writeFileSync(join(top, ".env"), "KEY=2");
+  expect(await back()).toEqual({ is: "asks" });
+  const asked = (await atMini.ask("session/places", { sessionId: first.id, to: mac }))!;
+  expect(asked.asks).toEqual([".env has changed here, and not on Mac."]);
+  expect(asked.back).toMatchObject({ agent: "one", env: [{ path: ".env", is: "changed" }] });
+  expect(asked.back!.installs).toBeUndefined();
+  expect(JSON.stringify(asked)).not.toContain("KEY");
+
+  // Without it: that is said there, and does not ask again.
+  await atMini.ask("session/move", { sessionId: first.id, to: mac, into: "back" });
+  expect(readFileSync(join(here, ".env"), "utf8")).toBe("KEY=1");
+  expect(await leftAt(atMac, sessionId)).toEqual(["the changes in .env"]);
+  expect(await again()).toMatchObject({ is: "gone" });
+  expect(await back()).toMatchObject({ is: "gone" });
+  expect(await leftAt(atMac, sessionId)).toEqual(["the changes in .env"]);
+  expect(await again()).toMatchObject({ is: "gone" });
+
+  // With it, but not once it has changed on the other side too.
+  writeFileSync(join(top, ".env"), "KEY=3");
+  expect(await back()).toEqual({ is: "asks" });
+  writeFileSync(join(here, ".env"), "KEY=mine");
+  const bring = (is: "changed" | "both") =>
+    atMini.ask("session/move", { sessionId: first.id, to: mac, into: "back", env: [{ path: ".env", is }] });
+  await expect(bring("changed")).rejects.toThrow("since you chose");
+  expect(readFileSync(join(here, ".env"), "utf8")).toBe("KEY=mine");
+  await bring("both");
+  expect(readFileSync(join(here, ".env"), "utf8")).toBe("KEY=3");
+  expect(await leftAt(atMac, sessionId)).toBeUndefined();
+  expect((await atMac.ask("session/open", { sessionId, after: 0 })).state.bench.tabs).toEqual([]);
+
+  // Another lock file has its packages installed, the same one has not.
+  expect(await again()).toMatchObject({ is: "gone" });
+  writeFileSync(join(top, "package-lock.json"), "2");
+  expect((await atMini.ask("session/places", { sessionId: first.id, to: mac }))!.back!.installs).toBe("npm install");
+  expect(await back(true)).toMatchObject({ is: "gone" });
+  expect((await atMac.ask("session/open", { sessionId, after: 0 })).state.bench.tabs).toMatchObject([
+    { kind: "terminal" },
+  ]);
+
+  // What was never named before is.
+  const other = folder();
+  await atMac.ask("session/folders", { sessionId, folders: [other] });
+  expect(await again()).toEqual({ is: "asks" });
+  expect((await atMac.ask("session/places", { sessionId, to }))!.asks.join()).toContain(other);
+});
+
+test("a chat that is at work goes back by itself once it is done, unless there is something to ask by then", async () => {
+  const { atMac, atMini, to, there, sessionId, cloneTo } = await twoWithChat();
+  await cloneTo(atMini, "two", there);
+  const { id } = await atMac.ask("session/move", { sessionId, to, into: "beside" });
+  const prompt = [{ type: "text" as const, text: '[["wait", {}]]' }];
+  const work = async (at: typeof atMac, sessionId: string) => {
+    void at.ask("session/prompt", { sessionId, id: crypto.randomUUID(), prompt });
+    await at.heard((one) => ("session" in one && one.session.status !== "idle" ? true : undefined));
+    at.forget();
+  };
+  await work(atMini, id);
+  expect(await atMini.ask("session/move_back", { sessionId: id })).toEqual({ is: "waits" });
+  expect(await atMini.ask("session/move_back", { sessionId: id })).toEqual({ is: "waits" });
+  await atMini.heard((one) => ("session" in one && one.session.archivedAt !== undefined ? true : undefined));
+
+  await work(atMac, sessionId);
+  expect(await atMac.ask("session/move_back", { sessionId })).toEqual({ is: "waits" });
+  await atMac.ask("session/folders", { sessionId, folders: [folder()] });
+  const failed = await atMac.heard((one) =>
+    "session" in one && one.session.move?.failed ? one.session.move : undefined,
+  );
+  expect(failed.why).toContain("did not stay behind the last time");
 });
 
 describe("a chat that nobody looks at, and that its agent has open in a terminal", () => {

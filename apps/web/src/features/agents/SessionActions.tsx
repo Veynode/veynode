@@ -108,6 +108,11 @@ export function SessionMenuItems({ session, onRename }: { session: Session; onRe
           {NAMES.duplicate}
         </DropdownMenuItem>
       )}
+      {move?.back && (
+        <DropdownMenuItem disabled={!move.back.canStart} onClick={move.back.start}>
+          <span className="truncate">{move.back.name}</span>
+        </DropdownMenuItem>
+      )}
       {move && (
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>{NAMES.move}</DropdownMenuSubTrigger>

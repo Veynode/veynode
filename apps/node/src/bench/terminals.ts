@@ -160,6 +160,16 @@ export class Terminals {
     return this.get(tabId).read();
   }
 
+  /** Whether a program runs in one of its tabs, which would end with that. */
+  async hasWork(): Promise<boolean> {
+    for (const tab of this.#bench.state.tabs) {
+      if (tab.kind !== "terminal" || tab.ended) continue;
+      const terminal = this.get(tab.id);
+      if ((await terminal.read()) !== undefined && (await terminal.isAtPrompt()) === false) return true;
+    }
+    return false;
+  }
+
   /** What waits in a terminal for something it does not show: where it asked, and the last lines there. */
   async asks(tabId: string): Promise<{ askedAt: number; lines: string } | undefined> {
     const terminal = this.get(tabId);

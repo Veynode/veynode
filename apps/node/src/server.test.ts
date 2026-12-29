@@ -2513,6 +2513,7 @@ test("a chat from another computer goes on in a new worktree, and its agent is t
       name: "deck",
       title: "Fix it",
       chats: [],
+      env: [],
     }),
   ).toBeNull();
   const found = (await page.ask("session/find_copy", {
@@ -2521,6 +2522,7 @@ test("a chat from another computer goes on in a new worktree, and its agent is t
     name: "deck",
     title: "Fix it",
     chats: [],
+    env: [],
   }))!;
   expect(found.has).toEqual(commits);
 
@@ -2539,7 +2541,13 @@ test("a chat from another computer goes on in a new worktree, and its agent is t
   ];
   const log = entries.map((entry, i) => `${JSON.stringify({ seq: i + 1, at: 1, ...entry })}\n`).join("");
   const take = {
-    ...{ move: crypto.randomUUID(), twins: [], env: [], left: [], from: { sessionId: "a", computer: "Mini" } },
+    ...{
+      move: crypto.randomUUID(),
+      twins: [],
+      env: [],
+      left: [],
+      from: { sessionId: "a", computer: "Mini", device: "mini" },
+    },
     ...{ title: "Fix it", agent: "not-here", config: [] },
     log: Buffer.from(Bun.gzipSync(Buffer.from(log))).toString("base64"),
     files: [{ of: "files" as const, path: "1/a.txt", data: btoa("sent") }],

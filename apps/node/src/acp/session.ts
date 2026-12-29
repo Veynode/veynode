@@ -75,7 +75,16 @@ import type { Screens } from "../mcp/screens";
 import type { SecretTarget } from "../mcp/secret";
 import { signInTo, veynodeServer } from "../mcp/veynode";
 import type { Suggesting } from "../mcp/suggest-tool";
-import { type BackTo, CUT, type Leaving, linkTo, type SessionRecord, type Twin } from "../store/session-store";
+import {
+  type BackTo,
+  CUT,
+  lastPlaceOf,
+  type Leaving,
+  linkTo,
+  type SessionRecord,
+  type Told,
+  type Twin,
+} from "../store/session-store";
 import { type AgentProgram, signInLineOf } from "./agents";
 import { kindOf } from "./asking";
 import type { KnownAgents } from "./known-agents";
@@ -193,6 +202,8 @@ export type Start = Pick<Work, "model" | "changes">;
 export type Offer = { models?: SessionConfigOption };
 
 /** A setting's id and value. */
+/** Of `stays`: nothing is lost with them but what they show. */
+export const IDLE_TERMINALS = "its terminals";
 
 /**
  * An agent nobody has used for this long is stopped, unless it still does something in the background. The next
@@ -874,23 +885,35 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   get goneTo(): string | undefined {
+    const { gone } = this;
+    return gone && `on ${gone.computer} as “${gone.title}”`;
+  }
+
+  /** What it is now at another computer, as long as nothing goes on here. */
+  get gone(): Extract<SessionEvent, { type: "moved" }> | undefined {
     const { events } = this;
     const at = this.session.archivedAt === undefined ? undefined : events.last(["moved"]);
     if (at === undefined || events.hasMore(at + 1)) return undefined;
     const moved = events.at(at);
-    return moved.type === "moved" ? `on ${moved.computer} as “${moved.title}”` : undefined;
+    return moved.type === "moved" ? moved : undefined;
   }
 
   /** What of it does not go along to another computer, in words. */
-  get stays(): string[] {
+  async stays(): Promise<string[]> {
     const { folders = [] } = this.session;
     const { goal } = this.record.state;
-    const terminals = this.bench.state.tabs.filter(({ kind }) => kind === "terminal").length;
+    const hasTerminal = this.bench.state.tabs.some(({ kind }) => kind === "terminal");
+    const runs = hasTerminal && (await this.terminals.hasWork().catch(() => true));
     return [
       ...folders,
       ...(goal ? [`its goal (${beginning(goal.objective, 100)})`] : []),
-      ...(terminals > 0 ? [terminals === 1 ? "its terminal" : `its ${terminals} terminals`] : []),
+      ...(runs ? ["what runs in its terminals"] : hasTerminal ? [IDLE_TERMINALS] : []),
     ];
+  }
+
+  /** What the person was told when it went away last. */
+  get told(): Told {
+    return this.record.told ?? { stays: [], env: {} };
   }
 
   get plan(): SessionRecord["plan"] {
@@ -920,11 +943,11 @@ export class AgentSession extends BaseSession implements Correspondent {
    * Those that one on another computer is told of when it goes on from here. It gets the log after the entry `after`, and
    * numbers that anew unless it gets all of it.
    */
-  twinsToGive(after = 0): { chat: string; move: string; seq: number; head: string }[] {
+  twinsToGive(after = 0): (Pick<Twin, "move" | "seq" | "head" | "computer" | "env"> & { chat: string })[] {
     const start = this.events.indexOf(after + 1);
-    return Object.entries(this.twins).flatMap(([chat, { move, seq, head }]) => {
+    return Object.entries(this.twins).flatMap(([chat, { move, seq, head, computer, env }]) => {
       const known = after === 0 ? seq : this.events.indexOf(seq + 1) - start;
-      return known > 0 ? [{ chat, move, seq: known, head }] : [];
+      return known > 0 ? [{ chat, move, seq: known, head, computer, env }] : [];
     });
   }
 
@@ -933,8 +956,9 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /** Kept on the disk, as this computer may be off before the other one answers. Undefined once that is known. */
-  leaves(leaving: Leaving | undefined): void {
+  leaves(leaving: Leaving | undefined, told?: Told): void {
     this.record.leaving = leaving;
+    if (told) this.record.told = told;
     this.save();
   }
 
@@ -951,8 +975,10 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** The last ones are at the end. */
   #setTwins(twins: Record<string, Twin> | undefined): void {
     const before = Object.entries(this.twins).filter(([chat]) => twins && !(chat in twins));
-    this.record.twins = { ...Object.fromEntries(before), ...twins };
-    this.save();
+    const { agent } = this.session;
+    const now = Object.entries(twins ?? {}).map(([chat, twin]) => [chat, { ...twin, agent }] as const);
+    this.record.twins = Object.fromEntries([...before, ...now]);
+    this.setSession({ wasOn: lastPlaceOf(this.record.twins) });
   }
 
   /** Whether anything was said here that the chat it was at another computer does not know. */

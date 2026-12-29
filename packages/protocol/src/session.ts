@@ -137,6 +137,8 @@ export type Session = {
    * it did not go when it `failed`.
    */
   move?: { computer: string; why?: string | undefined; failed?: true | undefined } | undefined;
+  /** The computer it was at last, by its id in the account: it can move back there (`session/move_back`). */
+  wasOn?: string | undefined;
   /** Since when the person has it at the top of the list. One that is put away meanwhile comes back to there. */
   pinnedAt?: number | undefined;
   /** A side chat of that session: it is in a tab there, and in no list. */

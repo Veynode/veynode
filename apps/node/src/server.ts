@@ -710,7 +710,8 @@ export function serve(options: ServerOptions) {
   const mover = new Moving({
     ...{ sessions, store: store, name },
     nameOf: (id) => devices.list().find((one) => one.id === id)?.name ?? "that computer",
-    hasAgents: () => agents.installed().length > 0,
+    device: () => options.account.now()?.identity.publicKey,
+    agents: () => agents.installed(),
     // It is made later than this.
     elsewhere: {
       doing: async (chat) => await following.doing(chat),
@@ -1084,6 +1085,7 @@ export function serve(options: ServerOptions) {
       await mover.plan(params);
       return null;
     },
+    "session/move_back": async (params) => await mover.moveBack(params),
     "session/stay": ({ sessionId }) => {
       mover.stay(sessionId);
       return null;

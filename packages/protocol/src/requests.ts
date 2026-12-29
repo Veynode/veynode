@@ -68,7 +68,14 @@ const near = z.string().min(1).max(4000).optional();
  */
 const into = z.enum(["back", "beside", "copy"]);
 /** The paths in the repository of files such as `.env`, which Git ignores. */
-const envFiles = z.array(z.string().min(1).max(1000)).max(50);
+const envPath = z.string().min(1).max(1000);
+/**
+ * Those that go along, each with what the person was told of it (`EnvChange`): one that is there is only replaced when that
+ * is still so.
+ */
+const envFiles = z.array(z.object({ path: envPath, is: z.enum(["new", "changed", "both"]) })).max(50);
+/** What is in such files, by their paths, as hashes: `-` where there is none, `?` for what is no small file. */
+const envHashes = z.record(envPath, z.string().max(64));
 /** One time that a chat went to another computer. Both sides keep it. */
 const move = z.uuid();
 const moving = z.object({
@@ -391,6 +398,12 @@ const requestSchemas = {
   "session/move": moving,
   /** The same once its agent is done, also with what is written to it until then: `Session.move`. */
   "session/move_when_done": moving,
+  /**
+   * Has it go on at the computer it was at last (`Session.wasOn`), in the chat and the folder it was in, as it did then:
+   * at once, or when its agent is done. When there is something to ask the person first it stays: `session/places` says
+   * what. `install`: also there when the lock file is another one.
+   */
+  "session/move_back": z.object({ sessionId, install: z.boolean().optional() }),
   /** It does not go on elsewhere after all. Fails when it is on its way. */
   "session/stay": z.object({ sessionId }),
   /**
@@ -414,12 +427,14 @@ const requestSchemas = {
      */
     chats: z.array(z.object({ chat: sessionId, move })).max(50),
     near,
+    /** The files such as `.env` that it has, to hear of these too. */
+    env: z.array(envPath).max(50),
   }),
   /** One node gives another a chat to go on with, and what its repository there does not have. */
   "session/take": z.object({
     move,
     /** What it was on the other computer, and what that is called. */
-    from: z.object({ sessionId, computer: z.string().max(200) }),
+    from: z.object({ sessionId, computer: z.string().max(200), device }),
     title: z.string().max(1000),
     agent: z.string(),
     /** The settings of its agent, as in `SessionState.config`. */
@@ -447,9 +462,27 @@ const requestSchemas = {
      * The other chats that it was, for it to go back to them from there too. `seq`: the last entry of the log they know
      * of, and for `back` how many of those in `log` they do. `head`: the last commit they have.
      */
-    twins: z.array(z.object({ chat: sessionId, move, seq, head: commit })).max(50),
-    /** What is in files such as `.env`, in base64. Without `data` one stays where it was. */
-    env: z.array(z.object({ path: z.string().min(1).max(1000), data: z.string().max(400_000).optional() })).max(50),
+    twins: z
+      .array(
+        z.object({ chat: sessionId, move, seq, head: commit, computer: device.optional(), env: envHashes.optional() }),
+      )
+      .max(50),
+    /**
+     * What is in files such as `.env`, in base64. Without `data` one stays where it was. `over`: the hash of the one that
+     * it replaces there, at the person's word. If that is another one by now nothing is laid out. `was`: how both were when
+     * they were the same last.
+     */
+    env: z
+      .array(
+        z.object({
+          path: envPath,
+          hash: z.string().max(64),
+          data: z.string().max(400_000).optional(),
+          over: z.string().max(64).optional(),
+          was: z.string().max(64).optional(),
+        }),
+      )
+      .max(50),
     install: z.boolean().optional(),
     /** What stays where it was, in words, for the person and the agent to know. */
     left: z.array(z.string().max(5000)).max(300),

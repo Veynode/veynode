@@ -15,6 +15,7 @@ import {
   PinOffIcon,
   TextSearchIcon,
   Trash2Icon,
+  Undo2Icon,
 } from "lucide-react"
 
 import { sessionPages } from "../../navigation"
@@ -104,6 +105,17 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
               onClick={() => {
                 close()
                 duplicate.start()
+              }}
+            />
+          )}
+          {move?.back && (
+            <Action
+              icon={<Undo2Icon />}
+              name={move.back.name}
+              disabled={!move.back.canStart}
+              onClick={() => {
+                close()
+                void move.back?.start()
               }}
             />
           )}

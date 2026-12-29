@@ -8,12 +8,14 @@ import {
   AppWindowIcon,
   CopyPlusIcon,
   FlagIcon,
+  LaptopIcon,
   PaletteIcon,
   PencilIcon,
   PinIcon,
   PinOffIcon,
   TextSearchIcon,
   Trash2Icon,
+  Undo2Icon,
 } from "lucide-react"
 
 import { sessionPages } from "../../navigation"
@@ -24,6 +26,7 @@ import { NAMES, useSessionActions } from "./SessionActions"
 import { SessionIcon } from "./SessionIcon"
 import { useAgentChoice } from "./use-agent-choice"
 import { useArchive } from "./use-archive"
+import { useContinue } from "./use-continue"
 import { useDuplicate } from "./use-duplicate"
 import { useFind } from "./use-find"
 import { useOwnWindow } from "./use-own-window"
@@ -32,10 +35,11 @@ import { usePin } from "./use-pin"
 /** What can be done with a session, as a dialog, for a phone. */
 export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
   const { session, missing } = useSessionOf(overlay)
-  const { rename, changeAgent, changeIcon, copyPath, report, remove } = useSessionActions({ replace: true })
+  const { rename, changeAgent, changeIcon, continueOn, copyPath, report, remove } = useSessionActions({ replace: true })
   const choice = useAgentChoice(session)
   const archive = useArchive(session)
   const duplicate = useDuplicate(session)
+  const move = useContinue(session)
   const find = useFind(session)
   const pin = usePin(session)
   const openWindow = useOwnWindow(session)
@@ -103,6 +107,20 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
                 duplicate.start()
               }}
             />
+          )}
+          {move?.back && (
+            <Action
+              icon={<Undo2Icon />}
+              name={move.back.name}
+              disabled={!move.back.canStart}
+              onClick={() => {
+                close()
+                void move.back?.start()
+              }}
+            />
+          )}
+          {move && (
+            <PageRow icon={<LaptopIcon />} name={NAMES.move} value={undefined} onClick={() => continueOn(session)} />
           )}
           <Action
             icon={<CopyIcon />}

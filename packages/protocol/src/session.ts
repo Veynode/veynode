@@ -132,6 +132,13 @@ export type Session = {
   unseen?: true | undefined;
   /** Since when the person has it put away: it is among the archived ones, until something happens in it again. */
   archivedAt?: number | undefined;
+  /**
+   * It goes on at that computer once its agent is done (`session/move_when_done`). `why`: what else it waits for, or why
+   * it did not go when it `failed`.
+   */
+  move?: { computer: string; why?: string | undefined; failed?: true | undefined } | undefined;
+  /** The computer it was at last, by its id in the account: it can move back there (`session/move_back`). */
+  wasOn?: string | undefined;
   /** Since when the person has it at the top of the list. One that is put away meanwhile comes back to there. */
   pinnedAt?: number | undefined;
   /** A side chat of that session: it is in a tab there, and in no list. */
@@ -548,8 +555,13 @@ export type SessionEntry =
   | { type: "app"; app: AppCall }
   | { type: "app_result"; appId: string; result: AppResult | null }
   | { type: "turn_end"; stopReason: StopReason }
-  /** All before this was said in another chat (`session/branch`). `title`: what that was called then. */
-  | { type: "branch"; sessionId: string; title: string }
+  /**
+   * All before this was said in another chat (`session/branch`). `title`: what that was called then. `computer`: it was
+   * on that one, and has come from there (`session/move`). `left`: what did not come along, such as files with keys.
+   */
+  | { type: "branch"; sessionId: string; title: string; computer?: string | undefined; left?: string[] | undefined }
+  /** It goes on as that chat on another computer. `changed`: its folder has changed here while it was on its way. */
+  | { type: "moved"; sessionId: string; title: string; computer: string; changed?: true | undefined }
   /** The turn failed. `message` is all that a log from before there was the `failure` has. */
   | { type: "error"; message: string; failure?: Failure };
 

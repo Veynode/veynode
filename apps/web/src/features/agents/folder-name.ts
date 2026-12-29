@@ -10,6 +10,8 @@ export const NO_FOLDER = "No folder"
 
 /** A computer, as the lists call it. */
 export const computerName = ({ isHere, name }: Place) => (isHere ? "This computer" : name)
+/** The same within a sentence. */
+export const computerInWords = ({ isHere, name }: Place) => (isHere ? "this computer" : name)
 
 /** Where a session works, in a word or two: its folder if it has one, and the computer if that is another one. */
 export function useWhere(): (session: Session) => string {

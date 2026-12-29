@@ -40,6 +40,8 @@ type Preference =
   | "desktop-slide-hint"
   | "trackpad-found"
   | "unsaved-code"
+  | "move-brings-env"
+  | "move-installs"
 
 /** Where a preference is in `localStorage`. */
 export const savedKey = (preference: Preference) => KEPT_AS + preference

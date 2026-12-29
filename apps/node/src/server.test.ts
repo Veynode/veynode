@@ -33,6 +33,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { version } from "../package.json";
+import { pack } from "./server/moving-git";
 import { AgentKeeper, agentPlace } from "./acp/agent-keeper";
 import type { AgentProgram } from "./acp/agents";
 import { KnownAgents } from "./acp/known-agents";
@@ -2484,6 +2485,97 @@ test("an agent that cannot copy its session is told what was said in the chat", 
   const { said } = await answer(page, session.id, 2);
   expect(said).toContain("You said one");
   expect(said).toEndWith("two");
+});
+
+test("a chat from another computer goes on in a new worktree, and its agent is told what was said", async () => {
+  const [top, copy] = [join(home, "there", "deck"), join(home, "deck")];
+  mkdirSync(top, { recursive: true });
+  const git = (folder: string, ...args: string[]) => {
+    const me = ["-c", "user.name=Ann", "-c", "user.email=ann@example.com", "-c", "commit.gpgsign=false"];
+    const { exitCode, stdout, stderr } = Bun.spawnSync(["git", ...me, ...args], { cwd: folder });
+    if (exitCode !== 0) throw new Error(stderr.toString());
+    return stdout.toString().trim();
+  };
+  git(top, "init", "-q");
+  git(top, "commit", "-q", "--allow-empty", "-m", "First");
+  git(home, "clone", "-q", top, copy);
+  writeFileSync(join(top, "new"), "new");
+  const page = await browser();
+  await page.ask("session/create", { agent: "fake", cwd: copy, config: {} }).then(async ({ id }) => {
+    await page.ask("session/prompt", { sessionId: id, prompt: text("here") });
+    await answer(page, id, 1);
+  });
+  const commits = [git(top, "rev-parse", "HEAD")];
+  expect(
+    await page.ask("session/find_copy", {
+      roots: ["0".repeat(40)],
+      commits,
+      name: "deck",
+      title: "Fix it",
+      chats: [],
+      env: [],
+    }),
+  ).toBeNull();
+  const found = (await page.ask("session/find_copy", {
+    roots: commits,
+    commits,
+    name: "deck",
+    title: "Fix it",
+    chats: [],
+    env: [],
+  }))!;
+  expect(found.has).toEqual(commits);
+
+  const { bundle, ref, state } = await pack(top, found.has);
+  const files = "/Users/ann/.veynode/files/a";
+  const entries: SessionEntry[] = [
+    {
+      type: "prompt",
+      content: [
+        { type: "text", text: `look at ${top}/new and ${top}-old` },
+        { type: "resource_link", uri: `file://${files}/1/a.txt`, name: "a.txt" },
+      ],
+    },
+    { type: "update", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "I looked" } } },
+    { type: "turn_end", stopReason: "end_turn" },
+  ];
+  const log = entries.map((entry, i) => `${JSON.stringify({ seq: i + 1, at: 1, ...entry })}\n`).join("");
+  const take = {
+    ...{
+      move: crypto.randomUUID(),
+      twins: [],
+      env: [],
+      left: [],
+      from: { sessionId: "a", computer: "Mini", device: "mini" },
+    },
+    ...{ title: "Fix it", agent: "not-here", config: [] },
+    log: Buffer.from(Bun.gzipSync(Buffer.from(log))).toString("base64"),
+    files: [{ of: "files" as const, path: "1/a.txt", data: btoa("sent") }],
+    named: { files, tops: [top] },
+    ...{ copy: found.copy, into: "beside" as const, state, within: "", ref, bundle: bundle.toString("base64") },
+  };
+  await expect(
+    page.ask("session/take", { ...take, files: [{ of: "files", path: "../../a", data: "" }] }),
+  ).rejects.toThrow("no place");
+  expect(git(copy, "worktree", "list").split("\n")).toHaveLength(1);
+  expect(await page.ask("session/taken", { move: take.move })).toBeNull();
+
+  // Who asks while it is being laid out hears of it once it is.
+  const taking = page.ask("session/take", take);
+  const asked = page.ask("session/taken", { move: take.move });
+  const chat = await taking;
+  expect(await asked).toMatchObject({ id: chat.id });
+  expect(chat).toMatchObject({ agent: "fake", title: "Fix it", status: "idle" });
+  expect(chat.cwd).toEndWith("/deck-fix-it");
+  expect(readFileSync(join(chat.cwd, "new"), "utf8")).toBe("new");
+  await page.ask("session/prompt", { sessionId: chat.id, prompt: text("go on") });
+  const { events, said } = await answer(page, chat.id, 2);
+  expect(said).toContain("I looked");
+  const [first] = promptsIn(events);
+  expect(first!.content[0]).toEqual({ type: "text", text: `look at ${chat.cwd}/new and ${top}-old` });
+  const link = first!.content[1] as { uri: string };
+  expect(readFileSync(new URL(link.uri), "utf8")).toBe("sent");
+  expect(events).toContainEqual(expect.objectContaining({ type: "branch", computer: "Mini" }));
 });
 
 test("a chat is not copied while its agent works", async () => {

@@ -75,6 +75,48 @@ export type Results = {
   "session/edit": null;
   /** `prompt`: the one it was begun from, which is not in it. Empty for a copy of the whole chat. */
   "session/branch": { session: Session; prompt: PromptContent[] };
+  /** As it is on the other computer. */
+  "session/move": Session;
+  "session/move_when_done": null;
+  /** `gone`: the chat it is there. `waits`: it goes when its agent is done. `asks`: it stays until the person has chosen. */
+  "session/move_back": { is: "gone"; chat: string } | { is: "waits" } | { is: "asks" };
+  "session/stay": null;
+  /**
+   * Null: no copy of the repository is known there. `env`: files such as `.env`, which Git ignores here, by their paths
+   * in the repository. `installs`: the command that gets the packages of the project. `elsewhere`: what another program
+   * does in it, such as its agent in a terminal. The chat can only go after that. `stays`: what does not go along, in words.
+   * `asks`: why it does not go back to where it was last without the person, in whole sentences.
+   */
+  "session/places":
+    | (PlacesThere & {
+        env: string[];
+        installs?: string | undefined;
+        elsewhere?: "works" | "asks" | undefined;
+        stays: string[];
+        asks: string[];
+        back?: (NonNullable<PlacesThere["back"]> & BackThere) | undefined;
+      })
+    | null;
+  /**
+   * `has`: which of the commits are there. `agents`: those that are there. Of `back`, `agent`: the one it has there,
+   * `env`: the files that were asked for, as hashes, `lock`: the command that installs, with the hash of the lock file.
+   */
+  "session/find_copy":
+    | (PlacesThere & {
+        has: string[];
+        agents: string[];
+        back?:
+          | (NonNullable<PlacesThere["back"]> & {
+              agent: string;
+              env: Record<string, string>;
+              lock?: string | undefined;
+            })
+          | undefined;
+      })
+    | null;
+  "session/take": Session;
+  /** Null: it never came. */
+  "session/taken": Session | null;
   "session/cancel": null;
   "session/shell": null;
   "session/prompts": string[];
@@ -361,6 +403,29 @@ export type DesktopApp = { id: string; name: string; runs: boolean };
 /** `data` is base64. */
 export type DesktopPicture = { data: string; mimeType: string };
 
+/**
+ * Where a chat from another computer can go on. `copy`: the repository as it is there. `beside`: the new folder there
+ * would be, or one with a number behind it. `taken`: why it cannot work in the copy itself. `back`: the chat it was there
+ * before, with its folder, and why it cannot go back to that: the folder or the chat `there` have changed since, or
+ * the one `here` is on another branch or has lost commits.
+ */
+export type PlacesThere = {
+  copy: string;
+  beside: string;
+  taken?: "changes" | "work" | undefined;
+  back?:
+    | { chat: string; folder: string; taken?: "changes" | "work" | "chat" | "branch" | "unread" | undefined }
+    | undefined;
+};
+
+/**
+ * How a file such as `.env` differs from the one where a chat was before: there is none there, only the one here has
+ * `changed` since both were the same, or `both` have.
+ */
+export type EnvChange = { path: string; is: "new" | "changed" | "both" };
+/** `agent`: the one that would go on there. `installs`: the command, if the lock file there is another one. */
+type BackThere = { agent: string; env: EnvChange[]; installs?: string | undefined };
+
 /** What a node sends: the answer to a request, or something that happened. */
 export type NodeMessage =
   | { id: number; result: Results[Method] }
@@ -387,6 +452,8 @@ export type NodeMessage =
       computerUse: ComputerUse | null;
       /** Whether it has what it takes for agents to use its apps. `config.computerUse` says whether they may. */
       hasScreen: boolean;
+      /** Its id in the account, by which the others know it. Undefined without an account, and from a node before 129. */
+      device?: string | undefined;
       /** What this computer's system calls it. The person may call it something else: `Config.name`. */
       name: string;
       /** Undefined from a node before 0.2.0-beta.22, and as `global`. */

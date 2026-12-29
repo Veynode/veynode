@@ -39,6 +39,8 @@ const OFFERS_MS = 3_000;
 const NOT_CONNECTED = "is not connected now";
 const OTHER_VERSION = "has another version of Veynode, and one of the two has to be updated";
 
+/** The line broke after something was asked: nobody here knows whether it was done. */
+export class LostAnswer extends Error {}
 /** That computer heard it and said no: to ask again is of no use. */
 export class Refused extends Error {}
 
@@ -289,6 +291,13 @@ class Line {
     });
   }
 
+  async protocol(): Promise<number> {
+    return await this.#during(async () => {
+      await this.#ready.promise;
+      return this.#protocol;
+    });
+  }
+
   async ask<M extends Method>(method: M, params: Params<M>): Promise<Results[M]> {
     return await this.#during(async () => {
       await this.#ready.promise;
@@ -299,13 +308,6 @@ class Line {
         this.#waiting.set(id, { resolve, reject });
         this.#stream.send(JSON.stringify({ id, method, params }));
       });
-    });
-  }
-
-  async protocol(): Promise<number> {
-    return await this.#during(async () => {
-      await this.#ready.promise;
-      return this.#protocol;
     });
   }
 
@@ -326,7 +328,8 @@ class Line {
     clearTimeout(this.#rest);
     this.#stream.close();
     this.#ready.reject(new Error("That computer cannot be reached"));
-    for (const { reject } of this.#waiting.values()) reject(new Error(`${GONE}. It may have been done all the same`));
+    for (const { reject } of this.#waiting.values())
+      reject(new LostAnswer(`${GONE}. It may have been done all the same`));
     this.#waiting.clear();
     this.#on.onEnd(isLost);
   }

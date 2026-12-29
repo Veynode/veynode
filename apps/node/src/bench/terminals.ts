@@ -25,6 +25,8 @@ type Main = {
 const PROMPT_MS = 250;
 /** How often a command that was started is asked whether it waits for a secret by now. */
 const ASK_MS = 100;
+/** So long a shell has until a command can be typed into it. */
+const TYPED_MS = 30_000;
 /** How often it is asked whether a command is over, and how often in a row it has to be: a shell starts one at its prompt. */
 const OVER_MS = 500;
 const OVER_TIMES = 2;
@@ -158,6 +160,19 @@ export class Terminals {
     return this.get(tabId).read();
   }
 
+  /** Whether a program runs in one of its tabs, which would end with that. */
+  async hasWork(): Promise<boolean> {
+    for (const tab of this.#bench.state.tabs) {
+      if (tab.kind === "terminal" && !tab.ended && (await this.#isAtWork(tab.id))) return true;
+    }
+    return false;
+  }
+
+  async #isAtWork(tabId: string): Promise<boolean> {
+    const terminal = this.get(tabId);
+    return (await terminal.read()) !== undefined && (await terminal.isAtPrompt()) === false;
+  }
+
   /** What waits in a terminal for something it does not show: where it asked, and the last lines there. */
   async asks(tabId: string): Promise<{ askedAt: number; lines: string } | undefined> {
     const terminal = this.get(tabId);
@@ -171,6 +186,27 @@ export class Terminals {
   async enter(tabId: string, secret: string, askedAt: number): Promise<void> {
     mustFit(secret);
     if (!(await this.get(tabId).enter(secret, askedAt))) throw new Error("The terminal does not wait for it any more");
+  }
+
+  /** Takes a terminal away for good, unless something runs in it or its tab is closed. */
+  async dropIdle(tabId: string): Promise<void> {
+    if (!this.#bench.state.tabs.some(({ id }) => id === tabId) || (await this.#isAtWork(tabId))) return;
+    this.#bench.drop(tabId);
+    this.end(tabId);
+  }
+
+  /** Starts a command in the new tab of `add` at once, also while no page shows it. */
+  async start(id: string): Promise<void> {
+    const { watching, opened } = this.get(id).watch(0, { cols: 80, rows: 24 }, (output) =>
+      watching.ack(readOutput(output).bytes.length),
+    );
+    try {
+      await opened;
+      // Else the first page that shows it does the rest.
+      for (let ms = 0; ms < TYPED_MS && this.#first.has(id); ms += ASK_MS) await Bun.sleep(ASK_MS);
+    } finally {
+      watching.leave();
+    }
   }
 
   /** Fails with the reason when a new terminal could not be given a secret. */

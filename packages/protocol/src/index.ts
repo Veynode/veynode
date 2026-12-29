@@ -68,6 +68,8 @@ export const APP_FILES_SINCE = 125;
 export const LOCALHOSTS_SINCE = 127;
 /** Since when a page can look through all of a computer and have files go from one to another: `disk/list`, `disk/copy`. */
 export const BROWSES_SINCE = 126;
+/** Since when a chat can go on at another computer: `session/move`. */
+export const MOVES_SINCE = 129;
 /** Since when a computer knows the folder of a project that another one has too: `folder/project`, `folder/same`. */
 export const SAME_PROJECT_SINCE = 130;
 /** Whether this version and that of somebody's `hello` still speak with each other. */

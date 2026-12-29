@@ -1,5 +1,6 @@
 import type {
   AppView,
+  Params,
   AvailableCommand,
   BenchTab,
   ContentBlock,
@@ -90,6 +91,18 @@ export type SessionRecord = AgentRecord & {
   toldAt?: number | undefined;
   /** Those that heard that it failed: they hear how it ends if it goes on with the same. */
   failedFor?: string[] | undefined;
+  /** The chats on other computers that it was or is, by their ids, the last one at the end. */
+  twins?: Record<string, Twin>;
+  /** It was given to another computer, and that has not said yet whether it has it. */
+  leaving?: Leaving | undefined;
+  /** How it is to go on at another computer once its agent is done. */
+  plan?: (Omit<Params<"session/move">, "sessionId"> & { asks?: true }) | undefined;
+  /** The tab of the terminal in which packages were installed last, once it had come from another computer. */
+  installedIn?: string | undefined;
+  /** What the person was told last when it went to another computer: that is not asked again. */
+  told?: Told | undefined;
+  /** The last moves that brought it here. */
+  arrivals?: string[];
   /** Where the secrets are that the person gave for a file. Only where: the rest of what is known of them is nowhere. */
   secrets?: { path: string; name: string }[];
   /** The id that a page gave the last prompt the agent began with. */
@@ -99,6 +112,32 @@ export type SessionRecord = AgentRecord & {
   /** Its agent was left to the next node, by this key (acp/agent-host.ts), in the middle of a turn or beside one. */
   held?: { key: string; at: number; inTurn: boolean } | undefined;
 };
+
+/**
+ * How a chat was when it went on at another computer, or came from there. `move`: that time, and `seq`: the last entry of
+ * its own log that the other one knows of. The rest is its folder: `FolderState` of `server/moving-git.ts`. Without a
+ * `tree` it was never there itself, but a chat that it goes on from: then `head` is the last commit that one has.
+ * `computer`: where that is. `agent`: which one worked in this one then. `env`: the hashes of files such as `.env` there,
+ * as they were when it had the same as the other one.
+ */
+export type Twin = {
+  move: string;
+  seq: number;
+  head: string;
+  branch: string;
+  tree?: string;
+  computer?: string | undefined;
+  agent?: string | undefined;
+  env?: Record<string, string> | undefined;
+};
+/** `to`: the computer. */
+export type Leaving = Twin & { tree: string; to: string };
+/** The computer of the last one: they are in the order in which it went. */
+export const lastPlaceOf = (twins: Record<string, Twin>): string | undefined => Object.values(twins).at(-1)?.computer;
+/** `stays`: in words. `env`: by path, how it was here and there. */
+export type Told = { stays: string[]; env: Record<string, string> };
+/** The `seq` of one after which the log was cut to before it was given. */
+export const CUT = -1;
 
 /**
  * The prompt of the person's that an agent is to go back to: before it. `seq`: where it was in the log. `words`: how it
@@ -115,6 +154,8 @@ export type KeptLater = { prompts: LaterPrompt[]; goOn?: { at?: number | undefin
 
 type SentFile = Extract<PromptContent, { type: "file" }>;
 type FileInPlace = Extract<PromptContent, { type: "path" }>;
+/** A file on its way to another computer. `path`: in the folder of these. `data`: base64. */
+type GivenFile = { of: "files" | "views" | "app-states"; path: string; data: string };
 type FileLink = Extract<ContentBlock, { type: "resource_link" }>;
 
 /** What a disk takes in one name, in bytes, with room for what an agent may add to it. */
@@ -277,6 +318,48 @@ export class SessionStore {
     }
     cpSync(this.filesOf(from), this.filesOf(to), { recursive: true });
     replaceFile(this.logOf(to), log.replaceAll(`/files/${from}/`, `/files/${to}/`));
+  }
+
+  /** What a chat brings from another computer: its log, and the files that names. */
+  receive(id: string, files: GivenFile[], log: string): void {
+    this.receiveFiles(id, files);
+    mkdirSync(join(this.#folder, id), { recursive: true, mode: 0o700 });
+    replaceFile(this.logOf(id), log);
+  }
+
+  #placesOf(id: string): Record<GivenFile["of"], string> {
+    const [views, states] = ["views", "app-states"].map((name) => join(this.#folder, id, name));
+    return { files: this.filesOf(id), views: views!, "app-states": states! };
+  }
+
+  receiveFiles(id: string, files: GivenFile[]): void {
+    const places = this.#placesOf(id);
+    for (const { of, path, data } of files) {
+      const file = join(places[of], path);
+      if (!file.startsWith(places[of] + sep)) throw new Error("A file of this chat has no place here");
+      mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+      writeFileSync(file, Buffer.from(data, "base64"), { mode: 0o600 });
+    }
+  }
+
+  /** What `receive` takes on another computer, of what this part of the log names. Throws when it is too many bytes. */
+  filesToGive(id: string, log: string, most: number): GivenFile[] {
+    const places = this.#placesOf(id);
+    let bytes = 0;
+    return (["files", "views", "app-states"] as const).flatMap((of) => {
+      if (!existsSync(places[of])) return [];
+      return readdirSync(places[of], { recursive: true, withFileTypes: true }).flatMap((one) => {
+        if (!one.isFile()) return [];
+        const file = join(one.parentPath, one.name);
+        // Each file of a prompt is in a folder of its own, and what is of an App is kept under a name that the log has.
+        const [name = ""] = file.slice(places[of].length + 1).split(sep);
+        if (!log.includes(name.replace(/\.json$/, ""))) return [];
+        bytes += statSync(file).size;
+        if (bytes > most) throw new Error("The files that were sent in this chat are too large to go along");
+        const path = file.slice(places[of].length + 1).replaceAll(sep, "/");
+        return [{ of, path, data: readFileSync(file).toString("base64") }];
+      });
+    });
   }
 
   /** Keeps an App's page with the session, once however often it is shown. */

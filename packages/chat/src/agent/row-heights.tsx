@@ -393,7 +393,7 @@ export const agentSamples = {
   summary: heightSample(row({ kind: "notice", tone: "info", title: "Sample", summary: "done" })),
   failed,
   branched: heightSample(
-    row({ kind: "notice", tone: "info", title: "Sample", chat: { id: "sample", title: "Sample" } }),
+    row({ kind: "notice", tone: "info", title: "Sample", chat: { id: "sample", name: "Sample", isElsewhere: false } }),
   ),
   plan,
   line: heightSample(tool([])),

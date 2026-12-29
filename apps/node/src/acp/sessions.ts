@@ -8,11 +8,14 @@ import {
   type PromptContent,
   type ScheduledTask,
   type Session,
+  type SessionEvent,
+  type SessionState,
   type SignInPage,
 } from "@veynode/protocol";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { nextTitle } from "../bench/terminals";
 import { wslLine } from "../bench/wsl";
@@ -452,8 +455,27 @@ export class Sessions {
     return id;
   }
 
+  /** The folders of all chats and terminals, the one used last first. */
+  foldersUsed(): string[] {
+    const used = this.list().filter(({ noFolder }) => !noFolder);
+    return used.toSorted((a, b) => b.updatedAt - a.updatedAt).map(({ cwd }) => cwd);
+  }
+
+  /** What of a chat does not go along to another computer, in words. */
+  async staysOf(id: string): Promise<string[]> {
+    const sides = this.list().filter(({ parentSessionId }) => parentSessionId === id);
+    const tasks = this.#around.scheduled.all().filter(({ chat, next }) => chat === id && next !== undefined);
+    return [
+      ...(await this.withAgent(id).stays()),
+      ...sides.map(({ title }) => `the side chat “${title}”`),
+      ...tasks.map(({ name }) => `the scheduled task “${name}”`),
+    ];
+  }
+
   /** Has a scheduled task go on in a chat that is there. `run`: the id of what is sent. */
   goOnIn(chat: string, text: string, run: string): string {
+    const { goneTo } = this.withAgent(chat);
+    if (goneTo !== undefined) throw new Error(`Its chat goes on ${goneTo} now. Schedule it there`);
     this.withAgent(chat).promptDue([{ type: "text", text }], run);
     return chat;
   }
@@ -763,6 +785,65 @@ export class Sessions {
     return { session: added.session, prompt };
   }
 
+  /** A chat from another computer goes on here, in this folder. Its agent, or another one of here, is told all of it. */
+  take(
+    { from, title, agent, by, config, icon, files, named }: Params<"session/take">,
+    { cwd, top, log, left }: { cwd: string; top: string; log: string; left: string[] },
+  ): Session {
+    const here = this.#agents.installed();
+    const isHere = (wanted: string | undefined) => here.find(({ id }) => id === wanted);
+    const program = this.#programOf((isHere(by) ?? isHere(agent) ?? here[0])?.id ?? agent);
+    const now = Date.now();
+    const id = crypto.randomUUID();
+    const record: SessionRecord = {
+      session: { id, agent: program.id, cwd, title, icon, status: "idle", createdAt: now, updatedAt: now },
+      renamed: true,
+      agentSessionId: null,
+      seen: 0,
+      // What another agent is set to means nothing to this one, least of all what it may do.
+      state: { config: program.id === agent ? (config as SessionState["config"]) : [], commands: [], usage: null },
+    };
+    try {
+      this.#store.receive(
+        id,
+        files,
+        renamed(log, [[named.files, this.#store.filesOf(id)], ...named.tops.map((one) => [one, top] as const)]),
+      );
+      this.#store.save(record);
+      const added = this.#add(program, record);
+      added.begunFrom({ id: from.sessionId, title }, { computer: from.computer, left });
+      this.#listener.onSession(added.session);
+      added.prepare();
+      return added.session;
+    } catch (error) {
+      if (this.#sessions.has(id)) this.remove(id);
+      else this.#store.remove(id);
+      throw error;
+    }
+  }
+
+  /** The same for a chat that was here before: `log` has what was said since, and it goes on where it was. */
+  takeBack(
+    id: string,
+    { from, title, agent, by, icon, files, named }: Params<"session/take">,
+    { top, log, left }: { top: string; log: string; left: string[] },
+  ): Session {
+    const chat = this.withAgent(id);
+    chat.mustBeDone();
+    const text = renamed(log, [
+      [named.files, this.#store.filesOf(id)],
+      ...named.tops.map((one) => [one, top] as const),
+    ]);
+    const events = text.split("\n").flatMap((line) => (line ? [JSON.parse(line) as SessionEvent] : []));
+    this.#store.receiveFiles(id, files);
+    chat.comesBack(events, { id: from.sessionId, title, icon }, { computer: from.computer, left });
+    this.archive(id, false);
+    const wanted = this.#agents.installed().find((one) => one.id === (by ?? agent));
+    if (wanted && wanted.id !== chat.session.agent) this.changeAgent(id, wanted.id);
+    else chat.prepare();
+    return chat.session;
+  }
+
   /** "Fix it", "Fix it (2)", "Fix it (3)". */
   #nextTitle(title: string): string {
     const name = title.replace(/ \(\d+\)$/, "");
@@ -939,4 +1020,19 @@ const withFolders = (folders: string[] = []): Pick<Session, "folders"> =>
 function checkFolder(path: string): void {
   if (!isAbsolute(path) || !statSync(path, { throwIfNoEntry: false })?.isDirectory())
     throw new Error(`${path} is not a folder`);
+}
+
+/**
+ * A log with other places in the place of those, as paths and as addresses of files. A folder whose name only begins the
+ * same is another one.
+ */
+function renamed(log: string, places: (readonly [from: string, to: string])[]): string {
+  const inJson = (text: string) => JSON.stringify(text).slice(1, -1);
+  let text = log;
+  for (const [from, to] of places)
+    for (const as of [(path: string) => path, (path: string) => pathToFileURL(path).href]) {
+      const wanted = new RegExp(`${RegExp.escape(inJson(as(from)))}(?![\\w-]|\\.\\w)`, "g");
+      text = text.replace(wanted, () => inJson(as(to)));
+    }
+  return text;
 }

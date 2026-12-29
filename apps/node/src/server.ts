@@ -94,6 +94,7 @@ import { Given } from "./server/given";
 import { Notices } from "./server/notices";
 import { type NoticeProgram, SystemNotices } from "./server/system-notices";
 import { isPushService, MOST_PUSHED, pushed, pushTo } from "./server/push";
+import { Moving } from "./server/moving";
 import { Others } from "./server/others";
 import { projectOf, sameProject } from "./server/projects";
 import { RelayLine } from "./server/relay-line";
@@ -634,6 +635,8 @@ export function serve(options: ServerOptions) {
 
   /** Later than the sessions, which may say something while they are read. */
   let tray: Tray | undefined;
+  /** Not there while the sessions are read: it looks at them itself then. */
+  let moving: Moving | undefined;
   const sessions = new Sessions(
     {
       agents,
@@ -674,6 +677,7 @@ export function serve(options: ServerOptions) {
         tray?.tell(sessions.list());
         // It may change the session once more.
         notices.hear(session);
+        moving?.hear(session);
       },
       onState: (sessionId, state) => {
         const { usage, bench } = state;
@@ -685,6 +689,7 @@ export function serve(options: ServerOptions) {
           send(socket, { event: "state", sessionId, state: now });
         }
         if (bench || state.tasks) lookAtRunning(sessionId);
+        if (state.tasks) moving?.look(sessionId);
         // Every page shows them.
         if (bench && sessionId === sessions.global.session.id)
           for (const socket of sockets) send(socket, { event: "global", bench: benchFor(socket, bench) });
@@ -702,6 +707,28 @@ export function serve(options: ServerOptions) {
       },
     },
   );
+
+  const mover = new Moving({
+    ...{ sessions, store: store, name },
+    nameOf: (id) => devices.list().find((one) => one.id === id)?.name ?? "that computer",
+    device: () => options.account.now()?.identity.publicKey,
+    agents: () => agents.installed(),
+    // It is made later than this.
+    elsewhere: {
+      doing: async (chat) => await following.doing(chat),
+      catchUp: async (chat) => await following.catchUp(chat),
+    },
+    ask: (...asked) => others.ask(...asked),
+    isOnline: (id) => devices.list().some((one) => one.id === id && one.online),
+    stayAwake: (id, why) => awake.set(`move ${id}`, why === "works", why === "asks"),
+    onGone: (id, taken, computer, changed) =>
+      notices.gone(id, {
+        ...{ sessionId: taken.id, title: taken.title },
+        body: changed
+          ? `Goes on at ${computer} now, without what has changed in its folder on ${name()} since.`
+          : `Goes on at ${computer} now. You can close ${name()}.`,
+      }),
+  });
 
   sessions.adoptRuns((task) => scheduled.find(task) !== undefined);
   scheduled.start();
@@ -734,9 +761,13 @@ export function serve(options: ServerOptions) {
       for (const socket of sockets) if (!socket.data.remote) send(socket, told);
       localhosts.keep(devices.list().map(({ id }) => id));
       toolsMayChange();
+      mover.look();
     },
     onOff: confirm,
   });
+  // Not before: it asks which of them are there.
+  moving = mover;
+  mover.look();
   const devicesNow = () => ({ computers: devices.list(), here: devices.here, controlled: devices.controlled });
   /** Agents have tools for the apps of this computer where they may use it, and can name another one where there is one. */
   const toolsNow = () => `${computer.isOffered} ${devices.list().length > 0}`;
@@ -834,6 +865,7 @@ export function serve(options: ServerOptions) {
         scheduled.isDueWithin(DUE_MS) ||
         serversForOthers.isAtWork ||
         copying.isAtWork ||
+        mover.isAtWork ||
         moves > 0 ||
         given !== undefined,
       endsToo: options.updater.endsAll ? async () => sessions.withTerminals(await options.terminals.busy()) : undefined,
@@ -1049,6 +1081,20 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "session/branch": ({ sessionId, seq }) => sessions.branch(sessionId, seq),
+    "session/move": async (params) => await mover.move(params),
+    "session/move_when_done": async (params) => {
+      await mover.plan(params);
+      return null;
+    },
+    "session/move_back": async (params) => await mover.moveBack(params),
+    "session/stay": ({ sessionId }) => {
+      mover.stay(sessionId);
+      return null;
+    },
+    "session/places": async (params) => await mover.places(params),
+    "session/find_copy": async (params) => await mover.findCopy(params),
+    "session/take": async (params) => await mover.take(params),
+    "session/taken": async ({ move }) => await mover.taken(move),
     "session/cancel": async ({ sessionId, stay }) => {
       await sessions.withAgent(sessionId).cancel(stay ? "stop" : "send");
       return null;
@@ -1605,11 +1651,7 @@ export function serve(options: ServerOptions) {
     "folder/list": (params) => listFolders(params.path),
     "folder/create": (params) => createFolder(params.path, params.name),
     "folder/project": (params) => projectOf(params.path),
-    "folder/same": (params) => {
-      const used = sessions.list().filter(({ noFolder }) => !noFolder);
-      const folders = used.toSorted((a, b) => b.updatedAt - a.updatedAt).map(({ cwd }) => cwd);
-      return sameProject(params, folders);
-    },
+    "folder/same": (params) => sameProject(params, sessions.foldersUsed()),
     "folder/icon": (params) => {
       folderIcons.set(params.path, params.icon);
       toAll({ event: "folder_icons", folderIcons: folderIcons.all() });
@@ -1692,6 +1734,7 @@ export function serve(options: ServerOptions) {
       config: config.get(),
       computerUse: computer.using,
       hasScreen: computer.isThere,
+      device: options.account.now()?.identity.publicKey,
       name: thisComputer(),
       system: SYSTEM,
       hasDesktop: hasDesktop(),
@@ -1777,6 +1820,7 @@ export function serve(options: ServerOptions) {
       config.close();
       drafts.close();
       notices.stop();
+      mover.close();
       copying.close();
       clearTimeout(given);
       shots.watch(false);

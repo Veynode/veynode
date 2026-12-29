@@ -56,6 +56,8 @@ export type NodeView = {
   computerUse: ComputerUse | null
   /** What the system of its computer calls it. Empty until it said so. For a person it is the name of its `Place`. */
   name: string
+  /** Its id in the account. Undefined without one, until it said so, and from one before 129. */
+  device: string | undefined
   /** Undefined until it said so, and from one before 0.2.0-beta.22. */
   system: DesktopSystem | undefined
   /** Undefined until it said so. */
@@ -105,6 +107,7 @@ export const nothingYet: NodeView = {
   config: defaultConfig,
   computerUse: null,
   name: "",
+  device: undefined,
   system: undefined,
   hasDesktop: undefined,
   canPreventSleep: false,
@@ -151,6 +154,7 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
         config: wholeConfig(event.config),
         computerUse: event.computerUse,
         name: event.name,
+        device: event.device,
         system: event.system,
         hasDesktop: event.hasDesktop,
         canPreventSleep: event.canPreventSleep ?? false,

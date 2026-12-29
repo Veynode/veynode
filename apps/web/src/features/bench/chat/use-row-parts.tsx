@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query"
-import type { DrawLinkedPicture, DrawPicture, DrawPoster, DrawVideo, RowParts } from "@veynode/chat"
+import type { DrawComputer, DrawLinkedPicture, DrawPicture, DrawPoster, DrawVideo, RowParts } from "@veynode/chat"
 import { isWaiting, type ShownItem, type ToolItem } from "@veynode/chat/log"
 import { type Answer, mediaType, type Session, SIGN_IN_WAYS_SINCE } from "@veynode/protocol"
 import { useCallback, useMemo } from "react"
@@ -14,6 +14,7 @@ import { tell } from "../../../shell/tell"
 import { useOpenMedia } from "../file/FileMedia"
 import { wholeQuery } from "../queries"
 import { useOpenTab } from "../use-tabs"
+import { ComputerOf } from "./ComputerOf"
 import { LinkedPicture } from "./LinkedPicture"
 import { NamedPicture } from "./NamedPicture"
 import { useOpenPicture } from "./PictureOverlay"
@@ -85,6 +86,7 @@ export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Sess
     (path, pressed) => <VideoInPlace key={path} chat={sessionId} path={path} pressed={pressed} />,
     [sessionId],
   )
+  const drawComputer = useCallback<DrawComputer>((chat) => <ComputerOf chat={chat} />, [])
   const onMedia = useOpenMedia(sessionId)
   const phone = useMode() === "stack"
   const onShown = useCallback(
@@ -110,5 +112,6 @@ export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Sess
     drawLinked,
     drawPoster,
     drawVideo,
+    drawComputer,
   }
 }

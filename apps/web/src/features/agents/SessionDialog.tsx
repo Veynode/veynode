@@ -5,6 +5,7 @@ import {
   ArchiveRestoreIcon,
   BotIcon,
   CopyIcon,
+  AppWindowIcon,
   CopyPlusIcon,
   FlagIcon,
   LaptopIcon,
@@ -27,6 +28,7 @@ import { useArchive } from "./use-archive"
 import { useContinue } from "./use-continue"
 import { useDuplicate } from "./use-duplicate"
 import { useFind } from "./use-find"
+import { useOwnWindow } from "./use-own-window"
 import { usePin } from "./use-pin"
 
 /** What can be done with a session, as a dialog, for a phone. */
@@ -39,6 +41,7 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
   const move = useContinue(session)
   const find = useFind(session)
   const pin = usePin(session)
+  const openWindow = useOwnWindow(session)
   const where = useWhere()
   // Then its agent is changed in the composer, and what is only about its row in the list is not here.
   const isOpen = useStackState().stack.some(
@@ -58,6 +61,16 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
               onClick={() => {
                 close()
                 pin.change()
+              }}
+            />
+          )}
+          {openWindow && (
+            <Action
+              icon={<AppWindowIcon />}
+              name={NAMES.window}
+              onClick={() => {
+                close()
+                openWindow()
               }}
             />
           )}

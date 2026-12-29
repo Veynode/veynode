@@ -8,12 +8,12 @@ import type { AroundWindows } from "../../bench/web/pages";
 import { HERE } from "./browsing";
 
 /**
- * What Windows shows of Veynode outside of its window: a dot on its icon in the taskbar, and the menu of that. The menu
+ * What Windows shows of Veynode outside of its windows: a dot on its icon in the taskbar, and the menu of that. The menu
  * stays while nothing of Veynode runs, so what is pressed in it starts a command (`vn show`).
  */
 let outside: (AroundWindows & { taskbar: boolean }) | undefined;
 let chats: TaskbarChats = { waiting: 0, done: 0, recent: [] };
-let marked: BrowserWindow | undefined;
+let marked: BrowserWindow[] = [];
 
 /** By the id Windows knows all of this for one app: its windows, its entry in the Start menu, its notifications. */
 export function identify(its: AroundWindows & { taskbar: boolean }): void {
@@ -30,7 +30,7 @@ export function identify(its: AroundWindows & { taskbar: boolean }): void {
         shell.writeShortcutLink(own.entry, "update", { ...entry, appUserModelId: own.id });
     }
   }
-  mark();
+  markAll();
   setMenuOfIcon();
 }
 
@@ -71,23 +71,28 @@ export function giveDetails(window: BrowserWindow): void {
   });
 }
 
-export function setChats(window: BrowserWindow, now: TaskbarChats): void {
-  marked = window;
-  if (outside?.taskbar && now.waiting > chats.waiting && !window.isFocused()) window.flashFrame(true);
+/** `windows`: the one that was used last first. */
+export function setChats(windows: BrowserWindow[], now: TaskbarChats): void {
+  marked = windows;
+  if (outside?.taskbar && now.waiting > chats.waiting && !windows.some((one) => one.isFocused()))
+    windows[0]?.flashFrame(true);
   const isSame = JSON.stringify(now.recent) === JSON.stringify(chats.recent);
   chats = now;
-  mark();
+  markAll();
   if (!isSame) setMenuOfIcon();
 }
 
-function mark(): void {
-  if (!marked || marked.isDestroyed()) return;
+const markAll = () => marked.forEach(mark);
+
+/** Each window has a mark of its own, though Windows shows one icon for all. */
+export function mark(window: BrowserWindow): void {
+  if (window.isDestroyed()) return;
   const { waiting, done } = chats;
   const waits = `${waiting} ${waiting === 1 ? "chat waits" : "chats wait"} for you`;
-  if (!outside?.taskbar) marked.setOverlayIcon(null, "");
-  else if (waiting > 0) marked.setOverlayIcon(dot(WAITING), waits);
-  else if (done > 0) marked.setOverlayIcon(dot(DONE), `${done} done`);
-  else marked.setOverlayIcon(null, "");
+  if (!outside?.taskbar) window.setOverlayIcon(null, "");
+  else if (waiting > 0) window.setOverlayIcon(dot(WAITING), waits);
+  else if (done > 0) window.setOverlayIcon(dot(DONE), `${done} done`);
+  else window.setOverlayIcon(null, "");
 }
 
 function setMenuOfIcon(): void {

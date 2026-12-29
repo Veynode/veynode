@@ -98,7 +98,7 @@ export function Desktop({
   notice?: ReactNode
   onBack: (() => void) | undefined
 }) {
-  const { id, name, node: there } = place
+  const { name, node: there } = place
   /** The keys that leave the picture: see `useHands`. */
   const leaving = written("Shift+Esc", isMac())
   const root = useRef<HTMLDivElement>(null)
@@ -236,7 +236,7 @@ export function Desktop({
     const one = openScreen(
       there.desktop,
       picture,
-      { control, comesBack, display, far: HOSTED ? id : undefined },
+      { control, comesBack, display, far: HOSTED ? place.id : undefined },
       {
         sized: (now) => {
           size.current = now

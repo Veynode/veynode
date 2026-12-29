@@ -25,7 +25,7 @@ import {
   SquareTerminalIcon,
   UnplugIcon,
 } from "lucide-react"
-import { createContext, use, useState } from "react"
+import { createContext, type ReactNode, use, useState } from "react"
 
 import { Elapsed } from "../parts/Elapsed"
 import { useKept } from "../parts/kept"
@@ -44,6 +44,10 @@ export const SignInContext = createContext<OnSignIn | null>(null)
 
 /** Goes to another chat, by its id. */
 export const ChatContext = createContext<((id: string) => void) | null>(null)
+
+/** Draws the icon of the computer where another chat is. */
+export type DrawComputer = (chat: { id: string; name: string }) => ReactNode
+export const DrawComputerContext = createContext<DrawComputer | null>(null)
 
 /** Opens what chooses the model. */
 export const ChangeModelContext = createContext<(() => void) | null>(null)
@@ -82,6 +86,7 @@ export function NoticeLine({ item }: { item: NoticeItem }) {
   const { tone, title, detail, chat } = item
   const [open, setOpen] = useWords(item)
   const goTo = use(ChatContext)
+  const drawComputer = use(DrawComputerContext)
   if (item.summary)
     return (
       <Marker variant="separator" data-status={item.summary} className="py-2 text-sm tabular-nums">
@@ -97,7 +102,7 @@ export function NoticeLine({ item }: { item: NoticeItem }) {
   if (chat)
     return (
       <div data-slot="branched">
-        {chat.isElsewhere ? <LaptopIcon aria-hidden /> : <GitBranchIcon aria-hidden />}
+        {chat.isElsewhere ? (drawComputer?.(chat) ?? <LaptopIcon aria-hidden />) : <GitBranchIcon aria-hidden />}
         <span>{title}</span>
         {goTo ? (
           <button type="button" onClick={() => goTo(chat.id)}>

@@ -91,6 +91,7 @@ export function AgentTranscript({
   shows,
   sent,
   onChat,
+  drawComputer,
   onRetry,
   onSignIn,
   onChangeModel,
@@ -174,6 +175,7 @@ export function AgentTranscript({
         onShown,
         sent,
         onChat,
+        drawComputer,
       }}
     >
       <CommandsContext value={commands}>

@@ -46,8 +46,8 @@ const NOT_BACK = {
 
 const ENV_CHANGES = {
   new: "Git ignores it, and it may have keys in it",
-  changed: "With the one from here, which has changed",
-  both: "Both have changed: what is new there is lost",
+  changed: "With the one from here",
+  both: "What is new there would be lost",
 } satisfies Record<EnvChange["is"], string>
 
 /**
@@ -182,6 +182,20 @@ function Choices({ session, move, place, close }: ChoicesProps) {
           </p>
         )}
         {found && found.asks.length > 0 && <p className="px-3.5 text-sm break-words">{found.asks.join(" ")}</p>}
+        {/* Before the folders: on a phone it would be out of sight, and it is what the person is asked. */}
+        {changes.length > 0 && (
+          <Actions>
+            {changes.map(({ path, is }) => (
+              <SwitchAction
+                key={path}
+                name={is === "new" ? `Bring ${path} along` : `Replace ${path} there`}
+                detail={ENV_CHANGES[is]}
+                checked={replaced.includes(path)}
+                onChange={(on) => setReplaced((all) => (on ? [...all, path] : all.filter((one) => one !== path)))}
+              />
+            ))}
+          </Actions>
+        )}
         <Actions>
           {back && (
             <Action
@@ -228,17 +242,8 @@ function Choices({ session, move, place, close }: ChoicesProps) {
             onClick={() => setAsks("agent")}
           />
         </Actions>
-        {(env.length > 0 || changes.length > 0 || command) && (
+        {(env.length > 0 || command) && (
           <Actions>
-            {changes.map(({ path, is }) => (
-              <SwitchAction
-                key={path}
-                name={is === "new" ? `Bring ${path} along` : `Replace ${path} there`}
-                detail={ENV_CHANGES[is]}
-                checked={replaced.includes(path)}
-                onChange={(on) => setReplaced((all) => (on ? [...all, path] : all.filter((one) => one !== path)))}
-              />
-            ))}
             {env.length > 0 && (
               <SwitchAction
                 name={env.length === 1 ? `Bring ${env[0]} along` : "Bring env files along"}

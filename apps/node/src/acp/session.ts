@@ -902,12 +902,14 @@ export class AgentSession extends BaseSession implements Correspondent {
   async stays(): Promise<string[]> {
     const { folders = [] } = this.session;
     const { goal } = this.record.state;
-    const hasTerminal = this.bench.state.tabs.some(({ kind }) => kind === "terminal");
-    const runs = hasTerminal && (await this.terminals.hasWork().catch(() => true));
+    const terminals = this.bench.state.tabs.filter(({ kind }) => kind === "terminal");
+    const runs = terminals.length > 0 && (await this.terminals.hasWork().catch(() => true));
+    // Nobody misses the one in which packages were installed, once that is over.
+    const hasOwn = terminals.some(({ id }) => id !== this.record.installedIn);
     return [
       ...folders,
       ...(goal ? [`its goal (${beginning(goal.objective, 100)})`] : []),
-      ...(runs ? ["what runs in its terminals"] : hasTerminal ? [IDLE_TERMINALS] : []),
+      ...(runs ? ["what runs in its terminals"] : hasOwn ? [IDLE_TERMINALS] : []),
     ];
   }
 

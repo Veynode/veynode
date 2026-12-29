@@ -27,7 +27,7 @@ Code imports from its own layer and the ones below it: never upwards, never side
 3. `shell/`: the frame, and the parts every page shares.
 4. `data/`: the stores, and the only connection to the node; it draws nothing. `navigation.ts`: the page stack.
 
-**`apps/node/src`**, top first: `main.ts` and `main/` (each command, and the gateway of one's own) → `server.ts` (the WebSocket: a line for each request, no logic) and `server/` (the other computers) → `acp/` (agents and their sessions) → `mcp/` (MCP servers and their Apps) → `bench.ts` and `bench/` (its terminals, the desktop, web pages), `folders.ts` → `store/` (what is on disk), `programs.ts` (what is installed).
+**`apps/node/src`**, top first: `main.ts` and `main/` (each command, and the gateway of one's own) → `server.ts` (the WebSocket, and what holds the parts together) and `server/` (the other computers; in `answers/` a line for each request, no logic) → `acp/` (agents and their sessions) → `mcp/` (MCP servers and their Apps) → `bench.ts` and `bench/` (its terminals, the desktop, web pages), `folders.ts` → `store/` (what is on disk), `programs.ts` (what is installed).
 
 **`apps/git/src`**: `main.ts` → `page/` (runs in a browser), `server/` → `git.ts`.
 
@@ -35,7 +35,7 @@ Code imports from its own layer and the ones below it: never upwards, never side
 
 ## Where a change goes
 
-- **A request to the node**: its schema in `packages/protocol/src/requests.ts`, then `bun run typecheck` names the next file (`Results` in `messages.ts`, the answer in `server.ts`). It raises `PROTOCOL_VERSION`; what changes a request or an event that is there, `OLDEST_PROTOCOL` too: [README](packages/protocol/README.md#messages). Pages read what the node keeps telling with the hooks of `data/node.ts`; what they ask once is a query in the `queries.ts` of their feature, or a `nodeMutation` of `data/queries.ts` (react-query).
+- **A request to the node**: its schema in `packages/protocol/src/requests.ts`, then `bun run typecheck` names the next file (`Results` in `messages.ts`, the answer in the file of `apps/node/src/server/answers/` for its kind, or in `server.ts`). It raises `PROTOCOL_VERSION`; what changes a request or an event that is there, `OLDEST_PROTOCOL` too: [README](packages/protocol/README.md#messages). Pages read what the node keeps telling with the hooks of `data/node.ts`; what they ask once is a query in the `queries.ts` of their feature, or a `nodeMutation` of `data/queries.ts` (react-query).
 - **A setting of the computer**: `Config` and its default in `packages/protocol/src/config.ts`, a line in `settings` of `requests.ts`, a row in `features/settings/`.
 - **State**: what one component uses is its `useState`. What several share is a jotai atom beside them; one that is still there next time is a `savedAtom` of `shell/use-saved.ts`.
 - **A page**: a file in `routes/` like `new.tsx`: its code loads after the first script, which every page waits for. The page itself is in `features/`. Then `bun run --cwd apps/web build` writes `routeTree.gen.ts`; never edit that by hand.
@@ -55,7 +55,7 @@ Code imports from its own layer and the ones below it: never upwards, never side
 ## Fast, and with few tokens
 
 - Read only what the task touches; the layers above say where that is. `ARCHITECTURE.md` (local, not in git) is for a new workspace or a new folder in `src`, a README for changing that package.
-- While working: `bun run test <path>` for what you changed (a bare `bun test` also finds the mockups). Once, at the end: `bun run check`, which runs everything in seconds and prints only what failed. `bun run fmt` formats.
+- While working: `bun run test <path>` for what you changed (a bare `bun test` also finds the mockups). Once, at the end: `bun run check`, which runs everything, for some minutes on a busy computer, and prints only what failed. `bun run fmt` formats.
 - Test only logic that can go wrong unseen (parsing, state, order, protocol, files, Git) and bugs you fixed: one test per behaviour, in `<module>.test.ts` beside the code. No tests for components, styles, texts, constants, types or thin wrappers; no snapshots; no sleeping, but fake timers or a condition.
 - Take a screenshot only when a layout changed: that page, at 390 and 1440 px.
 - Several sessions may work in this folder. An error in a file you did not touch is theirs: leave it and say so.

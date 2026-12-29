@@ -4,6 +4,7 @@ import { basename, dirname, join, parse } from "node:path";
 
 import { answerOf, find, isWindows } from "../programs";
 import { isThere, isWithin, refused, rooted } from "./on-disk";
+import { NO_BIN, NOT_KEPT, RECYCLE } from "./recycle-bin";
 
 /**
  * What went to the Trash. `at`: where it is in there, if the system lets that be known: from there it can come back.
@@ -26,21 +27,7 @@ const MAC_TRASH = `function run(paths) {
   }
   return JSON.stringify({ all });
 }`;
-/** On what can be unplugged, or is on another computer, Windows has no Recycle Bin and would delete for good. */
-const WINDOWS_TRASH = `$ErrorActionPreference = "Stop"
-Add-Type -AssemblyName Microsoft.VisualBasic
-[Console]::InputEncoding = [Text.Encoding]::UTF8
-$paths = [Console]::In.ReadToEnd() | ConvertFrom-Json
-foreach ($path in $paths) {
-  if (([IO.DriveInfo][IO.Path]::GetPathRoot($path)).DriveType -ne "Fixed") { exit 3 }
-}
-foreach ($path in $paths) {
-  if (Test-Path -LiteralPath $path -PathType Container) {
-    [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($path, "OnlyErrorDialogs", "SendToRecycleBin")
-  } else {
-    [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($path, "OnlyErrorDialogs", "SendToRecycleBin")
-  }
-}`;
+
 /** So many paths fit into one command. */
 const AT_ONCE = 100;
 const TRASH_MS = 60_000;
@@ -88,10 +75,12 @@ async function trashWithNotes(paths: string[]): Promise<Tried> {
   const before = new Set((await Promise.all(folders.map(notesIn))).flat());
   let why: string | undefined;
   if (isWindows) {
-    const command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", WINDOWS_TRASH];
+    const command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", RECYCLE];
     const said = await answerOf(command, process.env, TRASH_MS, { input: JSON.stringify(paths) });
-    if (said?.code === 3) throw new Error("This disk has no Recycle Bin. Delete it in the Explorer");
-    if (said?.code !== 0) why = "This could not go to the Recycle Bin";
+    if (said?.code === NO_BIN) throw new Error("This disk has no Recycle Bin. Delete it in the Explorer");
+    if (said?.code === NOT_KEPT)
+      why = "The Recycle Bin is too small for this or switched off. Delete it in the Explorer";
+    else if (said?.code !== 0) why = "This could not go to the Recycle Bin";
   } else {
     const gio = find("gio");
     if (!gio) throw new Error("This computer has no Trash. Delete it in a terminal");

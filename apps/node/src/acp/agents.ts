@@ -17,6 +17,7 @@ import {
   shell,
   withSearchPath,
 } from "../programs";
+import type { LastChosen } from "../store/last-chosen";
 import { antigravityQuota } from "./antigravity-quota";
 import type { Bridge } from "./bridge";
 import { type ClaudeContext, readClaudeContext } from "./claude-context";
@@ -67,9 +68,9 @@ export type AgentProgram = Agent & {
   isAdded?: true;
   /** It did not answer in a chat, as nobody is signed in. */
   onSignedOut?: () => void;
-  /** The model the person chose last. An agent of Veynode's own keeps that itself. */
-  lastModel?: () => string | undefined;
-  keepModel?: (model: string) => void;
+  /** How the person had it set last in a chat. `KnownAgents` keeps that for each of them. */
+  lastChosen?: () => LastChosen | undefined;
+  keepChosen?: (chosen: LastChosen) => void;
   /** Whether this computer has it. Without this it always does. */
   installed?: () => boolean;
   /** What only its adapter is asked for, of what the adapters can do beside ACP. */

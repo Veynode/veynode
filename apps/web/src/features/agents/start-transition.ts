@@ -1,3 +1,4 @@
+import { duration, wayMs } from "@veynode/ui"
 import { flushSync } from "react-dom"
 
 /**
@@ -8,14 +9,22 @@ import { flushSync } from "react-dom"
  */
 export async function startTransition(chat: string, change: () => void): Promise<void> {
   const show = () => writingOn(chat, change)
+  const bottomOf = (what: string) => document.querySelector(what)?.getBoundingClientRect().bottom ?? 0
   if (!("startViewTransition" in document)) return show()
   const root = document.documentElement
   root.dataset.starting = ""
-  const transition = document.startViewTransition(show)
+  const transition = document.startViewTransition(() => {
+    const page = `[data-chat="${CSS.escape(chat)}"]`
+    const from = bottomOf(`${page} [data-slot="composer-editor"]`)
+    show()
+    const to = bottomOf(`${page} [data-slot="transcript"] [aria-posinset="1"] [data-slot="message-content"]`)
+    root.style.setProperty("--starting-way", `${wayMs(from - to, duration.glide)}ms`)
+  })
   // The browser may skip the movement (a hidden tab); the chat is shown all the same.
   transition.ready.catch(() => {})
   await transition.finished.catch(() => {})
   delete root.dataset.starting
+  root.style.removeProperty("--starting-way")
 }
 
 /** The page of `chat` takes the place of one that looks the same: it has to be whole in its first frame (Talk.tsx). */

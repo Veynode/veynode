@@ -414,6 +414,8 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
 /* As a message sent in a chat (`lift` in @veynode/chat's lift.ts): it is the message from the first moment. */
 [data-starting]::view-transition-group(first-message) {
   z-index: 1;
+  /* Longer when it goes far: start-transition.ts. */
+  animation-duration: var(--starting-way, var(--dur-glide));
 }
 [data-starting]::view-transition-old(first-message) {
   display: none;
@@ -424,7 +426,7 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
 }
 /* That the agent thinks is said once the message has gone by. */
 [data-slot="starting-chat"] [data-slot="trace-line"] {
-  animation: chat-later var(--dur-tint) var(--ease-out) 160ms backwards;
+  animation: chat-later var(--dur-tint) var(--ease-out) calc(var(--starting-way, var(--dur-glide)) * 0.6) backwards;
 }
 @media (prefers-reduced-motion: reduce) {
   [data-starting]::view-transition-group(*) {

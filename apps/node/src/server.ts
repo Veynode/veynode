@@ -1144,7 +1144,7 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "session/configure": async (params, { data }) => {
-      await sessions.withAgent(params.sessionId).configure(params.configId, params.value);
+      await sessions.configure(params.sessionId, params.configId, params.value);
       if (data.draft?.id === params.sessionId) data.draft = configured(data.draft, params);
       return null;
     },

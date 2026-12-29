@@ -543,8 +543,8 @@ const pids = () => readFileSync(join(home, "pids"), "utf8").trim().split("\n").m
 /** Not one that has ended and that Bun has not heard of: see `ended` of programs.ts. */
 const runs = (pid: number) => /^[^Z]/.test(Bun.spawnSync(["ps", "-o", "stat=", "-p", `${pid}`]).stdout.toString());
 /** Waits for what no message tells. */
-async function eventually(holds: () => boolean): Promise<void> {
-  while (!holds()) await Bun.sleep(20);
+async function eventually(holds: () => boolean | Promise<boolean>): Promise<void> {
+  while (!(await holds())) await Bun.sleep(20);
 }
 /** The agent has written to its file. That is there a moment before what is in it. */
 const written = (name: string) =>
@@ -1862,6 +1862,32 @@ test("a new chat begins as the person had the last one, also after a restart, an
   await next.ask("session/open", { sessionId: id, after: 0 });
   await next.ask("session/prompt", { sessionId: id, prompt: text("model") });
   expect(await next.entry("update")).toMatchObject({ update: { content: { text: "large" } } });
+});
+
+test("a chat that waits for its first prompt gets the model chosen in another, unless it has one of its own", async () => {
+  const [one, two, three] = [await browser(), await browser(), await browser()];
+  const sessionId = await one.begin("hello");
+  const draft = async ({ ask }: typeof one, config: Record<string, string>) => {
+    const { id } = await ask("session/create", { agent: "fake", cwd: home, config });
+    await ask("session/open", { sessionId: id, after: 0 });
+    return id;
+  };
+  const open = await draft(two, {});
+  const own = await draft(three, { model: "small" });
+  const modelOf = async ({ ask }: typeof one, id: string) => {
+    const { state } = await ask("session/open", { sessionId: id, after: 0 });
+    return state.starting ? undefined : state.config.find(({ id: name }) => name === "model")?.currentValue;
+  };
+  await eventually(async () => (await modelOf(two, open)) === "small" && (await modelOf(three, own)) === "small");
+  await one.ask("session/configure", { sessionId, configId: "model", value: "large" });
+  await eventually(async () => (await modelOf(two, open)) === "large");
+  await two.ask("session/prompt", { sessionId: open, prompt: text("model") });
+  expect(await two.entry("update")).toMatchObject({ update: { content: { text: "large" } } });
+  await three.ask("session/prompt", { sessionId: own, prompt: text("model") });
+  expect(await three.entry("update")).toMatchObject({ update: { content: { text: "small" } } });
+  // One that has begun is left as it is.
+  await one.ask("session/configure", { sessionId, configId: "model", value: "small" });
+  expect(await modelOf(two, open)).toBe("large");
 });
 
 test("what an agent says before the first prompt is kept", async () => {

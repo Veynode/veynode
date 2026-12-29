@@ -317,6 +317,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   #draft: boolean;
   /** Settings to make once the agent is there. */
   #wanted: Setting[];
+  /** The settings that were chosen for this chat itself. */
+  readonly #ownSettings: Set<string>;
   #toBegin: Start | undefined;
   /** The context it has with its model, the least the agent said. */
   #window: { model: ReturnType<typeof modelOf>; size: number } | undefined;
@@ -443,6 +445,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#others = around.idle;
     this.#draft = draft !== undefined;
     this.#wanted = draft?.wanted ?? [];
+    this.#ownSettings = new Set(this.#wanted.map(([id]) => id));
     this.#toBegin = draft?.start;
     if (this.#toBegin?.changes === "never") record.onlyTells = true;
     this.#window = windowOf(record.state);
@@ -1451,10 +1454,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     return this.#questions.giveSecret(requestId, secret);
   }
 
-  async configure(configId: string, value: string | boolean): Promise<void> {
+  /** Whether the next chats begin with that too. */
+  async configure(configId: string, value: string | boolean): Promise<boolean> {
     if (this.#parent && configId === onlyReading(this.record.state.config)?.id)
       throw new Error("A side chat only reads");
     this.#toBegin = undefined;
+    this.#ownSettings.add(configId);
     try {
       await this.#withSession(({ agent }) => this.#setConfig(agent, configId, value));
       // From now on a plan is a plan.
@@ -1463,11 +1468,46 @@ export class AgentSession extends BaseSession implements Correspondent {
       const { config } = this.record.state;
       const category = config.find(({ id }) => id === configId)?.category;
       // A side chat is for a question in between.
-      if (!this.#parent && (category === "model" || category === "thought_level"))
-        this.#program.keepChosen?.(chosenIn(config));
+      const isKept = !this.#parent && (category === "model" || category === "thought_level");
+      if (isKept) this.#program.keepChosen?.(chosenIn(config));
+      return isKept;
     } finally {
       this.#restWhenIdle();
     }
+  }
+
+  /** The person has set another chat of this agent. One that waits for its first prompt is then as a new one would be. */
+  async followChosen(): Promise<void> {
+    if (!this.#draft || this.#parent || this.#task || this.#toBegin) return;
+    try {
+      await this.#withSession(({ agent }) => this.#setAsLast(agent, () => this.#draft && !this.#hasOwnModel));
+    } finally {
+      this.#restWhenIdle();
+    }
+  }
+
+  /** Whether its model, or how much that thinks, was chosen for this chat itself. */
+  get #hasOwnModel(): boolean {
+    return this.record.state.config.some(
+      ({ id, category }) => (category === "model" || category === "thought_level") && this.#ownSettings.has(id),
+    );
+  }
+
+  /** As the person had the last chat, as far as there still is that. */
+  async #setAsLast(agent: AgentConnection["agent"], isWanted = () => true): Promise<void> {
+    // In this order: how much it can think depends on the model.
+    for (const of of ["model", "thought_level"] as const) {
+      const same = sameAs(this.record.state.config, of, this.#program.lastChosen?.()?.[of]);
+      if (same && isWanted()) await this.#setUnlessSet(agent, same);
+    }
+  }
+
+  async #setUnlessSet(agent: AgentConnection["agent"], [id, value]: Setting): Promise<void> {
+    const now = this.record.state.config.find((option) => option.id === id);
+    if (now && now.currentValue !== value)
+      await this.#setConfig(agent, id, value).catch((error: unknown) =>
+        console.warn(`${this.#program.name} did not take ${id}:`, error),
+      );
   }
 
   /** Ends one thing it does in the background. The turn goes on. */
@@ -2184,21 +2224,9 @@ export class AgentSession extends BaseSession implements Correspondent {
       this.#agentSessionId = created.sessionId;
       this.#setState({ config: configOfNew(created) });
     }
-    const set = async ([id, value]: Setting) => {
-      const now = this.record.state.config.find((option) => option.id === id);
-      if (now && now.currentValue !== value)
-        await this.#setConfig(agent, id, value).catch((error: unknown) =>
-          console.warn(`${this.#program.name} did not take ${id}:`, error),
-        );
-    };
-    // A new chat begins as the person had the last one, as far as there still is that. What was chosen for this one comes after.
-    const last = sessionId || from || copied || back ? undefined : this.#program.lastChosen?.();
-    // In this order: how much it can think depends on the model.
-    for (const of of ["model", "thought_level"] as const) {
-      const same = sameAs(this.record.state.config, of, last?.[of]);
-      if (same) await set(same);
-    }
-    for (const one of wanted) await set(one);
+    // What was chosen for this one comes after.
+    if (!(sessionId || from || copied || back)) await this.#setAsLast(agent);
+    for (const one of wanted) await this.#setUnlessSet(agent, one);
     this.#wanted = [];
     if (this.#parent) await this.#onlyRead(agent);
     else if (this.#task) await this.#keepTo(agent, this.#task.changes);

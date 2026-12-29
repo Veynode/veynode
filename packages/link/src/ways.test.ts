@@ -38,6 +38,10 @@ function connect(isOff = () => false) {
     relayRate: Infinity,
     relayMs: RELAY_MS,
     lineMs: LINE_MS,
+    /** How long the other parts of a line take to open. */
+    widensMs: 300,
+    /** How long the first one takes. */
+    opensMs: 0,
     signalMs: () => RELAY_MS,
   };
   const dial: Dial = (on, starts) => {
@@ -54,16 +58,18 @@ function connect(isOff = () => false) {
       signal: (message) => {
         if (message === "offer") on.signal("answer");
         // One end always knows before the other.
-        later(() => own.isOpen && on.open());
+        setTimeout(() => later(() => own.isOpen && on.open()), net.opensMs);
       },
       send: (bytes) => {
         if (!own.isOpen) throw new Error("closed");
         const ms = Math.max(line.ms + leaves(bytes.length, net.rate), net.stillUntil - performance.now());
         setTimeout(() => line.isCut || (other()?.isOpen && other()!.on.hear(bytes)), ms);
       },
-      widen: () => {
+      widen: (then) => {
         line.widened.push(performance.now());
-        return false;
+        if (line.widened.length > 1 || !then) return false;
+        setTimeout(then, net.widensMs);
+        return true;
       },
       close: () => {
         own.isOpen = false;
@@ -141,9 +147,39 @@ test("a line to another network takes more of it at once when there is much to s
     }
     expect(openedAt).toBeGreaterThan(0);
     const [first = Infinity] = lines[0]!.widened;
-    if (isWidened) expect(first - openedAt).toBeLessThan(150);
+    // Before it is used: until then the relay has all.
+    if (isWidened) expect(first).toBeLessThan(openedAt);
     else expect(first).toBe(Infinity);
   }
+});
+
+test("a line that gets ready for much is waited for only so long, and may go before it is", async () => {
+  for (const goes of [false, true]) {
+    const { node, heard, lines, net } = connect();
+    Object.assign(net, { lineMs: 30, widensMs: 1_000_000 });
+    let openedAt: number | undefined;
+    for (let at = 0; at < 400; at++) {
+      node.wire.send(new Uint8Array(8000).fill(at / 2));
+      await pass(16);
+      if (goes && at === 200) for (const { on } of lines[0]!.ends) on.closed();
+      if (node.route("relay").by === "straight") openedAt ??= performance.now();
+    }
+    expect(lines[0]!.widened.length > 0).toBe(true);
+    expect(openedAt === undefined).toBe(goes);
+    await pass(500);
+    expect(heard.page.map((one) => one[0])).toEqual(Array.from({ length: 400 }, (_, at) => Math.floor(at / 2)));
+  }
+});
+
+test("a line that opens late does not get ready for so long that the other end gives it up", async () => {
+  const { node, lines, net } = connect();
+  Object.assign(net, { lineMs: 30, opensMs: 12_000, widensMs: 1_000_000 });
+  for (let at = 0; at < 1000; at++) {
+    node.wire.send(new Uint8Array(8000));
+    await pass(16);
+  }
+  expect(lines).toHaveLength(1);
+  expect(node.route("relay").by).toBe("straight");
 });
 
 test("a line that leads a longer way than the relay is given up, and one that is a little slower is not", async () => {

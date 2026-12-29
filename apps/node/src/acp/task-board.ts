@@ -49,6 +49,19 @@ export class TaskBoard {
     for (const [id, workflow] of left) this.#workflows.set(id, workflow);
   }
 
+  get heardAt(): [id: string, at: number][] {
+    return this.#tasks.heardAt;
+  }
+
+  set heardAt(left: [id: string, at: number][]) {
+    this.#tasks.heardAt = left;
+  }
+
+  /** Those that ran already at that time. */
+  begunBefore(at: number): BackgroundTask[] {
+    return this.#tasks.begunBefore(at);
+  }
+
   /** All that runs now. False when nothing did before either. */
   set(tasks: BackgroundTask[]): boolean {
     if (tasks.length === 0 && this.running.length === 0) return false;

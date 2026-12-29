@@ -14,6 +14,8 @@ export const endOf = (status: string): EndedTask["how"] =>
 export class BackgroundTasks {
   running: BackgroundTask[] = [];
   ended: EndedTask[] = [];
+  /** When each that runs was first heard of, by id: not every agent says when it began. */
+  #heardAt = new Map<string, number>();
   /** How those that are about to go from the list ended, by id: it is said just before. */
   readonly #ends = new Map<string, EndedTask["how"]>();
 
@@ -29,7 +31,24 @@ export class BackgroundTasks {
     // One can be taken up again.
     this.ended = [...this.ended.filter(({ id }) => !runs.has(id)), ...over].slice(-MOST_ENDED);
     this.running = running;
+    this.#heardAt = new Map(running.map(({ id }) => [id, this.#heardAt.get(id) ?? now]));
     this.#ends.clear();
+  }
+
+  /** For the next node, when the agent goes on there. */
+  get heardAt(): [id: string, at: number][] {
+    return [...this.#heardAt];
+  }
+
+  set heardAt(left: [id: string, at: number][]) {
+    this.#heardAt = new Map(left);
+  }
+
+  /** Those that ran already at that time. */
+  begunBefore(at: number): BackgroundTask[] {
+    return this.running.filter(
+      ({ id, startedAt = this.#heardAt.get(id) }) => startedAt !== undefined && startedAt < at,
+    );
   }
 
   ends(id: string, status: string): void {

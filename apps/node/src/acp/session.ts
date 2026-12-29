@@ -176,6 +176,8 @@ type Left = {
   asked: string[];
   tools: string[];
   workflows: TaskBoard["workflows"];
+  /** Not from a node before 0.2.13. */
+  tasksHeardAt?: TaskBoard["heardAt"];
   wakeup: number;
   next?: Wake | undefined;
   known: Known;
@@ -526,6 +528,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       asked: this.#questions.ofAgent,
       tools: [...this.#tools],
       workflows: this.#background.workflows,
+      tasksHeardAt: this.#background.heardAt,
       wakeup: this.#timers.wakeup,
       next: this.#timers.next,
       known: this.#known,
@@ -554,13 +557,14 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   #resume(taken: Taken): void {
-    const { turn, asked, tools, workflows, wakeup, next } = taken.state as Left;
+    const { turn, asked, tools, workflows, tasksHeardAt = [], wakeup, next } = taken.state as Left;
     if (this.over) return;
     this.#askedAt = turn.askedAt;
     this.#timers.wakeup = wakeup;
     this.#timers.next = next;
     for (const id of tools) this.#tools.add(id);
     this.#background.workflows = workflows;
+    this.#background.heardAt = tasksHeardAt;
     // What a tool of ours had asked is over with it. The agent asks the rest again, and that is still in the log.
     this.#questions.closeOld(asked);
     this.apps.endComing();
@@ -771,22 +775,26 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.prepare();
   }
 
+  #mustNotWork(): void {
+    if (this.#works || this.#goesOn)
+      throw new Error(`${this.#program.name} is still at work. Stop it first, or wait until it is done.`);
+  }
+
   #mustRest(): void {
     const { name } = this.#program;
-    if (this.#works || this.#goesOn)
-      throw new Error(`${name} is still at work. Stop it first, or wait until it is done.`);
+    this.#mustNotWork();
     if (this.#background.running.length > 0)
       throw new Error(`${name} still has something running in the background. Stop it first.`);
   }
 
   /** A prompt of the person's that can be sent once more, another way. */
-  #sentAt(seq: number): { at: number; content: ContentBlock[] } {
+  #sentAt(seq: number): { at: number; time: number; content: ContentBlock[] } {
     const { events } = this;
     const at = events.indexOf(seq);
     const event = at < events.length && events.is(at, "prompt") ? events.at(at) : undefined;
     if (event?.type !== "prompt" || event.seq !== seq || event.again || event.content.some(isLetter))
       throw new Error("This message is not there any more");
-    return { at, content: event.content };
+    return { at, time: event.at, content: event.content };
   }
 
   /** What was sent with it, for a composer. Its files stay where they are. */
@@ -798,12 +806,18 @@ export class AgentSession extends BaseSession implements Correspondent {
     });
   }
 
-  /** Sends this in the place of a prompt, as if nothing had come of that. What the agent did to files stays. */
+  /**
+   * Sends this in the place of a prompt, as if nothing had come of that: what runs in the background since then ends with
+   * the agent's process. What the agent did to files stays.
+   */
   edit(seq: number, content: PromptContent[], id: string): void {
     if (this.hasHeard(id)) return;
     if (this.#parent) throw new Error("What was said in a side chat cannot be changed");
-    const { at } = this.#sentAt(seq);
-    this.#mustRest();
+    const { at, time } = this.#sentAt(seq);
+    this.#mustNotWork();
+    // It would end as well, and the message has nothing to do with it.
+    const [older] = this.#background.begunBefore(time);
+    if (older) throw new Error(`“${older.title}” runs in the background since before this message. Stop it first.`);
     if (this.#queue.length > 0) throw new Error("Something else waits to be sent. Take it back first.");
     // First: if a file is not there, nothing has changed.
     const kept = this.#kept(content);
@@ -819,8 +833,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** All of its log, and what its agent knows of that: for another chat that goes on from here. */
   whole(): Pick<SessionRecord, "from" | "backTo" | "seen"> & { log: string } {
     if (this.#draft) throw new Error("This chat has not begun yet");
-    if (this.#works || this.#goesOn)
-      throw new Error(`${this.#program.name} is still at work. Stop it first, or wait until it is done.`);
+    this.#mustNotWork();
     const { agentSessionId, from, backTo, seen } = this.record;
     return { log: this.events.textBefore(), from: agentSessionId ?? from, backTo, seen };
   }

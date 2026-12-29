@@ -303,6 +303,8 @@ export class Moving {
     } catch (error) {
       if (this.#isClosed || !sessions.find(id)) return;
       if (error instanceof NotYet) return error.doing ? waitsFor(error.doing) : this.#looksAgain(id, SETTLE_MS);
+      // What it said of the project last is no more than that.
+      if (isOnline(plan.to)) chat.movesAfter(undefined);
       const change = isOnline(plan.to)
         ? { why: (error as Error).message, failed: true as const }
         : { why: notConnected(computer) };

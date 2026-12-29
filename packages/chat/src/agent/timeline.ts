@@ -31,6 +31,7 @@ import {
   videoLookOf,
   mentionsOf,
   type AskCard,
+  type Setup,
   askCardOf,
   metaOf,
   namedPictureOf,
@@ -260,6 +261,9 @@ export type Ask = {
   answer?: "allowed" | "declined" | "cancelled" | undefined
 }
 
+/** Its project came from another computer. */
+type SetupItem = Base & { kind: "setup"; setup: Setup }
+
 export type TimelineItem =
   | PromptItem
   | TextItem
@@ -271,6 +275,7 @@ export type TimelineItem =
   | QuestionItem
   | TakeoverItem
   | SecretItem
+  | SetupItem
   | ToolItem
 
 export const emptyTimeline: Timeline = { seq: 0, running: false, items: [] }
@@ -708,6 +713,8 @@ function add(timeline: Growing, event: SessionEvent): void {
         return { ...item, ...alone, app: { ...item.app, result } }
       })
     }
+    case "setup":
+      return push(timeline, { ...base, kind: "setup", setup: event.setup }, event.at)
     case "turn_end": {
       if (event.stopReason === "cancelled") stop(timeline)
       finish(timeline, event.at)

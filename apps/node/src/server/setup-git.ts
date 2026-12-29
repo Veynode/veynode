@@ -174,7 +174,7 @@ async function leftBehind(top: string): Promise<string[]> {
   return [...someOf(await hiddenIn(top)), ...stashed];
 }
 
-export function someOf(all: string[]): string[] {
+function someOf(all: string[]): string[] {
   const more = all.length - MOST_NAMED;
   return more > 1 ? [...all.slice(0, MOST_NAMED), `${more} more like these`] : all;
 }

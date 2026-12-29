@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { beginWith, choose, folderThere, type Folders, found, goTo, notFound } from "./project"
+import { beginWith, choose, folderThere, type Folders, found, goTo, missing, notFound } from "./project"
 
 const cwdIn = (folders: Folders) => folderThere(folders)?.cwd
 const begun = beginWith("mac", "/mac/shop")
@@ -69,4 +69,16 @@ test("no folder is no folder on every computer, both ways", () => {
   const none = choose(foundOn(begun, "mini", "/mini/shop"), undefined)
   expect(folderThere(goTo(none, "mac"))).toMatchObject({ cwd: undefined })
   expect(folderThere(goTo(goTo(none, "mac"), "mini"))).toMatchObject({ cwd: undefined })
+})
+
+test("one that can be brought is still the project there, and is looked for again when the person comes back", () => {
+  const asked = goTo(begun, "mini")
+  const without = missing(asked, asked)
+  expect(folderThere(without)).toMatchObject({ cwd: undefined, isMissing: true })
+  expect(without.project).toBe(begun.project)
+  expect(folderThere(goTo(goTo(without, "mac"), "mini"))).toBeUndefined()
+  // An answer to what was asked before that changes nothing.
+  expect(cwdIn(missing(choose(asked, "/mini/notes"), asked))).toBe("/mini/notes")
+  // To want no folder is a choice, though there is none.
+  expect(choose(without, undefined).project).toEqual({ on: "mini", cwd: undefined })
 })

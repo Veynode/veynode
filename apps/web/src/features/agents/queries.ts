@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query"
-import { type FoundChat, type SearchedUpTo, SEARCHES_CHATS, WSL_SINCE } from "@veynode/protocol"
+import { type FoundChat, type Params, type SearchedUpTo, SEARCHES_CHATS, WSL_SINCE } from "@veynode/protocol"
 
 import { type Place, placeKey } from "../../data/nodes"
 
@@ -44,6 +44,28 @@ export const placesQuery = (from: Place, sessionId: string, to: string, near: st
   queryOptions({
     queryKey: ["session-places", sessionId, to, near ?? null],
     queryFn: () => from.node.request("session/places", { sessionId, to, near }),
+    gcTime: 0,
+  })
+
+/** On which of these computers a project is, and in which folder, by `placeKey`. One that does not answer is left out. */
+export const haveQuery = (places: Place[], project: Params<"folder/same"> | undefined) =>
+  queryOptions({
+    queryKey: ["have-project", places.map(placeKey), project],
+    queryFn: async () => {
+      const asked = places.map(async (place) => {
+        const path = await place.node.request("folder/same", project!).catch(() => null)
+        return path === null ? [] : [[placeKey(place), path] as const]
+      })
+      return Object.fromEntries((await Promise.all(asked)).flat())
+    },
+    gcTime: 0,
+  })
+
+/** Where a project that is not on this computer would come. Asked anew each time: something may be there by now. */
+export const placeForQuery = (place: Place, about: Params<"project/place">) =>
+  queryOptions({
+    queryKey: ["project-place", placeKey(place), about],
+    queryFn: () => place.node.request("project/place", about),
     gcTime: 0,
   })
 

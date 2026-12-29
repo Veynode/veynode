@@ -4,9 +4,10 @@ import { useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
-import { computerName, folderName } from "../agents/folder-name"
-import { beginWith, choose, folderThere, type Folders, found, goTo, notFound } from "./project"
-import { canCompare, sameFolder } from "../agents/same-project"
+import { computerInWords, computerName, folderName } from "../agents/folder-name"
+import { canSetUp } from "../agents/about-project"
+import { beginWith, choose, folderThere, type Folders, found, goTo, missing, notFound } from "./project"
+import { canCompare, findProject } from "../agents/same-project"
 
 /** What was started last there, and not only to sign in to an agent or to install one. */
 export const lastOf = (sessions: Session[]) =>
@@ -18,6 +19,8 @@ export type ChosenFolder = {
   cwd: string | undefined
   /** While that computer is asked for the same project: the folder of the other one, which stands there until then. */
   standIn: { place: Place; path: string } | undefined
+  /** The project is not on that computer: where it can come from. `standIn` is there then, too. */
+  missing: { place: Place; path: string } | undefined
   /** The same for the same project, whatever its path is on each computer. */
   id: string
   choose: (cwd: string | undefined) => void
@@ -48,24 +51,31 @@ export function useFolder(place: Place, first: () => string | undefined): Chosen
   const from = placeOf(now)
   const asking = useRef<Promise<string | undefined>>(undefined)
   const ask = useEffectEvent(() => {
-    const isThere = from && project.cwd !== undefined ? sameFolder(queries, from, project.cwd, place) : undefined
-    asking.current = Promise.resolve(isThere)
-    void asking.current.then((cwd) =>
-      setFolders((later) =>
-        cwd === undefined ? notFound(later, { on, project }, lastThere()) : found(later, { on, project }, cwd),
-      ),
+    const asked = { on, project }
+    const isThere = from && project.cwd !== undefined ? findProject(queries, from, project.cwd, place) : undefined
+    const said = Promise.resolve(isThere)
+    asking.current = said.then((one) => (one?.is === "there" ? one.cwd : undefined))
+    void said.then((one) =>
+      setFolders((later) => {
+        if (one?.is === "there") return found(later, asked, one.cwd)
+        return one && from && canSetUp(from, place) ? missing(later, asked) : notFound(later, asked, lastThere())
+      }),
     )
   })
   useEffect(() => {
     if (waits) ask()
   }, [waits, on, project])
-  const shown = waits ? project.cwd : there.cwd
+  const elsewhere = waits || there.isMissing ? project.cwd : undefined
+  const shown = elsewhere ?? there?.cwd
+  const isMissing = there?.isMissing && from !== undefined && elsewhere !== undefined
   return {
     cwd: there?.cwd,
-    standIn: waits && project.cwd !== undefined ? { place: from ?? place, path: project.cwd } : undefined,
+    standIn: elsewhere === undefined ? undefined : { place: from ?? place, path: elsewhere },
+    missing: isMissing ? { place: from, path: elsewhere } : undefined,
     id: [...(there?.other ? [on, there.cwd] : [project.on, project.cwd]), shown && folderName(shown)].join("\n"),
     choose: (cwd) => setFolders((later) => choose(later, cwd)),
     settled: async () => {
+      if (there?.isMissing) throw new Error(`${folderName(shown ?? "")} is not on ${computerInWords(place)} yet`)
       if (there) return there.cwd
       const cwd = await asking.current
       if (cwd === undefined) throw new Error(`${folderName(shown ?? "")} was not found on ${computerName(place)}`)

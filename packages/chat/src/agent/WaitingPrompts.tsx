@@ -1,9 +1,10 @@
-import type { Session, SessionState } from "@veynode/protocol"
+import type { Session, SessionState, Setup } from "@veynode/protocol"
 import { Button, atTimeOf } from "@veynode/ui"
 import { type ReactNode, useMemo } from "react"
 
 import { useChatRoom } from "../room/context"
 import { AgentRow, NONE } from "./AgentRow"
+import { SetupCard } from "./SetupCard"
 import { saidIn } from "./timeline"
 
 export type WaitingPromptsProps = {
@@ -22,6 +23,8 @@ export type WaitingPromptsProps = {
   move?: Session["move"]
   /** It stays here after all. */
   onStay?: (() => void) | undefined
+  /** The project comes from another computer first, and which agent waits for it. */
+  setup?: { of: Setup; agent: string } | undefined
 }
 
 /**
@@ -37,17 +40,28 @@ export function WaitingPrompts({
   onTakeLater,
   move,
   onStay,
+  setup,
 }: WaitingPromptsProps) {
   const stays = queue.some((prompt) => prompt.stays)
+  // Of a chat that goes elsewhere what waits is for the agent here.
+  const waitsFor = setup?.of.to === undefined ? setup?.of.project : undefined
+  // The card says it, but not that the other computer cannot be asked.
+  const saysMove = move && (!setup || (move.why !== undefined && !move.failed))
   return (
     <>
       {queue.length > 0 && (
-        <Waiting prompts={queue} label={stays ? "Not sent yet" : "Not read by the agent yet"}>
+        <Waiting
+          prompts={queue}
+          label={waitsFor ? `Starts when ${waitsFor} is ready` : stays ? "Not sent yet" : "Not read by the agent yet"}
+        >
           {stays && <span className="self-center px-2 text-xs text-muted-foreground">Not sent yet</span>}
+          {waitsFor && (
+            <span className="self-center px-2 text-xs text-muted-foreground">Starts when {waitsFor} is ready</span>
+          )}
           <Edit onEdit={onTakeBack}>
             Edit <kbd>↑</kbd>
           </Edit>
-          {onSendNow && (
+          {onSendNow && !waitsFor && (
             <Button variant="ghost" size="xs" onMouseDown={(event) => event.preventDefault()} onClick={onSendNow}>
               Send now <kbd>Ctrl ↵</kbd>
             </Button>
@@ -57,7 +71,12 @@ export function WaitingPrompts({
       {later.map((prompt) => (
         <LaterPrompt key={prompt.id} prompt={prompt} goesOnAt={goesOnAt ?? 0} onEdit={() => onTakeLater?.(prompt.id)} />
       ))}
-      {move && <Move move={move} onStay={onStay} />}
+      {saysMove && <Move move={move} onStay={onStay} />}
+      {setup && (
+        <div data-slot="setting-up">
+          <SetupCard setup={setup.of} agent={setup.agent} />
+        </div>
+      )}
     </>
   )
 }

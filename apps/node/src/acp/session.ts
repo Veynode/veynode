@@ -768,8 +768,17 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.listener.onState(this.session.id, { setup: null });
   }
 
-  /** Before all that waits already. */
+  /** The one it has, or else what is asked in it now. */
+  #titleFor(content: ContentBlock[]): string {
+    const { title } = this.session;
+    const isIts = title !== "" && (!this.record.isUnasked || this.record.renamed);
+    this.record.isUnasked = undefined;
+    return isIts ? title : titleOf(content);
+  }
+
+  /** Before all that waits already. Its name is not from that. */
   promptFirst(text: string): void {
+    this.record.isUnasked = undefined;
     this.#setQueue([{ id: crypto.randomUUID(), content: [{ type: "text", text }] }, ...this.#queue]);
   }
 
@@ -1247,7 +1256,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       this.#later.goesOnAt !== null ||
       (isFromChat && wouldFailToo(this.events) && (resetIn(this.events) ?? Infinity) > Date.now());
     // After what waits since before the node was started again, in the same turn.
-    if (this.waitsForProject && !this.session.title) this.setSession({ title: titleOf(kept), updatedAt: Date.now() });
+    if (this.waitsForProject) this.setSession({ title: this.#titleFor(kept), updatedAt: Date.now() });
     if (this.#working || this.#queue.length > 0 || isHeld) {
       this.#setQueue([...this.#queue, { id: id ?? crypto.randomUUID(), content: kept }]);
       if (!this.#working && !isHeld) this.#work = this.#workOn();
@@ -2102,7 +2111,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#tools.clear();
     const content = prompts.flatMap((prompt) => prompt.content);
     this.setSession({
-      title: this.session.title || titleOf(content),
+      title: this.#titleFor(content),
       status: "running",
       asking: undefined,
       updatedAt: Date.now(),

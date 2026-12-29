@@ -296,6 +296,7 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
                         onSendNow: state.worksElsewhere ? undefined : sendNow,
                         onTakeLater: (id) => void takeBack([id]),
                         move: session.move,
+                        setup: loaded && state.setup ? { of: state.setup, agent: agent.name } : undefined,
                         onStay: () =>
                           void there.request("session/stay", { sessionId }).catch((error: Error) => tell(error)),
                       }}

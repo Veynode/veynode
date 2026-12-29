@@ -580,7 +580,15 @@ export class Sessions {
     const now = Date.now();
     const record: SessionRecord = {
       session: {
-        ...{ id: crypto.randomUUID(), agent, cwd, title: "", status: "idle", createdAt: now, updatedAt: now },
+        ...{
+          id: crypto.randomUUID(),
+          agent,
+          cwd,
+          title: `Set up ${setup.project}`,
+          status: "idle",
+          createdAt: now,
+          updatedAt: now,
+        },
         ...(setup.is !== "done" && { settingUp: { project: setup.project, is: setup.is } }),
       },
       agentSessionId: null,
@@ -590,6 +598,7 @@ export class Sessions {
         ),
         ...{ commands: [], usage: null, takesFolders: state?.takesFolders },
       },
+      isUnasked: true,
       ...{ setup, setUpBy: by, wanted: config.map(([id, value]) => [id, value]) },
     };
     this.#store.save(record);

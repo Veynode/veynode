@@ -113,7 +113,7 @@ test("a folder with something in it stays as it is, and an empty one is filled",
   rmSync(to, { recursive: true });
   mkdirSync(to);
   writeFileSync(join(to, "own.txt"), "mine\n");
-  expect(bring(true)).rejects.toThrow("There is something in");
+  await expect(bring(true)).rejects.toThrow("There is something in");
   expect(readFileSync(join(to, "own.txt"), "utf8")).toBe("mine\n");
   expect(existsSync(join(to, "a.txt"))).toBe(false);
 });
@@ -135,7 +135,7 @@ test("a copy that gets its history bit by bit cannot be packed", async () => {
   run(from, "config", "uploadpack.allowFilter", "true");
   const partial = join(place, "partial");
   run(place, "clone", "--quiet", "--filter=blob:none", `file://${from}`, partial);
-  expect(packAll(partial, join(place, "bundle"), { id, changes: true })).rejects.toThrow("all of its history");
+  await expect(packAll(partial, join(place, "bundle"), { id, changes: true })).rejects.toThrow("all of its history");
 });
 
 test("takes passwords out of addresses, and leaves out what cannot be read", () => {

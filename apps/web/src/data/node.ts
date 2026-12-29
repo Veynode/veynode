@@ -53,6 +53,15 @@ const MOST_TRIES = 3
 /** `randomUUID` is only there over HTTPS. */
 export const madeId = () => crypto.getRandomValues(new Uint32Array(4)).join("-")
 
+/** The same as a UUID, for what the protocol wants one of. */
+export function madeUuid(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80
+  const hex = bytes.toHex?.() ?? Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-")
+}
+
 type Listener = () => void
 
 /** A session that waits for its first prompt. */
@@ -293,6 +302,19 @@ export class NodeStore {
     this.#chosen.delete(agent)
     await this.#sessions.read(begun)
     return begun
+  }
+
+  /**
+   * Begins a chat whose project comes from another computer first. Asked for once more it is the same one, by its id. How
+   * its agent is set goes along as with `begin`.
+   */
+  async setUp(what: Omit<Params<"session/set_up">, "config">): Promise<string> {
+    const config = this.#chosen.get(what.agent) ?? {}
+    const { id } = await this.#surely(() => this.request("session/set_up", { ...what, config }), AWAY_MS)
+    this.#draft = undefined
+    this.#chosen.delete(what.agent)
+    await this.#sessions.read(id)
+    return id
   }
 
   /** What is said in the sessions, for the pages that show them: each of these is explained in `OpenSessions`. */

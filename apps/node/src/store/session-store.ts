@@ -104,6 +104,8 @@ export type SessionRecord = AgentRecord & {
   /** How its project comes to this computer. Until that is there nothing begins here. `by`: the time it was asked for. */
   setup?: Setup | undefined;
   setUpBy?: string | undefined;
+  /** It is called by that project until something is asked in it. */
+  isUnasked?: true | undefined;
   /** What it was to be set to, of which its agent has not said yet that it has it. */
   wanted?: [id: string, value: string | boolean][] | undefined;
   /** What the person was told last when it went to another computer: that is not asked again. */

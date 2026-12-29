@@ -247,22 +247,34 @@ function offsetOf(el: Part): (by: number) => { readonly translate: string } | { 
  * own thread moves the parts, and makes up for the start that the keyboard has.
  */
 const HANDED_OVER_MS = 80;
+/** In which it catches up with the keyboard. Longer looks softer, but the composer is under the keyboard so long. */
+const CATCH_UP_MS = 34;
+/** The first picture stands until the page is laid out: it shows where the keyboard is halfway through that. */
+const LAID_OUT_MS = 42;
 /** What the page's own thread draws is seen a frame later than what the system does. */
 const FRAME_MS = 1000 / 60;
 
 /**
  * Starts them all after a keyboard that is `gone` ms into its move already, and has them beside it when the system takes
  * over. They hold their end until they are cancelled; `stop` ends the part of the page's own thread.
+ *
+ * With `layOut` the page is still laid out as it is seen, and that lays it out for the move. It takes as long as a frame
+ * or two, so the first picture goes out before it, in which all is where the keyboard is by the time of the next.
  */
 export function chase(
   slides: readonly Slide[],
-  move: { readonly duration: number; readonly gone: number; readonly progress: (share: number) => number },
+  move: {
+    readonly duration: number;
+    readonly gone: number;
+    readonly progress: (share: number) => number;
+    readonly layOut?: () => void;
+  },
 ): { readonly parts: Animation[]; readonly stop: () => void } {
-  const { duration, progress } = move;
+  const { duration, progress, layOut } = move;
   const gone = Math.max(0, Math.min(move.gone, duration - HANDED_OVER_MS - FRAME_MS));
   const rest = duration - gone;
   const shareAt = (ms: number): number => {
-    const caught = Math.min(1, ms / HANDED_OVER_MS);
+    const caught = Math.min(1, ms / CATCH_UP_MS);
     return progress(Math.min(1, (gone + ms) / duration)) * caught * (2 - caught);
   };
   const steps = Math.ceil((rest - HANDED_OVER_MS) / FRAME_MS);
@@ -275,6 +287,7 @@ export function chase(
     const put = (share: number): Keyframe => at(from + (to - from) * share);
     return {
       put: (share: number) => void Object.assign(el.style, put(share), { transition: "none" }),
+      putAhead: (share: number) => void Object.assign(el.style, at((to - from) * share), { transition: "none" }),
       undo: () => {
         Object.assign(el.style, { transform, translate });
         // Not at once: a transition of its own would take it for a move.
@@ -289,26 +302,33 @@ export function chase(
         }),
     };
   });
-  for (const { put } of moved) put(shareAt(0));
+  if (layOut) for (const { putAhead } of moved) putAhead(progress(Math.min(1, (gone + LAID_OUT_MS) / duration)));
+  else for (const { put } of moved) put(shareAt(0));
   const parts = moved.map(({ start }) => start());
   // Both go by one clock. By itself an animation begins a frame later.
   const began = performance.now();
   for (const part of parts) part.startTime = began;
   let frame = 0;
   const go = (): void => {
+    if (!isLaidOut) {
+      isLaidOut = true;
+      layOut?.();
+    }
     const ms = performance.now() - began + FRAME_MS;
     // The system has it by twice that time, and what stands in the style is not seen any more.
     if (ms > 2 * HANDED_OVER_MS) return stop();
     if (ms <= HANDED_OVER_MS + FRAME_MS) for (const { put } of moved) put(shareAt(Math.min(ms, HANDED_OVER_MS)));
     frame = requestAnimationFrame(go);
   };
+  let isLaidOut = !layOut;
   let isOver = false;
   const stop = (): void => {
     cancelAnimationFrame(frame);
     if (!isOver) for (const { undo } of moved) undo();
     isOver = true;
   };
-  frame = requestAnimationFrame(go);
+  // iOS tells of the keyboard at the start of a frame: the next one to be asked for is that same one.
+  frame = requestAnimationFrame(layOut ? () => (frame = requestAnimationFrame(go)) : go);
   return { parts, stop };
 }
 

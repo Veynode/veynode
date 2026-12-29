@@ -2191,6 +2191,67 @@ describe("drawn by the browser", () => {
     expect(values).toEqual(["330px", ""]);
   });
 
+  test("the root's variables, which style the whole document anew, wait until the page is at rest", async () => {
+    stop = installKeyboard();
+    const page = document.createElement("main");
+    const [front, back] = [document.createElement("section"), document.createElement("section")];
+    page.append(back, front);
+    document.body.append(page);
+    page.getBoundingClientRect = () => ({ top: 0, bottom: 714, height: 714 }) as DOMRect;
+    const rests: boolean[] = [];
+    const off = avoidKeyboard(page, (_px, isAtRest) => rests.push(isAtRest), () => front); // prettier-ignore
+    const field = input("say", front);
+    const own = (el: HTMLElement): string => el.style.getPropertyValue("--stack-keyboard");
+    field.focus();
+    viewport.set(384);
+    expect([cssVar("--stack-keyboard"), own(page), own(back), own(front)]).toEqual(["", "", "", "330px"]);
+    expect(rests).not.toContain(true);
+    await landed();
+    advance(600);
+    expect(cssVar("--stack-keyboard")).toBe("330px");
+    expect(rests.at(-1)).toBe(true);
+    field.blur();
+    advance(0);
+    // Taken away already it would have the root's, which are still there.
+    expect([cssVar("--stack-keyboard"), own(front)]).toEqual(["330px", "0px"]);
+    await landed();
+    advance(600);
+    expect([cssVar("--stack-keyboard"), own(front)]).toEqual(["", ""]);
+    off();
+  });
+
+  test("looked at as the finger comes down, it sets off before the page is laid out, unless that has changed since", async () => {
+    const { bar, field, room } = chat();
+    field.focus();
+    viewport.set(384);
+    await landed();
+    const again = async (between: () => void): Promise<boolean> => {
+      field.blur();
+      advance(16);
+      await landed();
+      advance(600);
+      slides = [];
+      field.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", pointerId: 1 }));
+      advance(16);
+      expect([room(), cssVar("--stack-keyboard"), slides.length]).toEqual([0, "", 0]);
+      between();
+      field.focus();
+      viewport.set(384);
+      const isAhead = !root().hasAttribute("data-stack-gliding");
+      expect(slides.map((s) => s.el.id)).toEqual(["rows", "bar"]);
+      advance(50);
+      expect(root().hasAttribute("data-stack-gliding")).toBe(true);
+      await landed();
+      expect(room()).toBe(330);
+      return isAhead;
+    };
+    expect(await again(() => {})).toBe(true);
+    const grown = (): void => {
+      bar.getBoundingClientRect = () => ({ top: 633 - room(), bottom: 714 - room(), height: 81 }) as DOMRect;
+    };
+    expect(await again(grown)).toBe(false);
+  });
+
   test("the way down: the page has its whole height at once, and what moves slides from where it was", async () => {
     const { bar, field, room } = chat();
     field.focus();
@@ -2288,13 +2349,11 @@ describe("drawn by the browser", () => {
     await landed();
     slides = [];
     field.blur();
-    advance(16);
-    expect(slides.map((s) => s.rate())).toEqual([undefined, undefined]);
+    // The page was busy as the timer was due.
     clock.now += 40;
-    advance(16);
+    advance(0);
     const [rate = 0] = slides.map((s) => s.rate());
-    expect(rate).toBeGreaterThan(225 / 185);
-    expect(rate).toBeLessThanOrEqual(225 / 140);
+    expect(rate).toBeCloseTo(225 / 185);
   });
 
   test("turned round half way, it goes on from there and never lands twice", async () => {

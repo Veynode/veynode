@@ -155,16 +155,33 @@ export function StackView(props: StackViewProps): ReactNode {
     if (!view || !inner) return undefined;
     let room = 0;
     let most = 0;
+    const front = (): HTMLElement | null => inner.querySelector<HTMLElement>(":scope > [data-stack-top]");
     const safe = getComputedStyle(view).getPropertyValue("--stack-safe-bottom") || "env(safe-area-inset-bottom, 0px)";
-    const end = (): void => {
+    /**
+     * For the pages. While they move only for the one that is seen: each of these is inherited by all there is in a page,
+     * which is styled anew for it, and that takes longer than a frame for all of the pages.
+     */
+    const tell = (name: string, value: string | undefined, isAtRest: boolean): void => {
+      const top = front();
+      if (!isAtRest && top) {
+        // Taken away it would have what the others still have: it gets what there is without a keyboard.
+        const without = (): string => getComputedStyle(view).getPropertyValue(name) || "initial";
+        top.style.setProperty(name, value ?? without());
+        return;
+      }
+      if (value === undefined) inner.style.removeProperty(name);
+      else inner.style.setProperty(name, value);
+      // The page has it from there now, and so has one that comes over it.
+      for (const page of inner.children) if (page instanceof HTMLElement) page.style.removeProperty(name);
+    };
+    const end = (isAtRest = true): void => {
       // What the browser took off the view itself, where it makes the room for the keyboard (Android).
       const { height, lift } = getKeyboardState();
       const taken = lift === 0 ? height : 0;
       const under = room + taken;
       inner.style.bottom = `${room - past.current}px`;
       // The pages end at the keyboard then, and not with the window.
-      if (room > 0) inner.style.setProperty(BARS_AWAY, "0px");
-      else inner.style.removeProperty(BARS_AWAY);
+      tell(BARS_AWAY, room > 0 ? "0px" : undefined, isAtRest);
       // The tab bar stays where it is and the keyboard comes over it; the pages end where the keyboard starts.
       if (bar.current) {
         bar.current.style.bottom = `${-under}px`;
@@ -172,18 +189,24 @@ export function StackView(props: StackViewProps): ReactNode {
         else bar.current.style.removeProperty("--stack-safe-bottom");
         // Nor does a root page keep clear of it then. In steps, not by the frame: the page is laid out for each.
         const share = taken > 0 ? 0 : tabBarShare(room, most);
-        if (share < 1) inner.style.setProperty(TAB_BAR_SHARE, `${share}`);
-        else inner.style.removeProperty(TAB_BAR_SHARE);
+        tell(TAB_BAR_SHARE, share < 1 ? `${share}` : undefined, isAtRest);
       }
     };
     placeEnd.current = end;
     end();
-    const unsubscribe = subscribeKeyboard(end);
-    const stop = avoidKeyboard(view, (px) => {
-      most = px > room || px === 0 ? px : most;
-      room = px;
-      end();
+    // Where the page is lifted, `avoidKeyboard` says so.
+    const unsubscribe = subscribeKeyboard(() => {
+      if (room === 0 && getKeyboardState().lift === 0) end();
     });
+    const stop = avoidKeyboard(
+      view,
+      (px, isAtRest) => {
+        most = px > room || px === 0 ? px : most;
+        room = px;
+        end(isAtRest);
+      },
+      front,
+    );
     return () => {
       unsubscribe();
       stop();

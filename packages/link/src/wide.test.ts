@@ -74,3 +74,15 @@ test("a line made of several keeps the order and the messages, whichever end fin
     expect(ends[slow].widen!()).toBe(false);
   }
 });
+
+test("a part of which something is said before the one that comes first leaves no gap", async () => {
+  const { node, parts, closed } = connect();
+  parts.node[0]!.open();
+  node.signal({ nth: 3, message: "offer" });
+  expect(parts.node.length).toBe(4);
+  node.signal({ nth: 99, message: "offer" });
+  expect(parts.node.length).toBe(4);
+  node.send(new Uint8Array(10));
+  node.close("done");
+  expect(closed).toEqual([]);
+});

@@ -1356,6 +1356,17 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 [data-slot="chat-compose"]:has([data-slot="background-shelf"][data-shown]) {
   --fade: 58px;
   --fade-top: -36px;
+  --offer-up: 32px;
+}
+/* Who reads further up is not to have the words that are offered over the talk. The button to the end is there then. */
+[data-slot="chat-room"]:has([data-slot="scroll-to-end"]:not([inert])) [data-slot="composer-offer"] {
+  opacity: 0;
+  visibility: hidden;
+  translate: 0 8px;
+}
+/* They lie on the line under the last answer, and would cut its time in two. */
+[data-slot="chat-room"]:has([data-slot="composer-offer"]) [data-slot="turn-end"][data-latest] > time {
+  visibility: hidden;
 }
 /* What helps when no answer comes, in the line under the talk: as high with these words as without. It is there to be
    pressed, and among quiet words it has to look so. Its ground reaches out of the column, so that the words stand in it. */
@@ -1372,17 +1383,6 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   color: var(--foreground);
   font-size: var(--text-sm);
   font-weight: 500;
-  --offer-up: 32px;
-}
-/* Who reads further up is not to have the words that are offered over the talk. The button to the end is there then. */
-[data-slot="chat-room"]:has([data-slot="scroll-to-end"]:not([inert])) [data-slot="composer-offer"] {
-  opacity: 0;
-  visibility: hidden;
-  translate: 0 8px;
-}
-/* They lie on the line under the last answer, and would cut its time in two. */
-[data-slot="chat-room"]:has([data-slot="composer-offer"]) [data-slot="turn-end"][data-latest] > time {
-  visibility: hidden;
   line-height: 20px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

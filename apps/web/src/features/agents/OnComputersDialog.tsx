@@ -75,7 +75,7 @@ export const OnComputersDialog: OverlayComponent = ({ overlay, close }) => {
         place={ON_COMPUTERS}
       />
       <DialogScroll>
-        <Actions>
+        <Actions isRead>
           {places.map((place) => {
             const key = placeKey(place)
             const isNewest = key === newest && rivals.length === 0
@@ -87,7 +87,7 @@ export const OnComputersDialog: OverlayComponent = ({ overlay, close }) => {
                   </ItemMedia>
                   <ItemContent className="min-w-0">
                     <ItemTitle>{computerName(place)}</ItemTitle>
-                    <span data-slot="item-description" className="whitespace-normal text-muted-foreground">
+                    <span data-slot="item-description" className="text-muted-foreground">
                       {wordsFor(place)}
                     </span>
                     {isNewest && <ChatName id={seen[key]!.state.chat} />}
@@ -115,7 +115,11 @@ export const OnComputersDialog: OverlayComponent = ({ overlay, close }) => {
 /** Which chat would go along. */
 function ChatName({ id }: { id: string | undefined }) {
   const chat = useAnySession(id ?? "")
-  return chat ? <span className="truncate text-muted-foreground">{chat.title}</span> : null
+  return chat ? (
+    <span data-slot="item-description" className="text-muted-foreground">
+      {chat.title}
+    </span>
+  ) : null
 }
 
 type MoveHereProps = { id: string | undefined; here: Place; path: string; label: string; close: () => void }

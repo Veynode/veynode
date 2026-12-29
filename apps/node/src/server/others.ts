@@ -8,6 +8,7 @@ import {
   type Method,
   type NodeMessage,
   type Params,
+  readFrame,
   type Results,
   SERVERS_ELSEWHERE_SINCE,
   speaksWith,
@@ -40,6 +41,8 @@ const OTHER_VERSION = "has another version of Veynode, and one of the two has to
 
 /** The line broke after something was asked: nobody here knows whether it was done. */
 export class LostAnswer extends Error {}
+/** That computer heard it and said no: to ask again is of no use. */
+export class Refused extends Error {}
 
 /**
  * The other computers, for the agents of this one. One is called when an agent wants something there, and not before: a
@@ -141,13 +144,27 @@ export class Others {
 
   /** Has the node of one do something, if that is as new as this request: `since`. */
   async ask<M extends Method>(id: string, since: number, method: M, params: Params<M>): Promise<Results[M]> {
+    return await (await this.#lineTo(id, since)).ask(method, params);
+  }
+
+  /** The same, for what comes on a channel of its own just before the answer. */
+  async askBytes<M extends Method>(
+    id: string,
+    since: number,
+    method: M,
+    params: Omit<Params<M>, "channel">,
+  ): Promise<Uint8Array> {
+    return await (await this.#lineTo(id, since)).askBytes(method, params);
+  }
+
+  async #lineTo(id: string, since: number): Promise<Line> {
     const computer = this.#options.computers().find((one) => one.id === id);
-    if (!computer) throw new Error("The computer this chat is on does not reach that one");
+    if (!computer) throw new Refused("These two computers do not reach each other");
     if (!computer.online) throw new Error(`${computer.name} ${NOT_CONNECTED}`);
     const line = this.#line(id);
     if ((await line.protocol()) < since)
-      throw new Error(`Veynode on ${computer.name} is too old for this. Update it first.`);
-    return await line.ask(method, params);
+      throw new Refused(`Veynode on ${computer.name} is too old for this. Update it first`);
+    return line;
   }
 
   stop(): void {
@@ -217,9 +234,12 @@ class Line {
   readonly atWork = new Set<string>();
   /** 0: they do not understand each other. */
   #protocol = 0;
+  /** What came on the channels that are waited for. */
+  readonly #came = new Map<number, Uint8Array | undefined>();
   /** Why they cannot now. */
   #why: string | undefined;
   #last = 0;
+  #lastChannel = 0;
   /** So many wait for something. */
   #busy = 0;
   #rest: Timer | undefined;
@@ -230,7 +250,12 @@ class Line {
     this.#on = on;
     // Maybe nobody waits for it any more.
     this.#ready.promise.catch(() => {});
-    stream.onMessage = (message) => typeof message === "string" && this.#hear(JSON.parse(message) as NodeMessage);
+    stream.onMessage = (message) => {
+      if (typeof message === "string") return this.#hear(JSON.parse(message) as NodeMessage);
+      const { channel, payload } = readFrame(message);
+      // The line may use that memory again.
+      if (this.#came.has(channel)) this.#came.set(channel, payload.slice());
+    };
     stream.onClose = () => this.end(true);
   }
 
@@ -286,6 +311,17 @@ class Line {
     });
   }
 
+  async askBytes<M extends Method>(method: M, params: Omit<Params<M>, "channel">): Promise<Uint8Array> {
+    const channel = ++this.#lastChannel;
+    this.#came.set(channel, undefined);
+    try {
+      await this.ask(method, { ...params, channel } as unknown as Params<M>);
+      return this.#came.get(channel) ?? new Uint8Array();
+    } finally {
+      this.#came.delete(channel);
+    }
+  }
+
   end(isLost = false): void {
     if (this.#ended) return;
     this.#ended = true;
@@ -313,7 +349,7 @@ class Line {
     if ("id" in message) {
       const waiting = this.#waiting.get(message.id);
       this.#waiting.delete(message.id);
-      if ("error" in message) waiting?.reject(new Error(message.error));
+      if ("error" in message) waiting?.reject(new Refused(message.error));
       else waiting?.resolve(message.result as never);
       return;
     }

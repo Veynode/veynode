@@ -4,7 +4,7 @@ import { type AppHost, type ChatApp, comingApp, type ToolItem } from "@veynode/c
 import type { BenchTab, OwnApp, Session } from "@veynode/protocol"
 import { usePageShown } from "@veynode/navigation/react"
 import { Notice, Spinner } from "@veynode/ui"
-import { memo, useEffect, useMemo, useRef } from "react"
+import { memo, useEffect, useMemo } from "react"
 
 import { Disconnected } from "../../data/link"
 import { nodes, useOfSession, usePlace } from "../../data/node"
@@ -13,10 +13,11 @@ import { useAppNavigator } from "../../navigation"
 import { Empty } from "../../shell/Page"
 import { SwipeEdge } from "../../shell/SwipeEdge"
 import { appAskIn } from "./app-ask"
-import { callsOn, editingCalls, editsOf, filesChanged } from "./chat-edits"
+import { callsOn, editsOf, filesChanged } from "./chat-edits"
 import { wholeQuery } from "./queries"
 import { useServerNews } from "./server-news"
 import { useAll } from "./use-all"
+import { useEditingCalls } from "./use-editing-calls"
 import { useTalk } from "./use-talk"
 import { useBenchTabs } from "./use-tabs"
 
@@ -73,7 +74,7 @@ export function OwnTab({
   // A session that is a terminal has nobody to tell.
   const hasAgent = session.agent !== undefined
   useEffect(() => host.tell({ "veynode/takes-files": hasAgent }), [host, hasAgent])
-  const calls = useSame(editingCalls(all))
+  const calls = useEditingCalls(all)
   useEffect(() => {
     // They are on their way. One that runs already keeps those it knows from before.
     if (!ready) return host.tell({ "veynode/edits": null })
@@ -100,13 +101,6 @@ export function OwnTab({
       <SwipeEdge />
     </div>
   )
-}
-
-/** The same list for as long as the same is in it: the conversation grows with every word, its edits seldom. */
-function useSame(calls: ToolItem[]): ToolItem[] {
-  const kept = useRef(calls)
-  if (kept.current.length !== calls.length || kept.current.some((call, i) => call !== calls[i])) kept.current = calls
-  return kept.current
 }
 
 /** The conversation grows with every word, and nothing here changes with that. */

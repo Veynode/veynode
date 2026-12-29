@@ -5,7 +5,8 @@ import { later, WaitingDialog } from "./shell/later"
 const WAITING = createElement(WaitingDialog)
 const WAITING_PAGES = createElement(WaitingDialog, { pages: true })
 
-/** The overlays there are, by their name in the address. Each draws its own `DialogTitle`. */
+/** The overlays there are, by their name in the address. Each draws its own `DialogTitle`. `alert`: it only
+ * asks, or has one short field (packages/ui/README.md says which is what). */
 export const overlays = {
   "add-agent": {
     view: later(async () => (await import("./features/settings/AddAgentDialog")).AddAgentDialog, WAITING),
@@ -19,6 +20,7 @@ export const overlays = {
   answer: { view: later(async () => (await import("./features/agents/AnswerDialog")).AnswerDialog, WAITING) },
   "app-microphone": {
     view: later(async () => (await import("./features/bench/AppMicrophoneDialog")).AppMicrophoneDialog, WAITING),
+    alert: true,
   },
   archived: { view: later(async () => (await import("./features/agents/ArchivedDialog")).ArchivedDialog, WAITING) },
   "brave-push": {
@@ -28,6 +30,7 @@ export const overlays = {
   "chat-agent": { view: later(async () => (await import("./features/agents/AgentDialog")).AgentDialog, WAITING) },
   "clear-web-data": {
     view: later(async () => (await import("./features/settings/ClearWebDataDialog")).ClearWebDataDialog, WAITING),
+    alert: true,
   },
   computer: {
     view: later(async () => (await import("./features/settings/ComputerDialog")).ComputerDialog, WAITING),
@@ -37,6 +40,7 @@ export const overlays = {
   },
   "computer-name": {
     view: later(async () => (await import("./features/settings/ComputerNameDialog")).ComputerNameDialog, WAITING),
+    alert: true,
   },
   "continue-on": {
     view: later(async () => (await import("./features/agents/ContinueDialog")).ContinueDialog, WAITING),
@@ -44,8 +48,14 @@ export const overlays = {
   "delete-account": {
     view: later(async () => (await import("./features/settings/DeleteAccountDialog")).DeleteAccountDialog, WAITING),
   },
-  "archive-chat": { view: later(async () => (await import("./features/agents/ArchiveDialog")).ArchiveDialog, WAITING) },
-  "delete-chat": { view: later(async () => (await import("./features/agents/DeleteDialog")).DeleteDialog, WAITING) },
+  "archive-chat": {
+    view: later(async () => (await import("./features/agents/ArchiveDialog")).ArchiveDialog, WAITING),
+    alert: true,
+  },
+  "delete-chat": {
+    view: later(async () => (await import("./features/agents/DeleteDialog")).DeleteDialog, WAITING),
+    alert: true,
+  },
   "desktop-clipboard": {
     view: later(async () => (await import("./features/desktop/ClipboardDialog")).ClipboardDialog, WAITING),
   },
@@ -53,6 +63,27 @@ export const overlays = {
   "desktop-shortcuts": {
     view: later(async () => (await import("./features/desktop/ShortcutsDialog")).ShortcutsDialog, WAITING),
   },
+  "disk-about": { view: later(async () => (await import("./features/bench/disk/dialogs")).DiskAboutDialog, WAITING) },
+  "disk-several": {
+    view: later(async () => (await import("./features/bench/disk/dialogs")).DiskSeveralDialog, WAITING),
+  },
+  "disk-look": { view: later(async () => (await import("./features/bench/disk/dialogs")).DiskLookDialog, WAITING) },
+  "disk-go": {
+    view: later(async () => (await import("./features/bench/disk/dialogs")).DiskGoDialog, WAITING),
+    alert: true,
+  },
+  "disk-find": { view: later(async () => (await import("./features/bench/disk/dialogs")).DiskFindDialog, WAITING) },
+  "disk-folder": {
+    view: later(async () => (await import("./features/bench/disk/dialogs")).DiskFolderDialog, WAITING),
+    alert: true,
+  },
+  "disk-rename": {
+    view: later(async () => (await import("./features/bench/disk/dialogs")).DiskRenameDialog, WAITING),
+    alert: true,
+  },
+  "disk-move": { view: later(async () => (await import("./features/bench/disk/MoveDialog")).DiskMoveDialog, WAITING) },
+  "disk-send": { view: later(async () => (await import("./features/bench/disk/dialogs")).DiskSendDialog, WAITING) },
+  "same-names": { view: later(async () => (await import("./features/bench/disk/dialogs")).SameNamesDialog, WAITING) },
   "file-media": {
     view: later(async () => (await import("./features/bench/file/FileMedia")).FileMediaOverlay, null),
     bare: true,
@@ -67,6 +98,7 @@ export const overlays = {
   },
   "disconnect-provider": {
     view: later(async () => (await import("./features/settings/ProviderDialogs")).DisconnectDialog, WAITING),
+    alert: true,
   },
   microphone: {
     view: later(async () => (await import("./features/settings/MicrophoneDialog")).MicrophoneDialog, WAITING),
@@ -99,11 +131,16 @@ export const overlays = {
   },
   "remove-device": {
     view: later(async () => (await import("./features/settings/RemoveDeviceDialog")).RemoveDeviceDialog, WAITING),
+    alert: true,
   },
   "remove-passkey": {
     view: later(async () => (await import("./features/settings/RemovePasskeyDialog")).RemovePasskeyDialog, WAITING),
+    alert: true,
   },
-  rename: { view: later(async () => (await import("./features/agents/RenameDialog")).RenameDialog, WAITING) },
+  rename: {
+    view: later(async () => (await import("./features/agents/RenameDialog")).RenameDialog, WAITING),
+    alert: true,
+  },
   report: { view: later(async () => (await import("./features/agents/ReportDialog")).ReportDialog, WAITING) },
   search: { view: later(async () => (await import("./features/agents/SearchDialog")).SearchDialog, WAITING) },
   "send-later": {
@@ -129,6 +166,7 @@ export const overlays = {
   tab: { view: later(async () => (await import("./features/bench/TabDialog")).TabDialog, WAITING) },
   "delete-task": {
     view: later(async () => (await import("./features/scheduled/DeleteTaskDialog")).DeleteTaskDialog, WAITING),
+    alert: true,
   },
   task: { view: later(async () => (await import("./features/scheduled/TaskDialog")).TaskDialog, WAITING) },
   store: {
@@ -144,6 +182,7 @@ export const overlays = {
   },
   "sign-out": {
     view: later(async () => (await import("./features/settings/SignOutDialog")).SignOutDialog, WAITING),
+    alert: true,
   },
   "unsent-media": {
     view: later(async () => (await import("./features/bench/chat/UnsentOverlays")).UnsentMediaOverlay, null),

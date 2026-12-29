@@ -50,7 +50,7 @@ test("a window goes to another chat, with its words when they come only then", a
   const [bare, whole] = ["", "What it says"].map((text) => attachSelection({ app: "Notes", text }))
   unsent.addAll("a", [file, bare!])
   const words = Promise.withResolvers<Attachment[]>()
-  const coming = unsent.addComing("a", "Notes", words.promise, bare)
+  const coming = unsent.addComing("a", "Notes", words.promise, { to: bare! })
   unsent.move("a", "b", windowIn(unsent.of("a"))!)
   words.resolve([whole!])
   await coming

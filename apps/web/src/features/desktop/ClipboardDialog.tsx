@@ -52,6 +52,7 @@ type Props = { desktop: OpenDesktop; close: () => void }
 const FIELD = "h-36 field-sizing-fixed"
 
 function ToDesktop({ desktop, close }: Props) {
+  // Never kept for the next time: a password is copied too, and another computer may be open by then.
   const [text, setText] = useState("")
   const { busy, act } = useWork(close)
   // Only fills the field: the person sees what they send.

@@ -45,6 +45,29 @@ export const modeNameOf = (mode: Select) => nameOf(mode).replace(/ permissions$/
 export const settingOf = (config: SessionConfigOption[], category: string): Select | undefined =>
   config.find((option): option is Select => option.type === "select" && option.category === category)
 
+type Placed = {
+  mode: Select | undefined
+  model: Select | undefined
+  effort: Select | undefined
+  switches: Switch[]
+  /** They have no place of their own. */
+  rest: SessionConfigOption[]
+}
+
+/** Which of the settings is what. */
+export function placedIn(config: SessionConfigOption[]): Placed {
+  const mode = settingOf(config, "mode")
+  const model = settingOf(config, "model")
+  // Both belong to the model: without one they are settings like the others.
+  const effort = model && settingOf(config, "thought_level")
+  const switches = config.filter(
+    (option): option is Switch =>
+      model !== undefined && option.type === "boolean" && option.category === "model_config",
+  )
+  const placed = new Set<SessionConfigOption | undefined>([mode, model, effort, ...switches])
+  return { mode, model, effort, switches, rest: config.filter((option) => !placed.has(option)) }
+}
+
 export type Choice = {
   value: string
   name: string

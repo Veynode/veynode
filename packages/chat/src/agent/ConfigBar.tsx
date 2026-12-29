@@ -16,16 +16,15 @@ import {
   modeTitleOf,
   nameOf,
   type OnConfigure,
+  placedIn,
   type Select,
   Setting,
-  settingOf,
   SettingTrigger,
   SubTrigger,
-  type Switch,
   SwitchItem,
 } from "./choices"
 import { ModelMenu } from "./ModelMenu"
-import { pagesOf, SettingSheet, SeveralRows } from "./SettingSheet"
+import { type OtherAgent, pagesOf, SettingSheet, SeveralRows } from "./SettingSheet"
 import { limitInWords } from "./usage"
 
 export type ConfigBarProps = {
@@ -44,21 +43,14 @@ export type ConfigBarProps = {
 
 /**
  * Under the composer: the agent's settings, as the agent offers them, and how full its context is. On a phone the mode
- * is behind the + (`AddMenu`), and the buttons are only words, without arrows, or they would not fit.
+ * is behind the + (`AddMenu`), a chat has the rest in its composer (`ComposerSettings`), and in a side chat the buttons
+ * are only words, without arrows, or they would not fit.
  */
-export function ConfigBar({ state, onConfigure, context: { limits, ...context }, end }: ConfigBarProps) {
+export function ConfigBar({ state, onConfigure, context, end }: ConfigBarProps) {
   const phone = useIsMobile()
   const { config, usage, starting } = state
-  const mode = settingOf(config, "mode")
-  const model = settingOf(config, "model")
-  // Both belong to the model: without one they are settings like the others.
-  const effort = model && settingOf(config, "thought_level")
-  const switches = config.filter(
-    (option): option is Switch =>
-      model !== undefined && option.type === "boolean" && option.category === "model_config",
-  )
-  const placed = new Set<SessionConfigOption | undefined>([mode, model, effort, ...switches])
-  const rest = config.filter((option) => !placed.has(option))
+  const full = contextOf(usage, context)
+  const { mode, model, effort, switches, rest } = placedIn(config)
   return (
     <div data-slot="config-bar" aria-busy={starting}>
       {/* Where the buttons will be, until the agent says what it can be set to. */}
@@ -71,17 +63,48 @@ export function ConfigBar({ state, onConfigure, context: { limits, ...context },
       {mode && !phone && <ModeMenu mode={mode} onConfigure={onConfigure} />}
       {model && <ModelMenu model={model} effort={effort} switches={switches} others={rest} onConfigure={onConfigure} />}
       {rest.length > 0 && !(phone && model) && <RestMenu options={rest} onConfigure={onConfigure} />}
-      {(usage || end) && (
+      {(full || end) && (
         <span className="ml-auto flex min-w-0 items-center gap-0.5">
           {end}
-          {usage && (
-            <Context used={usage.used} size={usage.size} limits={limits && limits.map(limitInWords)} {...context} />
-          )}
+          {full && <Context {...full} />}
         </span>
       )}
     </div>
   )
 }
+
+type ComposerSettingsProps = Omit<ConfigBarProps, "end"> & { other: OtherAgent | undefined }
+
+/** The model and how full the context is, in the composer. Its sheet has the mode and the agent too. */
+export function ComposerSettings({ state, onConfigure, context, other }: ComposerSettingsProps) {
+  const { mode, model, effort, switches, rest } = placedIn(state.config)
+  const full = contextOf(state.usage, context)
+  if (!model)
+    return (
+      <>
+        {full && <Context {...full} />}
+        {rest.length > 0 && <RestMenu options={rest} onConfigure={onConfigure} />}
+      </>
+    )
+  return (
+    <div data-slot="composer-model">
+      <ModelMenu
+        model={model}
+        effort={effort}
+        switches={switches}
+        others={rest}
+        onConfigure={onConfigure}
+        mode={mode}
+        other={other}
+        context={full}
+        inside
+      />
+    </div>
+  )
+}
+
+const contextOf = (usage: SessionState["usage"], { limits, ...context }: ConfigBarProps["context"]) =>
+  usage ? { ...usage, limits: limits && limits.map(limitInWords), ...context } : undefined
 
 function ModeMenu({ mode, onConfigure }: { mode: Select; onConfigure: OnConfigure }) {
   return (

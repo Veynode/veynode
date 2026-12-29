@@ -1,5 +1,6 @@
 import { type Computer, distinctNames, OLDEST_PROTOCOL, type Session, yoursOf } from "@veynode/protocol"
 
+import { forgetConnections } from "./far/connection-log"
 import { type KeptChats, keptChats } from "./kept-chats"
 import { onlyTalksOf } from "./kept-talks"
 import type { NodeStore } from "./node"
@@ -164,6 +165,8 @@ export class Nodes {
       this.#others.delete(id)
       leave()
       node.end()
+      // Also what the end of that one has just said.
+      if (computers.length === 0 && !this.#isOpenHere) forgetConnections()
     }
     for (const { id, online } of computers) {
       const isThere = online && status === "online"

@@ -3,11 +3,8 @@ import { layOn, quadOf, type Quad, type Rect } from "./quad";
 
 /** A turn in the room, as a quaternion: w, and the axis. x to the right, y down, z away from the one who looks. */
 type Turn = [w: number, x: number, y: number, z: number];
-/** How the two screens stand on the desk: worked out from its picture by apps/mockup/brand/key/poses.py. */
-export const STANDS = {
-  laptop: [0.9877, -0.0518, -0.144, -0.0332],
-  phone: [0.9897, -0.0341, 0.1363, 0.0289],
-} satisfies Record<string, Turn>;
+/** How the phone stands on the desk: worked out from its picture by apps/mockup/brand/key/poses.py. */
+const STAND: Turn = [0.9897, -0.0341, 0.1363, 0.0289];
 /** How far the one who looks is from the desk, in widths of its picture, and the middle of their view in it. */
 const LENS = 75 / 36;
 export const EYE = { x: 0.5, y: 0.171 };
@@ -54,18 +51,11 @@ const size = ([p, q, r, s]: Quad) =>
   Math.sqrt(Math.abs((r![0] - p![0]) * (s![1] - q![1]) - (r![1] - p![1]) * (s![0] - q![0])) / 2);
 
 /**
- * The transform of something on its way from a screen on the desk to its place in the page. It is stiff: it only turns,
+ * The transform of the phone on its way from the desk to its place in the page. It is stiff: it only turns,
  * comes nearer and moves. `part`: what of it is its screen, in px from its own corner, and `home` where that corner is on
- * the person's screen. `from`: the screen on the desk. t: from 0 to 1.
+ * the person's screen. `from`: its screen on the desk. t: from 0 to 1.
  */
-export function fly(
-  name: keyof typeof STANDS,
-  own: Rect,
-  home: { x: number; y: number },
-  from: Quad,
-  desk: DOMRect,
-  t: number,
-): string {
+export function fly(own: Rect, home: { x: number; y: number }, from: Quad, desk: DOMRect, t: number): string {
   const { w, h } = own;
   const [startX, startY] = middleOf(from);
   const [endX, endY] = [home.x + own.x + w / 2, home.y + own.y + h / 2];
@@ -73,13 +63,11 @@ export function fly(
   const swing = Math.sin(go * Math.PI);
   const eye = { x: desk.left + desk.width * EYE.x, y: desk.top + desk.height * EYE.y, far: desk.width * LENS };
   const start = size(from) / Math.sqrt(w * h);
-  const stand = STANDS[name] as Turn;
   // As it is turned it looks smaller than it is.
-  const flat = size(seen({ x: startX, y: startY, scale: start, turn: stand }, w, h, eye)) / Math.sqrt(w * h);
-  const first = { x: startX, y: startY, scale: (start * start) / flat, turn: stand };
-  const side = name === "phone" ? 1 : -1;
+  const flat = size(seen({ x: startX, y: startY, scale: start, turn: STAND }, w, h, eye)) / Math.sqrt(w * h);
+  const first = { x: startX, y: startY, scale: (start * start) / flat, turn: STAND };
   const pose: Pose = {
-    x: mix(startX, endX, go) + side * swing * innerWidth * 0.012,
+    x: mix(startX, endX, go) + swing * innerWidth * 0.012,
     y: mix(startY, endY, go) - swing * innerHeight * 0.035,
     // What comes nearer at an even pace grows so.
     scale: first.scale ** (1 - go),
@@ -87,9 +75,9 @@ export function fly(
     turn: after(
       after(
         [Math.cos(swing * 5 * RAD), Math.sin(swing * 5 * RAD), 0, 0],
-        [Math.cos(swing * 1.6 * RAD), 0, 0, side * Math.sin(swing * 1.6 * RAD)],
+        [Math.cos(swing * 1.6 * RAD), 0, 0, Math.sin(swing * 1.6 * RAD)],
       ),
-      facing(stand, ease(part(t, 0.04, 0.8))),
+      facing(STAND, ease(part(t, 0.04, 0.8))),
     ),
   };
   const view = { x: mix(eye.x, pose.x, go), y: mix(eye.y, pose.y, go), far: eye.far };

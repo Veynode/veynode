@@ -153,6 +153,10 @@ export class AgentBrowser {
     return line;
   }
 
+  get ports(): number[] {
+    return this.#server?.port === undefined ? [] : [this.#server.port];
+  }
+
   #listen(): Server<Line> {
     this.#server ??= Bun.serve<Line>({
       hostname: "127.0.0.1",

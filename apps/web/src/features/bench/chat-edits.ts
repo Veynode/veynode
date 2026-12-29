@@ -82,6 +82,16 @@ export function lastChanged(calls: ToolItem[], cwd: string): string[] {
   return [...files].reverse()
 }
 
+/** The same with their counts. Those it emptied, which may be gone, come after the others, but not one it made itself. */
+export function filesByLast(calls: ToolItem[], cwd: string): (ChatFile & { isThere: boolean })[] {
+  const last = lastChanged(calls, cwd)
+  const placeOf = new Map(last.map((path, i) => [path, i]))
+  return filesChanged(calls, cwd)
+    .map((file) => ({ ...file, isThere: placeOf.has(file.path) }))
+    .filter(({ isThere, isNew, added, deleted }) => isThere || (!isNew && added + deleted > 0))
+    .toSorted((a, b) => (placeOf.get(a.path) ?? last.length) - (placeOf.get(b.path) ?? last.length))
+}
+
 /** What the agent changed in one file. The calls have their long texts. */
 export const editsOf = (calls: ToolItem[], cwd: string, path: string): ChatEdit[] =>
   joined([...editsIn(calls, cwd)].filter((edit) => edit.path === path)).map(({ oldText, newText }) => ({
@@ -89,26 +99,7 @@ export const editsOf = (calls: ToolItem[], cwd: string, path: string): ChatEdit[
     newText,
   }))
 
-/**
- * The files the agent wrote whole in a chat, the last one first. What a command did to one is not known. How long a
- * text is says enough for this: at nothing the file was deleted.
- */
-export function outputsOf(calls: ToolItem[], cwd: string): string[] {
-  const files = new Map<string, number>()
-  for (const { path, oldText, newText, leftOut } of editsIn(calls, cwd)) {
-    const { before, after } = leftOut ?? { before: oldText?.length ?? 0, after: newText.length }
-    const long = files.get(path)
-    if (before === 0) {
-      files.delete(path)
-      files.set(path, after)
-    }
-    // A longer part than is known of the file is from what somebody else wrote in it.
-    else if (long !== undefined && before <= long) files.set(path, long + after - before)
-  }
-  return [...files].flatMap(([path, long]) => (long > 0 ? [path] : [])).reverse()
-}
-
-/** The text of one of them, with the later edits. The calls that changed it have their long texts. */
+/** The text of a file the agent wrote whole, with its later edits. The calls that changed it have their long texts. */
 export function outputText(calls: ToolItem[], cwd: string, output: string): string | undefined {
   let text: string | undefined
   for (const { path, oldText, newText } of editsIn(calls, cwd)) {

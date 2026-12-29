@@ -1,6 +1,6 @@
 import type { Session, SessionStatus } from "@veynode/protocol"
 
-import type { Place } from "../../data/nodes"
+import { isPlaceHeld, type Place } from "../../data/nodes"
 import { NO_FOLDER } from "./folder-name"
 
 /**
@@ -45,13 +45,17 @@ export function markOf(session: Session, open?: string): Mark | undefined {
   return status === "idle" ? (session.unseen && session.id !== open ? "done" : undefined) : status
 }
 
-/** When a chat was last done. One that never was has when it began: that stays as it is while it works. */
-export const endOf = ({ endedAt, createdAt }: Session): number => endedAt ?? createdAt
+/**
+ * When a chat last came to the person: it was done, or asked them something. One that never did has when it began. That
+ * stays as it is while it works, and once they have answered.
+ */
+export const endOf = ({ endedAt, createdAt, askedAt = 0 }: Session): number => Math.max(endedAt ?? createdAt, askedAt)
 
 /** The one mark for the chats of a folder: one that waits for the person comes first. */
 export function markIn({ placeOf, inside }: Pick<Folder, "placeOf" | "inside">, open?: string): Mark | undefined {
-  const all = inside.flatMap((session) =>
-    placeOf.get(session.id)?.view.status === "online" ? [markOf(session, open)] : [],
-  )
+  const all = inside.flatMap((session) => {
+    const place = placeOf.get(session.id)
+    return place && isPlaceHeld(place) ? [markOf(session, open)] : []
+  })
   return (["waiting", "running", "done"] as const).find((mark) => all.includes(mark))
 }

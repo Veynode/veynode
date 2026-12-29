@@ -9,6 +9,7 @@ import {
   DropdownMenuSubTrigger,
 } from "@veynode/ui"
 
+import { useNode, useOwnName } from "../../data/node"
 import { placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { AgentIcon } from "../../shell/AgentIcon"
@@ -44,6 +45,8 @@ export const NAMES = {
  */
 export function useSessionActions({ replace = false } = {}) {
   const navigator = useAppNavigator()
+  const { isHere } = useOwnName()
+  const isStoreApp = useNode().update?.fromStore === true && isHere
   const open = (overlay: string) => (session: Session) => navigator.openOverlay(overlay, { param: session.id, replace })
   return {
     rename: open("rename"),
@@ -51,8 +54,11 @@ export function useSessionActions({ replace = false } = {}) {
     continueOn: open("continue-on"),
     /** Of a terminal: a chat has its agent's. */
     changeIcon: open("terminal-icon"),
-    /** Of a chat: in a terminal nobody knows what an agent wrote. */
-    report: open("report"),
+    /**
+     * Of a chat: in a terminal nobody knows what an agent wrote. Only in the app from the Microsoft Store, whose policy
+     * 11.16 wants it of apps with generative AI.
+     */
+    report: isStoreApp ? open("report") : undefined,
     copyPath: ({ cwd }: Session) => void copyText(cwd),
     /** Asks first. */
     remove: open("delete-chat"),
@@ -116,7 +122,7 @@ export function SessionMenuItems({ session, onRename }: { session: Session; onRe
         </DropdownMenuSub>
       )}
       <DropdownMenuItem onClick={() => copyPath(session)}>{NAMES.copy}</DropdownMenuItem>
-      {session.agent !== undefined && (
+      {report && session.agent !== undefined && (
         <DropdownMenuItem onClick={() => report(session)}>{NAMES.report}</DropdownMenuItem>
       )}
       {archive && (

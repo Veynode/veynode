@@ -202,9 +202,18 @@ html[data-pressed] :where(a, button):focus-visible {
 [data-slot="select-content"],
 [data-slot="popover-content"],
 [data-slot="dropdown-menu-content"],
-[data-slot="dropdown-menu-sub-content"] {
+[data-slot="dropdown-menu-sub-content"],
+[data-slot="tooltip-content"][data-card] {
   border-radius: var(--corner-panel);
   box-shadow: var(--shadow-float);
+}
+/* A floating hover card: same elevated surface as a popover, without stealing focus. */
+[data-slot="tooltip-content"][data-card] {
+  display: block;
+  max-width: none;
+  padding: 0;
+  background: var(--popover);
+  color: var(--popover-foreground);
 }
 [data-slot="select-item"],
 [role^="menuitem"][data-slot^="dropdown-menu-"] {
@@ -689,7 +698,8 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
     [data-slot="dropdown-menu-sub-content"],
     [data-slot="popover-content"],
     [data-slot="select-content"],
-    [data-slot="toast"]
+    [data-slot="toast"],
+    [data-slot="tooltip-content"][data-card]
   ) {
   --popover: #303034;
   --raised: #3a3a3f;
@@ -826,6 +836,7 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
 :is([data-slot="dialog-content"], [data-slot="dialog-body"]) {
   grid-template-columns: minmax(0, 1fr);
   --dialog-foot: 1.5rem; /* the room under what is in it */
+  --dialog-side: 1.5rem; /* and beside it */
 }
 /* What stays under a list lies beside it, over its end. The rows fade away before they reach it, and the last one stops
    where that begins. Not `sticky` in the list: as a drawer comes up, Safari takes that for a bar at the window's foot,
@@ -840,7 +851,7 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
     &::before {
       content: "";
       position: absolute;
-      inset: -2.75rem -1.5rem 0;
+      inset: -2.75rem calc(-1 * var(--dialog-side)) 0;
       z-index: -1;
       background: linear-gradient(transparent, var(--popover) 2rem);
       pointer-events: none;
@@ -859,12 +870,64 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
 /* A dialog on a phone: as wide as the screen, whatever width the window has on a desktop; on a wider
    phone, or one turned on its side, a column in the middle. */
 [data-slot="dialog-body"] {
+  --dialog-side: 1rem;
+  /* As wide as before while the sheet is pulled up to the screen's edges: no line in it breaks anew. */
+  width: min(100%, 100vw - 2 * var(--drawer-inset, 0px));
   max-width: none;
+  margin-inline: auto;
 }
 [data-slot="drawer-popup"][data-dialog] {
+  --edge-room: calc(var(--drawer-inset, 0px) * (1 - var(--rise, 0)));
   max-width: 32rem;
-  margin-inline: auto;
-  width: calc(100% - 2 * var(--drawer-inset, 0px));
+  margin: var(--edge-room) auto;
+  width: calc(100% - 2 * var(--edge-room));
+}
+/* A list alone under the title scrolls under it. One that is longer opens half as high as the screen, and a finger pulls
+   it up from there (`lib/pull-up.ts`), to the screen's edges. */
+[data-slot="dialog-body"]:has(> [data-slot="dialog-scroll"]:not([data-tall])) {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+[data-slot="drawer-popup"][data-dialog]:not([data-tall]):has([data-slot="dialog-scroll"]:not([data-tall])):not(
+    :has([data-slot="steps"][data-tall])
+  ) {
+  --opens-half: 1;
+  &:not([data-up]) {
+    max-height: min(
+      52dvh,
+      100dvh - 2rem - var(--stack-safe-top, env(safe-area-inset-top, 0px)) - var(--stack-keyboard, 0px)
+    );
+  }
+}
+[data-slot="drawer-popup"][data-dialog][data-up] {
+  --rise: 1;
+  /* Under Safari's bar it goes on. */
+  --drawer-bleed-background: var(--popover);
+  --bleed: calc(var(--drawer-below, 0px) + 3rem);
+  border-bottom-left-radius: calc(var(--corner-low) * (1 - var(--rise)));
+  border-bottom-right-radius: calc(var(--corner-low) * (1 - var(--rise)));
+  max-height: calc(
+    100dvh - max(1rem, var(--stack-safe-top, env(safe-area-inset-top, 0px))) - var(--stack-keyboard, 0px)
+  );
+  &::after {
+    inset-inline: -1px; /* its border too */
+  }
+}
+/* One with a field over a list has the screen's edges from the start. */
+[data-slot="drawer-popup"][data-dialog]:not([data-tall]):has([data-slot="dialog-scroll"][data-tall]) {
+  --drawer-inset: 0px;
+  --corner-low: 0px;
+  --drawer-bleed-background: var(--popover);
+  --bleed: calc(var(--drawer-below, 0px) + 3rem);
+  &::after {
+    inset-inline: -1px;
+  }
+  html:not([data-stack-tight]) & {
+    max-height: calc(100dvh - max(1rem, var(--stack-safe-top, env(safe-area-inset-top, 0px))));
+  }
+}
+/* Only what can be pulled up has a handle. All can be swiped away. */
+[data-slot="drawer-popup"][data-dialog]:not([data-pulls]) > [data-slot="drawer-swipe-handle"] {
+  visibility: hidden;
 }
 
 /* The head of a dialog in a window ends before what closes it, in the right corner. */
@@ -875,32 +938,45 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   padding-right: var(--head-side, 0px);
 }
 /* The head of a dialog on a phone: its name in the middle, under the handle, and in the left corner the way out: what
-   closes it, or on a page of it what leads back. That is a circle about the middle of the dialog's own corner, in line
-   with the name and with what lies under it. */
+   closes it, or on a page of it what leads back, across from it what keeps what was written (`DialogSave`). Those are
+   circles as large as on iOS, in line with the name and with what lies under it. */
 [data-slot="dialog-body"] [data-slot="dialog-header"] {
   padding-inline: 0;
   text-align: center;
   text-wrap: balance; /* no word alone on the last line */
   > [data-slot="dialog-title"] {
     flex: 1;
-    padding-inline: var(--title-side, 2.5rem);
+    padding-inline: var(--title-side, 3.25rem);
   }
   /* A thing, its icon and its name: in the middle as one. */
   &:not(:has(> [data-slot="dialog-title"])) {
     justify-content: center;
     height: 1.5rem; /* the circle's middle is that of both its lines */
-    padding-inline: 2.5rem;
+    padding-inline: 3.25rem;
     text-align: start;
   }
 }
+[data-slot="dialog-body"] [data-slot="dialog-header"] > [data-slot="dialog-description"] {
+  margin-top: 0.25rem; /* clear of the circles */
+}
 [data-slot="drawer-popup"] [data-slot="button"][data-corner] {
-  --control: calc(2 * (var(--corner-drawer) - 1.5rem));
+  --control: 44px;
   position: absolute;
-  top: 1.5rem;
-  left: 1.5rem;
+  top: 1rem;
+  left: 1rem;
+  right: auto;
   z-index: 1; /* the name's box is as wide as the dialog, and lies over it */
   border-radius: 50%;
   background: var(--secondary);
+  .lucide {
+    width: 20px;
+    height: 20px;
+  }
+  &[data-corner="end"] {
+    left: auto;
+    right: 1rem;
+    background: var(--primary);
+  }
 }
 
 /* One that asks is left with its Cancel: a circle that does the same would be one button too many. */
@@ -910,6 +986,49 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   [data-corner] {
     display: none;
   }
+}
+/* An alert: a dialog on a phone that only asks. Its sizes are those of iOS 27. */
+[data-slot="dialog-content"][data-alert] {
+  width: min(320px, 100% - 2rem);
+  max-width: none;
+  gap: 1rem;
+  padding: 1rem;
+  border-radius: 34px;
+
+  [data-slot="dialog-header"] {
+    gap: 4px;
+    padding: 6px 14px 0;
+  }
+  /* Alone, over a field, it is in the middle. */
+  [data-slot="dialog-title"] {
+    font-size: var(--text-lg);
+    line-height: 22px;
+    font-weight: 600;
+    &:only-child {
+      text-align: center;
+    }
+  }
+  [data-slot="dialog-description"] {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  :is([data-slot="input"], [data-slot="dialog-answers"] > [data-slot="button"]) {
+    --control: 48px;
+    height: 48px;
+    border-radius: 24px;
+  }
+  [data-slot="dialog-answers"] > [data-slot="button"] {
+    font-size: var(--text-lg);
+    /* Cancel */
+    &:first-child {
+      border-color: transparent;
+      background: var(--secondary);
+    }
+  }
+}
+/* What is behind a dialog on a phone is as dark as on iOS. */
+:root:not(.dark) :is([data-slot="drawer-overlay"], [data-slot="dialog-overlay"]:has(~ [data-alert])) {
+  background: rgb(0 0 0 / 0.2);
 }
 
 /* The keyboard on the screen covers what is fixed to the window: `--stack-keyboard` is how much of it, frame
@@ -934,14 +1053,22 @@ html[data-stack-tight] [data-slot="dialog-content"] {
   --dialog-foot: 8px;
 }
 [data-slot="drawer-popup"] {
-  /* As far from the edges as the page's own content, all round, and about as far in the corners of the screen. */
-  --drawer-inset: 1rem;
-  border-radius: var(--corner-drawer);
+  /* As a sheet of iOS. */
+  --drawer-inset: 0.5rem;
+  --corner-low: var(--corner-drawer);
+  border-radius: var(--corner-drawer) var(--corner-drawer) var(--corner-low) var(--corner-low);
   bottom: calc(var(--drawer-below, 0px) + var(--stack-keyboard, 0px));
   max-height: min(
     100dvh - 6rem,
     100dvh - 2rem - var(--stack-safe-top, env(safe-area-inset-top, 0px)) - var(--stack-keyboard, 0px)
   );
+}
+/* On an iPhone's home screen its lower corners go round with those of the screen. Elsewhere those are other ones, or
+   Safari's bar is between. */
+@supports (-webkit-touch-callout: none) {
+  html:not([data-stack-bleed]) [data-slot="drawer-popup"] {
+    --corner-low: 47px;
+  }
 }
 /* A field over a list (`data-tall`, on the drawer or on the list): as high as it can be from the start, whatever is
    found. The keyboard then neither moves nor shortens it, and lies over the end of the list, which has that much more

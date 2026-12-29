@@ -5,9 +5,13 @@ import type { ComponentType, ReactNode } from "react"
 import { later } from "../../shell/later"
 import { AppTab, OwnTab } from "./AppTab"
 import { SideChatTab } from "./chat/SideChatTab"
+import { homeOf } from "./disk/where"
+import { DiskTab } from "./disk/DiskTab"
 import { DetailsTab } from "./details/DetailsTab"
 import { FileTab } from "./file/FileTab"
 import { FilesTab } from "./files/FilesTab"
+import type { Place } from "../../data/nodes"
+import { canBrowse } from "./disk/queries"
 import { ownApps, type Tab } from "./look"
 import { SignInTab } from "./SignInTab"
 import { TabTakeover } from "./TabTakeover"
@@ -30,6 +34,7 @@ const contents: { [K in BenchTab["kind"]]: (tab: Tab<K>, session: Session, fromA
   blank: () => null,
   details: (_, session) => <DetailsTab key={session.id} session={session} />,
   file: ({ id, path }, session) => <FileTab key={`${session.id}-${id}`} session={session} path={path} isTab />,
+  disk: (tab, session) => <DiskTab key={`${session.id}-${tab.id}`} session={session} tab={tab} />,
   files: (_, session) => <FilesTab key={session.id} session={session} />,
   desktop: (_, session, { Desktop }) => <Desktop key={session.id} session={session} />,
   screen: (tab, session, { Desktop }) => <Desktop key={`${session.id}-${tab.id}`} session={session} screen={tab} />,
@@ -65,6 +70,7 @@ export type Offer = {
     | { kind: "terminal" | "chat" | "details" | "files" | "desktop" | "web" }
     | { kind: "own"; app: OwnApp }
     | { kind: "screen"; of: string; name: string }
+    | { kind: "disk"; path: string; of?: string | undefined }
   title: string
   sticker: StickerKind
 }
@@ -96,12 +102,28 @@ const terminal: Offer = {
 /** The screen of another computer beside a chat. `of`: its Global. */
 export const screenOf = (of: string, name: string): Offer => ({ ...desktop, what: { kind: "screen", of, name } })
 
+/**
+ * The files of a whole computer, for the person only. `beside`: the chat's computer, where it is beside a chat, whose own
+ * files are called just that. Nothing where one of them is too old.
+ */
+export function diskOf(place: Place, beside?: { own: Place; path: string }): Offer[] {
+  const path = beside?.own === place ? beside.path : homeOf(place)
+  if (path === undefined || !canBrowse(place) || (beside && !canBrowse(beside.own))) return []
+  if (beside && beside.own !== place && place.device === undefined) return []
+  const of = beside && beside.own !== place ? { of: place.device } : {}
+  return [{ what: { kind: "disk", path, ...of }, title: beside ? "All files" : "Files", sticker: "folder" }]
+}
+
 /** What a blank page of Global can become, besides an App. */
-export const offeredAlone = ({ hasDesktop, hasWeb }: { hasDesktop: boolean; hasWeb: boolean }): Offer[] => [
-  terminal,
-  ...(hasWeb ? [web] : []),
-  ...(hasDesktop ? [desktop] : []),
-]
+export const offeredAlone = ({
+  disk,
+  hasDesktop,
+  hasWeb,
+}: {
+  disk: Offer[]
+  hasDesktop: boolean
+  hasWeb: boolean
+}): Offer[] => [...disk, terminal, ...(hasWeb ? [web] : []), ...(hasDesktop ? [desktop] : [])]
 
 /**
  * What a blank page can become. A side chat needs an agent, a desktop one that can be shown here, and pages
@@ -109,10 +131,11 @@ export const offeredAlone = ({ hasDesktop, hasWeb }: { hasDesktop: boolean; hasW
  */
 export const offered = (
   config: Pick<Config, OwnApp>,
-  { hasAgent, hasDesktop, hasWeb }: { hasAgent: boolean; hasDesktop: boolean; hasWeb: boolean },
+  { disk, hasAgent, hasDesktop, hasWeb }: { disk: Offer[]; hasAgent: boolean; hasDesktop: boolean; hasWeb: boolean },
 ): Offer[] => [
   { what: { kind: "details" }, title: "Details", sticker: "info" },
   { what: { kind: "files" }, title: "Files", sticker: "folder" },
+  ...disk,
   ...OWN_APPS.filter((app) => config[app]).map((app) => ({ what: { kind: "own" as const, app }, ...ownApps[app] })),
   terminal,
   ...(hasWeb ? [web] : []),

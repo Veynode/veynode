@@ -15,6 +15,11 @@ type Closed = { tab: BenchTab; left: Set<string>; timer: Timer };
 /** With the port: two dev servers are two sites. */
 const siteOf = (url: string): string => (URL.canParse(url) ? new URL(url).host : "");
 
+function asTheirs(tab: BenchTab): BenchTab {
+  const { byAgent: _, ...rest } = tab;
+  return rest;
+}
+
 /** The tabs beside a session. */
 export class Bench {
   #tabs: BenchTab[];
@@ -77,6 +82,11 @@ export class Bench {
     });
   }
 
+  /** A `disk` tab shows another folder. */
+  go(id: string, path: string, of: string | undefined): void {
+    this.change(id, (tab) => (tab.kind === "disk" ? { id, kind: "disk", path, ...(of !== undefined && { of }) } : tab));
+  }
+
   /** Null: the page has none. */
   setIcon(id: string, icon: PageIcon | null): void {
     const tab = this.all.find((one) => one.id === id);
@@ -113,8 +123,19 @@ export class Bench {
     this.#set(this.#tabs.filter(({ id }) => !ids.includes(id)));
   }
 
+  /** The agent has opened this tab: it may go by itself. */
+  markByAgent(id: string): void {
+    this.change(id, (tab) => ({ ...tab, byAgent: true }));
+  }
+
+  /** The person wants this tab, whoever has opened it. */
+  keep(id: string): void {
+    if (this.all.some((tab) => tab.id === id && tab.byAgent)) this.change(id, asTheirs);
+  }
+
   /** A tab comes from another bench. */
-  take(tab: BenchTab): string {
+  take(taken: BenchTab): string {
+    const tab = asTheirs(taken);
     this.#forget((closed) => closed.tab.id === tab.id);
     this.#set([...this.#tabs.filter(({ id }) => id !== tab.id), tab]);
     return tab.id;
@@ -150,7 +171,8 @@ export class Bench {
       );
     this.#forget((one) => one === last);
     const at = this.#tabs.findLastIndex((tab) => last.left.has(tab.id)) + 1;
-    this.#set(this.#tabs.toSpliced(at, 0, last.tab));
+    // Whoever brings it back wants it.
+    this.#set(this.#tabs.toSpliced(at, 0, asTheirs(last.tab)));
     return last.tab.id;
   }
 

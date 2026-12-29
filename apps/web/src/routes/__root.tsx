@@ -122,6 +122,7 @@ const ControlledPage = later(
   <div data-slot="waiting-page" />,
 )
 
+const HeldFiles = later(async () => (await import("../features/bench/disk/HeldFiles")).HeldFiles, null)
 const CarriedTab = later(async () => (await import("../features/bench/CarriedTab")).CarriedTab, null)
 
 const LinkMenu = later(async () => (await import("../features/bench/LinkMenu")).LinkMenu, null)
@@ -212,6 +213,7 @@ function Live({ isSeen }: { isSeen: boolean }) {
         <Notices />
         {PageAnswer && <PageAnswer />}
         <CarriedTab />
+        <HeldFiles />
         <Toasts />
       </StackProvider>
     </QueryClientProvider>

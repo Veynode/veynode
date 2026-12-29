@@ -1,6 +1,6 @@
-import type { Command, PromptContent, SessionState } from "@veynode/protocol"
+import { type Command, mediaType, type PromptContent, type SessionState } from "@veynode/protocol"
 import { Spinner, toast } from "@veynode/ui"
-import { XIcon } from "lucide-react"
+import { PlayIcon, XIcon } from "lucide-react"
 import {
   type ComponentProps,
   use,
@@ -21,12 +21,13 @@ import { AttachedFile } from "./AttachedFile"
 import { attach, MOST_BYTES, PICTURE_TYPES, sizeOf, weightOf, type Attachment } from "./attachments"
 import type { OnConfigure } from "./choices"
 import { askedAfresh, commandsIn, withCommand } from "./commands"
-import { ConfigBar, type ConfigBarProps } from "./ConfigBar"
+import { ComposerSettings, ConfigBar, type ConfigBarProps } from "./ConfigBar"
 import { apartFrom, erasedAt, farIn, MentionIconContext, mentionsIn, PathIcon } from "./mentions"
 import { looksAs } from "./look"
-import { isPictured, shownOf, unsentId } from "./pictures"
+import { type DrawPoster, isPictured, shownOf, unsentId } from "./pictures"
 import { CardPicture } from "./PictureTiles"
 import { askedAside } from "./prompt-text"
+import type { OtherAgent } from "./SettingSheet"
 import { SharedNotes } from "./SharedNotes"
 import { getsSmaller } from "./smaller"
 import { wordsThatShine } from "./ultracode"
@@ -86,12 +87,18 @@ export type AgentComposerProps = {
   onFolder?: (() => void) | undefined
   /** Without it nothing is known of what fills the context: no prompt was sent yet. */
   context?: ConfigBarProps["context"] | undefined
+  /** Where the agent's settings are: in a line under it, or only the model in the composer itself, as on a phone. */
+  settings?: "under" | "inside"
+  /** Which agent the chat has, where it can have another: on a phone the + and the model offer that. */
+  other?: OtherAgent | undefined
   /** At the end of the line under it, before how full the context is: such as what chooses another agent. */
   end?: ReactNode
   /** A picture that is not sent was pressed, by its id in `unsentPicturesOf`. */
   onPicture?: ((id: string) => void) | undefined
   /** Something else that is not sent was pressed: words, or a video or a sound. Its id is as that of a picture. */
   onOpen?: ((id: string, as: "text" | "media") => void) | undefined
+  /** Draws a picture out of a video on the chat's computer. Keep it the same function. */
+  drawPoster?: DrawPoster | undefined
 }
 
 const notKnown = { details: null }
@@ -120,9 +127,12 @@ export function AgentComposer({
   onForget,
   onFolder,
   context = notKnown,
+  settings = "under",
+  other,
   end,
   onPicture,
   onOpen,
+  drawPoster,
 }: AgentComposerProps) {
   const own = useState(nothingUnsent)
   const [{ text, attached, named = [], starting, reading }, change] = unsent ?? own
@@ -365,6 +375,11 @@ export function AgentComposer({
             event.preventDefault()
             void add(files)
           }}
+          end={
+            settings === "inside" && (
+              <ComposerSettings state={state} onConfigure={onConfigure} context={context} other={other} />
+            )
+          }
           add={(button) => (
             <AddMenu
               button={button}
@@ -373,6 +388,7 @@ export function AgentComposer({
               onLater={canSend && !isApart ? onLater : undefined}
               config={state.config}
               onConfigure={onConfigure}
+              other={other}
               commands={state.commands}
               starting={state.starting}
               text={text}
@@ -426,6 +442,19 @@ export function AgentComposer({
                             className="pr-6 pl-2.5"
                           />
                         </div>
+                      ) : drawPoster && one.content.type === "path" && isVideo(one.content.path) ? (
+                        <FileCard
+                          one={one}
+                          onOpen={onOpen && ((as) => onOpen(unsentId(i), as))}
+                          sticker={null}
+                          before={
+                            <span data-slot="card-video">
+                              {drawPoster(one.content.path)}
+                              <PlayIcon />
+                            </span>
+                          }
+                          className="min-w-0 pr-6 pl-2.5"
+                        />
                       ) : (
                         <FileCard
                           one={one}
@@ -481,7 +510,7 @@ export function AgentComposer({
           target.value = ""
         }}
       />
-      <ConfigBar state={state} onConfigure={onConfigure} context={context} end={end} />
+      {settings === "under" && <ConfigBar state={state} onConfigure={onConfigure} context={context} end={end} />}
     </div>
   )
 }
@@ -498,12 +527,24 @@ type FileCardProps = Pick<ComponentProps<typeof AttachedFile>, "detail" | "stick
   one: Attachment
   onPicture?: (() => void) | undefined
   onOpen: ((as: "text" | "media") => void) | undefined
+  /** Stands at its head. */
+  before?: ReactNode
 }
 
+const isVideo = (path: string) => mediaType(path)?.startsWith("video/") === true
+
 /** A file that goes along. A press opens it where there is something to see, to read or to play. */
-function FileCard({ one, onPicture, onOpen, ...look }: FileCardProps) {
+function FileCard({ one, onPicture, onOpen, before, ...look }: FileCardProps) {
   const { name, size, content } = one
-  const file = <AttachedFile name={name} {...(content.type === "path" ? { path: content.path } : { size })} {...look} />
+  const card = <AttachedFile name={name} {...(content.type === "path" ? { path: content.path } : { size })} {...look} />
+  const file = before ? (
+    <div data-slot="composer-pictured">
+      {before}
+      {card}
+    </div>
+  ) : (
+    card
+  )
   const as = looksAs(one)
   const open = onPicture && isPictured(one) ? onPicture : onOpen && as && (() => onOpen(as))
   if (!open) return file

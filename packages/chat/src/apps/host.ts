@@ -228,6 +228,13 @@ export class AppHost {
           this.slot?.onMessage()
           await added
         },
+        onNamedFiles:
+          source.onNamedFiles &&
+          (async (uris) => {
+            this.mustBeTouched()
+            await source.onNamedFiles?.(uris)
+            this.slot?.onMessage()
+          }),
         onFiles:
           source.onFiles &&
           ((files) => {

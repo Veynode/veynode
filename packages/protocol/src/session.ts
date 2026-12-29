@@ -122,8 +122,12 @@ export type Session = {
   background?: true | undefined;
   createdAt: number;
   updatedAt: number;
+  /** Since when it has had something to do, in the background too. Only while it does; no node says it before 121. */
+  busySince?: number | undefined;
   /** When it last had nothing left to do, in the background neither. */
   endedAt?: number | undefined;
+  /** When it last began to wait for the person: it stays known once they have answered. No node says it before 122. */
+  askedAt?: number | undefined;
   /** Its agent was done, or failed, and the person has not looked at it since, on no device. */
   unseen?: true | undefined;
   /** Since when the person has it put away: it is among the archived ones, until something happens in it again. */
@@ -368,13 +372,21 @@ export type Bench = {
 /** `terminal`: the id of its tab, or of `SessionState.terminal`. `code`: to be written on the page. */
 export type TerminalSignIn = { terminal: string; url: string; code?: string | undefined };
 
-export type BenchTab =
+/** `byAgent`: the agent has opened it and the person has not gone to it yet, so it may be closed by itself. */
+export type BenchTab = AnyTab & { byAgent?: true | undefined };
+
+type AnyTab =
   /** Empty: the person has yet to say what it shall be. */
   | { id: string; kind: "blank" }
   /** Where the session works, what it can use and what it made. */
   | { id: string; kind: "details" }
   /** What is in the session's folder. */
   | { id: string; kind: "files" }
+  /**
+   * A folder anywhere on one of the person's computers. `of`: what the others of the account know that one by. Undefined:
+   * the computer the tab is on. Since `BROWSES_SINCE`.
+   */
+  | { id: string; kind: "disk"; path: string; of?: string | undefined }
   /** The screen of the session's computer. */
   | { id: string; kind: "desktop" }
   /**
@@ -412,7 +424,13 @@ export type BenchTab =
 
 /** Whether it can go to another session, or to Global. The other kinds are about the session they are beside. */
 export const canMove = ({ kind }: BenchTab): boolean =>
-  kind === "app" || kind === "web" || kind === "terminal" || kind === "file" || kind === "desktop" || kind === "screen";
+  kind === "app" ||
+  kind === "web" ||
+  kind === "terminal" ||
+  kind === "file" ||
+  kind === "disk" ||
+  kind === "desktop" ||
+  kind === "screen";
 
 /** Whether it can go there now. A sign-in stays where no agent is, which would have the tab beside its session. */
 export const canSend = (tab: BenchTab): boolean => canMove(tab) && !(tab.kind === "web" && tab.signIn);
@@ -422,7 +440,7 @@ export type TabSignIn = { server: string; is: "going" | "done" | "over" };
 
 /** Whether something goes on in it, or may, while nobody looks. The other kinds only show what is there. */
 export const canRun = ({ kind }: BenchTab): boolean =>
-  kind !== "blank" && kind !== "details" && kind !== "files" && kind !== "file";
+  kind !== "blank" && kind !== "details" && kind !== "files" && kind !== "file" && kind !== "disk";
 
 /**
  * What runs beside a chat, for the pages that do not have it open: what its agent does in the background, and the tabs

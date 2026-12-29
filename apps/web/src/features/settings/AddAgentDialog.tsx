@@ -1,15 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import type { Params } from "@veynode/protocol"
-import { Button, DialogDescription, DialogHeader, DialogTitle, Input, Textarea, shake, toast } from "@veynode/ui"
-import { useRef, useState } from "react"
+import { DialogDescription, DialogHeader, DialogSave, DialogTitle, Input, Textarea, shake, toast } from "@veynode/ui"
+import { useRef } from "react"
 
 import { useNodes } from "../../data/node"
-import type { Place } from "../../data/nodes"
+import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { Labeled } from "../../shell/Labeled"
 import { Missing } from "../../shell/Missing"
 import { usePlaceOf } from "../../shell/use-place-of"
+import { useDraft } from "../../shell/use-draft"
 import { useShake } from "../../shell/use-shake"
 import { agentsQuery, signInParam } from "../../shell/agent-sign-in"
 import { pairsOf } from "../../shell/pairs"
@@ -36,14 +37,14 @@ export const AddAgentDialog: OverlayComponent = ({ overlay, close }) => {
 function AgentForm({ place, close }: { place: Place; close: () => void }) {
   const navigator = useAppNavigator()
   const queries = useQueryClient()
-  const [name, setName] = useState("")
-  const [command, setCommand] = useState("")
-  const [variables, setVariables] = useState("")
+  const { now, change, drop } = useDraft(`agent ${placeKey(place)}`, { name: "", command: "", variables: "" })
+  const { name, command, variables } = now
   const adding = useMutation({
     mutationFn: async (agent: Params<"agent/add">) => {
       // One of this name may be on its way out.
       await place.node.settle()
       await place.node.request("agent/add", agent)
+      drop()
       return (await queries.fetchQuery(agentsQuery(place))).find((one) => one.name === agent.name)
     },
   })
@@ -76,7 +77,9 @@ function AgentForm({ place, close }: { place: Place; close: () => void }) {
       }}
     >
       <Labeled label="Name">
-        {(id) => <Input {...field} ref={nameField} id={id} value={name} onChange={(e) => setName(e.target.value)} />}
+        {(id) => (
+          <Input {...field} ref={nameField} id={id} value={name} onChange={(e) => change({ name: e.target.value })} />
+        )}
       </Labeled>
       <Labeled label="Command">
         {(id) => (
@@ -85,7 +88,7 @@ function AgentForm({ place, close }: { place: Place; close: () => void }) {
             id={id}
             placeholder="node /path/to/bridge.js"
             value={command}
-            onChange={(e) => setCommand(e.target.value)}
+            onChange={(e) => change({ command: e.target.value })}
           />
         )}
       </Labeled>
@@ -97,13 +100,13 @@ function AgentForm({ place, close }: { place: Place; close: () => void }) {
             id={id}
             placeholder="API_KEY=…"
             value={variables}
-            onChange={(e) => setVariables(e.target.value)}
+            onChange={(e) => change({ variables: e.target.value })}
           />
         )}
       </Labeled>
-      <Button type="submit" size="lg" busy={adding.isPending} disabled={!isWhole}>
+      <DialogSave busy={adding.isPending} disabled={!isWhole}>
         Add
-      </Button>
+      </DialogSave>
     </form>
   )
 }

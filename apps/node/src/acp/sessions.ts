@@ -41,6 +41,8 @@ type Listener = Omit<SessionListener, "onSideGone"> & { onRemoved: (sessionId: s
 /** So many chats a page shows with what was said in them, and so long apart their logs are read, which may be long. */
 const SHOWN = 8;
 const APART_MS = 250;
+/** How often it looks which chats have rested so long that the tabs of their agents go. */
+const TIDY_MS = 60 * 60_000;
 
 /** It takes a tenth of a second, unless something hangs. */
 const HOLDING_MS = 5000;
@@ -53,15 +55,20 @@ const MOST_RECALLED = 100;
 const MOST_RECALLED_CHATS = 5;
 
 /** What Global can open by itself. An App only by its entry: the others are of a conversation. */
-const ALONE: ReadonlySet<Params<"bench/open">["kind"]> = new Set(["entry", "web", "terminal", "desktop"]);
+const ALONE: ReadonlySet<Params<"bench/open">["kind"]> = new Set(["entry", "web", "terminal", "desktop", "disk"]);
 
 /**
  * A chat as the node finds it when it starts. What it did in the background ended with the node, and one from before the
  * end was kept was done when it last changed.
  */
 function asLeft({ background, ...session }: Session): Session {
-  const { createdAt, updatedAt, endedAt } = session;
-  return { ...session, endedAt: background ? updatedAt : (endedAt ?? Math.max(createdAt, updatedAt)) };
+  const { status, busySince, createdAt, updatedAt, endedAt } = session;
+  const since = status === "idle" ? undefined : busySince;
+  return {
+    ...session,
+    busySince: since,
+    endedAt: background ? updatedAt : (endedAt ?? Math.max(createdAt, updatedAt)),
+  };
 }
 
 /** All sessions of this computer. */
@@ -77,6 +84,7 @@ export class Sessions {
   readonly global: Global;
   /** By agent. */
   readonly #offers = new Map<string, Offer>();
+  readonly #tidying: Timer;
 
   constructor(
     around: Omit<Around, "listener" | "chats" | "running" | "logOf" | "originMoved" | "letters">,
@@ -182,6 +190,7 @@ export class Sessions {
     // The shells of one that was left out are not known here.
     if (store.ids().every((id) => this.find(id)))
       void terminals.keep([this.global, ...this.#sessions.values()].flatMap((session) => session.terminals.ids));
+    this.#tidying = setInterval(() => agentsOf().forEach((one) => one.tidyTabs()), TIDY_MS).unref();
     // The node stopped while they worked for another.
     setTimeout(() => agentsOf().forEach((one) => one.reportBack()), APART_MS).unref();
     // Those from before a chat said what was said in it last.
@@ -632,7 +641,8 @@ export class Sessions {
   openTab(params: Params<"bench/open">, isAway = false): string | Promise<string> {
     const session = this.get(params.sessionId);
     const { bench, apps, terminals } = session;
-    if (session === this.global && !ALONE.has(params.kind)) throw new Error("This needs a chat");
+    const isChosen = params.kind === "file" && params.chosen === true;
+    if (session === this.global && !ALONE.has(params.kind) && !isChosen) throw new Error("This needs a chat");
     if (params.kind === "blank") return bench.open({ id: `blank-${crypto.randomUUID()}`, kind: "blank" });
     if (params.kind === "own") {
       const { app, instead } = params;
@@ -645,7 +655,12 @@ export class Sessions {
       const { of, name, instead } = params;
       return bench.open({ id: `screen-${of}`, kind: "screen", of, name }, instead);
     }
-    if (params.kind === "file") return session.openFile(params.path, params.instead);
+    if (params.kind === "disk") {
+      const { path, of, instead } = params;
+      const tab = { id: `disk-${crypto.randomUUID()}`, kind: "disk", path, ...(of !== undefined && { of }) } as const;
+      return bench.open(tab, instead);
+    }
+    if (params.kind === "file") return session.openFile(params.path, params.instead, isChosen);
     if (params.kind === "terminal") {
       const { instead, signsInTo } = params;
       if (signsInTo === undefined)
@@ -693,6 +708,8 @@ export class Sessions {
         takeover: undefined,
         said: undefined,
         unseen: undefined,
+        busySince: undefined,
+        askedAt: undefined,
         createdAt: now,
         updatedAt: now,
       },
@@ -959,6 +976,7 @@ export class Sessions {
 
   /** The node stops. The terminals go on without it. */
   close(): void {
+    clearInterval(this.#tidying);
     for (const [id, session] of this.#sessions) {
       this.dropDraft(id);
       session.end();

@@ -91,7 +91,7 @@ const LIBRARIES = {
 /** It has no releases, only commits. */
 const X264 = { url: "https://code.videolan.org/videolan/x264.git", commit: "b35605ace3ddf7c1a5d67a2eb553f034aef41d55" };
 /** Raise it when what is done with them changes. */
-const BUILD = 3;
+const BUILD = 4;
 const WINDOWS_BUILD = 1;
 const LINUX_BUILD = 1;
 /** The oldest macOS it runs on. */
@@ -160,6 +160,7 @@ async function build(into: string): Promise<void> {
   writeFileSync(join(out, "lib/pkgconfig/zlib.pc"), "Name: zlib\nDescription: zlib\nVersion: 1\nLibs: -lz\n");
 
   withoutTls(work);
+  withCursor(work);
   await run(
     "screen-relay",
     ...["make", "CXX=clang++", "HWENC=0", "PLATFORM_PKGS=", "relay-engine"],
@@ -191,20 +192,147 @@ async function getX264(run: Run): Promise<void> {
 }
 
 /** What the engine takes of OpenSSL's is left out of its source. */
-function withoutTls(work: string): void {
-  const main = join(work, "screen-relay/src/engine/server/main.cpp");
-  let code = readFileSync(main, "utf8");
-  for (const [is, instead] of [
+const withoutTls = (work: string): void =>
+  change(work, "server/main.cpp", [
     ['  info.alpn = "http/1.1";\n', ""],
     [
       "info.ssl_cert_filepath = config.cert.c_str(); info.ssl_private_key_filepath = config.key.c_str();",
       'std::cerr << "This build has no TLS\\n"; return 1;',
     ],
-  ] as const) {
-    if (!code.includes(is)) throw new Error(`screen-relay is another than this was written for: no ${is.trim()}`);
+  ]);
+
+/**
+ * The look of the pointer, which the engine tells on Windows and Linux only, comes from a Mac too. It is asked for while
+ * somebody sees the screen: often while the pointer moves, else now and then, as it takes the system a millisecond. A
+ * macOS that does not tell it any more leaves the page with its arrow.
+ */
+const withCursor = (work: string): void =>
+  change(work, "backends/macos/capture.mm", [
+    ["#import <CoreVideo/CoreVideo.h>\n", "#import <CoreVideo/CoreVideo.h>\n#import <AppKit/AppKit.h>\n"],
+    [
+      "  bool haveFrame = false;\n",
+      "  bool haveFrame = false;\n  CursorImage pointer;\n  uint64_t pointerChange = 0;\n",
+    ],
+    ["  void checkDisplay();\n", "  void checkDisplay();\n  void lookAtPointer();\n"],
+    [
+      "/** Shares one ScreenCaptureKit display stream across capture consumers. */\n",
+      `/** The pointer in pixels of the display, with straight alpha. Empty: the system does not tell. */
+CursorImage systemPointer(const CaptureState& state) {
+  CursorImage out;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+  NSCursor* cursor = [NSCursor currentSystemCursor];
+#pragma clang diagnostic pop
+  NSImage* image = cursor.image;
+  const NSSize size = image.size;
+  const double points = CGDisplayBounds(state.display.id).size.width;
+  if (!image || !(size.width >= 1) || !(size.height >= 1) || !(points >= 1)) return out;
+  const double most = CursorImage::max_extent;
+  const double scale = std::min({state.display.width / points, most / size.width, most / size.height});
+  const int width = std::max(1, int(std::floor(size.width * scale + 0.001)));
+  const int height = std::max(1, int(std::floor(size.height * scale + 0.001)));
+  NSRect box = NSMakeRect(0, 0, width, height);
+  CGImageRef drawn = [image CGImageForProposedRect:&box context:nil hints:nil];
+  if (!drawn) return out;
+  std::vector<uint8_t> rgba(size_t(width) * size_t(height) * 4);
+  CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  CGContextRef context = CGBitmapContextCreate(rgba.data(), size_t(width), size_t(height), 8, size_t(width) * 4, space,
+                                               uint32_t(kCGImageAlphaPremultipliedLast));
+  CGColorSpaceRelease(space);
+  if (!context) return out;
+  CGContextDrawImage(context, CGRectMake(0, 0, width, height), drawn);
+  CGContextRelease(context);
+  for (size_t i = 0; i < rgba.size(); i += 4) {
+    const unsigned alpha = rgba[i + 3];
+    if (alpha > 0 && alpha < 255)
+      for (size_t c = i; c < i + 3; ++c) rgba[c] = uint8_t(std::min(255u, (rgba[c] * 255u + alpha / 2) / alpha));
+  }
+  const NSPoint hot = cursor.hotSpot;
+  out.width = uint16_t(width);
+  out.height = uint16_t(height);
+  out.xhot = uint16_t(std::clamp(int(std::lround(hot.x * scale)), 0, width - 1));
+  out.yhot = uint16_t(std::clamp(int(std::lround(hot.y * scale)), 0, height - 1));
+  out.rgba = std::move(rgba);
+  return out;
+}
+
+/** Shares one ScreenCaptureKit display stream across capture consumers. */
+`,
+    ],
+    [
+      "      dispatch_resume(timer);\n",
+      `      dispatch_resume(timer);
+      pointer_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0,
+                                             dispatch_queue_create("relay.macos.pointer", DISPATCH_QUEUE_SERIAL));
+      dispatch_source_set_timer(pointer_timer, DISPATCH_TIME_NOW, NSEC_PER_SEC / 20, NSEC_PER_SEC / 100);
+      __block CGPoint at = CGPointMake(-1, -1);
+      __block int still = 0;
+      dispatch_source_set_event_handler(pointer_timer, ^{
+        CGEventRef event = CGEventCreate(nullptr);
+        const CGPoint now = event ? CGEventGetLocation(event) : at;
+        if (event) CFRelease(event);
+        // What is under it is known a moment after it came to rest.
+        still = CGPointEqualToPoint(now, at) ? still + 1 : 0;
+        at = now;
+        if (still > 2 && still % 5 != 0) return;
+        @autoreleasepool {
+          if (auto current = weak.lock()) current->lookAtPointer();
+        }
+      });
+      dispatch_resume(pointer_timer);
+`,
+    ],
+    [
+      "      if (timer) { dispatch_source_cancel(timer); timer = nil; }\n",
+      `      if (timer) { dispatch_source_cancel(timer); timer = nil; }
+      if (pointer_timer) { dispatch_source_cancel(pointer_timer); pointer_timer = nil; }
+`,
+    ],
+    [
+      "  dispatch_source_t timer = nil;\n",
+      "  dispatch_source_t timer = nil;\n  dispatch_source_t pointer_timer = nil;\n",
+    ],
+    [
+      "  FrameView capture() override { return captureChanged(true); }\n",
+      `  bool cursorSupported() const override { return true; }
+  std::optional<CursorImage> cursor(bool force) override {
+    std::lock_guard<std::mutex> lock(state->mutex);
+    if (state->pointerChange == 0 || (!force && pointerSeen == state->pointerChange)) return std::nullopt;
+    pointerSeen = state->pointerChange;
+    return state->pointer;
+  }
+  void pointerChanged() { ready.signal(); }
+  FrameView capture() override { return captureChanged(true); }
+`,
+    ],
+    ["  int width, height;\n  Wake ready;\n", "  int width, height;\n  uint64_t pointerSeen = 0;\n  Wake ready;\n"],
+    [
+      "/** Captures desktop audio from the shared ScreenCaptureKit stream on macOS 13 and later. */\n",
+      `void CaptureState::lookAtPointer() {
+  CursorImage now = systemPointer(*this);
+  std::lock_guard<std::mutex> lock(mutex);
+  if (pointerChange != 0 && now.width == pointer.width && now.height == pointer.height && now.xhot == pointer.xhot &&
+      now.yhot == pointer.yhot && now.rgba == pointer.rgba) return;
+  pointer = std::move(now);
+  ++pointerChange;
+  for (auto* source : sources) source->pointerChanged();
+}
+
+/** Captures desktop audio from the shared ScreenCaptureKit stream on macOS 13 and later. */
+`,
+    ],
+  ]);
+
+/** In a file of the engine's source. Another version of it may not have what is changed: then nothing is built. */
+function change(work: string, file: string, changes: [is: string, instead: string][]): void {
+  const path = join(work, "screen-relay/src/engine", file);
+  let code = readFileSync(path, "utf8");
+  for (const [is, instead] of changes) {
+    if (code.split(is).length !== 2)
+      throw new Error(`screen-relay is another than this was written for: ${file} has not once ${is.trim()}`);
     code = code.replace(is, () => instead);
   }
-  writeFileSync(main, code);
+  writeFileSync(path, code);
 }
 
 /** Puts the engine and what goes with it where it is kept. */

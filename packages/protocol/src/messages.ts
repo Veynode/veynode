@@ -11,8 +11,9 @@ import type {
   StoreApp,
 } from "./apps";
 import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
-import type { Computer, OnlyControlled, Route } from "./computers";
+import type { Computer, Localhost, OnlyControlled, Route } from "./computers";
 import type { Appearance, Config } from "./config";
+import type { DiskAbout, DiskCopy, DiskFolder, DiskFound, DiskPlaces, DiskTree, FileWanted, InTrash } from "./disk";
 import type { Notice, NoticesLet } from "./notices";
 import type { Size } from "./pictures";
 import type { ChosenIcon, Method, PromptContent } from "./requests";
@@ -123,6 +124,8 @@ export type Results = {
   "bench/open": string;
   "bench/close": null;
   "bench/move": null;
+  "bench/go": null;
+  "bench/keep": null;
   "bench/reopen": string;
   /** The id of the tab there. */
   "bench/send": string;
@@ -134,6 +137,10 @@ export type Results = {
   "terminal/restart": null;
   "desktop/open": DesktopShown;
   "desktop/clipboard": string;
+  "desktop/carry": boolean;
+  /** Whether something took them. `comes`: the copy has begun. */
+  "desktop/let_go": { took: boolean; comes: boolean };
+  "desktop/take": DesktopHeld;
   "desktop/windows": DesktopWindow[];
   "desktop/capture": DesktopPicture;
   "desktop/picture": DesktopPicture;
@@ -163,6 +170,8 @@ export type Results = {
   "app/open": AppPage;
   "app/call": AppResult;
   "app/read": AppResult;
+  /** Where it is, without links. */
+  "app/file": { path: string };
   "app/note": null;
   "app/tools": null;
   "app/answer": null;
@@ -178,6 +187,9 @@ export type Results = {
   "disk/status": DiskAccess | null;
   /** null: there is no connection to it. */
   "computer/route": Route | null;
+  "localhost/open": { url: string };
+  "localhost/close": null;
+  "localhost/give": null;
   "disk/settings": null;
   "disk/restart": null;
   "computer_use/stop": null;
@@ -242,6 +254,28 @@ export type Results = {
   "file/list": FileListing | null;
   "file/find": FoundFiles;
   "file/where": string | null;
+  /** Null: it is still the known version. */
+  "disk/places": DiskPlaces | null;
+  "disk/list": DiskFolder | null;
+  "disk/find": DiskFound;
+  "disk/look": FileContent;
+  "disk/about": DiskAbout;
+  /** Where it is now. */
+  "disk/rename": string;
+  "disk/trash": InTrash;
+  "disk/put_back": null;
+  /** `same`: these names are there already, and nothing was done yet. `made`: where they are now. `comes`: `copies` tells it. */
+  "disk/move": { same: string[]; made: string[]; comes?: true | undefined; replaced?: InTrash | undefined };
+  /** The same. Without any it has begun, and `copies` tells how it goes. */
+  "disk/copy": { same: string[] };
+  "disk/stop": null;
+  "disk/drag_soon": null;
+  /** `lifted`: false when the button was up already. The others are as with `desktop/let_go`. */
+  "disk/drag_out": { lifted: boolean; took: boolean; comes: boolean };
+  "disk/drag_back": null;
+  "disk/give": null;
+  "disk/walk": DiskTree;
+  "disk/piece": null;
   "folder/list": Folder;
   "folder/create": Folder;
   "folder/icon": null;
@@ -324,14 +358,17 @@ export type ScreenDisplay = { id: string; name: string };
 export type DesktopMicrophone = { device: string } | { missing: "driver" | "restart" | "speaker" };
 /**
  * `displays`: those to choose from, the main one first, and none where all are shown as one. `display`: the one that is
- * shown. `windows`: `desktop/windows` and `desktop/capture` work there.
+ * shown. `windows`: `desktop/windows` and `desktop/capture` work there, and `files`: `desktop/carry` and `desktop/take`.
  */
 export type DesktopShown = {
   windows?: boolean;
+  files?: boolean;
   system: DesktopSystem;
   displays?: ScreenDisplay[];
   display?: string | undefined;
 };
+/** Files that are dragged there. `folders`: those that are one. */
+export type DesktopHeld = { paths: string[]; folders: string[] };
 /** A window there, for a picture of it. */
 export type DesktopWindow = { id: string; app: string; title: string };
 /** An app that is installed there. `runs`: it is open now. */
@@ -380,7 +417,7 @@ export type NodeMessage =
       computerUse: ComputerUse | null;
       /** Whether it has what it takes for agents to use its apps. `config.computerUse` says whether they may. */
       hasScreen: boolean;
-      /** Its id in the account, by which the others know it. Undefined without an account, and from a node before 89. */
+      /** Its id in the account, by which the others know it. Undefined without an account, and from a node before 129. */
       device?: string | undefined;
       /** What this computer's system calls it. The person may call it something else: `Config.name`. */
       name: string;
@@ -390,17 +427,23 @@ export type NodeMessage =
       hasDesktop: boolean;
       /** Whether it can be kept from falling asleep, as `config.preventSleep` says. Undefined from one before 63. */
       canPreventSleep?: boolean;
+      /** Whether the person can drag files out of this page to the apps of the computer (`disk/drag_out`). */
+      dragsOut?: boolean;
       /** Undefined as `global`. */
       webEngines?: WebEngines;
       /** Undefined from a node before 0.2.0-beta.12, and from one in development. */
       update?: Update | undefined;
       scheduled: ScheduledTask[];
+      /** As the event `copies`. Undefined from a node before 123. */
+      copies?: DiskCopy[] | undefined;
       /** The others of the person's account. Only a page on the computer itself hears of them. */
       computers: Computer[];
       /** The id that those know this one by. Undefined as `computers` is empty, and from a node before 91. */
       here?: string | undefined;
       /** Only where this computer itself is only controlled, and told only to a page on it. */
       controlled?: OnlyControlled | undefined;
+      /** Undefined from a node before 127, and for a page that another computer brought. */
+      localhosts?: Localhost[];
     }
   /** A session is new or its line in the list changed. */
   | { event: "session"; session: Session }
@@ -429,10 +472,16 @@ export type NodeMessage =
       here?: string | undefined;
       controlled?: OnlyControlled | undefined;
     }
+  /** All that is open now with `localhost/open`. */
+  | { event: "localhosts"; localhosts: Localhost[] }
   /** An agent began to use this computer's apps, or is done with it. */
   | { event: "computer_use"; using: ComputerUse | null }
   /** The person at that computer ended what the agent of this session does there. For the computer the session is on. */
   | { event: "computer_use_stopped"; sessionId: string }
+  /** All files that are on their way here, and for a moment those that have come. */
+  | { event: "copies"; copies: DiskCopy[] }
+  /** Of the files that this page gives on that channel. */
+  | { event: "file_wanted"; channel: number; want: FileWanted }
   /** A desktop's channel has ended. `taken`: another page has the control now. */
   | { event: "desktop_closed"; channel: number; taken: boolean }
   | { event: "web_engines"; webEngines: WebEngines }

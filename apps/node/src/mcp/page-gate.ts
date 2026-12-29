@@ -27,6 +27,8 @@ export type PageUser = {
   onOpen?: (tabId: string) => void;
   /** The agent does something in the page of this tab, and does not only look at it. */
   onUse?: (tabId: string) => void;
+  /** It looks at the page in this tab, and does nothing there. */
+  onLook?: (tabId: string) => void;
   /** How the person sees in the page who does something there. */
   pointer: Pointer;
 };

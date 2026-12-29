@@ -641,6 +641,52 @@ test("a chat that went over two computers finds back to the first, and from ther
   });
 });
 
+test("a page at localhost of another computer is brought to the browser here, until that server ends", async () => {
+  const mini = computer();
+  const mac = computer();
+  const [atMac, atMini] = [page(mac), page(mini)];
+  await Promise.all([atMac.hello(), atMini.hello()]);
+  await atMac.ask("account/sign_up", { email: "ada@example.com", password: "correct horse battery" });
+  await atMini.ask("config/set", { name: "Shop" });
+  await atMini.ask("account/join", await atMac.ask("account/login_code", {}));
+  const isIt = ({ name, online }: Computer) => name === "Shop" && online;
+  const { id } = (await atMac.others((all) => all.some(isIt))).find(isIt)!;
+
+  const app = Bun.serve({
+    ...{ hostname: "127.0.0.1", port: 0 },
+    fetch: (request, server) =>
+      server.upgrade(request) ? undefined : new Response(`page ${new URL(request.url).pathname}`),
+    websocket: { message: (socket, said) => void socket.send(`heard ${String(said)}`) },
+  });
+  ends.push(() => app.stop(true));
+  const bring = (port: number, by = atMac) =>
+    by.ask("localhost/open", { computer: id, url: `http://localhost:${port}/shop`, sessionId: "s" });
+  const { url } = await bring(app.port!);
+  expect(await (await fetch(url)).text()).toBe("page /shop");
+  const socket = new WebSocket(url.replace("http", "ws"));
+  socket.onopen = () => socket.send("a change");
+  expect(await new Promise((resolve) => (socket.onmessage = ({ data }) => resolve(data)))).toBe("heard a change");
+  socket.close();
+  expect(
+    await atMac.heard((one) => ("event" in one && one.event === "localhosts" ? one.localhosts : undefined)),
+  ).toEqual([{ id: `${id} ${app.port}`, computer: id, sessionId: "s", url }]);
+
+  // Veynode there would take what comes for a page on that computer itself.
+  await expect(bring(mini.port!)).rejects.toThrow("Veynode itself");
+  // A page that this computer brought sits elsewhere, and none but a node may ask for the other half.
+  const brought = page(mini, (await atMac.ask("account/read", {}))!.here);
+  await brought.hello();
+  await expect(bring(app.port!, brought)).rejects.toThrow("Only Veynode");
+  await expect(atMini.ask("localhost/give", { port: app.port! })).rejects.toThrow("another computer");
+
+  atMac.forget();
+  await atMac.ask("localhost/close", { id: `${id} ${app.port}` });
+  expect(
+    await atMac.heard((one) => ("event" in one && one.event === "localhosts" ? one.localhosts : undefined)),
+  ).toEqual([]);
+  await expect(fetch(url)).rejects.toThrow();
+});
+
 test("a computer that is only controlled is used by the others, and uses and hears of none of them", async () => {
   const [mac, mini] = [computer(), computer()];
   const [atMac, atMini] = [page(mac), page(mini)];
@@ -657,4 +703,39 @@ test("a computer that is only controlled is used by the others, and uses and hea
 
   await atMini.ask("account/sign_out", {});
   await atMac.others((all) => all.length === 0);
+});
+
+test("a computer gets files from another one by itself, and a tab reads only what the person chose there", async () => {
+  const [mac, mini] = [computer(), computer()];
+  const [atMac, atMini] = [page(mac), page(mini)];
+  await Promise.all([atMac.hello(), atMini.hello()]);
+  await atMac.ask("account/sign_up", { email: "files@example.com", password: "correct horse battery" });
+  const { code } = await atMac.ask("account/login_code", {});
+  await atMini.ask("account/join", { code });
+  const [one] = await atMac.others(([one]) => one?.online === true);
+  const [from, to] = [folder(), folder()];
+  const text = "tide\n".repeat(500_000);
+  writeFileSync(join(from, "log.txt"), text);
+
+  const far = page(mac, one!.id);
+  const hello = await far.hello();
+  const { entries } = (await far.ask("disk/list", { path: from }))!;
+  expect(entries.map(({ name }) => name)).toEqual(["log.txt"]);
+
+  const path = join(from, "log.txt");
+  expect(await atMac.ask("disk/copy", { id: "1", from: one!.id, paths: [path], to: { folder: to } })).toEqual({
+    same: [],
+  });
+  const over = await atMac.heard((message) => {
+    if (!("event" in message) || message.event !== "copies") return undefined;
+    return message.copies.find(({ is }) => is !== "going" && is !== "waiting");
+  });
+  expect(over).toMatchObject({ is: "done", made: [join(to, "log.txt")] });
+  expect(await Bun.file(join(to, "log.txt")).text()).toBe(text);
+
+  if (!("event" in hello) || hello.event !== "hello") throw new Error("No hello");
+  const { id: sessionId } = hello.global!.session;
+  await expect(far.ask("file/read", { sessionId, path })).rejects.toThrow("outside");
+  await far.ask("bench/open", { sessionId, kind: "file", path, chosen: true });
+  expect(await far.ask("file/read", { sessionId, path })).toMatchObject({ kind: "text" });
 });

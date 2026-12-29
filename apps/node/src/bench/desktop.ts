@@ -1,4 +1,4 @@
-import type { DesktopPicture, DesktopShown, DesktopWindow } from "@veynode/protocol";
+import type { DesktopHeld, DesktopPicture, DesktopShown, DesktopWindow } from "@veynode/protocol";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
@@ -6,6 +6,17 @@ import { join, relative } from "node:path";
 import { isWindows, keepPrivate, ofWindows } from "../programs";
 import { onceFreeSync } from "../store/held";
 import { listDisplays } from "./displays";
+import {
+  type Carried,
+  Carry,
+  DragOut,
+  generationIn,
+  type Hand,
+  type Landed,
+  type Point,
+  pointingOf,
+  takeFiles,
+} from "./file-drag";
 import { Voice } from "./microphone";
 import { isSpeech, pcmOf, Speech } from "./speech";
 import type { Watching } from "./terminal";
@@ -36,14 +47,30 @@ const PROGRAM = isWindows ? "relay-engine.exe" : "relay-engine";
  * The engine's connection ends here, and the line to the page only begins. On Linux it would measure the one, take it for
  * the other, and wait after every few pictures. Behind a "proxy" it goes by what the page confirms, as on a Mac. Then it
  * would begin with 8 Mbit/s: a long line does not carry that at first, the pictures come late, and at 3 s it ends the
- * connection. With less it may stay less sharp while things move, on a computer that is slow to encode.
+ * connection, as the encoder of a Mac does with the first scrolling after a rest. With less it is less sharp in the first
+ * seconds in which things move, and may stay so on a computer that is slow to encode.
  */
-const FOR_THE_LINE = process.platform === "linux" ? ["--behind-tls-proxy", "--bitrate-start", "2500000"] : [];
+const FOR_THE_LINE = [
+  ...(process.platform === "linux" ? ["--behind-tls-proxy"] : []),
+  ...(isWindows ? [] : ["--bitrate-start", "2500000"]),
+];
+/**
+ * Left to itself the engine takes the encoder of a Mac for too slow on a large screen, also while that keeps up, and goes
+ * on with x264. On a slow line that leaves grey blocks and scraps of the window before, which stay until something moves.
+ * Where there is no such encoder it takes x264 all the same.
+ */
+const FOR_THE_ENCODER = process.platform === "darwin" ? ["--encoder", "videotoolbox"] : [];
 /**
  * For small windows half the pictures are enough, in a fifth of the bits at most. That spares the battery of a phone. With
  * 4 Mbit/s the encoder leaves out most pictures of a large screen that scrolls.
  */
 const FOR_SMALL = ["--fps", "30", "--bitrate-max", "8000000"];
+
+/***/
+export type LetGo = Landed & { settle: (areThere: boolean) => void };
+
+/** So long the program waits for files that are dragged to leave the page. */
+const SOON_MS = 30_000;
 
 type Engine = { port: number; token: string };
 type Page = {
@@ -52,9 +79,9 @@ type Page = {
 };
 /**
  * `displays`: the program that knows them. `voice`: the one through which a page speaks into a Mac or into Windows. `hands`: how
- * agent-desktop is started, which takes pictures of windows.
+ * agent-desktop is started, which takes pictures of windows. `files`: the one that drags files into apps, on a Mac.
  */
-type Programs = { displays?: string; voice?: string; hands: string[] };
+type Programs = { displays?: string; voice?: string; files?: string; hands: string[] };
 
 /** screen-relay closes a connection with this code when another one has taken the control. */
 const TAKEN = 4001;
@@ -98,6 +125,14 @@ export class Desktop {
   readonly #looker: string[] | undefined;
   /** The program that knows the displays. */
   readonly #displays: string | undefined;
+  /** The program that drags files. */
+  readonly #files: string | undefined;
+  /** The mouse and the keys of those that control it. */
+  readonly #handOf = new Map<Watching, Hand>();
+  /** The files a page drags over the screen. `lands`: they are being let go, and its mouse would carry them away. */
+  readonly #carried = new Map<Watching, { carry: Carry; lands: boolean }>();
+  #out: DragOut | undefined;
+  #soon: { out: DragOut; over: Timer } | undefined;
   /** The one the engine shows, where there are some to choose from. */
   #display: string | undefined;
   /** Those who want all of the screen, and not only a small window with it: from when they ask until they leave. */
@@ -128,6 +163,7 @@ export class Desktop {
     this.#find = find;
     this.#holder = holder === undefined ? [] : [holder];
     this.#displays = programs?.displays;
+    this.#files = programs?.files;
     this.#looker = programs?.hands;
     if (programs?.voice !== undefined) this.voice = new Voice(programs.voice);
   }
@@ -162,6 +198,104 @@ export class Desktop {
     });
     if (!answer.ok) throw new Error("The clipboard of that computer cannot be used");
     return text ?? ((await answer.json()) as { text: string }).text;
+  }
+
+  /**
+   * Has these files follow the page's pointer on the screen, as if they were dragged there. Only for who controls it. It
+   * answers whether they do.
+   */
+  async carry(watching: Watching, files: Carried, at: Point): Promise<boolean> {
+    const { program, hand } = this.#drags(watching);
+    if (this.#carried.size > 0) throw new Error("Other files are being dragged there");
+    const carry = new Carry(program, hand, files, at);
+    this.#carried.set(watching, { carry, lands: false });
+    const isLifted = await carry.lifted;
+    if (!isLifted) this.#carried.delete(watching);
+    return isLifted;
+  }
+
+  /** Lets them go there, or gives them up. `settle` is for files with a `folder` to come to, once they are there or not. */
+  async letGo(watching: Watching, at: Point | undefined): Promise<LetGo> {
+    const carried = this.#carried.get(watching);
+    if (!carried) return { took: false, settle: () => {} };
+    carried.lands = true;
+    try {
+      return { ...(await carried.carry.letGo(at)), settle: (areThere) => carried.carry.settle(areThere) };
+    } finally {
+      this.#carried.delete(watching);
+    }
+  }
+
+  /** Whether the person at this computer can drag files out of a page. */
+  get dragsOut(): boolean {
+    return this.#files !== undefined;
+  }
+
+  /** They drag some in a page, and may leave it with them. */
+  dragSoon(): void {
+    if (this.#files === undefined || this.#soon) return;
+    const out = new DragOut(this.#files);
+    const end = () => {
+      out.end();
+      this.#soon = undefined;
+    };
+    this.#soon = { out, over: setTimeout(end, SOON_MS) };
+  }
+
+  /** Drags on what they drag out of one, and answers when it is let go. They have one mouse, so there is one of these. */
+  async dragOut(files: Carried): Promise<LetGo & { lifted: boolean }> {
+    if (this.#files === undefined) throw new Error("Files cannot be dragged out of Veynode on this computer");
+    this.#out?.end();
+    const out = this.#soon?.out ?? new DragOut(this.#files);
+    clearTimeout(this.#soon?.over);
+    this.#soon = undefined;
+    this.#out = out;
+    try {
+      const lifted = await out.lift(files);
+      const landed = lifted ? await out.landed() : { took: false };
+      return { ...landed, lifted, settle: (areThere) => out.settle(areThere) };
+    } finally {
+      if (this.#out === out) this.#out = undefined;
+    }
+  }
+
+  dragBack(isBack: boolean): void {
+    this.#out?.isBack(isBack);
+  }
+
+  /** The files that this page drags on the screen, which are not dragged there any more then. */
+  async take(watching: Watching, at: Point): Promise<DesktopHeld> {
+    const { program, hand } = this.#drags(watching);
+    return await takeFiles(program, hand, at);
+  }
+
+  /** While files are dragged for a page its mouse only moves them, and not before they are held or once they are let go. */
+  #mayPass(watching: Watching, message: Uint8Array): boolean {
+    const carried = this.#carried.get(watching);
+    const does = carried && pointingOf(message);
+    if (does === undefined) return true;
+    if (does === "presses" || !carried!.carry.isLifted || carried!.lands) return false;
+    carried!.carry.moved(message);
+    return true;
+  }
+
+  /** Before the engine lets go of the button by itself, which would drop them. */
+  #endCarry(watching: Watching): void {
+    this.#carried.get(watching)?.carry.end();
+    this.#carried.delete(watching);
+  }
+
+  #drags(watching: Watching): { program: string; hand: Hand } {
+    const hand = this.#handOf.get(watching);
+    if (!hand || !this.#controls.has(watching)) throw new Error("Another page has the control");
+    if (this.#files === undefined) throw new Error("Files cannot be dragged into the apps of that computer");
+    return { program: this.#files, hand };
+  }
+
+  /** That of the engine, which begins to listen a little before this says so. */
+  async ports(): Promise<number[]> {
+    const engine = await this.#engine?.catch(() => undefined);
+    return engine ? [engine.port] : [];
   }
 
   /** The windows on the screen, for a picture of one. */
@@ -227,7 +361,12 @@ export class Desktop {
         if (isLarge || !this.#engine) throw error;
         return this.#engine;
       });
-      const shown = { displays, display: this.#display, windows: this.#looker !== undefined };
+      const shown = {
+        displays,
+        display: this.#display,
+        windows: this.#looker !== undefined,
+        files: this.#files !== undefined,
+      };
       if (left) {
         this.#rest();
         return shown;
@@ -239,20 +378,29 @@ export class Desktop {
       this.#sockets.add(one);
       // The end of the engine before may have started it meanwhile.
       clearTimeout(this.#idle);
+      let generation: number | undefined;
       await new Promise<void>((resolve, reject) => {
         let shown = false;
         one.onopen = () => {
           shown = true;
           if (control) {
             this.#hands.add(one);
+            this.#handOf.set(watching, { generation: () => generation, send: (message) => one.send(message) });
             this.#endWait();
           }
           resolve();
         };
-        one.onmessage = ({ data }) => void (data instanceof ArrayBuffer && page.send(new Uint8Array(data)));
+        one.onmessage = ({ data }) => {
+          if (!(data instanceof ArrayBuffer)) return;
+          const message = new Uint8Array(data);
+          generation = generationIn(message) ?? generation;
+          page.send(message);
+        };
         one.onclose = ({ code }) => {
           this.#sockets.delete(one);
           this.#hands.delete(one);
+          this.#handOf.delete(watching);
+          this.#endCarry(watching);
           const isTaken = code === TAKEN || this.#turned.has(one);
           if (shown && !isTaken && this.#last === watching)
             this.#away = { watching, timer: setTimeout(() => this.#endWait(), AWAY_MS) };
@@ -277,13 +425,14 @@ export class Desktop {
       type: (message) => {
         const own = new Uint8Array(message);
         if (isSpeech(own)) speech.add(own);
-        else pass(own);
+        else if (this.#mayPass(watching, own)) pass(own);
       },
       // A page says by itself which pictures it has drawn, and the screen keeps its size.
       ack: () => {},
       resize: () => {},
       leave: () => {
         left = true;
+        this.#endCarry(watching);
         speech.end();
         if (this.#large.delete(watching) && this.#large.size === 0)
           this.#alone = setTimeout(() => {
@@ -394,7 +543,7 @@ export class Desktop {
       const started = Bun.spawn(
         [
           ...[...this.#holder, program, "--bind", "127.0.0.1", "--port", String(port), "--token-file", at(tokenFile)],
-          ...["--viewer-dir", at(folder), "--audio-attached", ...FOR_THE_LINE],
+          ...["--viewer-dir", at(folder), "--audio-attached", ...FOR_THE_LINE, ...FOR_THE_ENCODER],
           ...(this.#isForSmall ? FOR_SMALL : []),
           ...(this.#display === undefined ? [] : ["--output", this.#display]),
         ],
@@ -415,7 +564,15 @@ export class Desktop {
       if (isWindows) writeFileSync(pidFile, String(started.pid));
       this.#process = started;
       const decoder = new TextDecoder();
-      const hear = (bytes: Uint8Array) => void (said = (said + decoder.decode(bytes)).slice(-1000));
+      let isSoft = false;
+      const hear = (bytes: Uint8Array) => {
+        said = (said + decoder.decode(bytes)).slice(-1000);
+        // Pictures look worse from then on, and nothing else says why.
+        const why = /.*(?:switching to x264|encoder unavailable|failed probe).*/.exec(said)?.[0];
+        if (process.platform !== "darwin" || isSoft || why === undefined) return;
+        isSoft = true;
+        console.error(`Remote desktop: ${why}`);
+      };
       void started.stderr.pipeTo(new WritableStream({ write: hear })).catch(() => {});
       const late = Date.now() + START_MS;
       while (!(await answers(port))) {

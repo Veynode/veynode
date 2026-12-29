@@ -30,7 +30,7 @@ type Shortcut = {
  */
 export const SHORTCUTS: Shortcut[] = [
   { deed: "new-chat", name: "New chat", combo: { key: "o", main: true, shift: true }, inWindow: "Main+N" },
-  { deed: "search", name: "Search chats", combo: { key: "k", main: true } },
+  { deed: "search", name: "Search", combo: { key: "k", main: true } },
   { deed: "find", name: "Find in chat", combo: { key: "f", main: true } },
   {
     deed: "next-waiting",
@@ -59,7 +59,7 @@ const SHIFTED: typeof SIGNS = { Period: ">", Comma: "<" }
 /** "Shift+Main+K" as this device writes it: ⇧⌘K, or Ctrl+Shift+K. */
 export function written(keys: string, mac: boolean): string {
   const parts = keys.split("+")
-  if (mac) return parts.map((part) => ({ Main: "⌘", Shift: "⇧", Ctrl: "⌃" })[part] ?? part).join("")
+  if (mac) return parts.map((part) => ({ Main: "⌘", Shift: "⇧", Ctrl: "⌃", Alt: "⌥" })[part] ?? part).join("")
   const all = parts.map((part) => (part === "Main" ? "Ctrl" : part))
   return all.toSorted((a, b) => Number(b === "Ctrl") - Number(a === "Ctrl")).join("+")
 }

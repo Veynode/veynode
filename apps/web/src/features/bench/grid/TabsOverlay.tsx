@@ -3,7 +3,8 @@ import { type ComponentProps, useEffect, useRef, useState } from "react"
 
 import { useAppNavigator } from "../../../navigation"
 import { paramOf } from "../tab-menu"
-import { useGlobalTabs } from "../use-global"
+import { useRecent } from "../recent-tabs"
+import { useGlobalTabs, WHOLE } from "../use-global"
 import { useBenchTabs } from "../use-tabs"
 import { type GridTab, TabGrid } from "./TabGrid"
 
@@ -20,6 +21,7 @@ function OfGlobal(props: Props) {
       {...props}
       tabs={tabs}
       front={front?.key}
+      recent={useRecent(WHOLE)}
       onSelect={global.select}
       onClose={(key) => global.closeInGrid([key])}
       onMove={global.move}
@@ -37,6 +39,7 @@ function OfChat({ sessionId, ...props }: Props & { sessionId: string }) {
       {...props}
       tabs={tabs.map((tab) => ({ key: keyOf(tab.id), sessionId, tab }))}
       front={front && keyOf(front.id)}
+      recent={useRecent(sessionId).map(keyOf)}
       onSelect={(key) => bench.select(key === undefined ? undefined : idOf(key))}
       onClose={(key) => bench.closeInGrid([idOf(key)])}
       onMove={(key, to) => bench.move(idOf(key), to)}
@@ -53,12 +56,15 @@ function Grid({
   onGone,
   tabs,
   front,
+  recent,
   onSelect,
   onNew,
   ...grid
 }: Props & {
   tabs: GridTab[]
   front: string | undefined
+  /** Those that were in front, the last one first. */
+  recent: readonly string[]
   /** Without one: the page is a blank one. */
   onSelect: (key: string | undefined) => void
   onClose: (key: string) => void
@@ -69,9 +75,11 @@ function Grid({
   const { overlays } = useStackState()
   const phone = useMode() === "stack"
   const [chosen, setChosen] = useState<string>()
-  /** Where the current one stood, for when it is closed: the next one takes its place. */
+  /** Where the current one stood, for when it is closed and none was seen before: the next one takes its place. */
   const at = useRef(0)
-  const place = [chosen, front].map((key) => tabs.findIndex((tab) => tab.key === key)).find((index) => index >= 0)
+  const place = [chosen, front, ...recent]
+    .map((key) => tabs.findIndex((tab) => tab.key === key))
+    .find((index) => index >= 0)
   const current = tabs[place ?? Math.min(at.current, tabs.length - 1)]?.key
   useEffect(() => {
     if (place !== undefined) at.current = place

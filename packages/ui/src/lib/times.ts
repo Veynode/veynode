@@ -4,6 +4,10 @@
  */
 
 const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+const WEEK = 7 * DAY
+const YEAR = 365 * DAY
 const DATE = { month: "short", day: "numeric" } as const
 
 const looks = {
@@ -33,6 +37,7 @@ export function timesAt(now: number, toTwelve: boolean) {
   const isToday = (at: number) => at >= today && at < tomorrow
   const clock = (at: number) => write("clock", at)
   const date = (at: number) => write(new Date(at).getFullYear() === year ? "date" : "dateOfYear", at)
+  const yesterday = new Date(today).setDate(new Date(today).getDate() - 1)
   const whole = (at: number) => `${date(at)}, ${clock(at)}`
   return {
     isToday,
@@ -41,6 +46,8 @@ export function timesAt(now: number, toTwelve: boolean) {
     whole,
     time: (at: number) => (isToday(at) ? clock(at) : whole(at)),
     when: (at: number) => (isToday(at) ? clock(at) : date(at)),
+    dayAndTime: (at: number) =>
+      isToday(at) ? `Today at ${clock(at)}` : at >= yesterday && at < today ? `Yesterday at ${clock(at)}` : whole(at),
     weekday: (at: number) => write("weekday", at),
     month: (at: number) => (new Date(at).getFullYear() === year ? undefined : write("month", at)),
     toTwelve,
@@ -76,6 +83,9 @@ export const dateAndTimeOf = (at: number): string => times().whole(at)
 /** "15:40", or "Dec 24, 09:00" on another day. */
 export const timeOf = (at: number): string => times().time(at)
 
+/** For a table: "Today at 15:40", "Yesterday at 15:40", or "Dec 24, 09:00". */
+export const dayAndTimeOf = (at: number): string => times().dayAndTime(at)
+
 /** The same in a sentence: "at 15:40", or "on Dec 24, 09:00". */
 export const atTimeOf = (at: number): string => `${times().isToday(at) ? "at" : "on"} ${timeOf(at)}`
 
@@ -84,3 +94,14 @@ export const whenOf = (at: number): string => times().when(at)
 
 /** The same in eight letters at most: of another year only the month, "Dec 2025". */
 export const shortWhenOf = (at: number): string => times().month(at) ?? whenOf(at)
+
+/** How long ago a moment was, in a compact form for narrow rows: "now", "45m", "2h", "3d", "4w", "1y". */
+export function ageOf(at: number, now = Date.now()): string {
+  const elapsed = Math.max(0, now - at)
+  if (elapsed < MINUTE) return "now"
+  if (elapsed < HOUR) return `${Math.floor(elapsed / MINUTE)}m`
+  if (elapsed < DAY) return `${Math.floor(elapsed / HOUR)}h`
+  if (elapsed < WEEK) return `${Math.floor(elapsed / DAY)}d`
+  if (elapsed < YEAR) return `${Math.floor(elapsed / WEEK)}w`
+  return `${Math.floor(elapsed / YEAR)}y`
+}

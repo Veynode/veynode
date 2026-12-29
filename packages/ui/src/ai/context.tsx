@@ -10,6 +10,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "../primitives/dialog"
+import { PageRow } from "../primitives/actions"
 import { Popover, PopoverContent, PopoverTrigger } from "../primitives/popover"
 import { Skeleton } from "../primitives/skeleton"
 
@@ -58,19 +59,20 @@ export type ContextProps = {
   onOpen?: (() => void) | undefined
 }
 
-/**
- * AI Elements' Context: a ring that fills as the conversation takes up the model's context, and what fills it on a
- * click: beside the ring, or on a phone in a dialog.
- */
-export function Context({ used, size, details, failed = false, limits, onOpen }: ContextProps) {
-  const phone = useIsMobile()
-  const now = details ?? { used, size }
-  const label = `${Math.round(part(used, size) * 100)}% of the context used`
-  const title = `${Math.round(part(now.used, now.size) * 100)}% of context used`
-  const amount = `${compact.format(now.used)} / ${compact.format(now.size)}`
-  const onOpenChange = (open: boolean) => open && onOpen?.()
-  const ring = (
-    <svg viewBox="0 0 18 18" width={18} height={18} fill="none" strokeWidth={2} aria-hidden="true">
+type ContextRingProps = Pick<ContextProps, "used" | "size"> & { width?: number }
+
+/** How full the context is. */
+export function ContextRing({ used, size, width = 18 }: ContextRingProps) {
+  return (
+    <svg
+      viewBox="0 0 18 18"
+      width={width}
+      height={width}
+      className="flex-none"
+      fill="none"
+      strokeWidth={2}
+      aria-hidden="true"
+    >
       <circle cx={9} cy={9} r={RADIUS} stroke="currentColor" opacity={0.2} />
       <circle
         cx={9}
@@ -84,32 +86,53 @@ export function Context({ used, size, details, failed = false, limits, onOpen }:
       />
     </svg>
   )
-  const content = (
+}
+
+/** How full it is, for who does not see the ring. */
+export const contextUsed = ({ used, size }: Pick<ContextProps, "used" | "size">) =>
+  `${inWords(used, size)} of the context used`
+
+const inWords = (used: number, size: number) => `${Math.round(part(used, size) * 100)}%`
+
+/** The same as a row among others, for a phone: what fills it is in a dialog of its own. */
+export function ContextRow(context: ContextProps) {
+  const { used, size, onOpen } = context
+  const [open, setOpen] = useState(false)
+  return (
     <>
-      <Bar {...now} parts={details?.parts} />
-      {failed ? (
-        <p role="alert" className="mt-3 text-sm text-muted-foreground">
-          What is in it cannot be read now.
-        </p>
-      ) : (
-        details !== null && <Parts details={details} />
-      )}
-      <Limits limits={limits} />
+      <PageRow
+        name="Context"
+        value={`${inWords(used, size)} used`}
+        onClick={() => {
+          setOpen(true)
+          onOpen?.()
+        }}
+      />
+      <Dialog open={open} onOpenChange={(to) => setOpen(to)}>
+        <ContextInDialog {...context} />
+      </Dialog>
     </>
   )
+}
+
+/**
+ * AI Elements' Context: a ring that fills as the conversation takes up the model's context, and what fills it on a
+ * click: beside the ring, or on a phone in a dialog.
+ */
+export function Context(context: ContextProps) {
+  const { used, size, onOpen } = context
+  const phone = useIsMobile()
+  const { title, amount } = titleOf(context)
+  const label = contextUsed(context)
+  const onOpenChange = (open: boolean) => open && onOpen?.()
+  const ring = <ContextRing used={used} size={size} />
   if (phone)
     return (
       <Dialog onOpenChange={onOpenChange}>
         <DialogTrigger data-slot="context" aria-label={label}>
           {ring}
         </DialogTrigger>
-        <DialogContent className="gap-0">
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription className="tabular-nums">{amount}</DialogDescription>
-          </DialogHeader>
-          {content}
-        </DialogContent>
+        <ContextInDialog {...context} />
       </Dialog>
     )
   return (
@@ -127,9 +150,46 @@ export function Context({ used, size, details, failed = false, limits, onOpen }:
           <p className="font-medium">{title}</p>
           <p className="text-sm text-muted-foreground tabular-nums">{amount}</p>
         </div>
-        {content}
+        <ContextContent {...context} />
       </PopoverContent>
     </Popover>
+  )
+}
+
+function titleOf({ used, size, details }: ContextProps) {
+  const now = details ?? { used, size }
+  return {
+    title: `${inWords(now.used, now.size)} of context used`,
+    amount: `${compact.format(now.used)} / ${compact.format(now.size)}`,
+  }
+}
+
+function ContextInDialog(context: ContextProps) {
+  const { title, amount } = titleOf(context)
+  return (
+    <DialogContent className="gap-0">
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription className="tabular-nums">{amount}</DialogDescription>
+      </DialogHeader>
+      <ContextContent {...context} />
+    </DialogContent>
+  )
+}
+
+function ContextContent({ used, size, details, failed = false, limits }: ContextProps) {
+  return (
+    <>
+      <Bar {...(details ?? { used, size })} parts={details?.parts} />
+      {failed ? (
+        <p role="alert" className="mt-3 text-sm text-muted-foreground">
+          What is in it cannot be read now.
+        </p>
+      ) : (
+        details !== null && <Parts details={details} />
+      )}
+      <Limits limits={limits} />
+    </>
   )
 }
 

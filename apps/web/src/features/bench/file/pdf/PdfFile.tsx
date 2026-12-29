@@ -1,0 +1,201 @@
+import { Button } from "@veynode/ui"
+import { VirtualList } from "@veynode/virtual-list"
+import { MinusIcon, PlusIcon } from "lucide-react"
+import { type PDFDocumentProxy, TextLayer } from "pdfjs-dist/legacy/build/pdf.mjs"
+import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
+
+import type { Source } from "../../../../data/media"
+import { openPdf, whyNot } from "./pdf"
+
+import "./pdf.css"
+
+/** Around a page, in px. */
+const BESIDE = 12
+/** On a wide screen a page is no wider than one reads it. */
+const MOST_WIDE = 860
+/** A phone draws nothing on a larger canvas. */
+const MOST_PIXELS = 12_000_000
+const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
+
+type PdfFileProps = {
+  source: Source
+  /** What is there until its first page is known. */
+  waits: ReactNode
+  /** What is there when it cannot be read. */
+  instead: (why: string) => ReactNode
+}
+
+/** All pages of a PDF, one below the other. */
+export default function PdfFile({ source, waits, instead }: PdfFileProps) {
+  // The height of a page for its width: of the first one, until another is seen.
+  const [open, setOpen] = useState<{ pdf: PDFDocumentProxy; first: number }>()
+  const [error, setError] = useState<Error>()
+  const read = useEffectEvent(() => source)
+  useEffect(() => {
+    let isOver = false
+    const fail = (error: Error) => {
+      if (!isOver) setError(error)
+    }
+    const task = openPdf(read(), fail)
+    task.promise
+      .then(async (pdf) => {
+        const { width, height } = (await pdf.getPage(1)).getViewport({ scale: 1 })
+        if (isOver) return
+        setError(undefined)
+        setOpen({ pdf, first: height / width })
+      })
+      .catch(fail)
+    return () => {
+      isOver = true
+      void task.destroy()
+    }
+  }, [source.key, source.version])
+  if (error) return instead(whyNot(error))
+  if (!open) return waits
+  return <Pages {...open} />
+}
+
+function Pages({ pdf, first }: { pdf: PDFDocumentProxy; first: number }) {
+  const area = useRef<HTMLDivElement>(null)
+  const [room, setRoom] = useState(0)
+  const [zoom, setZoom] = useState(1)
+  const [at, setAt] = useState(1)
+  const [shapes, setShapes] = useState<ReadonlyMap<number, number>>(new Map())
+  useLayoutEffect(() => {
+    const sizes = new ResizeObserver(() => setRoom(area.current!.clientWidth))
+    sizes.observe(area.current!)
+    return () => sizes.disconnect()
+  }, [])
+  const width = Math.round(Math.min(room - 2 * BESIDE, MOST_WIDE) * zoom)
+  const wide = Math.max(room, width + 2 * BESIDE)
+  const before = useRef(wide)
+  // What was in the middle stays there. How far down it is the list knows.
+  useLayoutEffect(() => {
+    const { scrollLeft, clientWidth } = area.current!
+    if (before.current > 0)
+      area.current!.scrollLeft = ((scrollLeft + clientWidth / 2) * wide) / before.current - clientWidth / 2
+    before.current = wide
+  }, [wide])
+  const pages = Array.from({ length: pdf.numPages }, (_, i) => ({
+    id: i + 1,
+    width,
+    height: Math.round(width * (shapes.get(i + 1) ?? first)),
+  }))
+  const see = () => {
+    const { top, height } = area.current!.getBoundingClientRect()
+    const seen = [...area.current!.querySelectorAll<HTMLElement>("[data-page]")].filter(
+      (page) => page.getBoundingClientRect().top <= top + height / 2,
+    )
+    const last = Math.max(1, ...seen.map((page) => Number(page.dataset.page)))
+    setAt(last)
+  }
+  const step = (by: 1 | -1) => setZoom(ZOOMS[ZOOMS.indexOf(zoom) + by] ?? zoom)
+  return (
+    <div data-slot="pdf">
+      <div ref={area} data-part="area" tabIndex={0} aria-label="Pages" onScroll={see}>
+        {width > 0 && (
+          <div style={{ width: wide }}>
+            <VirtualList items={pages} height={({ height }) => height} gap={BESIDE}>
+              {(page) => (
+                <Page
+                  pdf={pdf}
+                  no={page.id}
+                  width={page.width}
+                  height={page.height}
+                  onShape={(shape) => {
+                    // Rounded, each would be told again.
+                    if (shape !== (shapes.get(page.id) ?? first)) setShapes((now) => new Map(now).set(page.id, shape))
+                  }}
+                />
+              )}
+            </VirtualList>
+          </div>
+        )}
+      </div>
+      <div data-part="tools">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Smaller"
+          title="Smaller"
+          disabled={zoom === ZOOMS[0]}
+          onClick={() => step(-1)}
+        >
+          <MinusIcon />
+        </Button>
+        <span>
+          {at} of {pdf.numPages}
+        </span>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Larger"
+          title="Larger"
+          disabled={zoom === ZOOMS.at(-1)}
+          onClick={() => step(1)}
+        >
+          <PlusIcon />
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+type PageProps = {
+  pdf: PDFDocumentProxy
+  no: number
+  width: number
+  height: number
+  onShape: (shape: number) => void
+}
+
+function Page({ pdf, no, width, height, onShape }: PageProps) {
+  const paper = useRef<HTMLDivElement>(null)
+  const tell = useEffectEvent(onShape)
+  useEffect(() => {
+    let stop = () => {}
+    let isOver = false
+    const draw = async () => {
+      const page = await pdf.getPage(no)
+      if (isOver) return
+      const own = page.getViewport({ scale: 1 })
+      tell(own.height / own.width)
+      const viewport = page.getViewport({ scale: width / own.width })
+      const sharp = Math.min(devicePixelRatio, Math.sqrt(MOST_PIXELS / (viewport.width * viewport.height)))
+      const canvas = document.createElement("canvas")
+      canvas.width = Math.floor(viewport.width * sharp)
+      canvas.height = Math.floor(viewport.height * sharp)
+      const drawing = page.render({ canvas, viewport, transform: [sharp, 0, 0, sharp, 0, 0] })
+      const text = document.createElement("div")
+      text.dataset.part = "text"
+      text.style.setProperty("--total-scale-factor", String(viewport.scale))
+      const words = new TextLayer({ textContentSource: page.streamTextContent(), container: text, viewport })
+      stop = () => {
+        drawing.cancel()
+        words.cancel()
+      }
+      await drawing.promise
+      // In another size the one before is there until now.
+      if (!isOver) show(paper.current!, canvas, text)
+      await words.render()
+    }
+    // What did not come of the file is told by who reads it. A page that cannot be drawn stays white.
+    draw().catch(() => {})
+    return () => {
+      isOver = true
+      stop()
+    }
+  }, [pdf, no, width])
+  useEffect(() => {
+    const own = paper.current!
+    // A phone keeps the memory of a canvas for long.
+    return () => show(own)
+  }, [])
+  return <div ref={paper} data-page={no} role="group" aria-label={`Page ${no}`} style={{ width, height }} />
+}
+
+function show(paper: HTMLElement, ...what: HTMLElement[]) {
+  const before = paper.querySelector("canvas")
+  paper.replaceChildren(...what)
+  if (before) before.width = before.height = 0
+}

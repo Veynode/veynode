@@ -10,12 +10,12 @@ export const Route = createFileRoute("/several-computers")({
   head: () =>
     topicHead({
       path: "/several-computers",
-      title: "Continue Claude Code and Codex on another computer",
+      title: "Use Claude Code and Codex on multiple computers and devices",
       description:
-        "How to go on with a Claude Code or Codex chat on another computer: Remote Control, Codex Hand off, sync tools and Veynode compared, and the steps to move a Claude Code session by hand.",
-      headline: "Continue Claude Code and Codex chats on another computer",
+        "What syncs across devices in Claude Code and Codex, and what does not. Four ways to continue a chat on another computer or your phone, compared, and how to move a session by hand.",
+      headline: "Use Claude Code and Codex on multiple computers",
       written: "2026-12-26",
-      changed: "2026-12-28",
+      changed: "2026-12-29",
       alternates: "several-computers",
       faqs: SEVERAL_FAQS,
     }),

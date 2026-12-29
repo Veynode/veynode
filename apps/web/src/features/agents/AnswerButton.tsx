@@ -6,14 +6,20 @@ import { useAppNavigator } from "../../navigation"
 
 /**
  * To what a chat waits for, where there is room for one button. A command is seen whole first, in a dialog: nobody says
- * yes to what they do not see. `to`: the address of the chat, where anything else is answered.
+ * yes to what they do not see. `to`: the address of the chat, where anything else is answered. `isAway`: nobody would
+ * hear the answer now.
  */
-export function AnswerButton({ session, to }: { session: Session; to: string }) {
+export function AnswerButton({ session, to, isAway }: { session: Session; to: string; isAway?: boolean }) {
   const navigator = useAppNavigator()
   const { id, title, asking } = session
   if (asking?.command)
     return (
-      <Button size="sm" aria-label={`Review: ${title}`} onClick={() => navigator.openOverlay("answer", { param: id })}>
+      <Button
+        size="sm"
+        disabled={isAway}
+        aria-label={`Review: ${title}`}
+        onClick={() => navigator.openOverlay("answer", { param: id })}
+      >
         Review
       </Button>
     )

@@ -4,7 +4,7 @@
   &[data-started] {
     --toggle: 40px;
     > [data-slot="sidebar-menu-sub-button"] {
-      padding-right: calc(var(--toggle) + 4px);
+      padding-right: calc(var(--toggle) + 6px);
     }
   }
   &[data-under] > [data-slot="sidebar-menu-sub-button"] {
@@ -34,8 +34,28 @@
   }
 }
 
-/* What is done with is put away with one press: the tick comes under the pointer, in the place of the mark. */
-[data-chat-row] > [data-part="tick"] {
+/* At rest, idle rows show a compact relative age (and unread dot when unseen). Under the pointer, the action button
+   replaces the age, status mark, or computer-use icon in the same spot so the title never shifts. */
+[data-chat-row] [data-part="meta"] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transition: opacity var(--dur-tint) var(--ease-out);
+}
+[data-chat-row] [data-part="uses"] {
+  transition: opacity var(--dur-tint) var(--ease-out);
+}
+[data-chat-row] [data-part="age"] {
+  min-width: 20px;
+  text-align: right;
+}
+[data-chat-row] > :is([data-part="tick"], [data-part="more"]) {
   position: absolute;
   top: 50%;
   right: calc(var(--toggle) + 4px);
@@ -54,12 +74,30 @@
   > svg {
     width: 14px;
     height: 14px;
-    stroke-width: 2.4;
+  }
+}
+[data-chat-row] > [data-part="tick"] > svg {
+  stroke-width: 2.4;
+}
+[data-chat-row][data-menu-open] {
+  > [data-part="more"] {
+    opacity: 1;
+    pointer-events: auto;
+    background: var(--sidebar-active);
+    color: var(--foreground);
+  }
+  > [data-slot="sidebar-menu-sub-button"] {
+    &:not([data-active]) {
+      background: var(--sidebar-hover);
+    }
+    > :is([data-part="meta"], [data-part="uses"], [role="img"]) {
+      opacity: 0;
+    }
   }
 }
 @media (hover: hover) {
-  [data-chat-row][data-tick]:hover {
-    > [data-part="tick"] {
+  [data-chat-row][data-action]:not([data-lifted]):hover {
+    > :is([data-part="tick"], [data-part="more"]) {
       opacity: 1;
       pointer-events: auto;
       &:hover {
@@ -71,7 +109,7 @@
       &:not([data-active]) {
         background: var(--sidebar-hover);
       }
-      > [role="img"] {
+      > :is([data-part="meta"], [data-part="uses"], [role="img"]) {
         opacity: 0;
       }
     }
@@ -166,6 +204,20 @@
     }
     [data-part="started"] {
       font-size: 14px;
+      line-height: 24px;
+    }
+    /* In the line of the title, as the time is, and the words go on under it. A button in the row is in its middle. */
+    &[data-started]:not([data-asks], [data-blocked]) {
+      [data-part="started"] {
+        align-items: flex-start;
+        padding-top: 12px;
+        > * {
+          height: 24px;
+        }
+      }
+      [data-part="words"] {
+        margin-right: calc(14px - var(--toggle));
+      }
     }
     [data-part="icon"] {
       grid-area: icon;
@@ -180,6 +232,7 @@
       position: relative;
       display: flex;
       grid-area: state;
+      gap: 5px;
       align-items: center;
       margin-left: 6px;
       color: var(--muted-foreground);
@@ -190,6 +243,19 @@
         position: absolute;
         right: calc(100% + 1px);
       }
+      &[data-failed="unseen"] {
+        color: var(--destructive);
+        font-weight: 500;
+      }
+    }
+    [data-part="computer"] {
+      display: inline-block;
+      max-width: 45%;
+      overflow: hidden;
+      color: color-mix(in oklab, var(--foreground) 72%, var(--muted-foreground));
+      font-weight: 500;
+      text-overflow: ellipsis;
+      vertical-align: bottom;
     }
     [data-part="words"] {
       grid-area: words;
@@ -208,7 +274,7 @@
     }
 
     &[data-blocked] {
-      > [data-slot="sidebar-menu-sub-button"] {
+      > [data-slot="sidebar-menu-sub-button"][data-size="md"] {
         padding-right: calc(var(--toggle) + 100px);
       }
       [data-part="allow"] {
@@ -220,7 +286,7 @@
       }
     }
     &[data-asks] {
-      > [data-slot="sidebar-menu-sub-button"] {
+      > [data-slot="sidebar-menu-sub-button"][data-size="md"] {
         padding-right: calc(var(--toggle) + 100px);
       }
       [data-part="words"] {

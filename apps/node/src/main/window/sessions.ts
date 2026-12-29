@@ -5,6 +5,8 @@ import { actIn } from "./hand";
 import type { Command, Pipe } from "./pipe";
 import { goOnFor } from "./seen";
 
+const SET_SIZE = "Emulation.setDeviceMetricsOverride";
+
 /**
  * The sessions in the DevTools protocol that the node has with the pages. As in any other browser, who watches a page
  * and an agent that looks at it each have their own. Electron has one for a page, and these are within it.
@@ -13,6 +15,8 @@ export class Sessions {
   readonly #pipe: Pipe;
   readonly #pages = new Map<string, WebContents>();
   readonly #heard = new WeakSet<WebContents>();
+  /** What size an agent has given a page of the window, by its session. */
+  readonly #sizes = new Map<string, object>();
 
   constructor(pipe: Pipe) {
     this.#pipe = pipe;
@@ -35,18 +39,32 @@ export class Sessions {
       // A frame that runs by itself has a session within this one.
       const { sessionId: child } = params as { sessionId?: string };
       if (sessionId && child && method === "Target.attachedToTarget") this.#pages.set(child, page);
-      if (child && method === "Target.detachedFromTarget") this.#pages.delete(child);
+      if (child && method === "Target.detachedFromTarget") this.#forget(child);
       // Electron's own has an empty id.
       if (sessionId) this.#pipe.tell(method, params, sessionId);
     });
     page.once("destroyed", () => {
-      for (const [sessionId, one] of this.#pages) if (one === page) this.#pages.delete(sessionId);
+      for (const [sessionId, one] of this.#pages) if (one === page) this.#forget(sessionId);
     });
+    if (page.getType() !== "webview") return;
+    // On the full screen it would stay as large as an agent has made it, with black beside it.
+    page.on("enter-html-full-screen", () => this.#resize(page, () => ["Emulation.clearDeviceMetricsOverride", {}]));
+    page.on("leave-html-full-screen", () => this.#resize(page, (size) => [SET_SIZE, size]));
+  }
+
+  #resize(page: WebContents, how: (size: object) => [method: string, params: object]): void {
+    for (const [sessionId, size] of this.#sizes)
+      if (this.#pages.get(sessionId) === page) page.debugger.sendCommand(...how(size), sessionId).catch(() => {});
+  }
+
+  #forget(sessionId: string): void {
+    this.#pages.delete(sessionId);
+    this.#sizes.delete(sessionId);
   }
 
   async detach(sessionId: string): Promise<void> {
     const page = this.of(sessionId);
-    this.#pages.delete(sessionId);
+    this.#forget(sessionId);
     await page.debugger.sendCommand("Target.detachFromTarget", { sessionId });
   }
 
@@ -59,6 +77,8 @@ export class Sessions {
   async send({ method, params, sessionId }: Command): Promise<object> {
     const page = this.of(sessionId);
     if (page.getType() !== "webview") return await ask(page, method, params, sessionId);
+    if (sessionId && method === SET_SIZE) this.#sizes.set(sessionId, params);
+    if (sessionId && method === "Emulation.clearDeviceMetricsOverride") this.#sizes.delete(sessionId);
     const does = method.startsWith("Input.") ? actIn : ask;
     return await goOnFor(() => does(page, method, params, sessionId), page);
   }

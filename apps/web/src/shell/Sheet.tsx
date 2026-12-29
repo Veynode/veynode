@@ -1,4 +1,4 @@
-import { useAtom } from "jotai"
+import { useAtom, useAtomValue } from "jotai"
 import { type CSSProperties, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react"
 
 import { Divider } from "./Divider"
@@ -15,19 +15,24 @@ const leastOf = (columns: number) => columns * (LEAST + 1) - 1
 export const LEAST_HEIGHT = 160
 export const LEAST_WIDTH = LEAST
 
+/** As wide as the bench beside a page. */
+const WIDTH = "@min-[720px]:w-[clamp(var(--least),var(--bench),calc(100cqw-360px))]"
+const benchOf = (share: number) => ({ "--bench": `${share * 100}cqw` }) as CSSProperties
+
 type Room = { columns: number; rows: number }
 
 /**
  * How many panes of a bench there is room for in the sheet around this, side by side and one above the other. Undefined
  * until it was measured, which is before anything is seen: panes drawn by a guess would glide from there to their place.
+ * `isAlone`: they are the page itself, with no chat beside them.
  */
-export function useRoom(inside: RefObject<HTMLElement | null>): Room | undefined {
+export function useRoom(inside: RefObject<HTMLElement | null>, isAlone = false): Room | undefined {
   const [room, setRoom] = useState<Room>()
   useLayoutEffect(() => {
     const sheet = inside.current?.closest<HTMLElement>("[data-sheet]")
     if (!sheet) return setRoom({ columns: 1, rows: 1 })
     const read = () => {
-      const columns = Math.max(1, Math.floor((sheet.clientWidth - LEAST) / (LEAST + 1)))
+      const columns = Math.max(1, Math.floor((sheet.clientWidth + 1 - (isAlone ? 0 : LEAST + 1)) / (LEAST + 1)))
       const rows = Math.max(1, Math.floor((sheet.clientHeight + 1) / (LEAST_HEIGHT + 1)))
       setRoom((now) => (now?.columns === columns && now.rows === rows ? now : { columns, rows }))
     }
@@ -35,7 +40,7 @@ export function useRoom(inside: RefObject<HTMLElement | null>): Room | undefined
     const observer = new ResizeObserver(read)
     observer.observe(sheet)
     return () => observer.disconnect()
-  }, [inside])
+  }, [inside, isAlone])
   return room
 }
 
@@ -82,7 +87,7 @@ export function Sheet({ page, main, bench }: { page: string | undefined; main: R
     const least = leastOf(Number(columns ?? 1))
     return Math.max(least / width, Math.min(1 - LEAST / width, value))
   }
-  const width = { "--bench": `${share * 100}cqw` } as CSSProperties
+  const width = benchOf(share)
   /** On the two that are as wide as that: nothing hands it down (app.css). */
   const draw = (value: number) => {
     for (const part of [panel.current, panel.current?.firstElementChild as HTMLElement | null | undefined])
@@ -115,15 +120,27 @@ export function Sheet({ page, main, bench }: { page: string | undefined; main: R
           <div
             ref={panel}
             style={width}
-            className={`relative min-w-0 flex-1 [--least:360px] has-[[data-columns='2']]:[--least:721px] has-[[data-columns='3']]:[--least:1082px] has-[[data-columns='4']]:[--least:1443px] @min-[720px]:flex-none ${open ? "@min-[720px]:w-[clamp(var(--least),var(--bench),calc(100cqw-360px))]" : "@min-[720px]:w-0"} ${moves ? "duration-(--dur-glide) ease-(--ease-out) motion-reduce:transition-none @min-[720px]:transition-[width] @min-[720px]:starting:w-0" : ""}`}
+            className={`relative min-w-0 flex-1 [--least:360px] has-[[data-columns='2']]:[--least:721px] has-[[data-columns='3']]:[--least:1082px] has-[[data-columns='4']]:[--least:1443px] @min-[720px]:flex-none ${open ? WIDTH : "@min-[720px]:w-0"} ${moves ? "duration-(--dur-glide) ease-(--ease-out) motion-reduce:transition-none @min-[720px]:transition-[width] @min-[720px]:starting:w-0" : ""}`}
           >
             {/* As wide as it will be from the start, so that nothing in it is laid out again on the way. */}
-            <div style={width} className="h-full @min-[720px]:w-[clamp(var(--least),var(--bench),calc(100cqw-360px))]">
+            <div style={width} className={`h-full ${WIDTH}`}>
               {drawn}
             </div>
           </div>
         </>
       )}
+    </div>
+  )
+}
+
+/** The room of a bench that comes with the next page, empty: the last thing in `main`, whose own part then stays put. */
+export function BenchRoom() {
+  const share = useAtomValue(shareAtom)
+  return (
+    <div aria-hidden className="hidden flex-none border-l bg-background @min-[720px]:block">
+      <div style={benchOf(share)} className={`[--least:360px] ${WIDTH}`}>
+        <div className="h-[calc(var(--title-bar)+1px)] border-b" />
+      </div>
     </div>
   )
 }

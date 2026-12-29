@@ -1,5 +1,6 @@
 import { AppHost, type ChatApp } from "@veynode/chat/log"
 import {
+  APP_FILES_SINCE,
   type BenchTab,
   type Method,
   type NodeMessage,
@@ -187,6 +188,16 @@ export class AppStore {
         if (text) unsent.add(chat, text)
         await Promise.all(pictures.map((picture) => unsent.addMade(chat, picture)))
       },
+      // One of another computer has its files there.
+      onNamedFiles:
+        own || !this.#knows(APP_FILES_SINCE) || !this.#hasAgent(sessionId) || serverOfKey(server).of !== undefined
+          ? undefined
+          : async (uris) => {
+              // Its tab may have gone to where nothing is written.
+              if (!this.#hasAgent(at.sessionId)) throw new Error("There is no chat here")
+              const files = await Promise.all(uris.map((uri) => this.#request("app/file", { ...at, uri })))
+              for (const { path } of files) unsent.addFile(at.sessionId, path)
+            },
       onFiles: own
         ? (files) => {
             for (const file of files)

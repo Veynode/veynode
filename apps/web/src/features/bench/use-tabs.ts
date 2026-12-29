@@ -9,10 +9,12 @@ import { isBench, sessionPages, useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
 import { useOpenTabThere } from "../../shell/server-sign-in"
 import { tell } from "../../shell/tell"
+import { type Beside, putBeside } from "./beside"
 import { closeTabs } from "./close-tabs"
 import { keepFront, lastFrontOf } from "./front-tab"
 import { nextTab, placeAmongAll } from "./next-tab"
 import { usePoint } from "./pointed"
+import { keepRecent, recentOf } from "./recent-tabs"
 import { globalOf, sendTab } from "./send-tab"
 import {
   afterClosing,
@@ -40,11 +42,13 @@ type Wanted =
   | { kind: "app"; appId: string }
   | { kind: "screen"; of: string; name: string; instead?: string | undefined }
   | { kind: "entry"; server: string; of?: string | undefined; tool: string; instead?: string | undefined }
-  | { kind: "file"; path: string; instead?: string | undefined }
+  | { kind: "disk"; path: string; of?: string | undefined; instead?: string | undefined }
+  | { kind: "file"; path: string; chosen?: true; instead?: string | undefined }
 
 const KINDS: Record<BenchTab["kind"], true> = {
   blank: true,
   details: true,
+  disk: true,
   files: true,
   desktop: true,
   screen: true,
@@ -65,9 +69,9 @@ export const useTabCount = (sessionId: string) =>
 /**
  * Goes to a tab beside a session, and opens the bench for it. Called when the tab is asked for: what it gives goes there
  * once the tab is known, but not if the person has left the chat or closed the bench meanwhile. One of Global is on the
- * page of that.
+ * page of that. `unasked`: the page does it by itself, and not the person.
  */
-export function useBringTab(sessionId: string) {
+export function useBringTab(sessionId: string, unasked = false) {
   const navigator = useAppNavigator()
   const isInGlobal = usePlace(sessionId).view.global?.session.id === sessionId
   const bringThere = useBringGlobalTab()
@@ -76,11 +80,12 @@ export function useBringTab(sessionId: string) {
     const isOpen = () => navigator.getState().stack.some(isBench)
     const wasOpen = isOpen()
     return (tab: string) => {
+      if (!unasked) nodes.of(sessionId).node.keepTab(sessionId, tab)
       const isHere = navigator.getState().stack.some(({ params }) => params.sessionId === sessionId)
       if (isHere && (!wasOpen || isOpen()))
         navigator.to(sessionPages.bench, { sessionId }, { search: { tab }, replace: isOpen() })
     }
-  }, [navigator, sessionId, isInGlobal, bringThere])
+  }, [navigator, sessionId, isInGlobal, bringThere, unasked])
 }
 
 /** Takes a tab from its session, or from Global, to a chat, and goes there. */
@@ -168,7 +173,9 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
           : (byId(lastFrontOf(sessionId)) ?? tabs[0])
   const frontId = front?.id
   useEffect(() => {
-    if (frontId !== undefined) keepFront(sessionId, frontId)
+    if (frontId === undefined) return
+    keepFront(sessionId, frontId)
+    keepRecent(sessionId, frontId)
   }, [sessionId, frontId])
 
   /** Without a tab it is a blank page. */
@@ -181,6 +188,7 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
   const bring = useBringTab(sessionId)
   const put = (next: Arrangement, id: string) => {
     keepSplit(sessionId, next)
+    there.keepTab(sessionId, id)
     select(id)
   }
   const { open, opening } = useOpeningTab(sessionId)
@@ -201,9 +209,10 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
   })
   /** Another tab comes to the front, where one of these was. */
   const goOnWithout = (ids: string[]) => {
-    let next = nextTab(idsOf(tabs), front?.id, ids)
+    const recent = recentOf(sessionId)
+    let next = nextTab(idsOf(tabs), front?.id, ids, recent)
     if (isSplit(layout)) {
-      const closing = afterClosing(now, ids)
+      const closing = afterClosing(now, ids, recent)
       keepSplit(sessionId, closing)
       const left = idsOf(tabs).filter((id) => !ids.includes(id))
       const after = arrange(closing, left, undefined)
@@ -237,7 +246,11 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
     front,
     /** The address names a tab that is not there. */
     gone: wanted !== null && !front && tabs.length > 0,
-    select,
+    /** The person goes there. */
+    select: (tab: string | undefined) => {
+      if (tab !== undefined) there.keepTab(sessionId, tab)
+      select(tab)
+    },
     /** Goes to the tab, and opens the bench for it. */
     open,
     opening,
@@ -254,6 +267,8 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
       if (pane?.id !== beside || pane.tabs.length > 1) return put(splitOff(now, id, beside, side), id)
       splitting.mutate({ id, side, beside })
     },
+    /** One that was just opened. */
+    putBeside: (id: string, beside: Beside) => put(putBeside(now, id, beside), id),
     /** To the end of another pane. */
     moveOver: (id: string, to: number) => {
       if (!connected(there)) return

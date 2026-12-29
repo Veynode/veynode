@@ -26,6 +26,7 @@ export function AttachedFile(props: AttachedFileProps) {
   return (
     <div
       data-slot="attached-file"
+      data-app={app}
       className={cn("flex max-w-full min-w-0 items-center gap-2.5 rounded-2xl", className)}
     >
       {app !== undefined

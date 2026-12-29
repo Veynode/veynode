@@ -39,5 +39,8 @@ export function startParts(ask: () => void) {
       want(small ? lives["bench-phone"]! : lives.bench!);
       demo.ask(button.dataset.ask!);
     });
-  if (small) $(".try span").textContent = "The app itself. Tap it, or ask for a change:";
+  if (small) {
+    const says = $(".try span");
+    says.textContent = says.dataset.small!;
+  }
 }

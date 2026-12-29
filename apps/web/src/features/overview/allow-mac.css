@@ -1,0 +1,56 @@
+/* Over the page, at its foot on the right, where nothing else is: toasts come at the top. */
+[data-slot="allow-mac"] {
+  position: absolute;
+  right: 20px;
+  bottom: calc(20px + var(--stack-inset-bottom, 0px));
+  z-index: 1;
+  width: 300px;
+  padding: 16px;
+  border-radius: var(--corner-card);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font-size: 14px;
+  line-height: 20px;
+  box-shadow: var(--shadow-float);
+  transition:
+    opacity var(--dur-glide) var(--ease-out),
+    translate var(--dur-glide) var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    translate: 0 12px;
+  }
+
+  > button {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    color: var(--muted-foreground);
+  }
+  > [role="status"] {
+    margin: 10px 0;
+    > :first-child {
+      font-weight: 500;
+    }
+    > :last-child {
+      color: var(--muted-foreground);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      line-height: 18px;
+    }
+  }
+  /* As high as a button, also without one. */
+  > [data-part="foot"] {
+    display: flex;
+    align-items: center;
+    height: 32px;
+    > svg {
+      width: 20px;
+      height: 20px;
+    }
+  }
+}
+
+/* The end of the page can be scrolled clear of it. */
+[data-slot="overview-page"]:has(> [data-slot="allow-mac"]) [data-slot="overview"] > div {
+  padding-bottom: calc(200px + var(--stack-inset-bottom, 0px));
+}

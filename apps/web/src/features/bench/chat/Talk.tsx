@@ -10,8 +10,8 @@ import { TalkSkeleton } from "./TalkSkeleton"
 /** One was drawn since the browser's page was loaded: the next ones are there within a frame or two. */
 let drawnBefore = false
 
-/** A chat that was just started moves into its page, which has to be whole for that (agents/start-transition.ts). */
-const isStarting = () => "starting" in document.documentElement.dataset
+/** A chat that was just started is on the screen already, and its page has to be whole at once (agents/start-transition.ts). */
+const isStarting = () => "taken" in document.documentElement.dataset
 
 /** Once there is a frame with what is on the page now. What comes after it no longer holds it up. */
 function afterFrame(then: () => void): () => void {

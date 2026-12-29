@@ -1,6 +1,6 @@
 import type { RefObject } from "react"
 
-import { type Box, type Drop, isIn, useDropZone, within } from "./carry"
+import { type Box, type Drop, type Held, isIn, useDropZone, within } from "./carry"
 import { type Side, sideAt } from "./split"
 
 /** To a pane, or to a new one on that side of it. */
@@ -18,20 +18,22 @@ const halfOf = ({ left, top, width, height }: Box, side: Side): Box => {
 
 /** What becomes of one of its tabs over the bench: it splits a pane at its edge, and goes to another pane elsewhere. */
 export function useBenchZone({
-  sessionId,
+  idOf,
   panes,
   sidesOf,
   onLand,
 }: {
-  sessionId: string
+  /** What the strips call a tab that is held. Undefined: it is not one of these. */
+  idOf: (held: Held) => string | undefined
   /** The box of the panes, each of which is marked with `data-pane`. */
   panes: RefObject<HTMLElement | null>
   /** Where a pane can be split for this tab. */
   sidesOf: (tab: string, pane: number) => Side[]
   onLand: (tab: string, to: PlaceInBench) => void
 }): void {
-  useDropZone("bench", ({ sessionId: from, tab: { id } }, point) => {
-    if (from !== sessionId) return undefined
+  useDropZone("bench", (held, point) => {
+    const id = idOf(held)
+    if (id === undefined) return undefined
     const over = [...(panes.current?.querySelectorAll<HTMLElement>("[data-pane]") ?? [])].find((one) =>
       isIn(point, one.getBoundingClientRect()),
     )

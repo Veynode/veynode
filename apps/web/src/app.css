@@ -197,6 +197,11 @@
     background: var(--background);
   }
 }
+/* A talk goes on behind the keyboard, below the end of its page. Not `clip visible`: Safari draws all in a box that is
+   cut on one side only up to 2px too low, so the title and the composer jumped each time the keyboard came or went. */
+html[data-stack-keyboard] :is([data-stack-view] > div, [data-stack-page]):has([data-settings="title"]) {
+  overflow: visible !important;
+}
 
 /* A page under another one on a phone: Safari shows it with the swipe back, so it is drawn, and what moves in it for as
    long as something works would have the phone draw it 60 times a second. */
@@ -361,8 +366,8 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
   }
 }
 
-/* Starting a chat (features/agents/start-transition.ts): the composer moves from the middle of the page to
-   its end, the first message rises from where its words were written, and the rest fades. */
+/* Starting a chat (features/agents/start-transition.ts): the composer moves to its place, the first message rises from
+   where its words were written, and the page before is gone at once, over the chat that is there already. */
 [data-starting] {
   [data-slot="composer"] {
     view-transition-name: composer;
@@ -372,7 +377,7 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
   [data-slot="transcript"] [aria-posinset="1"] [data-slot="message-content"] > :last-child {
     view-transition-name: first-message;
   }
-  /* The words are where the message starts; the session's own composer has none yet. */
+  /* The words are where the message starts; the chat's own composer has none yet. */
   [data-slot="chat-room"] [data-slot="composer-editor"] {
     view-transition-name: none;
   }
@@ -381,31 +386,45 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
   animation-duration: var(--dur-glide);
   animation-timing-function: var(--ease-out);
 }
-[data-starting]::view-transition-old(root) {
-  animation-duration: var(--dur-tint);
+/* Only what was there fades. If both did, the ground would be seen through them, and the sidebar would blink. */
+[data-starting]::view-transition-old(*) {
+  z-index: 1;
+  /* In place of the browser's own, which also adds the light of the two. */
+  animation: starting-goes 90ms var(--ease-out) forwards;
 }
-[data-starting]::view-transition-new(root) {
-  animation-duration: var(--dur-glide);
+[data-starting]::view-transition-new(*) {
+  animation: none;
 }
-/* Of several lines it is higher than the empty one: neither is stretched, both stand on the same line. */
+@keyframes starting-goes {
+  to {
+    opacity: 0;
+  }
+}
+/* Of several lines it is higher than the empty one, and beside a bench it gets narrower: neither is stretched, both
+   stand on the same line, in the middle. */
 [data-starting]::view-transition-old(composer),
 [data-starting]::view-transition-new(composer) {
   top: auto;
   bottom: 0;
+  left: 50%;
+  width: auto;
   height: auto;
-  animation-duration: var(--dur-pop);
+  translate: -50%;
 }
-/* As a message sent in a chat (`lift` in @veynode/chat's use-glide.ts). */
+/* As a message sent in a chat (`lift` in @veynode/chat's lift.ts): it is the message from the first moment. */
 [data-starting]::view-transition-group(first-message) {
   z-index: 1;
-  animation-duration: var(--dur-pop);
 }
-/* The words and the message in their own size all the way, from the same corner. */
-[data-starting]::view-transition-old(first-message),
+[data-starting]::view-transition-old(first-message) {
+  display: none;
+}
 [data-starting]::view-transition-new(first-message) {
   width: auto;
   height: auto;
-  animation-duration: var(--dur-tint);
+}
+/* That the agent thinks is said once the message has gone by. */
+[data-slot="starting-chat"] [data-slot="trace-line"] {
+  animation: chat-later var(--dur-tint) var(--ease-out) 160ms backwards;
 }
 @media (prefers-reduced-motion: reduce) {
   [data-starting]::view-transition-group(*) {

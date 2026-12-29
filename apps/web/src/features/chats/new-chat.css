@@ -59,3 +59,91 @@
     }
   }
 }
+/* The same on a wide screen: things that lie there, each a button that changes it. They get closer where there is less
+   room, and the words between them stay. */
+[data-slot="new-things"] {
+  display: flex;
+  max-width: 100%;
+  align-items: flex-start;
+  justify-content: center;
+
+  > span {
+    display: flex;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+  /* The word between two, at the height of their middle. */
+  > span > span:first-child:not(.sr-only) {
+    flex: none;
+    padding: 0 6px;
+    color: var(--muted-foreground);
+    font-size: 20px;
+    line-height: 156px;
+  }
+  [data-slot="button"] {
+    display: flex;
+    width: 184px;
+    height: auto;
+    flex: 0 1 auto;
+    flex-direction: column;
+    padding: 22px 8px 14px;
+    gap: 14px;
+    border-radius: 24px;
+    color: inherit;
+  }
+}
+[data-slot="thing"] {
+  display: grid;
+  width: 112px;
+  height: 112px;
+  flex: none;
+  place-items: center;
+
+  &[data-lands] {
+    animation: thing-lands var(--dur-travel) var(--ease-spring);
+  }
+}
+@keyframes thing-lands {
+  from {
+    opacity: 0;
+    translate: 0 -22px;
+    scale: 1.08;
+    rotate: 5deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="thing"][data-lands] {
+    animation: none;
+  }
+}
+/* The mark of an agent on a sticker of its own, which is white in the dark too, as the edge of the others is. */
+[data-slot="thing-tile"] {
+  display: grid;
+  width: 96px;
+  height: 96px;
+  border-radius: 27px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(11 13 18 / 6%),
+    0 3px 6px rgb(11 13 18 / 20%);
+  color: #16181d;
+  place-items: center;
+  transform: rotate(-4deg);
+}
+[data-slot="thing-name"] {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 5px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 24px;
+
+  > svg {
+    width: 15px !important;
+    height: 15px !important;
+    flex: none;
+    opacity: 0.5;
+  }
+}

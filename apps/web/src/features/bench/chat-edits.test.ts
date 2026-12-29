@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { emptyTimeline, extend, wholeOf } from "@veynode/chat/log"
 import type { SessionEvent } from "@veynode/protocol"
 
-import { editingCalls, editsOf, filesChanged, lastChanged, outputsOf, outputText } from "./chat-edits"
+import { editingCalls, editsOf, filesByLast, filesChanged, lastChanged, outputText } from "./chat-edits"
 
 const edit = (seq: number, path: string, oldText: string | null, newText: string, failed = false): SessionEvent => ({
   seq,
@@ -62,7 +62,7 @@ test("the files a chat changed have their counts, also without the texts, and on
   expect(later.map(({ version }, i) => version === files[i]?.version)).toEqual([true, true, false, true])
 })
 
-test("the files the agent wrote come with its later edits, the last one first and without those it deleted", () => {
+test("the files of a chat come with the last one first, those it emptied at the end and without those it made and deleted", () => {
   const long = "long ".repeat(1000)
   const timeline = extend(emptyTimeline, [
     edit(1, "/work/a.md", null, "one two"),
@@ -77,9 +77,17 @@ test("the files the agent wrote come with its later edits, the last one first an
     // Something else wrote more in it than the agent did.
     edit(10, "/work/grown.md", null, "short"),
     edit(11, "/work/grown.md", long, "less"),
+    edit(12, "/work/old.md", "was here", ""),
   ])
   const calls = editingCalls(timeline)
-  expect(outputsOf(calls, "/work")).toEqual(["grown.md", "long.md", "c.md", "a.md"])
+  expect(filesByLast(calls, "/work").map(({ path, isThere }) => [path, isThere])).toEqual([
+    ["grown.md", true],
+    ["long.md", true],
+    ["a.md", true],
+    ["c.md", true],
+    ["b.ts", true],
+    ["old.md", false],
+  ])
   expect(outputText(calls, "/work", "a.md")).toBe("one $& three")
 })
 

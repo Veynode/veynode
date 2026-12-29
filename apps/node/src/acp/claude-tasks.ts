@@ -36,26 +36,42 @@ export const tasksOf = (tasks: ClaudeTask[]): BackgroundTask[] =>
       return { id, title, kind, canStop: !type.includes("monitor"), startedAt };
     });
 
-type TaskUpdate = { sessionUpdate?: unknown; asyncTaskId?: string; taskType?: string; state?: string };
+type TaskUpdate = {
+  sessionUpdate?: unknown;
+  asyncTaskId?: string;
+  taskType?: string;
+  state?: string;
+  name?: string;
+  canStop?: boolean;
+};
 
 /** What only these updates tell of: a turn that Claude Code begins by itself or Codex for its goal, and a command that Codex leaves running. */
 export const UNLISTED = new Set(["turn", "shell"]);
 export const ENDED = new Set(["completed", "failed", "stopped"]);
 
-/** What runs that is in no list of the agent. `turns`: of those, what it works on without having been asked. */
-export type Unlisted = { count: number; turns: number };
+type Unlisted = {
+  /** How many turns it works on now without having been asked. */
+  onTurns: (turns: number) => void;
+  /** All commands of Codex that run now. `ended`: the one that is over since the last time, and how that went. */
+  onShells: (shells: BackgroundTask[], ended?: { id: string; status: string }) => void;
+};
 
 /** Leaves out the adapter's updates on tasks. */
-export function withoutTaskUpdates(onUnlisted: (now: Unlisted) => void) {
-  const open = new Map<string, string>();
+export function withoutTaskUpdates({ onTurns, onShells }: Unlisted) {
+  const turns = new Set<string>();
+  const shells = new Map<string, BackgroundTask>();
   return new TransformStream<AnyMessage, AnyMessage>({
     transform(message, controller) {
       const { update } = ("params" in message ? (message.params ?? {}) : {}) as { update?: TaskUpdate };
       if (!String(update?.sessionUpdate).startsWith("async_task_")) return controller.enqueue(message);
-      const { asyncTaskId: id = "", taskType = "", state = "" } = update ?? {};
-      if (UNLISTED.has(taskType)) open.set(id, taskType);
-      else if (!ENDED.has(state) || !open.delete(id)) return;
-      onUnlisted({ count: open.size, turns: [...open.values()].filter((type) => type === "turn").length });
+      const { asyncTaskId: id = "", taskType, state = "", name, canStop = false } = update ?? {};
+      if (taskType === "turn") onTurns(turns.add(id).size);
+      else if (taskType === "shell") {
+        shells.set(id, { id, title: name || "Command", kind: "command", canStop });
+        onShells([...shells.values()]);
+      } else if (!ENDED.has(state)) return;
+      else if (turns.delete(id)) onTurns(turns.size);
+      else if (shells.delete(id)) onShells([...shells.values()], { id, status: state });
     },
   });
 }

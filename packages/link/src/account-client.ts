@@ -97,6 +97,8 @@ export type AccountClientOptions = {
   at?: string;
   /** What the others call this device. */
   name: () => string;
+  /** The gateway has answered a request, whatever it said. */
+  answered?: () => void;
 };
 
 type Anchor = {
@@ -654,7 +656,7 @@ export class AccountClient {
       if (this.#now?.token === token) this.options.store.set(undefined);
     };
     const asked = gateway === undefined ? usual : readGateway(gateway);
-    return new Ask(asked, asked === usual ? at : asked, token, signedOut);
+    return new Ask(asked, asked === usual ? at : asked, token, signedOut, this.options.answered);
   }
 
   #signedIn(): SignedIn & { ask: Ask } {

@@ -3,9 +3,10 @@ import { PlusIcon, UnplugIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { useNodes } from "../../data/node"
-import { type Place, placeKey } from "../../data/nodes"
+import { isPlaceHeld, type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
+import { newsOf } from "../../shell/reach"
 import { Row, Rows, Section } from "./Rows"
 import { otherVersion } from "./updates"
 
@@ -20,24 +21,44 @@ type PerComputerProps = {
 export function PerComputer({ children, action }: PerComputerProps) {
   const { places } = useNodes()
   const [first, ...others] = places
-  if (first && others.length === 0) return first.view.status === "online" ? children(first) : <Away place={first} />
+  if (first && others.length === 0) return <Has place={first}>{children}</Has>
   return (
     <div className="flex flex-col gap-5">
       {places.map((place) => {
         const { isHere, name, view } = place
-        const online = view.status === "online"
         return (
           <Section
             key={placeKey(place)}
             icon={<ComputerIcon place={place} size={20} />}
             name={name}
             note={isHere && "This computer"}
-            action={online && action?.(place)}
+            action={isPlaceHeld(place) && action && <div inert={view.status !== "online"}>{action(place)}</div>}
           >
-            {online ? children(place) : <Away place={place} />}
+            <Has place={place}>{children}</Has>
           </Section>
         )
       })}
+    </div>
+  )
+}
+
+/** While the connection is tried again, what was there stays as it is, only out of reach. */
+function Has({ place, children }: { place: Place; children: PerComputerProps["children"] }) {
+  if (!isPlaceHeld(place)) return <Away place={place} />
+  const isAway = place.reach === "reconnecting"
+  return (
+    <div className="relative">
+      <div inert={isAway && place.view.status !== "online"} className={isAway ? "opacity-50" : undefined}>
+        {children(place)}
+      </div>
+      {isAway && (
+        <p
+          role="status"
+          className="absolute inset-0 m-auto flex size-fit items-center gap-1.5 rounded-full bg-black/65 px-3 py-1 text-xs text-white"
+        >
+          <Spinner /> {newsOf(place, true)}
+        </p>
+      )}
     </div>
   )
 }

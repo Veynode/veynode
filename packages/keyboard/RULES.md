@@ -71,7 +71,7 @@ Read from the top and take the first row that fits.
 ### C. Bringing the field into view
 
 - **C1** Leave 16 px above and below and scroll the shortest distance; stay clear of bars stuck to the top and bottom. `stack`
-- **C2** If it fits, show the field with its label; if not, only the field; if that does not fit either, the line with the caret. `stack`
+- **C2** If it fits, show the field with its label; if not, only the field; if that does not fit either, the line with the caret. What belongs under the field and has to show with it is the `scroll-margin-bottom` of its `data-field`. `stack`
 - **C3** Nested scroll areas share the distance from the inside out; first count how far the inner one has already scrolled. `stack`
 - **C4** When the field changes while the keyboard is up (∧ ∨, Tab, a tap), the new field must be brought into view too, and an unfinished scroll for the previous one must stop. `stack`
 - **C5** When the field grows while typing, the caret line must stay visible. `stack`
@@ -85,7 +85,7 @@ Read from the top and take the first row that fits.
 - **D2** Treat a growing composer by the same rule: a list at its end stays at its end, any other does not move. `page`
 - **D3** While a reply is streaming, the keyboard opening or closing must not change the decision on whether the list is at its end. `page`
 - **D4** When a message just sent has been pushed to the top with blank space below it, the keyboard uses up the blank space first and does not push the message further up [10]. `page`
-- **D5** After sending, the keyboard stays up and the focus stays in the composer. `page`
+- **D5** After sending, the keyboard stays up and the focus stays in the composer. If the keyboard was away, it stays away. `page`
 
 ### E. Animation
 
@@ -143,7 +143,7 @@ Read from the top and take the first row that fits.
 ### K. Hardware, floating and split keyboards
 
 - **K1** Treat floating and split keyboards as "no keyboard"; that is the native default too [13]. `stack` (split not tested)
-- **K2** For a hardware keyboard, make room only for the height of the bar at the bottom. `stack`
+- **K2** For a hardware keyboard, make room only for the height of the bar at the bottom. An iPhone does not tell the page of that bar when a field gets the focus (measured on iOS 27), so in a home-screen app it is taken to be there when a tap on a field brings no keyboard, or a key is pressed without one. In Safari it lies on the address bar and hides nothing. `stack`
 - **K3** With a hardware keyboard, shortcuts, arrow keys and Tab order must all work; do not drop them because the screen is narrow. `page`
 
 ### L. Terminal and remote desktop

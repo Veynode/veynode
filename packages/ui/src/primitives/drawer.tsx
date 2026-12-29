@@ -4,12 +4,15 @@ import * as React from "react"
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { cn } from "cn"
 
+import { awaitOwnKeyboard } from "../lib/own-keyboard"
+
 /**
  * How high the drawers are. Base UI writes that on the drawer each time it is another, and what is reckoned from it is
  * read by the drawer alone. Handed down, all that is in the drawer would be styled again in each frame in which it grows:
  * with a thousand elements in it most of the frames were left out.
  */
 const OWN_HEIGHTS = [
+  "--rise", // of `lib/pull-up.ts`
   "--drawer-height",
   "--drawer-frontmost-height",
   "--drawer-content-height",
@@ -90,7 +93,7 @@ function DrawerSwipeHandle({ className, ...props }: React.ComponentProps<"div">)
       data-slot="drawer-swipe-handle"
       aria-hidden="true"
       className={cn(
-        "relative z-10 flex h-3 w-full shrink-0 cursor-grab items-end justify-center transition-opacity duration-200 group-data-nested-drawer-open/drawer-popup:opacity-0 group-data-nested-drawer-swiping/drawer-popup:opacity-100 after:block after:h-1.5 after:w-[100px] after:shrink-0 after:rounded-full after:bg-muted active:cursor-grabbing",
+        "relative z-10 flex h-3 w-full shrink-0 cursor-grab items-end justify-center transition-opacity duration-200 group-data-nested-drawer-open/drawer-popup:opacity-0 group-data-nested-drawer-swiping/drawer-popup:opacity-100 after:block after:h-1 after:w-[58px] after:shrink-0 after:rounded-full after:bg-foreground/28 active:cursor-grabbing",
         className,
       )}
       {...props}
@@ -166,8 +169,13 @@ function DrawerHead({ open, backdrop }: { open: boolean; backdrop: React.RefObje
   const handle = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => {
     const drawer = handle.current!.parentElement!
+    const stop = awaitOwnKeyboard(drawer)
     void drawer.offsetHeight // its way in is known from here on
-    return startInSight(drawer, backdrop.current)
+    const hold = startInSight(drawer, backdrop.current)
+    return () => {
+      stop()
+      hold()
+    }
   }, [backdrop])
   React.useLayoutEffect(() => {
     if (open) return

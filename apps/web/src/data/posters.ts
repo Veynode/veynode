@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query"
 
 import { POSTER } from "./blobs"
-import { didNotCome, streamOf } from "./streams"
+import { didNotCome, streamOfChat } from "./streams"
 
 /** In px: twice what it is drawn at. */
 const MOST_WIDTH = 960
@@ -32,7 +32,7 @@ export const posterQuery = (
   queryOptions({
     queryKey: [POSTER, sessionId, path, file.version],
     queryFn: async () => {
-      const src = await streamOf({ sessionId, path, ...file })
+      const src = await streamOfChat({ sessionId, path, ...file })
       if (src === null) return null
       try {
         return URL.createObjectURL(await oneByOne(() => pictureOf(src, file.bytes)))

@@ -122,6 +122,7 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
     if (!openLink(url, new DOMRect(box.left + left, box.top + top, 0, 0))) openOutside(url)
   }
 
+  const isReconnecting = at.reach === "reconnecting"
   if (error !== undefined) return <Empty title={error} sticker="terminal" state="failed" />
   return (
     <div
@@ -144,6 +145,15 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
             onAdd={session.agent === undefined ? undefined : () => add(screen)}
           />
         )}
+        {/* Over it, as on a desktop: the terminal would get other rows for a moment. */}
+        {isReconnecting && !tab.ended && (
+          <p
+            role="status"
+            className="pointer-events-none absolute inset-0 m-auto flex size-fit max-w-[calc(100%-24px)] animate-in items-center gap-1.5 rounded-full bg-black/65 px-3 py-1 text-xs text-white fade-in"
+          >
+            <Spinner /> <span className="min-w-0 truncate">{newsOf(at)}. What you type now is lost</span>
+          </p>
+        )}
       </div>
       {talk.mark}
       {tab.ended ? (
@@ -154,7 +164,8 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
           </Button>
         </Notice>
       ) : (
-        newsOf(at) !== undefined && (
+        newsOf(at) !== undefined &&
+        !isReconnecting && (
           <Notice className="mx-3 mb-2">
             <ConnectionLine place={at} />
             <span className="min-w-0 truncate text-muted-foreground">What you type now is lost</span>

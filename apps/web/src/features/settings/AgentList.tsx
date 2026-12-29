@@ -13,6 +13,7 @@ import {
 } from "@veynode/ui"
 import { HistoryIcon, PlusIcon, TriangleAlertIcon } from "lucide-react"
 
+import { Disconnected } from "../../data/link"
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
@@ -117,6 +118,8 @@ function Agents({ place }: { place: Place }) {
   const { agents } = place.view
   const { data, error } = useQuery(agentsQuery(place))
   // One that was removed is not asked for again, and may still be brought back.
+  // Once the computer is back it is asked again.
+  const isFailed = error && !(error instanceof Disconnected)
   const found = data?.filter(({ id, added }) => !added || agents.some((one) => one.id === id))
   return (
     <Rows>
@@ -130,7 +133,7 @@ function Agents({ place }: { place: Place }) {
               value={!error && <Spinner className="size-3.5" />}
             />
           ))}
-      {error && <Row icon={<TriangleAlertIcon />} name="Agents" problem="Not checked" reason={error.message} />}
+      {isFailed && <Row icon={<TriangleAlertIcon />} name="Agents" problem="Not checked" reason={error.message} />}
     </Rows>
   )
 }

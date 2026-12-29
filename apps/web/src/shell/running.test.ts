@@ -55,6 +55,24 @@ test("what a side chat runs is with its chat, and the tabs of no chat come first
   expect(countRunning(groups)).toBe(2)
 })
 
+test("a page that the browser here has of another computer is with its chat, also once that computer is away", () => {
+  const page = (sessionId: string) => ({
+    id: `mini 1 ${sessionId}`,
+    computer: "mini",
+    sessionId,
+    url: "http://localhost:1/",
+  })
+  const pages = [page("side"), page("global"), page("deleted")]
+  const here = { ...place([]), device: "mac" }
+  here.view = { ...here.view, global: undefined, sessions: [], sides: [], localhosts: pages }
+  const mini = { ...place([], "away"), isHere: false, id: "mini", device: "mini" }
+  expect(runningOn([here, mini], here).map(({ id, place, pages }) => [id, place.id, pages.length])).toEqual([
+    ["global", "mini", 2],
+    ["old", "mini", 1],
+  ])
+  expect(runningOn([here, mini])).toEqual([])
+})
+
 test("of a computer that is away nobody knows what runs", () => {
   expect(runningOn([place([{ sessionId: "new", tasks: [task], tabs: [] }], "away")])).toEqual([])
 })

@@ -1,10 +1,14 @@
 import type { Session } from "@veynode/protocol"
 import { Link, useMode, useStackState } from "@veynode/navigation/react"
 import {
+  ageOf,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuTrigger,
   motion,
   Reorder,
   SidebarGroup,
@@ -19,7 +23,7 @@ import {
 } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useAtom } from "jotai"
-import { ArchiveIcon, CheckIcon, ChevronDownIcon, MousePointerClickIcon, PinIcon } from "lucide-react"
+import { ArchiveIcon, CheckIcon, ChevronDownIcon, EllipsisIcon, MousePointerClickIcon, PinIcon } from "lucide-react"
 import {
   type KeyboardEvent,
   memo,
@@ -34,7 +38,7 @@ import {
 } from "react"
 
 import { useNodes } from "../../data/node"
-import type { Place } from "../../data/nodes"
+import { isPlaceHeld, type Place } from "../../data/nodes"
 import { isSession, useAppNavigator } from "../../navigation"
 import { computerUsers } from "../../shell/computer-use"
 import { FolderIcon } from "../../shell/FolderIcon"
@@ -48,17 +52,20 @@ import { useSendTab } from "../bench/use-tabs"
 import { FoldedFolders } from "./FoldedFolders"
 import { AnswerButton } from "./AnswerButton"
 import { AllowComputerUse } from "./AllowComputerUse"
-import { type Folder, keyOf, type Mark, markIn, markOf, underIn } from "./folders"
+import { BusyFor } from "./BusyFor"
+import { doingOf, type Folder, keyOf, type Mark, markIn, markOf, underIn } from "./folders"
 import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
 import { byEnd, closedAtom, inOrder, movedTo, nested, orderAtom, reordered, unfoldedAtom } from "./order"
-import { cameAt, nameOf, PINNED, pinnedOf } from "./pins"
+import { comingsOf, nameOf, PINNED, pinnedOf } from "./pins"
 import { NAMES, SessionMenuItems } from "./SessionActions"
 import { SessionIcon } from "./SessionIcon"
+import { SessionHoverCard, type SessionPreview } from "./SessionHoverCard"
 import { useSessionLink } from "./session-link"
-import { StatusMark } from "./StatusMark"
+import { markWords, StatusMark } from "./StatusMark"
 import { StartedToggle } from "./StartedToggle"
 import { TitleField } from "./TitleField"
 import { isArchived, isBusy, useArchiving } from "./use-archive"
+import { useHold } from "./use-hold"
 import { useHop } from "./use-hop"
 
 /** Out of sight, so nothing waits for it, and the list is there without it. */
@@ -109,6 +116,28 @@ type Hands = {
   archive: (session: Session) => void
 }
 
+/** Advances once a minute while visible, so compact relative ages stay current without per-row timers. */
+function useMinute(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!active) return
+    let timer: ReturnType<typeof setInterval> | undefined
+    const sync = () => {
+      clearInterval(timer)
+      if (document.visibilityState !== "visible") return
+      setNow(Date.now())
+      timer = setInterval(() => setNow(Date.now()), 60_000)
+    }
+    sync()
+    document.addEventListener("visibilitychange", sync)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener("visibilitychange", sync)
+    }
+  }, [active])
+  return now
+}
+
 /**
  * The agents' sessions on all computers, by the folder they work in. The newest folder comes first, and in it the chat that
  * was done last, until the person drags them into another order. Those that are pinned are together before all folders.
@@ -117,6 +146,7 @@ export function SessionList() {
   const { places, sessions } = useNodes()
   const wide = useMode() !== "stack"
   const isFolded = useSidebar().state === "collapsed" && wide
+  const now = useMinute(wide && !isFolded)
   const open = useStackState().stack.find(isSession)?.params.sessionId
   const linkTo = useSessionLink()
   const [order, setOrder] = useAtom(orderAtom)
@@ -126,6 +156,9 @@ export function SessionList() {
   const [drag, setDrag] = useState<{ list: string; ids: string[] }>()
   const box = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLUListElement>(null)
+  const isHeld = useHold(box, isFolded)
+  /** When each chat came, as it was when the hand came upon the list: until that goes they stay where they are. */
+  const [held, setHeld] = useState<ReadonlyMap<string, number>>()
 
   // Not passive, and there before the touch: a lifted row must keep the list from scrolling.
   useEffect(() => {
@@ -181,19 +214,24 @@ export function SessionList() {
   const dragged = (name: string) => (drag?.list === name ? drag.ids : undefined)
   const keys = inOrder([...byKey.keys()], dragged(FOLDERS) ?? order.folders)
   if (top.length > 0) byKey.set(PINNED, { place: undefined, inside: top, under: underTop })
+  const comings = new Map<string, number>()
   const folders = (top.length > 0 ? [PINNED, ...keys] : keys).map((key): Folder => {
     const { place, inside, under } = byKey.get(key)!
     const byId = new Map(inside.map((session) => [session.id, session]))
-    const ends = new Map(inside.map((session) => [session.id, cameAt(key, session)]))
-    const held = dragged(key)
-    const ids = nested(held ? inOrder([...byId.keys()], held) : byEnd(ends, order.chats[key]), under)
+    const came = comingsOf(key, inside, under, isHeld ? held : undefined)
+    if (key !== PINNED) for (const [id, at] of came) comings.set(id, at)
+    const lifted = dragged(key)
+    const ids = nested(lifted ? inOrder([...byId.keys()], lifted) : byEnd(came, order.chats[key]), under)
     return { key, place, placeOf, under, inside: ids.map((id) => byId.get(id)!) }
   })
+
+  if (isHeld !== (held !== undefined)) setHeld(isHeld ? comings : undefined)
 
   const keep = (name: string, ids: string[]) => {
     if (name === FOLDERS) return setOrder({ ...order, folders: reordered(order.folders, ids) })
     // Of the chats and not of this device's clock: their computer may have another time.
-    const at = Math.max(0, ...(byKey.get(name)?.inside.map((one) => cameAt(name, one)) ?? []))
+    const { inside, under } = byKey.get(name) ?? { inside: [], under: new Map<string, string>() }
+    const at = Math.max(0, ...comingsOf(name, inside, under).values())
     setOrder({ ...order, chats: { ...order.chats, [name]: { at, ids } } })
   }
   /** One whose page is open is there in any case. */
@@ -243,14 +281,32 @@ export function SessionList() {
     unfold: (id) => drawn.current.unfold(id),
     archive: (session) => drawn.current.archive(session),
   }))
+  const showComputer = places.length > 1
+  const previewById = new Map<string, SessionPreview>()
+  for (const folder of folders) {
+    for (const session of folder.inside) {
+      previewById.set(session.id, {
+        session,
+        place: folder.placeOf.get(session.id)!,
+        showComputer,
+        started: startedIn(folder, session.id, open).started,
+        open: open === session.id,
+      })
+    }
+  }
+  const lookupPreview = (id: string) => previewById.get(id)
+
   if (isFolded)
     return (
-      <FoldedFolders
-        folders={folders}
-        open={open}
-        linkTo={linkTo}
-        onUnfold={(key) => setClosed(closed.filter((one) => one !== key))}
-      />
+      <>
+        <FoldedFolders
+          folders={folders}
+          open={open}
+          linkTo={linkTo}
+          onUnfold={(key) => setClosed(closed.filter((one) => one !== key))}
+        />
+        <SessionHoverCard lookup={lookupPreview} />
+      </>
     )
   return (
     <SidebarGroup ref={box}>
@@ -271,15 +327,18 @@ export function SessionList() {
               }
               list={list}
               layout={layout}
+              now={now}
               hands={hands}
               linkTo={linkTo}
               used={used}
+              hasOwn={places.some(({ id }) => id === undefined)}
             />
           ))}
         </SidebarMenu>
         <ArchivedRow count={sessions.filter(isArchived).length} />
         <FirstTalk />
       </Scroller>
+      {wide && <SessionHoverCard lookup={lookupPreview} />}
     </SidebarGroup>
   )
 }
@@ -317,12 +376,22 @@ function FolderGroup(props: {
   list: RefObject<HTMLUListElement | null>
   /** Another one: the rows were laid out again. */
   layout: string
+  /** Current minute timestamp for compact relative ages. */
+  now: number
   hands: Hands
   linkTo: ReturnType<typeof useSessionLink>
   used: Map<string, Place>
+  /** One of the computers is the one this page is of. A gateway's page has none. */
+  hasOwn: boolean
 }) {
   const { folder, layout, hands, closed } = props
   const { place, placeOf, inside, under } = folder
+  // Where all are on one computer, and none is the page's own, its name in each row would say nothing.
+  const saysWhere = !place && (props.hasOwn || new Set(inside.map(({ id }) => placeOf.get(id))).size > 1)
+  const computerOf = (id: string) => {
+    const at = placeOf.get(id)!
+    return saysWhere && at.id !== undefined ? at.name : undefined
+  }
   const chats = useRef<HTMLDivElement>(null)
   const lift = useLift({ axis: "y", onLift: () => hands.lift(FOLDERS), onDrop: (keep) => hands.drop(FOLDERS, keep) })
   const ids = props.shown.map(({ id }) => id)
@@ -378,10 +447,13 @@ function FolderGroup(props: {
                   isUnfolded: props.unfolded.includes(session.id),
                   node: placeOf.get(session.id)!.node,
                   online: placeOf.get(session.id)!.view.status === "online",
+                  isHeld: isPlaceHeld(placeOf.get(session.id)!),
+                  computer: computerOf(session.id),
                   open: props.open === session.id,
                   folder: folder.key,
                   // Its own page says it, when that is beside the list.
                   uses: props.open === session.id ? undefined : props.used.get(session.id),
+                  age: session.updatedAt > 0 ? ageOf(session.updatedAt, props.now) : undefined,
                   layout,
                 }))}
                 samples={samples}
@@ -417,9 +489,15 @@ const SessionRow = memo(function SessionRow(props: {
   isUnfolded: boolean
   node: Place["node"]
   online: boolean
+  /** It is, or was until just now and is tried again. */
+  isHeld: boolean
+  /** The name of the one it is on, where nothing else says it. */
+  computer: string | undefined
   open: boolean
   /** The computer that its agent uses, or has no permission for. */
   uses: Place | undefined
+  /** Compact relative time since last update, shown at rest on desktop. */
+  age: string | undefined
   folder: string
   /** How many are in its list. */
   count: number
@@ -428,15 +506,21 @@ const SessionRow = memo(function SessionRow(props: {
   hands: Hands
   linkTo: ReturnType<typeof useSessionLink>
 }) {
-  const { session, node, online, open, uses, folder, hands, linkTo } = props
+  const { session, node, online, isHeld, open, uses, age, folder, hands, linkTo } = props
   const phone = useMode() === "stack"
-  // What it does now, nobody knows without the node.
-  const mark = online ? markOf(session, open ? session.id : undefined) : undefined
+  // What it does now, nobody knows without the node. For a moment it stays, so that no row changes.
+  const mark = isHeld ? markOf(session, open ? session.id : undefined) : undefined
   const asks = phone && mark === "waiting"
   // Only the person at that computer can give a permission.
   const isBlocked = uses?.isHere && computerUsers(uses).some((user) => user.isBlocked)
   const [renaming, setRenaming] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const isActiveState = mark === "running" || mark === "waiting"
   const canTick = !phone && online && session.agent !== undefined && !isBusy(session) && !renaming && !isBlocked
+  const canMore = !phone && !canTick && !renaming && !isBlocked && !uses && !isActiveState
+  const isMenuOpen = canMore && menuOpen
+  const hasAction = canTick || canMore
+  const showAge = !phone && !renaming && !uses && !isActiveState && age !== undefined
   const lift = useLift({ axis: "y", onLift: () => hands.lift(folder), onDrop: (keep) => hands.drop(folder, keep) })
   const icon = useHop(online ? Number(session.status === "waiting") : undefined)
   // As a tab of the bench is moved, but up and down.
@@ -464,7 +548,8 @@ const SessionRow = memo(function SessionRow(props: {
           data-blocked={(isBlocked && !asks) || undefined}
           data-under={props.isUnder || undefined}
           data-started={props.started > 0 || undefined}
-          data-tick={canTick || undefined}
+          data-action={hasAction || undefined}
+          data-menu-open={isMenuOpen || undefined}
           className={CHAT_ROW}
           onKeyDown={key}
           render={
@@ -490,6 +575,7 @@ const SessionRow = memo(function SessionRow(props: {
         className={`overflow-visible group-data-popup-open/menu-sub-item:bg-sidebar-hover has-[input]:bg-muted has-[input]:ring-2 has-[input]:ring-ring ${lift.up ? "scale-[1.03] bg-(--raised) shadow-lg" : ""}`}
         isActive={open}
         data-session={session.id}
+        data-preview-session={!phone && !renaming ? session.id : undefined}
         // Or the browser drags the link itself.
         draggable={false}
         render={
@@ -515,12 +601,18 @@ const SessionRow = memo(function SessionRow(props: {
           </span>
         )}
         {phone ? (
-          <Lines session={session} mark={mark} />
-        ) : uses ? (
+          <Lines session={session} mark={mark} computer={props.computer} />
+        ) : renaming ? null : uses ? (
           <MousePointerClickIcon
+            data-part="uses"
             className="text-muted-foreground"
             aria-label={`Uses ${uses.isHere ? "this computer" : uses.name}`}
           />
+        ) : showAge ? (
+          <span data-part="meta">
+            {mark === "done" && <span data-state-dot="done" role="img" aria-label={markWords.done} />}
+            <span data-part="age">{age}</span>
+          </span>
         ) : (
           <StatusMark mark={mark} />
         )}
@@ -528,7 +620,7 @@ const SessionRow = memo(function SessionRow(props: {
       {asks && (
         // A finger on it does not lift the row.
         <span data-part="answer" onPointerDown={(press) => press.stopPropagation()}>
-          <AnswerButton session={session} to={linkTo(session.id)} />
+          <AnswerButton session={session} to={linkTo(session.id)} isAway={!online} />
         </span>
       )}
       {isBlocked && uses && !asks && (
@@ -543,6 +635,7 @@ const SessionRow = memo(function SessionRow(props: {
           data-part="tick"
           tabIndex={-1}
           title={NAMES.archive}
+          aria-label={NAMES.archive}
           onPointerDown={(press) => press.stopPropagation()}
           // The next row comes under the pointer: a double click is for this one only.
           onClick={({ detail }) => detail < 2 && hands.archive(session)}
@@ -550,10 +643,37 @@ const SessionRow = memo(function SessionRow(props: {
           <CheckIcon />
         </button>
       )}
+      {canMore && (
+        <DropdownMenu open={isMenuOpen} onOpenChange={setMenuOpen}>
+          <DropdownMenuTrigger
+            data-part="more"
+            tabIndex={-1}
+            title="More"
+            aria-label="More"
+            onPointerDown={(press) => press.stopPropagation()}
+          >
+            <EllipsisIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            {isMenuOpen && (
+              <SessionMenuItems
+                session={session}
+                onRename={() => {
+                  setMenuOpen(false)
+                  setRenaming(true)
+                }}
+              />
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       {props.started > 0 && (
         <StartedToggle
           count={props.started}
-          mark={props.startedMark}
+          // One spinner in a row is enough: beside its own it says how many there are.
+          mark={
+            props.startedMark === "running" && mark === "running" && (phone || !uses) ? undefined : props.startedMark
+          }
           isOpen={props.isUnfolded}
           onPress={() => hands.unfold(session.id)}
         />
@@ -563,20 +683,33 @@ const SessionRow = memo(function SessionRow(props: {
 })
 
 /** What the row of a phone says besides the title: what its agent said last, and when; or what it asks. */
-function Lines({ session, mark }: { session: Session; mark: Mark | undefined }) {
-  const { said, asking, updatedAt } = session
+function Lines(props: { session: Session; mark: Mark | undefined; computer: string | undefined }) {
+  const { session, mark } = props
+  const { said, asking, updatedAt, busySince, unseen } = session
   const waits = mark === "waiting"
   const words = waits ? asking?.text : said
+  // Beside its button there is no room for it.
+  const computer = waits ? undefined : props.computer
+  const hasFailed = session.failed && doingOf(session) === "idle"
   return (
     <>
       {!waits && (
-        <span data-part="state">
-          {mark && <StatusMark mark={mark} />}
-          {mark !== "running" && whenOf(updatedAt)}
+        <span data-part="state" data-failed={hasFailed ? (unseen ? "unseen" : "seen") : undefined}>
+          {hasFailed ? (
+            "Failed"
+          ) : (
+            <>
+              {mark === "running" && busySince !== undefined && <BusyFor since={busySince} />}
+              {mark && <StatusMark mark={mark} />}
+              {mark !== "running" && whenOf(updatedAt)}
+            </>
+          )}
         </span>
       )}
-      {words && (
+      {(words || computer) && (
         <span data-part="words" data-command={(waits && asking?.command !== undefined) || undefined}>
+          {computer && <span data-part="computer">{computer}</span>}
+          {computer && words && " · "}
           {words}
         </span>
       )}

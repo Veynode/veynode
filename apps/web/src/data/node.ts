@@ -7,6 +7,7 @@ import {
   type Method,
   type Notice,
   type Params,
+  KEEPS_TABS_SINCE,
   PAUSES_SINCE,
   PROMPT_IDS_SINCE,
   type PromptContent,
@@ -20,6 +21,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 
 import { AppStore, type Keeping } from "./apps"
 import { DesktopStore } from "./desktop"
+import { Gives } from "./gives"
 import { HOSTED } from "./hosted"
 import { earlyOf } from "./early"
 import type { KeptChats } from "./kept-chats"
@@ -82,6 +84,11 @@ export class NodeStore {
   onNotice: (notice: Notice) => void = () => {}
   /** An agent changes how this page looks, for the person. */
   onAppearance: (appearance: Appearance) => void = () => {}
+  /** The files that this page has for it. */
+  readonly gives = new Gives(
+    (method, params) => this.request(method, params),
+    (channel, payload) => this.#link.send(channel, payload),
+  )
   readonly parts = new Parts((method, params) => this.request(method, params))
   /** What the node said last, and what the page shows of it: all but what is leaving. */
   #known = nothingYet
@@ -188,7 +195,7 @@ export class NodeStore {
   hurry(isAsked = false): void {
     if (!this.#started) return
     if (this.#link.status === "offline") this.#wait(isAsked ? "reconnecting" : "lapse")
-    this.#link.hurry()
+    this.#link.hurry(isAsked)
   }
 
   /** The link has another status. While it tries again and again, that is still the same wait. */
@@ -253,12 +260,18 @@ export class NodeStore {
     await this.request("session/configure", { sessionId: await this.draft(agent, cwd, folders), configId, value })
   }
 
-  /** Sends the first prompt. The session is read when this is done, so its page has it from its first moment. */
-  async begin(agent: string, cwd: string | undefined, prompt: PromptContent[], folders = ALONE): Promise<string> {
+  /** Sends the first prompt. `madeId` has made its `id`. The session is read when this is done, so its page has it from its first moment. */
+  async begin(
+    agent: string,
+    cwd: string | undefined,
+    prompt: PromptContent[],
+    folders = ALONE,
+    as = madeId(),
+  ): Promise<string> {
     const way = FIRST + [agent, cwd, ...folders].join("\n")
     const lost = this.#lost.find((one) => one.way === way && isSamePrompt(one.prompt, prompt))
     let sessionId = lost?.sessionId
-    const id = lost?.id ?? madeId()
+    const id = lost?.id ?? as
     const send = async () => {
       sessionId ??= await this.draft(agent, cwd, folders)
       await this.request("session/prompt", { sessionId, prompt, id, first: true })
@@ -426,6 +439,11 @@ export class NodeStore {
     }
   }
 
+  /** Some of a file of that computer, for the page itself. A connection that goes and comes back does no harm. */
+  piece(which: Omit<Params<"disk/piece">, "channel">): Promise<Uint8Array<ArrayBuffer>> {
+    return this.#surely(() => this.parts.ofDisk(which), AWAY_MS)
+  }
+
   /** Until so many ms are over in which the page runs, or no new connection will be of use. */
   async #hope(ms: number): Promise<false> {
     const isOfNoUse = () => this.#isOver || this.#link.status === "outdated" || this.#link.status === "locked"
@@ -552,6 +570,17 @@ export class NodeStore {
     return this.request("bench/move", { sessionId, tabId, to })
   }
 
+  /** The person has gone to this tab. One that the agent has opened does not go by itself after that. */
+  keepTab(sessionId: string, tabId: string): void {
+    if (this.#link.status !== "online" || this.#known.protocol < KEEPS_TABS_SINCE) return
+    if (!this.tabsOf(sessionId).some(({ id, byAgent }) => id === tabId && byAgent)) return
+    this.#showTabs(sessionId, (tabs) =>
+      tabs.map(({ byAgent, ...tab }) => (tab.id === tabId ? tab : { ...tab, byAgent })),
+    )
+    // It was only looked at: that is no reason to say anything.
+    this.request("bench/keep", { sessionId, tabId }).catch(() => {})
+  }
+
   /** Takes a tab to another session, where it is the last. */
   async sendTab(sessionId: string, tabId: string, to: string): Promise<string> {
     const tabs = this.tabsOf(sessionId)
@@ -619,6 +648,7 @@ export class NodeStore {
         if (isHidden()) this.#sessions.rest()
         void this.talks?.only(event.sessions.map(({ id }) => id))
         this.terminals.online()
+        this.gives.online()
         this.apps.connected()
         for (const goOn of this.#waiting.splice(0)) goOn()
         return
@@ -642,6 +672,8 @@ export class NodeStore {
         return this.desktop.ended(event.channel, event.taken)
       case "web_closed":
         return this.web.ended(event.channel, event.taken, event.why)
+      case "file_wanted":
+        return void this.gives.hear(event.channel, event.want)
       case "app_call":
         return void this.apps.use(event)
       case "web_wanted":
@@ -749,6 +781,12 @@ if (typeof window !== "undefined") {
   }
   window.addEventListener("online", back)
   window.addEventListener("pageshow", back)
+  // Android's browsers do not say "online" behind a VPN, nor when the phone goes from Wi-Fi to its own network. Before
+  // that they may say that they have none.
+  const { connection } = navigator as Navigator & { connection?: EventTarget & { type?: string } }
+  connection?.addEventListener("typechange", () => {
+    if (connection.type !== "none" && connection.type !== "unknown") window.dispatchEvent(new Event("online"))
+  })
   document.addEventListener("visibilitychange", back)
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "hidden") return

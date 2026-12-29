@@ -1,4 +1,4 @@
-import type { OverlayComponent } from "@veynode/navigation/react"
+import { type OverlayComponent, useStackState } from "@veynode/navigation/react"
 import { Action, Actions, DialogSubject, PageRow } from "@veynode/ui"
 import {
   ArchiveIcon,
@@ -16,6 +16,7 @@ import {
   Trash2Icon,
 } from "lucide-react"
 
+import { sessionPages } from "../../navigation"
 import { Missing } from "../../shell/Missing"
 import { useSessionOf } from "../../shell/use-session-of"
 import { useWhere } from "./folder-name"
@@ -39,6 +40,10 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
   const find = useFind(session)
   const pin = usePin(session)
   const where = useWhere()
+  // Then its agent is changed in the composer, and what is only about its row in the list is not here.
+  const isOpen = useStackState().stack.some(
+    ({ name, params }) => name === sessionPages.session && params.sessionId === session?.id,
+  )
   if (!session) return <Missing>{missing}</Missing>
   return (
     <>
@@ -46,7 +51,7 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
       <div className="flex flex-col gap-3">
         <Actions>
           <Action icon={<PencilIcon />} name={NAMES.rename} onClick={() => rename(session)} />
-          {pin && (
+          {pin && !isOpen && (
             <Action
               icon={pin.isPinned ? <PinOffIcon /> : <PinIcon />}
               name={pin.isPinned ? NAMES.unpin : NAMES.pin}
@@ -66,7 +71,7 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
               }}
             />
           )}
-          {choice && (
+          {choice && !isOpen && (
             <PageRow
               icon={<BotIcon />}
               name={NAMES.agent}
@@ -100,7 +105,7 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
               close()
             }}
           />
-          {session.agent !== undefined && (
+          {report && session.agent !== undefined && (
             <Action icon={<FlagIcon />} name={NAMES.report} onClick={() => report(session)} />
           )}
           {archive && (

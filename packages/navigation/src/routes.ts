@@ -28,6 +28,8 @@ export interface OverlayConfig {
   readonly paged?: boolean | undefined;
   /** It covers the screen by itself: it gets no frame, and says with `onGone` when it has left the screen. */
   readonly bare?: boolean | undefined;
+  /** It only asks one thing. The frame says what that looks like: here nothing depends on it. */
+  readonly alert?: boolean | undefined;
   readonly view?: unknown;
 }
 

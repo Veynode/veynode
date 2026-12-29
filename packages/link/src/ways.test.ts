@@ -27,7 +27,7 @@ function connect(isOff = () => false) {
   const heardAt: number[] = [];
   const relayed = { page: 0, node: 0, said: [] as string[] };
   /** The lines there were: `cut` says nothing to anybody. */
-  const lines: { isCut: boolean; ms: number; ends: { on: LineEvents; isOpen: boolean }[] }[] = [];
+  const lines: { isCut: boolean; ms: number; widened: number[]; ends: { on: LineEvents; isOpen: boolean }[] }[] = [];
   /** What the network is like for the next line. */
   const net = {
     /** Nothing arrives before that. */
@@ -37,11 +37,12 @@ function connect(isOff = () => false) {
     rate: Infinity,
     relayRate: Infinity,
     relayMs: RELAY_MS,
+    lineMs: LINE_MS,
     signalMs: () => RELAY_MS,
   };
   const dial: Dial = (on, starts) => {
     if (!starts && isOff()) throw new Error("There are to be no lines");
-    if (starts) lines.push({ isCut: net.isShut, ms: LINE_MS, ends: [] });
+    if (starts) lines.push({ isCut: net.isShut, ms: net.lineMs, widened: [], ends: [] });
     const line = lines.at(-1)!;
     const own = { on, isOpen: true };
     const leaves = queue();
@@ -59,6 +60,10 @@ function connect(isOff = () => false) {
         if (!own.isOpen) throw new Error("closed");
         const ms = Math.max(line.ms + leaves(bytes.length, net.rate), net.stillUntil - performance.now());
         setTimeout(() => line.isCut || (other()?.isOpen && other()!.on.hear(bytes)), ms);
+      },
+      widen: () => {
+        line.widened.push(performance.now());
+        return false;
       },
       close: () => {
         own.isOpen = false;
@@ -118,6 +123,27 @@ test("much goes over a line, and the relay hears hardly anything then", async ()
   await pass(200);
   expect(relayed.page + relayed.node - before).toBe(0);
   expect(heard).toEqual({ page: upTo(600), node: upTo(600) });
+});
+
+test("a line to another network takes more of it at once when there is much to say, and only then", async () => {
+  for (const [lineMs, bytes, isWidened] of [
+    [30, 8000, true],
+    [30, 100, false],
+    [5, 8000, false],
+  ] as const) {
+    const { node, lines, net } = connect();
+    net.lineMs = lineMs;
+    let openedAt = 0;
+    for (let at = 0; at < 180; at++) {
+      node.wire.send(new Uint8Array(bytes));
+      await pass(16);
+      if (node.route("relay").by === "straight") openedAt ||= performance.now();
+    }
+    expect(openedAt).toBeGreaterThan(0);
+    const [first = Infinity] = lines[0]!.widened;
+    if (isWidened) expect(first - openedAt).toBeLessThan(150);
+    else expect(first).toBe(Infinity);
+  }
 });
 
 test("a line that leads a longer way than the relay is given up, and one that is a little slower is not", async () => {

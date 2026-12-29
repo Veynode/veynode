@@ -26,8 +26,41 @@ html[data-stack-tight] [data-slot="chat-room"] {
 html[data-stack-keyboard] [data-slot="chat-start"] {
   padding-bottom: 28px;
 }
+/* With the field the line of settings is brought into view, down to the end of the page (`packages/keyboard/RULES.md`, C2). */
+[data-slot="chat-start"] [data-slot="composer-frame"] {
+  scroll-margin-bottom: 38px;
+}
 html[data-stack-tight] [data-slot="chat-start"] {
   padding-bottom: 3px;
+
+  [data-slot="composer-frame"] {
+    scroll-margin-bottom: 0;
+  }
+}
+/* Where the title and the composer float, nothing is under the composer: it stands lower, just over the phone's own bar,
+   and the talk is seen on both sides of its foot. */
+[data-settings="title"] [data-slot="chat-room"] {
+  --composer-foot: max(16px, var(--stack-inset-bottom, 0px) - 10px);
+}
+/* An iPhone's bar over the keyboard comes with 10px of its own above it, as many as below: none of ours on top of those,
+   where that is all there is. Safari has its address there. The inset is 0 once the keyboard is up. */
+@media (display-mode: standalone) {
+  @supports (-webkit-touch-callout: none) {
+    [data-settings="title"] [data-slot="chat-room"] {
+      --composer-foot: max(0px, var(--stack-inset-bottom, 0px) - 10px);
+    }
+  }
+}
+/* In a tab the page goes on below the keyboard, and that part is the inset still: lower than its end, the composer would be
+   under the keyboard, and the whole window moved up for it. By the keyboard's height and not by its attribute, which is
+   there before it: the talk got longer then, and followed its end at once. */
+@media not (display-mode: standalone) {
+  [data-settings="title"] [data-slot="chat-room"] {
+    --composer-foot: max(16px, var(--stack-inset-bottom, 0px) - 10px + min(18px, var(--stack-keyboard, 0px)));
+  }
+}
+html[data-stack-tight] [data-settings="title"] [data-slot="chat-room"] {
+  --composer-foot: 3px;
 }
 /* The command menu asks how high the room is. Not of the room itself: Safari goes through all that is in a container
    each time its height changes, and with the keyboard that would be the whole transcript. */
@@ -35,10 +68,12 @@ html[data-stack-tight] [data-slot="chat-start"] {
   container-type: size;
   contain: layout; /* a letter typed is laid out in here, and not from the top of the page */
 }
-/* Over a talk that glides, Safari draws this in a picture of its own: without the rule, one as large as the room. */
+/* Over a talk that glides, Safari draws this in a picture of its own: without the rule, one as large as the room. By
+   `transform`, also while the keyboard moves (`keepLayers` of @veynode/keyboard writes `opacity` on it): with that, the
+   composer's glass would see nothing of the talk. */
 @media (pointer: coarse) {
   [data-slot="chat-compose"] {
-    will-change: opacity;
+    will-change: transform !important;
   }
 }
 [data-slot="chat-compose"] [data-slot="composer-frame"]::before {
@@ -64,6 +99,44 @@ html[data-stack-tight] [data-slot="chat-start"] {
   --fade: 26px;
   --fade-top: -4px;
   --fade-end: -18px;
+}
+/* There the talk goes on behind the composer as it is, and with the keyboard up behind that: it reaches down below the
+   page by this much, always, so that nothing changes its size for it. */
+[data-settings="title"] [data-slot="chat-room"] {
+  --talk-below: 120px;
+}
+/* Only the bar for a hardware keyboard is there: not past the screen, or the whole window could be scrolled. */
+html[data-stack-keyboard="bar"] [data-settings="title"] [data-slot="chat-room"] {
+  --talk-below: var(--stack-keyboard, 0px);
+}
+[data-settings="title"] [data-slot="transcript"] {
+  margin-bottom: calc(-1 * var(--talk-below, 0px));
+}
+/* Only towards the edge of the screen it gets paler, and is never gone. Not over the keyboard, where its page ends and the
+   talk does not, nor on the way there and back: it would go with the composer, as a pale band across the talk. */
+[data-settings="title"] [data-slot="chat-compose"] [data-slot="composer-frame"]:not([data-instead])::before {
+  top: -12px;
+  bottom: calc(-1 * var(--composer-foot));
+  background: linear-gradient(
+    to bottom,
+    transparent 0,
+    color-mix(in srgb, var(--composer-fade-color) 88%, transparent)
+  );
+  transition: opacity var(--dur-tint) var(--ease-out);
+}
+html:is([data-stack-keyboard], [data-stack-gliding])
+  [data-settings="title"]
+  [data-slot="chat-compose"]
+  [data-slot="composer-frame"]:not([data-instead])::before {
+  opacity: 0;
+}
+/* Back again as it nears its place, and there before it arrives: the page is laid out then, and what fades would leap. */
+html[data-stack-gliding="down"]
+  [data-settings="title"]
+  [data-slot="chat-compose"]
+  [data-slot="composer-frame"]:not([data-instead])::before {
+  opacity: 1;
+  transition-delay: 120ms;
 }
 /* On its way with the keyboard the composer slides over a talk that goes on below it, and the keyboard is clear glass:
    the ground then reaches down behind that. */
@@ -93,6 +166,159 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     var(--background) 52px
   );
   pointer-events: none;
+}
+
+/* Its parts float over the talk, each in a capsule as the composer is, which the words go on behind as they are, up to
+   the edge of the screen. */
+[data-over-talk="capsules"] {
+  &::before {
+    content: none;
+  }
+  /* From the composer's one edge to its other. */
+  > div > div {
+    margin-inline-start: 0;
+    margin-inline-end: 0;
+  }
+  > div > div:last-child {
+    grid-column: 3;
+    justify-self: end;
+  }
+  button {
+    height: 48px;
+    border: 0; /* an unseen one would hold the rim off the edge */
+    border-radius: 24px !important; /* a button has corners of its own */
+    corner-shape: round;
+    background: var(--glass);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: var(--shadow-glass);
+  }
+  button:active {
+    --pressed: color-mix(in srgb, var(--foreground) 6%, transparent);
+    background: linear-gradient(var(--pressed), var(--pressed)), var(--glass);
+  }
+  > div > div button {
+    min-width: 48px;
+    min-height: 48px;
+  }
+  h1 > button {
+    margin-inline-start: 0;
+    padding-inline: 14px 16px;
+  }
+}
+
+/* The model in the composer: quiet words beside the send button, which leave most of the line to what is written. */
+[data-slot="composer-model"] {
+  display: flex;
+  min-width: 0;
+  max-width: 116px;
+  [data-slot="button"] {
+    --control: var(--composer-control);
+    padding-inline: 8px;
+  }
+}
+
+/* The composer under such a title is of the same glass, and so is the button over it while it says nothing. */
+[data-settings="title"] [data-slot="chat-compose"] [data-slot="composer"]:not([data-dropping]),
+[data-settings="title"] [data-slot="scroll-to-end"]:not([data-news]) {
+  background: var(--glass);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-glass);
+}
+/* On a phone with little room at its top, where the title is a bar, both are solid, and have only the edge of that glass:
+   nothing is worked out anew while the talk scrolls. */
+@variant max-md {
+  [data-slot="chat-compose"] [data-slot="composer"]:not([data-dropping]),
+  [data-slot="scroll-to-end"]:not([data-news]) {
+    isolation: isolate; /* the light below lies on its ground, and not under it */
+    /* On white paper that edge alone hardly shows on a white ground: with the soft shadow of `--shadow-rest`. */
+    box-shadow:
+      var(--shadow-glass),
+      0 4px 18px rgb(11 13 18 / 0.08);
+  }
+}
+/* On a wide screen it is glass too, clearer and with more blur, as the words behind it are larger than it is high. The talk
+   goes on behind it and is gone at its foot: no letters beside its lower corners, and none behind the line of settings.
+   Where a chat is started it is the same one. */
+@variant md {
+  :is([data-slot="chat-compose"], [data-slot="chat-start"]) [data-slot="composer"]:not([data-dropping]) {
+    --glass-clear: var(--raised);
+    background: color-mix(in srgb, var(--glass-clear) 56%, transparent);
+    backdrop-filter: blur(16px) saturate(1.8);
+    /* On the dark paper in the colour of the phone's glass, as the raised one is lost on the page when it is seen through,
+       and with a quiet edge: a bright rim looks like plastic. That of `--shadow-glass` is one, on a screen of two pixels. */
+    .dark & {
+      --glass-clear: rgb(58 58 62);
+      box-shadow:
+        inset 0 0 0 var(--edge-line) rgb(255 255 255 / 0.07),
+        inset 0 var(--edge-line) rgb(255 255 255 / 0.06),
+        0 4px 18px rgb(11 13 18 / 0.16);
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      background: var(--raised);
+      backdrop-filter: none;
+    }
+  }
+  [data-slot="chat-compose"] [data-slot="composer-frame"]:not([data-instead])::before {
+    --below: calc(var(--stack-inset-bottom, 0px) - var(--fade-end, -18px));
+    top: 0;
+    bottom: calc(-1 * var(--below));
+    --corner: linear-gradient(
+      to top,
+      var(--composer-fade-color) calc(var(--below) + 14px),
+      transparent calc(var(--below) + 26px)
+    );
+    background:
+      var(--corner) left / 24px 100% no-repeat,
+      var(--corner) right / 24px 100% no-repeat,
+      linear-gradient(to top, var(--composer-fade-color) var(--below), transparent calc(var(--below) + 20px));
+  }
+  html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]:not([data-instead])::before {
+    --below: 1400px; /* behind the keyboard, as above */
+  }
+}
+/* On white paper iOS's own glass is brighter than white, all of it a little and its rim more: read from an HDR screenshot
+   of an iPhone, which these numbers are of. A page has no colour for that yet, but a picture may be: the one below is white of
+   1600 nits (PQ), and so little of it is laid over the glass, under the words, that it stays white when the screen has no
+   light to spare. A JPEG with a gain map is only white in a background of Safari's. No simulator and no ordinary
+   screenshot shows any of it. The dark paper's glass needs none. */
+@media (dynamic-range: high) and (width < 48rem) {
+  html:not(.dark)
+    :is(
+      [data-over-talk="capsules"] button,
+      [data-slot="chat-compose"] [data-slot="composer"]:not([data-dropping]),
+      [data-slot="scroll-to-end"]:not([data-news])
+    )::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    padding: calc(2 * var(--edge-line)) 1.5px;
+    border-radius: inherit;
+    background: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQEAIAAADAAbR1AAAABGNJQ1AJEAABTSMj/gAAABxJREFUeJxjODudtpBh1IJRC0YtGLVg1IKhYAEAdMosPd9ZcegAAAAASUVORK5CYII=");
+    /* The light that all of it has, and the rim: a ring without its inside, gone before the sides. That inside must not
+       touch the edge there: Safari lets it through in the half pixels of the curve, a row of bright dots. */
+    mask:
+      linear-gradient(
+        rgb(0 0 0 / 0.055) 0.8px,
+        rgb(0 0 0 / 0.043) 1.2px,
+        rgb(0 0 0 / 0.035) 2px,
+        rgb(0 0 0 / 0.023) 4.5px,
+        rgb(0 0 0 / 0.0175) 7px calc(100% - 4.5px),
+        rgb(0 0 0 / 0.027) calc(100% - 1.2px),
+        rgb(0 0 0 / 0.052) calc(100% - 0.8px)
+      ),
+      linear-gradient(rgb(0 0 0 / 0.035) 3px, transparent 12px calc(100% - 12px), rgb(0 0 0 / 0.035) calc(100% - 3px))
+        subtract,
+      linear-gradient(#000 0 0) content-box;
+    pointer-events: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  [data-over-talk="capsules"],
+  [data-slot="chat-room"] {
+    --glass: var(--raised);
+    --glass-blur: none;
+  }
 }
 
 /* What glides is one picture, and Safari makes a new one of all of it each time its size changes: with every line of an
@@ -629,6 +855,59 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     object-position: center top;
   }
 }
+/* A video on the chat's computer, in the composer: as an element of a page has its picture. */
+[data-slot="card-video"] {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 56px;
+  height: 40px;
+  margin-left: 8px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #000;
+
+  > img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  > svg {
+    position: relative;
+    width: 20px;
+    height: 20px;
+    padding: 5px;
+    border-radius: var(--corner-round);
+    background: rgb(48 48 48 / 0.75); /* as on a video in the talk */
+    color: #fff;
+    fill: currentColor;
+  }
+  /* Without a picture it has the sticker that other files have: there is no room to say why. */
+  &:has([data-slot="video-why"]) {
+    width: 40px;
+    background: none;
+
+    > svg {
+      display: none;
+    }
+  }
+  [data-slot="video-why"] {
+    inset: 0;
+    gap: 0;
+    font-size: 0;
+
+    > svg {
+      scale: 1.6;
+    }
+  }
+}
+/* No wider than its card, or the button that takes it out stands beside that. */
+[data-attached]:has([data-slot="composer-pictured"]) {
+  max-width: min(100%, 288px);
+}
 /* A text that went with a message. It opens in its own panel, as wide as a bubble gets. */
 [data-slot="sent-text"] {
   overflow: hidden;
@@ -872,23 +1151,45 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     color: var(--failed);
   }
 }
-/* What goes on in the background and what the agent uses, on the upper edge of the composer: it begins where that edge is straight. The room of
-   the talk follows its height, so it rises with it. */
+/* What goes on in the background and what the agent uses, on the upper edge of the composer: it begins where that edge is straight. The
+   room of the talk follows its height: it opens with the line, and stays (`data-room`) when that goes and comes again.
+   Without the line it is the talk's, to be read and touched. A line without a room lies over the end of the talk. */
 [data-slot="background-shelf"] {
   display: flex;
+  align-items: flex-end;
   width: calc(100% - 48px);
   max-width: calc(48rem - 48px);
+  @variant max-md {
+    width: calc(100% - 56px);
+  }
   height: 0;
   margin-inline: auto;
-  overflow: clip;
-  border-radius: 14px 14px 0 0;
-  background: var(--muted);
+  clip-path: inset(-32px 0 0);
   @media (prefers-reduced-motion: no-preference) {
     transition: height var(--dur-glide) var(--ease-out);
   }
 
-  &[data-shown] {
+  &[data-room] {
     height: 32px;
+  }
+  &:not([data-shown]) {
+    pointer-events: none;
+  }
+}
+[data-slot="background-line"] {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  overflow: clip;
+  border-radius: 14px 14px 0 0;
+  background: var(--muted);
+  @media (prefers-reduced-motion: no-preference) {
+    transition: translate var(--dur-glide) var(--ease-out);
+  }
+
+  [data-slot="background-shelf"]:not([data-shown]) > & {
+    translate: 0 100%;
   }
 }
 /* Its words stay in it while it goes down, and after that: a spinner among them would turn on for nobody. */
@@ -1055,6 +1356,17 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 [data-slot="chat-compose"]:has([data-slot="background-shelf"][data-shown]) {
   --fade: 58px;
   --fade-top: -36px;
+  --offer-up: 32px;
+}
+/* Who reads further up is not to have the words that are offered over the talk. The button to the end is there then. */
+[data-slot="chat-room"]:has([data-slot="scroll-to-end"]:not([inert])) [data-slot="composer-offer"] {
+  opacity: 0;
+  visibility: hidden;
+  translate: 0 8px;
+}
+/* They lie on the line under the last answer, and would cut its time in two. */
+[data-slot="chat-room"]:has([data-slot="composer-offer"]) [data-slot="turn-end"][data-latest] > time {
+  visibility: hidden;
 }
 /* What helps when no answer comes, in the line under the talk: as high with these words as without. It is there to be
    pressed, and among quiet words it has to look so. Its ground reaches out of the column, so that the words stand in it. */
@@ -1493,7 +1805,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 /* What the lines of a dialog are is what is in the dialog: no card in it. They reach its edges, and what one opens to is
    as wide as its title. */
 [data-slot="steps"] {
-  --press: -10px -1.5rem;
+  --press: -10px calc(-1 * var(--dialog-side, 1.5rem));
 
   &:not([data-alone]) > * {
     padding-block: 10px;
@@ -1771,16 +2083,16 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 /* What lies over the ends of the talk, for a field in it that is brought into view: the title bar, the composer and
    the button above that. */
 [data-slot="transcript-viewport"] {
-  scroll-padding: var(--title-inset, 0px) 0 calc(var(--composer-inset, 0px) + 56px);
+  scroll-padding: var(--title-inset, 0px) 0 calc(var(--composer-inset, 0px) + var(--talk-below, 0px) + 56px);
 }
 /* No row reads it. As it changes in each frame while the shelf rises, all that is in the rows would get new styles. */
 [data-row] {
   --composer-inset: initial;
 }
 
-/* What floats over the end of the talk: the button back to the end, and what can be done with the talk. Words of any
-   length are behind them, so their line and their shadow are stronger than the composer's. */
-:is([data-slot="scroll-to-end"], [data-slot="chat-action"]) {
+/* The button back to the end floats over the talk. Words of any length are behind it, so its line and its shadow are
+   stronger than the composer's. */
+[data-slot="scroll-to-end"] {
   --ground: var(--raised);
   .dark & {
     --ground: var(--secondary); /* a shadow does not show there */
@@ -1795,6 +2107,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent),
     0 4px 14px rgb(11 13 18 / 0.18);
   transition:
+    margin-bottom var(--dur-glide) var(--ease-out),
     translate var(--dur-pop) var(--ease-out),
     scale var(--dur-pop) var(--ease-out),
     opacity var(--dur-pop) var(--ease-out),
@@ -1827,7 +2140,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 [data-slot="scroll-to-end"] {
   position: absolute;
   inset-inline: 0;
-  bottom: calc(var(--composer-inset, 0px) + 12px);
+  bottom: calc(var(--composer-inset, 0px) + var(--talk-below, 0px) + 12px);
   justify-content: flex-start;
   gap: 0;
   width: fit-content;
@@ -1859,36 +2172,11 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     transition-timing-function: var(--ease-in);
   }
 }
-/* The line over the composer: what can be done with the talk is at its start, the button to the end at its end. Between
-   them the talk can be touched. */
-[data-slot="chat-actions"] {
-  display: flex;
-  width: 100%;
-  max-width: 48rem;
-  margin-inline: auto;
-  padding-bottom: 12px;
-  pointer-events: none;
-}
-[data-slot="chat-action"] {
-  position: relative;
-  gap: 6px;
-  max-width: var(--beside-news, none);
-  padding-inline: 12px 14px;
-  pointer-events: auto;
-}
-[data-slot="chat-room"][data-action] [data-slot="scroll-to-end"] {
-  inset-inline: max(16px, (100% - 48rem) / 2);
-  bottom: calc(var(--composer-inset, 0px) - 36px);
-  margin-inline-end: 0;
-}
-/* On a narrow phone its words make room for those of the other. */
-[data-slot="chat-room"][data-action] {
-  &:has([data-news]) {
-    --beside-news: calc(100% - 163px);
-  }
-  &:has([data-news="asks"]) {
-    --beside-news: calc(100% - 187px);
-  }
+/* The line on the composer has no room of its own: the button goes above it. */
+html:not([data-stack-tight])
+  [data-slot="chat-room"]:has([data-slot="background-shelf"][data-shown]:not([data-room]))
+  [data-slot="scroll-to-end"] {
+  margin-bottom: 32px;
 }
 /* For a finger, what can be done with a selection is in its place. */
 @media (pointer: coarse) {

@@ -132,6 +132,14 @@
   }
 }
 
+/* How far a finger has pulled a row aside. One value moves all of it, so that nothing gapes between the row and the
+   buttons behind it. */
+@property --swipe {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 /* The chats of a folder on a phone, whose list is the overview as well: a card on the paper, and in each row what its
    agent said last, or the button for what it waits for. A row is as high whatever its chat does, and each part has its
    place: when a chat starts to ask, or was answered, nothing moves. This file comes with its component and does not know
@@ -159,6 +167,11 @@
   }
   [data-chat-row] {
     padding: 0;
+    touch-action: pan-y;
+    /* One that makes room slides off the new row, whose words would show through it. */
+    &:not([data-lifted]) {
+      background: var(--raised);
+    }
 
     /* Between two rows are its two lines. */
     &::before {
@@ -174,6 +187,70 @@
     &:is([aria-posinset="1"] > *, [data-chat-rows] > :first-child, [data-lifted])::before {
       content: none;
     }
+    &[data-swiped] {
+      overflow: clip;
+      &:not([data-swiping]) {
+        transition: --swipe 320ms var(--ease-morph);
+      }
+      > :not([data-part="swipe"], [data-part="allow"]) {
+        translate: var(--swipe) 0;
+      }
+      > [data-part="allow"] {
+        translate: var(--swipe) -50%;
+      }
+      /* The finger pulls it, and does not press it. */
+      > [data-slot="sidebar-menu-sub-button"] {
+        background: transparent;
+      }
+    }
+    &:is([aria-posinset="1"] > *, [data-chat-rows] > :first-child) {
+      border-top-left-radius: var(--corner-card);
+      border-top-right-radius: var(--corner-card);
+    }
+    &:is([role="listitem"]:last-child > *, [data-chat-rows] > :last-child) {
+      border-bottom-left-radius: var(--corner-card);
+      border-bottom-right-radius: var(--corner-card);
+    }
+    > [data-part="swipe"] {
+      position: absolute;
+      inset: 0 0 0 auto;
+      display: flex;
+      width: calc(-1 * var(--swipe));
+      > button {
+        display: grid;
+        flex: 1 1 0;
+        place-content: center;
+        justify-items: center;
+        gap: 3px;
+        min-width: 0;
+        overflow: hidden;
+        background: var(--accent);
+        color: var(--foreground);
+        font-size: 13px;
+        line-height: 18px;
+        white-space: nowrap;
+        transition:
+          flex-grow 200ms var(--ease-out),
+          opacity 120ms;
+        > svg {
+          width: 20px;
+          height: 20px;
+        }
+        &:active {
+          filter: brightness(0.94);
+        }
+        &[data-main] {
+          background: var(--primary);
+          color: var(--primary-foreground);
+        }
+      }
+      /* Letting go archives it now: that button has all the room. */
+      &[data-full] > button:not([data-main]) {
+        flex-grow: 0;
+        opacity: 0;
+      }
+    }
+
     /* Over the lines of the others. */
     &[data-lifted] {
       z-index: 2 !important;

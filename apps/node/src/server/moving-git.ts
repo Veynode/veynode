@@ -153,7 +153,7 @@ async function withIndex<T>(
 }
 
 /** Has a look at all that is in a folder. Neither the person's index nor a branch is touched. */
-async function withSnapshot<T>(
+export async function withSnapshot<T>(
   top: string,
   use: (snapshot: Snapshot) => Promise<T>,
   { most = 4 * MOST_BYTES, ...how }: Asking & { most?: number } = {},
@@ -236,7 +236,7 @@ function beginsWith(path: string, text: string): boolean {
 }
 
 /** Two files whose names differ only in case are one on most Macs and on Windows: the second would replace the first. */
-async function mustFit(top: string, sent: string): Promise<void> {
+export async function mustFit(top: string, sent: string): Promise<void> {
   if ((await ask(top, ["config", "--type=bool", "core.ignorecase"])).out.trim() !== "true") return;
   const known = new Map<string, string>();
   for (const path of (await git(top, ["ls-tree", "-r", "-z", "--name-only", sent])).split("\0")) {

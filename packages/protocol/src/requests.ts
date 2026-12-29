@@ -78,11 +78,30 @@ const envFiles = z.array(z.object({ path: envPath, is: z.enum(["new", "changed",
 const envHashes = z.record(envPath, z.string().max(64));
 /** One time that a chat went to another computer. Both sides keep it. */
 const move = z.uuid();
+/** One time that a project is brought to a computer. Who asks once more, as an answer was lost, asks with the same. */
+const setupId = z.uuid();
+/**
+ * What is brought. `from`: the computer that has it, and `path` its folder there. `within`: the folder in that where the
+ * chat works. `under`: the folder here that it comes into, if the person chose one. `changes`: also what is not committed.
+ */
+const bringing = {
+  from: device,
+  path: z.string().min(1).max(4000),
+  within: z.string().max(4000),
+  name: z.string().min(1).max(300),
+  fromHome: z.string().max(4000).optional(),
+  under: z.string().min(1).max(4000).optional(),
+  changes: z.boolean(),
+  env: z.boolean(),
+  install: z.boolean(),
+};
+/** `bring`: the project is not there yet and comes along first, into the folder `under` if the person chose one. */
 const moving = z.object({
   sessionId,
   to: device,
   near,
   into,
+  bring: z.object({ id: setupId, under: z.string().min(1).max(4000).optional() }).optional(),
   agent: z.string().optional(),
   env: envFiles.optional(),
   install: z.boolean().optional(),
@@ -292,6 +311,23 @@ const requestSchemas = {
     folders: folders.optional(),
     config: z.record(z.string(), setting),
   }),
+  /**
+   * Begins a chat whose project is still to come from another computer (`Setup`). It is there at once, and a kept one:
+   * what is written in it waits, and its agent starts once the project is there. `prompt`: the first message, with its id.
+   */
+  "session/set_up": z.object({
+    id: setupId,
+    ...bringing,
+    agent: z.string(),
+    config: z.record(z.string(), setting),
+    prompt: prompt.optional(),
+    promptId: z.string().min(1).max(100).optional(),
+  }),
+  /**
+   * What the person does about `SessionState.setup`. `anyway`: the agent begins without the dependencies. `fix`: it is
+   * asked to see to them first. `git`: macOS is to install it.
+   */
+  "session/setup": z.object({ sessionId, to: z.enum(["again", "anyway", "fix", "stop", "git"]) }),
   /**
    * The log after `after`, which is what the page has (0: nothing), and from then on every new entry. Of a long log only
    * the last part comes, and the answer says with `earlier` that there is more before it. The tool calls that have ended
@@ -1158,6 +1194,28 @@ const requestSchemas = {
       .array(z.object({ head: commit, tree: commit.optional(), commits: z.array(commit).min(1).max(1000) }))
       .max(50),
   }),
+  /** What there is to say of a project before it is brought to another computer. Null: the folder is in no repository. */
+  "project/about": z.object({ path: z.string().min(1) }),
+  /** Where it would come here. `under`: as in `session/set_up`. */
+  "project/place": z.object({
+    name: z.string().min(1).max(300),
+    fromHome: z.string().max(4000).optional(),
+    under: z.string().min(1).max(4000).optional(),
+  }),
+  /**
+   * Packs all of a repository into a file, for the computer that gets it with `disk/piece`. The same `id` is the same
+   * file, also after a restart, until `project/packed` lets go of it.
+   */
+  "project/pack": z.object({ id: setupId, path: z.string().min(1).max(4000), changes: z.boolean() }),
+  "project/packed": z.object({ id: setupId }),
+  /** The files such as `.env` that Git ignores there. */
+  "project/env": z.object({ path: z.string().min(1).max(4000) }),
+  /**
+   * Has a computer get a project for a chat of another one that is to go on there. Asked again and again: it answers with
+   * how far it is. `to`: what the person does after it failed, as with `session/setup`.
+   */
+  "project/set_up": z.object({ id: setupId, ...bringing, to: z.enum(["again", "git"]).optional() }),
+  "project/stop": z.object({ id: setupId }),
   /** Null: the usual one again. */
   "folder/icon": z.object({ path: z.string().min(1), icon: chosenIcon.nullable() }),
   /**

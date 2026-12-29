@@ -46,7 +46,7 @@ export function Preview({ place, path, entry }: Props) {
   const says = data?.kind === "media" ? "Open it to play it" : error?.message
   return (
     <div data-part="preview">
-      <Sticker kind={folder ? "folder" : fileSticker(name)} size={96} flat={false} />
+      <Sticker kind={folder ? "folder" : fileSticker(name)} size={144} flat={false} />
       {says && <p>{says}</p>}
     </div>
   )
@@ -63,7 +63,7 @@ export const Several = ({ entries }: { entries: DiskEntry[] }) => {
       <div data-part="preview">
         <div data-part="pile">
           {entries.slice(0, PILE).map(({ name, folder }) => (
-            <Sticker key={name} kind={folder ? "folder" : fileSticker(name)} size={96} flat={false} />
+            <Sticker key={name} kind={folder ? "folder" : fileSticker(name)} size={128} flat={false} />
           ))}
         </div>
       </div>

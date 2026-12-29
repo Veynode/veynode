@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import type { Session } from "@veynode/protocol"
 import { ContextMenu, ContextMenuTrigger, DropdownMenuContent, DropdownMenuItem, Sticker } from "@veynode/ui"
 import { atom, useAtom } from "jotai"
+import { ArrowDownToLineIcon, FileTextIcon, FolderIcon, MonitorIcon } from "lucide-react"
 import { type ReactNode, useEffect } from "react"
 
 import { useNodes } from "../../../data/node"
@@ -98,13 +99,19 @@ function Inside({
       key={path}
       isInside
       name={name}
-      icon={<Sticker kind="folder" size={20} flat={false} />}
+      icon={<PlaceIcon name={name} />}
       isCurrent={isAt(place, path)}
       drop={{ on: placeKey(place), path }}
       to={{ place, path }}
       {...how}
     />
   ))
+}
+
+/** Drawn in a line, so that only the computers and the projects stand out. */
+function PlaceIcon({ name }: { name: string }) {
+  const Icon = { Desktop: MonitorIcon, Documents: FileTextIcon, Downloads: ArrowDownToLineIcon }[name] ?? FolderIcon
+  return <Icon aria-hidden />
 }
 
 function PlaceRow({

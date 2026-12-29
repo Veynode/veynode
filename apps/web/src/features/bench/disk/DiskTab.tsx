@@ -73,7 +73,7 @@ import { DiskColumns } from "./Columns"
 import { DiskGallery } from "./Gallery"
 import { DiskIcons } from "./Icons"
 import { type Hands, idOf, type ViewHandle } from "./Item"
-import { DiskRows, EmptyRows, RowsHead, SORT_NAMES } from "./Rows"
+import { DiskRows, RowsHead, SORT_NAMES } from "./Rows"
 import { Shelf } from "./Shelf"
 import { canBrowse, placesQuery, showNow, useShowsNow } from "./queries"
 import { foldersFirstAtom, openedAtom, openedKey, orderAtom, showsHiddenAtom, useShown, viewAtom } from "./shown"
@@ -739,7 +739,6 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       <>
         {!phone && <RowsHead />}
         <DiskRows ref={list} entries={entries} hands={hands} />
-        {!phone && <EmptyRows after={entries.length} />}
       </>
     )
   })()

@@ -11,7 +11,7 @@ import { Pick } from "./Rows"
 import { childOf } from "./where"
 
 /** So wide is one at least, in px. */
-const LEAST = 104
+const LEAST = 124
 /** So much of that is not for the name: the gap, and what is around it. */
 const AROUND = 26
 
@@ -120,7 +120,7 @@ export function DiskIcons({
                   isHidden={entry.hidden === true}
                   onPick={() => hands.onChoose(entry.name, "too")}
                 >
-                  <Thumb place={place} path={childOf(hands.folder.path, entry.name)} entry={entry} size={56} />
+                  <Thumb place={place} path={childOf(hands.folder.path, entry.name)} entry={entry} size={72} />
                 </Cell>
               </Item>
             ))}

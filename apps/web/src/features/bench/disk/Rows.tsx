@@ -35,8 +35,6 @@ type RowProps = {
   /** The one before it is chosen too, and the one after it: then they are one. */
   isAfter?: boolean
   isBefore?: boolean
-  /** Every other one has a ground of its own. */
-  isOdd?: boolean
   /** In a column there is only room for the name. */
   isBare?: boolean
   /** What it is called, while that is not what the list says: or a field for it. */
@@ -50,7 +48,7 @@ type RowProps = {
 const INSIDE = 18
 
 /** What of a file is to be seen. Its presses are the list's. */
-function Row({ entry, isChosen, isAfter, isBefore, isOdd = false, isBare = false, title, onPick, onUnfold }: RowProps) {
+function Row({ entry, isChosen, isAfter, isBefore, isBare = false, title, onPick, onUnfold }: RowProps) {
   const { name, folder, bytes, changed, hidden, depth = 0, isOpen = false } = entry
   return (
     <div
@@ -60,7 +58,6 @@ function Row({ entry, isChosen, isAfter, isBefore, isOdd = false, isBare = false
       data-before={isBefore ? "" : undefined}
       data-hidden={hidden ? "" : undefined}
       data-bare={isBare ? "" : undefined}
-      data-odd={isOdd ? "" : undefined}
       style={depth > 0 ? ({ "--in": `${depth * INSIDE}px` } as CSSProperties) : undefined}
     >
       {onUnfold && (
@@ -81,7 +78,7 @@ function Row({ entry, isChosen, isAfter, isBefore, isOdd = false, isBare = false
           <ChevronRightIcon />
         </button>
       )}
-      <Sticker kind={folder ? "folder" : fileSticker(name)} size={20} flat={false} />
+      <Sticker kind={folder ? "folder" : fileSticker(name)} size={22} flat={false} />
       <span data-part="name">{title ?? <Name name={name} />}</span>
       {isBare ? (
         folder && <ChevronRightIcon data-part="into" aria-hidden />
@@ -130,7 +127,6 @@ export function DiskRows({
             isAfter: i > 0 && names.has(entries[i - 1]!.name),
             isBefore: i + 1 < entries.length && names.has(entries[i + 1]!.name),
           }),
-          isOdd: !isBare && i % 2 === 1,
           ...(hands.naming?.name === entry.name && { isNaming: true, to: hands.naming.to }),
         }))}
         samples={samples}
@@ -142,14 +138,13 @@ export function DiskRows({
           optionId: (name) => idOf(hands, name),
         }}
       >
-        {({ isChosen, isAfter = false, isBefore = false, isOdd, isNaming, to, id: name, ...entry }) => (
+        {({ isChosen, isAfter = false, isBefore = false, isNaming, to, id: name, ...entry }) => (
           <Item entry={entry} hands={hands}>
             <Row
               entry={entry}
               isChosen={isChosen}
               isAfter={isAfter}
               isBefore={isBefore}
-              isOdd={isOdd}
               isBare={isBare}
               title={
                 isNaming ? (
@@ -177,17 +172,6 @@ const PARTS: [Sort, part: string][] = [
   ["size", "size"],
   ["kind", "kind"],
 ]
-
-/** More than any window has room for. */
-const MOST_EMPTY = 80
-/** Every other row has its ground under the last file too, as far down as there is room. */
-export const EmptyRows = ({ after }: { after: number }) => (
-  <div data-part="empty" aria-hidden>
-    {Array.from({ length: MOST_EMPTY }, (_, i) => (
-      <div key={i} data-part="row" data-odd={(after + i) % 2 === 1 ? "" : undefined} />
-    ))}
-  </div>
-)
 
 /** Over the list: what each column is, and a press puts it in that order. */
 export function RowsHead() {

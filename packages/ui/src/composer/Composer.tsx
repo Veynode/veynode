@@ -15,6 +15,7 @@ import { useIsMobile } from "../hooks/use-mobile"
 import { useControllableState } from "../lib/use-controllable-state"
 import { motion, transitions } from "../motion"
 import { enterSends } from "./enter-sends"
+import { useLowering } from "./grow"
 import { type Mark, Marks } from "./Marks"
 import { takeOffer } from "./take-offer"
 import { useComposerStacked } from "./use-composer-stacked"
@@ -105,6 +106,8 @@ export function Composer({
   const line = useRef<HTMLButtonElement>(null)
   const input = editorRef ?? own
   const stacked = useComposerStacked(input, text)
+  const above = useRef<HTMLDivElement>(null)
+  useLowering(input, above, top)
   useShine(input, text, shining)
   const empty = !(canSend ?? text.trim())
   const offer = text === "" ? suggestion : undefined
@@ -180,7 +183,7 @@ export function Composer({
         }}
       >
         {/* It keeps its shape while the form is scaled. */}
-        <motion.div layout="position" {...morph}>
+        <motion.div ref={above} layout="position" {...morph}>
           {top}
         </motion.div>
         <div

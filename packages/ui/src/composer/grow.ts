@@ -1,7 +1,11 @@
-import { cancelFrame, ease, frame, transitions } from "../motion"
+import { type RefObject, useLayoutEffect, useRef } from "react"
+
+import { cancelFrame, duration, ease, frame, transitions } from "../motion"
 
 const WAY_MS = transitions.morph.duration * 1000
 const WAY = { duration: WAY_MS, easing: `cubic-bezier(${ease.morph.join()})` }
+/** As what was sent sets off, which comes out from behind the edge. */
+const LOWER = { duration: duration.glide * 1000, easing: `cubic-bezier(${ease.out.join()})` }
 
 /** iOS draws the caret itself, and not always where the words are: it is gone for so many milliseconds. */
 export const hideCaret = (words: HTMLTextAreaElement, duration: number) =>
@@ -27,7 +31,7 @@ export function stopGrowing(words: HTMLTextAreaElement): number {
  * iOS draws the caret itself, from the upper edge of what it is in, and does not hear that this moves: it would stay some
  * px off. It is gone on the way, and once it is back iOS has its place anew.
  */
-export function grow(words: HTMLTextAreaElement, by: number): void {
+export function grow(words: HTMLTextAreaElement, by: number, way = WAY): void {
   const place = words.parentElement
   if (!place || Math.abs(by) < 1 || matchMedia("(prefers-reduced-motion: reduce)").matches) return
   const rest = parseFloat(getComputedStyle(place).marginTop)
@@ -37,10 +41,26 @@ export function grow(words: HTMLTextAreaElement, by: number): void {
       // Only its upper edge cuts.
       clipPath: [`inset(${Math.max(0, by)}px -99px -99px)`, "inset(0px -99px -99px)"],
     },
-    WAY,
+    way,
   )
   running.set(place, animation)
-  if (CSS.supports("-webkit-touch-callout", "none")) hideCaret(words, WAY_MS + 20)
+  if (CSS.supports("-webkit-touch-callout", "none")) hideCaret(words, way.duration + 20)
+}
+
+/** With less in the `top` box, as once its files are sent, the composer's upper edge glides down to what is left. */
+export function useLowering(
+  editor: RefObject<HTMLTextAreaElement | null>,
+  box: RefObject<HTMLElement | null>,
+  top: unknown,
+) {
+  const was = useRef(0)
+  useLayoutEffect(() => {
+    const words = editor.current
+    const height = box.current?.offsetHeight ?? 0
+    const less = was.current - height
+    was.current = height
+    if (words && less > 0) grow(words, -less - Math.max(0, stopGrowing(words)), LOWER)
+  }, [editor, box, top])
 }
 
 /**

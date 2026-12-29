@@ -1165,7 +1165,9 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     if (!frame) frame = requestAnimationFrame(sync);
   };
   const syncNow = (): void => {
-    release?.();
+    // For a person who is coming back iOS has not looked for the field yet. Under the bars of a tab it need not wait:
+    // held for longer, the window goes after its caret once it is let go of.
+    if (!away || getBleed().bottom > 0) release?.();
     cancelAnimationFrame(frame);
     sync();
   };

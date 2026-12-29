@@ -678,8 +678,10 @@ test("back from another app the page waits for the keyboard where it was, and go
   };
   el.focus();
   raise(384);
+  rects.set(el, { top: 300, bottom: 340 });
   leaveAndReturn();
   expect(cssVar("--stack-keyboard")).toBe("330px");
+  expect(el.style.transform).not.toBe(""); // iOS has not looked for the field yet
   raise(384);
   advance(2000);
   expect([cssVar("--stack-keyboard"), getKeyboardState().up]).toEqual(["330px", true]);

@@ -3,11 +3,9 @@ type Project = { on: string; cwd: string | undefined }
 
 type There = {
   cwd: string | undefined
-  /** What it stands for. */
+  /** The project that it was chosen or found for. */
   of: Project
-  /** The page began with it, or the person chose it: nothing takes its place but another choice. */
-  own?: true
-  /** That project is not there: it is the last one used there. */
+  /** That one is not there, or nobody could say: this is another folder. */
   other?: true
 }
 
@@ -16,39 +14,42 @@ export type Folders = { on: string; project: Project; there: Record<string, Ther
 
 export const beginWith = (on: string, cwd: string | undefined): Folders => {
   const project = { on, cwd }
-  return { on, project, there: { [on]: { cwd, of: project, own: true } } }
+  return { on, project, there: { [on]: { cwd, of: project } } }
 }
 
-/** The one on the computer that is chosen now. Undefined: it has to be asked for it. */
-export const folderThere = ({ on, there }: Folders): There | undefined => there[on]
+/** The one on the computer that is chosen now. Undefined: that has to be asked for the project. */
+export const folderThere = ({ on, project, there }: Folders): There | undefined =>
+  there[on]?.of === project ? there[on] : undefined
 
 const withThere = (now: Folders, folder: There): Folders => ({ ...now, there: { ...now.there, [now.on]: folder } })
 
-/**
- * Another computer is chosen. One where a folder was begun with or chosen has that again. What was found on one stays
- * for as long as it is about the same project.
- */
-export function goTo({ project, there }: Folders, on: string): Folders {
-  const known = there[on]
-  if (known && (known.own || known.of === project)) return { on, project: known.of, there }
-  const { [on]: _, ...others } = there
-  const next = { on, project, there: others }
+/** Another computer is chosen, for the same project: where that was there already it is in the same folder again. */
+export function goTo(now: Folders, on: string): Folders {
+  const next = { ...now, on }
   // No folder is the same everywhere.
-  return project.cwd === undefined ? withThere(next, { cwd: undefined, of: project }) : next
+  return next.project.cwd === undefined ? withThere(next, { cwd: undefined, of: next.project }) : next
 }
 
-/** The person has chosen one on this computer. */
-export const choose = (now: Folders, cwd: string | undefined): Folders => {
+/** The person has chosen a folder on this computer: from then on that is the project, on all of them. */
+export function choose(now: Folders, cwd: string | undefined): Folders {
+  const there = folderThere(now)
+  // The one that is there already. The others stay as they are too: a certain copy of it, not just any.
+  if (there && !there.other && there.cwd === cwd) return now
   const project = { on: now.on, cwd }
-  return withThere({ ...now, project }, { cwd, of: project, own: true })
+  return withThere({ ...now, project }, { cwd, of: project })
 }
 
-/** Where that project is on that computer. One that comes too late changes nothing: `asked` is over then. */
-export function found(
-  now: Folders,
-  asked: Pick<Folders, "on" | "project">,
-  folder: Omit<There, "of" | "own">,
-): Folders {
-  if (now.on !== asked.on || now.project !== asked.project || folderThere(now)) return now
-  return withThere(now, { ...folder, of: now.project })
+type Asked = Pick<Folders, "on" | "project">
+const isOver = (now: Folders, asked: Asked) =>
+  now.on !== asked.on || now.project !== asked.project || folderThere(now) !== undefined
+
+/** The project is in this folder of that computer. An answer that comes too late changes nothing: `asked` is over then. */
+export const found = (now: Folders, asked: Asked, cwd: string): Folders =>
+  isOver(now, asked) ? now : withThere(now, { cwd, of: now.project })
+
+/** It is not there: then in the folder that one had there before, or else in the `last` one used there. */
+export function notFound(now: Folders, asked: Asked, last: string | undefined): Folders {
+  if (isOver(now, asked)) return now
+  const before = now.there[now.on]
+  return withThere(now, { cwd: before ? before.cwd : last, of: now.project, other: true })
 }

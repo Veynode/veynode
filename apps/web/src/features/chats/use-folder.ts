@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { computerName, folderName } from "../agents/folder-name"
-import { beginWith, choose, folderThere, type Folders, found, goTo } from "./project"
+import { beginWith, choose, folderThere, type Folders, found, goTo, notFound } from "./project"
 import { canCompare, sameFolder } from "./queries"
 
 /** What was started last there, and not only to sign in to an agent or to install one. */
@@ -25,18 +25,21 @@ export type ChosenFolder = {
   settled: () => Promise<string | undefined>
 }
 
-/** The folder a new chat begins in. On another computer it is the same project, if that has it, or else its last one. */
+/**
+ * The folder a new chat begins in. On another computer it is the same project, if that has it, or else the one it had
+ * there on this page, or its last one.
+ */
 export function useFolder(place: Place, first: () => string | undefined): ChosenFolder {
   const queries = useQueryClient()
   const { places } = useNodes()
   const on = placeKey(place)
   const [folders, setFolders] = useState(() => beginWith(on, first()))
-  const lastThere = () => ({ cwd: folderOf(lastOf(place.view.sessions)), other: true as const })
+  const lastThere = () => folderOf(lastOf(place.view.sessions))
   const placeOf = ({ project }: Folders) => places.find((one) => placeKey(one) === project.on)
   let now = folders
   if (folders.on !== on) {
     now = goTo(folders, on)
-    if (!canCompare(placeOf(now), place)) now = found(now, now, lastThere())
+    if (!canCompare(placeOf(now), place)) now = notFound(now, now, lastThere())
     setFolders(now)
   }
   const { project } = now
@@ -48,7 +51,9 @@ export function useFolder(place: Place, first: () => string | undefined): Chosen
     const isThere = from && project.cwd !== undefined ? sameFolder(queries, from, project.cwd, place) : undefined
     asking.current = Promise.resolve(isThere)
     void asking.current.then((cwd) =>
-      setFolders((later) => found(later, { on, project }, cwd === undefined ? lastThere() : { cwd })),
+      setFolders((later) =>
+        cwd === undefined ? notFound(later, { on, project }, lastThere()) : found(later, { on, project }, cwd),
+      ),
     )
   })
   useEffect(() => {

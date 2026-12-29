@@ -69,6 +69,7 @@ Read this before you add a page, an overlay or a menu, or change this package. T
 - **F5** `openOverlay` twice opens two. Where one gesture may report twice (a long press on Android), check first that none is open. `page`
 - **F6** To close an overlay and go somewhere, call both one after the other. They are done in order. `stack`
 - **F7** A frame of your own (`render`) stays until it has called `onGone`, takes no taps while `closing`, and leaves Escape to one side only (`closeOnEscape={false}` if it handles it). The same goes for an overlay that is `bare`, which has no frame. `page`
+- **F8** Where an overlay leads further in, as a list of folders does, it is `paged`, its `param` says where it is, and each time is `openOverlay(id, { param, step: true })`: Back undoes it, and closing leaves none of them behind. `page`
 
 ### G. Menus and pickers
 

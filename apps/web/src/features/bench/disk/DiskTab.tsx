@@ -68,7 +68,7 @@ import { useFollowed } from "../queries"
 import { pullBand, startsBand } from "./band"
 import { type Chosen, choose, NOTHING, step, stepRow, stillThere, useChosen } from "./chosen"
 import { Crumbs } from "./Crumbs"
-import { diskParam } from "./dialogs"
+import { diskParam, moveParam } from "./dialogs"
 import { canDownload, download } from "./download"
 import { askMenu, dropsAt, hold, isHolding, type Target } from "./held"
 import { ComputerDrops, ComputerMenu, type Folder, type Opens, Places } from "./Places"
@@ -179,7 +179,7 @@ export function DiskTab({ session, tab }: { session: Session; tab: Tab<"disk"> }
     go({ place: there, path: to.path })
   })
   const kept = tab.of === undefined || tab.of === own.device ? own : other
-  useSteps(kept && { on: placeKey(kept), path: tab.path }, going.isPending, (to) => {
+  useSteps(key, kept && { on: placeKey(kept), path: tab.path }, going.isPending, (to) => {
     const there = placeOf(to.on)
     if (there) go({ place: there, path: to.path })
   })
@@ -372,7 +372,10 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       | "disk-several"
       | "disk-go",
     about: Spot = here,
-  ) => navigator.openOverlay(id, { param: diskParam(tab, about) })
+  ) => {
+    const param = diskParam(tab, about)
+    navigator.openOverlay(id, { param: id === "disk-move" ? moveParam(about.path, param) : param })
+  }
   const { active } = usePage()
   const [looking, setLooking] = useAtom(lookingAtom)
   const isLooking = looking?.tab === tab && !looking.leaves

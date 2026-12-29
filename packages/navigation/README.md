@@ -29,6 +29,7 @@ navigator.to("session", { sessionId: "42" });   // params are typed; a missing o
 navigator.href("info", { sessionId: "42" });     // "/agents/s/42/info"
 navigator.openOverlay("new-session");            // ?sheet=new-session
 navigator.openOverlay("rename", { param: "42" }); // ?sheet=rename:42; the view reads overlay.param
+navigator.openOverlay("move", { param: "a/b", step: true }); // a step inside the one that is open: Back undoes it
 navigator.up();                                  // up one level
 navigator.back();                                // browser back
 navigator.backTo(url);                           // the same if url is the page before, otherwise replaces

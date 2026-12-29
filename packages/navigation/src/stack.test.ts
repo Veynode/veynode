@@ -225,6 +225,32 @@ describe("navigator", () => {
     expect(deep.getState()).toMatchObject({ path: "/agents", index: 0 });
   });
 
+  test("steps inside an overlay are undone one by one, and closing it leaves none of them, but those of the page", () => {
+    const { nav, at } = setup();
+    nav.to("session", { sessionId: "1" });
+    nav.step({ in: "/" }, { in: "/x" });
+    const goIn = () => {
+      nav.openOverlay("window", { param: "a" });
+      nav.openOverlay("window", { param: "b", step: true });
+      nav.openOverlay("window", { param: "c", step: true });
+    };
+    goIn();
+    expect([at(), nav.getState().overlays.length]).toEqual([5, 1]);
+    nav.back();
+    expect(nav.getState().overlays[0]?.param).toBe("b");
+    nav.openOverlay("window", { param: "a", step: true });
+    expect([at(), nav.getState().overlays[0]?.param]).toEqual([3, "a"]);
+    nav.closeOverlay();
+    goIn();
+    nav.closeOverlay();
+    expect([at(), nav.getState().overlays.length, nav.getState().steps]).toEqual([2, 0, 1]);
+    // Opened by its address, there is nothing before it.
+    const deep = setup("/agents?sheet=window:a").nav;
+    deep.openOverlay("window", { param: "b", step: true });
+    deep.closeOverlay();
+    expect(deep.getState()).toMatchObject({ url: "/agents", index: 0 });
+  });
+
   test("up({ from }) closes everything above that page", () => {
     const { nav } = setup("/agents/s/1/info");
     const session = nav.getState().stack[1];

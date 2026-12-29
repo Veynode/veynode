@@ -41,6 +41,12 @@ export function aboutIn(param = ""): { tab: string; spot: Spot; place: Place | u
   const [tab = "", on = "", ...path] = param.split("|")
   return { tab, spot: { on, path: path.join("|") }, place: placeOf(on) }
 }
+/** Of the dialog that moves what is chosen: the same, and before it the folder that it shows. None: where one begins. */
+export const moveParam = (at: string | undefined, about: string): string => `${encodeURIComponent(at ?? "")}|${about}`
+export function movesIn(param = ""): { at: string | undefined; about: string } {
+  const cut = param.indexOf("|")
+  return { at: decodeURIComponent(param.slice(0, cut)) || undefined, about: param.slice(cut + 1) }
+}
 
 const Title = ({ children }: { children: string }) => (
   <DialogHeader>

@@ -122,6 +122,8 @@ export type Session = {
   background?: true | undefined;
   createdAt: number;
   updatedAt: number;
+  /** Since when it has had something to do, in the background too. Only while it does; no node says it before 121. */
+  busySince?: number | undefined;
   /** When it last had nothing left to do, in the background neither. */
   endedAt?: number | undefined;
   /** Its agent was done, or failed, and the person has not looked at it since, on no device. */

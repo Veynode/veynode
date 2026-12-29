@@ -57,8 +57,13 @@ const ALONE: ReadonlySet<Params<"bench/open">["kind"]> = new Set(["entry", "web"
  * end was kept was done when it last changed.
  */
 function asLeft({ background, ...session }: Session): Session {
-  const { createdAt, updatedAt, endedAt } = session;
-  return { ...session, endedAt: background ? updatedAt : (endedAt ?? Math.max(createdAt, updatedAt)) };
+  const { status, busySince, createdAt, updatedAt, endedAt } = session;
+  const since = status === "idle" ? undefined : busySince;
+  return {
+    ...session,
+    busySince: since,
+    endedAt: background ? updatedAt : (endedAt ?? Math.max(createdAt, updatedAt)),
+  };
 }
 
 /** All sessions of this computer. */
@@ -690,6 +695,7 @@ export class Sessions {
         takeover: undefined,
         said: undefined,
         unseen: undefined,
+        busySince: undefined,
         createdAt: now,
         updatedAt: now,
       },

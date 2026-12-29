@@ -48,7 +48,8 @@ import { useSendTab } from "../bench/use-tabs"
 import { FoldedFolders } from "./FoldedFolders"
 import { AnswerButton } from "./AnswerButton"
 import { AllowComputerUse } from "./AllowComputerUse"
-import { type Folder, keyOf, type Mark, markIn, markOf, underIn } from "./folders"
+import { BusyFor } from "./BusyFor"
+import { doingOf, type Folder, keyOf, type Mark, markIn, markOf, underIn } from "./folders"
 import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
 import { byEnd, closedAtom, inOrder, movedTo, nested, orderAtom, reordered, unfoldedAtom } from "./order"
 import { cameAt, nameOf, PINNED, pinnedOf } from "./pins"
@@ -274,6 +275,7 @@ export function SessionList() {
               hands={hands}
               linkTo={linkTo}
               used={used}
+              hasOwn={places.some(({ id }) => id === undefined)}
             />
           ))}
         </SidebarMenu>
@@ -320,9 +322,17 @@ function FolderGroup(props: {
   hands: Hands
   linkTo: ReturnType<typeof useSessionLink>
   used: Map<string, Place>
+  /** One of the computers is the one this page is of. A gateway's page has none. */
+  hasOwn: boolean
 }) {
   const { folder, layout, hands, closed } = props
   const { place, placeOf, inside, under } = folder
+  // Where all are on one computer, and none is the page's own, its name in each row would say nothing.
+  const saysWhere = !place && (props.hasOwn || new Set(inside.map(({ id }) => placeOf.get(id))).size > 1)
+  const computerOf = (id: string) => {
+    const at = placeOf.get(id)!
+    return saysWhere && at.id !== undefined ? at.name : undefined
+  }
   const chats = useRef<HTMLDivElement>(null)
   const lift = useLift({ axis: "y", onLift: () => hands.lift(FOLDERS), onDrop: (keep) => hands.drop(FOLDERS, keep) })
   const ids = props.shown.map(({ id }) => id)
@@ -378,6 +388,7 @@ function FolderGroup(props: {
                   isUnfolded: props.unfolded.includes(session.id),
                   node: placeOf.get(session.id)!.node,
                   online: placeOf.get(session.id)!.view.status === "online",
+                  computer: computerOf(session.id),
                   open: props.open === session.id,
                   folder: folder.key,
                   // Its own page says it, when that is beside the list.
@@ -417,6 +428,8 @@ const SessionRow = memo(function SessionRow(props: {
   isUnfolded: boolean
   node: Place["node"]
   online: boolean
+  /** The name of the one it is on, where nothing else says it. */
+  computer: string | undefined
   open: boolean
   /** The computer that its agent uses, or has no permission for. */
   uses: Place | undefined
@@ -515,7 +528,7 @@ const SessionRow = memo(function SessionRow(props: {
           </span>
         )}
         {phone ? (
-          <Lines session={session} mark={mark} />
+          <Lines session={session} mark={mark} computer={props.computer} />
         ) : uses ? (
           <MousePointerClickIcon
             className="text-muted-foreground"
@@ -553,7 +566,10 @@ const SessionRow = memo(function SessionRow(props: {
       {props.started > 0 && (
         <StartedToggle
           count={props.started}
-          mark={props.startedMark}
+          // One spinner in a row is enough: beside its own it says how many there are.
+          mark={
+            props.startedMark === "running" && mark === "running" && (phone || !uses) ? undefined : props.startedMark
+          }
           isOpen={props.isUnfolded}
           onPress={() => hands.unfold(session.id)}
         />
@@ -563,20 +579,33 @@ const SessionRow = memo(function SessionRow(props: {
 })
 
 /** What the row of a phone says besides the title: what its agent said last, and when; or what it asks. */
-function Lines({ session, mark }: { session: Session; mark: Mark | undefined }) {
-  const { said, asking, updatedAt } = session
+function Lines(props: { session: Session; mark: Mark | undefined; computer: string | undefined }) {
+  const { session, mark } = props
+  const { said, asking, updatedAt, busySince, unseen } = session
   const waits = mark === "waiting"
   const words = waits ? asking?.text : said
+  // Beside its button there is no room for it.
+  const computer = waits ? undefined : props.computer
+  const hasFailed = session.failed && doingOf(session) === "idle"
   return (
     <>
       {!waits && (
-        <span data-part="state">
-          {mark && <StatusMark mark={mark} />}
-          {mark !== "running" && whenOf(updatedAt)}
+        <span data-part="state" data-failed={hasFailed ? (unseen ? "unseen" : "seen") : undefined}>
+          {hasFailed ? (
+            "Failed"
+          ) : (
+            <>
+              {mark === "running" && busySince !== undefined && <BusyFor since={busySince} />}
+              {mark && <StatusMark mark={mark} />}
+              {mark !== "running" && whenOf(updatedAt)}
+            </>
+          )}
         </span>
       )}
-      {words && (
+      {(words || computer) && (
         <span data-part="words" data-command={(waits && asking?.command !== undefined) || undefined}>
+          {computer && <span data-part="computer">{computer}</span>}
+          {computer && words && " · "}
           {words}
         </span>
       )}

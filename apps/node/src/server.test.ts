@@ -1918,9 +1918,13 @@ test("a chat is done only once what its agent does in the background is over, to
         ? m.session
         : undefined,
     );
-  expect((await rested(true)).endedAt).toBeUndefined();
+  const goesOn = await rested(true);
+  expect(goesOn.endedAt).toBeUndefined();
+  expect(goesOn.busySince).toBeLessThan(goesOn.updatedAt + 1);
   await ask("session/stop_task", { sessionId, taskId: "t1" });
-  expect((await rested(undefined)).endedAt).toBeNumber();
+  const isDone = await rested(undefined);
+  expect(isDone.endedAt).toBeNumber();
+  expect(isDone.busySince).toBeUndefined();
 });
 
 test("an agent whose tools changed still says what came of its task in the background, and ends only then", async () => {
@@ -1942,6 +1946,7 @@ test("what a chat did in the background is over after a restart, and the chat is
   await restartWith(sessionId);
   const [session] = (await browser()).hello.sessions;
   expect(session!.background).toBeUndefined();
+  expect(session!.busySince).toBeUndefined();
   expect(session!.endedAt).toBe(session!.updatedAt);
 });
 

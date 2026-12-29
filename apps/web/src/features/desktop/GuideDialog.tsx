@@ -20,12 +20,12 @@ const DRAG: Way = ["Drag", "Hold Click and move, tap and move at once, or use th
 const OWN: Record<DesktopSystem, Way[]> = {
   mac: [
     ["Drag", "Hold Click and move, or tap and move at once"],
-    ["All windows", "Three fingers up"],
-    ["App windows", "Three fingers down"],
-    ["Change space", "Three fingers left or right"],
+    ["Change space", "Slide the picture left or right, or the trackpad with three fingers"],
+    ["All windows", "The same, up"],
+    ["App windows", "The same, down"],
   ],
   linux: [DRAG],
-  windows: [DRAG],
+  windows: [DRAG, ["Change desktop", "Slide the picture left or right"], ["All windows", "Slide the picture up"]],
 }
 
 /** What fingers do on another computer's screen. On its side a phone has no trackpad: there the picture is one. */
@@ -47,7 +47,8 @@ export const GuideDialog: OverlayComponent = () => {
         </dl>
         <p className="text-muted-foreground">
           A phone on its side has no room for the trackpad: there the picture is the trackpad, and a tap clicks at the
-          pointer.
+          pointer. A picture that was made larger does not slide: a finger moves the pointer there, and the picture
+          follows.
         </p>
       </div>
     </>

@@ -622,6 +622,78 @@ test("typing on the screen is told from a hardware keyboard, whose bar takes a l
   expect(typesOnScreen()).toBe(false);
 });
 
+test("an iPhone tells nothing of its bar for a hardware keyboard: room for it after a tap, or a key", () => {
+  stop = installKeyboard();
+  const el = input();
+  const tap = (): void => {
+    el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+    el.focus();
+  };
+  const bar = (): string => cssVar("--stack-keyboard");
+  tap();
+  advance(1000);
+  expect(bar()).toBe(""); // in a browser it lies on the browser's own bar
+  el.blur();
+  Object.defineProperty(navigator, "standalone", { value: true, configurable: true });
+  tap();
+  advance(400); // a keyboard may still be on its way
+  expect(bar()).toBe("");
+  advance(1000);
+  expect([bar(), typesOnScreen()]).toEqual(["68px", false]);
+  el.blur();
+  advance(1000);
+  expect(bar()).toBe("");
+  // It is known now, and is there at once; a keyboard that comes all the same takes its place.
+  tap();
+  advance(400);
+  expect(bar()).toBe("68px");
+  raise(384);
+  expect([bar(), typesOnScreen()]).toEqual(["330px", true]);
+  el.blur();
+  viewport.set(714);
+  advance(2000);
+  // Focused by code there is no bar, or none that shows itself before a key is pressed.
+  el.focus();
+  advance(2000);
+  expect(bar()).toBe("");
+  el.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+  advance(1000);
+  expect(bar()).toBe("68px");
+  Reflect.deleteProperty(navigator, "standalone");
+});
+
+test("back from another app the page waits for the keyboard where it was, and goes down only if none comes", () => {
+  stop = installKeyboard();
+  const el = input();
+  const turn = (visibility: string): void => {
+    Object.defineProperty(document, "visibilityState", { value: visibility, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  const leaveAndReturn = (): void => {
+    turn("hidden");
+    advance(3000);
+    turn("visible");
+    viewport.set(714); // iOS first tells of no keyboard
+    advance(300);
+  };
+  el.focus();
+  raise(384);
+  leaveAndReturn();
+  expect(cssVar("--stack-keyboard")).toBe("330px");
+  raise(384);
+  advance(2000);
+  expect([cssVar("--stack-keyboard"), getKeyboardState().up]).toEqual(["330px", true]);
+  leaveAndReturn();
+  raise(484); // a tab does not count the bar over the keys then
+  advance(2000);
+  expect(cssVar("--stack-keyboard")).toBe("330px");
+  leaveAndReturn();
+  expect(getKeyboardState().up).toBe(true);
+  advance(2000);
+  expect([cssVar("--stack-keyboard"), getKeyboardState().up]).toEqual(["", false]);
+  Reflect.deleteProperty(document, "visibilityState");
+});
+
 describe("scrolling", () => {
   test("a page that scrolls the window keeps the browser's own pan and is not shrunk", () => {
     Object.defineProperty(document, "scrollingElement", {

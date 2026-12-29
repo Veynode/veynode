@@ -47,7 +47,7 @@ import {
   tween,
 } from "./logic";
 import { standInFor } from "./stand-in";
-import { getBleed, onIos, panWindow, restingAt, windowPan } from "./window";
+import { type BrowserInfo, getBleed, onIos, panWindow, restingAt, windowPan } from "./window";
 
 export interface KeyboardState {
   /** The keyboard is up, or rising. */
@@ -81,6 +81,14 @@ export function getKeyboardState(): KeyboardState {
 
 /** Less than any keyboard, more than the bar iOS shows at the bottom for a hardware one. */
 const LEAST_KEYS = 120;
+/** What that bar takes of an iPhone's screen, with its gap, where iOS has not told (measured on iOS 27). */
+const BAR = 68;
+/** No keyboard this long after a tap on a field: iOS tells of one after some 200 ms. */
+const NO_KEYS_MS = 600;
+/** Back from another app iOS has the keyboard in its place after 200 to 650 ms, if it brings it (measured on iOS 27). */
+const BACK_MS = 900;
+/** What a Safari tab leaves out then, for good: its small address is gone, and it does not count the bar over the keys. */
+const UNTOLD = { least: 80, most: 120 };
 
 /**
  * The person types on the screen. With a hardware keyboard this is false, also while iOS shows its bar
@@ -1022,6 +1030,74 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   let left: HTMLElement | undefined;
   /** The keyboard came for a field in a frame. */
   let forFrame = false;
+  /**
+   * With a hardware keyboard iOS shows its bar for a field that gets the focus, and tells the page nothing: the
+   * viewport stays as high as it was (measured on an iPhone; it does tell when the bar takes a keyboard's place).
+   * So the bar is taken to be there when a tap on a field brings no keyboard, or a key is pressed without one.
+   */
+  let untold = false;
+  /** The last to come was the bar: at the next tap it is expected at once. */
+  let hadBar = false;
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  /** The field that has a bar iOS would not tell of. */
+  const barField = (): HTMLElement | undefined => {
+    // In a browser the bar lies on the browser's own at the bottom, and hides nothing of the page.
+    if (!/iPhone/.test(navigator.userAgent) || !(navigator as BrowserInfo).standalone || documentMode) return undefined;
+    const el = field();
+    return el?.inputMode === "none" ? undefined : el;
+  };
+  const expectBar = (after: number): void => {
+    clearTimeout(waiting);
+    const el = barField();
+    if (!el) return;
+    const expect = (): void => {
+      if (state.up || leaving || field() !== el) return;
+      untold = hadBar = true;
+      queue();
+    };
+    if (after > 0) waiting = setTimeout(expect, after);
+    else expect();
+  };
+  /**
+   * The person went to another app with the keyboard up. As they come back iOS first tells of none, and brings it a
+   * moment later. The page stays as it was until then: gone down, its field would have iOS pan the window to it.
+   */
+  let away = false;
+  let returning: ReturnType<typeof setTimeout> | undefined;
+  /** How far the page was lifted as they went, for as long as the field keeps its keyboard. */
+  let before = 0;
+  const stay = (): void => {
+    clearTimeout(returning);
+    away = false;
+    before = 0;
+  };
+  const onVisibility = (): void => {
+    clearTimeout(returning);
+    if (document.visibilityState === "hidden") {
+      if (!ios || !state.up || to <= 0) return;
+      away = true;
+      before = to;
+    } else if (away) {
+      // As the keyboard comes iOS looks for the field, and pans to it.
+      const el = field();
+      if (el && !documentMode) hold(el, BACK_MS);
+      returning = setTimeout(() => {
+        away = false;
+        // Of the bar for a hardware keyboard it does not tell again.
+        if (isBar && barField()) untold = true;
+        queue();
+      }, BACK_MS);
+    }
+  };
+  /** The keyboard with what a tab leaves out of it once the person is back. */
+  const whole = (told: ReturnType<typeof measureKeyboard>): ReturnType<typeof measureKeyboard> => {
+    if (!told || before === 0 || (navigator as BrowserInfo).standalone || !/iPhone/.test(navigator.userAgent))
+      return told;
+    const less = before - told.lift;
+    return less >= UNTOLD.least && less <= UNTOLD.most && told.height >= LEAST_KEYS
+      ? { ...told, height: told.height + less, lift: before }
+      : told;
+  };
   const sync = (): void => {
     frame = 0;
     // A move that starts now is measured from where the field really is. One a copy stands in for waits for iOS.
@@ -1034,13 +1110,26 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     rest = nextRest(rest, { width: window.innerWidth, height: layoutHeight() }, typing || to > 0);
     if (!typing && to === 0) restInset = insetNow();
     noteZoom();
-    const frameNow = measureKeyboard({
+    const measured = measureKeyboard({
       editing,
       pinched: pinched(),
       layoutHeight: layoutHeight(),
       restHeight: rest.height,
       visual: viewport,
     });
+    if (away) {
+      // What iOS says until then comes and goes, also how high the window is.
+      if (measured) {
+        holdPan();
+        queue(); // it may not let go of the window at once, and tells nothing when it does
+      }
+      return;
+    }
+    if (!measured || !typing) before = 0;
+    const told = whole(measured);
+    if (told || !typing) untold = false;
+    if (told) hadBar = told.height < LEAST_KEYS;
+    const frameNow = told ?? (untold && !pinched() ? { height: BAR, lift: BAR } : null);
     if (frameNow) {
       tight = layoutHeight() - frameNow.lift < TIGHT;
       isBar = frameNow.height < LEAST_KEYS;
@@ -1095,12 +1184,12 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
    * up takes the `position: fixed` boxes along, and they stay there until the keyboard is gone.
    *
    * The arrows over the keyboard tell of nothing but the focus, and iOS looks at the field later: it is held
-   * for that long, with a copy in its place (`standInFor`).
+   * for that long (`time`), with a copy in its place (`standInFor`). So it is for a person back from another app.
    */
   let release: (() => void) | undefined;
   /** The field that a copy stands in for. */
   let standing: HTMLElement | undefined;
-  const hold = (el: HTMLElement): boolean => {
+  const hold = (el: HTMLElement, time = ARROWS_MS): boolean => {
     release?.();
     const box = el.getBoundingClientRect();
     const middle = getBleed().bottom > 0;
@@ -1118,7 +1207,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     if (leave) standing = el;
     el.style.transform = `translateY(${by}px)${low}`;
     // Whichever is first: a frame may be due before the timer, and would show the field up there.
-    const timer = setTimeout(() => release?.(), leave ? ARROWS_MS : 0);
+    const timer = setTimeout(() => release?.(), leave ? time : 0);
     // What it is in may be scrolling: it stays where it is held all the same.
     let held = by;
     const keep = (): void => {
@@ -1165,6 +1254,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       leftAlone = atStart = false;
       if (ios && to === 0 && performance.now() - pressedAt > GESTURE_MS) left = el;
       if (el && !(ios && !documentMode && hold(el)) && to > 0) follow();
+      if (el && performance.now() - pressedAt <= GESTURE_MS) expectBar(hadBar ? 0 : NO_KEYS_MS);
     }
     queue();
   };
@@ -1192,6 +1282,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     }
     // iOS holds up the frame after a field has lost the focus. So the page is laid out and handed to the browser first,
     // and the field is let go of once that frame is out: the move is ready as soon as iOS draws again.
+    stay();
     leaving = el;
     publish(DOWN);
     moveTo(0);
@@ -1335,6 +1426,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   const onKeyDown = (e: KeyboardEvent): void => {
     onPress();
     if (e.key !== "Tab" && e.key !== "Enter") pressedFor = TYPED_MS;
+    if (to === 0) expectBar(0);
   };
   const onPointerDown = (e: PointerEvent): void => {
     onPress();
@@ -1363,6 +1455,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
 
   viewport.addEventListener("resize", syncNow);
   viewport.addEventListener("scroll", syncNow);
+  document.addEventListener("visibilitychange", onVisibility);
   document.addEventListener("focusin", onFocus);
   document.addEventListener("focusout", onFocus);
   document.addEventListener("input", onInput);
@@ -1390,12 +1483,15 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     inertWatch.disconnect();
     viewport.removeEventListener("resize", syncNow);
     viewport.removeEventListener("scroll", syncNow);
+    stay();
+    document.removeEventListener("visibilitychange", onVisibility);
     document.removeEventListener("focusin", onFocus);
     document.removeEventListener("focusout", onFocus);
     document.removeEventListener("input", onInput);
     document.removeEventListener("selectionchange", onSelection);
     document.removeEventListener("scroll", onAreaScroll, { capture: true });
     clearTimeout(settle);
+    clearTimeout(waiting);
     seen?.disconnect();
     window.removeEventListener("scroll", onWindowScroll);
     window.removeEventListener("resize", queue);

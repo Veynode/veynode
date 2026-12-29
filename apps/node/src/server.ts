@@ -731,8 +731,6 @@ export function serve(options: ServerOptions) {
   sessions.adoptRuns((task) => scheduled.find(task) !== undefined);
   scheduled.start();
 
-  moving = mover;
-  mover.look();
   const drafts = new Drafts(sessions);
   const history = new History(agents);
   const following = new Following(history, () => {
@@ -765,6 +763,9 @@ export function serve(options: ServerOptions) {
     },
     onOff: confirm,
   });
+  // Not before: it asks which of them are there.
+  moving = mover;
+  mover.look();
   const devicesNow = () => ({ computers: devices.list(), here: devices.here, controlled: devices.controlled });
   /** Agents have tools for the apps of this computer where they may use it, and can name another one where there is one. */
   const toolsNow = () => `${computer.isOffered} ${devices.list().length > 0}`;

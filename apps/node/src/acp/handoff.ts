@@ -111,7 +111,10 @@ function partsOf(events: Iterable<SessionEvent>, keep: Keep): Part[] {
     else if (event.type === "answer" && event.answer.kind === "form")
       add("Person", Object.values(event.answer.content).flat().join(", "));
     else if (event.type === "turn_end" && event.stopReason === "cancelled") add("Step", "The person stopped the agent");
-    else if (event.type === "error") add("Step", `The agent failed: ${shortened(event.message)}`);
+    else if (event.type === "branch" && event.computer !== undefined) {
+      const left = event.left?.length ? ` This stayed there and is not here: ${event.left.join(", ")}` : "";
+      add("Step", `The conversation moved here from another computer, ${event.computer}, with its folder.${left}`);
+    } else if (event.type === "error") add("Step", `The agent failed: ${shortened(event.message)}`);
     // What comes after it is another message.
     if (event.type === "turn_end") open = undefined;
     if (event.type !== "update" || isOfSubagent(event.update)) continue;

@@ -522,6 +522,27 @@ test("a chat that did arrive is put away here once the other computer is back, a
   }
 });
 
+test("a computer that went down while it gave a chat away starts again, and asks once the other one is there", async () => {
+  const [home, cwd] = [folder(), folder()];
+  writeFileSync(join(home, "agent.ts"), AGENT);
+  const command = () => [process.execPath, join(home, "agent.ts")];
+  const start = () => {
+    const agents = new KnownAgents([{ id: "one", name: "One", command, signIn: "" }], folder());
+    return computer({ agents, store: new SessionStore(home) });
+  };
+  const before = start();
+  const at = page(before);
+  await at.hello();
+  const { id: sessionId } = await at.ask("session/create", { agent: "one", cwd, config: {} });
+  await at.ask("session/prompt", { sessionId, id: "a", prompt: [{ type: "text", text: "[]" }] });
+  await at.heard((one) => ("session" in one && one.session.endedAt !== undefined ? true : undefined));
+  await before.stop();
+  const file = join(home, "sessions", sessionId, "session.json");
+  const leaving = { move: crypto.randomUUID(), seq: 2, head: "", tree: "", branch: "", to: "gone" };
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), leaving }));
+  expect(await page(start()).hello()).toMatchObject({ sessions: [{ id: sessionId }] });
+});
+
 test("a chat stays in the list when its folder has changed while it was on its way, and names what did not go", async () => {
   const { mac, atMac, atMini, to, here, there, sessionId, chatOf, cloneTo } = await twoWithChat();
   await cloneTo(atMini, "two", there);

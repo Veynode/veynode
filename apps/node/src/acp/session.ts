@@ -911,6 +911,16 @@ export class AgentSession extends BaseSession implements Correspondent {
     ];
   }
 
+  /** Gets the packages of its folder, in a terminal for the person to see it. The one of the last time goes. */
+  async install(command: string): Promise<void> {
+    const before = this.record.installedIn;
+    const tabId = this.terminals.add(undefined, `${command}\r`);
+    this.record.installedIn = tabId;
+    this.save();
+    if (before !== undefined) await this.terminals.dropIdle(before).catch(() => {});
+    await this.terminals.start(tabId);
+  }
+
   /** What the person was told when it went away last. */
   get told(): Told {
     return this.record.told ?? { stays: [], env: {} };

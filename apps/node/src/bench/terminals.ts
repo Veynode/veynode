@@ -163,11 +163,14 @@ export class Terminals {
   /** Whether a program runs in one of its tabs, which would end with that. */
   async hasWork(): Promise<boolean> {
     for (const tab of this.#bench.state.tabs) {
-      if (tab.kind !== "terminal" || tab.ended) continue;
-      const terminal = this.get(tab.id);
-      if ((await terminal.read()) !== undefined && (await terminal.isAtPrompt()) === false) return true;
+      if (tab.kind === "terminal" && !tab.ended && (await this.#isAtWork(tab.id))) return true;
     }
     return false;
+  }
+
+  async #isAtWork(tabId: string): Promise<boolean> {
+    const terminal = this.get(tabId);
+    return (await terminal.read()) !== undefined && (await terminal.isAtPrompt()) === false;
   }
 
   /** What waits in a terminal for something it does not show: where it asked, and the last lines there. */
@@ -185,9 +188,15 @@ export class Terminals {
     if (!(await this.get(tabId).enter(secret, askedAt))) throw new Error("The terminal does not wait for it any more");
   }
 
-  /** Starts a command in a new tab at once, also while no page shows it. */
-  async start(command: string): Promise<void> {
-    const id = this.add(undefined, command + RETURN);
+  /** Takes a terminal away for good, unless something runs in it or its tab is closed. */
+  async dropIdle(tabId: string): Promise<void> {
+    if (!this.#bench.state.tabs.some(({ id }) => id === tabId) || (await this.#isAtWork(tabId))) return;
+    this.#bench.drop(tabId);
+    this.end(tabId);
+  }
+
+  /** Starts a command in the new tab of `add` at once, also while no page shows it. */
+  async start(id: string): Promise<void> {
     const { watching, opened } = this.get(id).watch(0, { cols: 80, rows: 24 }, (output) =>
       watching.ack(readOutput(output).bytes.length),
     );

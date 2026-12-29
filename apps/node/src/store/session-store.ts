@@ -97,6 +97,8 @@ export type SessionRecord = AgentRecord & {
   leaving?: Leaving | undefined;
   /** How it is to go on at another computer once its agent is done. */
   plan?: (Omit<Params<"session/move">, "sessionId"> & { asks?: true }) | undefined;
+  /** The tab of the terminal in which packages were installed last, once it had come from another computer. */
+  installedIn?: string | undefined;
   /** What the person was told last when it went to another computer: that is not asked again. */
   told?: Told | undefined;
   /** The last moves that brought it here. */

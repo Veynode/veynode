@@ -733,6 +733,13 @@ test("a chat stays, and says why, when the person has something to answer before
     { kind: "terminal" },
   ]);
 
+  // Once that is over it goes, and one terminal is enough for the next time too.
+  while ((await again()).is !== "gone") await Bun.sleep(20);
+  writeFileSync(join(top, "package-lock.json"), "3");
+  expect(await back(true)).toMatchObject({ is: "gone" });
+  const tabs = async () => (await atMac.ask("session/open", { sessionId, after: 0 })).state.bench.tabs;
+  while ((await tabs()).length > 1) await Bun.sleep(20);
+
   // What was never named before is.
   const other = folder();
   await atMac.ask("session/folders", { sessionId, folders: [other] });

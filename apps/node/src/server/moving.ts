@@ -712,7 +712,7 @@ export class Moving {
     if (command)
       void this.#options.sessions
         .withAgent(id)
-        .terminals.start(command)
+        .install(command)
         .catch(() => {});
   }
 

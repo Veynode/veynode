@@ -422,7 +422,7 @@ export type PlacesThere = {
  */
 export type EnvChange = { path: string; is: "new" | "changed" | "both" };
 /** `agent`: the one that would go on there. `installs`: the command, if the lock file there is another one. */
-export type BackThere = { agent: string; env: EnvChange[]; installs?: string | undefined };
+type BackThere = { agent: string; env: EnvChange[]; installs?: string | undefined };
 
 /** What a node sends: the answer to a request, or something that happened. */
 export type NodeMessage =

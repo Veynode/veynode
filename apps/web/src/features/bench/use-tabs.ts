@@ -14,6 +14,7 @@ import { closeTabs } from "./close-tabs"
 import { keepFront, lastFrontOf } from "./front-tab"
 import { nextTab, placeAmongAll } from "./next-tab"
 import { usePoint } from "./pointed"
+import { keepRecent, recentOf } from "./recent-tabs"
 import { globalOf, sendTab } from "./send-tab"
 import {
   afterClosing,
@@ -171,7 +172,9 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
           : (byId(lastFrontOf(sessionId)) ?? tabs[0])
   const frontId = front?.id
   useEffect(() => {
-    if (frontId !== undefined) keepFront(sessionId, frontId)
+    if (frontId === undefined) return
+    keepFront(sessionId, frontId)
+    keepRecent(sessionId, frontId)
   }, [sessionId, frontId])
 
   /** Without a tab it is a blank page. */
@@ -204,9 +207,10 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
   })
   /** Another tab comes to the front, where one of these was. */
   const goOnWithout = (ids: string[]) => {
-    let next = nextTab(idsOf(tabs), front?.id, ids)
+    const recent = recentOf(sessionId)
+    let next = nextTab(idsOf(tabs), front?.id, ids, recent)
     if (isSplit(layout)) {
-      const closing = afterClosing(now, ids)
+      const closing = afterClosing(now, ids, recent)
       keepSplit(sessionId, closing)
       const left = idsOf(tabs).filter((id) => !ids.includes(id))
       const after = arrange(closing, left, undefined)

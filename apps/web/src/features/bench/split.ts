@@ -108,8 +108,12 @@ export function moveOver({ layout }: Arrangement, tab: string, to: number): Arra
 }
 
 /** What is in front in each pane once these close. */
-export const afterClosing = ({ layout, used }: Arrangement, closing: readonly string[]): Arrangement => ({
-  layout: eachPane(layout, (pane) => ({ ...pane, front: nextTab(pane.tabs, pane.front, closing) })) ?? layout,
+export const afterClosing = (
+  { layout, used }: Arrangement,
+  closing: readonly string[],
+  recent: readonly string[] = [],
+): Arrangement => ({
+  layout: eachPane(layout, (pane) => ({ ...pane, front: nextTab(pane.tabs, pane.front, closing, recent) })) ?? layout,
   used,
 })
 

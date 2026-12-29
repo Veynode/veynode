@@ -13,6 +13,7 @@ import { tell } from "../../shell/tell"
 import { type Beside, putBeside } from "./beside"
 import { closeTabs } from "./close-tabs"
 import { nextTab, placeAmongAll, placeAmongOwn } from "./next-tab"
+import { keepRecent, recentOf, useRecent } from "./recent-tabs"
 import {
   afterClosing,
   arrange,
@@ -37,11 +38,9 @@ const BLANK: GlobalTab = { key: "new", sessionId: "", tab: { id: "new", kind: "b
 export const isBlank = (key: string | undefined): boolean => key === BLANK.key
 const blankAtom = atom(false)
 
-/** What the split of this page is kept as, among those of the chats. */
-const SPLIT = "global"
+/** What the split of this page is kept as, among those of the chats, and which of its tabs were in front last. */
+export const WHOLE = "global"
 
-/** The one that was last in front, for an address that names none. */
-let lastFront: string | undefined
 /** Where one was last closed. */
 let lastClosed: string | undefined
 
@@ -83,7 +82,7 @@ export function useBringGlobalTab() {
         const { stack, search } = navigator.getState()
         if (stack.at(-1)?.key !== from) return
         const isHere = stack.some(isGlobal)
-        if (isHere && isBlank(new URLSearchParams(search).get("tab") ?? lastFront)) setBlank(false)
+        if (isHere && isBlank(new URLSearchParams(search).get("tab") ?? recentOf(WHOLE)[0])) setBlank(false)
         navigator.to(GLOBAL, {}, { search: { tab: paramOf(sessionId, tabId) }, replace: isHere })
       }
     },
@@ -123,7 +122,7 @@ export function useGlobalTabs() {
   const tabs = hasBlank || isBlank(named) ? [...allOf(places), BLANK] : allOf(places)
   const phone = useMode() === "stack"
   const isHere = stack.some(isGlobal)
-  const kept = useSplit(SPLIT)
+  const kept = useSplit(WHOLE)
   const keys = tabs.map(({ key }) => key)
   const split = phone ? undefined : kept
   const all = arrange(split, [...keys, ...stillAway(split, places)], named)
@@ -131,8 +130,10 @@ export function useGlobalTabs() {
   const { layout, used } = now
   const keeps = isHere && !phone && places.length > 0
   useEffect(() => {
-    if (keeps) keepSplit(SPLIT, all)
+    if (keeps) keepSplit(WHOLE, all)
   }, [keeps, all])
+  // For an address that names none, or one that is closed.
+  const recent = useRecent(WHOLE)
   const byKey = (key: string | undefined) => tabs.find((tab) => tab.key === key)
   /** It may be on a computer that has not said yet what it has. */
   const isComing =
@@ -143,11 +144,11 @@ export function useGlobalTabs() {
     ? undefined
     : (byKey(named) ??
       (isSplit(layout) ? byKey(panesOf(layout).find(({ id }) => id === used)?.front) : undefined) ??
-      byKey(lastFront) ??
+      byKey(recent.find(byKey)) ??
       usual)
   const frontKey = front?.key
   useEffect(() => {
-    if (frontKey !== undefined) lastFront = frontKey
+    if (frontKey !== undefined) keepRecent(WHOLE, frontKey)
   }, [frontKey])
 
   const go = (key: string | undefined) =>
@@ -155,10 +156,10 @@ export function useGlobalTabs() {
   const keysOf = (all: GlobalTab[]) => all.map(({ key }) => key)
   /** Another tab comes to the front, where one of these was. */
   const goOnWithout = (keys: string[]) => {
-    let next = nextTab(keysOf(tabs), frontKey, keys)
+    let next = nextTab(keysOf(tabs), frontKey, keys, recentOf(WHOLE))
     if (isSplit(layout)) {
-      const closing = afterClosing(now, keys)
-      keepSplit(SPLIT, closing)
+      const closing = afterClosing(now, keys, recentOf(WHOLE))
+      keepSplit(WHOLE, closing)
       const after = arrange(
         closing,
         keysOf(tabs).filter((key) => !keys.includes(key)),
@@ -193,7 +194,7 @@ export function useGlobalTabs() {
   const closers = places.filter(({ view }) => view.global?.bench.canReopen)
   const closer = closers.find(({ view }) => view.global?.session.id === lastClosed) ?? closers[0]
   const put = (next: Arrangement, key: string) => {
-    keepSplit(SPLIT, next)
+    keepSplit(WHOLE, next)
     go(key)
   }
   return {
@@ -222,7 +223,7 @@ export function useGlobalTabs() {
     /** One that was just opened. */
     putBeside: (key: string, beside: Beside) => put(putBeside(now, key, beside), key),
     moveOver: (key: string, to: number) => put(moveOver(now, key, to), key),
-    resize: (path: Path, share: number) => keepSplit(SPLIT, { ...now, layout: resize(layout, path, share) }),
+    resize: (path: Path, share: number) => keepSplit(WHOLE, { ...now, layout: resize(layout, path, share) }),
     canReopen: closer !== undefined,
     select: go,
     addBlank: () => {

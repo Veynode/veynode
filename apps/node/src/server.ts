@@ -95,6 +95,7 @@ import { Notices } from "./server/notices";
 import { type NoticeProgram, SystemNotices } from "./server/system-notices";
 import { isPushService, MOST_PUSHED, pushed, pushTo } from "./server/push";
 import { Others } from "./server/others";
+import { projectOf, sameProject } from "./server/projects";
 import { RelayLine } from "./server/relay-line";
 import type { AppPageOpen } from "./mcp/open-apps";
 import { Tray } from "./server/tray";
@@ -1603,6 +1604,12 @@ export function serve(options: ServerOptions) {
     },
     "folder/list": (params) => listFolders(params.path),
     "folder/create": (params) => createFolder(params.path, params.name),
+    "folder/project": (params) => projectOf(params.path),
+    "folder/same": (params) => {
+      const used = sessions.list().filter(({ noFolder }) => !noFolder);
+      const folders = used.toSorted((a, b) => b.updatedAt - a.updatedAt).map(({ cwd }) => cwd);
+      return sameProject(params, folders);
+    },
     "folder/icon": (params) => {
       folderIcons.set(params.path, params.icon);
       toAll({ event: "folder_icons", folderIcons: folderIcons.all() });

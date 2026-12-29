@@ -2,21 +2,22 @@ import { useMutation, useQuery } from "@tanstack/react-query"
 import { Action, Actions, Spinner } from "@veynode/ui"
 
 import type { Place } from "../../data/nodes"
-import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { AgentIcon } from "../../shell/AgentIcon"
 import { wslQuery } from "../agents/queries"
 import { useSessionLink } from "../agents/session-link"
+import type { ChosenFolder } from "./use-folder"
 
 /** What a terminal starts with: only its shell, that of a Linux in WSL, or an agent's own program. */
-export function TerminalStart({ place, cwd }: { place: Place; cwd: string | undefined }) {
+export function TerminalStart({ place, folder }: { place: Place; folder: ChosenFolder }) {
   const navigator = useAppNavigator()
   const linkTo = useSessionLink()
   const { status, agents } = place.view
   const distros = useQuery(wslQuery(place)).data?.distros ?? []
   const online = status === "online"
   const start = useMutation({
-    ...nodeMutation("terminal/create", place.node),
+    mutationFn: async (what: { agent: string | undefined; wsl: string | undefined }) =>
+      place.node.request("terminal/create", { ...what, cwd: await folder.settled() }),
     onMutate: () => navigator.getState().stack.at(-1)?.key,
     // In place of this page: going back leads to the list. Who has gone elsewhere meanwhile stays there.
     onSuccess: ({ id }, _params, from) => {
@@ -31,7 +32,7 @@ export function TerminalStart({ place, cwd }: { place: Place; cwd: string | unde
       icon={isStarting(agent, wsl) ? <Spinner /> : <AgentIcon agent={agent} size="row" />}
       name={name}
       disabled={!online || start.isPending}
-      onClick={() => start.mutate({ agent, cwd, wsl })}
+      onClick={() => start.mutate({ agent, wsl })}
     />
   )
   return (

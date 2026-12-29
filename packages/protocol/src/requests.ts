@@ -999,6 +999,17 @@ const requestSchemas = {
   "folder/list": z.object({ path: z.string().optional() }),
   /** Makes an empty folder in the folder `path`, and answers with it. An error says why it did not. */
   "folder/create": z.object({ path: z.string().min(1), name: z.string().trim().min(1) }),
+  /** The Git repository that a folder is in, for `folder/same` on another computer. Null: it is in none. */
+  "folder/project": z.object({ path: z.string().min(1) }),
+  /** The folder here of a project that another computer has told of. Null: it is not known here. */
+  "folder/same": z.object({
+    /** Its first commits, by which it is known everywhere, whatever its folder is called. */
+    roots: z.array(z.string().regex(/^[0-9a-f]{40,64}$/)).min(1),
+    /** Where in it the folder is: empty at its top. */
+    within: z.string(),
+    /** Where in the home folder the repository is there. Undefined: elsewhere. */
+    fromHome: z.string().optional(),
+  }),
   /** Null: the usual one again. */
   "folder/icon": z.object({ path: z.string().min(1), icon: chosenIcon.nullable() }),
   /**

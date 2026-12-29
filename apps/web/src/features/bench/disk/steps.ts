@@ -23,8 +23,9 @@ export function walk(all: string[], shown: string, isBack: boolean): string[] {
 }
 
 /**
- * On a phone each folder the tab goes to is a step inside its page: Back leads to the one before, by the button, a swipe
- * or the system's own, and only from the first one out of the page, also after another tab was in front.
+ * On a phone each folder the tab goes to is a step inside its page: Back leads to the one before, by a swipe or the
+ * system's own, and only from the first one out of the page, also after another tab was in front. The button in the bar
+ * leaves the page at once, and whoever comes to it anew begins with the folder that is there.
  * `isGoing`: `spot` is not yet where it goes.
  */
 export function useSteps(tab: string, spot: Spot | undefined, isGoing: boolean, go: (to: Spot) => void): void {
@@ -40,9 +41,11 @@ export function useSteps(tab: string, spot: Spot | undefined, isGoing: boolean, 
   const follow = useEffectEvent(() => {
     const was = before.current
     if (!isSeen || shown === undefined) return
-    const all = walked.get(tab) ?? []
-    // It is in front again. Not while its page slides in: a step would end that.
-    if (named === undefined && transition.kind === "none" && all.length > 1 && all.at(-1) === shown) {
+    // Come to with its page, and nothing was done in it yet.
+    const isNew = named === undefined && transition.kind !== "none" && (was.shown === undefined || was.shown === shown)
+    const all = (!isNew && walked.get(tab)) || []
+    // It is in front again.
+    if (named === undefined && all.length > 1 && all.at(-1) === shown) {
       before.current = { named: shown, shown }
       return all.slice(1).forEach((to, i) => navigator.step({ [PARAM]: all[i]! }, { [PARAM]: to }))
     }

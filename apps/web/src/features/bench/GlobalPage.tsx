@@ -30,7 +30,7 @@ import { type GlobalTab, isBlank, useGlobalTabs, useBringGlobalTab } from "./use
 
 /** The tabs that belong to no chat, as a browser has them: those of all computers in one strip, or in several panes. */
 export function GlobalPage(fromAbove: FromAbove) {
-  const { backTo, goBack, active } = usePage()
+  const { entry, backTo, active } = usePage()
   const phone = useMode() === "stack"
   const navigator = useAppNavigator()
   const { tabs, front, isComing, panes, layout, used, ...global } = useGlobalTabs()
@@ -96,7 +96,8 @@ export function GlobalPage(fromAbove: FromAbove) {
               <TabBar
                 label={panes.length === 1 ? "Tabs" : `Pane ${nth + 1}`}
                 about={undefined}
-                back={nth === 0 && phone && backTo && <BackButton onClick={goBack} />}
+                // As in BenchPage: it leaves, whatever tab is in front.
+                back={nth === 0 && phone && backTo && <BackButton onClick={() => navigator.up({ from: entry })} />}
                 corner={!phone && tabs.length > 0 && id === inCorner(drawn) && <FullButton {...full} />}
                 tabs={its}
                 active={shown?.key}

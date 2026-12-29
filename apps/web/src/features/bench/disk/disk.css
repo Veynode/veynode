@@ -897,16 +897,17 @@
     }
     [data-part="row"] {
       display: grid;
-      grid-template: 22px 18px / 28px auto 1fr 40px;
-      gap: 0 10px;
+      grid-template: 22px 18px / 38px auto 1fr 40px;
+      gap: 0 12px;
       align-content: center;
       height: 60px;
       font-size: 16px;
       > svg {
         grid-row: 1 / 3;
         align-self: center;
-        width: 28px;
-        height: 28px;
+        /* As large as those of other lists, `ROW_STICKER`. A sticker has its size in its own style. */
+        width: 38px !important;
+        height: 38px !important;
       }
     }
     [data-part="name"] {

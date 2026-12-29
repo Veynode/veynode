@@ -1,6 +1,6 @@
-import type { ReactNode } from "react"
+import type { ReactNode, Ref } from "react"
 import { LonePage, PageScroll, useMode, usePage } from "@veynode/navigation/react"
-import { ChevronLeft } from "lucide-react"
+import { ChevronDown, ChevronLeft } from "lucide-react"
 import { Button, type StickerKind, ToastSticker } from "@veynode/ui"
 
 import { Lost, LostButton } from "./Lost"
@@ -41,6 +41,7 @@ export function Page({ children, title, untitled = false, action, broad = false,
 }
 
 type TitleBarProps = {
+  ref?: Ref<HTMLElement>
   title: string | undefined
   /** Before the title: whose page it is. */
   icon?: ReactNode
@@ -51,7 +52,9 @@ type TitleBarProps = {
   broad?: boolean
   /** It lies over a talk, which fades out under it: it has no ground and no line. */
   over?: boolean
-  /** The title is pressed: to change it. */
+  /** Over a talk on a phone: the title is in the middle, and it and the buttons are each a capsule of glass. */
+  floats?: boolean
+  /** The title is pressed: to change it, and on a phone for all that can be done with what it names. */
   onTitle?: (() => void) | undefined
   /** In place of the title while it is changed: its field. */
   field?: ReactNode
@@ -73,16 +76,29 @@ export function BackButton({ onClick }: { onClick: () => void }) {
  * has it to itself: where a talk works, its folder and its computer, is in its Details.
  */
 export function TitleBar(props: TitleBarProps) {
-  const { title, icon, onBack, wide = false, broad = false, over = false, onTitle, field, children } = props
+  const {
+    ref,
+    title,
+    icon,
+    onBack,
+    wide = false,
+    broad = false,
+    over = false,
+    floats = false,
+    onTitle,
+    field,
+    children,
+  } = props
   const phone = useMode() === "stack"
   return (
     <header
-      data-over-talk={over ? "" : undefined}
+      ref={ref}
+      data-over-talk={floats ? "capsules" : over ? "" : undefined}
       // Beside the keyboard on a phone on its side there is room for the words, and for nothing else.
       className={`flex-none px-4 ${broad ? "@container" : ""} pt-[var(--stack-inset-top,0px)] in-data-stack-tight:not-focus-within:hidden ${over ? "" : "bg-background"} ${over || title === undefined ? "" : "border-b"}`}
     >
       <div
-        className={`mx-auto flex h-(--title-bar) w-full ${wide ? "" : "max-w-3xl"} ${broad ? "@[54rem]:max-w-[70rem]" : ""} items-center gap-2`}
+        className={`mx-auto ${floats ? "grid grid-cols-[1fr_minmax(0,auto)_1fr]" : "flex"} h-(--title-bar) w-full ${wide ? "" : "max-w-3xl"} ${broad ? "@[54rem]:max-w-[70rem]" : ""} items-center gap-2`}
       >
         {phone && onBack && (
           // Its arrow stands at the column's edge.
@@ -90,7 +106,20 @@ export function TitleBar(props: TitleBarProps) {
             <BackButton onClick={onBack} />
           </div>
         )}
-        {title !== undefined && (
+        {title !== undefined && floats && (
+          <h1 className="col-start-2 flex min-w-0">
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              className="flex min-w-0 items-center gap-2 text-base font-semibold outline-none"
+              onClick={onTitle}
+            >
+              {icon}
+              <span className="truncate">{title}</span>
+            </button>
+          </h1>
+        )}
+        {title !== undefined && !floats && (
           // Over cards, in line with their words. With an icon it is a talk's, whose words are at the column's edge.
           <div className={`flex min-w-0 items-center gap-2 ${icon ? "" : "md:pl-3"} ${broad ? "@[54rem]:pl-1" : ""}`}>
             {icon}
@@ -103,11 +132,13 @@ export function TitleBar(props: TitleBarProps) {
                 // Its shade is wider than the words, which stay where they are.
                 <button
                   type="button"
-                  title="Rename"
-                  className="-mx-1 block max-w-[calc(100%+8px)] truncate rounded-sm px-1 py-1 outline-none hover:bg-muted max-md:py-2.5"
+                  title={phone ? undefined : "Rename"}
+                  aria-haspopup={phone ? "dialog" : undefined}
+                  className="-mx-1 flex max-w-[calc(100%+8px)] items-center gap-1 rounded-sm px-1 py-1 outline-none hover:bg-muted max-md:py-2.5"
                   onClick={onTitle}
                 >
-                  {title}
+                  <span className="truncate">{title}</span>
+                  {phone && <ChevronDown className="size-4 flex-none text-muted-foreground" />}
                 </button>
               ) : (
                 title

@@ -30,6 +30,8 @@ import {
   type Choice,
   choicesOf,
   inGroups,
+  modeNameOf,
+  modeTitleOf,
   nameOf,
   type OnConfigure,
   type Select,
@@ -307,7 +309,7 @@ function ChoiceRow({ choice, chosen, onChoose }: ChoiceRowProps) {
 }
 
 /** The rows of one of the agent's settings. The sheet closes on a choice, as a menu does. */
-export function SettingRows({ option, onConfigure, close }: SettingRowsProps) {
+function SettingRows({ option, onConfigure, close }: SettingRowsProps) {
   return (
     <ChoiceRows
       value={option.currentValue}
@@ -340,6 +342,53 @@ export const pagesOf = (options: SessionConfigOption[], onConfigure: OnConfigure
           ],
     ),
   )
+
+/** Another agent for the chat, which the app lets the person choose. */
+export type OtherAgent = {
+  /** The one it has. */
+  name: string
+  /** What it is at has to end first. */
+  isBusy: boolean
+  onChange: () => void
+}
+
+/** The page that `AgentRows` leads to. */
+export const modePage = (mode: Select | undefined, onConfigure: OnConfigure): Record<string, SheetPage> =>
+  mode
+    ? {
+        mode: {
+          title: modeTitleOf(mode),
+          content: (close) => <SettingRows option={mode} onConfigure={onConfigure} close={close} />,
+        },
+      }
+    : {}
+
+type AgentRowsProps = {
+  mode: Select | undefined
+  other: OtherAgent | undefined
+  close: () => void
+  go: (page: string) => void
+}
+
+/** What the agent may do, and which one it is: the same rows in each sheet of the composer. */
+export function AgentRows({ mode, other, close, go }: AgentRowsProps) {
+  return (
+    <>
+      {mode && <PageRow name={modeTitleOf(mode)} value={modeNameOf(mode)} onClick={() => go("mode")} />}
+      {other && (
+        <PageRow
+          name="Agent"
+          value={other.name}
+          disabled={other.isBusy}
+          onClick={() => {
+            close()
+            other.onChange()
+          }}
+        />
+      )}
+    </>
+  )
+}
 
 /** Several settings, a row for each. */
 export function SeveralRows({ options, onConfigure, go }: SeveralRowsProps) {

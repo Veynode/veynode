@@ -21,12 +21,13 @@ import { AttachedFile } from "./AttachedFile"
 import { attach, MOST_BYTES, PICTURE_TYPES, sizeOf, weightOf, type Attachment } from "./attachments"
 import type { OnConfigure } from "./choices"
 import { askedAfresh, commandsIn, withCommand } from "./commands"
-import { ConfigBar, type ConfigBarProps } from "./ConfigBar"
+import { ComposerSettings, ConfigBar, type ConfigBarProps } from "./ConfigBar"
 import { apartFrom, erasedAt, farIn, MentionIconContext, mentionsIn, PathIcon } from "./mentions"
 import { looksAs } from "./look"
 import { isPictured, shownOf, unsentId } from "./pictures"
 import { CardPicture } from "./PictureTiles"
 import { askedAside } from "./prompt-text"
+import type { OtherAgent } from "./SettingSheet"
 import { SharedNotes } from "./SharedNotes"
 import { getsSmaller } from "./smaller"
 import { wordsThatShine } from "./ultracode"
@@ -86,6 +87,10 @@ export type AgentComposerProps = {
   onFolder?: (() => void) | undefined
   /** Without it nothing is known of what fills the context: no prompt was sent yet. */
   context?: ConfigBarProps["context"] | undefined
+  /** Where the agent's settings are: in a line under it, or only the model in the composer itself, as on a phone. */
+  settings?: "under" | "inside"
+  /** Which agent the chat has, where it can have another: on a phone the + and the model offer that. */
+  other?: OtherAgent | undefined
   /** At the end of the line under it, before how full the context is: such as what chooses another agent. */
   end?: ReactNode
   /** A picture that is not sent was pressed, by its id in `unsentPicturesOf`. */
@@ -120,6 +125,8 @@ export function AgentComposer({
   onForget,
   onFolder,
   context = notKnown,
+  settings = "under",
+  other,
   end,
   onPicture,
   onOpen,
@@ -365,6 +372,11 @@ export function AgentComposer({
             event.preventDefault()
             void add(files)
           }}
+          end={
+            settings === "inside" && (
+              <ComposerSettings state={state} onConfigure={onConfigure} context={context} other={other} />
+            )
+          }
           add={(button) => (
             <AddMenu
               button={button}
@@ -373,6 +385,7 @@ export function AgentComposer({
               onLater={canSend && !isApart ? onLater : undefined}
               config={state.config}
               onConfigure={onConfigure}
+              other={other}
               commands={state.commands}
               starting={state.starting}
               text={text}
@@ -481,7 +494,7 @@ export function AgentComposer({
           target.value = ""
         }}
       />
-      <ConfigBar state={state} onConfigure={onConfigure} context={context} end={end} />
+      {settings === "under" && <ConfigBar state={state} onConfigure={onConfigure} context={context} end={end} />}
     </div>
   )
 }

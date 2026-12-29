@@ -87,12 +87,50 @@
   --corner-sheet: 9px; /* the page on a wide screen: as far from the corner of a Mac's window (17px) as from its edges (8px) */
   --corner-round: 999px;
   /* Shadows. What lies on a page has none. */
-  --shadow-small:
-    0 0 0 1px var(--hairline), 0 1px 3px rgb(11 13 18 / 0.12); /* a thing as small as a finger, or in its line */
-  --shadow-rest: 0 0 0 1px var(--hairline), 0 4px 18px rgb(11 13 18 / 0.08); /* always over the page: the composer */
+  /* The edge of all that is over the page, lit from above: a fine line, and a fine shadow close under it, which
+     has it darker below than above. On the dark paper it is the upper rim that is bright. */
+  --edge: 0 0 0 var(--edge-line) rgb(15 18 25 / 0.17), 0 calc(2 * var(--edge-line)) 1.5px rgb(15 18 25 / 0.14);
+  /* One pixel of the screen. One and a half would be thicker on one side of a round button than on the other. */
+  --edge-line: 1px;
+  @media (min-resolution: 1.5dppx) {
+    --edge-line: 0.5px;
+  }
+  @media (min-resolution: 2.5dppx) {
+    --edge-line: calc(1px / 3);
+  }
+  --shadow-small: var(--edge), 0 1px 3px rgb(11 13 18 / 0.08); /* a thing as small as a finger, or in its line */
+  --shadow-rest: var(--edge), 0 4px 18px rgb(11 13 18 / 0.08); /* always over the page: the composer */
+  /* Frosted glass, for the few small capsules over a talk on a phone, which has to work it out anew for each picture
+     while that scrolls: never for a whole bar. Its edge is that of Safari's bar on iOS 27, pixel by pixel: a line
+     that is dark at the sides and faint above and below, and within it, above and below only, a rim of light three
+     pixels of the screen thick, in the colour of what is behind it. That rim shows only against a ground that lets some
+     of the talk through: with a whiter one it is lost. On the light paper it is hollow too: a soft shade along its top
+     and its sides. How that bar bends what is behind it a page cannot do. */
+  --glass: linear-gradient(rgb(253 253 253 / 0.74), rgb(253 253 253 / 0.74));
+  --glass-blur: blur(6px) saturate(1.8);
+  /* The line round it, which Safari draws fainter where its glass is brighter than white: chat's `rim.png`. */
+  --glass-near: 0.055;
+  --glass-far: 0.065;
+  --glass-side: 0.1;
+  @media (dynamic-range: high) {
+    --glass-near: 0.017;
+    --glass-far: 0.025;
+    --glass-side: 0.137;
+  }
+  --shadow-glass:
+    inset 0 calc(2 * var(--edge-line)) rgb(255 255 255 / 0.5),
+    inset 0 calc(-2 * var(--edge-line)) rgb(255 255 255 / 0.5),
+    inset 0 calc(3 * var(--edge-line)) rgb(255 255 255 / 0.25),
+    inset 0 calc(-3 * var(--edge-line)) rgb(255 255 255 / 0.25), inset 0 6px 6px -2px rgb(255 255 255 / 0.3),
+    inset 0 -3px 3px -1px rgb(255 255 255 / 0.3), inset 0 9px 10px 4px rgb(15 18 25 / 0.022),
+    var(--edge-line) 0 rgb(15 18 25 / 0.18), calc(-1 * var(--edge-line)) 0 rgb(15 18 25 / 0.18),
+    calc(2 * var(--edge-line)) 0 rgb(15 18 25 / var(--glass-side)),
+    calc(-2 * var(--edge-line)) 0 rgb(15 18 25 / var(--glass-side)),
+    0 0 0 var(--edge-line) rgb(15 18 25 / var(--glass-near)),
+    0 0 0 calc(2 * var(--edge-line)) rgb(15 18 25 / var(--glass-far)), 0 6px 10px -2px rgb(15 18 25 / 0.02);
   --shadow-float:
-    0 0 0 1px var(--hairline), 0 2px 6px rgb(11 13 18 / 0.05), 0 12px 28px -8px rgb(11 13 18 / 0.2); /* opens over it, or is carried */
-  --shadow-dialog: 0 0 0 1px var(--hairline), 0 20px 48px -12px rgb(11 13 18 / 0.28);
+    var(--edge), 0 2px 6px rgb(11 13 18 / 0.05), 0 12px 28px -8px rgb(11 13 18 / 0.2); /* opens over it, or is carried */
+  --shadow-dialog: var(--edge), 0 20px 48px -12px rgb(11 13 18 / 0.28);
   /* What lies over what. 1 and 2 are for the parts of one thing; `z-10` and `z-50` in a class are the page and the
      overlay. */
   --layer-page: 10; /* sticks to an edge of the page */
@@ -228,6 +266,19 @@
   --surface-2: #2a2a2e;
   --raised: #242428;
   --hairline: rgb(255 255 255 / 0.1);
+  --glass: linear-gradient(rgb(58 58 62 / 0.86), rgb(58 58 62 / 0.86));
+  --glass-blur: blur(4px) saturate(1.8);
+  --shadow-glass:
+    inset 0 var(--edge-line) rgb(255 255 255 / 0.104), inset 0 calc(2 * var(--edge-line)) rgb(255 255 255 / 0.069),
+    inset 0 1px rgb(255 255 255 / 0.093), inset 0 3px 4px -1px rgb(255 255 255 / 0.045),
+    inset 0 calc(-1 * var(--edge-line)) rgb(255 255 255 / 0.104),
+    inset 0 calc(-2 * var(--edge-line)) rgb(255 255 255 / 0.069), inset 0 -1px rgb(255 255 255 / 0.093),
+    inset 0 -3px 4px -1px rgb(255 255 255 / 0.045), var(--edge-line) 0 rgb(0 0 0 / 0.72),
+    calc(-1 * var(--edge-line)) 0 rgb(0 0 0 / 0.72), calc(2 * var(--edge-line)) 0 rgb(0 0 0 / 0.42),
+    calc(-2 * var(--edge-line)) 0 rgb(0 0 0 / 0.42);
+  --edge:
+    inset 0 calc(2 * var(--edge-line)) var(--edge-line) rgb(255 255 255 / 0.16),
+    inset 0 0 0 var(--edge-line) rgb(255 255 255 / 0.1), 0 0 0 var(--edge-line) rgb(0 0 0 / 0.5);
   --faint: #7c7c83;
   --emboss-light: rgb(255 255 255 / 0.06);
   --emboss-dark: rgb(0 0 0 / 0.32);

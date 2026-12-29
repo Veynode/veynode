@@ -2,6 +2,8 @@ import { useMutation, useMutationState } from "@tanstack/react-query"
 import type { SessionConfigOption } from "@veynode/protocol"
 import { useMemo } from "react"
 
+import { useOfSession, usePlace } from "../../../data/node"
+
 type Chosen = { configId: string; value: string | boolean }
 
 /** With what the person has chosen, in that order. What an option cannot be, as with another agent by now, is left out. */
@@ -40,4 +42,14 @@ export function useConfigure(
     config: useMemo(() => withChosen(config, chosen), [config, chosen]),
     onConfigure: (configId: string, value: string | boolean) => mutate({ configId, value }),
   }
+}
+
+/** What a chat is like now, all but its talk, and what sets its agent. */
+export function useSettings(sessionId: string) {
+  const { node } = usePlace(sessionId)
+  const told = useOfSession(sessionId, (view) => view.state)
+  const { config, onConfigure } = useConfigure(sessionId, told.config, (configId, value) =>
+    node.request("session/configure", { sessionId, configId, value }),
+  )
+  return { state: useMemo(() => ({ ...told, config }), [told, config]), onConfigure }
 }

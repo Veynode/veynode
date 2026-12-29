@@ -1,9 +1,16 @@
 /* @veynode/ui: the composer, by data-slot: its capsule, the words, the + and the send. Imported by styles/index.css. */
-/* The composer: a capsule, 22px (a pill on one line that keeps its corner once the words
-   stack). It has one hairline and one soft shadow: more layers read as several outlines on
+/* The composer: a capsule (a pill on one line that keeps its corner once the words
+   stack). It has the edge of all that floats and one soft shadow: more layers read as several outlines on
    the chat's sheet. */
 [data-slot="composer"] {
-  border-radius: var(--corner-card);
+  /* Its buttons and one line of words are this high, with this much around them: 44px in all, and 52px on a phone. */
+  --composer-control: 36px;
+  --composer-edge: 4px;
+  @variant max-md {
+    --composer-control: 40px;
+    --composer-edge: 6px;
+  }
+  border-radius: calc(var(--composer-control) / 2 + var(--composer-edge));
   background: var(--raised);
   box-shadow: var(--shadow-rest);
   transition:
@@ -22,8 +29,8 @@
   --field-text: calc(15px * var(--text-scale, 1));
   font-size: var(--field-text);
   line-height: calc(24px * var(--text-scale, 1));
-  /* One line is always 36px high, as the buttons beside it, by which use-composer-stacked.ts knows it too. */
-  --around-line: calc((36px - 24px * var(--text-scale, 1)) / 2);
+  /* One line is always as high as the buttons beside it, by which use-composer-stacked.ts knows it too. */
+  --around-line: calc((var(--composer-control) - 24px * var(--text-scale, 1)) / 2);
   padding-block: var(--around-line);
   @variant max-md {
     --field-text: calc(16px * var(--text-scale, 1));
@@ -31,17 +38,20 @@
   padding-inline: 4px;
   color: var(--foreground);
   /* Its first line stays under the title bar: 160px are that bar's and what is around the words. */
-  max-height: max(36px, 100dvh - var(--stack-keyboard, 0px) - 160px);
+  max-height: max(var(--composer-control), 100dvh - var(--stack-keyboard, 0px) - 160px);
 }
 /* Several lines have the whole capsule. The last one rests above the buttons; what is scrolled under them fades out
    down to the edge. */
 [data-slot="composer"][data-stacked] [data-slot="composer-editor"] {
-  padding: 14px 16px 50px;
-  scroll-padding-block: 14px 50px;
-  mask-image: linear-gradient(to top, transparent 0, #000 50px);
+  --under: calc(var(--composer-control) + 14px);
+  padding: 14px 16px var(--under);
+  scroll-padding-block: 14px var(--under);
+  mask-image: linear-gradient(to top, transparent 0, #000 var(--under));
 }
 /* The keyboard leaves about a line, on a phone on its side: the words take one, between the buttons, and scroll there. */
 html[data-stack-tight] [data-slot="composer"] {
+  --composer-control: 36px;
+  --composer-edge: 4px;
   > [data-slot="composer-row"] > * {
     grid-area: 1 / auto;
   }
@@ -49,7 +59,7 @@ html[data-stack-tight] [data-slot="composer"] {
     margin: 0;
   }
   [data-slot="composer-editor"] {
-    max-height: 36px;
+    max-height: var(--composer-control);
     padding: var(--around-line) 4px;
     scroll-padding-block: 0;
     mask-image: none;
@@ -70,7 +80,7 @@ html[data-stack-tight] [data-slot="composer"] {
   }
 }
 [data-slot="composer"][data-stacked] [data-slot="composer-marks"] {
-  mask-image: linear-gradient(to top, transparent 0, #000 50px);
+  mask-image: linear-gradient(to top, transparent 0, #000 calc(var(--composer-control) + 14px));
 }
 html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
   mask-image: none;
@@ -116,21 +126,20 @@ html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
     -webkit-text-fill-color: var(--foreground);
   }
 }
+/* On one line, however little room is beside what stands before the send button. */
 [data-slot="composer-editor"]::placeholder {
+  overflow: hidden;
   color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-/* Words that are offered: on one line, up to the button that takes them. */
+/* Words that are offered: up to the button that takes them. */
 [data-slot="composer-editor"][data-offers] {
   padding-right: 52px;
-  &::placeholder {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
 }
 [data-slot="composer-take"] {
   position: absolute;
-  top: 6px;
+  top: calc((var(--composer-control) - 24px) / 2);
   right: 2px;
   height: 24px;
   padding: 0 8px;
@@ -181,13 +190,14 @@ html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
     color: var(--foreground);
   }
 }
-/* The + and the send are 36px circles. */
+/* The + and the send are circles of a flat ground: with an edge of their own they look like a second capsule in it. */
 [data-slot="composer-add"],
 [data-slot="composer-send"] {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  /* Send is in the card for a secret too, which has no capsule. */
+  width: var(--composer-control, 36px);
+  height: var(--composer-control, 36px);
   border-radius: var(--corner-round);
   transition:
     background var(--dur-tint) var(--ease-out),
@@ -196,27 +206,26 @@ html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
     scale var(--dur-press) var(--ease-out);
 }
 [data-slot="composer-add"] {
-  background: var(--muted);
-  color: color-mix(in srgb, var(--muted-foreground) 65%, var(--foreground));
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  color: color-mix(in srgb, var(--muted-foreground) 25%, var(--foreground));
 }
 @media (hover: hover) {
   [data-slot="composer-add"]:hover {
-    background: var(--accent);
+    background: color-mix(in srgb, var(--foreground) 12%, transparent);
     color: var(--foreground);
   }
 }
 [data-slot="composer-add"][aria-expanded="true"] {
-  background: var(--accent);
+  background: color-mix(in srgb, var(--foreground) 12%, transparent);
   color: var(--foreground);
 }
-/* Send wears the accent with a lip: light on top, a darker edge below. */
+/* Send wears the accent: light on its upper rim, and a little of the accent in its shadow. */
 [data-slot="composer-send"] {
   background: var(--primary);
   color: var(--primary-foreground);
   box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / 0.35),
-    inset 0 -1px 0 rgb(0 0 0 / 0.12),
-    0 1px 2px rgb(15 18 25 / 0.2);
+    inset 0 1px 1px rgb(255 255 255 / 0.3),
+    0 1px 3px color-mix(in srgb, var(--primary) 40%, transparent);
 }
 @media (hover: hover) {
   [data-slot="composer-send"]:hover:not(:disabled) {
@@ -228,8 +237,9 @@ html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
 }
 [data-slot="composer-send"]:disabled {
   pointer-events: none; /* a tap goes to the box around it, which keeps the keyboard up */
-  background: var(--muted);
-  color: color-mix(in srgb, var(--muted-foreground) 62%, var(--muted));
+  /* Fainter than the +, until there is something to send. */
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  color: color-mix(in srgb, var(--muted-foreground) 72%, var(--raised));
   box-shadow: none;
 }
 /* Stop is no Send: a quiet red, whatever the accent is. */

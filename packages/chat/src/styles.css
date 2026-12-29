@@ -26,8 +26,16 @@ html[data-stack-tight] [data-slot="chat-room"] {
 html[data-stack-keyboard] [data-slot="chat-start"] {
   padding-bottom: 28px;
 }
+/* With the field the line of settings is brought into view, down to the end of the page (`packages/keyboard/RULES.md`, C2). */
+[data-slot="chat-start"] [data-slot="composer-frame"] {
+  scroll-margin-bottom: 38px;
+}
 html[data-stack-tight] [data-slot="chat-start"] {
   padding-bottom: 3px;
+
+  [data-slot="composer-frame"] {
+    scroll-margin-bottom: 0;
+  }
 }
 /* Where the title and the composer float, nothing is under the composer: it stands lower, just over the phone's own bar,
    and the talk is seen on both sides of its foot. */

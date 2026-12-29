@@ -19,6 +19,40 @@ export function lineWidth(words: HTMLTextAreaElement, text = words.value) {
 const hideCaret = (words: HTMLTextAreaElement, duration: number) =>
   words.animate({ caretColor: ["transparent", "transparent"] }, duration)
 
+/** What goes in with a new line. Of words that wrap iOS thinks nothing (measured on iOS 27.3). */
+const NEW_LINE = /^insert(LineBreak|Paragraph|FromPaste)$/
+
+/**
+ * With a new line in the pill iOS moves the whole window, as that line would be under the keyboard: the field gets higher
+ * only after that. So it is a line higher, upwards, for just that moment. No frame is drawn of it, and nothing around it
+ * moves.
+ */
+function keepRoomForALine(words: HTMLTextAreaElement): () => void {
+  let back: (() => void) | undefined
+  const make = ({ inputType }: InputEvent) => {
+    back?.()
+    if (!NEW_LINE.test(inputType)) return
+    const { height, marginTop } = words.style
+    const line = getComputedStyle(words).lineHeight
+    words.style.height = `${words.offsetHeight + parseFloat(line)}px`
+    words.style.marginTop = `-${line}`
+    const late = requestAnimationFrame(() => back?.()) // nothing was written after all
+    back = () => {
+      cancelAnimationFrame(late)
+      back = undefined
+      Object.assign(words.style, { height, marginTop })
+    }
+  }
+  const done = () => back?.()
+  words.addEventListener("beforeinput", make)
+  words.addEventListener("input", done)
+  return () => {
+    done()
+    words.removeEventListener("beforeinput", make)
+    words.removeEventListener("input", done)
+  }
+}
+
 /**
  * Whether the composer is "stacked": the words on a row of their own, the buttons on a second
  * row. The rule: stack once the words wrap or hold a new line; go back only when they are
@@ -39,6 +73,8 @@ export function useComposerStacked(editor: RefObject<HTMLTextAreaElement | null>
     observer.observe(words)
     return () => observer.disconnect()
   }, [editor])
+
+  useLayoutEffect(() => (stacked || !editor.current ? undefined : keepRoomForALine(editor.current)), [editor, stacked])
 
   useLayoutEffect(() => {
     const words = editor.current

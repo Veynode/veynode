@@ -274,6 +274,36 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     expect(scrolled).toContainEqual([0, 0]);
   });
 
+  test("a page that Safari says is lower while the window is off its place is not laid out for a lower keyboard", () => {
+    stop = installKeyboard();
+    input().focus();
+    raise(384);
+    expect(cssVar("--stack-keyboard")).toBe("330px");
+    layout = 707;
+    raise(384, { offsetTop: 14 });
+    expect(cssVar("--stack-keyboard")).toBe("330px");
+  });
+
+  test("what belongs under a field comes into view with it, where there is room for both", () => {
+    const shownBy = (top: number): number[] => {
+      stop();
+      document.body.innerHTML = "";
+      stop = installKeyboard();
+      const area = scroller(document.body, { top: 0, bottom: 714, clientHeight: 714, scrollHeight: 2000 });
+      const around = document.createElement("div");
+      around.dataset["field"] = "";
+      around.style.scrollMarginBottom = "38px";
+      area.append(around);
+      const el = input("a", around);
+      for (const box of [around, el]) rects.set(box, { top, bottom: 360 });
+      el.focus();
+      raise(384);
+      return area.scrolledBy;
+    };
+    expect(shownBy(300).at(0)).toBe(360 + 38 + 16 - 384);
+    expect(shownBy(20).every((by) => by < 38)).toBe(true); // 340 of the 352 that are there
+  });
+
   test("a field is out of the keyboard's way while it takes focus, so iOS plans no pan, and back at once", () => {
     stop = installKeyboard();
     const el = input();

@@ -483,7 +483,16 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   probe.style.cssText =
     "position:fixed;left:0;top:0;width:0;height:100dvh;box-sizing:border-box;padding-bottom:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none";
   document.body.append(probe);
-  const layoutHeight = (): number => probe.getBoundingClientRect().height;
+  /**
+   * While iOS has the window off its place with the keyboard up, `100dvh` is some px short on the home screen (measured:
+   * 867 for 874). Taken for a lower keyboard, the page would be laid out for that and move the window itself, iOS be off
+   * again by that, and so on: all of the page trembled. So it is as high as it was.
+   */
+  const layoutHeight = (): number => {
+    const { height } = probe.getBoundingClientRect();
+    const isOff = ios && to > 0 && viewport.offsetTop > 1.5; // 1: where it rests there
+    return isOff && rest.width === window.innerWidth ? Math.max(height, rest.height) : height;
+  };
   const insetNow = (): number => parseFloat(getComputedStyle(probe).paddingBottom) || 0;
 
   /** Not from `scale`: the page zoom of Safari's menu is in it as well, also at rest. */
@@ -497,7 +506,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     else root.style.removeProperty("--stack-page-zoom");
   };
 
-  let rest = { width: window.innerWidth, height: layoutHeight() };
+  let rest = { width: window.innerWidth, height: probe.getBoundingClientRect().height };
   let restInset = insetNow();
 
   // ---- the animated lift ---------------------------------------------------------------------
@@ -1080,8 +1089,13 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     // the keyboard does not reach keeps its place.
     const shrink = box.bottom > height - lift ? Math.max(0, lift - shown) : 0;
     const areaBottom = Math.min(box.bottom - shrink - padBottom, height - lift) - pinned.bottom;
-    const part = partToShow(el, areaBottom - areaTop - 2 * GAP);
-    return revealDelta({ top: part.top - coming, bottom: part.bottom - coming, areaTop, areaBottom, gap: GAP });
+    const room = areaBottom - areaTop - 2 * GAP;
+    const part = partToShow(el, room);
+    // What goes with the field and stands under it, such as a line of settings, if there is room for that too.
+    const around = el.closest("[data-field]");
+    const under = around ? parseFloat(getComputedStyle(around).scrollMarginBottom) || 0 : 0;
+    const bottom = part.bottom + (part.bottom - part.top + under < room ? under : 0);
+    return revealDelta({ top: part.top - coming, bottom: bottom - coming, areaTop, areaBottom, gap: GAP });
   };
 
   const gliding = new Set<HTMLElement>();

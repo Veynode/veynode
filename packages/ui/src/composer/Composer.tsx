@@ -166,7 +166,10 @@ export function Composer({
           send()
         }}
       >
-        {top}
+        {/* It keeps its shape while the form is scaled. */}
+        <motion.div layout="position" {...morph}>
+          {top}
+        </motion.div>
         <div
           data-slot="composer-row"
           className={cn(

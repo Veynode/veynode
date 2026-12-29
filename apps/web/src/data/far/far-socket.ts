@@ -4,7 +4,7 @@ import { call } from "./call"
 /** Plays the node of another computer of the account: what a page of its own has from it, over the relay. */
 export function playFar(socket: PageSocket, computerId: string, mayGoStraight = () => true): void {
   if (socket.isClosed) return
-  const end = call(computerId, {
+  const { end, hurry } = call(computerId, {
     mayGoStraight,
     ready: (connection, sent) => {
       // As the node reads it: from no other node, and for no page of one.
@@ -20,4 +20,5 @@ export function playFar(socket: PageSocket, computerId: string, mayGoStraight = 
     closed: (code) => socket.lose(code),
   })
   socket.close = end
+  socket.giveUp = hurry
 }

@@ -188,7 +188,7 @@ export class NodeStore {
   hurry(isAsked = false): void {
     if (!this.#started) return
     if (this.#link.status === "offline") this.#wait(isAsked ? "reconnecting" : "lapse")
-    this.#link.hurry()
+    this.#link.hurry(isAsked)
   }
 
   /** The link has another status. While it tries again and again, that is still the same wait. */
@@ -749,6 +749,12 @@ if (typeof window !== "undefined") {
   }
   window.addEventListener("online", back)
   window.addEventListener("pageshow", back)
+  // Android's browsers do not say "online" behind a VPN, nor when the phone goes from Wi-Fi to its own network. Before
+  // that they may say that they have none.
+  const { connection } = navigator as Navigator & { connection?: EventTarget & { type?: string } }
+  connection?.addEventListener("typechange", () => {
+    if (connection.type !== "none" && connection.type !== "unknown") window.dispatchEvent(new Event("online"))
+  })
   document.addEventListener("visibilitychange", back)
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "hidden") return

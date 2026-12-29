@@ -1,10 +1,10 @@
 import { Button } from "@veynode/ui"
-import { VirtualList } from "@veynode/virtual-list"
 import { MinusIcon, PlusIcon } from "lucide-react"
 import { type PDFDocumentProxy, TextLayer } from "pdfjs-dist/legacy/build/pdf.mjs"
 import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 
 import type { Source } from "../../../../data/media"
+import { KeptList, useKept } from "../../left"
 import { openPdf, whyNot } from "./pdf"
 
 import "./pdf.css"
@@ -52,13 +52,13 @@ export default function PdfFile({ source, waits, instead }: PdfFileProps) {
   }, [source.key, source.version])
   if (error) return instead(whyNot(error))
   if (!open) return waits
-  return <Pages {...open} />
+  return <Pages {...open} keptAs={source.key} />
 }
 
-function Pages({ pdf, first }: { pdf: PDFDocumentProxy; first: number }) {
+function Pages({ pdf, first, keptAs }: { pdf: PDFDocumentProxy; first: number; keptAs: string }) {
   const area = useRef<HTMLDivElement>(null)
   const [room, setRoom] = useState(0)
-  const [zoom, setZoom] = useState(1)
+  const [zoom, setZoom] = useKept(`${keptAs} zoom`, 1)
   const [at, setAt] = useState(1)
   const [shapes, setShapes] = useState<ReadonlyMap<number, number>>(new Map())
   useLayoutEffect(() => {
@@ -95,7 +95,7 @@ function Pages({ pdf, first }: { pdf: PDFDocumentProxy; first: number }) {
       <div ref={area} data-part="area" tabIndex={0} aria-label="Pages" onScroll={see}>
         {width > 0 && (
           <div style={{ width: wide }}>
-            <VirtualList items={pages} height={({ height }) => height} gap={BESIDE}>
+            <KeptList keptAs={keptAs} items={pages} height={({ height }) => height} gap={BESIDE}>
               {(page) => (
                 <Page
                   pdf={pdf}
@@ -108,7 +108,7 @@ function Pages({ pdf, first }: { pdf: PDFDocumentProxy; first: number }) {
                   }}
                 />
               )}
-            </VirtualList>
+            </KeptList>
           </div>
         )}
       </div>

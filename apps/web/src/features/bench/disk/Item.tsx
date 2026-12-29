@@ -10,6 +10,8 @@ import { childOf, type Spot } from "./where"
 export type Hands = {
   /** What the ids of its items begin with. */
   label: string
+  /** Where the folder was scrolled to is kept by this. */
+  keptAs: string
   folder: Spot
   chosen: Chosen
   /** A tap chooses one more, as others are chosen already. */

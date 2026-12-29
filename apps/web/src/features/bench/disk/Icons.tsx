@@ -1,8 +1,9 @@
 import type { DiskEntry } from "@veynode/protocol"
-import { heightSample, VirtualList, type VirtualListHandle } from "@veynode/virtual-list"
+import { heightSample, type VirtualListHandle } from "@veynode/virtual-list"
 import { type ReactNode, type Ref, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import type { Place } from "../../../data/nodes"
+import { KeptList } from "../left"
 import { type Hands, Item, type ViewHandle } from "./Item"
 import { NameInTwo } from "./Name"
 import { NameField } from "./NameField"
@@ -90,43 +91,49 @@ export function DiskIcons({
   const names = new Set(hands.chosen.names)
   return (
     <div ref={box} data-part="list" role="listbox" aria-label="Files" aria-multiselectable>
-      <VirtualList
-        ref={list}
-        items={rows.map((row) => ({
-          ...row,
-          room,
-          chosen: row.cells.map(({ name }) => (names.has(name) ? "1" : "0")).join(""),
-          ...(row.cells.some(({ name }) => name === hands.naming?.name) && { naming: hands.naming }),
-        }))}
-        samples={samples}
-        height={(_row, _width, by) => by.row}
-      >
-        {({ cells, room, chosen, naming }) => (
-          <div data-part="cells" style={{ gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))` }}>
-            {cells.map((entry, i) => (
-              <Item key={entry.name} entry={entry} hands={hands} isOption>
-                <Cell
-                  name={entry.name}
-                  title={
-                    naming?.name !== entry.name ? (
-                      <NameInTwo name={entry.name} room={room} />
-                    ) : naming.to === undefined ? (
-                      <NameField name={entry.name} onName={hands.onName} />
-                    ) : (
-                      <NameInTwo name={naming.to} room={room} />
-                    )
-                  }
-                  isChosen={chosen[i] === "1"}
-                  isHidden={entry.hidden === true}
-                  onPick={() => hands.onChoose(entry.name, "too")}
-                >
-                  <Thumb place={place} path={childOf(hands.folder.path, entry.name)} entry={entry} size={72} />
-                </Cell>
-              </Item>
-            ))}
-          </div>
-        )}
-      </VirtualList>
+      {/* It opens with its rows, or it could not open at one of them. */}
+      {across > 0 && (
+        <KeptList
+          ref={list}
+          keptAs={hands.keptAs}
+          // In another width, or as a list, a row began with another one.
+          rowOf={(name) => rows.find(({ cells }) => cells.some((one) => one.name === name))?.id}
+          items={rows.map((row) => ({
+            ...row,
+            room,
+            chosen: row.cells.map(({ name }) => (names.has(name) ? "1" : "0")).join(""),
+            ...(row.cells.some(({ name }) => name === hands.naming?.name) && { naming: hands.naming }),
+          }))}
+          samples={samples}
+          height={(_row, _width, by) => by.row}
+        >
+          {({ cells, room, chosen, naming }) => (
+            <div data-part="cells" style={{ gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))` }}>
+              {cells.map((entry, i) => (
+                <Item key={entry.name} entry={entry} hands={hands} isOption>
+                  <Cell
+                    name={entry.name}
+                    title={
+                      naming?.name !== entry.name ? (
+                        <NameInTwo name={entry.name} room={room} />
+                      ) : naming.to === undefined ? (
+                        <NameField name={entry.name} onName={hands.onName} />
+                      ) : (
+                        <NameInTwo name={naming.to} room={room} />
+                      )
+                    }
+                    isChosen={chosen[i] === "1"}
+                    isHidden={entry.hidden === true}
+                    onPick={() => hands.onChoose(entry.name, "too")}
+                  >
+                    <Thumb place={place} path={childOf(hands.folder.path, entry.name)} entry={entry} size={72} />
+                  </Cell>
+                </Item>
+              ))}
+            </div>
+          )}
+        </KeptList>
+      )}
     </div>
   )
 }

@@ -16,13 +16,14 @@ import { VirtualList } from "@veynode/virtual-list"
 import { type ComponentType, lazy, type ReactNode, Suspense, useEffect, useState } from "react"
 
 import { diskMediaQuery, type Source, sourceOnDisk } from "../../../data/media"
-import type { Place } from "../../../data/nodes"
+import { type Place, placeKey } from "../../../data/nodes"
 import { didNotCome } from "../../../data/streams"
 import { type MediaFile, mediaIn, noPreview, type ReadAs, readAs, readIn, tooLargeToPlay } from "../file/no-preview"
 import { LINE, lineHeight, lineSamples } from "../file/line-heights"
 import { linesOf } from "../file/places"
 import { MOST_SAVED } from "../file/saved-as"
 import { followLinks } from "../follow-links"
+import { OpenPicture } from "./OpenPicture"
 import { LARGE, Thumb } from "./Preview"
 import { aboutQuery, lookQuery, useStays } from "./queries"
 import { kindOf, nameOf, weightOf } from "./where"
@@ -126,7 +127,11 @@ function Shown(props: LookedProps & { why?: string }) {
     ) : /\.[ct]sv$/i.test(name) ? (
       <Suspense fallback={<Waits {...props} />}>
         <Read wish={TABLE} onWish={props.onWish}>
-          <CsvTable path={path} text={data.cut ? data.text.slice(0, data.text.lastIndexOf("\n")) : data.text} />
+          <CsvTable
+            keptAs={`${placeKey(place)} ${path}`}
+            path={path}
+            text={data.cut ? data.text.slice(0, data.text.lastIndexOf("\n")) : data.text}
+          />
         </Read>
       </Suspense>
     ) : (
@@ -153,16 +158,18 @@ function Picture({
     return <Card {...{ place, path, entry, ...(onWish && { onWish }) }} says="This picture cannot be shown" />
   return (
     <div data-part="looked">
-      <img
-        src={`data:${mimeType};base64,${data}`}
-        alt={entry.name}
-        draggable={false}
-        onError={() => setBroken(true)}
-        onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) => {
-          // An SVG may only say its shape, or nothing.
-          if (width > 0 && height > 0) onWish?.(of ?? { width, height })
-        }}
-      />
+      <OpenPicture place={place} path={path} name={nameOf(entry.name)}>
+        <img
+          src={`data:${mimeType};base64,${data}`}
+          alt={entry.name}
+          draggable={false}
+          onError={() => setBroken(true)}
+          onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) => {
+            // An SVG may only say its shape, or nothing.
+            if (width > 0 && height > 0) onWish?.(of ?? { width, height })
+          }}
+        />
+      </OpenPicture>
     </div>
   )
 }

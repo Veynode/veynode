@@ -1,9 +1,10 @@
 import { dayAndTimeOf, fileSticker, Sticker } from "@veynode/ui"
-import { heightSample, VirtualList, type VirtualListHandle } from "@veynode/virtual-list"
+import { heightSample, type VirtualListHandle } from "@veynode/virtual-list"
 import { useAtom } from "jotai"
 import { CheckIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react"
 import { type CSSProperties, type ReactNode, type Ref, useImperativeHandle, useRef } from "react"
 
+import { KeptList } from "../left"
 import { type Hands, idOf, Item, type ViewHandle } from "./Item"
 import { Name } from "./Name"
 import { NameField } from "./NameField"
@@ -117,8 +118,9 @@ export function DiskRows({
   const names = new Set(hands.chosen.names)
   return (
     <div data-part="list">
-      <VirtualList
+      <KeptList
         ref={list}
+        keptAs={hands.keptAs}
         items={entries.map((entry, i) => ({
           ...entry,
           id: entry.name,
@@ -160,7 +162,7 @@ export function DiskRows({
             />
           </Item>
         )}
-      </VirtualList>
+      </KeptList>
     </div>
   )
 }

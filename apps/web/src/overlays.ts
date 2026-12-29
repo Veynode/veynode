@@ -68,6 +68,11 @@ export const overlays = {
     view: later(async () => (await import("./features/bench/disk/dialogs")).DiskSeveralDialog, WAITING),
   },
   "disk-look": { view: later(async () => (await import("./features/bench/disk/dialogs")).DiskLookDialog, WAITING) },
+  "disk-picture": {
+    view: later(async () => (await import("./features/bench/disk/DiskPicture")).DiskPictureOverlay, null),
+    paged: true,
+    bare: true,
+  },
   "disk-go": {
     view: later(async () => (await import("./features/bench/disk/dialogs")).DiskGoDialog, WAITING),
     alert: true,

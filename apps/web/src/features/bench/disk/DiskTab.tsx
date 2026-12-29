@@ -65,6 +65,7 @@ import type { Tab } from "../look"
 import { paramOf } from "../tab-menu"
 import { useOpenTab } from "../use-tabs"
 import { useTalk } from "../use-talk"
+import { wasScrolled } from "../left"
 import { useFollowed } from "../queries"
 import { type Over, pullBand, startsBand, sweepOver } from "./band"
 import { type Chosen, choose, NOTHING, step, stepRow, stillThere, useChosen } from "./chosen"
@@ -78,6 +79,7 @@ import { DiskGallery } from "./Gallery"
 import { DiskIcons } from "./Icons"
 import { type Hands, idOf, type ViewHandle } from "./Item"
 import { DiskRows, RowsHead, SORT_NAMES } from "./Rows"
+import { DiskTabContext } from "./OpenPicture"
 import { Look, lookingAtom } from "./Look"
 import { Shelf } from "./Shelf"
 import { canBrowse, placesQuery, showNow, useShowsNow } from "./queries"
@@ -190,17 +192,19 @@ export function DiskTab({ session, tab }: { session: Session; tab: Tab<"disk"> }
       <div data-part="folder">
         <HeldDrops />
         {place ? (
-          <FolderOf
-            key={placeKey(place)}
-            session={session}
-            tab={key}
-            own={own}
-            place={place}
-            path={path}
-            trail={trail}
-            onGo={go}
-            opens={openFolder}
-          />
+          <DiskTabContext value={key}>
+            <FolderOf
+              key={placeKey(place)}
+              session={session}
+              tab={key}
+              own={own}
+              place={place}
+              path={path}
+              trail={trail}
+              onGo={go}
+              opens={openFolder}
+            />
+          </DiskTabContext>
         ) : (
           <Empty title="This computer is not in your account any more" sticker="monitor" state="gone">
             <Button variant="outline" onClick={() => go({ place: own, path: session.cwd })}>
@@ -244,6 +248,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   const chosen = useMemo(() => (data ? stillThere(kept, new Set(names)) : kept), [data, kept, names])
   const pathsOf = (names: string[], folder = path) => topsOf(names).map((name) => childOf(folder, name))
   const paths = pathsOf(chosen.names)
+  const keptAs = (folder: string) => `disk ${tab} ${on} ${folder}`
   const list = useRef<ViewHandle>(null)
   const box = useRef<HTMLDivElement>(null)
   const put = usePut()
@@ -296,7 +301,14 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     keepsKeys.current = true
   }
   // What is chosen is to be seen in another view too.
-  const showChosen = useEffectEvent(() => chosen.last !== undefined && list.current?.scrollTo(chosen.last))
+  const lastView = useRef<View>(undefined)
+  const showChosen = useEffectEvent(() => {
+    const isOther = lastView.current !== undefined && lastView.current !== view
+    lastView.current = view
+    // A tab that is in front again opens where it was left.
+    if (!isOther && view !== "gallery" && wasScrolled(keptAs(path))) return
+    if (chosen.last !== undefined) list.current?.scrollTo(chosen.last)
+  })
   useEffect(() => void showChosen(), [view])
 
   const enter = (folder: string) => onGo({ place, path: folder })
@@ -533,6 +545,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   })
   const handsOf = (folder: string, all: DiskEntry[], there: Chosen): Hands => ({
     label: folder === path ? tab : `${tab} ${folder}`,
+    keptAs: keptAs(folder),
     folder: { on, path: folder },
     chosen: there,
     isPicking: phone || there.names.length > 0,

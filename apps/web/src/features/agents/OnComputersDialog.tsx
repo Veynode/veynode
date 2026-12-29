@@ -21,7 +21,7 @@ import { Missing } from "../../shell/Missing"
 import { useSessionOf } from "../../shell/use-session-of"
 import { computerName, folderName, ON_COMPUTERS } from "./folder-name"
 import { canSay, onComputersQuery } from "./project-query"
-import { newestFor, standingsTo } from "./project-state"
+import { newestFor, type Standing, standingsTo } from "./project-state"
 import { awayWords, ownWords, wordsOf } from "./project-words"
 import { useContinue } from "./use-continue"
 
@@ -54,8 +54,11 @@ export const OnComputersDialog: OverlayComponent = ({ overlay, close }) => {
     if (!canSay(place)) return "Cannot say: Veynode is older there"
     if (waits) return "Looking"
     if (key === own && mine) {
-      const behind = newest === undefined || rivals.length > 0 ? 0 : (standings[newest]?.ahead ?? 0)
-      return ownWords(mine.state, behind)
+      const apart = Object.values(standings).filter(({ is }) => is === "both")
+      // With several there is no one number: each of them says its own.
+      const next: Standing | undefined =
+        newest !== undefined && rivals.length === 0 ? standings[newest] : apart.length === 1 ? apart[0] : undefined
+      return ownWords(mine.state, { ahead: next?.behind, behind: next?.ahead })
     }
     if (data === null) return key === own ? "Not in a Git repository with a commit" : "Cannot be compared"
     if (data?.absent.includes(key)) return "Not on this computer"
@@ -84,7 +87,7 @@ export const OnComputersDialog: OverlayComponent = ({ overlay, close }) => {
                   </ItemMedia>
                   <ItemContent className="min-w-0">
                     <ItemTitle>{computerName(place)}</ItemTitle>
-                    <span data-slot="item-description" className="text-muted-foreground">
+                    <span data-slot="item-description" className="whitespace-normal text-muted-foreground">
                       {wordsFor(place)}
                     </span>
                     {isNewest && <ChatName id={seen[key]!.state.chat} />}

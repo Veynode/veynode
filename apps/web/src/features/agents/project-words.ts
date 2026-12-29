@@ -33,10 +33,17 @@ export function wordsOf(state: ProjectState, { is, ahead = 0, behind = 0 }: Stan
     .join(" · ")
 }
 
-/** The one that is compared with. `behind`: how many commits the newest has more. */
-export const ownWords = ({ changes, changedAt }: ProjectState, behind: number): string =>
+/** The one that is compared with: next to the newest, or to the one that has something else. */
+export const ownWords = (
+  { changes, changedAt }: ProjectState,
+  { ahead = 0, behind = 0 }: Pick<Standing, "ahead" | "behind">,
+) =>
   [
-    [behind > 0 && `${several(behind, "commit")} behind`, changes > 0 && uncommitted(changes)]
+    [
+      ahead > 0 && `${several(ahead, "commit")} ahead`,
+      behind > 0 && `${several(behind, "commit")} behind`,
+      changes > 0 && uncommitted(changes),
+    ]
       .filter(Boolean)
       .join(", ") || "Nothing to commit",
     changes > 0 && changedAt !== undefined && agoOf(changedAt),

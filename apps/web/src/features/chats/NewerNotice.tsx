@@ -200,7 +200,7 @@ function Where({ from, chat, place, path, target, disabled, onChoose }: WherePro
           <DropdownMenuTrigger render={arrow}>
             <ChevronDownIcon />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" side="top" className="w-88">
+          <DropdownMenuContent align="end" side="top" className="w-104">
             {ways.map(({ name, says, icon, to }) => (
               <DropdownMenuItem key={to.into} onClick={() => choose(to)}>
                 {icon}

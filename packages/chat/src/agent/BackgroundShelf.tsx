@@ -46,7 +46,7 @@ type Line = {
 
 /**
  * What the agent does in the background, the goal it has, when it goes on by itself, and what it uses now, in one line on
- * the upper edge of the composer: put it right above that. Pressed, it opens the list. It rises and goes down again, and the talk goes with it.
+ * the upper edge of the composer: put it right above that. Pressed, it opens the list. It rises and goes down again in a room that is always there: the talk stays where it is.
  */
 export function BackgroundShelf({
   tasks: running,
@@ -145,43 +145,45 @@ export function BackgroundShelf({
   )
   return (
     <div data-slot="background-shelf" data-shown={isShown || undefined} inert={!isShown}>
-      {hasLine ? (
-        <div data-slot="background">{instead?.line}</div>
-      ) : (
-        <>
-          {hasTasks && (
-            <button
-              ref={button}
-              type="button"
-              data-slot="background"
-              aria-haspopup="dialog"
-              aria-expanded={open}
-              data-goal={mark === "goal" || said.isShort || undefined}
-              aria-label={alsoFailed > 0 ? `${words}, ${alsoFailed} failed` : words}
-              onMouseDown={keepWriting}
-              onClick={() => setOpen(!open)}
-            >
-              {mark === "goal" ? (
-                <TargetIcon />
-              ) : mark === "wake" ? (
-                <ClockIcon />
-              ) : mark === "waiting" ? (
-                <span data-slot="state-mark">
-                  <span data-state-dot="waiting" />
-                </span>
-              ) : (
-                <StateMark state={mark} />
-              )}
-              {/* The name of what is used needs the room, on a phone above all. */}
-              <span>{used.length > 0 || said.isShort ? words.replace(" in background", "") : words}</span>
-              {alsoFailed > 0 && <i />}
-            </button>
-          )}
-          {used.map((one) => (
-            <UsingItem key={one.id} {...one} isAlone={!hasTasks && used.length === 1} />
-          ))}
-        </>
-      )}
+      <div data-slot="background-line">
+        {hasLine ? (
+          <div data-slot="background">{instead?.line}</div>
+        ) : (
+          <>
+            {hasTasks && (
+              <button
+                ref={button}
+                type="button"
+                data-slot="background"
+                aria-haspopup="dialog"
+                aria-expanded={open}
+                data-goal={mark === "goal" || said.isShort || undefined}
+                aria-label={alsoFailed > 0 ? `${words}, ${alsoFailed} failed` : words}
+                onMouseDown={keepWriting}
+                onClick={() => setOpen(!open)}
+              >
+                {mark === "goal" ? (
+                  <TargetIcon />
+                ) : mark === "wake" ? (
+                  <ClockIcon />
+                ) : mark === "waiting" ? (
+                  <span data-slot="state-mark">
+                    <span data-state-dot="waiting" />
+                  </span>
+                ) : (
+                  <StateMark state={mark} />
+                )}
+                {/* The name of what is used needs the room, on a phone above all. */}
+                <span>{used.length > 0 || said.isShort ? words.replace(" in background", "") : words}</span>
+                {alsoFailed > 0 && <i />}
+              </button>
+            )}
+            {used.map((one) => (
+              <UsingItem key={one.id} {...one} isAlone={!hasTasks && used.length === 1} />
+            ))}
+          </>
+        )}
+      </div>
       {phone ? (
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent className="gap-3">

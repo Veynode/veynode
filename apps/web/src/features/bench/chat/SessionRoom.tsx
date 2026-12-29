@@ -202,7 +202,8 @@ export function SessionRoom({ session, modelInside = false, action, other }: Ses
             chat={sessionId}
             action={action}
             composer={
-              <div ref={composer}>
+              // Where nothing of it is, such as the room of the shelf, the talk can be touched.
+              <div ref={composer} className="pointer-events-none! *:pointer-events-auto">
                 <ComputersNotAllowed sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
                 {!isSide && <SideChatNotice sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />}
                 <FindInstead session={session} />

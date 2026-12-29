@@ -689,7 +689,8 @@ test("a computer that knows no pause goes on telling a hidden page", async () =>
 })
 
 /** Eight sessions stay read: these, and three that a test is about. */
-const OTHERS = ["1", "2", "3", "4", "5"]
+/** With three more they are as many as stay read (`KEPT` of open-sessions.ts). */
+const OTHERS = Array.from({ length: 21 }, (_, i) => String(i))
 
 /** Someone looks at the session. The node answers with what is asked for, of two entries. */
 async function look(store: NodeStore, socket: FakeSocket, sessionId: string) {

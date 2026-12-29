@@ -293,6 +293,9 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
                         // Another program works in it, which cannot be stopped from here.
                         onSendNow: state.worksElsewhere ? undefined : sendNow,
                         onTakeLater: (id) => void takeBack([id]),
+                        move: session.move,
+                        onStay: () =>
+                          void there.request("session/stay", { sessionId }).catch((error: Error) => tell(error)),
                       }}
                       commands={state.commands}
                       shining={wordsThatShine(state.config)}

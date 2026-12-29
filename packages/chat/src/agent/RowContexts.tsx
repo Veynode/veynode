@@ -5,6 +5,8 @@ import { RETRYING } from "./failures"
 import {
   ChangeModelContext,
   ChatContext,
+  type DrawComputer,
+  DrawComputerContext,
   type GoOn,
   GoOnContext,
   type OnRetry,
@@ -44,6 +46,8 @@ export type RowParts = {
   sent?: SentActions | undefined
   /** Goes to another chat. Keep it the same function. */
   onChat?: ((id: string) => void) | undefined
+  /** Draws the icon of the computer a chat went to or came from. Keep it the same function. */
+  drawComputer?: DrawComputer | undefined
   /** Opens what chooses the model. Without it there is none to choose. */
   onChangeModel?: (() => void) | undefined
   /** Without it the session cannot go on by itself after a limit. */
@@ -88,6 +92,7 @@ export function RowContexts({
   onShown,
   sent,
   onChat,
+  drawComputer,
   children,
 }: Pick<
   RowParts,
@@ -105,6 +110,7 @@ export function RowContexts({
   | "onShown"
   | "sent"
   | "onChat"
+  | "drawComputer"
 > & {
   items: Timeline["items"]
   children: ReactNode
@@ -125,7 +131,9 @@ export function RowContexts({
                         <OpenMediaContext value={onMedia ?? null}>
                           <OpenShownContext value={onShown ?? null}>
                             <SentActionsContext value={sent ?? null}>
-                              <ChatContext value={onChat ?? null}>{children}</ChatContext>
+                              <ChatContext value={onChat ?? null}>
+                                <DrawComputerContext value={drawComputer ?? null}>{children}</DrawComputerContext>
+                              </ChatContext>
                             </SentActionsContext>
                           </OpenShownContext>
                         </OpenMediaContext>

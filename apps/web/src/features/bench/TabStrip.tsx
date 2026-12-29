@@ -28,7 +28,15 @@ import {
 import { useLift } from "../../shell/use-lift"
 import { CLOSE, CLOSE_OTHERS, CLOSE_RIGHT, othersOf, REOPEN, rightOf } from "./tab-menu"
 
-export type StripTab = { id: string; title: string; icon: ReactNode; count?: number | undefined; mark?: ReactNode }
+export type StripTab = {
+  id: string
+  title: string
+  icon: ReactNode
+  count?: number | undefined
+  mark?: ReactNode
+  /** What its element says of the files that it takes: `dropsAt`. */
+  drop?: Record<`data-${string}`, string | undefined> | undefined
+}
 
 /** So much of the next tab is seen beside the one in front. */
 const EDGE = 20
@@ -353,6 +361,7 @@ function Tab(props: TabProps) {
         role="tab"
         data-slot="tab"
         data-tab={tab.id}
+        {...tab.drop}
         aria-selected={selected}
         aria-label={tab.title}
         title={tab.title}

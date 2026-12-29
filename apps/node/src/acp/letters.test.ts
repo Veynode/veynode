@@ -60,6 +60,13 @@ test("who asked hears once that it is done, and the answer is not asked for in r
   ]);
 });
 
+test("one that goes on at another computer is not begun here once more", () => {
+  const { letters, chats, heard } = setup("a", "b");
+  Object.assign(chats.get("b")!, { goneTo: "on Mini as “B”" });
+  expect(() => letters.send("a", "b", "look", true)).toThrow("on Mini");
+  expect(heard).toEqual([]);
+});
+
 test("one that the person stopped is not woken, and one that is gone keeps nobody from hearing it", () => {
   const { letters, chats, heard } = setup("a", "b", "c", "d");
   for (const id of ["a", "b", "c"]) letters.send(id, "d", "look", true);

@@ -54,7 +54,7 @@ import { Names } from "./names";
 import { loadRecorder, RecordedCast, recorderSwitches } from "./recorder";
 import { Peek } from "./peek";
 import { ACTIVATOR, APP_ID, type Line, nameApp } from "./windows-shell";
-import { letsIn, NotLinked, usedAt, YourBrowser } from "./yours";
+import { letsIn, NotLinked, portIn, usedAt, YourBrowser } from "./yours";
 
 /** Who shows the page of a tab. */
 export type Viewer = {
@@ -340,6 +340,11 @@ export class WebPages {
   #isWanted(id: string, found: { id: string }[] = this.#found()): boolean {
     if (!found.some((one) => YOURS_ENGINE + one.id === id)) return false;
     return this.#config().engine === id || [...this.#tabs.values()].some(({ wants }) => wants === id);
+  }
+
+  /** Where agent-browser finds a page, and the person's own browsers let programs in. */
+  get ports(): number[] {
+    return [...(this.agentBrowser?.ports ?? []), ...this.#found().flatMap(({ folder }) => portIn(folder) ?? [])];
   }
 
   /**

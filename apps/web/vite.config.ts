@@ -246,41 +246,45 @@ const ONLY_GATEWAY = /\/src\/(data\/far|features\/gate)\//
 const serviceWorker: Plugin = {
   name: "veynode:service-worker",
   apply: "build",
-  async generateBundle(_, bundle) {
-    if (this.environment.name !== "client") return
-    const isHosted = this.environment.config.base !== "/"
-    const files = new Set(Object.keys(bundle).filter((name) => name.endsWith(".css")))
-    const gatewayFiles = new Set<string>()
-    const addTo = (list: Set<string>, name: string) => {
-      const chunk = bundle[name]
-      if (chunk?.type !== "chunk" || files.has(name) || list.has(name)) return
-      if (list === files && !isHosted && ONLY_GATEWAY.test(chunk.facadeModuleId ?? "")) return
-      list.add(name)
-      chunk.imports.forEach((other) => addTo(list, other))
-      if (chunk.isEntry) chunk.dynamicImports.forEach((other) => addTo(list, other))
-    }
-    const chunks = Object.values(bundle).filter((file) => file.type === "chunk")
-    // The terminal's too: a page that is open while Veynode is updated finds its own only here.
-    for (const chunk of chunks) if (chunk.isEntry || chunk.name === "screen") addTo(files, chunk.fileName)
-    // Also the other ways to sign in, and what makes the keys: whoever is signed out on a page of the build before finds
-    // them only here. By the modules, as the build puts several into a chunk and calls it after one of them.
-    const isForSignIn = (id: string) => /\/(shell\/SignIn\.tsx|crypto\/src\/secrets\.ts)$/.test(id)
-    for (const { isEntry, moduleIds, dynamicImports } of chunks)
-      if (isEntry || moduleIds.some(isForSignIn))
-        dynamicImports.forEach((name) => addTo(isHosted ? files : gatewayFiles, name))
-    for (const chunk of chunks)
-      if (!files.has(chunk.fileName)) chunk.viteMetadata?.importedCss.forEach((name) => files.delete(name))
-    const FILES = [...files].toSorted()
-    const GATEWAY_FILES = [...gatewayFiles].toSorted()
-    const { code } = await transformWithOxc(await readFile(WORKER, "utf8"), WORKER.pathname)
-    const BUILD = createHash("sha256")
-      // All the files, as the document says where each is, and none of FILES does. And the policy: it is kept with that.
-      .update(JSON.stringify([FILES, GATEWAY_FILES, Object.keys(bundle).toSorted(), code, policyOf([])]))
-      .digest("hex")
-      .slice(0, 12)
-    const given = Object.entries({ BUILD, FILES, GATEWAY_FILES })
-    const source = [...given.map(([name, value]) => `const ${name} = ${JSON.stringify(value)}`), code].join("\n")
-    this.emitFile({ type: "asset", fileName: "sw.js", source })
+  generateBundle: {
+    // Vite takes out scripts that only had styles in them: with one that is not there no browser takes the worker.
+    order: "post",
+    async handler(_, bundle) {
+      if (this.environment.name !== "client") return
+      const isHosted = this.environment.config.base !== "/"
+      const files = new Set(Object.keys(bundle).filter((name) => name.endsWith(".css")))
+      const gatewayFiles = new Set<string>()
+      const addTo = (list: Set<string>, name: string) => {
+        const chunk = bundle[name]
+        if (chunk?.type !== "chunk" || files.has(name) || list.has(name)) return
+        if (list === files && !isHosted && ONLY_GATEWAY.test(chunk.facadeModuleId ?? "")) return
+        list.add(name)
+        chunk.imports.forEach((other) => addTo(list, other))
+        if (chunk.isEntry) chunk.dynamicImports.forEach((other) => addTo(list, other))
+      }
+      const chunks = Object.values(bundle).filter((file) => file.type === "chunk")
+      // The terminal's too: a page that is open while Veynode is updated finds its own only here.
+      for (const chunk of chunks) if (chunk.isEntry || chunk.name === "screen") addTo(files, chunk.fileName)
+      // Also the other ways to sign in, and what makes the keys: whoever is signed out on a page of the build before finds
+      // them only here. By the modules, as the build puts several into a chunk and calls it after one of them.
+      const isForSignIn = (id: string) => /\/(shell\/SignIn\.tsx|crypto\/src\/secrets\.ts)$/.test(id)
+      for (const { isEntry, moduleIds, dynamicImports } of chunks)
+        if (isEntry || moduleIds.some(isForSignIn))
+          dynamicImports.forEach((name) => addTo(isHosted ? files : gatewayFiles, name))
+      for (const chunk of chunks)
+        if (!files.has(chunk.fileName)) chunk.viteMetadata?.importedCss.forEach((name) => files.delete(name))
+      const FILES = [...files].toSorted()
+      const GATEWAY_FILES = [...gatewayFiles].toSorted()
+      const { code } = await transformWithOxc(await readFile(WORKER, "utf8"), WORKER.pathname)
+      const BUILD = createHash("sha256")
+        // All the files, as the document says where each is, and none of FILES does. And the policy: it is kept with that.
+        .update(JSON.stringify([FILES, GATEWAY_FILES, Object.keys(bundle).toSorted(), code, policyOf([])]))
+        .digest("hex")
+        .slice(0, 12)
+      const given = Object.entries({ BUILD, FILES, GATEWAY_FILES })
+      const source = [...given.map(([name, value]) => `const ${name} = ${JSON.stringify(value)}`), code].join("\n")
+      this.emitFile({ type: "asset", fileName: "sw.js", source })
+    },
   },
 }
 

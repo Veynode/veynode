@@ -8,13 +8,13 @@ import { wantDock } from "./dock";
 import { bringSignIns, keepSignIns } from "./kept";
 import { Pipe } from "./pipe";
 import { notify } from "./notices";
-import { closeWindow, isOpen, keepPlace, openNotice, openWindow, sayInWindow, setMenu } from "./seen";
+import { closeWindows, isOpen, keepPlace, openNotice, openWindow, sayInWindow, setMenu } from "./seen";
 import { forgetSites, signOut, sites } from "./sites";
 import { awaitStray, identify } from "./taskbar";
 import { Unseen } from "./unseen";
 
 /**
- * What Electron runs: the window of `vn desktop`, and the web pages that others watch from elsewhere. The node starts it
+ * What Electron runs: the windows of `vn desktop`, and the web pages that others watch from elsewhere. The node starts it
  * when there is something to show, and ends it: see bench/web/pages.ts.
  */
 app.setName("Veynode");
@@ -91,10 +91,10 @@ function press(notice: Notice): void {
 app.on("activate", () => isOpen() || pipe.tell("Veynode.windowWanted", {}));
 app.on("window-all-closed", () => {});
 app.on("before-quit", (event) => {
-  // Somebody watches a page from elsewhere: only the window goes.
+  // Somebody watches a page from elsewhere: only the windows go.
   if (over || unseen.isEmpty || !isOpen()) return;
   event.preventDefault();
-  closeWindow();
+  closeWindows();
 });
 void app.whenReady().then(() => {
   setMenu();

@@ -2,7 +2,7 @@ import type { DesktopPicture } from "./messages";
 import type { Notice } from "./notices";
 
 /**
- * What the window of `vn desktop` gives the web app in it, as `window.veynode`. The app shows web pages in it itself, in
+ * What a window of `vn desktop` gives the web app in it, as `window.veynode`. The app shows web pages in it itself, in
  * `<webview>`s; to all else in a window it is in a browser like any other. `page`: the id such a webview has.
  */
 export type WindowBridge = {
@@ -26,6 +26,8 @@ export type WindowBridge = {
   listen: (hear: (said: WindowSaid) => void) => () => void;
   /** Hears what was pressed outside of the window, also what has opened it. Returns what ends that. */
   onNoticePressed: (open: (notice: Notice) => void) => () => void;
+  /** Shows a chat in a window of its own: in one that has it already, or in a new one at this address of the app. */
+  openWindow: (path: string, sessionId: string) => void;
   /**
    * Where in the page the picture of a `shot` belongs: it flies there. Done when it is there, or if nothing
    * flies. Undefined: it has no place, and fades.

@@ -8,11 +8,14 @@ import {
   type PromptContent,
   type ScheduledTask,
   type Session,
+  type SessionEvent,
+  type SessionState,
   type SignInPage,
 } from "@veynode/protocol";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { nextTitle } from "../bench/terminals";
 import { wslLine } from "../bench/wsl";
@@ -52,7 +55,7 @@ const MOST_RECALLED = 100;
 const MOST_RECALLED_CHATS = 5;
 
 /** What Global can open by itself. An App only by its entry: the others are of a conversation. */
-const ALONE: ReadonlySet<Params<"bench/open">["kind"]> = new Set(["entry", "web", "terminal", "desktop"]);
+const ALONE: ReadonlySet<Params<"bench/open">["kind"]> = new Set(["entry", "web", "terminal", "desktop", "disk"]);
 
 /**
  * A chat as the node finds it when it starts. What it did in the background ended with the node, and one from before the
@@ -452,8 +455,27 @@ export class Sessions {
     return id;
   }
 
+  /** The folders of all chats and terminals, the one used last first. */
+  foldersUsed(): string[] {
+    const used = this.list().filter(({ noFolder }) => !noFolder);
+    return used.toSorted((a, b) => b.updatedAt - a.updatedAt).map(({ cwd }) => cwd);
+  }
+
+  /** What of a chat does not go along to another computer, in words. */
+  async staysOf(id: string): Promise<string[]> {
+    const sides = this.list().filter(({ parentSessionId }) => parentSessionId === id);
+    const tasks = this.#around.scheduled.all().filter(({ chat, next }) => chat === id && next !== undefined);
+    return [
+      ...(await this.withAgent(id).stays()),
+      ...sides.map(({ title }) => `the side chat “${title}”`),
+      ...tasks.map(({ name }) => `the scheduled task “${name}”`),
+    ];
+  }
+
   /** Has a scheduled task go on in a chat that is there. `run`: the id of what is sent. */
   goOnIn(chat: string, text: string, run: string): string {
+    const { goneTo } = this.withAgent(chat);
+    if (goneTo !== undefined) throw new Error(`Its chat goes on ${goneTo} now. Schedule it there`);
     this.withAgent(chat).promptDue([{ type: "text", text }], run);
     return chat;
   }
@@ -638,7 +660,8 @@ export class Sessions {
   openTab(params: Params<"bench/open">, isAway = false): string | Promise<string> {
     const session = this.get(params.sessionId);
     const { bench, apps, terminals } = session;
-    if (session === this.global && !ALONE.has(params.kind)) throw new Error("This needs a chat");
+    const isChosen = params.kind === "file" && params.chosen === true;
+    if (session === this.global && !ALONE.has(params.kind) && !isChosen) throw new Error("This needs a chat");
     if (params.kind === "blank") return bench.open({ id: `blank-${crypto.randomUUID()}`, kind: "blank" });
     if (params.kind === "own") {
       const { app, instead } = params;
@@ -651,7 +674,12 @@ export class Sessions {
       const { of, name, instead } = params;
       return bench.open({ id: `screen-${of}`, kind: "screen", of, name }, instead);
     }
-    if (params.kind === "file") return session.openFile(params.path, params.instead);
+    if (params.kind === "disk") {
+      const { path, of, instead } = params;
+      const tab = { id: `disk-${crypto.randomUUID()}`, kind: "disk", path, ...(of !== undefined && { of }) } as const;
+      return bench.open(tab, instead);
+    }
+    if (params.kind === "file") return session.openFile(params.path, params.instead, isChosen);
     if (params.kind === "terminal") {
       const { instead, signsInTo } = params;
       if (signsInTo === undefined)
@@ -757,6 +785,65 @@ export class Sessions {
     return { session: added.session, prompt };
   }
 
+  /** A chat from another computer goes on here, in this folder. Its agent, or another one of here, is told all of it. */
+  take(
+    { from, title, agent, by, config, icon, files, named }: Params<"session/take">,
+    { cwd, top, log, left }: { cwd: string; top: string; log: string; left: string[] },
+  ): Session {
+    const here = this.#agents.installed();
+    const isHere = (wanted: string | undefined) => here.find(({ id }) => id === wanted);
+    const program = this.#programOf((isHere(by) ?? isHere(agent) ?? here[0])?.id ?? agent);
+    const now = Date.now();
+    const id = crypto.randomUUID();
+    const record: SessionRecord = {
+      session: { id, agent: program.id, cwd, title, icon, status: "idle", createdAt: now, updatedAt: now },
+      renamed: true,
+      agentSessionId: null,
+      seen: 0,
+      // What another agent is set to means nothing to this one, least of all what it may do.
+      state: { config: program.id === agent ? (config as SessionState["config"]) : [], commands: [], usage: null },
+    };
+    try {
+      this.#store.receive(
+        id,
+        files,
+        renamed(log, [[named.files, this.#store.filesOf(id)], ...named.tops.map((one) => [one, top] as const)]),
+      );
+      this.#store.save(record);
+      const added = this.#add(program, record);
+      added.begunFrom({ id: from.sessionId, title }, { computer: from.computer, left });
+      this.#listener.onSession(added.session);
+      added.prepare();
+      return added.session;
+    } catch (error) {
+      if (this.#sessions.has(id)) this.remove(id);
+      else this.#store.remove(id);
+      throw error;
+    }
+  }
+
+  /** The same for a chat that was here before: `log` has what was said since, and it goes on where it was. */
+  takeBack(
+    id: string,
+    { from, title, agent, by, icon, files, named }: Params<"session/take">,
+    { top, log, left }: { top: string; log: string; left: string[] },
+  ): Session {
+    const chat = this.withAgent(id);
+    chat.mustBeDone();
+    const text = renamed(log, [
+      [named.files, this.#store.filesOf(id)],
+      ...named.tops.map((one) => [one, top] as const),
+    ]);
+    const events = text.split("\n").flatMap((line) => (line ? [JSON.parse(line) as SessionEvent] : []));
+    this.#store.receiveFiles(id, files);
+    chat.comesBack(events, { id: from.sessionId, title, icon }, { computer: from.computer, left });
+    this.archive(id, false);
+    const wanted = this.#agents.installed().find((one) => one.id === (by ?? agent));
+    if (wanted && wanted.id !== chat.session.agent) this.changeAgent(id, wanted.id);
+    else chat.prepare();
+    return chat.session;
+  }
+
   /** "Fix it", "Fix it (2)", "Fix it (3)". */
   #nextTitle(title: string): string {
     const name = title.replace(/ \(\d+\)$/, "");
@@ -860,6 +947,16 @@ export class Sessions {
     for (const { bench } of this.#sessions.values()) bench.drop(tabId);
   }
 
+  async configure(id: string, configId: string, value: string | boolean): Promise<void> {
+    const chat = this.withAgent(id);
+    if (!(await chat.configure(configId, value))) return;
+    for (const one of this.#agentSessions())
+      if (one !== chat && one.session.agent === chat.session.agent)
+        one
+          .followChosen()
+          .catch((error: unknown) => console.warn(`Chat ${one.session.id} stays as it was set:`, error));
+  }
+
   isDraft(id: string): boolean {
     return this.#sessions.get(id)?.draft ?? false;
   }
@@ -923,4 +1020,19 @@ const withFolders = (folders: string[] = []): Pick<Session, "folders"> =>
 function checkFolder(path: string): void {
   if (!isAbsolute(path) || !statSync(path, { throwIfNoEntry: false })?.isDirectory())
     throw new Error(`${path} is not a folder`);
+}
+
+/**
+ * A log with other places in the place of those, as paths and as addresses of files. A folder whose name only begins the
+ * same is another one.
+ */
+function renamed(log: string, places: (readonly [from: string, to: string])[]): string {
+  const inJson = (text: string) => JSON.stringify(text).slice(1, -1);
+  let text = log;
+  for (const [from, to] of places)
+    for (const as of [(path: string) => path, (path: string) => pathToFileURL(path).href]) {
+      const wanted = new RegExp(`${RegExp.escape(inJson(as(from)))}(?![\\w-]|\\.\\w)`, "g");
+      text = text.replace(wanted, () => inJson(as(to)));
+    }
+  return text;
 }

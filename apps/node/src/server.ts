@@ -1,5 +1,6 @@
 import {
   type AgentInfo,
+  BROWSES_SINCE,
   GATEWAY_BEFORE,
   type Bench,
   InvalidRequest,
@@ -52,7 +53,7 @@ import { Syncing } from "./acp/syncing";
 import { Sessions } from "./acp/sessions";
 import { InstalledApps } from "./bench/apps";
 import type { Desk } from "./bench/desk";
-import type { Desktop } from "./bench/desktop";
+import type { Desktop, LetGo } from "./bench/desktop";
 import { hasDesktop } from "./bench/displays";
 import { openSoundSettings } from "./bench/microphone-driver";
 import { news } from "./bench/news";
@@ -61,6 +62,10 @@ import type { TerminalClient } from "./bench/terminal-client";
 import { letToFront } from "./bench/web/front";
 import type { WebPages } from "./bench/web/pages";
 import { wslDistros } from "./bench/wsl";
+import { aboutOnDisk, listDisk, lookOnDisk, moveOnDisk, readPiece, renameOnDisk, walkDisk } from "./bench/disk";
+import { findOnDisk } from "./bench/disk-find";
+import { diskPlaces, whereDisks } from "./bench/disks";
+import { keepGone, returnKept, trashKept } from "./bench/trash";
 import { createFolder, listFolders } from "./folders";
 import { Computer } from "./mcp/computer";
 import {
@@ -81,12 +86,17 @@ import { FrontWindow } from "./mcp/front-window";
 import { McpServers, type OwnPrograms } from "./mcp/servers";
 import { SignInTabs } from "./mcp/sign-in-tabs";
 import { isWindows, responsibleProgram, toAllow } from "./programs";
+import { type Copy, Copying } from "./server/copying";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { dial } from "./server/dial";
+import { giveLocalhost, Localhosts } from "./server/localhosts";
+import { Given } from "./server/given";
 import { Notices } from "./server/notices";
 import { type NoticeProgram, SystemNotices } from "./server/system-notices";
 import { isPushService, MOST_PUSHED, pushed, pushTo } from "./server/push";
+import { Moving } from "./server/moving";
 import { Others } from "./server/others";
+import { projectOf, sameProject } from "./server/projects";
 import { RelayLine } from "./server/relay-line";
 import type { AppPageOpen } from "./mcp/open-apps";
 import { Tray } from "./server/tray";
@@ -126,6 +136,8 @@ type Browser = {
   usedAt?: number | undefined;
   /** The chat whose pages it has itself: see `web/host`. */
   hosts?: string | undefined;
+  /** All that comes as bytes from this node is for that: see `localhost/give`. */
+  tunnel?: Awaited<ReturnType<typeof giveLocalhost>> | undefined;
   /** It has Apps open that have tools in themselves: see `app/tools`. */
   page?: AppPageOpen | undefined;
 };
@@ -149,6 +161,9 @@ const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
 /** What screen-relay writes at the sixth byte of a message with sound. */
 const DESKTOP_SOUND = 8;
 const SYSTEM = isWindows ? "windows" : process.platform === "darwin" ? "mac" : "linux";
+
+/** So long after a piece of a file this computer still stays awake for the next one. */
+const GIVES_MS = 60_000;
 
 const DAY_MS = 86_400_000;
 /** How long ago a session of an agent may have been used to be among the chats. */
@@ -207,6 +222,8 @@ export type ServerOptions = {
   suggested: SuggestedApps;
   /** Where the other computers in the local network connect. */
   peers: Pick<DevicesOptions, "port" | "addresses">;
+  /** Where else on this computer something of Veynode's listens, which no other computer may get at as if it were here. */
+  ownPorts?: (() => number[]) | undefined;
   /** Undefined in development: there is nothing to put another version in the place of. */
   updater?: Updater | undefined;
 };
@@ -216,7 +233,7 @@ export type ServerOptions = {
  * a sign-in to an MCP server comes back to an address that only a browser on this computer reaches. The window opens on
  * the screen here.
  */
-const ONLY_HERE = /^(account|window)\/|^server\/sign_in$/;
+const ONLY_HERE = /^(account|window)\/|^server\/sign_in$|^disk\/drag_/;
 
 /** This often the gateway hears that this computer is there. It connects none that did not say so for a day. */
 const CONFIRM_MS = 12 * 3600_000;
@@ -341,7 +358,93 @@ export function serve(options: ServerOptions) {
       void cancel(sessionId).catch(() => {});
     },
   });
+  const copying = new Copying({
+    source: (device) => ({
+      walk: (paths) => others.ask(device, BROWSES_SINCE, "disk/walk", { paths }),
+      piece: (which) => others.askBytes(device, BROWSES_SINCE, "disk/piece", which),
+    }),
+    folderOf: (sessionId) => {
+      sessions.get(sessionId);
+      return store.filesOf(sessionId);
+    },
+    onChange: (copies) => toAll({ event: "copies", copies }),
+    stayAwake: (id, atWork) => awake.set(`copy ${id}`, atWork),
+  });
+  /** The copies of files that only a page has. */
+  const givenOf = new Map<string, Given>();
+  const connectGiven = (one: Given, channel: number, socket: Socket) => {
+    const { hear: type, lost: leave } = one.connect((want) => send(socket, { event: "file_wanted", channel, want }));
+    socket.data.channels.get(channel)?.leave();
+    socket.data.channels.set(channel, { type, leave, resize: () => {}, ack: () => {} });
+  };
+  const beginCopy = async (params: Params<"disk/copy">, socket: Socket): Promise<{ same: string[] }> => {
+    const { id, from } = params;
+    if (typeof from !== "object") return await copying.begin(params as Copy);
+    // Asked for once more, as the connection went before the answer.
+    if (givenOf.has(id)) return { same: [] };
+    const one = new Given(from.items);
+    givenOf.set(id, one);
+    connectGiven(one, from.channel, socket);
+    try {
+      return await copying.begin({ ...params, from: one });
+    } finally {
+      void copying.isThere(id).then(() => givenOf.delete(id));
+    }
+  };
+  /** An app took files that were let go over it. Those that are not here yet come to where it wants them. */
+  const bring = async (
+    { took, folder, settle }: LetGo,
+    copy: Params<"desktop/let_go">["copy"],
+    socket: Socket,
+  ): Promise<{ took: boolean; comes: boolean }> => {
+    if (folder === undefined || !copy) return { took, comes: false };
+    try {
+      await beginCopy({ ...copy, to: { folder }, same: "both" }, socket);
+    } catch (error) {
+      settle(false);
+      throw error;
+    }
+    void copying.isThere(copy.id).then(settle);
+    return { took, comes: true };
+  };
+  /** Another computer gets files from here, and says nothing when it has them all. */
+  let given: Timer | undefined;
+  const staysForGiving = () => {
+    clearTimeout(given);
+    awake.set("gives files", true);
+    given = setTimeout(() => {
+      given = undefined;
+      awake.set("gives files", false);
+    }, GIVES_MS).unref();
+  };
+  let moves = 0;
+  const moveFiles = async ({ id, paths, to, same }: Params<"disk/move">) => {
+    // Asked for once more, as the connection went before the answer.
+    if (copying.has(id)) return { same: [], made: [], comes: true as const };
+    awake.set("moves files", ++moves > 0);
+    try {
+      const { replaced, ...moved } = await moveOnDisk(paths, to, same, (move) => copying.move(id, move));
+      return { ...moved, ...(replaced.length > 0 && { replaced: keepGone(id, replaced) }) };
+    } finally {
+      awake.set("moves files", --moves > 0);
+    }
+  };
   const othersNow = () => others.all(name());
+  const localhosts = new Localhosts({
+    open: (id) => devices.open(id, server.port!),
+    route: (id) => devices.route(id),
+    onChange: () => {
+      const told: NodeMessage = { event: "localhosts", localhosts: localhosts.list() };
+      for (const socket of sockets) if (maySitHere(socket)) send(socket, told);
+    },
+  });
+  /** One of this computer, or of a gateway, which may be open here too. Not one that another computer brought. */
+  const maySitHere = ({ data: { remote } }: Socket) => !remote?.port;
+  const isOwnPort = async (port: number) =>
+    [
+      ...[server.port, devices.port, ...localhosts.ports, ...(options.ownPorts?.() ?? [])],
+      ...[...options.web.ports, ...screens.ports, ...(await desktop.ports())],
+    ].includes(port);
   const apps = new InstalledApps(options.macApps);
   const screens = new Screens({
     own: computer,
@@ -532,6 +635,8 @@ export function serve(options: ServerOptions) {
 
   /** Later than the sessions, which may say something while they are read. */
   let tray: Tray | undefined;
+  /** Not there while the sessions are read: it looks at them itself then. */
+  let moving: Moving | undefined;
   const sessions = new Sessions(
     {
       agents,
@@ -572,6 +677,7 @@ export function serve(options: ServerOptions) {
         tray?.tell(sessions.list());
         // It may change the session once more.
         notices.hear(session);
+        moving?.hear(session);
       },
       onState: (sessionId, state) => {
         const { usage, bench } = state;
@@ -583,6 +689,7 @@ export function serve(options: ServerOptions) {
           send(socket, { event: "state", sessionId, state: now });
         }
         if (bench || state.tasks) lookAtRunning(sessionId);
+        if (state.tasks) moving?.look(sessionId);
         // Every page shows them.
         if (bench && sessionId === sessions.global.session.id)
           for (const socket of sockets) send(socket, { event: "global", bench: benchFor(socket, bench) });
@@ -600,6 +707,28 @@ export function serve(options: ServerOptions) {
       },
     },
   );
+
+  const mover = new Moving({
+    ...{ sessions, store: store, name },
+    nameOf: (id) => devices.list().find((one) => one.id === id)?.name ?? "that computer",
+    device: () => options.account.now()?.identity.publicKey,
+    agents: () => agents.installed(),
+    // It is made later than this.
+    elsewhere: {
+      doing: async (chat) => await following.doing(chat),
+      catchUp: async (chat) => await following.catchUp(chat),
+    },
+    ask: (...asked) => others.ask(...asked),
+    isOnline: (id) => devices.list().some((one) => one.id === id && one.online),
+    stayAwake: (id, why) => awake.set(`move ${id}`, why === "works", why === "asks"),
+    onGone: (id, taken, computer, changed) =>
+      notices.gone(id, {
+        ...{ sessionId: taken.id, title: taken.title },
+        body: changed
+          ? `Goes on at ${computer} now, without what has changed in its folder on ${name()} since.`
+          : `Goes on at ${computer} now. You can close ${name()}.`,
+      }),
+  });
 
   sessions.adoptRuns((task) => scheduled.find(task) !== undefined);
   scheduled.start();
@@ -630,10 +759,15 @@ export function serve(options: ServerOptions) {
     onChange: () => {
       const told: NodeMessage = { event: "computers", ...devicesNow() };
       for (const socket of sockets) if (!socket.data.remote) send(socket, told);
+      localhosts.keep(devices.list().map(({ id }) => id));
       toolsMayChange();
+      mover.look();
     },
     onOff: confirm,
   });
+  // Not before: it asks which of them are there.
+  moving = mover;
+  mover.look();
   const devicesNow = () => ({ computers: devices.list(), here: devices.here, controlled: devices.controlled });
   /** Agents have tools for the apps of this computer where they may use it, and can name another one where there is one. */
   const toolsNow = () => `${computer.isOffered} ${devices.list().length > 0}`;
@@ -725,9 +859,15 @@ export function serve(options: ServerOptions) {
         agents.isAtWork ||
         pages.isInstalling ||
         signInTabs.isGoing() ||
+        // The browser would have lost its page.
+        localhosts.list().length > 0 ||
         sessions.isDueWithin(DUE_MS) ||
         scheduled.isDueWithin(DUE_MS) ||
-        serversForOthers.isAtWork,
+        serversForOthers.isAtWork ||
+        copying.isAtWork ||
+        mover.isAtWork ||
+        moves > 0 ||
+        given !== undefined,
       endsToo: options.updater.endsAll ? async () => sessions.withTerminals(await options.terminals.busy()) : undefined,
       tell: (update) => toAll({ event: "update", update }),
     });
@@ -941,6 +1081,20 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "session/branch": ({ sessionId, seq }) => sessions.branch(sessionId, seq),
+    "session/move": async (params) => await mover.move(params),
+    "session/move_when_done": async (params) => {
+      await mover.plan(params);
+      return null;
+    },
+    "session/move_back": async (params) => await mover.moveBack(params),
+    "session/stay": ({ sessionId }) => {
+      mover.stay(sessionId);
+      return null;
+    },
+    "session/places": async (params) => await mover.places(params),
+    "session/find_copy": async (params) => await mover.findCopy(params),
+    "session/take": async (params) => await mover.take(params),
+    "session/taken": async ({ move }) => await mover.taken(move),
     "session/cancel": async ({ sessionId, stay }) => {
       await sessions.withAgent(sessionId).cancel(stay ? "stop" : "send");
       return null;
@@ -993,7 +1147,7 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "session/configure": async (params, { data }) => {
-      await sessions.withAgent(params.sessionId).configure(params.configId, params.value);
+      await sessions.configure(params.sessionId, params.configId, params.value);
       if (data.draft?.id === params.sessionId) data.draft = configured(data.draft, params);
       return null;
     },
@@ -1059,6 +1213,10 @@ export function serve(options: ServerOptions) {
       sessions.get(params.sessionId).bench.keep(params.tabId);
       return null;
     },
+    "bench/go": ({ sessionId, tabId, path, of }) => {
+      sessions.get(sessionId).bench.go(tabId, path, of);
+      return null;
+    },
     "bench/send": (params) => sessions.sendTab(params.sessionId, params.tabId, params.to),
     "bench/reopen": (params) => sessions.get(params.sessionId).bench.reopen(params.tabId),
     "terminal/create": ({ agent, cwd, wsl }) =>
@@ -1110,6 +1268,22 @@ export function serve(options: ServerOptions) {
       const watching = data.channels.get(params.channel);
       if (!watching) throw new Error("The desktop is not open any more");
       return await desktop.clipboard(watching, params.text);
+    },
+    "desktop/carry": async ({ channel, files, at }, { data }) => {
+      const watching = data.channels.get(channel);
+      if (!watching) throw new Error("The desktop is not open any more");
+      return await desktop.carry(watching, files, at);
+    },
+    "desktop/let_go": async ({ channel, at, copy }, socket) => {
+      const { data } = socket;
+      const watching = data.channels.get(channel);
+      if (!watching) return { took: false, comes: false };
+      return await bring(await desktop.letGo(watching, at), copy, socket);
+    },
+    "desktop/take": async ({ channel, at }, { data }) => {
+      const watching = data.channels.get(channel);
+      if (!watching) throw new Error("The desktop is not open any more");
+      return await desktop.take(watching, at);
     },
     "desktop/windows": () => desktop.windows(),
     "desktop/capture": ({ window }) => desktop.capture(window),
@@ -1267,6 +1441,25 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "computer/route": ({ id }) => devices.route(id) ?? null,
+    "localhost/open": async (params, socket) => {
+      if (!maySitHere(socket)) throw new Error("Only Veynode on that computer itself can do this");
+      return { url: await localhosts.open(params) };
+    },
+    "localhost/close": ({ id }) => {
+      localhosts.end(id);
+      return null;
+    },
+    "localhost/give": async ({ port }, socket) => {
+      const { data } = socket;
+      if (!data.remote || data.tunnel) throw new Error("This is only for another computer");
+      const tunnel = await giveLocalhost(port, socket, isOwnPort);
+      // It went meanwhile.
+      if (!sockets.has(socket)) tunnel.close();
+      data.tunnel = tunnel;
+      // It is no page, and hears of nothing else.
+      sockets.delete(socket);
+      return null;
+    },
     "disk/status": () => diskAccess(options.access),
     "disk/settings": ({ only }) => {
       if (only) openSettings(only);
@@ -1401,8 +1594,64 @@ export function serve(options: ServerOptions) {
       }),
     "file/find": (params) => sessions.get(params.sessionId).findFiles(params.text),
     "file/where": (params) => sessions.get(params.sessionId).whereIs(params.path),
+    "disk/places": ({ known }, socket) =>
+      news({
+        look: () => diskPlaces(known),
+        isWanted: () => sockets.has(socket),
+        where: whereDisks,
+        follows: "disk places",
+        known,
+      }),
+    "disk/look": ({ path, within }) => lookOnDisk(path, within),
+    "disk/about": ({ path }) => aboutOnDisk(path),
+    "disk/list": ({ path, known }, socket) =>
+      news({
+        look: () => listDisk(path, known),
+        isWanted: () => sockets.has(socket),
+        where: async () => ({ folders: [path] }),
+        follows: `disk ${path}`,
+        known,
+      }),
+    "disk/find": ({ text, again }) => findOnDisk(text, { again }),
+    "disk/rename": ({ path, name }) => renameOnDisk(path, name),
+    "disk/trash": ({ id, paths }) => trashKept(id, paths),
+    "disk/put_back": ({ id }) => done(returnKept(id)),
+    "disk/move": moveFiles,
+    "disk/copy": beginCopy,
+    "disk/drag_soon": () => {
+      desktop.dragSoon();
+      return null;
+    },
+    "disk/drag_out": async ({ files, copy }, socket) => {
+      const { lifted, ...landed } = await desktop.dragOut(files);
+      return { lifted, ...(await bring(landed, copy, socket)) };
+    },
+    "disk/drag_back": ({ isBack }) => {
+      desktop.dragBack(isBack);
+      return null;
+    },
+    "disk/give": ({ id, channel }, socket) => {
+      const one = givenOf.get(id);
+      if (one) connectGiven(one, channel, socket);
+      return null;
+    },
+    "disk/stop": ({ id }) => {
+      copying.stop(id);
+      return null;
+    },
+    "disk/walk": ({ paths }) => {
+      staysForGiving();
+      return walkDisk(paths);
+    },
+    "disk/piece": async ({ channel, ...piece }, socket) => {
+      staysForGiving();
+      socket.send(packFrame(channel, await readPiece(piece)));
+      return null;
+    },
     "folder/list": (params) => listFolders(params.path),
     "folder/create": (params) => createFolder(params.path, params.name),
+    "folder/project": (params) => projectOf(params.path),
+    "folder/same": (params) => sameProject(params, sessions.foldersUsed()),
     "folder/icon": (params) => {
       folderIcons.set(params.path, params.icon);
       toAll({ event: "folder_icons", folderIcons: folderIcons.all() });
@@ -1485,14 +1734,18 @@ export function serve(options: ServerOptions) {
       config: config.get(),
       computerUse: computer.using,
       hasScreen: computer.isThere,
+      device: options.account.now()?.identity.publicKey,
       name: thisComputer(),
       system: SYSTEM,
       hasDesktop: hasDesktop(),
       canPreventSleep: options.holdOffSleep !== undefined,
+      dragsOut: !socket.data.remote && desktop.dragsOut,
       webEngines: pages.engines,
       update: updates?.now,
       scheduled: scheduled.told(),
+      copies: copying.all,
       ...(socket.data.remote ? { computers: [] } : devicesNow()),
+      ...(maySitHere(socket) && { localhosts: localhosts.list() }),
     });
   }
 
@@ -1502,6 +1755,7 @@ export function serve(options: ServerOptions) {
     // Without an answer the page asks the next node. An answer would say that it was done.
     if (isStopping) return;
     if (typeof message !== "string") {
+      if (socket.data.tunnel) return socket.data.tunnel.hear(message);
       if (message.length < 4) return socket.close(1007, "Not a channel's message");
       const { channel, payload } = readFrame(message);
       updates?.used();
@@ -1525,6 +1779,7 @@ export function serve(options: ServerOptions) {
 
   function end(socket: Socket): void {
     sockets.delete(socket);
+    socket.data.tunnel?.close();
     for (const channel of socket.data.channels.values()) channel.leave();
     forOthers.left(socket);
     serversForOthers.left(socket);
@@ -1565,6 +1820,9 @@ export function serve(options: ServerOptions) {
       config.close();
       drafts.close();
       notices.stop();
+      mover.close();
+      copying.close();
+      clearTimeout(given);
       shots.watch(false);
       tray?.close();
       updates?.stop();
@@ -1583,6 +1841,7 @@ export function serve(options: ServerOptions) {
       clearInterval(confirming);
       line.keep(undefined);
       others.stop();
+      localhosts.stop();
       await devices.stop();
       await servers.close();
       await ended;

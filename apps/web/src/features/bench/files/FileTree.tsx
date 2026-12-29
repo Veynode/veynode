@@ -10,6 +10,7 @@ import { Pending } from "../Pending"
 import { foundQuery, listingQuery, useFollowed } from "../queries"
 import { NotSaved } from "../file/NotSaved"
 import { useGit } from "../use-git"
+import { useHoldFile, WithMenu } from "./hands"
 import { FileRow, STEP } from "./FileRow"
 import { useLook } from "./look"
 import { type Mark, marksOf, rowsOf, seenFolders } from "./tree"
@@ -27,7 +28,9 @@ export function FileTree({ session }: { session: Session }) {
       <div className="flex-none px-2 py-1.5">
         <SearchInput label="Find a file" value={text} onChange={(e) => change({ text: e.target.value })} />
       </div>
-      {wanted ? <Found session={session} text={wanted} marks={marks} /> : <Tree session={session} marks={marks} />}
+      <WithMenu session={session}>
+        {wanted ? <Found session={session} text={wanted} marks={marks} /> : <Tree session={session} marks={marks} />}
+      </WithMenu>
     </div>
   )
 }
@@ -65,7 +68,9 @@ const left = new Map<string, VirtualListPosition>()
 
 type ListProps = { session: Session; marks: ReadonlyMap<string, Mark> }
 
-function Tree({ session: { id, cwd }, marks }: ListProps) {
+function Tree({ session, marks }: ListProps) {
+  const { id, cwd } = session
+  const holds = useHoldFile(session)
   const [{ open, file }, change] = useLook(id)
   const folders = useMemo(() => seenFolders(open), [open])
   const { data, isPlaceholderData, error } = useQuery({
@@ -97,7 +102,14 @@ function Tree({ session: { id, cwd }, marks }: ListProps) {
       >
         {({ id: path, name, note, ...row }) =>
           note === undefined ? (
-            <FileRow {...row} path={path} name={name} chosen={path === file} onClick={() => press(path, row.folder)}>
+            <FileRow
+              {...row}
+              path={path}
+              name={name}
+              chosen={path === file}
+              onHold={holds?.(path, row.folder)}
+              onClick={() => press(path, row.folder)}
+            >
               {!row.folder && <NotSaved sessionId={id} path={`${cwd}/${path}`} />}
             </FileRow>
           ) : (
@@ -114,7 +126,9 @@ function Tree({ session: { id, cwd }, marks }: ListProps) {
   )
 }
 
-function Found({ session: { id, cwd }, text, marks }: ListProps & { text: string }) {
+function Found({ session, text, marks }: ListProps & { text: string }) {
+  const { id, cwd } = session
+  const holds = useHoldFile(session)
   const [{ file }, change] = useLook(id)
   const { data, error } = useQuery({ ...foundQuery(id, text), placeholderData: keepPreviousData })
   if (!data) return <Pending sessionId={id} error={error} />
@@ -137,6 +151,7 @@ function Found({ session: { id, cwd }, text, marks }: ListProps & { text: string
               detail={detail}
               mark={marks.get(path)}
               chosen={path === file}
+              onHold={holds?.(path, false)}
               onClick={() => change({ file: path })}
             >
               <NotSaved sessionId={id} path={`${cwd}/${path}`} />

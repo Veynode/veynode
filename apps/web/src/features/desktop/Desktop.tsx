@@ -6,14 +6,25 @@ import { useAtomValue, useSetAtom } from "jotai"
 import {
   CameraIcon,
   ChevronLeft,
+  ChevronRight,
   CircleQuestionMarkIcon,
   ClipboardIcon,
   CommandIcon,
+  LayoutGridIcon,
   MaximizeIcon,
   MinimizeIcon,
   MonitorIcon,
 } from "lucide-react"
-import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
+import {
+  type CSSProperties,
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 
 import { HOSTED } from "../../data/hosted"
 import { type Place, placeKey } from "../../data/nodes"
@@ -24,11 +35,11 @@ import { areKeysFree } from "../../shell/keys-free"
 import { microphoneQuery } from "../../shell/microphone"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, TitleBar } from "../../shell/Page"
-import { LeaveHint, ZoomHint } from "../../shell/pad/hints"
+import { LeaveHint, SlideHint, ZoomHint } from "../../shell/pad/hints"
 import { Pointer, type Shape } from "../../shell/pad/Pointer"
 import { TouchPad } from "../../shell/pad/TouchPad"
 import { useView } from "../../shell/pad/use-view"
-import { seenOf, type Size, type View, wholeScale } from "../../shell/pad/view"
+import { NEARLY, seenOf, type Size, type View, wholeScale } from "../../shell/pad/view"
 import { newsOf } from "../../shell/reach"
 import { isMac, written } from "../../shell/shortcuts"
 import { useFullScreen } from "../../shell/use-full-screen"
@@ -38,12 +49,15 @@ import { useWork } from "./Choice"
 import { FullScreenBar } from "./FullScreenBar"
 import { cssOf, shapeOf } from "./pointer-shape"
 import { type DesktopScreen, openScreen } from "./screen"
-import { isSameComputer } from "./same-computer"
+import { isSameComputer } from "../../shell/same-computer"
 import { ScrollStick } from "./ScrollStick"
 import { SoundPanel } from "./SoundPanel"
-import { type ChatBeside, openDesktopAtom, type OpenDesktop } from "./shortcuts"
+import { type ChatBeside, openDesktopAtom, type OpenDesktop, pressKeys, SPACES } from "./shortcuts"
 import { TouchKeys } from "./TouchKeys"
 import { type Stream, useHands } from "./use-hands"
+import { Shelf } from "../bench/disk/Shelf"
+import { screenKey } from "../bench/disk/transfer"
+import { useFiles } from "./use-files"
 import { useSound } from "./use-sound"
 import type { Audio } from "./wire"
 
@@ -54,6 +68,9 @@ const mirrors = new Map<string | undefined, boolean>()
 
 /** Buttons on one ground. One that is on has its own. */
 const GROUP = "flex w-fit rounded-lg bg-muted [&>:not([data-on])]:bg-transparent"
+
+/** Of `SPACES`. */
+const SPACE_ICONS = [<ChevronLeft key="left" />, <LayoutGridIcon key="all" />, <ChevronRight key="right" />]
 
 /**
  * The screen of a computer the person does not sit at. Whoever looks at it controls it, until they look at something else or another page is
@@ -276,6 +293,14 @@ export function Desktop({
     if (takesKeys && matchMedia("(pointer: fine)").matches) field.current?.focus({ preventScroll: true })
   }, [active, isTab])
 
+  const { onOutside } = useFiles({
+    place,
+    frame,
+    canvas,
+    size,
+    screen,
+    drags: active && facts?.files === true,
+  })
   const { held, hold, press, keepDown, roll } = useHands({
     canvas,
     size,
@@ -285,6 +310,11 @@ export function Desktop({
     stream,
     system,
     send: (input) => screen.current?.send(input),
+    onOutside,
+    isWhole: () => {
+      const [box, picture, now] = [frame.current?.getBoundingClientRect(), size.current, view.now()]
+      return !box || !picture || !now || now.scale <= wholeScale(box, picture) * NEARLY
+    },
     onPoint: view.point,
     onZoom: view.zoom,
     onDrag: setDrags,
@@ -479,6 +509,14 @@ export function Desktop({
         )}
     </>
   )
+  // Only with a mouse: the system here keeps those keys and swipes for itself. On a phone a finger slides on the picture.
+  const spaces = looksActive && system !== "linux" && (
+    <div role="group" aria-label="Spaces" className={`${GROUP} @max-[440px]/desk:hidden`}>
+      {SPACES.map(({ name, [system]: keys }, i) => (
+        <Fragment key={name}>{keys && tool(name, SPACE_ICONS[i], () => pressKeys(keys, press))}</Fragment>
+      ))}
+    </div>
+  )
   const shortcuts = looksActive && tool("Shortcuts", <CommandIcon />, () => navigator.openOverlay("desktop-shortcuts"))
   const clipboard =
     looksActive && tool("Clipboard", <ClipboardIcon />, () => navigator.openOverlay("desktop-clipboard"))
@@ -520,6 +558,7 @@ export function Desktop({
           <>
             {notice}
             <FullScreenBar>
+              {spaces}
               {tools}
               {clipboard}
               {shortcuts}
@@ -529,6 +568,7 @@ export function Desktop({
         ) : (
           bar(
             <div className="contents pointer-coarse:hidden">
+              {spaces}
               {tools}
               {clipboard}
               {shortcuts}
@@ -539,6 +579,7 @@ export function Desktop({
       </div>
       <div
         ref={frame}
+        data-takes={placeKey(place)}
         className={`relative min-h-0 flex-1 overflow-clip [-webkit-touch-callout:none] select-none pointer-coarse:m-0 ${full.on ? "" : "mx-3 my-2"} ${
           // The trackpad gets the rest.
           looksActive
@@ -553,7 +594,7 @@ export function Desktop({
           className={`size-full origin-top-left object-contain ${shown ? "" : "invisible"} ${active ? "touch-none" : ""}`}
         />
         {looksActive && <Pointer ref={pointer} shape={pointerShape} drags={drags} />}
-        {looksActive && shown && <ZoomHint />}
+        {looksActive && shown && (system === "linux" ? <ZoomHint /> : <SlideHint />)}
         {looksActive && full.on && <LeaveHint keys={leaving} />}
         {/* In the picture and not outside it: iOS moves the page to where the field is. */}
         <textarea
@@ -567,6 +608,10 @@ export function Desktop({
           spellCheck={false}
           className="pointer-events-none absolute bottom-1/2 left-1/2 size-px resize-none text-base opacity-0"
         />
+        {/* Over it, or the picture would become smaller for a moment. Most are there before one could read it. */}
+        <div className="absolute inset-x-2 bottom-2 mx-auto max-w-md animate-in overflow-hidden rounded-lg bg-popover shadow-lg delay-500 fill-mode-backwards fade-in empty:hidden">
+          <Shelf tab={screenKey(place)} on={undefined} />
+        </div>
         {!shown && <Spinner className="absolute inset-0 m-auto sideways:text-white" />}
         {shown && (stream === "paused" || place.reach === "reconnecting") && (
           <p className="pointer-events-none absolute inset-0 m-auto flex size-fit animate-in items-center gap-1.5 rounded-full bg-black/65 px-3 py-1 text-xs text-white fade-in">

@@ -4,6 +4,7 @@ import {
   BackgroundShelf,
   ChatRoom,
   type DrawPicture,
+  type Leaving,
   wordsThatShine,
 } from "@veynode/chat"
 import { emptyTimeline, withComing } from "@veynode/chat/log"
@@ -29,7 +30,10 @@ type StartingChatProps = {
   place: Place
   agent: Agent
   cwd: string | undefined
-  first: First
+  /** Undefined: it is still in the composer, and sent at once. */
+  first: First | undefined
+  /** Where it comes from, as the chat opens. */
+  leaving: Leaving | undefined
   /** What is written meanwhile: it goes along to the chat. */
   unsent: ComponentProps<typeof AgentComposer>["unsent"]
   state: ComponentProps<typeof AgentComposer>["state"]
@@ -44,13 +48,26 @@ const notYet = () => Promise.resolve()
  * A chat from the press of Send until its computer has it: drawn as `SessionPage` draws it a moment later, which then
  * takes its place without a move. What is changed there in the title, the talk or around the composer is to be the same here.
  */
-export function StartingChat({ place, agent, cwd, first, unsent, state, mentions, onConfigure }: StartingChatProps) {
+export function StartingChat({
+  place,
+  agent,
+  cwd,
+  first,
+  leaving,
+  unsent,
+  state,
+  mentions,
+  onConfigure,
+}: StartingChatProps) {
   const { backTo, goBack } = usePage()
   const phone = useMode() === "stack"
   const top = useTallTop()
   const floats = phone && top.isTall
   const timeline = useMemo(
-    () => withComing(emptyTimeline, [{ id: first.id, at: first.at, content: blocksOf(first.prompt) }]),
+    () =>
+      first
+        ? withComing(emptyTimeline, [{ id: first.id, at: first.at, content: blocksOf(first.prompt) }])
+        : emptyTimeline,
     [first],
   )
   const drawPicture = useCallback<DrawPicture>(
@@ -67,7 +84,7 @@ export function StartingChat({ place, agent, cwd, first, unsent, state, mentions
         <TitleBar
           ref={top.ref}
           over
-          title={titleOf(first.prompt)}
+          title={first ? titleOf(first.prompt) : ""}
           icon={<AgentIcon agent={agent.id} size={floats ? 20 : 16} />}
           floats={floats}
           onBack={backTo && goBack}
@@ -78,12 +95,13 @@ export function StartingChat({ place, agent, cwd, first, unsent, state, mentions
         </TitleBar>
       </div>
       <ChatRoom
+        leaving={leaving}
         composer={
           <div className="pointer-events-none! *:pointer-events-auto">
             <BackgroundShelf
               tasks={undefined}
               endedTasks={undefined}
-              works
+              works={first !== undefined}
               agentIcon={<AgentIcon agent={agent.id} />}
               onStop={notYet}
               onWorkflow={nothing}
@@ -93,7 +111,7 @@ export function StartingChat({ place, agent, cwd, first, unsent, state, mentions
               agent={agent.name}
               state={state}
               unsent={unsent}
-              running
+              running={first !== undefined}
               onSend={notYet}
               mentions={mentions}
               onConfigure={onConfigure}

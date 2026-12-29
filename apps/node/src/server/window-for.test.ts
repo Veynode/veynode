@@ -14,3 +14,8 @@ test("the window has the page only while it shows its chat and nobody has used a
   expect(windowFor([at({ hosts: "a", usedAt: ago(10 * 60_000) })], isA)).toBeUndefined();
   expect(windowFor([at({ hosts: "a" })], isA)).toBeUndefined();
 });
+
+test("while the person is in one window, another that shows the chat has the page", () => {
+  const window = at({ hosts: "a", usedAt: ago(10 * 60_000) });
+  expect(windowFor([window, at({ hosts: "b", usedAt: ago(1_000) })], isA)).toBe(window);
+});

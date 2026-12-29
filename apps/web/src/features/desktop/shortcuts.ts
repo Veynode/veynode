@@ -37,6 +37,13 @@ export function pressKeys(keys: string, press: (codes: readonly string[]) => voi
 
 export const PASTE = { mac: "⌘V", linux: "Ctrl+V", windows: "Ctrl+V" }
 
+/** From one space to the next, and all windows between them: also buttons over the picture. None is the same on every Linux. */
+export const SPACES: Shortcut[] = [
+  { name: "Space left", mac: "⌃←", windows: "Win+Ctrl+←" },
+  { name: "All windows", mac: "⌃↑", windows: "Win+Tab" },
+  { name: "Space right", mac: "⌃→", windows: "Win+Ctrl+→" },
+]
+
 export const SHORTCUTS: { title: string; shortcuts: Shortcut[] }[] = [
   {
     title: "Edit",
@@ -113,10 +120,8 @@ export const SHORTCUTS: { title: string; shortcuts: Shortcut[] }[] = [
     title: "System",
     shortcuts: [
       { name: "Search", mac: "⌘Space", linux: "Super", windows: "Win+S" },
-      { name: "All windows", mac: "⌃↑", windows: "Win+Tab" },
+      ...SPACES,
       { name: "App windows", mac: "⌃↓" },
-      { name: "Space left", mac: "⌃←", windows: "Win+Ctrl+←" },
-      { name: "Space right", mac: "⌃→", windows: "Win+Ctrl+→" },
       { name: "Show desktop", mac: "F11", linux: "Super+D", windows: "Win+D" },
       { name: "Emoji", mac: "⌃⌘Space", windows: "Win+." },
       { name: "Start menu", windows: "Win" },

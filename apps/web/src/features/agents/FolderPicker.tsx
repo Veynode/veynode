@@ -72,7 +72,7 @@ import {
   type Range,
 } from "./folder-filter"
 import { folderName, NO_FOLDER } from "./folder-name"
-import { KeptFolder, useAskedByMac } from "./KeptFolder"
+import { KeptFolder, useAskedByMac } from "../../shell/KeptFolder"
 import { folderQuery } from "./queries"
 
 export type FolderPickerProps = {
@@ -85,12 +85,17 @@ export type FolderPickerProps = {
   onChange: (path: string | undefined) => void
   /** It adds one to those there are: a + with these words. */
   adds?: string
+  /** While the same one is looked for on `place`: that of another computer, which stands there until then. */
+  standIn?: { place: Place; path: string } | undefined
+  /** Which one it is for a `Thing`, where the same has another path on each computer. Default: its path. */
+  id?: string
   /** As a `Thing`; one that `adds` shows its words. */
   large?: boolean
 }
 
 /** The folder an agent works in: one used before, or any other by walking to it. */
-export function FolderPicker({ place, value, recent, onChange, adds, large = false }: FolderPickerProps) {
+export function FolderPicker({ place, value, recent, onChange, adds, standIn, id, large = false }: FolderPickerProps) {
+  const shown = standIn ?? { place, path: value }
   const phone = useMode() === "stack"
   const canPoint = useMediaQuery("(any-pointer: fine)")
   const [open, setOpen] = useState(false)
@@ -102,23 +107,23 @@ export function FolderPicker({ place, value, recent, onChange, adds, large = fal
   const button = (
     <SettingButton
       className="gap-1.5"
-      aria-label={adds ?? `Folder: ${value ? folderName(value) : "none"}`}
+      aria-label={adds ?? `Folder: ${shown.path ? folderName(shown.path) : "none"}`}
       title={adds}
     />
   )
-  const name = value ? folderName(value) : NO_FOLDER
+  const name = shown.path ? folderName(shown.path) : NO_FOLDER
   const label = adds ? (
     <>
       <PlusIcon />
       {large && adds}
     </>
   ) : large ? (
-    <Thing id={value ?? ""} name={name}>
-      <FolderIcon place={place} path={value} size={THING} />
+    <Thing id={id ?? value ?? ""} name={name}>
+      <FolderIcon {...shown} size={THING} />
     </Thing>
   ) : (
     <>
-      <FolderIcon place={place} path={value} size={20} flat={false} />
+      <FolderIcon {...shown} size={20} flat={false} />
       <span className="truncate">{name}</span>
       <ChevronDownIcon />
     </>

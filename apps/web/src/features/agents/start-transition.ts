@@ -1,21 +1,26 @@
+import { type Leaving, leavingFrom } from "@veynode/chat"
+import { duration } from "@veynode/ui"
 import { flushSync } from "react-dom"
 
+/** Until a message is in its place, and it is said that the agent thinks (`data-later` in @veynode/chat's styles.css). */
+const WAY_MS = (duration.travel + duration.glide) * 1000
+
 /**
- * From the page where a chat is started to the chat: the composer goes down to its place and the first
- * message rises out of it (app.css, "Starting a chat"). `change` shows the chat, and `chat` is the one it is in the page
- * (`data-chat`). A browser without view transitions shows it at once. Resolves when all is in its place: what is shown
- * by then has to stay until that.
+ * From the page where a chat is started to the chat, where the first message is sent as any other: it moves as those do.
+ * `open` shows the chat with nothing said yet and all that was written still in its composer, and `send` sends that,
+ * before anybody has seen it so. `chat` is the one it is in the page (`data-chat`). Resolves when all is in its place:
+ * what is shown by then has to stay until that.
  */
-export async function startTransition(chat: string, change: () => void): Promise<void> {
-  const show = () => writingOn(chat, change)
-  if (!("startViewTransition" in document)) return show()
-  const root = document.documentElement
-  root.dataset.starting = ""
-  const transition = document.startViewTransition(show)
-  // The browser may skip the movement (a hidden tab); the chat is shown all the same.
-  transition.ready.catch(() => {})
-  await transition.finished.catch(() => {})
-  delete root.dataset.starting
+export async function startChat(chat: string, open: (left: Leaving | undefined) => void, send: () => void) {
+  const composer = document.querySelector(`[data-chat="${CSS.escape(chat)}"] [data-slot="composer"]`)
+  // From this one: in the next its pictures are not loaded yet.
+  const left = composer ? leavingFrom(composer) : undefined
+  writingOn(chat, () => open(left))
+  // Motion measures the composer right after this, or that would not glide down. No frame is painted until then.
+  await Promise.resolve()
+  flushSync(send)
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
+  await new Promise((done) => setTimeout(done, WAY_MS))
 }
 
 /** The page of `chat` takes the place of one that looks the same: it has to be whole in its first frame (Talk.tsx). */

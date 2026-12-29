@@ -5,6 +5,7 @@ import { nodes, usePlace, usePlaceWith } from "../../data/node"
 import type { Place } from "../../data/nodes"
 import { SessionAppIcon } from "../../shell/AppIcon"
 import { ComputerIcon } from "../../shell/ComputerIcon"
+import { homeOf, nameOf } from "./disk/where"
 import { splitPath } from "./paths"
 
 export const ownApps: Record<OwnApp, { title: string; sticker: StickerKind }> = {
@@ -30,6 +31,7 @@ const looks: {
   blank: { title: () => "New tab", sticker: () => undefined },
   details: { title: () => "Details", sticker: () => "info" },
   file: { title: ({ path }) => splitPath(path)[0], sticker: ({ path }) => fileSticker(path) },
+  disk: { title: ({ path }) => nameOf(path), sticker: () => "folder" },
   files: { title: () => "Files", sticker: () => "folder" },
   desktop: { title: () => "Desktop", sticker: () => "monitor" },
   screen: { title: ({ name }) => name, sticker: () => "monitor" },
@@ -48,6 +50,10 @@ const lookOf = <K extends BenchTab["kind"]>(tab: Tab<K>) => looks[tab.kind as K]
 /** Beside a chat a screen is the one of its computer. In Global, which has those of all of them, it is called as that. */
 const isInGlobal = ({ view }: Place, sessionId: string) => view.global?.session.id === sessionId
 
+/** The computer whose folder it shows, if that is still in the account. */
+export const diskPlaceOf = (sessionId: string, { of }: Tab<"disk">): Place | undefined =>
+  of === undefined ? nodes.of(sessionId) : nodes.at(of)
+
 export function titleOf(sessionId: string, tab: BenchTab): string {
   if (tab.kind === "desktop") {
     const place = nodes.of(sessionId)
@@ -56,6 +62,14 @@ export function titleOf(sessionId: string, tab: BenchTab): string {
   if (tab.kind === "screen") {
     const place = nodes.of(tab.of)
     if (place.node.has(tab.of)) return place.name
+  }
+  if (tab.kind === "disk") {
+    const place = diskPlaceOf(sessionId, tab)
+    if (place && tab.path === homeOf(place)) return place.name
+    // Every computer has a Downloads. Of the person's own one, or the chat's, it goes without saying.
+    const own = nodes.of(sessionId)
+    const isUsual = isInGlobal(own, sessionId) ? place?.isHere : place === own
+    if (place && !isUsual && nodes.view().places.length > 1) return `${nameOf(tab.path)} · ${place.name}`
   }
   // Another computer's may be called as one of this one's is.
   if (tab.kind === "app") {

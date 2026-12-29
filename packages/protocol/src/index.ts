@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 125;
+export const PROTOCOL_VERSION = 130;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -64,6 +64,14 @@ export const ROUTES_SINCE = 120;
 export const KEEPS_TABS_SINCE = 124;
 /** Since when an App can give the chat a video or a sound that its server has just made: `app/file`. */
 export const APP_FILES_SINCE = 125;
+/** Since when what is at `localhost` on one computer can be opened on another: `localhost/open`, `localhost/give`. */
+export const LOCALHOSTS_SINCE = 127;
+/** Since when a page can look through all of a computer and have files go from one to another: `disk/list`, `disk/copy`. */
+export const BROWSES_SINCE = 126;
+/** Since when a chat can go on at another computer: `session/move`. */
+export const MOVES_SINCE = 129;
+/** Since when a computer knows the folder of a project that another one has too: `folder/project`, `folder/same`. */
+export const SAME_PROJECT_SINCE = 130;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;
@@ -101,6 +109,7 @@ export * from "./channels";
 export * from "./computer-use";
 export * from "./computers";
 export * from "./config";
+export * from "./disk";
 export * from "./gateway";
 export * from "./left-out";
 export * from "./letters";

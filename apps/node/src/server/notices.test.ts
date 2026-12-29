@@ -217,3 +217,22 @@ test("what the person stopped, a side chat and a run are never unseen", () => {
   }
   expect(marks).toBe(0);
 });
+
+test("one that goes on elsewhere is told of there, once it is, and one that has to stay says why", () => {
+  const move = { computer: "Mini" };
+  const notice = { sessionId: "there", title: "Fix it", body: "Goes on at Mini" };
+  become({ status: "running", move });
+  become({ move });
+  jest.advanceTimersByTime(60_000);
+  expect(told).toEqual([]);
+  notices.gone("s", notice);
+  become({ archivedAt: 1 });
+  jest.advanceTimersByTime(3000);
+  expect(told.splice(0)).toEqual(["there done: Goes on at Mini"]);
+
+  become({ status: "running", move });
+  become({ move });
+  become({ move: { ...move, why: "Mini is not connected now" } });
+  jest.advanceTimersByTime(3000);
+  expect(told).toEqual(["s done: Waits to move to Mini: Mini is not connected now"]);
+});

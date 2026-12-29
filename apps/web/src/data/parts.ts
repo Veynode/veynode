@@ -27,6 +27,11 @@ export class Parts {
     return part
   }
 
+  async ofDisk(which: Omit<Params<"disk/piece">, "channel">): Promise<Part> {
+    const [, part] = await this.#next((channel) => this.#request("disk/piece", { ...which, channel }))
+    return part
+  }
+
   hear(channel: number, payload: Uint8Array): void {
     if (this.#came.has(channel)) this.#came.set(channel, new Uint8Array(payload))
   }

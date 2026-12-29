@@ -82,6 +82,11 @@ export class Bench {
     });
   }
 
+  /** A `disk` tab shows another folder. */
+  go(id: string, path: string, of: string | undefined): void {
+    this.change(id, (tab) => (tab.kind === "disk" ? { id, kind: "disk", path, ...(of !== undefined && { of }) } : tab));
+  }
+
   /** Null: the page has none. */
   setIcon(id: string, icon: PageIcon | null): void {
     const tab = this.all.find((one) => one.id === id);

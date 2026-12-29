@@ -132,6 +132,13 @@ export type Session = {
   unseen?: true | undefined;
   /** Since when the person has it put away: it is among the archived ones, until something happens in it again. */
   archivedAt?: number | undefined;
+  /**
+   * It goes on at that computer once its agent is done (`session/move_when_done`). `why`: what else it waits for, or why
+   * it did not go when it `failed`.
+   */
+  move?: { computer: string; why?: string | undefined; failed?: true | undefined } | undefined;
+  /** The computer it was at last, by its id in the account: it can move back there (`session/move_back`). */
+  wasOn?: string | undefined;
   /** Since when the person has it at the top of the list. One that is put away meanwhile comes back to there. */
   pinnedAt?: number | undefined;
   /** A side chat of that session: it is in a tab there, and in no list. */
@@ -377,6 +384,11 @@ type AnyTab =
   | { id: string; kind: "details" }
   /** What is in the session's folder. */
   | { id: string; kind: "files" }
+  /**
+   * A folder anywhere on one of the person's computers. `of`: what the others of the account know that one by. Undefined:
+   * the computer the tab is on. Since `BROWSES_SINCE`.
+   */
+  | { id: string; kind: "disk"; path: string; of?: string | undefined }
   /** The screen of the session's computer. */
   | { id: string; kind: "desktop" }
   /**
@@ -414,7 +426,13 @@ type AnyTab =
 
 /** Whether it can go to another session, or to Global. The other kinds are about the session they are beside. */
 export const canMove = ({ kind }: BenchTab): boolean =>
-  kind === "app" || kind === "web" || kind === "terminal" || kind === "file" || kind === "desktop" || kind === "screen";
+  kind === "app" ||
+  kind === "web" ||
+  kind === "terminal" ||
+  kind === "file" ||
+  kind === "disk" ||
+  kind === "desktop" ||
+  kind === "screen";
 
 /** Whether it can go there now. A sign-in stays where no agent is, which would have the tab beside its session. */
 export const canSend = (tab: BenchTab): boolean => canMove(tab) && !(tab.kind === "web" && tab.signIn);
@@ -424,7 +442,7 @@ export type TabSignIn = { server: string; is: "going" | "done" | "over" };
 
 /** Whether something goes on in it, or may, while nobody looks. The other kinds only show what is there. */
 export const canRun = ({ kind }: BenchTab): boolean =>
-  kind !== "blank" && kind !== "details" && kind !== "files" && kind !== "file";
+  kind !== "blank" && kind !== "details" && kind !== "files" && kind !== "file" && kind !== "disk";
 
 /**
  * What runs beside a chat, for the pages that do not have it open: what its agent does in the background, and the tabs
@@ -537,8 +555,13 @@ export type SessionEntry =
   | { type: "app"; app: AppCall }
   | { type: "app_result"; appId: string; result: AppResult | null }
   | { type: "turn_end"; stopReason: StopReason }
-  /** All before this was said in another chat (`session/branch`). `title`: what that was called then. */
-  | { type: "branch"; sessionId: string; title: string }
+  /**
+   * All before this was said in another chat (`session/branch`). `title`: what that was called then. `computer`: it was
+   * on that one, and has come from there (`session/move`). `left`: what did not come along, such as files with keys.
+   */
+  | { type: "branch"; sessionId: string; title: string; computer?: string | undefined; left?: string[] | undefined }
+  /** It goes on as that chat on another computer. `changed`: its folder has changed here while it was on its way. */
+  | { type: "moved"; sessionId: string; title: string; computer: string; changed?: true | undefined }
   /** The turn failed. `message` is all that a log from before there was the `failure` has. */
   | { type: "error"; message: string; failure?: Failure };
 

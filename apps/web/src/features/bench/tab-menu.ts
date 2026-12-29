@@ -1,3 +1,5 @@
+import { type Arrangement, panesOf, paneWith, type Side } from "./split"
+
 /** What can be done with a tab: in the strip's menu, and on a phone in a dialog. */
 export const CLOSE = "Close"
 export const CLOSE_OTHERS = "Close others"
@@ -14,6 +16,30 @@ export function tabIn(param: string | undefined): { sessionId: string; tabId: st
 
 /** The grid is over the page then, which stays at its tab until that is left. */
 export const isInGrid = (overlays: readonly { id: string }[]): boolean => overlays.some(({ id }) => id === "tabs")
+
+/** Which other pane a tab can go to, for its menu. */
+export function splitPlaces(
+  now: Arrangement,
+  id: string,
+  sidesOf: (tab: string, pane: number) => Side[],
+  {
+    splitOff,
+    moveOver,
+  }: {
+    splitOff: (id: string, side: Side, beside: number) => void
+    moveOver: (id: string, to: number) => void
+  },
+): { label: string; onChoose: () => void }[] {
+  const from = paneWith(now, id)?.id ?? now.used
+  const sides = sidesOf(id, from)
+  const order = panesOf(now.layout).map((pane) => pane.id)
+  const next = order[(order.indexOf(from) + 1) % order.length]!
+  return [
+    ...(sides.includes("right") ? [{ label: "Split right", onChoose: () => splitOff(id, "right", from) }] : []),
+    ...(sides.includes("bottom") ? [{ label: "Split down", onChoose: () => splitOff(id, "bottom", from) }] : []),
+    ...(next === from ? [] : [{ label: "Move to next pane", onChoose: () => moveOver(id, next) }]),
+  ]
+}
 
 type Tabs = readonly { id: string }[]
 

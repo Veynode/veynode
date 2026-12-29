@@ -8,7 +8,7 @@ const EARLY_MS = 250
 const ROLL_PX = 10
 /** What is shorter is a tap. */
 export const HOLD_MS = 450
-/** So far each of three fingers has gone when they have swiped. */
+/** So far each of three fingers has gone when they have swiped, and one that slides. */
 const SWIPE_PX = 60
 /** And together so many times as far that way as to the side. */
 const STRAIGHT = 1.5
@@ -32,6 +32,9 @@ type Does = {
   hold: (down: boolean) => void
   /** Three fingers went there and left. Without it they hold the button instead. */
   swipe?: ((way: Way) => void) | undefined
+  /** One finger went there and left, where it `slides` instead of moving the pointer. */
+  slide?: ((way: Way) => void) | undefined
+  slides?: (() => boolean) | undefined
 }
 
 const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
@@ -43,7 +46,7 @@ export const reachOf = (px: number, ms: number) => Math.min(2.5, 0.4 + (px / Mat
  * Fingers on a surface that is a trackpad: one moves the pointer, clicks with a tap, and holds the button when it comes
  * again right after a tap and moves. Two scroll, zoom when they go apart or together, and tap for the other button.
  * Three that land together swipe, or hold the button. They have not swiped until they leave, so that who goes back has
- * done nothing.
+ * done nothing. So does one alone where it slides.
  */
 export function trackpad(does: Does) {
   const fingers = new Map<number, Finger>()
@@ -124,7 +127,8 @@ export function trackpad(does: Does) {
         taps = false
         const ofThree = does.swipe ? "swipe" : "hold"
         const ofMore = most > 3 ? "done" : ofThree
-        const now = most > 2 ? ofMore : most > 1 ? kindOfTwo() : again ? "hold" : "move"
+        const ofOne = does.slides?.() ? "swipe" : "move"
+        const now = most > 2 ? ofMore : most > 1 ? kindOfTwo() : again ? "hold" : ofOne
         if (!now) return
         kind = now
         if (now === "hold") does.hold(true)
@@ -139,13 +143,15 @@ export function trackpad(does: Does) {
       if (!finger) return
       if (kind === "swipe") {
         const way = lost ? undefined : wayOfAll()
-        kind = "done"
-        if (way) does.swipe?.(way)
+        // One that has hardly moved may still have tapped.
+        if (way || most > 1) kind = "done"
+        if (way && most > 1) does.swipe?.(way)
+        else if (way) does.slide?.(way)
       }
       fingers.delete(id)
       if (lost) taps = false
       if (fingers.size > 0) return
-      const rolled = early && !lost && kind === "move" && apart(finger.from, finger.at) <= ROLL_PX
+      const rolled = early && !lost && (kind === "move" || kind === "swipe") && apart(finger.from, finger.at) <= ROLL_PX
       const tapped = rolled || (taps && kind === "still")
       letGo()
       clearTimeout(forget)

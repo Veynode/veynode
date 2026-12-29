@@ -99,6 +99,17 @@ export * from "./ai/terminal"
 export * from "./ai/code-block"
 export * from "./ai/context"
 
-export { ageOf, atTimeOf, clockOf, dateAndTimeOf, dateOf, shortWhenOf, timeOf, weekdayOf, whenOf } from "./lib/times"
+export {
+  ageOf,
+  atTimeOf,
+  clockOf,
+  dateAndTimeOf,
+  dateOf,
+  dayAndTimeOf,
+  shortWhenOf,
+  timeOf,
+  weekdayOf,
+  whenOf,
+} from "./lib/times"
 export { useChoice } from "./hooks/use-choice"
 export { MOBILE_BREAKPOINT, SmallScreen, useIsMobile, useMediaQuery } from "./hooks/use-mobile"

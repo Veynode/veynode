@@ -23,7 +23,7 @@ export type AddedAgent = {
   signedOut?: boolean | undefined;
   /** Variables the person signed in to it with. They stay when it is updated. */
   keys?: Record<string, string> | undefined;
-  /** What the person chose last in one of its chats. */
+  /** What the person chose last in one of its chats, up to 0.2.12. Since then `LastChosenStore` has it. */
   model?: string | undefined;
   /** It was removed. Its chats still say what it was called. */
   gone?: boolean | undefined;

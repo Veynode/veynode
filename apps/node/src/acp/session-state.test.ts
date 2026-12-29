@@ -9,7 +9,7 @@ import {
   isBypassed,
   isBypassedByUs,
   modeBehind,
-  sameModel,
+  sameAs,
   stateChange,
   toldState,
   withBypass,
@@ -103,9 +103,10 @@ test("a new chat gets the model chosen last, as long as the agent still has it",
   const config = [
     { id: "m", name: "Model", category: "model", type: "select" as const, currentValue: "paid", options },
   ];
-  expect(sameModel(config, "free")).toEqual(["m", "free"]);
-  expect(sameModel(config, "gone")).toBeUndefined();
-  expect(sameModel([], "free")).toBeUndefined();
+  expect(sameAs(config, "model", "free")).toEqual(["m", "free"]);
+  expect(sameAs(config, "model", "gone")).toBeUndefined();
+  expect(sameAs([], "model", "free")).toBeUndefined();
+  expect(sameAs(config, "thought_level", "free")).toBeUndefined();
 });
 
 test("the mode that asks for nothing stays among the agent's own, until the person or the agent chooses another", () => {

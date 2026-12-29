@@ -75,7 +75,16 @@ import type { Screens } from "../mcp/screens";
 import type { SecretTarget } from "../mcp/secret";
 import { signInTo, veynodeServer } from "../mcp/veynode";
 import type { Suggesting } from "../mcp/suggest-tool";
-import { type BackTo, linkTo, type SessionRecord } from "../store/session-store";
+import {
+  type BackTo,
+  CUT,
+  lastPlaceOf,
+  type Leaving,
+  linkTo,
+  type SessionRecord,
+  type Told,
+  type Twin,
+} from "../store/session-store";
 import { type AgentProgram, signInLineOf } from "./agents";
 import { kindOf } from "./asking";
 import type { KnownAgents } from "./known-agents";
@@ -131,6 +140,7 @@ import {
   askingNothing,
   BYPASS,
   choose,
+  chosenIn,
   configOfNew,
   configOfOpened,
   isAuto,
@@ -144,7 +154,7 @@ import {
   ONLY_TELLS,
   onlyReading,
   readsNever,
-  sameModel,
+  sameAs,
   type Setting,
   stateChange,
   withBypass,
@@ -192,6 +202,8 @@ export type Start = Pick<Work, "model" | "changes">;
 export type Offer = { models?: SessionConfigOption };
 
 /** A setting's id and value. */
+/** Of `stays`: nothing is lost with them but what they show. */
+export const IDLE_TERMINALS = "its terminals";
 
 /**
  * An agent nobody has used for this long is stopped, unless it still does something in the background. The next
@@ -206,6 +218,8 @@ const TOO_LATE_MS = 24 * 60 * 60_000;
 const STEERING_MS = 1000;
 /** Of the ids of prompts. */
 const MOST_HEARD = 50;
+/** So many of the moves that brought it here are known: one may be asked for again. */
+const MOST_ARRIVALS = 20;
 /** A phone that was put away comes back within this, mostly. The files in it are some MB. */
 const KEEP_TAKEN_MS = 10 * 60_000;
 /** How long an agent has to stop its turn when told to. */
@@ -316,6 +330,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   #draft: boolean;
   /** Settings to make once the agent is there. */
   #wanted: Setting[];
+  /** The settings that were chosen for this chat itself. */
+  readonly #ownSettings: Set<string>;
   #toBegin: Start | undefined;
   /** The context it has with its model, the least the agent said. */
   #window: { model: ReturnType<typeof modelOf>; size: number } | undefined;
@@ -442,6 +458,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#others = around.idle;
     this.#draft = draft !== undefined;
     this.#wanted = draft?.wanted ?? [];
+    this.#ownSettings = new Set(this.#wanted.map(([id]) => id));
     this.#toBegin = draft?.start;
     if (this.#toBegin?.changes === "never") record.onlyTells = true;
     this.#window = windowOf(record.state);
@@ -839,6 +856,191 @@ export class AgentSession extends BaseSession implements Correspondent {
     return { log: this.events.textBefore(), from: agentSessionId ?? from, backTo, seen };
   }
 
+  /** Throws while something is left to be done here: then it cannot go on at another computer. */
+  mustBeDone(): void {
+    this.#mustRest();
+    if (this.#wakesItself)
+      throw new Error(`${this.#program.name} is to go on by itself later. Have it cancel that first.`);
+    if (this.#letters.workingFor(this.session.id) > 0)
+      throw new Error("A chat that it gave work to is still at it. Wait until that is done, or stop it.");
+    if (this.#queue.length > 0 || this.#later.prompts.length > 0 || this.#later.goesOnAt !== null)
+      throw new Error("Something waits to be sent in this chat. Take it back first.");
+    if (this.session.takeover) throw new Error("This chat waits for you. Answer it first.");
+  }
+
+  /** What keeps it here once the person has said that it is to go: its own `work`, or something that may never end. */
+  get keptBy(): "work" | "command" | "prompt" | "wakes" | "chats" | undefined {
+    const { status, takeover } = this.session;
+    const isGoingOn = this.#works || this.#goesOn || this.#worksBeside || this.#later.goesOnAt !== null;
+    if (status !== "idle" || takeover || isGoingOn || this.#queue.some(({ stays }) => !stays)) return "work";
+    if (this.#background.running.length > 0) return "command";
+    if (this.#queue.length > 0 || this.#later.prompts.length > 0) return "prompt";
+    if (this.#wakesItself) return "wakes";
+    return this.#letters.workingFor(this.session.id) > 0 ? "chats" : undefined;
+  }
+
+  /** At a time that it has set itself, as with `/loop`: here, whatever became of the chat. */
+  get #wakesItself(): boolean {
+    return this.#timers.hasTasks || this.#timers.hasWakeup;
+  }
+
+  get goneTo(): string | undefined {
+    const { gone } = this;
+    return gone && `on ${gone.computer} as “${gone.title}”`;
+  }
+
+  /** What it is now at another computer, as long as nothing goes on here. */
+  get gone(): Extract<SessionEvent, { type: "moved" }> | undefined {
+    const { events } = this;
+    const at = this.session.archivedAt === undefined ? undefined : events.last(["moved"]);
+    if (at === undefined || events.hasMore(at + 1)) return undefined;
+    const moved = events.at(at);
+    return moved.type === "moved" ? moved : undefined;
+  }
+
+  /** What of it does not go along to another computer, in words. */
+  async stays(): Promise<string[]> {
+    const { folders = [] } = this.session;
+    const { goal } = this.record.state;
+    const terminals = this.bench.state.tabs.filter(({ kind }) => kind === "terminal");
+    const runs = terminals.length > 0 && (await this.terminals.hasWork().catch(() => true));
+    // Nobody misses the one in which packages were installed, once that is over.
+    const hasOwn = terminals.some(({ id }) => id !== this.record.installedIn);
+    return [
+      ...folders,
+      ...(goal ? [`its goal (${beginning(goal.objective, 100)})`] : []),
+      ...(runs ? ["what runs in its terminals"] : hasOwn ? [IDLE_TERMINALS] : []),
+    ];
+  }
+
+  /** Gets the packages of its folder, in a terminal for the person to see it. The one of the last time goes. */
+  async install(command: string): Promise<void> {
+    const before = this.record.installedIn;
+    const tabId = this.terminals.add(undefined, `${command}\r`);
+    this.record.installedIn = tabId;
+    this.save();
+    if (before !== undefined) await this.terminals.dropIdle(before).catch(() => {});
+    await this.terminals.start(tabId);
+  }
+
+  /** What the person was told when it went away last. */
+  get told(): Told {
+    return this.record.told ?? { stays: [], env: {} };
+  }
+
+  get plan(): SessionRecord["plan"] {
+    return this.record.plan;
+  }
+
+  /** Undefined: it stays. */
+  setPlan(plan: SessionRecord["plan"], move: Session["move"]): void {
+    this.record.plan = plan;
+    this.setSession({ move });
+  }
+
+  /** What was said after this entry, as it is on the disk, for the chat on another computer that takes its place. */
+  leaving(after = 0): string {
+    this.mustBeDone();
+    if (after === 0) return this.whole().log;
+    const since = this.events.entries(this.events.indexOf(after + 1));
+    return Array.from(since, (event) => `${JSON.stringify(event)}\n`).join("");
+  }
+
+  /** The chats on other computers that it was or is. */
+  get twins(): Readonly<Record<string, Twin>> {
+    return this.record.twins ?? {};
+  }
+
+  /**
+   * Those that one on another computer is told of when it goes on from here. It gets the log after the entry `after`, and
+   * numbers that anew unless it gets all of it.
+   */
+  twinsToGive(after = 0): (Pick<Twin, "move" | "seq" | "head" | "computer" | "env"> & { chat: string })[] {
+    const start = this.events.indexOf(after + 1);
+    return Object.entries(this.twins).flatMap(([chat, { move, seq, head, computer, env }]) => {
+      const known = after === 0 ? seq : this.events.indexOf(seq + 1) - start;
+      return known > 0 ? [{ chat, move, seq: known, head, computer, env }] : [];
+    });
+  }
+
+  get leavingNow(): Leaving | undefined {
+    return this.record.leaving;
+  }
+
+  /** Kept on the disk, as this computer may be off before the other one answers. Undefined once that is known. */
+  leaves(leaving: Leaving | undefined, told?: Told): void {
+    this.record.leaving = leaving;
+    if (told) this.record.told = told;
+    this.save();
+  }
+
+  hasArrivedBy(move: string): boolean {
+    return this.record.arrivals?.includes(move) === true;
+  }
+
+  /** `twins`: undefined when it cannot go back to any, from how its folder is. */
+  arrived(move: string, twins: Record<string, Twin> | undefined): void {
+    this.record.arrivals = [...(this.record.arrivals ?? []), move].slice(-MOST_ARRIVALS);
+    this.#setTwins(twins);
+  }
+
+  /** The last ones are at the end. */
+  #setTwins(twins: Record<string, Twin> | undefined): void {
+    const before = Object.entries(this.twins).filter(([chat]) => twins && !(chat in twins));
+    const { agent } = this.session;
+    const now = Object.entries(twins ?? {}).map(([chat, twin]) => [chat, { ...twin, agent }] as const);
+    this.record.twins = Object.fromEntries([...before, ...now]);
+    this.setSession({ wasOn: lastPlaceOf(this.record.twins) });
+  }
+
+  /** Whether anything was said here that the chat it was at another computer does not know. */
+  hasGoneOn({ seq }: Twin): boolean {
+    return this.events.hasMore(this.events.indexOf(seq + 1));
+  }
+
+  /**
+   * It was at another computer, and is here again: this was said there. Its agent goes on where it was, and hears it
+   * with the next prompt. What is allowed here stays as it was.
+   */
+  comesBack(
+    events: SessionEvent[],
+    from: Pick<Session, "id" | "title" | "icon">,
+    elsewhere: { computer: string; left: string[] },
+  ): void {
+    const { record } = this;
+    const { seq } = this.events;
+    // One that never got as far as to know what was said before is told all of it, as in `handTo`.
+    if (record.backTo !== undefined || (record.from !== undefined && record.agentSessionId === null))
+      Object.assign(record, { agentSessionId: null, from: undefined, backTo: undefined, seen: 0 });
+    record.seen ??= seq;
+    this.allowances.over(() => {
+      for (const [i, event] of events.entries()) {
+        const here = { ...event, seq: seq + 1 + i };
+        this.events.add(here);
+        this.listener.onEvent(this.session.id, here);
+      }
+      this.begunFrom(from, elsewhere);
+    });
+    record.renamed = true;
+    this.setSession({ title: from.title, icon: from.icon, updatedAt: Date.now() });
+  }
+
+  /** It goes on as this one. `isDone`: nothing was said here since. */
+  hasMoved(
+    to: Omit<Extract<SessionEvent, { type: "moved" }>, "type" | "seq" | "at">,
+    twin: Twin,
+    isDone: boolean,
+  ): void {
+    this.log({ type: "moved", ...to });
+    this.record.leaving = undefined;
+    if (this.record.plan) this.setPlan(undefined, undefined);
+    // Of what was cut since, the two do not have the same any more: they are two chats from then on.
+    if (twin.seq === CUT) return this.save();
+    this.#setTwins({ [to.sessionId]: { ...twin, seq: isDone ? this.events.seq : twin.seq } });
+    // Its agent has nothing left to do here, and is not to find something.
+    if (isDone) this.#disconnect();
+  }
+
   /** What there is of its log before a prompt, and what its agents know of that: for another chat that goes on there. */
   before(seq: number): { log: string; from: string | undefined; backTo: BackTo | undefined } {
     const { at } = this.#sentAt(seq);
@@ -863,9 +1065,11 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /** After it got what was said there. */
-  begunFrom({ id, title }: Session): void {
+  begunFrom({ id, title }: Pick<Session, "id" | "title">, elsewhere?: { computer: string; left: string[] }): void {
     this.#settle();
-    this.log({ type: "branch", sessionId: id, title });
+    const { computer, left = [] } = elsewhere ?? {};
+    const from = { ...(computer !== undefined && { computer }), ...(left.length > 0 && { left }) };
+    this.log({ type: "branch", sessionId: id, title, ...from });
     this.tellWords();
   }
 
@@ -1450,20 +1654,60 @@ export class AgentSession extends BaseSession implements Correspondent {
     return this.#questions.giveSecret(requestId, secret);
   }
 
-  async configure(configId: string, value: string | boolean): Promise<void> {
+  /** Whether the next chats begin with that too. */
+  async configure(configId: string, value: string | boolean): Promise<boolean> {
     if (this.#parent && configId === onlyReading(this.record.state.config)?.id)
       throw new Error("A side chat only reads");
     this.#toBegin = undefined;
+    this.#ownSettings.add(configId);
     try {
       await this.#withSession(({ agent }) => this.#setConfig(agent, configId, value));
       // From now on a plan is a plan.
       if (this.record.state.config.some(({ id, category }) => id === configId && category === "mode"))
         this.record.onlyTells = undefined;
-      const model = this.record.state.config.find(({ id, category }) => id === configId && category === "model");
-      if (model && typeof value === "string") this.#program.keepModel?.(value);
+      const { config } = this.record.state;
+      const category = config.find(({ id }) => id === configId)?.category;
+      // A side chat is for a question in between.
+      const isKept = !this.#parent && (category === "model" || category === "thought_level");
+      if (isKept) this.#program.keepChosen?.(chosenIn(config));
+      return isKept;
     } finally {
       this.#restWhenIdle();
     }
+  }
+
+  /** The person has set another chat of this agent. One that waits for its first prompt is then as a new one would be. */
+  async followChosen(): Promise<void> {
+    if (!this.#draft || this.#parent || this.#task || this.#toBegin) return;
+    try {
+      await this.#withSession(({ agent }) => this.#setAsLast(agent, () => this.#draft && !this.#hasOwnModel));
+    } finally {
+      this.#restWhenIdle();
+    }
+  }
+
+  /** Whether its model, or how much that thinks, was chosen for this chat itself. */
+  get #hasOwnModel(): boolean {
+    return this.record.state.config.some(
+      ({ id, category }) => (category === "model" || category === "thought_level") && this.#ownSettings.has(id),
+    );
+  }
+
+  /** As the person had the last chat, as far as there still is that. */
+  async #setAsLast(agent: AgentConnection["agent"], isWanted = () => true): Promise<void> {
+    // In this order: how much it can think depends on the model.
+    for (const of of ["model", "thought_level"] as const) {
+      const same = sameAs(this.record.state.config, of, this.#program.lastChosen?.()?.[of]);
+      if (same && isWanted()) await this.#setUnlessSet(agent, same);
+    }
+  }
+
+  async #setUnlessSet(agent: AgentConnection["agent"], [id, value]: Setting): Promise<void> {
+    const now = this.record.state.config.find((option) => option.id === id);
+    if (now && now.currentValue !== value)
+      await this.#setConfig(agent, id, value).catch((error: unknown) =>
+        console.warn(`${this.#program.name} did not take ${id}:`, error),
+      );
   }
 
   /** Ends one thing it does in the background. The turn goes on. */
@@ -2180,18 +2424,9 @@ export class AgentSession extends BaseSession implements Correspondent {
       this.#agentSessionId = created.sessionId;
       this.#setState({ config: configOfNew(created) });
     }
-    // A new chat begins with the model of the last one, if there still is that. What was chosen for this one comes after.
-    const model =
-      sessionId || from || copied || back
-        ? undefined
-        : sameModel(this.record.state.config, this.#program.lastModel?.());
-    for (const [id, value] of model ? [model, ...wanted] : wanted) {
-      const now = this.record.state.config.find((option) => option.id === id);
-      if (now && now.currentValue !== value)
-        await this.#setConfig(agent, id, value).catch((error: unknown) =>
-          console.warn(`${this.#program.name} did not take ${id}:`, error),
-        );
-    }
+    // What was chosen for this one comes after.
+    if (!(sessionId || from || copied || back)) await this.#setAsLast(agent);
+    for (const one of wanted) await this.#setUnlessSet(agent, one);
     this.#wanted = [];
     if (this.#parent) await this.#onlyRead(agent);
     else if (this.#task) await this.#keepTo(agent, this.#task.changes);

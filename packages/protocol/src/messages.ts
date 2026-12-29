@@ -426,6 +426,9 @@ export type EnvChange = { path: string; is: "new" | "changed" | "both" };
 /** `agent`: the one that would go on there. `installs`: the command, if the lock file there is another one. */
 type BackThere = { agent: string; env: EnvChange[]; installs?: string | undefined };
 
+/** How much of a chat, with its changes, has left for the other computer. With all of it that one still lays it out. */
+export type MoveSent = { sessionId: string; done: number; bytes: number };
+
 /** What a node sends: the answer to a request, or something that happened. */
 export type NodeMessage =
   | { id: number; result: Results[Method] }
@@ -515,6 +518,8 @@ export type NodeMessage =
   | { event: "computer_use_stopped"; sessionId: string }
   /** All files that are on their way here, and for a moment those that have come. */
   | { event: "copies"; copies: DiskCopy[] }
+  /** The chats that are being sent to another computer now, once that takes a moment. */
+  | { event: "moves"; moves: MoveSent[] }
   /** Of the files that this page gives on that channel. */
   | { event: "file_wanted"; channel: number; want: FileWanted }
   /** A desktop's channel has ended. `taken`: another page has the control now. */

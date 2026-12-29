@@ -39,6 +39,12 @@ const OFFERS_MS = 3_000;
 const NOT_CONNECTED = "is not connected now";
 const OTHER_VERSION = "has another version of Veynode, and one of the two has to be updated";
 
+/** So often it is said how much of something long has left. What is gone before that needs no word. */
+const TELLS_MS = 500;
+
+/** Hears how many bytes of a request have left, of how many. */
+export type OnSent = (done: number, bytes: number) => void;
+
 /** The line broke after something was asked: nobody here knows whether it was done. */
 export class LostAnswer extends Error {}
 /** That computer heard it and said no: to ask again is of no use. */
@@ -143,8 +149,14 @@ export class Others {
   }
 
   /** Has the node of one do something, if that is as new as this request: `since`. */
-  async ask<M extends Method>(id: string, since: number, method: M, params: Params<M>): Promise<Results[M]> {
-    return await (await this.#lineTo(id, since)).ask(method, params);
+  async ask<M extends Method>(
+    id: string,
+    since: number,
+    method: M,
+    params: Params<M>,
+    onSent?: OnSent,
+  ): Promise<Results[M]> {
+    return await (await this.#lineTo(id, since)).ask(method, params, onSent);
   }
 
   /** The same, for what comes on a channel of its own just before the answer. */
@@ -298,17 +310,35 @@ class Line {
     });
   }
 
-  async ask<M extends Method>(method: M, params: Params<M>): Promise<Results[M]> {
+  async ask<M extends Method>(method: M, params: Params<M>, onSent?: OnSent): Promise<Results[M]> {
     return await this.#during(async () => {
       await this.#ready.promise;
       // Nobody would answer.
       if (this.#ended) throw new Error(GONE);
       const id = ++this.#last;
-      return await new Promise<Results[M]>((resolve, reject) => {
+      const message = JSON.stringify({ id, method, params });
+      const answer = new Promise<Results[M]>((resolve, reject) => {
         this.#waiting.set(id, { resolve, reject });
-        this.#stream.send(JSON.stringify({ id, method, params }));
+        this.#stream.send(message);
       });
+      const tells = onSent && this.#tellSent(Buffer.byteLength(message), onSent);
+      return await answer.finally(() => clearInterval(tells));
     });
+  }
+
+  #tellSent(bytes: number, onSent: OnSent): Timer {
+    // Packed it is shorter.
+    const all = this.#stream.waits() || 1;
+    let told = 0;
+    const tells = setInterval(() => {
+      // What is asked meanwhile waits behind it, and is no step back.
+      const waits = Math.min(this.#stream.waits() / all, 1);
+      const done = Math.max(told, Math.round(bytes * (1 - waits)));
+      if (done > told) onSent(done, bytes);
+      told = done;
+      if (done === bytes) clearInterval(tells);
+    }, TELLS_MS);
+    return tells;
   }
 
   async askBytes<M extends Method>(method: M, params: Omit<Params<M>, "channel">): Promise<Uint8Array> {

@@ -10,6 +10,7 @@ import {
   type GlobalTabs,
   type Localhost,
   type McpServerInfo,
+  type MoveSent,
   type OnlyControlled,
   type Running,
   type ScheduledTask,
@@ -82,6 +83,8 @@ export type NodeView = {
   scheduled: ScheduledTask[] | undefined
   /** The files that are on their way to it, and for a moment those that have come. */
   copies: DiskCopy[]
+  /** The chats that are on their way from there. */
+  moves: MoveSent[]
   /** Undefined until it said so. */
   global: GlobalTabs | undefined
   /** What runs beside its chats, some of which may be gone or have nothing any more: see shell/running.ts. Undefined until it said so, and from one before 79. */
@@ -120,6 +123,7 @@ export const nothingYet: NodeView = {
   update: undefined,
   scheduled: undefined,
   copies: [],
+  moves: [],
   global: undefined,
   running: undefined,
 }
@@ -167,6 +171,8 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
         update: event.update,
         scheduled: event.scheduled,
         copies: event.copies ?? [],
+        // It tells of them again in a moment.
+        moves: [],
         global: event.global,
         running: event.running,
       }
@@ -199,6 +205,8 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
       return { scheduled: event.scheduled }
     case "copies":
       return { copies: event.copies }
+    case "moves":
+      return { moves: event.moves }
     case "config":
       return { config: wholeConfig(event.config) }
     case "computers":

@@ -1,4 +1,4 @@
-import { MOVES_SINCE, type Params, type Session } from "@veynode/protocol"
+import { MOVES_SINCE, type MoveSent, type Params, type Session } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 import { useAtomValue } from "jotai"
 
@@ -7,6 +7,7 @@ import { type Place, placeKey } from "../../data/nodes"
 import { sessionPages, useAppNavigator } from "../../navigation"
 import { paramOf } from "../../shell/tab-param"
 import { tell } from "../../shell/tell"
+import { weightOf } from "../bench/disk/where"
 import { computerInWords } from "./folder-name"
 import { installsAtom } from "./move-choices"
 
@@ -27,6 +28,9 @@ function heardOf(sessionId: string): Promise<void> {
     const leave = nodes.subscribe(() => isThere() && done())
   })
 }
+
+const sentInWords = ({ done, bytes }: MoveSent): string =>
+  done < bytes ? `${weightOf(done)} of ${weightOf(bytes)}` : "Setting it up there"
 
 const canTake = ({ view }: Place): boolean =>
   view.status === "online" && view.protocol >= MOVES_SINCE && view.device !== undefined && view.agents.length > 0
@@ -57,7 +61,11 @@ export function useContinue(session: Session | undefined, { replace = false } = 
     navigator.openOverlay("continue-on", { param: paramOf(sessionId, placeKey(place)), replace })
   /** Shows that it is on its way until the other computer has told of it. `go` gives the chat there. */
   const follow = async (place: Place, go: () => Promise<string | undefined>) => {
-    const done = toast.busy(`Moving to ${computerInWords(place)}`, { sticker: "laptop", detail: title })
+    const { tell: say, end } = toast.going(`Moving to ${computerInWords(place)}`, { sticker: "laptop", detail: title })
+    const leave = here.node.subscribe(() => {
+      const sent = here.node.view().moves.find((one) => one.sessionId === sessionId)
+      if (sent) say(sent.done / sent.bytes, sentInWords(sent))
+    })
     try {
       const id = await go()
       if (id === undefined) return
@@ -66,7 +74,8 @@ export function useContinue(session: Session | undefined, { replace = false } = 
     } catch (error) {
       tell(error as Error)
     } finally {
-      done()
+      leave()
+      end()
     }
   }
   return {

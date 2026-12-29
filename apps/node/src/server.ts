@@ -719,6 +719,7 @@ export function serve(options: ServerOptions) {
       catchUp: async (chat) => await following.catchUp(chat),
     },
     ask: (...asked) => others.ask(...asked),
+    onSent: (moves) => toAll({ event: "moves", moves }),
     isOnline: (id) => devices.list().some((one) => one.id === id && one.online),
     stayAwake: (id, why) => awake.set(`move ${id}`, why === "works", why === "asks"),
     onGone: (id, taken, computer, changed) =>

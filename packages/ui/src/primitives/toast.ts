@@ -8,8 +8,8 @@ type ToastAbout = { sticker?: Thing | undefined; detail?: string | undefined }
 
 export type Way = "up" | "left" | "right"
 
-/** `flicked`: where a finger has just sent it. `isBusy`: what it says still goes on. */
-export type ToastData = Pick<ToastAbout, "sticker"> & { flicked?: Way; isBusy?: boolean }
+/** `flicked`: where a finger has just sent it. `isBusy`: what it says still goes on. `share`: how far that is, up to 1. */
+export type ToastData = Pick<ToastAbout, "sticker"> & { flicked?: Way; isBusy?: boolean; share?: number }
 
 export const manager = Toast.createToastManager<ToastData>()
 
@@ -74,6 +74,15 @@ export const toast = {
   busy: (title: string, { sticker, detail }: ToastAbout = {}) => {
     const id = add({ title, description: detail, timeout: 0, data: { sticker, isBusy: true } })
     return () => close(id)
+  },
+  /** The same, where it may take long: `tell` says how far it is, in place of the `detail`. */
+  going: (title: string, { sticker, detail }: ToastAbout = {}) => {
+    const id = add({ title, description: detail, timeout: 0, data: { sticker, isBusy: true } })
+    return {
+      tell: (share: number, words: string) =>
+        tell(() => manager.update(id, { description: words, data: { sticker, isBusy: true, share } })),
+      end: () => close(id),
+    }
   },
   /**
    * Something is gone, and can still be brought back. `onClose`: the time for that is over, or it was. The function that

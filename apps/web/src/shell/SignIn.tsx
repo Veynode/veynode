@@ -11,7 +11,7 @@ import { type FromProvider } from "../data/social"
 import { PROVIDER_NAMES, wordsFor } from "../data/to-provider"
 import { accountQuery, newRecoveryCode, unsavedCode } from "./account"
 import { Heading } from "./Heading"
-import { CodeToo, Labeled, PasswordField } from "./Labeled"
+import { Labeled, PasswordField } from "./Labeled"
 import { later } from "./later"
 import { NewPassword } from "./NewPassword"
 import { askedPage, PageSignIn, useAskPage } from "./PageSignIn"
@@ -24,10 +24,12 @@ const LOOK_MS = 4000
 const OtherWays = HOSTED && later(async () => (await import("./OtherWays")).OtherWays, null)
 
 /**
- * `begin`: a computer leads to a page of the gateway, and `in` is with a password there and then. `up`: makes an account. `verify`: its address has to be confirmed, with a link in a mail. `forgot`: asks for a link to
- * choose a new password, and `mailed` says that there is one. `reset`: the person came with that. `lost`: the new
- * password does not open the account's key. `back`: they come from Google or GitHub, and `locked`: these said who it is, and
- * the recovery code or the password has to open the account. `over`: whether they want a new key.
+ * `begin`: a computer leads to a page of the gateway, the only place where a password is typed to sign in. All the
+ * others are on that page. `in`: with a password or another way. `up`: makes an account. `verify`: its address has to be
+ * confirmed, with a link in a mail. `forgot`: asks for a link to choose a new password, and `mailed` says that there is
+ * one. `reset`: the person came with that. `lost`: the new password does not open the account's key. `back`: they come
+ * from Google or GitHub, and `locked`: these said who it is, and the recovery code or the password has to open the
+ * account. `over`: whether they want a new key.
  */
 type Step = "begin" | "in" | "up" | "verify" | "forgot" | "mailed" | "reset" | "lost" | "back" | "locked" | "over"
 
@@ -47,11 +49,10 @@ const unlock = async (secret: string) => await (await import("../data/far/accoun
 
 /** Empty, it is the usual one. */
 const at = ({ gateway }: Written) => (gateway?.trim() ? { gateway: readGateway(gateway.trim()) } : {})
-const signIn = async ({ email = "", password = "", ...rest }: Written) =>
-  await node.request("account/sign_in", { email, password, ...at(rest) })
+const signIn = async ({ email = "", password = "" }: Written) =>
+  await node.request("account/sign_in", { email, password })
 
-const askForLink = async ({ email = "", ...rest }: Written) =>
-  await node.request("account/forgot", { email, ...at(rest) })
+const askForLink = async ({ email = "" }: Written) => await node.request("account/forgot", { email })
 
 type SignInProps = {
   /** The account is there, or the person does not want the new password. */
@@ -141,23 +142,6 @@ export function SignIn({ onDone, token, from, isTitled = false }: SignInProps) {
       )}
     </Labeled>
   )
-  const gateway = hasGateway && (
-    <Labeled label="Gateway">
-      {(id) => (
-        <Input
-          id={id}
-          name="gateway"
-          inputMode="url"
-          placeholder="https://gateway.example.com"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          defaultValue={written.gateway}
-          onChange={(e) => write({ gateway: e.target.value })}
-        />
-      )}
-    </Labeled>
-  )
   const back = <Quiet onClick={() => (token === undefined ? setStep("in") : onDone())}>Back to sign in</Quiet>
 
   if (recoveryCode !== undefined)
@@ -187,8 +171,6 @@ export function SignIn({ onDone, token, from, isTitled = false }: SignInProps) {
         />
       </Column>
     )
-  // This page is from its own.
-  const others = !HOSTED && !hasGateway && <Quiet onClick={() => setHasGateway(true)}>Use another gateway</Quiet>
   switch (step) {
     case "begin":
       return (
@@ -202,13 +184,30 @@ export function SignIn({ onDone, token, from, isTitled = false }: SignInProps) {
               leading.mutate(async () => at(next))
             }}
           >
-            {gateway}
+            {hasGateway && (
+              <Labeled label="Gateway">
+                {(id) => (
+                  <Input
+                    id={id}
+                    name="gateway"
+                    inputMode="url"
+                    placeholder="https://gateway.example.com"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    defaultValue={written.gateway}
+                    onChange={(e) => write({ gateway: e.target.value })}
+                  />
+                )}
+              </Labeled>
+            )}
           </Form>
           <p className="text-center text-sm text-muted-foreground">Sign in or create an account there.</p>
-          <Others>
-            <Quiet onClick={() => setStep("in")}>Use a password here</Quiet>
-            {others}
-          </Others>
+          {!hasGateway && (
+            <Others>
+              <Quiet onClick={() => setHasGateway(true)}>Use another gateway</Quiet>
+            </Others>
+          )}
         </Column>
       )
     case "in":
@@ -223,20 +222,11 @@ export function SignIn({ onDone, token, from, isTitled = false }: SignInProps) {
               required
               aside={<Inline onClick={() => setStep("forgot")}>Forgot password?</Inline>}
             />
-            {/* A gateway's page has their buttons. */}
-            {!HOSTED && <CodeToo />}
-            {gateway}
           </Form>
           {OtherWays && <OtherWays disabled={entering.isPending} onSignedIn={goOn} />}
           <Other ask="New to Veynode?" onClick={() => setStep("up")}>
             Create an account
           </Other>
-          {!HOSTED && (
-            <Others>
-              <Quiet onClick={() => setStep("begin")}>Use your browser</Quiet>
-              {others}
-            </Others>
-          )}
         </Column>
       )
     case "up":
@@ -246,13 +236,11 @@ export function SignIn({ onDone, token, from, isTitled = false }: SignInProps) {
           <Form
             {...formOf(
               "Create account",
-              async ({ email = "", password = "", ...rest }) =>
-                await node.request("account/sign_up", { email, password, ...at(rest) }),
+              async ({ email = "", password = "" }) => await node.request("account/sign_up", { email, password }),
             )}
           >
             {email()}
             <NewPassword ref={field} label="Password" email={written.email} />
-            {gateway}
           </Form>
           {OtherWays && <OtherWays isNew disabled={entering.isPending} onSignedIn={goOn} />}
           <Other ask="Have an account?" onClick={() => setStep("in")}>
@@ -278,7 +266,6 @@ export function SignIn({ onDone, token, from, isTitled = false }: SignInProps) {
             }}
           >
             {email(field)}
-            {gateway}
           </Form>
           <Others>{back}</Others>
         </Column>

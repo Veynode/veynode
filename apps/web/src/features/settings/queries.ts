@@ -1,10 +1,10 @@
 import { queryOptions } from "@tanstack/react-query"
-import { DISK_SINCE, type Results, type Route, ROUTES_SINCE } from "@veynode/protocol"
+import { type Results, type Route, ROUTES_SINCE } from "@veynode/protocol"
 
 import { routeTo } from "../../data/far/routes"
 import { HOSTED } from "../../data/hosted"
 import { node } from "../../data/node"
-import { type Place, placeKey } from "../../data/nodes"
+import { type Place } from "../../data/nodes"
 import { accountQuery } from "../../shell/account"
 
 /** What makes a passkey, where one can be made: it belongs to an address, so only on a page of the gateway. */
@@ -29,15 +29,6 @@ export const sitesQuery = (place: Place) =>
   queryOptions({
     queryKey: ["web-sites", place.id],
     queryFn: (): Promise<Results["web/sites"]> => place.node.request("web/sites", {}),
-  })
-
-/** Whether macOS lets the agents and terminals there at every file. The person allows it in its settings, and comes back. */
-export const diskQuery = (place: Place) =>
-  queryOptions({
-    queryKey: ["disk", placeKey(place)],
-    queryFn: () => place.node.request("disk/status", {}),
-    enabled: place.view.status === "online" && place.view.protocol >= DISK_SINCE,
-    refetchOnWindowFocus: true,
   })
 
 /** Often enough to see it change, and seldom enough not to be the reason: a line is there only while much is said. */

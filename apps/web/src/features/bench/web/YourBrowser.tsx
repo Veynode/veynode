@@ -2,15 +2,15 @@ import { LINK_PAGE } from "@veynode/protocol"
 import { Button, Sticker, useCopy } from "@veynode/ui"
 import type { ReactNode } from "react"
 
-import { type Place, showsDesktop } from "../../../data/nodes"
-import { useScreenTab } from "../use-global"
+import type { Place } from "../../../data/nodes"
+import { ShowScreen } from "../ShowScreen"
 
 type Props = { place: Place; yours: string }
 
 /** The person's own browser waits for them, on the computer where it is. */
 export function YoursAsks({ place, yours }: Props) {
   return (
-    <Said title={`${yours} asks whether Veynode may connect`} actions={<ShowScreen place={place} isMain />}>
+    <Said title={`${yours} asks whether Veynode may connect`} actions={<ShowScreen place={place} variant="default" />}>
       Allow it in {yours} on {place.isHere ? "this computer" : place.name}. It does not ask again until {yours} or
       Veynode restarts.
     </Said>
@@ -41,17 +41,6 @@ export function YoursOff({ place, yours, onRetry }: Props & { onRetry: () => voi
       Open {yours} on {where}. If it is open, go to <span className="text-foreground">{LINK_PAGE}</span> in it and
       switch on “Allow remote debugging for this browser instance”. {yours} still asks you before Veynode connects.
     </Said>
-  )
-}
-
-/** Where the person is, there may be no way to press anything on that computer but this. */
-function ShowScreen({ place, isMain = false }: { place: Place; isMain?: boolean }) {
-  const tab = useScreenTab(place)
-  if (!showsDesktop(place) || !tab) return null
-  return (
-    <Button variant={isMain ? "default" : "outline"} onClick={tab.open}>
-      Show its screen
-    </Button>
   )
 }
 

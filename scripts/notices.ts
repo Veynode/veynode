@@ -36,6 +36,35 @@ const IN_LIBRARY = [
   ["OpenSSL", "Apache-2.0", "openssl/openssl", "LICENSE.txt"],
 ] as const;
 
+/** What the PDF reader brings along of others: fonts, and programs as WebAssembly. Their licences are beside them. */
+const READER = "pdfjs-dist";
+const IN_READER = [
+  ["CMap Resources", "BSD-3-Clause", "https://github.com/adobe-type-tools/cmap-resources", "cmaps/LICENSE"],
+  ["Foxit fonts", "BSD-3-Clause", "https://pdfium.googlesource.com/pdfium", "standard_fonts/LICENSE_FOXIT"],
+  [
+    "Liberation Sans 1.07.4",
+    // Which has no name in SPDX.
+    "GPL-2.0 with exceptions",
+    "https://github.com/liberationfonts/liberation-1.7-fonts",
+    "standard_fonts/LICENSE_LIBERATION",
+  ],
+  [
+    "JBIG2 of PDFium",
+    "BSD-3-Clause AND Apache-2.0",
+    "https://github.com/mozilla/pdf.js.jbig2",
+    "wasm/LICENSE_JBIG2",
+    "wasm/LICENSE_PDFJS_JBIG2",
+  ],
+  [
+    "OpenJPEG",
+    "BSD-2-Clause",
+    "https://github.com/mozilla/pdf.js.openjpeg",
+    "wasm/LICENSE_OPENJPEG",
+    "wasm/LICENSE_PDFJS_OPENJPEG",
+  ],
+  ["qcms", "MIT", "https://github.com/mozilla/pdf.js.qcms", "wasm/LICENSE_QCMS", "wasm/LICENSE_PDFJS_QCMS"],
+] as const;
+
 /** Something that others made. */
 export type Part = {
   /** No other one has it. */
@@ -148,6 +177,14 @@ export async function notices(of: keyof typeof OURS): Promise<{ text: string; pa
     // Which version, that package does not say.
     parts.set("ghostty", { id: "ghostty", name: "ghostty", licence: "MIT", needs: [] });
     [...parts.values()].find(({ name }) => name === "@wterm/ghostty")!.needs.push("ghostty");
+    const reader = [...parts.values()].find(({ name }) => name === READER)!;
+    const folder = folderOf(READER, join(ROOT, "apps/web"));
+    for (const [name, licence, url, ...files] of IN_READER) {
+      const texts = files.map((file) => readFileSync(join(folder, file), "utf8"));
+      found.set(`${name}, in ${READER}`, [`Licence: ${licence}. Its source: ${url}`, ...texts].join("\n\n"));
+      parts.set(name, { id: name, name, licence, url, needs: [] });
+      reader.needs.push(name);
+    }
   }
   const line = "=".repeat(80);
   const text = [...found]

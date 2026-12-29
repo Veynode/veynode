@@ -2,7 +2,7 @@ import { nothingUnsent, sendingBack, type Unsent } from "@veynode/chat/log"
 import { clear, createStore, entries, getMany, type UseStore } from "idb-keyval"
 
 import { HOSTED } from "./hosted"
-import { isEdit, unsent } from "./unsent"
+import { AFTER_FIRST, isEdit, unsent } from "./unsent"
 
 type Files = Unsent["attached"]
 type Some = { text: string; attached: Files }
@@ -213,7 +213,7 @@ export async function keepUnsent(box: Box = browserBox(), now = Date.now): Promi
       const changed: string[] = []
       // First what goes: there may be no room for the others before.
       for (const chat of new Set([...[...kept.keys()].filter((one) => !all.has(one)), ...all.keys()])) {
-        if (isEdit(chat)) continue
+        if (isEdit(chat) || chat === AFTER_FIRST) continue
         // Each by itself: one that is too large keeps no other out. The next change tries it again.
         if (await write(chat, unsent.all().get(chat)).catch(() => false)) changed.push(chat)
       }
@@ -285,7 +285,8 @@ export async function keepUnsent(box: Box = browserBox(), now = Date.now): Promi
   })
   if (!isOn) {
     end()
-    return () => {}
+    // It may be there again once somebody else signs in, or in the page that they load next.
+    return unsent.onClear(() => void box.empty().catch(() => undefined))
   }
   // The last moment at which a page on a phone is sure to run.
   const onHidden = () => document.hidden && keep()

@@ -20,6 +20,7 @@ import {
 import type { LastChosen } from "../store/last-chosen";
 import { antigravityQuota } from "./antigravity-quota";
 import type { Bridge } from "./bridge";
+import { awsOf } from "./claude-aws";
 import { type ClaudeContext, readClaudeContext } from "./claude-context";
 import { claudeElsewhere, claudeSessions, type Elsewhere } from "./claude-elsewhere";
 import { claudeSdk, type Published } from "./claude-sdk";
@@ -46,6 +47,8 @@ export type AgentProgram = Agent & {
    * it cannot be opened. `unseen`: it does without a terminal, says the address of its page, and takes a code as a line.
    */
   signInWith?: { here: string; away?: string; unseen?: true };
+  /** What the person signs in to instead, now: whoever it has its models from. */
+  through?: () => AgentProgram | undefined;
   /** Whether the person gave it a key here. */
   hasKey?: () => boolean;
   /** What its own program is given to update itself. */
@@ -200,7 +203,8 @@ export function lineOf(cli: string, found = find(cli), windows = isWindows): str
 export const isInTerminal = ({ cli }: AgentProgram): boolean => cli !== undefined && find(cli) !== null;
 
 /** What is typed to sign in to it there. Undefined: nobody knows, or its program is not found there. */
-export function signInLineOf(program: AgentProgram, isAway = false): string | undefined {
+export function signInLineOf(agent: AgentProgram, isAway = false): string | undefined {
+  const program = agent.through?.() ?? agent;
   const { cli, signInWith } = program;
   if (!cli || !signInWith || !isInTerminal(program)) return undefined;
   return `${lineOf(cli)} ${(isAway && signInWith.away) || signInWith.here}`;
@@ -309,6 +313,7 @@ export const agentsIn = (root: string, line?: { file: string; command: string[] 
     oldest: minimumClaudeCodeVersion,
     signIn: "Run `claude` in a terminal and sign in.",
     signInWith: { here: "auth login", unseen: true },
+    through: () => awsOf(environment()),
     updateWith: "update",
     install: installer("curl -fsSL https://claude.ai/install.sh | bash", "irm https://claude.ai/install.ps1 | iex"),
     signInStatus: { args: ["auth", "status"], signedOut: /"loggedIn":\s*false/ },

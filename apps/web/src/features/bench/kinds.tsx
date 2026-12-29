@@ -3,6 +3,7 @@ import { Spinner, type StickerKind } from "@veynode/ui"
 import type { ComponentType, ReactNode } from "react"
 
 import { later } from "../../shell/later"
+import { Empty } from "../../shell/Page"
 import { AppTab, OwnTab } from "./AppTab"
 import { SideChatTab } from "./chat/SideChatTab"
 import { homeOf } from "./disk/where"
@@ -63,7 +64,12 @@ const contents: { [K in BenchTab["kind"]]: (tab: Tab<K>, session: Session, fromA
 }
 
 export const contentOf = (tab: BenchTab, session: Session, fromAbove: FromAbove): ReactNode =>
-  contents[tab.kind](tab as never, session, fromAbove)
+  // One of a kind that came later than this page: see `lookOf`.
+  tab.kind in contents ? (
+    contents[tab.kind](tab as never, session, fromAbove)
+  ) : (
+    <Empty title="This tab needs a newer Veynode" />
+  )
 
 export type Offer = {
   what:

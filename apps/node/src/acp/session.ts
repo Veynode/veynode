@@ -92,6 +92,7 @@ import type { KnownAgents } from "./known-agents";
 import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
 import { type Around, BaseSession } from "./base-session";
+import { lacksAws } from "./claude-aws";
 import { STOP_TASK, stopItself, TASKS_WANTED } from "./claude-tasks";
 import { ClaudeWriting, WRITING_WANTED } from "./claude-writing";
 import { ClaudeTimers } from "./claude-timers";
@@ -686,6 +687,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (updatedAt <= at && now === before) return;
     // One that was put away and goes on is there again.
     const goesOn = updatedAt > at && { ...wentOn(this.session, updatedAt, undefined), archivedAt: undefined };
+    if (goesOn) this.record.runsOn = undefined;
     this.setSession({ title: now, ...goesOn });
   }
 
@@ -982,11 +984,18 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** What it is now at another computer, as long as nothing goes on here. */
   get gone(): Extract<SessionEvent, { type: "moved" }> | undefined {
-    const { events } = this;
-    const at = this.session.archivedAt === undefined ? undefined : events.last(["moved"]);
+    const { events, record } = this;
+    const isAway = record.session.archivedAt !== undefined || record.runsOn;
+    const at = isAway ? events.last(["moved"]) : undefined;
     if (at === undefined || events.hasMore(at + 1)) return undefined;
     const moved = events.at(at);
     return moved.type === "moved" ? moved : undefined;
+  }
+
+  /** Whether something would end with its terminals. When that is not known, it may. */
+  async runsInTerminals(): Promise<boolean> {
+    const hasOne = this.bench.state.tabs.some(({ kind }) => kind === "terminal");
+    return hasOne && (await this.terminals.hasWork().catch(() => true));
   }
 
   /** What of it does not go along to another computer, in words. */
@@ -994,7 +1003,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     const { folders = [] } = this.session;
     const { goal } = this.record.state;
     const terminals = this.bench.state.tabs.filter(({ kind }) => kind === "terminal");
-    const runs = terminals.length > 0 && (await this.terminals.hasWork().catch(() => true));
+    const runs = await this.runsInTerminals();
     // Nobody misses the one in which packages were installed, once that is over.
     const hasOwn = terminals.some(({ id }) => id !== this.record.installedIn);
     return [
@@ -1116,13 +1125,15 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.setSession({ title: from.title, icon: from.icon, updatedAt: Date.now() });
   }
 
-  /** It goes on as this one. `isDone`: nothing was said here since. */
+  /** It goes on as this one. `isDone`: nothing was said here since. `runsOn`: see `SessionRecord`. */
   hasMoved(
     to: Omit<Extract<SessionEvent, { type: "moved" }>, "type" | "seq" | "at">,
     twin: Twin,
     isDone: boolean,
+    runsOn: boolean,
   ): void {
     this.log({ type: "moved", ...to });
+    this.record.runsOn = runsOn || undefined;
     this.record.leaving = undefined;
     if (this.record.plan) this.setPlan(undefined, undefined);
     // Of what was cut since, the two do not have the same any more: they are two chats from then on.
@@ -2271,9 +2282,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     return failureOf(error, agent) ?? (error instanceof Error ? error.message : String(error));
   }
 
-  #logFailure(why: Failure | string): void {
-    const { id, name: agent, signIn: advice, isAdded: canSignIn } = this.#program;
-    if (typeof why === "string") return this.log({ type: "error", message: why, failure: { kind: "other", agent } });
+  #logFailure(said: Failure | string): void {
+    const { id, name: agent, signIn, isAdded: canSignIn } = this.#program;
+    if (typeof said === "string") return this.log({ type: "error", message: said, failure: { kind: "other", agent } });
+    const through = this.#program.through?.();
+    const why = through && lacksAws(said) ? { ...said, kind: "sign_in" as const } : said;
+    const advice = through?.signIn ?? signIn;
     if (why.kind === "sign_in") {
       this.#program.onSignedOut?.();
       this.#agents.answered(this.#program.id, false);

@@ -21,6 +21,7 @@ function open() {
       listxattr: { args: [ptr, ptr, u64, i32], returns: i64_fast },
       getxattr: { args: [ptr, ptr, ptr, u64, u32, i32], returns: i64_fast },
       getattrlist: { args: [ptr, ptr, ptr, u64, u32], returns: i32 },
+      lchflags: { args: [ptr, u32], returns: i32 },
       setxattr: { args: [ptr, ptr, ptr, u64, u32, i32], returns: i32 },
     }).symbols;
   } catch {
@@ -71,6 +72,18 @@ export function giveExtras(path: string, { extra }: Extras, isHere: boolean): vo
     const bytes = Buffer.from(value, "base64");
     if (bytes.length > 0) mac.setxattr(at, text(name), bytes, bytes.length, 0, NOFOLLOW);
   }
+}
+
+/** How `getattrlist` is asked for the flags of a file, and those with which nobody can move, change or delete it. */
+const FLAGS = new Uint32Array([5, 0x4_0000, 0, 0, 0, 0]);
+const LOCKED = 0x2 | 0x4;
+/** A clone of a file that is "Locked" in the Finder is locked as well, and could not even get out of its folder. */
+export function unlock(path: string): void {
+  const mac = system();
+  const at = text(path);
+  const said = new Uint32Array(2);
+  if (!mac || mac.getattrlist(at, FLAGS, said, said.byteLength, NOFOLLOW) !== 0 || (said[1]! & LOCKED) === 0) return;
+  mac.lchflags(at, (said[1]! & ~LOCKED) >>> 0);
 }
 
 /** How `getattrlist` is asked what a disk can do, where its answer has that, and the part about attributes. */

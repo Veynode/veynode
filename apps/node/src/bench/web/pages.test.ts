@@ -197,6 +197,22 @@ test.if(published() !== undefined)(
   },
 );
 
+test.if(published() !== undefined)(
+  "a page is used by who presses in it, and not by who only moves over it",
+  async () => {
+    const used = jest.fn();
+    const { watching, opened } = pages.open("tab", false, { send: () => {}, closed: () => {}, used });
+    await opened;
+    const mouse = (type: string) => watching.type(command("Input.dispatchMouseEvent", { type, x: 1, y: 1 }));
+    mouse("mouseMoved");
+    await pages.look("tab", "http://localhost/", async () => {});
+    expect(used).not.toHaveBeenCalled();
+    mouse("mousePressed");
+    await pages.look("tab", "http://localhost/", async () => {});
+    expect(used).toHaveBeenCalledTimes(1);
+  },
+);
+
 test.if(published() !== undefined)("a page that hangs is there for who comes back to it", async () => {
   const { watching, opened } = open();
   await opened;

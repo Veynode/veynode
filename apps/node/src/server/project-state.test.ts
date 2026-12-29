@@ -19,9 +19,9 @@ let home: string;
 let here: string;
 let there: string;
 
+const ME = ["-c", "user.name=Ann", "-c", "user.email=ann@example.com", "-c", "commit.gpgsign=false"];
 const git = (folder: string, ...args: string[]) => {
-  const me = ["-c", "user.name=Ann", "-c", "user.email=ann@example.com", "-c", "commit.gpgsign=false"];
-  const { exitCode, stdout, stderr } = Bun.spawnSync(["git", ...me, ...args], { cwd: folder });
+  const { exitCode, stdout, stderr } = Bun.spawnSync(["git", ...ME, ...args], { cwd: folder });
   if (exitCode !== 0) throw new Error(stderr.toString());
   return stdout.toString().trimEnd();
 };
@@ -114,7 +114,7 @@ test("has no tree in the middle of a merge", async () => {
   write(here, "two", "another");
   git(here, "add", ".");
   git(here, "commit", "-qm", "Two");
-  Bun.spawnSync(["git", "pull", "-q", "--no-rebase", there, "main"], { cwd: here });
+  Bun.spawnSync(["git", ...ME, "pull", "-q", "--no-rebase", there, "main"], { cwd: here });
   expect(await stateIn(here)).toMatchObject({ changes: 1, tree: undefined });
 });
 

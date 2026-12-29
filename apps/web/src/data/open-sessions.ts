@@ -12,16 +12,17 @@ import {
   type Timeline,
   withAnswer,
 } from "@veynode/chat/log"
-import type {
-  Answer,
-  BenchTab,
-  Earlier,
-  Method,
-  Params,
-  PromptContent,
-  Results,
-  SessionEvent,
-  SessionState,
+import {
+  type Answer,
+  type BenchTab,
+  type Earlier,
+  type Method,
+  type Params,
+  type PromptContent,
+  putNewerIn,
+  type Results,
+  type SessionEvent,
+  type SessionState,
 } from "@veynode/protocol"
 
 import { blocksOf, promptsIn, without } from "./coming"
@@ -62,8 +63,12 @@ export const notLoaded: SessionView = {
   history: 0,
 }
 
-/** So many sessions stay read when nobody looks at them, the ones left last: going back to one of them shows it at once. */
-const KEPT = 8
+/**
+ * So many sessions stay read when nobody looks at them, the ones left last: going back to one of them shows it at once.
+ * One is mostly 100 to 300 KB. One that is read again costs more than twice the script: the Markdown of all its rows is
+ * parsed anew for their heights, which are kept by the item (`row-heights.tsx` of the chat).
+ */
+const KEPT = 24
 
 /**
  * A session with more items than this is read again without its beginning, unless the reader is up there: a page puts
@@ -718,13 +723,14 @@ export class OpenSessions {
     const isWhole = !anew && !isToRead(sessionId, opened) && (from === undefined || from >= startOf(view.timeline))
     const before = isWhole ? view.timeline : emptyTimeline
     try {
-      const { state, ...part } = await this.needs.request("session/open", {
+      const { state: told, ...part } = await this.needs.request("session/open", {
         sessionId,
         after: before.seq,
         at: before.at,
         from,
       })
       if (going?.isOver) return
+      const state = { ...told, bench: putNewerIn(told.bench) }
       const { events, earlier } = part
       // It also begins anew when the log is shorter than what is here: it was put back to a day before.
       const isNew = before.seq === 0 || earlier !== undefined || (events[0]?.seq ?? Infinity) <= before.seq

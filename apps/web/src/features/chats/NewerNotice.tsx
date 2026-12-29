@@ -169,9 +169,10 @@ function Where({ from, chat, place, path, target, disabled, onChoose }: WherePro
   const chooseFolder = async (near: string) => {
     setOpen(undefined)
     try {
-      // In a repository it is that one, and any other folder is where the new one comes.
-      const project = await queries.fetchQuery(projectQuery(place, near))
-      onChoose({ near, into: project ? "copy" : "beside" })
+      // In the same project it is that one, and any other folder is where the new one comes.
+      const [own, its] = await Promise.all([path, near].map((one) => queries.fetchQuery(projectQuery(place, one))))
+      const isSame = its?.roots.some((root) => own?.roots.includes(root))
+      onChoose({ near, into: isSame ? "copy" : "beside" })
     } catch (error) {
       tell(error as Error)
     }

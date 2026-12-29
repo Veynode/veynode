@@ -76,11 +76,11 @@ export function saysOfStrip(
   if (place.view.status !== "online") return { says: `${place.name} is not connected`, can: false }
   if (paths.length > MOST_TABS) return { says: `Only ${MOST_TABS} open at once`, can: false }
   // Beside a chat are the files of its own computer, but folders of all.
-  if (chat !== undefined && nodes.of(chat) !== place) {
-    if (folders.length < paths.length) return { says: `Files on ${place.name} open in Tabs, not here`, can: false }
-    const why = whyNot(place, nodes.of(chat))
-    if (why !== undefined) return { says: why, can: false }
-  }
+  const there = chat === undefined ? place : nodes.of(chat)
+  if (there !== place && folders.length < paths.length)
+    return { says: `Files on ${place.name} open in Tabs, not here`, can: false }
+  const why = folders.length > 0 ? whyNot(place, there) : undefined
+  if (why !== undefined) return { says: why, can: false }
   return { says: paths.length === 1 ? "Open in a new tab" : `Open in ${paths.length} new tabs`, can: true }
 }
 

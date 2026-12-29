@@ -115,7 +115,9 @@ function Choices({ session, move, place, close }: ChoicesProps) {
   const { data: about, error: silent } = useQuery({ ...aboutQuery(move.here, session.cwd), enabled: comes })
   const brings = comes ? (about ?? undefined) : undefined
   const back = found?.back
-  const can = { back: back !== undefined && !back.taken, copy: found?.taken === undefined, beside: true }
+  /** Not a second time where the chat was before. */
+  const hasCopy = found && found.copy !== back?.folder
+  const can = { back: back !== undefined && !back.taken, copy: hasCopy && found.taken === undefined, beside: true }
   // Who chose a folder does not mean the one it was in.
   const usual = can.back && near === undefined ? "back" : "beside"
   const into = wanted && can[wanted] ? wanted : usual
@@ -228,7 +230,7 @@ function Choices({ session, move, place, close }: ChoicesProps) {
               onClick={() => setInto("beside")}
             />
           )}
-          {found && found.copy !== back?.folder && (
+          {hasCopy && (
             <Action
               icon={<FolderIcon place={place} path={found.copy} size="row" />}
               name={folderName(found.copy)}

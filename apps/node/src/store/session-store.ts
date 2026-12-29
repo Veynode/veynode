@@ -97,6 +97,8 @@ export type SessionRecord = AgentRecord & {
   twins?: Record<string, Twin>;
   /** It was given to another computer, and that has not said yet whether it has it. */
   leaving?: Leaving | undefined;
+  /** It went on at another computer, and is not put away for what runs in its terminals. */
+  runsOn?: true | undefined;
   /** How it is to go on at another computer once its agent is done. */
   plan?: (Omit<Params<"session/move">, "sessionId"> & { asks?: true }) | undefined;
   /** The tab of the terminal in which packages were installed last, once it had come from another computer. */

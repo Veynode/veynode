@@ -330,6 +330,7 @@ export abstract class BaseSession {
       (tab) => canRun(tab) && !(tab.kind === "chat" && isAtWork(tab.sessionId)),
     );
     this.record.putAway = away;
+    this.record.runsOn = undefined;
     // A side chat whose tab is closed is deleted a minute later: it is only taken off.
     for (const tab of away) if (tab.kind === "chat") this.bench.drop(tab.id);
     this.bench.close(away.map(({ id }) => id));

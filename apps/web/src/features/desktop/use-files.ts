@@ -151,9 +151,8 @@ export function useFiles({
   /** Goes on while the mouse rests, as over a tab that is to open: that computer may lift them only after it was asked. */
   const ask = () => {
     const [now, own] = [mouse.current, screen.current]
-    if (!drags || !now || !own || isHolding() || !isOverTaker(now.clientX, now.clientY)) return
-    // It went back onto the picture.
-    if (frame.current?.contains(document.elementFromPoint(now.clientX, now.clientY))) return
+    // It may have gone back onto the picture.
+    if (!drags || !now || !own || isHolding() || !isOverTaker(now.clientX, now.clientY, frame.current)) return
     if (performance.now() - asked.current < AGAIN_MS) return
     asked.current = performance.now()
     clearTimeout(again.current)

@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 133;
+export const PROTOCOL_VERSION = 134;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -75,7 +75,7 @@ export const SAME_PROJECT_SINCE = 130;
 /** Since when it says how far the work on a project is there: `folder/state`, `folder/compare`. */
 export const PROJECT_STATE_SINCE = 132;
 /** Since when a project can be brought to a computer that does not have it: `session/set_up`, `project/about`. */
-export const SETS_UP_SINCE = 133;
+export const SETS_UP_SINCE = 134;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;
@@ -122,6 +122,7 @@ export * from "./media";
 export * from "./mentioned";
 export * from "./mentions";
 export * from "./messages";
+export * from "./newer-tabs";
 export * from "./notices";
 export * from "./paths";
 export * from "./pictures";

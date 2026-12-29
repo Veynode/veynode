@@ -30,7 +30,7 @@ import {
   settle,
   walkDisk,
 } from "../bench/disk";
-import { forkOf, giveExtras, kept } from "../bench/mac-extras";
+import { forkOf, giveExtras, kept, unlock } from "../bench/mac-extras";
 import { isWithin, refused } from "../bench/on-disk";
 import { type Gone, keepGone, trash } from "../bench/trash";
 import { isWindows, plainPath } from "../programs";
@@ -256,7 +256,8 @@ export class Copying {
       await this.#get(tree, coming, source, job.copy, job.stop.signal);
       await place(coming);
     } finally {
-      await removeComing(coming);
+      // What happened before is what the person has to hear.
+      await removeComing(coming).catch(() => {});
       this.#coming.delete(coming);
     }
   }
@@ -266,7 +267,7 @@ export class Copying {
       const at = join(folder, name);
       if (!name.startsWith(COMING) || this.#coming.has(at)) continue;
       const about = await lstat(at).catch(() => undefined);
-      if (about?.isDirectory() && Date.now() - about.mtimeMs > LEFT_MS) await removeComing(at);
+      if (about?.isDirectory() && Date.now() - about.mtimeMs > LEFT_MS) await removeComing(at).catch(() => {});
     }
   }
 
@@ -306,6 +307,7 @@ export class Copying {
           () => false,
         );
         if (canClone) {
+          unlock(at(item));
           copy.done += size + fork;
           this.#tellSoon();
           continue;

@@ -6,6 +6,7 @@ import {
   type NodeMessage,
   packFrame,
   type Params,
+  putNewerIn,
   readFrame,
   readLetter,
   writeLetter,
@@ -3136,6 +3137,35 @@ test("the bench is the same on every page, and is there after a restart", async 
   const { bench } = (await later.ask("session/open", { sessionId, after: 0 })).state;
   expect(bench).toEqual({ tabs, canReopen: false });
   expect(await later.ask("bench/open", { sessionId, kind: "own", app: "git" })).toBe("git");
+});
+
+test("a page that does not know of a newer kind of tab gets it apart, and moves the others as it sees them", async () => {
+  const page = await browser();
+  const { id: sessionId } = page.hello.global!.session;
+  const web = await page.ask("bench/open", { sessionId, kind: "web" });
+  const disk = await page.ask("bench/open", { sessionId, kind: "disk", path: home });
+  const screen = await page.ask("bench/open", { sessionId, kind: "desktop" });
+  const ids = (tabs: { id: string }[]) => tabs.map(({ id }) => id);
+  const later = await browser();
+  const { state } = await later.ask("session/open", { sessionId, after: 0 });
+  for (const bench of [later.hello.global!.bench, state.bench]) {
+    expect(ids(bench.tabs)).toEqual([web, screen]);
+    expect(ids(putNewerIn(bench).tabs)).toEqual([web, disk, screen]);
+  }
+  /** What both events say after it. */
+  const move = async (tabId: string, to: number, all?: true) => {
+    const from = later.heard.length;
+    await later.ask("bench/move", { sessionId, tabId, to, all });
+    const told = later.heard.slice(from).flatMap((m) => {
+      if (!("event" in m)) return [];
+      return m.event === "global" ? [m.bench] : m.event === "state" && m.state.bench ? [m.state.bench] : [];
+    });
+    expect(told.length).toBeGreaterThan(1);
+    for (const { tabs } of told) expect(ids(tabs)).not.toContain(disk);
+    return ids(putNewerIn(told.at(-1)!).tabs);
+  };
+  expect(await move(web, 1)).toEqual([disk, screen, web]);
+  expect(await move(web, 1, true)).toEqual([disk, web, screen]);
 });
 
 test("a file has one tab, and only those of the chat's folder are read", async () => {

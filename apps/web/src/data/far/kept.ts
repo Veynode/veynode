@@ -4,6 +4,8 @@ import { createStore, get, update, type UseStore } from "idb-keyval"
 
 import { KEPT_AS } from "../hosted"
 import { unread } from "../unread"
+import { unsent } from "../unsent"
+import { forgetConnections } from "./connection-log"
 
 type Kept = {
   signedIn: SignedIn | undefined
@@ -15,18 +17,22 @@ const connect = () => createStore("veynode-next", "kept")
 let store = connect()
 const KEPT = "kept"
 
-/** Outside of the storage above: that somebody is signed in, so that a storage that fails is not taken for an empty one. */
+/**
+ * Outside of the storage above: the account that is signed in, so that a storage that fails is not taken for an empty
+ * one. An older version wrote "1", which says nothing of whose it is.
+ */
 const MARK = `${KEPT_AS}signed-in`
-const isMarked = () => {
+const marked = () => {
   try {
-    return localStorage.getItem(MARK) !== null
+    return localStorage.getItem(MARK)
   } catch {
-    return false
+    return null
   }
 }
+const isMarked = () => marked() !== null
 const mark = ({ signedIn }: Pick<Kept, "signedIn">) => {
   try {
-    if (signedIn) localStorage.setItem(MARK, "1")
+    if (signedIn) localStorage.setItem(MARK, signedIn.account)
     else localStorage.removeItem(MARK)
   } catch {
     // Storage is off.
@@ -69,6 +75,8 @@ const known = ({ signedIn, config = defaultConfig }: Partial<Kept> = {}): Kept =
 let now = known()
 /** What was changed here and is not in the storage yet: what a read finds may be from before. */
 const unwritten: Partial<Kept> = {}
+/** Whose mark it was that they gave up waiting for. */
+let givenUp: string | null = null
 const listeners = new Set<() => void>()
 /** The other tabs: one that hears of it reads anew what is kept. */
 const tabs = new BroadcastChannel("veynode-next")
@@ -91,7 +99,8 @@ async function read(): Promise<boolean> {
   try {
     const found = { ...known(await surely(find)), ...unwritten }
     mark(found)
-    unread.is = false
+    // Nobody at all may be what a storage says that has lost it. What is here is still somebody's.
+    if (found.signedIn) unread.is = false
     become(found)
     return true
   } catch {
@@ -109,7 +118,14 @@ async function readBehind(): Promise<void> {
 /** Here at once, and then in the storage, where another tab may have changed something else. */
 async function change(news: Partial<Kept>): Promise<void> {
   Object.assign(unwritten, news)
-  if ("signedIn" in news) unread.is = false
+  if (news.signedIn && unread.is) {
+    unread.is = false
+    // The computers go from none to theirs, which says nothing of somebody before. Who cannot be told apart is another.
+    if (news.signedIn.account !== (givenUp ?? marked())) {
+      unsent.clear()
+      forgetConnections()
+    }
+  }
   become({ ...now, ...news })
   try {
     // As they are then: a later change may have been written while this one was tried again.
@@ -152,7 +168,10 @@ export const kept = {
   /** The storage has not said for long whether somebody is signed in. */
   isStuck: () => isStuck,
   /** They rather sign in again than wait for it. A moment later nobody is signed in here, if it still fails then. */
-  giveUp: () => mark({ signedIn: undefined }),
+  giveUp: () => {
+    givenUp = marked()
+    mark({ signedIn: undefined })
+  },
   now: () => now,
   subscribe(listener: () => void): () => void {
     listeners.add(listener)

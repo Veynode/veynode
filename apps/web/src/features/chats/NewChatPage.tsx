@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { AgentComposer, type Leaving } from "@veynode/chat"
-import { nothingUnsent, promptOf, type Unsent } from "@veynode/chat/log"
+import { promptOf } from "@veynode/chat/log"
 import { useMode, usePage, useStackState } from "@veynode/navigation/react"
 import { FOLDERS_SINCE, type PromptContent, type Session, type Setup } from "@veynode/protocol"
 import { useAtom } from "jotai"
@@ -9,7 +9,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react"
 import { madeId, useDraft, useNode, useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { keepSent } from "../../data/pictures"
-import { NEW_CHAT, unsent, useUnsent } from "../../data/unsent"
+import { AFTER_FIRST, NEW_CHAT, unsent, useUnsent } from "../../data/unsent"
 import { useAppNavigator } from "../../navigation"
 import { AgentPicker } from "../../shell/AgentPicker"
 import { Page } from "../../shell/Page"
@@ -236,10 +236,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
   const [leaves, setLeaves] = useState<{ left: Leaving | undefined }>()
   /** What the chat says of its project until it is there. */
   const [drawn, setDrawn] = useState<Setup>()
-  // What is written after it, for the chat.
-  const [next, setNext] = useState(nothingUnsent)
-  const latest = useRef(next)
-  const changeNext = (change: (now: Unsent) => Unsent) => setNext((latest.current = change(latest.current)))
+  const [next, changeNext] = useUnsent(AFTER_FIRST)
   const start = async (agentId: string, prompt: PromptContent[]) => {
     const from = navigator.getState().stack.at(-1)?.key
     const cwd = setUp ? undefined : await folder.settled()
@@ -260,25 +257,35 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
         : await place.node.begin(agentId, cwd, prompt, more, one.id)
       keepSent(queries, sessionId, prompt)
       await isThere
-      const { text, attached } = latest.current
-      if (text !== "" || attached.length > 0) unsent.change(sessionId, () => latest.current)
+      const next = unsent.of(AFTER_FIRST)
+      // Before what was written in the chat itself, for who went there from the list meanwhile.
+      if (next.text !== "" || next.attached.length > 0)
+        unsent.change(sessionId, (now) => ({
+          ...now,
+          text: [next.text, now.text].filter(Boolean).join("\n"),
+          attached: [...next.attached, ...now.attached],
+        }))
+      const drop = () => {
+        unsent.drop(NEW_CHAT)
+        unsent.drop(AFTER_FIRST)
+      }
       // Who has gone elsewhere meanwhile stays there. It is in the list.
-      if (navigator.getState().stack.at(-1)?.key !== from) return unsent.drop(NEW_CHAT)
+      if (navigator.getState().stack.at(-1)?.key !== from) return drop()
       // In place of this page: going back leads to the list.
       takeOver(sessionId, () => {
         navigator.navigate(linkTo(sessionId), { replace: true })
-        unsent.drop(NEW_CHAT)
+        drop()
       })
     } catch (error) {
       await isThere
       // Back in the composer, and behind it what was written since.
-      const { text, attached } = latest.current
+      const { text, attached } = unsent.of(AFTER_FIRST)
       unsent.change(NEW_CHAT, (now) => ({
         ...now,
         text: [now.text, text].filter(Boolean).join("\n"),
         attached: [...now.attached, ...attached],
       }))
-      changeNext(() => nothingUnsent)
+      unsent.drop(AFTER_FIRST)
       takeOver(NEW_CHAT, () => setFirst(undefined))
       throw error
     }

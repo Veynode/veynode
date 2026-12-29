@@ -455,8 +455,21 @@ export class Sessions {
     return id;
   }
 
+  /** What of a chat does not go along to another computer, in words. */
+  staysOf(id: string): string[] {
+    const sides = this.list().filter(({ parentSessionId }) => parentSessionId === id).length;
+    const tasks = this.#around.scheduled.all().filter(({ chat, next }) => chat === id && next !== undefined);
+    return [
+      ...this.withAgent(id).stays,
+      ...(sides > 0 ? [sides === 1 ? "its side chat" : `its ${sides} side chats`] : []),
+      ...tasks.map(({ name }) => `the scheduled task “${name}”`),
+    ];
+  }
+
   /** Has a scheduled task go on in a chat that is there. `run`: the id of what is sent. */
   goOnIn(chat: string, text: string, run: string): string {
+    const { goneTo } = this.withAgent(chat);
+    if (goneTo !== undefined) throw new Error(`Its chat goes on ${goneTo} now. Schedule it there`);
     this.withAgent(chat).promptDue([{ type: "text", text }], run);
     return chat;
   }

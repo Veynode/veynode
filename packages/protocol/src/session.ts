@@ -558,8 +558,8 @@ export type SessionEntry =
    * on that one, and has come from there (`session/move`). `left`: what did not come along, such as files with keys.
    */
   | { type: "branch"; sessionId: string; title: string; computer?: string | undefined; left?: string[] | undefined }
-  /** It goes on as that chat on another computer. */
-  | { type: "moved"; sessionId: string; title: string; computer: string }
+  /** It goes on as that chat on another computer. `changed`: its folder has changed here while it was on its way. */
+  | { type: "moved"; sessionId: string; title: string; computer: string; changed?: true | undefined }
   /** The turn failed. `message` is all that a log from before there was the `failure` has. */
   | { type: "error"; message: string; failure?: Failure };
 

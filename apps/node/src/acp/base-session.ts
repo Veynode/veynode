@@ -43,7 +43,7 @@ import { Allowances } from "../mcp/allowances";
 import { SessionApps } from "../mcp/session-apps";
 import { plainPath } from "../programs";
 import type { ConfigStore } from "../store/config";
-import type { BackTo, SessionRecord, SessionStore } from "../store/session-store";
+import { type BackTo, CUT, type SessionRecord, type SessionStore } from "../store/session-store";
 import type { SuggestedApps } from "../store/suggested-apps";
 import type { Awake } from "./awake";
 import type { AgentKeeper } from "./agent-keeper";
@@ -529,6 +529,9 @@ export abstract class BaseSession {
     // Its log is not the one any more that they have.
     if (this.record.twins)
       this.record.twins = Object.fromEntries(Object.entries(this.record.twins).filter(([, twin]) => twin.seq < seq));
+    // Nor the one that another computer may have been given, which has not said so yet.
+    const { leaving } = this.record;
+    if (leaving && leaving.seq >= seq) this.record.leaving = { ...leaving, seq: CUT };
     this.allowances.over(() => {
       events.cut(at);
       this.#events = undefined;

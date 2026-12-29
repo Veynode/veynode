@@ -16,12 +16,14 @@ import {
   findRepository,
   freeName,
   goesOnFrom,
+  hiddenIn,
   isClean,
   isSame,
   known,
   layBack,
   MOST_BYTES,
   pack,
+  pointersIn,
   repositoryOf,
   sameInHome,
   slugOf,
@@ -39,8 +41,8 @@ type Options = {
   isOnline: (computer: string) => boolean;
   /** Keeps this computer from falling asleep for a chat that is to go. `asks`: that waits for the person first. */
   stayAwake: (sessionId: string, why: Doing | undefined) => void;
-  /** One goes by itself, as the person had said: `taken` is what it is there. */
-  onGone: (sessionId: string, taken: Session, computer: string) => void;
+  /** One goes by itself, as the person had said: `taken` is what it is there. `changed`: its folder here has, since. */
+  onGone: (sessionId: string, taken: Session, computer: string, changed: boolean) => void;
   /** Of what another program does in a chat, such as its agent in a terminal. */
   elsewhere: Pick<Following, "doing" | "catchUp">;
   /** Whether a chat can have an agent here. */
@@ -57,6 +59,8 @@ const KEPT = {
   prompt: "Something waits to be sent",
   works: "Its agent is at work in a terminal",
   asks: "Its agent waits for you in a terminal",
+  wakes: "Its agent is to go on by itself later",
+  chats: "A chat that it gave work to is still at it",
 } as const;
 /** Of `session/find_copy`. */
 const MOST_CHATS = 50;
@@ -73,6 +77,12 @@ const WHY_NOT_BACK = {
 
 /** Of what a chat did not bring along. */
 const UNHEARD = "what was said in a terminal";
+const LFS = "which Git LFS keeps";
+/** So many are named one by one. */
+const MOST_NAMED = 20;
+
+/** It is at another computer already, and the person did not mean just that. */
+class HadArrived extends Error {}
 
 /** It cannot go now, but will by itself: `doing` has to end first. Without that it only has to be tried again. */
 class NotYet extends Error {
@@ -99,6 +109,10 @@ export class Moving {
   readonly #under = new Set<string>();
   /** The moves that are being laid out here. */
   readonly #taking = new Map<string, Promise<Session>>();
+  /** They are laid out one after the other: two at once would both find the same folder free. */
+  #lastTaken: Promise<unknown> = Promise.resolve();
+  /** Those that another computer may have, while it is asked. */
+  readonly #settling = new Map<string, Promise<Session | undefined>>();
 
   /** Those that go once their agent is done, each with when it is looked at next. */
   readonly #timers = new Map<string, Timer>();
@@ -110,8 +124,14 @@ export class Moving {
 
   /** Something changed beside the sessions, or in what one does in the background, which may never be still. */
   look(sessionId?: string): void {
+    if (sessionId === undefined) for (const { id } of this.#options.sessions.list()) this.#settle(id);
     for (const session of this.#options.sessions.list())
       if ((sessionId ?? session.id) === session.id) this.hear(session, false);
+  }
+
+  /** A chat is on its way, from here or to here. */
+  get isAtWork(): boolean {
+    return this.#under.size > 0 || this.#taking.size > 0;
   }
 
   close(): void {
@@ -135,6 +155,7 @@ export class Moving {
 
   /** Something changed in a session. `settles`: it is looked at once nothing has for a moment. */
   hear({ id, agent, move, status }: Session, settles = true): void {
+    if (agent !== undefined && status === "idle") this.#settle(id);
     if (agent === undefined || !move || this.#under.has(id) || this.#isClosed) return;
     // Who goes on here has seen it.
     if (move.failed) return status === "idle" ? undefined : this.stay(id);
@@ -166,6 +187,8 @@ export class Moving {
     const waitFor = (why: string | undefined) => {
       if (move.why !== why) chat.setPlan(plan, { computer, why });
     };
+    // Nothing in this chat changes when the other one is done and nobody had asked to hear of it.
+    if (keptBy === "chats") this.#looksAgain(id, ELSEWHERE_MS);
     if (keptBy) return waitFor(keptBy === "work" ? undefined : KEPT[keptBy]);
     const waitsFor = (what: Doing) => {
       waitFor(KEPT[what]);
@@ -188,7 +211,14 @@ export class Moving {
   }
 
   async move(params: Params<"session/move">): Promise<Session> {
-    const { sessionId } = params;
+    const { sessionId, to } = params;
+    const leavingTo = this.#options.sessions.withAgent(sessionId).leavingNow?.to;
+    const settled = await this.#settling.get(sessionId)?.catch((error: unknown) => {
+      if (error instanceof HadArrived) throw error;
+      return undefined;
+    });
+    if (settled && leavingTo === to) return settled;
+    if (settled) throw new HadArrived(hadReached(this.#options.nameOf(leavingTo!)));
     if (this.#under.has(sessionId)) throw new Error("This chat is on its way already");
     this.#under.add(sessionId);
     this.#options.stayAwake(sessionId, "works");
@@ -206,7 +236,22 @@ export class Moving {
     const elsewhere = await this.#options.elsewhere.doing(this.#options.sessions.withAgent(sessionId));
     const { top, within } = repository;
     const { copy, beside, taken, back } = found;
-    return { copy, beside, taken, back, env: await envFilesOf(top), installs: installOf(top, within), elsewhere };
+    const stays = await this.#staysOf(sessionId, top);
+    return {
+      copy,
+      beside,
+      taken,
+      back,
+      env: await envFilesOf(top),
+      installs: installOf(top, within),
+      elsewhere,
+      stays,
+    };
+  }
+
+  /** What does not go along, but for what Git ignores: nobody expects that. */
+  async #staysOf(sessionId: string, top: string): Promise<string[]> {
+    return [...someOf(await hiddenIn(top)), ...this.#options.sessions.staysOf(sessionId)];
   }
 
   async #look(sessionId: string, to: string, near: string | undefined) {
@@ -249,6 +294,7 @@ export class Moving {
     const back = into === "back" ? found.back : undefined;
     if (into === "back" && (!back || back.taken))
       throw new Error(WHY_NOT_BACK[back?.taken ?? "chat"].replace("%", computer));
+    const stays = await this.#staysOf(sessionId, top);
     const { bundle, ref, state } = await pack(top, found.has);
     // The person may have gone on with it meanwhile, here or in a terminal: then the files are not those of its log.
     if (unheard) this.#mustRest(await this.#options.elsewhere.doing(chat));
@@ -264,7 +310,7 @@ export class Moving {
       twins: chat.twinsToGive(back && twin?.seq).slice(-MOST_CHATS),
       from: { sessionId, computer: name() },
       env: await envToGive(top, env),
-      ...{ install, unheard },
+      ...{ install, left: [...stays, ...(unheard ? [UNHEARD] : [])] },
       ...{ title, agent, by, icon, files, ref, within, copy: found.copy, near, into },
       ...{ chat: back?.chat, known: back && twin?.move, state: { head: state.head, tree: state.tree } },
       config: chat.state.config as unknown as Record<string, unknown>[],
@@ -275,13 +321,21 @@ export class Moving {
     chat.leaves(leaving);
     try {
       const taken = await ask(to, MOVES_SINCE, "session/take", given);
-      this.#hasLeft(chat, leaving, taken);
+      this.#hasLeft(chat, leaving, taken, !(await this.#isFolderAsItWas(chat, leaving)));
       return taken;
     } catch (error) {
       if (error instanceof LostAnswer) return await this.#findOut(chat, leaving);
-      chat.leaves(undefined);
+      // Or it did arrive, and something went wrong here after that.
+      if (chat.leavingNow) chat.leaves(undefined);
       throw error;
     }
+  }
+
+  /** On a slow line the person may have saved something meanwhile, which is not there then. */
+  async #isFolderAsItWas(chat: AgentSession, leaving: Leaving): Promise<boolean> {
+    const top = (await repositoryOf(chat.session.cwd).catch(() => undefined))?.top;
+    const now = top === undefined ? undefined : await stateOf(top).catch(() => undefined);
+    return now !== undefined && isSame(now, leaving);
   }
 
   #mustRest(doing: Doing | undefined): void {
@@ -305,13 +359,14 @@ export class Moving {
     return false;
   }
 
-  /** What was said here since is not there: then both are to be seen, as when it `stays`. */
-  #hasLeft(chat: AgentSession, leaving: Leaving, taken: Session, stays = false): void {
+  /** What was said or `changed` here since is not there: then both are to be seen, as when it `stays`. */
+  #hasLeft(chat: AgentSession, leaving: Leaving, taken: Session, changed: boolean, stays = changed): void {
     const { to, ...twin } = leaving;
     const isDone = chat.events.seq === twin.seq && chat.session.status === "idle";
     const computer = this.#options.nameOf(to);
-    if (chat.plan) this.#options.onGone(chat.session.id, taken, computer);
-    chat.hasMoved({ sessionId: taken.id, title: taken.title, computer }, twin, isDone);
+    if (chat.plan) this.#options.onGone(chat.session.id, taken, computer, changed);
+    const there = { sessionId: taken.id, title: taken.title, computer, ...(changed && { changed }) };
+    chat.hasMoved(there, twin, isDone);
     if (isDone && !stays) this.#options.sessions.archive(chat.session.id, true);
   }
 
@@ -323,15 +378,27 @@ export class Moving {
       const taken = await ask(leaving.to, MOVES_SINCE, "session/taken", { move: leaving.move }).catch(() => undefined);
       if (taken === undefined) continue;
       if (taken) {
-        this.#hasLeft(chat, leaving, taken);
+        this.#hasLeft(chat, leaving, taken, !(await this.#isFolderAsItWas(chat, leaving)));
         return taken;
       }
       chat.leaves(undefined);
       throw new Error(`The connection was lost before ${computer} had this chat. Move it again.`);
     }
     throw new Error(
-      `The connection to ${computer} was lost. Move this chat again once it is back, before you go on here.`,
+      `The connection to ${computer} was lost. This chat may have arrived there: wait until it is back before you go on here.`,
     );
+  }
+
+  /** As soon as the computer it was given to is back: the person may not come here again, and go on at both. */
+  #settle(id: string): void {
+    const { sessions, isOnline } = this.#options;
+    if (this.#isClosed || this.#under.has(id) || this.#settling.has(id)) return;
+    const chat = sessions.list().some((one) => one.id === id && one.agent) ? sessions.withAgent(id) : undefined;
+    const to = chat?.leavingNow?.to;
+    if (!chat || to === undefined || chat.session.status !== "idle" || !isOnline(to)) return;
+    const settling = this.#asksWhetherArrived(chat, to);
+    this.#settling.set(id, settling);
+    settling.catch(() => {}).finally(() => this.#settling.delete(id));
   }
 
   /**
@@ -339,7 +406,7 @@ export class Moving {
    * be a second one. Undefined when it can be given away as if nothing had been.
    */
   async #asksWhetherArrived(chat: AgentSession, to: string): Promise<Session | undefined> {
-    const { leavingNow: leaving, session } = chat;
+    const { leavingNow: leaving } = chat;
     if (!leaving) return undefined;
     const { ask, nameOf } = this.#options;
     const asked = ask(leaving.to, MOVES_SINCE, "session/taken", { move: leaving.move });
@@ -349,15 +416,11 @@ export class Moving {
       chat.leaves(undefined);
       return undefined;
     }
-    const top = (await repositoryOf(session.cwd))?.top;
-    const now = top === undefined ? undefined : await stateOf(top).catch(() => undefined);
-    const isAsItWas = chat.events.seq === leaving.seq && now !== undefined && isSame(now, leaving);
-    const isWanted = isAsItWas && leaving.to === to;
-    this.#hasLeft(chat, leaving, taken, !isWanted);
+    const isFolderSame = await this.#isFolderAsItWas(chat, leaving);
+    const isWanted = chat.events.seq === leaving.seq && isFolderSame && leaving.to === to;
+    this.#hasLeft(chat, leaving, taken, !isFolderSame, !isWanted);
     if (isWanted) return taken;
-    throw new Error(
-      `This chat had reached ${nameOf(leaving.to)} before the connection was lost. Go on there, or move it again.`,
-    );
+    throw new HadArrived(hadReached(nameOf(leaving.to)));
   }
 
   async findCopy(asked: Params<"session/find_copy">): Promise<Results["session/find_copy"]> {
@@ -393,7 +456,12 @@ export class Moving {
       // First: what was said in a terminal here is in its log after that.
       const doing = await this.#options.elsewhere.catchUp(chat).catch(() => "unread" as const);
       const isAtWork =
-        doing === "works" || doing === "asks" || this.#under.has(id) || this.#hasWork(top) || this.#hasWork(written);
+        doing === "works" ||
+        doing === "asks" ||
+        chat.keptBy !== undefined ||
+        this.#under.has(id) ||
+        this.#hasWork(top) ||
+        this.#hasWork(written);
       const isAsItWas = async () => isSame(await stateOf(top).catch(() => ({ ...twin, tree: "" })), twin);
       const isKept = isAtWork ? "work" : doing;
       const taken = chat.hasGoneOn(twin) ? "chat" : (isKept ?? ((await isAsItWas()) ? undefined : "changes"));
@@ -409,7 +477,8 @@ export class Moving {
   }
 
   async take(params: Params<"session/take">): Promise<Session> {
-    const taking = this.#take(params);
+    const taking = this.#lastTaken.then(() => this.#take(params));
+    this.#lastTaken = taking.catch(() => {});
     this.#taking.set(params.move, taking);
     try {
       return await taking;
@@ -499,13 +568,21 @@ export class Moving {
 }
 
 /** Lays out the env files, and gives what did not come along. */
-const leftOf = async (top: string, { env, unheard }: Params<"session/take">): Promise<string[]> => [
+const leftOf = async (top: string, { env, left }: Params<"session/take">): Promise<string[]> => [
   ...(await putEnv(top, env)),
-  ...(unheard ? [UNHEARD] : []),
+  ...someOf((await pointersIn(top)).map((path) => `${path} (${LFS})`)),
+  ...left,
 ];
+
+function someOf(all: string[]): string[] {
+  const more = all.length - MOST_NAMED;
+  return more > 1 ? [...all.slice(0, MOST_NAMED), `${more} more like these`] : all;
+}
 
 const notFound = (name: string, computer: string) =>
   `${name} was not found on ${computer}. Clone it there first, or choose its folder.`;
+const hadReached = (computer: string) =>
+  `This chat had reached ${computer} before the connection was lost. Go on there, or move it again.`;
 const notConnected = (computer: string) => `${computer} is not connected now`;
 
 const isOwn =

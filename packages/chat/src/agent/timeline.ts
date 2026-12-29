@@ -713,7 +713,11 @@ function add(timeline: Growing, event: SessionEvent): void {
       const chat = { id, name: computer ?? title, isElsewhere: computer !== undefined }
       push(timeline, { ...base, kind: "notice", tone: "info", title: words, chat }, event.at)
       const left = event.type === "branch" ? (event.left ?? []) : []
-      if (left.length === 0) return
+      const more =
+        event.type === "moved" && event.changed
+          ? "Its folder has changed here while it was on its way: that is not there"
+          : left.length > 0 && `Did not come along: ${left.join(", ")}`
+      if (!more) return
       return push(
         timeline,
         {
@@ -721,7 +725,7 @@ function add(timeline: Growing, event: SessionEvent): void {
           id: `${base.id} left`,
           kind: "notice",
           tone: "info",
-          title: `Did not come along: ${left.join(", ")}`,
+          title: more,
         },
         event.at,
       )

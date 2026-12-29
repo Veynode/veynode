@@ -18,9 +18,12 @@ import {
   commitsOf,
   findRepository,
   goesOnFrom,
+  hiddenIn,
+  isClean,
   known,
   layBack,
   pack,
+  pointersIn,
   repositoryOf,
   slugOf,
   stateOf,
@@ -317,4 +320,61 @@ test("a title becomes a name that every program takes", () => {
   expect(slugOf("Fix: the Café/login…")).toBe("fix-the-cafe-login");
   expect(slugOf("修复登录")).toBe("continued");
   expect(slugOf("word ".repeat(20))).toBe("word-".repeat(8).slice(0, -1));
+});
+
+test("what is in the middle of a merge or a rebase stays where it is, and is no place for another chat", async () => {
+  git(here, "checkout", "-qb", "other");
+  write(here, "kept", "other\n");
+  git(here, "commit", "-qam", "Other");
+  git(here, "checkout", "-q", "main");
+  git(here, "merge", "--no-ff", "--no-commit", "other");
+  await expect(send("Merge")).rejects.toThrow("A merge has begun");
+  git(here, "merge", "--abort");
+  git(here, "checkout", "-q", "other");
+  const edit = {
+    ...process.env,
+    GIT_SEQUENCE_EDITOR: `${process.execPath} -e "require('fs').writeFileSync(process.argv[1], 'break\\n')"`,
+  };
+  Bun.spawnSync(["git", ...ME, "rebase", "-i", "HEAD~1"], { cwd: here, env: edit });
+  expect(await isClean(here)).toBe(false);
+  await expect(send("Rebase")).rejects.toThrow("A rebase has begun");
+});
+
+test("what Git does not tell of its own is named: repositories within, and files it is not to look at", async () => {
+  expect(await hiddenIn(here)).toEqual([]);
+  git(here, "-c", "protocol.file.allow=always", "submodule", "add", "-q", there, "lib");
+  git(here, "commit", "-qm", "Lib");
+  mkdirSync(join(here, "own"));
+  git(join(here, "own"), "init", "-q");
+  write(join(here, "own"), "file", "mine\n");
+  git(here, "update-index", "--skip-worktree", "changed", "kept");
+  git(here, "update-index", "--assume-unchanged", "gone");
+  write(here, "changed", "only here\n");
+  write(here, "gone", "only here\n");
+  expect((await hiddenIn(here)).toSorted()).toEqual(["changed", "gone", "lib", "own"]);
+  expect(git(here, "ls-files", "-v", "changed")).toBe("S changed");
+});
+
+test("files that Git LFS did not bring are named", async () => {
+  write(here, ".gitattributes", "*.bin filter=lfs -text\n");
+  write(here, "a.bin", "version https://git-lfs.github.com/spec/v1\noid sha256:0\nsize 4\n");
+  write(here, "b.bin", "real");
+  const { folder } = await send("Large");
+  expect(await pointersIn(folder)).toEqual(["a.bin"]);
+});
+
+test("two files that would be one there do not go, and nothing is left of them", async () => {
+  git(there, "config", "core.ignorecase", "true");
+  const blob = git(here, "hash-object", "-w", "kept");
+  git(here, "config", "core.ignorecase", "false");
+  git(here, "update-index", "--add", "--cacheinfo", `100644,${blob},KEPT`);
+  git(here, "commit", "-qm", "Two");
+  await expect(send("Case")).rejects.toThrow("would be the same file");
+  expect(git(there, "branch", "--list", "case")).toBe("");
+});
+
+test("nothing goes while files are still on their way into the folder", async () => {
+  mkdirSync(join(here, ".veynode-coming-1"));
+  write(here, ".veynode-coming-1/half", "ha");
+  await expect(send("Half")).rejects.toThrow("still on their way");
 });

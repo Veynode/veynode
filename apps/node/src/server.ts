@@ -719,10 +719,12 @@ export function serve(options: ServerOptions) {
     ask: (...asked) => others.ask(...asked),
     isOnline: (id) => devices.list().some((one) => one.id === id && one.online),
     stayAwake: (id, why) => awake.set(`move ${id}`, why === "works", why === "asks"),
-    onGone: (id, taken, computer) =>
+    onGone: (id, taken, computer, changed) =>
       notices.gone(id, {
         ...{ sessionId: taken.id, title: taken.title },
-        body: `Goes on at ${computer} now. You can close ${name()}.`,
+        body: changed
+          ? `Goes on at ${computer} now, without what has changed in its folder on ${name()} since.`
+          : `Goes on at ${computer} now. You can close ${name()}.`,
       }),
   });
 
@@ -860,6 +862,7 @@ export function serve(options: ServerOptions) {
         scheduled.isDueWithin(DUE_MS) ||
         serversForOthers.isAtWork ||
         copying.isAtWork ||
+        mover.isAtWork ||
         moves > 0 ||
         given !== undefined,
       endsToo: options.updater.endsAll ? async () => sessions.withTerminals(await options.terminals.busy()) : undefined,

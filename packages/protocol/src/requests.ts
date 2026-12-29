@@ -427,8 +427,10 @@ const requestSchemas = {
     icon: chosenIcon.optional(),
     /** The log as it is on the disk, packed with gzip, in base64. For `back` only what that chat does not have. */
     log: z.string(),
-    /** What was sent with its prompts, and the pages of its Apps. `path`: in the folder of these. `data`: base64. */
-    files: z.array(z.object({ of: z.enum(["files", "views"]), path: z.string().min(1).max(1000), data: z.string() })),
+    /** What was sent with its prompts, the pages of its Apps, and what these keep. `path`: in the folder of these. `data`: base64. */
+    files: z.array(
+      z.object({ of: z.enum(["files", "views", "app-states"]), path: z.string().min(1).max(1000), data: z.string() }),
+    ),
     /** What the log calls the folder of those files, and that of the repository, for this one's to stand there instead. */
     named: z.object({ files: z.string().min(1), tops: z.array(z.string().min(1)).max(4) }),
     /** The one the person chose, if they did. */
@@ -449,8 +451,8 @@ const requestSchemas = {
     /** What is in files such as `.env`, in base64. Without `data` one stays where it was. */
     env: z.array(z.object({ path: z.string().min(1).max(1000), data: z.string().max(400_000).optional() })).max(50),
     install: z.boolean().optional(),
-    /** Something was said in it in a terminal, maybe, that could not be read. */
-    unheard: z.boolean().optional(),
+    /** What stays where it was, in words, for the person and the agent to know. */
+    left: z.array(z.string().max(5000)).max(300),
     /** The last commit it goes on from, and the tree that has what was not committed too. */
     state: z.object({ head: commit, tree: commit }),
     /** Where the chat works in the repository. */

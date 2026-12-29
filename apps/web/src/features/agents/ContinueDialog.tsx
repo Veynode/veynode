@@ -233,6 +233,11 @@ function Choices({ session, move, place, close }: ChoicesProps) {
             )}
           </Actions>
         )}
+        {found && found.stays.length > 0 && (
+          <p className="px-3.5 text-sm break-words text-muted-foreground">
+            Stays on {computerInWords(move.here)}: {found.stays.join(", ")}
+          </p>
+        )}
         {waits && (
           <p className="px-3.5 text-sm text-muted-foreground">
             {found?.elsewhere === "asks"

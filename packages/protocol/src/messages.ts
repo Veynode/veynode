@@ -81,11 +81,16 @@ export type Results = {
   "session/stay": null;
   /**
    * Null: no copy of the repository is known there. `env`: files such as `.env`, which Git ignores here, by their paths
-   * in the repository. `installs`: the command that gets the packages of the project.
+   * in the repository. `installs`: the command that gets the packages of the project. `elsewhere`: what another program
+   * does in it, such as its agent in a terminal. The chat can only go after that. `stays`: what does not go along, in words.
    */
-  /** `elsewhere`: what another program does in it, such as its agent in a terminal. The chat can only go after that. */
   "session/places":
-    | (PlacesThere & { env: string[]; installs?: string | undefined; elsewhere?: "works" | "asks" | undefined })
+    | (PlacesThere & {
+        env: string[];
+        installs?: string | undefined;
+        elsewhere?: "works" | "asks" | undefined;
+        stays: string[];
+      })
     | null;
   /** `has`: which of the commits are there. */
   "session/find_copy": (PlacesThere & { has: string[] }) | null;

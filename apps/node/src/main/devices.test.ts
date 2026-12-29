@@ -443,25 +443,140 @@ describe("when the connection is lost before the other computer answers", () => 
     await cloneTo(atMini, "two", there);
     const move = (into: "beside" | "back" = "beside") => atMac.ask("session/move", { sessionId, to, into });
     lost = { "session/take": "after", "session/taken": "before" };
-    await expect(move()).rejects.toThrow("Move this chat again");
+    await expect(move()).rejects.toThrow("may have arrived");
     lost = {};
     const moved = await move();
     expect((await chatOf(mini)).sessions).toHaveLength(2);
     expect((await chatOf(mac)).sessions[0]!.archivedAt).toBeNumber();
 
-    // Once more, and this time the person goes on here before they try again.
+    // Once more, and this time the person goes on here before the other one can be asked.
     await atMac.ask("session/archive", { sessionId, archived: false });
     lost = { "session/take": "after", "session/taken": "before" };
-    await expect(move("back")).rejects.toThrow("Move this chat again");
-    lost = {};
-    await say(atMac, sessionId);
+    await expect(move("back")).rejects.toThrow("may have arrived");
     writeFileSync(join(here, "src", "one"), "mine");
-    await expect(move("back")).rejects.toThrow("had reached Mini");
+    await say(atMac, sessionId);
+    lost = {};
+    atMac.forget();
+    await atMini.ask("config/set", { name: "Studio" });
+    const moved2 = await atMac.heard((one) =>
+      "event" in one && one.event === "log" ? one.entries.find(({ type }) => type === "moved") : undefined,
+    );
+    expect(moved2).toMatchObject({ sessionId: moved.id, changed: true });
     expect((await chatOf(mac)).sessions[0]!.archivedAt).toBeUndefined();
     expect(await move("back")).toMatchObject({ id: moved.id });
     expect(readFileSync(join(moved.cwd, "one"), "utf8")).toBe("mine");
     expect((await chatOf(mini)).sessions).toHaveLength(2);
   });
+});
+
+test("a chat that did arrive is put away here once the other computer is back, and a message changed since makes it two", async () => {
+  const { mac, mini, atMac, atMini, to, there, sessionId, say, chatOf, cloneTo } = await twoWithChat();
+  await cloneTo(atMini, "two", there);
+  const { ask } = Others.prototype;
+  let isLost = true;
+  const spy = spyOn(Others.prototype, "ask").mockImplementation(async function (this: Others, ...asked) {
+    if (isLost && asked[2] === "session/taken") throw new LostAnswer("Gone");
+    const answer = await ask.apply(this, asked);
+    if (isLost && asked[2] === "session/take") throw new LostAnswer("Gone");
+    return answer;
+  } as typeof ask);
+  const sleep = spyOn(Bun, "sleep").mockImplementation(() => new Promise((resolve) => setImmediate(resolve)));
+  try {
+    const back = async () => {
+      isLost = false;
+      await atMini.ask("config/set", { name: crypto.randomUUID() });
+    };
+    await expect(atMac.ask("session/move", { sessionId, to, into: "beside" })).rejects.toThrow("may have arrived");
+    atMac.forget();
+    await back();
+    await atMac.heard((one) => ("session" in one && one.session.archivedAt !== undefined ? true : undefined));
+    expect((await chatOf(mini)).sessions).toHaveLength(2);
+
+    const second = await atMac.ask("session/create", {
+      agent: "one",
+      cwd: (await chatOf(mac)).sessions[0]!.cwd,
+      config: {},
+    });
+    await say(atMac, second.id);
+    isLost = true;
+    const go = { sessionId: second.id, to, into: "beside" as const };
+    await expect(atMac.ask("session/move", go)).rejects.toThrow("may have arrived");
+    const [first] = (await atMac.ask("session/open", { sessionId: second.id, after: 0 })).events;
+    atMac.forget();
+    await atMac.ask("session/edit", {
+      ...{ sessionId: second.id, seq: first!.seq, id: crypto.randomUUID() },
+      prompt: [{ type: "text", text: "[]" }],
+    });
+    await atMac.heard((one) =>
+      "event" in one && one.event === "log" && one.entries.some(({ type }) => type === "turn_end") ? true : undefined,
+    );
+    atMac.forget();
+    await back();
+    await atMac.heard((one) =>
+      "event" in one && one.event === "log" && one.entries.some(({ type }) => type === "moved") ? true : undefined,
+    );
+    expect((await atMac.ask("session/places", { sessionId: second.id, to }))!.back).toBeUndefined();
+  } finally {
+    spy.mockRestore();
+    sleep.mockRestore();
+  }
+});
+
+test("a chat stays in the list when its folder has changed while it was on its way, and names what did not go", async () => {
+  const { mac, atMac, atMini, to, here, there, sessionId, chatOf, cloneTo } = await twoWithChat();
+  await cloneTo(atMini, "two", there);
+  const other = folder();
+  await atMac.ask("session/folders", { sessionId, folders: [other] });
+  expect((await atMac.ask("session/places", { sessionId, to }))!.stays).toEqual([other]);
+  const { ask } = Others.prototype;
+  const spy = spyOn(Others.prototype, "ask").mockImplementation(async function (this: Others, ...asked) {
+    if (asked[2] === "session/take") writeFileSync(join(here, "src", "one"), "late");
+    return await ask.apply(this, asked);
+  } as typeof ask);
+  try {
+    const moved = await atMac.ask("session/move", { sessionId, to, into: "beside" });
+    expect(readFileSync(join(moved.cwd, "one"), "utf8")).toBe("one");
+    const { events } = await atMini.ask("session/open", { sessionId: moved.id, after: 0 });
+    expect(events.at(-1)).toMatchObject({ type: "branch", left: [other] });
+  } finally {
+    spy.mockRestore();
+  }
+  const { events } = await atMac.ask("session/open", { sessionId, after: 0 });
+  expect(events.at(-1)).toMatchObject({ type: "moved", changed: true });
+  expect((await chatOf(mac)).sessions[0]!.archivedAt).toBeUndefined();
+});
+
+test("a chat waits for another one that it gave work to, which would wake it here once more", async () => {
+  const { atMac, atMini, to, there, here, sessionId, say, cloneTo } = await twoWithChat();
+  await cloneTo(atMini, "two", there);
+  const { id: helper } = await atMac.ask("session/create", { agent: "one", cwd: here, config: {} });
+  await say(atMac, helper);
+  const tell = async (id: string, ...call: unknown[]) => {
+    await atMac.ask("session/open", { sessionId: id, after: 0 });
+    atMac.forget();
+    const prompt = [{ type: "text" as const, text: JSON.stringify([call]) }];
+    await atMac.ask("session/prompt", { sessionId: id, id: crypto.randomUUID(), prompt });
+    return await atMac.heard((one) =>
+      "event" in one && one.event === "log" ? one.entries.find((entry) => entry.type === "permission") : undefined,
+    );
+  };
+  // It waits for the person's yes, and so is at work.
+  await tell(helper, "start_chat", { title: "Third", message: "look" });
+  const { requestId } = await tell(sessionId, "send_to_chat", { chat: helper, message: "look", report: true });
+  await atMac.ask("session/answer", { sessionId, requestId, answer: { kind: "option", optionId: "once" } });
+  await atMac.heard((one) =>
+    "event" in one && one.event === "log" ? one.entries.find(({ type }) => type === "turn_end") : undefined,
+  );
+
+  const go = { sessionId, to, into: "beside" as const };
+  await expect(atMac.ask("session/move", go)).rejects.toThrow("gave work to");
+  atMac.forget();
+  await atMac.ask("session/move_when_done", go);
+  await atMac.heard((one) => ("session" in one && one.session.move?.why?.includes("gave work to") ? true : undefined));
+  await atMac.ask("session/remove", { sessionId: helper });
+  await atMac.heard((one) =>
+    "session" in one && one.session.id === sessionId && one.session.archivedAt !== undefined ? true : undefined,
+  );
 });
 
 test("a chat goes once its agent is done, with its env files, and what it needs is installed there", async () => {

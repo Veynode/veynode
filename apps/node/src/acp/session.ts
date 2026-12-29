@@ -75,7 +75,7 @@ import type { Screens } from "../mcp/screens";
 import type { SecretTarget } from "../mcp/secret";
 import { signInTo, veynodeServer } from "../mcp/veynode";
 import type { Suggesting } from "../mcp/suggest-tool";
-import { type BackTo, type Leaving, linkTo, type SessionRecord, type Twin } from "../store/session-store";
+import { type BackTo, CUT, type Leaving, linkTo, type SessionRecord, type Twin } from "../store/session-store";
 import { type AgentProgram, signInLineOf } from "./agents";
 import { kindOf } from "./asking";
 import type { KnownAgents } from "./known-agents";
@@ -844,18 +844,49 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** Throws while something is left to be done here: then it cannot go on at another computer. */
   mustBeDone(): void {
     this.#mustRest();
+    if (this.#wakesItself)
+      throw new Error(`${this.#program.name} is to go on by itself later. Have it cancel that first.`);
+    if (this.#letters.workingFor(this.session.id) > 0)
+      throw new Error("A chat that it gave work to is still at it. Wait until that is done, or stop it.");
     if (this.#queue.length > 0 || this.#later.prompts.length > 0 || this.#later.goesOnAt !== null)
       throw new Error("Something waits to be sent in this chat. Take it back first.");
     if (this.session.takeover) throw new Error("This chat waits for you. Answer it first.");
   }
 
   /** What keeps it here once the person has said that it is to go: its own `work`, or something that may never end. */
-  get keptBy(): "work" | "command" | "prompt" | undefined {
+  get keptBy(): "work" | "command" | "prompt" | "wakes" | "chats" | undefined {
     const { status, takeover } = this.session;
     const isGoingOn = this.#works || this.#goesOn || this.#worksBeside || this.#later.goesOnAt !== null;
     if (status !== "idle" || takeover || isGoingOn || this.#queue.some(({ stays }) => !stays)) return "work";
     if (this.#background.running.length > 0) return "command";
-    return this.#queue.length > 0 || this.#later.prompts.length > 0 ? "prompt" : undefined;
+    if (this.#queue.length > 0 || this.#later.prompts.length > 0) return "prompt";
+    if (this.#wakesItself) return "wakes";
+    return this.#letters.workingFor(this.session.id) > 0 ? "chats" : undefined;
+  }
+
+  /** At a time that it has set itself, as with `/loop`: here, whatever became of the chat. */
+  get #wakesItself(): boolean {
+    return this.#timers.hasTasks || this.#timers.hasWakeup;
+  }
+
+  get goneTo(): string | undefined {
+    const { events } = this;
+    const at = this.session.archivedAt === undefined ? undefined : events.last(["moved"]);
+    if (at === undefined || events.hasMore(at + 1)) return undefined;
+    const moved = events.at(at);
+    return moved.type === "moved" ? `on ${moved.computer} as “${moved.title}”` : undefined;
+  }
+
+  /** What of it does not go along to another computer, in words. */
+  get stays(): string[] {
+    const { folders = [] } = this.session;
+    const { goal } = this.record.state;
+    const terminals = this.bench.state.tabs.filter(({ kind }) => kind === "terminal").length;
+    return [
+      ...folders,
+      ...(goal ? [`its goal (${beginning(goal.objective, 100)})`] : []),
+      ...(terminals > 0 ? [terminals === 1 ? "its terminal" : `its ${terminals} terminals`] : []),
+    ];
   }
 
   get plan(): SessionRecord["plan"] {
@@ -953,11 +984,19 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /** It goes on as this one. `isDone`: nothing was said here since. */
-  hasMoved(to: { sessionId: string; title: string; computer: string }, twin: Twin, isDone: boolean): void {
+  hasMoved(
+    to: Omit<Extract<SessionEvent, { type: "moved" }>, "type" | "seq" | "at">,
+    twin: Twin,
+    isDone: boolean,
+  ): void {
     this.log({ type: "moved", ...to });
     this.record.leaving = undefined;
     if (this.record.plan) this.setPlan(undefined, undefined);
+    // Of what was cut since, the two do not have the same any more: they are two chats from then on.
+    if (twin.seq === CUT) return this.save();
     this.#setTwins({ [to.sessionId]: { ...twin, seq: isDone ? this.events.seq : twin.seq } });
+    // Its agent has nothing left to do here, and is not to find something.
+    if (isDone) this.#disconnect();
   }
 
   /** What there is of its log before a prompt, and what its agents know of that: for another chat that goes on there. */

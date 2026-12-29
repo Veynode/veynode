@@ -58,6 +58,21 @@
       }
     }
   }
+  /* The folder and the + are never apart: others that were added go to the next line. The + comes later, and until then
+     its room is kept, so that no word moves for it. */
+  > [data-slot="new-folders"] {
+    flex-wrap: wrap;
+    gap: 0 7px;
+
+    > [data-slot="button"] {
+      /* Of the page, whose edges are 1rem: a part of this line would be one of the name itself. */
+      max-width: calc(100vw - 2rem - 84px);
+    }
+    &:not(:has(> [data-slot="button"] > svg:only-child))::after {
+      width: 40px;
+      content: "";
+    }
+  }
 }
 /* The same on a wide screen: things that lie there, each a button that changes it. They get closer where there is less
    room, and the words between them stay. */

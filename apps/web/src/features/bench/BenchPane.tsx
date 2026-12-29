@@ -1,6 +1,7 @@
 import type { BenchTab, Session } from "@veynode/protocol"
 import type { ComponentProps, ReactNode } from "react"
 
+import { usePlace } from "../../data/node"
 import { contentOf, type FromAbove } from "./kinds"
 import { useLinks } from "./links"
 import { TabPanel } from "./grid/TabPanel"
@@ -30,6 +31,7 @@ export function BenchPane({
   /** The person does something in it. */
   onUse: () => void
 } & Omit<ComponentProps<typeof TabBar>, "about" | "tabs" | "active">) {
+  const { node } = usePlace(session.id)
   const changes = useGit(
     session.id,
     tabs.some(({ id }) => id === "git"),
@@ -38,7 +40,10 @@ export function BenchPane({
     <div
       data-pane={id}
       className="flex min-h-0 min-w-0 flex-1 flex-col"
-      onPointerDownCapture={onUse}
+      onPointerDownCapture={() => {
+        if (front) node.keepTab(session.id, front.id)
+        onUse()
+      }}
       onFocusCapture={onUse}
       onClick={useLinks(session.id)}
     >

@@ -38,6 +38,8 @@ type Listener = Omit<SessionListener, "onSideGone"> & { onRemoved: (sessionId: s
 /** So many chats a page shows with what was said in them, and so long apart their logs are read, which may be long. */
 const SHOWN = 8;
 const APART_MS = 250;
+/** How often it looks which chats have rested so long that the tabs of their agents go. */
+const TIDY_MS = 60 * 60_000;
 
 /** It takes a tenth of a second, unless something hangs. */
 const HOLDING_MS = 5000;
@@ -79,6 +81,7 @@ export class Sessions {
   readonly global: Global;
   /** By agent. */
   readonly #offers = new Map<string, Offer>();
+  readonly #tidying: Timer;
 
   constructor(
     around: Omit<Around, "listener" | "chats" | "running" | "logOf" | "originMoved" | "letters">,
@@ -184,6 +187,7 @@ export class Sessions {
     // The shells of one that was left out are not known here.
     if (store.ids().every((id) => this.find(id)))
       void terminals.keep([this.global, ...this.#sessions.values()].flatMap((session) => session.terminals.ids));
+    this.#tidying = setInterval(() => agentsOf().forEach((one) => one.tidyTabs()), TIDY_MS).unref();
     // The node stopped while they worked for another.
     setTimeout(() => agentsOf().forEach((one) => one.reportBack()), APART_MS).unref();
     // Those from before a chat said what was said in it last.
@@ -904,6 +908,7 @@ export class Sessions {
 
   /** The node stops. The terminals go on without it. */
   close(): void {
+    clearInterval(this.#tidying);
     for (const [id, session] of this.#sessions) {
       this.dropDraft(id);
       session.end();

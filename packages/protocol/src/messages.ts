@@ -106,6 +106,7 @@ export type Results = {
   "bench/open": string;
   "bench/close": null;
   "bench/move": null;
+  "bench/keep": null;
   "bench/reopen": string;
   /** The id of the tab there. */
   "bench/send": string;

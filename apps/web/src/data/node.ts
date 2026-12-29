@@ -7,6 +7,7 @@ import {
   type Method,
   type Notice,
   type Params,
+  KEEPS_TABS_SINCE,
   PAUSES_SINCE,
   PROMPT_IDS_SINCE,
   type PromptContent,
@@ -550,6 +551,17 @@ export class NodeStore {
       return tab ? tabs.filter((one) => one !== tab).toSpliced(to, 0, tab) : tabs
     })
     return this.request("bench/move", { sessionId, tabId, to })
+  }
+
+  /** The person has gone to this tab. One that the agent has opened does not go by itself after that. */
+  keepTab(sessionId: string, tabId: string): void {
+    if (this.#link.status !== "online" || this.#known.protocol < KEEPS_TABS_SINCE) return
+    if (!this.tabsOf(sessionId).some(({ id, byAgent }) => id === tabId && byAgent)) return
+    this.#showTabs(sessionId, (tabs) =>
+      tabs.map(({ byAgent, ...tab }) => (tab.id === tabId ? tab : { ...tab, byAgent })),
+    )
+    // It was only looked at: that is no reason to say anything.
+    this.request("bench/keep", { sessionId, tabId }).catch(() => {})
   }
 
   /** Takes a tab to another session, where it is the last. */

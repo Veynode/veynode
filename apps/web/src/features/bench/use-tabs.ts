@@ -65,9 +65,9 @@ export const useTabCount = (sessionId: string) =>
 /**
  * Goes to a tab beside a session, and opens the bench for it. Called when the tab is asked for: what it gives goes there
  * once the tab is known, but not if the person has left the chat or closed the bench meanwhile. One of Global is on the
- * page of that.
+ * page of that. `unasked`: the page does it by itself, and not the person.
  */
-export function useBringTab(sessionId: string) {
+export function useBringTab(sessionId: string, unasked = false) {
   const navigator = useAppNavigator()
   const isInGlobal = usePlace(sessionId).view.global?.session.id === sessionId
   const bringThere = useBringGlobalTab()
@@ -76,11 +76,12 @@ export function useBringTab(sessionId: string) {
     const isOpen = () => navigator.getState().stack.some(isBench)
     const wasOpen = isOpen()
     return (tab: string) => {
+      if (!unasked) nodes.of(sessionId).node.keepTab(sessionId, tab)
       const isHere = navigator.getState().stack.some(({ params }) => params.sessionId === sessionId)
       if (isHere && (!wasOpen || isOpen()))
         navigator.to(sessionPages.bench, { sessionId }, { search: { tab }, replace: isOpen() })
     }
-  }, [navigator, sessionId, isInGlobal, bringThere])
+  }, [navigator, sessionId, isInGlobal, bringThere, unasked])
 }
 
 /** Takes a tab from its session, or from Global, to a chat, and goes there. */
@@ -181,6 +182,7 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
   const bring = useBringTab(sessionId)
   const put = (next: Arrangement, id: string) => {
     keepSplit(sessionId, next)
+    there.keepTab(sessionId, id)
     select(id)
   }
   const { open, opening } = useOpeningTab(sessionId)
@@ -237,7 +239,11 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
     front,
     /** The address names a tab that is not there. */
     gone: wanted !== null && !front && tabs.length > 0,
-    select,
+    /** The person goes there. */
+    select: (tab: string | undefined) => {
+      if (tab !== undefined) there.keepTab(sessionId, tab)
+      select(tab)
+    },
     /** Goes to the tab, and opens the bench for it. */
     open,
     opening,

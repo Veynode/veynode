@@ -367,7 +367,10 @@ export type Bench = {
 /** `terminal`: the id of its tab, or of `SessionState.terminal`. `code`: to be written on the page. */
 export type TerminalSignIn = { terminal: string; url: string; code?: string | undefined };
 
-export type BenchTab =
+/** `byAgent`: the agent has opened it and the person has not gone to it yet, so it may be closed by itself. */
+export type BenchTab = AnyTab & { byAgent?: true | undefined };
+
+type AnyTab =
   /** Empty: the person has yet to say what it shall be. */
   | { id: string; kind: "blank" }
   /** Where the session works, what it can use and what it made. */

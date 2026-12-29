@@ -1608,6 +1608,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     return isBusy || status !== "idle" || takeover !== undefined || this.#timers.hasWakeup;
   }
 
+  /** What the agent has opened and nobody has gone to does not stay for good. */
+  tidyTabs(): void {
+    const { updatedAt, endedAt = updatedAt, background } = this.session;
+    if (!this.isAtWork && !background) this.atWork.rests(Math.max(updatedAt, endedAt));
+  }
+
   /** Something that the person chose a time for is due within so many ms. */
   isDueWithin(ms: number): boolean {
     return this.#later.isWithin(ms);

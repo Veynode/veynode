@@ -5,9 +5,10 @@ import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle } f
 
 import type { Place } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
+import { diskQuery, restartForDisk } from "../../shell/disk-access"
 import { Missing } from "../../shell/Missing"
 import { usePlaceOf } from "../../shell/use-place-of"
-import { diskQuery } from "./queries"
+import { ShowScreen } from "../bench/ShowScreen"
 
 /** Whether the agents and terminals of a Mac get at every file, so that macOS does not ask for one folder after the other. */
 export const DiskAccessDialog: OverlayComponent = ({ overlay }) => {
@@ -22,7 +23,7 @@ function OfMac({ place }: { place: Place }) {
     refetchInterval: ({ state }) => (state.data?.state === "allowed" ? false : 2000),
   })
   const open = useMutation(nodeMutation("disk/settings", place.node))
-  const restart = useMutation(nodeMutation("disk/restart", place.node))
+  const restart = useMutation(restartForDisk)
   const canRestart = place.view.status === "online" && place.view.protocol >= KEPT_FOLDERS_SINCE
   return (
     <>
@@ -35,6 +36,7 @@ function OfMac({ place }: { place: Place }) {
       </DialogHeader>
       {access?.state === "missing" && (
         <DialogAnswers>
+          <ShowScreen place={place} size="lg" />
           <Button size="lg" busy={open.isPending} onClick={() => open.mutate({})}>
             Open settings
           </Button>
@@ -47,7 +49,7 @@ function OfMac({ place }: { place: Place }) {
           </p>
           {canRestart && (
             <DialogAnswers>
-              <Button size="lg" busy={restart.isPending} onClick={() => restart.mutate({})}>
+              <Button size="lg" busy={restart.isPending} onClick={() => restart.mutate(place)}>
                 Restart Veynode
               </Button>
             </DialogAnswers>

@@ -144,7 +144,7 @@ function useMacHere(places: Place[]): Place | undefined {
   const { active } = usePage()
   const isWide = useMode() !== "stack"
   if (!active || !isWide) return undefined
-  return places.find(({ isHere, view }) => isHere && view.status === "online" && view.system === "mac")
+  return places.find((place) => place.isHere && isPlaceHeld(place) && place.view.system === "mac")
 }
 
 /** The page is seen, and the computers have answered. From then on, until it is left, nothing on it moves. */

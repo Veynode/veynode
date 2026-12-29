@@ -54,7 +54,7 @@ export function PasswordField({ label = "Password", aside, ...props }: PasswordF
             className="absolute inset-y-0 right-1 my-auto text-muted-foreground"
             aria-label={isShown ? "Hide the password" : "Show the password"}
             // The keyboard stays.
-            onPointerDown={(e) => e.preventDefault()}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => setShown(!isShown)}
           >
             {isShown ? <EyeOffIcon /> : <EyeIcon />}

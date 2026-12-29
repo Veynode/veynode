@@ -115,7 +115,7 @@ function SessionPage({ entry }: { readonly entry: Entry }): ReactNode {
         }}
       >
         <textarea ref={field} rows={1} placeholder="Message…" aria-label="Message" enterKeyHint="send" />
-        <button type="submit" className="btn primary" onPointerDown={(e) => e.preventDefault()}>
+        <button type="submit" className="btn primary" onMouseDown={(e) => e.preventDefault()}>
           Send
         </button>
       </form>

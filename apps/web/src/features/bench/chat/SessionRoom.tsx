@@ -228,6 +228,7 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
                       ? { isShown: true, line: <EditingLine onCancel={edit.onCancel} /> }
                       : {
                           isShown: newsOf(place) !== undefined || (sends && status === "connecting"),
+                          isBrief: place.reach === "reconnecting" || status === "connecting",
                           line: <ConnectionLine place={place} sends={sends} />,
                         }
                   }

@@ -81,8 +81,9 @@ export function BackgroundShelf({
   wakes?: Wake[] | undefined
   /** After the tasks, or alone in the line. */
   using?: Using[]
-  /** What matters more than all of it while it is shown, such as that there is no connection. */
-  instead?: { isShown: boolean; line: ReactNode }
+  /** What matters more than all of it while it is shown, such as that there is no connection. `isBrief`: soon over. The
+      line then lies over the end of the talk, which makes no room for it. */
+  instead?: { isShown: boolean; isBrief?: boolean; line: ReactNode }
   /** The prompt that began the turn. With another one the room is given back, as the talk goes up then anyway. */
   turn?: string | undefined
 }) {
@@ -124,7 +125,8 @@ export function BackgroundShelf({
   const [hasLine, setHasLine] = useState(isInstead)
   const isShown = isInstead || isSaid || using.length > 0
   if (hasLine !== isInstead && isShown) setHasLine(isInstead)
-  const keepsRoom = useKeptRoom(isShown, turn)
+  const takesRoom = isInstead && instead?.isBrief ? isSaid || using.length > 0 : isShown
+  const keepsRoom = useKeptRoom(takesRoom, turn)
   // And so does what else it said.
   const [last, setLast] = useState({ hasTasks: isSaid, using })
   if (isShown && (last.hasTasks !== isSaid || !isSame(last.using, using))) setLast({ hasTasks: isSaid, using })
@@ -154,7 +156,7 @@ export function BackgroundShelf({
     <div
       data-slot="background-shelf"
       data-shown={isShown || undefined}
-      data-room={isShown || keepsRoom || undefined}
+      data-room={takesRoom || keepsRoom || undefined}
       inert={!isShown}
     >
       <div data-slot="background-line">

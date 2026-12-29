@@ -1,7 +1,7 @@
 import { mutationOptions, queryOptions, useMutation } from "@tanstack/react-query"
 import { useMode } from "@veynode/navigation/react"
 
-import { type Place, placeKey } from "../data/nodes"
+import { isPlaceHeld, type Place, placeKey } from "../data/nodes"
 import { nodeMutation } from "../data/queries"
 import { COMPUTER_SETTINGS, computerParam, useAppNavigator } from "../navigation"
 
@@ -31,8 +31,9 @@ export const allowComputerUse = mutationOptions({
 type ComputerUser = { sessionId: string; isBlocked: boolean }
 
 /** The chats whose agents use that computer, or the one that wanted to and has no permission. They may be of another one. */
-export function computerUsers({ view: { status, computerUse } }: Place): ComputerUser[] {
-  if (status !== "online" || !computerUse) return []
+export function computerUsers(place: Place): ComputerUser[] {
+  const { computerUse } = place.view
+  if (!isPlaceHeld(place) || !computerUse) return []
   const { sessionId, others = [], missing } = computerUse
   return [sessionId, ...others].map((id) => ({ sessionId: id, isBlocked: missing !== undefined }))
 }

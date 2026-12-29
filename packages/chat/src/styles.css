@@ -1153,7 +1153,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 }
 /* What goes on in the background and what the agent uses, on the upper edge of the composer: it begins where that edge is straight. The
    room of the talk follows its height: it opens with the line, and stays (`data-room`) when that goes and comes again.
-   Without the line it is the talk's, to be read and touched. */
+   Without the line it is the talk's, to be read and touched. A line without a room lies over the end of the talk. */
 [data-slot="background-shelf"] {
   display: flex;
   align-items: flex-end;
@@ -1164,7 +1164,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   }
   height: 0;
   margin-inline: auto;
-  overflow: clip;
+  clip-path: inset(-32px 0 0);
   @media (prefers-reduced-motion: no-preference) {
     transition: height var(--dur-glide) var(--ease-out);
   }
@@ -2107,6 +2107,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent),
     0 4px 14px rgb(11 13 18 / 0.18);
   transition:
+    margin-bottom var(--dur-glide) var(--ease-out),
     translate var(--dur-pop) var(--ease-out),
     scale var(--dur-pop) var(--ease-out),
     opacity var(--dur-pop) var(--ease-out),
@@ -2170,6 +2171,12 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     transition-duration: var(--dur-pop-out);
     transition-timing-function: var(--ease-in);
   }
+}
+/* The line on the composer has no room of its own: the button goes above it. */
+html:not([data-stack-tight])
+  [data-slot="chat-room"]:has([data-slot="background-shelf"][data-shown]:not([data-room]))
+  [data-slot="scroll-to-end"] {
+  margin-bottom: 32px;
 }
 /* For a finger, what can be done with a selection is in its place. */
 @media (pointer: coarse) {

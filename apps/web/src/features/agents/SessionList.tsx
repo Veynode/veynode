@@ -38,7 +38,7 @@ import {
 } from "react"
 
 import { useNodes } from "../../data/node"
-import type { Place } from "../../data/nodes"
+import { isPlaceHeld, type Place } from "../../data/nodes"
 import { isSession, useAppNavigator } from "../../navigation"
 import { computerUsers } from "../../shell/computer-use"
 import { FolderIcon } from "../../shell/FolderIcon"
@@ -447,6 +447,7 @@ function FolderGroup(props: {
                   isUnfolded: props.unfolded.includes(session.id),
                   node: placeOf.get(session.id)!.node,
                   online: placeOf.get(session.id)!.view.status === "online",
+                  isHeld: isPlaceHeld(placeOf.get(session.id)!),
                   computer: computerOf(session.id),
                   open: props.open === session.id,
                   folder: folder.key,
@@ -488,6 +489,8 @@ const SessionRow = memo(function SessionRow(props: {
   isUnfolded: boolean
   node: Place["node"]
   online: boolean
+  /** It is, or was until just now and is tried again. */
+  isHeld: boolean
   /** The name of the one it is on, where nothing else says it. */
   computer: string | undefined
   open: boolean
@@ -503,10 +506,10 @@ const SessionRow = memo(function SessionRow(props: {
   hands: Hands
   linkTo: ReturnType<typeof useSessionLink>
 }) {
-  const { session, node, online, open, uses, age, folder, hands, linkTo } = props
+  const { session, node, online, isHeld, open, uses, age, folder, hands, linkTo } = props
   const phone = useMode() === "stack"
-  // What it does now, nobody knows without the node.
-  const mark = online ? markOf(session, open ? session.id : undefined) : undefined
+  // What it does now, nobody knows without the node. For a moment it stays, so that no row changes.
+  const mark = isHeld ? markOf(session, open ? session.id : undefined) : undefined
   const asks = phone && mark === "waiting"
   // Only the person at that computer can give a permission.
   const isBlocked = uses?.isHere && computerUsers(uses).some((user) => user.isBlocked)
@@ -617,7 +620,7 @@ const SessionRow = memo(function SessionRow(props: {
       {asks && (
         // A finger on it does not lift the row.
         <span data-part="answer" onPointerDown={(press) => press.stopPropagation()}>
-          <AnswerButton session={session} to={linkTo(session.id)} />
+          <AnswerButton session={session} to={linkTo(session.id)} isAway={!online} />
         </span>
       )}
       {isBlocked && uses && !asks && (

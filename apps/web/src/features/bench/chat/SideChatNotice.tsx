@@ -1,6 +1,7 @@
 import { Button, Notice } from "@veynode/ui"
 
 import { usePlace } from "../../../data/node"
+import { isPlaceHeld } from "../../../data/nodes"
 import { useBenchTabs, useBringTab } from "../use-tabs"
 
 /**
@@ -8,11 +9,12 @@ import { useBenchTabs, useBringTab } from "../use-tabs"
  * it leads here.
  */
 export function SideChatNotice({ sessionId, className }: { sessionId: string; className: string }) {
-  const { sides, status } = usePlace(sessionId).view
+  const place = usePlace(sessionId)
+  const { sides } = place.view
   const { tabs, panes, front } = useBenchTabs(sessionId)
   const bringTab = useBringTab(sessionId)
   // Nobody knows it without the node.
-  if (status !== "online") return null
+  if (!isPlaceHeld(place)) return null
   const waiting = tabs.find(
     (tab) => tab.kind === "chat" && sides.some((side) => side.id === tab.sessionId && side.status === "waiting"),
   )

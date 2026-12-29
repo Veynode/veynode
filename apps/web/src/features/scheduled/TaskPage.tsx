@@ -72,9 +72,10 @@ export function TaskPage() {
       </TitleBar>
       <PageScroll className="flex flex-col">
         {one ? (
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-7 px-4 pt-5 pb-[calc(2rem+var(--stack-inset-bottom,0px))]">
+          <div className="relative mx-auto flex w-full max-w-3xl flex-col gap-7 px-4 pt-5 pb-[calc(2rem+var(--stack-inset-bottom,0px))]">
             {newsOf(one.place) !== undefined && (
-              <div className="flex items-center gap-2 px-3 text-sm text-muted-foreground">
+              // In the room above the page's first line, so that nothing moves.
+              <div className="absolute inset-x-4 top-0 flex h-5 items-center gap-2 px-3 text-sm text-muted-foreground">
                 <ConnectionLine place={one.place} />
               </div>
             )}

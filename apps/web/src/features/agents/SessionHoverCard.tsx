@@ -4,7 +4,7 @@ import { FolderIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { ComputerIcon } from "../../shell/ComputerIcon"
-import type { Place } from "../../data/nodes"
+import { isPlaceHeld, type Place } from "../../data/nodes"
 import { computerName } from "./folder-name"
 import { markOf } from "./folders"
 import { SessionIcon } from "./SessionIcon"
@@ -150,8 +150,8 @@ export function SessionHoverCard({ lookup }: { lookup: (id: string) => SessionPr
 
 function PreviewBody({ preview }: { preview: SessionPreview }) {
   const { session, place, showComputer, started, open } = preview
-  const online = place.view.status === "online"
-  const mark = online ? markOf(session, open ? session.id : undefined) : undefined
+  const isHeld = isPlaceHeld(place)
+  const mark = isHeld ? markOf(session, open ? session.id : undefined) : undefined
   const waits = mark === "waiting"
   const isCommand = waits && session.asking?.command !== undefined
   const words = waits ? session.asking?.text : session.said
@@ -163,7 +163,7 @@ function PreviewBody({ preview }: { preview: SessionPreview }) {
   const metaLeft = [agentName, subText].filter(Boolean).join(" · ")
   const hostName = place.name || computerName(place)
   const when = session.updatedAt > 0 ? timeOf(session.updatedAt) : undefined
-  const status = !online
+  const status = !isHeld
     ? { kind: "offline" as const, label: "Offline" }
     : waits
       ? { kind: "waiting" as const, label: "Waiting for you" }

@@ -1,0 +1,77 @@
+/** What is in a folder of a computer, wherever it is on the disk. `bytes` of a folder is not known. */
+export type DiskEntry = {
+  name: string;
+  folder?: true | undefined;
+  /** 0 for a folder. */
+  bytes: number;
+  /** When it was changed last. */
+  changed: number;
+  /** The system or its name says that it is not shown without being asked for. */
+  hidden?: true | undefined;
+};
+
+/** `path` and `parent` have `/` on every system. `more`: these are not all. `isKept`: as in `Folder`. */
+export type DiskFolder = {
+  version: string;
+  path: string;
+  /** Null: there is nothing above it. */
+  parent: string | null;
+  entries: DiskEntry[];
+  /** So many bytes there still are on its disk. It is told with a new version, and is none by itself. */
+  free?: number | undefined;
+  more?: true | undefined;
+  isKept?: true | undefined;
+};
+
+/** Where a person looks first. `home` is one of them. */
+export type DiskPlaces = { home: string; places: { name: string; path: string }[] };
+
+export type DiskFound = { found: { path: string; folder?: true | undefined }[]; more: boolean };
+
+/** `bytes`: with all that is in it, and `items` how many files that are; `more`: at least so many. */
+export type DiskAbout = {
+  path: string;
+  folder?: true | undefined;
+  /** Where it leads, if it is a link. */
+  link?: string | undefined;
+  bytes: number;
+  items: number;
+  more?: true | undefined;
+  /** 0 where the disk does not know. */
+  created: number;
+  changed: number;
+};
+
+/** Of what is to be copied: `path` from the folder it is in, with `/`. `link`: where it leads, and nothing more of it. */
+export type DiskItem = {
+  path: string;
+  bytes: number;
+  version: string;
+  mode: number;
+  changed: number;
+} & ({ is: "file" } | { is: "folder" } | { is: "link"; link: string });
+
+/** `left`: so many that are no file, folder or link were left out. */
+export type DiskTree = { items: DiskItem[]; left: number };
+
+/** What the person does with one of the same name that is there already. */
+export const SAME_NAMES = ["both", "replace", "skip"] as const;
+export type SameName = (typeof SAME_NAMES)[number];
+
+/** Files on their way to this computer, or from one of its folders to another. */
+export type DiskCopy = {
+  /** The page gave it. */
+  id: string;
+  /** The folder they come to. */
+  to: string;
+  /** Of what was asked for, not of all that is in it. */
+  names: string[];
+  bytes: number;
+  done: number;
+  is: "going" | "waiting" | "done" | "failed" | "stopped";
+  /** Where they are now, once they are there. */
+  made: string[];
+  /** What was there by the same name is in the Trash. */
+  replaced?: true | undefined;
+  why?: string | undefined;
+};

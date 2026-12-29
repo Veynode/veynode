@@ -1,6 +1,7 @@
 import type { DesktopSystem } from "@veynode/protocol"
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react"
 
+import { isHolding } from "../bench/disk/held"
 import { fingerEnds } from "../../shell/finger-ends"
 import { glide } from "../../shell/pad/glide"
 import { reachOf, trackpad, type Way } from "../../shell/pad/trackpad"
@@ -28,7 +29,7 @@ const SWIPES: Record<Way, string> = { up: "ArrowUp", down: "ArrowDown", left: "A
 const between = (value: number) => Math.max(0, Math.min(1, value))
 
 /** Where the picture is in the canvas's box, which it does not fill. */
-function pictureIn(canvas: HTMLCanvasElement, size: Size) {
+export function pictureIn(canvas: HTMLCanvasElement, size: Size) {
   const box = canvas.getBoundingClientRect()
   const scale = wholeScale(box, size)
   const [width, height] = [size.width * scale, size.height * scale]
@@ -43,7 +44,7 @@ export type Stream = "opening" | "live" | "paused"
  * as a trackpad, and `pad` where there is one: then a tap on the picture clicks where the finger is. On a Mac three of
  * them do what they do on its own, and do not drag. `size`: of the picture. `onPoint`: where the pointer is now. `onDrag`: a finger holds the
  * button, or lets it go. `onLeave`: the keys are to be this page's again. What it returns is for what
- * is on the page: `hold` keeps a key down until the next key or click, which it is for, `press` presses some together,
+ * is on the page: `onOutside`: a mouse that is down on the picture has left it. `hold` keeps a key down until the next key or click, which it is for, `press` presses some together,
  * `keepDown` has them down until what it returns is called, as a finger on a real key does, and `roll` scrolls by px, as a finger does. `stream`: only a live one tells the computer.
  */
 export function useHands({
@@ -59,6 +60,7 @@ export function useHands({
   onZoom,
   onDrag,
   onLeave,
+  onOutside,
 }: {
   canvas: RefObject<HTMLCanvasElement | null>
   size: RefObject<Size | null>
@@ -72,6 +74,7 @@ export function useHands({
   onZoom: (by: number) => void
   onDrag: (drags: boolean) => void
   onLeave: () => void
+  onOutside: (mouse: PointerEvent, at: Place) => void
 }): {
   held: readonly string[]
   hold: (code: string) => void
@@ -187,6 +190,7 @@ export function useHands({
   const zoom = useEffectEvent(onZoom)
   const drag = useEffectEvent(onDrag)
   const leave = useEffectEvent(onLeave)
+  const outside = useEffectEvent(onOutside)
   const point = useEffectEvent((place: Place) => {
     at.current = { x: between(place.x), y: between(place.y) }
     onPoint(at.current)
@@ -211,6 +215,10 @@ export function useHands({
       if (!size.current) return
       const picture = pictureIn(el, size.current)
       point({ x: (e.clientX - picture.left) / picture.width, y: (e.clientY - picture.top) / picture.height })
+    }
+    const isIn = (e: Pick<PointerEvent, "clientX" | "clientY">) => {
+      const box = el.getBoundingClientRect()
+      return e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom
     }
     const button = (down: boolean, button: number) => {
       tell({ type: "button", down, button, at: at.current })
@@ -322,11 +330,15 @@ export function useHands({
         return onTrackpad.move(x, y)
       }
       if (isFinger(e)) return fingers.move(e.pointerId, { x: e.clientX, y: e.clientY })
+      // They are held here now, and there the button is up already.
+      if (isHolding()) return void (clicked = undefined)
       follow(e)
+      if (clicked === 1 && !isIn(e)) outside(e, at.current)
       tell({ type: "move", at: at.current })
     }
     const up = (e: PointerEvent) => {
       if (isFinger(e)) return
+      if (isHolding()) return void (clicked = undefined)
       follow(e)
       if (clicked === undefined) return
       button(false, clicked)

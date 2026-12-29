@@ -10,6 +10,10 @@ type RenameFormProps = {
   /** What it is called without a name of its own: with it the field may be left empty. */
   usual?: string | undefined
   maxLength: number
+  /** So much of the name is selected at first, if not all of it: a file keeps what it ends with. */
+  selects?: number
+  /** What the button says. */
+  action?: string
   busy: boolean
   /** The name was refused. */
   error: Error | null
@@ -20,8 +24,20 @@ type RenameFormProps = {
   inField?: (field: RefObject<HTMLInputElement | null>, write: (name: string) => void) => ReactNode
 }
 
-/** In a dialog that gives something another name. */
-export function RenameForm({ label, name, usual, maxLength, busy, error, onRename, onSame, inField }: RenameFormProps) {
+/** In a dialog that gives something a name. */
+export function RenameForm({
+  label,
+  name,
+  usual,
+  maxLength,
+  selects,
+  action = "Rename",
+  busy,
+  error,
+  onRename,
+  onSame,
+  inField,
+}: RenameFormProps) {
   // Until something is written it is the name there is, which may only come once the page is connected.
   const [written, setWritten] = useState<string>()
   const field = useShake(error)
@@ -46,13 +62,18 @@ export function RenameForm({ label, name, usual, maxLength, busy, error, onRenam
           placeholder={usual}
           value={written ?? name}
           onChange={(e) => setWritten(e.target.value)}
-          onFocus={(e) => e.target.select()}
+          onFocus={(e) =>
+            e.target.setSelectionRange(
+              0,
+              written === undefined && selects && selects > 0 ? selects : e.target.value.length,
+            )
+          }
           className={inField ? "pr-11" : undefined}
         />
         {inField && <div className="absolute inset-y-0 right-1.5 flex items-center">{inField(field, setWritten)}</div>}
       </div>
       <Button type="submit" size="lg" busy={busy} disabled={!next}>
-        Rename
+        {action}
       </Button>
     </form>
   )

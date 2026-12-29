@@ -33,6 +33,7 @@ export function timesAt(now: number, toTwelve: boolean) {
   const isToday = (at: number) => at >= today && at < tomorrow
   const clock = (at: number) => write("clock", at)
   const date = (at: number) => write(new Date(at).getFullYear() === year ? "date" : "dateOfYear", at)
+  const yesterday = new Date(today).setDate(new Date(today).getDate() - 1)
   const whole = (at: number) => `${date(at)}, ${clock(at)}`
   return {
     isToday,
@@ -41,6 +42,8 @@ export function timesAt(now: number, toTwelve: boolean) {
     whole,
     time: (at: number) => (isToday(at) ? clock(at) : whole(at)),
     when: (at: number) => (isToday(at) ? clock(at) : date(at)),
+    dayAndTime: (at: number) =>
+      isToday(at) ? `Today at ${clock(at)}` : at >= yesterday && at < today ? `Yesterday at ${clock(at)}` : whole(at),
     weekday: (at: number) => write("weekday", at),
     month: (at: number) => (new Date(at).getFullYear() === year ? undefined : write("month", at)),
     toTwelve,
@@ -75,6 +78,9 @@ export const dateAndTimeOf = (at: number): string => times().whole(at)
 
 /** "15:40", or "Dec 24, 09:00" on another day. */
 export const timeOf = (at: number): string => times().time(at)
+
+/** For a table: "Today at 15:40", "Yesterday at 15:40", or "Dec 24, 09:00". */
+export const dayAndTimeOf = (at: number): string => times().dayAndTime(at)
 
 /** The same in a sentence: "at 15:40", or "on Dec 24, 09:00". */
 export const atTimeOf = (at: number): string => `${times().isToday(at) ? "at" : "on"} ${timeOf(at)}`

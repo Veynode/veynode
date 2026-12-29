@@ -1,10 +1,20 @@
-import type { DesktopPicture, DesktopShown, DesktopWindow } from "@veynode/protocol"
+import type { DesktopHeld, DesktopPicture, DesktopShown, DesktopWindow, Params } from "@veynode/protocol"
 
 import type { DesktopEnd, DesktopStore } from "../../data/desktop"
 import { ackOf, canDecode, playerOn } from "../../shell/frames"
 import type { Size } from "../../shell/pad/view"
 import { soundForm } from "../../shell/sound/player"
-import { type Audio, type Cursor, type Input, inputOf, maskOf, readMessage, type Sound, speechOf } from "./wire"
+import {
+  type Audio,
+  type Cursor,
+  type Input,
+  inputOf,
+  maskOf,
+  type Place,
+  readMessage,
+  type Sound,
+  speechOf,
+} from "./wire"
 
 export type DesktopScreen = {
   send: (input: Input) => void
@@ -13,6 +23,12 @@ export type DesktopScreen = {
   speak: (pcm: Uint8Array) => void
   /** Puts this into its clipboard, or gives the text that is there. */
   clipboard: (text?: string) => Promise<string>
+  /** Has files follow the pointer there, as if they were dragged there. It answers whether they do. */
+  carry: (files: Params<"desktop/carry">["files"], at: Place) => Promise<boolean>
+  /** Lets them go, or gives them up without `at`. `copy`: what gets those of another computer to where the app wants them. */
+  letGo: (at?: Place, copy?: Params<"desktop/let_go">["copy"]) => Promise<{ took: boolean; comes: boolean }>
+  /** The files that are dragged there now, which end that with it. */
+  take: (at: Place) => Promise<DesktopHeld>
   /** What is on it now. */
   copy: () => Promise<Blob | undefined>
   /** So wide the picture is on the page. The canvas can be smaller than the picture from then on. */
@@ -124,6 +140,9 @@ export function openScreen(
     },
     speak: (pcm) => void (control && audio !== undefined && !over && link.send(speechOf(audio, ++spoken, pcm))),
     clipboard: link.clipboard,
+    carry: link.carry,
+    letGo: link.letGo,
+    take: link.take,
     copy: player.copy,
     fit: player.fit,
     windows: link.windows,

@@ -1,0 +1,79 @@
+import { type QueryClient, queryOptions, useQueryClient } from "@tanstack/react-query"
+import { BROWSES_SINCE, type DiskFolder } from "@veynode/protocol"
+import { useEffect } from "react"
+
+import { type Place, placeKey } from "../../../data/nodes"
+import { parentOf } from "./where"
+
+export const canBrowse = ({ view }: Place): boolean => view.status === "online" && view.protocol >= BROWSES_SINCE
+
+export const placesQuery = (place: Place) =>
+  queryOptions({
+    queryKey: ["disk-places", placeKey(place)],
+    queryFn: () => place.node.request("disk/places", {}),
+    enabled: canBrowse(place),
+    staleTime: Number.POSITIVE_INFINITY,
+  })
+
+/** What is in a folder of a computer. Asked again, it is sent once it has changed. */
+export const diskQuery = (place: Place, path: string) =>
+  queryOptions({
+    queryKey: ["disk", placeKey(place), path],
+    queryFn: async ({ client, queryKey }): Promise<DiskFolder> => {
+      const before = client.getQueryData<DiskFolder>(queryKey)
+      return (await place.node.request("disk/list", { path, known: before?.version })) ?? before!
+    },
+    enabled: canBrowse(place),
+  })
+
+/** Those of the pages with files on them. */
+const clients = new Set<QueryClient>()
+export function useShowsNow(): void {
+  const client = useQueryClient()
+  useEffect(() => {
+    clients.add(client)
+    return () => void clients.delete(client)
+  }, [client])
+}
+
+/**
+ * The person has just changed something at these paths, and sees it at once: the computer tells of changes too, but
+ * rests a few seconds between them. Without a known version it answers right away.
+ */
+export async function showNow(place: Place, paths: string[]): Promise<void> {
+  const folders = new Set(paths.map((path) => parentOf(path) ?? path))
+  await Promise.all(
+    [...clients].flatMap((client) =>
+      [...folders].map(async (path) => {
+        const { queryKey } = diskQuery(place, path)
+        if (!client.getQueryData(queryKey)) return
+        // What fails here is told when the page asks the next time.
+        const now = await place.node.request("disk/list", { path }).catch(() => null)
+        if (now) client.setQueryData(queryKey, now)
+      }),
+    ),
+  )
+}
+
+/** What is in a file, as it was when its folder was listed. `most`: a picture need not be larger, in px. */
+export const lookQuery = (place: Place, path: string, changed: number, most: number) =>
+  queryOptions({
+    queryKey: ["disk-look", placeKey(place), path, changed, most],
+    queryFn: () => place.node.request("disk/look", { path, within: { width: most, height: most } }),
+    enabled: canBrowse(place),
+    staleTime: Number.POSITIVE_INFINITY,
+  })
+
+export const aboutQuery = (place: Place | undefined, path: string) =>
+  queryOptions({
+    queryKey: ["disk-about", place && placeKey(place), path],
+    queryFn: () => place!.node.request("disk/about", { path }),
+    enabled: place !== undefined && canBrowse(place),
+  })
+
+export const diskFindQuery = (place: Place, text: string) =>
+  queryOptions({
+    queryKey: ["disk-find", placeKey(place), text],
+    queryFn: () => place.node.request("disk/find", { text }),
+    enabled: canBrowse(place) && text !== "",
+  })

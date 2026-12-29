@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 120;
+export const PROTOCOL_VERSION = 121;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -60,6 +60,8 @@ export const AROUND_SINCE = 117;
 export const MICROPHONE_SINCE = 118;
 /** Since when a node says how it reaches another computer, and can be kept to the relay: `computer/route`, `directLines`. */
 export const ROUTES_SINCE = 120;
+/** Since when a page can look through all of a computer and have files go from one to another: `disk/list`, `disk/copy`. */
+export const BROWSES_SINCE = 121;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;
@@ -97,6 +99,7 @@ export * from "./channels";
 export * from "./computer-use";
 export * from "./computers";
 export * from "./config";
+export * from "./disk";
 export * from "./gateway";
 export * from "./left-out";
 export * from "./letters";

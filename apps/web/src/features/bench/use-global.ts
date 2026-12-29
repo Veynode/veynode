@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query"
 import { type BenchTab, canMove } from "@veynode/protocol"
-import { useStackState } from "@veynode/navigation/react"
+import { useMode, useStackState } from "@veynode/navigation/react"
 import { atom, useAtom, useSetAtom } from "jotai"
 import { useCallback, useEffect } from "react"
 
@@ -10,9 +10,24 @@ import { nodeMutation } from "../../data/queries"
 import { GLOBAL, isGlobal, useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
 import { tell } from "../../shell/tell"
+import { type Beside, putBeside } from "./beside"
 import { closeTabs } from "./close-tabs"
 import { nextTab, placeAmongAll, placeAmongOwn } from "./next-tab"
-import { isInGrid, paramOf } from "./tab-menu"
+import {
+  afterClosing,
+  arrange,
+  type Arrangement,
+  isSplit,
+  moveOver,
+  panesOf,
+  paneWith,
+  type Path,
+  resize,
+  type Side,
+  splitOff,
+} from "./split"
+import { isInGrid, paramOf, tabIn } from "./tab-menu"
+import { keepSplit, useSplit } from "./use-split"
 
 /** A tab that belongs to no chat. `key`: what the address says of it, and the overlays about it. */
 export type GlobalTab = { key: string; sessionId: string; tab: BenchTab }
@@ -21,6 +36,9 @@ export type GlobalTab = { key: string; sessionId: string; tab: BenchTab }
 const BLANK: GlobalTab = { key: "new", sessionId: "", tab: { id: "new", kind: "blank" } }
 export const isBlank = (key: string | undefined): boolean => key === BLANK.key
 const blankAtom = atom(false)
+
+/** What the split of this page is kept as, among those of the chats. */
+const SPLIT = "global"
 
 /** The one that was last in front, for an address that names none. */
 let lastFront: string | undefined
@@ -35,6 +53,15 @@ const tabsOf = ({ view: { global } }: Place): GlobalTab[] =>
 const allOf = (places: Place[]) => places.flatMap(tabsOf)
 
 export const useGlobalCount = (): number => allOf(useNodes().places).length
+
+/** Those of `kept` whose computer has not said yet what it has. They have their pane again once it does. */
+function stillAway(kept: Arrangement | undefined, places: Place[]): string[] {
+  const said = places.flatMap(({ view }) => (view.global ? [view.global.session.id] : []))
+  if (!kept || (places.length > 0 && said.length === places.length)) return []
+  return panesOf(kept.layout)
+    .flatMap(({ tabs }) => tabs)
+    .filter((key) => !isBlank(key) && !said.includes(tabIn(key).sessionId))
+}
 
 /** The address of a tab, or of the page as it was last. */
 export function useGlobalHref(): (key?: string) => string {
@@ -94,13 +121,30 @@ export function useGlobalTabs() {
   // While its page slides away the address is another's.
   const named = stack.some(isGlobal) ? (new URLSearchParams(search).get("tab") ?? undefined) : undefined
   const tabs = hasBlank || isBlank(named) ? [...allOf(places), BLANK] : allOf(places)
+  const phone = useMode() === "stack"
+  const isHere = stack.some(isGlobal)
+  const kept = useSplit(SPLIT)
+  const keys = tabs.map(({ key }) => key)
+  const split = phone ? undefined : kept
+  const all = arrange(split, [...keys, ...stillAway(split, places)], named)
+  const now = arrange(all, keys, named)
+  const { layout, used } = now
+  const keeps = isHere && !phone && places.length > 0
+  useEffect(() => {
+    if (keeps) keepSplit(SPLIT, all)
+  }, [keeps, all])
   const byKey = (key: string | undefined) => tabs.find((tab) => tab.key === key)
   /** It may be on a computer that has not said yet what it has. */
   const isComing =
     named !== undefined && !byKey(named) && places.some(({ view }) => view.status === "connecting" && !view.global)
   // Nobody comes to a sign-in by chance: that would take its page from the device where it goes on.
   const usual = tabs.find(({ tab }) => tab.kind !== "web" || tab.signIn?.is !== "going")
-  const front = isComing ? undefined : (byKey(named) ?? byKey(lastFront) ?? usual)
+  const front = isComing
+    ? undefined
+    : (byKey(named) ??
+      (isSplit(layout) ? byKey(panesOf(layout).find(({ id }) => id === used)?.front) : undefined) ??
+      byKey(lastFront) ??
+      usual)
   const frontKey = front?.key
   useEffect(() => {
     if (frontKey !== undefined) lastFront = frontKey
@@ -111,7 +155,17 @@ export function useGlobalTabs() {
   const keysOf = (all: GlobalTab[]) => all.map(({ key }) => key)
   /** Another tab comes to the front, where one of these was. */
   const goOnWithout = (keys: string[]) => {
-    const next = nextTab(keysOf(tabs), frontKey, keys)
+    let next = nextTab(keysOf(tabs), frontKey, keys)
+    if (isSplit(layout)) {
+      const closing = afterClosing(now, keys)
+      keepSplit(SPLIT, closing)
+      const after = arrange(
+        closing,
+        keysOf(tabs).filter((key) => !keys.includes(key)),
+        undefined,
+      )
+      next = panesOf(after.layout).find(({ id }) => id === after.used)?.front
+    }
     if (next !== frontKey) go(next)
   }
   /** Those of them that can be closed now, by computer. */
@@ -138,10 +192,37 @@ export function useGlobalTabs() {
   }
   const closers = places.filter(({ view }) => view.global?.bench.canReopen)
   const closer = closers.find(({ view }) => view.global?.session.id === lastClosed) ?? closers[0]
+  const put = (next: Arrangement, key: string) => {
+    keepSplit(SPLIT, next)
+    go(key)
+  }
   return {
     tabs,
     front,
     isComing,
+    /** As beside a chat. */
+    panes: panesOf(layout).map((pane) => ({
+      id: pane.id,
+      tabs: pane.tabs.flatMap((key) => byKey(key) ?? []),
+      front: pane.id === used ? front : byKey(pane.front),
+    })),
+    layout,
+    used,
+    /** Whether a pane of this tab alone could be split: there is only one blank tab, which would stay there. */
+    canSplit: (key: string, pane: number) =>
+      paneWith(now, key)?.id !== pane ||
+      paneWith(now, key)!.tabs.length > 1 ||
+      (!isBlank(key) && !tabs.some((tab) => isBlank(tab.key))),
+    splitOff: (key: string, side: Side, beside: number) => {
+      const pane = paneWith(now, key)
+      if (pane?.id !== beside || pane.tabs.length > 1) return put(splitOff(now, key, beside, side), key)
+      setBlank(true)
+      put(splitOff(now, key, beside, side, BLANK.key), key)
+    },
+    /** One that was just opened. */
+    putBeside: (key: string, beside: Beside) => put(putBeside(now, key, beside), key),
+    moveOver: (key: string, to: number) => put(moveOver(now, key, to), key),
+    resize: (path: Path, share: number) => keepSplit(SPLIT, { ...now, layout: resize(layout, path, share) }),
     canReopen: closer !== undefined,
     select: go,
     addBlank: () => {
@@ -159,13 +240,14 @@ export function useGlobalTabs() {
       if (!closer || sessionId === undefined || !connected(closer.node)) return
       closer.node.request("bench/reopen", { sessionId }).then(bring(sessionId), tell)
     },
-    /** Each computer keeps the order of its own: `to` is among all of them. */
+    /** Each computer keeps the order of its own: `to` is among those of its pane. */
     move: (key: string, to: number) => {
       const place = places.find((one) => tabsOf(one).some((tab) => tab.key === key))
       if (!place?.view.global || !connected(place.node)) return
       const { session, bench } = place.view.global
       const own = tabsOf(place)
-      const at = placeAmongOwn(keysOf(tabs), keysOf(own), key, to)
+      const strip = placeAmongAll(keysOf(tabs), paneWith(now, key)?.tabs ?? keysOf(tabs), key, to)
+      const at = placeAmongOwn(keysOf(tabs), keysOf(own), key, strip)
       const { id } = byKey(key)!.tab
       const ids = (all: BenchTab[]) => all.map((tab) => tab.id)
       const among = placeAmongAll(ids(bench.tabs), ids(own.map(({ tab }) => tab)), id, at)

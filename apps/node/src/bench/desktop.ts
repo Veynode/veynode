@@ -1,4 +1,4 @@
-import type { DesktopPicture, DesktopShown, DesktopWindow } from "@veynode/protocol";
+import type { DesktopHeld, DesktopPicture, DesktopShown, DesktopWindow } from "@veynode/protocol";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
@@ -6,6 +6,16 @@ import { join, relative } from "node:path";
 import { isWindows, keepPrivate, ofWindows } from "../programs";
 import { onceFreeSync } from "../store/held";
 import { listDisplays } from "./displays";
+import {
+  type Carried,
+  Carry,
+  generationIn,
+  type Hand,
+  type Landed,
+  type Point,
+  pointingOf,
+  takeFiles,
+} from "./file-drag";
 import { Voice } from "./microphone";
 import { isSpeech, pcmOf, Speech } from "./speech";
 import type { Watching } from "./terminal";
@@ -52,9 +62,9 @@ type Page = {
 };
 /**
  * `displays`: the program that knows them. `voice`: the one through which a page speaks into a Mac or into Windows. `hands`: how
- * agent-desktop is started, which takes pictures of windows.
+ * agent-desktop is started, which takes pictures of windows. `files`: the one that drags files into apps, on a Mac.
  */
-type Programs = { displays?: string; voice?: string; hands: string[] };
+type Programs = { displays?: string; voice?: string; files?: string; hands: string[] };
 
 /** screen-relay closes a connection with this code when another one has taken the control. */
 const TAKEN = 4001;
@@ -98,6 +108,12 @@ export class Desktop {
   readonly #looker: string[] | undefined;
   /** The program that knows the displays. */
   readonly #displays: string | undefined;
+  /** The program that drags files. */
+  readonly #files: string | undefined;
+  /** The mouse and the keys of those that control it. */
+  readonly #handOf = new Map<Watching, Hand>();
+  /** The files a page drags over the screen. `lands`: they are being let go, and its mouse would carry them away. */
+  readonly #carried = new Map<Watching, { carry: Carry; lands: boolean }>();
   /** The one the engine shows, where there are some to choose from. */
   #display: string | undefined;
   /** Those who want all of the screen, and not only a small window with it: from when they ask until they leave. */
@@ -128,6 +144,7 @@ export class Desktop {
     this.#find = find;
     this.#holder = holder === undefined ? [] : [holder];
     this.#displays = programs?.displays;
+    this.#files = programs?.files;
     this.#looker = programs?.hands;
     if (programs?.voice !== undefined) this.voice = new Voice(programs.voice);
   }
@@ -162,6 +179,58 @@ export class Desktop {
     });
     if (!answer.ok) throw new Error("The clipboard of that computer cannot be used");
     return text ?? ((await answer.json()) as { text: string }).text;
+  }
+
+  /**
+   * Has these files follow the page's pointer on the screen, as if they were dragged there. Only for who controls it. It
+   * answers whether they do.
+   */
+  async carry(watching: Watching, files: Carried, at: Point): Promise<boolean> {
+    const { program, hand } = this.#drags(watching);
+    if (this.#carried.size > 0) throw new Error("Other files are being dragged there");
+    const carry = new Carry(program, hand, files, at);
+    this.#carried.set(watching, { carry, lands: false });
+    const isLifted = await carry.lifted;
+    if (!isLifted) this.#carried.delete(watching);
+    return isLifted;
+  }
+
+  /** Lets them go there, or gives them up. `settle` is for files with a `folder` to come to, once they are there or not. */
+  async letGo(watching: Watching, at: Point | undefined): Promise<Landed & { settle: (areThere: boolean) => void }> {
+    const carried = this.#carried.get(watching);
+    if (!carried) return { took: false, settle: () => {} };
+    carried.lands = true;
+    try {
+      return { ...(await carried.carry.letGo(at)), settle: (areThere) => carried.carry.settle(areThere) };
+    } finally {
+      this.#carried.delete(watching);
+    }
+  }
+
+  /** The files that this page drags on the screen, which are not dragged there any more then. */
+  async take(watching: Watching, at: Point): Promise<DesktopHeld> {
+    const { program, hand } = this.#drags(watching);
+    return await takeFiles(program, hand, at);
+  }
+
+  /** While files are dragged for a page its mouse only moves them, and not before they are held or once they are let go. */
+  #mayPass(watching: Watching, message: Uint8Array): boolean {
+    const carried = this.#carried.get(watching);
+    const does = carried && pointingOf(message);
+    return does === undefined || (does === "moves" && carried!.carry.isLifted && !carried!.lands);
+  }
+
+  /** Before the engine lets go of the button by itself, which would drop them. */
+  #endCarry(watching: Watching): void {
+    this.#carried.get(watching)?.carry.end();
+    this.#carried.delete(watching);
+  }
+
+  #drags(watching: Watching): { program: string; hand: Hand } {
+    const hand = this.#handOf.get(watching);
+    if (!hand || !this.#controls.has(watching)) throw new Error("Another page has the control");
+    if (this.#files === undefined) throw new Error("Files cannot be dragged into the apps of that computer");
+    return { program: this.#files, hand };
   }
 
   /** The windows on the screen, for a picture of one. */
@@ -227,7 +296,12 @@ export class Desktop {
         if (isLarge || !this.#engine) throw error;
         return this.#engine;
       });
-      const shown = { displays, display: this.#display, windows: this.#looker !== undefined };
+      const shown = {
+        displays,
+        display: this.#display,
+        windows: this.#looker !== undefined,
+        files: this.#files !== undefined,
+      };
       if (left) {
         this.#rest();
         return shown;
@@ -239,20 +313,29 @@ export class Desktop {
       this.#sockets.add(one);
       // The end of the engine before may have started it meanwhile.
       clearTimeout(this.#idle);
+      let generation: number | undefined;
       await new Promise<void>((resolve, reject) => {
         let shown = false;
         one.onopen = () => {
           shown = true;
           if (control) {
             this.#hands.add(one);
+            this.#handOf.set(watching, { generation: () => generation, send: (message) => one.send(message) });
             this.#endWait();
           }
           resolve();
         };
-        one.onmessage = ({ data }) => void (data instanceof ArrayBuffer && page.send(new Uint8Array(data)));
+        one.onmessage = ({ data }) => {
+          if (!(data instanceof ArrayBuffer)) return;
+          const message = new Uint8Array(data);
+          generation = generationIn(message) ?? generation;
+          page.send(message);
+        };
         one.onclose = ({ code }) => {
           this.#sockets.delete(one);
           this.#hands.delete(one);
+          this.#handOf.delete(watching);
+          this.#endCarry(watching);
           const isTaken = code === TAKEN || this.#turned.has(one);
           if (shown && !isTaken && this.#last === watching)
             this.#away = { watching, timer: setTimeout(() => this.#endWait(), AWAY_MS) };
@@ -277,13 +360,14 @@ export class Desktop {
       type: (message) => {
         const own = new Uint8Array(message);
         if (isSpeech(own)) speech.add(own);
-        else pass(own);
+        else if (this.#mayPass(watching, own)) pass(own);
       },
       // A page says by itself which pictures it has drawn, and the screen keeps its size.
       ack: () => {},
       resize: () => {},
       leave: () => {
         left = true;
+        this.#endCarry(watching);
         speech.end();
         if (this.#large.delete(watching) && this.#large.size === 0)
           this.#alone = setTimeout(() => {

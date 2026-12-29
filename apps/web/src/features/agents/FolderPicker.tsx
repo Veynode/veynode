@@ -71,7 +71,7 @@ import {
   type Range,
 } from "./folder-filter"
 import { folderName, NO_FOLDER } from "./folder-name"
-import { KeptFolder, useAskedByMac } from "./KeptFolder"
+import { KeptFolder, useAskedByMac } from "../../shell/KeptFolder"
 import { folderQuery } from "./queries"
 
 export type FolderPickerProps = {

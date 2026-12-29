@@ -1,5 +1,6 @@
 import {
   type AgentInfo,
+  BROWSES_SINCE,
   GATEWAY_BEFORE,
   type Bench,
   InvalidRequest,
@@ -61,6 +62,18 @@ import type { TerminalClient } from "./bench/terminal-client";
 import { letToFront } from "./bench/web/front";
 import type { WebPages } from "./bench/web/pages";
 import { wslDistros } from "./bench/wsl";
+import {
+  aboutOnDisk,
+  diskPlaces,
+  findOnDisk,
+  listDisk,
+  lookOnDisk,
+  moveOnDisk,
+  readPiece,
+  renameOnDisk,
+  trash,
+  walkDisk,
+} from "./bench/disk";
 import { createFolder, listFolders } from "./folders";
 import { Computer } from "./mcp/computer";
 import {
@@ -81,6 +94,7 @@ import { FrontWindow } from "./mcp/front-window";
 import { McpServers, type OwnPrograms } from "./mcp/servers";
 import { SignInTabs } from "./mcp/sign-in-tabs";
 import { isWindows, responsibleProgram, toAllow } from "./programs";
+import { Copying } from "./server/copying";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { dial } from "./server/dial";
 import { Notices } from "./server/notices";
@@ -149,6 +163,9 @@ const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
 /** What screen-relay writes at the sixth byte of a message with sound. */
 const DESKTOP_SOUND = 8;
 const SYSTEM = isWindows ? "windows" : process.platform === "darwin" ? "mac" : "linux";
+
+/** So long after a piece of a file this computer still stays awake for the next one. */
+const GIVES_MS = 60_000;
 
 const DAY_MS = 86_400_000;
 /** How long ago a session of an agent may have been used to be among the chats. */
@@ -341,6 +358,25 @@ export function serve(options: ServerOptions) {
       void cancel(sessionId).catch(() => {});
     },
   });
+  const copying = new Copying({
+    source: (device) => ({
+      walk: (paths) => others.ask(device, BROWSES_SINCE, "disk/walk", { paths }),
+      piece: (which) => others.askBytes(device, BROWSES_SINCE, "disk/piece", which),
+    }),
+    folderOf: (sessionId) => {
+      sessions.get(sessionId);
+      return store.filesOf(sessionId);
+    },
+    onChange: (copies) => toAll({ event: "copies", copies }),
+    stayAwake: (id, atWork) => awake.set(`copy ${id}`, atWork),
+  });
+  /** Another computer gets files from here, and says nothing when it has them all. */
+  let given: Timer | undefined;
+  const staysForGiving = () => {
+    clearTimeout(given);
+    awake.set("gives files", true);
+    given = setTimeout(() => awake.set("gives files", false), GIVES_MS).unref();
+  };
   const othersNow = () => others.all(name());
   const apps = new InstalledApps(options.macApps);
   const screens = new Screens({
@@ -1048,6 +1084,10 @@ export function serve(options: ServerOptions) {
       sessions.get(params.sessionId).bench.move(params.tabId, params.to);
       return null;
     },
+    "bench/go": ({ sessionId, tabId, path, of }) => {
+      sessions.get(sessionId).bench.go(tabId, path, of);
+      return null;
+    },
     "bench/send": (params) => sessions.sendTab(params.sessionId, params.tabId, params.to),
     "bench/reopen": (params) => sessions.get(params.sessionId).bench.reopen(params.tabId),
     "terminal/create": ({ agent, cwd, wsl }) =>
@@ -1099,6 +1139,30 @@ export function serve(options: ServerOptions) {
       const watching = data.channels.get(params.channel);
       if (!watching) throw new Error("The desktop is not open any more");
       return await desktop.clipboard(watching, params.text);
+    },
+    "desktop/carry": async ({ channel, files, at }, { data }) => {
+      const watching = data.channels.get(channel);
+      if (!watching) throw new Error("The desktop is not open any more");
+      return await desktop.carry(watching, files, at);
+    },
+    "desktop/let_go": async ({ channel, at, copy }, { data }) => {
+      const watching = data.channels.get(channel);
+      if (!watching) return { took: false, comes: false };
+      const { took, folder, settle } = await desktop.letGo(watching, at);
+      if (folder === undefined || !copy) return { took, comes: false };
+      try {
+        await copying.begin({ ...copy, to: { folder }, same: "both" });
+      } catch (error) {
+        settle(false);
+        throw error;
+      }
+      void copying.isThere(copy.id).then(settle);
+      return { took, comes: true };
+    },
+    "desktop/take": async ({ channel, at }, { data }) => {
+      const watching = data.channels.get(channel);
+      if (!watching) throw new Error("The desktop is not open any more");
+      return await desktop.take(watching, at);
     },
     "desktop/windows": () => desktop.windows(),
     "desktop/capture": ({ window }) => desktop.capture(window),
@@ -1389,6 +1453,35 @@ export function serve(options: ServerOptions) {
       }),
     "file/find": (params) => sessions.get(params.sessionId).findFiles(params.text),
     "file/where": (params) => sessions.get(params.sessionId).whereIs(params.path),
+    "disk/places": () => diskPlaces(),
+    "disk/look": ({ path, within }) => lookOnDisk(path, within),
+    "disk/about": ({ path }) => aboutOnDisk(path),
+    "disk/list": ({ path, known }, socket) =>
+      news({
+        look: () => listDisk(path, known),
+        isWanted: () => sockets.has(socket),
+        where: async () => ({ folders: [path] }),
+        follows: `disk ${path}`,
+        known,
+      }),
+    "disk/find": ({ text }) => findOnDisk(text),
+    "disk/rename": ({ path, name }) => renameOnDisk(path, name),
+    "disk/trash": ({ paths }) => done(trash(paths)),
+    "disk/move": ({ paths, to, same }) => moveOnDisk(paths, to, same),
+    "disk/copy": (params) => copying.begin(params),
+    "disk/stop": ({ id }) => {
+      copying.stop(id);
+      return null;
+    },
+    "disk/walk": ({ paths }) => {
+      staysForGiving();
+      return walkDisk(paths);
+    },
+    "disk/piece": async ({ path, version, from, bytes, channel }, socket) => {
+      staysForGiving();
+      socket.send(packFrame(channel, await readPiece(path, version, from, bytes)));
+      return null;
+    },
     "folder/list": (params) => listFolders(params.path),
     "folder/create": (params) => createFolder(params.path, params.name),
     "folder/icon": (params) => {
@@ -1480,6 +1573,7 @@ export function serve(options: ServerOptions) {
       webEngines: pages.engines,
       update: updates?.now,
       scheduled: scheduled.told(),
+      copies: copying.all,
       ...(socket.data.remote ? { computers: [] } : devicesNow()),
     });
   }
@@ -1553,6 +1647,8 @@ export function serve(options: ServerOptions) {
       config.close();
       drafts.close();
       notices.stop();
+      copying.close();
+      clearTimeout(given);
       shots.watch(false);
       tray?.close();
       updates?.stop();

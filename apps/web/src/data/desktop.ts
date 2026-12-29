@@ -101,6 +101,14 @@ export class DesktopStore {
       shown: () => void (since = performance.now()),
       /** Puts this into its clipboard, or gives the text that is there. */
       clipboard: (text?: string) => this.request("desktop/clipboard", { channel, text }),
+      /** Has files follow the pointer there. It answers whether they do. */
+      carry: (files: Params<"desktop/carry">["files"], at: { x: number; y: number }) =>
+        this.request("desktop/carry", { channel, files, at }),
+      /** Lets them go, or gives them up without `at`. */
+      letGo: (at?: { x: number; y: number }, copy?: Params<"desktop/let_go">["copy"]) =>
+        this.request("desktop/let_go", { channel, at, copy }),
+      /** The files that are dragged there now, which end that with it. */
+      take: (at: { x: number; y: number }) => this.request("desktop/take", { channel, at }),
       windows: () => this.request("desktop/windows", {}),
       /** A picture of one of its windows. */
       capture: (window: string) => this.request("desktop/capture", { window }),

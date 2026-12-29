@@ -1,0 +1,390 @@
+import { attachPath } from "@veynode/chat/log"
+import { BROWSES_SINCE, type DiskCopy, type SameName, type Session } from "@veynode/protocol"
+import { type StickerKind, toast } from "@veynode/ui"
+import { atom, getDefaultStore } from "jotai"
+import { useCallback } from "react"
+
+import { madeId, nodes, type NodeStore } from "../../../data/node"
+import { type Place, placeKey } from "../../../data/nodes"
+import { unsent } from "../../../data/unsent"
+import { useAppNavigator } from "../../../navigation"
+import { connected } from "../../../shell/connected"
+import { tell } from "../../../shell/tell"
+import { canBrowse, showNow } from "./queries"
+import { goesTo, type Held, homeOf, nameOf, parentOf, type Spot, thingsOf } from "./where"
+
+/** What this page has begun, for the tab it was begun in. How far it is, its computer tells. */
+export type Job = { id: string; on: string; tab: string | undefined; things: string; to: string }
+const store = getDefaultStore()
+export const jobsAtom = atom<Job[]>([])
+
+/** Something has the name already, and the person says what is to become of it. */
+export type Asked = { held: Held; to: Spot; names: string[]; tab: string | undefined }
+/** What the dialog about it is about. Its address says only that there is one. */
+export const askedAtom = atom<Asked | undefined>(undefined)
+
+export const placeOf = (key: string): Place | undefined => nodes.view().places.find((one) => placeKey(one) === key)
+
+/** What a folder is called where nothing else says which computer it is on. */
+export function spotName({ on, path }: Spot): string {
+  const place = placeOf(on)
+  const name = place?.name ?? ""
+  return path === "" || (place && path === homeOf(place)) ? name : `${nameOf(path)} on ${name}`
+}
+
+/** Why nothing of `from` can come to that computer. Undefined: it can. */
+export function whyNot(from: Place, to: Place): string | undefined {
+  for (const one of [to, from]) {
+    if (one.view.status !== "online") return `${one.name} is not connected`
+    if (one.view.protocol < BROWSES_SINCE) return `Update Veynode on ${one.name} first`
+  }
+  if (from === to) return undefined
+  // It knows none of the others, so it cannot ask them for anything.
+  if (to.isControlled) return `${to.name} is only controlled, and gets no files from others`
+  return from.device === undefined ? `${from.name} is in no account` : undefined
+}
+
+/** What would become of them there, for whoever holds them. Undefined: nothing. */
+export function saysOf(held: Held, to: Spot): { says: string; can: boolean } | undefined {
+  const [from, there] = [placeOf(held.from), placeOf(to.on)]
+  if (!from || !there || !goesTo(held, to)) return undefined
+  const why = whyNot(from, there)
+  if (why !== undefined) return { says: why, can: false }
+  return { says: from === there && !held.copies ? `Move to ${nameIn(to)}` : `Copy to ${spotName(to)}`, can: true }
+}
+const nameIn = (to: Spot) => (to.path === "" ? "Downloads" : spotName(to).replace(/ on .*$/, ""))
+
+/** More at once were hardly meant to be opened. */
+export const MOST_TABS = 10
+/** Let go beside the tabs of a chat, or of none, they are opened there and stay where they are. */
+export function saysOfStrip(
+  { from, paths }: Held,
+  folders: string[],
+  chat: string | undefined,
+): { says: string; can: boolean } | undefined {
+  const place = placeOf(from)
+  if (!place) return undefined
+  if (place.view.status !== "online") return { says: `${place.name} is not connected`, can: false }
+  if (paths.length > MOST_TABS) return { says: `Only ${MOST_TABS} open at once`, can: false }
+  // Beside a chat are the files of its own computer, but folders of all.
+  if (chat !== undefined && nodes.of(chat) !== place) {
+    if (folders.length < paths.length) return { says: `Files on ${place.name} open in Tabs, not here`, can: false }
+    const why = whyNot(place, nodes.of(chat))
+    if (why !== undefined) return { says: why, can: false }
+  }
+  return { says: paths.length === 1 ? "Open in a new tab" : `Open in ${paths.length} new tabs`, can: true }
+}
+
+/** The folder for what comes to a computer without one being named. */
+async function inboxOf({ node }: Place): Promise<string> {
+  const { home, places } = await node.request("disk/places", {})
+  return places.find(({ name }) => name === "Downloads")?.path ?? home
+}
+
+/** Once it is over. Undefined: that computer knows nothing of it any more, as after a restart. */
+function over(node: NodeStore, id: string): Promise<DiskCopy | undefined> {
+  const { promise, resolve } = Promise.withResolvers<DiskCopy | undefined>()
+  const look = () => {
+    const { status, copies } = node.view()
+    if (status !== "online") return
+    const copy = copies.find((one) => one.id === id)
+    if (copy?.is !== "going" && copy?.is !== "waiting") resolve(copy)
+  }
+  const leave = node.subscribe(look)
+  look()
+  return promise.finally(leave)
+}
+
+/** `ask`: what `disk/copy` is asked for. True: it has begun. */
+async function follow(job: Job, node: NodeStore, begin: () => Promise<boolean>): Promise<DiskCopy | undefined> {
+  store.set(jobsAtom, (all) => [...all, job])
+  try {
+    if (!(await begin())) return undefined
+    const copy = await over(node, job.id)
+    if (copy?.is === "failed") throw new Error(copy.why ?? "Not all of this could be copied")
+    if (!copy) throw new Error(`Veynode was started again there. ${job.things} may not have been copied`)
+    return copy
+  } finally {
+    store.set(jobsAtom, (all) => all.filter((one) => one !== job))
+  }
+}
+
+export const stickerOf = (paths: string[]): StickerKind => (paths.length > 1 ? "cards" : "doc")
+
+/** Nothing has to be said or done about it before the next: a toast is enough. */
+function undoable(
+  title: string,
+  sticker: "cards" | "doc",
+  undo: () => Promise<unknown>,
+  again: () => Promise<unknown>,
+): void {
+  // Once: by the toast, or by the keys, also when it is gone.
+  let isDone = false
+  const once = async () => {
+    if (isDone) return
+    isDone = true
+    close()
+    await undo()
+  }
+  const close = toast.undo(
+    title,
+    () => void takeBack(step).catch(tell),
+    () => {},
+    { sticker },
+  )
+  const step = canUndo(once, again)
+}
+
+/** `again`: does it once more, and says then itself how that is taken back. */
+type Step = { undo: () => Promise<unknown>; again: () => Promise<unknown> }
+/** What was done to files on any computer, the last at the end, and what of it was taken back. */
+let done: Step[] = []
+let undone: Step[] = []
+let isAgain = false
+
+/** Something was done that can be taken back. */
+export function canUndo(undo: Step["undo"], again: Step["again"]): Step {
+  const step = { undo, again }
+  done.push(step)
+  if (!isAgain) undone = []
+  return step
+}
+/** Something was done that cannot, and so nothing before it either. */
+export function cannotUndo(): void {
+  done = []
+  undone = []
+}
+async function takeBack(step: Step): Promise<void> {
+  if (!done.includes(step)) return
+  done = done.filter((one) => one !== step)
+  await step.undo()
+  undone.push(step)
+}
+export function undoLast(): void {
+  const step = done.at(-1)
+  if (step) takeBack(step).catch(tell)
+}
+export async function redoLast(): Promise<void> {
+  const step = undone.pop()
+  if (!step || isAgain) return
+  isAgain = true
+  try {
+    await step.again()
+  } catch (error) {
+    tell(error as Error)
+  } finally {
+    isAgain = false
+  }
+}
+
+/** `same`: what is there by the same name, and then nothing was done. `made`: where they are now. */
+type Put = { same: string[]; made: string[] }
+
+async function move(held: Held, place: Place, to: Spot, same: SameName | undefined): Promise<Put> {
+  const { node } = place
+  const { paths } = held
+  const answer = await node.request("disk/move", { paths, to: to.path, ...(same && { same }) })
+  const { made } = answer
+  if (made.length === 0) return answer
+  await showNow(place, [...paths, ...made])
+  const title = `Moved ${thingsOf(made)} to ${nameIn(to)}`
+  const sticker = made.length > 1 ? "cards" : "doc"
+  const back = parentOf(paths[0]!)
+  // What was there is in the Trash, and would not come back with it.
+  const goesBack = same !== "replace" && back !== undefined && paths.every((path) => parentOf(path) === back)
+  if (!goesBack) {
+    cannotUndo()
+    toast.done(title, { sticker })
+  } else
+    undoable(
+      title,
+      sticker,
+      async () => {
+        const { made: again } = await node.request("disk/move", { paths: made, to: back, same: "both" })
+        // One that got another name there has its own again.
+        if (same === "both" && again.length === paths.length)
+          for (const [i, path] of again.entries())
+            if (nameOf(path) !== nameOf(paths[i]!)) await node.request("disk/rename", { path, name: nameOf(paths[i]!) })
+        await showNow(place, [...paths, ...made])
+      },
+      () => move(held, place, to, same),
+    )
+  return answer
+}
+
+async function copy(
+  held: Held,
+  from: Place,
+  there: Place,
+  to: Spot,
+  same: SameName | undefined,
+  tab?: string,
+): Promise<Put> {
+  const { paths } = held
+  const id = madeId()
+  const { node } = there
+  let names: string[] = []
+  const things = thingsOf(paths)
+  const done = await follow({ id, on: to.on, tab, things, to: spotName(to) }, node, async () => {
+    const params = { id, paths, to: { folder: to.path }, ...(same && { same }) }
+    const of = from === there ? undefined : from.device
+    names = (await node.request("disk/copy", of === undefined ? params : { ...params, from: of })).same
+    return names.length === 0
+  })
+  if (done?.is !== "done" || done.made.length === 0) return { same: names, made: [] }
+  await showNow(there, done.made)
+  const title = `Copied ${thingsOf(done.made)} to ${spotName(to)}`
+  const sticker = done.made.length > 1 ? "cards" : "doc"
+  if (done.replaced) {
+    cannotUndo()
+    toast.done(title, { sticker })
+  } else
+    undoable(
+      title,
+      sticker,
+      async () => {
+        await node.request("disk/trash", { paths: done.made })
+        await showNow(there, done.made)
+      },
+      () => copy(held, from, there, to, same, tab),
+    )
+  return { same: names, made: done.made }
+}
+
+/**
+ * Takes files to a folder: on their own computer they move, if they are not `copies`, and to another one they are
+ * copied. It answers with where they are then, and with nothing if the person is asked first.
+ */
+export function usePut() {
+  const navigator = useAppNavigator()
+  return useCallback(
+    async (held: Held, to: Spot, tab: string | undefined, same?: SameName): Promise<string[]> => {
+      const [from, there] = [placeOf(held.from), placeOf(to.on)]
+      if (!from || !there || !connected(there.node)) return []
+      try {
+        const why = whyNot(from, there)
+        if (why !== undefined) throw new Error(why)
+        const spot = { on: to.on, path: to.path || (await inboxOf(there)) }
+        if (!goesTo(held, spot)) return []
+        // Beside the first one it can only have another name.
+        const isBeside = from === there && held.paths.every((path) => parentOf(path) === spot.path)
+        const { same: names, made } =
+          from === there && !held.copies
+            ? await move(held, there, spot, same)
+            : await copy(held, from, there, spot, same ?? (isBeside ? "both" : undefined), tab)
+        if (names.length === 0) return made
+        store.set(askedAtom, { held, to: spot, names, tab })
+        navigator.openOverlay("same-names")
+      } catch (error) {
+        tell(error as Error)
+      }
+      return []
+    },
+    [navigator],
+  )
+}
+
+/** What comes to that screen is followed there, as in a tab with files. */
+export const screenKey = (there: Place): string => `screen ${placeKey(there)}`
+
+/** What would become of them on the screen of that computer. */
+export function saysOfScreen(held: Held, there: Place, drags: boolean): { says: string; can: boolean } | undefined {
+  const from = placeOf(held.from)
+  if (!from) return undefined
+  const why = whyNot(from, there)
+  if (why !== undefined) return { says: why, can: false }
+  if (drags) return { says: `Drop on ${there.name}`, can: true }
+  return from === there ? undefined : { says: `Copy to Downloads on ${there.name}`, can: true }
+}
+
+/** What gets files from another computer, once an app has said where it wants them. */
+type Fetch = { id: string; from: string; paths: string[] }
+
+/**
+ * Files were let go on the screen of a computer. `letGo` does it there, and says whether an app took them. Those of
+ * another computer come straight to where that app wants them, such as the folder under the pointer. `instead`: what the
+ * person can do with them if nothing takes them.
+ */
+export async function landOnScreen(
+  held: Held,
+  there: Place,
+  letGo: (copy?: Fetch) => Promise<{ took: boolean; comes: boolean }>,
+  instead: () => void,
+): Promise<void> {
+  const from = placeOf(held.from)
+  if (!from) return
+  const { paths } = held
+  const things = thingsOf(paths)
+  if (from === there) {
+    if (!(await letGo()).took) throw new Error(`Nothing takes ${things} there`)
+    cannotUndo()
+    return showNow(there, paths)
+  }
+  const { device } = from
+  if (device === undefined) return
+  const id = madeId()
+  let isTaken = false
+  const copy = await follow(
+    { id, on: placeKey(there), tab: screenKey(there), things, to: there.name },
+    there.node,
+    async () => {
+      const { took, comes } = await letGo({ id, from: device, paths })
+      isTaken = took
+      return comes
+    },
+  )
+  if (!isTaken) {
+    const detail = `${there.name} can still have it in Downloads`
+    return toast.offer(`Nothing takes ${things} there`, "Copy", instead, {
+      sticker: paths.length > 1 ? "cards" : "doc",
+      detail,
+    })
+  }
+  if (!copy?.made.length) return
+  cannotUndo()
+  await showNow(there, copy.made)
+}
+
+/** What the person has copied with the keys or the menu, for any folder of any computer. `cuts`: it moves there. */
+export const copiedAtom = atom<(Held & { cuts?: true | undefined }) | undefined>(undefined)
+
+/** What would become of them over a chat. */
+export function saysOfChat(held: Held, chat: string): { says: string; can: boolean } | undefined {
+  const [from, there] = [placeOf(held.from), nodes.of(chat)]
+  const session = sessionIn(there, chat)
+  if (!from || !session?.agent) return undefined
+  const why = whyNot(from, there)
+  if (why !== undefined) return { says: why, can: false }
+  const name = there.view.agents.find(({ id }) => id === session.agent)?.name ?? session.agent
+  return { says: `Give to ${name}`, can: true }
+}
+const sessionIn = ({ view: { sessions, sides } }: Place, chat: string): Session | undefined =>
+  [...sessions, ...sides].find(({ id }) => id === chat)
+
+/** They go along with the next words of a chat. From another computer they are copied to its own first. */
+export function give({ from: key, paths }: Held, chat: string, tab?: string): void {
+  const [from, there] = [placeOf(key), nodes.of(chat)]
+  if (!from) return
+  if (from === there) return paths.forEach((path) => unsent.addFile(chat, path))
+  const why = whyNot(from, there)
+  if (why !== undefined || from.device === undefined) return tell(new Error(why))
+  const { node } = there
+  const { device } = from
+  const id = madeId()
+  const things = thingsOf(paths)
+  const coming = follow({ id, on: placeKey(there), tab, things, to: "the chat" }, node, async () => {
+    await node.request("disk/copy", { id, from: device, paths, to: { chat } })
+    return true
+  }).then((copied) => (copied?.made ?? []).map((path) => attachPath(path)))
+  unsent.addComing(chat, things, coming, { giveUp: () => stopCopy(node, id) }).catch(tell)
+}
+
+export const stopCopy = (node: NodeStore, id: string): void => void node.request("disk/stop", { id }).catch(tell)
+
+export async function toTrash(place: Place, paths: string[]): Promise<void> {
+  if (!canBrowse(place)) return void connected(place.node)
+  await place.node.request("disk/trash", { paths })
+  await showNow(place, paths)
+  cannotUndo()
+  toast.done(`${thingsOf(paths)} is in the Trash`.replace(/^(\d+ items) is/, "$1 are"), { sticker: "archive" })
+}

@@ -23,7 +23,7 @@ export type Arrangement = {
 }
 
 /** More would be too small to work in. */
-export const MOST_PANES = 4
+const MOST_PANES = 4
 
 export const isSplit = (layout: Layout): layout is Split => "parts" in layout
 export const panesOf = (layout: Layout): Pane[] => (isSplit(layout) ? layout.parts.flatMap(panesOf) : [layout])
@@ -121,6 +121,28 @@ export function resize(layout: Layout, path: Path, share: number): Layout {
   const [first, second] = layout.parts
   return { ...layout, parts: at === 0 ? [resize(first, rest, share), second] : [first, resize(second, rest, share)] }
 }
+
+const SIDES: Side[] = ["left", "right", "top", "bottom"]
+/** How many panes there is room for, side by side and one above the other. */
+type Room = { columns: number; rows: number }
+
+/** Without room for them side by side, they stand one above the other until there is. */
+export const fitted = (layout: Layout, { columns }: Room): Layout =>
+  countOf(layout, true) > columns ? stacked(layout) : layout
+
+/** Where the tab can get a pane of its own beside this one. */
+export const sidesFor = (now: Arrangement, tab: string, pane: number, { columns, rows }: Room): Side[] =>
+  SIDES.filter((side) => {
+    const next = splitOff(now, tab, pane, side, "blank").layout
+    if (panesOf(next).length > MOST_PANES) return false
+    const fits = countOf(next, true) <= columns
+    if (!fits && (side === "left" || side === "right")) return false
+    return countOf(fits ? next : stacked(next), false) <= rows
+  })
+
+/** The pane in the upper right corner. */
+export const inCorner = (layout: Layout): number =>
+  isSplit(layout) ? inCorner(layout.parts[layout.across ? 1 : 0]) : layout.id
 
 type Box = { left: number; top: number; width: number; height: number }
 

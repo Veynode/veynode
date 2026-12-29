@@ -4,10 +4,19 @@ import { Button } from "@veynode/ui"
 import { PlusIcon } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 
+import { placeKey } from "../../data/nodes"
+import { dropsAt, opensAt } from "./disk/held"
+import { useOpenFiles } from "./disk/use-open-files"
 import { NotSaved } from "./file/NotSaved"
 import { PhoneTitle } from "./grid/PhoneTitle"
-import { TabIcon, titleOf } from "./look"
+import { diskPlaceOf, TabIcon, titleOf } from "./look"
 import { TabStrip } from "./TabStrip"
+
+/** Files that are let go over the tab of a folder go into that. Held there for a while they open it. */
+function dropOf(sessionId: string, tab: BenchTab) {
+  const place = tab.kind === "disk" ? diskPlaceOf(sessionId, tab) : undefined
+  return tab.kind === "disk" && place ? dropsAt({ on: placeKey(place), path: tab.path }, "row") : undefined
+}
 
 /** At the top of a page that has tabs: a strip of them, and on a phone the one in front. `key`: what the strip calls the tab. */
 export function TabBar({
@@ -16,6 +25,7 @@ export function TabBar({
   back,
   corner,
   onNew,
+  onUse,
   ...strip
 }: {
   /** The chat whose tabs they are, or none. */
@@ -26,8 +36,11 @@ export function TabBar({
   /** At the end of the tabs, or the room that is kept free there. */
   corner?: ReactNode
   onNew: () => void
+  /** What is opened next comes to these tabs, and not to those of another pane. */
+  onUse: () => void
 } & Omit<ComponentProps<typeof TabStrip>, "tabs" | "children">) {
   const phone = useMode() === "stack"
+  const openFiles = useOpenFiles(about)
   // Without a tab the page itself is the blank one.
   const add = tabs.length > 0 && (
     <Button variant="ghost" size="icon" className="flex-none" aria-label="New tab" onClick={onNew}>
@@ -36,7 +49,16 @@ export function TabBar({
   )
   return (
     <header className="flex-none border-b pt-[var(--stack-inset-top,0px)] in-data-stack-tight:not-focus-within:hidden">
-      <div className="flex h-(--title-bar) items-center gap-1 pr-2 pl-3 max-md:gap-0 max-md:pl-2">
+      <div
+        ref={(element) =>
+          opensAt(element, (files) => {
+            onUse()
+            void openFiles(files)
+          })
+        }
+        data-strip={phone ? undefined : (about ?? "")}
+        className="flex h-(--title-bar) items-center gap-1 pr-2 pl-3 max-md:gap-0 max-md:pl-2"
+      >
         {back}
         {phone ? (
           <PhoneTitle label={strip.label} about={about} tabs={tabs} active={strip.active} onSelect={strip.onSelect}>
@@ -50,6 +72,7 @@ export function TabBar({
               title: titleOf(sessionId, tab),
               icon: <TabIcon sessionId={sessionId} tab={tab} size={20} />,
               count,
+              drop: dropOf(sessionId, tab),
               mark: tab.kind === "file" && <NotSaved sessionId={sessionId} path={tab.path} />,
             }))}
           >

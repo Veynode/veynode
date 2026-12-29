@@ -1,6 +1,6 @@
 /**
  * What only a Mac has beside the node: the two programs that hold the permissions, for computer use and the desktop and
- * for all else, the one that knows the displays, the one that knows the apps and the one through which a page speaks.
+ * for all else, the one that knows the displays, the one that drags files, the one that knows the apps and the one through which a page speaks.
  *
  * With `VEYNODE_SIGN_IDENTITY`, a "Developer ID Application" certificate in the keychain, it signs them all and the node.
  */
@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { buildDisplays } from "./build-displays";
+import { buildFileDrag } from "./build-file-drag";
 import { buildHolders } from "./build-holder";
 import { buildMacApps } from "./build-mac-apps";
 import { buildMacIcon } from "./build-mac-icon";
@@ -23,6 +24,7 @@ export async function bringForMac(dist: string): Promise<void> {
   // Of the window: see build-window.ts.
   await buildMacIcon(join(dist, "icon.icns"), dist);
   await buildDisplays(join(dist, "displays"), identity);
+  await buildFileDrag(join(dist, "file-drag"), identity);
   await buildVoice(join(dist, "voice"), identity);
   await buildMacApps(join(dist, "mac-apps"), identity);
   if (!identity) return;

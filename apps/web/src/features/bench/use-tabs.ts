@@ -9,6 +9,7 @@ import { isBench, sessionPages, useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
 import { useOpenTabThere } from "../../shell/server-sign-in"
 import { tell } from "../../shell/tell"
+import { type Beside, putBeside } from "./beside"
 import { closeTabs } from "./close-tabs"
 import { keepFront, lastFrontOf } from "./front-tab"
 import { nextTab, placeAmongAll } from "./next-tab"
@@ -40,11 +41,13 @@ type Wanted =
   | { kind: "app"; appId: string }
   | { kind: "screen"; of: string; name: string; instead?: string | undefined }
   | { kind: "entry"; server: string; of?: string | undefined; tool: string; instead?: string | undefined }
-  | { kind: "file"; path: string; instead?: string | undefined }
+  | { kind: "disk"; path: string; of?: string | undefined; instead?: string | undefined }
+  | { kind: "file"; path: string; chosen?: true; instead?: string | undefined }
 
 const KINDS: Record<BenchTab["kind"], true> = {
   blank: true,
   details: true,
+  disk: true,
   files: true,
   desktop: true,
   screen: true,
@@ -254,6 +257,8 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
       if (pane?.id !== beside || pane.tabs.length > 1) return put(splitOff(now, id, beside, side), id)
       splitting.mutate({ id, side, beside })
     },
+    /** One that was just opened. */
+    putBeside: (id: string, beside: Beside) => put(putBeside(now, id, beside), id),
     /** To the end of another pane. */
     moveOver: (id: string, to: number) => {
       if (!connected(there)) return

@@ -1,0 +1,972 @@
+import { useMutation, useQuery } from "@tanstack/react-query"
+import { BROWSES_SINCE, type DiskEntry, type Session } from "@veynode/protocol"
+import {
+  Button,
+  copyText,
+  ContextMenu,
+  ContextMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSwitchItem,
+  DropdownMenuTrigger,
+  Spinner,
+} from "@veynode/ui"
+import { useMode } from "@veynode/navigation/react"
+import { useAtom, useSetAtom } from "jotai"
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  Columns2Icon,
+  Columns3Icon,
+  EllipsisIcon,
+  FolderPlusIcon,
+  GalleryThumbnailsIcon,
+  LayoutGridIcon,
+  ListIcon,
+  PencilIcon,
+  SearchIcon,
+  Trash2Icon,
+} from "lucide-react"
+import {
+  Fragment,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  use,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
+
+import { Disconnected } from "../../../data/link"
+import { useNodes, usePlace, usePlaceAt } from "../../../data/node"
+import { type Place, placeKey } from "../../../data/nodes"
+import { nodeMutation } from "../../../data/queries"
+import { useAppNavigator } from "../../../navigation"
+import { ComputerIcon } from "../../../shell/ComputerIcon"
+import { KeptFolder } from "../../../shell/KeptFolder"
+import { NotConnected } from "../../../shell/NotConnected"
+import { Empty } from "../../../shell/Page"
+import { useOpenTabThere } from "../../../shell/server-sign-in"
+import { tell } from "../../../shell/tell"
+import { isMac, written } from "../../../shell/shortcuts"
+import { BesideContext } from "../beside"
+import type { Tab } from "../look"
+import { paramOf } from "../tab-menu"
+import { useOpenTab } from "../use-tabs"
+import { pullBand, startsBand } from "./band"
+import { type Chosen, choose, NOTHING, step, stepRow, stillThere, useChosen } from "./chosen"
+import { Crumbs } from "./Crumbs"
+import { diskParam } from "./dialogs"
+import { dropsAt, hold, isHolding, type Target } from "./held"
+import { ComputerChips, type Folder, type Opens, Places } from "./Places"
+import { DiskColumns } from "./Columns"
+import { DiskGallery } from "./Gallery"
+import { DiskIcons } from "./Icons"
+import { type Hands, idOf, type ViewHandle } from "./Item"
+import { DiskRows, EmptyRows, RowsHead, SORT_NAMES } from "./Rows"
+import { Shelf } from "./Shelf"
+import { canBrowse, placesQuery, showNow, useShowsNow } from "./queries"
+import { foldersFirstAtom, openedAtom, openedKey, orderAtom, showsHiddenAtom, useShown, viewAtom } from "./shown"
+import { useTrail } from "./trail"
+import {
+  cannotUndo,
+  canUndo,
+  copiedAtom,
+  give,
+  MOST_TABS,
+  placeOf,
+  redoLast,
+  toTrash,
+  undoLast,
+  usePut,
+} from "./transfer"
+import { useOpenFiles } from "./use-open-files"
+import {
+  childOf,
+  freeAmong,
+  type Held,
+  homeOf,
+  nameOf,
+  orderBy,
+  parentOf,
+  type Row,
+  type Sort,
+  SORTS,
+  type Spot,
+  thingsOf,
+  topsOf,
+  typedOf,
+  type View,
+  VIEWS,
+  wayTo,
+  weightOf,
+} from "./where"
+import "./disk.css"
+
+/** By the numbers that the Finder has for them too. */
+const LOOKS: Record<View, { name: string; icon: ReactNode; key: string }> = {
+  icons: { name: "Icons", icon: <LayoutGridIcon />, key: "1" },
+  list: { name: "List", icon: <ListIcon />, key: "2" },
+  columns: { name: "Columns", icon: <Columns3Icon />, key: "3" },
+  gallery: { name: "Gallery", icon: <GalleryThumbnailsIcon />, key: "4" },
+}
+/** With Control, Option and Command, and the number that the Finder has for each. */
+const SORT_KEYS: Partial<Record<string, Sort>> = { Digit1: "name", Digit2: "kind", Digit5: "changed", Digit6: "size" }
+/** A folder with all that is in it is opened in place so far, or some would never end. */
+const MOST_UNFOLDED = 100
+const IN_ORDER = VIEWS.toSorted((a, b) => Number(LOOKS[a].key) - Number(LOOKS[b].key))
+
+/** A folder of any of the person's computers, and beside it what else they may want to go to or drop on. */
+export function DiskTab({ session, tab }: { session: Session; tab: Tab<"disk"> }) {
+  useShowsNow()
+  const own = usePlace(session.id)
+  const other = usePlaceAt(tab.of)
+  const going = useMutation(nodeMutation("bench/go", own.node))
+  // At once, though its computer keeps it.
+  const { path, of } = going.isPending ? going.variables : tab
+  const early = usePlaceAt(of)
+  const place = of === undefined || of === own.device ? own : (early ?? other)
+  const { mutate } = going
+  const go = ({ place: to, path: folder }: Folder) =>
+    mutate({
+      sessionId: session.id,
+      tabId: tab.id,
+      path: folder,
+      ...(to !== own && to.device !== undefined && { of: to.device }),
+    })
+  const openTab = useOpenTab(session.id)
+  const putBeside = use(BesideContext)
+  // If this tab is gone by then, it is a tab like any other.
+  const besides = useMutation({ mutationFn: useOpenTabThere() })
+  const folderIn = ({ place: to, path }: Folder) => ({
+    kind: "disk" as const,
+    path,
+    ...(to !== own && to.device !== undefined && { of: to.device }),
+  })
+  const openFolder: Opens = {
+    inTab: (folder) => openTab(folderIn(folder)),
+    beside:
+      putBeside &&
+      ((folder) => besides.mutate({ sessionId: session.id, ...folderIn(folder) }, { onSuccess: putBeside })),
+  }
+  const key = paramOf(session.id, tab.id)
+  const [, chooseIn] = useChosen(key, "")
+  const trail = useTrail(key, place && { on: placeKey(place), path }, (to) => {
+    const there = placeOf(to.on)
+    if (!there) return
+    // Back from a folder that is in there, it is chosen.
+    if (place && to.on === placeKey(place) && parentOf(path) === to.path) {
+      const name = nameOf(path)
+      chooseIn({ names: [name], last: name, from: name }, `${to.on} ${to.path}`)
+    }
+    go({ place: there, path: to.path })
+  })
+  return (
+    <div data-slot="disk">
+      <Places at={place && { on: placeKey(place), path }} onGo={go} opens={openFolder} />
+      <div data-part="folder">
+        <ComputerChips at={place && placeKey(place)} onGo={go} />
+        {place ? (
+          <FolderOf
+            key={placeKey(place)}
+            session={session}
+            tab={key}
+            own={own}
+            place={place}
+            path={path}
+            trail={trail}
+            onGo={go}
+            opens={openFolder}
+          />
+        ) : (
+          <Empty title="This computer is not in your account any more" sticker="monitor" state="gone" />
+        )}
+        <Shelf tab={key} on={place && placeKey(place)} />
+      </div>
+    </div>
+  )
+}
+
+type FolderProps = {
+  session: Session
+  /** Its key. */
+  tab: string
+  own: Place
+  place: Place
+  path: string
+  trail: ReturnType<typeof useTrail>
+  onGo: (to: Folder) => void
+  opens: Opens
+}
+
+function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: FolderProps) {
+  const phone = useMode() === "stack"
+  const navigator = useAppNavigator()
+  const on = placeKey(place)
+  const here: Spot = { on, path }
+  const [order, setOrder] = useAtom(orderAtom)
+  const [showsHidden, setShowsHidden] = useAtom(showsHiddenAtom)
+  const [wanted, setView] = useAtom(viewAtom)
+  // There is no room for more columns there, and what is large is a page of its own.
+  const view = phone ? (wanted === "icons" || wanted === "gallery" ? "icons" : "list") : wanted
+  const [foldersFirst, setFoldersFirst] = useAtom(foldersFirstAtom)
+  const setOpened = useSetAtom(openedAtom)
+  const [copied, setCopied] = useAtom(copiedAtom)
+  const { data, error, entries, names } = useShown(place, path)
+  const [kept, setChosen] = useChosen(tab, `${on} ${path}`)
+  const chosen = useMemo(() => (data ? stillThere(kept, new Set(names)) : kept), [data, kept, names])
+  const pathsOf = (names: string[], folder = path) => topsOf(names).map((name) => childOf(folder, name))
+  const paths = pathsOf(chosen.names)
+  const list = useRef<ViewHandle>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const put = usePut()
+  // A file of another computer is a tab there, among those of no chat.
+  const openFile = useOpenTab(place === own ? session.id : (place.view.global?.session.id ?? ""))
+  const typed = useRef({ text: "", at: 0 })
+  const { data: places } = useQuery(placesQuery(place))
+  /** What gets another name where it stands. `to`: it has it, and the list will say so in a moment. */
+  const [naming, setNaming] = useState<{ name: string; to?: string }>()
+  if (naming?.to !== undefined && data && !names.includes(naming.name)) setNaming(undefined)
+  const canName = !phone && view !== "gallery"
+  /** One that was just made is not in the list yet. */
+  const awaited = naming && naming.to === undefined && names.includes(naming.name) ? naming.name : undefined
+  const showNamed = useEffectEvent(() => awaited !== undefined && list.current?.scrollTo(awaited))
+  useEffect(() => void showNamed(), [awaited])
+  /** Entered with the arrow: there its first one is chosen, as in the Finder. */
+  const enters = useRef<string>(undefined)
+  const chooseFirst = useEffectEvent(() => {
+    if (enters.current !== path || !data) return
+    enters.current = undefined
+    if (names[0] !== undefined) setChosen({ names: [names[0]], last: names[0], from: names[0] })
+  })
+  useEffect(() => void chooseFirst(), [path, names])
+
+  /** The keys go on in the next folder. */
+  const keepsKeys = useRef(false)
+  useEffect(() => {
+    if (!keepsKeys.current) return
+    keepsKeys.current = false
+    const until = Date.now() + DIALOG_GOES_MS
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const look = () => {
+      // Not from where the person writes by now. A dialog that led here may still be there.
+      if (document.activeElement === document.body) box.current?.focus({ preventScroll: true })
+      else if (Date.now() < until) timer = setTimeout(look, 50)
+    }
+    look()
+    return () => clearTimeout(timer)
+  }, [path, view])
+  /** What a mouse presses around the files leaves the keys with them, as in the Finder. */
+  const keepKeys = (e: MouseEvent) => {
+    if (!(e.target as Element).closest(":is([data-part=trail], [data-part=views], [data-part=rows]) button")) return
+    e.preventDefault()
+    box.current?.focus({ preventScroll: true })
+    keepsKeys.current = true
+  }
+  // What is chosen is to be seen in another view too.
+  const showChosen = useEffectEvent(() => chosen.last !== undefined && list.current?.scrollTo(chosen.last))
+  useEffect(() => void showChosen(), [view])
+
+  const enter = (folder: string) => onGo({ place, path: folder })
+  /** Chooses in any folder that is seen, which is then the one the tab is at. */
+  const pick = (folder: string, to: Chosen) => {
+    setChosen(to, `${on} ${folder}`)
+    if (folder !== path) enter(folder)
+  }
+  /** To the folder this one is in, where it is chosen then. */
+  const leave = () => {
+    const up = parentOf(path)
+    const name = nameOf(path)
+    if (up !== undefined) pick(up, { names: [name], last: name, from: name })
+  }
+  const openEntry = (folder: string, { name, folder: isFolder }: DiskEntry) => {
+    if (isFolder) enter(childOf(folder, name))
+    else openFile({ kind: "file", path: childOf(folder, name), chosen: true })
+  }
+  const open = (name: string) => {
+    const entry = entries.find((one) => one.name === name)
+    if (entry) openEntry(path, entry)
+  }
+  // Beside a chat are only files of its own computer.
+  const openMany = useOpenFiles(place !== own || own.view.global?.session.id === session.id ? undefined : session.id)
+  const openChosen = () => {
+    if (paths.length < 2) return chosen.last !== undefined && open(chosen.last)
+    if (paths.length > MOST_TABS) return tell(new Error(`Only ${MOST_TABS} open at once`))
+    const folders = entries.flatMap(({ name, folder }) => (folder ? [childOf(path, name)] : []))
+    void openMany({ held: { from: on, paths }, folders: paths.filter((one) => folders.includes(one)) })
+  }
+  /** With all folders in them, or closes all of these. */
+  const unfoldAll = async (names: string[], to: boolean) => {
+    const tops = names.map((name) => childOf(path, name))
+    const found: string[] = []
+    try {
+      for (let next = to ? tops : []; next.length > 0 && found.length < MOST_UNFOLDED;) {
+        const now = next.slice(0, MOST_UNFOLDED - found.length)
+        found.push(...now)
+        // oxlint-disable-next-line no-await-in-loop
+        const listed = await Promise.all(now.map((one) => place.node.request("disk/list", { path: one })))
+        next = listed.flatMap((one) =>
+          (one?.entries ?? []).flatMap(({ name, folder, hidden }) =>
+            folder && (showsHidden || !hidden) ? [childOf(one!.path, name)] : [],
+          ),
+        )
+      }
+    } catch (error) {
+      return tell(error as Error)
+    }
+    setOpened((all) => {
+      if (to) return new Set([...all, ...found.map((one) => openedKey(on, one))])
+      const isIn = (key: string) =>
+        tops.some((one) => key === openedKey(on, one) || key.startsWith(openedKey(on, childOf(one, ""))))
+      return new Set([...all].filter((key) => !isIn(key)))
+    })
+  }
+  const unfold = (names: string[], to?: boolean) =>
+    setOpened((all) => {
+      const next = new Set(all)
+      for (const name of names) {
+        const key = openedKey(on, childOf(path, name))
+        if (to ?? !next.has(key)) next.add(key)
+        else next.delete(key)
+      }
+      return next
+    })
+  const openFolderTab = (folder: string) => opens.inTab({ place, path: folder })
+  const dialog = (
+    id:
+      | "disk-folder"
+      | "disk-rename"
+      | "disk-send"
+      | "disk-find"
+      | "disk-look"
+      | "disk-about"
+      | "disk-several"
+      | "disk-go",
+    about: Spot = here,
+  ) => navigator.openOverlay(id, { param: diskParam(tab, about) })
+  const look = () => chosen.last !== undefined && dialog("disk-look")
+  const showAbout = () =>
+    paths.length > 1 ? dialog("disk-several") : dialog("disk-about", { on, path: paths[0] ?? path })
+  const copy = (cuts?: true) => paths.length > 0 && setCopied({ from: on, paths, ...(cuts && { cuts }) })
+  /** What has just come here is chosen, if the person has not gone on to something else meanwhile. */
+  const chosenNow = useRef(kept)
+  useEffect(() => void (chosenNow.current = kept), [kept])
+  const bring = async (held: Held) => {
+    const made = await put(held, here, tab)
+    const come = made.filter((one) => parentOf(one) === path).map(nameOf)
+    if (come.length > 0 && chosenNow.current === kept) change({ names: come, last: come.at(-1), from: come[0] })
+  }
+  const paste = (moves = copied?.cuts === true) => {
+    if (!copied) return
+    void bring({ from: copied.from, paths: copied.paths, ...(!moves && { copies: true as const }) })
+    if (copied.cuts) setCopied(undefined)
+  }
+  const twice = () => paths.length > 0 && void bring({ from: on, paths, copies: true })
+  const trash = () => {
+    if (paths.length > 0) void toTrash(place, paths).catch(tell)
+  }
+  const send = () => dialog("disk-send")
+  const rename = () => {
+    const [name] = chosen.names
+    if (name === undefined || chosen.names.length > 1) return
+    if (canName) setNaming({ name })
+    else dialog("disk-rename", { on, path: childOf(path, name) })
+  }
+  const chooseOne = (name: string) => setChosen({ names: [name], last: name, from: name })
+  const callIt = async (to: string | undefined) => {
+    box.current?.focus({ preventScroll: true })
+    if (to === undefined || !naming) return setNaming(undefined)
+    const { name } = naming
+    const next = name.slice(0, name.lastIndexOf("/") + 1) + to
+    setNaming({ name, to })
+    try {
+      const made = await place.node.request("disk/rename", { path: childOf(path, name), name: to })
+      const undo = async () => {
+        await place.node.request("disk/rename", { path: made, name: nameOf(name) })
+        await showNow(place, [made])
+        chooseOne(name)
+      }
+      const again = async () => {
+        await place.node.request("disk/rename", { path: childOf(path, name), name: to })
+        canUndo(undo, again)
+        await showNow(place, [made])
+        chooseOne(next)
+      }
+      canUndo(undo, again)
+      chooseOne(next)
+      await showNow(place, [made])
+    } catch (error) {
+      setNaming(undefined)
+      tell(error as Error)
+    }
+  }
+  /** `into`: what is chosen goes into it at once. */
+  const makeFolder = async (into?: true) => {
+    if (!data || data.isKept) return
+    if (!canName) return dialog("disk-folder")
+    const name = freeAmong(
+      data.entries.map((one) => one.name),
+      "untitled folder",
+    )
+    try {
+      const made = childOf(path, name)
+      const create = async () => {
+        await place.node.request("folder/create", { path, name })
+        canUndo(async () => {
+          await place.node.request("disk/trash", { paths: [made] })
+          await showNow(place, [made])
+        }, create)
+        await showNow(place, [made])
+      }
+      await create()
+      if (into) {
+        await place.node.request("disk/move", { paths, to: childOf(path, name) })
+        // It gets another name in a moment, where nothing would find them to bring them back.
+        cannotUndo()
+      }
+      await showNow(place, [childOf(path, name), ...(into ? paths : [])])
+      chooseOne(name)
+      setNaming({ name })
+    } catch (error) {
+      tell(error as Error)
+    }
+  }
+  const copyPaths = () => void copyText((paths.length > 0 ? paths : [path]).join("\n"))
+  const change = (to: Chosen) => {
+    setChosen(to)
+    if (to.last !== undefined) list.current?.scrollTo(to.last)
+  }
+
+  const land = (held: Held, target: Target) => {
+    if ("chat" in target) give(held, target.chat, tab)
+    else void put(held, target.spot, tab)
+  }
+  /** `there`: what is chosen in that folder. */
+  const take = (folder: string, all: DiskEntry[], there: Chosen, entry: DiskEntry) => () => {
+    const isOne = there.names.includes(entry.name)
+    // In another column it stays as it is: the row that is held would go.
+    if (!isOne && folder === path)
+      setChosen(
+        choose(
+          there,
+          all.map(({ name }) => name),
+          entry.name,
+          "only",
+        ),
+      )
+    const held = isOne ? there.names : [entry.name]
+    const folders = all.flatMap(({ name, folder: isFolder }) => (isFolder ? [childOf(folder, name)] : []))
+    const paths = pathsOf(held, folder)
+    return { held: { from: on, paths }, folders: paths.filter((path) => folders.includes(path)) }
+  }
+  const askMenu = ({ x: clientX, y: clientY }: { x: number; y: number }) =>
+    document
+      .elementFromPoint(clientX, clientY)
+      ?.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX, clientY }))
+  const handsOf = (folder: string, all: DiskEntry[], there: Chosen): Hands => ({
+    label: folder === path ? tab : `${tab} ${folder}`,
+    folder: { on, path: folder },
+    chosen: there,
+    isPicking: phone || there.names.length > 0,
+    onChoose: (name, how) =>
+      pick(
+        folder,
+        choose(
+          there,
+          all.map((one) => one.name),
+          name,
+          // Icons have no row that one could go through.
+          view === "icons" && how === "through" ? "too" : how,
+        ),
+      ),
+    onOpen: (name, isBeside) => {
+      const entry = all.find((one) => one.name === name)
+      if (isBeside && entry?.folder) openFolderTab(childOf(folder, name))
+      else if (entry) openEntry(folder, entry)
+    },
+    ...(folder === path && {
+      naming,
+      ...(canName && { onRename: (name: string) => setNaming({ name }) }),
+      ...(view === "list" &&
+        !phone && {
+          onUnfold: (name: string, isDeep: boolean) => {
+            if (!isDeep) return unfold([name])
+            void unfoldAll([name], !all.some((one: Row) => one.name === name && one.isOpen))
+          },
+        }),
+    }),
+    onName: (to) => void callIt(to),
+    onHold: phone
+      ? undefined
+      : (e: PointerEvent<HTMLElement>, entry) => {
+          // What is empty in a row or around an icon is no file. In the gallery there is only the strip.
+          if (view === "gallery" || !startsBand(e)) hold(e, take(folder, all, there, entry), land, askMenu)
+        },
+    onBand:
+      phone || view === "gallery"
+        ? undefined
+        : (e: PointerEvent<HTMLElement>) => {
+            if (all.length === 0 || !startsBand(e)) return
+            const isColumn = view === "columns"
+            pullBand(e, {
+              all: all.map(({ name }) => name),
+              // In a column before the last one that is only the way.
+              before: folder === path ? there : NOTHING,
+              across: view === "icons" ? (list.current?.across ?? 1) : 1,
+              areaOf: () =>
+                isColumn
+                  ? box.current?.querySelector<HTMLElement>(`[data-scrolls][data-in="${CSS.escape(folder)}"]`)
+                  : box.current,
+              onBegin: () => folder !== path && pick(folder, NOTHING),
+              onChoose: (to) => setChosen(to, `${on} ${folder}`),
+            })
+          },
+  })
+
+  const press = (e: KeyboardEvent) => {
+    if (e.target !== e.currentTarget || e.nativeEvent.isComposing || isHolding()) return
+    const isCommand = e.metaKey || e.ctrlKey
+    // An arrow ends a name that is typed: a space after it is none of it.
+    if (e.key.startsWith("Arrow")) typed.current.at = 0
+    const how = e.shiftKey ? "through" : "only"
+    const letter = e.key.toLowerCase()
+    // Text of what is shown of a file.
+    if (isCommand && letter === "c" && String(window.getSelection())) return
+    const isGrid = view === "icons"
+    const go = (by: number) => change(step(chosen, names, by, how))
+    const goRow = (by: 1 | -1) => (isGrid ? change(stepRow(chosen, names, by, list.current?.across ?? 1, how)) : go(by))
+    /** With the key for shortcuts. */
+    const command = (): unknown => {
+      // Those with Control and Command are only on a Mac.
+      const isBoth = e.metaKey && e.ctrlKey
+      if (isBoth && e.key === "ArrowUp") {
+        const up = parentOf(path)
+        return up !== undefined && openFolderTab(up)
+      }
+      if (isBoth && letter === "o") {
+        const folders = entries.filter(({ name, folder }) => folder && chosen.names.includes(name))
+        return folders.slice(0, MOST_TABS).forEach(({ name }) => openFolderTab(childOf(path, name)))
+      }
+      if (isBoth && letter === "n") return paths.length > 0 && void makeFolder(true)
+      const by = isBoth && e.altKey ? SORT_KEYS[e.code] : undefined
+      if (by) return setOrder(orderBy(order, by))
+      if (e.key === "ArrowUp") return leave()
+      if (e.key === "ArrowDown" || letter === "o") return openChosen()
+      if (e.key === "Backspace") return trash()
+      const seen = IN_ORDER.find((one) => LOOKS[one].key === e.key)
+      if (seen) return setView(seen)
+      if (e.key === "[") return trail.back?.()
+      if (e.key === "]") return trail.forward?.()
+      // On a Mac Alt makes another letter of it.
+      if (e.code === "KeyV" && (copied || e.altKey)) return paste(e.altKey || undefined)
+      if (letter === "z" && !e.altKey) return e.shiftKey ? void redoLast() : undoLast()
+      if (letter === "y" && !isMac()) return void redoLast()
+      if (e.code === "KeyA" && e.altKey) return setChosen(NOTHING)
+      if (e.code === "KeyC" && e.altKey) return copyPaths()
+      if (letter === "n" && e.shiftKey) return void makeFolder()
+      if (letter === "g" && e.shiftKey) return dialog("disk-go")
+      if (letter === "h" && e.shiftKey) return places && enter(places.home)
+      const wanted = letter === "d" && e.shiftKey ? "Desktop" : e.code === "KeyL" && e.altKey ? "Downloads" : undefined
+      if (wanted !== undefined) {
+        const to = places?.places.find(({ name }) => name === wanted)
+        return to && enter(to.path)
+      }
+      if (e.altKey || e.shiftKey) return false
+      if (letter === "y") return look()
+      if (letter === "a") return setChosen({ names, last: names.at(-1), from: names[0] })
+      if (letter === "c") return copy()
+      if (letter === "x" && !isMac()) return copy(true)
+      if (letter === "d") return twice()
+      if (letter === "i") return showAbout()
+      if (letter === "f") return dialog("disk-find")
+      return false
+    }
+    const act = (): unknown => {
+      if (isCommand) return command()
+      if (e.key === "ArrowDown") return goRow(1)
+      if (e.key === "ArrowUp") return goRow(-1)
+      if (e.key === "ArrowRight" && view === "columns") {
+        const into = entries.find(({ name }) => name === chosen.last)
+        if (!into?.folder) return
+        enters.current = childOf(path, into.name)
+        return enter(enters.current)
+      }
+      if (e.key === "ArrowRight" && view === "list") {
+        const folders = entries.flatMap(({ name, folder }) => (folder && chosen.names.includes(name) ? [name] : []))
+        return e.altKey ? void unfoldAll(folders, true) : unfold(folders, true)
+      }
+      if (e.key === "ArrowLeft" && view === "list") {
+        const isOpen = entries.flatMap((one) => (one.isOpen && chosen.names.includes(one.name) ? [one.name] : []))
+        if (isOpen.length > 0) return e.altKey ? void unfoldAll(isOpen, false) : unfold(isOpen, false)
+        const up = chosen.last?.lastIndexOf("/") ?? -1
+        return up > 0 && change(choose(chosen, names, chosen.last!.slice(0, up), "only"))
+      }
+      if (e.key === "ArrowLeft" && view === "columns") return leave()
+      if (e.key === "ArrowRight" && view !== "list") return go(1)
+      if (e.key === "ArrowLeft" && view !== "list") return go(-1)
+      // On a Mac these only scroll, and the browser does that where it is not one column of several.
+      const column = view === "columns" && isMac() && box.current?.querySelector("[data-front]")
+      const far = { Home: -Infinity, End: Infinity, PageUp: -0.9, PageDown: 0.9 }[e.key]
+      if (column && far !== undefined) {
+        const { scrollHeight, clientHeight } = column
+        const by = Number.isFinite(far) ? far * clientHeight : Math.sign(far) * scrollHeight
+        return column.scrollBy({ top: by })
+      }
+      if (e.key === "Home" && !isMac()) return go(-names.length)
+      if (e.key === "End" && !isMac()) return go(names.length)
+      if (e.key === " " && Date.now() - typed.current.at > TYPING_MS) return look()
+      // As in the Finder, and elsewhere as in the Explorer.
+      if (e.key === "Enter") return isMac() ? rename() : openChosen()
+      if (e.key === "Escape" && chosen.names.length > 0) return setChosen(NOTHING)
+      if (e.key === "F2") return rename()
+      if (e.key === "Delete") return trash()
+      if (e.altKey || e.key.length !== 1) return false
+      const now = Date.now()
+      const text = (now - typed.current.at < TYPING_MS ? typed.current.text : "") + letter
+      typed.current = { text, at: now }
+      const found = typedOf(names, text)
+      return found !== undefined && change(choose(chosen, names, found, "only"))
+    }
+    keepsKeys.current = true
+    // What is false here was only not possible now: the browser would do something else with it.
+    if (act() === false && !isOurs(e)) keepsKeys.current = false
+    else e.preventDefault()
+  }
+
+  /** What can be done with what is chosen, or with the folder itself. */
+  const [about, setAbout] = useState<"chosen" | "folder">("folder")
+  const [only] = chosen.names.length === 1 ? entries.filter(({ name }) => name === chosen.names[0]) : []
+  const weight = entries.reduce((sum, { name, bytes }) => (chosen.names.includes(name) ? sum + bytes : sum), 0)
+  const items: (Item | "line")[] =
+    about === "folder"
+      ? [
+          { names: true, label: "New folder", keys: "Shift+Main+N", onChoose: makeFolder },
+          "line",
+          { label: "Get info", keys: "Main+I", onChoose: showAbout },
+          { label: "Copy path", keys: "Alt+Main+C", onChoose: copyPaths },
+          ...(copied
+            ? [
+                "line" as const,
+                { label: `Paste ${thingsOf(copied.paths)}`, keys: "Main+V", onChoose: () => paste() },
+                ...(copied.cuts ? [] : [{ label: "Move here", keys: "Alt+Main+V", onChoose: () => paste(true) }]),
+              ]
+            : []),
+        ]
+      : [
+          { label: "Open", keys: "Main+↓", onChoose: openChosen },
+          ...(only?.folder
+            ? [
+                { label: "Open in a new tab", onChoose: () => openFolderTab(childOf(path, only.name)) },
+                ...(opens.beside
+                  ? [
+                      {
+                        label: "Open beside",
+                        onChoose: () => opens.beside?.({ place, path: childOf(path, only.name) }),
+                      },
+                    ]
+                  : []),
+              ]
+            : []),
+          "line",
+          ...(canName && paths.length > 1
+            ? [
+                {
+                  names: true as const,
+                  label: `New folder with selection (${paths.length} items)`,
+                  ...(isMac() && { keys: "Ctrl+Main+N" }),
+                  onChoose: () => makeFolder(true),
+                },
+                "line" as const,
+              ]
+            : []),
+          { label: "Move to Trash", keys: "Main+⌫", destructive: true, onChoose: trash },
+          "line",
+          { label: "Get info", keys: "Main+I", onChoose: showAbout },
+          ...(only ? [{ names: true as const, label: "Rename", keys: isMac() ? "↩" : "F2", onChoose: rename }] : []),
+          { label: "Duplicate", keys: "Main+D", onChoose: twice },
+          { label: "Quick look", keys: "Space", onChoose: look },
+          "line",
+          { label: "Copy", keys: "Main+C", onChoose: copy },
+          { label: paths.length === 1 ? "Copy path" : "Copy paths", keys: "Alt+Main+C", onChoose: copyPaths },
+          "line",
+          { label: "Send to…", onChoose: send },
+          ...(session.agent === undefined
+            ? []
+            : [{ label: "Add to this chat", onChoose: () => give({ from: on, paths }, session.id, tab) }]),
+        ]
+  /** What was chosen in the menu, which is done once that is gone. */
+  const picked = useRef<Item>(undefined)
+  const menuFor = (e: MouseEvent) => {
+    if ((e.target as Element).closest("[data-part=naming]")) return
+    const at = (e.target as Element).closest<HTMLElement>("[data-name], [data-in]")
+    const { name, in: folder = path } = at?.dataset ?? {}
+    setAbout(name === undefined ? "folder" : "chosen")
+    if (name === undefined) {
+      if (folder !== path || chosen.names.length > 0) pick(folder, NOTHING)
+    } else if (folder !== path || !chosen.names.includes(name)) pick(folder, { names: [name], last: name, from: name })
+  }
+
+  const isOld = place.view.status === "online" && place.view.protocol < BROWSES_SINCE
+  const shown = (() => {
+    if (isOld) return <Empty title={`Update Veynode on ${place.name} to see its files here`} sticker="monitor" />
+    if (!data && place.view.status !== "online") return <NotConnected place={place} />
+    if (view === "columns" && !data?.isKept) {
+      const way = wayTo(path, homeOf(place), place.name).map((one) => one.path)
+      return <DiskColumns ref={list} place={place} way={way} chosen={chosen} handsOf={handsOf} />
+    }
+    if (!data && error && !(error instanceof Disconnected)) return <Empty title={error.message} state="failed" />
+    if (!data) return <Waiting />
+    if (data.isKept) return <KeptFolder place={place} folder={data} asks={undefined} className="m-auto max-w-sm p-6" />
+    if (entries.length === 0)
+      return <Empty title={data.entries.length > 0 ? "Only hidden files are here" : "Nothing here yet"} />
+    const hands = handsOf(path, entries, chosen)
+    if (view === "icons") return <DiskIcons ref={list} place={place} entries={entries} hands={hands} />
+    if (view === "gallery") return <DiskGallery ref={list} place={place} entries={entries} hands={hands} />
+    return (
+      <>
+        {!phone && <RowsHead />}
+        <DiskRows ref={list} entries={entries} hands={hands} />
+        {!phone && <EmptyRows after={entries.length} />}
+      </>
+    )
+  })()
+
+  const room = (
+    <div
+      ref={box}
+      data-part="rows"
+      data-view={view}
+      data-scrolls=""
+      tabIndex={0}
+      aria-label={`Files in ${path}`}
+      aria-activedescendant={chosen.last === undefined ? undefined : idOf({ label: tab }, chosen.last)}
+      onKeyDown={press}
+      onMouseDown={keepKeys}
+      onPointerDown={view === "columns" ? undefined : handsOf(path, entries, chosen).onBand}
+      onContextMenuCapture={menuFor}
+      onClick={(e) => !(e.target as Element).closest("[data-name], button, [data-part=preview]") && setChosen(NOTHING)}
+      {...dropsAt(here, "room")}
+    />
+  )
+  return (
+    <>
+      <header data-part="head" onMouseDown={keepKeys}>
+        {!phone && (
+          <div data-part="trail">
+            <Tool label="Back" onClick={() => trail.back?.()} disabled={!trail.back}>
+              <ChevronLeftIcon />
+            </Tool>
+            <Tool label="Forward" onClick={() => trail.forward?.()} disabled={!trail.forward}>
+              <ChevronRightIcon />
+            </Tool>
+          </div>
+        )}
+        <Crumbs place={place} path={path} home={homeOf(place)} onGo={onGo} />
+        <Tool label="Search all computers" onClick={() => dialog("disk-find")}>
+          <SearchIcon />
+        </Tool>
+        <Tool label="New folder" onClick={() => void makeFolder()} disabled={!data || data.isKept}>
+          <FolderPlusIcon />
+        </Tool>
+        {opens.beside && <BesideButton here={{ place, path }} onOpen={opens.beside} />}
+        {!phone && (
+          <div data-part="views" role="group" aria-label="View">
+            {IN_ORDER.map((one) => (
+              <Tool key={one} label={LOOKS[one].name} isOn={view === one} onClick={() => setView(one)}>
+                {LOOKS[one].icon}
+              </Tool>
+            ))}
+          </div>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="How files are shown" />}>
+            {/* Where the views have buttons of their own, theirs says it already. */}
+            <span data-part="view">{LOOKS[view].icon}</span>
+            <EllipsisIcon data-part="more-views" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuRadioGroup value={view} onValueChange={(to: View) => setView(to)}>
+              {IN_ORDER.filter((one) => !phone || one === "icons" || one === "list").map((one) => (
+                <DropdownMenuRadioItem key={one} value={one} closeOnClick>
+                  {LOOKS[one].icon}
+                  {LOOKS[one].name}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuRadioGroup value={order.by} onValueChange={(to: Sort) => setOrder(orderBy(order, to))}>
+              {SORTS.map((one) => (
+                <DropdownMenuRadioItem key={one} value={one} closeOnClick>
+                  {SORT_NAMES[one]}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSwitchItem checked={order.down} onCheckedChange={(down) => setOrder({ ...order, down })}>
+              Reverse order
+            </DropdownMenuSwitchItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuSwitchItem checked={foldersFirst} onCheckedChange={(to) => setFoldersFirst(to)}>
+              Folders first
+            </DropdownMenuSwitchItem>
+            <DropdownMenuSwitchItem checked={showsHidden} onCheckedChange={(to) => setShowsHidden(to)}>
+              Hidden files
+            </DropdownMenuSwitchItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </header>
+      {phone ? (
+        <div key={path} {...room.props}>
+          {shown}
+        </div>
+      ) : (
+        <ContextMenu
+          key={view === "columns" ? view : path}
+          onOpenChange={(opens, details) => {
+            if (opens && isHolding()) return details.cancel()
+            if (opens) picked.current = undefined
+          }}
+          onOpenChangeComplete={(opens) => !opens && picked.current?.onChoose()}
+        >
+          <ContextMenuTrigger render={room}>{shown}</ContextMenuTrigger>
+          <DropdownMenuContent className="w-64" finalFocus={() => !(canName && picked.current?.names)}>
+            {items.map((item, i) =>
+              item === "line" ? (
+                <DropdownMenuSeparator key={i} />
+              ) : (
+                <Fragment key={item.label}>
+                  <DropdownMenuItem
+                    variant={item.destructive ? "destructive" : "default"}
+                    onClick={() => (picked.current = item)}
+                  >
+                    {item.label}
+                    {item.keys && (
+                      <span className="ml-auto pl-4 text-xs text-muted-foreground">{written(item.keys, isMac())}</span>
+                    )}
+                  </DropdownMenuItem>
+                </Fragment>
+              ),
+            )}
+          </DropdownMenuContent>
+        </ContextMenu>
+      )}
+      {data && (!phone || data.more) && (
+        <p data-part="more">
+          {[
+            chosen.names.length > 0
+              ? `${chosen.names.length} of ${entries.length} selected`
+              : `${entries.length} ${entries.length === 1 ? "item" : "items"}`,
+            weight > 0 && weightOf(weight),
+            data.free !== undefined && `${weightOf(data.free)} available`,
+            data.more && "not all files are shown",
+          ]
+            .filter(Boolean)
+            .join(", ")}
+        </p>
+      )}
+      {/* For a finger, which has no menu and nothing to drag with on a phone. */}
+      {chosen.names.length > 0 && (
+        <footer data-part="foot">
+          <span>{chosen.names.length} selected</span>
+          {only && (
+            <Tool label="Rename" onClick={rename}>
+              <PencilIcon />
+            </Tool>
+          )}
+          <Tool label="Move to Trash" onClick={trash}>
+            <Trash2Icon />
+          </Tool>
+          <Button onClick={send}>Send to…</Button>
+        </footer>
+      )}
+    </>
+  )
+}
+
+/** `names`: a name is written then, and the focus is not to go back to the files. */
+type Item = { names?: true; label: string; keys?: string; destructive?: boolean; onChoose: () => unknown }
+
+/** So long after it led somewhere a dialog is gone. */
+const DIALOG_GOES_MS = 1000
+/** So long after a letter the next one goes on with the same name. */
+const TYPING_MS = 800
+/** Keys that do something here, though maybe not now. */
+const isOurs = ({ key, metaKey, ctrlKey, altKey, shiftKey }: KeyboardEvent) =>
+  metaKey || ctrlKey
+    ? !altKey && (shiftKey ? "dghn" : "acdiovyz[]1234").includes(key.toLowerCase())
+    : key === " " || key === "Enter"
+
+function Tool({
+  label,
+  disabled = false,
+  isOn,
+  onClick,
+  children,
+}: {
+  label: string
+  disabled?: boolean | undefined
+  isOn?: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label={label}
+      title={label}
+      aria-pressed={isOn}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {children}
+    </Button>
+  )
+}
+
+/** Two folders side by side, to drag from one to the other: this one again, or what is on another computer. */
+function BesideButton({ here, onOpen }: { here: Folder; onOpen: (folder: Folder) => void }) {
+  const { places } = useNodes()
+  const others = places.flatMap((place) => {
+    const path = homeOf(place)
+    return place !== here.place && path !== undefined && canBrowse(place) ? [{ place, path }] : []
+  })
+  const label = "Open beside"
+  if (others.length === 0)
+    return (
+      <Tool label={label} onClick={() => onOpen(here)}>
+        <Columns2Icon />
+      </Tool>
+    )
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={label} title={label} />}>
+        <Columns2Icon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        {others.map((folder) => (
+          <DropdownMenuItem key={placeKey(folder.place)} onClick={() => onOpen(folder)}>
+            <ComputerIcon place={folder.place} size={20} />
+            {folder.place.name}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => onOpen(here)}>This folder again</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+const Waiting = () => (
+  // Mostly it is here in a moment: a spinner would only flash.
+  <div className="grid flex-1 animate-in place-items-center delay-300 fill-mode-both fade-in">
+    <Spinner />
+  </div>
+)

@@ -1,0 +1,855 @@
+/* What is in a file, in a folder and in a dialog of its own. */
+:is([data-slot="disk"], [data-slot="disk-look"]) [data-part="preview"] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 0;
+  padding: 12px;
+  color: var(--muted-foreground);
+  > img {
+    max-width: 100%;
+    max-height: 100%;
+    min-height: 0;
+    border-radius: var(--corner-small);
+    object-fit: contain;
+  }
+  &[data-text] {
+    display: block;
+    border-radius: var(--corner-inner);
+    background: var(--surface);
+    color: var(--foreground);
+    overflow: auto;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  pre {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 18px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+[data-slot="disk-look"] {
+  display: flex;
+  height: min(68dvh, 720px);
+  min-width: 0;
+}
+[data-slot="dialog-content"]:has([data-slot="disk-look"]) {
+  max-width: min(900px, calc(100% - 2rem));
+}
+
+/* A folder of any computer, and beside it the others. What its rows and buttons do is in DiskTab.tsx. */
+[data-slot="disk"] {
+  container-type: inline-size;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  font-size: 14px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+
+  [data-part="folder"] {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* The places. */
+  [data-part="places"] {
+    display: none;
+    flex: none;
+    width: 216px;
+    padding: 4px 8px calc(16px + var(--stack-inset-bottom, 0px));
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    h2 {
+      padding: 10px 8px 4px;
+      color: var(--muted-foreground);
+      font-size: 12px;
+      line-height: 16px;
+    }
+  }
+  [data-part="place"] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 32px;
+    margin-bottom: 1px;
+    padding: 0 8px;
+    border-radius: var(--corner-inner);
+    text-align: left;
+    &[data-inside] {
+      padding-left: 28px;
+    }
+    > svg {
+      flex: none;
+    }
+    > span {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    > small {
+      flex: none;
+      max-width: 45%;
+      overflow: hidden;
+      color: var(--muted-foreground);
+      font-size: 12px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    @media (hover: hover) {
+      &:hover {
+        background: var(--surface);
+      }
+    }
+    &[aria-current] {
+      background: var(--accent);
+    }
+    @media (pointer: coarse) {
+      height: 40px;
+    }
+  }
+  [data-part="chips"] {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    padding: 8px 12px 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    > button {
+      display: flex;
+      flex: none;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 12px 0 8px;
+      border-radius: var(--corner-round);
+      color: var(--muted-foreground);
+      &[aria-pressed="true"] {
+        background: var(--accent);
+        color: var(--foreground);
+      }
+      &:disabled {
+        opacity: 0.5;
+      }
+      @media (pointer: coarse) {
+        height: 40px;
+      }
+    }
+  }
+  @container (min-width: 620px) {
+    [data-part="places"] {
+      display: block;
+    }
+    [data-part="chips"] {
+      display: none;
+    }
+  }
+
+  /* The way to the folder. */
+  [data-part="head"] {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    height: 44px;
+    padding: 0 8px;
+  }
+  [data-part="crumbs"] {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    > svg {
+      flex: none;
+      width: 14px;
+      height: 14px;
+      color: var(--muted-foreground);
+    }
+    > button {
+      display: flex;
+      flex: none;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 6px;
+      border-radius: var(--corner-small);
+      color: var(--muted-foreground);
+      white-space: nowrap;
+      &[aria-current] {
+        color: var(--foreground);
+        font-weight: 500;
+      }
+      @media (hover: hover) {
+        &:hover {
+          background: var(--muted);
+        }
+      }
+      @media (pointer: coarse) {
+        height: 40px;
+      }
+    }
+  }
+
+  /* What is in it. */
+  [data-part="rows"] {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 0 8px calc(24px + var(--stack-inset-bottom, 0px));
+    outline: none;
+    overflow-y: auto;
+  }
+  [data-part="rows"],
+  [data-part="column"] {
+    position: relative;
+  }
+  /* Pulled with the mouse over what is to be chosen. Where it is, band.ts says. */
+  [data-part="band"] {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    left: 0;
+    border: 1px solid color-mix(in srgb, var(--primary) 50%, transparent);
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    pointer-events: none;
+  }
+  [data-part="row"] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 8px 0 calc(8px + var(--in, 0px));
+    border-radius: var(--corner-inner);
+    > svg {
+      flex: none;
+    }
+    &[data-hidden] > :is(svg, [data-part="name"]) {
+      opacity: 0.55;
+    }
+    &[data-chosen] {
+      background: var(--accent);
+    }
+    /* Those chosen one under the other are one, with a thin line from picture to end between them. */
+    &[data-after] {
+      border-top-left-radius: 0;
+      border-top-right-radius: 0;
+    }
+    &[data-before] {
+      position: relative;
+      border-bottom-right-radius: 0;
+      border-bottom-left-radius: 0;
+      &::after {
+        position: absolute;
+        right: 8px;
+        bottom: 0;
+        left: calc(8px + var(--in, 0px));
+        height: 1px;
+        background: currentColor;
+        content: "";
+        opacity: 0.16;
+        pointer-events: none;
+      }
+      &:has(> [data-part="twist"])::after {
+        left: calc(22px + var(--in, 0px));
+      }
+    }
+  }
+  [data-part="empty"] {
+    display: none;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  /* As in the Finder: in colour where the keys go, and grey while they go elsewhere. */
+  [data-part="rows"]:is(:focus-within, [data-popup-open]):not([data-view="columns"]) [data-part="row"][data-chosen],
+  [data-part="rows"]:is(:focus-within, [data-popup-open]) [data-front] [data-part="row"][data-chosen] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    :is([data-part="size"], [data-part="when"], [data-part="kind"], [data-part="twist"], [data-part="into"]) {
+      color: inherit;
+    }
+  }
+  /* A folder opens in its place. Files are as far in as folders. */
+  [data-part="twist"] {
+    display: grid;
+    flex: none;
+    width: 16px;
+    height: 100%;
+    margin: 0 -6px 0 -4px;
+    place-items: center;
+    color: var(--muted-foreground);
+    &:disabled {
+      visibility: hidden;
+    }
+    svg {
+      width: 14px;
+      height: 14px;
+      transition: transform 120ms;
+    }
+    &[aria-expanded="true"] svg {
+      transform: rotate(90deg);
+    }
+  }
+  /* Written anew where it stands. */
+  [data-part="naming"][data-slot="input"] {
+    width: 100%;
+    height: 24px;
+    margin: 0;
+    padding: 0 5px;
+    border-radius: var(--corner-small);
+    background: var(--background);
+    color: var(--foreground);
+    font-size: 14px;
+    line-height: 20px;
+    /* As wide as what is written, where the browser can. */
+    @supports (field-sizing: content) {
+      width: auto;
+      min-width: 32px;
+      max-width: 100%;
+      field-sizing: content;
+    }
+  }
+  @media (pointer: coarse) {
+    [data-part="naming"][data-slot="input"] {
+      font-size: max(16px / var(--stack-page-zoom, 1), 1rem);
+    }
+  }
+  [data-part="name"] {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    &:has(> [data-part="ends"]) {
+      display: flex;
+    }
+  }
+  [data-part="begins"] {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
+  }
+  [data-part="ends"] {
+    flex: none;
+    white-space: pre;
+  }
+  [data-part="size"],
+  [data-part="when"] {
+    flex: none;
+    width: 68px;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+  }
+  [data-part="when"] {
+    width: 128px;
+    text-align: left;
+  }
+  [data-part="kind"] {
+    flex: none;
+    width: 100px;
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* In the order of the Finder: when, how large, what. */
+  @media (min-width: 768px) {
+    [data-part="empty"] {
+      display: block;
+    }
+    [data-part="row"][data-odd]:not([data-chosen]) {
+      background: var(--surface);
+    }
+    [data-part="size"]:empty::before {
+      content: "--";
+    }
+    [data-part="when"] {
+      order: 1;
+    }
+    [data-part="size"] {
+      order: 2;
+    }
+    [data-part="kind"] {
+      order: 3;
+      margin-left: 8px;
+    }
+    [data-pick] {
+      order: 4;
+    }
+  }
+  @media (max-width: 767px) {
+    [data-part="kind"] {
+      display: none;
+    }
+  }
+  @container (max-width: 819px) {
+    [data-part="kind"] {
+      display: none;
+    }
+  }
+  @container (max-width: 459px) {
+    [data-part="when"] {
+      display: none;
+    }
+  }
+  [data-part="columns-head"] {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    display: flex;
+    flex: none;
+    gap: 8px;
+    height: 28px;
+    padding: 0 8px 0 46px;
+    background: var(--background);
+    > button {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      color: var(--muted-foreground);
+      font-size: 12px;
+      justify-content: space-between;
+      &[data-part="size"][aria-pressed="false"] {
+        justify-content: flex-end;
+      }
+      /* A line before each but the first. */
+      & + button {
+        position: relative;
+        &::before {
+          position: absolute;
+          top: 6px;
+          bottom: 6px;
+          left: -5px;
+          width: 1px;
+          background: var(--border);
+          content: "";
+        }
+      }
+      &[aria-pressed="true"] {
+        color: var(--foreground);
+        font-weight: 600;
+      }
+      &:is([data-part="when"], [data-part="size"], [data-part="kind"]):not([hidden]) {
+        overflow: visible;
+      }
+    }
+    svg {
+      flex: none;
+      width: 12px;
+      height: 12px;
+    }
+    @media (pointer: coarse) {
+      padding-right: 40px;
+    }
+  }
+  @container (max-width: 819px) {
+    [data-part="columns-head"] > [data-part="kind"] {
+      display: none;
+    }
+  }
+  @container (max-width: 459px) {
+    [data-part="columns-head"] > [data-part="when"] {
+      display: none;
+    }
+  }
+
+  /* As icons. */
+  [data-part="cells"] {
+    display: grid;
+    gap: 4px;
+    padding-bottom: 4px;
+  }
+  [data-part="cell"] {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 6px 6px;
+    border-radius: var(--corner-inner);
+    [data-part="picture"] {
+      display: grid;
+      width: 84px;
+      max-width: 100%;
+      height: 68px;
+      padding: 4px;
+      border-radius: var(--corner-inner);
+      place-items: center;
+    }
+    [data-part="title"] {
+      display: -webkit-box;
+      width: 100%;
+      height: 32px;
+      overflow: hidden;
+      font-size: 12px;
+      line-height: 16px;
+      text-align: center;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      > span {
+        padding: 0 4px;
+        border-radius: 4px;
+        box-decoration-break: clone;
+        -webkit-box-decoration-break: clone;
+      }
+      > [data-part="naming"][data-slot="input"] {
+        font-size: 12px;
+        text-align: center;
+      }
+    }
+    [data-pick] {
+      position: absolute;
+      top: 0;
+      right: 0;
+      height: 40px;
+      margin: 0;
+      > i {
+        background: var(--background);
+      }
+      &[aria-pressed="true"] > i {
+        background: var(--primary);
+      }
+    }
+    &[data-hidden] > :not(button) {
+      opacity: 0.55;
+    }
+    /* The picture has a ground, and the name one in colour. */
+    &[data-chosen] [data-part="picture"] {
+      background: var(--accent);
+    }
+    &[data-chosen] [data-part="title"] > span {
+      background: var(--accent);
+    }
+  }
+  [data-part="rows"]:is(:focus-within, [data-popup-open]) [data-part="cell"][data-chosen] [data-part="title"] > span {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  [data-part="strip"] [data-part="cell"][data-chosen] {
+    background: var(--accent);
+  }
+  [data-part="thumb"] {
+    max-width: 100%;
+    max-height: 100%;
+    min-height: 0;
+    border-radius: var(--corner-small);
+    object-fit: contain;
+  }
+
+  /* As columns. Each scrolls by itself. */
+  [data-part="rows"]:is([data-view="columns"], [data-view="gallery"]) {
+    padding: 0;
+    overflow: hidden;
+  }
+  [data-part="columns"] {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow-x: auto;
+  }
+  [data-part="column"] {
+    flex: none;
+    width: var(--column);
+    padding: 0 6px 16px;
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    > p {
+      padding: 6px 8px;
+      color: var(--muted-foreground);
+    }
+    &[data-look] {
+      display: flex;
+      flex: 1 0 260px;
+      flex-direction: column;
+      padding: 12px;
+      border-right: none;
+    }
+  }
+  /* Over the line between two of them. */
+  [data-part="edge"] {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    width: 9px;
+    margin: 0 -4px 0 -5px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  [data-part="into"] {
+    width: 14px;
+    height: 14px;
+    color: var(--muted-foreground);
+  }
+
+  /* One of them large. */
+  [data-part="gallery"] {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  [data-part="facts"] {
+    flex: none;
+    padding: 10px 16px;
+    text-align: center;
+    b {
+      display: block;
+      font-weight: 500;
+      overflow-wrap: anywhere;
+    }
+    small {
+      color: var(--muted-foreground);
+      font-size: 12px;
+    }
+  }
+  /* Several, one on the other. */
+  [data-part="pile"] {
+    display: grid;
+    place-items: center;
+    > svg {
+      grid-area: 1 / 1;
+    }
+    > :first-child {
+      z-index: 1;
+    }
+    > :nth-child(2) {
+      transform: translate(12px, -8px) rotate(7deg);
+    }
+    > :nth-child(3) {
+      transform: translate(-12px, -8px) rotate(-7deg);
+    }
+  }
+  [data-part="strip"] {
+    flex: none;
+    height: 84px;
+    border-top: 1px solid var(--border);
+    overflow: auto hidden;
+    > div {
+      position: relative;
+      height: 100%;
+    }
+    [data-part="still"] {
+      position: absolute;
+      top: 6px;
+      width: 72px;
+      padding: 0 2px;
+    }
+    [data-part="cell"] {
+      height: 64px;
+      justify-content: center;
+      padding: 6px;
+    }
+  }
+
+  /* Back and forward, and how the folder is shown. */
+  [data-part="trail"],
+  [data-part="views"] {
+    display: flex;
+    flex: none;
+  }
+  [data-part="views"] {
+    display: none;
+    padding: 0 4px;
+    > [aria-pressed="true"] {
+      background: var(--accent);
+    }
+  }
+  [data-part="more-views"] {
+    display: none;
+  }
+  @container (min-width: 820px) {
+    [data-part="views"] {
+      display: flex;
+    }
+    [data-part="view"] {
+      display: none;
+    }
+    [data-part="more-views"] {
+      display: block;
+    }
+  }
+  @container (max-width: 379px) {
+    [data-part="trail"] {
+      display: none;
+    }
+  }
+  [data-pick] {
+    display: none;
+    flex: none;
+    width: 40px;
+    height: 100%;
+    margin-right: -8px;
+    place-items: center;
+    > i {
+      display: grid;
+      width: 20px;
+      height: 20px;
+      place-items: center;
+      border: 1.5px solid var(--muted-foreground);
+      border-radius: var(--corner-round);
+      opacity: 0.5;
+    }
+    &[aria-pressed="true"] > i {
+      border-color: var(--primary);
+      background: var(--primary);
+      color: var(--primary-foreground);
+      opacity: 1;
+    }
+    svg {
+      width: 12px;
+      height: 12px;
+      stroke-width: 3;
+    }
+  }
+  @media (pointer: coarse) {
+    [data-pick] {
+      display: grid;
+    }
+    [data-part="row"] {
+      height: 44px;
+    }
+  }
+  /* Two lines, for a finger. */
+  @media (max-width: 767px) {
+    [data-pick] {
+      display: grid;
+    }
+    [data-part="row"] {
+      display: grid;
+      grid-template: 22px 18px / 28px auto 1fr 40px;
+      gap: 0 10px;
+      align-content: center;
+      height: 60px;
+      font-size: 16px;
+      > svg {
+        grid-row: 1 / 3;
+        align-self: center;
+        width: 28px;
+        height: 28px;
+      }
+    }
+    [data-part="name"] {
+      grid-area: 1 / 2 / 2 / 4;
+      line-height: 22px;
+    }
+    [data-part="size"],
+    [data-part="when"] {
+      display: block;
+      width: auto;
+      font-size: 13px;
+      line-height: 18px;
+      text-align: left;
+    }
+    [data-part="size"] {
+      grid-area: 2 / 2;
+      &:empty {
+        display: none;
+        + [data-part="when"] {
+          grid-column: 2 / 4;
+        }
+      }
+    }
+    [data-part="when"] {
+      grid-area: 2 / 3;
+    }
+    [data-pick] {
+      grid-area: 1 / 4 / 3 / 5;
+      height: 60px;
+    }
+  }
+  [data-part="more"] {
+    flex: none;
+    padding: 6px 16px;
+    text-align: center;
+    color: var(--muted-foreground);
+    font-size: 12px;
+  }
+
+  /* What can be done with what is chosen, for a finger. */
+  [data-part="foot"] {
+    display: none;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 12px calc(8px + var(--stack-inset-bottom, 0px)) 16px;
+    border-top: 1px solid var(--border);
+    > span {
+      flex: 1;
+      color: var(--muted-foreground);
+    }
+    > :last-child {
+      margin-left: 4px;
+    }
+    @media (pointer: coarse), (max-width: 767px) {
+      display: flex;
+    }
+  }
+
+  /* What is on its way. */
+}
+
+/* What is on its way, under a folder or over a screen. */
+[data-slot="disk-shelf"] {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  max-height: 40%;
+  padding: 4px 8px calc(4px + var(--stack-inset-bottom, 0px));
+  border-top: 1px solid var(--border);
+  overflow-y: auto;
+  > li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 4px 6px 8px;
+    > svg {
+      flex: none;
+    }
+    > div {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+  b {
+    display: block;
+    overflow: hidden;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  small {
+    color: var(--muted-foreground);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  [data-slot="progress"] {
+    margin: 4px 0 2px;
+  }
+  [data-slot="progress-track"] {
+    height: 4px;
+  }
+}

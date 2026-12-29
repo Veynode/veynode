@@ -1,0 +1,169 @@
+import type { DiskEntry } from "@veynode/protocol"
+import { useAtom } from "jotai"
+import { type CSSProperties, Fragment, type PointerEvent, type Ref, useLayoutEffect, useRef, useState } from "react"
+
+import type { Place } from "../../../data/nodes"
+import { NOTHING } from "./chosen"
+import { dropsAt } from "./held"
+import type { Hands, ViewHandle } from "./Item"
+import { Facts, Preview, Several } from "./Preview"
+import { DiskRows } from "./Rows"
+import { COLUMN, columnAtom, useShown } from "./shown"
+import { childOf } from "./where"
+
+type HandsOf = (folder: string, entries: DiskEntry[], chosen: Hands["chosen"]) => Hands
+
+/**
+ * Each folder on the way beside the one it is in. What is chosen in the last one is shown after it: what is in that
+ * folder, or in that file.
+ */
+export function DiskColumns({
+  ref,
+  place,
+  way,
+  chosen,
+  handsOf,
+}: {
+  ref: Ref<ViewHandle>
+  place: Place
+  /** The folders, down to the one the tab is at. */
+  way: string[]
+  chosen: Hands["chosen"]
+  handsOf: HandsOf
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const [usual, setUsual] = useAtom(columnAtom)
+  /** Those that the person has made wider or narrower by themselves. */
+  const [own, setOwn] = useState<Partial<Record<string, number>>>({})
+  const path = way.at(-1)!
+  const { entries } = useShown(place, path)
+  const only = chosen.names.length === 1 ? entries.find(({ name }) => name === chosen.names[0]) : undefined
+  const several = chosen.names.length > 1 ? entries.filter(({ name }) => chosen.names.includes(name)) : []
+  const inside = only && childOf(path, only.name)
+  const isSeveral = several.length > 1
+  // What was chosen last is at the end.
+  useLayoutEffect(() => {
+    if (box.current) box.current.scrollLeft = box.current.scrollWidth
+  }, [path, inside, isSeveral])
+  return (
+    <div ref={box} data-part="columns" style={{ "--column": `${usual}px` } as CSSProperties}>
+      {way.map((folder, i) => {
+        const next = way[i + 1]
+        const isLast = next === undefined
+        return (
+          <Fragment key={folder}>
+            <Column
+              {...(isLast && { ref })}
+              place={place}
+              folder={folder}
+              chosen={isLast ? chosen : undefined}
+              next={next}
+              handsOf={handsOf}
+              wide={own[folder]}
+            />
+            <Edge
+              onWide={(to, isAll) => {
+                if (isAll) {
+                  setOwn({})
+                  setUsual(to)
+                } else setOwn((all) => ({ ...all, [folder]: to }))
+              }}
+            />
+          </Fragment>
+        )
+      })}
+      {only?.folder && <Column key={inside} place={place} folder={inside!} handsOf={handsOf} />}
+      {isSeveral && (
+        <div data-part="column" data-look="">
+          <Several entries={several} />
+        </div>
+      )}
+      {only && !only.folder && (
+        <div data-part="column" data-look="">
+          <Preview place={place} path={inside!} entry={only} />
+          <Facts entry={only} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Column({
+  ref,
+  place,
+  folder,
+  chosen,
+  next,
+  handsOf,
+  wide,
+}: {
+  ref?: Ref<ViewHandle>
+  place: Place
+  folder: string
+  chosen?: Hands["chosen"] | undefined
+  /** The folder in it that the next column shows. */
+  next?: string | undefined
+  handsOf: HandsOf
+  /** In px, if not as the others. */
+  wide?: number | undefined
+}) {
+  const { data, error, entries } = useShown(place, folder)
+  const child = next && entries.find(({ name }) => childOf(folder, name) === next)?.name
+  const here = chosen ?? (child ? { names: [child], last: child, from: child } : NOTHING)
+  const hands = handsOf(folder, entries, here)
+  return (
+    <div
+      data-part="column"
+      data-front={chosen ? "" : undefined}
+      data-scrolls=""
+      data-in={folder}
+      style={wide === undefined ? undefined : ({ "--column": `${wide}px` } as CSSProperties)}
+      onPointerDown={hands.onBand}
+      {...dropsAt(hands.folder, "room")}
+    >
+      {data && entries.length > 0 ? (
+        <DiskRows {...(ref && { ref })} entries={entries} hands={hands} isBare />
+      ) : (
+        (data || error) && <p>{data?.isKept ? "macOS keeps this from Veynode" : (error?.message ?? "Nothing here")}</p>
+      )}
+    </div>
+  )
+}
+
+/** What a row has beside its name, in px. */
+const BESIDE_NAME = 76
+
+/** So wide that the longest name that is drawn in it is seen whole. */
+function fitting(column: Element): number {
+  const text = document.createRange()
+  const widths = [...column.querySelectorAll("[data-part=name]")].map((name) => {
+    // Its two parts, as the first may be cut off.
+    const parts = name.childElementCount > 0 ? [...name.children] : [name]
+    return parts.reduce((sum, part) => {
+      text.selectNodeContents(part)
+      return sum + text.getBoundingClientRect().width
+    }, 0)
+  })
+  return Math.ceil(Math.max(0, ...widths)) + BESIDE_NAME
+}
+
+const within = (wide: number) => Math.min(COLUMN.most, Math.max(COLUMN.least, wide))
+
+/** At the end of a column, to make it wider or narrower: with Alt all of them. Twice makes room for its names. */
+const Edge = ({ onWide }: { onWide: (to: number, isAll: boolean) => void }) => (
+  <div
+    data-part="edge"
+    // It is no press beside the files, which would let go of what is chosen.
+    onClick={(e) => e.stopPropagation()}
+    onDoubleClick={(e) => onWide(within(fitting(e.currentTarget.previousElementSibling!)), e.altKey)}
+    onPointerDown={(e: PointerEvent<HTMLDivElement>) => {
+      e.stopPropagation()
+      e.currentTarget.setPointerCapture(e.pointerId)
+      e.currentTarget.dataset.from = String(e.currentTarget.previousElementSibling!.clientWidth + 1 - e.clientX)
+    }}
+    onPointerMove={(e) => {
+      if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+      onWide(within(Number(e.currentTarget.dataset.from) + e.clientX), e.altKey)
+    }}
+  />
+)

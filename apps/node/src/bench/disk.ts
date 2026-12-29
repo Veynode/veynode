@@ -1,0 +1,425 @@
+import type {
+  DiskAbout,
+  DiskEntry,
+  DiskFolder,
+  DiskFound,
+  DiskItem,
+  DiskPlaces,
+  DiskTree,
+  FileContent,
+  SameName,
+  Size,
+} from "@veynode/protocol";
+import type { Stats } from "node:fs";
+import { cp, lstat, mkdir, open, readdir, readlink, rename, rm, stat, statfs } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+
+import { answerOf, find, isWindows, plainPath } from "../programs";
+import { readFile, versionOf } from "./file";
+
+/** More would be long to send and to draw. */
+const MOST_LISTED = 5000;
+const MOST_FOUND = 100;
+/** So many files and folders are looked at for a search, the nearest first, and for no longer than this. */
+const MOST_WALKED = 200_000;
+const FIND_MS = 4000;
+/** So many go to another computer at once: their list is one message. */
+const MOST_ITEMS = 200_000;
+/** What is on its way is in a folder that begins like this, and nothing of it is shown. */
+export const COMING = ".veynode-coming-";
+/** Nobody looks for something in these, and they have more files than all the rest. */
+const NEVER_WALKED = new Set(["node_modules", "Library", "AppData", "__pycache__", "target", "venv"]);
+
+const { compare } = new Intl.Collator("en", { numeric: true });
+const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code ?? "";
+
+/** Why the system did not do it, for the person. */
+const REFUSED: Record<string, string> = {
+  EACCES: "You may not change this",
+  EPERM: "You may not change this",
+  EROFS: "This disk can only be read",
+  ENOENT: "This is not there any more",
+  ENOSPC: "The disk is full",
+  ENAMETOOLONG: "This name is too long",
+};
+export function refused(error: unknown, name: string): Error {
+  const why = REFUSED[codeOf(error)];
+  return why ? new Error(`${why}. ${name}`, { cause: error }) : (error as Error);
+}
+
+/** From the root on, whoever asks. */
+function rooted(path: string): string {
+  if (!isAbsolute(path)) throw new Error("This is not a whole path");
+  return resolve(path);
+}
+
+export async function diskPlaces(): Promise<DiskPlaces> {
+  const home = homedir();
+  const names = ["Desktop", "Documents", "Downloads"];
+  // Not what is in them: a Mac would ask the person first.
+  const there = await Promise.all(names.map((name) => stat(join(home, name)).catch(() => undefined)));
+  return {
+    home: plainPath(home),
+    places: names.flatMap((name, i) => (there[i]?.isDirectory() ? [{ name, path: plainPath(join(home, name)) }] : [])),
+  };
+}
+
+/** What is in a folder now, folders first. Null: it is still the `known` version. */
+export async function listDisk(path: string, known?: string): Promise<DiskFolder | null> {
+  const at = rooted(path);
+  const parent = dirname(at);
+  const place = { path: plainPath(at), parent: parent === at ? null : plainPath(parent) };
+  const names = await readdir(at).catch((error: unknown) => {
+    // As in `listFolders`.
+    if (process.platform === "darwin" && codeOf(error) === "EPERM") return undefined;
+    if (codeOf(error) === "ENOENT") throw new Error("This folder is gone");
+    if (codeOf(error) === "ENOTDIR") throw new Error("This is not a folder");
+    throw refused(error, basename(at));
+  });
+  if (!names) return known === "kept" ? null : { ...place, version: "kept", entries: [], isKept: true };
+  const shown = names.filter((name) => !name.startsWith(COMING));
+  const entries = (await Promise.all(shown.slice(0, MOST_LISTED).map((name) => entryOf(at, name)))).flat();
+  entries.sort((a, b) => Number(b.folder ?? 0) - Number(a.folder ?? 0) || compare(a.name, b.name));
+  const more = shown.length > MOST_LISTED;
+  const version = Bun.hash(JSON.stringify([entries, more])).toString(36);
+  if (version === known) return null;
+  const disk = await statfs(at).catch(() => undefined);
+  return { ...place, version, entries, ...(more && { more }), ...(disk && { free: disk.bavail * disk.bsize }) };
+}
+
+async function entryOf(folder: string, name: string): Promise<DiskEntry[]> {
+  const path = join(folder, name);
+  const own = await lstat(path).catch(() => undefined);
+  // It went a moment ago.
+  if (!own) return [];
+  const about = own.isSymbolicLink() ? await stat(path).catch(() => own) : own;
+  const isFolder = about.isDirectory();
+  const hidden = name.startsWith(".") || name === "desktop.ini" || name === "Thumbs.db";
+  return [
+    {
+      name,
+      ...(isFolder && { folder: true as const }),
+      bytes: isFolder ? 0 : about.size,
+      changed: Math.round(about.mtimeMs),
+      ...(hidden && { hidden: true as const }),
+    },
+  ];
+}
+
+/** What a page shows of a file without opening it. `within`: as in `readFile`. */
+export async function lookOnDisk(path: string, within?: Size): Promise<FileContent> {
+  // Without a known version there is always an answer.
+  return (await readFile(rooted(path), undefined, within).catch((error: unknown) => {
+    throw refused(error, basename(path));
+  }))!;
+}
+
+/** A folder with very much in it is not counted to its end. */
+const ABOUT_MS = 4000;
+
+export async function aboutOnDisk(path: string, most = MOST_WALKED): Promise<DiskAbout> {
+  const at = rooted(path);
+  const own = await lstat(at).catch((error: unknown) => {
+    throw refused(error, basename(at));
+  });
+  const link = own.isSymbolicLink() ? { link: plainPath(await readlink(at)) } : {};
+  const known = {
+    path: plainPath(at),
+    ...link,
+    created: Math.round(own.birthtimeMs),
+    changed: Math.round(own.mtimeMs),
+  };
+  // What a link leads to is not in here.
+  if (!own.isDirectory()) return { ...known, bytes: own.size, items: 1 };
+  const until = Date.now() + ABOUT_MS;
+  const folders = [at];
+  let [bytes, items, seen] = [0, 0, 0];
+  let more = false;
+  while (folders.length > 0) {
+    if (seen > most || Date.now() > until) {
+      more = true;
+      break;
+    }
+    const folder = folders.pop()!;
+    const entries = await readdir(folder, { withFileTypes: true }).catch(() => {
+      // One that may not be read: there is more than is known.
+      more = true;
+      return [];
+    });
+    seen += entries.length;
+    const files = entries.filter((entry) => {
+      if (entry.isDirectory()) folders.push(join(folder, entry.name));
+      return !entry.isDirectory();
+    });
+    for (let from = 0; from < files.length; from += 64) {
+      const some = files.slice(from, from + 64);
+      const sizes = await Promise.all(
+        some.map(({ name }) =>
+          lstat(join(folder, name)).then(
+            ({ size }) => size,
+            () => 0,
+          ),
+        ),
+      );
+      bytes += sizes.reduce((sum, size) => sum + size, 0);
+      items += some.length;
+    }
+  }
+  return { ...known, folder: true, bytes, items, ...(more && { more }) };
+}
+
+/** As it is compared: macOS may keep a letter and its accent apart. */
+const plain = (text: string) => text.normalize("NFC").toLowerCase();
+
+/** What has all of these words in its name, the best first. */
+export async function findOnDisk(text: string, root = homedir()): Promise<DiskFound> {
+  const words = plain(text).split(/\s+/).filter(Boolean);
+  const until = Date.now() + FIND_MS;
+  const found: { path: string; folder: boolean; rank: number }[] = [];
+  const folders = [root];
+  let left = MOST_WALKED;
+  let more = false;
+  for (let at = 0; at < folders.length;) {
+    if (left <= 0 || Date.now() > until) {
+      more = true;
+      break;
+    }
+    const some = folders.slice(at, at + 16);
+    at += some.length;
+    const listed = await Promise.all(some.map((folder) => readdir(folder, { withFileTypes: true }).catch(() => [])));
+    listed.forEach((entries, i) => {
+      left -= entries.length;
+      for (const entry of entries) {
+        if (entry.name.startsWith(".")) continue;
+        const path = join(some[i]!, entry.name);
+        const folder = entry.isDirectory();
+        const name = plain(entry.name);
+        if (words.every((word) => name.includes(word)))
+          found.push({ path, folder, rank: name === words.join(" ") ? 0 : name.startsWith(words[0]!) ? 1 : 2 });
+        if (folder && !NEVER_WALKED.has(entry.name)) folders.push(path);
+      }
+    });
+  }
+  found.sort((a, b) => a.rank - b.rank || a.path.length - b.path.length || compare(a.path, b.path));
+  return {
+    found: found
+      .slice(0, MOST_FOUND)
+      .map(({ path, folder }) => ({ path: plainPath(path), ...(folder && { folder: true as const }) })),
+    more: more || found.length > MOST_FOUND,
+  };
+}
+
+const isThere = async (path: string) => (await lstat(path).catch(() => undefined)) !== undefined;
+
+export async function renameOnDisk(path: string, name: string): Promise<string> {
+  const from = rooted(path);
+  if (/[/\\\0]/.test(name) || name === "." || name === "..") throw new Error("Nothing can have this name");
+  const to = join(dirname(from), name);
+  if (to === from) return plainPath(to);
+  const [before, there] = await Promise.all([lstat(from).catch(() => undefined), lstat(to).catch(() => undefined)]);
+  if (!before) throw new Error("This is not there any more");
+  // The same one where a disk makes no difference between large and small letters.
+  if (there && there.ino !== before.ino) throw new Error("There is already something with this name");
+  await rename(from, to).catch((error: unknown) => {
+    throw refused(error, basename(from));
+  });
+  return plainPath(to);
+}
+
+/** A name that nothing in this folder has: with a number before its ending. */
+export async function freeName(folder: string, name: string): Promise<string> {
+  if (!(await isThere(join(folder, name)))) return name;
+  const ending = extname(name);
+  const stem = name.slice(0, name.length - ending.length);
+  for (let i = 2; ; i++) {
+    const next = `${stem} ${i}${ending}`;
+    if (!(await isThere(join(folder, next)))) return next;
+  }
+}
+
+/** What a copy beside the first one is called, as in the Finder: "a copy.txt", then "a copy 2.txt". */
+export async function copyName(folder: string, name: string): Promise<string> {
+  const ending = extname(name);
+  const stem = name.slice(0, name.length - ending.length).replace(/ copy( \d+)?$/, "");
+  return freeName(folder, `${stem} copy${ending}`);
+}
+
+/** Those of these names that something in the folder has already. */
+export async function sameNames(folder: string, names: string[]): Promise<string[]> {
+  const there = await Promise.all(names.map((name) => isThere(join(folder, name))));
+  return names.filter((_, i) => there[i]);
+}
+
+/** Whether a folder is one of these, or in one. */
+export const isWithin = (folder: string, paths: string[]): boolean =>
+  paths.some((path) => {
+    const way = relative(rooted(path), rooted(folder));
+    return way === "" || (way !== ".." && !way.startsWith(`..${sep}`) && !isAbsolute(way));
+  });
+
+/** Something that is whole gets its place in a folder. Undefined: it was to be left out. */
+export async function settle(
+  at: string,
+  folder: string,
+  same: SameName | undefined,
+  nameFor = freeName,
+): Promise<string | undefined> {
+  const name = basename(at);
+  const wanted = join(folder, name);
+  if (await isThere(wanted)) {
+    if (same === "skip") return undefined;
+    if (same === "replace") await trash([wanted]);
+  }
+  const to = join(folder, await nameFor(folder, name));
+  await rename(at, to);
+  return plainPath(to);
+}
+
+export async function moveOnDisk(
+  paths: string[],
+  to: string,
+  same?: SameName,
+): Promise<{ same: string[]; made: string[] }> {
+  const folder = rooted(to);
+  if (isWithin(folder, paths)) throw new Error("A folder cannot go into itself");
+  const from = paths.map(rooted).filter((path) => dirname(path) !== folder);
+  if (same === undefined) {
+    const there = await sameNames(
+      folder,
+      from.map((path) => basename(path)),
+    );
+    if (there.length > 0) return { same: there, made: [] };
+  }
+  const made: string[] = [];
+  for (const path of from) {
+    const at = await settle(path, folder, same).catch(async (error: unknown) => {
+      if (codeOf(error) !== "EXDEV") throw refused(error, basename(path));
+      // On another disk it is copied, and what was there goes once all of it is here.
+      const coming = join(folder, COMING + crypto.randomUUID().slice(0, 8));
+      try {
+        await mkdir(coming);
+        await cp(path, join(coming, basename(path)), {
+          recursive: true,
+          preserveTimestamps: true,
+          verbatimSymlinks: true,
+        });
+        const there = await settle(join(coming, basename(path)), folder, same);
+        if (there !== undefined) await trash([path]);
+        return there;
+      } finally {
+        await removeComing(coming);
+      }
+    });
+    if (at !== undefined) made.push(at);
+  }
+  return { same: [], made };
+}
+
+/** Deletes what Veynode itself has made there, and nothing else. */
+export async function removeComing(path: string): Promise<void> {
+  if (!basename(path).startsWith(COMING)) throw new Error("This is not Veynode's to delete");
+  await rm(path, { recursive: true, force: true });
+}
+
+/** The system's own way, so that the person finds it there and can put it back. It says nothing when all went well. */
+const MAC_TRASH = `function run(paths) {
+  ObjC.import("Foundation");
+  for (const path of paths) {
+    const error = $();
+    if (!$.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError($.NSURL.fileURLWithPath(path), null, error))
+      return ObjC.unwrap(error.localizedDescription);
+  }
+  return "";
+}`;
+const WINDOWS_TRASH = `$ErrorActionPreference = "Stop"
+Add-Type -AssemblyName Microsoft.VisualBasic
+[Console]::InputEncoding = [Text.Encoding]::UTF8
+foreach ($path in ([Console]::In.ReadToEnd() | ConvertFrom-Json)) {
+  if (Test-Path -LiteralPath $path -PathType Container) {
+    [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($path, "OnlyErrorDialogs", "SendToRecycleBin")
+  } else {
+    [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($path, "OnlyErrorDialogs", "SendToRecycleBin")
+  }
+}`;
+/** So many paths fit into one command. */
+const AT_ONCE = 100;
+const TRASH_MS = 60_000;
+
+/** Not a whole disk, nor the home folder or what that is in. */
+export const mayTrash = (path: string, home = homedir()): boolean => path !== dirname(path) && !isWithin(home, [path]);
+
+/** Puts these into the Trash. Where there is none it fails: nothing is ever deleted for good. */
+export async function trash(paths: string[]): Promise<void> {
+  const all = paths.map(rooted);
+  for (const path of all) {
+    if (!mayTrash(path)) throw new Error("This cannot go to the Trash");
+    if (!(await isThere(path))) throw new Error(`This is not there any more. ${basename(path)}`);
+  }
+  for (let at = 0; at < all.length; at += AT_ONCE) {
+    const some = all.slice(at, at + AT_ONCE);
+    if (process.platform === "darwin") {
+      const said = await answerOf(
+        ["/usr/bin/osascript", "-l", "JavaScript", "-e", MAC_TRASH, ...some],
+        process.env,
+        TRASH_MS,
+      );
+      if (said?.code !== 0 || said.out.trim() !== "")
+        throw new Error(said?.out.trim() || "This could not go to the Trash");
+    } else if (isWindows) {
+      const command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", WINDOWS_TRASH];
+      const said = await answerOf(command, process.env, TRASH_MS, { input: JSON.stringify(some) });
+      if (said?.code !== 0) throw new Error("This could not go to the Recycle Bin");
+    } else {
+      const gio = find("gio");
+      if (!gio) throw new Error("This computer has no Trash. Delete it in a terminal");
+      const said = await answerOf([gio, "trash", "--", ...some], process.env, TRASH_MS);
+      if (said?.code !== 0) throw new Error(said?.text.trim() || "This could not go to the Trash");
+    }
+  }
+}
+
+/** All that is in these, each folder before what is in it. */
+export async function walkDisk(paths: string[]): Promise<DiskTree> {
+  const items: DiskItem[] = [];
+  let left = 0;
+  const add = async (at: string, path: string): Promise<void> => {
+    const about = await lstat(at).catch((error: unknown) => {
+      throw refused(error, basename(at));
+    });
+    if (items.length === MOST_ITEMS) throw new Error("These are too many files at once. Pack them into one first");
+    const { mode, mtimeMs } = about;
+    const known = { path, bytes: 0, version: versionOf(about), mode: mode & 0o777, changed: Math.round(mtimeMs) };
+    if (about.isSymbolicLink()) return void items.push({ ...known, is: "link", link: await readlink(at) });
+    if (about.isFile()) return void items.push({ ...known, is: "file", bytes: about.size });
+    if (!about.isDirectory()) return void left++;
+    items.push({ ...known, is: "folder" });
+    const names = await readdir(at).catch((error: unknown) => {
+      throw refused(error, basename(at));
+    });
+    for (const name of names) if (!name.startsWith(COMING)) await add(join(at, name), `${path}/${name}`);
+  };
+  for (const path of paths) await add(rooted(path), basename(rooted(path)));
+  return { items, left };
+}
+
+/** Some of a file that is still this version, from its beginning to its end. */
+export async function readPiece(path: string, version: string, from: number, bytes: number): Promise<Uint8Array> {
+  const file = await open(rooted(path), "r").catch((error: unknown) => {
+    throw refused(error, basename(path));
+  });
+  try {
+    const about: Stats = await file.stat();
+    if (!about.isFile() || versionOf(about) !== version)
+      throw new Error(`This was changed while it was copied. ${basename(path)}`);
+    const into = new Uint8Array(Math.min(bytes, about.size - from));
+    for (let at = 0; at < into.length;) {
+      const { bytesRead } = await file.read(into, at, into.length - at, from + at);
+      if (bytesRead === 0) throw new Error(`This was changed while it was copied. ${basename(path)}`);
+      at += bytesRead;
+    }
+    return into;
+  } finally {
+    await file.close();
+  }
+}

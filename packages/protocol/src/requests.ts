@@ -5,6 +5,7 @@ import { MOST_APP_TOOLS, MOST_VIEW_STATE, OWN_APPS, viewStateSize } from "./apps
 import { LONGEST_COPY } from "./channels";
 import { COMPUTER_PERMISSIONS } from "./computer-use";
 import { type Config, PREVENT_SLEEP, SYNC_SINCE, TERMINAL_THEMES } from "./config";
+import { SAME_NAMES } from "./disk";
 import type { PushAddress } from "./notices";
 import { scheduledConfig } from "./scheduled";
 import { MOST_ADDRESS, MOST_ICON, siteIn } from "./web";
@@ -170,6 +171,15 @@ const pushAddress = z.object({
 
 /** Absolute paths. */
 const folders = z.array(z.string()).max(20);
+/** From the root of that computer on. */
+const diskPath = z.string().min(1).max(4000);
+const diskPaths = z.array(diskPath).min(1).max(5000);
+/** A place in a picture, from 0 to 1 each way. */
+const part = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) });
+/** What the computers of an account know one of them by. */
+const device = z.string().min(1).max(200);
+/** So much of a file goes from one computer to another at once. */
+export const MOST_PIECE = 1024 * 1024;
 
 /** What a browser can ask of a node, by method. */
 const requestSchemas = {
@@ -405,7 +415,9 @@ const requestSchemas = {
     z.object({ sessionId, kind: z.literal("desktop"), instead }),
     /** The screen of another computer, beside a chat. */
     z.object({ sessionId, kind: z.literal("screen"), of: sessionId, name: z.string().max(200), instead }),
-    z.object({ sessionId, kind: z.literal("file"), path: z.string().min(1), instead }),
+    /** `chosen`: the person found it in a `disk` tab, so it is read wherever it is. Since `BROWSES_SINCE`. */
+    z.object({ sessionId, kind: z.literal("file"), path: z.string().min(1), chosen: z.boolean().optional(), instead }),
+    z.object({ sessionId, kind: z.literal("disk"), path: diskPath, of: device.optional(), instead }),
     /**
      * Each is a new one, but not for a page that has a tab. Without `url` the person says it there. `engine`: as the tab
      * has it that this one was opened from.
@@ -450,6 +462,8 @@ const requestSchemas = {
   "bench/move": z.object({ sessionId, tabId: z.string(), to: z.number().int().min(0) }),
   /** The tab that was closed last comes back to its place, or the one with this id. */
   "bench/reopen": z.object({ sessionId, tabId: z.string().optional() }),
+  /** A `disk` tab shows another folder now, maybe one of another computer. */
+  "bench/go": z.object({ sessionId, tabId: z.string(), path: diskPath, of: device.optional() }),
   /** Takes a tab to another session, or to Global or from there, with what runs in it. Only one that `canSend`. */
   "bench/send": z.object({ sessionId, tabId: z.string(), to: sessionId }),
   /**
@@ -495,6 +509,35 @@ const requestSchemas = {
   }),
   /** The clipboard of that computer, for the page that controls it: puts this there, or gives the text it has. */
   "desktop/clipboard": z.object({ channel, text: z.string().max(LONGEST_COPY).optional() }),
+  /**
+   * Has files follow the pointer on that screen, as if somebody there dragged them, for the page that controls it: its apps
+   * show where they would go. `paths` are of that computer, and with `copies` they are not moved. `names` are files of
+   * another one. Only where `desktop/open` says `files`. It answers whether they do.
+   */
+  "desktop/carry": z.object({
+    channel,
+    files: z.union([
+      z.object({ paths: diskPaths, copies: z.literal(true).optional() }),
+      z.object({
+        names: z
+          .array(z.object({ name: z.string().min(1).max(255), folder: z.literal(true).optional() }))
+          .min(1)
+          .max(5000),
+      }),
+    ]),
+    at: part,
+  }),
+  /**
+   * Lets them go, or gives them up without `at`. `copy`: what gets those of another computer, as in `disk/copy`, to the
+   * folder that the app there names.
+   */
+  "desktop/let_go": z.object({
+    channel,
+    at: part.optional(),
+    copy: z.object({ id: z.string().min(1).max(100), from: device, paths: diskPaths }).optional(),
+  }),
+  /** The files the page drags on that screen, which it goes on dragging by itself: there they are let go of. */
+  "desktop/take": z.object({ channel, at: part }),
   /** The windows on the screen there, the one in front first. */
   "desktop/windows": z.object({}),
   /** A picture of one of them by itself, also where others cover it. */
@@ -852,6 +895,45 @@ const requestSchemas = {
    * folder it works in. Null: nowhere.
    */
   "file/where": z.object({ sessionId, path: z.string().min(1).max(4000) }),
+  /**
+   * The files of the whole computer, for the person: no agent has these. All paths are from the root on. They may do there
+   * what they may in a terminal, so nothing but the system's own rights keeps them from anything.
+   */
+  "disk/places": z.object({}),
+  /** `known`: the version the page has. The answer then waits until there is another, or for a while. */
+  "disk/list": z.object({ path: diskPath, known: z.string().optional() }),
+  /** Files and folders in the home folder with all of these words in their name. */
+  "disk/find": z.object({ text: z.string().trim().min(1).max(200) }),
+  /** What is in a file, as with `file/read`. Of one that no page can show, only its type and size. */
+  "disk/look": z.object({ path: diskPath, within }),
+  "disk/about": z.object({ path: diskPath }),
+  "disk/rename": z.object({ path: diskPath, name: z.string().trim().min(1).max(255) }),
+  "disk/trash": z.object({ paths: diskPaths }),
+  /** To another folder of this computer. Without `same` nothing is done where a name is there already. */
+  "disk/move": z.object({ paths: diskPaths, to: diskPath, same: z.enum(SAME_NAMES).optional() }),
+  /**
+   * Has this computer get files, from another one of the account or from itself, into the folder `to`, or for a chat here
+   * into the folder with what the person sends in it. It goes on without the page. Until all is there, nothing of it is
+   * to be seen by its name.
+   */
+  "disk/copy": z.object({
+    id: z.string().min(1).max(100),
+    from: device.optional(),
+    paths: diskPaths,
+    to: z.union([z.object({ folder: diskPath }), z.object({ chat: sessionId })]),
+    same: z.enum(SAME_NAMES).optional(),
+  }),
+  "disk/stop": z.object({ id: z.string() }),
+  /** The next two are what one computer asks another for that. All that is in these. */
+  "disk/walk": z.object({ paths: diskPaths }),
+  /** Some of a file that is still this `version`, on `channel`, just before the answer. */
+  "disk/piece": z.object({
+    path: diskPath,
+    version: z.string(),
+    from: z.number().int().min(0),
+    bytes: z.number().int().min(1).max(MOST_PIECE),
+    channel,
+  }),
   /** The folders in a folder; without a path, in the home folder. */
   "folder/list": z.object({ path: z.string().optional() }),
   /** Makes an empty folder in the folder `path`, and answers with it. An error says why it did not. */

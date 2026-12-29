@@ -76,6 +76,7 @@ const PARTS = [
   "browser",
   "direct",
   "displays",
+  "file-drag",
   "voice",
   "voice.exe",
   "mac-apps",
@@ -499,6 +500,7 @@ async function tryIt(): Promise<void> {
       for (const name of [
         "veynode",
         "displays",
+        "file-drag",
         "voice",
         "mac-apps",
         "computer/agent-desktop",

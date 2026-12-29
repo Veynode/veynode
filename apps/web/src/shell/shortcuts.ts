@@ -59,7 +59,7 @@ const SHIFTED: typeof SIGNS = { Period: ">", Comma: "<" }
 /** "Shift+Main+K" as this device writes it: ⇧⌘K, or Ctrl+Shift+K. */
 export function written(keys: string, mac: boolean): string {
   const parts = keys.split("+")
-  if (mac) return parts.map((part) => ({ Main: "⌘", Shift: "⇧", Ctrl: "⌃" })[part] ?? part).join("")
+  if (mac) return parts.map((part) => ({ Main: "⌘", Shift: "⇧", Ctrl: "⌃", Alt: "⌥" })[part] ?? part).join("")
   const all = parts.map((part) => (part === "Main" ? "Ctrl" : part))
   return all.toSorted((a, b) => Number(b === "Ctrl") - Number(a === "Ctrl")).join("+")
 }

@@ -5,6 +5,7 @@ import {
   type Config,
   defaultConfig,
   type DesktopSystem,
+  type DiskCopy,
   type FolderIcons,
   type GlobalTabs,
   type McpServerInfo,
@@ -72,6 +73,8 @@ export type NodeView = {
   update: Update | undefined
   /** What agents do there at set times. Undefined until it said so. */
   scheduled: ScheduledTask[] | undefined
+  /** The files that are on their way to it, and for a moment those that have come. */
+  copies: DiskCopy[]
   /** Undefined until it said so. */
   global: GlobalTabs | undefined
   /** What runs beside its chats, some of which may be gone or have nothing any more: see shell/running.ts. Undefined until it said so, and from one before 79. */
@@ -106,6 +109,7 @@ export const nothingYet: NodeView = {
   webEngines: undefined,
   update: undefined,
   scheduled: undefined,
+  copies: [],
   global: undefined,
   running: undefined,
 }
@@ -149,6 +153,7 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
         webEngines: event.webEngines,
         update: event.update,
         scheduled: event.scheduled,
+        copies: event.copies ?? [],
         global: event.global,
         running: event.running,
       }
@@ -179,6 +184,8 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
       return { update: event.update }
     case "scheduled":
       return { scheduled: event.scheduled }
+    case "copies":
+      return { copies: event.copies }
     case "config":
       return { config: wholeConfig(event.config) }
     case "computers":

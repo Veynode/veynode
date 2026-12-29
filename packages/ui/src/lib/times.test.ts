@@ -24,5 +24,10 @@ test("names the day only when it is not today, and the year only when it is anot
     "Dec 26",
   ])
   expect(times.time(at(12, 24, 9))).toBe("Dec 24, 09:00")
+  expect([at(12, 25), at(12, 24), at(12, 23, 23, 59)].map(times.dayAndTime)).toEqual([
+    "Today at 00:00",
+    "Yesterday at 00:00",
+    "Dec 23, 23:59",
+  ])
   expect(times.time(at(12, 24, 9, 0, 2025))).toBe("Dec 24, 2025, 09:00")
 })

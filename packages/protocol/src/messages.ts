@@ -13,6 +13,7 @@ import type {
 import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
 import type { Computer, OnlyControlled, Route } from "./computers";
 import type { Appearance, Config } from "./config";
+import type { DiskAbout, DiskCopy, DiskFolder, DiskFound, DiskPlaces, DiskTree } from "./disk";
 import type { Notice, NoticesLet } from "./notices";
 import type { Size } from "./pictures";
 import type { ChosenIcon, Method, PromptContent } from "./requests";
@@ -106,6 +107,7 @@ export type Results = {
   "bench/open": string;
   "bench/close": null;
   "bench/move": null;
+  "bench/go": null;
   "bench/reopen": string;
   /** The id of the tab there. */
   "bench/send": string;
@@ -117,6 +119,10 @@ export type Results = {
   "terminal/restart": null;
   "desktop/open": DesktopShown;
   "desktop/clipboard": string;
+  "desktop/carry": boolean;
+  /** Whether something took them. `comes`: the copy has begun. */
+  "desktop/let_go": { took: boolean; comes: boolean };
+  "desktop/take": DesktopHeld;
   "desktop/windows": DesktopWindow[];
   "desktop/capture": DesktopPicture;
   "desktop/picture": DesktopPicture;
@@ -225,6 +231,22 @@ export type Results = {
   "file/list": FileListing | null;
   "file/find": FoundFiles;
   "file/where": string | null;
+  "disk/places": DiskPlaces;
+  /** Null: it is still the known version. */
+  "disk/list": DiskFolder | null;
+  "disk/find": DiskFound;
+  "disk/look": FileContent;
+  "disk/about": DiskAbout;
+  /** Where it is now. */
+  "disk/rename": string;
+  "disk/trash": null;
+  /** `same`: these names are there already, and nothing was done yet. `made`: where they are now. */
+  "disk/move": { same: string[]; made: string[] };
+  /** The same. Without any it has begun, and `copies` tells how it goes. */
+  "disk/copy": { same: string[] };
+  "disk/stop": null;
+  "disk/walk": DiskTree;
+  "disk/piece": null;
   "folder/list": Folder;
   "folder/create": Folder;
   "folder/icon": null;
@@ -307,14 +329,17 @@ export type ScreenDisplay = { id: string; name: string };
 export type DesktopMicrophone = { device: string } | { missing: "driver" | "restart" | "speaker" };
 /**
  * `displays`: those to choose from, the main one first, and none where all are shown as one. `display`: the one that is
- * shown. `windows`: `desktop/windows` and `desktop/capture` work there.
+ * shown. `windows`: `desktop/windows` and `desktop/capture` work there, and `files`: `desktop/carry` and `desktop/take`.
  */
 export type DesktopShown = {
   windows?: boolean;
+  files?: boolean;
   system: DesktopSystem;
   displays?: ScreenDisplay[];
   display?: string | undefined;
 };
+/** Files that are dragged there. `folders`: those that are one. */
+export type DesktopHeld = { paths: string[]; folders: string[] };
 /** A window there, for a picture of it. */
 export type DesktopWindow = { id: string; app: string; title: string };
 /** An app that is installed there. `runs`: it is open now. */
@@ -361,6 +386,8 @@ export type NodeMessage =
       /** Undefined from a node before 0.2.0-beta.12, and from one in development. */
       update?: Update | undefined;
       scheduled: ScheduledTask[];
+      /** As the event `copies`. Undefined from a node before 121. */
+      copies?: DiskCopy[] | undefined;
       /** The others of the person's account. Only a page on the computer itself hears of them. */
       computers: Computer[];
       /** The id that those know this one by. Undefined as `computers` is empty, and from a node before 91. */
@@ -399,6 +426,8 @@ export type NodeMessage =
   | { event: "computer_use"; using: ComputerUse | null }
   /** The person at that computer ended what the agent of this session does there. For the computer the session is on. */
   | { event: "computer_use_stopped"; sessionId: string }
+  /** All files that are on their way here, and for a moment those that have come. */
+  | { event: "copies"; copies: DiskCopy[] }
   /** A desktop's channel has ended. `taken`: another page has the control now. */
   | { event: "desktop_closed"; channel: number; taken: boolean }
   | { event: "web_engines"; webEngines: WebEngines }

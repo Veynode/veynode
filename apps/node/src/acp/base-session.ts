@@ -371,10 +371,12 @@ export abstract class BaseSession {
     this.setSession({ icon: icon ?? undefined });
   }
 
-  /** The tab with a file: each has one. */
-  openFile(path: string, instead?: string): string {
+  /** The tab with a file: each has one. `isChosen`: the person found it on the disk, so it is read wherever it is. */
+  openFile(path: string, instead?: string, isChosen = false): string {
     const at = plainPath(resolve(this.session.cwd, path));
-    return this.bench.open({ id: `file-${Bun.hash(at).toString(36)}`, kind: "file", path: at }, instead);
+    const id = `file-${Bun.hash(at).toString(36)}`;
+    if (isChosen) this.bench.change(id, (tab) => (tab.kind === "file" ? { ...tab, brought: true } : tab));
+    return this.bench.open({ id, kind: "file", path: at, ...(isChosen && { brought: true as const }) }, instead);
   }
 
   /** What is in a file, if it may be read here. */

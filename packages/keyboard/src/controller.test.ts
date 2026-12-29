@@ -2158,7 +2158,7 @@ describe("drawn by the browser", () => {
     expect(field.style.caretColor).toBe("transparent");
     expect(getKeyboardState()).toEqual({ up: true, height: 330, lift: 330 });
     advance(32); // it styles all anew, so the first picture goes out before it
-    expect(root().hasAttribute("data-stack-gliding")).toBe(true);
+    expect(root().getAttribute("data-stack-gliding")).toBe("up");
     await landed();
     expect(root().hasAttribute("data-stack-gliding")).toBe(false);
     expect(room()).toBe(330);
@@ -2280,6 +2280,7 @@ describe("drawn by the browser", () => {
     expect(bar.style.willChange).toBe("opacity"); // its layer is kept for the way back
     field.blur();
     advance(16);
+    expect(root().getAttribute("data-stack-gliding")).toBe("down");
     expect(room()).toBe(0);
     expect(slides.map((s) => [s.el.id, s.to])).toEqual([
       ["rows", "translateY(0px)"],

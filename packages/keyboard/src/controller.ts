@@ -12,7 +12,7 @@
  * - `html[data-stack-keyboard]` while it is up, `="bar"` when it is only the bar iOS shows for a hardware one,
  *                              `="leaving"` on its way down where the page follows it frame by frame
  * - `html[data-stack-tight]`   while it leaves less than 200px of the page
- * - `html[data-stack-gliding]` while the browser draws the move: the page is laid out down to the lower of its two ends,
+ * - `html[data-stack-gliding]` (`="up"`, `="down"`) while the browser draws the move: the page is laid out down to the lower of its two ends,
  *                              and a bar slides over that, so what lies under the bar shows below it
  *
  * `StackView` and `SplitView` end their pages above the keyboard by themselves (`avoidKeyboard`).
@@ -928,7 +928,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     };
     const now: Flight = { parts, areas, showCaret };
     flight = now;
-    const tell = (): void => void (flight === now && root.toggleAttribute("data-stack-gliding", true));
+    const tell = (): void => void (flight === now && root.setAttribute("data-stack-gliding", to > 0 ? "up" : "down"));
     // All is styled anew for it: once the first picture is out.
     if (isLate) requestAnimationFrame(() => requestAnimationFrame(tell));
     else tell();

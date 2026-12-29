@@ -105,7 +105,7 @@ html[data-stack-keyboard="bar"] [data-settings="title"] [data-slot="chat-room"] 
   margin-bottom: calc(-1 * var(--talk-below, 0px));
 }
 /* Only towards the edge of the screen it gets paler, and is never gone. Not over the keyboard, where its page ends and the
-   talk does not. */
+   talk does not, nor on the way there and back: it would go with the composer, as a pale band across the talk. */
 [data-settings="title"] [data-slot="chat-compose"] [data-slot="composer-frame"]:not([data-instead])::before {
   top: -12px;
   bottom: calc(-1 * var(--composer-foot));
@@ -116,11 +116,19 @@ html[data-stack-keyboard="bar"] [data-settings="title"] [data-slot="chat-room"] 
   );
   transition: opacity var(--dur-tint) var(--ease-out);
 }
-html[data-stack-keyboard]
+html:is([data-stack-keyboard], [data-stack-gliding])
   [data-settings="title"]
   [data-slot="chat-compose"]
   [data-slot="composer-frame"]:not([data-instead])::before {
   opacity: 0;
+}
+/* Back again as it nears its place, and there before it arrives: the page is laid out then, and what fades would leap. */
+html[data-stack-gliding="down"]
+  [data-settings="title"]
+  [data-slot="chat-compose"]
+  [data-slot="composer-frame"]:not([data-instead])::before {
+  opacity: 1;
+  transition-delay: 120ms;
 }
 /* On its way with the keyboard the composer slides over a talk that goes on below it, and the keyboard is clear glass:
    the ground then reaches down behind that. */

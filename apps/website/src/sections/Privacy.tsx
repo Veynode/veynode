@@ -32,6 +32,11 @@ const ASKS: [who: string, when: string, sees: string][] = [
     "what is listed under “With an account”",
   ],
   [
+    "stun.cloudflare.com",
+    "While much goes between two of your devices, such as a desktop or a file, so that they can reach each other without the gateway, also with one of your own. You can switch that off with Direct connections in the settings of a computer",
+    "your IP address",
+  ],
+  [
     "The push service of your browser, by Apple, Google, Mozilla or Microsoft",
     "Only when you turned notifications on",
     "that there is one, and when. The text is encrypted for your browser",
@@ -266,7 +271,7 @@ export function Privacy() {
         <a href={GITHUB}>the code is open</a>, and if you find something that is not as it says here, write to{" "}
         {mail("privacy")}. A hole in the security goes to {mail("security")}, not into a public issue.
       </p>
-      <p className="soft">Last changed on 28 December 2026.</p>
+      <p className="soft">Last changed on 29 December 2026.</p>
     </main>
   );
 }

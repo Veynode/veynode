@@ -744,3 +744,65 @@ test("a window has its picture in its card, also when the same one was sent twic
   ])
   expect(loosePictures(item).map(([place]) => place)).toEqual([2])
 })
+
+test("of moves with nothing said between them only the last is told, and what stayed behind is not lost", () => {
+  const to = (changed?: true): SessionEntry => ({
+    type: "moved",
+    sessionId: "b",
+    title: "Fix",
+    computer: "Mini",
+    changed,
+  })
+  const from = (...left: string[]): SessionEntry => ({
+    type: "branch",
+    ...{ sessionId: "b", title: "Fix", computer: "Mini", ...(left.length > 0 && { left }) },
+  })
+  const told = (...entries: SessionEntry[]) => {
+    const all = log(...entries)
+    const anew = extend(emptyTimeline, all)
+    // A page that was open meanwhile has the same.
+    const open = all.reduce((timeline, event) => extend(timeline, [event]), emptyTimeline)
+    expect(open.items).toEqual(anew.items)
+    return anew.items.map((item) => (item.kind === "notice" ? item.title : item.kind))
+  }
+  const [on, came] = ["Continued on", "Continued from"]
+  const talk = [prompt, say("Done"), end]
+  expect(told(...talk, to(), from(), to(), from())).toEqual(["prompt", "text", came])
+  expect(told(...talk, to(), from(), ...talk, to())).toEqual(["prompt", "text", came, "prompt", "text", on])
+  // The last one says as much, or not.
+  expect(told(...talk, to(), from(".env"), to(), from(".env", "a"))).toEqual([
+    ...["prompt", "text", came, "Did not come along: .env, a"],
+  ])
+  expect(told(...talk, to(), from(".env"), to(), from("a"), to())).toEqual([
+    ...["prompt", "text", came, "Did not come along: .env", came, "Did not come along: a", on],
+  ])
+  const changed = "Its folder has changed here while it was on its way: that is not there"
+  expect(told(...talk, to(true), from(), to(), from())).toEqual(["prompt", "text", on, changed, came])
+  // Another agent that goes on is told all the same, and so is a chat that another was branched from.
+  const agent: SessionEntry = { type: "agent", agent: "codex", name: "Codex" }
+  expect(told(...talk, to(), agent, from())).toEqual(["prompt", "text", "Codex goes on from here", came])
+  const branch: SessionEntry = { type: "branch", sessionId: "a", title: "First" }
+  expect(told(...talk, branch, to(), from())).toEqual(["prompt", "text", "Branched from", came])
+  // A call from before is still found after that.
+  const call = update({ sessionUpdate: "tool_call", toolCallId: "t", title: "Read", kind: "read", status: "pending" })
+  const over = update({ sessionUpdate: "tool_call_update", toolCallId: "t", status: "completed" })
+  expect(told(prompt, call, to(), from(), over)).toEqual(["prompt", "tool", came])
+})
+
+test("moves are told once too where a part of the log ends between them, and are not taken for each other's over a gap", () => {
+  const to: SessionEntry = { type: "moved", sessionId: "b", title: "Fix", computer: "Mini" }
+  const from: SessionEntry = { type: "branch", sessionId: "b", title: "Fix", computer: "Mini" }
+  const all = log(prompt, say("Done"), end, to, from, to, from)
+  const anew = extend(emptyTimeline, all).items
+  const last = partOf({ events: all.slice(5), earlier: { seq: 6, at: 6000, running: false } })
+  expect(precede(last, { events: all.slice(0, 5) }).items).toEqual(anew)
+
+  // What a page left out is there again as if it had never been.
+  const cut = cutAfter(extend(emptyTimeline, all.slice(0, 5)), 2)
+  const grown = extend(cut, all.slice(5))
+  expect(follow(grown, { events: all.slice(3) }).items).toEqual(anew)
+  // Words are left out between the two that it has.
+  const said = log(prompt, say("Done"), end, to, prompt, say("More", "m2"), end, from)
+  const talk = extend(emptyTimeline, said.slice(0, 7))
+  expect(extend(cutAfter(talk, 3), said.slice(7)).items).toEqual(talk.items.slice(0, 3))
+})

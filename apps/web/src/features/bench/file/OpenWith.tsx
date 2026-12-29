@@ -44,7 +44,9 @@ export function OpenWith({ sessionId, path, file, isMain = false }: OpenWithProp
   const [first] = apps
   if (!first) return null
   const openIn = ({ kind, server, tool }: AppOffer) => mutate({ sessionId, kind, server, tool, file: path })
-  const icon = ({ server }: AppOffer) => <SessionAppIcon sessionId={sessionId} server={server} size={16} />
+  const icon = ({ server }: AppOffer, size: number | "row" = 16) => (
+    <SessionAppIcon sessionId={sessionId} server={server} size={size} />
+  )
   const hasWords = isMain || !phone
   const look = {
     variant: isMain ? "outline" : "ghost",
@@ -76,7 +78,7 @@ export function OpenWith({ sessionId, path, file, isMain = false }: OpenWithProp
       align="end"
       className="w-56"
       button={<Button {...look} aria-label="Open with" title="Open with" />}
-      choices={apps.map((app) => ({ id: idOf(app), name: nameOf(app), icon: icon(app) }))}
+      choices={apps.map((app) => ({ id: idOf(app), name: nameOf(app), icon: icon(app, phone ? "row" : 16) }))}
       value={undefined}
       onChoose={(id) => {
         const app = apps.find((one) => idOf(one) === id)

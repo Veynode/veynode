@@ -1,5 +1,5 @@
 import { SettingButton } from "@veynode/chat"
-import { Picker } from "@veynode/ui"
+import { Picker, useIsMobile } from "@veynode/ui"
 import { ChevronDownIcon } from "lucide-react"
 
 import type { Place } from "../../data/nodes"
@@ -20,6 +20,7 @@ const labelOf = (place: Place) => (isAway(place) ? `${computerName(place)} (not 
 
 /** The computer a new chat works on. One that is not connected is there to see, not to choose. */
 export function ComputerPicker({ places, value, onChange }: ComputerPickerProps) {
+  const phone = useIsMobile()
   return (
     <Picker
       title="Work on"
@@ -27,7 +28,7 @@ export function ComputerPicker({ places, value, onChange }: ComputerPickerProps)
       choices={places.map((place) => ({
         id: place.id ?? HERE,
         name: labelOf(place),
-        icon: <ComputerIcon place={place} size={20} />,
+        icon: <ComputerIcon place={place} size={phone ? "row" : 20} />,
         disabled: isAway(place),
       }))}
       value={value.id ?? HERE}

@@ -108,7 +108,7 @@
      and its sides. How that bar bends what is behind it a page cannot do. */
   --glass: linear-gradient(rgb(253 253 253 / 0.74), rgb(253 253 253 / 0.74));
   --glass-blur: blur(6px) saturate(1.8);
-  /* The line round it, which Safari draws fainter where its glass is brighter than white: chat's `rim.png`. */
+  /* The line round it, which Safari draws fainter where its glass is brighter than white: `styles.css` of chat. */
   --glass-near: 0.055;
   --glass-far: 0.065;
   --glass-side: 0.1;

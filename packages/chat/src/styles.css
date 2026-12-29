@@ -201,7 +201,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   box-shadow: var(--shadow-glass);
 }
 /* On white paper iOS's own glass is brighter than white, all of it a little and its rim more: read from an HDR screenshot
-   of an iPhone, which these numbers are of. A page has no colour for that yet, but a picture may be: rim.png is white of
+   of an iPhone, which these numbers are of. A page has no colour for that yet, but a picture may be: the one below is white of
    1600 nits (PQ), and so little of it is laid over the glass, under the words, that it stays white when the screen has no
    light to spare. A JPEG with a gain map is only white in a background of Safari's. No simulator and no ordinary
    screenshot shows any of it. The dark paper's glass needs none. */
@@ -218,7 +218,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     inset: 0;
     padding: calc(2 * var(--edge-line)) 1.5px;
     border-radius: inherit;
-    background: url("./rim.png");
+    background: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQEAIAAADAAbR1AAAABGNJQ1AJEAABTSMj/gAAABxJREFUeJxjODudtpBh1IJRC0YtGLVg1IKhYAEAdMosPd9ZcegAAAAASUVORK5CYII=");
     /* The light that all of it has, and the rim: a ring without its inside, gone before the sides. That inside must not
        touch the edge there: Safari lets it through in the half pixels of the curve, a row of bright dots. */
     mask:

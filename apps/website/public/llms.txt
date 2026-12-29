@@ -1,6 +1,6 @@
 # Veynode
 
-> One ADE (agentic development environment) for all your computers: run Claude Code, Codex and other coding agents on your Mac, Windows and Linux computers, and work with all of them from any browser or your phone.
+> One workspace for all your computers, with remote desktop and an ADE (agentic development environment): open the desktop of each from a phone or a browser, run Claude Code, Codex and other coding agents on your Mac, Windows and Linux computers, and work with all of them from any browser or your phone.
 
 - Not veynode.app, a hosting service for client websites, and not Veynod. This one is at veynode.com and github.com/Veynode/veynode.
 - Full reference with comparisons, platform limits, install steps and FAQs: https://veynode.com/llms-full.txt

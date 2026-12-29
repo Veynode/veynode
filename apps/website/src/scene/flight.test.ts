@@ -35,7 +35,7 @@ test("the phone leaves from its screen on the desk, and gets to its place", () =
     [212, 449],
     [8, 449],
   ];
-  const [first, last] = [fly("phone", own, home, phone, desk, 0.02), fly("phone", own, home, phone, desk, 1)];
+  const [first, last] = [fly(own, home, phone, desk, 0.02), fly(own, home, phone, desk, 1)];
   corners.forEach(([x, y], n) => {
     const from = at(first, x, y);
     expect(from[0]! + home.x).toBeCloseTo(phone[n]![0], 0);

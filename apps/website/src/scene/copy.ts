@@ -1,8 +1,11 @@
 import { NPM_LINE, POWERSHELL_LINE, SHELL_LINE } from "../parts/Command";
-import { $$, root } from "./dom";
+import { $$, isChinese, root } from "./dom";
 
 const NAMES: Record<string, string> = { [NPM_LINE]: "npm", [SHELL_LINE]: "shell", [POWERSHELL_LINE]: "powershell" };
 const counted = new Set<string>();
+const SAYS = isChinese
+  ? { copy: "复制", copied: "已复制", press: "请按" }
+  : { copy: "Copy", copied: "Copied", press: "Press" };
 
 /** That it was copied, once for each time the page is open, and from which post the visitor came. Totals only: see Privacy.tsx. */
 function count(line: string) {
@@ -20,11 +23,11 @@ export function startCopying() {
       count(button.dataset.copy!);
       try {
         await navigator.clipboard.writeText(button.dataset.copy!);
-        button.textContent = "Copied";
+        button.textContent = SAYS.copied;
       } catch {
-        button.textContent = root.dataset.os === "mac" ? "Press ⌘C" : "Press Ctrl+C";
+        button.textContent = root.dataset.os === "mac" ? `${SAYS.press} ⌘C` : `${SAYS.press} Ctrl+C`;
         getSelection()?.selectAllChildren(button.previousElementSibling!);
       }
-      setTimeout(() => (button.textContent = "Copy"), 1600);
+      setTimeout(() => (button.textContent = SAYS.copy), 1600);
     });
 }

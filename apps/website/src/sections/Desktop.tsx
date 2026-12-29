@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 
 import { Live } from "../parts/Live";
 import { Phone } from "../parts/Phone";
+import { useText } from "../parts/text";
 
 type Box = [left: number, top: number, width: number, height: number];
 /** In percent of the picture. home.py beside key.py cuts the layers, and prints this. */
@@ -15,25 +16,6 @@ const SCREEN = [
   [76.813, 66.994],
   [24.162, 68.85],
 ] as const;
-
-const FACTS = [
-  {
-    title: "Nothing to install",
-    text: "On the phone it is a page in Safari or Chrome. Tap the picture of a computer, and you are on it.",
-  },
-  {
-    title: "A trackpad and keys",
-    text: "Your finger covers nothing. Esc, Ctrl and the arrows are there too, and a pinch looks closer.",
-  },
-  {
-    title: "Step in at any time",
-    text: "Your agents use the same desktop. Touch it, and they keep off until you are done.",
-  },
-  {
-    title: "Mac, Windows and Linux",
-    text: "No port to open and no VPN. All that goes between them is encrypted from end to end.",
-  },
-];
 
 const place = ([left, top, width, height]: Box): CSSProperties => ({
   left: `${left}%`,
@@ -67,6 +49,7 @@ export function Desktop({
   lead?: string | undefined;
   facts?: readonly { title: string; text: string }[] | undefined;
 }) {
+  const t = useText().desktop;
   return (
     <section className={standalone ? "wrap solo" : "wrap"} id="desktop">
       <div className="head">
@@ -80,11 +63,8 @@ export function Desktop({
           </>
         ) : (
           <>
-            <h2>Your computer stays at home. Its desktop comes with you.</h2>
-            <p className="lead">
-              The whole screen on your phone, with a trackpad under it. This one is live: move the pointer, and watch
-              the computer.
-            </p>
+            <h2>{t.title}</h2>
+            <p className="lead">{t.lead}</p>
           </>
         )}
       </div>
@@ -111,12 +91,12 @@ export function Desktop({
           ))}
         </div>
         <Phone>
-          <Live id="desk" shows="desk" label="The desktop of the Mac mini on a phone" isPhone />
+          <Live id="desk" shows="desk" label={t.label} isPhone />
           <i className="finger" aria-hidden="true" />
         </Phone>
       </div>
       <dl>
-        {(facts ?? FACTS).map(({ title, text }) => (
+        {(facts ?? t.facts).map(({ title, text }) => (
           <div key={title}>
             <dt>{title}</dt>
             <dd>{text}</dd>
@@ -125,7 +105,7 @@ export function Desktop({
       </dl>
       {!standalone && (
         <p className="how">
-          <a href="/remote-desktop">How the remote desktop works, and what it needs</a>
+          <a href={t.more[0]}>{t.more[1]}</a>
         </p>
       )}
     </section>

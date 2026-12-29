@@ -153,13 +153,14 @@ function page(node: ReturnType<typeof serve>, of?: string) {
   };
 }
 
-beforeAll(() => {
+function serveOne(port: number, url: string) {
   const gateway = serveGateway({
     ...{ port, host: "127.0.0.1", url, home: folder(), web: undefined },
     ...{ isOpen: true, trustsProxy: false },
   });
   ends.push(gateway.stop);
-});
+}
+beforeAll(() => serveOne(port, url));
 
 test("the computers of an account show each other from anywhere, until one is removed", async () => {
   const [mac, mini] = [computer(), computer()];
@@ -321,4 +322,43 @@ test("a computer that is only controlled is used by the others, and uses and hea
 
   await atMini.ask("account/sign_out", {});
   await atMac.others((all) => all.length === 0);
+});
+
+test("a computer gets files from another one by itself, and a tab reads only what the person chose there", async () => {
+  // The other one lets nobody sign up so often.
+  const own = freePort();
+  const gateway = `http://127.0.0.1:${own}`;
+  serveOne(own, gateway);
+  const [mac, mini] = [computer({ gateway }), computer({ gateway })];
+  const [atMac, atMini] = [page(mac), page(mini)];
+  await Promise.all([atMac.hello(), atMini.hello()]);
+  await atMac.ask("account/sign_up", { email: "files@example.com", password: "correct horse battery" });
+  const { code } = await atMac.ask("account/login_code", {});
+  await atMini.ask("account/join", { code });
+  const [one] = await atMac.others(([one]) => one?.online === true);
+  const [from, to] = [folder(), folder()];
+  const text = "tide\n".repeat(500_000);
+  writeFileSync(join(from, "log.txt"), text);
+
+  const far = page(mac, one!.id);
+  const hello = await far.hello();
+  const { entries } = (await far.ask("disk/list", { path: from }))!;
+  expect(entries.map(({ name }) => name)).toEqual(["log.txt"]);
+
+  const path = join(from, "log.txt");
+  expect(await atMac.ask("disk/copy", { id: "1", from: one!.id, paths: [path], to: { folder: to } })).toEqual({
+    same: [],
+  });
+  const over = await atMac.heard((message) => {
+    if (!("event" in message) || message.event !== "copies") return undefined;
+    return message.copies.find(({ is }) => is !== "going" && is !== "waiting");
+  });
+  expect(over).toMatchObject({ is: "done", made: [join(to, "log.txt")] });
+  expect(await Bun.file(join(to, "log.txt")).text()).toBe(text);
+
+  if (!("event" in hello) || hello.event !== "hello") throw new Error("No hello");
+  const { id: sessionId } = hello.global!.session;
+  await expect(far.ask("file/read", { sessionId, path })).rejects.toThrow("outside");
+  await far.ask("bench/open", { sessionId, kind: "file", path, chosen: true });
+  expect(await far.ask("file/read", { sessionId, path })).toMatchObject({ kind: "text" });
 });

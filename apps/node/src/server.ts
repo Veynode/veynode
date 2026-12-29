@@ -1,5 +1,6 @@
 import {
   type AgentInfo,
+  BROWSES_SINCE,
   GATEWAY_BEFORE,
   type Bench,
   InvalidRequest,
@@ -52,7 +53,7 @@ import { Syncing } from "./acp/syncing";
 import { Sessions } from "./acp/sessions";
 import { InstalledApps } from "./bench/apps";
 import type { Desk } from "./bench/desk";
-import type { Desktop } from "./bench/desktop";
+import type { Desktop, LetGo } from "./bench/desktop";
 import { hasDesktop } from "./bench/displays";
 import { openSoundSettings } from "./bench/microphone-driver";
 import { news } from "./bench/news";
@@ -61,6 +62,10 @@ import type { TerminalClient } from "./bench/terminal-client";
 import { letToFront } from "./bench/web/front";
 import type { WebPages } from "./bench/web/pages";
 import { wslDistros } from "./bench/wsl";
+import { aboutOnDisk, listDisk, lookOnDisk, moveOnDisk, readPiece, renameOnDisk, walkDisk } from "./bench/disk";
+import { findOnDisk } from "./bench/disk-find";
+import { diskPlaces, whereDisks } from "./bench/disks";
+import { keepGone, returnKept, trashKept } from "./bench/trash";
 import { createFolder, listFolders } from "./folders";
 import { Computer } from "./mcp/computer";
 import {
@@ -81,9 +86,11 @@ import { FrontWindow } from "./mcp/front-window";
 import { McpServers, type OwnPrograms } from "./mcp/servers";
 import { SignInTabs } from "./mcp/sign-in-tabs";
 import { isWindows, responsibleProgram, toAllow } from "./programs";
+import { type Copy, Copying } from "./server/copying";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { dial } from "./server/dial";
 import { giveLocalhost, Localhosts } from "./server/localhosts";
+import { Given } from "./server/given";
 import { Notices } from "./server/notices";
 import { type NoticeProgram, SystemNotices } from "./server/system-notices";
 import { isPushService, MOST_PUSHED, pushed, pushTo } from "./server/push";
@@ -153,6 +160,9 @@ const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
 const DESKTOP_SOUND = 8;
 const SYSTEM = isWindows ? "windows" : process.platform === "darwin" ? "mac" : "linux";
 
+/** So long after a piece of a file this computer still stays awake for the next one. */
+const GIVES_MS = 60_000;
+
 const DAY_MS = 86_400_000;
 /** How long ago a session of an agent may have been used to be among the chats. */
 const SYNCED_MS: Record<SyncSince, number> = { week: 7 * DAY_MS, month: 30 * DAY_MS, all: Infinity };
@@ -221,7 +231,7 @@ export type ServerOptions = {
  * a sign-in to an MCP server comes back to an address that only a browser on this computer reaches. The window opens on
  * the screen here.
  */
-const ONLY_HERE = /^(account|window)\/|^server\/sign_in$/;
+const ONLY_HERE = /^(account|window)\/|^server\/sign_in$|^disk\/drag_/;
 
 /** This often the gateway hears that this computer is there. It connects none that did not say so for a day. */
 const CONFIRM_MS = 12 * 3600_000;
@@ -346,6 +356,77 @@ export function serve(options: ServerOptions) {
       void cancel(sessionId).catch(() => {});
     },
   });
+  const copying = new Copying({
+    source: (device) => ({
+      walk: (paths) => others.ask(device, BROWSES_SINCE, "disk/walk", { paths }),
+      piece: (which) => others.askBytes(device, BROWSES_SINCE, "disk/piece", which),
+    }),
+    folderOf: (sessionId) => {
+      sessions.get(sessionId);
+      return store.filesOf(sessionId);
+    },
+    onChange: (copies) => toAll({ event: "copies", copies }),
+    stayAwake: (id, atWork) => awake.set(`copy ${id}`, atWork),
+  });
+  /** The copies of files that only a page has. */
+  const givenOf = new Map<string, Given>();
+  const connectGiven = (one: Given, channel: number, socket: Socket) => {
+    const { hear: type, lost: leave } = one.connect((want) => send(socket, { event: "file_wanted", channel, want }));
+    socket.data.channels.get(channel)?.leave();
+    socket.data.channels.set(channel, { type, leave, resize: () => {}, ack: () => {} });
+  };
+  const beginCopy = async (params: Params<"disk/copy">, socket: Socket): Promise<{ same: string[] }> => {
+    const { id, from } = params;
+    if (typeof from !== "object") return await copying.begin(params as Copy);
+    // Asked for once more, as the connection went before the answer.
+    if (givenOf.has(id)) return { same: [] };
+    const one = new Given(from.items);
+    givenOf.set(id, one);
+    connectGiven(one, from.channel, socket);
+    try {
+      return await copying.begin({ ...params, from: one });
+    } finally {
+      void copying.isThere(id).then(() => givenOf.delete(id));
+    }
+  };
+  /** An app took files that were let go over it. Those that are not here yet come to where it wants them. */
+  const bring = async (
+    { took, folder, settle }: LetGo,
+    copy: Params<"desktop/let_go">["copy"],
+    socket: Socket,
+  ): Promise<{ took: boolean; comes: boolean }> => {
+    if (folder === undefined || !copy) return { took, comes: false };
+    try {
+      await beginCopy({ ...copy, to: { folder }, same: "both" }, socket);
+    } catch (error) {
+      settle(false);
+      throw error;
+    }
+    void copying.isThere(copy.id).then(settle);
+    return { took, comes: true };
+  };
+  /** Another computer gets files from here, and says nothing when it has them all. */
+  let given: Timer | undefined;
+  const staysForGiving = () => {
+    clearTimeout(given);
+    awake.set("gives files", true);
+    given = setTimeout(() => {
+      given = undefined;
+      awake.set("gives files", false);
+    }, GIVES_MS).unref();
+  };
+  let moves = 0;
+  const moveFiles = async ({ id, paths, to, same }: Params<"disk/move">) => {
+    // Asked for once more, as the connection went before the answer.
+    if (copying.has(id)) return { same: [], made: [], comes: true as const };
+    awake.set("moves files", ++moves > 0);
+    try {
+      const { replaced, ...moved } = await moveOnDisk(paths, to, same, (move) => copying.move(id, move));
+      return { ...moved, ...(replaced.length > 0 && { replaced: keepGone(id, replaced) }) };
+    } finally {
+      awake.set("moves files", --moves > 0);
+    }
+  };
   const othersNow = () => others.all(name());
   const localhosts = new Localhosts({
     open: (id) => devices.open(id, server.port!),
@@ -750,7 +831,10 @@ export function serve(options: ServerOptions) {
         localhosts.list().length > 0 ||
         sessions.isDueWithin(DUE_MS) ||
         scheduled.isDueWithin(DUE_MS) ||
-        serversForOthers.isAtWork,
+        serversForOthers.isAtWork ||
+        copying.isAtWork ||
+        moves > 0 ||
+        given !== undefined,
       endsToo: options.updater.endsAll ? async () => sessions.withTerminals(await options.terminals.busy()) : undefined,
       tell: (update) => toAll({ event: "update", update }),
     });
@@ -1082,6 +1166,10 @@ export function serve(options: ServerOptions) {
       sessions.get(params.sessionId).bench.keep(params.tabId);
       return null;
     },
+    "bench/go": ({ sessionId, tabId, path, of }) => {
+      sessions.get(sessionId).bench.go(tabId, path, of);
+      return null;
+    },
     "bench/send": (params) => sessions.sendTab(params.sessionId, params.tabId, params.to),
     "bench/reopen": (params) => sessions.get(params.sessionId).bench.reopen(params.tabId),
     "terminal/create": ({ agent, cwd, wsl }) =>
@@ -1133,6 +1221,22 @@ export function serve(options: ServerOptions) {
       const watching = data.channels.get(params.channel);
       if (!watching) throw new Error("The desktop is not open any more");
       return await desktop.clipboard(watching, params.text);
+    },
+    "desktop/carry": async ({ channel, files, at }, { data }) => {
+      const watching = data.channels.get(channel);
+      if (!watching) throw new Error("The desktop is not open any more");
+      return await desktop.carry(watching, files, at);
+    },
+    "desktop/let_go": async ({ channel, at, copy }, socket) => {
+      const { data } = socket;
+      const watching = data.channels.get(channel);
+      if (!watching) return { took: false, comes: false };
+      return await bring(await desktop.letGo(watching, at), copy, socket);
+    },
+    "desktop/take": async ({ channel, at }, { data }) => {
+      const watching = data.channels.get(channel);
+      if (!watching) throw new Error("The desktop is not open any more");
+      return await desktop.take(watching, at);
     },
     "desktop/windows": () => desktop.windows(),
     "desktop/capture": ({ window }) => desktop.capture(window),
@@ -1443,6 +1547,60 @@ export function serve(options: ServerOptions) {
       }),
     "file/find": (params) => sessions.get(params.sessionId).findFiles(params.text),
     "file/where": (params) => sessions.get(params.sessionId).whereIs(params.path),
+    "disk/places": ({ known }, socket) =>
+      news({
+        look: () => diskPlaces(known),
+        isWanted: () => sockets.has(socket),
+        where: whereDisks,
+        follows: "disk places",
+        known,
+      }),
+    "disk/look": ({ path, within }) => lookOnDisk(path, within),
+    "disk/about": ({ path }) => aboutOnDisk(path),
+    "disk/list": ({ path, known }, socket) =>
+      news({
+        look: () => listDisk(path, known),
+        isWanted: () => sockets.has(socket),
+        where: async () => ({ folders: [path] }),
+        follows: `disk ${path}`,
+        known,
+      }),
+    "disk/find": ({ text, again }) => findOnDisk(text, { again }),
+    "disk/rename": ({ path, name }) => renameOnDisk(path, name),
+    "disk/trash": ({ id, paths }) => trashKept(id, paths),
+    "disk/put_back": ({ id }) => done(returnKept(id)),
+    "disk/move": moveFiles,
+    "disk/copy": beginCopy,
+    "disk/drag_soon": () => {
+      desktop.dragSoon();
+      return null;
+    },
+    "disk/drag_out": async ({ files, copy }, socket) => {
+      const { lifted, ...landed } = await desktop.dragOut(files);
+      return { lifted, ...(await bring(landed, copy, socket)) };
+    },
+    "disk/drag_back": ({ isBack }) => {
+      desktop.dragBack(isBack);
+      return null;
+    },
+    "disk/give": ({ id, channel }, socket) => {
+      const one = givenOf.get(id);
+      if (one) connectGiven(one, channel, socket);
+      return null;
+    },
+    "disk/stop": ({ id }) => {
+      copying.stop(id);
+      return null;
+    },
+    "disk/walk": ({ paths }) => {
+      staysForGiving();
+      return walkDisk(paths);
+    },
+    "disk/piece": async ({ channel, ...piece }, socket) => {
+      staysForGiving();
+      socket.send(packFrame(channel, await readPiece(piece)));
+      return null;
+    },
     "folder/list": (params) => listFolders(params.path),
     "folder/create": (params) => createFolder(params.path, params.name),
     "folder/icon": (params) => {
@@ -1531,9 +1689,11 @@ export function serve(options: ServerOptions) {
       system: SYSTEM,
       hasDesktop: hasDesktop(),
       canPreventSleep: options.holdOffSleep !== undefined,
+      dragsOut: !socket.data.remote && desktop.dragsOut,
       webEngines: pages.engines,
       update: updates?.now,
       scheduled: scheduled.told(),
+      copies: copying.all,
       ...(socket.data.remote ? { computers: [] } : devicesNow()),
       ...(maySitHere(socket) && { localhosts: localhosts.list() }),
     });
@@ -1610,6 +1770,8 @@ export function serve(options: ServerOptions) {
       config.close();
       drafts.close();
       notices.stop();
+      copying.close();
+      clearTimeout(given);
       shots.watch(false);
       tray?.close();
       updates?.stop();

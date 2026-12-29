@@ -43,6 +43,9 @@ import { SoundPanel } from "./SoundPanel"
 import { type ChatBeside, openDesktopAtom, type OpenDesktop } from "./shortcuts"
 import { TouchKeys } from "./TouchKeys"
 import { type Stream, useHands } from "./use-hands"
+import { Shelf } from "../bench/disk/Shelf"
+import { screenKey } from "../bench/disk/transfer"
+import { useFiles } from "./use-files"
 import { useSound } from "./use-sound"
 import type { Audio } from "./wire"
 
@@ -275,6 +278,14 @@ export function Desktop({
     if (takesKeys && matchMedia("(pointer: fine)").matches) field.current?.focus({ preventScroll: true })
   }, [active, isTab])
 
+  const { onOutside } = useFiles({
+    place,
+    frame,
+    canvas,
+    size,
+    screen,
+    drags: active && facts?.files === true,
+  })
   const { held, hold, press, keepDown, roll } = useHands({
     canvas,
     size,
@@ -284,6 +295,7 @@ export function Desktop({
     stream,
     system,
     send: (input) => screen.current?.send(input),
+    onOutside,
     onPoint: view.point,
     onZoom: view.zoom,
     onDrag: setDrags,
@@ -538,6 +550,7 @@ export function Desktop({
       </div>
       <div
         ref={frame}
+        data-takes={placeKey(place)}
         className={`relative min-h-0 flex-1 overflow-clip [-webkit-touch-callout:none] select-none pointer-coarse:m-0 ${full.on ? "" : "mx-3 my-2"} ${
           // The trackpad gets the rest.
           looksActive
@@ -566,6 +579,10 @@ export function Desktop({
           spellCheck={false}
           className="pointer-events-none absolute bottom-1/2 left-1/2 size-px resize-none text-base opacity-0"
         />
+        {/* Over it, or the picture would become smaller for a moment. Most are there before one could read it. */}
+        <div className="absolute inset-x-2 bottom-2 mx-auto max-w-md animate-in overflow-hidden rounded-lg bg-popover shadow-lg delay-500 fill-mode-backwards fade-in empty:hidden">
+          <Shelf tab={screenKey(place)} on={undefined} />
+        </div>
         {!shown && <Spinner className="absolute inset-0 m-auto sideways:text-white" />}
         {shown && (stream === "paused" || place.reach === "reconnecting") && (
           <p className="pointer-events-none absolute inset-0 m-auto flex size-fit animate-in items-center gap-1.5 rounded-full bg-black/65 px-3 py-1 text-xs text-white fade-in">

@@ -1,11 +1,9 @@
 import { useMutation } from "@tanstack/react-query"
-import type { Folder } from "@veynode/protocol"
 import { Button } from "@veynode/ui"
 import { useEffect, useState } from "react"
 
-import type { Place } from "../../data/nodes"
-import { nodeMutation } from "../../data/queries"
-import { folderName } from "./folder-name"
+import type { Place } from "../data/nodes"
+import { nodeMutation } from "../data/queries"
 
 /** Else a folder is there at once. */
 const ASKS_MS = 1_000
@@ -13,7 +11,7 @@ const ASKS_MS = 1_000
 const KEPT = /^\/Users\/[^/]+\/(Desktop|Documents|Downloads|Library)(\/|$)|^\/Volumes\//
 
 /** What macOS calls it, which knows no folders inside. */
-const keptName = (path: string) => KEPT.exec(path)?.[1] ?? folderName(path)
+const keptName = (path: string) => KEPT.exec(path)?.[1] ?? path.split("/").at(-1)
 
 /** The folder about which macOS seems to ask the person now, at that computer: until they answer, nothing comes of it. */
 export function useAskedByMac({ view }: Place, path: string | undefined, isOpening: boolean): string | undefined {
@@ -38,7 +36,7 @@ export function KeptFolder({
   className,
 }: {
   place: Place
-  folder: Folder | undefined
+  folder: { path: string; isKept?: true | undefined } | undefined
   /** See `useAskedByMac`. */
   asks: string | undefined
   className: string

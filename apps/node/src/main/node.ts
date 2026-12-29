@@ -139,6 +139,8 @@ export async function runNode(here: Options): Promise<void> {
   const agentDesktopProgram = hasDesktop() ? agentDesktop() : undefined;
   /** Only a Mac has it. */
   const displays = built("displays");
+  /** The same. */
+  const files = built("file-drag");
   /** On Linux the engine makes a microphone by itself. */
   const voice = built(isWindows ? "voice.exe" : "voice");
   /** The same. */
@@ -229,7 +231,12 @@ export async function runNode(here: Options): Promise<void> {
       home,
       () => findEngine(home, isInstalled ? besideProgram("screen-relay") : undefined),
       holder,
-      hands && { hands, ...(existsSync(displays) && { displays }), ...(existsSync(voice) && { voice }) },
+      hands && {
+        hands,
+        ...(existsSync(displays) && { displays }),
+        ...(existsSync(voice) && { voice }),
+        ...(existsSync(files) && { files }),
+      },
     ),
     macApps: existsSync(macApps) ? macApps : undefined,
     tray:

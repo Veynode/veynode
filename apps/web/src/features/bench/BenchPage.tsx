@@ -14,23 +14,18 @@ import { useTabSteps } from "../../shell/use-shortcuts"
 import { appAskIn } from "./app-ask"
 import { BenchPane } from "./BenchPane"
 import { BenchToggle } from "./BenchToggle"
+import { besideOf } from "./beside"
 import { BlankPage } from "./BlankPage"
 import { carry, land, putBack } from "./carry"
 import { FullButton } from "./FullButton"
-import { type FromAbove, offered, screenOf } from "./kinds"
+import { diskOf, type FromAbove, offered, screenOf } from "./kinds"
 import { appsFrom, offeredApps, placesBeside } from "./offered-apps"
 import { Panes } from "./Panes"
-import { countOf, isSplit, type Layout, MOST_PANES, panesOf, paneWith, type Side, splitOff, stacked } from "./split"
-import { MOVE_TO_CHAT, MOVE_TO_GLOBAL, paramOf } from "./tab-menu"
+import { countOf, fitted, inCorner, sidesFor } from "./split"
+import { MOVE_TO_CHAT, MOVE_TO_GLOBAL, paramOf, splitPlaces } from "./tab-menu"
 import { useBenchZone } from "./use-bench-zone"
 import { useBenchTabs } from "./use-tabs"
 import { LeaveFull } from "./use-talk"
-
-const SIDES: Side[] = ["left", "right", "top", "bottom"]
-
-/** The one in the bench's upper right corner. */
-const inCorner = (layout: Layout): number =>
-  isSplit(layout) ? inCorner(layout.parts[layout.across ? 1 : 0]) : layout.id
 
 /** Beside a session: its tabs, which the node keeps, in one pane or in several. */
 export function BenchPage(fromAbove: FromAbove) {
@@ -53,7 +48,12 @@ export function BenchPage(fromAbove: FromAbove) {
   const hasAgent = session?.agent !== undefined
   const hasDesktop = showsDesktop(place)
   const hasWeb = webEngines !== undefined
-  const offers = offered(config, { hasAgent, hasDesktop, hasWeb })
+  const offers = offered(config, {
+    disk: diskOf(place, { own: place, path: session?.cwd ?? "/" }),
+    hasAgent,
+    hasDesktop,
+    hasWeb,
+  })
   // Without an agent there is no conversation they could belong to.
   const apps = hasAgent ? offeredApps(servers) : []
 
@@ -63,20 +63,13 @@ export function BenchPage(fromAbove: FromAbove) {
   const measured = useRoom(section)
   const room = measured ?? { columns: 1, rows: 1 }
   // Without room for them side by side, they stand one above the other until there is.
-  const drawn = countOf(layout, true) > room.columns ? stacked(layout) : layout
+  const drawn = fitted(layout, room)
   const columns = countOf(drawn, true)
 
   /** Where the tab can get a pane of its own beside this one. */
-  const sidesOf = (tab: string, pane: number) =>
-    SIDES.filter((side) => {
-      const next = splitOff({ layout, used }, tab, pane, side, "blank").layout
-      if (panesOf(next).length > MOST_PANES) return false
-      const fits = countOf(next, true) <= room.columns
-      if (!fits && (side === "left" || side === "right")) return false
-      return countOf(fits ? next : stacked(next), false) <= room.rows
-    })
+  const sidesOf = (tab: string, pane: number) => sidesFor({ layout, used }, tab, pane, room)
   useBenchZone({
-    sessionId,
+    idOf: (held) => (held.sessionId === sessionId ? held.tab.id : undefined),
     panes: box,
     sidesOf,
     onLand: (id, { pane, side }) => (side ? bench.splitOff(id, side, pane) : bench.moveOver(id, pane)),
@@ -109,16 +102,8 @@ export function BenchPage(fromAbove: FromAbove) {
   })
 
   const places = (id: string) => {
-    const from = paneWith({ layout, used }, id)?.id ?? used
-    const sides = sidesOf(id, from)
-    const order = panesOf(layout).map((pane) => pane.id)
-    const next = order[(order.indexOf(from) + 1) % order.length]!
     return [
-      ...(sides.includes("right") ? [{ label: "Split right", onChoose: () => bench.splitOff(id, "right", from) }] : []),
-      ...(sides.includes("bottom")
-        ? [{ label: "Split down", onChoose: () => bench.splitOff(id, "bottom", from) }]
-        : []),
-      ...(next === from ? [] : [{ label: "Move to next pane", onChoose: () => bench.moveOver(id, next) }]),
+      ...splitPlaces({ layout, used }, id, sidesOf, bench),
       ...(bench.canLeave(id)
         ? [
             ...(bench.canGoGlobal(id) ? [{ label: MOVE_TO_GLOBAL, onChoose: () => bench.toGlobal(id) }] : []),
@@ -174,6 +159,7 @@ export function BenchPage(fromAbove: FromAbove) {
                 {({ id }) => {
                   const nth = panes.findIndex((pane) => pane.id === id)
                   const pane = panes[nth]!
+                  const beside = phone ? undefined : besideOf({ layout, used }, id, sidesOf("", id))
                   return (
                     <BenchPane
                       key={id}
@@ -183,6 +169,7 @@ export function BenchPage(fromAbove: FromAbove) {
                       tabs={pane.tabs}
                       front={pane.front}
                       fromAbove={fromAbove}
+                      onBeside={beside && ((tabId) => bench.putBeside(tabId, beside))}
                       back={nth === 0 && back}
                       corner={
                         !phone &&
@@ -267,7 +254,10 @@ function BlankBeside({ session, groups, ...blank }: { session: Session } & Compo
       sessionId,
       of: placeKey(other),
       place: other,
-      offers: showsDesktop(other) && view.global ? [screenOf(view.global.session.id, name)] : [],
+      offers: [
+        ...diskOf(other, { own: place, path: "" }),
+        ...(showsDesktop(other) && view.global ? [screenOf(view.global.session.id, name)] : []),
+      ],
       // Without an agent there is no conversation they could belong to.
       apps: session.agent === undefined ? [] : appsFrom(other, place),
       hasWeb: false,

@@ -2,89 +2,142 @@ import { useMutation } from "@tanstack/react-query"
 import { useMode, usePage } from "@veynode/navigation/react"
 import { canSend, type Params } from "@veynode/protocol"
 import { Spinner } from "@veynode/ui"
-import { type ComponentProps, useRef } from "react"
+import { type ComponentProps, useEffect, useRef } from "react"
 
 import { useNodes, usePlace } from "../../data/node"
 import { isPlaceHeld, showsDesktop } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { NotConnected } from "../../shell/NotConnected"
 import { BackButton } from "../../shell/Page"
+import { useRoom } from "../../shell/Sheet"
 import { useFullScreen } from "../../shell/use-full-screen"
 import { useOpenTabThere } from "../../shell/server-sign-in"
 import { useTabSteps } from "../../shell/use-shortcuts"
+import { besideOf, BesideContext } from "./beside"
 import { BlankPage } from "./BlankPage"
 import { carry, land, putBack } from "./carry"
 import { FullButton } from "./FullButton"
-import { contentOf, type FromAbove, offeredAlone } from "./kinds"
+import { contentOf, diskOf, type FromAbove, offeredAlone } from "./kinds"
 import { useLinks } from "./links"
 import { TabPanel } from "./grid/TabPanel"
 import { offeredApps } from "./offered-apps"
-import { MOVE_TO_CHAT } from "./tab-menu"
+import { Panes } from "./Panes"
+import { fitted, inCorner, sidesFor } from "./split"
+import { MOVE_TO_CHAT, paramOf, splitPlaces } from "./tab-menu"
+import { useBenchZone } from "./use-bench-zone"
 import { TabBar } from "./TabBar"
 import { type GlobalTab, isBlank, useGlobalTabs, useBringGlobalTab } from "./use-global"
 
-/** The tabs that belong to no chat, as a browser has them: those of all computers in one strip. */
+/** The tabs that belong to no chat, as a browser has them: those of all computers in one strip, or in several panes. */
 export function GlobalPage(fromAbove: FromAbove) {
   const { backTo, goBack, active } = usePage()
   const phone = useMode() === "stack"
   const navigator = useAppNavigator()
-  const { tabs, front, isComing, ...global } = useGlobalTabs()
-  useTabSteps(
-    tabs.map(({ key }) => key),
-    front?.key,
-    active,
-    global.select,
-  )
+  const { tabs, front, isComing, panes, layout, used, ...global } = useGlobalTabs()
+  useTabSteps(panes.find(({ id }) => id === used)?.tabs.map(({ key }) => key) ?? [], front?.key, active, global.select)
   const full = useFullScreen(active && !phone && tabs.length > 0)
-  /** The tab that is held outside the strip. */
+  /** The tab that is held outside the strips. */
   const held = useRef<string>(undefined)
+  const page = useRef<HTMLDivElement>(null)
+  const room = useRoom(page, true) ?? { columns: 1, rows: 1 }
+  const drawn = fitted(layout, room)
+  const sidesOf = (key: string, pane: number) =>
+    global.canSplit(key, pane) ? sidesFor({ layout, used }, key, pane, room) : []
+  useBenchZone({
+    idOf: ({ sessionId, tab }) =>
+      isBlank(tab.id) ? tab.id : tabs.find(({ key }) => key === paramOf(sessionId, tab.id))?.key,
+    panes: page,
+    sidesOf,
+    onLand: (key, { pane, side }) => (side ? global.splitOff(key, side, pane) : global.moveOver(key, pane)),
+  })
+  const links = useLinks(front?.sessionId ?? "")
+  const use = (pane: number) => {
+    const key = panes.find(({ id }) => id === pane)?.front?.key
+    if (used !== pane && key !== undefined) global.select(key)
+  }
+  // As in BenchPage: a press in an App or a web page is not told, but that the focus went there.
+  useEffect(() => {
+    const left = () => {
+      const { activeElement } = document
+      const pane = activeElement?.matches("iframe") && activeElement.closest<HTMLElement>("[data-pane]")
+      const web = activeElement?.matches("webview") && tabs.find(({ tab }) => activeElement.id === tab.id)
+      if (web && web.key !== front?.key) return global.select(web.key)
+      if (pane) use(Number(pane.dataset.pane))
+    }
+    window.addEventListener("blur", left)
+    return () => window.removeEventListener("blur", left)
+  })
+  const places = (key: string) => [
+    ...splitPlaces({ layout, used }, key, sidesOf, global),
+    ...(tabs.some((one) => one.key === key && canSend(one.tab))
+      ? [{ label: MOVE_TO_CHAT, onChoose: () => navigator.openOverlay("move-tab", { param: key }) }]
+      : []),
+  ]
   return (
     <div
-      data-pane=""
+      ref={page}
       data-full-view={full.on ? "" : undefined}
-      className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background"
-      onClick={useLinks(front?.sessionId ?? "")}
+      className="relative flex h-full min-h-0 min-w-0 flex-1 bg-background"
+      onClick={links}
     >
-      <TabBar
-        label="Tabs"
-        about={undefined}
-        back={phone && backTo && <BackButton onClick={goBack} />}
-        corner={!phone && tabs.length > 0 && <FullButton {...full} />}
-        tabs={tabs}
-        active={front?.key}
-        canReopen={global.canReopen}
-        onNew={global.addBlank}
-        onSelect={global.select}
-        onClose={global.close}
-        onMove={global.move}
-        onReopen={global.reopen}
-        places={
-          phone
-            ? undefined
-            : (key) =>
-                !tabs.some((one) => one.key === key && canSend(one.tab))
-                  ? []
-                  : [{ label: MOVE_TO_CHAT, onChoose: () => navigator.openOverlay("move-tab", { param: key }) }]
-        }
-        onCarry={
-          phone
-            ? undefined
-            : (key, at) => {
-                const one = at && tabs.find((tab) => tab.key === key)
-                held.current = one?.key
-                if (one) carry(one, at)
-                else putBack()
-              }
-        }
-        onLand={() => land(() => held.current !== undefined && global.letGo(held.current))}
-      />
-      {isComing ? (
-        <Waiting />
-      ) : front && !isBlank(front.key) ? (
-        <InTab {...front} key={front.key} fromAbove={fromAbove} />
-      ) : (
-        <Blank onReopen={tabs.length === 0 && global.canReopen ? global.reopen : undefined} />
-      )}
+      <Panes layout={drawn} onResize={global.resize}>
+        {({ id }) => {
+          const nth = panes.findIndex((pane) => pane.id === id)
+          const { tabs: its = [], front: shown } = panes[nth] ?? {}
+          const beside = phone ? undefined : besideOf({ layout, used }, id, sidesOf("", id))
+          return (
+            <div
+              key={id}
+              data-pane={id}
+              className="flex min-h-0 min-w-0 flex-1 flex-col"
+              onPointerDownCapture={() => use(id)}
+              onFocusCapture={() => use(id)}
+            >
+              <TabBar
+                label={panes.length === 1 ? "Tabs" : `Pane ${nth + 1}`}
+                about={undefined}
+                back={nth === 0 && phone && backTo && <BackButton onClick={goBack} />}
+                corner={!phone && tabs.length > 0 && id === inCorner(drawn) && <FullButton {...full} />}
+                tabs={its}
+                active={shown?.key}
+                canReopen={global.canReopen}
+                onNew={global.addBlank}
+                onUse={() => use(id)}
+                onSelect={global.select}
+                onClose={global.close}
+                onMove={global.move}
+                onReopen={global.reopen}
+                places={phone ? undefined : places}
+                onCarry={
+                  phone
+                    ? undefined
+                    : (key, at) => {
+                        const one = at && tabs.find((tab) => tab.key === key)
+                        held.current = one?.key
+                        if (one) carry(one, at)
+                        else putBack()
+                      }
+                }
+                onLand={() => land(() => held.current !== undefined && global.letGo(held.current))}
+              />
+              <div data-content="" className="flex min-h-0 flex-1 flex-col">
+                {isComing && id === used ? (
+                  <Waiting />
+                ) : shown && !isBlank(shown.key) ? (
+                  <BesideContext
+                    key={shown.key}
+                    value={beside && ((tabId) => global.putBeside(paramOf(shown.sessionId, tabId), beside))}
+                  >
+                    <InTab {...shown} fromAbove={fromAbove} />
+                  </BesideContext>
+                ) : (
+                  <Blank onReopen={tabs.length === 0 && global.canReopen ? global.reopen : undefined} />
+                )}
+              </div>
+            </div>
+          )
+        }}
+      </Panes>
     </div>
   )
 }
@@ -132,7 +185,7 @@ function Blank({ onReopen }: Pick<ComponentProps<typeof BlankPage>, "onReopen">)
           return {
             sessionId,
             place: those.length > 1 ? place : undefined,
-            offers: offeredAlone({ hasDesktop: showsDesktop(place), hasWeb }),
+            offers: offeredAlone({ disk: diskOf(place), hasDesktop: showsDesktop(place), hasWeb }),
             apps: offeredApps(place.view.servers, true),
             hasWeb,
           }

@@ -67,7 +67,7 @@ export function useFrontWindow(startNew: () => void) {
       await isThere
       return words ? attachPictured({ app, text: words }, await made).slice(0, 1) : []
     })
-    void shown.then(([one]) => unsent.addComing(chat, app, whole, one)).catch(() => {})
+    void shown.then(([one]) => unsent.addComing(chat, app, whole, one ? { to: one } : {})).catch(() => {})
   })
 
   useEffect(() => {

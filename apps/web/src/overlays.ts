@@ -60,6 +60,27 @@ export const overlays = {
   "desktop-shortcuts": {
     view: later(async () => (await import("./features/desktop/ShortcutsDialog")).ShortcutsDialog, WAITING),
   },
+  "disk-about": { view: later(async () => (await import("./features/bench/disk/dialogs")).DiskAboutDialog, WAITING) },
+  "disk-several": {
+    view: later(async () => (await import("./features/bench/disk/dialogs")).DiskSeveralDialog, WAITING),
+  },
+  "disk-look": { view: later(async () => (await import("./features/bench/disk/dialogs")).DiskLookDialog, WAITING) },
+  "disk-go": {
+    view: later(async () => (await import("./features/bench/disk/dialogs")).DiskGoDialog, WAITING),
+    alert: true,
+  },
+  "disk-find": { view: later(async () => (await import("./features/bench/disk/dialogs")).DiskFindDialog, WAITING) },
+  "disk-folder": {
+    view: later(async () => (await import("./features/bench/disk/dialogs")).DiskFolderDialog, WAITING),
+    alert: true,
+  },
+  "disk-rename": {
+    view: later(async () => (await import("./features/bench/disk/dialogs")).DiskRenameDialog, WAITING),
+    alert: true,
+  },
+  "disk-move": { view: later(async () => (await import("./features/bench/disk/MoveDialog")).DiskMoveDialog, WAITING) },
+  "disk-send": { view: later(async () => (await import("./features/bench/disk/dialogs")).DiskSendDialog, WAITING) },
+  "same-names": { view: later(async () => (await import("./features/bench/disk/dialogs")).SameNamesDialog, WAITING) },
   "file-media": {
     view: later(async () => (await import("./features/bench/file/FileMedia")).FileMediaOverlay, null),
     bare: true,

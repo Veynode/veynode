@@ -52,7 +52,7 @@ const MOST_RECALLED = 100;
 const MOST_RECALLED_CHATS = 5;
 
 /** What Global can open by itself. An App only by its entry: the others are of a conversation. */
-const ALONE: ReadonlySet<Params<"bench/open">["kind"]> = new Set(["entry", "web", "terminal", "desktop"]);
+const ALONE: ReadonlySet<Params<"bench/open">["kind"]> = new Set(["entry", "web", "terminal", "desktop", "disk"]);
 
 /**
  * A chat as the node finds it when it starts. What it did in the background ended with the node, and one from before the
@@ -638,7 +638,8 @@ export class Sessions {
   openTab(params: Params<"bench/open">, isAway = false): string | Promise<string> {
     const session = this.get(params.sessionId);
     const { bench, apps, terminals } = session;
-    if (session === this.global && !ALONE.has(params.kind)) throw new Error("This needs a chat");
+    const isChosen = params.kind === "file" && params.chosen === true;
+    if (session === this.global && !ALONE.has(params.kind) && !isChosen) throw new Error("This needs a chat");
     if (params.kind === "blank") return bench.open({ id: `blank-${crypto.randomUUID()}`, kind: "blank" });
     if (params.kind === "own") {
       const { app, instead } = params;
@@ -651,7 +652,12 @@ export class Sessions {
       const { of, name, instead } = params;
       return bench.open({ id: `screen-${of}`, kind: "screen", of, name }, instead);
     }
-    if (params.kind === "file") return session.openFile(params.path, params.instead);
+    if (params.kind === "disk") {
+      const { path, of, instead } = params;
+      const tab = { id: `disk-${crypto.randomUUID()}`, kind: "disk", path, ...(of !== undefined && { of }) } as const;
+      return bench.open(tab, instead);
+    }
+    if (params.kind === "file") return session.openFile(params.path, params.instead, isChosen);
     if (params.kind === "terminal") {
       const { instead, signsInTo } = params;
       if (signsInTo === undefined)

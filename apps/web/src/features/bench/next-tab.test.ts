@@ -9,6 +9,12 @@ test("the tab to the right comes to the front, or the last one", () => {
   expect(nextTab(["a"], "a", ["a"])).toBeUndefined()
 })
 
+test("who closes a tab is back in the one they were in before", () => {
+  expect(nextTab(["a", "b", "c"], "b", ["b"], ["b", "a", "c"])).toBe("a")
+  expect(nextTab(["a", "b", "c"], "b", ["b", "a"], ["b", "a", "gone"])).toBe("c")
+  expect(nextTab(["a", "b", "c"], "a", ["b"], ["a", "b", "c"])).toBe("a")
+})
+
 test("a tab is dropped before the same one, whatever is not shown between them", () => {
   const [all, shown] = [
     ["a", "hidden", "b", "c"],

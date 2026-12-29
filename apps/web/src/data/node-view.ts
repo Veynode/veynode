@@ -5,6 +5,7 @@ import {
   type Config,
   defaultConfig,
   type DesktopSystem,
+  type DiskCopy,
   type FolderIcons,
   type GlobalTabs,
   type Localhost,
@@ -61,11 +62,13 @@ export type NodeView = {
   hasDesktop: boolean | undefined
   /** Not where the system has nothing for it, nor where Veynode is too old to have the setting. */
   canPreventSleep: boolean
+  /** Whether files can be dragged out of this page to the apps there: only on that computer itself. */
+  dragsOut: boolean
   /** The others of the person's account, told only to its own pages. */
   computers: Computer[]
   /** The id that those know it by. */
   here: string | undefined
-  /** What of others is at its `localhost` now. Told only to who may sit at it, and by none before 126. */
+  /** What of others is at its `localhost` now. Told only to who may sit at it, and by none before 127. */
   localhosts: Localhost[]
   /** That computer is only controlled. Told only to its own pages. */
   controlled: OnlyControlled | undefined
@@ -75,6 +78,8 @@ export type NodeView = {
   update: Update | undefined
   /** What agents do there at set times. Undefined until it said so. */
   scheduled: ScheduledTask[] | undefined
+  /** The files that are on their way to it, and for a moment those that have come. */
+  copies: DiskCopy[]
   /** Undefined until it said so. */
   global: GlobalTabs | undefined
   /** What runs beside its chats, some of which may be gone or have nothing any more: see shell/running.ts. Undefined until it said so, and from one before 79. */
@@ -103,6 +108,7 @@ export const nothingYet: NodeView = {
   system: undefined,
   hasDesktop: undefined,
   canPreventSleep: false,
+  dragsOut: false,
   computers: [],
   here: undefined,
   localhosts: [],
@@ -110,6 +116,7 @@ export const nothingYet: NodeView = {
   webEngines: undefined,
   update: undefined,
   scheduled: undefined,
+  copies: [],
   global: undefined,
   running: undefined,
 }
@@ -147,6 +154,7 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
         system: event.system,
         hasDesktop: event.hasDesktop,
         canPreventSleep: event.canPreventSleep ?? false,
+        dragsOut: event.dragsOut ?? false,
         computers: event.computers,
         here: event.here,
         localhosts: event.localhosts ?? [],
@@ -154,6 +162,7 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
         webEngines: event.webEngines,
         update: event.update,
         scheduled: event.scheduled,
+        copies: event.copies ?? [],
         global: event.global,
         running: event.running,
       }
@@ -184,6 +193,8 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
       return { update: event.update }
     case "scheduled":
       return { scheduled: event.scheduled }
+    case "copies":
+      return { copies: event.copies }
     case "config":
       return { config: wholeConfig(event.config) }
     case "computers":

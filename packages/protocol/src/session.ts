@@ -377,6 +377,11 @@ type AnyTab =
   | { id: string; kind: "details" }
   /** What is in the session's folder. */
   | { id: string; kind: "files" }
+  /**
+   * A folder anywhere on one of the person's computers. `of`: what the others of the account know that one by. Undefined:
+   * the computer the tab is on. Since `BROWSES_SINCE`.
+   */
+  | { id: string; kind: "disk"; path: string; of?: string | undefined }
   /** The screen of the session's computer. */
   | { id: string; kind: "desktop" }
   /**
@@ -414,7 +419,13 @@ type AnyTab =
 
 /** Whether it can go to another session, or to Global. The other kinds are about the session they are beside. */
 export const canMove = ({ kind }: BenchTab): boolean =>
-  kind === "app" || kind === "web" || kind === "terminal" || kind === "file" || kind === "desktop" || kind === "screen";
+  kind === "app" ||
+  kind === "web" ||
+  kind === "terminal" ||
+  kind === "file" ||
+  kind === "disk" ||
+  kind === "desktop" ||
+  kind === "screen";
 
 /** Whether it can go there now. A sign-in stays where no agent is, which would have the tab beside its session. */
 export const canSend = (tab: BenchTab): boolean => canMove(tab) && !(tab.kind === "web" && tab.signIn);
@@ -424,7 +435,7 @@ export type TabSignIn = { server: string; is: "going" | "done" | "over" };
 
 /** Whether something goes on in it, or may, while nobody looks. The other kinds only show what is there. */
 export const canRun = ({ kind }: BenchTab): boolean =>
-  kind !== "blank" && kind !== "details" && kind !== "files" && kind !== "file";
+  kind !== "blank" && kind !== "details" && kind !== "files" && kind !== "file" && kind !== "disk";
 
 /**
  * What runs beside a chat, for the pages that do not have it open: what its agent does in the background, and the tabs

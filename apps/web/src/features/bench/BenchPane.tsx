@@ -2,6 +2,7 @@ import type { BenchTab, Session } from "@veynode/protocol"
 import type { ComponentProps, ReactNode } from "react"
 
 import { usePlace } from "../../data/node"
+import { BesideContext } from "./beside"
 import { contentOf, type FromAbove } from "./kinds"
 import { useLinks } from "./links"
 import { TabPanel } from "./grid/TabPanel"
@@ -18,6 +19,7 @@ export function BenchPane({
   notice,
   empty,
   onUse,
+  onBeside,
   ...bar
 }: {
   id: number
@@ -30,6 +32,8 @@ export function BenchPane({
   empty: ReactNode
   /** The person does something in it. */
   onUse: () => void
+  /** Puts a new tab next to it, where there is room. */
+  onBeside: ((tabId: string) => void) | undefined
 } & Omit<ComponentProps<typeof TabBar>, "about" | "tabs" | "active">) {
   const { node } = usePlace(session.id)
   const changes = useGit(
@@ -46,6 +50,7 @@ export function BenchPane({
     >
       <TabBar
         {...bar}
+        onUse={onUse}
         about={session.id}
         tabs={tabs.map((tab) => ({
           key: tab.id,
@@ -64,7 +69,7 @@ export function BenchPane({
       >
         {front && front.kind !== "blank" ? (
           <TabPanel key={front.id} sessionId={session.id} tab={front}>
-            {contentOf(front, session, fromAbove)}
+            <BesideContext value={onBeside}>{contentOf(front, session, fromAbove)}</BesideContext>
           </TabPanel>
         ) : (
           empty

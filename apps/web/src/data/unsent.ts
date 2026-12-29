@@ -87,9 +87,17 @@ export const unsent = {
     added(chat, await made, from)
   },
 
-  /** What is on its way to go along with the next words. They wait for it. `to`: it takes the place of that one. */
-  async addComing(chat: string, name: string, coming: Promise<Attachment[]>, to?: Attachment): Promise<void> {
-    const one = { name, giveUp: () => {}, to }
+  /**
+   * What is on its way to go along with the next words. They wait for it. `to`: it takes the place of that one.
+   * `giveUp`: the person does not want it any more.
+   */
+  async addComing(
+    chat: string,
+    name: string,
+    coming: Promise<Attachment[]>,
+    { to, giveUp = () => {} }: { to?: Attachment; giveUp?: () => void } = {},
+  ): Promise<void> {
+    const one = { name, giveUp, to }
     unsent.change(chat, (now) => (now.starting ? now : { ...now, reading: [...now.reading, one] }))
     /** It may have been moved meanwhile. */
     const where = () => [...unsent.all()].find(([, { reading }]) => reading.includes(one))?.[0] ?? chat

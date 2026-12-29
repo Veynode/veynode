@@ -15,7 +15,7 @@ import {
 } from "@veynode/ui"
 import { MessageResponse } from "@veynode/ui/markdown"
 import { useMode, usePage } from "@veynode/navigation/react"
-import { heightSample, VirtualList, type VirtualListHandle, type VirtualListPosition } from "@veynode/virtual-list"
+import { VirtualList, type VirtualListHandle, type VirtualListPosition } from "@veynode/virtual-list"
 import { CheckIcon, CodeIcon, CopyIcon, EyeIcon, PencilIcon, SearchIcon } from "lucide-react"
 import { lazy, type RefObject, Suspense, useEffect, useMemo, useRef, useState } from "react"
 
@@ -29,6 +29,7 @@ import { EditFile } from "./EditFile"
 import { FileBar, type FileProps } from "./FileBar"
 import { FilePicture } from "./FilePicture"
 import { FindInFile } from "./FindInFile"
+import { LINE, lineHeight, lineSamples } from "./line-heights"
 import { linesOf } from "./places"
 import { Readable } from "./Readable"
 import { isSvg, svgSrc } from "./svg"
@@ -287,22 +288,7 @@ const reached = new WeakSet<Pointed>()
 /** In px: some lines before the one that is pointed at. So it is in the upper third, also on a phone on its side. */
 const ABOVE = 80
 
-/** The widest letter. */
-const SAMPLE = "W".repeat(20)
-const samplesOf = () => ({
-  row: heightSample(<CodeLine no={1} text="0" />),
-  text: {
-    node: <CodeLine no={1} text={SAMPLE} />,
-    read: (drawn: HTMLElement) => {
-      const text = drawn.querySelector('[data-slot="code-text"]')!
-      return {
-        room: text.getBoundingClientRect().width,
-        letter: text.firstElementChild!.getBoundingClientRect().width / SAMPLE.length,
-      }
-    },
-  },
-})
-const samples = { code: samplesOf(), prose: samplesOf() }
+const samples = { code: lineSamples(), prose: lineSamples() }
 
 type LinesProps = {
   id: string
@@ -348,13 +334,8 @@ function Lines({ id, path, text, pointed, list }: LinesProps) {
         // As `data-row` has it.
         keyOf={({ id }) => String(id)}
         samples={isProse(path) ? samples.prose : samples.code}
-        // Letters of other scripts are not all as wide as these, and where a line breaks only the browser knows.
-        height={(line, _width, by) => {
-          const long = line.text.replaceAll("\t", "    ")
-          const isPlain = /^[ -~]*$/.test(long) && long.length * by.text.letter < by.text.room
-          return isPlain ? by.row : undefined
-        }}
-        estimate={20}
+        height={lineHeight}
+        estimate={LINE}
         defaultPosition={opensAt}
         onPositionChange={(at) => (at ? left.set(id, at) : left.delete(id))}
       >

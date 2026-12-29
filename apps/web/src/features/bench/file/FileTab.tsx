@@ -4,6 +4,7 @@ import { fileSticker } from "@veynode/ui"
 import { lazy, Suspense, useEffect, useMemo, useRef } from "react"
 
 import { useFileDraft } from "../../../data/file-drafts"
+import { sourceOfChat } from "../../../data/media"
 import { Empty } from "../../../shell/Page"
 import { callsOn, editingCalls, outputText } from "../chat-edits"
 import { Pending } from "../Pending"
@@ -15,15 +16,19 @@ import { FileBar, type FileProps } from "./FileBar"
 import { FileMedia } from "./FileMedia"
 import { FilePicture, srcOf } from "./FilePicture"
 import { OpenWith } from "./OpenWith"
-import { mediaIn, noPreview, showsWorkbook } from "./no-preview"
+import { mediaIn, noPreview, type ReadAs, readIn } from "./no-preview"
 import { SaveFile } from "./SaveFile"
 import { tooLarge } from "./saved-as"
 import { asText } from "./svg"
 import { TextFile } from "./TextFile"
 import { useEditing } from "./use-editing"
 
-/** What reads a spreadsheet only loads with the first one. */
-const WorkbookFile = lazy(() => import("./sheet/WorkbookFile"))
+/** What reads one of these only loads with the first one. */
+const READERS = {
+  workbook: lazy(() => import("./sheet/WorkbookFile")),
+  pdf: lazy(() => import("./pdf/PdfFile")),
+  zip: lazy(() => import("./archive/ZipFile")),
+} satisfies Record<ReadAs, unknown>
 
 /** A file on the chat's computer, as it is there now: also after a command or the person has changed it. */
 export function FileTab(props: FileProps) {
@@ -37,9 +42,9 @@ export function FileTab(props: FileProps) {
   if (!ready) return <Nothing {...props} />
   if (!read || !data) return <Nothing {...props} error={error} />
   if (data.kind === "missing") return <Gone {...props} />
-  const isWorkbook = showsWorkbook(data, path)
+  const inside = readIn(data, path)
   const media = mediaIn(data, path)
-  const isShown = data.kind !== "other" || isWorkbook || media !== undefined
+  const isShown = data.kind !== "other" || inside !== undefined || media !== undefined
   const saving = { sessionId: session.id, path, file: read }
   const limit = tooLarge(data)
   const file = {
@@ -54,7 +59,7 @@ export function FileTab(props: FileProps) {
       </>
     ),
   }
-  if (data.kind === "text")
+  if (data.kind === "text" && !inside)
     return (
       <TextFile
         {...file}
@@ -78,17 +83,27 @@ export function FileTab(props: FileProps) {
         <FileMedia sessionId={session.id} path={path} file={media} />
       </>
     )
+  if (inside) {
+    const Reader = READERS[inside.as]
+    const waits = <Pending sessionId={session.id} />
+    return (
+      <>
+        <FileBar {...file} />
+        <Suspense fallback={waits}>
+          <Reader
+            source={sourceOfChat(session.id, path, inside.version, inside.bytes)}
+            waits={waits}
+            instead={instead}
+          />
+        </Suspense>
+      </>
+    )
+  }
   if (data.kind === "other")
     return (
       <>
         <FileBar {...file} />
-        {isWorkbook ? (
-          <Suspense fallback={<Pending sessionId={session.id} />}>
-            <WorkbookFile sessionId={session.id} path={path} file={data} instead={instead} />
-          </Suspense>
-        ) : (
-          instead(noPreview(data, path))
-        )}
+        {instead(noPreview(data, path))}
       </>
     )
   return (

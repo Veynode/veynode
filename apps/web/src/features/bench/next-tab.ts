@@ -1,7 +1,17 @@
-/** The tab that comes to the front when these close: the one to the right of the one in front, or the last. */
-export function nextTab(tabs: readonly string[], front: string | undefined, closing: readonly string[]) {
+/**
+ * The tab that comes to the front when these close: the one the person was in before (`recent`, the last one first). If
+ * they were in none of those that are left, it is the one to the right of the one in front, or the last.
+ */
+export function nextTab(
+  tabs: readonly string[],
+  front: string | undefined,
+  closing: readonly string[],
+  recent: readonly string[] = [],
+) {
   const left = tabs.filter((id) => !closing.includes(id))
   if (front === undefined || !closing.includes(front)) return front
+  const before = recent.find((id) => left.includes(id))
+  if (before !== undefined) return before
   return tabs.slice(tabs.indexOf(front)).find((id) => left.includes(id)) ?? left.at(-1)
 }
 

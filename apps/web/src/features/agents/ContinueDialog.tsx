@@ -14,7 +14,7 @@ import {
   Sticker,
   SwitchAction,
 } from "@veynode/ui"
-import { useAtom } from "jotai"
+import { useAtom, useAtomValue } from "jotai"
 import { useState } from "react"
 
 import { useAnySession } from "../../data/node"
@@ -26,7 +26,7 @@ import { useWhyMissing } from "../../shell/use-session-of"
 import { tabIn } from "../bench/tab-menu"
 import { computerInWords, computerName, folderName } from "./folder-name"
 import { FolderChoices } from "./FolderPicker"
-import { bringsEnvAtom, installsAtom } from "./move-choices"
+import { bringsEnvAtom, installsAtom, targetAtom } from "./move-choices"
 import { placesQuery } from "./queries"
 import { NAMES } from "./SessionActions"
 import { useContinue } from "./use-continue"
@@ -97,8 +97,10 @@ type ChoicesProps = {
 
 function Choices({ session, move, place, close }: ChoicesProps) {
   const [asks, setAsks] = useState<"folder" | "agent">()
-  const [near, setNear] = useState<string>()
-  const [wanted, setInto] = useState<Params<"session/move">["into"]>()
+  const target = useAtomValue(targetAtom)
+  const chosen = target?.sessionId === session.id ? target : undefined
+  const [near, setNear] = useState(chosen?.near)
+  const [wanted, setInto] = useState<Params<"session/move">["into"] | undefined>(chosen?.into)
   const { agents, sessions } = place.view
   const [chosenAgent, setChosenAgent] = useState<string>()
   const agentName = move.here.view.agents.find(({ id }) => id === session.agent)?.name ?? "its agent"

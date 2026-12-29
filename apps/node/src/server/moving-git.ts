@@ -41,15 +41,18 @@ const NOBODY = Object.fromEntries(
   ]),
 );
 
-type Asked = { env?: Record<string, string>; input?: string };
+/** `ms`: what somebody waits for is given less time. */
+type Asked = { env?: Record<string, string>; input?: string; ms?: number };
+/** How all that is asked for one thing is asked. */
+export type Asking = Pick<Asked, "env" | "ms">;
 
-export async function ask(folder: string, args: string[], { env, input }: Asked = {}) {
+export async function ask(folder: string, args: string[], { env, input, ms = GIT_MS }: Asked = {}) {
   const git = find("git");
   if (!git) throw new Error("Git is not installed on this computer");
   const said = await answerOf(
     [git, "-c", "core.quotePath=false", ...args],
     { ...withSearchPath(process.env), GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", ...env },
-    GIT_MS,
+    ms,
     { cwd: folder, ...(input !== undefined && { input }) },
   );
   if (!said) throw new Error("Git did not answer");
@@ -92,12 +95,12 @@ export async function repositoryOf(folder: string): Promise<Repository | undefin
 }
 
 /** The last commits, for the other computer to say which it has. */
-export const commitsOf = async (top: string): Promise<string[]> =>
-  linesOf(await git(top, ["rev-list", `--max-count=${COMMITS}`, "HEAD"]));
+export const commitsOf = async (top: string, how?: Asking): Promise<string[]> =>
+  linesOf(await git(top, ["rev-list", `--max-count=${COMMITS}`, "HEAD"], how));
 
 /** Which of these commits are here. */
-export async function known(top: string, commits: string[]): Promise<string[]> {
-  const said = await git(top, ["cat-file", "--batch-check"], { input: `${commits.join("\n")}\n` });
+export async function known(top: string, commits: string[], how?: Asking): Promise<string[]> {
+  const said = await git(top, ["cat-file", "--batch-check"], { ...how, input: `${commits.join("\n")}\n` });
   return linesOf(said).flatMap((line) => (line.split(" ")[1] === "commit" ? [line.split(" ")[0]!] : []));
 }
 
@@ -123,25 +126,29 @@ const UNDERWAY = {
 };
 
 /** What was begun in a folder and is not finished. That is in no commit and in no file. */
-async function underwayIn(top: string): Promise<string | undefined> {
+async function underwayIn(top: string, how?: Asking): Promise<string | undefined> {
   const names = Object.keys(UNDERWAY).flatMap((name) => ["--git-path", name]);
-  const places = linesOf(await git(top, ["rev-parse", "--path-format=absolute", ...names]));
+  const places = linesOf(await git(top, ["rev-parse", "--path-format=absolute", ...names], how));
   return Object.values(UNDERWAY).find((_, i) => existsSync(places[i]!));
 }
 
 /** A copy of the person's index, to do with as one likes. With it Git knows which files have not changed. */
-async function withIndex<T>(top: string, use: (env: Record<string, string>, place: string) => Promise<T>): Promise<T> {
+async function withIndex<T>(
+  top: string,
+  use: (env: Record<string, string>, place: string) => Promise<T>,
+  how?: Asking,
+): Promise<T> {
   const place = mkdtempSync(join(tmpdir(), "veynode-move-"));
   try {
     const index = join(place, "index");
-    const own = await git(top, ["rev-parse", "--path-format=absolute", "--git-path", "index"]);
+    const own = await git(top, ["rev-parse", "--path-format=absolute", "--git-path", "index"], how);
     if (existsSync(own)) {
       copyFileSync(own, index);
       // By its time too: what was changed in the same second is only looked into when the index is not newer than that.
       const at = Math.floor(statSync(own).mtimeMs / 1000);
       utimesSync(index, at, at);
     }
-    return await use({ GIT_INDEX_FILE: index, ...NOBODY }, place);
+    return await use({ ...how?.env, GIT_INDEX_FILE: index, ...NOBODY }, place);
   } finally {
     rmSync(place, { recursive: true, force: true });
   }
@@ -151,12 +158,16 @@ async function withIndex<T>(top: string, use: (env: Record<string, string>, plac
  * Has a look at all that is in a folder. Neither the person's index nor a branch is touched. `from`: the commit whose
  * files Git is to know there, in place of those in that index.
  */
-async function withSnapshot<T>(top: string, use: (snapshot: Snapshot) => Promise<T>, from?: string): Promise<T> {
-  if (await git(top, ["ls-files", "--unmerged"]))
+async function withSnapshot<T>(
+  top: string,
+  use: (snapshot: Snapshot) => Promise<T>,
+  { most = 4 * MOST_BYTES, from, ...how }: Asking & { most?: number; from?: string } = {},
+): Promise<T> {
+  if (await git(top, ["ls-files", "--unmerged"], how))
     throw new Error("There are conflicts in its files. Resolve them first.");
-  const underway = await underwayIn(top);
+  const underway = await underwayIn(top, how);
   if (underway) throw new Error(`${underway} has begun in its folder. Finish it or abort it first.`);
-  const others = await git(top, ["ls-files", "-z", "--modified", "--others", "--exclude-standard"]);
+  const others = await git(top, ["ls-files", "-z", "--modified", "--others", "--exclude-standard"], how);
   let bytes = 0;
   const leftOut: string[] = [];
   for (const path of new Set(others.split("\0").filter(Boolean))) {
@@ -168,14 +179,15 @@ async function withSnapshot<T>(top: string, use: (snapshot: Snapshot) => Promise
     else bytes += statOf(join(top, path))?.size ?? 0;
   }
   // Before Git has a copy of it. It packs text to about a quarter.
-  if (bytes > 4 * MOST_BYTES) throw new Error(TOO_LARGE);
-  return await withIndex(top, async (env, place) => {
-    if (from !== undefined) await git(top, ["read-tree", "-m", "-i", from], { env });
-    await git(top, ["add", "--all", "--", ".", ...leftOut.map((path) => `:(exclude,literal)${path}`)], { env });
-    const tree = await git(top, ["write-tree"], { env });
-    const head = await git(top, ["rev-parse", "HEAD"]);
-    return await use({ head, tree, branch: await branchOf(top), env, place });
-  });
+  if (bytes > most) throw new Error(TOO_LARGE);
+  const take = async (env: Record<string, string>, place: string) => {
+    if (from !== undefined) await git(top, ["read-tree", "-m", "-i", from], { ...how, env });
+    await git(top, ["add", "--all", "--", ".", ...leftOut.map((path) => `:(exclude,literal)${path}`)], { ...how, env });
+    const tree = await git(top, ["write-tree"], { ...how, env });
+    const head = await git(top, ["rev-parse", "HEAD"], how);
+    return await use({ head, tree, branch: await branchOf(top, how), env, place });
+  };
+  return await withIndex(top, take, how);
 }
 
 /**
@@ -242,13 +254,14 @@ async function mustFit(top: string, sent: string): Promise<void> {
 
 const sameCase = (path: string) => path.normalize("NFC").toLowerCase();
 
-async function branchOf(top: string): Promise<string> {
-  const { code, out } = await ask(top, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+export async function branchOf(top: string, how?: Asking): Promise<string> {
+  const { code, out } = await ask(top, ["symbolic-ref", "--quiet", "--short", "HEAD"], how);
   return code === 0 ? out.trim() : "";
 }
 
-export const stateOf = (top: string): Promise<FolderState> =>
-  withSnapshot(top, async ({ head, tree, branch }) => ({ head, tree, branch }));
+/** `most`: so many bytes that are not committed are looked into. */
+export const stateOf = (top: string, how?: Asking & { most?: number }): Promise<FolderState> =>
+  withSnapshot(top, async ({ head, tree, branch }) => ({ head, tree, branch }), how);
 
 export const isSame = (one: FolderState, other: FolderState): boolean =>
   one.head === other.head && one.tree === other.tree && one.branch === other.branch;
@@ -372,7 +385,7 @@ export async function layBack(
       await git(top, ["read-tree", "-m", "-u", was.tree, sent], { env });
       const undo = async () => {
         // The files first: for the rest Git may be locked. From `sent`, or those that came and Git ignores would stay.
-        await withSnapshot(top, (one) => git(top, ["read-tree", "-m", "-u", one.tree, was.tree], one), sent);
+        await withSnapshot(top, (one) => git(top, ["read-tree", "-m", "-u", one.tree, was.tree], one), { from: sent });
         await git(top, ["update-ref", "HEAD", was.head]);
         await git(top, ["reset", "--quiet", "--mixed"]);
       };

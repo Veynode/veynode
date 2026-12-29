@@ -461,6 +461,17 @@ export class Sessions {
     return used.toSorted((a, b) => b.updatedAt - a.updatedAt).map(({ cwd }) => cwd);
   }
 
+  /** The chats that have a folder, the one that was used last first. `isOver`: it is put away, as one that went elsewhere is. */
+  chatsInFolders(): { id: string; cwd: string; twins: AgentSession["twins"]; isOver: boolean }[] {
+    const all = this.list().filter((one) => one.agent !== undefined && !one.noFolder && !one.parentSessionId);
+    return all
+      .toSorted((a, b) => b.updatedAt - a.updatedAt)
+      .map(({ id, cwd, archivedAt, run }) => ({
+        ...{ id, cwd, twins: this.withAgent(id).twins },
+        isOver: archivedAt !== undefined || run !== undefined,
+      }));
+  }
+
   /** What of a chat does not go along to another computer, in words. */
   async staysOf(id: string): Promise<string[]> {
     const sides = this.list().filter(({ parentSessionId }) => parentSessionId === id);

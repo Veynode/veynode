@@ -11,6 +11,8 @@ const OWN_MS = 10_000;
 const RECENT_MS = 10 * 60_000;
 /** Who waits for what was said elsewhere waits no longer. */
 const READ_MS = 10_000;
+/** A chat that moves is looked at twice, with its folder packed in between, and nobody may have it open. */
+const KEPT_MS = 60_000;
 
 /** `asks`: it waits there for the person. */
 export type Doing = "works" | "asks";
@@ -23,6 +25,7 @@ type Followed = {
   heardFrom?: number;
   /** Not before then. */
   next: number;
+  lookedAt: number;
   log: { known: Known; seq: number; at: number } | undefined;
 };
 
@@ -55,7 +58,8 @@ export class Following {
     this.#timer = setTimeout(async () => {
       const chats = this.#chats();
       const ids = new Set(chats.map(({ session }) => session.id));
-      for (const id of this.#followed.keys()) if (!ids.has(id)) this.#followed.delete(id);
+      for (const [id, { lookedAt }] of this.#followed)
+        if (!ids.has(id) && Date.now() - lookedAt > KEPT_MS) this.#followed.delete(id);
       await Promise.all(
         chats.map((chat) =>
           this.#look(chat).catch((error: unknown) =>
@@ -130,9 +134,16 @@ export class Following {
       const { events } = chat;
       const lastAt = events.length > 0 ? events.timeOf(events.length - 1) : 0;
       const isOwn = !now.isOpen && now.changedAt < lastAt + OWN_MS;
-      one = { changedAt: isOwn ? now.changedAt : undefined, works: events.isInTurn, next: 0, log: undefined };
+      one = {
+        changedAt: isOwn ? now.changedAt : undefined,
+        works: events.isInTurn,
+        next: 0,
+        lookedAt: 0,
+        log: undefined,
+      };
       this.#followed.set(id, one);
     }
+    one.lookedAt = Date.now();
     const hasChanged = now.changedAt !== one.changedAt;
     // It says that it rests a moment before the last of it is written.
     const works = now.works || (one.works && hasChanged);

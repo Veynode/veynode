@@ -1,16 +1,16 @@
 import { useMutation } from "@tanstack/react-query"
 import { type OverlayComponent, useMode } from "@veynode/navigation/react"
 import { Action, Actions, DialogSubject } from "@veynode/ui"
-import { SquarePenIcon } from "lucide-react"
+import { MonitorSmartphoneIcon, SquarePenIcon } from "lucide-react"
 
-import { usePlace } from "../../data/node"
+import { useNodes, usePlace } from "../../data/node"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { Missing } from "../../shell/Missing"
 import { NEW_CHAT_HERE, startIn } from "../../shell/new-chat"
 import { useSessionOf } from "../../shell/use-session-of"
-import { folderName } from "./folder-name"
+import { folderName, ON_COMPUTERS } from "./folder-name"
 import { IconChoice } from "../../shell/IconChoice"
 
 /**
@@ -23,6 +23,7 @@ export const FolderDialog: OverlayComponent = ({ overlay }) => {
   const paint = useMutation(nodeMutation("folder/icon", place.node))
   const navigator = useAppNavigator()
   const phone = useMode() === "stack"
+  const { places } = useNodes()
   const path = session?.cwd
   if (path === undefined) return <Missing>{missing}</Missing>
   return (
@@ -36,6 +37,13 @@ export const FolderDialog: OverlayComponent = ({ overlay }) => {
             disabled={place.view.status !== "online"}
             onClick={() => startIn(navigator, place, path)}
           />
+          {places.length > 1 && (
+            <Action
+              icon={<MonitorSmartphoneIcon />}
+              name={ON_COMPUTERS}
+              onClick={() => navigator.openOverlay("on-computers", { param: session?.id, replace: true })}
+            />
+          )}
         </Actions>
       )}
       {/* The new one comes back from the node, to every page. */}

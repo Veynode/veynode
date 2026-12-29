@@ -8,14 +8,14 @@ const KEPT_MS = 5 * 60_000
 /** Until then the page shows the folder of the other computer. */
 const WAIT_MS = 4000
 
-const projectQuery = (place: Place, path: string) =>
+export const projectQuery = (place: Place, path: string) =>
   queryOptions({
     queryKey: ["project", placeKey(place), path],
     queryFn: () => place.node.request("folder/project", { path }),
     staleTime: KEPT_MS,
   })
 
-const sameQuery = (place: Place, project: Params<"folder/same">) =>
+export const sameQuery = (place: Place, project: Params<"folder/same">) =>
   queryOptions({
     queryKey: ["same-project", placeKey(place), project],
     queryFn: () => place.node.request("folder/same", project),

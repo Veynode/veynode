@@ -32,6 +32,7 @@ import { useConfigure } from "../bench/chat/use-configure"
 import { useMentions } from "../bench/chat/use-mentions"
 import { AgentsToGet } from "./AgentsToGet"
 import { FirstStep } from "./FirstStep"
+import { NewerNotice } from "./NewerNotice"
 import { type First, StartingChat } from "./StartingChat"
 import { TerminalStart } from "./TerminalStart"
 import { type ChosenFolder, folderOf, lastOf, useFolder } from "./use-folder"
@@ -114,6 +115,10 @@ function Start() {
       folder={folder}
       chosen={kind ?? ((wanted ?? like) && "chat")}
       onKind={setKind}
+      onComputer={(id) => {
+        setLands(true)
+        setChosen(id)
+      }}
     >
       {places.length > 1 && (
         <ComputerPicker
@@ -139,6 +144,7 @@ type StartOnProps = {
   folder: ChosenFolder
   chosen: Kind | undefined
   onKind: (kind: Kind) => void
+  onComputer: (id: string | undefined) => void
   children: ReactNode
 }
 
@@ -148,7 +154,7 @@ type StartOnProps = {
  * are things as on a desk. `children`: the one for the computer, where there are several. The composer is at the end of
  * the page, where it is in the chat too.
  */
-function StartOn({ place, like, wanted, folder, chosen, onKind, children }: StartOnProps) {
+function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, children }: StartOnProps) {
   const { cwd, standIn } = folder
   const phone = useMode() === "stack"
   const navigator = useAppNavigator()
@@ -346,7 +352,10 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, children }: Star
               {pastChats}
             </div>
           </div>
-          <div className="flex-none text-base">
+          <div data-slot="new-foot" className="flex-none text-base">
+            {agent && cwd !== undefined && !written[0].starting && (
+              <NewerNotice key={`${placeKey(place)} ${cwd}`} place={place} path={cwd} onWorkThere={onComputer} />
+            )}
             {agent ? (
               <AgentComposer
                 agent={agent.name}

@@ -1150,6 +1150,19 @@ const requestSchemas = {
     /** Where in the home folder the repository is there. Undefined: elsewhere. */
     fromHome: z.string().optional(),
   }),
+  /**
+   * How the Git repository that a folder is in is now. Null: it is in none. It only looks: nothing is written there, and no
+   * server is asked.
+   */
+  "folder/state": z.object({ path: z.string().min(1) }),
+  /** How that is to the state of the same project on other computers, one answer for each. `head`: its own, as it said. */
+  "folder/compare": z.object({
+    path: z.string().min(1),
+    head: commit,
+    others: z
+      .array(z.object({ head: commit, tree: commit.optional(), commits: z.array(commit).min(1).max(1000) }))
+      .max(50),
+  }),
   /** Null: the usual one again. */
   "folder/icon": z.object({ path: z.string().min(1), icon: chosenIcon.nullable() }),
   /**

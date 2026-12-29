@@ -1,7 +1,8 @@
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, toast } from "@veynode/ui"
 import { useState } from "react"
 
-import { type GitUnderWay, TAKES_ALONG } from "../git"
+import type { GitUnderWay } from "../git"
+import { isRefused } from "./host"
 import { ResolveWithAgent } from "./ResolveWithAgent"
 import { act, useView } from "./store"
 import { useRun } from "./use-run"
@@ -22,7 +23,7 @@ export function UnderWay({ conflicts, ...sides }: GitUnderWay & { conflicts: num
   const abort = (sure: boolean) =>
     run(
       act("go_on", { how: "abort", sure }).catch((error: Error) => {
-        if (!error.message.startsWith(TAKES_ALONG)) throw error
+        if (!isRefused(error, "takesAlong")) throw error
         toast.offer(error.message, "Abort anyway", () => abort(true))
       }),
     )

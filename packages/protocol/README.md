@@ -71,7 +71,7 @@ The page picks a channel's number when it opens it, and says with `channel/ack` 
 
 Computers are not updated in the same minute, and one page shows the chats of all. There are two ways to change something:
 
-- **By adding**: a request, an optional field, an event, a kind of tab or entry. That raises `PROTOCOL_VERSION` alone and cuts off nobody. What the other one does not know fails by itself, or is left out. A page that offers something new looks first whether that node has it: a constant of its own in `src/index.ts` says since which version, for `protocol` of the node's view, which is 0 until it has said hello.
+- **By adding**: a request, an optional field, an event, a kind of tab or entry. That raises `PROTOCOL_VERSION` alone and cuts off nobody. What the other one does not know fails by itself, or is left out. A page that offers something new looks first whether that node has it: a constant of its own in `src/index.ts` says since which version, for `protocol` of the node's view, which is 0 until it has said hello. A new kind of tab also goes into `src/newer-tabs.ts`: a page from before 132 fails at one that it does not know.
 - **Any other change** raises `OLDEST_PROTOCOL` too. It cuts off every computer that is not updated yet: for the pages of other computers, for their agents, and for the app at app.veynode.com/ from the day that is deployed with it. All that was there only for the versions before goes with it: those constants, and what is optional only for them. What is on somebody's disk or in their browser is still read.
 
 A page says of a computer that is cut off that it is too old, and has a button that updates it, from 0.2.0-beta.12 (49) on. One from before that can only be updated by hand, at that computer.

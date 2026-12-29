@@ -805,7 +805,7 @@ test("a tab that is moved or closed is there at once, and then as the node says"
   void store.closeTabs("s", ["c"])
   expect(shown()).toBe("ba")
   expect(socket!.sent.slice(-2)).toMatchObject([
-    { method: "bench/move", params: { tabId: "a", to: 2 } },
+    { method: "bench/move", params: { tabId: "a", to: 2, all: true } },
     { method: "bench/close", params: { tabIds: ["c"] } },
   ])
   socket!.say({ event: "state", sessionId: "s", state: { bench: { tabs, canReopen: true } } })
@@ -1796,6 +1796,24 @@ test("the next session is one until its first prompt, and keeps what was set whe
   expect(store.session("d2").loaded).toBe(true)
   void store.draft("claude", "/work")
   expect(asked().at(-1)).toEqual(["session/create", { agent: "claude", cwd: "/work", config: {} }])
+})
+
+test("tabs of a newer kind are in their places, wherever a node tells of them apart", async () => {
+  const { store, sockets } = setup()
+  store.subscribe(() => {})
+  const [socket] = sockets
+  const { agent: _, ...terminal } = session
+  const old: BenchTab = { id: "old", kind: "blank" }
+  const tab: BenchTab = { id: "new", kind: "disk", path: "/" }
+  const bench = { tabs: [old], canReopen: false, newer: [{ at: 0, tab }] }
+  socket!.hello(PROTOCOL_VERSION, [session], PROTOCOL_VERSION, { session: { ...terminal, id: "g" }, bench })
+  expect(store.view().global!.bench.tabs).toEqual([tab, old])
+  store.subscribeSession("s", () => {})
+  socket!.say({ id: socket!.sent.at(-1)!.id, result: { state: { ...state, bench }, events: [] } } as never)
+  await settled()
+  expect(store.session("s").state.bench.tabs).toEqual([tab, old])
+  socket!.say({ event: "global", bench: { ...bench, newer: [{ at: 1, tab }] } })
+  expect(store.view().global!.bench.tabs).toEqual([old, tab])
 })
 
 test("a tab shows at once where it was sent, and is back when the node says no", async () => {

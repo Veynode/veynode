@@ -7,6 +7,7 @@ import {
   type Params,
   readFrame,
   putInIcons,
+  putNewerIn,
   RelayEnd,
   type Results,
   speaksWith,
@@ -172,7 +173,7 @@ export class Link {
       }
       if (this.status === "online") {
         const has = message.event === "state" ? message.state : message.event === "hello" ? message.global : message
-        if (has && "bench" in has && has.bench) has.bench = putInIcons(has.bench, this.#icons)
+        if (has && "bench" in has && has.bench) has.bench = putNewerIn(putInIcons(has.bench, this.#icons))
       }
       if (this.#understands(message.event)) this.on.event(message)
       if (message.event === "hello" && this.status === "outdated") this.on.status()

@@ -620,8 +620,13 @@ const requestSchemas = {
     z.object({ sessionId, kind: z.literal("chat"), instead, prompt: prompt.optional() }),
   ]),
   "bench/close": z.object({ sessionId, tabIds: z.array(z.string()).min(1) }),
-  /** `to`: its place among the tabs once it is there. */
-  "bench/move": z.object({ sessionId, tabId: z.string(), to: z.number().int().min(0) }),
+  /** `to`: its place among the tabs once it is there. `all`: also among those that are `newer`, which older pages do not see. */
+  "bench/move": z.object({
+    sessionId,
+    tabId: z.string(),
+    to: z.number().int().min(0),
+    all: z.literal(true).optional(),
+  }),
   /** The person has gone to a tab that is `byAgent`: it is theirs from now on. */
   "bench/keep": z.object({ sessionId, tabId: z.string() }),
   /** The tab that was closed last comes back to its place, or the one with this id. */

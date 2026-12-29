@@ -369,6 +369,8 @@ export type Bench = {
   canReopen: boolean;
   /** Commands that wait for the person to sign in on a page, by the terminal they run in. */
   signIns?: TerminalSignIn[] | undefined;
+  /** Only on the way to a page: see `setNewerApart`. */
+  newer?: { at: number; tab: BenchTab }[] | undefined;
 };
 
 /** `terminal`: the id of its tab, or of `SessionState.terminal`. `code`: to be written on the page. */

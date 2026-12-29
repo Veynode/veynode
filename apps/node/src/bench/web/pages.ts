@@ -61,6 +61,8 @@ export type Viewer = {
   send: SendPicture;
   /** It is not on its channel any more. */
   closed: (taken: boolean, why?: string) => void;
+  /** The person does something in it, and does not only look. */
+  used?: () => void;
 };
 type Opened = Results["web/open"];
 type Running = {
@@ -1375,7 +1377,10 @@ export class WebPages {
     }
     if (method === "Emulation.setDeviceMetricsOverride") page.size = params;
     // Who only moves over it does nothing there.
-    if (method.startsWith("Input.") && !(params.type === "mouseMoved" && !params.buttons)) tab.usedAt = Date.now();
+    if (method.startsWith("Input.") && !(params.type === "mouseMoved" && !params.buttons)) {
+      tab.usedAt = Date.now();
+      tab.viewer?.used?.();
+    }
     if (method === "Veynode.login") return await answerLogin(page, params as WebLoginAnswer);
     if (method === "Veynode.file") await this.#files.take(tab, params as { id: string; name: string; data: string });
     else if (method === "Veynode.choose") {

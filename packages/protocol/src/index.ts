@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 131;
+export const PROTOCOL_VERSION = 132;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -118,6 +118,7 @@ export * from "./media";
 export * from "./mentioned";
 export * from "./mentions";
 export * from "./messages";
+export * from "./newer-tabs";
 export * from "./notices";
 export * from "./paths";
 export * from "./pictures";

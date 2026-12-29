@@ -567,7 +567,7 @@ export class NodeStore {
       const tab = tabs.find(({ id }) => id === tabId)
       return tab ? tabs.filter((one) => one !== tab).toSpliced(to, 0, tab) : tabs
     })
-    return this.request("bench/move", { sessionId, tabId, to })
+    return this.request("bench/move", { sessionId, tabId, to, all: true })
   }
 
   /** The person has gone to this tab. One that the agent has opened does not go by itself after that. */

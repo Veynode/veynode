@@ -46,7 +46,10 @@ const looks: {
   terminal: { title: (tab) => tab.title, sticker: () => "terminal" },
 }
 
-const lookOf = <K extends BenchTab["kind"]>(tab: Tab<K>) => looks[tab.kind as K]
+/** A computer that is newer than this page may have one of a kind that came later. */
+const later = { title: () => "New kind of tab", sticker: () => undefined }
+const lookOf = <K extends BenchTab["kind"]>(tab: Tab<K>) => looks[tab.kind as K] ?? later
+
 /** Beside a chat a screen is the one of its computer. In Global, which has those of all of them, it is called as that. */
 const isInGlobal = ({ view }: Place, sessionId: string) => view.global?.session.id === sessionId
 

@@ -7,6 +7,8 @@ import {
   engineOf,
   isLocalAddress,
   leaveOutIcons,
+  placeAmongAll,
+  setNewerApart,
   LOCKED,
   type Method,
   type NodeMessage,
@@ -284,7 +286,10 @@ export function serve(options: ServerOptions) {
   const toOpen = (sessionId: string, message: NodeMessage) =>
     [...sockets].filter(isOpen(sessionId)).forEach((socket) => send(socket, message));
 
-  const benchFor = ({ data: { icons } }: Socket, bench: Bench) => (icons ? leaveOutIcons(bench, icons) : bench);
+  const benchFor = ({ data: { icons } }: Socket, bench: Bench) => {
+    const told = setNewerApart(bench);
+    return icons ? leaveOutIcons(told, icons) : told;
+  };
 
   const servers = new McpServers(mcpServers, config, ownPrograms);
   const marketplace = new Marketplace();
@@ -1000,7 +1005,8 @@ export function serve(options: ServerOptions) {
       data.paused.delete(params.sessionId);
       notices.look();
       const { events, earlier } = logAfter(session.written, params);
-      const state = { ...toldState(session.state), allowed: session.allowed };
+      const { bench } = session.state;
+      const state = { ...toldState(session.state), bench: setNewerApart(bench), allowed: session.allowed };
       return { state, events: withoutPictures(events, session), earlier };
     },
     "session/earlier": (params) => {
@@ -1206,7 +1212,8 @@ export function serve(options: ServerOptions) {
     },
     "bench/move": (params) => {
       const { bench } = sessions.get(params.sessionId);
-      bench.move(params.tabId, params.to);
+      const others = bench.state.tabs.filter(({ id }) => id !== params.tabId);
+      bench.move(params.tabId, params.all ? params.to : placeAmongAll(others, params.to));
       bench.keep(params.tabId);
       return null;
     },
@@ -1298,6 +1305,8 @@ export function serve(options: ServerOptions) {
         {
           send: (kind, payload) => void socket.send(packFrame(channel, Buffer.concat([Buffer.of(kind), payload]))),
           closed: (taken, why) => send(socket, { event: "web_closed", channel, taken, why }),
+          // Pages from before `KEEPS_TABS_SINCE` do not say that the person has gone to it.
+          used: () => sessions.find(params.sessionId)?.bench.keep(tabOf(tabId)),
         },
         // On another computer it is one of a window there.
         socket.data.remote ? undefined : here,

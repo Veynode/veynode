@@ -41,6 +41,7 @@ import { KnownAgents } from "./acp/known-agents";
 import { useShell } from "./acp/shell-environment";
 import { isWindows } from "./programs";
 import { Desktop } from "./bench/desktop";
+import { meetingPlace } from "./bench/host";
 import { WebPages } from "./bench/web/pages";
 import { TerminalClient } from "./bench/terminal-client";
 import { McpConfigStore } from "./mcp/config";
@@ -3344,6 +3345,208 @@ test("a session can be a terminal that starts an agent's own program once, and i
     expect(readFileSync(join(home, "ran"), "utf8")).toBe("ran\n");
     await later.ask("session/remove", { sessionId });
     await eventually(() => !runs(pid));
+  } finally {
+    process.env.SHELL = shell;
+  }
+});
+
+test("terminal sessions and bench terminal tabs update their title from OSC sequences unless renamed or fixed", async () => {
+  const shell = process.env.SHELL ?? LINE_SHELL;
+  process.env.SHELL = LINE_SHELL;
+  try {
+    const page = await browser();
+    const { id: sessionId } = await page.ask("terminal/create", { cwd: home });
+    const mainTab = (await page.ask("session/open", { sessionId, after: 0 })).state.terminal!.id;
+    const grid = { after: 0, cols: 200, rows: 30 };
+    await page.ask("terminal/open", { sessionId, tabId: mainTab, channel: 1, ...grid });
+    page.type(1, "printf '\\033]0;🏃 Determine next development steps\\007'\n");
+    const updated = await page.until((m) =>
+      "event" in m && m.event === "session" && m.session.id === sessionId && m.session.title.startsWith("🏃")
+        ? m.session.title
+        : undefined,
+    );
+    expect(updated).toBe("🏃 Determine next development steps");
+
+    // Once the person manually renames the terminal, further OSC titles do not overwrite it.
+    await page.ask("session/rename", { sessionId, title: "Pinned Name" });
+    page.type(1, "printf '\\033]2;Overwritten?\\007'; echo do''ne\n");
+    await page.prints(1, "done");
+    expect((await browser()).hello.sessions.find(({ id }) => id === sessionId)?.title).toBe("Pinned Name");
+
+    // A bench terminal tab updates its title too.
+    const benchTab = await page.ask("bench/open", { sessionId, kind: "terminal" });
+    await page.ask("terminal/open", { sessionId, tabId: benchTab, channel: 2, ...grid });
+    page.type(2, "printf '\\033]2;vitest watch\\033\\\\'\n");
+    const tabTitle = await page.until((m) => {
+      if (!("event" in m) || m.event !== "state" || m.sessionId !== sessionId) return undefined;
+      const tab = m.state.bench?.tabs.find((one) => one.id === benchTab && one.kind === "terminal");
+      return tab?.kind === "terminal" && tab.title === "vitest watch" ? tab.title : undefined;
+    });
+    expect(tabTitle).toBe("vitest watch");
+
+    // Fixed-purpose terminals (install / sign-in) keep their title even if a program emits OSC titles.
+    const cli = join(home, "sign-in-cli");
+    writeFileSync(cli, "#!/bin/sh\nprintf '\\033]0;Ignored\\007'\necho signed-in\n", { mode: 0o755 });
+    program.cli = cli;
+    program.signInWith = { here: "login" };
+    const signIn = (await page.ask("agent/sign_in", { id: "fake" }))!;
+    const signInTab = (await page.ask("session/open", { sessionId: signIn.id, after: 0 })).state.terminal!.id;
+    await page.ask("terminal/open", { sessionId: signIn.id, tabId: signInTab, channel: 3, ...grid });
+    await page.prints(3, "signed-in");
+    expect((await browser()).hello.sessions.find(({ id }) => id === signIn.id)?.title).toBe("Sign in to Fake");
+
+    await page.ask("session/remove", { sessionId });
+    await page.ask("session/remove", { sessionId: signIn.id });
+  } finally {
+    process.env.SHELL = shell;
+  }
+});
+
+test("a terminal session restores its default title when cleared after a node restart", async () => {
+  const shell = process.env.SHELL ?? LINE_SHELL;
+  process.env.SHELL = LINE_SHELL;
+  try {
+    const page = await browser();
+    const { id: sessionId, title: initial } = await page.ask("terminal/create", { cwd: home });
+    expect(initial).toBe("Terminal");
+    const mainTab = (await page.ask("session/open", { sessionId, after: 0 })).state.terminal!.id;
+    const benchTab = await page.ask("bench/open", { sessionId, kind: "terminal" });
+    const grid = { after: 0, cols: 200, rows: 30 };
+    await page.ask("terminal/open", { sessionId, tabId: mainTab, channel: 1, ...grid });
+    await page.ask("terminal/open", { sessionId, tabId: benchTab, channel: 2, ...grid });
+
+    page.type(1, "printf '\\033]0;🏃 Working\\007'\n");
+    page.type(2, "printf '\\033]2;vitest watch\\007'\n");
+    await page.until((m) =>
+      "event" in m && m.event === "session" && m.session.id === sessionId && m.session.title === "🏃 Working"
+        ? true
+        : undefined,
+    );
+    await page.until((m) => {
+      if (!("event" in m) || m.event !== "state" || m.sessionId !== sessionId) return undefined;
+      const tab = m.state.bench?.tabs.find((one) => one.id === benchTab && one.kind === "terminal");
+      return tab?.kind === "terminal" && tab.title === "vitest watch" ? true : undefined;
+    });
+
+    // Restart before the settle timer fires: shutdown flushes both the current title and defaultTitle to disk.
+    page.close();
+    await node.stop();
+    node = start();
+
+    const later = await browser();
+    expect(later.hello.sessions.find(({ id }) => id === sessionId)?.title).toBe("🏃 Working");
+    const { bench } = (await later.ask("session/open", { sessionId, after: 0 })).state;
+    expect(bench.tabs.find(({ id }) => id === benchTab)).toMatchObject({ title: "vitest watch" });
+
+    // Clearing the title after restart restores the original default title ("Terminal") for both session and bench tab.
+    await later.ask("terminal/open", { sessionId, tabId: mainTab, channel: 1, ...grid });
+    await later.ask("terminal/open", { sessionId, tabId: benchTab, channel: 2, ...grid });
+    later.type(1, "printf '\\033]0;\\007'\n");
+    later.type(2, "printf '\\033]2;\\007'\n");
+    const restoredSession = await later.until((m) =>
+      "event" in m && m.event === "session" && m.session.id === sessionId && m.session.title === "Terminal"
+        ? m.session.title
+        : undefined,
+    );
+    const restoredTab = await later.until((m) => {
+      if (!("event" in m) || m.event !== "state" || m.sessionId !== sessionId) return undefined;
+      const tab = m.state.bench?.tabs.find((one) => one.id === benchTab && one.kind === "terminal");
+      return tab?.kind === "terminal" && tab.title === "Terminal" ? tab.title : undefined;
+    });
+    expect(restoredSession).toBe("Terminal");
+    expect(restoredTab).toBe("Terminal");
+
+    await later.ask("session/remove", { sessionId });
+  } finally {
+    process.env.SHELL = shell;
+  }
+});
+
+test("a terminal session and bench tab return to their default titles when the terminal host is gone", async () => {
+  const shell = process.env.SHELL ?? LINE_SHELL;
+  process.env.SHELL = LINE_SHELL;
+  const hostPath = join(home, "data", meetingPlace("terminals"));
+  const stopHost = async () => {
+    const killer = new TerminalClient(join(home, "data"), []);
+    await killer.keep([]);
+    killer.close();
+    while (existsSync(hostPath)) await Bun.sleep(5);
+  };
+  try {
+    const page = await browser();
+    const { id: sessionId } = await page.ask("terminal/create", { cwd: home });
+    const mainTab = (await page.ask("session/open", { sessionId, after: 0 })).state.terminal!.id;
+    const benchTab = await page.ask("bench/open", { sessionId, kind: "terminal" });
+    const grid = { after: 0, cols: 200, rows: 30 };
+    await page.ask("terminal/open", { sessionId, tabId: mainTab, channel: 1, ...grid });
+    await page.ask("terminal/open", { sessionId, tabId: benchTab, channel: 2, ...grid });
+
+    page.type(1, "printf '\\033]0;Working\\007'\n");
+    page.type(2, "printf '\\033]2;vitest\\007'\n");
+    await page.until((m) =>
+      "event" in m && m.event === "session" && m.session.id === sessionId && m.session.title === "Working"
+        ? true
+        : undefined,
+    );
+    await page.until((m) => {
+      if (!("event" in m) || m.event !== "state" || m.sessionId !== sessionId) return undefined;
+      const tab = m.state.bench?.tabs.find((one) => one.id === benchTab && one.kind === "terminal");
+      return tab?.kind === "terminal" && tab.title === "vitest" ? true : undefined;
+    });
+
+    // Stop both the node and the terminal host, as after a computer restart.
+    page.close();
+    await node.stop();
+    await stopHost();
+    node = start();
+
+    const afterRestart = await browser();
+    await afterRestart.ask("session/open", { sessionId, after: 0 });
+    await afterRestart.ask("terminal/open", { sessionId, tabId: mainTab, channel: 1, ...grid });
+    await afterRestart.ask("terminal/open", { sessionId, tabId: benchTab, channel: 2, ...grid });
+    expect((await browser()).hello.sessions.find(({ id }) => id === sessionId)?.title).toBe("Terminal");
+    const afterBench = (await afterRestart.ask("session/open", { sessionId, after: 0 })).state.bench;
+    expect(afterBench.tabs.find(({ id }) => id === benchTab)).toMatchObject({ title: "Terminal" });
+
+    // Also when the host ends while the node stays running, opening the terminals resets both titles via `watch`.
+    afterRestart.type(1, "printf '\\033]0;Working\\007'\n");
+    afterRestart.type(2, "printf '\\033]2;vitest\\007'\n");
+    await afterRestart.until((m) =>
+      "event" in m && m.event === "session" && m.session.id === sessionId && m.session.title === "Working"
+        ? true
+        : undefined,
+    );
+    await afterRestart.until((m) => {
+      if (!("event" in m) || m.event !== "state" || m.sessionId !== sessionId) return undefined;
+      const tab = m.state.bench?.tabs.find((one) => one.id === benchTab && one.kind === "terminal");
+      return tab?.kind === "terminal" && tab.title === "vitest" ? true : undefined;
+    });
+    afterRestart.close();
+    await stopHost();
+
+    const reopened = await browser();
+    expect(reopened.hello.sessions.find(({ id }) => id === sessionId)?.title).toBe("Working");
+    expect(
+      (await reopened.ask("session/open", { sessionId, after: 0 })).state.bench.tabs.find(({ id }) => id === benchTab),
+    ).toMatchObject({ title: "vitest" });
+    await reopened.ask("terminal/open", { sessionId, tabId: mainTab, channel: 1, ...grid });
+    await reopened.ask("terminal/open", { sessionId, tabId: benchTab, channel: 2, ...grid });
+    expect(
+      await reopened.until((m) =>
+        "event" in m && m.event === "session" && m.session.id === sessionId && m.session.title === "Terminal"
+          ? m.session.title
+          : undefined,
+      ),
+    ).toBe("Terminal");
+    expect(
+      await reopened.until((m) => {
+        if (!("event" in m) || m.event !== "state" || m.sessionId !== sessionId) return undefined;
+        const tab = m.state.bench?.tabs.find((one) => one.id === benchTab && one.kind === "terminal");
+        return tab?.kind === "terminal" && tab.title === "Terminal" ? tab.title : undefined;
+      }),
+    ).toBe("Terminal");
+
+    await reopened.ask("session/remove", { sessionId });
   } finally {
     process.env.SHELL = shell;
   }

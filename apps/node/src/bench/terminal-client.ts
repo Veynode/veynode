@@ -19,6 +19,7 @@ export class TerminalClient {
   readonly #path: string;
   readonly #command: string[];
   readonly #onEnded = new Map<string, (ended: boolean) => void>();
+  readonly #onTitle = new Map<string, (title: string) => void>();
   readonly #watches = new Map<number, Watch>();
   readonly #asked = new Map<number, { resolve: (reply: Reply) => void; reject: (error: Error) => void }>();
   #connecting: Promise<WebSocket> | undefined;
@@ -97,15 +98,25 @@ export class TerminalClient {
     return (await this.#ask({ do: "busy" })).busy ?? [];
   }
 
+  /** Hears when a program in this terminal sets its title, also while no page shows it. */
+  onTitle(terminal: string, hear: ((title: string) => void) | undefined): void {
+    if (hear) this.#onTitle.set(terminal, hear);
+    else this.#onTitle.delete(terminal);
+  }
+
   /** Closes the terminal, also one that this node has not shown. */
   end(terminal: string): void {
     this.#onEnded.delete(terminal);
+    this.#onTitle.delete(terminal);
     void this.#ifThere({ do: "end", terminal });
   }
 
   /** Ends all but these: their tabs went while no node was there to say so. */
   async keep(terminals: string[]): Promise<void> {
-    await this.#ifThere({ do: "keep", terminals });
+    const reply = await this.#ifThere({ do: "keep", terminals });
+    // An older host omits titles, and a closed client is stopping.
+    if (this.#closed || (reply && reply.titles === undefined)) return;
+    for (const terminal of terminals) this.#onTitle.get(terminal)?.(reply?.titles?.[terminal] ?? "");
   }
 
   /** The node stops. The terminals go on. */
@@ -119,13 +130,15 @@ export class TerminalClient {
     // It left meanwhile.
     if (this.#watches.get(channel) !== watch) return;
     const { terminal, cwd, cols, rows } = watch;
-    const { ended = false } = await this.#ask({ do: "watch", channel, terminal, cwd, after, cols, rows });
+    const { ended = false, title } = await this.#ask({ do: "watch", channel, terminal, cwd, after, cols, rows });
     this.#onEnded.get(terminal)?.(ended);
+    if (title !== undefined) this.#onTitle.get(terminal)?.(title);
   }
 
   /** No host is started only to be told that something is over. */
-  async #ifThere(request: HostRequest): Promise<void> {
-    if (this.#connecting || existsSync(this.#path)) await this.#ask(request).catch(() => {});
+  async #ifThere(request: HostRequest): Promise<Reply | undefined> {
+    if (this.#connecting || existsSync(this.#path)) return this.#ask(request).catch(() => undefined);
+    return undefined;
   }
 
   #tell(request: HostRequest): void {
@@ -167,6 +180,7 @@ export class TerminalClient {
         if (message.error === undefined) asked?.resolve(message);
         else asked?.reject(new Error(message.error));
       } else if ("ended" in message) this.#onEnded.get(message.ended)?.(true);
+      else if ("terminal" in message) this.#onTitle.get(message.terminal)?.(message.title);
     };
     socket.onclose = () => {
       this.#socket = undefined;

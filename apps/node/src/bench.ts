@@ -26,11 +26,15 @@ export class Bench {
   #closed: Closed[] = [];
   /** They are never saved: such an address can have a secret in it. */
   #signIns: TerminalSignIn[] = [];
-  readonly #onChange: (tabs: BenchTab[]) => void;
+  readonly #onChange: (tabs: BenchTab[], quiet?: boolean) => void;
   readonly #onGone: (tab: BenchTab) => void;
 
   /** `onGone`: a closed tab cannot come back any more. */
-  constructor(tabs: BenchTab[], onChange: (tabs: BenchTab[]) => void, onGone: (tab: BenchTab) => void = () => {}) {
+  constructor(
+    tabs: BenchTab[],
+    onChange: (tabs: BenchTab[], quiet?: boolean) => void,
+    onGone: (tab: BenchTab) => void = () => {},
+  ) {
     this.#tabs = tabs;
     this.#onChange = onChange;
     this.#onGone = onGone;
@@ -154,11 +158,11 @@ export class Bench {
     if (tab) this.#set(this.#tabs.filter((one) => one !== tab).toSpliced(to, 0, tab));
   }
 
-  /** A tab says something else of itself now, closed or not. */
-  change(id: string, to: (tab: BenchTab) => BenchTab): void {
+  /** A tab says something else of itself now, closed or not. `quiet`: may wait to be written until it settles. */
+  change(id: string, to: (tab: BenchTab) => BenchTab, quiet = false): void {
     const changed = (tab: BenchTab) => (tab.id === id ? to(tab) : tab);
     this.#closed = this.#closed.map((one) => ({ ...one, tab: changed(one.tab) }));
-    this.#set(this.#tabs.map(changed));
+    this.#set(this.#tabs.map(changed), quiet);
   }
 
   /** `id`: not the one that was closed last, but this one. It may never have been closed, or be back already. */
@@ -188,8 +192,8 @@ export class Bench {
     });
   }
 
-  #set(tabs: BenchTab[]): void {
+  #set(tabs: BenchTab[], quiet = false): void {
     this.#tabs = tabs;
-    this.#onChange(tabs);
+    this.#onChange(tabs, quiet);
   }
 }

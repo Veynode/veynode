@@ -7,6 +7,7 @@ import { isWindows, outside, shellCommand } from "../programs";
 import { Hidden } from "./hidden";
 import { plainText } from "./plain-text";
 import { type Grid, Tail } from "./tail";
+import { TerminalTitle } from "./terminal-title";
 import { type Reading, readingOf } from "./windows-console";
 
 /** What a page may have on its way to it, not yet dealt with. */
@@ -25,6 +26,8 @@ const PICTURE_MS = 2;
 const SHORTEST_MS = 2000;
 /** How long a full-screen program is given to notice that its size changed. */
 const NUDGE_MS = 100;
+/** Programs animate spinners in their title: tell at most this often, with the last one always sent. */
+const TITLE_MS = 2000;
 
 /** Of a terminal's local flags: what is typed is printed, and it comes line by line. */
 const ECHO = 0x8;
@@ -67,7 +70,9 @@ export class Terminal {
   readonly #command: string[];
   readonly #cwd: string;
   readonly #onEnd: () => void;
+  readonly #onTitle: (title: string) => void;
   readonly #shortest: number;
+  readonly #titleMs: number;
   readonly #watchers = new Set<Watcher>();
   #process: Subprocess | undefined;
   #running = false;
@@ -88,13 +93,27 @@ export class Terminal {
   #nudge: Timer | undefined;
   /** What was typed in for programs that do not show it. One may print it all the same. */
   readonly #hidden = new Hidden();
+  readonly #titles = new TerminalTitle();
+  #title: string | undefined;
+  #toldTitle: string | undefined;
+  #titleAt = -Infinity;
+  #tellingTitle: Timer | undefined;
 
   /** `onEnd`: its shell ended as soon as it had started, and it takes `restart` to have another. */
-  constructor(cwd: string, onEnd: () => void, command = shellCommand(), shortest = SHORTEST_MS) {
+  constructor(
+    cwd: string,
+    onEnd: () => void,
+    command = shellCommand(),
+    shortest = SHORTEST_MS,
+    onTitle: (title: string) => void = () => {},
+    titleMs = TITLE_MS,
+  ) {
     this.#command = command;
     this.#cwd = cwd;
     this.#onEnd = onEnd;
+    this.#onTitle = onTitle;
     this.#shortest = shortest;
+    this.#titleMs = titleMs;
   }
 
   get running(): boolean {
@@ -104,6 +123,11 @@ export class Terminal {
   /** Its shell ended as soon as it had started, and no other starts by itself. */
   get ended(): boolean {
     return this.#ended;
+  }
+
+  /** What a program last set as the title. Empty when cleared, undefined when never set. */
+  get title(): string | undefined {
+    return this.#title;
   }
 
   watch(after: number, grid: Grid, send: (output: TerminalOutput) => void): Watching {
@@ -200,6 +224,7 @@ export class Terminal {
     this.#ended = true;
     clearTimeout(this.#sending);
     clearTimeout(this.#nudge);
+    clearTimeout(this.#tellingTitle);
     this.#watchers.clear();
     // An older Windows waits with the one until the other is over.
     if (isWindows) this.#process?.kill();
@@ -214,6 +239,7 @@ export class Terminal {
     this.#tail = new Tail(Math.max(this.#tail.end + 1, clock()), grid);
     this.#ready = this.#tail.end;
     this.#picture = undefined;
+    this.#resetTitle();
     for (const watcher of this.#watchers) watcher.joined = this.#tail.start;
     this.#sendSoon();
   }
@@ -235,7 +261,10 @@ export class Terminal {
         if (this.#process !== process || !this.#running) return;
         this.#running = false;
         if (performance.now() - this.#startedAt >= this.#shortest) {
-          if (this.#watchers.size === 0) return;
+          if (this.#watchers.size === 0) {
+            this.#resetTitle();
+            return;
+          }
           try {
             return this.#startAgain(this.#grid);
           } catch {
@@ -255,6 +284,8 @@ export class Terminal {
   }
 
   #printed(bytes: Uint8Array): void {
+    const title = this.#titles.feed(bytes);
+    if (title !== undefined) this.#setTitle(title);
     const before = this.#tail.end;
     this.#tail.append(bytes);
     const started = this.#tail.lastOf(PICTURE_START, before);
@@ -350,6 +381,33 @@ export class Terminal {
       this.#nudge = undefined;
       this.#process?.terminal?.resize(this.#grid.cols, this.#grid.rows);
     }, NUDGE_MS);
+  }
+
+  #resetTitle(): void {
+    this.#titles.reset();
+    if (this.#title !== undefined && this.#title !== "") this.#setTitle("");
+  }
+
+  #setTitle(raw: string): void {
+    const title = this.#hidden.clean(raw);
+    this.#title = title;
+    if (title === this.#toldTitle) {
+      clearTimeout(this.#tellingTitle);
+      this.#tellingTitle = undefined;
+      return;
+    }
+    const wait = this.#titleMs - (performance.now() - this.#titleAt);
+    if (wait <= 0) this.#tellTitle();
+    else this.#tellingTitle ??= setTimeout(() => this.#tellTitle(), wait);
+  }
+
+  #tellTitle(): void {
+    clearTimeout(this.#tellingTitle);
+    this.#tellingTitle = undefined;
+    if (this.#title === undefined || this.#title === this.#toldTitle) return;
+    this.#toldTitle = this.#title;
+    this.#titleAt = performance.now();
+    this.#onTitle(this.#title);
   }
 }
 

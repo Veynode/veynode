@@ -143,7 +143,7 @@ Read from the top and take the first row that fits.
 ### K. Hardware, floating and split keyboards
 
 - **K1** Treat floating and split keyboards as "no keyboard"; that is the native default too [13]. `stack` (split not tested)
-- **K2** For a hardware keyboard, make room only for the height of the bar at the bottom. An iPhone does not tell the page of that bar when a field gets the focus (measured on iOS 27), so in a home-screen app it is taken to be there when a tap on a field brings no keyboard, or a key is pressed without one. In Safari it lies on the address bar and hides nothing. `stack`
+- **K2** For a hardware keyboard, make room only for the height of the bar at the bottom. An iPhone does not tell the page of that bar when a field gets the focus (measured on iOS 27), so in a home-screen app it is taken to be there when a tap on a field brings no keyboard, or a key is pressed without one. In Safari it lies on the address bar and hides nothing. An iPad whose keyboard on the screen has just made way for the bar tells 40 to 81 px too much half a second later (measured on iPadOS 27.3): then the bar counts as high as it is. `stack`
 - **K3** With a hardware keyboard, shortcuts, arrow keys and Tab order must all work; do not drop them because the screen is narrow. `page`
 
 ### L. Terminal and remote desktop

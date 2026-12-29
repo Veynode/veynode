@@ -652,6 +652,22 @@ test("typing on the screen is told from a hardware keyboard, whose bar takes a l
   expect(typesOnScreen()).toBe(false);
 });
 
+test("an iPad tells too much of that bar once a keyboard on the screen has gone", () => {
+  defineNavigator(IPHONE.replaceAll("iPhone", "iPad"));
+  layout = 702;
+  viewport.set(702);
+  stop = installKeyboard();
+  input().focus();
+  // Measured on iPadOS 27.3, on its side, with the keyboard for Pinyin.
+  for (const first of [633.5, 699.5]) {
+    raise(274);
+    expect([root().dataset["stackKeyboard"], cssVar("--stack-keyboard")]).toEqual(["", "428px"]);
+    raise(first);
+    raise(552.5);
+    expect([root().dataset["stackKeyboard"], cssVar("--stack-keyboard")]).toEqual(["bar", "68px"]);
+  }
+});
+
 test("an iPhone tells nothing of its bar for a hardware keyboard: room for it after a tap, or a key", () => {
   stop = installKeyboard();
   const el = input();

@@ -96,6 +96,7 @@ import { type NoticeProgram, SystemNotices } from "./server/system-notices";
 import { isPushService, MOST_PUSHED, pushed, pushTo } from "./server/push";
 import { Moving } from "./server/moving";
 import { Others } from "./server/others";
+import { compareProject, projectState } from "./server/project-state";
 import { projectOf, sameProject } from "./server/projects";
 import { RelayLine } from "./server/relay-line";
 import type { AppPageOpen } from "./mcp/open-apps";
@@ -1653,6 +1654,8 @@ export function serve(options: ServerOptions) {
     "folder/create": (params) => createFolder(params.path, params.name),
     "folder/project": (params) => projectOf(params.path),
     "folder/same": (params) => sameProject(params, sessions.foldersUsed()),
+    "folder/state": async ({ path }) => await projectState(path, sessions.chatsInFolders()),
+    "folder/compare": async (params) => await compareProject(params, sessions.chatsInFolders()),
     "folder/icon": (params) => {
       folderIcons.set(params.path, params.icon);
       toAll({ event: "folder_icons", folderIcons: folderIcons.all() });

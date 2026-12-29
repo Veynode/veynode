@@ -95,6 +95,12 @@ export const whenOf = (at: number): string => times().when(at)
 /** The same in eight letters at most: of another year only the month, "Dec 2025". */
 export const shortWhenOf = (at: number): string => times().month(at) ?? whenOf(at)
 
+/** How long ago a moment was, in words: "just now", "20 min ago", "2 h ago", "3 d ago". */
+export function agoOf(at: number, now = Date.now()): string {
+  const age = ageOf(at, now)
+  return age === "now" ? "just now" : `${age.slice(0, -1)} ${age.endsWith("m") ? "min" : age.slice(-1)} ago`
+}
+
 /** How long ago a moment was, in a compact form for narrow rows: "now", "45m", "2h", "3d", "4w", "1y". */
 export function ageOf(at: number, now = Date.now()): string {
   const elapsed = Math.max(0, now - at)

@@ -114,6 +114,9 @@ export const overlays = {
   "move-window": {
     view: later(async () => (await import("./features/agents/MoveWindowDialog")).MoveWindowDialog, WAITING),
   },
+  "on-computers": {
+    view: later(async () => (await import("./features/agents/OnComputersDialog")).OnComputersDialog, WAITING),
+  },
   passkey: {
     view: later(async () => (await import("./features/settings/PasskeyDialog")).PasskeyDialog, WAITING),
   },

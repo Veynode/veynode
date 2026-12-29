@@ -1646,7 +1646,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 /* What the lines of a dialog are is what is in the dialog: no card in it. They reach its edges, and what one opens to is
    as wide as its title. */
 [data-slot="steps"] {
-  --press: -10px -1.5rem;
+  --press: -10px calc(-1 * var(--dialog-side, 1.5rem));
 
   &:not([data-alone]) > * {
     padding-block: 10px;

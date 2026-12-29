@@ -1,5 +1,14 @@
 import type { EndedTask, Goal, Wake } from "@veynode/protocol"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, Popover, PopoverContent, useIsMobile } from "@veynode/ui"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogScroll,
+  DialogTitle,
+  Popover,
+  PopoverContent,
+  useIsMobile,
+} from "@veynode/ui"
 import { ClockIcon, TargetIcon } from "lucide-react"
 import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 
@@ -179,10 +188,10 @@ export function BackgroundShelf({
             <DialogHeader>
               <DialogTitle>{title}</DialogTitle>
             </DialogHeader>
-            <div className="-mx-6">
+            <DialogScroll className="px-0">
               {before}
               <ul data-slot="task-list">{rows}</ul>
-            </div>
+            </DialogScroll>
           </DialogContent>
         </Dialog>
       ) : (

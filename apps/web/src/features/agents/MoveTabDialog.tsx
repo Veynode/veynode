@@ -26,7 +26,7 @@ export const MoveTabDialog: OverlayComponent = ({ overlay, close }) => {
       <DialogHeader>
         <DialogTitle>{MOVE_TO_CHAT}</DialogTitle>
       </DialogHeader>
-      <DialogScroll className="max-h-[min(26rem,50dvh)] px-3">
+      <DialogScroll className="md:max-h-[min(26rem,50dvh)] px-3">
         {chats.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
             {places.length > 1 ? `There are no chats on ${name} it can go to` : "There are no other chats"}

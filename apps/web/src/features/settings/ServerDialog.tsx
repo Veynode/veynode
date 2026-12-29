@@ -6,6 +6,7 @@ import {
   CodeBlock,
   DialogDescription,
   DialogHeader,
+  DialogSave,
   DialogTitle,
   Input,
   Textarea,
@@ -15,11 +16,12 @@ import {
 import { type ComponentProps, useRef, useState } from "react"
 
 import { useNodes } from "../../data/node"
-import type { Place } from "../../data/nodes"
+import { type Place, placeKey } from "../../data/nodes"
 import { Labeled } from "../../shell/Labeled"
 import { Missing } from "../../shell/Missing"
 import { useServerSignIn } from "../../shell/server-sign-in"
 import { usePlaceOf } from "../../shell/use-place-of"
+import { useDraft } from "../../shell/use-draft"
 import { useShake } from "../../shell/use-shake"
 import { changedPairs, keptPairs, pairsOf } from "../../shell/pairs"
 
@@ -40,7 +42,7 @@ export const ServerDialog: OverlayComponent = ({ overlay, close }) => {
       <DialogHeader>
         <DialogTitle>Add an MCP server{where}</DialogTitle>
       </DialogHeader>
-      <ServerForm node={place.node} onDone={close} />
+      <ServerForm place={place} onDone={close} />
     </>
   )
 }
@@ -63,13 +65,13 @@ export const EditServerDialog: OverlayComponent = ({ overlay, close }) => {
       <DialogHeader>
         <DialogTitle>Edit {name}</DialogTitle>
       </DialogHeader>
-      <ServerForm node={place.node} server={server} onDone={close} />
+      <ServerForm place={place} server={server} onDone={close} />
     </>
   )
 }
 
 type ServerFormProps = {
-  node: Place["node"]
+  place: Place
   /** The one to change. */
   server?: McpServerInfo
   onDone: () => void
@@ -77,10 +79,14 @@ type ServerFormProps = {
 
 const isAddress = (target: string) => /^https?:\/\//i.test(target.trim())
 
-function ServerForm({ node, server, onDone }: ServerFormProps) {
-  const [name, setName] = useState(server?.name ?? "")
-  const [target, setTarget] = useState(server?.target ?? "")
-  const [more, setMore] = useState(() => keptPairs(server?.pairs ?? [], isAddress(target)))
+function ServerForm({ place, server, onDone }: ServerFormProps) {
+  const { node } = place
+  const { now, change, drop } = useDraft(`server ${placeKey(place)} ${server?.name ?? ""}`, {
+    name: server?.name ?? "",
+    target: server?.target ?? "",
+    more: keptPairs(server?.pairs ?? [], isAddress(server?.target ?? "")),
+  })
+  const { name, target, more } = now
   const remote = isAddress(target)
 
   const adding = useMutation({
@@ -96,7 +102,10 @@ function ServerForm({ node, server, onDone }: ServerFormProps) {
       const config = remote ? { url: at, headers: pairs } : { command: at, env: pairs }
       return await node.request("server/add", { name: name.trim(), config })
     },
-    onSuccess: onDone,
+    onSuccess: () => {
+      drop()
+      onDone()
+    },
   })
   const busy = adding.isPending
   // What the node refuses is mostly the name: it is taken, or has something in it that a name cannot have.
@@ -124,7 +133,9 @@ function ServerForm({ node, server, onDone }: ServerFormProps) {
     >
       {!server && (
         <Labeled label="Name">
-          {(id) => <Input {...field} ref={refused} id={id} value={name} onChange={(e) => setName(e.target.value)} />}
+          {(id) => (
+            <Input {...field} ref={refused} id={id} value={name} onChange={(e) => change({ name: e.target.value })} />
+          )}
         </Labeled>
       )}
       <Labeled label="Command or address">
@@ -135,7 +146,7 @@ function ServerForm({ node, server, onDone }: ServerFormProps) {
             id={id}
             placeholder="npx -y some-server"
             value={target}
-            onChange={(e) => setTarget(e.target.value)}
+            onChange={(e) => change({ target: e.target.value })}
           />
         )}
       </Labeled>
@@ -149,13 +160,13 @@ function ServerForm({ node, server, onDone }: ServerFormProps) {
             autoCorrect="off"
             spellCheck={false}
             value={more}
-            onChange={(e) => setMore(e.target.value)}
+            onChange={(e) => change({ more: e.target.value })}
           />
         )}
       </Labeled>
-      <Button type="submit" size="lg" busy={busy} disabled={!name.trim() || !target.trim()}>
+      <DialogSave busy={busy} disabled={!name.trim() || !target.trim()}>
         {server ? "Save" : "Add"}
-      </Button>
+      </DialogSave>
     </form>
   )
 }
@@ -163,9 +174,15 @@ function ServerForm({ node, server, onDone }: ServerFormProps) {
 /** For a service that signs people in only to apps it knows: the person makes one there, and says here which. */
 export const ServerClientDialog: OverlayComponent = ({ overlay, close }) => {
   const { name, place, server, missing } = useServerOf(overlay.param)
-  const [id, setId] = useState("")
+  const { now, change, drop } = useDraft(`client ${overlay.param}`, { id: "" })
+  const { id } = now
   const [secret, setSecret] = useState("")
-  const { signInAs, isPending, error } = useServerSignIn(place, { onSuccess: close })
+  const { signInAs, isPending, error } = useServerSignIn(place, {
+    onSuccess: () => {
+      drop()
+      close()
+    },
+  })
   const idField = useShake(error)
   if (!place || !server) return <Missing>{missing}</Missing>
   const address = server.needsClient
@@ -189,7 +206,7 @@ export const ServerClientDialog: OverlayComponent = ({ overlay, close }) => {
       >
         <Labeled label="Client ID">
           {(fieldId) => (
-            <Input {...field} ref={idField} id={fieldId} value={id} onChange={(e) => setId(e.target.value)} />
+            <Input {...field} ref={idField} id={fieldId} value={id} onChange={(e) => change({ id: e.target.value })} />
           )}
         </Labeled>
         <Labeled label="Client secret, if it has one">

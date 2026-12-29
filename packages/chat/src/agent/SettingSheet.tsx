@@ -107,7 +107,7 @@ export function Sheet({ trigger, title, pages = {}, onOpen, finalFocus, children
           </DialogTitle>
         </DialogHeader>
         {/* As wide as the drawer, so that a page comes from its edge and leaves over it. */}
-        <div ref={frame} className={cn("relative -mx-6 grid grid-cols-1", high && "min-h-0 grid-rows-1")}>
+        <div ref={frame} className={cn("relative -mx-(--dialog-side) grid grid-cols-1", high && "min-h-0 grid-rows-1")}>
           <AnimatePresence initial={false}>
             <TurnedPage key={shown} name={shown} gone={gone} high={high}>
               {page ? page.content(close) : children({ close, go })}
@@ -150,7 +150,7 @@ function TurnedPage({ name, gone, high, children }: TurnedPageProps) {
     return () => void gone.delete(name)
   }, [isPresent, remove, name, gone])
   return (
-    <div data-page={name} className={cn("flex min-w-0 flex-col gap-3 px-6", high && "min-h-0")}>
+    <div data-page={name} className={cn("flex min-w-0 flex-col gap-3 px-(--dialog-side)", high && "min-h-0")}>
       {children}
     </div>
   )

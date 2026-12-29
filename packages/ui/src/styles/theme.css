@@ -83,7 +83,7 @@
   --corner-bubble: 18px; /* a message, a toast */
   --corner-card: 22px; /* cards, the composer */
   --corner-dialog: 24px;
-  --corner-drawer: 40px; /* a dialog on a phone, 16px from the corners of the screen: those are 39 to 62px on an iPhone */
+  --corner-drawer: 38px; /* a sheet on a phone, as on iOS */
   --corner-sheet: 9px; /* the page on a wide screen: as far from the corner of a Mac's window (17px) as from its edges (8px) */
   --corner-round: 999px;
   /* Shadows. What lies on a page has none. */

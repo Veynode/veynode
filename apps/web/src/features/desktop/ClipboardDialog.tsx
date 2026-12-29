@@ -15,8 +15,8 @@ import {
 } from "@veynode/ui"
 import { useAtomValue } from "jotai"
 import { ClipboardPasteIcon } from "lucide-react"
-import { useState } from "react"
 
+import { useDraft } from "../../shell/use-draft"
 import { useWork } from "./Choice"
 import { clipboardQuery } from "./queries"
 import { openDesktopAtom, type OpenDesktop, PASTE, pressKeys } from "./shortcuts"
@@ -52,13 +52,16 @@ type Props = { desktop: OpenDesktop; close: () => void }
 const FIELD = "h-36 field-sizing-fixed"
 
 function ToDesktop({ desktop, close }: Props) {
-  const [text, setText] = useState("")
+  const { now, change, drop } = useDraft("clipboard", { text: "" })
+  const { text } = now
+  const setText = (to: string) => change({ text: to })
   const { busy, act } = useWork(close)
   // Only fills the field: the person sees what they send.
   const reading = useWork(() => {})
   const send = async () => {
     if (text.length > LONGEST_COPY) throw new Error("This text is too long to send")
     await desktop.clipboard(text)
+    drop()
   }
   return (
     <div className="flex flex-col gap-3">

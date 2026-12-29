@@ -40,7 +40,7 @@ import { Pointer, type Shape } from "../../shell/pad/Pointer"
 import { TouchPad } from "../../shell/pad/TouchPad"
 import { useView } from "../../shell/pad/use-view"
 import { NEARLY, seenOf, type Size, type View, wholeScale } from "../../shell/pad/view"
-import { newsOf } from "../../shell/reach"
+import { newsOf, useWayBack } from "../../shell/reach"
 import { isMac, written } from "../../shell/shortcuts"
 import { useFullScreen } from "../../shell/use-full-screen"
 import { useIsVisible } from "../../shell/use-visible"
@@ -142,6 +142,9 @@ export function Desktop({
   /** Of the pointer there. */
   const [pointerShape, setPointerShape] = useState<Shape>()
   const [drags, setDrags] = useState(false)
+  /** The same, also until the next stream has said it. */
+  const [knownAudio, setKnownAudio] = useState(audio)
+  if (audio && audio !== knownAudio) setKnownAudio(audio)
   const [shown, setShown] = useState(false)
   /** `paused`: it has ended, and the next one comes. The last picture stays, and all that is around it. */
   const [stream, setStream] = useState<Stream>("opening")
@@ -151,17 +154,32 @@ export function Desktop({
   const [isMirror, setMirror] = useState(() => mirrors.get(place.id) === true)
   // With an error there is no button any more, for the microphone neither.
   const active = control && shown && online && error === undefined
-  /** It looks so, also while the page slides away or is under another one: nothing is to jump then. */
+  /** The connection went a moment ago, and is tried again. */
+  const isComing = place.reach === "lapse" || place.reach === "reconnecting"
+  /** It looks so, also without a connection, and while the page slides away or is under another one: nothing is to jump then. */
   const [looksActive, setLooksActive] = useState(active)
-  if (isSeen && looksActive !== active) setLooksActive(active)
+  // Only what was there stays: without a connection nobody knows any more whether an agent works.
+  const staysActive = active || (looksActive && control && shown && !online && error === undefined)
+  if (isSeen && looksActive !== staysActive) setLooksActive(staysActive)
+  const isAway = !online && !isComing
+  const wayBack = useWayBack(place)
+  /** The person was told that the connection went, which is over with the next picture and not with the connection. */
+  const [wasLost, setWasLost] = useState(false)
+  const isLost = isAway || place.reach === "reconnecting" || (wasLost && online && stream !== "live")
+  if (wasLost !== isLost) setWasLost(isLost)
+  const reconnects = shown && !isAway && !taken && (stream === "paused" || isLost)
+  const isCut = reconnects || isAway
+  /** The canvas and what is around it are on the page. */
+  const isDrawn = online || shown
   const agentUses = computerUsers(place).some((user) => !user.isBlocked)
   const { stop, isStopping } = useStopComputerUse(place)
   const navigator = useAppNavigator()
   const { data: driver } = useQuery(microphoneQuery(place))
   const { onSound, ...sounds } = useSound({
     screen,
-    there: audio && { ...audio, microphone: audio.microphone || (driver != null && "device" in driver) },
-    active,
+    there: knownAudio && { ...knownAudio, microphone: knownAudio.microphone || (driver != null && "device" in driver) },
+    active: active && audio !== undefined,
+    shows: looksActive,
   })
   const hear = useEffectEvent(onSound)
 
@@ -192,7 +210,7 @@ export function Desktop({
     })
     observer.observe(el)
     return () => observer.disconnect()
-  }, [error, online, shown])
+  }, [error, isDrawn])
   const view = useView({ frame, picture: size, pointer, active: looksActive, show })
   const showAnew = useEffectEvent(() => {
     if (frame.current) show(frame.current.getBoundingClientRect(), view.now())
@@ -202,7 +220,7 @@ export function Desktop({
     const observer = new ResizeObserver(() => showAnew())
     observer.observe(frame.current)
     return () => observer.disconnect()
-  }, [error, online, shown, isMirror])
+  }, [error, isDrawn, isMirror])
   /** The display of the last picture. */
   const pictured = useRef<string>(undefined)
   const lookAnew = useEffectEvent((of: string | undefined) => {
@@ -452,7 +470,7 @@ export function Desktop({
         </Empty>
       </>
     )
-  if (!online && !shown)
+  if (!isDrawn)
     return (
       <>
         {bar()}
@@ -505,7 +523,7 @@ export function Desktop({
           () => {
             if (openChat?.id === chat.id) add(() => addScreen(openChat, true))
           },
-          isAdding,
+          isAdding || isCut,
         )}
     </>
   )
@@ -513,13 +531,14 @@ export function Desktop({
   const spaces = looksActive && system !== "linux" && (
     <div role="group" aria-label="Spaces" className={`${GROUP} @max-[440px]/desk:hidden`}>
       {SPACES.map(({ name, [system]: keys }, i) => (
-        <Fragment key={name}>{keys && tool(name, SPACE_ICONS[i], () => pressKeys(keys, press))}</Fragment>
+        <Fragment key={name}>{keys && tool(name, SPACE_ICONS[i], () => pressKeys(keys, press), isCut)}</Fragment>
       ))}
     </div>
   )
-  const shortcuts = looksActive && tool("Shortcuts", <CommandIcon />, () => navigator.openOverlay("desktop-shortcuts"))
+  const shortcuts =
+    looksActive && tool("Shortcuts", <CommandIcon />, () => navigator.openOverlay("desktop-shortcuts"), isCut)
   const clipboard =
-    looksActive && tool("Clipboard", <ClipboardIcon />, () => navigator.openOverlay("desktop-clipboard"))
+    looksActive && tool("Clipboard", <ClipboardIcon />, () => navigator.openOverlay("desktop-clipboard"), isCut)
   const toggleFull = () => {
     full.toggle()
     // Where the keys went may be gone with the chat.
@@ -529,19 +548,18 @@ export function Desktop({
   const fullScreen =
     shown &&
     tool(full.on ? "Leave full screen" : "Full screen", full.on ? <MinimizeIcon /> : <MaximizeIcon />, toggleFull)
-  const isComing = place.reach === "lapse" || place.reach === "reconnecting"
-  const news =
-    !online && !isComing
-      ? (newsOf(place, true) ?? "Not connected")
-      : taken
-        ? "Another page took over"
-        : agentUses
-          ? control
-            ? "The agent waits"
-            : "An agent uses it"
-          : yields
-            ? "You only watch while the agent works"
-            : undefined
+  // Without a connection the picture says so.
+  const news = isAway
+    ? undefined
+    : taken
+      ? "Another page took over"
+      : agentUses
+        ? control
+          ? "The agent waits"
+          : "An agent uses it"
+        : yields
+          ? "You only watch while the agent works"
+          : undefined
   return (
     <div
       ref={root}
@@ -591,7 +609,7 @@ export function Desktop({
         <canvas
           ref={canvas}
           aria-label={`Screen of ${name}`}
-          className={`size-full origin-top-left object-contain ${shown ? "" : "invisible"} ${active ? "touch-none" : ""}`}
+          className={`size-full origin-top-left object-contain ${shown ? "" : "invisible"} ${looksActive ? "touch-none" : ""}`}
         />
         {looksActive && <Pointer ref={pointer} shape={pointerShape} drags={drags} />}
         {looksActive && shown && (system === "linux" ? <ZoomHint /> : <SlideHint />)}
@@ -613,10 +631,23 @@ export function Desktop({
           <Shelf tab={screenKey(place)} on={undefined} />
         </div>
         {!shown && <Spinner className="absolute inset-0 m-auto sideways:text-white" />}
-        {shown && (stream === "paused" || place.reach === "reconnecting") && (
-          <p className="pointer-events-none absolute inset-0 m-auto flex size-fit animate-in items-center gap-1.5 rounded-full bg-black/65 px-3 py-1 text-xs text-white fade-in">
-            <Spinner /> Reconnecting
-          </p>
+        {isCut && (
+          <div
+            role="status"
+            className="pointer-events-none absolute inset-0 m-auto flex size-fit animate-in items-center gap-1.5 rounded-full bg-black/65 px-3 text-xs text-white fade-in"
+          >
+            {reconnects && <Spinner />}
+            <span className="py-1">{isAway ? (newsOf(place, true) ?? "Not connected") : "Reconnecting"}</span>
+            {isAway && wayBack && (
+              <button
+                type="button"
+                className="pointer-events-auto relative -mr-1 rounded-full px-1.5 py-1 font-medium after:absolute after:-inset-2.5"
+                onClick={wayBack.act}
+              >
+                {wayBack.label}
+              </button>
+            )}
+          </div>
         )}
       </div>
       <Notice
@@ -628,7 +659,9 @@ export function Desktop({
             : "sr-only"
         }
       >
-        <span className="min-w-0 flex-1 truncate">{news ?? (control ? "In control" : "Watching")}</span>
+        <span className="min-w-0 flex-1 truncate">
+          {news ?? (isAway ? undefined : control ? "In control" : "Watching")}
+        </span>
         {(taken || yields) && online && (
           <Button
             size="sm"

@@ -106,7 +106,9 @@ function Choices({ session, move, place, close }: ChoicesProps) {
   const agentName = move.here.view.agents.find(({ id }) => id === session.agent)?.name ?? "its agent"
   const { data: found, error } = useQuery(placesQuery(move.here, session.id, place.view.device!, near))
   const back = found?.back
-  const can = { back: back !== undefined && !back.taken, copy: found?.taken === undefined, beside: true }
+  /** Not a second time where the chat was before. */
+  const hasCopy = found && found.copy !== back?.folder
+  const can = { back: back !== undefined && !back.taken, copy: hasCopy && found.taken === undefined, beside: true }
   // Who chose a folder does not mean the one it was in.
   const usual = can.back && near === undefined ? "back" : "beside"
   const into = wanted && can[wanted] ? wanted : usual
@@ -218,7 +220,7 @@ function Choices({ session, move, place, close }: ChoicesProps) {
               onClick={() => setInto("beside")}
             />
           )}
-          {found && found.copy !== back?.folder && (
+          {hasCopy && (
             <Action
               icon={<FolderIcon place={place} path={found.copy} size="row" />}
               name={folderName(found.copy)}

@@ -545,7 +545,7 @@ test("a computer that went down while it gave a chat away starts again, and asks
 });
 
 test("a chat stays in the list while something runs in its terminals, but goes on only at the other computer", async () => {
-  const { mac, mini, atMac, atMini, to, there, sessionId, chatOf, cloneTo } = await twoWithChat();
+  const { mac, mini, atMac, atMini, to, here, there, sessionId, chatOf, cloneTo } = await twoWithChat();
   await cloneTo(atMini, "two", there);
   const tabId = await atMac.ask("bench/open", { sessionId, kind: "terminal" });
   const spy = spyOn(Terminals.prototype, "hasWork").mockResolvedValue(true);
@@ -560,6 +560,7 @@ test("a chat stays in the list while something runs in its terminals, but goes o
     const press = () => atMac.ask("session/move_back", { sessionId });
     const back = () => atMini.ask("session/move_back", { sessionId: id });
     expect(await now()).toEqual({ isArchived: false, tabs: [tabId] });
+    expect((await atMac.ask("folder/state", { path: here }))!.chat).toBeUndefined();
     // A second press gives it nothing to do again.
     const { length } = (await atMini.ask("session/open", { sessionId: id, after: 0 })).events;
     expect(await press()).toEqual({ is: "gone", chat: id });

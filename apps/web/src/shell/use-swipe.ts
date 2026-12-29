@@ -87,7 +87,6 @@ export function useSwipe(options: Omit<Behind, "width"> & { onFull: () => void }
     handle: {
       onPointerDown: (e: PointerEvent<HTMLElement>) => {
         finger.current = undefined
-        spent.current = false
         if (e.pointerType !== "touch" || !e.isPrimary || buttons === 0) return
         row.current = e.currentTarget
         const { clientX: x, clientY: y, timeStamp: at } = e
@@ -134,6 +133,10 @@ export function useSwipe(options: Omit<Behind, "width"> & { onFull: () => void }
         const now = finger.current
         finger.current = undefined
         if (now?.swipes) letGo(0, false)
+      },
+      // Not with the pointer: the buttons on the row keep that to themselves.
+      onTouchStart: () => {
+        spent.current = false
       },
       onTouchEnd: (e: TouchEvent<HTMLElement>) => {
         if (spent.current) return e.preventDefault()

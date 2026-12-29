@@ -333,7 +333,7 @@ export function AgentComposer({
       replace(from - 1, to, "\n")
     else if (key === "Escape" && onLeave) onLeave()
     else if (key === "Escape" && canStop) onStop?.()
-    else if (key === "Enter" && withControl && (running ? waits || canSend : waits && !canSend)) {
+    else if (key === "Enter" && withControl && !starting && (running ? waits || canSend : waits && !canSend)) {
       // Both in one go: the turn that is stopped is the one that runs now.
       if (canSend) void send(text.trim())
       if (!isApart) onSendNow?.()

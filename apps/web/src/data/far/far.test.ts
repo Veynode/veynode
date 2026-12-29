@@ -845,6 +845,30 @@ test("who signs in over somebody else finds nothing that they wrote", async () =
   expect(unsent.of(NEW_CHAT).text).toBe("")
 })
 
+test("what was written before a start that could not read who is signed in is found only by who wrote it", async () => {
+  const signedIn = await signInWith(await computer("MacBook"))
+  await until(() => localStorage.getItem("veynode-signed-in") === "ann")
+  const found = async (mark: string, account: string) => {
+    kept.setSignedIn(undefined)
+    await until(() => localStorage.getItem("veynode-signed-in") === null)
+    unread.is = true
+    localStorage.setItem("veynode-signed-in", mark)
+    const { own } = open()
+    await until(() => own.view().status === "online")
+    unsent.add(NEW_CHAT, "from Ann")
+    kept.giveUp()
+    kept.setSignedIn({ ...signedIn, account })
+    await until(() => own.view().computers.length === 1)
+    const { text } = unsent.of(NEW_CHAT)
+    unsent.clear()
+    return text
+  }
+  expect(await found("ann", "ann")).toBe("from Ann")
+  expect(await found("ann", "bob")).toBe("")
+  // As an older version wrote it: nobody knows whose it is.
+  expect(await found("1", "bob")).toBe("")
+})
+
 test("all tabs share what is kept, and nothing is left of what an older version kept", async () => {
   stored.set("kept", { token: "old", computers: [{ id: "x", name: "Old" }] })
   // Loaded once more, as in another tab. Its name says that to Bun.

@@ -591,6 +591,7 @@ const SessionRow = memo(function SessionRow(props: {
             lift.handle.onPointerCancel()
             swipe.handle.onPointerCancel()
           }}
+          onTouchStart={swipe.handle.onTouchStart}
           onTouchEnd={(e: TouchEvent<HTMLLIElement>) => {
             lift.handle.onTouchEnd(e)
             swipe.handle.onTouchEnd(e)

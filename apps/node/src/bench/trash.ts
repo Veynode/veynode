@@ -21,7 +21,7 @@ const MAC_TRASH = `function run(paths) {
     const error = $();
     const at = $();
     if (!$.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError($.NSURL.fileURLWithPath(path), at, error))
-      return JSON.stringify({ why: ObjC.unwrap(error.localizedDescription) });
+      return JSON.stringify({ all, why: ObjC.unwrap(error.localizedDescription) });
     all.push(ObjC.unwrap(at.path));
   }
   return JSON.stringify({ all });
@@ -48,7 +48,7 @@ const TRASH_MS = 60_000;
 /** Not a whole disk, nor the home folder or what that is in. */
 export const mayTrash = (path: string, home = homedir()): boolean => path !== dirname(path) && !isWithin(home, [path]);
 
-/** Puts these into the Trash. Where there is none it fails: nothing is ever deleted for good. */
+/** Puts all of these into the Trash, or none. Where there is none it fails: nothing is ever deleted for good. */
 export async function trash(paths: string[]): Promise<Gone[]> {
   const all = paths.map(rooted);
   for (const path of all) {
@@ -58,35 +58,47 @@ export async function trash(paths: string[]): Promise<Gone[]> {
   const gone: Gone[] = [];
   for (let at = 0; at < all.length; at += AT_ONCE) {
     const some = all.slice(at, at + AT_ONCE);
-    gone.push(...(await (process.platform === "darwin" ? trashOnMac(some) : trashWithNotes(some))));
+    const { why, ...now } = await (process.platform === "darwin" ? trashOnMac(some) : trashWithNotes(some));
+    gone.push(...now.gone);
+    if (why === undefined) continue;
+    // Those before it went already.
+    const back = gone.filter((one) => one.at !== undefined);
+    await putBack(back).catch(() => {
+      throw new Error(`${why}. ${back.length} of ${all.length} are in the Trash`);
+    });
+    throw new Error(why);
   }
   return gone;
 }
 
-async function trashOnMac(paths: string[]): Promise<Gone[]> {
+/** `why`: not all went, and `gone` are those that did. */
+type Tried = { gone: Gone[]; why?: string | undefined };
+
+async function trashOnMac(paths: string[]): Promise<Tried> {
   const command = ["/usr/bin/osascript", "-l", "JavaScript", "-e", MAC_TRASH, ...paths];
   const said = await answerOf(command, process.env, TRASH_MS);
-  const { all, why } = (said?.code === 0 ? JSON.parse(said.out) : {}) as { all?: string[]; why?: string };
-  if (!all) throw new Error(why || "This could not go to the Trash");
-  return paths.map((from, i) => ({ from, at: all[i] }));
+  if (said?.code !== 0) throw new Error("This could not go to the Trash");
+  const { all, why } = JSON.parse(said.out) as { all: string[]; why?: string };
+  return { gone: all.map((at, i) => ({ from: paths[i]!, at })), why };
 }
 
 /** Windows and Linux do not say where it is then, but write a note about each. */
-async function trashWithNotes(paths: string[]): Promise<Gone[]> {
+async function trashWithNotes(paths: string[]): Promise<Tried> {
   const folders = [...new Set((await Promise.all(paths.map(noteFolders))).flat())];
   const before = new Set((await Promise.all(folders.map(notesIn))).flat());
+  let why: string | undefined;
   if (isWindows) {
     const command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", WINDOWS_TRASH];
     const said = await answerOf(command, process.env, TRASH_MS, { input: JSON.stringify(paths) });
     if (said?.code === 3) throw new Error("This disk has no Recycle Bin. Delete it in the Explorer");
-    if (said?.code !== 0) throw new Error("This could not go to the Recycle Bin");
+    if (said?.code !== 0) why = "This could not go to the Recycle Bin";
   } else {
     const gio = find("gio");
     if (!gio) throw new Error("This computer has no Trash. Delete it in a terminal");
     const said = await answerOf([gio, "trash", "--", ...paths], process.env, TRASH_MS);
-    if (said?.code !== 0) throw new Error(said?.text.trim() || "This could not go to the Trash");
+    if (said?.code !== 0) why = said?.text.trim() || "This could not go to the Trash";
   }
-  return await sinceThen(paths, folders, before);
+  return { gone: await sinceThen(paths, folders, before), why };
 }
 
 /** What the notes say that were not there `before`. One that says nothing of a path leaves it unknown. */

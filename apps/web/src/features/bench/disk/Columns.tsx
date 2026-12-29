@@ -2,6 +2,7 @@ import type { DiskEntry } from "@veynode/protocol"
 import { useAtom } from "jotai"
 import { type CSSProperties, Fragment, type PointerEvent, type Ref, useLayoutEffect, useRef, useState } from "react"
 
+import { Disconnected } from "../../../data/link"
 import type { Place } from "../../../data/nodes"
 import { NOTHING } from "./chosen"
 import { dropsAt } from "./held"
@@ -108,6 +109,8 @@ function Column({
   wide?: number | undefined
 }) {
   const { data, error, entries } = useShown(place, folder)
+  const why = error?.message
+  const isGone = error && !(error instanceof Disconnected)
   const child = next && entries.find(({ name }) => childOf(folder, name) === next)?.name
   const here = chosen ?? (child ? { names: [child], last: child, from: child } : NOTHING)
   const hands = handsOf(folder, entries, here)
@@ -121,10 +124,10 @@ function Column({
       onPointerDown={hands.onBand}
       {...dropsAt(hands.folder, "room")}
     >
-      {data && entries.length > 0 ? (
+      {data && !isGone && entries.length > 0 ? (
         <DiskRows {...(ref && { ref })} entries={entries} hands={hands} isBare />
       ) : (
-        (data || error) && <p>{data?.isKept ? "macOS keeps this from Veynode" : (error?.message ?? "Nothing here")}</p>
+        (data || error) && <p>{data?.isKept && !isGone ? "macOS keeps this from Veynode" : (why ?? "Nothing here")}</p>
       )}
     </div>
   )

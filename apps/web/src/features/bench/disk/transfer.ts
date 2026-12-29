@@ -226,9 +226,10 @@ export async function newFolder(place: Place, path: string, name: string): Promi
   const { node } = place
   await node.request("folder/create", { path, name })
   const made = [childOf(path, name)]
+  const trashId = madeId()
   canUndo(
     async () => {
-      await node.request("disk/trash", { id: madeId(), paths: made })
+      await node.request("disk/trash", { id: trashId, paths: made })
       await showNow(place, made)
     },
     () => newFolder(place, path, name),
@@ -333,6 +334,8 @@ async function copy(
   const title = `Copied ${thingsOf(done.made)} to ${from === there ? nameIn(to) : spotName(to)}`
   const sticker = done.made.length > 1 ? "cards" : "doc"
   const { made, replaced } = done
+  // The same each time it is tried: a connection may go before the answer.
+  const trashId = madeId()
   if (replaced?.canReturn === false) {
     cannotUndo()
     toast.done(title, { sticker })
@@ -341,7 +344,7 @@ async function copy(
       title,
       sticker,
       async () => {
-        await node.request("disk/trash", { id: madeId(), paths: made })
+        await node.request("disk/trash", { id: trashId, paths: made })
         if (replaced) await node.request("disk/put_back", { id })
         await showNow(there, made)
       },

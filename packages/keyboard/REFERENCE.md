@@ -102,11 +102,14 @@ tap/drag dismissal, scroll pinning. Verified by hand in the iOS Simulator (iOS 2
 portrait and landscape): iPhone 18 Pro and iPad Pro 11-inch, the latter also with the hide key, a
 floating keyboard and a hardware keyboard.
 
+Tried by hand on a real iPhone, in the chats of Veynode: in a Safari tab and as an app on the home screen. When
+the page sets off with the keyboard is read off recordings of it.
+
 Verified on a real Pixel 6 (Android 17, Chrome 158, Gboard, a tab): chat, long form, sheet, tab bar,
 emoji keyboard, back button.
 
-**Not verified:** a real iPhone or iPad, split iPad keyboards, Stage Manager and Slide Over, home-screen
-web apps, Android Firefox, Samsung Internet.
+**Not verified:** a real iPad, split iPad keyboards, Stage Manager and Slide Over, home-screen web apps on Android,
+Android Firefox, Samsung Internet.
 See `TESTING.md` for the checklist to run on a device, and `RULES.md` for the rules a
 page, a field or a sheet has to follow and how other libraries do it.
 

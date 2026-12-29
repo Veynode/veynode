@@ -188,7 +188,7 @@ After changing keyboard code, run `bun run test packages/keyboard` and name the 
 
 Look for four things in the screenshots: whether the line being typed is there; whether the action buttons can be reached; whether anything moved that should not have; whether everything is as before once the keyboard is gone.
 
-iOS is tested in the simulator; Android on a real device. The simulator does not tell how many frames a real iPhone draws. Say in the report which one you used.
+A change for iOS is tested in the simulator, one for Android on a real device. The simulator does not tell how many frames a real iPhone draws, and its keyboard sets off some 50 ms earlier: times come from recordings of a real one. Say in the report which one you used.
 
 ## Sources
 

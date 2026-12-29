@@ -1,11 +1,12 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { readOutput } from "@veynode/protocol";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Bench } from "../bench";
 import { TerminalClient } from "./terminal-client";
+import { HOST_VERSION, type HostRequest } from "./terminal-host";
 import { Terminals } from "./terminals";
 
 const GRID = { cols: 80, rows: 24 };
@@ -155,4 +156,75 @@ test("the host pushes title updates with no page watching and syncs current titl
   second.onTitle("a", (title) => void synced.push(title));
   await second.keep(["a"]);
   expect(synced).toEqual(["🏃 Background task"]);
+});
+
+test("a fresh terminal on a new host reports an empty title on watch and keep", async () => {
+  const { socket, connect } = setup();
+  const first = connect();
+  const seen: string[] = [];
+  first.onTitle("a", (title) => void seen.push(title));
+  const { watching, opened } = first
+    .get("a", tmpdir(), () => {})
+    .watch(0, GRID, (output) => watching.ack(readOutput(output).bytes.length));
+  await opened;
+  watching.type(new TextEncoder().encode("printf '\\033]0;Working\\007'\n"));
+  await until(() => seen.at(-1) === "Working");
+  watching.leave();
+  // End the host completely, as after a computer restart.
+  await first.keep([]);
+  first.close();
+  await until(() => !existsSync(socket));
+
+  // With no host running, `keep` clears stale titles.
+  const second = connect();
+  const fromKeep: string[] = [];
+  second.onTitle("a", (title) => void fromKeep.push(title));
+  await second.keep(["a"]);
+  expect(fromKeep).toEqual([""]);
+
+  // Watching a fresh terminal on a newly started host also answers with an empty title.
+  const fromWatch: string[] = [];
+  second.onTitle("a", (title) => void fromWatch.push(title));
+  const next = second
+    .get("a", tmpdir(), () => {})
+    .watch(0, GRID, (output) => next.watching.ack(readOutput(output).bytes.length));
+  await next.opened;
+  expect(fromWatch).toEqual([""]);
+  next.watching.leave();
+});
+
+test("an older host that omits titles from watch and keep changes nothing", async () => {
+  const home = mkdtempSync(join(tmpdir(), "veynode-old-host-"));
+  ends.push(() => rmSync(home, { recursive: true, force: true }));
+  const token = "old-host-token";
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request, s) {
+      if (new URL(request.url).pathname !== `/${token}`) return new Response("Forbidden", { status: 403 });
+      return s.upgrade(request) ? undefined : new Response("ws", { status: 426 });
+    },
+    websocket: {
+      open: (ws) => void ws.send(JSON.stringify({ version: HOST_VERSION })),
+      message(ws, data) {
+        if (typeof data !== "string") return;
+        const request = JSON.parse(data) as HostRequest;
+        if (request.id === undefined) return;
+        if (request.do === "watch") ws.send(JSON.stringify({ id: request.id, ended: false }));
+        else ws.send(JSON.stringify({ id: request.id }));
+      },
+    },
+  });
+  ends.unshift(() => server.stop(true));
+  writeFileSync(join(home, "terminals.json"), JSON.stringify({ port: server.port, token }));
+
+  const client = new TerminalClient(home, [], "terminals.json");
+  ends.unshift(() => client.close());
+  const seen: string[] = [];
+  client.onTitle("a", (title) => void seen.push(title));
+  await client.keep(["a"]);
+  const { watching, opened } = client.get("a", home, () => {}).watch(0, GRID, () => {});
+  await opened;
+  watching.leave();
+  expect(seen).toEqual([]);
 });

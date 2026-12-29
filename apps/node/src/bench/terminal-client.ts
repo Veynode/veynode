@@ -114,7 +114,9 @@ export class TerminalClient {
   /** Ends all but these: their tabs went while no node was there to say so. */
   async keep(terminals: string[]): Promise<void> {
     const reply = await this.#ifThere({ do: "keep", terminals });
-    for (const [terminal, title] of Object.entries(reply?.titles ?? {})) this.#onTitle.get(terminal)?.(title);
+    // An older host omits titles, and a closed client is stopping.
+    if (this.#closed || (reply && reply.titles === undefined)) return;
+    for (const terminal of terminals) this.#onTitle.get(terminal)?.(reply?.titles?.[terminal] ?? "");
   }
 
   /** The node stops. The terminals go on. */

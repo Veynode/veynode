@@ -146,3 +146,32 @@ test("terminal titles update tabs and main sessions, clean secrets, wait for ini
   setTitle(tabId, "bun test");
   expect(titleOf(otherBench)).toBe("bun test");
 });
+
+test("clearing a bench tab title after a restart keeps other tabs' default names intact", () => {
+  const titleListeners = new Map<string, (title: string) => void>();
+  const client = {
+    onTitle: (id: string, hear: ((title: string) => void) | undefined) => {
+      if (hear) titleListeners.set(id, hear);
+      else titleListeners.delete(id);
+    },
+  } as unknown as TerminalClient;
+  const bench = new Bench(
+    [
+      { id: "terminal-1", kind: "terminal", title: "vitest", ended: false },
+      { id: "terminal-2", kind: "terminal", title: "Terminal 2", ended: false },
+    ],
+    () => {},
+  );
+  new Terminals("/", bench, client);
+
+  titleListeners.get("terminal-2")?.("");
+  expect(bench.state.tabs.map((tab) => (tab.kind === "terminal" ? tab.title : undefined))).toEqual([
+    "vitest",
+    "Terminal 2",
+  ]);
+  titleListeners.get("terminal-1")?.("");
+  expect(bench.state.tabs.map((tab) => (tab.kind === "terminal" ? tab.title : undefined))).toEqual([
+    "Terminal",
+    "Terminal 2",
+  ]);
+});

@@ -93,7 +93,7 @@ export function hostTerminals(path: string): void {
           (output) => void client.send(packFrame(channel, packOutput(output))),
         );
         channels.set(channel, watching);
-        return { ended: one.ended, ...(one.title !== undefined && { title: one.title }) };
+        return { ended: one.ended, title: one.title ?? "" };
       }
       case "resize":
         channels.get(request.channel)?.resize({ cols: request.cols, rows: request.rows });

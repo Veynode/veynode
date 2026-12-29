@@ -9,6 +9,7 @@ import type { TerminalClient } from "./terminal-client";
 
 const PREFIX = "terminal-";
 const NAME = "Terminal";
+const DEFAULT_TITLE = new RegExp(`^${NAME}(?: \\d+)?$`);
 
 /**
  * The terminal that a session is, in no tab. `first`: typed into it once its shell is there. `onTitle`: a program in it
@@ -78,7 +79,11 @@ export class Terminals {
     this.#signIns = new SignIns(bench, (id) => this.get(id).isAtPrompt());
     if (main?.first !== undefined) this.#first.set(main.id, main.first);
     if (main?.onTitle) this.#client.onTitle(main.id, (title) => this.#titleMain(title));
-    for (const tab of bench.all) if (tab.kind === "terminal") this.#hearTitle(tab.id);
+    for (const tab of bench.all) {
+      if (tab.kind !== "terminal") continue;
+      if (DEFAULT_TITLE.test(tab.title)) this.#defaults.set(tab.id, tab.title);
+      this.#hearTitle(tab.id);
+    }
   }
 
   get main(): MainTerminal | undefined {

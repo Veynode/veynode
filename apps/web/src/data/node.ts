@@ -254,12 +254,18 @@ export class NodeStore {
     await this.request("session/configure", { sessionId: await this.draft(agent, cwd, folders), configId, value })
   }
 
-  /** Sends the first prompt. The session is read when this is done, so its page has it from its first moment. */
-  async begin(agent: string, cwd: string | undefined, prompt: PromptContent[], folders = ALONE): Promise<string> {
+  /** Sends the first prompt. `madeId` has made its `id`. The session is read when this is done, so its page has it from its first moment. */
+  async begin(
+    agent: string,
+    cwd: string | undefined,
+    prompt: PromptContent[],
+    folders = ALONE,
+    as = madeId(),
+  ): Promise<string> {
     const way = FIRST + [agent, cwd, ...folders].join("\n")
     const lost = this.#lost.find((one) => one.way === way && isSamePrompt(one.prompt, prompt))
     let sessionId = lost?.sessionId
-    const id = lost?.id ?? madeId()
+    const id = lost?.id ?? as
     const send = async () => {
       sessionId ??= await this.draft(agent, cwd, folders)
       await this.request("session/prompt", { sessionId, prompt, id, first: true })

@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { AgentComposer } from "@veynode/chat"
+import { nothingUnsent, promptOf, type Unsent } from "@veynode/chat/log"
 import { useMode, usePage, useStackState } from "@veynode/navigation/react"
-import { FOLDERS_SINCE, type Session } from "@veynode/protocol"
+import { FOLDERS_SINCE, type PromptContent, type Session } from "@veynode/protocol"
 import { useAtom } from "jotai"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 
-import { useDraft, useNode, useNodes } from "../../data/node"
+import { madeId, useDraft, useNode, useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { keepSent } from "../../data/pictures"
 import { NEW_CHAT, unsent, useUnsent } from "../../data/unsent"
@@ -23,13 +24,14 @@ import { PastChatsButton } from "../agents/PastChatsButton"
 import { useSessionLink } from "../agents/session-link"
 import { useEarlier } from "../agents/use-earlier"
 import { likeIn, wantedIn, writesAtOnceAtom } from "../../shell/new-chat"
-import { startTransition } from "../agents/start-transition"
+import { startTransition, takeOver } from "../agents/start-transition"
 import { useOpenPicture } from "../bench/chat/PictureOverlay"
 import { useOpenUnsent } from "../bench/chat/UnsentOverlays"
 import { useConfigure } from "../bench/chat/use-configure"
 import { useMentions } from "../bench/chat/use-mentions"
 import { AgentsToGet } from "./AgentsToGet"
 import { FirstStep } from "./FirstStep"
+import { type First, StartingChat } from "./StartingChat"
 import { TerminalStart } from "./TerminalStart"
 import "./new-chat.css"
 
@@ -37,6 +39,8 @@ const RECENT = 5
 const NO_MORE: string[] = []
 
 type Kind = "chat" | "terminal"
+
+const firstOf = (prompt: PromptContent[]): First => ({ id: madeId(), at: Date.now(), prompt })
 
 /** Where a chat or a terminal is started. It stays while the connection is away, with the words in it. */
 export function NewChatPage() {
@@ -179,6 +183,60 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
   // Who is new here has worked with the agent in a terminal, and is not to look for the folder.
   const earlier = useEarlier(place, offered && used.size < RECENT ? [offered.id] : NO_MORE)
   const folders = new Set([...used, ...foldersIn(earlier.chats)])
+  // Who comes back while it is still on its way sees it, too.
+  const [first, setFirst] = useState(() => (written[0].starting ? firstOf(promptOf(written[0])) : undefined))
+  // What is written after it, for the chat.
+  const [next, setNext] = useState(nothingUnsent)
+  const latest = useRef(next)
+  const changeNext = (change: (now: Unsent) => Unsent) => setNext((latest.current = change(latest.current)))
+  const start = async (agentId: string, prompt: PromptContent[]) => {
+    const from = navigator.getState().stack.at(-1)?.key
+    const one = firstOf(prompt)
+    keepSent(queries, NEW_CHAT, prompt)
+    const isThere = startTransition(NEW_CHAT, () => setFirst(one))
+    try {
+      const sessionId = await place.node.begin(agentId, cwd, prompt, more, one.id)
+      keepSent(queries, sessionId, prompt)
+      await isThere
+      const { text, attached } = latest.current
+      if (text !== "" || attached.length > 0) unsent.change(sessionId, () => latest.current)
+      // Who has gone elsewhere meanwhile stays there. It is in the list.
+      if (navigator.getState().stack.at(-1)?.key !== from) return unsent.drop(NEW_CHAT)
+      // In place of this page: going back leads to the list.
+      takeOver(sessionId, () => {
+        navigator.navigate(linkTo(sessionId), { replace: true })
+        unsent.drop(NEW_CHAT)
+      })
+    } catch (error) {
+      await isThere
+      // Back in the composer, and behind it what was written since.
+      const { text, attached } = latest.current
+      unsent.change(NEW_CHAT, (now) => ({
+        ...now,
+        text: [now.text, text].filter(Boolean).join("\n"),
+        attached: [...now.attached, ...attached],
+      }))
+      changeNext(() => nothingUnsent)
+      takeOver(NEW_CHAT, () => setFirst(undefined))
+      throw error
+    }
+  }
+  if (first && offered && written[0].starting)
+    return (
+      <div ref={page} data-chat={NEW_CHAT} className="relative flex h-full min-w-0 flex-1 flex-col">
+        <StartingChat
+          place={place}
+          agent={offered}
+          cwd={cwd}
+          first={first}
+          // Nothing can be sent before the first is there.
+          unsent={[{ ...next, starting: true }, changeNext]}
+          state={state}
+          mentions={mentions}
+          onConfigure={onConfigure}
+        />
+      </div>
+    )
   const pastChats = agent && <PastChatsButton place={place} agent={agent.id} />
   return (
     // Files can be dropped anywhere on the page.
@@ -247,18 +305,7 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
                 state={state}
                 unsent={written}
                 first
-                onSend={async (prompt) => {
-                  const from = navigator.getState().stack.at(-1)?.key
-                  const sessionId = await place.node.begin(agent.id, cwd, prompt, more)
-                  keepSent(queries, sessionId, prompt)
-                  // Who has gone elsewhere meanwhile stays there. It is in the list.
-                  if (navigator.getState().stack.at(-1)?.key !== from) return unsent.drop(NEW_CHAT)
-                  // In place of this page: going back leads to the list.
-                  startTransition(() => {
-                    navigator.navigate(linkTo(sessionId), { replace: true })
-                    unsent.drop(NEW_CHAT)
-                  })
-                }}
+                onSend={(prompt) => start(agent.id, prompt)}
                 mentions={mentions}
                 onRecall={async () => (draft ? place.node.request("session/prompts", { sessionId: draft }) : [])}
                 // It is one already.

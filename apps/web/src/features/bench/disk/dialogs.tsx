@@ -4,15 +4,19 @@ import type { SameName } from "@veynode/protocol"
 import {
   Action,
   Actions,
+  ActionsRow,
   Button,
+  type CardPart,
   DialogHeader,
   DialogScroll,
   DialogTitle,
   fileSticker,
+  partOf,
   SearchInput,
   Sticker,
   whenOf,
 } from "@veynode/ui"
+import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { getDefaultStore } from "jotai"
 import { Fragment, useState } from "react"
 
@@ -190,8 +194,6 @@ export const SameNamesDialog: OverlayComponent = ({ close }) => {
 }
 
 const MOST_CHATS = 8
-/** Whoever wants more writes more of the name. */
-const MOST_FOUND = 60
 
 /** What is chosen in a tab goes to another computer, folder or chat, without being dragged. */
 export const DiskSendDialog: OverlayComponent = ({ overlay, close }) => {
@@ -272,6 +274,20 @@ export const DiskSendDialog: OverlayComponent = ({ overlay, close }) => {
   )
 }
 
+const foundSample = (part: CardPart) =>
+  heightSample(
+    <ActionsRow part={part}>
+      <Action icon={<Sticker kind="folder" size="row" />} name="Sample" detail="Sample" onClick={() => {}} />
+    </ActionsRow>,
+  )
+/** The ends of the card have some room of their own. */
+const foundSamples = {
+  only: foundSample("only"),
+  first: foundSample("first"),
+  middle: foundSample("middle"),
+  last: foundSample("last"),
+}
+
 /** Looks for a name on all computers at once. What is found is shown in its folder, in the tab this came from. */
 export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
   const { places } = useNodes()
@@ -291,7 +307,7 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
   const found = all
     .flatMap(({ data }, i) => (data?.found ?? []).map((one, rank) => ({ ...one, rank, place: able[i]! })))
     .toSorted((a, b) => a.rank - b.rank)
-    .slice(0, MOST_FOUND)
+    .map((one, i, { length }) => ({ ...one, id: `${placeKey(one.place)} ${one.path}`, part: partOf(i, length) }))
   const go = (place: Place, path: string, isFolder: boolean) => {
     const folder = isFolder ? path : (parentOf(path) ?? path)
     const name = nameOf(path)
@@ -309,19 +325,21 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
-      <DialogScroll data-tall="" className="max-md:flex-1 md:h-[min(26rem,50dvh)]">
+      {/* What is found for other words starts from the top. */}
+      <DialogScroll key={wanted} data-tall="" className="max-md:flex-1 md:h-[min(26rem,50dvh)]">
         {wanted !== "" && found.length > 0 ? (
-          <Actions>
-            {found.map(({ place, path, folder }) => (
-              <Action
-                key={`${placeKey(place)} ${path}`}
-                icon={<Sticker kind={folder ? "folder" : fileSticker(nameOf(path))} size="row" />}
-                name={nameOf(path)}
-                detail={`${place.name} · ${splitPath(homely(path))[1] || "/"}`}
-                onClick={() => go(place, path, folder === true)}
-              />
-            ))}
-          </Actions>
+          <VirtualList items={found} samples={foundSamples} height={({ part }, _width, by) => by[part]}>
+            {({ place, path, folder, part }) => (
+              <ActionsRow part={part}>
+                <Action
+                  icon={<Sticker kind={folder ? "folder" : fileSticker(nameOf(path))} size="row" />}
+                  name={nameOf(path)}
+                  detail={`${place.name} · ${splitPath(homely(path))[1] || "/"}`}
+                  onClick={() => go(place, path, folder === true)}
+                />
+              </ActionsRow>
+            )}
+          </VirtualList>
         ) : (
           <p className="py-8 text-center text-sm text-muted-foreground">
             {wanted === ""

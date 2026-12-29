@@ -12,12 +12,14 @@ import {
   whenOf,
 } from "@veynode/ui"
 import { MessageResponse } from "@veynode/ui/markdown"
+import { VirtualList } from "@veynode/virtual-list"
 import { type ReactNode, useEffect, useState } from "react"
 
 import { diskMediaQuery } from "../../../data/media"
 import type { Place } from "../../../data/nodes"
 import { didNotCome } from "../../../data/streams"
 import { type MediaFile, mediaIn, noPreview, tooLargeToPlay } from "../file/no-preview"
+import { LINE, lineHeight, lineSamples } from "../file/line-heights"
 import { linesOf } from "../file/places"
 import { MOST_SAVED } from "../file/saved-as"
 import { followLinks } from "../follow-links"
@@ -104,18 +106,27 @@ function Picture({
 /** A link in it to a file has nowhere to go: that would be to open it. */
 const NOWHERE = followLinks(() => {})
 
+const samples = lineSamples()
+
 function Text({ path, entry: { name }, text, onWish }: LookedProps & { text: string }) {
   useWish(onWish, TEXT)
   const isProse = isMarkdown(name)
   const coloured = useHighlightedSides(path, undefined, isProse ? undefined : text)?.new
   return (
-    <div data-part="looked" data-text="" {...(isProse && NOWHERE)}>
+    <div data-part="looked" data-text={isProse ? "prose" : "code"} {...(isProse && NOWHERE)}>
       {isProse ? (
         <MessageResponse>{text}</MessageResponse>
       ) : (
-        linesOf(text).map((line, i) => (
-          <CodeLine key={i} no={i + 1} text={line} tokens={coloured && tokensOf(coloured, i)} />
-        ))
+        <VirtualList
+          items={linesOf(text).map((line, i) => ({ id: i + 1, text: line, coloured }))}
+          samples={samples}
+          height={lineHeight}
+          estimate={LINE}
+        >
+          {({ id: no, text: line, coloured }) => (
+            <CodeLine no={no} text={line} tokens={coloured && tokensOf(coloured, no - 1)} />
+          )}
+        </VirtualList>
       )}
     </div>
   )

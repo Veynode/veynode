@@ -134,7 +134,7 @@
       max-width: 760px;
       margin: 0 auto;
     }
-    &:has(> [data-slot="code-line"]) {
+    &[data-text="code"] {
       padding: 4px 8px 16px 0;
     }
   }

@@ -29,9 +29,11 @@ const EDGES: readonly Edge[] = ["top", "right", "bottom", "left"];
  * The device inset of one edge. An app can set `--stack-safe-top` and so on (a PWA with its own
  * title bar, an Electron window); otherwise the browser's `env(safe-area-inset-*)` applies.
  * Needs `viewport-fit=cover` in the viewport meta tag, or the browser reports 0.
+ * At the bottom the keyboard package says less while the keyboard covers it, and that goes first.
  */
 export function inset(edge: Edge): string {
-  return `var(--stack-safe-${edge}, env(safe-area-inset-${edge}, 0px))`;
+  const own = `var(--stack-safe-${edge}, env(safe-area-inset-${edge}, 0px))`;
+  return edge === "bottom" ? `var(--keyboard-safe-bottom, ${own})` : own;
 }
 
 function valueOf(area: SafeArea | undefined, edge: Edge, bleed: Bleed | undefined): string {

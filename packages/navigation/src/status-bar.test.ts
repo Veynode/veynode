@@ -71,10 +71,10 @@ test("a window that a finger or the keyboard moves is put back at once", () => {
   moved(0);
   expect([ups, y]).toEqual([0, 72]);
   jest.advanceTimersByTime(400);
-  document.documentElement.setAttribute("data-stack-keyboard", "");
+  document.documentElement.setAttribute("data-keyboard", "");
   moved(62);
   expect([ups, y]).toEqual([0, 72]);
-  document.documentElement.removeAttribute("data-stack-keyboard");
+  document.documentElement.removeAttribute("data-keyboard");
 });
 
 test("a flick that goes on moving the window after the finger has left is no tap, however long it lasts", () => {

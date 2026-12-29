@@ -111,4 +111,4 @@ You can also [run your own gateway](https://veynode.com/self-hosting):
 
 - [Manual](https://github.com/Veynode/veynode/blob/main/MANUAL.md): the commands, what Veynode changes on your computer, updates, containers and scripts.
 - [AGENTS.md](AGENTS.md): how the code is laid out, for people and for agents. `bun install`, then `bun run dev`, and `bun run check` at the end.
-- Licence: [AGPL-3.0-only](LICENSE), without the name and the logo ([NOTICE](NOTICE)). Pull requests come under the [CLA](CLA.md), and the pictures have [their credits](.github/readme/CREDITS.txt).
+- Licence: [AGPL-3.0-only](LICENSE), without the name and the logo ([NOTICE](NOTICE)); [packages/keyboard](packages/keyboard) and [packages/virtual-list](packages/virtual-list) are MIT. Pull requests come under the [CLA](CLA.md), and the pictures have [their credits](.github/readme/CREDITS.txt).

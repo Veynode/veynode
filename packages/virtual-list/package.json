@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "A list of any length that keeps only the rows near the screen in the page, holds the reader's place and stays at the end of a chat. React. Heights of text and Markdown without drawing it are in ./text and ./markdown.",
+  "license": "MIT",
   "keywords": [
     "virtual-list",
     "virtual-scroll",

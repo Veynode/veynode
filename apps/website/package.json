@@ -9,7 +9,8 @@
     "@tanstack/react-start": "^1.170.1",
     "@veynode/protocol": "workspace:*",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "shiki": "^4.7.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",
@@ -19,7 +20,7 @@
     "wrangler": "^4.176.2"
   },
   "scripts": {
-    "demo": "bun demo/build.ts",
+    "demo": "bun demo/build.ts && bun ../../scripts/build-keyboard-demo.ts",
     "dev": "vite dev",
     "build": "vite build",
     "preview": "wrangler dev --port 5341",

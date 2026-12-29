@@ -6,6 +6,8 @@ Licensed under the GNU Affero General Public License, version 3 only (see LICENS
 The Veynode name and logo are trademarks of the copyright holder. The licence grants no right to use them: a modified or
 redistributed build must not be named or presented as Veynode.
 
+packages/keyboard and packages/virtual-list are for other projects too, and under the MIT licence: see the LICENSE in each.
+
 What others made keeps its own licence. THIRD_PARTY_NOTICES.txt, which comes with a release, has those of the packages
 and programs in it, among them Bun, which it runs on. Besides:
 

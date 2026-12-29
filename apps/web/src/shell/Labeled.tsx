@@ -8,7 +8,7 @@ import { PROVIDER_NAMES } from "../data/to-provider"
 export function Labeled({ label, children }: { label: string; children: (id: string) => ReactNode }) {
   const id = useId()
   return (
-    <div data-field="" className="flex flex-col gap-1.5">
+    <div data-keyboard-field="" className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-sm text-muted-foreground">
         {label}
       </label>
@@ -54,7 +54,7 @@ export function PasswordField({ label = "Password", aside, ...props }: PasswordF
             className="absolute inset-y-0 right-1 my-auto text-muted-foreground"
             aria-label={isShown ? "Hide the password" : "Show the password"}
             // The keyboard stays.
-            onPointerDown={(e) => e.preventDefault()}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => setShown(!isShown)}
           >
             {isShown ? <EyeOffIcon /> : <EyeIcon />}

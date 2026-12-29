@@ -38,7 +38,7 @@
   padding-inline: 4px;
   color: var(--foreground);
   /* Its first line stays under the title bar: 160px are that bar's and what is around the words. */
-  max-height: max(var(--composer-control), 100dvh - var(--stack-keyboard, 0px) - 160px);
+  max-height: max(var(--composer-control), 100dvh - var(--keyboard-inset, 0px) - 160px);
 }
 /* Several lines have the whole capsule. The last one rests above the buttons; what is scrolled under them fades out
    down to the edge. */
@@ -49,7 +49,7 @@
   mask-image: linear-gradient(to top, transparent 0, #000 var(--under));
 }
 /* The keyboard leaves about a line, on a phone on its side: the words take one, between the buttons, and scroll there. */
-html[data-stack-tight] [data-slot="composer"] {
+html[data-keyboard-tight] [data-slot="composer"] {
   --composer-control: 36px;
   --composer-edge: 4px;
   > [data-slot="composer-row"] > * {
@@ -82,7 +82,7 @@ html[data-stack-tight] [data-slot="composer"] {
 [data-slot="composer"][data-stacked] [data-slot="composer-marks"] {
   mask-image: linear-gradient(to top, transparent 0, #000 calc(var(--composer-control) + 14px));
 }
-html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
+html[data-keyboard-tight] [data-slot="composer"] [data-slot="composer-marks"] {
   mask-image: none;
 }
 /* Any other @ in the same words gets as wide, which is rare. */
@@ -211,7 +211,7 @@ html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
   }
 }
 /* The keyboard leaves about a line of the talk. */
-html[data-stack-tight] [data-slot="composer-offer"] {
+html[data-keyboard-tight] [data-slot="composer-offer"] {
   display: none;
 }
 /* Takes a picture or a file out of what will be sent: a small copy of the capsule's own surface, on the curve

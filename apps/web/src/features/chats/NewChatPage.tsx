@@ -336,7 +336,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
       <Page untitled={!phone} over={phone}>
         <div data-slot="chat-start" className="flex w-full flex-1 flex-col px-[max(1rem,calc(50%-24rem))]">
           <div
-            className={`flex flex-1 flex-col justify-center gap-4 py-4 in-data-stack-tight:hidden ${phone ? "items-start" : "items-center"}`}
+            className={`flex flex-1 flex-col justify-center gap-4 py-4 in-data-keyboard-tight:hidden ${phone ? "items-start" : "items-center"}`}
           >
             {/* What was sent goes where it says now. */}
             <h2 data-slot={phone ? "new-sentence" : "new-things"} inert={written[0].starting}>

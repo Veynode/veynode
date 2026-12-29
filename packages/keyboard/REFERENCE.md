@@ -1,4 +1,4 @@
-# Soft keyboard
+# Reference
 
 `@veynode/keyboard` makes a mobile web page behave around the on-screen keyboard the way a
 native app does: the page ends above the keyboard, a composer at the foot of the page rides up with
@@ -13,16 +13,16 @@ const uninstall = installKeyboard();   // writes CSS variables on <html>
 ```
 
 ```css
-#root { height: calc(100dvh - var(--stack-keyboard, 0px)); }   /* the page shrinks with the keyboard; not needed around StackView / SplitView */
-input, textarea, select { font-size: max(16px / var(--stack-page-zoom, 1), 1em); }   /* iOS zooms the page on smaller text */
+#root { height: calc(100dvh - var(--keyboard-inset, 0px)); }   /* the page shrinks with the keyboard */
+input, textarea, select { font-size: max(16px / var(--keyboard-page-zoom, 1), 1em); }   /* iOS zooms the page on smaller text */
 ```
 
-That is all a layout needs. `KEYBOARD_CSS` exports these rules, and the `fit` option adds the first
-one for a selector you name.
+That is all a layout needs. The `fit` option adds the first rule for a selector you name, and
+`KEYBOARD_CSS` exports the second.
 
 For one element instead of the whole page, `avoidKeyboard(el, (px) => …)` calls back with the part
 of it the keyboard covers: once per move where the browser draws it (see "How it moves"), else each frame. That is what `StackView` and `SplitView` use. It is also the
-faster way around a large page: `--stack-keyboard` is inherited, so each change of it restyles
+faster way around a large page: `--keyboard-inset` is inherited, so each change of it restyles
 everything below the root. Inside an element passed to `avoidKeyboard` with a callback the two
 animated variables therefore change in a step or three, not per frame. Keep a `position: fixed` bar
 outside it, or give the bar a transition.
@@ -31,13 +31,13 @@ outside it, or give the bar a transition.
 
 | | |
 | --- | --- |
-| `--stack-keyboard` | px the page gives up at the bottom: set once per move where the browser draws it, else animated like the keyboard. Absent when it is down |
-| `--stack-safe-bottom` | the home-indicator inset, going to 0 as the keyboard covers it (feeds `--stack-inset-bottom` when the page stack is used) |
-| `--stack-page-zoom` | iOS: the zoom of the page in Safari's menu while that is below 100%, such as `0.750`. A field needs 16 px as it is seen |
-| `html[data-stack-keyboard]` | present while the keyboard is up; `="bar"` when it is only the bar for a hardware keyboard, `="leaving"` on its way down where the page follows it frame by frame, else empty |
-| `html[data-stack-tight]` | present as well while it leaves less than 200 px of the page |
-| `html[data-stack-gliding]` | `"up"` or `"down"`, present while the browser draws the move (iOS): a bar at the foot slides over a page that is laid out further down, so one that floats over a list has to cover what is below it too |
-| `[data-stack-behind]` | on a box of `avoidKeyboard` (a `StackView`) while the keyboard is there for a sheet over it, until it is gone: what a page hides for the keyboard should not go there |
+| `--keyboard-inset` | px the page gives up at the bottom: set once per move where the browser draws it, else animated like the keyboard. Absent when it is down |
+| `--keyboard-safe-bottom` | the home-indicator inset, going to 0 as the keyboard covers it (feeds `--stack-inset-bottom` when the page stack is used) |
+| `--keyboard-page-zoom` | iOS: the zoom of the page in Safari's menu while that is below 100%, such as `0.750`. A field needs 16 px as it is seen |
+| `html[data-keyboard]` | present while the keyboard is up; `="bar"` when it is only the bar for a hardware keyboard, `="leaving"` on its way down where the page follows it frame by frame, else empty |
+| `html[data-keyboard-tight]` | present as well while it leaves less than 200 px of the page |
+| `html[data-keyboard-gliding]` | `"up"` or `"down"`, present while the browser draws the move (iOS): a bar at the foot slides over a page that is laid out further down, so one that floats over a list has to cover what is below it too |
+| `[data-keyboard-behind]` | on a box of `avoidKeyboard` (a `StackView`) while the keyboard is there for a sheet over it, until it is gone: what a page hides for the keyboard should not go there |
 | `getKeyboardState()` / `subscribeKeyboard(fn)` / `useKeyboard()` | `{ up, height, lift }`, notified when it goes up or down, not per frame |
 | `fieldMiddle()` | px below the top of the window where iOS wants the middle of a field that takes focus; undefined elsewhere |
 | `typingInFrame(frame, typing)` | A field in this iframe has got the focus, or lost it, as its page says |
@@ -45,12 +45,12 @@ outside it, or give the bar a transition.
 ## Behaviour
 
 - **Composer / bottom bar**: put it last in a flex column that fills the shrinking root; no `position: fixed`.
-- **Fixed elements** sit in the layout viewport, under the keyboard. Use `bottom: var(--stack-keyboard, 0px)` (`KEYBOARD_OFFSET`).
-- **Focused field**: scrolled above the keyboard through every scroll area around it, and kept in view while typing, clear of sticky bars inside those areas (a title bar, a row of buttons). Mark a field's wrapper `data-field` to bring the label along (and where an animation moves the field: the wrapper, which stands still, is what is measured), and an area that is to stay where it is `data-stack-stay`. A field too tall to show whole shows the line the caret is on; a textarea with thousands of lines says where that is with `data-caret-after="<place> <px>"` (`src/caret.ts`), or all of its text is laid out with every key. A field in a sticky bar moves nothing: scrolling would not move it either.
+- **Fixed elements** sit in the layout viewport, under the keyboard. Use `bottom: var(--keyboard-inset, 0px)` (`KEYBOARD_OFFSET`).
+- **Focused field**: scrolled above the keyboard through every scroll area around it, and kept in view while typing, clear of sticky bars inside those areas (a title bar, a row of buttons). Mark a field's wrapper `data-keyboard-field` to bring the label along (and where an animation moves the field: the wrapper, which stands still, is what is measured), and an area that is to stay where it is `data-keyboard-stay`. A field too tall to show whole shows the line the caret is on; a textarea with thousands of lines says where that is with `data-caret-after="<place> <px>"` (`src/caret.ts`), or all of its text is laid out with every key. A field in a sticky bar moves nothing: scrolling would not move it either.
 - **Caret and layout changes**: the field is also brought back when the caret moves without typing (holding the space bar, a selection) or when something around it changes size. iOS sometimes scrolls on by itself after such a move; the caret is brought back once that stops. A scroll by hand, by VoiceOver or by the app is left alone until the next typing, caret move or focus.
-- **Scroll areas at their end** (`data-stack-scroll`, which `PageScroll` sets) stay at their end as the page shrinks and grows: the last chat message stays above the composer. A form with the focused field in it does not: it only moves as far as the field needs, on the edge of the keyboard. With the value `end` (`<PageScroll anchor="end">`) also when everything fitted before. The area under a dragging finger follows the finger.
-- **A tap on an empty field** (iOS): the page gives it the focus itself, with a `click` and no `mousedown`: after a tap of iOS's own the page is not drawn for some 110 ms, and is late for the keyboard. `data-stack-own-tap` on the field leaves it to iOS. A field with text always is, for the caret.
-- **Putting it away**: a tap on empty page, or a downward drag, blurs the field. A tap on a button, a link or a field keeps it, and so does anything that starts inside `data-stack-keep-keyboard`. A drag may start on any of them, the focused field included, unless it is after the text: the field is scrolled down (or what scrolls its text, an editor with `data-stack-text`) or has a selection, the finger rested on it for half a second, or it started at a caret with text after it. A drawer that is itself dragged away (`data-stack-sheet`) keeps that drag, and the keyboard until it goes. Keep the keyboard on a send button with `pointerdown` → `preventDefault()`.
+- **Scroll areas at their end** (`data-keyboard-scroll`, which `PageScroll` sets) stay at their end as the page shrinks and grows: the last chat message stays above the composer. A form with the focused field in it does not: it only moves as far as the field needs, on the edge of the keyboard. With the value `end` (`<PageScroll anchor="end">`) also when everything fitted before. The area under a dragging finger follows the finger.
+- **A tap on an empty field** (iOS): the page gives it the focus itself, with a `click` and no `mousedown`: after a tap of iOS's own the page is not drawn for some 110 ms, and is late for the keyboard. `data-keyboard-own-tap` on the field leaves it to iOS. A field with text always is, for the caret.
+- **Putting it away**: a tap on empty page, or a downward drag, blurs the field. A tap on a button, a link or a field keeps it, and so does anything that starts inside `data-keyboard-keep`. A drag may start on any of them, the focused field included, unless it is after the text: the field is scrolled down (or what scrolls its text, an editor with `data-keyboard-text`) or has a selection, the finger rested on it for half a second, or it started at a caret with text after it. A drawer that is itself dragged away (`data-keyboard-sheet`) keeps that drag, and the keyboard until it goes. Keep the keyboard on a send button with `mousedown` → `preventDefault()` (not `pointerdown`: iOS takes the focus all the same).
 - **A layout that makes no room** (a fixed `100vh` inside, iOS only): the window is scrolled by exactly what the focused field lacks, with the keyboard. The field being typed in is always visible.
 - **A page behind a sheet** (`inert`, or `aria-hidden="true"` as Base UI's dialogs set it) stays as it is while the keyboard is up for the sheet.
 - **Keyboard put away by the system** while the field keeps focus (iPad's hide key, Android back): the page comes back down, the focus stays, and a tap on the field raises both again.
@@ -69,7 +69,7 @@ outside it, or give the bar a transition.
 | `stickToEnd` | `true` | keep scroll areas at their end |
 | `dismissOnTap` / `dismissOnDrag` | `true` | put the keyboard away on a tap / drag |
 | `motion` | platform curves | `{ rise, fall }`: `{ duration, curve: [x1, y1, x2, y2], lead }`. `lead` is how many ms in the page starts, for the time the browser takes to report the keyboard (32 on iOS) |
-| `fit` | – | selector that gets `height: calc(100dvh - var(--stack-keyboard))` |
+| `fit` | – | selector that gets `height: calc(100dvh - var(--keyboard-inset))` |
 
 Pass options as a stable object (hoist it out of the component) when using `<StackProvider keyboard={…}>`.
 
@@ -102,11 +102,14 @@ tap/drag dismissal, scroll pinning. Verified by hand in the iOS Simulator (iOS 2
 portrait and landscape): iPhone 18 Pro and iPad Pro 11-inch, the latter also with the hide key, a
 floating keyboard and a hardware keyboard.
 
+Tried by hand on a real iPhone, in the chats of Veynode: in a Safari tab and as an app on the home screen. When
+the page sets off with the keyboard is read off recordings of it.
+
 Verified on a real Pixel 6 (Android 17, Chrome 158, Gboard, a tab): chat, long form, sheet, tab bar,
 emoji keyboard, back button.
 
-**Not verified:** a real iPhone or iPad, split iPad keyboards, Stage Manager and Slide Over, home-screen
-web apps, Android Firefox, Samsung Internet.
+**Not verified:** a real iPad, split iPad keyboards, Stage Manager and Slide Over, home-screen web apps on Android,
+Android Firefox, Samsung Internet.
 See `TESTING.md` for the checklist to run on a device, and `RULES.md` for the rules a
 page, a field or a sheet has to follow and how other libraries do it.
 
@@ -119,7 +122,7 @@ page, a field or a sheet has to follow and how other libraries do it.
 - In landscape with Safari's tab bar showing, the keyboard and its bar can leave no visible page at all.
 - As a field loses focus Safari draws no frame for 65 to 95 ms, on an empty page too (iOS 27.3 Simulator), while its keyboard already moves. A tap or drag on the page is not affected (see "How it moves"). With the ✓ above the keyboard the focus is gone before the page hears of it: the page starts late there and makes up for it in one larger step.
 - On Android the page takes its new size in one step, about 60 ms after the field has the focus, and the keyboard slides in after it. A drag does not put the keyboard away; a tap on the page and the back button do. That is the system's own behaviour.
-- On a phone in landscape in Safari, keyboard and accessory bar leave a few dozen points of page; hide your chrome with `html[data-stack-tight]`.
+- On a phone in landscape in Safari, keyboard and accessory bar leave a few dozen points of page; hide your chrome with `html[data-keyboard-tight]`.
 
 ## API
 

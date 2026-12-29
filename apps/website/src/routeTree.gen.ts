@@ -25,6 +25,7 @@ import { Route as CompareRouteImport } from "./routes/compare";
 import { Route as HappyCoderAlternativeRouteImport } from "./routes/happy-coder-alternative";
 import { Route as InstallRouteImport } from "./routes/install";
 import { Route as IosSimulatorRemoteRouteImport } from "./routes/ios-simulator-remote";
+import { Route as KeyboardRouteImport } from "./routes/keyboard";
 import { Route as LocalhostOnPhoneRouteImport } from "./routes/localhost-on-phone";
 import { Route as MacMiniServerRouteImport } from "./routes/mac-mini-server";
 import { Route as McpAppsRouteImport } from "./routes/mcp-apps";
@@ -118,6 +119,11 @@ const IosSimulatorRemoteRoute = IosSimulatorRemoteRouteImport.update({
   path: "/ios-simulator-remote",
   getParentRoute: () => rootRouteImport,
 } as any);
+const KeyboardRoute = KeyboardRouteImport.update({
+  id: "/keyboard",
+  path: "/keyboard",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const LocalhostOnPhoneRoute = LocalhostOnPhoneRouteImport.update({
   id: "/localhost-on-phone",
   path: "/localhost-on-phone",
@@ -186,6 +192,7 @@ export interface FileRoutesByFullPath {
   "/happy-coder-alternative": typeof HappyCoderAlternativeRoute;
   "/install": typeof InstallRoute;
   "/ios-simulator-remote": typeof IosSimulatorRemoteRoute;
+  "/keyboard": typeof KeyboardRoute;
   "/localhost-on-phone": typeof LocalhostOnPhoneRoute;
   "/mac-mini-server": typeof MacMiniServerRoute;
   "/mcp-apps": typeof McpAppsRoute;
@@ -214,6 +221,7 @@ export interface FileRoutesByTo {
   "/happy-coder-alternative": typeof HappyCoderAlternativeRoute;
   "/install": typeof InstallRoute;
   "/ios-simulator-remote": typeof IosSimulatorRemoteRoute;
+  "/keyboard": typeof KeyboardRoute;
   "/localhost-on-phone": typeof LocalhostOnPhoneRoute;
   "/mac-mini-server": typeof MacMiniServerRoute;
   "/mcp-apps": typeof McpAppsRoute;
@@ -243,6 +251,7 @@ export interface FileRoutesById {
   "/happy-coder-alternative": typeof HappyCoderAlternativeRoute;
   "/install": typeof InstallRoute;
   "/ios-simulator-remote": typeof IosSimulatorRemoteRoute;
+  "/keyboard": typeof KeyboardRoute;
   "/localhost-on-phone": typeof LocalhostOnPhoneRoute;
   "/mac-mini-server": typeof MacMiniServerRoute;
   "/mcp-apps": typeof McpAppsRoute;
@@ -273,6 +282,7 @@ export interface FileRouteTypes {
     | "/happy-coder-alternative"
     | "/install"
     | "/ios-simulator-remote"
+    | "/keyboard"
     | "/localhost-on-phone"
     | "/mac-mini-server"
     | "/mcp-apps"
@@ -301,6 +311,7 @@ export interface FileRouteTypes {
     | "/happy-coder-alternative"
     | "/install"
     | "/ios-simulator-remote"
+    | "/keyboard"
     | "/localhost-on-phone"
     | "/mac-mini-server"
     | "/mcp-apps"
@@ -329,6 +340,7 @@ export interface FileRouteTypes {
     | "/happy-coder-alternative"
     | "/install"
     | "/ios-simulator-remote"
+    | "/keyboard"
     | "/localhost-on-phone"
     | "/mac-mini-server"
     | "/mcp-apps"
@@ -358,6 +370,7 @@ export interface RootRouteChildren {
   HappyCoderAlternativeRoute: typeof HappyCoderAlternativeRoute;
   InstallRoute: typeof InstallRoute;
   IosSimulatorRemoteRoute: typeof IosSimulatorRemoteRoute;
+  KeyboardRoute: typeof KeyboardRoute;
   LocalhostOnPhoneRoute: typeof LocalhostOnPhoneRoute;
   MacMiniServerRoute: typeof MacMiniServerRoute;
   McpAppsRoute: typeof McpAppsRoute;
@@ -484,6 +497,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof IosSimulatorRemoteRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/keyboard": {
+      id: "/keyboard";
+      path: "/keyboard";
+      fullPath: "/keyboard";
+      preLoaderRoute: typeof KeyboardRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/localhost-on-phone": {
       id: "/localhost-on-phone";
       path: "/localhost-on-phone";
@@ -575,6 +595,7 @@ const rootRouteChildren: RootRouteChildren = {
   HappyCoderAlternativeRoute: HappyCoderAlternativeRoute,
   InstallRoute: InstallRoute,
   IosSimulatorRemoteRoute: IosSimulatorRemoteRoute,
+  KeyboardRoute: KeyboardRoute,
   LocalhostOnPhoneRoute: LocalhostOnPhoneRoute,
   MacMiniServerRoute: MacMiniServerRoute,
   McpAppsRoute: McpAppsRoute,

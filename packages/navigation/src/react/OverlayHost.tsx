@@ -28,7 +28,7 @@ export interface OverlayRenderProps {
 export interface OverlayHostProps {
   /**
    * Replaces the default frame (backdrop and panel). The frame then does for itself what the default
-   * one does: the `--stack-inset-*` variables for the safe areas, and `bottom: var(--stack-keyboard, 0px)`
+   * one does: the `--stack-inset-*` variables for the safe areas, and `bottom: var(--keyboard-inset, 0px)`
    * on whatever is fixed to the screen, or the keyboard covers it. Under Safari's bars `position: fixed`
    * in a frame means the whole screen, not the window, and the insets are larger by the difference.
    * There a frame also asks for its taps (`pointer-events: auto`), so that one in a portal of its own is
@@ -209,8 +209,8 @@ function DefaultOverlay(props: OverlayRenderProps): ReactNode {
     paddingLeft: inset("left"),
     // The keyboard lifts a sheet and a dialog alike; with it up the bottom inset is already 0.
     paddingBottom: sheet
-      ? "var(--stack-keyboard, 0px)"
-      : "calc(var(--stack-inset-bottom) + var(--stack-keyboard, 0px))",
+      ? "var(--keyboard-inset, 0px)"
+      : "calc(var(--stack-inset-bottom) + var(--keyboard-inset, 0px))",
     zIndex: 2000 + props.overlay.index * 2,
     background: "var(--stack-backdrop, rgb(0 0 0 / 0.35))",
     display: "flex",

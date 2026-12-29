@@ -153,7 +153,7 @@ export function PageScroll({ bottomInset, anchor, children, ...props }: PageScro
   return (
     <div
       {...props}
-      data-stack-scroll={anchor === "end" ? "end" : ""}
+      data-keyboard-scroll={anchor === "end" ? "end" : ""}
       ref={ref}
       style={{ flex: 1, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", ...props.style }}
     >

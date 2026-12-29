@@ -48,7 +48,7 @@ export function TabBar({
     </Button>
   )
   return (
-    <header className="flex-none border-b pt-[var(--stack-inset-top,0px)] in-data-stack-tight:not-focus-within:hidden">
+    <header className="flex-none border-b pt-[var(--stack-inset-top,0px)] in-data-keyboard-tight:not-focus-within:hidden">
       <div
         ref={(element) =>
           opensAt(element, (files) => {

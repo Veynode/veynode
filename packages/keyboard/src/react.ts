@@ -1,3 +1,5 @@
+"use client";
+
 import { useSyncExternalStore } from "react";
 import { getKeyboardState, type KeyboardState, subscribeKeyboard } from "./index";
 

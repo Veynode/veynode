@@ -8,7 +8,7 @@
   textarea,
   select,
   [contenteditable]:not([contenteditable="false"]) {
-    font-size: max(16px / var(--stack-page-zoom, 1), var(--field-text, 1rem)) !important;
+    font-size: max(16px / var(--keyboard-page-zoom, 1), var(--field-text, 1rem)) !important;
   }
 }
 /* What a control measures: a button, a field, a select, a toggle, tabs. `--control` is how high it is drawn, and all else
@@ -873,7 +873,7 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   gap: 0;
   width: calc(100% - 96px);
   max-width: 800px;
-  height: min(720px, 100% - 96px - var(--stack-keyboard, 0px));
+  height: min(720px, 100% - 96px - var(--keyboard-inset, 0px));
   padding: 0;
 }
 /* A dialog on a phone: as wide as the screen, whatever width the window has on a desktop; on a wider
@@ -903,7 +903,7 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   &:not([data-up]) {
     max-height: min(
       52dvh,
-      100dvh - 2rem - var(--stack-safe-top, env(safe-area-inset-top, 0px)) - var(--stack-keyboard, 0px)
+      100dvh - 2rem - var(--stack-safe-top, env(safe-area-inset-top, 0px)) - var(--keyboard-inset, 0px)
     );
   }
 }
@@ -915,7 +915,7 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   border-bottom-left-radius: calc(var(--corner-low) * (1 - var(--rise)));
   border-bottom-right-radius: calc(var(--corner-low) * (1 - var(--rise)));
   max-height: calc(
-    100dvh - max(1rem, var(--stack-safe-top, env(safe-area-inset-top, 0px))) - var(--stack-keyboard, 0px)
+    100dvh - max(1rem, var(--stack-safe-top, env(safe-area-inset-top, 0px))) - var(--keyboard-inset, 0px)
   );
   &::after {
     inset-inline: -1px; /* its border too */
@@ -930,7 +930,7 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   &::after {
     inset-inline: -1px;
   }
-  html:not([data-stack-tight]) & {
+  html:not([data-keyboard-tight]) & {
     max-height: calc(100dvh - max(1rem, var(--stack-safe-top, env(safe-area-inset-top, 0px))));
   }
 }
@@ -1040,24 +1040,24 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   background: rgb(0 0 0 / 0.2);
 }
 
-/* The keyboard on the screen covers what is fixed to the window: `--stack-keyboard` is how much of it, frame
+/* The keyboard on the screen covers what is fixed to the window: `--keyboard-inset` is how much of it, frame
    by frame (written by @veynode/keyboard; without it, 0). An overlay ends above the keyboard, and scrolls
    inside when that leaves it too little room. At the top it keeps clear of what the app says is there
    (`--stack-safe-top`, as in @veynode/navigation), or of the status bar. */
 [data-slot="dialog-content"] {
-  top: calc((100% - var(--stack-keyboard, 0px)) / 2);
+  top: calc((100% - var(--keyboard-inset, 0px)) / 2);
   max-height: calc(
-    100% - 2 * max(1rem, var(--stack-safe-top, env(safe-area-inset-top, 0px))) - var(--stack-keyboard, 0px)
+    100% - 2 * max(1rem, var(--stack-safe-top, env(safe-area-inset-top, 0px))) - var(--keyboard-inset, 0px)
   );
   overflow-y: auto;
 }
 /* The keyboard is for the dialog on top. One behind it stays as it is. */
 [aria-hidden="true"] :is([data-slot="dialog-content"], [data-slot="drawer-popup"]) {
-  --stack-keyboard: 0px;
+  --keyboard-inset: 0px;
 }
 /* A phone on its side: what is left is for the field. */
-html[data-stack-tight] [data-slot="dialog-content"] {
-  max-height: calc(100% - 8px - var(--stack-keyboard, 0px));
+html[data-keyboard-tight] [data-slot="dialog-content"] {
+  max-height: calc(100% - 8px - var(--keyboard-inset, 0px));
   padding-block: 8px;
   --dialog-foot: 8px;
 }
@@ -1066,10 +1066,10 @@ html[data-stack-tight] [data-slot="dialog-content"] {
   --drawer-inset: 0.5rem;
   --corner-low: var(--corner-drawer);
   border-radius: var(--corner-drawer) var(--corner-drawer) var(--corner-low) var(--corner-low);
-  bottom: calc(var(--drawer-below, 0px) + var(--stack-keyboard, 0px));
+  bottom: calc(var(--drawer-below, 0px) + var(--keyboard-inset, 0px));
   max-height: min(
     100dvh - 6rem,
-    100dvh - 2rem - var(--stack-safe-top, env(safe-area-inset-top, 0px)) - var(--stack-keyboard, 0px)
+    100dvh - 2rem - var(--stack-safe-top, env(safe-area-inset-top, 0px)) - var(--keyboard-inset, 0px)
   );
 }
 /* On an iPhone's home screen its lower corners go round with those of the screen. Elsewhere those are other ones, or
@@ -1086,11 +1086,11 @@ html[data-stack-tight] [data-slot="dialog-content"] {
   [data-slot="dialog-body"] {
     height: 100dvh; /* the drawer's `max-height` ends it */
   }
-  html:not([data-stack-tight]) & {
+  html:not([data-keyboard-tight]) & {
     bottom: var(--drawer-below, 0px);
     max-height: min(100dvh - 6rem, 100dvh - 2rem - var(--stack-safe-top, env(safe-area-inset-top, 0px)));
     [data-slot="dialog-scroll"] {
-      --under-keyboard: max(0px, var(--stack-keyboard, 0px) - var(--drawer-inset));
+      --under-keyboard: max(0px, var(--keyboard-inset, 0px) - var(--drawer-inset));
       padding-bottom: calc(var(--dialog-foot) + var(--under-keyboard));
       scroll-padding-bottom: var(--under-keyboard);
       &:has(+ [data-slot="dialog-footer"]) {
@@ -1123,7 +1123,7 @@ html[data-stack-tight] [data-slot="dialog-content"] {
   transition-timing-function: var(--drawer-leaves, linear);
   /* iOS shows no frame for up to 90ms after a field has lost the focus: a third of it would be over by then. */
   @supports (-webkit-touch-callout: none) {
-    html[data-stack-keyboard] & {
+    html[data-keyboard] & {
       transition-delay: 80ms;
     }
   }

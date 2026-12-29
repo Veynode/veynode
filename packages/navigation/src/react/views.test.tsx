@@ -603,7 +603,7 @@ describe("the keyboard", () => {
           mode === "stack" ? page("session").parentElement!.style.bottom : view.style.paddingBottom;
         expect(given()).toBe("330px");
         // Not through a variable: that would restyle the whole app on every frame.
-        expect(view.style.getPropertyValue("--stack-keyboard-overlap")).toBe("");
+        expect(view.style.getPropertyValue("--keyboard-overlap")).toBe("");
         // A dialog over the page takes the keyboard from the field behind it, and the room is given back.
         await go(() => navigator.openOverlay("confirm"));
         await act(() => new Promise((r) => setTimeout(r, 60)));

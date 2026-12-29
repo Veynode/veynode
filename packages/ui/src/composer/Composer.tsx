@@ -147,15 +147,15 @@ export function Composer({
   }
 
   return (
-    // data-field: all of it is kept above the keyboard, the send button too, and this box does not move with the form.
-    <div data-slot="composer-frame" data-field="" className={cn("relative", className)}>
+    // data-keyboard-field: all of it is kept above the keyboard, the send button too, and this box does not move with the form.
+    <div data-slot="composer-frame" data-keyboard-field="" className={cn("relative", className)}>
       {/* What would be cut off there floats over the composer, and must not look like something that was sent. */}
       {offer !== undefined && !fits && (
         <button
           ref={line}
           type="button"
           data-slot="composer-offer"
-          data-stack-keep-keyboard=""
+          data-keyboard-keep=""
           aria-label={`Write “${offer}”`}
           onMouseDown={(e) => e.preventDefault()}
           onClick={take}
@@ -261,7 +261,7 @@ export function Composer({
               <button
                 type="button"
                 data-slot="composer-take"
-                data-stack-keep-keyboard=""
+                data-keyboard-keep=""
                 aria-label={`Write “${within}”`}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={take}
@@ -283,7 +283,7 @@ export function Composer({
             {end}
             {/* The words keep the focus, or iOS puts the keyboard away (the attribute is @veynode/keyboard's). Not on the
                 button: once the words are sent it is disabled, and a disabled button hears nothing. */}
-            <div onMouseDown={(e) => e.preventDefault()} data-stack-keep-keyboard="">
+            <div onMouseDown={(e) => e.preventDefault()} data-keyboard-keep="">
               <button
                 type={stops ? "button" : "submit"}
                 data-slot="composer-send"

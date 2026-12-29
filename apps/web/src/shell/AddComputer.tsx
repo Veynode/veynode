@@ -206,7 +206,7 @@ const FromStore = ({ email }: { email: string }) => (
 function Look({ look, onChange }: { look: ComputerLook; onChange: (look: ComputerLook) => void }) {
   return (
     <Collapsible className="flex flex-col gap-3">
-      <div data-field="" className="flex items-center gap-2">
+      <div data-keyboard-field="" className="flex items-center gap-2">
         <CollapsibleTrigger
           render={<Button variant="secondary" size="icon" aria-label="Icon" title="Icon" className="flex-none" />}
         >

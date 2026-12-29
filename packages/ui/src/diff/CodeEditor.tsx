@@ -219,7 +219,7 @@ export function CodeEditor(props: CodeEditorProps) {
   const first = lineAt(places, part.from)
   const end = Math.min(lines.length, lineAt(places, part.to) + 1)
   return (
-    <div data-slot="code-editor" data-field="" data-prose={isMarkdown(path) ? "" : undefined}>
+    <div data-slot="code-editor" data-keyboard-field="" data-prose={isMarkdown(path) ? "" : undefined}>
       <div ref={drawn} aria-hidden style={{ height: places.at(-1), paddingTop: places[first] }}>
         {lines.slice(first, end).map((line, i) => (
           <div key={first + i} data-row={first + i + 1}>

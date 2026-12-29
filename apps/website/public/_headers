@@ -11,6 +11,10 @@
 /demo/*
   X-Robots-Tag: noindex
 
+# The chat to try, of which /keyboard tells.
+/keyboard/*
+  X-Robots-Tag: noindex
+
 # Cloudflare puts its script that counts visits into no page with `no-transform`: these are parts of another one.
 /demo/start
   Cache-Control: public, max-age=0, must-revalidate, no-transform

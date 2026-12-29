@@ -478,7 +478,7 @@ export function SearchedRows({ label, empty, ...rows }: Parameters<typeof Choice
     .sort((a, b) => Number(inName(b)) - Number(inName(a)))
   return (
     <div className="flex min-h-0 flex-col gap-3">
-      <div data-field="" className="z-10 flex-none">
+      <div data-keyboard-field="" className="z-10 flex-none">
         <SearchInput label={label} value={words} onChange={(e) => setWords(e.target.value)} />
       </div>
       {/* It scrolls away behind the field. Other words start from the top. */}

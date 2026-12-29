@@ -49,17 +49,19 @@ const refused = (error: Error) => {
 
 /**
  * What the computer plays, here, and what the person says, there. `there`: what that computer can do. What it cannot do
- * is missing. `askForDevices` gets the names of the devices, where the browser does not tell them yet. `onSound` is
+ * is missing. `shows`: there is something to choose, also while nothing comes for a moment. `askForDevices` gets the names of the devices, where the browser does not tell them yet. `onSound` is
  * for what comes from it.
  */
 export function useSound({
   screen,
   there,
   active,
+  shows,
 }: {
   screen: RefObject<DesktopScreen | undefined>
   there: Audio | undefined
   active: boolean
+  shows: boolean
 }): {
   sound: Hearing | undefined
   microphone: Speaking | undefined
@@ -147,21 +149,22 @@ export function useSound({
     setWanted(on)
   }
   return {
-    sound: canHear
-      ? {
-          on: wanted,
-          turn: turnSound,
-          volume,
-          setVolume: (percent) => {
-            setVolume(percent)
-            if (wanted || percent === 0) return
-            wakeSound()
-            setWanted(true)
-          },
-          speaker: canChooseSpeaker() ? output : undefined,
-        }
-      : undefined,
-    microphone: canSpeak ? { on: speaks, turn: setSpeaks, device } : undefined,
+    sound:
+      shows && there?.sound
+        ? {
+            on: wanted,
+            turn: turnSound,
+            volume,
+            setVolume: (percent) => {
+              setVolume(percent)
+              if (wanted || percent === 0) return
+              wakeSound()
+              setWanted(true)
+            },
+            speaker: canChooseSpeaker() ? output : undefined,
+          }
+        : undefined,
+    microphone: shows && there?.microphone ? { on: speaks, turn: setSpeaks, device } : undefined,
     askForDevices: () => void askForAudioDevices().then(look, refused),
     onSound: (sound) => player.current?.play(sound),
   }

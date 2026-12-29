@@ -312,8 +312,25 @@ test("a repository is found by its first commit, from a folder in it or a worktr
   const { folder } = await send("Worktree");
   const other = join(home, "other");
   git(home, "init", "-q", other);
-  expect(await findRepository([other, join(home, "none"), join(folder, "src")], roots, "deck")).toBe(there);
-  expect(await findRepository([other], roots, "deck")).toBeUndefined();
+  expect(await findRepository({ roots, name: "deck" }, [other, join(home, "none"), join(folder, "src")])).toBe(there);
+  expect(await findRepository({ roots, name: "deck" }, [other])).toBeUndefined();
+
+  // Of several: the one at the same place in the home folder, the one with the same name, the one used last.
+  const [copy, last] = [join(home, "copy"), join(home, "last")];
+  for (const one of [copy, last]) git(home, "clone", "-q", here, one);
+  const used = [last, copy];
+  expect(await findRepository({ roots, name: "copy", fromHome: "last" }, used, home)).toBe(last);
+  expect(await findRepository({ roots, name: "copy" }, used, home)).toBe(copy);
+  expect(await findRepository({ roots, name: "none" }, used, home)).toBe(last);
+  expect(await findRepository({ roots, name: "copy", fromHome: "copy" }, [], home)).toBe(copy);
+  if (process.platform !== "darwin") return;
+  // Not where macOS would ask somebody who is not there, unless a chat has worked in it.
+  mkdirSync(join(home, "Documents"));
+  const kept = join(home, "Documents", "deck");
+  git(home, "clone", "-q", here, kept);
+  const asked = { roots, name: "deck", fromHome: "Documents/deck" };
+  expect(await findRepository(asked, [], home)).toBeUndefined();
+  expect(await findRepository(asked, [kept], home)).toBe(kept);
 });
 
 test("a title becomes a name that every program takes", () => {

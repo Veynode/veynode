@@ -8,6 +8,7 @@ import {
   readdirSync,
   readFileSync,
   readSync,
+  realpathSync,
   rmSync,
   type Stats,
   statSync,
@@ -19,6 +20,7 @@ import { basename, join, relative, sep } from "node:path";
 
 import { COMING } from "../bench/disk";
 import { answerOf, find, plainPath, withSearchPath } from "../programs";
+import { copiesOf, rootsOf } from "./projects";
 
 /** What goes along with a chat of its files, packed. More is for a remote that both computers know. */
 export const MOST_BYTES = 40 * 1024 * 1024;
@@ -80,11 +82,11 @@ export async function repositoryOf(folder: string): Promise<Repository | undefin
   const said = await ask(folder, ["rev-parse", "--show-toplevel", "--show-prefix"]);
   if (said.code !== 0) return undefined;
   const [top = "", within = ""] = said.out.split("\n");
-  const roots = await ask(folder, ["rev-list", "--max-parents=0", "HEAD"]);
-  if (!top || roots.code !== 0) return undefined;
+  const roots = top ? await rootsOf(top, GIT_MS) : [];
+  if (roots.length === 0) return undefined;
   const all = await git(folder, ["worktree", "list", "--porcelain"]);
   const main = /^worktree (.*)$/m.exec(all)?.[1] ?? top;
-  return { top, main, within, roots: linesOf(roots.out) };
+  return { top, main, within, roots };
 }
 
 /** The last commits, for the other computer to say which it has. */
@@ -452,17 +454,21 @@ export async function freeName(copy: string, name: string, under = ""): Promise<
   }
 }
 
-/** The repository with one of these first commits among those that some folders are in. The one called `name` comes first. */
-export async function findRepository(folders: string[], roots: string[], name: string): Promise<string | undefined> {
-  const found = new Set<string>();
-  for (const folder of new Set(folders)) {
-    const one = await repositoryOf(folder).catch(() => undefined);
-    if (one?.roots.some((root) => roots.includes(root))) found.add(one.main);
+/**
+ * Where this computer has a repository of another one: the one at the same place in the home folder, or called `name`, or
+ * used last. `used`: folders that somebody has worked in, the last one first.
+ */
+export async function findRepository(
+  { roots, fromHome, name }: { roots: string[]; fromHome?: string | undefined; name: string },
+  used: string[],
+  homeFolder = homedir(),
+): Promise<string | undefined> {
+  const mains = new Set<string>();
+  for await (const top of copiesOf({ roots, fromHome }, used, { homeFolder, ms: GIT_MS })) {
+    const one = await repositoryOf(top).catch(() => undefined);
+    if (one) mains.add(one.main);
   }
-  const all = [...found];
-  return all.find((main) => basename(main) === name) ?? all[0];
+  const all = [...mains];
+  const same = fromHome === undefined ? undefined : join(realpathSync(homeFolder), fromHome);
+  return all.find((main) => main === same) ?? all.find((main) => basename(main) === name) ?? all[0];
 }
-
-/** Where a folder of another computer would be here: at the same place in the home folder. */
-export const sameInHome = (fromHome: string | undefined): string[] =>
-  fromHome === undefined ? [] : [join(homedir(), fromHome)];

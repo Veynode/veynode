@@ -1651,11 +1651,7 @@ export function serve(options: ServerOptions) {
     "folder/list": (params) => listFolders(params.path),
     "folder/create": (params) => createFolder(params.path, params.name),
     "folder/project": (params) => projectOf(params.path),
-    "folder/same": (params) => {
-      const used = sessions.list().filter(({ noFolder }) => !noFolder);
-      const folders = used.toSorted((a, b) => b.updatedAt - a.updatedAt).map(({ cwd }) => cwd);
-      return sameProject(params, folders);
-    },
+    "folder/same": (params) => sameProject(params, sessions.foldersUsed()),
     "folder/icon": (params) => {
       folderIcons.set(params.path, params.icon);
       toAll({ event: "folder_icons", folderIcons: folderIcons.all() });

@@ -46,7 +46,6 @@ import {
   pack,
   pointersIn,
   repositoryOf,
-  sameInHome,
   slugOf,
   stateOf,
   unpack,
@@ -581,8 +580,7 @@ export class Moving {
     if (agents.length === 0) throw new Error("There is no coding agent on that computer. Install one there first.");
     const chosen = near === undefined ? undefined : await repositoryOf(near);
     const isCopy = chosen?.roots.some((root) => roots.includes(root)) === true;
-    const folders = sessions.list().flatMap(({ cwd, noFolder }) => (noFolder ? [] : [cwd]));
-    const copy = isCopy ? chosen.top : await findRepository([...sameInHome(way), ...folders], roots, name);
+    const copy = isCopy ? chosen.top : await findRepository({ roots, fromHome: way, name }, sessions.foldersUsed());
     if (copy === undefined) return null;
     const { folder } = await freeName(copy, slugOf(title), await underOf(copy, near));
     const taken = this.#hasWork(copy) ? "work" : (await isClean(copy)) ? undefined : "changes";

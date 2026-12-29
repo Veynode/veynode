@@ -455,6 +455,12 @@ export class Sessions {
     return id;
   }
 
+  /** The folders of all chats and terminals, the one used last first. */
+  foldersUsed(): string[] {
+    const used = this.list().filter(({ noFolder }) => !noFolder);
+    return used.toSorted((a, b) => b.updatedAt - a.updatedAt).map(({ cwd }) => cwd);
+  }
+
   /** What of a chat does not go along to another computer, in words. */
   async staysOf(id: string): Promise<string[]> {
     const sides = this.list().filter(({ parentSessionId }) => parentSessionId === id);

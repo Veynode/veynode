@@ -32,6 +32,7 @@ import { withSubagents } from "./codex-subagents";
 import { FAILURES, NotStarted } from "./failures";
 import { glmBridge } from "./glm-usage";
 import { type Cursor, withoutCursors } from "./going-back";
+import { freshEnvironment } from "./shell-environment";
 import { Wire, type WireState } from "./wire";
 
 /** What the agent says and asks while it works. */
@@ -246,6 +247,7 @@ async function reachAgent(program: AgentProgram, cwd: string, keeping: Keeping |
     return { process, held: JSON.parse(state!) as Held };
   }
   // What it needs may have to come first, and nobody waits for that who has stopped it.
+  await freshEnvironment();
   await checkAgent(program);
   // First: it gets what the command names.
   const own = await program.env?.();

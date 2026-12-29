@@ -1,6 +1,7 @@
 import { useMutation, useMutationState } from "@tanstack/react-query"
-import type { SessionConfigOption } from "@veynode/protocol"
-import { useMemo } from "react"
+import type { RowParts } from "@veynode/chat"
+import type { Session, SessionConfigOption } from "@veynode/protocol"
+import { useEffect, useMemo, useRef } from "react"
 
 import { useOfSession, usePlace } from "../../../data/node"
 
@@ -52,4 +53,25 @@ export function useSettings(sessionId: string) {
     node.request("session/configure", { sessionId, configId, value }),
   )
   return { state: useMemo(() => ({ ...told, config }), [told, config]), onConfigure }
+}
+
+/** Has Claude Code ask the person, while it is in Auto. In a side chat that is not theirs to choose. */
+export function useAskFirst(
+  { parentSessionId }: Session,
+  config: SessionConfigOption[],
+  onConfigure: (configId: string, value: string) => void,
+): RowParts["askFirst"] {
+  const mode = config.find(({ category }) => category === "mode")
+  const isAuto = parentSessionId === undefined && mode?.type === "select" && mode.currentValue === "auto"
+  const asking = isAuto
+    ? mode.options.flatMap((one) => ("options" in one ? one.options : one)).find(({ value }) => value === "default")
+    : undefined
+  const [id, name] = [mode?.id, asking?.name]
+  const choose = useRef(onConfigure)
+  useEffect(() => void (choose.current = onConfigure), [onConfigure])
+  return useMemo(
+    () =>
+      id !== undefined && name !== undefined ? { name, onChoose: () => choose.current(id, "default") } : undefined,
+    [id, name],
+  )
 }

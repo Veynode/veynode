@@ -52,6 +52,10 @@ export const DrawComputerContext = createContext<DrawComputer | null>(null)
 /** Opens what chooses the model. */
 export const ChangeModelContext = createContext<(() => void) | null>(null)
 
+/** Has the agent ask before it does something, instead of what checks that in its place. `name`: what it calls that mode. */
+export type AskFirst = { name: string; onChoose: () => void }
+export const AskFirstContext = createContext<AskFirst | null>(null)
+
 /**
  * Whether the session goes on by itself when its limit resets. `at`: when, or null. It is over as `OnRetry`. Keep it the
  * same as long as `at` is.
@@ -71,6 +75,7 @@ const THINGS: Partial<Record<Trouble, [StickerKind, LucideIcon]>> = {
   refusal: ["stop", OctagonMinusIcon],
   stopped: ["terminal", SquareTerminalIcon],
   restarted: ["laptop", LaptopIcon],
+  unchecked: ["cloud", CloudAlertIcon],
 }
 const thingOf = ({ about }: NoticeItem) => (about ? THINGS[about] : undefined)
 
@@ -160,6 +165,8 @@ export function FailureCard({ item }: { item: NoticeItem }) {
   const signsIn = signIn !== null && (item.canSignIn === true || item.signsInTo !== undefined)
   const changeModel = use(ChangeModelContext)
   const changesModel = changeModel !== null && item.needsModel === true
+  const askFirst = use(AskFirstContext)
+  const asksFirst = askFirst !== null && item.about === "unchecked"
   const isPast = useIsPast(item.resetsAt)
   const detail = isPast ? "You can go on now" : detailOf(item)
   return (
@@ -171,7 +178,7 @@ export function FailureCard({ item }: { item: NoticeItem }) {
           </CollapsibleContent>
         )}
         {item.resetsAt !== undefined && <GoOnChoice resetsAt={item.resetsAt} isPast={isPast} />}
-        {(words || signsIn || changesModel || retries) && (
+        {(words || signsIn || changesModel || asksFirst || retries) && (
           <TalkCardFoot>
             {words && (
               <CollapsibleTrigger render={<Button data-wide="" variant="ghost" size="lg" />}>
@@ -192,6 +199,11 @@ export function FailureCard({ item }: { item: NoticeItem }) {
             {changesModel && (
               <Button data-wide="" data-way-on="" variant="ghost" size="lg" onClick={changeModel}>
                 Change model
+              </Button>
+            )}
+            {asksFirst && (
+              <Button data-wide="" data-way-on="" variant="ghost" size="lg" onClick={askFirst.onChoose}>
+                Switch to {askFirst.name}
               </Button>
             )}
             {retries && (

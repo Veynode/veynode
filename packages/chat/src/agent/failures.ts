@@ -2,8 +2,11 @@ import type { Failure, SessionState } from "@veynode/protocol"
 
 import type { NoticeItem } from "./timeline"
 
-/** Why a turn failed. By this it has its sticker. `unknown`: it is in a log from before there were kinds. */
-export type Trouble = Failure["kind"] | "refusal" | "length" | "unknown"
+/**
+ * Why a turn failed. By this it has its sticker. `unknown`: it is in a log from before there were kinds. `unchecked`: no
+ * turn failed, but a call was not done, as nothing could say whether it is safe.
+ */
+export type Trouble = Failure["kind"] | "refusal" | "length" | "unknown" | "unchecked"
 
 /** The words for each kind: the same thing is called the same everywhere, whatever an agent calls it. One line each. */
 const TITLES: Record<Exclude<Failure["kind"], "other">, (agent: string) => string> = {
@@ -22,7 +25,7 @@ const TITLES: Record<Exclude<Failure["kind"], "other">, (agent: string) => strin
 const WAITS = new Set<Failure["kind"]>(["limit", "busy", "sign_in", "full", "restarted"])
 
 /** It comes to the same however often it is asked, or cannot be asked for again. */
-const FINAL = new Set<Trouble | undefined>(["request", "full", "refusal", "length", "unknown", undefined])
+const FINAL = new Set<Trouble | undefined>(["request", "full", "refusal", "length", "unknown", "unchecked", undefined])
 
 /** What an agent says fits on the card: then nobody has to open it to know why. */
 const BRIEF = 160
@@ -47,6 +50,29 @@ export function noticeOf(message: string, failure: Failure | undefined): Omit<No
     hasKey,
     signsInTo,
     resetsAt,
+  }
+}
+
+/** Of a call in Claude Code's Auto that its safety check never judged. */
+const UNCHECKED = "automode-unavailable"
+const NO_CHECK = /^(.+?) is temporarily unavailable.*auto mode cannot determine the safety/m
+
+/**
+ * What is said when the model of that check does not answer: each such call then takes long and fails. Mostly the check
+ * only wants the same call once more, which the agent does by itself: that is nothing to tell.
+ */
+export function uncheckedIn(
+  why: string | undefined,
+  text: string,
+): Omit<NoticeItem, "id" | "seq" | "kind"> | undefined {
+  const [words, model] = (why === UNCHECKED && NO_CHECK.exec(text)) || []
+  if (words === undefined) return undefined
+  return {
+    tone: "waiting",
+    about: "unchecked",
+    title: "Auto could not check if this is safe",
+    detail: `${model} is unavailable. Claude Code’s settings choose the model for this check, not the one of this chat.`,
+    words: text.replace(/^```\w*\n|\n```$/g, "").trim(),
   }
 }
 

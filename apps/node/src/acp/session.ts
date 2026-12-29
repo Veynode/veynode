@@ -133,6 +133,7 @@ import { decide } from "./permission";
 import { Questions } from "./questions";
 import { readQuota } from "./quota";
 import { findInChat } from "./search";
+import { freshEnvironment } from "./shell-environment";
 import { suggestTitle } from "./suggest-title";
 import { TaskBoard } from "./task-board";
 import {
@@ -361,6 +362,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   #work: Promise<void> | undefined;
   /** The agent runs with other MCP servers than there are now. */
   #outdated = false;
+  /** What the shell of the person set as the agent started: see `freshEnvironment`. */
+  #environment = 0;
   /** Until when it may begin a turn about what has ended in the background: before that, it does not end for new tools. */
   #tellsUntil = 0;
   #worksElsewhere = false;
@@ -2052,6 +2055,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.tellWords();
     return await this.#endOf(async (uses) => {
       if (failed) throw failed.error;
+      await this.#renewEnvironment();
       await this.#hearOfNamed(content);
       // Behind the person's words: a command of the agent's is only one at the start.
       const { run } = this.session;
@@ -2203,6 +2207,21 @@ export class AgentSession extends BaseSession implements Correspondent {
     }
   }
 
+  /**
+   * Lets go of an agent that has another key or model from the person's shell than that sets now: the turn starts it anew.
+   * Not while something would end with it, and then the next turn looks again. A shared one has it from its own server.
+   */
+  async #renewEnvironment(): Promise<void> {
+    if (!this.#connection || this.#program.isShared?.()) return;
+    const isOld = (await freshEnvironment()) !== this.#environment;
+    const isNeeded =
+      this.#background.running.length > 0 ||
+      this.#ownTurns > 0 ||
+      this.#timers.hasWakeup ||
+      this.#tellsUntil > Date.now();
+    if (isOld && !isNeeded && !this.#cancelled) this.#disconnect();
+  }
+
   /** The agent, started if it is not running, with this session open in it. */
   #connect(): Promise<AgentConnection> {
     this.#use();
@@ -2270,6 +2289,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       },
     };
     const keeping = this.#keeper && { keeper: this.#keeper, kept };
+    this.#environment = await freshEnvironment();
     const connection = await connectAgent(this.#program, this.session.cwd, process.signal, handlers, keeping);
     mine = connection;
     try {

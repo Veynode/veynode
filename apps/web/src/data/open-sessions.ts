@@ -62,8 +62,12 @@ export const notLoaded: SessionView = {
   history: 0,
 }
 
-/** So many sessions stay read when nobody looks at them, the ones left last: going back to one of them shows it at once. */
-const KEPT = 8
+/**
+ * So many sessions stay read when nobody looks at them, the ones left last: going back to one of them shows it at once.
+ * One is mostly 100 to 300 KB. One that is read again costs more than twice the script: the Markdown of all its rows is
+ * parsed anew for their heights, which are kept by the item (`row-heights.tsx` of the chat).
+ */
+const KEPT = 24
 
 /**
  * A session with more items than this is read again without its beginning, unless the reader is up there: a page puts

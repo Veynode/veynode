@@ -17,10 +17,10 @@ export const fullScale = (frame: Size, picture: Size) => Math.max(...ratios(fram
 
 /**
  * The part of the picture to show, so that the pointer is seen. It moves only as far as it has to; when the scale
- * changes, the pointer stays where it is.
+ * changes, the pointer stays where it is. `keeps`: it is drawn at just that scale, also where all of it would be larger.
  */
-export function lookAt(frame: Size, picture: Size, at: Place, scale: number, last?: View): View {
-  const least = wholeScale(frame, picture)
+export function lookAt(frame: Size, picture: Size, at: Place, scale: number, last?: View, keeps = false): View {
+  const least = keeps ? 0 : wholeScale(frame, picture)
   const now = Math.max(least, Math.min(scale, Math.max(1, fullScale(frame, picture), last?.scale ?? 0)))
   const corner = (room: number, length: number, part: number, before: number | undefined) => {
     const size = length * now

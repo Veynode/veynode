@@ -3,7 +3,7 @@ export const STILL_PX = 6
 /** With two, one is told before the other. So far the first may go before it counts as the only one that moves. */
 const ALONE_PX = 32
 /** So long after the first finger others still land with it. */
-const EARLY_MS = 250
+export const EARLY_MS = 250
 /** A finger that is gone by then and has not come further has only rolled over its tip: that is a tap as well. */
 const ROLL_PX = 10
 /** What is shorter is a tap. */
@@ -49,6 +49,18 @@ export function kindOfTwo([a, b]: Finger[]): "zoom" | "scroll" | undefined {
   return Math.abs(apart(a.at, b.at) - apart(a.from, b.from)) > middle ? "zoom" : "scroll"
 }
 
+/** Where they have all gone, if that is one way and far enough. */
+export function wayOfAll(fingers: Finger[]): Way | undefined {
+  const gone = fingers.map(({ from, at }) => ({ x: at.x - from.x, y: at.y - from.y }))
+  const all = { x: gone.reduce((sum, { x }) => sum + x, 0), y: gone.reduce((sum, { y }) => sum + y, 0) }
+  const [main, side] = Math.abs(all.x) > Math.abs(all.y) ? (["x", "y"] as const) : (["y", "x"] as const)
+  if (Math.abs(all[main]) < Math.abs(all[side]) * STRAIGHT) return undefined
+  const isBack = all[main] < 0
+  if (gone.some((one) => (isBack ? -one[main] : one[main]) < SWIPE_PX)) return undefined
+  if (main === "x") return isBack ? "left" : "right"
+  return isBack ? "up" : "down"
+}
+
 /** How far the pointer goes for each px of a finger: slow ones are exact, and fast ones cross the screen. */
 export const reachOf = (px: number, ms: number) => Math.min(2.5, 0.4 + (px / Math.max(8, ms)) * 1.4)
 
@@ -74,17 +86,6 @@ export function trackpad(does: Does) {
   const spread = (part: keyof Finger) => {
     const [a, b] = [...fingers.values()]
     return a && b ? apart(a[part], b[part]) : 0
-  }
-  /** Where they have all gone, if that is one way and far enough. */
-  const wayOfAll = (): Way | undefined => {
-    const gone = [...fingers.values()].map(({ from, at }) => ({ x: at.x - from.x, y: at.y - from.y }))
-    const all = { x: gone.reduce((sum, { x }) => sum + x, 0), y: gone.reduce((sum, { y }) => sum + y, 0) }
-    const [main, side] = Math.abs(all.x) > Math.abs(all.y) ? (["x", "y"] as const) : (["y", "x"] as const)
-    if (Math.abs(all[main]) < Math.abs(all[side]) * STRAIGHT) return undefined
-    const isBack = all[main] < 0
-    if (gone.some((one) => (isBack ? -one[main] : one[main]) < SWIPE_PX)) return undefined
-    if (main === "x") return isBack ? "left" : "right"
-    return isBack ? "up" : "down"
   }
   const letGo = () => {
     clearTimeout(timer)
@@ -139,7 +140,7 @@ export function trackpad(does: Does) {
       const finger = fingers.get(id)
       if (!finger) return
       if (kind === "swipe") {
-        const way = lost ? undefined : wayOfAll()
+        const way = lost ? undefined : wayOfAll([...fingers.values()])
         kind = "done"
         if (way) does.swipe?.(way)
       }

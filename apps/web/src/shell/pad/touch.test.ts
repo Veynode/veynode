@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test"
 
 import { touch } from "./touch"
-import { HOLD_MS } from "./trackpad"
+import { EARLY_MS, HOLD_MS } from "./trackpad"
 
 let did: string[] = []
 const on = () => {
@@ -15,6 +15,7 @@ const on = () => {
     leave: (dragged) => did.push(dragged ? "drop" : "leave"),
     pan: (x, y) => did.push(`pan ${x} ${y}`),
     look: (x, y, by) => did.push(`look ${x} ${y} ${by}`),
+    swipe: (way) => did.push(`swipe ${way}`),
   })
 }
 
@@ -72,4 +73,24 @@ test("two fingers tap for the other button, or move the picture, and the one tha
   picture.down(2, { x: 100, y: 0 })
   picture.move(2, { x: 200, y: 0 })
   expect(did).toEqual(["look 50 0 2"])
+})
+
+test("three that land together swipe once the first leaves, and one that comes late is not counted", () => {
+  const picture = on()
+  const land = () => [1, 2, 3].forEach((id) => picture.down(id, { x: id * 50, y: 200 }))
+  const leave = () => [1, 2, 3].forEach((id) => picture.up(id, false))
+  land()
+  for (const id of [1, 2, 3]) picture.move(id, { x: id * 50, y: 100 })
+  leave()
+  land()
+  leave()
+  expect(did).toEqual(["swipe up"])
+  did = []
+  picture.down(1, { x: 50, y: 200 })
+  picture.down(2, { x: 100, y: 200 })
+  jest.advanceTimersByTime(EARLY_MS + 1)
+  picture.down(3, { x: 150, y: 200 })
+  for (const id of [1, 2, 3]) picture.move(id, { x: id * 50, y: 100 })
+  leave()
+  expect(did).not.toContain("swipe up")
 })

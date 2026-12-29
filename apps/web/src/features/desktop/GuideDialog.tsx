@@ -35,15 +35,16 @@ const AS_PAD: Way[] = [
   ["Zoom", "Pinch"],
   ["Hold a key", "Keep the finger on it. A tap on ⌘, ctrl and the like holds it for the next key or click"],
 ]
+/** What three fingers do on a Mac. */
+const ON_MAC: Way[] = [
+  ["All windows", "Three fingers up"],
+  ["App windows", "Three fingers down"],
+  ["Change space", "Three fingers left or right"],
+]
 const DRAG: Way = ["Drag", "Hold Click and move, tap and move at once, or use three fingers"]
 /** What three fingers do depends on it. */
 const OWN: Record<DesktopSystem, Way[]> = {
-  mac: [
-    ["Drag", "Hold Click and move, or tap and move at once"],
-    ["All windows", "Three fingers up"],
-    ["App windows", "Three fingers down"],
-    ["Change space", "Three fingers left or right"],
-  ],
+  mac: [["Drag", "Hold Click and move, or tap and move at once"], ...ON_MAC],
   linux: [DRAG],
   windows: [DRAG],
 }
@@ -53,7 +54,8 @@ export const GuideDialog: OverlayComponent = () => {
   const system = useAtomValue(openDesktopAtom)?.system ?? "mac"
   const isTablet = useTablet()
   const isPad = useAtomValue(tabletPadAtom)
-  const ways = isTablet ? (isPad ? AS_PAD : ON_TABLET) : [...WAYS, ...OWN[system]]
+  const onTablet = [...(isPad ? AS_PAD : ON_TABLET), ...(system === "mac" ? ON_MAC : [])]
+  const ways = isTablet ? onTablet : [...WAYS, ...OWN[system]]
   return (
     <>
       <DialogHeader>

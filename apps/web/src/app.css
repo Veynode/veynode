@@ -100,6 +100,14 @@
   @variant before-bare {
     display: none;
   }
+  /* The line it was in is gone then (see `[data-pane] > header`), and it would lie on the picture. */
+  &[data-sidebar-toggle=""] {
+    @variant low-writing {
+      &:has(~ * [data-remote-screen] textarea:focus) {
+        display: none;
+      }
+    }
+  }
 }
 /* A bench that has all of a wide window: only the system's buttons are in its corner. */
 [data-full-view] {
@@ -152,6 +160,14 @@
       transition:
         translate var(--dur-travel) var(--ease-morph),
         visibility 0s var(--dur-travel);
+    }
+    /* Under a finger (shell/sidebar-swipe.ts), which says where they are. */
+    [data-slot="sidebar-wrapper"][data-swiping] {
+      > [data-slot="sidebar"] > *,
+      > [data-slot="sidebar-scrim"] {
+        visibility: visible;
+        transition: none;
+      }
     }
   }
 }
@@ -433,6 +449,15 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
 /* A phone on its side. By its height, and not less wide than one can be: the keyboard makes an upright one low. */
 @custom-variant sideways (@media (pointer: coarse) and (min-width: 560px) and (max-height: 500px));
 
+/* A tablet with its keyboard over the lower half: on its side little is left above it. */
+@custom-variant low-writing {
+  @media (pointer: coarse) and (min-width: 700px) and (min-height: 501px) and (max-height: 1000px) {
+    html[data-stack-keyboard=""] & {
+      @slot;
+    }
+  }
+}
+
 /* What another computer's screen is in (features/desktop), when that needs all of the page: there, or when the person
    wants it so. For the box itself, not for what is in it: `:has(…)` and then something inside has a browser style the
    whole page anew with every row or word that comes. */
@@ -469,6 +494,9 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
       border-radius: 0;
       box-shadow: none;
     }
+    @variant low-writing {
+      margin-block: 0;
+    }
   }
 }
 /* Also in a tab: then the chat beside it goes, and the tabs. */
@@ -489,6 +517,12 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
 [data-pane] > header {
   @variant before-bare {
     display: none;
+  }
+  /* While the person writes on that computer, its picture has the room of the tabs. */
+  @variant low-writing {
+    &:has(~ * [data-remote-screen] textarea:focus) {
+      display: none;
+    }
   }
 }
 /* The bar of one that fills the screen. It stays a moment, to be seen, and while something of it is open. */

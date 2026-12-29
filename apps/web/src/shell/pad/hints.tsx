@@ -1,3 +1,4 @@
+import { Button } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { type ReactNode, useEffect, useState } from "react"
 
@@ -5,6 +6,7 @@ import { savedAtom } from "../use-saved"
 
 const SEEN_MS = 4000
 const seenAtom = savedAtom("desktop-zoom-hint", (saved) => saved === true)
+const waysAtom = savedAtom("tablet-ways", (saved) => saved === true)
 
 /** On the lower edge of the picture. */
 function Hint({ className, children }: { className: string; children: ReactNode }) {
@@ -49,4 +51,35 @@ export function ZoomHint() {
   }, [seen, setSeen])
   if (seen) return undefined
   return <Hint className="pointer-coarse:block">Pinch to zoom</Hint>
+}
+
+const WAYS = [
+  ["Hold", "Right click"],
+  ["Hold, then move", "Drag"],
+  ["Pinch", "Zoom"],
+] as const
+
+/**
+ * On a picture that fingers point at, until the person has read it: that a tap clicks they find by themselves, and
+ * nothing says the rest. `hasSpaces`: three fingers do there what they do on a Mac's trackpad.
+ */
+export function TouchHint({ hasSpaces }: { hasSpaces: boolean }) {
+  const [seen, setSeen] = useAtom(waysAtom)
+  if (seen) return undefined
+  const ways = hasSpaces ? [...WAYS, ["Three fingers", "Windows and spaces"] as const] : WAYS
+  return (
+    <div className="absolute inset-x-3 bottom-3 mx-auto flex w-fit animate-in items-center gap-6 rounded-xl bg-popover py-3 pr-3 pl-5 text-sm text-popover-foreground shadow-lg fade-in low-writing:hidden">
+      <dl className="flex flex-wrap gap-x-6 gap-y-2">
+        {ways.map(([how, does]) => (
+          <div key={how}>
+            <dt className="font-medium">{how}</dt>
+            <dd className="text-muted-foreground">{does}</dd>
+          </div>
+        ))}
+      </dl>
+      <Button variant="secondary" onClick={() => setSeen(true)}>
+        Got it
+      </Button>
+    </div>
+  )
 }

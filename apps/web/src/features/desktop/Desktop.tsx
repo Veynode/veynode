@@ -24,7 +24,7 @@ import { areKeysFree } from "../../shell/keys-free"
 import { microphoneQuery } from "../../shell/microphone"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, TitleBar } from "../../shell/Page"
-import { LeaveHint, WayHint, ZoomHint } from "../../shell/pad/hints"
+import { LeaveHint, TouchHint, WayHint, ZoomHint } from "../../shell/pad/hints"
 import { Pointer, type Shape } from "../../shell/pad/Pointer"
 import { TouchPad } from "../../shell/pad/TouchPad"
 import { tabletPadAtom, useTablet } from "../../shell/pad/use-tablet"
@@ -537,7 +537,7 @@ export function Desktop({
         full.on ? "bg-black" : ""
       }`}
     >
-      <div className="sideways:hidden">
+      <div className="sideways:hidden low-writing:hidden">
         {full.on ? (
           <>
             {notice}
@@ -578,7 +578,8 @@ export function Desktop({
           className={`size-full origin-top-left object-contain ${shown ? "" : "invisible"} ${active ? "touch-none" : ""}`}
         />
         {looksActive && <Pointer ref={pointer} shape={pointerShape} drags={drags} />}
-        {looksActive && shown && changes === 0 && <ZoomHint />}
+        {looksActive && shown && !isTablet && <ZoomHint />}
+        {looksActive && shown && isTablet && !isPad && <TouchHint hasSpaces={system === "mac"} />}
         {looksActive && isTablet && changes > 0 && (
           <WayHint key={changes}>
             {isPad ? "Slide anywhere to move the pointer" : "Tap where you want to click"}

@@ -48,8 +48,8 @@ export function useView({
   )
   /** So that the pointer is seen. `scaled`: the scale to draw it at, from the frame and the picture. */
   const draw = useCallback(
-    (scaled: (frame: Size, picture: Size) => number) =>
-      drawAs((box, size) => lookAt(box, size, at.current, scaled(box, size), view.current)),
+    (scaled: (frame: Size, picture: Size) => number, keeps = false) =>
+      drawAs((box, size) => lookAt(box, size, at.current, scaled(box, size), view.current, keeps)),
     [drawAs],
   )
   const reset = useEffectEvent((box: Size) => show(box, undefined))
@@ -60,9 +60,11 @@ export function useView({
     let width = 0
     const observer = new ResizeObserver(() => {
       // The keyboard takes from the height only, and the words stay as large as they were.
-      const isWriting = document.documentElement.dataset.stackKeyboard === ""
+      const keyboard = document.documentElement.dataset.stackKeyboard
+      const isWriting = keyboard === "" || keyboard === "leaving"
       if (box.clientWidth === width && view.current && (!free || zoomed.current || isWriting))
-        return draw(() => view.current!.scale)
+        // Of a tablet the tabs go at once and the keyboard comes slowly: there is more room for a moment.
+        return draw(() => view.current!.scale, free && isWriting)
       width = box.clientWidth
       view.current = undefined
       zoomed.current = false

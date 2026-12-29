@@ -45,11 +45,12 @@ export function wayOf(browser: Browser, isHosted: boolean): InstallWay | undefin
   return isHosted && /\bMacintosh;.*\bSafari\//.test(userAgent) ? "mac-safari" : undefined
 }
 
+/** Whether the page is an app of its own, on the Home Screen or in a window. */
+export const isInstalled = () =>
+  (navigator as { standalone?: boolean }).standalone === true || matchMedia("(display-mode: standalone)").matches
+
 /** The same for the browser this is. Nothing where the page is an app already, or where Veynode is not any more. */
 export function installWay(): InstallWay | undefined {
-  const isApp =
-    windowBridge() !== undefined ||
-    (navigator as { standalone?: boolean }).standalone === true ||
-    matchMedia("(display-mode: standalone)").matches
+  const isApp = windowBridge() !== undefined || isInstalled()
   return isApp || MOVED_TO || !isSecureContext ? undefined : wayOf(navigator, HOSTED)
 }

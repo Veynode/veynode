@@ -1,6 +1,6 @@
 import { CatchBoundary } from "@tanstack/react-router"
 import { useAtom } from "jotai"
-import type { ComponentProps, ReactNode } from "react"
+import { type ComponentProps, type ReactNode, useRef } from "react"
 import { LonePage, renderPage, SplitView, StackView, useMode, useStackState } from "@veynode/navigation/react"
 import { highlightInWorker, Sidebar, SidebarInset, SidebarProvider, SidebarResizer, sidebarSize } from "@veynode/ui"
 
@@ -12,6 +12,7 @@ import { PageError } from "./Page"
 import { Sheet } from "./Sheet"
 import { SidebarToggle } from "./SidebarToggle"
 import { useListOverPage, useSidebarOpen, useTouched } from "./sidebar-open"
+import { useSidebarSwipe } from "./sidebar-swipe"
 import { useFit } from "./use-fit"
 import { orElse, savedAtom } from "./use-saved"
 import { useFlyIn } from "./use-fly-in"
@@ -85,12 +86,18 @@ function WindowBar() {
 const PREPARED = ["main"]
 
 /** `children` goes on the sidebar's edge; the rest is the sidebar's state. */
-function WideFrame({ children, ...sidebar }: ComponentProps<typeof SidebarProvider>) {
+function WideFrame({
+  children,
+  open,
+  onOpenChange,
+}: Required<Pick<ComponentProps<typeof SidebarProvider>, "children" | "open" | "onOpenChange">>) {
   const { notFound } = useStackState()
   const isTouched = useTouched()
   const isOver = useListOverPage()
-  const isAlone = isTouched && (isOver || !sidebar.open)
-  const putAway = () => sidebar.onOpenChange?.(false)
+  const isAlone = isTouched && (isOver || !open)
+  const putAway = () => onOpenChange(false)
+  const frame = useRef<HTMLDivElement>(null)
+  useSidebarSwipe(frame, { active: isTouched, isOver, open, onOpenChange })
   return (
     <SplitView
       style={{ height: "var(--stack-window)" }}
@@ -98,15 +105,15 @@ function WideFrame({ children, ...sidebar }: ComponentProps<typeof SidebarProvid
       prepares={PREPARED}
       layout={({ list, main, bench }: { [slot in Slot]?: ReactNode }, entries) => (
         // `h-full`, not a screen height: the view gives the keyboard its room, and this follows.
-        <SidebarProvider className="relative h-full min-h-0" {...sidebar}>
+        <SidebarProvider ref={frame} className="relative h-full min-h-0" open={open} onOpenChange={onOpenChange}>
           <WindowBar />
           {isOver && (
             // There before it is needed and after, so that it comes and goes with the list.
             <button
               type="button"
               data-slot="sidebar-scrim"
-              data-open={sidebar.open ? "" : undefined}
-              inert={!sidebar.open}
+              data-open={open ? "" : undefined}
+              inert={!open}
               aria-label="Hide the sidebar"
               onClick={putAway}
             />

@@ -37,6 +37,7 @@ type Preference =
   | "desktop-shortcuts"
   | "desktop-zoom-hint"
   | "tablet-trackpad"
+  | "tablet-ways"
   | "trackpad-found"
   | "unsaved-code"
 

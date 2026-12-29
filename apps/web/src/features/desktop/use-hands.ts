@@ -323,6 +323,7 @@ export function useHands({
       // All of it is seen, and there is nowhere to move it: as on a trackpad they scroll what is there.
       pan: (x, y) => (seesAll() ? rolls.by(-x, -y) : look(x, y, 1, { x: 0, y: 0 })),
       look,
+      swipe: onTrackpad.swipe,
     })
     /** Those that are on the picture and point at it. */
     const pointing = new Set<number>()

@@ -30,9 +30,11 @@ import {
   envToGive,
   hashesOf,
   installOf,
+  keepLock,
   lockKeyOf,
   mustBeAsAsked,
   putEnv,
+  wantsOf,
 } from "./moving-env";
 import {
   commitsOf,
@@ -789,11 +791,14 @@ export class Moving {
   /** In a terminal beside the chat, for the person to see how it goes. */
   #install(id: string, top: string, within: string): void {
     const command = installOf(top, within);
-    if (command)
-      void this.#options.sessions
-        .withAgent(id)
-        .install(command)
-        .catch(() => {});
+    if (command === undefined) return;
+    const putBack = keepLock(top, within);
+    const work = async () => {
+      const [wants, isAlone] = await Promise.all([wantsOf(top), this.#options.sessions.withAgent(id).install(command)]);
+      // Else the lock file may be as somebody wants it now.
+      if (isAlone && (await wantsOf(top)) === wants) putBack();
+    };
+    void work().catch(() => {});
   }
 
   /** So that it can go back from here to where it was, and come again. `after`: the entry behind which its log went. */

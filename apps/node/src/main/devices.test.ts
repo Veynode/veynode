@@ -54,6 +54,11 @@ agent({ name: "fake" })
         setTimeout(() => call(name, args), 50);
         continue;
       }
+      if (name === "step") {
+        const update = { sessionUpdate: "tool_call", toolCallId: crypto.randomUUID(), title: "Step", ...args };
+        await client.notify(methods.client.session.update, { sessionId, update });
+        continue;
+      }
       const { result } = await call(name, args);
       const update = { sessionUpdate: "agent_message_chunk", content: { type: "text", text: result.content[0].text + "\\n" } };
       await client.notify(methods.client.session.update, { sessionId, update });
@@ -751,6 +756,61 @@ test("a chat goes once its agent is done, with its env files, and what it needs 
   expect(readFileSync(join(taken.cwd, "..", ".env"), "utf8")).toBe(".env");
   expect(state.bench.tabs).toMatchObject([{ kind: "terminal" }]);
 });
+
+test.skipIf(process.platform === "win32")(
+  "a moved chat's lock file stays as it came, unless somebody may have changed it while its packages were installed",
+  async () => {
+    const own = folder();
+    const host = [process.execPath, join(import.meta.dir, "../main.ts"), "terminals"];
+    const terminals = new TerminalClient(own, host);
+    const { SHELL } = process.env;
+    ends.unshift(() => {
+      if (SHELL === undefined) delete process.env.SHELL;
+      else process.env.SHELL = SHELL;
+      void terminals.keep([]);
+      terminals.close();
+    });
+    // Another version of the program, which writes the file in its own way, once it may.
+    const program = "bun() { until [ -e ../go ]; do sleep 0.05; done; echo other > ../bun.lock; touch ../over; }";
+    writeFileSync(join(own, "rc"), program);
+    writeFileSync(join(own, "shell"), `#!/bin/sh\nexec /bin/bash --noprofile --rcfile ${join(own, "rc")} -i\n`, {
+      mode: 0o755,
+    });
+    process.env.SHELL = join(own, "shell");
+    const { atMac, atMini, to, here, there, sessionId, run, cloneTo } = await twoWithChat({ terminals });
+    writeFileSync(join(here, "bun.lock"), "as it came");
+    writeFileSync(join(here, "package.json"), "{}");
+    run(here, "add", ".");
+    run(here, "commit", "-qm", "Second");
+    await cloneTo(atMini, "two", there);
+
+    const lockAfter = async (meanwhile: (top: string, id: string) => unknown, expected: string) => {
+      const { id, cwd } = await atMac.ask("session/move", { sessionId, to, into: "beside", install: true });
+      const top = join(cwd, "..");
+      await meanwhile(top, id);
+      writeFileSync(join(top, "go"), "");
+      while (!existsSync(join(top, "over"))) await Bun.sleep(20);
+      const lock = () => readFileSync(join(top, "bun.lock"), "utf8").trim();
+      // Longer than it takes to see that the terminal is done.
+      for (let ms = 0; ms < (expected === "other" ? 1500 : 10_000) && lock() !== "as it came"; ms += 50)
+        await Bun.sleep(50);
+      expect(lock()).toBe(expected);
+      for (const name of ["go", "over"]) rmSync(join(top, name));
+      while ((await atMini.ask("session/move_back", { sessionId: id, install: false })).is !== "gone")
+        await Bun.sleep(50);
+    };
+    const steps = (kind: string) => async (_: string, id: string) => {
+      const prompt = [{ type: "text" as const, text: JSON.stringify([["step", { kind }]]) }];
+      await atMini.ask("session/prompt", { sessionId: id, id: crypto.randomUUID(), prompt });
+      const isDone = async () =>
+        (await atMini.ask("session/open", { sessionId: id, after: 0 })).events.at(-1)?.type === "turn_end";
+      while (!(await isDone())) await Bun.sleep(20);
+    };
+    await lockAfter(steps("read"), "as it came");
+    await lockAfter(steps("execute"), "other");
+  },
+  30_000,
+);
 
 test("a chat goes back and forth ten times by one press each, and leaves nothing more behind", async () => {
   const { mac, mini, atMac, atMini, to, here, there, sessionId, say, chatOf, cloneTo } = await twoWithChat();

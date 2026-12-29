@@ -4,6 +4,10 @@
  */
 
 const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+const WEEK = 7 * DAY
+const YEAR = 365 * DAY
 const DATE = { month: "short", day: "numeric" } as const
 
 const looks = {
@@ -84,3 +88,14 @@ export const whenOf = (at: number): string => times().when(at)
 
 /** The same in eight letters at most: of another year only the month, "Dec 2025". */
 export const shortWhenOf = (at: number): string => times().month(at) ?? whenOf(at)
+
+/** How long ago a moment was, in a compact form for narrow rows: "now", "45m", "2h", "3d", "4w", "1y". */
+export function ageOf(at: number, now = Date.now()): string {
+  const elapsed = Math.max(0, now - at)
+  if (elapsed < MINUTE) return "now"
+  if (elapsed < HOUR) return `${Math.floor(elapsed / MINUTE)}m`
+  if (elapsed < DAY) return `${Math.floor(elapsed / HOUR)}h`
+  if (elapsed < WEEK) return `${Math.floor(elapsed / DAY)}d`
+  if (elapsed < YEAR) return `${Math.floor(elapsed / WEEK)}w`
+  return `${Math.floor(elapsed / YEAR)}y`
+}

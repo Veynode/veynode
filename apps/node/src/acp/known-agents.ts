@@ -10,6 +10,7 @@ import { secretsAmong } from "../mcp/plain-target";
 import { type AddedAgent, AddedAgentStore } from "../store/added-agents";
 import { tidyAway } from "../store/held";
 import { replaceFile } from "../store/json-file";
+import { LastChosenStore } from "../store/last-chosen";
 import { agentInfo, isSignedIn } from "./agent-info";
 import { type AgentProgram, environment, installAgent, isInTerminal, isUpdating } from "./agents";
 import type { AgentConnection } from "./connection";
@@ -62,6 +63,7 @@ export function signInFile(env: Record<string, string | undefined>, command: str
 export class KnownAgents {
   readonly #own: AgentProgram[];
   readonly #store: AddedAgentStore;
+  readonly #chosen: LastChosenStore;
   #secrets: { agents: Record<string, AddedAgent>; all: string[] } | undefined;
   readonly #registry: AgentRegistry;
   /** Whether somebody was signed in to it, and when that was. Undefined: it does not say. */
@@ -77,7 +79,12 @@ export class KnownAgents {
 
   /** `own`: those Veynode knows by itself. `home`: the folder with the node's data. */
   constructor(own: AgentProgram[], home: string, registry = new AgentRegistry()) {
+    this.#chosen = new LastChosenStore(home);
     this.#own = own;
+    for (const program of own) {
+      program.lastChosen = () => this.#chosen.of(program.id);
+      program.keepChosen = (chosen) => this.#chosen.set(program.id, chosen);
+    }
     this.#store = new AddedAgentStore(home);
     this.#registry = registry;
     this.#folder = join(home, "agents");
@@ -436,11 +443,8 @@ export class KnownAgents {
       installed: () => !now().gone,
       hasKey: () => now().keys !== undefined,
       onSignedOut: () => this.#mark(id, true),
-      lastModel: () => now().model,
-      keepModel: (model) => {
-        const known = this.#here(id);
-        if (known && known.model !== model) this.#store.set(id, { ...known, model });
-      },
+      lastChosen: () => this.#chosen.of(id) ?? { model: now().model },
+      keepChosen: (chosen) => this.#chosen.set(id, chosen),
       version: async () => {
         const { program } = now();
         return "version" in program ? program.version : undefined;

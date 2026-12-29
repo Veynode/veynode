@@ -131,6 +131,7 @@ import {
   askingNothing,
   BYPASS,
   choose,
+  chosenIn,
   configOfNew,
   configOfOpened,
   isAuto,
@@ -144,7 +145,7 @@ import {
   ONLY_TELLS,
   onlyReading,
   readsNever,
-  sameModel,
+  sameAs,
   type Setting,
   stateChange,
   withBypass,
@@ -1459,8 +1460,11 @@ export class AgentSession extends BaseSession implements Correspondent {
       // From now on a plan is a plan.
       if (this.record.state.config.some(({ id, category }) => id === configId && category === "mode"))
         this.record.onlyTells = undefined;
-      const model = this.record.state.config.find(({ id, category }) => id === configId && category === "model");
-      if (model && typeof value === "string") this.#program.keepModel?.(value);
+      const { config } = this.record.state;
+      const category = config.find(({ id }) => id === configId)?.category;
+      // A side chat is for a question in between.
+      if (!this.#parent && (category === "model" || category === "thought_level"))
+        this.#program.keepChosen?.(chosenIn(config));
     } finally {
       this.#restWhenIdle();
     }
@@ -2180,18 +2184,21 @@ export class AgentSession extends BaseSession implements Correspondent {
       this.#agentSessionId = created.sessionId;
       this.#setState({ config: configOfNew(created) });
     }
-    // A new chat begins with the model of the last one, if there still is that. What was chosen for this one comes after.
-    const model =
-      sessionId || from || copied || back
-        ? undefined
-        : sameModel(this.record.state.config, this.#program.lastModel?.());
-    for (const [id, value] of model ? [model, ...wanted] : wanted) {
+    const set = async ([id, value]: Setting) => {
       const now = this.record.state.config.find((option) => option.id === id);
       if (now && now.currentValue !== value)
         await this.#setConfig(agent, id, value).catch((error: unknown) =>
           console.warn(`${this.#program.name} did not take ${id}:`, error),
         );
+    };
+    // A new chat begins as the person had the last one, as far as there still is that. What was chosen for this one comes after.
+    const last = sessionId || from || copied || back ? undefined : this.#program.lastChosen?.();
+    // In this order: how much it can think depends on the model.
+    for (const of of ["model", "thought_level"] as const) {
+      const same = sameAs(this.record.state.config, of, last?.[of]);
+      if (same) await set(same);
     }
+    for (const one of wanted) await set(one);
     this.#wanted = [];
     if (this.#parent) await this.#onlyRead(agent);
     else if (this.#task) await this.#keepTo(agent, this.#task.changes);

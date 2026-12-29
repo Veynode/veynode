@@ -1845,6 +1845,25 @@ test("a session whose agent goes before the first prompt starts anew, set as it 
   expect(await entry("update")).toMatchObject({ update: { content: { text: "large" } } });
 });
 
+test("a new chat begins as the person had the last one, also after a restart, and not as a side chat was", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("hello");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  await ask("session/configure", { sessionId, configId: "model", value: "large" });
+  await ask("bench/open", { sessionId, kind: "chat" });
+  const [tab] = (await ask("session/open", { sessionId, after: 0 })).state.bench.tabs;
+  if (tab?.kind !== "chat") throw new Error("There is no side chat");
+  await ask("session/configure", { sessionId: tab.sessionId, configId: "model", value: "small" });
+  await node.stop();
+  node = start();
+  const next = await browser();
+  const { id } = await next.ask("session/create", { agent: "fake", cwd: home, config: {} });
+  await next.ask("session/open", { sessionId: id, after: 0 });
+  await next.ask("session/prompt", { sessionId: id, prompt: text("model") });
+  expect(await next.entry("update")).toMatchObject({ update: { content: { text: "large" } } });
+});
+
 test("what an agent says before the first prompt is kept", async () => {
   const { ask, entry } = await browser();
   writeFileSync(join(home, "notice"), "");

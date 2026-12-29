@@ -15,6 +15,8 @@ import {
   withoutPicture,
 } from "@veynode/protocol";
 
+import type { LastChosen } from "../store/last-chosen";
+
 /** How a session is, with the commands as its agent says them. A page gets it as `toldState` has it. */
 export type State = Omit<SessionState, "commands"> & { commands: AvailableCommand[] };
 
@@ -25,12 +27,25 @@ export type Setting = readonly [id: string, value: string | boolean];
 export const modelOf = ({ config }: Pick<SessionState, "config">) =>
   config.find(({ category }) => category === "model")?.currentValue;
 
-/** The model chosen last in another chat, as a setting of this one. Undefined when it is not offered any more. */
-export function sameModel(config: SessionConfigOption[], last: string | undefined): Setting | undefined {
-  const model = config.find(({ category }) => category === "model");
-  if (model?.type !== "select" || last === undefined) return undefined;
-  const values = model.options.flatMap((option) => ("options" in option ? option.options : [option]));
-  return values.some(({ value }) => value === last) ? [model.id, last] : undefined;
+/** What another chat was set to, as a setting of this one. Undefined when it is not offered here, or not any more. */
+export function sameAs(
+  config: SessionConfigOption[],
+  of: keyof LastChosen,
+  last: string | undefined,
+): Setting | undefined {
+  const option = config.find(({ category }) => category === of);
+  if (option?.type !== "select" || last === undefined) return undefined;
+  const values = option.options.flatMap((one) => ("options" in one ? one.options : [one]));
+  return values.some(({ value }) => value === last) ? [option.id, last] : undefined;
+}
+
+/** What the next chat is to begin with after this one. */
+export function chosenIn(config: SessionConfigOption[]): LastChosen {
+  const valueOf = (of: keyof LastChosen) => {
+    const option = config.find(({ category }) => category === of);
+    return option?.type === "select" ? { [of]: option.currentValue } : {};
+  };
+  return { ...valueOf("model"), ...valueOf("thought_level") };
 }
 
 /** The models an agent offers in its settings. */

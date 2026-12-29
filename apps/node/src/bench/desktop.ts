@@ -292,13 +292,13 @@ export class Desktop {
     return { program: this.#files, hand };
   }
 
-  /** The windows on the screen, for a picture of one. */
   /** That of the engine, which begins to listen a little before this says so. */
   async ports(): Promise<number[]> {
     const engine = await this.#engine?.catch(() => undefined);
     return engine ? [engine.port] : [];
   }
 
+  /** The windows on the screen, for a picture of one. */
   windows(): Promise<DesktopWindow[]> {
     return listWindows(this.#eyes());
   }

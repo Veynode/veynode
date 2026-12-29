@@ -37,6 +37,7 @@ import type {
   StoreAgent,
 } from "./session";
 import type { ScheduledTask } from "./scheduled";
+import type { PackedProject, ProjectAbout, ProjectPlace, Setup } from "./setup";
 import type { Interrupted, Update } from "./update";
 import type { WebEngines, WebSize } from "./web";
 
@@ -54,6 +55,8 @@ export type Results = {
   "agent/sign_in_code": null;
   "agent/sign_in_stop": null;
   "session/create": Session;
+  "session/set_up": Session;
+  "session/setup": null;
   /** With `earlier` the entries are not all after `after`: a page has nothing before them now. */
   "session/open": { state: SessionState } & LogPart;
   "session/earlier": LogPart;
@@ -307,6 +310,13 @@ export type Results = {
   "folder/same": string | null;
   "folder/state": ProjectState | null;
   "folder/compare": ProjectCompared[];
+  "project/about": ProjectAbout | null;
+  "project/place": ProjectPlace;
+  "project/pack": PackedProject;
+  "project/packed": null;
+  "project/env": { path: string; data: string }[];
+  "project/set_up": Setup;
+  "project/stop": null;
   "folder/icon": null;
   "notices/set": null;
   "notices/remove": null;

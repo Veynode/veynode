@@ -16,14 +16,19 @@ import { useEffect, useRef, useState } from "react"
 import { useAnySession, useNodes, usePlace } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { ComputerIcon } from "../../shell/ComputerIcon"
+import { useAppNavigator } from "../../navigation"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { Missing } from "../../shell/Missing"
+import { tell } from "../../shell/tell"
 import { useSessionOf } from "../../shell/use-session-of"
 import { computerName, folderName, ON_COMPUTERS } from "./folder-name"
 import { canSay, onComputersQuery } from "./project-query"
 import { newestFor, type Standing, standingsTo } from "./project-state"
 import { awayWords, ownWords, wordsOf } from "./project-words"
+import { canSetUp, tooOldToSetUp } from "./about-project"
+import { useSessionLink } from "./session-link"
 import { useContinue } from "./use-continue"
+import { envInWords, useSetUp } from "./use-set-up"
 
 /** Nobody waits for the card to do something else. */
 const WAIT_MS = 15_000
@@ -61,7 +66,10 @@ export const OnComputersDialog: OverlayComponent = ({ overlay, close }) => {
       return ownWords(mine.state, { ahead: next?.behind, behind: next?.ahead })
     }
     if (data === null) return key === own ? "Not in a Git repository with a commit" : "Cannot be compared"
-    if (data?.absent.includes(key)) return "Not on this computer"
+    if (data?.absent.includes(key))
+      return tooOldToSetUp(here, place) === place
+        ? "Not on this computer. To set it up, update Veynode there"
+        : "Not on this computer"
     const there = seen[key]
     return there && mine
       ? wordsOf(there.state, standings[key]!, mine.state, phone ? here.name : "here")
@@ -101,6 +109,9 @@ export const OnComputersDialog: OverlayComponent = ({ overlay, close }) => {
                       close={close}
                     />
                   )}
+                  {data?.absent.includes(key) && key !== own && canSetUp(here, place) && (
+                    <SetUpThere place={place} here={here} path={path} agent={session?.agent} close={close} />
+                  )}
                   {key === own && !phone && <span className="text-muted-foreground">Here</span>}
                 </Item>
               </div>
@@ -120,6 +131,40 @@ function ChatName({ id }: { id: string | undefined }) {
       {chat.title}
     </span>
   ) : null
+}
+
+type SetUpThereProps = { place: Place; here: Place; path: string; agent: string | undefined; close: () => void }
+
+/** Brings it there as it was chosen last, and leads to the chat that waits for it. */
+function SetUpThere({ place, here, path, agent, close }: SetUpThereProps) {
+  const setUp = useSetUp(place, { place: here, path })
+  const navigator = useAppNavigator()
+  const linkTo = useSessionLink()
+  const [isStarting, setStarting] = useState(false)
+  const { agents } = place.view
+  const start = async () => {
+    setStarting(true)
+    try {
+      const sessionId = await setUp!.start((agents.find(({ id }) => id === agent) ?? agents[0]!).id)
+      close()
+      navigator.navigate(linkTo(sessionId))
+    } catch (error) {
+      tell(error as Error)
+    }
+    setStarting(false)
+  }
+  const { about, choices } = setUp ?? {}
+  return (
+    <>
+      {about && about.env.length > 0 && choices?.bringsEnv && (
+        <span className="text-muted-foreground">With {envInWords(about.env)}</span>
+      )}
+      <Button size="sm" disabled={isStarting} onClick={() => void start()}>
+        {isStarting && <Spinner />}
+        Set up
+      </Button>
+    </>
+  )
 }
 
 type MoveHereProps = { id: string | undefined; here: Place; path: string; label: string; close: () => void }

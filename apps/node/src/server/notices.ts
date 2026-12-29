@@ -83,6 +83,13 @@ export class Notices {
     this.#waiting.set(sessionId, { at: Date.now(), notice });
   }
 
+  /** Something else came to its end there that the person waits for. */
+  came(sessionId: string, notice: Notice): void {
+    this.#waiting.set(sessionId, { at: Date.now(), notice });
+    this.#ended.set(sessionId, Date.now());
+    this.look();
+  }
+
   forget(sessionId: string): void {
     this.#told.delete(sessionId);
     this.#waiting.delete(sessionId);

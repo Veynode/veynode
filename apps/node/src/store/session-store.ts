@@ -9,6 +9,7 @@ import type {
   Session,
   SessionEvent,
   SessionState,
+  Setup,
 } from "@veynode/protocol";
 import { createHash } from "node:crypto";
 import {
@@ -47,6 +48,7 @@ type AgentRecord = {
     | "endedTasks"
     | "notes"
     | "bench"
+    | "setup"
   > & { commands: AvailableCommand[] };
   /** The last entry of the log the agent knows of. Without it the agent knows all. */
   seen?: number | undefined;
@@ -101,6 +103,13 @@ export type SessionRecord = AgentRecord & {
   plan?: (Omit<Params<"session/move">, "sessionId"> & { asks?: true }) | undefined;
   /** The tab of the terminal in which packages were installed last, once it had come from another computer. */
   installedIn?: string | undefined;
+  /** How its project comes to this computer. Until that is there nothing begins here. `by`: the time it was asked for. */
+  setup?: Setup | undefined;
+  setUpBy?: string | undefined;
+  /** It is called by that project until something is asked in it. */
+  isUnasked?: true | undefined;
+  /** What it was to be set to, of which its agent has not said yet that it has it. */
+  wanted?: [id: string, value: string | boolean][] | undefined;
   /** What the person was told last when it went to another computer: that is not asked again. */
   told?: Told | undefined;
   /** The last moves that brought it here. */
@@ -192,7 +201,7 @@ export class SessionStore {
   /** What the disk did not take, as when it is full. */
   readonly #unwritten = new Set<string>();
 
-  constructor(home: string) {
+  constructor(readonly home: string) {
     this.#folder = join(home, "sessions");
     this.#made = join(home, "folders");
     this.#files = join(home, "files");

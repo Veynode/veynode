@@ -80,6 +80,7 @@ const isNews = (item: TimelineItem) =>
   item.kind === "question" ||
   item.kind === "takeover" ||
   item.kind === "secret" ||
+  item.kind === "setup" ||
   item.kind === "notice" ||
   (item.kind === "tool" && item.ask !== undefined)
 
@@ -211,11 +212,11 @@ export const isStill = ({ running, items, cut }: Timeline, end: Row | undefined)
  */
 export function isUnanswered({ running, items }: Timeline): boolean {
   if (!running) return false
-  const newest = items.at(-1)
+  const newest = items.findLast(({ kind }) => kind !== "setup")
   if (newest?.kind === "notice") return newest.past === true
   if (newest?.kind !== "prompt") return false
   if (!newest.waited) return true
-  const before = items.findLast(({ kind }) => kind !== "prompt")
+  const before = items.findLast(({ kind }) => kind !== "prompt" && kind !== "setup")
   return !before || ((before.kind === "text" || before.kind === "notice") && before.turnEndedAt !== undefined)
 }
 

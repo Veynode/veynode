@@ -10,6 +10,7 @@ import {
   type Session,
   type SessionEvent,
   type SessionState,
+  type Setup,
   type SignInPage,
 } from "@veynode/protocol";
 import { statSync } from "node:fs";
@@ -557,6 +558,67 @@ export class Sessions {
     return session.session;
   }
 
+  /**
+   * A chat whose project is still to come: it is a kept one from the beginning. `like`: a draft of the same page, which
+   * knows already what its agent can be set to. `by`: the request, which may be asked once more.
+   */
+  createFor(
+    setup: Setup,
+    {
+      agent,
+      cwd,
+      config,
+      like,
+      by,
+    }: { agent: string; cwd: string; config: Setting[]; like?: string | undefined; by: string },
+  ): AgentSession {
+    const before = this.setUpBy(by);
+    if (before) return before;
+    const program = this.#programOf(agent);
+    const known = like === undefined ? undefined : this.#sessions.get(like);
+    const state = known instanceof AgentSession && known.session.agent === agent ? known.state : undefined;
+    const chosen = new Map(config);
+    const now = Date.now();
+    const record: SessionRecord = {
+      session: {
+        ...{
+          id: crypto.randomUUID(),
+          agent,
+          cwd,
+          title: `Set up ${setup.project}`,
+          status: "idle",
+          createdAt: now,
+          updatedAt: now,
+        },
+        ...(setup.is !== "done" && { settingUp: { project: setup.project, is: setup.is } }),
+      },
+      agentSessionId: null,
+      state: {
+        config: (state?.config ?? []).map((one) =>
+          chosen.has(one.id) ? ({ ...one, currentValue: chosen.get(one.id)! } as typeof one) : one,
+        ),
+        ...{ commands: [], usage: null, takesFolders: state?.takesFolders },
+      },
+      isUnasked: true,
+      ...{ setup, setUpBy: by, wanted: config.map(([id, value]) => [id, value]) },
+    };
+    this.#store.save(record);
+    const added = this.#add(program, record);
+    this.#listener.onSession(added.session);
+    return added;
+  }
+
+  setUpBy(request: string): AgentSession | undefined {
+    return this.#agentSessions().find(({ setUpBy }) => setUpBy.request === request);
+  }
+
+  /** The chats whose project is on its way, with which one that is. */
+  settingUp(): { chat: AgentSession; setup: string }[] {
+    return this.#agentSessions().flatMap((chat) =>
+      chat.setUpBy.setup === undefined ? [] : [{ chat, setup: chat.setUpBy.setup }],
+    );
+  }
+
   setFolders(id: string, folders: string[]): void {
     const session = this.withAgent(id);
     // One that is gone meanwhile may stay, or none of the others could be taken away.
@@ -692,6 +754,9 @@ export class Sessions {
       return bench.open(tab, instead);
     }
     if (params.kind === "file") return session.openFile(params.path, params.instead, isChosen);
+    // Its shell would be in a folder that another one takes the place of.
+    if (params.kind === "terminal" && session instanceof AgentSession && session.waitsForProject)
+      throw new Error("The project of this chat is not here yet");
     if (params.kind === "terminal") {
       const { instead, signsInTo } = params;
       if (signsInTo === undefined)

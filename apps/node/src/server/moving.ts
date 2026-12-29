@@ -1,12 +1,14 @@
 import {
   type EnvChange,
   MOVES_SINCE,
+  SETS_UP_SINCE,
   type MoveSent,
   type Method,
   type Params,
   type PlacesThere,
   type Results,
   type Session,
+  type Setup,
 } from "@veynode/protocol";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -85,6 +87,8 @@ type Options = {
 const SETTLE_MS = 2000;
 /** Nothing tells when another program is done in a chat that nobody looks at. */
 const ELSEWHERE_MS = 2000;
+/** How often the other computer is asked how far a project is that comes along. */
+const BRINGS_MS = 1000;
 const KEPT = {
   command: "A command still runs in the background",
   prompt: "Something waits to be sent",
@@ -179,6 +183,8 @@ export class Moving {
 
   /** Those that go once their agent is done, each with when it is looked at next. */
   readonly #timers = new Map<string, Timer>();
+  /** What the person said last of a project that could not come along. */
+  readonly #pressed = new Map<string, "again" | "git">();
   #isClosed = false;
 
   constructor(options: Options) {
@@ -206,14 +212,60 @@ export class Moving {
     // The person is still here to hear what cannot be.
     const { name, found } = await this.#look(sessionId, plan.to, plan.near);
     const computer = this.#options.nameOf(plan.to);
-    if (!found) throw new Error(notFound(name, computer));
+    if (!found && !plan.bring) throw new Error(notFound(name, computer));
     if (this.#under.has(sessionId)) throw new Error("This chat is on its way already");
     this.#options.sessions.withAgent(sessionId).setPlan(plan, { computer });
   }
 
+  /** Goes on with a project that could not come along (`Params<"session/setup">`). */
+  goesOn(sessionId: string, to: "again" | "git"): void {
+    const chat = this.#options.sessions.withAgent(sessionId);
+    if (!chat.plan?.bring) throw new Error("There is nothing to go on with");
+    this.#pressed.set(sessionId, to);
+    chat.setPlan(chat.plan, { computer: this.#options.nameOf(chat.plan.to) });
+  }
+
+  /** Has the project come to the other computer, before the chat does. Whether it is there. */
+  async #brings(chat: AgentSession): Promise<boolean> {
+    const { plan } = chat;
+    if (!plan?.bring) return true;
+    const { id: sessionId, cwd } = chat.session;
+    const repository = await repositoryOf(cwd);
+    const from = this.#options.device();
+    if (!repository || from === undefined) throw new Error("This chat cannot go on at another computer now");
+    const { top, main } = repository;
+    const pressed = this.#pressed.get(sessionId);
+    this.#pressed.delete(sessionId);
+    // What is not committed, and files such as `.env`, come with the chat.
+    const setup = await this.#options.ask(plan.to, SETS_UP_SINCE, "project/set_up", {
+      ...{ id: plan.bring.id, under: plan.bring.under, from, path: plainPath(top), within: "", to: pressed },
+      ...{ name: basename(main), fromHome: inHome(main), changes: false, env: false, install: false },
+    });
+    // The person may have changed their mind meanwhile.
+    if (chat.plan !== plan) return false;
+    const computer = this.#options.nameOf(plan.to);
+    if (setup.is === "done") {
+      chat.movesAfter(undefined);
+      chat.setPlan({ ...plan, bring: undefined, near: setup.folder }, { computer });
+      return true;
+    }
+    chat.movesAfter({ ...setup, from: this.#options.name(), to: computer });
+    const waits = setup.is === "failed" && setup.why?.kind === "git" && setup.why.installing;
+    if (setup.is === "going" || setup.is === "waiting" || waits) this.#looksAgain(sessionId, BRINGS_MS);
+    else chat.setPlan(plan, { computer, why: whyNotThere(setup, computer), failed: true });
+    return false;
+  }
+
   stay(sessionId: string): void {
     if (this.#under.has(sessionId)) throw new Error("This chat is on its way already");
-    this.#options.sessions.withAgent(sessionId).setPlan(undefined, undefined);
+    const chat = this.#options.sessions.withAgent(sessionId);
+    const { plan } = chat;
+    chat.setPlan(undefined, undefined);
+    if (!plan?.bring) return;
+    chat.movesAfter(undefined);
+    const { id } = plan.bring;
+    if (this.#options.isOnline(plan.to))
+      void this.#options.ask(plan.to, SETS_UP_SINCE, "project/stop", { id }).catch(() => {});
   }
 
   /** Something changed in a session. `settles`: it is looked at once nothing has for a moment. */
@@ -262,14 +314,17 @@ export class Moving {
     if (!isOnline(plan.to)) return waitFor(notConnected(computer));
     try {
       waitFor(undefined);
-      await this.move({ sessionId: id, ...plan });
+      if (!(await this.#brings(chat))) return;
+      await this.move({ sessionId: id, ...(chat.plan ?? plan) });
     } catch (error) {
       if (this.#isClosed || !sessions.find(id)) return;
       if (error instanceof NotYet) return error.doing ? waitsFor(error.doing) : this.#looksAgain(id, SETTLE_MS);
+      // What it said of the project last is no more than that.
+      if (isOnline(plan.to)) chat.movesAfter(undefined);
       const change = isOnline(plan.to)
         ? { why: (error as Error).message, failed: true as const }
         : { why: notConnected(computer) };
-      chat.setPlan(plan, { computer, ...change });
+      chat.setPlan(chat.plan ?? plan, { computer, ...change });
     }
   }
 
@@ -772,6 +827,14 @@ function someOf(all: string[]): string[] {
 
 const notFound = (name: string, computer: string) =>
   `${name} was not found on ${computer}. Clone it there first, or choose its folder.`;
+const whyNotThere = ({ why, project }: Setup, computer: string) =>
+  why?.kind === "git"
+    ? `There is no Git on ${computer}.`
+    : why?.kind === "room"
+      ? `There is not enough room for ${project} on ${computer}.`
+      : why?.kind === "other"
+        ? why.words
+        : `${project} is not on ${computer} yet.`;
 const hadReached = (computer: string) =>
   `This chat had reached ${computer} before the connection was lost. Go on there, or move it again.`;
 const notConnected = (computer: string) => `${computer} is not connected now`;

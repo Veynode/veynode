@@ -27,6 +27,7 @@ import {
   type DrawPicture,
   DrawPictureContext,
 } from "./pictures"
+import { type SetsUp, SetsUpContext } from "./SetupCard"
 import { type SentActions, SentActionsContext } from "./SentEnd"
 import { OpenShownContext } from "./ShownCard"
 import { ThinkingContext, thinkingWord } from "./thinking"
@@ -54,6 +55,8 @@ export type RowParts = {
   onChangeModel?: (() => void) | undefined
   /** Without it the agent asks already, or cannot. Keep it the same as long as that is. */
   askFirst?: AskFirst | undefined
+  /** For a project that comes from another computer. Keep it the same as long as that is. */
+  setsUp?: SetsUp | undefined
   /** Without it the session cannot go on by itself after a limit. */
   goOn?: GoOn | undefined
   /** Keep it the same function: every item gets it. */
@@ -98,6 +101,7 @@ export function RowContexts({
   sent,
   onChat,
   drawComputer,
+  setsUp,
   children,
 }: Pick<
   RowParts,
@@ -117,6 +121,7 @@ export function RowContexts({
   | "sent"
   | "onChat"
   | "drawComputer"
+  | "setsUp"
 > & {
   items: Timeline["items"]
   children: ReactNode
@@ -139,7 +144,9 @@ export function RowContexts({
                             <SentActionsContext value={sent ?? null}>
                               <ChatContext value={onChat ?? null}>
                                 <DrawComputerContext value={drawComputer ?? null}>
-                                  <AskFirstContext value={askFirst ?? null}>{children}</AskFirstContext>
+                                  <AskFirstContext value={askFirst ?? null}>
+                                    {setsUp ? <SetsUpContext value={setsUp}>{children}</SetsUpContext> : children}
+                                  </AskFirstContext>
                                 </DrawComputerContext>
                               </ChatContext>
                             </SentActionsContext>

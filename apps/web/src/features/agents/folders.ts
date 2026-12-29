@@ -30,9 +30,12 @@ export function underIn(inside: ReadonlyMap<string, Session>): ReadonlyMap<strin
 /** Each session without a folder has one of its own; to the person they are together. */
 export const keyOf = ({ id }: Place, { cwd, noFolder }: Session): string => `${id ?? ""} ${noFolder ? NO_FOLDER : cwd}`
 
-/** What a chat does, as a list shows it: it still works while something of its own does in the background. */
-export const doingOf = ({ status, background }: Session): SessionStatus =>
-  status === "idle" && background ? "running" : status
+/** What a chat does, as a list shows it: it still works while something of its own does in the background, or its project comes. */
+export function doingOf({ status, background, settingUp }: Session): SessionStatus {
+  if (status !== "idle") return status
+  if (settingUp?.is === "failed") return "waiting"
+  return background || settingUp?.is === "going" || settingUp?.is === "waiting" ? "running" : status
+}
 
 /**
  * What there is to say of a chat beside its title. `done`: its agent is, and nobody has looked at that yet. The person

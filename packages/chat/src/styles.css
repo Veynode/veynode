@@ -1085,6 +1085,80 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
     }
   }
 }
+/* How a project comes: a row for each step, its name under the words of the head. */
+[data-slot="setup-steps"] {
+  padding: 0 16px 10px 24px;
+
+  > li {
+    display: flex;
+    align-items: flex-start;
+    gap: 24px;
+    padding: 6px 0;
+  }
+  > li > [data-slot="state-mark"] {
+    height: 1lh;
+    flex: none;
+  }
+  > li > div {
+    min-width: 0;
+    flex: 1;
+  }
+  > li:is([data-is="next"], [data-is="skipped"]) > div,
+  > li > span:last-child,
+  small {
+    color: var(--muted-foreground);
+  }
+  > li > span:last-child {
+    flex: none;
+  }
+  small {
+    display: block;
+    font-size: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+  progress {
+    display: block;
+    width: 100%;
+    height: 4px;
+    margin: 8px 0 4px;
+    overflow: hidden;
+    appearance: none;
+    border: 0;
+    border-radius: 2px;
+    background: var(--border);
+
+    &::-webkit-progress-bar {
+      background: none;
+    }
+    &::-webkit-progress-value {
+      border-radius: 2px;
+      background: var(--primary);
+      transition: inline-size 300ms linear;
+    }
+    &::-moz-progress-bar {
+      border-radius: 2px;
+      background: var(--primary);
+    }
+  }
+}
+/* Of three ways the last has a row of its own: the name of an agent is in it. */
+[data-slot="setting-up"] [data-slot="talk-card-foot"]:has(> :nth-child(3)) {
+  flex-wrap: wrap;
+
+  > [data-slot="button"][data-wide]:nth-child(-n + 2) {
+    border-radius: 0;
+  }
+  > [data-slot="button"][data-wide]:last-child {
+    flex-basis: 100%;
+    border-block-start: 1px solid var(--hairline);
+    border-inline-start: 0 !important;
+    border-end-start-radius: var(--corner-card);
+  }
+}
+/* It is what the talk waits for, also where nothing is said yet. */
+[data-slot="setting-up"] {
+  margin-top: 12px;
+}
 /* A workflow: a row for each phase, the same columns in all of them. The name is under the words of the head. */
 [data-slot="workflow-phases"] {
   --count: max(44px, calc(var(--digits, 1) * 2ch + 1.6em));

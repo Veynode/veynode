@@ -92,6 +92,7 @@ export function AgentTranscript({
   sent,
   onChat,
   drawComputer,
+  setsUp,
   onRetry,
   onSignIn,
   onChangeModel,
@@ -178,6 +179,7 @@ export function AgentTranscript({
         sent,
         onChat,
         drawComputer,
+        setsUp,
       }}
     >
       <CommandsContext value={commands}>
@@ -210,7 +212,7 @@ export function AgentTranscript({
                   />
                 )
               }
-              foot={end && waiting && <WaitingPrompts {...waiting} />}
+              foot={waiting && (end || waiting.setup) && <WaitingPrompts {...waiting} />}
             >
               {({
                 id,
@@ -280,6 +282,7 @@ function Heard({ timeline: { items, running, seq, cut }, opened }: { timeline: T
     .flatMap((item): Said[] => {
       if (item.kind === "notice")
         return [{ id: item.id, text: `${item.title} ${detailOf(item) ?? ""}`, alert: item.tone !== "info" }]
+      if (item.kind === "setup") return [{ id: item.id, text: `${item.setup.project} is ready` }]
       return item.kind === "text" && !(running && item === last) ? [{ id: item.id, text: item.text }] : []
     })
   const asked = asks ? askedIn(asks) : ""

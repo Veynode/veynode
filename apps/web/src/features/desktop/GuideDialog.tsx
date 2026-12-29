@@ -31,7 +31,7 @@ const AS_PAD: Way[] = [
   ["Click", "Tap anywhere: it clicks at the pointer"],
   ["Right click", "Tap with two fingers"],
   ["Scroll", "Two fingers"],
-  ["Drag", "Tap and move at once"],
+  ["Drag", "Hold, then move. Or tap and move at once"],
   ["Zoom", "Pinch"],
   ["Hold a key", "Keep the finger on it. A tap on ⌘, ctrl and the like holds it for the next key or click"],
 ]

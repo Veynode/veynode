@@ -30,6 +30,11 @@ type Does = {
   click: (button: number) => void
   /** The left button goes down, and up again. */
   hold: (down: boolean) => void
+  /**
+   * The finger has stayed where it came down, and holds the button once it moves; or it is not so any more. Without it
+   * such a finger moves the pointer.
+   */
+  stay?: ((stays: boolean) => void) | undefined
   /** Three fingers went there and left. Without it they hold the button instead. */
   swipe?: ((way: Way) => void) | undefined
 }
@@ -66,7 +71,7 @@ export const reachOf = (px: number, ms: number) => Math.min(2.5, 0.4 + (px / Mat
 
 /**
  * Fingers on a surface that is a trackpad: one moves the pointer, clicks with a tap, and holds the button when it comes
- * again right after a tap and moves. Two scroll, zoom when they go apart or together, and tap for the other button.
+ * again right after a tap and moves, or, with `stay`, when it has stayed first. Two scroll, zoom when they go apart or together, and tap for the other button.
  * Three that land together swipe, or hold the button. They have not swiped until they leave, so that who goes back has
  * done nothing.
  */
@@ -82,7 +87,13 @@ export function trackpad(does: Does) {
   let last: Point | undefined
   let forget: ReturnType<typeof setTimeout> | undefined
   let again = false
+  let stays = false
 
+  const stay = (now: boolean) => {
+    if (stays === now) return
+    stays = now
+    does.stay?.(now)
+  }
   const spread = (part: keyof Finger) => {
     const [a, b] = [...fingers.values()]
     return a && b ? apart(a[part], b[part]) : 0
@@ -91,6 +102,7 @@ export function trackpad(does: Does) {
     clearTimeout(timer)
     clearTimeout(late)
     if (kind === "hold") does.hold(false)
+    stay(false)
     kind = "done"
   }
 
@@ -108,8 +120,11 @@ export function trackpad(does: Does) {
         clearTimeout(late)
         late = setTimeout(() => (early = false), EARLY_MS)
         clearTimeout(timer)
-        timer = setTimeout(() => (taps = false), HOLD_MS)
-      }
+        timer = setTimeout(() => {
+          taps = false
+          if (does.stay && kind === "still" && most === 1) stay(true)
+        }, HOLD_MS)
+      } else stay(false)
       fingers.set(id, { from: at, at })
       most = Math.max(most, fingers.size)
       kind = "still"
@@ -126,7 +141,7 @@ export function trackpad(does: Does) {
         taps = false
         const ofThree = does.swipe ? "swipe" : "hold"
         const ofMore = most > 3 ? "done" : ofThree
-        const now = most > 2 ? ofMore : most > 1 ? kindOfTwo([...fingers.values()]) : again ? "hold" : "move"
+        const now = most > 2 ? ofMore : most > 1 ? kindOfTwo([...fingers.values()]) : again || stays ? "hold" : "move"
         if (!now) return
         kind = now
         if (now === "hold") does.hold(true)

@@ -1,6 +1,6 @@
 import { type RefObject, useCallback, useEffectEvent, useLayoutEffect, useRef } from "react"
 
-import { fullScale, lookAt, moveView, type Place, type Size, type View, wholeScale } from "./view"
+import { fullScale, lookAt, moveView, type Place, pushView, type Size, type View, wholeScale } from "./view"
 
 /**
  * For fingers, which cannot point at what is small: the picture is larger than its frame and follows the pointer. An
@@ -95,6 +95,15 @@ export function useView({
         const next = moveView(box, size, now, x, y, by, { x: middle.x - box.left, y: middle.y - box.top })
         if (by !== 1) zoomed.current = next.scale > wholeScale(box, size) * 1.01
         return next
+      })
+    },
+    /** A mouse has gone from one place on the screen to another. */
+    push: (from: Place, to: Place) => {
+      const now = view.current
+      if (!now) return
+      drawAs((box, size) => {
+        const inFrame = ({ x, y }: Place) => ({ x: x - box.left, y: y - box.top })
+        return pushView(box, size, now, inFrame(from), inFrame(to))
       })
     },
     /** Not all of it is seen: the person has made it larger, or the keyboard has taken of its frame. */

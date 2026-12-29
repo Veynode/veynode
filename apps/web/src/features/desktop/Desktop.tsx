@@ -25,6 +25,7 @@ import { microphoneQuery } from "../../shell/microphone"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, TitleBar } from "../../shell/Page"
 import { LeaveHint, TouchHint, WayHint, ZoomHint } from "../../shell/pad/hints"
+import { isIpad } from "../../shell/install"
 import { Pointer, type Shape } from "../../shell/pad/Pointer"
 import { TouchPad } from "../../shell/pad/TouchPad"
 import { tabletPadAtom, useTablet } from "../../shell/pad/use-tablet"
@@ -134,6 +135,8 @@ export function Desktop({
   /** Of the pointer there. */
   const [pointerShape, setPointerShape] = useState<Shape>()
   const [drags, setDrags] = useState(false)
+  /** A mouse is on it, as the trackpad of an iPad's keyboard is, and not a finger. */
+  const [isMouse, setMouse] = useState(false)
   const [shown, setShown] = useState(false)
   /** `paused`: it has ended, and the next one comes. The last picture stays, and all that is around it. */
   const [stream, setStream] = useState<Stream>("opening")
@@ -277,12 +280,14 @@ export function Desktop({
   const isTab = beside !== undefined
   /** The person has asked for the screen. In a tab the control also comes back by itself, while they do something else. */
   const isAsked = useRef(true)
-  // A mouse says where it points, but keys need the field. On a phone that would bring up the keyboard.
+  // A mouse says where it points, but keys need the field. On a phone that would bring up the keyboard. An iPad with a
+  // trackpad has a keyboard too, and says of itself still that it is for fingers.
   useEffect(() => {
     if (!active) return
     const takesKeys = !isTab || (isAsked.current && areKeysFree())
     isAsked.current = false
-    if (takesKeys && matchMedia("(pointer: fine)").matches) field.current?.focus({ preventScroll: true })
+    const pointer = isIpad(window.navigator) ? "any-pointer" : "pointer"
+    if (takesKeys && matchMedia(`(${pointer}: fine)`).matches) field.current?.focus({ preventScroll: true })
   }, [active, isTab])
 
   const { onOutside } = useFiles({
@@ -300,6 +305,7 @@ export function Desktop({
     field,
     active,
     points: isTablet && !isPad,
+    holdDrags: isTablet && isPad,
     stream,
     system,
     send: (input) => screen.current?.send(input),
@@ -307,6 +313,8 @@ export function Desktop({
     onPoint: view.point,
     onZoom: view.zoom,
     onLook: view.move,
+    onMouse: setMouse,
+    onPush: view.push,
     isCut: view.isCut,
     onDrag: setDrags,
     onLeave: () => {
@@ -577,7 +585,7 @@ export function Desktop({
           aria-label={`Screen of ${name}`}
           className={`size-full origin-top-left object-contain ${shown ? "" : "invisible"} ${active ? "touch-none" : ""}`}
         />
-        {looksActive && <Pointer ref={pointer} shape={pointerShape} drags={drags} />}
+        {looksActive && <Pointer ref={pointer} shape={pointerShape} drags={drags} isMouse={isMouse} />}
         {looksActive && shown && !isTablet && <ZoomHint />}
         {looksActive && shown && isTablet && !isPad && <TouchHint hasSpaces={system === "mac"} />}
         {looksActive && isTablet && changes > 0 && (

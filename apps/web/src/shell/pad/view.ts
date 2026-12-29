@@ -61,6 +61,29 @@ export function moveView(
   }
 }
 
+/** So near an edge of the frame, as a share of it, a mouse takes the picture along. */
+const EDGE = 0.15
+
+/**
+ * The picture after a mouse has gone from one place in its frame to another: near an edge, and on its way there, it
+ * brings in what the frame leaves out on that side, and all of it by the time it is at the edge.
+ */
+export function pushView(frame: Size, picture: Size, view: View, from: Place, to: Place): View {
+  const corner = (room: number, length: number, before: number, a: number, b: number) => {
+    const size = length * view.scale
+    if (size <= room || a === b) return before
+    const band = room * EDGE
+    /** What is left of the way to the edge, of what was left. */
+    const left = (was: number, is: number) => (was <= 0 ? 0 : Math.max(0, Math.min(band, is)) / Math.min(band, was))
+    return b < a ? before * left(a, b) : room - size + (before + size - room) * left(room - a, room - b)
+  }
+  return {
+    scale: view.scale,
+    left: corner(frame.width, picture.width, view.left, from.x, to.x),
+    top: corner(frame.height, picture.height, view.top, from.y, to.y),
+  }
+}
+
 export type Box = { x: number; y: number; width: number; height: number }
 
 /** What of the picture is seen: `part` in px of its own, and `place` in px of the frame. Without a view all of it is. */

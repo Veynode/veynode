@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test"
 import { AGAIN_MS, HOLD_MS, trackpad, type Way } from "./trackpad"
 
 let did: string[] = []
-const pad = (swipes = false) => {
+const pad = (swipes = false, stays = false) => {
   did = []
   const does = {
     move: (x: number, y: number) => did.push(`move ${x} ${y}`),
@@ -11,6 +11,7 @@ const pad = (swipes = false) => {
     zoom: (by: number) => did.push(`zoom ${by}`),
     click: (button: number) => did.push(`click ${button}`),
     hold: (down: boolean) => did.push(down ? "hold" : "let go"),
+    stay: stays ? (now: boolean) => did.push(now ? "stays" : "goes") : undefined,
     swipe: swipes ? (way: Way) => did.push(`swipe ${way}`) : undefined,
   }
   return trackpad(does)
@@ -94,6 +95,38 @@ test("a finger that comes back right after a tap drags, and one that only stays 
   tap()
   swipe(200)
   expect(did).toEqual(["click 1", "move 20 0", "click 1", "move 20 0"])
+})
+
+test("where a finger that stays may drag, it does once it moves, and not when it leaves or another one comes", () => {
+  const on = pad(false, true)
+  const stay = () => {
+    on.down(1, { x: 0, y: 0 })
+    jest.advanceTimersByTime(HOLD_MS)
+  }
+  stay()
+  on.up(1, false)
+  expect(did).toEqual(["stays", "goes"])
+  did = []
+  stay()
+  on.move(1, { x: 20, y: 0 })
+  on.up(1, false)
+  expect(did).toEqual(["stays", "hold", "move 20 0", "let go", "goes"])
+  did = []
+  stay()
+  on.down(2, { x: 0, y: 100 })
+  on.move(1, { x: 0, y: 20 })
+  on.move(2, { x: 0, y: 120 })
+  on.up(1, false)
+  on.up(2, false)
+  expect(did).toEqual(["stays", "goes", "scroll 0 -10"])
+  did = []
+  // One that is on its way may rest.
+  on.down(1, { x: 0, y: 0 })
+  on.move(1, { x: 20, y: 0 })
+  jest.advanceTimersByTime(HOLD_MS)
+  on.move(1, { x: 40, y: 0 })
+  on.up(1, false)
+  expect(did).toEqual(["move 20 0", "move 20 0"])
 })
 
 test("a finger that rolls over its tip clicks, and one that does so slowly has moved", () => {

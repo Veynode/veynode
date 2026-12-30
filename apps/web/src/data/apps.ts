@@ -182,6 +182,9 @@ export class AppStore {
         }
       },
       onRead: (uri) => this.#request("app/read", { ...at, uri }),
+      onWrite: app.writable
+        ? (uri, content, version) => this.#request("app/write", { ...at, uri, version, content })
+        : undefined,
       onNote: (text, pressed) => void this.#request("app/note", { ...at, text, pressed }).catch(() => {}),
       // In the composer, where the person reads it, changes it and sends it. Without an agent that is a new chat's.
       onMessage: async (text, pictures) => {

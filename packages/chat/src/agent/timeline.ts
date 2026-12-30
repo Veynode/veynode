@@ -474,8 +474,8 @@ export function withAppsComing(timeline: Timeline, coming: AppCall[] = []): Time
 }
 export const comingApp = (app: AppCall): ChatApp => ({ ...chatApp(app, app.toolCallId), partial: true })
 
-const chatApp = ({ id, title, server, input, tool }: AppCall, callId = id): ChatApp => ({
-  ...{ id, title, server, input },
+const chatApp = ({ id, title, server, input, tool, writable }: AppCall, callId = id): ChatApp => ({
+  ...{ id, title, server, input, writable },
   call: { id: callId, tool },
 })
 

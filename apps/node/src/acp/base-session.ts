@@ -233,6 +233,7 @@ export abstract class BaseSession {
         if (!(await this.mayRead(at))) throw new Error("This file is outside the chat's folder");
         return realPath(at);
       },
+      mayWrite: (path) => this.#mayWrite(path),
       letRead: (path) => void this.#given.add(path),
       ...kept,
       ask: (toolCall, options, signal) => this.askForApp(toolCall, options, signal),

@@ -137,6 +137,8 @@ export type AppCall = {
   input: Record<string, unknown>;
   /** The path of the file it was opened for. The App itself does not get it. */
   file?: string | undefined;
+  /** It may save that file. */
+  writable?: true | undefined;
 };
 
 /** A tool's result, as MCP has it. The App reads it, Veynode does not. */

@@ -407,3 +407,22 @@ test("the tools an App has in itself are known while it runs, and answer or fail
   await expect(late).rejects.toThrow("closed")
   expect(known).toEqual([["zoom"], []])
 })
+
+test("an App saves over the version it has read, and one save after the other", async () => {
+  const saved: unknown[] = []
+  const { request } = setup({
+    onRead: async (uri) => ({ contents: [{ uri, _meta: { "veynode/version": "1" } }] }),
+    onWrite: async (_uri, content, version) => (saved.push([content, version]), { version: `${+version + 1}` }),
+  })
+  expect((await request("ui/initialize"))?.result).toMatchObject({
+    hostContext: { "com.google.antigravity/resources": { write: true } },
+  })
+  const write = (text: string) => request("com.google.antigravity/resources/write", { uri: "f", text })
+  expect(await write("early")).toMatchObject({ error: { message: "Read the file before you save it" } })
+  await request("resources/read", { uri: "f" })
+  await Promise.all([write("a"), write("b")])
+  expect(saved).toEqual([
+    [{ text: "a" }, "1"],
+    [{ text: "b" }, "2"],
+  ])
+})

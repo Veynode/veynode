@@ -17,6 +17,8 @@ export type ChatApp = {
   title: string
   server: string
   input: Record<string, unknown>
+  /** It may save the file it was opened for. */
+  writable?: true | undefined
   /** The agent still writes `input`: this is as far as it has come. */
   partial?: true | undefined
   /** The agent's call that brought it, and the tool. One of Veynode's own has none. */
@@ -24,6 +26,9 @@ export type ChatApp = {
   /** Undefined while the tool works; null when it was stopped or failed. */
   result?: AppResult | null | undefined
 }
+
+/** All that a file is to hold, as text or in base64. */
+type FileWrite = { text: string } | { blob: string }
 
 /** A file on the chat's computer that goes along with the next words, or what is selected in it. */
 type GivenFile = { path: string; text?: undefined } | FileSelection
@@ -37,6 +42,11 @@ export type AppHandlers = {
   /** The App calls a tool of its server. Rejected when it may not, or the person says no. */
   onCall: (tool: string, args: Record<string, unknown>) => Promise<AppResult>
   onRead: (uri: string) => Promise<AppResult>
+  /**
+   * It saves the file it was opened for. `version`: of the one it has read; the answer has the new one. Undefined: here
+   * it cannot.
+   */
+  onWrite?: ((uri: string, content: FileWrite, version: string) => Promise<{ version: string }>) | undefined
   /** What the agent should know with the next message; each one replaces the last. */
   onNote: (text: string | null) => void
   /** The App wants to say something for the person, or to show it: one of the two may be empty. */
@@ -100,6 +110,10 @@ export class AppBridge {
   private hasTools = false
   /** Which start of its page this is. */
   load = 0
+  /** By address, which version of its file the App has. */
+  private readonly versions = new Map<string, string>()
+  /** One after another: the second takes the version that the first has made. */
+  private saving: Promise<unknown> = Promise.resolve()
 
   constructor(
     private app: ChatApp,
@@ -289,6 +303,8 @@ export class AppBridge {
             ...this.context(),
             "veynode/shown": this.shown,
             ...toolInfoOf(this.app),
+            // As Google Antigravity has it.
+            ...(this.handlers.onWrite && { "com.google.antigravity/resources": { write: true } }),
             ...(kept && { viewState: kept.state }),
           },
         }
@@ -336,7 +352,10 @@ export class AppBridge {
         return this.handlers.onCall(params.name, isObject(params.arguments) ? params.arguments : {})
       case "resources/read":
         if (typeof params.uri !== "string") throw new RpcError(INVALID, "Which resource?")
-        return this.handlers.onRead(params.uri)
+        return this.read(params.uri)
+      case "com.google.antigravity/resources/write":
+        await this.write(method, params)
+        return {}
       // Not of the spec.
       case "veynode/edits": {
         if (typeof params.path !== "string") throw new RpcError(INVALID, "Which file?")
@@ -355,6 +374,29 @@ export class AppBridge {
       default:
         throw new RpcError(NOT_FOUND, `Not supported: ${method}`)
     }
+  }
+
+  private async read(uri: string): Promise<AppResult> {
+    const result = await this.handlers.onRead(uri)
+    const first = Array.isArray(result.contents) ? (result.contents[0] as unknown) : undefined
+    const meta = isObject(first) && isObject(first._meta) ? first._meta : {}
+    const version = meta["veynode/version"]
+    if (typeof version === "string") this.versions.set(uri, version)
+    return result
+  }
+
+  private async write(method: string, { uri, text, blob }: Json) {
+    const { onWrite } = this.handlers
+    if (!onWrite) throw new RpcError(NOT_FOUND, `Not supported: ${method}`)
+    const content = typeof text === "string" ? { text } : typeof blob === "string" ? { blob } : undefined
+    if (typeof uri !== "string" || !content) throw new RpcError(INVALID, "Which file, and what is to be in it?")
+    const turn = this.saving.then(async () => {
+      const version = this.versions.get(uri)
+      if (version === undefined) throw new RpcError(INVALID, "Read the file before you save it")
+      this.versions.set(uri, (await onWrite(uri, content, version)).version)
+    })
+    this.saving = turn.catch(() => {})
+    await turn
   }
 
   private async download(contents: unknown) {

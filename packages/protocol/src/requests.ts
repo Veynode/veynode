@@ -896,6 +896,17 @@ const requestSchemas = {
   /** The App reads a resource of its own server. */
   "app/read": z.object({ sessionId, appId, uri: z.string() }),
   /**
+   * The App saves the file it was opened for, under the address it got for it. `version`: what `app/read` said of the
+   * file in `_meta["veynode/version"]`. Another one is there by now: nothing is written. Since 150.
+   */
+  "app/write": z.object({
+    sessionId,
+    appId,
+    uri: z.string().max(4000),
+    version: z.string().max(200),
+    content: z.union([z.object({ text: z.string() }), z.object({ blob: z.base64() })]),
+  }),
+  /**
    * The person gives the chat a file that the App names with a `file:` address. Only a video or a sound that was written
    * on this computer since the App came to the chat. Pages may read it from then on. Since 125.
    */

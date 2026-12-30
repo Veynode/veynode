@@ -205,6 +205,8 @@ export type Results = {
   "app/open": AppPage;
   "app/call": AppResult;
   "app/read": AppResult;
+  /** What is in the file now. */
+  "app/write": { version: string };
   /** Where it is, without links. */
   "app/file": { path: string };
   "app/note": null;

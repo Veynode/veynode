@@ -1,17 +1,21 @@
 /**
  * Apps that open a file, as Google Antigravity has it (https://antigravity.google/docs/mcp-apps.md, "Custom file viewers
  * and editors"), so that what is written for it works here. A tool says which files its page can show. It is called with
- * the name of one and an address that only this App knows; what is behind that it reads from its host, never the path.
+ * the name of one and an address that only this App knows; what is behind that it reads from its host, and saves there,
+ * never by the path.
  * The MCP Apps spec has a draft of its own, with another call: it would go beside this.
  */
 import type { Tool } from "@modelcontextprotocol/client";
 import { type AppResult, MOST_APP_FILE } from "@veynode/protocol";
+import type { Stats } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { basename } from "node:path";
 
+import { versionOf } from "../bench/file";
+
 const UI = "com.google.antigravity/ui";
 
-/** What Veynode says it can do of it. Without saying where a file is written, all are only read. */
+/** What Veynode says it can do of it. Whether a file can be saved, each App hears as it starts. */
 export const FILE_APPS = { [UI]: { entrypoints: ["file"] } };
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -44,18 +48,20 @@ export const isFileOf = (input: Record<string, unknown>, uri: string): boolean =
   record(input.file).resourceUri === uri;
 
 /** `path`: without links. One that was put there since could lead anywhere. */
-export async function mustOpen(path: string): Promise<void> {
+export async function mustOpen(path: string): Promise<Stats> {
   const isIt = (await realpath(path).catch(() => undefined)) === path;
   const about = isIt ? await stat(path).catch(() => undefined) : undefined;
   if (!about) throw new Error("This file is not there any more");
   if (!about.isFile()) throw new Error("This is not a file");
   // Some look for these words, to say it in their own.
   if (about.size > MOST_APP_FILE) throw new Error("This file is too large: it exceeds the limit of 10 MiB");
+  return about;
 }
 
 /** The file as it is now, as the answer to `resources/read`. */
 export async function readFor(path: string, uri: string): Promise<AppResult> {
-  await mustOpen(path);
+  // Taken before the bytes: what is written while they are read counts as a later version.
+  const _meta = { "veynode/version": versionOf(await mustOpen(path)) };
   const blob = Buffer.from(await Bun.file(path).bytes()).toString("base64");
-  return { contents: [{ uri, mimeType: "application/octet-stream", blob }] };
+  return { contents: [{ uri, mimeType: "application/octet-stream", blob, _meta }] };
 }

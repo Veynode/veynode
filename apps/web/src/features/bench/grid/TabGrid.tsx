@@ -325,7 +325,7 @@ function Card({
 function Frame({ id, sessionId, tab }: { id: string; sessionId: string; tab: BenchTab }) {
   const src = useSight(id)
   return (
-    <span data-frame="" style={{ "--ratio": 1 / RATIO, "--tint": tintOf(tab) } as CSSProperties}>
+    <span data-frame="" style={{ "--ratio": 1 / RATIO, "--tint": tintOf(tab, sessionId) } as CSSProperties}>
       {src ? (
         <img data-sight="" src={src} alt="" draggable={false} decoding="async" />
       ) : tab.kind === "blank" ? (

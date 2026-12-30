@@ -397,6 +397,8 @@ export type FolderIcons = Record<string, ChosenIcon>;
 export type DesktopSystem = "mac" | "linux" | "windows";
 /** What kind of computer it is, for its icon. `mini`: a small box, such as a Mac mini. `cloud`: rented, at one of those known. */
 export type ComputerForm = "laptop" | "desktop" | "mini" | "server" | "cloud";
+/** Specific Apple Mac hardware model, for a richer default icon. Undefined on non-Macs or other Mac models. */
+export type MacModel = "macbook-pro" | "macbook-air" | "mac-mini" | "mac-studio";
 export type ScreenDisplay = { id: string; name: string };
 /**
  * Where a page can speak into a computer only through a driver for sound. `device`: what its apps have to use as their
@@ -524,6 +526,10 @@ export type NodeMessage =
       system?: DesktopSystem;
       /** Undefined from a node before 140. */
       form?: ComputerForm | undefined;
+      /** Specific Mac hardware model, when detected. Undefined from a node before 144. */
+      macModel?: MacModel | undefined;
+      /** Irreversible local hash of this computer's stable machine ID, for consistent color assignment across re-adds. Undefined from a node before 144 or when unavailable. */
+      machineHash?: string | undefined;
       /** Whether it has a desktop that `desktop/open` can show. */
       hasDesktop: boolean;
       /** Whether it can be kept from falling asleep, as `config.preventSleep` says. Undefined from one before 63. */

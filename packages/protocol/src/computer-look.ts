@@ -13,15 +13,19 @@ const word = (text: string) => encodeURIComponent(text).replace(/['()*!~]/g, (c)
  */
 export function writeLook({ name, icon }: ComputerLook): string {
   const called = name?.trim().replace(/[^\p{L}\p{M}\p{N} ._-]+/gu, word);
-  return (icon ? ` --icon ${[icon.kind, icon.color].filter(Boolean).join(":")}` : "") + (called ? NAME + called : "");
+  const badge = icon && (icon.kind || icon.color) ? `${icon.kind}${icon.color ? `:${icon.color}` : ""}` : "";
+  return (badge ? ` --icon ${badge}` : "") + (called ? NAME + called : "");
 }
 
 /** Finds it in what a person pasted. What cannot be read is left out: the computer is added all the same. */
 export function readLook(text: string): ComputerLook {
   const at = text.indexOf(NAME);
-  const [, kind, color] = / --icon ([\w-]{1,32})(?::([\w-]{1,32}))?/.exec(at < 0 ? text : text.slice(0, at)) ?? [];
+  const [, kind = "", color] = / --icon ([\w-]{0,32})(?::([\w-]{1,32}))?/.exec(at < 0 ? text : text.slice(0, at)) ?? [];
   const [written = ""] = at < 0 ? [] : text.slice(at + NAME.length).split(/['"]/);
-  return { name: plain(written)?.trim().slice(0, 100) || undefined, icon: kind ? { kind, color } : undefined };
+  return {
+    name: plain(written)?.trim().slice(0, 100) || undefined,
+    icon: kind || color ? { kind, color } : undefined,
+  };
 }
 
 function plain(text: string): string | undefined {

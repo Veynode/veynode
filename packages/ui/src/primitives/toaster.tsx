@@ -6,11 +6,11 @@ import { type ComponentType, type PointerEvent, useEffect, useRef } from "react"
 
 import { Progress } from "./progress"
 import { Spinner } from "./spinner"
-import { hear, manager, type Thing, type ToastData, type Way } from "./toast"
+import { hear, manager, type Thing, type ThingColor, type ToastData, type Way } from "./toast"
 
 type ToasterProps = {
   /** Draws the thing a toast is about: `ToastSticker`. */
-  picture: ComponentType<{ sticker: Thing | undefined; failed: boolean }>
+  picture: ComponentType<{ sticker: Thing | undefined; color?: ThingColor | undefined; failed: boolean }>
 }
 
 /** Shows what `toast` says, also what it said before this was there. */
@@ -70,7 +70,7 @@ function Toasts({ picture: Picture }: ToasterProps) {
           })}
     >
       <Toast.Content data-slot="toast-content">
-        <Picture sticker={item.data?.sticker} failed={item.type === "error"} />
+        <Picture sticker={item.data?.sticker} color={item.data?.color} failed={item.type === "error"} />
         <div data-slot="toast-words">
           <Toast.Title data-slot="toast-title" render={<p />} />
           {item.data?.share !== undefined && <Progress value={100 * item.data.share} aria-label="Progress" />}

@@ -14,6 +14,7 @@ import {
   type ComputerPermission,
   type Params,
   type ComputerForm,
+  type MacModel,
   parseRequest,
   OLDEST_PROTOCOL,
   PROTOCOL_VERSION,
@@ -162,6 +163,10 @@ export type ServerOptions = {
   holdOffSleep?: Hold | undefined;
   /** What kind of computer this is. */
   form?: ComputerForm | undefined;
+  /** Specific Apple Mac hardware model, when detected. */
+  macModel?: MacModel | undefined;
+  /** Irreversible local hash of this computer's stable OS machine ID. */
+  machineHash?: string | undefined;
   account: AccountStore;
   /** The address of the gateway for whoever names none. */
   gateway: string;
@@ -1150,6 +1155,8 @@ export function serve(options: ServerOptions) {
       name: thisComputer(),
       system: SYSTEM,
       form: options.form,
+      ...(options.macModel !== undefined && { macModel: options.macModel }),
+      ...(options.machineHash !== undefined && { machineHash: options.machineHash }),
       hasDesktop: hasDesktop(),
       canPreventSleep: options.holdOffSleep !== undefined,
       dragsOut: !socket.data.remote && desktop.dragsOut,

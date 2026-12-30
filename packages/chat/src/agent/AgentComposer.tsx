@@ -22,7 +22,7 @@ import { attach, MOST_BYTES, PICTURE_TYPES, sizeOf, weightOf, type Attachment } 
 import type { OnConfigure } from "./choices"
 import { askedAfresh, commandsIn, withCommand } from "./commands"
 import { ComposerSettings, ConfigBar, type ConfigBarProps } from "./ConfigBar"
-import { apartFrom, erasedAt, farIn, MentionIconContext, mentionsIn, PathIcon } from "./mentions"
+import { apartFrom, erasedAt, farIn, MentionIconContext, mentionsIn, MentionTintContext, PathIcon } from "./mentions"
 import { looksAs } from "./look"
 import { type DrawPoster, isPictured, shownOf, unsentId } from "./pictures"
 import { CardPicture } from "./PictureTiles"
@@ -185,13 +185,15 @@ export function AgentComposer({
     },
   })
   const iconOf = use(MentionIconContext)
+  const tintOf = use(MentionTintContext)
   // Its tab was closed, or its computer is away.
-  const noted = named.map((far) => ({ name: far.name, icon: iconOf(far, 20), far }))
+  const noted = named.map((far) => ({ name: far.name, icon: iconOf(far, 20), tint: tintOf(far), far }))
   const found = mentionsIn(text, [...nameable, ...noted]).filter(({ known }) => !isAside || !known || isNear(known))
   const inWords = apartFrom(found, commandsIn(text, commands, state.commands))
   const names = found.map(({ from, to, known: one, path }) => ({
     ...{ from, to },
     icon: one ? one.icon : <PathIcon path={path} size={20} />,
+    tint: one?.tint,
   }))
   const marks: ComponentProps<typeof Composer>["marks"] = [...names, ...inWords]
   const recall = useRecall(onRecall, (words) => {

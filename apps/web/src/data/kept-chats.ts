@@ -5,6 +5,7 @@ import {
   defaultConfig,
   type DesktopSystem,
   type FolderIcons,
+  type MacModel,
   type Session,
 } from "@veynode/protocol"
 
@@ -19,6 +20,8 @@ export type KeptChats = {
   hasDesktop: boolean | undefined
   system: DesktopSystem | undefined
   form: ComputerForm | undefined
+  macModel: MacModel | undefined
+  machineHash: string | undefined
 }
 
 /** Where those of a computer are in `localStorage`, by its id. */
@@ -39,7 +42,7 @@ export const keptChats = {
 
   /** What a chat does is left out: nobody knows that while its computer is away. */
   keep(computerId: string, { sessions, folderIcons, config: { icon, name }, ...computer }: KeptChats): void {
-    const { hasDesktop, system, form } = computer
+    const { hasDesktop, system, form, macModel, machineHash } = computer
     const rows = sessions.map(
       ({
         id,
@@ -74,7 +77,7 @@ export const keptChats = {
     try {
       localStorage.setItem(
         PREFIX + computerId,
-        JSON.stringify({ sessions: rows, folderIcons, icon, name, hasDesktop, system, form }),
+        JSON.stringify({ sessions: rows, folderIcons, icon, name, hasDesktop, system, form, macModel, machineHash }),
       )
     } catch {
       // As it was before.
@@ -95,10 +98,12 @@ export const keptChats = {
 
 const SYSTEMS: DesktopSystem[] = ["mac", "linux", "windows"]
 const FORMS: ComputerForm[] = ["laptop", "desktop", "mini", "server", "cloud"]
+const MAC_MODELS: MacModel[] = ["macbook-pro", "macbook-air", "mac-mini", "mac-studio"]
 
 /** It may be anything, such as what another version of Veynode has written. */
 function read(saved: unknown): KeptChats {
-  const { sessions, folderIcons, icon, name, hasDesktop, system, form } = (saved ?? {}) as Record<string, unknown>
+  const { sessions, folderIcons, icon, name, hasDesktop, system, form, macModel, machineHash } = (saved ??
+    {}) as Record<string, unknown>
   return {
     sessions: (Array.isArray(sessions) ? (sessions as unknown[]) : []).flatMap((one): Session[] => {
       const row = (one ?? {}) as Session
@@ -114,5 +119,7 @@ function read(saved: unknown): KeptChats {
     hasDesktop: typeof hasDesktop === "boolean" ? hasDesktop : undefined,
     system: SYSTEMS.find((one) => one === system),
     form: FORMS.find((one) => one === form),
+    macModel: MAC_MODELS.find((one) => one === macModel),
+    machineHash: typeof machineHash === "string" && machineHash ? machineHash : undefined,
   }
 }

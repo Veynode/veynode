@@ -4,6 +4,7 @@ import remarkParse from "remark-parse"
 import { defaultRemarkPlugins, parseMarkdownIntoBlocks } from "streamdown/core"
 import { unified } from "unified"
 
+import { boldLinks } from "./bold-links"
 import { strikeDone } from "./done-tasks"
 import { withFormulas } from "./formulas"
 import { linkPaths } from "./paths"
@@ -37,7 +38,7 @@ export const responseBlocksWithPaths = (text: string): Block[] => blocksOf(text,
 const blocksOf = (text: string, parser: typeof markdown): Block[] =>
   withFormulas(text).some
     ? [{ type: "math", value: text }]
-    : parseMarkdownIntoBlocks(text).flatMap((block) =>
+    : parseMarkdownIntoBlocks(boldLinks(text)).flatMap((block) =>
         (parser.runSync(parser.parse(block)) as Root).children.map(drawn),
       )
 

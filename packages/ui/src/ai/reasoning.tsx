@@ -9,6 +9,7 @@ import { ChevronDownIcon } from "lucide-react"
 import { type ComponentProps, memo, type ReactNode } from "react"
 import { Streamdown } from "streamdown/core"
 
+import { boldLinks } from "./bold-links"
 import { rehypePlugins } from "./raw-html"
 
 export type ReasoningProps = ComponentProps<typeof Collapsible>
@@ -58,7 +59,7 @@ const streamdownPlugins = { cjk }
 /** What was thought, without the line that opens to it. */
 export const ReasoningText = memo(({ children }: { children: string }) => (
   <Streamdown plugins={streamdownPlugins} rehypePlugins={rehypePlugins}>
-    {children}
+    {boldLinks(children)}
   </Streamdown>
 ))
 

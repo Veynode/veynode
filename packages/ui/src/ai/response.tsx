@@ -4,6 +4,7 @@ import { type ComponentProps, createContext, memo, type ReactNode, use, useRef }
 import { type ControlsConfig, Streamdown } from "streamdown/core"
 
 import { codeHighlighter } from "../diff/highlight"
+import { boldLinks } from "./bold-links"
 import { withFormulas } from "./formulas"
 import { hrefOf } from "./harden"
 import { withoutOpenPath } from "./paths"
@@ -88,7 +89,7 @@ export const MessageResponse = memo(
     const plugins = math ? { ...plain, math } : plain
     useWideFormulas(response, math !== undefined)
     // Without what draws them, formulas are as they were written.
-    const text = math ? written.text : paced
+    const text = boldLinks(math ? written.text : paced)
     const soFar = streaming ? withoutHalfTable(text) : text
     useFreshWords(response, streaming)
     return (

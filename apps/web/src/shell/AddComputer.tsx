@@ -19,7 +19,7 @@ import { type ReactNode, useEffect, useState } from "react"
 
 import { node } from "../data/node"
 import { accountQuery } from "./account"
-import { COMPUTER_VARIANTS, COMPUTERS, IconChoice } from "./IconChoice"
+import { COMPUTERS, IconChoice, MACS } from "./IconChoice"
 import { type Guide, GuideLink, INSTALL, INSTALL_WINDOWS, OtherWay, StoreButton, unixGuide } from "./InstallSteps"
 import { lookOf } from "./look"
 import { OnlyControlled } from "./OnlyControlled"
@@ -225,8 +225,7 @@ function Look({ look, onChange }: { look: ComputerLook; onChange: (look: Compute
       <CollapsibleContent>
         <IconChoice
           icon={look.icon}
-          kinds={{ apple: "Mac", ...COMPUTERS }}
-          variants={COMPUTER_VARIANTS}
+          kinds={{ ...MACS, ...COMPUTERS }}
           usual="desktop-any"
           usualVaries
           independent

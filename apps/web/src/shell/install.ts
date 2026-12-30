@@ -40,6 +40,9 @@ type Browser = Pick<Navigator, "userAgent" | "maxTouchPoints">
 export const isIos = ({ userAgent, maxTouchPoints }: Browser): boolean =>
   /iPhone|iPad/.test(userAgent) || (/Mac/.test(userAgent) && maxTouchPoints > 1)
 
+/** This is the app on the home screen of an iPhone or iPad, and not a tab. */
+export const isIosApp = (): boolean => isIos(navigator) && (navigator as { standalone?: boolean }).standalone === true
+
 /** How this browser makes an app of a page, if it does and that app would work. */
 export function wayOf(browser: Browser, isHosted: boolean): InstallWay | undefined {
   const { userAgent } = browser

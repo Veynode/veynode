@@ -25,7 +25,7 @@ import { tell } from "../../../shell/tell"
 import { useIsDark } from "../../../shell/theme"
 import { useHere } from "../../../shell/use-here"
 import { useIsVisible } from "../../../shell/use-visible"
-import { OUTSIDE, openOutside } from "../links"
+import { openOutside, outsideName } from "../links"
 import { bringHere, canBring } from "../localhost"
 import { paramOf } from "../tab-menu"
 import { useOpenTab } from "../use-tabs"
@@ -267,7 +267,7 @@ function Shown({
     { name: "Reload without cache", onClick: () => page.reload(true) },
     // That would sign them out where they are signed in for everything else.
     ...(yours ? [] : [{ name: "Clear this site's data", onClick: () => void page.clearSite().catch(tell) }]),
-    ...(/^https?:/.test(url) && goOutside ? [{ name: OUTSIDE, onClick: goOutside }] : []),
+    ...(/^https?:/.test(url) && goOutside ? [{ name: outsideName(url), onClick: goOutside }] : []),
   ]
   return (
     <div ref={box} className="flex min-h-0 flex-1 flex-col">

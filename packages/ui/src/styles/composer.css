@@ -266,21 +266,18 @@ html[data-keyboard-tight] [data-slot="composer-offer"] {
   background: color-mix(in srgb, var(--foreground) 12%, transparent);
   color: var(--foreground);
 }
-/* Send wears the accent: light on its upper rim, and a little of the accent in its shadow. */
+/* Send wears the accent, with the face of a button of it (components.css). */
 [data-slot="composer-send"] {
-  background: var(--primary);
+  background-color: var(--primary);
   color: var(--primary-foreground);
-  box-shadow:
-    inset 0 1px 1px rgb(255 255 255 / 0.3),
-    0 1px 3px color-mix(in srgb, var(--primary) 40%, transparent);
 }
 @media (hover: hover) {
   [data-slot="composer-send"]:hover:not(:disabled) {
-    background: var(--primary-hover);
+    background-color: var(--primary-hover);
   }
 }
 [data-slot="composer-send"]:active:not(:disabled) {
-  scale: 0.94;
+  scale: 1.08;
 }
 [data-slot="composer-send"]:disabled {
   pointer-events: none; /* a tap goes to the box around it, which keeps the keyboard up */

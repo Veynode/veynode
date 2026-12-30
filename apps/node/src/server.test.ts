@@ -42,9 +42,10 @@ import { KnownAgents } from "./acp/known-agents";
 import { useShell } from "./acp/shell-environment";
 import { isWindows } from "./programs";
 import { Desktop } from "./bench/desktop";
-import { meetingPlace } from "./bench/host";
+import { meetingPlace, reach } from "./bench/host";
 import { WebPages } from "./bench/web/pages";
 import { TerminalClient } from "./bench/terminal-client";
+import { HOST_VERSION } from "./bench/terminal-host";
 import { McpConfigStore } from "./mcp/config";
 import { serve } from "./server";
 import { SystemNotices } from "./server/system-notices";
@@ -3586,10 +3587,11 @@ test("a terminal session and bench tab return to their default titles when the t
   process.env.SHELL = LINE_SHELL;
   const hostPath = join(home, "data", meetingPlace("terminals"));
   const stopHost = async () => {
-    const killer = new TerminalClient(join(home, "data"), []);
-    await killer.keep([]);
-    killer.close();
-    while (existsSync(hostPath)) await Bun.sleep(5);
+    // The host removes its socket file before it exits, so only the closed connection says that it is gone.
+    const host = (await reach(hostPath, HOST_VERSION))!;
+    const gone = new Promise((resolve) => host.addEventListener("close", resolve));
+    host.send(JSON.stringify({ do: "stop" }));
+    await gone;
   };
   try {
     const page = await browser();

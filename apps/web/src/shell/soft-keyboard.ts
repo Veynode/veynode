@@ -8,11 +8,12 @@ export function fillField(field: HTMLTextAreaElement) {
 }
 
 /**
- * For a field that has the focus so that the keys of a real keyboard arrive: outside of iOS the one on the screen stays
- * away, which comes with any focus there, and again with each tap while a field has it. Keys and their input methods go on.
+ * For a field that has the focus so that the keys of a real keyboard arrive: on a touch screen outside of iOS the one on
+ * the screen stays away, which comes with any focus there, and again with each tap while a field has it. Keys and their
+ * input methods go on. A computer without touch has no such keyboard, and its field is left as it is.
  */
 export function hideKeyboard(field: HTMLTextAreaElement) {
-  if (!onIos(navigator)) field.inputMode = "none"
+  if (navigator.maxTouchPoints > 0 && !onIos(navigator)) field.inputMode = "none"
 }
 
 /** The person wants the one on the screen, until they put it away. */

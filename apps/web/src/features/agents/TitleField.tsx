@@ -1,13 +1,14 @@
 import { useMutation } from "@tanstack/react-query"
 import type { Session } from "@veynode/protocol"
 import { Input } from "@veynode/ui"
-import { useEffectEvent, useLayoutEffect, useRef } from "react"
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
 import { usePlace } from "../../data/node"
 import { nodeMutation } from "../../data/queries"
 import { useShake } from "../../shell/use-shake"
 import { SuggestTitle } from "./SuggestTitle"
+import { titleToKeep } from "./title-to-keep"
 
 /** A session's title in its own place, to be written over. Enter and a press elsewhere keep what is written, Escape does not. */
 export function TitleField({
@@ -20,6 +21,8 @@ export function TitleField({
   onDone: () => void
 }) {
   const over = useRef(false)
+  // The field's `defaultValue` stays this: React would move it along with a title that changes meanwhile.
+  const [began] = useState(session.title)
   const rename = useMutation(nodeMutation("session/rename", usePlace(session.id).node))
   const field = useShake(rename.error)
 
@@ -32,8 +35,8 @@ export function TitleField({
   }
   const keep = (field: HTMLInputElement, byKey: boolean) => {
     if (over.current) return
-    const title = field.value.trim()
-    if (!title || title === session.title) return leave(field, byKey)
+    const title = titleToKeep(field)
+    if (!title) return leave(field, byKey)
     over.current = true
     rename.mutate(
       { sessionId: session.id, title },
@@ -45,13 +48,13 @@ export function TitleField({
     )
   }
   // A small iPad that is turned has another layout, and the field is gone without a word.
-  const isGone = useEffectEvent((written: string) => {
-    const title = written.trim()
-    if (!over.current && title && title !== session.title) rename.mutate({ sessionId: session.id, title })
+  const isGone = useEffectEvent((field: HTMLInputElement) => {
+    const title = titleToKeep(field)
+    if (!over.current && title) rename.mutate({ sessionId: session.id, title })
   })
   useLayoutEffect(() => {
     const at = field.current!
-    return () => void isGone(at.value)
+    return () => void isGone(at)
   }, [field])
   return (
     <>
@@ -66,7 +69,7 @@ export function TitleField({
         className={`-mx-1.5 px-1.5 [--control:28px] md:text-sm pointer-coarse:text-base ${className}`}
         enterKeyHint="done"
         maxLength={200}
-        defaultValue={session.title}
+        defaultValue={began}
         // All of it, and a long one from its start.
         onFocus={(e) => {
           const field = e.target

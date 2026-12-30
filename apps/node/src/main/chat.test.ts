@@ -95,3 +95,84 @@ test("a chat of another computer is found by its id, and a new one begins in the
     ["session/create", { agent: "claude", cwd: "/there/repo", config: {} }],
   ]);
 });
+
+test("an answer shows all that is asked, and allows nothing that it cannot show", async () => {
+  const session = chat("c1", { asking: { requestId: "r", at: 1, text: "Edit…" } });
+  const options = [
+    { optionId: "yes", name: "Allow", kind: "allow_once" },
+    { optionId: "no", name: "Reject", kind: "reject_once" },
+  ];
+  const command = `echo ${"a".repeat(400)}\n\n\n\n\n\n\n\nrm -rf dist`;
+  const asks = (toolCall: object, before: object = {}) => {
+    const answered: unknown[] = [];
+    const link = nodeWith([session]);
+    const asked = { type: "permission", requestId: "r", toolCall: { toolCallId: "t", ...toolCall }, options };
+    link.ask = (async (method: string, params: unknown) => {
+      if (method === "session/open")
+        return { events: [{ ...asked, toolCall: { ...asked.toolCall, rawInput: undefined } }] };
+      if (method === "session/call")
+        return [{ type: "update", update: { sessionUpdate: "tool_call", toolCallId: "t", ...before } }, asked];
+      answered.push(params);
+      return null;
+    }) as NodeLink["ask"];
+    return { link, answered };
+  };
+
+  // What only the call before says is part of it.
+  const whole = asks(
+    { title: "Run it", kind: "execute" },
+    {
+      rawInput: { command },
+      locations: [{ path: "/work/a", line: 3 }],
+      content: [{ type: "diff", path: "/work/a", oldText: "one\ntwo", newText: "one\nthree" }],
+    },
+  );
+  const { text } = await run(whole.link, ["answer", "c1"], {}, none);
+  for (const part of ["a".repeat(400), "    rm -rf dist", "/work/a:3", "- two", "+ three", "1  Allow"])
+    expect(text).toContain(part);
+  const code = text.match(/NUMBER (\w+)$/)![1]!;
+  // Without the code of what was read, or with that of another question, nothing is allowed.
+  for (const choice of [["1"], ["1", `${code}x`]])
+    await expect(run(whole.link, ["answer", "c1", ...choice], {}, none)).rejects.toThrow(/code|no choice/);
+  await run(whole.link, ["answer", "c1", "1", code], {}, none);
+  expect(whole.answered).toHaveLength(1);
+  const hunk = { type: "diff", path: "/work/a", oldText: "a\r\nb\r\n", newText: "a\r\nc\r\n" };
+  const windows = asks({ title: "Change", kind: "edit", content: [hunk, hunk] });
+  const shown = (await run(windows.link, ["answer", "c1"], {}, none)).text;
+  expect(shown.split("+ c").length).toBe(3);
+  expect(shown).toContain("1  Allow");
+  // What only the question says is shown too, which the log as a page gets it leaves out.
+  const url = asks({ title: "Open a page", kind: "fetch", rawInput: { url: "https://example.com/pay" } });
+  expect((await run(url.link, ["answer", "c1"], {}, none)).text).toContain("https://example.com/pay");
+
+  for (const toolCall of [
+    { title: "Change a file", kind: "edit" },
+    {
+      title: "Change two files",
+      kind: "edit",
+      locations: [{ path: "/work/small" }, { path: "/work/huge" }],
+      content: [{ type: "diff", path: "/work/small", oldText: "a", newText: "b" }],
+    },
+    { title: "Open a page", kind: "fetch", rawInput: {} },
+    { title: "Run", kind: "execute", rawInput: { command: "ls \u202e; rm x" } },
+    { title: "Look", content: [{ type: "content", content: { type: "image", data: "", mimeType: "image/png" } }] },
+  ]) {
+    const part = asks(toolCall);
+    expect((await run(part.link, ["answer", "c1"], {}, none)).text).not.toContain("1  Allow");
+    await expect(run(part.link, ["answer", "c1", "yes"], {}, none)).rejects.toThrow("only be allowed in Veynode");
+    expect((await run(part.link, ["answer", "c1", "2"], {}, none)).text).toBe("Answered: Reject");
+  }
+
+  expect((await run(whole.link, ["show", "c1"], {}, none)).text).toContain("(This is cut.)\nAll of it");
+});
+
+test("nothing of an agent's steers the terminal", async () => {
+  const hostile = "a\x1b[2J\x1b]0;title\x07b\x9bc\rd\u202ee\x00\n\tf";
+  const link = nodeWith([chat("c1", { title: hostile })], (id) => [
+    log({ type: "prompt", id, content: [] }, says(hostile), ends),
+  ]);
+  expect((await run(link, ["list"], {}, none)).text).toContain("abcde\n\tf");
+  expect((await run(link, ["send", "c1", "go"], { wait: true }, none)).text).toBe("abcde\n\tf");
+  // A program that reads JSON gets it as it was said.
+  expect((await run(link, ["list"], { json: true }, none)).text).toContain("\u202e");
+});

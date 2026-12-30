@@ -44,7 +44,7 @@ vn chat [list]             the chats, the newest first (--all: the archived too,
     --model ID, --mode ID  as the agent calls them
   send ID "what to say"    write to it
   show ID                  what was said last (--json)
-  answer ID [CHOICE]       what it asks to be allowed; without CHOICE, the choices
+  answer ID [CHOICE CODE]  what it asks to be allowed; without CHOICE, the choices. To allow needs the CODE shown there
   stop ID                  stop what it is doing
   archive ID               put it away
   --on COMPUTER            another of your computers, by its name. new then finds the project of this folder there,

@@ -28,7 +28,7 @@ You can close the terminal: Veynode goes on in the background, and starts by its
 vn chat new "Fix the login test" --wait      # in this folder, with the agent of your newest chat
 vn chat send 4f2a "Add a test for it" --wait
 vn chat show 4f2a
-vn chat answer 4f2a                          # what it asks to be allowed, then: vn chat answer 4f2a 1
+vn chat answer 4f2a                          # what it asks to be allowed, and how to answer it
 ```
 
 `vn chat` lists them, `stop` and `archive` end them, and the beginning of an id is enough. `vn help` has the rest.

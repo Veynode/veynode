@@ -2,13 +2,15 @@ import {
   type Computer,
   distinctNames,
   isFullChat,
+  leftOutOf,
   type Params,
   type Session,
   type SessionEvent,
+  type ToolCallContent,
 } from "@veynode/protocol";
 import { resolve } from "node:path";
 
-import { parentOf } from "../acp/outline";
+import { callIn, parentOf } from "../acp/outline";
 import { plainPath } from "../programs";
 import { type Command, Failed, type Options, Usage } from "./arguments";
 import { connectNode, type Far, type NodeLink } from "./ask-node";
@@ -47,7 +49,30 @@ type Given = {
   folder?: string;
 };
 
-export async function run(
+/**
+ * What an agent wrote, or another computer, as a terminal may get it: without escape sequences, without the control
+ * characters but new line and tab, and without what turns the direction of a text around.
+ */
+const plain = (text: string) =>
+  text
+    // oxlint-disable-next-line no-control-regex
+    .replace(/\x1b(?:\][^\x07\x1b\n]*(?:\x07|\x1b\\)|\[[0-?]*[ -/]*[@-~]|[ -/]*[0-Z\\^-~])/g, "")
+    // oxlint-disable-next-line no-control-regex
+    .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
+
+/** All it gives to print is `plain`, but for JSON, which a program reads. */
+export async function run(link: NodeLink, words: string[], options: Options, given: Given): Promise<Said> {
+  try {
+    const said = await act(link, words, options, given);
+    const isJson = options.json && /^[[{]/.test(said.text);
+    return isJson ? said : { ...said, text: plain(said.text) };
+  } catch (error) {
+    if (error instanceof Error) error.message = plain(error.message);
+    throw error;
+  }
+}
+
+async function act(
   link: NodeLink,
   [verb = "list", ...words]: string[],
   options: Options,
@@ -76,7 +101,7 @@ export async function run(
 
   if (verb === "list") {
     const { there, not } = await places();
-    for (const why of not) console.error(why);
+    for (const why of not) console.error(plain(why));
     return { text: list(there, computers.length > 1, options) };
   }
   if (verb === "new") {
@@ -199,7 +224,7 @@ async function sameProject(home: NodeLink, { name, link }: Place, folder: string
   const same = await link.ask("folder/same", project);
   if (same === null) throw new Error(`${name} does not have this project. ${say}`);
   // Before the message goes: it is not where they stand.
-  console.error(`In ${same} on ${name}`);
+  console.error(plain(`In ${same} on ${name}`));
   return same;
 }
 
@@ -282,24 +307,30 @@ function tell(id: string, { reply, end, why }: Outcome, json: boolean | undefine
     return { text: JSON.stringify({ id, status: end, reply, ...(why && { why }) }), ...waits };
   }
   if (end === "failed") {
-    if (reply) console.log(reply);
+    if (reply) console.log(plain(reply));
     throw new Error(why);
   }
-  const more = end === "waits" ? `Waits for you: ${why}\nSee the choices: vn chat answer ${id}` : "";
+  const more = end === "waits" ? `${waitsFor(why!)}\nAll of it and the choices: vn chat answer ${id}` : "";
   return { text: [reply, more].filter(Boolean).join("\n\n"), ...waits };
 }
 
 async function show(link: NodeLink, session: Session, { json }: Options): Promise<Said> {
   const { events, earlier } = await link.ask("session/open", { sessionId: session.id, after: 0 });
   if (json) return { text: JSON.stringify({ session, events, earlier }, null, 2) };
-  const asked = session.asking?.text ?? session.takeover?.task;
+  const { asking, takeover } = session;
+  const asked = asking
+    ? `${waitsFor(asking.text)}\nAll of it and the choices: vn chat answer ${session.id}`
+    : takeover && `Waits for you: ${takeover.task}`;
   const lines = [
     ...(earlier ? ["(What was said before is left out)"] : []),
     transcript(events),
-    ...(asked === undefined ? [] : [`Waits for you: ${asked}`]),
+    ...(asked === undefined ? [] : [asked]),
   ];
   return { text: lines.filter(Boolean).join("\n\n") };
 }
+
+/** What a list has of a question, which ends in "…" where it was cut. */
+const waitsFor = (text: string) => `Waits for you: ${text}${text.endsWith("…") ? "\n(This is cut.)" : ""}`;
 
 /** What was said, with a line for each step. */
 function transcript(events: SessionEvent[]): string {
@@ -342,20 +373,164 @@ async function answer(link: NodeLink, session: Session, choice: string, options:
   const { events } = await link.ask("session/open", { sessionId, after: 0 });
   const asked = events.find((event) => event.type === "permission" && event.requestId === requestId);
   if (asked?.type !== "permission") throw new Error("This one can only be answered in Veynode: vn open");
+  const { toolCallId } = asked.toolCall;
+  // The log as a page gets it has not all that the call was given, nor all of the question itself: this has.
+  const about = await link.ask("session/call", { sessionId, toolCallId });
+  const { text, hidden } = requestOf(about, requestId, session.asking!.text);
+  // What allows names what was shown: by the time a number is typed, it may ask something else.
+  const code = Bun.hash(`${requestId}\n${text}`).toString(36).slice(-4);
+  const isAllow = ({ kind }: { kind: string }) => kind.startsWith("allow");
   if (!choice) {
-    const choices = asked.options.map(({ optionId, name }, i) => `  ${i + 1}  ${name}  (${optionId})`);
+    const choices = asked.options.flatMap((option, i) =>
+      hidden && isAllow(option) ? [] : [`  ${i + 1}  ${option.name}  (${option.optionId})`],
+    );
+    const note = hidden ? [`${hidden}, so it cannot be allowed from here. Look at it in Veynode: vn open`] : [];
+    const how = !hidden && asked.options.some(isAllow) ? `NUMBER ${code}` : "NUMBER";
     return {
-      text: [`Waits for you: ${session.asking!.text}`, ...choices, `vn chat answer ${sessionId} NUMBER`].join("\n"),
+      text: [`Waits for you: ${text}`, ...note, ...choices, `vn chat answer ${sessionId} ${how}`].join("\n"),
       waits: true,
     };
   }
+  // The code is the last word, as a name of a choice may be several.
+  const words = choice.split(" ");
+  const isSeen = words.length > 1 && words.at(-1) === code;
+  const chosen = isSeen ? words.slice(0, -1).join(" ") : choice;
   const option = asked.options.find(
     ({ optionId, name }, i) =>
-      choice === String(i + 1) || choice === optionId || choice.toLowerCase() === name.toLowerCase(),
+      chosen === String(i + 1) || chosen === optionId || chosen.toLowerCase() === name.toLowerCase(),
   );
   if (!option) throw new Usage(`There is no choice ${choice}. See them: vn chat answer ${sessionId}`);
+  if (hidden && isAllow(option)) throw new Error(`${hidden}, so it can only be allowed in Veynode: vn open`);
+  if (isAllow(option) && !isSeen)
+    throw new Error(`To allow it, read what it asks now and type the code shown there: vn chat answer ${sessionId}`);
   const turn = options.wait ? await follow(link, sessionId, { answered: requestId }) : undefined;
   await link.ask("session/answer", { sessionId, requestId, answer: { kind: "option", optionId: option.optionId } });
-  if (!turn) return { text: `Answered: ${option.name}` };
+  if (!turn) return { text: plain(`Answered: ${option.name}`) };
   return tell(sessionId, await turn(), options.json);
+}
+
+/**
+ * All of what an agent asks to be allowed. `about`: what the log has of the call, as much of which may only be said before
+ * the question, and the question itself. `hidden`: why the person does not see all of it here.
+ */
+function requestOf(about: SessionEvent[], requestId: string, short: string): { text: string; hidden?: string } {
+  const isAsked = (event: SessionEvent) => event.type === "permission" && event.requestId === requestId;
+  const asked = about.find(isAsked);
+  // What was asked before of the same call is not asked now. The question comes last: its words count.
+  const calls = [...about.filter((event) => event.type !== "permission"), ...(asked ? [asked] : [])].flatMap(
+    (event) => callIn(event) ?? [],
+  );
+  let title: string | undefined;
+  let kind: string | undefined;
+  let input: unknown;
+  const places = new Set<string>();
+  const paths = new Set<string>();
+  // By what they are, as a later update may say the same again, or only a part.
+  const content = new Map<string, ToolCallContent>();
+  for (const call of calls) {
+    title = call.title ?? title;
+    kind = call.kind ?? kind;
+    const now = call.rawInput;
+    if (now !== undefined) input = isRecord(now) && isRecord(input) ? { ...input, ...now } : now;
+    for (const { path, line } of call.locations ?? []) {
+      paths.add(path);
+      places.add(line == null ? path : `${path}:${line}`);
+    }
+    // One call may hold the same change twice, in two places of a file: both are shown.
+    const times = new Map<string, number>();
+    for (const part of call.content ?? []) {
+      const key = JSON.stringify(part);
+      times.set(key, (times.get(key) ?? 0) + 1);
+      content.set(`${times.get(key)} ${key}`, part);
+    }
+  }
+
+  let isLeftOut = false;
+  const block = (name: string, text: string) => `  ${name}:\n${text.replace(/^/gm, "    ")}`;
+  const { command, ...others } = isRecord(input) ? input : {};
+  const parts: string[] = [];
+  if (typeof command === "string") {
+    parts.push(block("Command", command));
+    if (Object.keys(others).length > 0) parts.push(block("Also", JSON.stringify(others, null, 2)));
+  } else if (input !== undefined) parts.push(block("Input", JSON.stringify(input, null, 2)));
+  if (places.size > 0) parts.push(block("Where", [...places].join("\n")));
+  const changed = new Set<string>();
+  let hasWords = false;
+  for (const part of content.values()) {
+    // What a command prints, which is no part of what is asked.
+    if (part.type === "terminal") continue;
+    if (part.type === "diff") {
+      changed.add(part.path);
+      if (leftOutOf(part)) isLeftOut = true;
+      else parts.push(block(`Change to ${part.path}`, unix(diffOf(part.oldText, part.newText))));
+      continue;
+    }
+    if (part.type !== "content") {
+      isLeftOut = true;
+      continue;
+    }
+    const { content: said } = part;
+    const words =
+      said.type === "text"
+        ? said.text
+        : said.type === "resource_link"
+          ? said.uri
+          : said.type === "resource" && "text" in said.resource
+            ? said.resource.text
+            : undefined;
+    if (words === undefined) isLeftOut = true;
+    else {
+      hasWords = true;
+      parts.push(block("Says", unix(words)));
+    }
+  }
+
+  const hasDiff = changed.size > 0;
+  // An agent leaves out a change that is too large: its file is named, and nothing says what becomes of it.
+  if (kind === "edit" && hasDiff && [...paths].some((path) => !changed.has(path))) isLeftOut = true;
+  const hasInput = isRecord(input) ? Object.keys(input).length > 0 : input !== undefined;
+  // A title alone is not what would be run or changed.
+  const isTold =
+    kind === "execute"
+      ? command !== undefined
+      : kind === "edit"
+        ? hasDiff || hasInput
+        : hasInput || hasDiff || hasWords || places.size > 0;
+  const text = [(title ?? short).replace(/\n/g, "\n    "), ...parts].join("\n");
+  const hidden =
+    !asked || isLeftOut || !isTold
+      ? "Not all of it can be shown here"
+      : plain(text) !== text.replaceAll("\r\n", "\n")
+        ? "It has hidden characters, which are not shown here"
+        : undefined;
+  return { text, ...(hidden && { hidden }) };
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+/** With the line ends of Unix: a file with those of Windows has no hidden characters for it. A command keeps its own. */
+const unix = (text: string) => text.replace(/\r(?=\n|$)/g, "");
+
+/** Every line of both: those that stay, at the start and the end, then what goes and what comes. */
+function diffOf(oldText: string | null | undefined, newText: string): string {
+  const after = newText.split("\n");
+  if (oldText == null) return after.map((line) => `+ ${line}`).join("\n");
+  const before = oldText.split("\n");
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  let end = 0;
+  while (
+    end < before.length - start &&
+    end < after.length - start &&
+    before[before.length - 1 - end] === after[after.length - 1 - end]
+  )
+    end++;
+  const marked = (mark: string, lines: string[]) => lines.map((line) => `${mark} ${line}`);
+  return [
+    ...marked(" ", before.slice(0, start)),
+    ...marked("-", before.slice(start, before.length - end)),
+    ...marked("+", after.slice(start, after.length - end)),
+    ...marked(" ", before.slice(before.length - end)),
+  ].join("\n");
 }

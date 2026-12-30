@@ -60,6 +60,9 @@ export async function smaller(file: File): Promise<Blob[]> {
   }
 }
 
+/** Of a photo. The first is enough but for one full of small things. */
+const QUALITIES = [0.9, 0.8, 0.6, 0.5]
+
 async function draw(picture: ImageBitmap, part: { top: number; height: number }, type: string): Promise<Blob> {
   const { width, height } = within({ width: picture.width, height: part.height })
   const canvas = new OffscreenCanvas(width, height)
@@ -75,5 +78,10 @@ async function draw(picture: ImageBitmap, part: { top: number; height: number },
     context.fillStyle = "white"
     context.fillRect(0, 0, width, height)
   }
-  return await canvas.convertToBlob({ type: "image/jpeg", quality: 0.9 })
+  let photo: Blob | undefined
+  for (const quality of QUALITIES) {
+    photo = await canvas.convertToBlob({ type: "image/jpeg", quality })
+    if (photo.size <= PICTURE_BYTES) break
+  }
+  return photo!
 }

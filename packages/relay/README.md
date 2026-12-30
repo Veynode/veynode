@@ -12,6 +12,7 @@ Everything is JSON, with the session's token in `Authorization: Bearer`. A refus
 - `/api/keys/…`: the root key, in copies that only the password or the recovery code opens. `anchor` reads them. `bootstrap` keeps the first, `wrapped-root/pending` and then `wrapped-root/commit` replace the password's, `recovery-root` the recovery code's: what replaces one is signed by the root key. `reset` takes another root key, soon after the password was typed.
 - `/api/devices`: this device is there. It says so at least once a day, or the relay does not take it any more. It is answered with the `Directory`. So is `/end`, which takes the list of the removed, signed by the root key, and ends their sessions first. `/leave` signs this one out.
 - `/api/passkeys/add`, `/remove`, `/sign-in`, `/open`: what a passkey opens, sealed with what only the passkey gives.
+- `/api/password-off`: whether the person turned the password off. Their device has put a new recovery code in its place then, for the gateway a password like any other: it only keeps this for the other devices to show.
 - `/api/login/hand`, `/take`: a login code on its way from the page where a person lets a computer in to the `vn login` that waits there. It is sealed for a key of that computer, so the gateway cannot open it, and with a secret from the link, so it cannot hand over one of its own either.
 - `/api/controlled`, `/leave`: the same as `/api/devices` for a computer that is only controlled. It has no session: its own key signs what it asks. The `Directory` has these apart in `controlled`, as older versions must not take them for devices that they let in.
 - `/api/login/ask`, `/asked`: before that, for a phone that scanned a computer: what its key is, sealed for the one in what it scanned and with the secret beside that, which the gateway does not see. Anybody may ask, so it lets nobody in, there are so many from one address at most, and the first one to scan is the one the person is asked about.
@@ -64,7 +65,7 @@ There are no others, and each needs one thing only: there is no second factor ye
 | Login code | 130 random bits from a device that is signed in | once, 10 minutes |
 | A computer or phone that waits to be let in | A yes on a device that is signed in | 10 minutes |
 | Link in a mail | Only lets the person choose another password. The root key then still needs the recovery code, or the person starts over | once, 1 hour |
-| Recovery code | 120 random bits, after a new password. It counts once: the person gets another one | until it is used or replaced |
+| Recovery code | 120 random bits, after a new password. It counts once: the person gets another one. With the password turned off, and in accounts made with Google or GitHub, it is the password too, and stays good | until it is used or replaced |
 
 The password is asked for once more to change it, to add a passkey, to connect Google or GitHub, to make a recovery code and to delete the account. The email address cannot be changed.
 

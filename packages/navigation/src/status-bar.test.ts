@@ -38,6 +38,7 @@ beforeEach(() => {
   document.elementFromPoint = () => area.firstElementChild;
   stop = watchStatusBar();
   setRoomAbove(72);
+  jest.advanceTimersByTime(2000); // the window was not made just now
 });
 afterEach(() => {
   stop();
@@ -59,6 +60,47 @@ test("a tap brings the page to its top once, and the window goes back when iOS i
   moved(0);
   jest.advanceTimersByTime(2000); // and never says that it is
   expect([ups, y]).toEqual([2, 72]);
+});
+
+test("a window that iOS moves as an iPad's gets another width is put back, and nothing goes up", () => {
+  const root = document.documentElement;
+  Object.defineProperty(root, "clientWidth", { value: 618, configurable: true });
+  window.dispatchEvent(new Event("resize"));
+  jest.advanceTimersByTime(900);
+  moved(18);
+  expect([ups, y]).toEqual([0, 72]);
+  jest.advanceTimersByTime(1000);
+  window.dispatchEvent(new Event("resize")); // only a toolbar that comes back with a tap
+  moved(18);
+  expect(ups).toBe(1);
+  Reflect.deleteProperty(root, "clientWidth");
+});
+
+test("a window that iOS moves on its way into full screen or out of it is put back, and nothing goes up", () => {
+  for (const full of [document.body, null]) {
+    Object.defineProperty(document, "fullscreenElement", { value: full, configurable: true });
+    moved(0); // before the event that tells of it
+    expect([ups, y]).toEqual([0, 72]);
+    document.dispatchEvent(new Event("fullscreenchange"));
+    jest.advanceTimersByTime(1000);
+    moved(0);
+    expect([ups, y]).toEqual([0, 72]);
+    jest.advanceTimersByTime(2000);
+  }
+  moved(0);
+  expect(ups).toBe(1);
+  Reflect.deleteProperty(document, "fullscreenElement");
+});
+
+test("a key scrolls what is around the focus, and never the window", () => {
+  document.body.insertAdjacentHTML("beforeend", `<main tabindex="-1"><button>Go</button><textarea></textarea></main>`);
+  const scrolls = (at: Element, key: string): boolean =>
+    at.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  const [main, button, field] = ["main", "button", "textarea"].map((name) => document.querySelector(name)!);
+  expect([document.body, main!].map((at) => scrolls(at, " "))).toEqual([false, false]);
+  expect([area.firstElementChild!, button!, field!].map((at) => scrolls(at, " "))).toEqual([true, true, true]);
+  expect([button!, field!].map((at) => scrolls(at, "ArrowUp"))).toEqual([false, true]);
+  expect(scrolls(main!, "a")).toBe(true);
 });
 
 test("a window that a finger or the keyboard moves is put back at once", () => {

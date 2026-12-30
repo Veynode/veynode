@@ -7,6 +7,8 @@ const REGISTRY = "https://cdn.agentclientprotocol.com/registry/v1/latest/registr
 const FRESH_MS = 3600_000;
 /** One that is slow is left out: the others are worth more than its mark. */
 const ICON_MS = 5000;
+/** A sum that is slow is left out too: its agent is listed then, but not installed. */
+const SUM_MS = 5000;
 const LARGEST_ICON = 64 * 1024;
 
 /**
@@ -61,25 +63,54 @@ const SYSTEMS: Partial<Record<string, string>> = {
   "win32-x64": "windows-x86_64",
 };
 
-/** npm knows its files by their content. Of any other file the registry has to say it, or anything could be in its place. */
-function downloadOf({ npx, binary }: Entry["distribution"], system: string): Download | undefined {
+type SumOf = (archive: string) => Promise<string | undefined>;
+
+/**
+ * npm knows its files by their content. Of any other file the registry has to say it, or its makers in a file beside it
+ * (`sumOf`), or anything could be in its place.
+ */
+async function downloadOf(
+  { npx, binary }: Entry["distribution"],
+  system: string,
+  sumOf: SumOf,
+): Promise<Download | undefined> {
   const [, name, version] = PACKAGE.exec(npx?.package ?? "") ?? [];
   if (npx && name && version) return { kind: "npm", name, version, args: npx.args, env: npx.env };
   const file = binary?.[SYSTEMS[system] ?? ""];
-  if (!file?.sha256 || !SHA256.test(file.sha256)) return undefined;
-  const { archive: url, cmd: program, sha256, args, env } = file;
+  if (!file) return undefined;
+  const { archive: url, cmd: program, args, env } = file;
+  const sha256 = file.sha256 ?? (await sumOf(url));
+  if (!sha256 || !SHA256.test(sha256)) return undefined;
   return { kind: "file", url, sha256: sha256.toLowerCase(), program, args, env };
 }
 
 /** The agents in the text of a registry. One that is not as it should be is left out, and not all of them. */
-export function listedIn(text: string, system: string): Listed[] {
+export async function listedIn(text: string, system: string, sumOf: SumOf = sumBeside): Promise<Listed[]> {
   const { agents } = z.object({ agents: z.array(z.unknown()) }).parse(JSON.parse(text));
-  return agents.flatMap((one) => {
+  const known = agents.flatMap((one) => {
     const { data } = entry.safeParse(one);
-    if (!data || LEFT_OUT.has(data.id)) return [];
-    const { distribution, ...about } = data;
-    return [{ ...about, download: downloadOf(distribution, system) }];
+    return data && !LEFT_OUT.has(data.id) ? [data] : [];
   });
+  return await Promise.all(
+    known.map(async ({ distribution, ...about }) => ({
+      ...about,
+      download: await downloadOf(distribution, system, sumOf),
+    })),
+  );
+}
+
+/** The SHA-256 in the file that some makers put beside an archive, as `sha256sum` writes it: the sum, then the name. */
+async function sumBeside(archive: string): Promise<string | undefined> {
+  try {
+    const url = new URL(archive);
+    url.pathname += ".sha256";
+    const response = await answerFrom(url, { signal: AbortSignal.timeout(SUM_MS) });
+    // It may have been sent on to an address that anybody on the way can change.
+    if (!response.ok || !response.url.startsWith("https:")) return undefined;
+    return (await response.text()).trim().split(/\s+/, 1)[0];
+  } catch {
+    return undefined;
+  }
 }
 
 /** The public registry of ACP: https://github.com/agentclientprotocol/registry (Apache-2.0). */
@@ -113,7 +144,7 @@ export class AgentRegistry {
     const text = await bytesAt(new URL(this.#address)).catch((error: Error) => {
       throw new Error(`The list of agents could not be read: ${error.message}`, { cause: error });
     });
-    const agents = listedIn(new TextDecoder().decode(text), `${process.platform}-${process.arch}`);
+    const agents = await listedIn(new TextDecoder().decode(text), `${process.platform}-${process.arch}`);
     const named = agents.sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
     return await Promise.all(named.map(async (one) => ({ ...one, icon: await this.#icon(one.icon) })));
   }

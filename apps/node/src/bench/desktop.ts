@@ -6,6 +6,7 @@ import { join, relative } from "node:path";
 import { isWindows, keepPrivate, ofWindows } from "../programs";
 import { onceFreeSync } from "../store/held";
 import { listDisplays } from "./displays";
+import { recordWindow } from "./window-watch";
 import {
   type Carried,
   Carry,
@@ -17,6 +18,7 @@ import {
   pointingOf,
   takeFiles,
 } from "./file-drag";
+import { WaitingRoom } from "./waiting-room";
 import { Voice } from "./microphone";
 import { isSpeech, pcmOf, Speech } from "./speech";
 import type { Watching } from "./terminal";
@@ -79,9 +81,17 @@ type Page = {
 };
 /**
  * `displays`: the program that knows them. `voice`: the one through which a page speaks into a Mac or into Windows. `hands`: how
- * agent-desktop is started, which takes pictures of windows. `files`: the one that drags files into apps, on a Mac.
+ * agent-desktop is started, which takes pictures of windows. `windowVideo`: the one that records one of them. `files`: the one that drags files out of the screen and out
+ * of a page, and `carries`: into apps on the screen too, on a Mac.
  */
-type Programs = { displays?: string; voice?: string; files?: string; hands: string[] };
+type Programs = {
+  displays?: string;
+  windowVideo?: string;
+  voice?: string;
+  files?: string;
+  carries?: boolean;
+  hands: string[];
+};
 
 /** screen-relay closes a connection with this code when another one has taken the control. */
 const TAKEN = 4001;
@@ -125,8 +135,17 @@ export class Desktop {
   readonly #looker: string[] | undefined;
   /** The program that knows the displays. */
   readonly #displays: string | undefined;
+  /** The program that records one window. */
+  readonly #windowVideo: string | undefined;
+  /** Those that watch the agent of a session, each with the window that it was at then. */
+  readonly #watchers = new Set<{ agent: string; window: string | undefined; end: () => void; leave: () => void }>();
+  #looking: Timer | undefined;
+  #switched = -STAY_MS;
+  /** The window that the agent of a session is at, if what it does is all there. */
+  agentsWindow: ((sessionId: string) => Promise<string | undefined>) | undefined;
   /** The program that drags files. */
   readonly #files: string | undefined;
+  readonly #carries: boolean;
   /** The mouse and the keys of those that control it. */
   readonly #handOf = new Map<Watching, Hand>();
   /** The files a page drags over the screen. `lands`: they are being let go, and its mouse would carry them away. */
@@ -164,7 +183,9 @@ export class Desktop {
     this.#holder = holder === undefined ? [] : [holder];
     this.#displays = programs?.displays;
     this.#files = programs?.files;
+    this.#carries = programs?.carries === true;
     this.#looker = programs?.hands;
+    this.#windowVideo = programs?.windowVideo;
     if (programs?.voice !== undefined) this.voice = new Voice(programs.voice);
   }
 
@@ -173,8 +194,75 @@ export class Desktop {
     return this.#hands.size > 0 || this.#away !== undefined;
   }
 
-  /** The agent may be on another display now: those who only watch go there with it. */
+  /**
+   * The window that the agent is at, as a video on a Mac and by pictures elsewhere, and the whole screen while it is at
+   * none. It ends once that is another one.
+   */
+  #watchAgent(agent: string, page: Page, how: Parameters<Desktop["watch"]>[2]) {
+    let inner: Watching | undefined;
+    let left = false;
+    const watching: Watching = {
+      type: (message) => inner?.type(message),
+      ack: () => {},
+      resize: () => {},
+      leave: () => {
+        left = true;
+        this.#watchers.delete(watcher);
+        inner?.leave();
+      },
+    };
+    const watcher = {
+      agent,
+      window: undefined as string | undefined,
+      leave: () => watching.leave(),
+      end: () => {
+        watching.leave();
+        page.closed(true);
+      },
+    };
+    const open = async (): Promise<Omit<DesktopShown, "system">> => {
+      const window = await this.#windowOf(agent);
+      if (left) return {};
+      watcher.window = window;
+      this.#watchers.add(watcher);
+      if (window !== undefined && this.#windowVideo) {
+        // The program knows it by the system's number.
+        const video = recordWindow([...this.#holder, this.#windowVideo, window.replace(/^\D+/, "")], page);
+        inner = video.watching;
+        if (await video.started) return { window };
+        if (left) return {};
+      }
+      // Only a Mac records one. Where it cannot, as with a holder from before, the whole screen is shown.
+      else if (window !== undefined && this.#looker) return { window, stills: true };
+      const screen = this.watch(false, page, how);
+      inner = screen.watching;
+      return await screen.opened;
+    };
+    return { watching, opened: open() };
+  }
+
+  async #windowOf(agent: string): Promise<string | undefined> {
+    return await this.agentsWindow?.(agent).catch(() => undefined);
+  }
+
+  /** Those who watch an agent that is at another window now open anew. */
+  #followWindows(): void {
+    if (this.#looking || this.#watchers.size === 0) return;
+    const wait = Math.max(this.#switched + STAY_MS - performance.now(), 0);
+    this.#looking = setTimeout(() => {
+      this.#looking = undefined;
+      for (const watcher of this.#watchers)
+        void this.#windowOf(watcher.agent).then((window) => {
+          if (window === watcher.window || !this.#watchers.has(watcher)) return;
+          this.#switched = performance.now();
+          watcher.end();
+        });
+    }, wait);
+  }
+
+  /** The agent may be at another window or on another display now: those who only watch go there with it. */
   follow(): void {
+    this.#followWindows();
     if (this.#following || !this.#isFree || this.#sockets.size === 0) return;
     const wait = Math.max(this.#followed + STAY_MS - performance.now(), 0);
     this.#following = setTimeout(async () => {
@@ -205,6 +293,7 @@ export class Desktop {
    * answers whether they do.
    */
   async carry(watching: Watching, files: Carried, at: Point): Promise<boolean> {
+    if (!this.#carries) throw new Error("Files cannot be dragged into the apps of that computer");
     const { program, hand } = this.#drags(watching);
     if (this.#carried.size > 0) throw new Error("Other files are being dragged there");
     const carry = new Carry(program, hand, files, at);
@@ -235,7 +324,7 @@ export class Desktop {
   /** They drag some in a page, and may leave it with them. */
   dragSoon(): void {
     if (this.#files === undefined || this.#soon) return;
-    const out = new DragOut(this.#files);
+    const out = this.#dragOut(this.#files);
     const end = () => {
       out.end();
       this.#soon = undefined;
@@ -247,7 +336,7 @@ export class Desktop {
   async dragOut(files: Carried): Promise<LetGo & { lifted: boolean }> {
     if (this.#files === undefined) throw new Error("Files cannot be dragged out of Veynode on this computer");
     this.#out?.end();
-    const out = this.#soon?.out ?? new DragOut(this.#files);
+    const out = this.#soon?.out ?? this.#dragOut(this.#files);
     clearTimeout(this.#soon?.over);
     this.#soon = undefined;
     this.#out = out;
@@ -260,6 +349,15 @@ export class Desktop {
     }
   }
 
+  /** On a Mac an app names the folder where they are to come. Elsewhere it gets them from one of ours. */
+  #dragOut(program: string): DragOut {
+    if (this.#carries) return new DragOut(program);
+    const waits = new WaitingRoom(join(this.#home, "dragged"));
+    const out = new DragOut(program, waits.folder);
+    void out.exited.then(() => waits.leave());
+    return out;
+  }
+
   dragBack(isBack: boolean): void {
     this.#out?.isBack(isBack);
   }
@@ -267,7 +365,7 @@ export class Desktop {
   /** The files that this page drags on the screen, which are not dragged there any more then. */
   async take(watching: Watching, at: Point): Promise<DesktopHeld> {
     const { program, hand } = this.#drags(watching);
-    return await takeFiles(program, hand, at);
+    return await takeFiles(program, hand, at, process.platform !== "darwin");
   }
 
   /** While files are dragged for a page its mouse only moves them, and not before they are held or while they are let go. */
@@ -290,7 +388,7 @@ export class Desktop {
   #drags(watching: Watching): { program: string; hand: Hand } {
     const hand = this.#handOf.get(watching);
     if (!hand || !this.#controls.has(watching)) throw new Error("Another page has the control");
-    if (this.#files === undefined) throw new Error("Files cannot be dragged into the apps of that computer");
+    if (this.#files === undefined) throw new Error("Files cannot be dragged on that computer");
     return { program: this.#files, hand };
   }
 
@@ -331,8 +429,11 @@ export class Desktop {
       display?: string | undefined;
       after?: Watching | undefined;
       comesBack?: boolean | undefined;
+      /** The session whose agent the page only watches. */
+      agent?: string | undefined;
     } = {},
   ): { watching: Watching; opened: Promise<Omit<DesktopShown, "system">> } {
+    if (how.agent !== undefined && !control) return this.#watchAgent(how.agent, page, { ...how, agent: undefined });
     const { sound, display, after, comesBack = false } = how;
     const isTooLate = control && (after !== undefined || comesBack) && this.#last !== undefined && this.#last !== after;
     const isLarge = control || !comesBack;
@@ -367,13 +468,17 @@ export class Desktop {
         displays,
         display: this.#display,
         windows: this.#looker !== undefined,
-        files: this.#files !== undefined,
+        files: this.#carries && this.#files !== undefined,
+        takes: this.#files !== undefined,
       };
       if (left) {
         this.#rest();
         return shown;
       }
-      const flags = [control ? "take=1" : "view=1", ...(sound ? [`audio=${sound === "pcm" ? "pcm" : 1}`] : [])];
+      const flags = [
+        ...(control ? ["take=1", "clipboard=1"] : ["view=1"]),
+        ...(sound ? [`audio=${sound === "pcm" ? "pcm" : 1}`] : []),
+      ];
       const one = new WebSocket(`ws://127.0.0.1:${port}/stream?${flags.join("&")}`, ["nsl1", `bearer.${token}`]);
       one.binaryType = "arraybuffer";
       socket = one;
@@ -465,6 +570,8 @@ export class Desktop {
     this.#isOver = true;
     this.voice?.end();
     clearTimeout(this.#following);
+    clearTimeout(this.#looking);
+    for (const watcher of this.#watchers) watcher.leave();
     clearTimeout(this.#alone);
     this.#stopEngine();
   }

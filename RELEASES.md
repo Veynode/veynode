@@ -24,7 +24,7 @@ Whatever is ticked, one approval is enough: **Review deployments** is there half
 
 The checks that ran when the commit was pushed, on Linux and on a Mac, count, so push first, and start the release when you like: it waits for them. The website or the app alone take about a minute then. So does the program take a few, unless its runtime is a new one (below): that is built first, and npm then takes minutes to show it. With Prepare before, nobody waits for that.
 
-A version is the one in `apps/node/package.json`: raise it, run `bun install`, which has it in `bun.lock` too, and push that first. [release.yml](.github/workflows/release.yml) packs it for every kind of computer with [scripts/release.ts](scripts/release.ts), publishes it to npm, and makes the tag and the release on GitHub. npm is the only place it is kept: `install.sh` gets it from there too.
+A version is the one in `apps/node/package.json`: raise it, run `bun install`, which has it in `bun.lock` too, write in [CHANGELOG.md](CHANGELOG.md) under `## <version>` what somebody who uses Veynode notices of it, and push that first. The page of the release on GitHub begins with that text, and without it the release stops at the start, a beta too. [release.yml](.github/workflows/release.yml) packs it for every kind of computer with [scripts/release.ts](scripts/release.ts), publishes it to npm, and makes the tag and the release on GitHub. npm is the only place it is kept: `install.sh` gets it from there too.
 
 The program is in three parts, so that a release is small and quick, and so are the updates:
 

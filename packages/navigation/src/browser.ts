@@ -1,15 +1,16 @@
-import { type BrowserInfo, onIos } from "@veynode/keyboard/window";
+import { type BrowserInfo, onAndroid, onIos } from "@veynode/keyboard/window";
 
 /**
  * Whether the browser itself turns a drag from the screen's edge into Back and moves the page along with
- * the finger: a browser tab on iOS does, an app on the home screen does not. With nothing to go back to
- * it leaves the drag alone. `entries` is `history.length`.
+ * the finger: a browser tab on iOS does. With nothing to go back to it leaves the drag alone. `entries` is
+ * `history.length`. An app on the home screen has that swipe too, but only where no `touchmove` is prevented, as the
+ * stack does with a swipe of its own: see also `holdFirstEntry`.
  *
  * On Android the drag belongs to the system, in a tab and in an installed app. It lets the page have the first
  * moves and then takes the finger away: a page that followed it would spring back, and only then leave.
  */
 export function browserSwipesBack(nav: BrowserInfo, entries: number): boolean {
-  if (/Android/.test(nav.userAgent)) return true;
+  if (onAndroid(nav)) return true;
   return onIos(nav) && !nav.standalone && entries > 1;
 }
 

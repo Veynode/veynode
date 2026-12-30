@@ -9,7 +9,8 @@ import { McpServer } from "./server";
 
 /** How the person sees on the screen who clicks there. `color`: as #rrggbb. `id`, `icon`: of the agent, for its mark. */
 export type Pointer = { name: string; color?: string | undefined; id?: string | undefined; icon?: string | undefined };
-export type Seen = { app?: string | undefined; window_id?: string | undefined };
+/** `wide`: what is done there goes beyond that window, such as a drag into another one, or a menu. */
+export type Seen = { app?: string | undefined; window_id?: string | undefined; wide?: boolean };
 type Program = { program: string; holder: string | undefined };
 /** What an agent-desktop command says. */
 export type Envelope = {

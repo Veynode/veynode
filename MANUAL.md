@@ -17,14 +17,29 @@ You can close the terminal: Veynode goes on in the background, and starts by its
 | `vn desktop` | Opens it in a window of its own, and asks whether to add it to your apps |
 | `vn status` | Says whether it runs, its address and account. `--json` for programs |
 | `vn logs -f` | Follows what it writes |
+| `vn chat` | Lists the chats, begins one, writes to one |
 | `vn login`, `vn logout` | Puts this computer into your account, or takes it out |
 | `vn stop`, `vn restart` | The terminals you have open in it go on, and with `vn restart` the agents at work too |
 | `vn uninstall` | Ends it for good, and says what else there is to delete |
 
+### Chats
+
+```sh
+vn chat new "Fix the login test" --wait      # in this folder, with the agent of your newest chat
+vn chat send 4f2a "Add a test for it" --wait
+vn chat show 4f2a
+vn chat answer 4f2a                          # what it asks to be allowed, and how to answer it
+```
+
+`vn chat` lists them, `stop` and `archive` end them, and the beginning of an id is enough. `vn help` has the rest.
+
+The chats of your other computers are there too. `vn chat new "Run the tests" --on mini` begins one on another computer, in the folder that holds the same Git repository as the one you are in.
+
 ### For scripts and agents
 
-- They end with `0` when it is done, `1` when that failed, `2` when the command is wrong, and `3` when `vn status` finds that Veynode does not run.
+- They end with `0` when it is done, `1` when that failed, `2` when the command is wrong, `3` when `vn status` or `vn chat` finds that Veynode does not run, and `4` when a chat waits for you.
 - `vn status --json` has `running`, `version`, `page`, `account`, `gateway`, `data`, `log` and `startsByItself`. The account has the person's mail address in it.
+- `vn chat new` and `send` print the chat's id. With `--wait` they end once the agent is done and print what it answered; with `--json` also how it ended.
 - `-y` answers the questions of `vn login`, `vn logout` and `vn uninstall`, and `vn login --no-open` only prints the page instead of opening it.
 - `VEYNODE_NO_START=1` has the install script only install it, such as in an image: `curl … | VEYNODE_NO_START=1 sh`.
 - `vn start --foreground` stays in the terminal, for containers and service managers.

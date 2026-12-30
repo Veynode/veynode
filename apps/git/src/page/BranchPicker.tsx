@@ -19,7 +19,7 @@ import {
   DropdownMenuTrigger,
   hasWords,
   Input,
-  useIsMobile,
+  useIsMobileOnceClosed,
 } from "@veynode/ui"
 import { type ReactElement, type ReactNode, useState } from "react"
 
@@ -59,12 +59,13 @@ export function BranchPicker(props: BranchPickerProps) {
     remote: choicesOf(status.remoteBranches, "refs/remotes"),
   }
   const searched = groups.local.length + groups.remote.length > SEARCHED
-  const Shape = useIsMobile() ? BranchSheet : BranchMenu
-  return <Shape {...props} {...groups} searched={searched} />
+  const [open, setOpen] = useState(false)
+  const Shape = useIsMobileOnceClosed(open) ? BranchSheet : BranchMenu
+  return <Shape {...props} {...groups} searched={searched} open={open} setOpen={setOpen} />
 }
 
 type Groups = { first: Choice[]; local: Choice[]; remote: Choice[] }
-type ShapeProps = BranchPickerProps & Groups & { searched: boolean }
+type ShapeProps = BranchPickerProps & Groups & { searched: boolean; open: boolean; setOpen: (to: boolean) => void }
 
 const Others = ({ status: { otherBranches } }: Pick<BranchPickerProps, "status">) =>
   otherBranches > 0 && (
@@ -73,6 +74,7 @@ const Others = ({ status: { otherBranches } }: Pick<BranchPickerProps, "status">
 
 function BranchMenu(props: ShapeProps) {
   const { button, children, status, first, local, remote, more = [], value, onChoose, align, searched } = props
+  const { open, setOpen } = props
   const items = (choices: Choice[]) =>
     choices.map(({ id, name }) => (
       <DropdownMenuRadioItem key={id} value={id} closeOnClick>
@@ -106,7 +108,7 @@ function BranchMenu(props: ShapeProps) {
   )
   const height = "max-h-[min(26rem,var(--available-height))] w-72 max-w-(--available-width)"
   const menu = (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={(to) => setOpen(to)}>
       <DropdownMenuTrigger render={button}>{children}</DropdownMenuTrigger>
       <DropdownMenuContent align={align} className={searched ? `${height} flex flex-col overflow-hidden` : height}>
         {searched ? (
@@ -123,8 +125,21 @@ function BranchMenu(props: ShapeProps) {
 }
 
 function BranchSheet(props: ShapeProps) {
-  const { title, button, children, status, first, local, remote, more = [], value, onChoose, searched } = props
-  const [open, setOpen] = useState(false)
+  const {
+    title,
+    button,
+    children,
+    status,
+    first,
+    local,
+    remote,
+    more = [],
+    value,
+    onChoose,
+    searched,
+    open,
+    setOpen,
+  } = props
   const [typed, setTyped] = useState("")
   const found = ({ name }: { name: string }) => hasWords(name, typed)
   const last = (what: () => void) => () => {

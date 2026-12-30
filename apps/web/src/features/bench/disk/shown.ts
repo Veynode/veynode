@@ -9,7 +9,7 @@ import { diskQuery } from "./queries"
 import { orderOf, parentOf, rowsOf, shownOf, VIEWS } from "./where"
 
 export const showsHiddenAtom = savedAtom("disk-hidden", (saved) => saved === true)
-export const foldersFirstAtom = savedAtom("disk-folders-first", (saved) => saved === true)
+export const foldersFirstAtom = savedAtom("disk-folders-first", (saved) => saved !== false)
 export const orderAtom = savedAtom("disk-order", orderOf)
 export const viewAtom = savedAtom("disk-view", oneOf(VIEWS))
 
@@ -17,6 +17,12 @@ export const viewAtom = savedAtom("disk-view", oneOf(VIEWS))
 export const COLUMN = { usual: 220, least: 140, most: 640 }
 export const columnAtom = savedAtom("disk-column", (saved) =>
   typeof saved === "number" ? Math.min(COLUMN.most, Math.max(COLUMN.least, saved)) : COLUMN.usual,
+)
+
+/** The same for the places beside the folder, which keeps `rest` for itself. */
+export const PLACES = { usual: 216, least: 160, most: 400, rest: 400 }
+export const placesWideAtom = savedAtom("disk-places", (saved) =>
+  typeof saved === "number" ? Math.min(PLACES.most, Math.max(PLACES.least, saved)) : PLACES.usual,
 )
 
 /** The folders that are opened in place in a list, on each computer, for as long as the page is there. */

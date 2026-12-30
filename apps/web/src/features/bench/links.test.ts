@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import type { Place } from "../../data/nodes"
-import { leadsToLocal, waysOutOf } from "./links"
+import { inSafari, leadsToLocal, waysOutOf } from "./links"
 
 const place = (name: string, more: object = {}, view: object = {}) =>
   ({
@@ -32,4 +32,10 @@ test("a sign-in that comes back to the computer that asked is told from one that
   ).toBe(true)
   expect(leadsToLocal(`${google}https%3A%2F%2Fexample.com%2Fcallback`)).toBe(false)
   expect(leadsToLocal("https://github.com/login/device")).toBe(false)
+})
+
+test("only an address with https is given to Safari by name", () => {
+  expect(inSafari("https://example.com/a?b=c#d")).toBe("x-safari-https://example.com/a?b=c#d")
+  expect(inSafari("http://example.com/")).toBeUndefined()
+  expect(inSafari("mailto:a@example.com")).toBeUndefined()
 })

@@ -114,7 +114,7 @@ export class Gateway {
     if (what === "/api/controlled") {
       const { account, isNews } = await devices.registerControlled(read(deviceRequests[what]));
       if (isNews) await told(account);
-      return { ...(await devices.list(account, [])), passkeys: [] };
+      return { ...(await devices.list(account, [])), passkeys: [], passwordOff: undefined };
     }
     if (what === "/api/controlled/leave") {
       const asked = read(deviceRequests[what]);
@@ -165,6 +165,9 @@ export class Gateway {
         break;
       case "/api/passkeys/sign-in":
         await devices.setSignIn(member, read(deviceRequests[what]));
+        break;
+      case "/api/password-off":
+        await devices.setPasswordOff(member, read(deviceRequests[what]));
     }
     return await devices.list(member.account, await online());
   }

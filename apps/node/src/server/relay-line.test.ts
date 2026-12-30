@@ -77,13 +77,13 @@ test("the relay is pinged however much is heard, and a line is lost when it is q
     return all;
   };
   expect(said(new Pulse(start, time), 90_000, { hears: true })).toEqual(["ping 30", "ping 60", "ping 90"]);
-  expect(said(new Pulse(start, time), 45_000)).toEqual(["ping 30", "lost 45"]);
+  expect(said(new Pulse(start, time), 45_000)).toEqual(["ping 30", "silent 45"]);
   // Somebody set the clock back.
   expect(said(new Pulse(start, time), 30_000, { hears: true, clock: -600_000 })).toEqual(["ping 30"]);
   // It slept: the other clock stood still.
-  expect(new Pulse(start, time).look(start + 5000, time + 3_600_000)).toBe("lost");
+  expect(new Pulse(start, time).look(start + 5000, time + 3_600_000)).toBe("slept");
   // It is in another network. One that came beside it, as a VPN brings, ends nothing.
   const moves = new Pulse(start, time, ["10.0.0.2"]);
   expect(moves.look(start + 5000, time + 5000, ["10.0.0.2", "100.64.0.1"])).toBeUndefined();
-  expect(moves.look(start + 10_000, time + 10_000, ["100.64.0.1"])).toBe("lost");
+  expect(moves.look(start + 10_000, time + 10_000, ["100.64.0.1"])).toBe("moved");
 });

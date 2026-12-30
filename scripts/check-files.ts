@@ -15,7 +15,7 @@ const ROOT_ENTRIES = [
   ...["package.json", "bun.lock", "tsconfig.base.json", "tsconfig.json"],
   ...["AGENTS.md", "CLAUDE.md", "README.md", "MANUAL.md", "ARCHITECTURE.md", "TASKS.md"],
   // For whoever gets the code or gives some, and for making a release.
-  ...["LICENSE", "LICENSE-GPL", "NOTICE", "CLA.md", "RELEASES.md", ".github"],
+  ...["LICENSE", "LICENSE-GPL", "NOTICE", "CLA.md", "RELEASES.md", "CHANGELOG.md", ".github"],
   ...["apps", "packages", "scripts"],
   // For a gateway of one's own: each folder is copied by itself, so it is no workspace.
   "deploy",

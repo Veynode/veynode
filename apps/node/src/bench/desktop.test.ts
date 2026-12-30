@@ -393,7 +393,7 @@ test("the mouse of a page is free again once its files are dropped, while the ap
     });`,
   );
   const files = program("file-drag", "#!/bin/sh\nread files; echo ready; echo lifted; read answer");
-  const desktop = new Desktop(home, () => engine, undefined, { files, hands: [] });
+  const desktop = new Desktop(home, () => engine, undefined, { files, carries: true, hands: [] });
   const [PICTURE, PRESS, RELEASE] = [-1, 4, 5] as const;
   const heard: (number | undefined)[] = [];
   let hears = () => {};

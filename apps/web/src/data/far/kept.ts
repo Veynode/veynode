@@ -1,5 +1,5 @@
 import type { SignedIn } from "@veynode/link"
-import { type Config, defaultConfig, type TerminalConfig } from "@veynode/protocol"
+import { type Config, defaultConfig, type EditorConfig, type TerminalConfig } from "@veynode/protocol"
 import { createStore, get, update, type UseStore } from "idb-keyval"
 
 import { KEPT_AS } from "../hosted"
@@ -180,4 +180,6 @@ export const kept = {
   setSignedIn: (signedIn: SignedIn | undefined) => void change({ signedIn }),
   setTerminal: (terminal: Partial<TerminalConfig>) =>
     void change({ config: { ...now.config, terminal: { ...now.config.terminal, ...terminal } } }),
+  setEditor: (editor: Partial<EditorConfig>) =>
+    void change({ config: { ...now.config, editor: { ...defaultConfig.editor, ...now.config.editor, ...editor } } }),
 }

@@ -98,7 +98,8 @@ export function TitleBar(props: TitleBarProps) {
       className={`flex-none px-4 ${broad ? "@container" : ""} pt-[var(--stack-inset-top,0px)] in-data-keyboard-tight:not-focus-within:hidden ${over ? "" : "bg-background"} ${over || title === undefined ? "" : "border-b"}`}
     >
       <div
-        className={`mx-auto ${floats ? "grid grid-cols-[1fr_minmax(0,auto)_1fr]" : "flex"} h-(--title-bar) w-full ${wide ? "" : "max-w-3xl"} ${broad ? "@[54rem]:max-w-[70rem]" : ""} items-center gap-2`}
+        data-title-line=""
+        className={`mx-auto ${wide ? "[--column:100%]" : broad ? "[--column:48rem] @[54rem]:[--column:70rem]" : "[--column:48rem]"} ${floats ? "grid grid-cols-[1fr_minmax(0,auto)_1fr]" : "flex"} h-(--title-bar) w-full ${wide ? "" : "max-w-3xl"} ${broad ? "@[54rem]:max-w-[70rem]" : ""} items-center gap-2 pl-[max(0px,var(--title-start)-max(0px,(100%-var(--column))/2))]`}
       >
         {phone && onBack && (
           // Its arrow stands at the column's edge.

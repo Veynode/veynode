@@ -940,7 +940,8 @@ test("all tabs share what is kept, and nothing is left of what an older version 
 })
 
 test("a browser is called by its name and its device", () => {
-  const nameOf = (rest: string, maxTouchPoints = 0) => browserName({ userAgent: `Mozilla/5.0 ${rest}`, maxTouchPoints })
+  const nameOf = (rest: string, maxTouchPoints = 0, platform = "") =>
+    browserName({ userAgent: `Mozilla/5.0 ${rest}`, maxTouchPoints, platform })
   const mac = "(Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko)"
   const iphone = "(iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)"
   expect(nameOf(`${mac} Chrome/143.0.0.0 Safari/537.36`)).toBe("Chrome on Mac")
@@ -953,6 +954,10 @@ test("a browser is called by its name and its device", () => {
   expect(nameOf("(Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile")).toBe(
     "Chrome on Android",
   )
+  // A large tablet asks for the site of a computer.
+  const x11 = "(X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+  expect(nameOf(x11, 5, "Linux armv81")).toBe("Chrome on Android")
+  expect(nameOf(x11, 5, "Linux x86_64")).toBe("Chrome on Linux")
   expect(nameOf("something else")).toBe("Browser")
 })
 

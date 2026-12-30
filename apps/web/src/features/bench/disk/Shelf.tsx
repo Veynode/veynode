@@ -67,11 +67,12 @@ const Line = ({ says, to = "", of, done, bytes, waits = false, onStop }: LinePro
       </b>
       <Progress value={bytes ? (100 * done) / bytes : null} aria-label={says} />
       <small>
-        {waits
-          ? "Waiting for the connection"
-          : bytes === undefined
-            ? "Looking what there is"
-            : `${weightOf(done)} of ${weightOf(bytes)}`}
+        {[
+          waits && "Waiting for the connection",
+          bytes !== undefined ? `${weightOf(done)} of ${weightOf(bytes)}` : !waits && "Looking what there is",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
       </small>
     </div>
     <Button variant="ghost" size="sm" onClick={onStop}>

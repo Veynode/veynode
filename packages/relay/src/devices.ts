@@ -51,6 +51,7 @@ const MEMBERS = `(SELECT json_group_array(json_object(
 const PASSKEYS = `(SELECT json_group_array(json_object(
   'credential', credential, 'name', name, 'made', made
 )) FROM passkey WHERE passkey.account = directory.account) AS passkeys`;
+const PASSWORD_OFF = "EXISTS (SELECT 1 FROM password_off WHERE password_off.account = directory.account) AS off";
 
 const removalsIn = (text: string | null | undefined) => (text ? (JSON.parse(text) as Removals) : undefined);
 
@@ -211,8 +212,8 @@ export class Devices {
   }
 
   async list(account: string, online: string[]): Promise<Directory> {
-    const [found] = await this.db.all<{ removals: string | null; members: string; passkeys: string }>(
-      `SELECT removals, ${MEMBERS}, ${PASSKEYS} FROM directory WHERE account = ?`,
+    const [found] = await this.db.all<{ removals: string | null; members: string; passkeys: string; off: number }>(
+      `SELECT removals, ${MEMBERS}, ${PASSKEYS}, ${PASSWORD_OFF} FROM directory WHERE account = ?`,
       account,
     );
     const removals = removalsIn(found?.removals);
@@ -232,6 +233,7 @@ export class Devices {
       ...(controlled.length > 0 && { controlled }),
       removals: removals ?? null,
       passkeys,
+      passwordOff: found?.off === 1,
       relayProtocol: true,
     };
   }
@@ -264,6 +266,11 @@ export class Devices {
 
   async setSignIn({ account }: Pick<Member, "account">, { signIn }: Body<"/api/passkeys/sign-in">): Promise<void> {
     await this.db.run("UPDATE directory SET sign_in = ? WHERE account = ?", signIn, account);
+  }
+
+  async setPasswordOff({ account }: Pick<Member, "account">, { off }: Body<"/api/password-off">): Promise<void> {
+    if (off) await this.db.run("INSERT INTO password_off (account) VALUES (?) ON CONFLICT DO NOTHING", account);
+    else await this.db.run("DELETE FROM password_off WHERE account = ?", account);
   }
 
   async removePasskey({ account }: Member, { credential }: Body<"/api/passkeys/remove">): Promise<void> {

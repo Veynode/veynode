@@ -80,3 +80,19 @@ test("a text that is changed in the middle has the colours it has from scratch",
     }
   }
 })
+
+test("in a theme each piece has the one color of that, and the usual ones come back after it", async () => {
+  const theme = (id: string, foreground: string) => ({
+    id,
+    source: { type: "dark", colors: {}, tokenColors: [{ scope: "string", settings: { foreground } }] },
+  })
+  const text = 'const a = "b"\n'
+  const colorsIn = async (one?: ReturnType<typeof theme>) => {
+    const colours = await colour("ts", text, one)
+    return tokensOf({ ...colours!, text }, 0)!.map(({ color }) => color?.toLowerCase())
+  }
+  const usual = await colorsIn()
+  expect(await colorsIn(theme("one", "#ff0000"))).toContain("#ff0000")
+  expect(await colorsIn(theme("two", "#00ff00"))).toContain("#00ff00")
+  expect(await colorsIn()).toEqual(usual)
+})

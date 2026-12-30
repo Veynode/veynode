@@ -27,8 +27,25 @@ export function ComputerUse({ place }: { place: Place }) {
         <UseApps place={place} />
         {place.isHere && <WindowShots place={place} />}
       </Rows>
+      {place.isHere && <Upgrade place={place} />}
       <Permissions place={place} />
     </>
+  )
+}
+
+/** The program with the permissions stays until the person asks for the newer one, which macOS asks about again. */
+function Upgrade({ place }: { place: Place }) {
+  const { data: status, refetch } = useQuery(computerUseQuery(place))
+  const upgrade = useMutation(nodeMutation("computer_use/upgrade", place.node))
+  if (!status?.upgrade) return null
+  return (
+    <Rows>
+      <Row name="Live video of one window" detail="Upgrade, then allow Veynode in macOS again">
+        <Button size="sm" busy={upgrade.isPending} onClick={() => upgrade.mutate({}, { onSuccess: () => refetch() })}>
+          Upgrade
+        </Button>
+      </Row>
+    </Rows>
   )
 }
 

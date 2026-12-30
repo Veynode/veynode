@@ -18,6 +18,8 @@ export type ComputerUseStatus = {
   missing: ComputerPermission[];
   /** On a Mac the program they are given to, a path: Veynode's own for this, or the one that started Veynode, such as a terminal. */
   program?: string | undefined;
+  /** On a Mac: a newer program of Veynode's is there for this, which `computer_use/upgrade` puts in its place. */
+  upgrade?: boolean | undefined;
 };
 
 /**

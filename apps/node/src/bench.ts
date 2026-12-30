@@ -17,6 +17,12 @@ const siteOf = (url: string): string => (URL.canParse(url) ? new URL(url).host :
 
 function asTheirs(tab: BenchTab): BenchTab {
   const { byAgent: _, ...rest } = tab;
+  return rest.kind === "file" ? asKept(rest) : rest;
+}
+
+type FileTab = Extract<BenchTab, { kind: "file" }>;
+function asKept(tab: FileTab): FileTab {
+  const { preview: _, ...rest } = tab;
   return rest;
 }
 
@@ -61,6 +67,26 @@ export class Bench {
     else if (this.#tabs.some(isBlank)) this.#set(this.#tabs.map((one) => (isBlank(one) ? tab : one)));
     else this.#set([...this.#tabs, tab]);
     return tab.id;
+  }
+
+  /**
+   * Goes to the tab of a file, or adds it. `isPreview`: it takes the place of the one that was looked at before, and that
+   * tab stays the same one, wherever a page has it. Asked for without, it is not given to another file any more.
+   */
+  openFile(path: string, how: { isBrought: boolean; isPreview: boolean }, instead?: string): string {
+    const file = { path, ...(how.isBrought && { brought: true as const }) };
+    const files = this.#tabs.filter((tab) => tab.kind === "file");
+    const there = files.find((tab) => tab.path === path);
+    if (there) {
+      const next = { ...(how.isPreview ? there : asKept(there)), ...file };
+      if (!Bun.deepEquals(next, there)) this.change(there.id, () => next);
+      return this.open(next, instead);
+    }
+    const last = how.isPreview ? files.find((tab) => tab.preview) : undefined;
+    const id = how.isPreview ? `file-${crypto.randomUUID()}` : `file-${Bun.hash(path).toString(36)}`;
+    const tab: FileTab = { id: last?.id ?? id, kind: "file", ...file, ...(how.isPreview && { preview: true }) };
+    if (last) this.change(last.id, () => tab);
+    return this.open(tab, instead);
   }
 
   /** Opens a tab for a web page. An address that has one already in that browser goes there. */
@@ -178,6 +204,13 @@ export class Bench {
     // Whoever brings it back wants it.
     this.#set(this.#tabs.toSpliced(at, 0, asTheirs(last.tab)));
     return last.tab.id;
+  }
+
+  /** What was closed cannot come back from now on, and ends. */
+  dropClosed(): void {
+    const closed = this.#closed;
+    this.#forget(() => true);
+    for (const { tab } of closed) this.#onGone(tab);
   }
 
   end(): void {

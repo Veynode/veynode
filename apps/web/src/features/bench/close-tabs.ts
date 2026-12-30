@@ -5,7 +5,6 @@ import { Disconnected } from "../../data/link"
 import type { Place } from "../../data/nodes"
 import { tell } from "../../shell/tell"
 import { seenIn } from "./files/look"
-import { titleOf } from "./look"
 import { splitPath } from "./paths"
 
 /** What ends with its tab, is deleted, or was not saved: any other tab can be opened again as it was. */
@@ -18,7 +17,9 @@ const ENDS = {
 
 /** `closed`: the tabs that are closed with it. */
 function endsOf({ node, view }: Place, sessionId: string, tab: BenchTab, closed: BenchTab[]): Ending[] {
-  if (tab.kind === "terminal" || tab.kind === "chat") return [{ ...ENDS[tab.kind], name: titleOf(sessionId, tab) }]
+  // It is among the closed ones of its session, and works on.
+  if (tab.kind === "chat" && view.sides.some(({ id, full }) => id === tab.sessionId && full)) return []
+  if (tab.kind === "terminal" || tab.kind === "chat") return [{ ...ENDS[tab.kind], name: tab.title }]
   const isUnsaved = (path: string) => fileDrafts.of(sessionId, path) !== undefined
   const unsaved = (path: string): Ending => ({ ...ENDS.file, name: splitPath(path)[0] })
   if (tab.kind === "file") return isUnsaved(tab.path) ? [unsaved(tab.path)] : []

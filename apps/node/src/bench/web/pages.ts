@@ -45,6 +45,7 @@ import { type FilmMaker, filmPage } from "./film-page";
 import { type Cast, OwnCast, PictureCast, type SendPicture, VideoCast } from "./casts";
 import { type BrowserEvent, type BrowserLink, BrowserProcess, type Fields } from "./cdp";
 import { entryIn } from "./app-place";
+import { LacksLibraries, libraryLine } from "./libraries";
 import { AgentBrowser, type AgentBrowserProgram, type Reached } from "./agent-browser";
 import { OwnBrowser } from "./electron";
 import { type FoundBrowser, foundBrowsers } from "./engines";
@@ -278,8 +279,8 @@ export class WebPages {
   readonly agentBrowser: AgentBrowser | undefined;
   readonly #files: PageFiles;
   #logins = 0;
-  /** Linux did not let its own browser start. */
-  #isBlocked = false;
+  /** Why Linux did not start its own browser, when a command that the person runs there once helps. */
+  #blocked: "right" | "libraries" | undefined;
   #hasWindow = false;
   /** When it last showed a notification. */
   #notifiedAt = -Infinity;
@@ -334,7 +335,10 @@ export class WebPages {
     const found = this.#found().map(({ id, name, onlyYours }) => ({ id, name, onlyYours }));
     // Only of the one that is chosen or that a tab is in.
     const link = this.#linkedTo !== undefined && this.#isWanted(this.#linkedTo, found) ? this.#link : undefined;
-    const own = { ...this.#own.told, ...(this.#isBlocked && { isBlocked: true }) };
+    const own = {
+      ...this.#own.told,
+      ...(this.#blocked && { isBlocked: true, lacksLibraries: this.#blocked === "libraries" }),
+    };
     return { found, own, ...(link && { link }) };
   }
 
@@ -386,6 +390,7 @@ export class WebPages {
 
   /** What the person runs as root on this computer, once, so that its own browser may start. */
   get allowing(): string {
+    if (this.#blocked === "libraries") return libraryLine();
     const [program] = this.#own.command() ?? [];
     if (program === undefined) throw new Error("This browser is not installed any more");
     return allowing(realpathSync(program), process.getuid?.() ?? 0);
@@ -413,9 +418,9 @@ export class WebPages {
     await Promise.all(ids.map((id) => this.#endBrowser(id)));
   }
 
-  #tellBlocked(isBlocked: boolean): void {
-    if (this.#isBlocked === isBlocked) return;
-    this.#isBlocked = isBlocked;
+  #tellBlocked(blocked: "right" | "libraries" | undefined): void {
+    if (this.#blocked === blocked) return;
+    this.#blocked = blocked;
     this.#onChange();
   }
 
@@ -1846,12 +1851,13 @@ export class WebPages {
     if (!isOwn) await process.start();
     else {
       await process.start().catch((error: unknown) => {
-        this.#tellBlocked(error instanceof NotAllowed);
+        const lacks = error instanceof LacksLibraries;
+        this.#tellBlocked(lacks ? "libraries" : error instanceof NotAllowed ? "right" : undefined);
         if (!(error instanceof NotAllowed)) throw error;
         // The tab has a button for it. An agent and `vn desktop` have only this.
         throw new Error(`${error.message}. Allow it there once: ${this.allowing}`, { cause: error });
       });
-      this.#tellBlocked(false);
+      this.#tellBlocked(undefined);
       await process.send("Veynode.downloads", { folder: this.#files.downloads });
       await this.#tellOutside(process);
       return running;

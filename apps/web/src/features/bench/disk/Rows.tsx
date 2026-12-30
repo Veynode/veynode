@@ -4,12 +4,14 @@ import { useAtom } from "jotai"
 import { CheckIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react"
 import { type CSSProperties, type ReactNode, type Ref, useImperativeHandle, useRef } from "react"
 
+import { MARKS, MarkSign } from "../files/FileRow"
+import type { Mark } from "../files/tree"
 import { KeptList } from "../left"
 import { type Hands, idOf, Item, type ViewHandle } from "./Item"
 import { Name } from "./Name"
 import { NameField } from "./NameField"
 import { orderAtom } from "./shown"
-import { kindOf, nameOf, orderBy, type Row as Entry, type Sort, weightOf } from "./where"
+import { childOf, kindOf, nameOf, orderBy, type Row as Entry, type Sort, SORT_NAMES, weightOf } from "./where"
 
 /** For a finger. A mouse chooses with the item itself. */
 export function Pick({ name, isChosen, onPick }: { name: string; isChosen: boolean; onPick?: () => void }) {
@@ -32,6 +34,8 @@ export function Pick({ name, isChosen, onPick }: { name: string; isChosen: boole
 
 type RowProps = {
   entry: Entry
+  mark?: Mark | undefined
+  isIgnored?: boolean
   isChosen: boolean
   /** The one before it is chosen too, and the one after it: then they are one. */
   isAfter?: boolean
@@ -49,7 +53,18 @@ type RowProps = {
 const INSIDE = 18
 
 /** What of a file is to be seen. Its presses are the list's. */
-function Row({ entry, isChosen, isAfter, isBefore, isBare = false, title, onPick, onUnfold }: RowProps) {
+function Row({
+  entry,
+  mark,
+  isIgnored,
+  isChosen,
+  isAfter,
+  isBefore,
+  isBare = false,
+  title,
+  onPick,
+  onUnfold,
+}: RowProps) {
   const { name, folder, bytes, changed, hidden, depth = 0, isOpen = false } = entry
   return (
     <div
@@ -57,7 +72,7 @@ function Row({ entry, isChosen, isAfter, isBefore, isBare = false, title, onPick
       data-chosen={isChosen ? "" : undefined}
       data-after={isAfter ? "" : undefined}
       data-before={isBefore ? "" : undefined}
-      data-hidden={hidden ? "" : undefined}
+      data-hidden={hidden || isIgnored ? "" : undefined}
       data-bare={isBare ? "" : undefined}
       style={depth > 0 ? ({ "--in": `${depth * INSIDE}px` } as CSSProperties) : undefined}
     >
@@ -80,7 +95,10 @@ function Row({ entry, isChosen, isAfter, isBefore, isBare = false, title, onPick
         </button>
       )}
       <Sticker kind={folder ? "folder" : fileSticker(name)} size={22} flat={false} />
-      <span data-part="name">{title ?? <Name name={name} />}</span>
+      <span data-part="name" className={mark && MARKS[mark].look}>
+        {title ?? <Name name={name} />}
+      </span>
+      {mark && <MarkSign mark={mark} />}
       {isBare ? (
         folder && <ChevronRightIcon data-part="into" aria-hidden />
       ) : (
@@ -124,6 +142,8 @@ export function DiskRows({
         items={entries.map((entry, i) => ({
           ...entry,
           id: entry.name,
+          mark: hands.marks.get(childOf(hands.folder.path, entry.name)),
+          isIgnored: hands.ignored.has(childOf(hands.folder.path, entry.name)),
           isChosen: names.has(entry.name),
           ...(names.has(entry.name) && {
             isAfter: i > 0 && names.has(entries[i - 1]!.name),
@@ -140,10 +160,12 @@ export function DiskRows({
           optionId: (name) => idOf(hands, name),
         }}
       >
-        {({ isChosen, isAfter = false, isBefore = false, isNaming, to, id: name, ...entry }) => (
+        {({ mark, isIgnored, isChosen, isAfter = false, isBefore = false, isNaming, to, id: name, ...entry }) => (
           <Item entry={entry} hands={hands}>
             <Row
               entry={entry}
+              mark={mark}
+              isIgnored={isIgnored}
               isChosen={isChosen}
               isAfter={isAfter}
               isBefore={isBefore}
@@ -153,7 +175,7 @@ export function DiskRows({
                   to !== undefined ? (
                     <Name name={to} />
                   ) : (
-                    <NameField name={name} onName={hands.onName} />
+                    <NameField name={name} written={hands.written} onName={hands.onName} />
                   )
                 ) : undefined
               }
@@ -167,7 +189,6 @@ export function DiskRows({
   )
 }
 
-export const SORT_NAMES: Record<Sort, string> = { name: "Name", changed: "Date modified", size: "Size", kind: "Kind" }
 const PARTS: [Sort, part: string][] = [
   ["name", "name"],
   ["changed", "when"],

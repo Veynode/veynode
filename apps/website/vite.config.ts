@@ -162,7 +162,8 @@ const chat: Plugin = {
 };
 
 export default defineConfig({
-  build: { outDir: out, assetsDir: "scripts" },
+  // The website is for whoever comes, also on an old iPad. The app in it is not (src/scene/frames.ts).
+  build: { outDir: out, assetsDir: "scripts", target: ["es2020", "safari15"] },
   plugins: [
     tanstackStart({
       prerender: { enabled: true, crawlLinks: false },

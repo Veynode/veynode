@@ -129,7 +129,7 @@
   user-select: none;
 }
 
-@media (width < 768px) {
+@media (width < 744px) {
   [data-slot="sheet-area"],
   [data-slot="sheet-pressed"] {
     font-size: 15px;

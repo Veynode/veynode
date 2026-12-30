@@ -2,7 +2,8 @@ import { type RefObject, useEffect, useEffectEvent, useState } from "react"
 
 import { fingerEnds } from "../../../shell/finger-ends"
 import { isMac } from "../../../shell/shortcuts"
-import { fillField } from "../../../shell/soft-keyboard"
+import { glideAlone } from "../../../shell/pad/glide"
+import { fillField, hideKeyboard } from "../../../shell/soft-keyboard"
 import { fingersOn, type Point } from "./fingers"
 import type { Keys } from "./in-page"
 import { modifiersOf, pressOf, softPressOf } from "./keys"
@@ -142,11 +143,44 @@ export function useRemoteInput({
     let byFinger = false
     const isFinger = (e: PointerEvent) => e.pointerType === "touch" || page.isTouched
 
+    const isCoarse = matchMedia("(pointer: coarse)").matches
+    /**
+     * A mouse or a pen: what is typed goes to the page. On a tablet it may have no keyboard, and the one on the screen
+     * is only for a field.
+     */
+    const takeKeys = (e: PointerEvent) => {
+      const el = field.current
+      if (!el) return
+      const known = isCoarse ? page.fieldIn(at(e)) : undefined
+      if (known) keysFor(el, known.keys)
+      else if (isCoarse) hideKeyboard(el)
+      el.focus({ preventScroll: true })
+      if (!isCoarse || known) return
+      page.isFieldAt(at(e)).then(
+        (is) => {
+          if (!is || document.activeElement !== el) return
+          keysFor(el, page.view().keys)
+          el.focus({ preventScroll: true })
+        },
+        () => {},
+      )
+    }
+
     const down = (e: PointerEvent) => {
+      glides.stop()
       if (pads && e.pointerType === "touch") return
       el.setPointerCapture(e.pointerId)
       settle()
       byFinger = e.pointerType === "touch"
+      if (isFinger(e) && e.pointerType !== "touch" && e.button !== 0) {
+        // As a finger it would press what it is on.
+        e.preventDefault()
+        if (e.button !== 2) return
+        // Its menu comes there.
+        page.clickedAt = { x: e.clientX, y: e.clientY }
+        for (const type of ["mousePressed", "mouseReleased"]) mouse(type, e, { button: "right", clickCount: 1 })
+        return takeKeys(e)
+      }
       if (isFinger(e)) {
         page.clickedAt = undefined
         setTouched(e.pointerType === "touch")
@@ -171,13 +205,13 @@ export function useRemoteInput({
         touch("touchStart", e.timeStamp)
         letGo()
         if (e.pointerType === "touch" && fingers.points().length === 1) hold(e)
-        if (e.pointerType !== "touch") field.current?.focus({ preventScroll: true })
+        if (e.pointerType !== "touch") takeKeys(e)
         return
       }
       e.preventDefault()
       page.clickedAt = { x: e.clientX, y: e.clientY }
       setTouched(false)
-      field.current?.focus({ preventScroll: true })
+      takeKeys(e)
       const isNear = Math.hypot(e.clientX - last.x, e.clientY - last.y) < CLICKS_PX && e.timeStamp - last.at < CLICKS_MS
       last = { x: e.clientX, y: e.clientY, at: e.timeStamp, times: isNear ? last.times + 1 : 1 }
       mouse("mousePressed", e, { button: BUTTONS[e.button] ?? "left", clickCount: last.times })
@@ -215,22 +249,36 @@ export function useRemoteInput({
     const click = () => {
       if (willWrite) {
         isGuess = true
+        // A mouse may have been there before.
+        if (field.current?.inputMode === "none") keysFor(field.current, page.view().keys)
         field.current?.focus({ preventScroll: true })
       }
       if (byFinger) page.tapped()
     }
     let [rollX, rollY] = [0, 0]
-    const wheel = (e: WheelEvent) => {
-      e.preventDefault()
-      const unit = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : LINE_PX
-      rollX += e.deltaX * unit
-      rollY += e.deltaY * unit
+    let wheeled: WheelEvent | undefined
+    const roll = (x: number, y: number) => {
+      const e = wheeled!
+      rollX += x
+      rollY += y
       rolled = () => {
         const roll = { type: "mouseWheel", ...at(e), modifiers: held(e), deltaX: rollX, deltaY: rollY }
         page.tell("Input.dispatchMouseEvent", roll)
         ;[rollX, rollY] = [0, 0]
       }
       soon()
+    }
+    // The trackpad of a tablet says nothing more once the fingers have left it.
+    const glides = glideAlone(roll)
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault()
+      wheeled = e
+      const inPixels = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL
+      // With Control it may zoom, and that is not to go on.
+      if (isCoarse && inPixels && !e.ctrlKey && !e.metaKey) return glides.by(e.deltaX, e.deltaY)
+      glides.stop()
+      const unit = inPixels ? 1 : LINE_PX
+      roll(e.deltaX * unit, e.deltaY * unit)
     }
     const menu = (e: Event) => e.preventDefault()
     el.addEventListener("pointerdown", down)
@@ -241,6 +289,7 @@ export function useRemoteInput({
     el.addEventListener("wheel", wheel, { passive: false })
     el.addEventListener("contextmenu", menu)
     return () => {
+      glides.stop()
       cancelAnimationFrame(moving)
       letGo()
       ends.end()
@@ -344,6 +393,9 @@ export function useRemoteInput({
 
   return {
     offersKeys: active && touched && inField && !isWriting,
-    writes: () => field.current?.focus({ preventScroll: true }),
+    writes: () => {
+      keysFor(field.current, keys)
+      field.current?.focus({ preventScroll: true })
+    },
   }
 }

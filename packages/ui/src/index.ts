@@ -72,6 +72,7 @@ export * from "./face/GroupFace"
 export * from "./face/AvatarPicker"
 
 // Diffs: an edit, line by line. And a file.
+export * from "./diff/code-theme"
 export * from "./diff/CodeEditor"
 export * from "./diff/CodeLine"
 export * from "./diff/line-diff"
@@ -113,4 +114,5 @@ export {
   whenOf,
 } from "./lib/times"
 export { useChoice } from "./hooks/use-choice"
-export { MOBILE_BREAKPOINT, SmallScreen, useIsMobile, useMediaQuery } from "./hooks/use-mobile"
+export { useCloseRequest } from "./hooks/use-close-request"
+export { MOBILE_BREAKPOINT, SmallScreen, useIsMobile, useIsMobileOnceClosed, useMediaQuery } from "./hooks/use-mobile"

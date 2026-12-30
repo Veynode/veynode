@@ -281,12 +281,13 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
    1600 nits (PQ), and so little of it is laid over the glass, under the words, that it stays white when the screen has no
    light to spare. A JPEG with a gain map is only white in a background of Safari's. No simulator and no ordinary
    screenshot shows any of it. The dark paper's glass needs none. */
-@media (dynamic-range: high) and (width < 48rem) {
+@media (dynamic-range: high) and (width < 744px) {
   html:not(.dark)
     :is(
       [data-over-talk="capsules"] button,
       [data-slot="chat-compose"] [data-slot="composer"]:not([data-dropping]),
-      [data-slot="scroll-to-end"]:not([data-news])
+      [data-slot="scroll-to-end"]:not([data-news]),
+      [data-glass-rim]
     )::before {
     content: "";
     position: absolute;
@@ -729,6 +730,121 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
       object-fit: cover;
       object-position: left top;
     }
+  }
+}
+/* Several files that were sent: a pile, and what it fans out to. */
+[data-slot="sent-pile"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: min(100%, 320px);
+  padding-left: 10px;
+  border-radius: var(--corner-card);
+  background: var(--muted);
+  text-align: left;
+}
+[data-slot="sent-pile-stickers"] {
+  display: grid;
+  flex: none;
+
+  > * {
+    grid-area: 1 / 1;
+  }
+  > :nth-child(1) {
+    z-index: 2;
+  }
+  > :nth-child(2) {
+    z-index: 1;
+    translate: 5px -1px;
+    rotate: 14deg;
+  }
+  > :nth-child(3) {
+    translate: -4px -2px;
+    rotate: -14deg;
+  }
+}
+/* The nearest to the pile is its first file. Each comes out of the pile, a little after the one before, and leans more. */
+[data-slot="sent-fan"] {
+  --turn: 1;
+  --widest: min(320px, 100vw - 32px);
+  display: flex;
+  flex-direction: column-reverse;
+  max-width: var(--widest);
+  transition: opacity var(--dur-pop-out) var(--ease-in);
+
+  &[data-side="bottom"] {
+    --turn: -1;
+    flex-direction: column;
+  }
+  &[data-ending-style] {
+    opacity: 0;
+  }
+  > * {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 44px;
+    flex: none;
+    width: fit-content;
+    max-width: calc(var(--widest) - var(--i) * var(--i) * 1.4px);
+    padding-left: 7px;
+    text-align: left;
+    transform-origin: 26px 50%;
+    translate: calc(var(--i) * var(--i) * 1.4px) 0;
+    rotate: calc(var(--i) * var(--turn) * 1.7deg);
+    transition:
+      translate var(--dur-travel) var(--ease-spring) calc(var(--i) * 20ms),
+      rotate var(--dur-travel) var(--ease-spring) calc(var(--i) * 20ms),
+      opacity var(--dur-tint) calc(var(--i) * 20ms);
+  }
+  &:is([data-starting-style], [data-ending-style]) > * {
+    translate: 0 calc((var(--i) + 1) * var(--turn) * 44px);
+    rotate: 0deg;
+    opacity: 0;
+  }
+  &[data-ending-style] > * {
+    transition-duration: var(--dur-pop-out);
+    transition-delay: 0s;
+    transition-timing-function: var(--ease-in);
+  }
+  > * > span {
+    overflow: hidden;
+    padding: 4px 11px;
+    border-radius: var(--corner-round);
+    background: var(--popover);
+    box-shadow: var(--shadow-float);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &[data-list] {
+    flex-direction: column;
+    max-height: min(var(--available-height), 420px);
+    overflow-y: auto;
+    padding: 4px 8px 4px 0;
+    border-radius: var(--corner-panel);
+    background: var(--popover);
+    box-shadow: var(--shadow-float);
+    > * {
+      translate: none;
+      rotate: none;
+      max-width: 100%;
+      transition: none;
+    }
+    > * > span {
+      background: none;
+      box-shadow: none;
+    }
+  }
+}
+@media (hover: hover) {
+  [data-slot="sent-pile"]:hover {
+    background: var(--surface-2);
+  }
+  [data-slot="sent-fan"] > button:hover > span {
+    background: var(--primary);
+    color: var(--primary-foreground);
   }
 }
 /* A video: a picture out of it, up to 480 by 320px or 320 by 480px, and its name. The numbers are those of video-room.ts. */
@@ -1245,6 +1361,10 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
 
   &[data-room] {
     height: 32px;
+  }
+  /* The talk goes up for the new prompt in the same frame: that is one glide, and not two against each other. */
+  &[data-given-back] {
+    transition: none;
   }
   &:not([data-shown]) {
     pointer-events: none;
@@ -2082,7 +2202,7 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
   margin-top: 12px;
   /* So the talk is as high as when they are in it, and nothing moves as they are read. */
   &:last-child {
-    margin-bottom: -8px;
+    margin-bottom: calc(-8px - var(--finger)); /* the buttons under them are higher for one */
   }
 }
 [data-slot="waiting-prompts"] [data-slot="bubble-content"] {
@@ -2158,6 +2278,9 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
    the button above that. */
 [data-slot="transcript-viewport"] {
   scroll-padding: var(--title-inset, 0px) 0 calc(var(--composer-inset, 0px) + var(--talk-below, 0px) + 56px);
+  @variant max-md {
+    scroll-padding-bottom: calc(var(--composer-inset, 0px) + var(--talk-below, 0px) + 60px);
+  }
 }
 /* No row reads it. As it changes in each frame while the shelf rises, all that is in the rows would get new styles. */
 [data-row] {
@@ -2219,6 +2342,10 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
   gap: 0;
   width: fit-content;
   margin-inline: auto;
+  @variant max-md {
+    height: 40px;
+    padding-inline: 9px;
+  }
   & > svg {
     border-radius: var(--corner-round);
     transition:

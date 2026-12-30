@@ -1,7 +1,7 @@
 import type { RefObject } from "react"
 
 import { type Box, type Drop, type Held, isIn, useDropZone, within } from "./carry"
-import { type Side, sideAt } from "./split"
+import { BELOW_SHARE, type Side, sideAt } from "./split"
 
 /** To a pane, or to a new one on that side of it. */
 export type PlaceInBench = { pane: number; side?: Side }
@@ -22,6 +22,7 @@ export function useBenchZone({
   panes,
   sidesOf,
   onLand,
+  under,
 }: {
   /** What the strips call a tab that is held. Undefined: it is not one of these. */
   idOf: (held: Held) => string | undefined
@@ -30,14 +31,27 @@ export function useBenchZone({
   /** Where a pane can be split for this tab. */
   sidesOf: (tab: string, pane: number) => Side[]
   onLand: (tab: string, to: PlaceInBench) => void
+  /** Under the chat: where the pane there is drawn, and what becomes of a tab at the chat's lower edge if there is none. */
+  under?: { host: HTMLElement | null; onLand: ((tab: string) => void) | undefined }
 }): void {
   useDropZone("bench", (held, point) => {
     const id = idOf(held)
     if (id === undefined) return undefined
-    const over = [...(panes.current?.querySelectorAll<HTMLElement>("[data-pane]") ?? [])].find((one) =>
-      isIn(point, one.getBoundingClientRect()),
-    )
-    if (!over) return undefined
+    const over = [panes.current, under?.host]
+      .flatMap((box) => [...(box?.querySelectorAll<HTMLElement>("[data-pane]") ?? [])])
+      .find((one) => isIn(point, one.getBoundingClientRect()))
+    if (!over) {
+      const chat = under?.onLand && under.host?.parentElement?.getBoundingClientRect()
+      if (!chat || !isIn(point, chat) || point.y < chat.bottom - chat.height / 3) return undefined
+      const height = chat.height * BELOW_SHARE
+      return {
+        key: "bench below",
+        look: "room",
+        box: within({ left: chat.left, top: chat.bottom - height, width: chat.width, height }),
+        leaves: false,
+        land: () => under.onLand?.(id),
+      }
+    }
     const pane = Number(over.dataset.pane)
     const drop = (to: PlaceInBench, box: Box): Drop => ({
       key: ["bench", pane, to.side].join(" "),

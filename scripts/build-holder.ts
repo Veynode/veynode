@@ -41,7 +41,8 @@ const COMPUTER_USE: Holder = {
   name: "Veynode Computer Use",
   id: "com.veynode.computer-use",
   revision: 1,
-  refuses: `strcmp(name, "relay-engine") != 0 && strcmp(name, "agent-desktop") != 0 &&
+  // \`window-video\` came later, without a new revision: one that was installed before refuses it.
+  refuses: `strcmp(name, "relay-engine") != 0 && strcmp(name, "agent-desktop") != 0 && strcmp(name, "window-video") != 0 &&
       strncmp(name, "agent-desktop-darwin-", 21) != 0`,
   permissions: String.raw`static int check(const char *permission) {
   if (strcmp(permission, "screen_recording") == 0) return CGPreflightScreenCaptureAccess() ? 0 : 1;

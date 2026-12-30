@@ -14,7 +14,11 @@ function folder(...files: string[]): string {
   return root;
 }
 const find = async (text: string, root: string, most?: number) => {
-  const { found, ...rest } = await findOnDisk(text, { root, ...(most !== undefined && { most }) });
+  const about = { root, ...(most !== undefined && { most }) };
+  let all = await findOnDisk(text, about);
+  // On a busy computer the first answer comes before all is read.
+  while (all.goesOn) all = await findOnDisk(text, { ...about, again: true });
+  const { found, ...rest } = all;
   return {
     ...rest,
     found: found.map(({ path, folder: isFolder }) => path.slice(root.length + 1) + (isFolder ? "/" : "")),

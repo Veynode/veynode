@@ -19,7 +19,7 @@ import { useText } from "./use-text"
 export function ChatFile({ file, defaultOpen }: { file: File; defaultOpen: boolean }) {
   const { path, isNew, added, deleted, version } = file
   const read = useCallback(() => readEdits(path), [path])
-  const { text, current, open, busy, toggle } = useText(read, version, defaultOpen)
+  const { text, current, open, busy, toggle } = useText(`chat ${path}`, read, version, defaultOpen)
   const edits = useMemo(
     () =>
       text === undefined || text instanceof Error
@@ -42,7 +42,7 @@ export function ChatFile({ file, defaultOpen }: { file: File; defaultOpen: boole
     counted(path, version, { added: sum("additions"), deleted: sum("deletions") })
   }, [current, edits, path, version])
   return (
-    <Collapsible data-slot="file-diff" aria-busy={busy} open={open} onOpenChange={toggle}>
+    <Collapsible data-slot="file-diff" data-path={path} aria-busy={busy} open={open} onOpenChange={toggle}>
       <FileMenu file={{ path, kind: isNew ? "new" : "changed" }} scope="chat" row={<div data-slot="file-diff-row" />}>
         <FileDiffHeader path={path} kind={isNew ? "new" : undefined} additions={added} deletions={deleted} />
       </FileMenu>

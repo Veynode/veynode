@@ -4,13 +4,13 @@ import { Button, DialogDescription, DialogHeader, DialogTitle } from "@veynode/u
 import { useSetAtom } from "jotai"
 
 import { accountQuery, newRecoveryCode } from "../../shell/account"
-import { CodeToo, PasswordField } from "../../shell/Labeled"
 import { useAccountChange } from "./InAccount"
+import { OwnPassword } from "./OwnPassword"
 import { passwordIn, Whose } from "../../shell/Whose"
 
 /** Another recovery code, for whoever has lost the last one. */
 export const RecoveryCodeDialog: OverlayComponent = ({ close }) => {
-  const { email = "" } = useQuery(accountQuery).data ?? {}
+  const { email = "", passwordOff } = useQuery(accountQuery).data ?? {}
   const setCode = useSetAtom(newRecoveryCode)
   // Not shown here: a tap beside the dialog would lose it, when the old one is good for nothing any more.
   const making = useAccountChange("account/recovery_code", ({ code }) => {
@@ -22,7 +22,9 @@ export const RecoveryCodeDialog: OverlayComponent = ({ close }) => {
       <DialogHeader>
         <DialogTitle>Make a new recovery code?</DialogTitle>
         <DialogDescription>
-          It opens your account if you forget the password, which is asked for once more now. The old one stops working.
+          {passwordOff
+            ? "It takes the place of the one you have, which is asked for once more now."
+            : "It opens your account if you forget the password, which is asked for once more now. The old one stops working."}
         </DialogDescription>
       </DialogHeader>
       <form
@@ -33,8 +35,7 @@ export const RecoveryCodeDialog: OverlayComponent = ({ close }) => {
         }}
       >
         <Whose email={email} />
-        <PasswordField autoComplete="current-password" enterKeyHint="done" required />
-        <CodeToo />
+        <OwnPassword enterKeyHint="done" />
         <Button type="submit" size="lg" busy={making.isPending}>
           Make one
         </Button>

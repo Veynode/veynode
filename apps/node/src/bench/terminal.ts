@@ -3,7 +3,7 @@ import type { Subprocess } from "bun";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 
-import { isWindows, outside, shellCommand } from "../programs";
+import { isWindows, outside, ownEnvironment, shellCommand } from "../programs";
 import { Hidden } from "./hidden";
 import { plainText } from "./plain-text";
 import { type Grid, Tail } from "./tail";
@@ -417,7 +417,7 @@ const clock = () => Date.now() * 4096;
 const environment = () => ({
   // A service has none, and then programs do not print letters outside ASCII.
   LANG: process.platform === "linux" ? "C.UTF-8" : "en_US.UTF-8",
-  ...process.env,
+  ...ownEnvironment(),
   TERM: "xterm-256color",
   COLORTERM: "truecolor",
   // The emulator that draws it, of @wterm/ghostty. Programs go by the name: in a terminal it does not know Claude Code

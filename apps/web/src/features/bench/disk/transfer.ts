@@ -458,9 +458,10 @@ export function goesOut({ from, paths }: Held): boolean {
 }
 const MOST_OUT = 5000
 
-/** They are lifted, and may be dragged out of the window. */
-export function dragSoon(held: Held): void {
-  if (goesOut(held)) void hereNow()!.node.request("disk/drag_soon", {}).catch(tell)
+/** They are lifted, and may be dragged out of the window. Without `held`: it looks as if there will be some. */
+export function dragSoon(held?: Held): void {
+  const here = hereNow()
+  if (held ? goesOut(held) : here?.view.dragsOut) void here!.node.request("disk/drag_soon", {}).catch(tell)
 }
 
 /**

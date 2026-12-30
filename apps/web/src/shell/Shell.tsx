@@ -1,8 +1,16 @@
 import { CatchBoundary } from "@tanstack/react-router"
 import { useAtom } from "jotai"
-import type { ComponentProps, ReactNode } from "react"
+import { type ComponentProps, type ReactNode, type RefObject, useEffect, useEffectEvent, useRef } from "react"
 import { LonePage, renderPage, SplitView, StackView, useMode, useStackState } from "@veynode/navigation/react"
-import { highlightInWorker, Sidebar, SidebarInset, SidebarProvider, SidebarResizer, sidebarSize } from "@veynode/ui"
+import {
+  highlightInWorker,
+  Sidebar,
+  SidebarInset,
+  SidebarProvider,
+  SidebarResizer,
+  sidebarSize,
+  useCloseRequest,
+} from "@veynode/ui"
 
 import type { Slot } from "../navigation"
 import { Logo } from "./Logo"
@@ -10,10 +18,12 @@ import { later } from "./later"
 import { NotFound } from "./Lost"
 import { PageError } from "./Page"
 import { Sheet } from "./Sheet"
-import { sidebarOpenAtom } from "./sidebar-open"
+import { SidebarToggle } from "./SidebarToggle"
+import { useListOverPage, useSidebarOpen, useTouched } from "./sidebar-open"
 import { useFit } from "./use-fit"
 import { orElse, savedAtom } from "./use-saved"
 import { useFlyIn } from "./use-fly-in"
+import { useSidebarSwipe } from "./use-sidebar-swipe"
 import { useStrayFiles } from "./use-stray-files"
 
 highlightInWorker()
@@ -30,7 +40,7 @@ const sidebarWidthAtom = savedAtom("sidebar-width", orElse<number>(sidebarSize.d
 export function Shell() {
   const wide = useMode() === "split"
   const [sidebarWidth, setSidebarWidth] = useAtom(sidebarWidthAtom)
-  const [sidebarOpen, setSidebarOpen] = useAtom(sidebarOpenAtom)
+  const [sidebarOpen, setSidebarOpen] = useSidebarOpen()
   useFit()
   useStrayFiles()
   useFlyIn(wide)
@@ -80,12 +90,51 @@ function WindowBar() {
   )
 }
 
+/** Escape puts the sidebar away that lies over the page. What is open over it, such as a menu, hears of it alone. */
+function useEscape(frame: RefObject<HTMLElement | null>, active: boolean, onEscape: () => void) {
+  const escape = useEffectEvent(onEscape)
+  useEffect(() => {
+    if (!active) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
+      const at = e.target as Element
+      const isUnder = at.closest('[data-slot="sidebar-inset"]') !== null
+      // In the page under it the key would stop the agent. In the list a title that is written has it first.
+      if (isUnder ? e.eventPhase !== Event.CAPTURING_PHASE : e.eventPhase === Event.CAPTURING_PHASE) return
+      if (at !== document.body && !frame.current?.contains(at)) return
+      e.preventDefault()
+      if (isUnder) e.stopPropagation()
+      escape()
+    }
+    document.addEventListener("keydown", onKey, true)
+    document.addEventListener("keydown", onKey)
+    return () => {
+      document.removeEventListener("keydown", onKey, true)
+      document.removeEventListener("keydown", onKey)
+    }
+  }, [active, frame])
+}
+
 /** Not the bench: what is in its tabs begins by being mounted. */
 const PREPARED = ["main"]
 
 /** `children` goes on the sidebar's edge; the rest is the sidebar's state. */
-function WideFrame({ children, ...sidebar }: ComponentProps<typeof SidebarProvider>) {
-  const { notFound } = useStackState()
+function WideFrame({
+  children,
+  open,
+  onOpenChange,
+}: Required<Pick<ComponentProps<typeof SidebarProvider>, "children" | "open" | "onOpenChange">>) {
+  const { notFound, overlays } = useStackState()
+  const isTouched = useTouched()
+  const isOver = useListOverPage()
+  const isAlone = isTouched && (isOver || !open)
+  const putAway = () => onOpenChange(false)
+  const frame = useRef<HTMLDivElement>(null)
+  // Not under a dialog, which is in the history: Back would close this one first.
+  const isInFront = isOver && open && overlays.length === 0
+  useCloseRequest(isInFront, putAway)
+  useEscape(frame, isInFront, putAway)
+  useSidebarSwipe(frame, { active: isTouched, isOver, open, onOpenChange })
   return (
     <SplitView
       style={{ height: "var(--stack-window)" }}
@@ -93,13 +142,36 @@ function WideFrame({ children, ...sidebar }: ComponentProps<typeof SidebarProvid
       prepares={PREPARED}
       layout={({ list, main, bench }: { [slot in Slot]?: ReactNode }, entries) => (
         // `h-full`, not a screen height: the view gives the keyboard its room, and this follows.
-        <SidebarProvider className="h-full min-h-0" {...sidebar}>
+        <SidebarProvider ref={frame} className="relative h-full min-h-0" open={open} onOpenChange={onOpenChange}>
           <WindowBar />
-          <Sidebar variant="inset" collapsible="icon">
+          {isOver && (
+            // There before it is needed and after, so that it comes and goes with the list.
+            <button
+              type="button"
+              data-slot="sidebar-scrim"
+              data-open={open ? "" : undefined}
+              inert={!open}
+              aria-label="Hide the sidebar"
+              onClick={putAway}
+            />
+          )}
+          {/* One for both, that stays where it is while the list and the page move under it. */}
+          {isTouched && <SidebarToggle isLow={!isAlone} />}
+          <Sidebar
+            variant="inset"
+            collapsible={isTouched ? "offcanvas" : "icon"}
+            // What it was opened for is found.
+            onClick={(e) =>
+              isOver &&
+              (e.target as Element).closest('a, [data-slot="sidebar-menu-button"], [data-leads]') !== null &&
+              putAway()
+            }
+          >
+            {isTouched && <div data-slot="sidebar-line" />}
             {list}
             {children}
           </Sidebar>
-          <SidebarInset className="min-h-0 overflow-hidden">
+          <SidebarInset className="min-h-0 overflow-hidden" data-alone={isAlone ? "" : undefined}>
             {notFound ? <NotFound /> : <Sheet page={entries.main?.key} main={main} bench={bench} />}
           </SidebarInset>
         </SidebarProvider>

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- iPhone, an app on the home screen: back from another app the field no longer lies under the bar with the arrows and ✓ where iOS brings only that and not the keyboard that was there before.
+- iPad: after a turn, and in a window smaller than the screen, the room stays that of the bar of a hardware keyboard where iPadOS 27.3 tells a wrong height of it. In such a window the field may get the focus anew to have the height told again, which the page does not hear of.
+- iPad: turned with the keyboard on the screen up, the field loses the focus, which the page does not hear of until the person goes elsewhere. `writesIn()` is the field meanwhile.
+- `hasScreenKeys()`: as `typesOnScreen()`, but false too with a hardware keyboard while the height in a window of an iPad is in doubt.
+- Android: the divider of a split screen is not taken for a keyboard, and a turn with the keyboard up leaves no wrong height behind. `turnedRest()` is the pure function for it.
+
 ## 0.1.1
 
 - iPad: no empty strip over the bar of a hardware keyboard once it takes the place of the keyboard on the screen. iPadOS 27.3 then tells some 40 to 80 px more than the bar takes. In a window smaller than the screen nothing changed.

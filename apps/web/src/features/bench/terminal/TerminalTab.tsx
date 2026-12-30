@@ -10,8 +10,9 @@ import { unsent } from "../../../data/unsent"
 import { isGlobal, useAppNavigator } from "../../../navigation"
 import { Empty } from "../../../shell/Page"
 import { ConnectionLine } from "../../../shell/ConnectionLine"
-import { isSteppingTabs } from "../../../shell/keys-free"
+import { areKeysComing, hasMouse, isSteppingTabs } from "../../../shell/keys-free"
 import { newsOf } from "../../../shell/reach"
+import { useTerminalTheme } from "../../../shell/editor-theme"
 import { terminalLook } from "../../../shell/terminal-look"
 import type { Terminal } from "../../../data/terminals"
 import { paramOf } from "../tab-menu"
@@ -54,7 +55,8 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
   // The other computers' look like this one's.
   const config = useNode().config.terminal
   // Before the browser moves what is scrolled in it.
-  useLayoutEffect(() => screen?.themeChanged(), [screen, config])
+  const { theme, isComing } = useTerminalTheme()
+  useLayoutEffect(() => screen?.themeChanged(), [screen, config, theme])
 
   useLayoutEffect(() => {
     const { transition, search } = navigator.getState()
@@ -127,10 +129,11 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
   return (
     <div
       data-slot="shell"
-      {...terminalLook(config)}
+      {...terminalLook(config, theme)}
       // A tap in it is for the terminal, which has the keyboard.
       data-keyboard-keep=""
-      className="[container-type:size] flex min-h-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)]"
+      // Not first in other colours. It keeps the focus.
+      className={`[container-type:size] flex min-h-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)] ${isComing ? "opacity-0" : ""}`}
     >
       <div ref={place} data-takes-keys="" className="relative min-h-0 flex-1 overflow-clip">
         {!screen && <Spinner className="absolute inset-0 m-auto" />}
@@ -178,7 +181,7 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
 }
 
 /** Typing is the one thing to do here. But on a phone it would bring up the keyboard. */
-const wantsKeys = () => matchMedia("(pointer: fine)").matches && !isSteppingTabs()
+const wantsKeys = () => hasMouse() && !isSteppingTabs() && !areKeysComing()
 
 type Key = {
   key: string

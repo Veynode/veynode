@@ -2,6 +2,15 @@ import { parseArgs } from "node:util";
 
 /** What was typed is wrong. It ends with 2. */
 export class Usage extends Error {}
+/** It could not be done, and a script is to tell why by the number. */
+export class Failed extends Error {
+  constructor(
+    message: string,
+    readonly code: number,
+  ) {
+    super(message);
+  }
+}
 
 const flag = { type: "boolean" } as const;
 const text = { type: "string" } as const;
@@ -20,6 +29,13 @@ const OPTIONS = {
   erase: flag,
   yes: { ...flag, short: "y" },
   help: { ...flag, short: "h" },
+  agent: text,
+  cwd: text,
+  model: text,
+  mode: text,
+  on: text,
+  wait: flag,
+  all: flag,
 } as const;
 type Option = keyof typeof OPTIONS;
 export type Options = { [Name in Option]?: (typeof OPTIONS)[Name]["type"] extends "string" ? string : boolean };
@@ -35,6 +51,7 @@ const COMMANDS = {
   login: ["name", "server", "host-only", "no-open", "yes"],
   logout: ["yes"],
   uninstall: ["erase", "yes"],
+  chat: ["agent", "cwd", "model", "mode", "on", "wait", "all", "json"],
   version: [],
   help: [],
   // Not for a person: see main.ts.
@@ -53,6 +70,7 @@ type Name = keyof typeof COMMANDS;
 /** The others take no words, only options. */
 const WITH_WORDS: string[] = [
   "login",
+  "chat",
   "help",
   "environment",
   "terminals",

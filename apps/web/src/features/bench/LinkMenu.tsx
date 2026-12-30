@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from "react"
 
 import { useAppNavigator } from "../../navigation"
 import { type AskedLink, askedLinkAtom } from "./asked-link"
-import { OUTSIDE, openOutside, useWaysOut } from "./links"
+import { openOutside, outsideName, useWaysOut } from "./links"
 import { useOpenTab } from "./use-tabs"
 
 /** Asks where a link is to be opened: at the link, and on a phone in a dialog. There is one for the whole app. */
@@ -106,6 +106,6 @@ function useWays(link: AskedLink) {
       ? [{ name: `Open on ${there.name}`, icon: <GlobeIcon />, go: () => openThere({ kind: "web", url }) }]
       : []),
     ...(inside ? [{ name: "Open in Veynode", icon: <GlobeIcon />, go: () => open({ kind: "web", url }) }] : []),
-    ...(outside ? [{ name: OUTSIDE, icon: <ExternalLinkIcon />, go: () => openOutside(url) }] : []),
+    ...(outside ? [{ name: outsideName(url), icon: <ExternalLinkIcon />, go: () => openOutside(url) }] : []),
   ]
 }

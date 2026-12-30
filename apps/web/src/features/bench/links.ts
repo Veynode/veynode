@@ -4,11 +4,39 @@ import type { MouseEvent } from "react"
 
 import { usePlace, usePlaceAt } from "../../data/node"
 import { isPlaceHeld, type Place } from "../../data/nodes"
+import { isIosApp } from "../../shell/install"
 import { type AskedLink, askedLinkAtom } from "./asked-link"
 import { useOpenTab } from "./use-tabs"
 
-export const OUTSIDE = "Open in my browser"
-export const openOutside = (url: string) => void window.open(url, "_blank", "noopener,noreferrer")
+/** Safari's own address for one with https, and nothing for any other: Safari calls those invalid. */
+export const inSafari = (url: string): string | undefined => (/^https:\/\//i.test(url) ? `x-safari-${url}` : undefined)
+
+export const outsideName = (url: string): string =>
+  isIosApp() && inSafari(url) ? "Open in Safari" : "Open in my browser"
+
+/** An app on the home screen of iOS would show the page in a sheet over itself, so there Safari is asked for by name. */
+export function openOutside(url: string): void {
+  const open = () => void window.open(url, "_blank", "noopener,noreferrer")
+  const safari = isIosApp() ? inSafari(url) : undefined
+  if (!safari) return open()
+  // Apple documents that address nowhere: where nothing comes of it, the sheet does.
+  const left = new AbortController()
+  const { signal } = left
+  const timer = setTimeout(() => {
+    left.abort()
+    open()
+  }, 1500)
+  const leave = () => {
+    clearTimeout(timer)
+    left.abort()
+  }
+  document.addEventListener("visibilitychange", leave, { signal })
+  addEventListener("pagehide", leave, { signal })
+  // iOS may ask first whether to open Safari.
+  addEventListener("blur", leave, { signal })
+  // oxlint-disable-next-line no-restricted-globals -- It leads out of the app, to no page of it.
+  location.href = safari
+}
 
 /** Without what everybody knows: a browser shows an address so too. */
 export const shortAddress = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "").replace(/^([^/?#]+)\/$/, "$1")

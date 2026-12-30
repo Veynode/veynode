@@ -1,4 +1,5 @@
 import { type Leaving, leavingFrom } from "@veynode/chat"
+import { typesOnScreen } from "@veynode/keyboard"
 import { duration } from "@veynode/ui"
 import { flushSync } from "react-dom"
 
@@ -31,14 +32,15 @@ export function takeOver(chat: string, change: () => void): void {
   delete root.dataset.taken
 }
 
-/** Who writes goes on in the composer that comes. Not on a phone, whose keyboard goes away to show the talk. */
+/** Who writes goes on in the composer that comes. Not with a keyboard on the screen, which goes away to show the talk. */
 function writingOn(chat: string, change: () => void): void {
   const before = document.activeElement
   const writes = before instanceof HTMLTextAreaElement && before.dataset.slot === "composer-editor"
   // From the end: what did not arrive comes back before what was written since.
   const behind = writes ? before.value.length - before.selectionEnd : 0
+  const isOnScreen = typesOnScreen()
   flushSync(change)
-  if (!writes || before.isConnected || matchMedia("(pointer: coarse)").matches) return
+  if (!writes || before.isConnected || isOnScreen) return
   const next = document.querySelector<HTMLTextAreaElement>(
     `[data-chat="${CSS.escape(chat)}"] [data-slot="composer-editor"]`,
   )

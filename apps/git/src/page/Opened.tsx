@@ -1,10 +1,11 @@
 import { Button, Selectable, Spinner } from "@veynode/ui"
 import { ArrowLeftIcon } from "lucide-react"
-import { type ReactNode, useEffect, useEffectEvent } from "react"
+import { type ReactNode, useEffect, useEffectEvent, useRef } from "react"
 
 import type { GitChanges } from "../git"
 import { Counts } from "./Bar"
 import { ChangedFile } from "./ChangedFile"
+import { useKeptPlace } from "./kept-place"
 import { type Deed, MoreMenu } from "./MoreMenu"
 import { areSmall } from "./open-files"
 import { readSelection } from "./selection"
@@ -34,6 +35,8 @@ type OpenedProps = {
 export function Opened(props: OpenedProps) {
   const { name, title, label, back, side, detail, deeds, busy, path, onAdd, onClose, children } = props
   const close = useEffectEvent(onClose)
+  const area = useRef<HTMLDivElement>(null)
+  useKeptPlace(area, side, true)
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       // An open menu or dialog closes first.
@@ -57,6 +60,7 @@ export function Opened(props: OpenedProps) {
         {deeds.length > 0 && <MoreMenu title={title} busy={busy} deeds={deeds} />}
       </div>
       <Selectable
+        area={area}
         className="flex flex-col gap-2 overscroll-contain px-3 pb-[calc(12px+var(--inset-bottom))] *:flex-none"
         inset="var(--inset-bottom)"
         read={readSelection}

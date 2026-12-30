@@ -31,12 +31,12 @@ type ConflictFileProps = {
 export function ConflictFile({ file, sides, defaultOpen }: ConflictFileProps) {
   const { path, version } = file
   const read = useCallback(() => ask<GitConflict>("conflict", { path }), [path])
-  const { text, open, busy, toggle } = useText(read, version, defaultOpen)
+  const { text, open, busy, toggle } = useText(`conflict ${path}`, read, version, defaultOpen)
   const [sending, run] = useRun()
   const resolve = (take: GitTake) =>
     run(act("resolve", { path, version: (text as GitConflict | undefined)?.version ?? version, take }))
   return (
-    <Collapsible data-slot="file-diff" aria-busy={busy} open={open} onOpenChange={toggle}>
+    <Collapsible data-slot="file-diff" data-path={path} aria-busy={busy} open={open} onOpenChange={toggle}>
       <FileMenu file={file} scope="uncommitted" row={<div data-slot="file-diff-row" />}>
         <FileDiffHeader path={path} kind="conflict" additions={0} deletions={0} />
       </FileMenu>

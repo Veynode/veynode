@@ -124,10 +124,12 @@ type TouchKeysProps = {
   /** They are down until what it returns is called. */
   onDown: (codes: readonly string[]) => () => void
   onKeyboard: () => void
+  /** Beside the keys, where there is no row of its own for them. */
+  tools?: ReactNode
 }
 
 /** A row under the picture, or a column beside it on a phone on its side. After the keys come the last shortcuts. */
-export function TouchKeys({ system, held, onHold, onPress, onDown, onKeyboard }: TouchKeysProps) {
+export function TouchKeys({ system, held, onHold, onPress, onDown, onKeyboard, tools }: TouchKeysProps) {
   const recent = useAtomValue(recentShortcutsAtom)
   const strip = useRef<HTMLDivElement>(null)
   /** Whether there are more keys on each side: there the row fades. */
@@ -152,7 +154,7 @@ export function TouchKeys({ system, held, onHold, onPress, onDown, onKeyboard }:
       role="group"
       aria-label="Keys"
       // With the keyboard up, Safari takes the taps on the lowest 18px of the page as well.
-      className="hidden flex-none gap-2 px-3 pt-3 pb-2 in-data-keyboard:pb-5 pointer-coarse:flex sideways:absolute sideways:top-3 sideways:right-[calc(var(--stack-inset-right,0px)+12px)] sideways:bottom-3 sideways:flex-col sideways:items-end sideways:justify-end sideways:p-0"
+      className="hidden flex-none gap-2 px-3 pt-3 pb-2 in-data-keyboard:pb-5 low-writing:pt-1.5 pointer-coarse:flex sideways:absolute sideways:top-3 sideways:right-[calc(var(--stack-inset-right,0px)+12px)] sideways:bottom-3 sideways:flex-col sideways:items-end sideways:justify-end sideways:p-0"
     >
       <div
         ref={strip}
@@ -194,6 +196,7 @@ export function TouchKeys({ system, held, onHold, onPress, onDown, onKeyboard }:
           ),
         )}
       </div>
+      {tools}
       <Keycap
         className="mt-px mr-px px-0 sideways:w-12"
         aria-label="Keyboard"

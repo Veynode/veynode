@@ -46,7 +46,7 @@ const lengthOf = (line: string) => (line.includes("\t") ? line.replaceAll("\t", 
 /**
  * Where each line of a text begins, in px, and where the last one ends. Most lines are as high as one: of the others
  * only the browser knows where they break, and is asked once for each. `ready`: before that it is a guess. `among`:
- * what the lines are drawn in.
+ * what the lines are drawn in. `by`: another object once the lines break elsewhere.
  */
 export function useLinePlaces(lines: readonly string[], among: RefObject<HTMLElement | null>) {
   const [by, setBy] = useState<Measure>()
@@ -106,7 +106,7 @@ export function useLinePlaces(lines: readonly string[], among: RefObject<HTMLEle
     setAsked((count) => count + 1)
   }, [unknown, among])
 
-  return { places, ready: by !== undefined && unknown.size === 0 }
+  return { places, by, ready: by !== undefined && unknown.size === 0 }
 }
 
 /** The line that is there, from 0: the last one that begins before it. */

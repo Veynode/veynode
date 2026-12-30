@@ -4,7 +4,7 @@ import { usePage } from "@veynode/navigation/react"
 import { atom, useAtomValue } from "jotai"
 import { createContext, use, useEffect, useState, useSyncExternalStore } from "react"
 
-import { useOfSession, usePlace } from "../../../data/node"
+import { useAnySession, useOfSession, usePlace } from "../../../data/node"
 import { savedAtom, strings } from "../../../shell/use-saved"
 import { useBenchTabs } from "../use-tabs"
 import { useLasting } from "./use-without-repeats"
@@ -30,6 +30,7 @@ export function useAppInTalk(sessionId: string, timeline: Timeline | undefined):
   const { apps } = usePlace(sessionId).node
   // A side chat draws no Apps.
   const draws = use(AppsContext) !== null
+  const beside = useAnySession(sessionId)?.parentSessionId ?? sessionId
   // A page that is still built out of sight has no time for it.
   const { active } = usePage()
   const [seen, setSeen] = useState(active)
@@ -46,7 +47,7 @@ export function useAppInTalk(sessionId: string, timeline: Timeline | undefined):
   // One that goes on by itself, such as a simulator, floats over the talk while the agent uses it. It is in the talk only
   // where the agent brought it for the person, and that is known at the end of the turn.
   const isLasting = useLasting(sessionId).has(last ? appKey(last.server, last.call?.tool ?? "") : "")
-  const hasTab = useOfSession(sessionId, ({ state }) =>
+  const hasTab = useOfSession(beside, ({ state }) =>
     state.bench.tabs.some((tab) => tab.kind === "app" && tab.appId === last?.id),
   )
   const isOnlyCard = isLasting && (hasTab || timeline?.running === true)
@@ -54,7 +55,7 @@ export function useAppInTalk(sessionId: string, timeline: Timeline | undefined):
   useEffect(() => {
     if (draws && isKnown) apps.setInTalk(sessionId, app?.id)
   }, [apps, draws, isKnown, sessionId, app?.id])
-  const { panes } = useBenchTabs(sessionId)
+  const { panes } = useBenchTabs(beside)
   const isBeside = useLeaving(panes.some(({ front }) => front?.kind === "app" && front.appId === app?.id))
   if (!app || !seen || isBeside) return undefined
   return { app, host: apps.host(sessionId, app), height: height ?? undefined }

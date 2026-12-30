@@ -4,6 +4,7 @@
  * 4-6deg tilt. Below STICKER_MIN_SIZE it is drawn flat.
  */
 
+import { computersTo } from "./computers"
 import { type FileKind, fileMarks } from "./files"
 
 export type Paint = [body: string, shade: string, light: string, ink: string]
@@ -128,6 +129,7 @@ const filesTo = <Of>(of: (mark: (typeof fileMarks)[FileKind], nth: number) => Of
 
 export const drawings = {
   ...filesTo(({ marks }, nth): Drawing => ({ tilt: nth % 2 ? 5 : -5, sil: PAGE, art: page(marks) })),
+  ...computersTo((_, drawing) => drawing),
   search: {
     tilt: -4,
     sil: LENS + HANDLE,
@@ -562,6 +564,7 @@ export const alertDrawing = {
 /** Each kind's default colour. */
 export const defaultColor: Record<StickerKind, StickerColor> = {
   ...filesTo(({ color }): StickerColor => color),
+  ...computersTo((color) => color),
   laptop: "blue",
   monitor: "teal",
   server: "purple",

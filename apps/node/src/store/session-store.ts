@@ -59,7 +59,7 @@ type AgentRecord = {
 };
 
 /** A Veynode that writes something an older one would misread or lose has to raise it. */
-const VERSION = 2;
+const VERSION = 3;
 
 /** What is kept of a session besides its log. */
 export type SessionRecord = AgentRecord & {
@@ -252,8 +252,10 @@ export class SessionStore {
     const { id } = record.session;
     const file = join(this.#folder, id, "session.json");
     try {
-      // An older one would list Global as a terminal. It still reads all the others.
-      replaceFile(file, JSON.stringify({ ...record, version: record.isSidebar ? VERSION : 1 }));
+      // An older one would list Global as a terminal, and delete a whole chat of a session that has no tab, as it does a
+      // side chat that was left over. It leaves out what is above the version it knows, and still reads all the others.
+      const version = record.session.full ? VERSION : record.isSidebar ? 2 : 1;
+      replaceFile(file, JSON.stringify({ ...record, version }));
       this.#unwritten.delete(id);
       return true;
     } catch (error) {
@@ -325,13 +327,16 @@ export class SessionStore {
   }
 
   /** Gives a new session the log of another one, with what that names: the pages of Apps and their state, and what was sent. */
-  copy(from: string, to: string, log: string): void {
+  copy(from: string, to: string, log: Iterable<string>): void {
     for (const name of ["views", "app-states"]) {
       const folder = join(this.#folder, from, name);
       if (existsSync(folder)) cpSync(folder, join(this.#folder, to, name), { recursive: true });
     }
     cpSync(this.filesOf(from), this.filesOf(to), { recursive: true });
-    replaceFile(this.logOf(to), log.replaceAll(`/files/${from}/`, `/files/${to}/`));
+    const renamed = function* () {
+      for (const piece of log) yield piece.replaceAll(`/files/${from}/`, `/files/${to}/`);
+    };
+    replaceFile(this.logOf(to), renamed());
   }
 
   /** What a chat brings from another computer: its log, and the files that names. */

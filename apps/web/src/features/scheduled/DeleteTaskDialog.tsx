@@ -1,11 +1,12 @@
 import { useMutation } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
-import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle } from "@veynode/ui"
-import { useState } from "react"
+import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle, shred } from "@veynode/ui"
+import { useRef, useState } from "react"
 
 import { useNodes } from "../../data/node"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
+import { AgentIcon } from "../../shell/AgentIcon"
 import { Missing } from "../../shell/Missing"
 import { scheduledOn } from "../../shell/scheduled"
 
@@ -17,9 +18,12 @@ export const DeleteTaskDialog: OverlayComponent = ({ overlay, close }) => {
   // It is still named while the dialog leaves.
   const [last, setLast] = useState(found)
   if (found && found !== last && found.task !== last?.task) setLast(found)
+  const title = useRef<HTMLHeadingElement>(null)
+  const ticket = useRef<HTMLDivElement>(null)
   const remove = useMutation({
     ...nodeMutation("scheduled/remove", last?.place.node),
     onSuccess: () => {
+      if (ticket.current && title.current) shred(ticket.current, title.current.getBoundingClientRect())
       close()
       const page = navigator.getState().stack.find((entry) => entry.params.taskId === overlay.param)
       if (page) navigator.up({ from: page })
@@ -29,7 +33,9 @@ export const DeleteTaskDialog: OverlayComponent = ({ overlay, close }) => {
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="line-clamp-2 wrap-anywhere">Delete “{last.task.name}”?</DialogTitle>
+        <DialogTitle ref={title} className="line-clamp-2 wrap-anywhere">
+          Delete “{last.task.name}”?
+        </DialogTitle>
         <DialogDescription>
           {last.task.chat === undefined
             ? "What came of it goes too, but for the chats that you went on with."
@@ -37,6 +43,13 @@ export const DeleteTaskDialog: OverlayComponent = ({ overlay, close }) => {
           This cannot be undone.
         </DialogDescription>
       </DialogHeader>
+      {/* What goes through the shredder. */}
+      <div ref={ticket} hidden>
+        <span className="flex items-center gap-2.5">
+          <AgentIcon agent={last.task.agent} size="row" />
+          <span className="truncate text-sm font-medium">{last.task.name}</span>
+        </span>
+      </div>
       <DialogAnswers>
         <Button
           variant="destructive"

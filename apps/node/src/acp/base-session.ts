@@ -10,6 +10,7 @@ import {
   type FileContent,
   type FileListing,
   type FoundFiles,
+  isFullChat,
   type NamedAgent,
   type Params,
   type PermissionOption,
@@ -215,7 +216,7 @@ export abstract class BaseSession {
       log: (entry: SessionEntry) => this.log(entry),
     };
     // A side chat has no Details to take it back in: there it ends with the node or with the tab.
-    const isSide = record.session.parentSessionId !== undefined;
+    const isSide = !isFullChat(record.session);
     this.allowances = new Allowances(() => this.tellAllowed(), isSide ? undefined : kept);
     this.apps = new SessionApps(servers, {
       id,
@@ -379,11 +380,9 @@ export abstract class BaseSession {
   }
 
   /** The tab with a file: each has one. `isChosen`: the person found it on the disk, so it is read wherever it is. */
-  openFile(path: string, instead?: string, isChosen = false): string {
+  openFile(path: string, instead?: string, isChosen = false, isPreview = false): string {
     const at = plainPath(resolve(this.session.cwd, path));
-    const id = `file-${Bun.hash(at).toString(36)}`;
-    if (isChosen) this.bench.change(id, (tab) => (tab.kind === "file" ? { ...tab, brought: true } : tab));
-    return this.bench.open({ id, kind: "file", path: at, ...(isChosen && { brought: true as const }) }, instead);
+    return this.bench.openFile(at, { isBrought: isChosen, isPreview }, instead);
   }
 
   /** What is in a file, if it may be read here. */
@@ -489,6 +488,13 @@ export abstract class BaseSession {
     return findFiles(this.session.cwd, text);
   }
 
+  /** Ends, and leaves all that it has to a session with the same id. What still could come back of its tabs does not. */
+  handOver(): SessionRecord {
+    this.bench.dropClosed();
+    this.end();
+    return this.record;
+  }
+
   /** For good, as far as this node goes. */
   end(): void {
     this.over = true;
@@ -584,9 +590,13 @@ export abstract class BaseSession {
     if (this.session.archivedAt === undefined && this.record.putAway) this.#bringTabsBack();
   }
 
+  /** Other tabs are there now, or in another order. */
+  protected tabsChanged(_tabs: BenchTab[]): void {}
+
   #keepBench(tabs: BenchTab[], deferSave = false): void {
     if (this.over) return;
     this.record.bench = tabs;
+    this.tabsChanged(tabs);
     if (!this.draft) {
       if (deferSave) this.saveSoon();
       else this.save();

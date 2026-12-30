@@ -52,6 +52,15 @@ export class Modifiers {
     return isTold
   }
 
+  /** Whether Control is down on the keyboard. A pinch on a trackpad says so too. */
+  hasControl(): boolean {
+    return this.#down.has("ControlLeft") || this.#down.has("ControlRight")
+  }
+
+  has(code: string): boolean {
+    return this.#down.has(code)
+  }
+
   /** The computer has let go of all. */
   released(): void {
     for (const code of this.#down.keys()) this.#down.set(code, false)

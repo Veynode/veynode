@@ -109,8 +109,12 @@ import {
   resetIn,
   retryIn,
   sentenceOf,
+  forWantOfMemory,
+  KILLED,
+  oomKills,
   lackedSignIn,
   wantsSignIn,
+  wasKilled,
   wouldFailToo,
 } from "./failures";
 import { backTo, cursorBefore, type Replay } from "./going-back";
@@ -258,7 +262,10 @@ const endedNow = (): Pick<Session, "updatedAt" | "endedAt"> => {
 export class AgentSession extends BaseSession implements Correspondent {
   #program: AgentProgram;
   #offer: Offer;
+  /** Of a side chat only. */
   readonly #parent: Parent | undefined;
+  /** The session in whose tab it is, though it is a whole chat. */
+  readonly #host: (() => Beside | undefined) | undefined;
   readonly #agents: KnownAgents;
   readonly #screens: Screens;
   readonly #remote: RemoteTools;
@@ -402,10 +409,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     {
       draft,
       parent,
+      host,
       wasBeside = false,
     }: {
       draft?: { wanted: Setting[]; start?: Start | undefined };
       parent?: Parent | undefined;
+      host?: (() => Beside | undefined) | undefined;
       /** Agents of its own worked in the background when the node stopped. */
       wasBeside?: boolean;
     } = {},
@@ -414,6 +423,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#program = program;
     this.#offer = offer;
     this.#parent = parent;
+    this.#host = host;
     this.#agents = around.agents;
     this.#screens = around.screens;
     this.#remote = new RemoteTools({
@@ -732,6 +742,16 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (archived && this.session.settingUp?.is === "going")
       throw new Error("The project of this chat is on its way. Stop that first");
     super.archive(archived, ...how);
+    if (archived) this.restNow();
+  }
+
+  /** Its agent ends at once if it has nothing to do, as when the chat is put away. */
+  restNow(): void {
+    // What it does in the background, or is to do at a time, is in its process.
+    if (!this.#connection || this.#isBusy || this.#goesOn || this.#tellsUntil > Date.now()) return;
+    if (this.#timers.hasWakeup || this.#timers.hasTasks) return;
+    this.#use();
+    this.#rest();
   }
 
   #mustHaveProject(): void {
@@ -942,7 +962,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /** All of its log, and what its agent knows of that: for another chat that goes on from here. */
-  whole(): Pick<SessionRecord, "from" | "backTo" | "seen"> & { log: string } {
+  whole(): Pick<SessionRecord, "from" | "backTo" | "seen"> & { log: Iterable<string> } {
     if (this.#draft) throw new Error("This chat has not begun yet");
     this.#mustHaveProject();
     this.#mustNotWork();
@@ -1058,7 +1078,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** What was said after this entry, as it is on the disk, for the chat on another computer that takes its place. */
   leaving(after = 0): string {
     this.mustBeDone();
-    if (after === 0) return this.whole().log;
+    if (after === 0) return [...this.whole().log].join("");
     const since = this.events.entries(this.events.indexOf(after + 1));
     return Array.from(since, (event) => `${JSON.stringify(event)}\n`).join("");
   }
@@ -1161,7 +1181,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /** What there is of its log before a prompt, and what its agents know of that: for another chat that goes on there. */
-  before(seq: number): { log: string; from: string | undefined; backTo: BackTo | undefined } {
+  before(seq: number): { log: Iterable<string>; from: string | undefined; backTo: BackTo | undefined } {
     const { at } = this.#sentAt(seq);
     const { agentSessionId, seen } = this.record;
     const back = seen === undefined ? backTo(this.events.only(["prompt"]), seq) : undefined;
@@ -1563,7 +1583,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     const { own, apps, others } = this.#screens.named;
     return {
       servers: this.servers.on().map(({ name }) => name),
-      tabs: (this.#parent?.beside() ?? this).bench.state.tabs,
+      tabs: this.#beside.bench.state.tabs,
       desktop: own && !isAside,
       apps: isAside ? [] : apps,
       isAside,
@@ -1768,7 +1788,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   runCommand(requestId: string): void {
-    this.#questions.runCommand(requestId, this.terminals);
+    this.#questions.runCommand(requestId, this.#beside.terminals);
   }
 
   giveSecret(requestId: string, secret: string): Promise<void> {
@@ -1962,6 +1982,9 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** The session its tabs are of. */
   get #beside(): Beside {
+    const host = this.#host?.();
+    // What was given for a place in this chat is its own to keep from being seen.
+    if (host) return { bench: host.bench, terminals: host.terminals, hidden: this.hidden };
     return this.#parent?.beside() ?? this;
   }
 
@@ -2033,7 +2056,7 @@ export class AgentSession extends BaseSession implements Correspondent {
         await this.#steering;
         const next = this.#next();
         // Then what waits goes with what is asked next, or when the person says so.
-        if (next.length === 0 || (!isFirst && wouldFailToo(this.events))) break;
+        if (next.length === 0 || (!isFirst && (wouldFailToo(this.events) || wasKilled(this.events)))) break;
         this.#handed = next;
         this.#setQueue(this.#queue.filter((prompt) => !next.includes(prompt)));
         // It begins by writing them into the log.
@@ -2243,13 +2266,14 @@ export class AgentSession extends BaseSession implements Correspondent {
     const goesAnew = () => this.#anew && !this.over && isUnanswered(this.events, this.#askedAt);
     let isAnew = false;
     let connection: AgentConnection | undefined;
+    const kills = oomKills();
     try {
       const { stopReason, _meta } = await ask((now) => (connection = now));
       const failure = this.#cancelled ? undefined : failureIn(_meta, this.#program.name, this.#retrying);
       isAnew = goesAnew();
       if (isAnew || (failure && isUnanswered(this.events, this.#askedAt))) putBack();
       if (isAnew) return this.#content;
-      if (failure) this.#logFailure(failure);
+      if (failure) this.#logTurnFailure(failure, kills);
       else {
         this.log({ type: "turn_end", stopReason });
         if (!this.#cancelled) this.#agents.answered(this.#program.id, true);
@@ -2259,7 +2283,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       isAnew = goesAnew();
       if (isAnew || (!this.#cancelled && isUnanswered(this.events, this.#askedAt))) putBack();
       if (this.#cancelled && !isAnew) this.log({ type: "turn_end", stopReason: "cancelled" });
-      else if (!isAnew) this.#logFailure(await this.#explain(error, connection));
+      else if (!isAnew) this.#logTurnFailure(await this.#explain(error, connection), kills);
       if (hasDied(error)) this.#disconnect();
       if (isAnew) return this.#content;
       this.#endGoal(this.#cancelled ? "stopped" : "failed");
@@ -2294,9 +2318,22 @@ export class AgentSession extends BaseSession implements Correspondent {
   async #explain(error: unknown, connection: AgentConnection | undefined): Promise<Failure | string> {
     const { name: agent } = this.#program;
     // The error only says that the connection is gone.
-    if (connection?.lost()) return { kind: "stopped", agent, words: (await connection.lastWords()) || undefined };
+    if (connection?.lost())
+      return {
+        kind: "stopped",
+        agent,
+        words: (await connection.killed()) ? KILLED : (await connection.lastWords()) || undefined,
+      };
     if (hasDied(error)) return { kind: "stopped", agent };
     return failureOf(error, agent) ?? (error instanceof Error ? error.message : String(error));
+  }
+
+  /** `kills`: `oomKills` when the turn began. */
+  #logTurnFailure(said: Failure | string, kills: number | undefined): void {
+    const why = forWantOfMemory(said, this.#program.name, kills, oomKills());
+    this.#logFailure(why);
+    // What is left of it, without the program that was ended, starts anew.
+    if (why !== said) this.#disconnect();
   }
 
   #logFailure(said: Failure | string): void {
@@ -2405,13 +2442,17 @@ export class AgentSession extends BaseSession implements Correspondent {
       onQuestion: (request, signal) => this.#askQuestion(request, signal),
       onExit: () => {
         // Not if another one has taken its place.
-        void this.#connection?.then(
-          (current) => {
+        const exiting = this.#connection;
+        void exiting?.then(
+          async (current) => {
             if (current !== mine) return;
+            const words = (await current.killed()) ? KILLED : undefined;
+            // It may have been replaced while that was asked.
+            if (this.#connection !== exiting) return;
             this.#questions.drop("agent");
             // A turn that the person asked for says so itself. Before the status: whoever hears that it rests hears why.
             if (!this.#working && !this.#cancelled && this.#ownTurns > 0 && !this.events.hasFailed)
-              this.#logFailure({ kind: "stopped", agent: this.#program.name });
+              this.#logFailure({ kind: "stopped", agent: this.#program.name, words });
             this.#letGo();
             // What it is to do at a time is in its process. Not at once: it may end again and again.
             setTimeout(() => this.over || !this.#timers.hasTasks || this.prepare(), AGAIN_MS).unref();
@@ -2925,7 +2966,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       .ask((requestId) => ({ type: "takeover", requestId, takeover }), "takeover")
       .then((answer) => {
         const isDone = answer.kind === "handed_back" && answer.done;
-        if (takeover.terminal && !isDone) this.terminals.takeBack(takeover.terminal.tabId);
+        if (takeover.terminal && !isDone) this.#beside.terminals.takeBack(takeover.terminal.tabId);
         if (answer.kind === "cancelled") return;
         if (takeover.server !== undefined && answer.kind === "handed_back")
           return this.#signedIn(takeover.server, answer.note);
@@ -3165,8 +3206,9 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#use();
     // One that is being taken back may do something in the background that is not known here yet.
     if (!this.#connection || this.#isBusy || this.#goesOn) return;
+    // It is about to say what came of its work in the background: not one to end for another's sake.
     const tells = this.#tellsUntil - Date.now();
-    if (this.#outdated && tells > 0) {
+    if (tells > 0) {
       this.#idle = setTimeout(() => this.#restWhenIdle(), tells);
       return;
     }

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { MediaPlayer, MediaViewer, Spinner } from "@veynode/ui"
-import { useCallback } from "react"
+import { type ComponentProps, useCallback, useState } from "react"
 
 import { mediaQuery, mediaShareQuery, streamQuery } from "../../../data/media"
 import { usePlace } from "../../../data/node"
@@ -52,11 +52,32 @@ const Loading = ({ share }: { share: number }) => (
   </span>
 )
 
+/** Where each was when it was seen last, in seconds: a row of a chat, or the page of a tab, leaves and comes back. */
+const left = new Map<string, number>()
+
+/** Begins where this version of the file was. Another one begins anew. */
+export function GoesOn({ at, ...media }: ComponentProps<typeof MediaPlayer> & { at: string }) {
+  const [from, setFrom] = useState(() => left.get(at))
+  return (
+    <MediaPlayer
+      {...media}
+      from={from}
+      onTime={(seconds) => left.set(at, seconds)}
+      onFail={(src) => {
+        // Tried again, it goes on from there.
+        setFrom(left.get(at))
+        return media.onFail?.(src) ?? false
+      }}
+    />
+  )
+}
+
 /** One in its tab. */
 export function FileMedia({ sessionId, path, file }: { sessionId: string; path: string; file: MediaFile }) {
+  const at = `${sessionId}:${path}:${file.version}`
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 p-4 pb-[calc(var(--stack-inset-bottom,0px)+16px)]">
-      <MediaPlayer {...useMedia(sessionId, path, file)} />
+      <GoesOn key={at} at={at} {...useMedia(sessionId, path, file)} />
     </div>
   )
 }

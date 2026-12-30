@@ -1,10 +1,11 @@
-import { type Computer, distinctNames, OLDEST_PROTOCOL, type Session, yoursOf } from "@veynode/protocol"
+import { type Computer, distinctNames, OLDEST_PROTOCOL, yoursOf } from "@veynode/protocol"
 
 import { forgetConnections } from "./far/connection-log"
 import { type KeptChats, keptChats } from "./kept-chats"
 import { onlyTalksOf } from "./kept-talks"
 import type { NodeStore } from "./node"
 import type { NodeView, Reach } from "./node-view"
+import { type Row, rowsOf } from "./row-of"
 import { unread } from "./unread"
 import { unsent } from "./unsent"
 
@@ -29,14 +30,21 @@ export type Place = {
 /** Gone for so long that nobody knows what goes on there now. */
 export const isGone = ({ reach }: Pick<Place, "reach">): boolean => reach === "away" || reach === "off"
 
-const REST = { asking: undefined, takeover: undefined, background: undefined, unseen: undefined, settingUp: undefined }
-const rested = new WeakMap<Session[], Session[]>()
+const REST = {
+  speaks: undefined,
+  asking: undefined,
+  takeover: undefined,
+  background: undefined,
+  unseen: undefined,
+  settingUp: undefined,
+}
+const rested = new WeakMap<Row[], Row[]>()
 /** Its chats without what they were doing. The same ones give the same again. */
-function atRest(sessions: Session[]): Session[] {
+function atRest(sessions: Row[]): Row[] {
   const known = rested.get(sessions)
   if (known) return known
   const all = sessions.map((session) =>
-    session.status === "idle" && !session.background && !session.unseen && !session.settingUp
+    session.status === "idle" && !session.background && !session.takeover && !session.unseen && !session.settingUp
       ? session
       : { ...session, status: "idle" as const, ...REST },
   )
@@ -82,7 +90,7 @@ type View = {
   /** This one first, then the others it knows. A gateway's page has only these, or none. */
   places: Place[]
   /** The chats of all of them, the newest first. */
-  sessions: Session[]
+  sessions: Row[]
 }
 
 type Listener = () => void
@@ -234,7 +242,7 @@ export class Nodes {
     // The nodes give them the same, for the agents.
     const names = distinctNames(all.map(({ device, name }) => ({ id: device, name })))
     const places = all.map((one, i) => place(one, names[i]!))
-    const sessions = places.flatMap((one) => (isGone(one) ? atRest(one.view.sessions) : one.view.sessions))
+    const sessions = places.flatMap((one) => (isGone(one) ? atRest(rowsOf(one.view)) : rowsOf(one.view)))
     return { places, sessions: sessions.toSorted((a, b) => b.createdAt - a.createdAt) }
   }
 }

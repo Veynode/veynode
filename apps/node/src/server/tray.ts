@@ -1,11 +1,11 @@
-import type { Session } from "@veynode/protocol";
+import { isFullChat, type Session } from "@veynode/protocol";
 
 /** What was pressed in it. */
 type Pressed = "open" | "new" | "quit";
 
 /** What the chats do, in the words of the tray: who waits for the person comes first. */
 function trayWords(sessions: Session[]): string {
-  const chats = sessions.filter(({ parentSessionId }) => parentSessionId === undefined);
+  const chats = sessions.filter(isFullChat);
   const waiting = chats.filter(({ status }) => status === "waiting").length;
   const working = chats.filter(({ status, background }) => status === "running" || (status === "idle" && background));
   const count = (many: number) => `${many} ${many === 1 ? "chat" : "chats"}`;

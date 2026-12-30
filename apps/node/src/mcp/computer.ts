@@ -205,6 +205,28 @@ export class Computer {
     });
   }
 
+  /**
+   * The window that the agent of that session is at, while that one shows all it does. Undefined: it is nowhere, or what it
+   * does is to be seen on the whole screen.
+   */
+  async windowOfAgent(sessionId: string): Promise<string | undefined> {
+    const one = this.#using.get(sessionId);
+    if (!one?.at || one.at.wide) return undefined;
+    const { seat, at } = one;
+    if (at.window_id !== undefined) return at.window_id;
+    const signal = AbortSignal.timeout(DISPLAY_MS);
+    return await seat.during(async () => {
+      const windows = (await this.#asker(seat, signal)("list_windows", {})) as Placed[];
+      return windowAt(at, windows.filter(isShown))?.id;
+    });
+  }
+
+  /** The program with the permissions is another one now: they are asked about anew, and what runs is started again. */
+  forget(): void {
+    this.#isPermitted = false;
+    this.#lacked = true;
+  }
+
   async status(): Promise<Omit<ComputerUseStatus, "program">> {
     if (!this.isThere) return { available: false, missing: [] };
     const missing = await this.#missing();
@@ -239,7 +261,8 @@ export class Computer {
       let said = command === "batch" ? await this.#inSteps(args, call, isBrowser, signal) : await call(args);
       this.#learn(args, said);
       const { window } = (said ?? {}) as Snapshot;
-      this.#goTo(user.sessionId, window?.id === undefined ? this.#placeIn(args) : { window_id: window.id });
+      const place = this.#placeIn(args);
+      this.#goTo(user.sessionId, place?.wide || window?.id === undefined ? place : { window_id: window.id });
       if (titled) said = await limits.withoutTitles(ask, said as Window[]);
       // The page may have become another one meanwhile.
       if (isKept && !acts) await check(args);
@@ -670,8 +693,13 @@ export class Computer {
   #placeIn({ app, window_id, commands_json, ...args }: Record<string, unknown>): Seen | undefined {
     const inside = entriesOf(commands_json).map((one) => this.#placeIn(one));
     const known = refsOf(args).map((ref) => this.#placeOf.get(snapshotOf(ref)));
-    const place = [...inside, ...known].findLast((one) => one !== undefined);
-    if (place) return { app: place.app, window_id: place.window_id || undefined };
+    const all = [...inside, ...known].filter((one) => one !== undefined);
+    const place = all.at(-1);
+    // Of no window, as a menu is, or of two.
+    const wide =
+      all.some((one) => ("wide" in one && one.wide) || one.window_id === "") ||
+      new Set(all.map((one) => one.window_id ?? one.app)).size > 1;
+    if (place) return { app: place.app, window_id: place.window_id || undefined, ...(wide && { wide }) };
     if (typeof window_id === "string") return { window_id };
     return typeof app === "string" ? { app } : undefined;
   }

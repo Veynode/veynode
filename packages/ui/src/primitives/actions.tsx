@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { PointerEvent, ReactNode } from "react"
 import { CheckIcon, ChevronRightIcon } from "lucide-react"
 
 import { Card } from "./card"
@@ -62,18 +62,40 @@ type ActionProps = {
   /** After its name. */
   end?: ReactNode
   disabled?: boolean
+  /** Under a field whose arrows go through the rows: whether they are at this one. The Tab key goes past it then. */
+  isAt?: boolean
+  onPointerMove?: (event: PointerEvent) => void
   onClick: () => void
 }
 
 const rowLook = "text-left active:bg-foreground/5 disabled:pointer-events-none disabled:opacity-50"
 
-export function Action({ icon, name, detail, chosen, end, disabled = false, onClick }: ActionProps) {
+export function Action({
+  icon,
+  name,
+  detail,
+  chosen,
+  end,
+  disabled = false,
+  isAt,
+  onPointerMove,
+  onClick,
+}: ActionProps) {
   return (
     <div role="listitem">
       <Item
         size="sm"
-        className={rowLook}
-        render={<button type="button" aria-pressed={chosen} disabled={disabled} onClick={onClick} />}
+        className={`${rowLook} ${isAt ? "bg-foreground/5" : ""}`}
+        render={
+          <button
+            type="button"
+            aria-pressed={chosen}
+            disabled={disabled}
+            tabIndex={isAt === undefined ? undefined : -1}
+            onPointerMove={onPointerMove}
+            onClick={onClick}
+          />
+        }
       >
         {icon && <ItemMedia variant="icon">{icon}</ItemMedia>}
         <Words name={name} detail={detail} />

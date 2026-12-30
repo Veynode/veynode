@@ -72,6 +72,17 @@ export function nextRest(
   return now.height > rest.height ? now : rest;
 }
 
+/**
+ * The same after a turn with the keyboard up, where the browser makes the layout lower for it (Android): what is told
+ * then is without the keyboard already. What the browser itself takes of the screen stays as high.
+ */
+export function turnedRest(
+  rest: { readonly height: number; readonly screen: number },
+  now: { readonly width: number; readonly height: number; readonly screen: number },
+): { readonly width: number; readonly height: number } {
+  return { width: now.width, height: Math.max(now.height, rest.height + now.screen - rest.screen) };
+}
+
 /** The bottom safe-area inset while the keyboard rises: the keyboard covers the home indicator. */
 export function insetUnderKeyboard(deviceInset: number, progress: number): number {
   return Math.max(0, deviceInset * (1 - clamp01(progress)));

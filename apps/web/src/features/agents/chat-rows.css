@@ -144,7 +144,7 @@
    agent said last, or the button for what it waits for. A row is as high whatever its chat does, and each part has its
    place: when a chat starts to ask, or was answered, nothing moves. This file comes with its component and does not know
    `max-md`, which is this width. */
-@media (width < 768px) {
+@media (width < 744px) {
   [data-chat-rows] {
     margin-inline: 8px;
     border-radius: var(--corner-card);

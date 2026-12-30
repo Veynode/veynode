@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { attach, attachPictured, promptOf } from "@veynode/chat/log"
 import { type PageElement, withoutSecrets } from "@veynode/protocol"
-import { Button, enterSends, Textarea, Toggle, useMediaQuery } from "@veynode/ui"
+import { useStackState } from "@veynode/navigation/react"
+import { Button, enterSends, Textarea, Toggle, useCloseRequest, useMediaQuery } from "@veynode/ui"
 import { ArrowUpIcon, ImageIcon, MaximizeIcon, MinimizeIcon, PlusIcon, XIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 
@@ -87,14 +88,16 @@ export function Picking({
     else setHovered(next)
   }
 
+  const stepBack = () => (chosen ? setChosen(undefined) : onEnd())
+  const { overlays } = useStackState()
+  // Not under a dialog or a picture, which are in the history: Back would end this one first.
+  useCloseRequest(overlays.length === 0, stepBack)
   const key = useEffectEvent((e: KeyboardEvent) => {
     // They are an input method's, or for what stands over the page.
     if (e.isComposing || e.keyCode === 229) return
     if (e.target instanceof Element && e.target.closest("[role=menu], [role=listbox], [role=dialog]")) return
-    if (e.key === "Escape") {
-      if (chosen) setChosen(undefined)
-      else onEnd()
-    } else if (chosen || (e.target instanceof Element && e.target.closest("input, textarea, [contenteditable]"))) return
+    if (e.key === "Escape") stepBack()
+    else if (chosen || (e.target instanceof Element && e.target.closest("input, textarea, [contenteditable]"))) return
     else if (e.key === "ArrowUp") void step("around")
     else if (e.key === "ArrowDown") void step("inside")
     else if (e.key === "Enter" && hovered) setChosen(hovered)

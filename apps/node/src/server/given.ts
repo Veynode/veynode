@@ -3,6 +3,8 @@ import { type DiskItem, type FileWanted, type GivenItem, MOST_PIECE } from "@vey
 import type { Source } from "./copying";
 import { Refused } from "./others";
 
+/** A phone that is locked, or a page behind others, may come back. One that was closed does not. */
+const PATIENCE_MS = 3600_000;
 const GONE = "The page that these files came from is gone";
 /** Before the bytes: which piece, and whether they are that or the words of why not. */
 const HEAD = 5;
@@ -18,6 +20,7 @@ export class Given implements Source {
   #last = 0;
   /** What the person types there goes out behind these, on the same line. */
   readonly most = 2 * MOST_PIECE;
+  readonly patience = PATIENCE_MS;
 
   constructor(items: GivenItem[]) {
     this.#items = items.map(({ path, folder, bytes, changed }) => {

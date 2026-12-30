@@ -170,11 +170,15 @@ test("of what a page does not have it can ask for the files that changed, the pi
     call({ toolCallId: "other", title: "Look" }, "tool_call"),
     call({ toolCallId: "other", status: "completed", content: [{ type: "content", content: image }] }),
   );
-  expect(pick(events, { before: 9, what: "edits" }).map(({ seq }) => seq)).toEqual([4, 5]);
-  expect(pick(events, { before: 9, what: "pictures" }).map(({ seq }) => seq)).toEqual([1, 6]);
+  expect(pick({ events, session: { cwd: "/" } }, { before: 9, what: "edits" }).map(({ seq }) => seq)).toEqual([4, 5]);
+  expect(pick({ events, session: { cwd: "/" } }, { before: 9, what: "pictures" }).map(({ seq }) => seq)).toEqual([
+    1, 6,
+  ]);
   // One in a step comes with all there is of the step. That of a tool which is not Veynode's is for the agent.
-  expect(pick(events, { before: 14, what: "pictures" }).map(({ seq }) => seq)).toEqual([1, 6, 9, 10, 11]);
-  expect(pick(events, { before: 9, what: "apps" }).map(({ seq }) => seq)).toEqual([8]);
+  expect(pick({ events, session: { cwd: "/" } }, { before: 14, what: "pictures" }).map(({ seq }) => seq)).toEqual([
+    1, 6, 9, 10, 11,
+  ]);
+  expect(pick({ events, session: { cwd: "/" } }, { before: 9, what: "apps" }).map(({ seq }) => seq)).toEqual([8]);
 });
 
 test("a page that has a part of the log gets what the whole one has after it", () => {

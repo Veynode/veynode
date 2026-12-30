@@ -14,7 +14,8 @@ type TouchPadProps = {
 
 /**
  * Under the picture on an upright phone, so that no finger covers it. `use-hands.ts` listens to it, and to its two
- * buttons by `data-button`. On its side a phone has no room for it: there the picture is the trackpad.
+ * buttons by `data-button`. On its side a phone has no room for it: there the picture is the trackpad,
+ * and on a tablet if the person wants that.
  */
 export function TouchPad({ ref, drags }: TouchPadProps) {
   const [found, setFound] = useAtom(foundAtom)

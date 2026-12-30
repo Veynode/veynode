@@ -15,7 +15,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   Spinner,
-  useIsMobile,
+  useIsMobileOnceClosed,
 } from "@veynode/ui"
 import { EllipsisIcon, XIcon } from "lucide-react"
 import { type ReactNode, useState } from "react"
@@ -57,9 +57,10 @@ export function MoreMenu({ title, busy, deeds }: MoreMenuProps) {
     <Button variant="ghost" size="icon-sm" className="ml-auto" disabled={busy} aria-label={`More for ${title}`} />
   )
   const dots = busy ? <Spinner /> : <EllipsisIcon />
-  if (!useIsMobile())
+  const phone = useIsMobileOnceClosed(open)
+  if (!phone)
     return (
-      <DropdownMenu>
+      <DropdownMenu open={open} onOpenChange={(to) => setOpen(to)}>
         <DropdownMenuTrigger render={button}>{dots}</DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">
           <DeedItems deeds={deeds} />

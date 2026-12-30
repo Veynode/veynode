@@ -1,4 +1,4 @@
-import type { ScheduledTask, Session } from "@veynode/protocol";
+import { isFullChat, type ScheduledTask, type Session } from "@veynode/protocol";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { z } from "zod";
@@ -177,11 +177,11 @@ function sendToChat(office: Office): OwnTool {
       report: REPORTS,
     }),
     run: async ({ chat: id, message, report }) => {
-      const find = () => office.list().find((one) => one.id === id && one.parentSessionId === undefined);
+      const find = () => office.list().find((one) => one.id === id && isFullChat(one));
       const chat = find();
       if (!chat) throw new Error("There is no such chat. list_chats has those there are");
       if (id === own) throw new Error("This is the chat you are in");
-      if (chat.agent === undefined) throw new Error("This is a terminal: no agent works in it");
+      if (chat.agent === undefined) throw new Error("There is no chat here: no agent works in it");
       if (!office.isLinked(id)) {
         await consent.get(ask, {
           id: `write to ${id}`,

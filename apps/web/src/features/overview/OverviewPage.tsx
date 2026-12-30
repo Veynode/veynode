@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useState } from "react"
 
 import { useNode, useNodes } from "../../data/node"
 import { isHeld, isPlaceHeld, type Place, placeKey } from "../../data/nodes"
+import { rowsOf } from "../../data/row-of"
 import { useAppNavigator } from "../../navigation"
 import { useOnlyControlled } from "../../shell/account"
 import { later } from "../../shell/later"
@@ -47,7 +48,7 @@ export function OverviewPage() {
   const { places } = useNodes()
   // What a chat does now, nobody knows without its node.
   const sessions = places
-    .flatMap((place) => (isPlaceHeld(place) ? place.view.sessions : []))
+    .flatMap((place) => (isPlaceHeld(place) ? rowsOf(place.view) : []))
     .filter(({ archivedAt }) => archivedAt === undefined)
   const isSettled = useSettled(places.some(({ view }) => view.status === "connecting"))
   const [waiting, working, finished] = useColumns(sessions, isSettled)

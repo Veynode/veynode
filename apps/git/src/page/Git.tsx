@@ -1,5 +1,7 @@
 import { Selectable, Spinner, toast } from "@veynode/ui"
 
+import { useRef } from "react"
+
 import { NO_GIT, NO_REPOSITORY } from "../git"
 import { Bar } from "./Bar"
 import { ChangedFile } from "./ChangedFile"
@@ -8,6 +10,7 @@ import { waiting } from "./comments"
 import { CommitBar } from "./CommitBar"
 import { ConflictFile } from "./ConflictFile"
 import { Foot } from "./Foot"
+import { useKeptPlace } from "./kept-place"
 import { History } from "./History"
 import { areSmall } from "./open-files"
 import { CommentsBar } from "./LineComments"
@@ -26,6 +29,7 @@ const add = (files: Given[]) => void addToContext(files).catch((error: Error) =>
 export function Git() {
   const { status, hasGit, error, scope: chosen, left, leftBlocks, amend, edits: told, takesFiles, comments } = useView()
   const outside = status === null
+  const area = useRef<HTMLDivElement>(null)
   // A choice that is gone, such as the whole branch once it is the main one, is not kept to.
   const gone =
     (chosen === "wholeBranch" && !status?.wholeBranch) ||
@@ -39,6 +43,7 @@ export function Git() {
     deleted: edits.reduce((sum, { deleted }) => sum + deleted, 0),
   }
 
+  useKeptPlace(area, scope, Boolean(status))
   if (status === undefined)
     return error === undefined ? (
       <div className="grid flex-1 place-items-center pb-(--inset-bottom)">
@@ -83,6 +88,7 @@ export function Git() {
       ) : (
         <main className="flex min-h-0 flex-1 flex-col">
           <Selectable
+            area={area}
             className="flex flex-col gap-2 overscroll-contain px-3 pb-[calc(12px+var(--inset-bottom))] *:flex-none"
             // Where the files end: the bars are over them, 12px from the foot.
             inset={commits || count > 0 ? "calc(var(--foot) + 12px + var(--inset-bottom))" : "var(--inset-bottom)"}
@@ -125,7 +131,7 @@ export function Git() {
               </p>
             )}
             {(commits || count > 0) && (
-              <Foot>
+              <Foot givesWay={comments.some(({ draft }) => draft !== undefined)}>
                 {count > 0 && <CommentsBar count={count} />}
                 {commits && <CommitBar status={status} />}
               </Foot>

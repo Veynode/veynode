@@ -97,7 +97,7 @@ export type FolderPickerProps = {
 export function FolderPicker({ place, value, recent, onChange, adds, standIn, id, large = false }: FolderPickerProps) {
   const shown = standIn ?? { place, path: value }
   const phone = useMode() === "stack"
-  const canPoint = useMediaQuery("(any-pointer: fine)")
+  const canPoint = useMediaQuery("(any-hover: hover)")
   const [open, setOpen] = useState(false)
   const search = useRef<HTMLInputElement>(null)
   const choose = (path?: string) => {
@@ -148,6 +148,8 @@ export function FolderPicker({ place, value, recent, onChange, adds, standIn, id
       <PopoverContent
         align="start"
         initialFocus={canPoint ? search : false}
+        // Over its button rather than under the keyboard.
+        {...(!canPoint && { collisionAvoidance: { side: "shift", align: "shift" }, sticky: true })}
         className="flex h-[min(520px,var(--available-height))] w-80 flex-col gap-0 overflow-hidden p-0"
       >
         <Walk place={place} from={value} recent={recent} onChoose={choose} searchRef={search} />
@@ -171,7 +173,7 @@ export function FolderChoices({
   title?: string | undefined
 }) {
   const phone = useMode() === "stack"
-  const canPoint = useMediaQuery("(any-pointer: fine)")
+  const canPoint = useMediaQuery("(any-hover: hover)")
   const search = useRef<HTMLInputElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const walk = useWalk(place, value)
@@ -180,7 +182,7 @@ export function FolderChoices({
   const { query, filteredRecent, filteredFolders, target, chosen, listId, optionId, field, point, leave } = filter
   return (
     // On a phone `data-tall` on `DialogScroll` makes the drawer full height and keeps it still while the keyboard is up.
-    <div className="grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-4 md:h-[min(32rem,calc(100dvh-5rem-var(--keyboard-inset,0px)))]">
+    <div className="grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-4 in-data-[slot=dialog-content]:h-[min(32rem,calc(100dvh-5rem-var(--keyboard-inset,0px)))]">
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
       </DialogHeader>
@@ -693,6 +695,7 @@ function NewFolder({
           if (e.key !== "Escape" || e.nativeEvent.isComposing) return
           // Only the name is given up, not the picker.
           e.stopPropagation()
+          e.preventDefault()
           onCancel()
         }}
       />
@@ -747,7 +750,7 @@ function Walk({
   onChoose: (path?: string) => void
   searchRef: RefObject<HTMLInputElement | null>
 }) {
-  const canPoint = useMediaQuery("(any-pointer: fine)")
+  const canPoint = useMediaQuery("(any-hover: hover)")
   const walk = useWalk(place, from)
   const { folder, problem, asks, naming } = walk
   const scroll = useRef<HTMLDivElement>(null)

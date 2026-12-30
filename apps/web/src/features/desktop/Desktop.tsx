@@ -1,8 +1,8 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { usePage } from "@veynode/navigation/react"
-import type { DesktopShown } from "@veynode/protocol"
-import { Button, Notice, Picker, Spinner } from "@veynode/ui"
-import { useAtomValue, useSetAtom } from "jotai"
+import { CLIPBOARD_SINCE, type DesktopShown, LONGEST_COPY } from "@veynode/protocol"
+import { Button, Notice, Picker, Spinner, toast } from "@veynode/ui"
+import { useAtom, useAtomValue, useSetAtom } from "jotai"
 import {
   CameraIcon,
   ChevronLeft,
@@ -14,6 +14,7 @@ import {
   MaximizeIcon,
   MinimizeIcon,
   MonitorIcon,
+  MousePointer2Icon,
 } from "lucide-react"
 import {
   type CSSProperties,
@@ -31,13 +32,15 @@ import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { allowComputerUse, computerUseQuery, computerUsers, useStopComputerUse } from "../../shell/computer-use"
 import { ComputerIcon } from "../../shell/ComputerIcon"
-import { areKeysFree } from "../../shell/keys-free"
+import { areKeysFree, hasMouse } from "../../shell/keys-free"
+import { showKeyboard } from "../../shell/soft-keyboard"
 import { microphoneQuery } from "../../shell/microphone"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, TitleBar } from "../../shell/Page"
-import { LeaveHint, SlideHint, ZoomHint } from "../../shell/pad/hints"
+import { LeaveHint, MouseHint, SlideHint, TouchHint, WayHint, ZoomHint } from "../../shell/pad/hints"
 import { Pointer, type Shape } from "../../shell/pad/Pointer"
 import { TouchPad } from "../../shell/pad/TouchPad"
+import { tabletPadAtom, useTablet } from "../../shell/pad/use-tablet"
 import { useView } from "../../shell/pad/use-view"
 import { NEARLY, seenOf, type Size, type View, wholeScale } from "../../shell/pad/view"
 import { newsOf, useWayBack } from "../../shell/reach"
@@ -47,7 +50,9 @@ import { useIsVisible } from "../../shell/use-visible"
 import { addScreen } from "./add-screen"
 import { useWork } from "./Choice"
 import { FullScreenBar } from "./FullScreenBar"
+import { NewerCopy } from "./newer-copy"
 import { cssOf, shapeOf } from "./pointer-shape"
+import { pinchesAtom, sharesClipboardAtom, swapsControlAtom } from "./preferences"
 import { type DesktopScreen, openScreen } from "./screen"
 import { isSameComputer } from "../../shell/same-computer"
 import { ScrollStick } from "./ScrollStick"
@@ -58,6 +63,7 @@ import { type Stream, useHands } from "./use-hands"
 import { Shelf } from "../bench/disk/Shelf"
 import { screenKey } from "../bench/disk/transfer"
 import { useFiles } from "./use-files"
+import { useMagnifier } from "./use-magnifier"
 import { useSound } from "./use-sound"
 import type { Audio } from "./wire"
 
@@ -99,6 +105,11 @@ export function Desktop({
   onBack: (() => void) | undefined
 }) {
   const { name, node: there } = place
+  /** Fingers point at the picture itself, or it is a trackpad: there is none under it. */
+  const isTablet = useTablet()
+  const [isPad, setPadded] = useAtom(tabletPadAtom)
+  /** How often the person has changed that. */
+  const [changes, setChanges] = useState(0)
   /** The keys that leave the picture: see `useHands`. */
   const leaving = written("Shift+Esc", isMac())
   const root = useRef<HTMLDivElement>(null)
@@ -142,6 +153,8 @@ export function Desktop({
   /** Of the pointer there. */
   const [pointerShape, setPointerShape] = useState<Shape>()
   const [drags, setDrags] = useState(false)
+  /** A mouse is on it, as the trackpad of an iPad's keyboard is, and not a finger. */
+  const [isMouse, setMouse] = useState(false)
   /** The same, also until the next stream has said it. */
   const [knownAudio, setKnownAudio] = useState(audio)
   if (audio && audio !== knownAudio) setKnownAudio(audio)
@@ -182,6 +195,37 @@ export function Desktop({
     shows: looksActive,
   })
   const hear = useEffectEvent(onSound)
+  const canShare = place.view.protocol >= CLIPBOARD_SINCE
+  const shares = useAtomValue(sharesClipboardAtom) && canShare
+  const swaps = useAtomValue(swapsControlAtom)
+  const pinches = useAtomValue(pinchesAtom)
+  const [newer] = useState(() => new NewerCopy())
+  /** What was copied there is here too, but only while the person is at work there. */
+  const copied = useEffectEvent(async () => {
+    newer.copied()
+    const hasKeys = () => document.hasFocus() && document.activeElement === field.current
+    if (!shares || !hasMouse() || !hasKeys()) return
+    try {
+      const text = await screen.current?.clipboard()
+      if (!text || !hasKeys()) return
+      await window.navigator.clipboard.writeText(text)
+      newer.same(text)
+    } catch {
+      // Safari lets a page do that only in a press of a key. The clipboard's own dialog has the text.
+    }
+  })
+  const paste = async (text: string) => {
+    if (!newer.isHere(text)) return
+    try {
+      if (text.length > LONGEST_COPY) throw new Error("This text is too long to send")
+      if (!screen.current) throw new Error("No desktop is open")
+      await screen.current.clipboard(text)
+      newer.same(text)
+    } catch (error) {
+      toast.error("Not pasted", { detail: error instanceof Error ? error.message : undefined })
+      throw error
+    }
+  }
 
   const full = useFullScreen(isOpen && shown && error === undefined && !isMirror)
 
@@ -211,9 +255,11 @@ export function Desktop({
     observer.observe(el)
     return () => observer.disconnect()
   }, [error, isDrawn])
-  const view = useView({ frame, picture: size, pointer, active: looksActive, show })
+  const view = useView({ frame, picture: size, pointer, active: looksActive, free: isTablet, show })
+  const magnifier = useMagnifier({ frame, picture: size, on: looksActive && pinches, show })
   const showAnew = useEffectEvent(() => {
-    if (frame.current) show(frame.current.getBoundingClientRect(), view.now())
+    if (magnifier.now()) magnifier.fit()
+    else if (frame.current) show(frame.current.getBoundingClientRect(), view.now())
   })
   useEffect(() => {
     if (!frame.current) return
@@ -225,7 +271,10 @@ export function Desktop({
   const pictured = useRef<string>(undefined)
   const lookAnew = useEffectEvent((of: string | undefined) => {
     // How far the person had gone into the other one means nothing here.
-    if (pictured.current !== undefined && pictured.current !== of) view.whole()
+    if (pictured.current !== undefined && pictured.current !== of) {
+      view.whole()
+      magnifier.whole()
+    }
     pictured.current = of
   })
 
@@ -257,7 +306,10 @@ export function Desktop({
       { control, comesBack, display, far: HOSTED ? place.id : undefined },
       {
         sized: (now) => {
+          const before = size.current
           size.current = now
+          // Another resolution of the same display.
+          if (before && (before.width !== now.width || before.height !== now.height)) view.resized(before)
           showAnew()
         },
         shown: () => {
@@ -272,6 +324,7 @@ export function Desktop({
           setPointerShape(shape)
           if (control) picture.style.cursor = cssOf(shape)
         },
+        copied: () => void copied(),
         opened: (there) => {
           shows = there.display
           setFacts(there)
@@ -308,7 +361,7 @@ export function Desktop({
     if (!active) return
     const takesKeys = !isTab || (isAsked.current && areKeysFree())
     isAsked.current = false
-    if (takesKeys && matchMedia("(pointer: fine)").matches) field.current?.focus({ preventScroll: true })
+    if (takesKeys && hasMouse()) field.current?.focus({ preventScroll: true })
   }, [active, isTab])
 
   const { onOutside } = useFiles({
@@ -318,6 +371,8 @@ export function Desktop({
     size,
     screen,
     drags: active && facts?.files === true,
+    // Before there was the second word, the first one said both.
+    takes: active && (facts?.takes ?? facts?.files) === true,
   })
   const { held, hold, press, keepDown, roll } = useHands({
     canvas,
@@ -325,8 +380,15 @@ export function Desktop({
     pad,
     field,
     active,
+    points: isTablet && !isPad,
+    holdDrags: isTablet && isPad,
     stream,
     system,
+    swaps,
+    shares,
+    magnifier: { ...magnifier, zooms: pinches },
+    onCopy: () => newer.copies(),
+    onPaste: paste,
     send: (input) => screen.current?.send(input),
     onOutside,
     isWhole: () => {
@@ -335,6 +397,9 @@ export function Desktop({
     },
     onPoint: view.point,
     onZoom: view.zoom,
+    onLook: view.move,
+    onMouse: setMouse,
+    onPush: view.push,
     onDrag: setDrags,
     onLeave: () => {
       const buttons = [...(root.current?.querySelectorAll("button") ?? [])]
@@ -352,7 +417,7 @@ export function Desktop({
     chat?.show()
   }
   const showChat = useEffectEvent(goToChat)
-  const viewNow = useEffectEvent(() => view.now())
+  const viewNow = useEffectEvent(() => magnifier.now() ?? view.now())
   const openChat = useAtomValue(openDesktopAtom)?.chat
   const { busy: isAdding, act: add } = useWork(goToChat)
   const hasWindows = facts?.windows === true
@@ -365,8 +430,14 @@ export function Desktop({
     const own: OpenDesktop = {
       name,
       system,
+      sharesClipboard: canShare,
       press: (codes) => pressThere(codes),
-      clipboard: async (text) => await opened().clipboard(text),
+      clipboard: async (text) => {
+        const now = await opened().clipboard(text)
+        // It is the newest there is, though it was not copied there.
+        if (text !== undefined) newer.copied()
+        return now
+      },
       chat:
         chatId === undefined
           ? undefined
@@ -390,7 +461,7 @@ export function Desktop({
     }
     setOpenDesktop(own)
     return () => setOpenDesktop((now) => (now === own ? undefined : now))
-  }, [active, name, system, chatId, hasWindows, setOpenDesktop])
+  }, [active, name, system, canShare, chatId, hasWindows, setOpenDesktop, newer])
 
   const tool = (label: string, icon: ReactNode, onClick: () => void, disabled = false) => (
     <Button
@@ -537,6 +608,7 @@ export function Desktop({
   )
   const shortcuts =
     looksActive && tool("Shortcuts", <CommandIcon />, () => navigator.openOverlay("desktop-shortcuts"), isCut)
+  const guide = tool("How to use", <CircleQuestionMarkIcon />, () => navigator.openOverlay("desktop-guide"))
   const clipboard =
     looksActive && tool("Clipboard", <ClipboardIcon />, () => navigator.openOverlay("desktop-clipboard"), isCut)
   const toggleFull = () => {
@@ -571,7 +643,7 @@ export function Desktop({
         full.on ? "bg-black" : ""
       }`}
     >
-      <div className="sideways:hidden">
+      <div className="sideways:hidden low-writing:hidden">
         {full.on ? (
           <>
             {notice}
@@ -600,9 +672,11 @@ export function Desktop({
         data-takes={placeKey(place)}
         className={`relative min-h-0 flex-1 overflow-clip [-webkit-touch-callout:none] select-none pointer-coarse:m-0 ${full.on ? "" : "mx-3 my-2"} ${
           // The trackpad gets the rest.
-          looksActive
+          looksActive && !isTablet
             ? "pointer-coarse:aspect-(--picture) pointer-coarse:w-full pointer-coarse:max-h-[calc(var(--room,100%)*0.6)] pointer-coarse:flex-initial sideways:aspect-auto sideways:max-h-none sideways:flex-1"
-            : ""
+            : isTablet
+              ? "bg-muted"
+              : ""
         }`}
         style={{ "--picture": ratio } as CSSProperties}
       >
@@ -611,12 +685,20 @@ export function Desktop({
           aria-label={`Screen of ${name}`}
           className={`size-full origin-top-left object-contain ${shown ? "" : "invisible"} ${looksActive ? "touch-none" : ""}`}
         />
-        {looksActive && <Pointer ref={pointer} shape={pointerShape} drags={drags} />}
-        {looksActive && shown && (system === "linux" ? <ZoomHint /> : <SlideHint />)}
+        {looksActive && <Pointer ref={pointer} shape={pointerShape} drags={drags} isMouse={isMouse} />}
+        {looksActive && shown && !isTablet && (system === "linux" ? <ZoomHint /> : <SlideHint />)}
+        {looksActive && shown && isTablet && isMouse && <MouseHint />}
+        {looksActive && shown && isTablet && !isPad && !isMouse && <TouchHint hasSpaces={system === "mac"} />}
+        {looksActive && isTablet && changes > 0 && (
+          <WayHint key={changes}>
+            {isPad ? "Slide anywhere to move the pointer" : "Tap where you want to click"}
+          </WayHint>
+        )}
         {looksActive && full.on && <LeaveHint keys={leaving} />}
         {/* In the picture and not outside it: iOS moves the page to where the field is. */}
         <textarea
           ref={field}
+          onBlur={() => newer.leaves()}
           data-takes-keys=""
           aria-label={`Keys for ${name}. ${leaving} leaves them for the buttons`}
           tabIndex={active ? 0 : -1}
@@ -684,18 +766,18 @@ export function Desktop({
           </Button>
         )}
       </Notice>
-      {looksActive && (
+      {looksActive && !isTablet && (
         <div className="hidden flex-none grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-3 pt-2.5 pointer-coarse:grid sideways:hidden in-data-keyboard:[@container_desk_(max-height:480px)]:hidden">
           <div className={GROUP}>{tools}</div>
           <ScrollStick onScroll={roll} />
           <div className={`${GROUP} justify-self-end`}>
             {clipboard}
-            {tool("How to use", <CircleQuestionMarkIcon />, () => navigator.openOverlay("desktop-guide"))}
+            {guide}
             {shortcuts}
           </div>
         </div>
       )}
-      {looksActive && <TouchPad ref={setPad} drags={drags} />}
+      {looksActive && !isTablet && <TouchPad ref={setPad} drags={drags} />}
       {looksActive && (
         <TouchKeys
           system={system}
@@ -703,7 +785,32 @@ export function Desktop({
           onHold={hold}
           onPress={press}
           onDown={keepDown}
-          onKeyboard={() => field.current?.focus({ preventScroll: true })}
+          onKeyboard={() => field.current && showKeyboard(field.current)}
+          tools={
+            isTablet && (
+              <div className={GROUP}>
+                {tools}
+                {clipboard}
+                {shortcuts}
+                {guide}
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  className="flex-none [--control:40px]"
+                  aria-label="Use the screen as a trackpad"
+                  aria-pressed={isPad}
+                  data-on={isPad ? "" : undefined}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setPadded(!isPad)
+                    setChanges(changes + 1)
+                  }}
+                >
+                  <MousePointer2Icon />
+                </Button>
+              </div>
+            )
+          }
         />
       )}
       {/* Beside the picture, and what is between the buttons is still the picture's. */}

@@ -1,14 +1,10 @@
 import { useQuery } from "@tanstack/react-query"
 import { usePage } from "@veynode/navigation/react"
-import { MediaPlayer } from "@veynode/ui"
-import { type ComponentProps, useEffect, useRef, useState } from "react"
+import { useEffect, useRef } from "react"
 
-import { useMedia } from "../file/FileMedia"
+import { GoesOn, useMedia } from "../file/FileMedia"
 import { mediaIn, noPreview } from "../file/no-preview"
 import { fileQuery } from "../queries"
-
-/** Where each was when it was seen last, in seconds: a row leaves the page when it is scrolled away. */
-const left = new Map<string, number>()
 
 /** A video that plays in the talk itself. It stops when it is out of sight, and waits there for a press. */
 export function VideoInPlace({ chat, path, pressed }: { chat: string; path: string; pressed: boolean }) {
@@ -41,10 +37,4 @@ export function VideoInPlace({ chat, path, pressed }: { chat: string; path: stri
       <GoesOn key={at} at={at} {...media} waiting={why ?? waiting} autoPlay={pressed} />
     </div>
   )
-}
-
-/** Begins where this version of the file was. Another one begins anew. */
-function GoesOn({ at, ...media }: ComponentProps<typeof MediaPlayer> & { at: string }) {
-  const [from] = useState(() => left.get(at))
-  return <MediaPlayer {...media} from={from} onTime={(seconds) => left.set(at, seconds)} />
 }

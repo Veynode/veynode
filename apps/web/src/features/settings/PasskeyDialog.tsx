@@ -4,13 +4,14 @@ import { Button, DialogDescription, DialogHeader, DialogTitle, Input } from "@ve
 import { useState } from "react"
 
 import { accountQuery } from "../../shell/account"
-import { CodeToo, Labeled, PasswordField } from "../../shell/Labeled"
+import { Labeled } from "../../shell/Labeled"
+import { OwnPassword } from "./OwnPassword"
 import { addPasskeyQuery } from "./queries"
 import { passwordIn, Whose } from "../../shell/Whose"
 
 /** Adds a passkey of this browser, or of a phone beside it, to the account. */
 export const PasskeyDialog: OverlayComponent = ({ close }) => {
-  const { email = "", here, devices = [] } = useQuery(accountQuery).data ?? {}
+  const { email = "", here, devices = [], passwordOff } = useQuery(accountQuery).data ?? {}
   const { data: addPasskey } = useQuery(addPasskeyQuery)
   const queries = useQueryClient()
   // Until something is written it is called as this browser is.
@@ -30,7 +31,7 @@ export const PasskeyDialog: OverlayComponent = ({ close }) => {
       <DialogDescription>
         {addPasskey === null
           ? "This browser cannot make one here."
-          : "It signs you in without your password, which is asked for once more now."}
+          : `It signs you in without your ${passwordOff ? "recovery code" : "password"}, which is asked for once more now.`}
       </DialogDescription>
     </DialogHeader>
   )
@@ -59,8 +60,7 @@ export const PasskeyDialog: OverlayComponent = ({ close }) => {
           )}
         </Labeled>
         <Whose email={email} />
-        <PasswordField autoComplete="current-password" enterKeyHint="done" required />
-        <CodeToo />
+        <OwnPassword enterKeyHint="done" />
         <Button type="submit" size="lg" busy={adding.isPending} disabled={!isReady}>
           Add
         </Button>

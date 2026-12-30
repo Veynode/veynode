@@ -34,6 +34,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { version } from "../package.json";
+import { KILLED } from "./acp/failures";
 import { pack } from "./server/moving-git";
 import { AgentKeeper, agentPlace } from "./acp/agent-keeper";
 import type { AgentProgram } from "./acp/agents";
@@ -41,9 +42,10 @@ import { KnownAgents } from "./acp/known-agents";
 import { useShell } from "./acp/shell-environment";
 import { isWindows } from "./programs";
 import { Desktop } from "./bench/desktop";
-import { meetingPlace } from "./bench/host";
+import { meetingPlace, reach } from "./bench/host";
 import { WebPages } from "./bench/web/pages";
 import { TerminalClient } from "./bench/terminal-client";
+import { HOST_VERSION } from "./bench/terminal-host";
 import { McpConfigStore } from "./mcp/config";
 import { serve } from "./server";
 import { SystemNotices } from "./server/system-notices";
@@ -177,6 +179,8 @@ agent({ name: "fake" })
     return {};
   })
   .onRequest(methods.agent.session.setConfigOption, ({ params: { configId, value } }) => {
+    // As Linux does when memory runs out.
+    if (value === "large" && existsSync(join(dirname(process.argv[1]), "dies"))) process.kill(process.pid, "SIGKILL");
     if (configId === "mode") mode = value;
     else model = value;
     took();
@@ -1354,6 +1358,18 @@ test("the computer stays awake for as long as the person chose, from the start o
   expect(sleep).toEqual(["held off", "held off", "let go"]);
 });
 
+test.skipIf(process.platform === "win32")("what waits stays when the computer ends the agent", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("wait");
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/prompt", { sessionId, prompt: text("next") });
+  writeFileSync(join(home, "dies"), "");
+  await ask("session/configure", { sessionId, configId: "model", value: "large" }).catch(() => {});
+  expect(await entry("error")).toMatchObject({ failure: { kind: "stopped", words: KILLED } });
+  const { state } = await ask("session/open", { sessionId, after: 0 });
+  expect(state.queue.map(({ content }) => content)).toEqual([text("next")]);
+});
+
 test("an agent that crashes says why, and the next prompt starts it again", async () => {
   const { ask, begin, entry } = await browser();
   const sessionId = await begin("crash");
@@ -2173,6 +2189,51 @@ test("a side chat goes with its session, and with a tab that cannot come back", 
   await node.stop();
   node = start();
   expect((await browser()).hello.sessions).toMatchObject([{ id: second }]);
+});
+
+test("another chat of a session may do its work, and outlives its tab and the node", async () => {
+  const { ask, begin, entry } = await browser();
+  const host = await begin("one");
+  const [unused, tabId] = [
+    await ask("bench/open", { sessionId: host, kind: "chat", agent: "fake" }),
+    await ask("bench/open", { sessionId: host, kind: "chat", agent: "fake" }),
+  ];
+  const sessionId = tabId.replace("chat-", "");
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/configure", { sessionId, configId: "mode", value: "work" });
+  await ask("session/prompt", { sessionId, prompt: text("who") });
+  await entry("turn_end");
+  const { events } = await ask("session/open", { sessionId, after: 0 });
+  expect(JSON.stringify(events)).toContain("small, work");
+  await ask("bench/close", { sessionId: host, tabIds: [unused, tabId] });
+  await node.stop();
+  node = start();
+  const again = await browser();
+  expect(again.hello.sessions.filter(({ full }) => full)).toMatchObject([
+    { id: sessionId, parentSessionId: host, title: "who" },
+  ]);
+  await again.ask("bench/open", { sessionId: host, kind: "chat", chat: sessionId });
+  expect((await again.ask("session/open", { sessionId: host, after: 0 })).state.bench.tabs).toMatchObject([
+    { kind: "chat", title: "who", sessionId },
+  ]);
+  await again.ask("session/remove", { sessionId });
+  expect((await again.ask("session/open", { sessionId: host, after: 0 })).state.bench.tabs).toEqual([]);
+});
+
+test("another chat that asks has its tab again, and keeps its session from being archived", async () => {
+  const { ask, begin, entry } = await browser();
+  const host = await begin("one");
+  await ask("session/open", { sessionId: host, after: 0 });
+  await entry("turn_end");
+  const tabId = await ask("bench/open", { sessionId: host, kind: "chat", agent: "fake" });
+  const sessionId = tabId.replace("chat-", "");
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("bench/close", { sessionId: host, tabIds: [tabId] });
+  await ask("session/prompt", { sessionId, prompt: text("ask") });
+  await entry("permission");
+  const { state } = await ask("session/open", { sessionId: host, after: 0 });
+  expect(state.bench.tabs).toMatchObject([{ kind: "chat", sessionId }]);
+  await expect(ask("session/archive", { sessionId: host, archived: true })).rejects.toThrow("Another chat in it");
 });
 
 test("side chats that ask or work go with their session, and so do their agents", async () => {
@@ -3287,6 +3348,65 @@ test("a terminal goes to Global with its shell, and one that starts there is in 
   }
 });
 
+test.each(["empty", "a terminal"])(
+  "a session that began as %s gets a chat, and its shell goes on in a tab",
+  async (began) => {
+    const shell = process.env.SHELL ?? LINE_SHELL;
+    process.env.SHELL = LINE_SHELL;
+    try {
+      const page = await browser();
+      const isEmpty = began === "empty";
+      const { id: sessionId, title } = await page.ask(isEmpty ? "session/open_empty" : "terminal/create", {
+        cwd: home,
+      });
+      expect(title).toBe(isEmpty ? "New session" : "Terminal");
+      const { state } = await page.ask("session/open", { sessionId, after: 0 });
+      const tabId = isEmpty ? await page.ask("bench/open", { sessionId, kind: "terminal" }) : state.terminal!.id;
+      const grid = { cols: 200, rows: 30 };
+      await page.ask("terminal/open", { sessionId, tabId, channel: 1, after: 0, ...grid });
+      page.type(1, "kept=still\n");
+      if (isEmpty) expect((await browser()).hello.sessions).toMatchObject([{ onlyTabs: { first: "terminal" } }]);
+      // The agent is chosen in a blank tab, which is not left over.
+      await page.ask("bench/open", { sessionId, kind: "blank" });
+      await page.ask("session/agent", { sessionId, agent: "fake" });
+      page.type(1, "echo $kept here\n");
+      await page.prints(1, "still here");
+      const now = await page.ask("session/open", { sessionId, after: 0 });
+      expect(now.state.bench.tabs).toMatchObject([{ id: tabId, kind: "terminal", title: "Terminal" }]);
+      await page.ask("session/prompt", { sessionId, prompt: text("look at it") });
+      await page.entry("turn_end");
+      page.close();
+      await node.stop();
+      node = start();
+      const later = await browser();
+      const [session, ...others] = later.hello.sessions;
+      expect(others).toEqual([]);
+      expect(session).toMatchObject({ id: sessionId, agent: "fake", title: "look at it" });
+      expect(session).not.toHaveProperty("onlyTabs");
+      await later.ask("terminal/open", { sessionId, tabId, channel: 1, after: 0, ...grid });
+      later.type(1, "echo $kept there\n");
+      await later.prints(1, "still there");
+    } finally {
+      process.env.SHELL = shell;
+    }
+  },
+);
+
+test("an agent that is added to a terminal without a folder does not work in the home folder", async () => {
+  const { ask } = await browser();
+  const { id: sessionId, cwd } = await ask("terminal/create", {});
+  await ask("session/agent", { sessionId, agent: "fake" });
+  const [session] = (await browser()).hello.sessions;
+  expect(session).toMatchObject({ agent: "fake", noFolder: true });
+  expect(session!.cwd).not.toBe(cwd);
+  // The shell stays where it is, also if it starts anew.
+  expect((await ask("session/open", { sessionId, after: 0 })).state.bench.tabs).toMatchObject([{ cwd }]);
+  // Nothing was said in it yet, and it is still there.
+  await node.stop();
+  node = start();
+  expect((await browser()).hello.sessions).toMatchObject([{ id: sessionId, agent: "fake", cwd: session!.cwd }]);
+});
+
 test("a session can be a terminal that starts an agent's own program once, and is there after a restart", async () => {
   const shell = process.env.SHELL ?? LINE_SHELL;
   process.env.SHELL = LINE_SHELL;
@@ -3467,10 +3587,11 @@ test("a terminal session and bench tab return to their default titles when the t
   process.env.SHELL = LINE_SHELL;
   const hostPath = join(home, "data", meetingPlace("terminals"));
   const stopHost = async () => {
-    const killer = new TerminalClient(join(home, "data"), []);
-    await killer.keep([]);
-    killer.close();
-    while (existsSync(hostPath)) await Bun.sleep(5);
+    // The host removes its socket file before it exits, so only the closed connection says that it is gone.
+    const host = (await reach(hostPath, HOST_VERSION))!;
+    const gone = new Promise((resolve) => host.addEventListener("close", resolve));
+    host.send(JSON.stringify({ do: "stop" }));
+    await gone;
   };
   try {
     const page = await browser();
@@ -3654,7 +3775,7 @@ Bun.serve({
     expect(await one.ask("desktop/clipboard", { channel: 8 })).toBe("copied");
     await expect(one.ask("desktop/clipboard", { channel: 7 })).rejects.toThrow("has the control");
     await other.ask("desktop/open", { channel: 7, control: true, sound: "opus" });
-    await other.prints(7, "?take=1&audio=1");
+    await other.prints(7, "?take=1&clipboard=1&audio=1");
     expect(await one.until((m) => ("event" in m && m.event === "desktop_closed" ? m : undefined))).toMatchObject({
       channel: 8,
       taken: true,

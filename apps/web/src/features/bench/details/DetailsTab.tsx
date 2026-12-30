@@ -35,7 +35,7 @@ import { useAll } from "../use-all"
 import { useEditingCalls } from "../use-editing-calls"
 import { useGit } from "../use-git"
 import { useQuota } from "../use-quota"
-import { useBenchTabs } from "../use-tabs"
+import { useBenchTabs, useShowFolder } from "../use-tabs"
 import { useTalk } from "../use-talk"
 import { shownItemAtom, useTaskActions, useTaskChats } from "../use-tasks"
 
@@ -58,6 +58,7 @@ export function DetailsTab({ session }: { session: Session }) {
   } = place
   const state = useOfSession(id, (view) => view.state)
   const { open } = useBenchTabs(id)
+  const showFolder = useShowFolder(id)
   const git = useGit(id)
   const [folder, parent] = splitPath(cwd)
   const chats = useTaskChats(id)
@@ -132,7 +133,7 @@ export function DetailsTab({ session }: { session: Session }) {
           icon={<FolderIcon place={place} path={noFolder ? undefined : cwd} size={20} flat={false} />}
           {...(noFolder
             ? { name: "No folder" }
-            : { name: folder, detail: parent, title: cwd, onClick: () => open({ kind: "files" }) })}
+            : { name: folder, detail: parent, title: cwd, onClick: () => showFolder(cwd) })}
         />
         {session.agent !== undefined && !noFolder && (
           <Folders place={place} session={session} canAdd={state.takesFolders ?? false} />
@@ -228,7 +229,7 @@ const Counts = ({ added, deleted }: { added: number; deleted: number }) => (
 
 /** How full its context is, and what is left of the account its agent runs on. */
 function Usage({ session, context }: { session: Session; context: SessionState["usage"] }) {
-  const { limits, asleep, isFetching, read } = useQuota(session, usePage().active)
+  const { limits, note, asleep, isFetching, read } = useQuota(session, usePage().active)
   const [checked, setChecked] = useState(false)
   // Who has asked for it gets an answer.
   const isUntold = checked && !asleep && (limits === null || limits?.length === 0)
@@ -237,7 +238,7 @@ function Usage({ session, context }: { session: Session; context: SessionState["
   return (
     <Section title="Usage">
       <div className="py-1 max-md:*:text-base">
-        <UsageLines lines={lines} />
+        <UsageLines lines={lines} note={note} />
       </div>
       {(asleep || isUntold) && (
         <div className="flex h-8 items-center justify-between text-sm max-md:h-12 max-md:text-base">
@@ -557,13 +558,15 @@ function Row({ icon, name, detail, isDetailSpare, title, value, onClick, childre
         <Button
           data-wide
           variant="ghost"
-          className="-mx-[9px] h-8 min-w-0 flex-1 justify-start gap-3 px-2 font-normal max-md:h-12 max-md:text-base"
+          className="-mx-[9px] h-8 min-w-0 flex-1 justify-start gap-3 px-2 font-normal md:pointer-coarse:h-10 max-md:h-12 max-md:text-base"
           onClick={onClick}
         >
           {line}
         </Button>
       ) : (
-        <div className="flex h-8 min-w-0 flex-1 items-center gap-3 text-sm max-md:h-12 max-md:text-base">{line}</div>
+        <div className="flex h-8 min-w-0 flex-1 items-center gap-3 text-sm md:pointer-coarse:h-10 max-md:h-12 max-md:text-base">
+          {line}
+        </div>
       )}
       {children}
     </div>

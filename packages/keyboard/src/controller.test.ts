@@ -4,7 +4,7 @@
  * in by hand (happy-dom has no layout). What is checked is the contract: which CSS variables and
  * attributes are written when, what is scrolled, and what gets blurred.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
 import { INSET_SPACER_ATTRIBUTE } from "./attributes";
@@ -14,6 +14,7 @@ let installKeyboard: typeof import("./controller").installKeyboard;
 let avoidKeyboard: typeof import("./controller").avoidKeyboard;
 let getKeyboardState: typeof import("./controller").getKeyboardState;
 let typesOnScreen: typeof import("./controller").typesOnScreen;
+let hasScreenKeys: typeof import("./controller").hasScreenKeys;
 let typingInFrame: typeof import("./controller").typingInFrame;
 let setBleed: typeof import("./window").setBleed;
 
@@ -176,6 +177,7 @@ beforeAll(async () => {
   avoidKeyboard = mod.avoidKeyboard;
   getKeyboardState = mod.getKeyboardState;
   typesOnScreen = mod.typesOnScreen;
+  hasScreenKeys = mod.hasScreenKeys;
   typingInFrame = mod.typingInFrame;
   ({ setBleed } = await import("./window"));
   // The move by the frame, which every number here can be read from; `describe("drawn by the browser")` has the other.
@@ -219,6 +221,7 @@ beforeEach(() => {
   root().removeAttribute("style");
   Object.defineProperty(window, "visualViewport", { value: viewport, configurable: true });
   Object.defineProperty(window, "innerWidth", { value: 402, configurable: true });
+  Object.defineProperty(window, "outerHeight", { value: 714, configurable: true });
   window.scrollTo = ((x: number, y: number) => void scrolled.push([x, y])) as typeof window.scrollTo;
   Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
   Object.defineProperty(document, "scrollingElement", {
@@ -685,6 +688,209 @@ test("in a window of an iPad smaller than the screen a keyboard that covers litt
   expect([root().dataset["keyboard"], cssVar("--keyboard-inset")]).toEqual(["", "150px"]);
 });
 
+test("an iPad that was turned tells up to half of the screen for that bar, and a keyboard is still one", () => {
+  defineNavigator(IPHONE.replaceAll("iPhone", "iPad"));
+  windowHeight(window.screen.height);
+  layoutWidth = 1210;
+  layout = 834;
+  viewport.set(834);
+  stop = installKeyboard();
+  const el = input();
+  const is = (): unknown[] => [root().dataset["keyboard"], cssVar("--keyboard-inset")];
+  const bar = ["bar", "68px"];
+  el.focus();
+  raise(766);
+  expect(is()).toEqual(bar);
+  // Measured on iPadOS 27.3: 23 to 63 ms after the turn.
+  window.dispatchEvent(new Event("orientationchange"));
+  advance(40);
+  raise(364);
+  expect(is()).toEqual(bar);
+  advance(1000);
+  raise(406);
+  expect(is()).toEqual(["", "428px"]);
+  // It makes way for the bar as the person types, of which iOS tells something else half a second later.
+  viewport.set(832);
+  for (let i = 0; i < 3; i++) {
+    advance(150);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+  }
+  raise(442);
+  expect(is()).toEqual(bar);
+  // With each new focus it tells the same again.
+  el.blur();
+  viewport.set(834);
+  advance(1000);
+  input().focus();
+  raise(364);
+  expect(is()).toEqual(bar);
+});
+
+/**
+ * A window of an iPad smaller than its screen, with a field that iOS gives the right height for, `told`, some 250 ms
+ * after each focus: of the bar for a hardware keyboard only if no other field had it, and else another wrong one.
+ */
+function ipadWindow(height: number, told: () => number | undefined, isBar = (): boolean => false) {
+  defineNavigator(IPHONE.replaceAll("iPhone", "iPad"));
+  const size = (next: number): void => {
+    windowHeight(next);
+    layout = next;
+  };
+  size(height);
+  viewport.set(height);
+  stop = installKeyboard();
+  const el = input();
+  const heard = mock();
+  for (const type of ["blur", "focus"]) el.addEventListener(type, heard);
+  el.focus();
+  heard.mockClear();
+  let asked = 0;
+  let blurred = 0;
+  const focus = el.focus.bind(el);
+  el.focus = (options) => {
+    const isHanded = document.activeElement !== document.body;
+    if (isHanded) asked++;
+    else blurred++;
+    focus(options);
+    if (isHanded && isBar()) return void setTimeout(() => viewport.set(viewport.height - 90), 80);
+    setTimeout(() => viewport.set(layout), 50);
+    setTimeout(() => {
+      const right = told();
+      if (right !== undefined) viewport.set(right);
+    }, 250);
+  };
+  return {
+    el,
+    size,
+    is: (): unknown[] => [root().dataset["keyboard"], cssVar("--keyboard-inset")],
+    asked: () => asked,
+    blurred: () => blurred,
+    heard: () => heard.mock.calls.length,
+  };
+}
+
+test("in a window of an iPad no height counts for long but the one after a new focus, which the page does not hear of", () => {
+  let right: number | undefined = 301;
+  const { is, asked, blurred, heard, el } = ipadWindow(
+    505,
+    () => right,
+    () => right === 437,
+  );
+  raise(301);
+  advance(3000);
+  expect([is(), asked()]).toEqual([["", "204px"], 0]);
+  // Measured on iPadOS 27.3: a keyboard makes way for the bar, the window is moved with it, and gets a keyboard again.
+  for (const [wrong, next, shown] of [
+    [355, 437, ["bar", "68px"]],
+    [221, 437, ["bar", "68px"]],
+    [330, 338, ["", "167px"]],
+  ] as const) {
+    right = next;
+    raise(wrong);
+    advance(2500);
+    expect(is()).toEqual([...shown]);
+  }
+  expect([asked(), blurred(), heard(), document.activeElement === el]).toEqual([0, 3, 0, true]);
+});
+
+test("a window of an iPad is picked up: until the field is asked anew the room is enough, and no more than leaves some of the page", () => {
+  let right = 211;
+  const { is, asked, blurred } = ipadWindow(505, () => right);
+  raise(301);
+  // Of two heights the first is right.
+  advance(3000);
+  viewport.set(505);
+  advance(700);
+  viewport.set(211);
+  advance(24);
+  raise(16);
+  expect(is()).toEqual(["", "294px"]);
+  advance(2500);
+  expect(is()).toEqual(["", "294px"]);
+  // A busy page hears only of the second, which may be less than nothing.
+  raise(505);
+  right = 240;
+  viewport.set(-44);
+  advance(600);
+  expect(is()).toEqual(["", "385px"]);
+  advance(2500);
+  expect(is()).toEqual(["", "265px"]);
+  // The keyboard has not moved for it.
+  expect([asked(), blurred()]).toEqual([2, 0]);
+});
+
+test("a window of an iPad gets another size: iOS may tell of no bar with the new focus, which is there all the same", () => {
+  const { is, size, blurred } = ipadWindow(
+    492,
+    () => undefined,
+    () => true,
+  );
+  raise(423.5);
+  expect(is()).toEqual(["bar", "69px"]);
+  size(599);
+  viewport.set(347);
+  advance(500);
+  // It may be a keyboard for the room, and is none for who gives the focus to a field.
+  expect([typesOnScreen(), hasScreenKeys()]).toEqual([true, false]);
+  advance(2500);
+  expect([is(), blurred()]).toEqual([["bar", "68px"], 1]);
+});
+
+test("a window of an iPad is not asked about while the person types or puts a word together, nor once the keyboard is put away", () => {
+  const { asked, blurred, el } = ipadWindow(505, () => 301);
+  raise(301);
+  viewport.set(250);
+  for (let i = 0; i < 5; i++) {
+    advance(400);
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+  }
+  el.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+  advance(3000);
+  expect(asked() + blurred()).toBe(0);
+  viewport.set(505);
+  el.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+  advance(3000);
+  expect(asked() + blurred()).toBe(0);
+});
+
+test("a window of an iPad whose height never settles is asked about three times, and later again", () => {
+  const { asked, blurred } = ipadWindow(505, () => 301);
+  // The height that was certain is no news.
+  raise(301);
+  viewport.set(505);
+  advance(1200);
+  raise(301);
+  advance(1500);
+  expect(asked()).toBe(0);
+  for (const wrong of [250, 240, 230, 220, 210]) {
+    raise(wrong);
+    advance(1500);
+  }
+  expect([asked(), blurred()]).toEqual([3, 0]);
+  advance(10_000);
+  raise(200);
+  advance(1500);
+  expect(asked()).toBe(4);
+});
+
+test("an iPad with a keyboard on the screen keeps the field for a look at another app, and leaves it when turned", () => {
+  defineNavigator(IPHONE.replaceAll("iPhone", "iPad"));
+  windowHeight(window.screen.height);
+  stop = installKeyboard();
+  const el = input();
+  el.focus();
+  raise(384);
+  const turn = (): void => void window.dispatchEvent(new Event("orientationchange"));
+  turn();
+  advance(145);
+  turn();
+  advance(2000);
+  expect(document.activeElement).toBe(el);
+  turn();
+  advance(400);
+  expect(document.activeElement).toBe(document.body);
+});
+
 test("an iPhone tells nothing of its bar for a hardware keyboard: room for it after a tap, or a key", () => {
   stop = installKeyboard();
   const el = input();
@@ -756,6 +962,16 @@ test("back from another app the page waits for the keyboard where it was, and go
   expect(getKeyboardState().up).toBe(true);
   advance(2000);
   expect([cssVar("--keyboard-inset"), getKeyboardState().up]).toEqual(["", false]);
+  // An app on the home screen may have only the bar then, of which iOS does not tell.
+  Object.defineProperty(navigator, "standalone", { value: true, configurable: true });
+  raise(384);
+  leaveAndReturn();
+  advance(2000);
+  expect([cssVar("--keyboard-inset"), typesOnScreen()]).toEqual(["68px", false]);
+  raise(384); // and a keyboard that comes late takes its place
+  advance(1000);
+  expect([cssVar("--keyboard-inset"), typesOnScreen()]).toEqual(["330px", true]);
+  Reflect.deleteProperty(navigator, "standalone");
   Reflect.deleteProperty(document, "visibilityState");
 });
 
@@ -1586,6 +1802,29 @@ describe("on Android", () => {
     raise(714);
     expect(getKeyboardState().up).toBe(false);
     expect(root().hasAttribute("data-keyboard")).toBe(false);
+  });
+
+  test("a window made lower by the divider of a split screen has no keyboard, and one that comes later is told", () => {
+    defineNavigator(ANDROID);
+    stop = installKeyboard();
+    const el = input();
+    el.focus();
+    advance(3000); // a slow tablet
+    layout = 400;
+    raise(400);
+    expect(getKeyboardState().up).toBe(true);
+    layout = 714;
+    raise(714);
+    advance(500);
+    layout = 322;
+    raise(322);
+    expect(getKeyboardState().up).toBe(false);
+    advance(3000);
+    el.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    advance(3000);
+    layout = 200;
+    raise(200);
+    expect(getKeyboardState()).toEqual({ up: true, height: 122, lift: 0 });
   });
 
   test("one that does not know how leaves it to the page", () => {

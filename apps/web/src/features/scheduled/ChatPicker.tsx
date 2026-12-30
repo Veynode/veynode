@@ -1,5 +1,4 @@
 import { SettingButton } from "@veynode/chat"
-import { useMode } from "@veynode/navigation/react"
 import type { Session } from "@veynode/protocol"
 import { folded, wordsIn } from "@veynode/protocol/search"
 import {
@@ -16,6 +15,7 @@ import { VirtualList } from "@veynode/virtual-list"
 import { ChevronDownIcon } from "lucide-react"
 import { useState } from "react"
 
+import { useFocusesUnasked } from "../../shell/keys-free"
 import { useRowChoice } from "../../shell/use-row-choice"
 import { folderName } from "../agents/folder-name"
 import { ChatRow, samples } from "../agents/PastChats"
@@ -57,7 +57,7 @@ export function ChatPicker({ chats, value, onChange }: ChatPickerProps) {
 }
 
 function Choices({ chats, onChoose }: { chats: Session[]; onChoose: (id: string) => void }) {
-  const phone = useMode() === "stack"
+  const focuses = useFocusesUnasked()
   const [text, setText] = useState("")
   const words = wordsIn(text)
   const found = chats
@@ -83,7 +83,7 @@ function Choices({ chats, onChoose }: { chats: Session[]; onChoose: (id: string)
       <SearchInput
         label="Title or folder"
         className="z-10"
-        autoFocus={!phone}
+        autoFocus={focuses}
         value={text}
         {...field}
         onChange={(event) => {
@@ -95,7 +95,7 @@ function Choices({ chats, onChoose }: { chats: Session[]; onChoose: (id: string)
       <DialogScroll
         key={text}
         data-tall=""
-        className="-mt-11 scroll-pt-11 px-3 pt-11 max-md:flex-1 md:h-[min(28.75rem,50dvh+2.75rem)]"
+        className="-mt-11 scroll-pt-11 px-3 pt-11 in-data-[slot=dialog-body]:flex-1 in-data-[slot=dialog-content]:h-[min(28.75rem,50dvh+2.75rem)]"
       >
         {rows.length === 0 ? (
           <p className="grid h-full place-items-center text-sm text-muted-foreground">No chat matches</p>

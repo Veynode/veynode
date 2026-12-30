@@ -23,6 +23,7 @@ test("one more is added or taken away, and what is gone from the folder is not c
   const two = choose(choose(NOTHING, all, "a", "only"), all, "d", "too")
   expect(two.names).toEqual(["a", "d"])
   expect(choose(two, all, "a", "too").names).toEqual(["d"])
+  expect(choose(two, all, "d", "too")).toEqual({ names: ["a"], last: "a", from: "a" })
   expect(stillThere(two, new Set(["a", "b"]))).toEqual({ names: ["a"], last: undefined, from: undefined })
   expect(stillThere(two, new Set(all))).toBe(two)
 })

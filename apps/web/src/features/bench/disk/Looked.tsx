@@ -128,7 +128,7 @@ function Shown(props: LookedProps & { why?: string }) {
       <Suspense fallback={<Waits {...props} />}>
         <Read wish={TABLE} onWish={props.onWish}>
           <CsvTable
-            keptAs={`${placeKey(place)} ${path}`}
+            keptAs={`look ${placeKey(place)} ${path}`}
             path={path}
             text={data.cut ? data.text.slice(0, data.text.lastIndexOf("\n")) : data.text}
           />

@@ -18,7 +18,6 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   transitions,
-  useSidebar,
   whenOf,
 } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
@@ -47,6 +46,7 @@ import { FolderIcon } from "../../shell/FolderIcon"
 import { later } from "../../shell/later"
 import { NEW_CHAT_HERE, startIn } from "../../shell/new-chat"
 import { RowMenu } from "../../shell/RowMenu"
+import { useSidebarFolded } from "../../shell/sidebar-open"
 import { useLift } from "../../shell/use-lift"
 import { useSwipe } from "../../shell/use-swipe"
 import { isIn, useDropZone } from "../bench/carry"
@@ -62,7 +62,7 @@ import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
 import { byEnd, closedAtom, inOrder, movedTo, nested, orderAtom, reordered, unfoldedAtom } from "./order"
 import { comingsOf, nameOf, PINNED, pinnedOf } from "./pins"
 import { NAMES, SessionMenuItems } from "./SessionActions"
-import { SessionIcon } from "./SessionIcon"
+import { hasSticker, SessionIcon } from "./SessionIcon"
 import { SessionHoverCard, type SessionPreview } from "./SessionHoverCard"
 import { useSessionLink } from "./session-link"
 import { markWords, StatusMark } from "./StatusMark"
@@ -152,7 +152,7 @@ function useMinute(active: boolean): number {
 export function SessionList() {
   const { places, sessions } = useNodes()
   const wide = useMode() !== "stack"
-  const isFolded = useSidebar().state === "collapsed" && wide
+  const isFolded = useSidebarFolded()
   const now = useMinute(wide && !isFolded)
   const open = useStackState().stack.find(isSession)?.params.sessionId
   const linkTo = useSessionLink()
@@ -637,7 +637,7 @@ const SessionRow = memo(function SessionRow(props: {
             <div />
           ) : (
             <Link
-              to={linkTo(session.id)}
+              to={linkTo(session)}
               prepare={session.agent !== undefined}
               onPointerDown={() => void node.readAhead(session.id)}
             />
@@ -645,7 +645,7 @@ const SessionRow = memo(function SessionRow(props: {
         }
       >
         <span ref={icon} data-part="icon" className={`${ROW_ICON} max-md:*:size-7!`}>
-          <SessionIcon session={session} size={session.agent === undefined ? 20 : 16} flat={false} />
+          <SessionIcon session={session} size={hasSticker(session) ? 20 : 16} flat={false} />
         </span>
         {renaming ? (
           <TitleField session={session} className="flex-1 bg-transparent!" onDone={() => setRenaming(false)} />
@@ -674,7 +674,7 @@ const SessionRow = memo(function SessionRow(props: {
       {asks && (
         // A finger on it does not lift the row.
         <span data-part="answer" onPointerDown={(press) => press.stopPropagation()}>
-          <AnswerButton session={session} to={linkTo(session.id)} isAway={!online} />
+          <AnswerButton session={session} to={linkTo(session)} isAway={!online} />
         </span>
       )}
       {isBlocked && uses && !asks && (
@@ -850,7 +850,11 @@ function FolderRow(props: {
       }
       items={
         <>
-          <DropdownMenuItem disabled={place.view.status !== "online"} onClick={() => startIn(navigator, place, cwd)}>
+          <DropdownMenuItem
+            data-leads=""
+            disabled={place.view.status !== "online"}
+            onClick={() => startIn(navigator, place, cwd)}
+          >
             {NEW_CHAT_HERE}
           </DropdownMenuItem>
           {hasOthers && (

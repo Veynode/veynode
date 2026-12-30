@@ -274,14 +274,14 @@ export function veynodeServer(beside: Beside): OwnServer {
       name: "close_tab",
       title: "Close a tab",
       description:
-        "Closes a tab. The person can bring it back for a minute; after that what runs in a terminal is ended. A side " +
+        "Closes a tab. The person can bring it back for a minute; after that what runs in a terminal is ended. A " +
         "chat is the person's to close.",
       reads: false,
       destroys: true,
       input: z.object({ tab: z.string().describe("The id of the tab, from list_tabs") }),
       run: ({ tab: id }) => {
         const tab = tabOf(bench, id);
-        if (tab.kind === "chat") throw new Error("Only the person can close a side chat");
+        if (tab.kind === "chat") throw new Error("Only the person can close a chat");
         bench.close([id]);
         return "Closed";
       },

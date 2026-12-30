@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import type { PluginConfig } from "streamdown"
 
+import { type CodeTheme, useCodeTheme } from "./code-theme"
 import { inStretches } from "./code-stretches"
 import { type Coloured, type Token, tokensOf } from "./coloured"
 import { colouredBefore, colourLater } from "./highlight-queue"
@@ -22,15 +23,25 @@ const NONE: Coloured = {
   upTo: new Uint32Array(),
   pieces: new Uint32Array(),
 }
-const colourSide = async (path: string, text: string | null | undefined): Promise<Coloured | undefined> =>
-  text?.trim() ? colourLater(extensionIn(path), text) : NONE
+const colourSide = async (
+  path: string,
+  text: string | null | undefined,
+  theme?: CodeTheme,
+): Promise<Coloured | undefined> => (text?.trim() ? colourLater(extensionIn(path), text, false, theme?.source) : NONE)
 
 export type HighlightedSides = { old: Coloured; new: Coloured }
 type Side = string | null | undefined
 
-function sidesBefore(path: string | undefined, oldText: Side, newText: Side): HighlightedSides | undefined {
+function sidesBefore(
+  path: string | undefined,
+  oldText: Side,
+  newText: Side,
+  theme?: CodeTheme,
+): HighlightedSides | undefined {
   if (!path || !languageOf(path)) return undefined
-  const [o, n] = [oldText, newText].map((text) => (text?.trim() ? colouredBefore(extensionIn(path), text) : NONE))
+  const [o, n] = [oldText, newText].map((text) =>
+    text?.trim() ? colouredBefore(extensionIn(path), text, theme?.source) : NONE,
+  )
   return o && n && { old: o, new: n }
 }
 
@@ -41,19 +52,20 @@ function sidesBefore(path: string | undefined, oldText: Side, newText: Side): Hi
  * comment block stays one).
  */
 export function useHighlightedSides(path: string | undefined, oldText: Side, newText: Side) {
-  const [sides, setSides] = useState(() => sidesBefore(path, oldText, newText))
+  const theme = useCodeTheme()
+  const [sides, setSides] = useState(() => sidesBefore(path, oldText, newText, theme))
   useEffect(() => {
-    const known = sidesBefore(path, oldText, newText)
+    const known = sidesBefore(path, oldText, newText, theme)
     setSides(known)
     if (known || !path || !languageOf(path)) return
     let live = true
-    void Promise.all([colourSide(path, oldText), colourSide(path, newText)]).then(([o, n]) => {
+    void Promise.all([colourSide(path, oldText, theme), colourSide(path, newText, theme)]).then(([o, n]) => {
       if (live && o && n) setSides({ old: o, new: n })
     })
     return () => {
       live = false
     }
-  }, [path, oldText, newText])
+  }, [path, oldText, newText, theme])
   return sides
 }
 

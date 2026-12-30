@@ -20,6 +20,8 @@ export type Arrangement = {
   layout: Layout
   /** The pane that was used last. What is opened comes there. */
   used: number
+  /** The one under the chat, and its part of the height. If it has all the tabs, the layout is one pane without any. */
+  below?: { pane: Pane; share: number } | undefined
 }
 
 /** More would be too small to work in. */
@@ -27,7 +29,13 @@ const MOST_PANES = 4
 
 export const isSplit = (layout: Layout): layout is Split => "parts" in layout
 export const panesOf = (layout: Layout): Pane[] => (isSplit(layout) ? layout.parts.flatMap(panesOf) : [layout])
-export const paneWith = ({ layout }: Arrangement, tab: string) => panesOf(layout).find(({ tabs }) => tabs.includes(tab))
+/** Also the one under the chat, at the end. Without the empty one that is beside the chat then. */
+export const shownPanes = ({ layout, below }: Arrangement): Pane[] =>
+  below ? [...panesOf(layout).filter(({ tabs }) => tabs.length > 0), below.pane] : panesOf(layout)
+export const paneWith = (now: Arrangement, tab: string) => shownPanes(now).find(({ tabs }) => tabs.includes(tab))
+/** All of them are under the chat. */
+export const isOnlyBelow = ({ layout, below }: Arrangement): boolean =>
+  below !== undefined && panesOf(layout).every(({ tabs }) => tabs.length === 0)
 
 /** How many panes stand side by side where most do, or one above the other. */
 export const countOf = (layout: Layout, across: boolean): number => {
@@ -47,25 +55,47 @@ function eachPane(layout: Layout, change: (pane: Pane) => Layout | undefined): L
   return first && second ? { ...layout, parts: [first, second] } : (first ?? second)
 }
 
+/** The same with the one under the chat. */
+function everyPane(
+  { layout, below }: Arrangement,
+  change: (pane: Pane) => Pane | undefined,
+  split: (pane: Pane) => Layout | undefined = change,
+): Pick<Arrangement, "below"> & { layout: Layout | undefined } {
+  const pane = below && change(below.pane)
+  const empty = pane && { id: panesOf(layout)[0]!.id, tabs: [], front: undefined }
+  return { layout: eachPane(layout, split) ?? empty, below: pane && { ...below, pane } }
+}
+
 /**
  * The bench with the tabs there are now, of which the address names one. A new tab is in the pane that was used last,
- * and a pane without tabs goes, unless it is the only one.
+ * and a pane without tabs goes, unless it is the only one. Under the chat comes only a new one of `blanks`, and what
+ * takes the place of the one in front there: all else, such as a file from the chat, needs the height beside it.
  */
-export function arrange(kept: Arrangement | undefined, ids: readonly string[], named: string | undefined): Arrangement {
+export function arrange(
+  kept: Arrangement | undefined,
+  ids: readonly string[],
+  named: string | undefined,
+  blanks: readonly string[] = [],
+): Arrangement {
   const whole = { id: 0, tabs: ids, front: undefined }
-  const { layout, used } = kept ?? { layout: whole, used: 0 }
-  const known = new Set(panesOf(layout).flatMap(({ tabs }) => tabs))
+  const before: Arrangement = kept ?? { layout: whole, used: 0 }
+  const { layout, used, below } = before
+  const known = new Set([...panesOf(layout), ...(below ? [below.pane] : [])].flatMap(({ tabs }) => tabs))
   const last = panesOf(layout).find(({ id }) => id === used) ?? panesOf(layout)[0]
-  const next =
-    eachPane(layout, (pane) => {
-      const tabs = ids.filter((id) => pane.tabs.includes(id) || (pane === last && !known.has(id)))
-      const front = [named, pane.front].find((id) => id !== undefined && tabs.includes(id)) ?? tabs[0]
-      return tabs.length > 0 ? { ...pane, tabs, front } : undefined
-    }) ?? whole
-  const panes = panesOf(next)
-  const now =
+  const usesBelow = below?.pane.id === used
+  const isReplaced = usesBelow && below.pane.front !== undefined && !ids.includes(below.pane.front)
+  const homeOf = (id: string) => (usesBelow && (isReplaced || blanks.includes(id)) ? below.pane : last)
+  const next = everyPane(before, (pane) => {
+    const tabs = ids.filter((id) => (known.has(id) ? pane.tabs.includes(id) : pane === homeOf(id)))
+    const added = pane === below?.pane && isReplaced ? tabs.find((id) => !known.has(id)) : undefined
+    const front = [named, pane.front, added].find((id) => id !== undefined && tabs.includes(id)) ?? tabs[0]
+    return tabs.length > 0 ? { ...pane, tabs, front } : undefined
+  })
+  const now = { layout: next.layout ?? whole, used, ...(next.below && { below: next.below }) }
+  const panes = shownPanes(now)
+  const at =
     panes.find(({ tabs }) => named !== undefined && tabs.includes(named)) ?? panes.find(({ id }) => id === used)
-  return { layout: next, used: (now ?? panes[0]!).id }
+  return { ...now, used: (at ?? panes[0]!).id }
 }
 
 const without = (pane: Pane, tab: string): Pane => ({
@@ -74,17 +104,18 @@ const without = (pane: Pane, tab: string): Pane => ({
   front: nextTab(pane.tabs, pane.front, [tab]),
 })
 
+const newId = ({ layout, below }: Arrangement) =>
+  Math.max(...panesOf(layout).map(({ id }) => id), below?.pane.id ?? 0) + 1
+const takeFrom = (tab: string) => (pane: Pane) => {
+  const left = without(pane, tab)
+  return left.tabs.length > 0 ? left : undefined
+}
+
 /** The tab gets a new pane on that side of the one with the id `beside`. `blank`: what stays there if it was all. */
-export function splitOff(
-  { layout, used }: Arrangement,
-  tab: string,
-  beside: number,
-  side: Side,
-  blank?: string,
-): Arrangement {
-  const id = Math.max(...panesOf(layout).map((pane) => pane.id)) + 1
+export function splitOff(now: Arrangement, tab: string, beside: number, side: Side, blank?: string): Arrangement {
+  const id = newId(now)
   const own: Pane = { id, tabs: [tab], front: tab }
-  const next = eachPane(layout, (pane) => {
+  const split = (pane: Pane): Layout | undefined => {
     const left = without(pane, tab)
     const rest =
       pane.id === beside && blank !== undefined ? { ...left, tabs: [...left.tabs, blank], front: blank } : left
@@ -92,30 +123,45 @@ export function splitOff(
     if (rest.tabs.length === 0) return pane
     const isFirst = side === "left" || side === "top"
     return { across: side === "left" || side === "right", share: 0.5, parts: isFirst ? [own, rest] : [rest, own] }
-  })
-  if (!next || !panesOf(next).includes(own)) return { layout, used }
-  return { layout: next, used: id }
+  }
+  const { layout, below } = everyPane(now, takeFrom(tab), split)
+  if (!layout || !panesOf(layout).includes(own)) return now
+  return { layout, used: id, ...(below && { below }) }
+}
+
+/** The part of the height that the pane under the chat has at first. */
+export const BELOW_SHARE = 0.35
+
+/** The tab goes under the chat: to the pane there, or to a new one. */
+export function moveBelow(now: Arrangement, tab: string): Arrangement {
+  if (now.below) return moveOver(now, tab, now.below.pane.id)
+  const id = newId(now)
+  const pane: Pane = { id, tabs: [tab], front: tab }
+  const { layout } = everyPane(now, takeFrom(tab))
+  const empty: Pane = { id: panesOf(now.layout)[0]!.id, tabs: [], front: undefined }
+  return { layout: layout ?? empty, used: id, below: { pane, share: BELOW_SHARE } }
 }
 
 /** The tab goes to the end of another pane, and is in front there. */
-export function moveOver({ layout }: Arrangement, tab: string, to: number): Arrangement {
-  const next = eachPane(layout, (pane) => {
+export function moveOver(now: Arrangement, tab: string, to: number): Arrangement {
+  const { layout, below } = everyPane(now, (pane) => {
     const { tabs, front } = without(pane, tab)
     if (pane.id === to) return { ...pane, tabs: [...tabs, tab], front: tab }
     return tabs.length > 0 ? { ...pane, tabs, front } : undefined
   })
-  return { layout: next ?? layout, used: to }
+  return { layout: layout ?? now.layout, used: to, ...(below && { below }) }
 }
 
 /** What is in front in each pane once these close. */
 export const afterClosing = (
-  { layout, used }: Arrangement,
+  now: Arrangement,
   closing: readonly string[],
   recent: readonly string[] = [],
-): Arrangement => ({
-  layout: eachPane(layout, (pane) => ({ ...pane, front: nextTab(pane.tabs, pane.front, closing, recent) })) ?? layout,
-  used,
-})
+): Arrangement => {
+  const change = (pane: Pane) => ({ ...pane, front: nextTab(pane.tabs, pane.front, closing, recent) })
+  const { layout, below } = everyPane(now, change)
+  return { layout: layout ?? now.layout, used: now.used, ...(below && { below }) }
+}
 
 /** The split at `path` with another share. */
 export function resize(layout: Layout, path: Path, share: number): Layout {
@@ -134,9 +180,17 @@ type Room = { columns: number; rows: number }
 export const fitted = (layout: Layout, { columns }: Room): Layout =>
   countOf(layout, true) > columns ? stacked(layout) : layout
 
+/** Without room under the chat, that pane stands under the others, or for them. */
+export const foldedIn = ({ layout, below }: Arrangement): Layout => {
+  if (!below) return layout
+  if (isOnlyBelow({ layout, used: 0, below })) return below.pane
+  return { across: false, share: 1 - below.share, parts: [layout, below.pane] }
+}
+
 /** Where the tab can get a pane of its own beside this one. */
 export const sidesFor = (now: Arrangement, tab: string, pane: number, { columns, rows }: Room): Side[] =>
-  SIDES.filter((side) => {
+  // The one under the chat is low already.
+  (pane === now.below?.pane.id ? [] : SIDES).filter((side) => {
     const next = splitOff(now, tab, pane, side, "blank").layout
     if (panesOf(next).length > MOST_PANES) return false
     const fits = countOf(next, true) <= columns
@@ -173,7 +227,11 @@ function readLayout(value: unknown): Layout | undefined {
 
 /** What was saved, if it is one. */
 export function readArrangement(value: unknown): Arrangement | undefined {
-  const { layout, used } = (value ?? {}) as Partial<Record<keyof Arrangement, unknown>>
+  const { layout, used, below } = (value ?? {}) as Partial<Record<keyof Arrangement, unknown>>
   const read = readLayout(layout)
-  return read && typeof used === "number" ? { layout: read, used } : undefined
+  if (!read || typeof used !== "number") return undefined
+  const { pane, share } = (below ?? {}) as { pane?: unknown; share?: unknown }
+  const under = readLayout(pane)
+  const isRead = under && !isSplit(under) && under.tabs.length > 0 && typeof share === "number"
+  return { layout: read, used, ...(isRead && { below: { pane: under, share } }) }
 }

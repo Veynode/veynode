@@ -6,12 +6,12 @@ const FILE = linesOf("const a = 1\r\n\tlet  Const = a, const2\n\nÉté const\n")
 
 test("finds each place of a file with its line, whatever its capitals, and with the spaces that are typed", () => {
   expect(placesInFile(FILE, "const").places).toEqual([
-    { line: 1, from: 0, nth: 0 },
-    { line: 2, from: 6, nth: 0 },
-    { line: 2, from: 17, nth: 1 },
-    { line: 4, from: 4, nth: 0 },
+    { line: 1, from: 0, to: 5, nth: 0 },
+    { line: 2, from: 6, to: 11, nth: 0 },
+    { line: 2, from: 17, to: 22, nth: 1 },
+    { line: 4, from: 4, to: 9, nth: 0 },
   ])
-  expect(placesInFile(FILE, "let  const").places).toEqual([{ line: 2, from: 1, nth: 0 }])
+  expect(placesInFile(FILE, "let  const").places).toEqual([{ line: 2, from: 1, to: 11, nth: 0 }])
   expect(placesInFile(FILE, "let const").places).toEqual([])
   expect(placesInFile(FILE, "").places).toEqual([])
 })

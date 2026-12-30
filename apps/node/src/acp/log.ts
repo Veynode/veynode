@@ -264,7 +264,7 @@ export class Log {
   }
 
   /** Without a place: all of it. */
-  textBefore(i?: number): string {
+  textBefore(i?: number): Generator<string> {
     return this.#file.textBefore(i);
   }
 

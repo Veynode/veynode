@@ -49,6 +49,17 @@ export function barsOverPage(nav: BrowserInfo): boolean {
   return Number(/Version\/(\d+)/.exec(nav.userAgent)?.[1] ?? 0) >= 26;
 }
 
+/** The short side of the smallest iPad has more. */
+const PHONE = 700;
+/** Narrower than this Safari has its bar at the foot on an iPad too, as in a third of the screen (seen: 379, not 562). */
+const BAR_AT_FOOT = 500;
+
+/** `short`: the short side of the screen. A wider window of an iPad has all bars over it, and none lies on the page. */
+export const hasBarAtFoot = (box: { readonly short: number; readonly width: number }): boolean =>
+  box.short < PHONE || box.width < BAR_AT_FOOT;
+
+const shortSide = (): number => Math.min(window.screen.width, window.screen.height);
+
 /** What the bars take of the screen's height; `window` is the smallest one, with every bar out. */
 export function bleedFor(box: { readonly screen: number; readonly window: number }): Bleed {
   const bars = Math.min(MOST, Math.max(0, Math.ceil(box.screen - box.window)));
@@ -78,6 +89,8 @@ function heightOf(css: string): number {
 function heights(): { screen: number; window: number } {
   // iOS gives the screen as it is held upright, however it is held.
   const { width, height } = window.screen;
+  // On an iPad the window may be any part of the screen.
+  if (shortSide() >= PHONE) return { screen: window.outerHeight, window: heightOf("100svh") };
   const sideways = window.matchMedia("(orientation: landscape)").matches;
   return { screen: sideways ? Math.min(width, height) : Math.max(width, height), window: heightOf("100svh") };
 }
@@ -179,11 +192,37 @@ function scrollsWithout(view: HTMLElement): boolean {
 function fillsWindow(el: HTMLElement): boolean {
   const box = el.getBoundingClientRect();
   return (
-    Math.abs(box.top + windowPan()) <= 1 && box.width >= window.innerWidth - 1 && box.height >= heightOf("100svh") - 1
+    Math.abs(box.top + windowPan()) <= 1 &&
+    // Not `innerWidth`: while an iPad's window is dragged it is still the one before.
+    box.width >= document.documentElement.clientWidth - 1 &&
+    box.height >= heightOf("100svh") - 1
   );
 }
 
-const here = (): boolean => typeof window !== "undefined" && barsOverPage(navigator as BrowserInfo);
+const inNewSafari = (): boolean => typeof window !== "undefined" && barsOverPage(navigator as BrowserInfo);
+const here = (): boolean => inNewSafari() && isBarAtFoot();
+
+/** As it is now. Only on an iPad it can change. */
+export const isBarAtFoot = (): boolean =>
+  typeof window === "undefined" || hasBarAtFoot({ short: shortSide(), width: document.documentElement.clientWidth });
+
+/** So long after the last change of its size a window that is dragged rests. */
+const RESTS = 400;
+
+/** Says it once the window rests at another size. */
+export function watchBarAtFoot(listener: (isAtFoot: boolean) => void): () => void {
+  if (shortSide() < PHONE || !barsOverPage(navigator as BrowserInfo)) return () => {};
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const onResize = (): void => {
+    clearTimeout(timer);
+    timer = setTimeout(() => listener(isBarAtFoot()), RESTS);
+  };
+  window.addEventListener("resize", onResize);
+  return () => {
+    clearTimeout(timer);
+    window.removeEventListener("resize", onResize);
+  };
+}
 
 /**
  * What `runUnderBars` will most likely come to, for the first render: pages measure themselves as they
@@ -204,9 +243,15 @@ export function runUnderBars(view: HTMLElement): (() => void) | undefined {
   if (getBleed().bottom === 0 && scrollsWithout(view)) return undefined;
   if (!fillsWindow(view)) return undefined;
   if (holders++ === 0) release = start();
-  const stop = listenForTaps(view);
+  const stop = listenForTaps(view, true);
   return () => {
     stop();
     if (--holders === 0) release();
   };
+}
+
+/** Where no bar lies on the page, but over the window: in a wide one on an iPad. There is only the status bar to tap. */
+export function listenBelowBars(view: HTMLElement): (() => void) | undefined {
+  if (!inNewSafari() || isBarAtFoot() || scrollsWithout(view) || !fillsWindow(view)) return undefined;
+  return listenForTaps(view);
 }

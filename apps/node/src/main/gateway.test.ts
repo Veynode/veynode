@@ -411,6 +411,37 @@ test("a passkey signs in without the password, also after that has changed", asy
   expect(await phone.client.signInWithPasskey(stranger).catch(String)).toContain("Sign in with your password");
 });
 
+test("with the password turned off only its recovery code and the passkeys sign in, until there is a new one", async () => {
+  const lea = "lea@example.com";
+  const [mac, phone, tablet] = [device("computer", "Mac"), device("browser", "Phone"), device("browser", "Tablet")];
+  await mac.client.signUp({ email: lea, password });
+  await phone.client.signIn({ email: lea, password });
+  const secret = crypto.getRandomValues(new Uint8Array(32));
+  await phone.client.addPasskey({ secret, credential: "credential", name: "iPhone", password });
+  expect(await phone.client.turnPasswordOff({ password: "wrong password" }).catch(String)).toContain("not right");
+  expect(await phone.client.read()).toMatchObject({ passwordOff: false });
+
+  const { code } = await phone.client.turnPasswordOff({ password });
+  for (const { client } of [mac, phone]) expect(await client.read()).toMatchObject({ passwordOff: true });
+  expect(await tablet.client.signIn({ email: lea, password }).catch(String)).toContain("Error");
+  const { account } = phone.store.now()!;
+  expect(await tablet.client.signInWithPasskey({ secret, account })).toEqual({ state: "in" });
+  expect(await tablet.client.read()).toMatchObject({ passwordOff: true });
+  expect(await tablet.client.signIn({ email: lea, password: code.toLowerCase() })).toEqual({ state: "in" });
+
+  const next = "a new long password";
+  await phone.client.changePassword({ current: code, password: next, others: false });
+  expect(await mac.client.read()).toMatchObject({ passwordOff: false });
+  expect(await tablet.client.signIn({ email: lea, password: code }).catch(String)).toContain("Error");
+  expect(await tablet.client.signIn({ email: lea, password: next })).toEqual({ state: "in" });
+
+  // A link in a mail brings a password back too.
+  await phone.client.turnPasswordOff({ password: next });
+  await tablet.client.forgot({ email: lea }).catch(() => {});
+  const token = new URL(/https?:\S+/.exec(links.at(-1)!)![0]).searchParams.get("token")!;
+  expect(await tablet.client.reset({ token, email: lea, password })).toEqual({ state: "key-lost" });
+});
+
 test("a computer that is only controlled has nothing that lets it, or another one, further into the account", async () => {
   const [phone, mini, second] = [device("browser", "Phone"), device("computer", "Mini"), device("computer", "Second")];
   const ivy = "ivy@example.com";

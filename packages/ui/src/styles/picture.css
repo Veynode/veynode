@@ -146,7 +146,7 @@
   }
 }
 /* Nothing there to scroll it with: a phone. */
-@media not (any-pointer: fine) {
+@media not (any-hover: hover) {
   [data-slot="picture-track"] {
     display: none;
   }

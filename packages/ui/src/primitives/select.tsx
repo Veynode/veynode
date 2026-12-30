@@ -3,7 +3,13 @@ import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { cn } from "cn"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
-const Select = SelectPrimitive.Root
+import { useBackCloses } from "../hooks/use-close-request"
+
+function Select<Value, Multiple extends boolean | undefined = false>(
+  props: SelectPrimitive.Root.Props<Value, Multiple>,
+) {
+  return <SelectPrimitive.Root {...props} {...useBackCloses(props)} />
+}
 
 /** Also for what looks like a select and opens something else. */
 const selectTriggerLook =

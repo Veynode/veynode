@@ -114,7 +114,7 @@ function Tree({ session, marks }: ListProps) {
             </FileRow>
           ) : (
             <p
-              className="flex h-8 items-center text-sm text-muted-foreground max-md:h-11"
+              className="flex h-8 items-center text-sm text-muted-foreground md:pointer-coarse:h-10 max-md:h-11"
               style={{ paddingLeft: 26 + STEP * row.depth }}
             >
               {note}

@@ -35,12 +35,203 @@
 @media (display-mode: standalone) {
   @supports (-webkit-touch-callout: none) {
     :root {
-      --stack-window: min(100lvh, 100svh + env(safe-area-inset-top, 0px));
+      --stack-window: min(100lvh, 100svh + env(safe-area-inset-top, 0px) + var(--moved-down, 0px));
       /* Also while nothing in it is that high. */
       min-height: var(--stack-window);
       /* Or a finger on what does not scroll, such as the composer, drags the whole app off the screen. */
       overscroll-behavior-y: none;
     }
+  }
+}
+/* A tab of an iPad with the list beside the page, where nothing holds the window (runUnderBars): pulled down, all of it
+   would stay lower, or load anew. */
+@supports (-webkit-touch-callout: none) {
+  @variant md {
+    :root {
+      overscroll-behavior-y: none;
+    }
+  }
+}
+/* Chrome on Android: a page that is pulled down where nothing scrolls would load anew, and one that asks for the site of a
+   computer, as large tablets do, could be made larger with two fingers. What an app of its own has is not touched. */
+@supports not (-webkit-touch-callout: none) {
+  :root {
+    overscroll-behavior-y: none;
+  }
+  @media (pointer: coarse) {
+    :root {
+      touch-action: pan-x pan-y;
+    }
+  }
+}
+/* The same of an iPad's app in a window that was moved down from the top of the screen: iOS counts what was kept free there
+   off its height, and a strip stays empty (22px, measured on iPadOS 27.3). It has no bars: any more is all of it. */
+:root[data-window-buttons] {
+  --moved-down: 100px;
+}
+/* An iPad's app in a window: the system's three buttons lie over its corner, from 20 to 62px and 11 to 34px below what it
+   keeps free at the top (window-buttons.ts). They take a touch up to 20px beside them. */
+:root {
+  /* How far in the line at the top of a page begins, for these. */
+  --title-start: 0px;
+  /* How far down the first thing of a page without such a line. */
+  --window-corner: 0px;
+  &[data-window-buttons] [data-slot="picture-bar"] {
+    padding-top: var(--stack-inset-top, 0px);
+    padding-left: 70px;
+  }
+  @variant max-md {
+    &[data-window-buttons] {
+      --title-start: 64px;
+      --window-corner: 32px;
+      /* On their line. */
+      --title-bar: 44px;
+    }
+  }
+}
+/* Of two beside each other only the first is in the corner where a line begins later. */
+[role="separator"] ~ * {
+  --title-start: 0px;
+}
+/* A bench without room beside its page stands in for that. */
+@container sheet (width < 720px) {
+  [data-sheet] > [role="separator"] ~ * {
+    --title-start: inherit;
+  }
+}
+/* On a wide screen a finger puts the list away whole: the page has all of the window then, and in its corner the button
+   that brings the list back. */
+[data-slot="sidebar-wrapper"] > [data-slot="sidebar-inset"][data-alone] {
+  /* What is in it stays under a list that comes over it. */
+  isolation: isolate;
+  margin: 0 var(--stack-inset-right, 0px) 0 0;
+  border-radius: 0;
+  box-shadow: none;
+  --title-start: 40px;
+  html[data-window-buttons] & {
+    --title-start: 104px;
+  }
+}
+[data-slot="sidebar-wrapper"] > [data-sidebar-toggle] {
+  position: absolute;
+  z-index: var(--layer-divider);
+  top: calc(var(--window-top) + (var(--title-bar) - 32px) / 2);
+  left: calc(var(--stack-inset-left, 0px) + 12px);
+  &[data-sidebar-toggle="low"] {
+    top: calc(var(--window-top) + (var(--title-bar) - 32px) / 2 + 8px);
+  }
+  html[data-window-buttons] & {
+    left: 78px;
+  }
+  @variant before-bare {
+    display: none;
+  }
+  /* The line it was in is gone then (see `[data-pane] > header`), and it would lie on the words or the picture. */
+  &[data-sidebar-toggle=""] {
+    html[data-keyboard-tight] & {
+      display: none;
+    }
+    @variant low-writing {
+      &:has(~ * [data-remote-screen] textarea:focus) {
+        display: none;
+      }
+    }
+  }
+}
+/* A bench that has all of a wide window: only the system's buttons are in its corner. */
+[data-full-view] {
+  --title-start: 0px;
+  html[data-window-buttons] & {
+    --title-start: 58px;
+  }
+}
+/* On the full screen Safari on an iPad has a button of its own in that corner, from 20 to 80px. */
+@supports (-webkit-touch-callout: none) {
+  :root:fullscreen [data-full-view] {
+    --title-start: 76px;
+  }
+}
+@media (pointer: coarse) {
+  @variant md {
+    :root {
+      --sidebar-line: calc(var(--window-top) - var(--window-line) + var(--title-bar));
+      &[data-window-buttons] {
+        /* The list begins 8px further down than the window. */
+        --sidebar-line: calc(var(--window-top) - var(--window-line) + 38px);
+      }
+    }
+    [data-slot="sidebar-line"] {
+      flex: none;
+      height: var(--sidebar-line);
+    }
+    /* The list, the page with its corners and what is in its line, and the button go together, or each is seen to jump. */
+    [data-slot="sidebar-gap"],
+    [data-slot="sidebar-container"],
+    [data-slot="sidebar-inset"],
+    [data-sidebar-toggle],
+    [data-title-line] {
+      transition: none var(--dur-travel) var(--ease-morph);
+    }
+    [data-slot="sidebar-gap"] {
+      transition-property: width;
+    }
+    [data-slot="sidebar-container"] {
+      transition-property: translate;
+    }
+    [data-slot="sidebar-inset"] {
+      transition-property: margin, border-radius, box-shadow;
+    }
+    [data-sidebar-toggle] {
+      transition-property: top, background-color;
+    }
+    [data-title-line] {
+      transition-property: padding-left;
+    }
+    /* Out of sight it is out of reach too, once it has gone. */
+    [data-slot="sidebar"][data-collapsible="offcanvas"] > [data-slot="sidebar-container"] {
+      visibility: hidden;
+      /* Not by its `left`, which is what a phone on its side keeps free there. */
+      translate: calc(-100% - var(--stack-inset-left, 0px));
+      transition:
+        translate var(--dur-travel) var(--ease-morph),
+        visibility 0s var(--dur-travel);
+    }
+    /* Under a finger (shell/sidebar-swipe.ts), which says where they are. */
+    [data-slot="sidebar-wrapper"][data-swiping] {
+      > [data-slot="sidebar"] > *,
+      > [data-slot="sidebar-scrim"] {
+        visibility: visible;
+        transition: none;
+      }
+    }
+  }
+}
+/* Over the page (shell/sidebar-open.ts). */
+@media (pointer: coarse) and (width >= 744px) and (width < 880px) {
+  [data-slot="sidebar"] {
+    > [data-slot="sidebar-gap"] {
+      width: 0;
+      /* At once: a page that is narrow for a moment as a tablet is turned hides the chat, and its field loses the focus. */
+      transition: none;
+    }
+    [data-slot="sidebar-inner"] {
+      border-radius: var(--corner-dialog);
+      background: var(--paper);
+      /* Its dots begin in the corner of the window. */
+      background-position: -8px -8px;
+      box-shadow: var(--shadow-float);
+    }
+  }
+}
+[data-slot="sidebar-scrim"] {
+  position: absolute;
+  z-index: var(--layer-page);
+  inset: 0;
+  background: rgb(0 0 0 / 0.15);
+  opacity: 0;
+  transition: opacity var(--dur-travel) var(--ease-morph);
+  &[data-open] {
+    opacity: 1;
   }
 }
 /* The window of `vn desktop` has no bar on a Mac: its three buttons are over the page, in the list's corner, and what is
@@ -292,14 +483,34 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
   pointer-events: none;
 }
 
-/* A phone on its side. By its height, and not less wide than one can be: the keyboard makes an upright one low. */
-@custom-variant sideways (@media (pointer: coarse) and (min-width: 560px) and (max-height: 500px));
+/* A phone on its side. By its height, and not less wide than one can be: the keyboard makes an upright one low. And by its
+   screen, which has a shorter side than any tablet's: on Android the keyboard makes the page of those as low. */
+@custom-variant sideways (@media (pointer: coarse) and (min-width: 560px) and (max-height: 500px) and ((max-device-width: 599px) or (max-device-height: 599px)));
+
+/* A tablet with its keyboard over the lower half: on its side little is left above it. The height is that of the page
+   without the keyboard on an iPad, and of what is left on Android. */
+@custom-variant low-writing {
+  @supports (-webkit-touch-callout: none) {
+    @media (pointer: coarse) and (min-width: 700px) and (max-height: 1000px) and (min-device-width: 600px) and (min-device-height: 600px) {
+      html[data-keyboard=""] & {
+        @slot;
+      }
+    }
+  }
+  @supports not (-webkit-touch-callout: none) {
+    @media (pointer: coarse) and (min-width: 700px) and (min-aspect-ratio: 5/4) and (min-device-width: 600px) and (min-device-height: 600px) {
+      html[data-keyboard=""] & {
+        @slot;
+      }
+    }
+  }
+}
 
 /* What another computer's screen is in (features/desktop), when that needs all of the page: there, or when the person
    wants it so. For the box itself, not for what is in it: `:has(…)` and then something inside has a browser style the
    whole page anew with every row or word that comes. */
 @custom-variant bare {
-  @media (pointer: coarse) and (min-width: 560px) and (max-height: 500px) {
+  @media (pointer: coarse) and (min-width: 560px) and (max-height: 500px) and ((max-device-width: 599px) or (max-device-height: 599px)) {
     &:has([data-remote-screen]) {
       @slot;
     }
@@ -310,7 +521,7 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
 }
 /* What stands before such a box. */
 @custom-variant before-bare {
-  @media (pointer: coarse) and (min-width: 560px) and (max-height: 500px) {
+  @media (pointer: coarse) and (min-width: 560px) and (max-height: 500px) and ((max-device-width: 599px) or (max-device-height: 599px)) {
     &:has(~ * [data-remote-screen]) {
       @slot;
     }
@@ -331,6 +542,9 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
       border-radius: 0;
       box-shadow: none;
     }
+    @variant low-writing {
+      margin-block: 0;
+    }
   }
 }
 /* Also in a tab: then the chat beside it goes, and the tabs. */
@@ -348,9 +562,26 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
     }
   }
 }
+/* And in the part under the chat: the chat goes, and the bench beside it. */
+[data-sheet] > div:has(> * > [data-below] [data-remote-screen="full"]) {
+  > :first-child,
+  ~ * {
+    display: none;
+  }
+  [data-below],
+  [data-below] > div {
+    height: 100cqh !important;
+  }
+}
 [data-pane] > header {
   @variant before-bare {
     display: none;
+  }
+  /* While the person writes on that computer, its picture has the room of the tabs. */
+  @variant low-writing {
+    &:has(~ * [data-remote-screen] textarea:focus) {
+      display: none;
+    }
   }
 }
 /* The bar of one that fills the screen. It stays a moment, to be seen, and while something of it is open. */
@@ -363,5 +594,45 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
   }
   @starting-style {
     transform: none;
+  }
+}
+
+/* Where the strip of tabs goes on, it fades: a tab that is cut off there is one to scroll to, and not a broken one. */
+@property --strip-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --strip-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes strip-goes-on {
+  0% {
+    --strip-start: 0px;
+    --strip-end: 28px;
+  }
+  5%,
+  95% {
+    --strip-start: 28px;
+    --strip-end: 28px;
+  }
+  100% {
+    --strip-start: 28px;
+    --strip-end: 0px;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  [data-slot="tab-strip"] {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--strip-start),
+      #000 calc(100% - var(--strip-end)),
+      transparent
+    );
+    animation: strip-goes-on 1ms linear both;
+    animation-timeline: scroll(self x);
   }
 }

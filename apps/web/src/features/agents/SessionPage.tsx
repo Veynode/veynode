@@ -1,12 +1,13 @@
 import { AppsContext } from "@veynode/chat"
 import { type ChatApp } from "@veynode/chat/log"
 import { useMode, usePage, useStackState } from "@veynode/navigation/react"
+import { chatTabId } from "@veynode/protocol"
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@veynode/ui"
 import { EllipsisIcon } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 
 import { useAnySession, usePlace } from "../../data/node"
-import { isBench, useAppNavigator } from "../../navigation"
+import { isBench, sessionPages, useAppNavigator } from "../../navigation"
 import { TitleBar } from "../../shell/Page"
 import { useTallTop } from "../../shell/use-tall-top"
 import { BenchToggle } from "../bench/BenchToggle"
@@ -14,6 +15,9 @@ import { SessionApp } from "../bench/chat/SessionApp"
 import { SessionRoom } from "../bench/chat/SessionRoom"
 import { useLinks } from "../bench/links"
 import { SessionTerminal } from "../bench/terminal/SessionTerminal"
+import { useTabCount } from "../bench/use-tabs"
+import { AddChat } from "./AddChat"
+import { EmptySession } from "./EmptySession"
 import { SessionIcon } from "./SessionIcon"
 import { NoChat } from "../../shell/NotConnected"
 import { SessionMenuItems, useSessionActions } from "./SessionActions"
@@ -23,12 +27,11 @@ import { useAgentChoice } from "./use-agent-choice"
 
 /**
  * An agent's session: the talk, what it does, and what it asks. An agent is a tool: the title is the work, not a name.
- * Without an agent it is a terminal.
+ * Without an agent it is a terminal, or only what is in its tabs.
  */
 export function SessionPage() {
   const { entry, active, backTo, goBack } = usePage()
   const benchOpen = useStackState().stack.some(isBench)
-  useKeepBench(active ? benchOpen : undefined)
   const sessionId = entry.params.sessionId ?? ""
   const { node } = usePlace(sessionId)
   const { changeAgent } = useSessionActions()
@@ -37,6 +40,9 @@ export function SessionPage() {
   const top = useTallTop()
   const [renaming, setRenaming] = useState(false)
   const session = useAnySession(sessionId)
+  const hasOnlyTabs = session?.onlyTabs !== undefined
+  const tabs = useTabCount(sessionId)
+  useKeepBench(active && session && !hasOnlyTabs ? benchOpen : undefined)
   const choice = useAgentChoice(session)
   const onLink = useLinks(sessionId)
   const drawApp = useCallback((app: ChatApp) => <SessionApp sessionId={sessionId} app={app} />, [sessionId])
@@ -44,6 +50,24 @@ export function SessionPage() {
   useEffect(() => {
     if (active) node.looked(sessionId)
   }, [active, node, sessionId])
+
+  // One that is in a tab of another session is to be seen there. What it asks by hand is in the address too.
+  const isIn = session?.full ? session.parentSessionId : undefined
+  useEffect(() => {
+    if (isIn === undefined || !active) return
+    const take = new URLSearchParams(navigator.getState().search).get("take")
+    navigator.to(
+      sessionPages.bench,
+      { sessionId: isIn },
+      { search: { tab: chatTabId(sessionId), ...(take !== null && { take }) }, replace: true },
+    )
+  }, [isIn, active, navigator, sessionId])
+
+  // On a wide screen its tabs are under the title.
+  const isWithoutTabs = active && !phone && hasOnlyTabs && !benchOpen
+  useEffect(() => {
+    if (isWithoutTabs) navigator.navigate(navigator.href(sessionPages.bench, { sessionId }), { replace: true })
+  }, [isWithoutTabs, navigator, sessionId])
 
   if (!session)
     return (
@@ -53,10 +77,12 @@ export function SessionPage() {
       </div>
     )
 
-  const isTerminal = session.agent === undefined
+  if (isIn !== undefined) return <div className="h-full min-w-0 flex-1 bg-background" />
+
+  const hasNoChat = session.agent === undefined
   // On a phone whose screen goes on behind an island and the home indicator, whole bars would take much of it: the title,
   // its buttons and the composer float over the talk, and nothing is under the composer.
-  const floats = phone && !isTerminal && top.isTall
+  const floats = phone && !hasNoChat && top.isTall
   return (
     <div
       className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background [--title-inset:calc(var(--title-bar)+var(--stack-inset-top,0px))]"
@@ -64,11 +90,11 @@ export function SessionPage() {
       onClick={onLink}
     >
       {/* Over a talk it has no room of its own: that goes on under it. */}
-      <div className={isTerminal ? "flex-none" : "absolute inset-x-0 top-0 z-10"}>
+      <div className={hasNoChat ? "flex-none" : "absolute inset-x-0 top-0 z-10"}>
         <TitleBar
           ref={top.ref}
-          wide={isTerminal}
-          over={!isTerminal}
+          wide={hasNoChat}
+          over={!hasNoChat}
           title={session.title}
           icon={<SessionIcon session={session} size={floats ? 20 : 16} />}
           floats={floats}
@@ -84,6 +110,8 @@ export function SessionPage() {
             )
           }
         >
+          {/* Where nothing is open its page has the agents, and on a phone always. */}
+          {hasNoChat && !(hasOnlyTabs && (phone || tabs === 0)) && <AddChat session={session} small={phone} />}
           {/* What it has is behind the title there. */}
           {!phone && (
             <DropdownMenu>
@@ -95,10 +123,12 @@ export function SessionPage() {
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          <BenchToggle sessionId={sessionId} />
+          {(!hasOnlyTabs || (phone && tabs > 0)) && <BenchToggle sessionId={sessionId} />}
         </TitleBar>
       </div>
-      {isTerminal ? (
+      {hasOnlyTabs ? (
+        phone && <EmptySession session={session} />
+      ) : hasNoChat ? (
         <SessionTerminal session={session} />
       ) : (
         <AppsContext value={drawApp}>

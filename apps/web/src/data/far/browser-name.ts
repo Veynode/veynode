@@ -1,3 +1,5 @@
+import { onAndroid } from "@veynode/keyboard/window"
+
 /** In this order: most of them also name those after them. */
 const BROWSERS: [name: string, is: RegExp][] = [
   ["Edge", /\bEdg(e|A|iOS)?\//],
@@ -19,10 +21,12 @@ const SYSTEMS: [name: string, is: RegExp][] = [
 ]
 
 /** What the account and the computers call this browser, such as "Safari on iPhone". */
-export function browserName({ userAgent, maxTouchPoints }: Pick<Navigator, "userAgent" | "maxTouchPoints">): string {
+export function browserName(browser: { userAgent: string; maxTouchPoints: number; platform: string }): string {
+  const { userAgent, maxTouchPoints } = browser
   const named = (names: typeof BROWSERS) => names.find(([, is]) => is.test(userAgent))?.[0]
   const system = named(SYSTEMS)
   // An iPad says that it is a Mac, and no Mac has a touch screen.
-  const on = system === "Mac" && maxTouchPoints > 1 ? "iPad" : system
+  const isIpad = system === "Mac" && maxTouchPoints > 1
+  const on = isIpad ? "iPad" : onAndroid(browser) ? "Android" : system
   return [named(BROWSERS) ?? "Browser", ...(on ? [on] : [])].join(" on ")
 }

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { currentGateway, type Device, GATEWAY, type MyAccount } from "@veynode/protocol"
-import { Button, DropdownMenuItem, Sticker, dateOf, toast } from "@veynode/ui"
+import { Button, DropdownMenuItem, Sticker, SwitchAction, dateOf, toast } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { GlobeIcon, KeyRoundIcon, PlusIcon, SmartphoneIcon, UserIcon } from "lucide-react"
 import { useEffect } from "react"
@@ -45,7 +45,7 @@ function Controlled({ email, gateway }: MyAccount) {
   )
 }
 
-function SignedIn({ email, gateway, devices, here, passkeys }: MyAccount) {
+function SignedIn({ email, gateway, devices, here, passkeys, passwordOff }: MyAccount) {
   const navigator = useAppNavigator()
   const leaving = useAccountChange("account/sign_out")
   const leave = () => {
@@ -61,7 +61,9 @@ function SignedIn({ email, gateway, devices, here, passkeys }: MyAccount) {
       <Rows>
         <Row icon={<UserIcon />} name={email} detail={gatewayOf(gateway)}>
           <RowActions of={email}>
-            <DropdownMenuItem onClick={() => navigator.openOverlay("password")}>Change password</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => navigator.openOverlay("password")}>
+              {passwordOff ? "Set a password" : "Change password"}
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => navigator.openOverlay("recovery-code")}>
               New recovery code
             </DropdownMenuItem>
@@ -71,6 +73,15 @@ function SignedIn({ email, gateway, devices, here, passkeys }: MyAccount) {
             </DropdownMenuItem>
           </RowActions>
         </Row>
+        {passwordOff !== undefined && (
+          <SwitchAction
+            name="Sign in with a password"
+            detail={passwordOff && "Your recovery code is in its place"}
+            checked={!passwordOff}
+            // Both ask for something first, and the switch turns once that is done.
+            onChange={(on) => navigator.openOverlay(on ? "password" : "password-off")}
+          />
+        )}
       </Rows>
       <Section
         name="Devices"

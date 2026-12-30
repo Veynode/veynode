@@ -41,7 +41,7 @@ export function ScrollToEnd({ shown, news, asks, onClick }: ScrollToEndProps) {
       onClick={onClick}
       onTransitionEnd={({ propertyName }) => !shown && propertyName === "opacity" && setSaid(undefined)}
     >
-      <ArrowDownIcon className="size-5" strokeWidth={2.4} />
+      <ArrowDownIcon className="size-5 max-md:size-5.5" strokeWidth={2.4} />
       <span data-slot="scroll-to-end-words">
         <AnimatePresence initial={false} mode="popLayout">
           {said !== undefined && (

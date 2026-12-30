@@ -135,7 +135,7 @@ export function AgentComposer({
   drawPoster,
 }: AgentComposerProps) {
   const own = useState(nothingUnsent)
-  const [{ text, attached, named = [], starting, reading }, change] = unsent ?? own
+  const [{ text, attached, named = [], starting, reading, sending }, change] = unsent ?? own
   /** What the words ask on the side, if they do. */
   const asideIn = (words: string) => (onAside ? askedAside(words) : undefined)
   const nameable = mentions
@@ -254,6 +254,13 @@ export function AgentComposer({
     input.accept = camera ? "image/*" : source === "photos" ? PICTURE_TYPES.join() : ""
     input.multiple = !camera
     input.toggleAttribute("capture", camera)
+    // Not a listener of React: the page may be in another layout by the time they are chosen, and this field in none.
+    input.onchange = () => {
+      asked.delete(input)
+      void add([...(input.files ?? [])])
+      input.value = ""
+    }
+    asked.add(input)
     input.click()
   }
 
@@ -303,6 +310,8 @@ export function AgentComposer({
     shell === undefined ? reading.length === 0 && (text.trim() !== "" || attached.length > 0) : shell !== ""
   const waits = state.queue.length > 0
   const canStop = running || shells.length > 0
+  // It is for after the last answer. What was just sent is in the talk before the node says that the agent works.
+  const offers = !running && !starting && !waits && sending.length === 0 && attached.length === 0
 
   /**
    * The keys of Claude Code: up takes back what waits, or else brings back what was asked before; Escape stops, Enter with
@@ -347,8 +356,7 @@ export function AgentComposer({
         {menu.list}
         <Composer
           placeholder={`Ask ${agent}`}
-          // While it works it has not heard the answer to what it would ask.
-          suggestion={running || starting || attached.length > 0 ? undefined : (state.suggestion ?? undefined)}
+          suggestion={offers ? (state.suggestion ?? undefined) : undefined}
           value={text}
           onValueChange={setText}
           shining={wordsThatShine(state.config)}
@@ -501,19 +509,14 @@ export function AgentComposer({
           }
         />
       </div>
-      <input
-        ref={picker}
-        type="file"
-        hidden
-        onChange={({ target }) => {
-          void add([...(target.files ?? [])])
-          target.value = ""
-        }}
-      />
+      <input ref={picker} type="file" hidden />
       {settings === "under" && <ConfigBar state={state} onConfigure={onConfigure} context={context} end={end} />}
     </div>
   )
 }
+
+/** Those that wait for files: nothing else may hold one by the time they come. */
+const asked = new Set<HTMLInputElement>()
 
 /** Whether the caret can go no further up: it is before the words, or they are one line. */
 function isAtTop(field: HTMLTextAreaElement): boolean {

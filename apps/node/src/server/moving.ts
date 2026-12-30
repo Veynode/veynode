@@ -444,7 +444,7 @@ export class Moving {
   async #look(sessionId: string, to: string, near: string | undefined) {
     const { session, twins } = this.#options.sessions.withAgent(sessionId);
     const { cwd, title, parentSessionId, noFolder } = session;
-    if (parentSessionId !== undefined) throw new Error("A side chat goes with the chat it belongs to");
+    if (parentSessionId !== undefined) throw new Error("This chat stays in its session: move that one");
     const repository = noFolder ? undefined : await repositoryOf(cwd);
     if (!repository) throw new Error("Only a chat in a Git repository can go on at another computer");
     const { top, main, roots } = repository;
@@ -600,7 +600,8 @@ export class Moving {
     if (chat.plan) this.#options.onGone(chat.session.id, taken, computer, changed);
     const there = { sessionId: taken.id, title: taken.title, computer, ...(changed && { changed }) };
     chat.hasMoved(there, twin, isDone, isDone && runs);
-    if (isDone && !stays && !runs) this.#options.sessions.archive(chat.session.id, true);
+    if (isDone && !stays && !runs && !this.#options.sessions.hasBusyChat(chat.session.id))
+      this.#options.sessions.archive(chat.session.id, true);
   }
 
   async #findOut(chat: AgentSession, leaving: Leaving): Promise<Session> {

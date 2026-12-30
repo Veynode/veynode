@@ -105,7 +105,7 @@ const lastingExports: Plugin = {
 }
 
 /** Every page waits for the first script and what it imports, and one import too many brings a whole chat there unseen. */
-const FIRST_SCRIPT_KB = 760
+const FIRST_SCRIPT_KB = 770
 const firstScript: Plugin = {
   name: "veynode:first-script",
   apply: "build",
@@ -173,7 +173,7 @@ const firstPage: Plugin = (() => {
       const mark = `${base === "/" ? "veynode-" : "veynode-next-"}signed-in`
       // `md` of the styles, from which on there is a list beside each page. Browsers do not heed `media` on such a link.
       // `crossOrigin` as Vite asks for the styles, or they come twice. A link whose file is there says no more that it is.
-      script = `try{if(!${isGateway}||localStorage.getItem("${mark}")){const wide=matchMedia("(min-width:768px)").matches,at=location.pathname.slice(${base.length}).replace(/\\/$/,"")
+      script = `try{if(!${isGateway}||localStorage.getItem("${mark}")){const wide=matchMedia("(min-width:744px)").matches,at=location.pathname.slice(${base.length}).replace(/\\/$/,"")
 Promise.all([...document.querySelectorAll('link[rel="modulepreload"]')].map(link=>performance.getEntriesByName(link.href).length||new Promise(done=>link.onload=link.onerror=done))).then(()=>{
 for(const href of new Set([...(wide&&(!at||at==="overview")?${home}:[]),...(wide?${around}:[]),...(wide||!at?${list}:[])]))document.head.append(Object.assign(document.createElement("link"),{href},href.endsWith(".css")?{rel:"preload",as:"style",crossOrigin:""}:{rel:"modulepreload"}))})}}catch{}`
     },

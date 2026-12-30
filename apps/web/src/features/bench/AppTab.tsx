@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { AppAsk, AppSlot } from "@veynode/chat"
 import { type AppHost, type ChatApp, comingApp, type ToolItem } from "@veynode/chat/log"
-import type { BenchTab, OwnApp, Session } from "@veynode/protocol"
+import { type BenchTab, chatTabId, type OwnApp, type Session } from "@veynode/protocol"
 import { usePageShown } from "@veynode/navigation/react"
 import { Notice, Spinner } from "@veynode/ui"
 import { memo, useEffect, useMemo } from "react"
@@ -19,21 +19,33 @@ import { useServerNews } from "./server-news"
 import { useAll } from "./use-all"
 import { useEditingCalls } from "./use-editing-calls"
 import { useTalk } from "./use-talk"
-import { useBenchTabs } from "./use-tabs"
+import { useBenchTabs, useBringTab } from "./use-tabs"
 
 /** An App from the conversation. This is the one place it runs in, for as long as its tab is there. */
 export function AppTab({ session, tab }: { session: Session; tab: Extract<BenchTab, { kind: "app" }> }) {
-  const { all, ready, error } = useAll(session.id, "apps")
+  // Of another chat it is in the tabs of the session, and all that it asks goes to that chat.
+  const chat = tab.chat ?? session.id
+  const { all, ready, error } = useAll(chat, "apps")
   const { apps } = usePlace(session.id).node
   const call = all.items.find((item) => item.kind === "tool" && item.app?.id === tab.appId)
   // The agent may still write what it is to show.
-  const coming = useOfSession(session.id, ({ state }) => state.appsComing?.find(({ id }) => id === tab.appId))
+  const coming = useOfSession(chat, ({ state }) => state.appsComing?.find(({ id }) => id === tab.appId))
   const early = useMemo(() => coming && comingApp(coming), [coming])
   const app = (call?.kind === "tool" ? call.app : undefined) ?? early
   // It may have come with its tab from another session, and is here before the node has said what it is.
-  const host = app ? apps.host(session.id, app) : apps.running(session.id, tab.appId)
+  const host = app ? apps.host(chat, app) : apps.running(chat, tab.appId)
   if (host)
-    return <Running session={session} appId={tab.appId} tabId={tab.id} server={tab.server} app={app} host={host} />
+    return (
+      <Running
+        session={session}
+        chat={chat}
+        appId={tab.appId}
+        tabId={tab.id}
+        server={tab.server}
+        app={app}
+        host={host}
+      />
+    )
   if (ready || error)
     return (
       <Empty
@@ -106,6 +118,7 @@ export function OwnTab({
 /** The conversation grows with every word, and nothing here changes with that. */
 const Running = memo(function Running({
   session,
+  chat,
   appId,
   tabId,
   server,
@@ -113,6 +126,8 @@ const Running = memo(function Running({
   host,
 }: {
   session: Session
+  /** Whose it is. */
+  chat: string
   appId: string
   tabId: string
   /** The key of its server. */
@@ -123,12 +138,13 @@ const Running = memo(function Running({
   const navigator = useAppNavigator()
   const talk = useTalk()
   const { close } = useBenchTabs(session.id)
+  const bring = useBringTab(session.id)
   const place = usePlace(session.id)
   const news = useServerNews(session.id, server)
   const isCovered = !usePageShown()
   // The tool may still be working.
   useEffect(() => app && host.update(app), [host, app])
-  const call = useOfSession(session.id, (view) => appAskIn(view, appId))
+  const call = useOfSession(chat, (view) => appAskIn(view, appId))
   const requestId = call?.ask?.requestId
   const hasAgent = session.agent !== undefined
   const answer = useMutation(nodeMutation("session/answer", place.node))
@@ -146,7 +162,11 @@ const Running = memo(function Running({
           host={host}
           covered={isCovered}
           // To the composer, where its words are now.
-          onMessage={() => (hasAgent ? talk.show() : navigator.to("/new"))}
+          onMessage={() => {
+            if (chat !== session.id) bring()(chatTabId(chat))
+            else if (hasAgent) talk.show()
+            else navigator.to("/new")
+          }}
           onClose={() => close([tabId])}
         />
         <SwipeEdge />
@@ -159,7 +179,7 @@ const Running = memo(function Running({
               key={requestId}
               call={call}
               busy={answer.isPending}
-              onAnswer={(given) => answer.mutate({ sessionId: session.id, requestId, answer: given })}
+              onAnswer={(given) => answer.mutate({ sessionId: chat, requestId, answer: given })}
             />
           </div>
         )}

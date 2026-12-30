@@ -68,6 +68,7 @@ export const overlays = {
     view: later(async () => (await import("./features/bench/disk/dialogs")).DiskSeveralDialog, WAITING),
   },
   "disk-look": { view: later(async () => (await import("./features/bench/disk/dialogs")).DiskLookDialog, WAITING) },
+  "disk-view": { view: later(async () => (await import("./features/bench/disk/ViewDialog")).DiskViewDialog, WAITING) },
   "disk-picture": {
     view: later(async () => (await import("./features/bench/disk/DiskPicture")).DiskPictureOverlay, null),
     paged: true,
@@ -127,6 +128,9 @@ export const overlays = {
   },
   password: {
     view: later(async () => (await import("./features/settings/PasswordDialog")).PasswordDialog, WAITING),
+  },
+  "password-off": {
+    view: later(async () => (await import("./features/settings/PasswordOffDialog")).PasswordOffDialog, WAITING),
   },
   phone: { view: later(async () => (await import("./features/settings/PhoneDialog")).PhoneDialog, WAITING) },
   picture: {
@@ -200,7 +204,7 @@ export const overlays = {
     view: later(async () => (await import("./features/bench/chat/UnsentOverlays")).UnsentTextDialog, WAITING),
   },
   update: { view: later(async () => (await import("./features/settings/UpdateDialog")).UpdateDialog, WAITING) },
-  "terminal-icon": {
-    view: later(async () => (await import("./features/agents/TerminalIconDialog")).TerminalIconDialog, WAITING),
+  "session-icon": {
+    view: later(async () => (await import("./features/agents/SessionIconDialog")).SessionIconDialog, WAITING),
   },
 }

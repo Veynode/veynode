@@ -31,7 +31,7 @@ type ChatCardProps = {
  * what can be done with it have their places: so nothing around it moves. All of it leads to the chat.
  */
 export function ChatCard({ session, now, hasAsked }: ChatCardProps) {
-  const to = useSessionLink()(session.id)
+  const to = useSessionLink()(session)
   const answered = useAnswered(session)
   const { id, agent, title, asking, said, failed, updatedAt } = session
   const status = doingOf(session)

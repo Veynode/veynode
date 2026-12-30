@@ -1,4 +1,4 @@
-import { ACCOUNT_TABLES, ASK_TABLE, type Database, DEVICE_TABLES, LOGIN_TABLE } from "./database";
+import { ACCOUNT_TABLES, ASK_TABLE, type Database, DEVICE_TABLES, LOGIN_TABLE, PASSWORD_OFF_TABLE } from "./database";
 
 type Value = string | number | null;
 interface Statement {
@@ -31,7 +31,7 @@ export const databaseOn = (d1: D1): Database => ({
 
 /** What signs the sessions is kept with them: nobody has to think of one, and whoever reads them needs none. */
 const SECRET_TABLE = "CREATE TABLE gateway_secret (one INTEGER PRIMARY KEY CHECK (one = 1), secret TEXT NOT NULL);";
-const SCHEMA = ACCOUNT_TABLES + DEVICE_TABLES + LOGIN_TABLE + ASK_TABLE + SECRET_TABLE;
+const SCHEMA = ACCOUNT_TABLES + DEVICE_TABLES + LOGIN_TABLE + ASK_TABLE + PASSWORD_OFF_TABLE + SECRET_TABLE;
 /** Idempotent DDL so a newer version can add tables to an existing database without a manual migration. */
 const TABLES = SCHEMA.replace(/\bCREATE (TABLE|INDEX) (?!IF NOT EXISTS\b)/gi, "CREATE $1 IF NOT EXISTS ")
   .split(";")

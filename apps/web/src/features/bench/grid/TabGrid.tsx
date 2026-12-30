@@ -4,6 +4,7 @@ import { CheckIcon, PlusIcon, XIcon } from "lucide-react"
 import { type CSSProperties, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { BackButton } from "../../../shell/Page"
+import { ChatMark } from "../ChatMark"
 import { TabIcon, tintOf, titleOf } from "../look"
 import { paramOf } from "../tab-menu"
 import { fly } from "./flight"
@@ -239,7 +240,7 @@ export function TabGrid({
     >
       <div data-ground="" data-arrives="" />
       <header className="relative flex-none pt-[var(--stack-inset-top,0px)]">
-        <div className="flex h-(--title-bar) items-center px-2">
+        <div data-title-line="" className="flex h-(--title-bar) items-center pr-2 pl-[calc(8px+var(--title-start))]">
           <BackButton onClick={onLeave} />
           <h2 data-arrives="" className="min-w-0 flex-1 truncate px-2 font-medium">
             {tabs.length === 1 ? "1 tab" : `${tabs.length} tabs`}
@@ -308,6 +309,7 @@ function Card({
         <span>
           <TabIcon sessionId={sessionId} tab={tab} size={20} />
           <span className="truncate">{title}</span>
+          {tab.kind === "chat" && <ChatMark sessionId={sessionId} tab={tab} />}
         </span>
       </button>
       <button type="button" data-close="" aria-label={`Close ${title}`} onClick={card.onClose}>

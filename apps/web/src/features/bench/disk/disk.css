@@ -213,11 +213,13 @@
   [data-part="places"] {
     display: none;
     flex: none;
-    width: 216px;
     padding: 4px 8px calc(16px + var(--stack-inset-bottom, 0px));
-    border-right: 1px solid var(--border);
     background: var(--surface);
+    outline: none;
     overflow-y: auto;
+    + [role="separator"] {
+      display: none;
+    }
     /* Each computer with its folders. */
     > div:has([data-inside]) + div,
     > div + div:has([data-inside]) {
@@ -283,7 +285,10 @@
       font-weight: 500;
     }
     @media (pointer: coarse) {
-      height: 40px;
+      &,
+      &[data-inside] {
+        height: 40px;
+      }
     }
   }
   /* Only there while files are held, and then always in view. */
@@ -349,7 +354,8 @@
     }
   }
   @container (min-width: 620px) {
-    [data-part="places"] {
+    [data-part="places"],
+    [data-part="places"] + [role="separator"] {
       display: block;
     }
     [data-part="computer"],
@@ -378,10 +384,21 @@
     flex: 1;
     align-items: center;
     min-width: 0;
+    outline: none;
     overflow-x: auto;
     scrollbar-width: none;
-    &[data-cut] {
-      mask-image: linear-gradient(to right, transparent, #000 28px);
+    /* No mask: with one Chromium at times leaves out the whole line, as when a dialog opens. */
+    &[data-cut]::before {
+      position: sticky;
+      z-index: 1;
+      left: 0;
+      flex: none;
+      align-self: stretch;
+      width: 28px;
+      margin-right: -28px;
+      background: linear-gradient(to right, var(--background), transparent);
+      content: "";
+      pointer-events: none;
     }
     > svg {
       flex: none;
@@ -423,10 +440,18 @@
     padding: 0 8px calc(24px + var(--stack-inset-bottom, 0px));
     outline: none;
     overflow-y: auto;
+    /* With one chosen that shows where the keys are. */
+    &:focus-visible:not([data-picking]) {
+      box-shadow: inset 0 0 0 2px var(--ring);
+    }
   }
   [data-part="rows"],
   [data-part="column"] {
     position: relative;
+  }
+  /* What is gone to does not end up under the head, which stays. */
+  [data-part="rows"]:has([data-part="columns-head"]) {
+    scroll-padding-top: 34px;
   }
   /* Pulled with the mouse over what is to be chosen. Where it is, band.ts says. */
   [data-part="band"] {
@@ -578,7 +603,7 @@
     white-space: nowrap;
   }
   /* In the order of the Finder: when, how large, what. */
-  @media (min-width: 768px) {
+  @media (min-width: 744px) {
     [data-part="size"]:empty::before {
       content: "--";
     }
@@ -596,7 +621,7 @@
       order: 4;
     }
   }
-  @media (max-width: 767px) {
+  @media (max-width: 743px) {
     [data-part="kind"] {
       display: none;
     }
@@ -940,7 +965,7 @@
     }
   }
   /* Two lines, for a finger. */
-  @media (max-width: 767px) {
+  @media (max-width: 743px) {
     [data-pick] {
       display: grid;
     }
@@ -961,6 +986,14 @@
     }
     [data-part="name"] {
       grid-area: 1 / 2 / 2 / 4;
+      line-height: 22px;
+      &:has(+ [data-part="mark"]) {
+        padding-right: 20px;
+      }
+    }
+    [data-part="mark"] {
+      grid-area: 1 / 3;
+      justify-self: end;
       line-height: 22px;
     }
     [data-part="size"],
@@ -1007,6 +1040,15 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    /* An iPad's window has its handle in that corner, over the page. */
+    @media (pointer: coarse) and (min-width: 744px) {
+      padding-right: 28px;
+    }
+  }
+
+  /* Next to the keyboard of a wide screen on its side there is room for the name that is written, and no more. */
+  html[data-keyboard-tight] &:focus-within :is([data-part="more"], [data-part="foot"]) {
+    display: none;
   }
 
   /* What can be done with what is chosen, for a finger. */
@@ -1042,8 +1084,14 @@
     > :last-child {
       margin-left: 4px;
     }
-    @media (pointer: coarse), (max-width: 767px) {
+    @media (pointer: coarse), (max-width: 743px) {
       display: flex;
+    }
+  }
+  /* In the gallery its room is there before: else the first of two taps moves the strip away from the second. */
+  @media (pointer: coarse) {
+    [data-view="gallery"] + [data-part="more"]:not(:has(+ [data-part="foot"])) {
+      margin-bottom: calc(51px + var(--stack-inset-bottom, 0px));
     }
   }
 
@@ -1117,6 +1165,13 @@
     /* The words as large as those of Safari's address, and what is beside them too. */
     [data-part="crumbs"] {
       font-size: 16px;
+      /* On glass a ground of its own would be seen. */
+      &[data-cut] {
+        mask-image: linear-gradient(to right, transparent, #000 28px);
+        &::before {
+          content: none;
+        }
+      }
       > button {
         height: 40px;
         padding: 0 5px;

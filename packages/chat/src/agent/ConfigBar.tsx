@@ -36,6 +36,8 @@ export type ConfigBarProps = {
     failed?: boolean
     /** What is left of the agent's account, null when it does not say. */
     limits?: QuotaLimit[] | null | undefined
+    /** What there is to know of them. */
+    limitsNote?: string | undefined
     onOpen?: () => void
   }
   end?: ReactNode

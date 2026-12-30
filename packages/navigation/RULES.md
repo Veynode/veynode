@@ -38,7 +38,7 @@ Read this before you add a page, an overlay or a menu, or change this package. T
 - **C2** "Up" and "Back" differ. `up()` goes to the parent, also after a deep link, and does not make the history longer. `back()` follows the history. A button in the interface means up. `stack`
 - **C3** Never ask "Leave without saving?". What was typed is kept by the id of what it belongs to and is there again on return: after going back, after switching tabs, and when the layout changes between phone and wide. In Veynode the composer does it with `useUnsent(id)` (`apps/web/src/data/unsent.ts`). `page`
 - **C4** An action that must not be done by accident is confirmed where it is started, not on the way out. `page`
-- **C5** With a menu or a picker open, Back closes it and the page stays. `gap`
+- **C5** With a menu or a picker open, Back closes it and the page stays: `useCloseRequest` of `@veynode/ui`, which its menus, popovers and dialogs have. `page`
 
 ### D. The life of a page
 
@@ -81,7 +81,7 @@ Read this before you add a page, an overlay or a menu, or change this package. T
 
 - **H1** A new move takes over from the one still running. Do not block input until an animation has ended. `stack`
 - **H2** With "Reduce motion" on, pages change at once. `stack`
-- **H3** In a Safari tab on iOS the swipe from the edge is the browser's own, and the stack does not answer it with a second animation. On Android the swipe is the system's, also in an installed app, and the stack animates the Back it ends in. Elsewhere on touch the stack does it, and in an app on an iPhone's home screen from anywhere on the page. `stack`
+- **H3** In a Safari tab on iOS the swipe from the edge is the browser's own, and the stack does not answer it with a second animation. On Android the swipe is the system's, also in an installed app, and the stack animates the Back it ends in. Elsewhere on touch the stack does it, and in an app on an iPhone's home screen from anywhere on the page. Such an app has iOS's own edge swipe too, wherever the stack's does not begin; the stack holds it off on the app's first entry, before which is a page loaded earlier. `stack`
 - **H4** Something dragged sideways (a slider, a carousel) stays clear of the left 28 px, and has `touch-action: pan-y`, or a drag to the right on it goes back in an app on an iPhone's home screen. What scrolls sideways needs neither. What needs every touch for itself, such as a remote screen, has `touch-action: none`: no swipe starts on it. `page`
 - **H5** A `cover` page comes from below and has no edge swipe, so it needs a visible way to close it. `page`
 - **H6** An `<iframe>` keeps the touches on it, so no swipe starts there. One that runs to the left edge gets a narrow empty element over that edge. `page`
@@ -106,7 +106,7 @@ Checked against `apps/web` and `packages/*` on 2026-12-22.
 | # | Rule | Current state | Effect |
 | --- | --- | --- | --- |
 | 1 | C3 | An answer being written on a question card, and the agent and folder chosen on the New page, are still kept in the component | They are lost on going back and when the layout changes |
-| 2 | C5 | Menus and pickers have no part in the history | Back with a menu open leaves the page |
+| 2 | C5 | Browsers without `CloseWatcher`, such as Safari and Firefox | Back with a menu open leaves the page |
 | 3 | A1, A3, E7 | Only written down here. For A4 and TanStack's own navigation the linter has rules in `apps/web`; E1, E2 and E3 are looked for by `scripts/check-pages.ts` | Nothing in `bun run check` notices when they are broken |
 | 4 | E7 | `SplitView` does not run under Safari's bars | None seen on a phone in landscape (iPhone 18 Pro, iOS 27.3): Safari has a toolbar of its own at the top there, and behind the view is the same paper |
 

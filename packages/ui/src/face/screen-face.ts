@@ -53,6 +53,19 @@ function superellipse(n: number, a: number, b: number, cx: number, cy: number) {
   }
   return `M${pts.join("L")}Z`
 }
+/** Soft at its edge without a filter, for which see `Sticker`: how far each layer goes beyond it, and how dark it is. */
+const shadowOf = (path: string, color: string) =>
+  [
+    [3, 0.014],
+    [1.9, 0.026],
+    [0.9, 0.04],
+    [0, 0.07],
+  ]
+    .map(
+      ([out, dark]) =>
+        `<path d="${path}" fill="${color}" stroke="${color}" stroke-width="${2 * out!}" stroke-linejoin="round" opacity="${dark}"/>`,
+    )
+    .join("")
 function rr(x: number, y: number, w: number, h: number, radius: number) {
   const r = Math.max(0, Math.min(radius, w / 2, h / 2))
   return `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`
@@ -475,9 +488,8 @@ export function screenFace({ head: headName, accessory, color, mood, animated, p
   let tile = "",
     defs = `<clipPath id="hc"><path d="${H.path}"/></clipPath>`
   if (peek || lean) {
-    const shadow = `<g transform="translate(2.4 3)"><g${scale}><path d="${H.path}" fill="${mono ? "#000" : hsl(h, s * 0.6, 0.32)}" opacity="0.2" filter="url(#sh)"/></g></g>`
+    const shadow = `<g transform="translate(2.4 3)"><g${scale}>${shadowOf(H.path, mono ? "#000" : hsl(h, s * 0.6, 0.32))}</g></g>`
     body = `<g class="peek"><g transform="rotate(-14 32 44) translate(-3 8.5)">${shadow}${body}</g></g>`
-    defs += `<filter id="sh" x="-.2" y="-.2" width="1.4" height="1.4"><feGaussianBlur stdDeviation="1.8"/></filter>`
   }
   if (peek) {
     const [lit, bg] = tileTint(color)

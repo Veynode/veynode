@@ -65,6 +65,8 @@ const appTab = (id: string) => ({
 });
 const now = Date.now(),
   MIN = 60_000;
+const HOME = "/Users/mara";
+const PROJECT = `${HOME}/code/tidebook`;
 const files: Record<string, string> = { ...(data as Any).files };
 let committed: { message: string } | undefined;
 const pages = new Map<string, Promise<string>>();
@@ -236,7 +238,7 @@ const mac = computers.mac!;
         appTab("ios"),
         appTab("android"),
         { id: "terminal-1", kind: "terminal", title: "Terminal", ended: false },
-        { id: "files", kind: "files" },
+        { id: "files", kind: "disk", path: PROJECT },
       ],
     },
   };
@@ -651,6 +653,21 @@ const folders: Record<string, Any[]> = {
   src: ["Today.tsx", "next.ts", "page.css", "tides.ts"].map((name) => ({ name })),
 };
 
+/** What is in a folder of the computer: only the way to the project, and that. */
+const diskIn = (path: string): Any[] | undefined => {
+  const entry = (name: string, text?: string) =>
+    text === undefined
+      ? { name, folder: true, bytes: 0, changed: now - 90 * MIN }
+      : { name, bytes: text.length, changed: now - 20 * MIN };
+  if (path === HOME) return [entry("code")];
+  if (path === `${HOME}/code`) return [entry("tidebook")];
+  const inside = path === PROJECT ? "" : path.slice(PROJECT.length + 1);
+  if (path !== PROJECT && !path.startsWith(`${PROJECT}/`)) return undefined;
+  return folders[inside]?.map(({ name, folder }) =>
+    entry(name, folder ? undefined : (files[inside ? `${inside}/${name}` : name] ?? "")),
+  );
+};
+
 /** What was said in a chat: an answer comes in pieces. */
 function messagesOf(events: Any[]): { seq: number; at: number; text: string }[] {
   const all: { seq: number; at: number; text: string }[] = [];
@@ -795,6 +812,24 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
           (what.kind === "app" && t.appId === what.appId) ||
           (what.kind === "screen" && t.of === what.of),
       );
+    if (what.kind === "file") {
+      // As the node does: one tab for all files that are only looked at.
+      const at = one ?? (what.preview && tabs.find((t: Any) => t.preview));
+      if (at) {
+        const next = {
+          id: at.id,
+          kind: "file",
+          path: what.path,
+          ...(what.preview && (!one || one.preview) && { preview: true }),
+        };
+        setBench(
+          pc,
+          sessionId,
+          tabs.map((t: Any) => (t === at ? next : t)),
+        );
+        return at.id;
+      }
+    }
     if (one) return one.id;
     const id =
       what.kind === "own"
@@ -866,6 +901,14 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
       tabs.splice(to, 0, ...tabs.splice(i, 1));
       setBench(pc, sessionId, tabs);
     }
+  },
+  "bench/go": ({ sessionId, tabId, path }, pc) => {
+    const { tabs } = find(pc, sessionId).state.bench;
+    setBench(
+      pc,
+      sessionId,
+      tabs.map((t: Any) => (t.id === tabId ? { id: t.id, kind: "disk", path } : t)),
+    );
   },
   "bench/send": ({ sessionId, tabId, to }, pc) => {
     const from = find(pc, sessionId).state.bench.tabs,
@@ -1037,6 +1080,8 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
   "computer_use/status": () => ({ available: true, missing: [], program: "/usr/local/bin/vn" }),
   "microphone/status": () => null,
   "disk/status": () => null,
+  "editor/themes": () => ({ folder: "~/.veynode/node/themes", themes: [] }),
+  "editor/programs": () => [],
   "computer/route": () => null,
   "computer_use/stop": () => {
     if (mac.sessions.get(ACROSS)?.status === "running")
@@ -1072,6 +1117,26 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
         .split(/\s+/)
         .every((w: string) => f.toLowerCase().includes(w)),
     ),
+    more: false,
+  }),
+  "disk/places": ({ known }) =>
+    known
+      ? new Promise(() => {})
+      : { version: "1", home: HOME, places: [{ name: "tidebook", path: PROJECT }], disks: [] },
+  "disk/list": ({ path, known }) => {
+    const entries = diskIn(path) ?? refuse("This folder is not in the example");
+    return known
+      ? new Promise(() => {})
+      : { version: "1", path, parent: path.replace(/\/[^/]*$/, "") || null, entries };
+  },
+  "disk/look": ({ path }) => {
+    const text = files[path.slice(PROJECT.length + 1)] ?? refuse();
+    return { kind: "text", version: "1", text, cut: false };
+  },
+  "disk/find": ({ text }) => ({
+    found: Object.keys(files)
+      .filter((f) => wordsIn(folded(text)).every((w: string) => folded(f.split("/").at(-1)!).includes(w)))
+      .map((f) => ({ path: `${PROJECT}/${f}` })),
     more: false,
   }),
   "folder/project": () => null,

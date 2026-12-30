@@ -10,6 +10,8 @@ import { connected } from "../../shell/connected"
 import { useOpenTabThere } from "../../shell/server-sign-in"
 import { tell } from "../../shell/tell"
 import { type Beside, putBeside } from "./beside"
+import { writeInBlank } from "./blank-field"
+import { canBrowse } from "./disk/queries"
 import { closeTabs } from "./close-tabs"
 import { keepFront, lastFrontOf } from "./front-tab"
 import { nextTab, placeAmongAll } from "./next-tab"
@@ -20,30 +22,31 @@ import {
   afterClosing,
   arrange,
   type Arrangement,
-  isSplit,
+  moveBelow,
   moveOver,
-  panesOf,
   paneWith,
   type Path,
   resize,
+  shownPanes,
   type Side,
   splitOff,
 } from "./split"
 import { isInGrid } from "./tab-menu"
-import { useBringGlobalTab } from "./use-global"
+import { useAddGlobalBlank, useBringGlobalTab } from "./use-global"
 import { keepSplit, useSplit } from "./use-split"
 
 type Wanted =
   | { kind: "blank" }
   | { kind: "terminal"; instead?: string | undefined; for?: "browser"; signsInTo?: string }
-  | { kind: "chat" | "details" | "files" | "desktop"; instead?: string | undefined }
+  | { kind: "chat"; agent?: string; chat?: string; instead?: string | undefined }
+  | { kind: "details" | "files" | "desktop"; instead?: string | undefined }
   | { kind: "own"; app: OwnApp; instead?: string | undefined }
   | { kind: "web"; url?: string | undefined; engine?: string | undefined; instead?: string | undefined }
-  | { kind: "app"; appId: string }
+  | { kind: "app"; appId: string; chat?: string | undefined }
   | { kind: "screen"; of: string; name: string; instead?: string | undefined }
   | { kind: "entry"; server: string; of?: string | undefined; tool: string; instead?: string | undefined }
   | { kind: "disk"; path: string; of?: string | undefined; instead?: string | undefined }
-  | { kind: "file"; path: string; chosen?: true; instead?: string | undefined }
+  | { kind: "file"; path: string; chosen?: true; preview?: true; instead?: string | undefined }
 
 const KINDS: Record<BenchTab["kind"], true> = {
   blank: true,
@@ -112,7 +115,7 @@ export function useSendTab() {
  * Opens a tab beside a session and goes to it. What comes after the answer is settled when it is asked: what was pressed
  * may be gone by then, or show another chat. `opening`: what was asked for and is not there yet.
  */
-function useOpeningTab(sessionId: string) {
+export function useOpeningTab(sessionId: string) {
   const { mutate, isPending, variables } = useMutation({
     mutationFn: useOpenTabThere(),
     onMutate: useBringTab(sessionId),
@@ -130,6 +133,55 @@ function useOpeningTab(sessionId: string) {
 }
 
 export const useOpenTab = (sessionId: string) => useOpeningTab(sessionId).open
+
+/** The sessions that get a blank tab just now: a double click makes one, and not two. */
+const gettingBlank = new Set<string>()
+
+function addBlankTo(sessionId: string, bringIt: (tab: string) => void): void {
+  if (gettingBlank.has(sessionId)) return
+  gettingBlank.add(sessionId)
+  const { node } = nodes.of(sessionId)
+  node
+    .request("bench/open", { sessionId, kind: "blank" })
+    .then(bringIt)
+    .catch(tell)
+    .finally(() => gettingBlank.delete(sessionId))
+}
+
+/** Where no tabs are shown: a blank one beside the chat that is open, or without a chat on the page of Global. */
+export function useNewTab(sessionId: string | undefined) {
+  const bring = useBringTab(sessionId ?? "")
+  const addToGlobal = useAddGlobalBlank()
+  return () => {
+    if (sessionId === undefined) return addToGlobal()
+    const blank = nodes
+      .of(sessionId)
+      .node.session(sessionId)
+      .state.bench.tabs.find(({ kind }) => kind === "blank")
+    if (blank) bring()(blank.id)
+    else addBlankTo(sessionId, bring())
+  }
+}
+
+/** A file that was only looked at has its tab for itself from now on. */
+export function keepFile(sessionId: string, { path, brought }: Extract<BenchTab, { kind: "file" }>): void {
+  const { node } = nodes.of(sessionId)
+  if (connected(node))
+    node.request("bench/open", { sessionId, kind: "file", path, ...(brought && { chosen: true }) }).catch(tell)
+}
+
+/** Shows the folder a session works in: in the tab that has it already, or else in a new one. */
+export function useShowFolder(sessionId: string) {
+  const place = usePlace(sessionId)
+  const open = useOpenTab(sessionId)
+  const bring = useBringTab(sessionId)
+  return (cwd: string) => {
+    const { tabs } = place.node.session(sessionId).state.bench
+    const there = tabs.find((tab) => tab.kind === "disk" && tab.of === undefined && tab.path === cwd)
+    if (there) bring()(there.id)
+    else open(canBrowse(place) ? { kind: "disk", path: cwd } : { kind: "files" })
+  }
+}
 
 /**
  * The tabs beside a session, which the node keeps, and the one in front: the address says which. Where the bench is
@@ -151,11 +203,12 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
 
   const kept = useSplit(sessionId)
   // A phone has no room for two panes. It leaves them as they are, for when the window is wide again.
-  const now = useMemo(
-    () => arrange(phone ? undefined : kept, idsOf(tabs), wanted ?? undefined),
-    [phone, kept, tabs, wanted],
-  )
-  const { layout, used } = now
+  const panesKept = phone ? undefined : kept
+  // In one piece and not named by the address, the tab that was in front last is what is seen, and what a split keeps.
+  const inFront = wanted ?? (panesKept ? undefined : lastFrontOf(sessionId))
+  const now = useMemo(() => arrange(panesKept, idsOf(tabs), inFront, blanksOf(tabs)), [panesKept, tabs, inFront])
+  const { layout, used, below } = now
+  const isInParts = below !== undefined || shownPanes(now).length > 1
   const keeps = Boolean(page) && loaded && !phone
   useEffect(() => {
     if (keeps) keepSplit(sessionId, now)
@@ -168,8 +221,8 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
       ? undefined
       : wanted !== null
         ? byId(wanted)
-        : isSplit(layout)
-          ? byId(panesOf(layout).find(({ id }) => id === used)?.front)
+        : isInParts
+          ? byId(shownPanes(now).find(({ id }) => id === used)?.front)
           : (byId(lastFrontOf(sessionId)) ?? tabs[0])
   const frontId = front?.id
   useEffect(() => {
@@ -211,12 +264,12 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
   const goOnWithout = (ids: string[]) => {
     const recent = recentOf(sessionId)
     let next = nextTab(idsOf(tabs), front?.id, ids, recent)
-    if (isSplit(layout)) {
+    if (isInParts) {
       const closing = afterClosing(now, ids, recent)
       keepSplit(sessionId, closing)
       const left = idsOf(tabs).filter((id) => !ids.includes(id))
       const after = arrange(closing, left, undefined)
-      next = panesOf(after.layout).find(({ id }) => id === after.used)?.front
+      next = shownPanes(after).find(({ id }) => id === after.used)?.front
     }
     if (page && (next === undefined || next !== front?.id)) select(next)
   }
@@ -230,7 +283,7 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
       wasInFront === undefined ? undefined : goBack(wasInFront),
     )
   }
-  const panes = panesOf(layout).map((pane) => ({
+  const panes = shownPanes(now).map((pane) => ({
     id: pane.id,
     tabs: pane.tabs.flatMap((id) => byId(id) ?? []),
     front: pane.id === used ? front : byId(pane.front),
@@ -242,6 +295,8 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
     /** Where they stand. */
     layout,
     used,
+    /** The pane under the chat. */
+    below,
     canReopen,
     front,
     /** The address names a tab that is not there. */
@@ -254,6 +309,13 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
     /** Goes to the tab, and opens the bench for it. */
     open,
     opening,
+    /** Goes to the blank tab of the pane, or adds one there. */
+    addBlank: (pane: number) => {
+      const there = panes.find(({ id }) => id === pane)?.tabs.find(({ kind }) => kind === "blank")
+      if (there && there.id === front?.id) writeInBlank()
+      else if (there) select(there.id)
+      else addBlankTo(sessionId, bring())
+    },
     reopen: () => reopening.mutate({ sessionId }),
     /** Among the tabs of its pane. */
     move: (id: string, to: number) => {
@@ -268,13 +330,15 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
       splitting.mutate({ id, side, beside })
     },
     /** One that was just opened. */
-    putBeside: (id: string, beside: Beside) => put(putBeside(now, id, beside), id),
+    putBeside: (id: string, beside: Beside, joins?: boolean) => put(putBeside(now, id, beside, joins), id),
     /** To the end of another pane. */
     moveOver: (id: string, to: number) => {
       if (!connected(there)) return
       void there.moveTab(sessionId, id, all.length - 1).catch(tell)
       put(moveOver(now, id, to), id)
     },
+    moveBelow: (id: string) => put(moveBelow(now, id), id),
+    resizeBelow: (share: number) => below && keepSplit(sessionId, { ...now, below: { ...below, share } }),
     resize: (path: Path, share: number) => keepSplit(sessionId, { ...now, layout: resize(layout, path, share) }),
     close: (ids: string[]) => {
       if (!connected(there)) return
@@ -306,3 +370,4 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
 }
 
 const idsOf = (tabs: BenchTab[]) => tabs.map(({ id }) => id)
+const blanksOf = (tabs: BenchTab[]) => idsOf(tabs.filter(({ kind }) => kind === "blank"))

@@ -22,12 +22,18 @@ type PointerProps = {
   shape: Shape | undefined
   /** A finger holds the button of the mouse. */
   drags: boolean
+  /** The system draws one of its own, where a mouse is. */
+  isMouse?: boolean
 }
 
 /** Where fingers point on the picture, in the shape the computer gives it and as large as it would be there. */
-export function Pointer({ ref, shape = ARROW, drags }: PointerProps) {
+export function Pointer({ ref, shape = ARROW, drags, isMouse = false }: PointerProps) {
   return (
-    <div ref={ref} aria-hidden className="pointer-events-none absolute top-0 left-0 hidden pointer-coarse:block">
+    <div
+      ref={ref}
+      aria-hidden
+      className={`pointer-events-none absolute top-0 left-0 hidden ${isMouse ? "" : "pointer-coarse:block"}`}
+    >
       {drags && <span className="absolute -top-5 -left-5 size-10 rounded-full border-2 border-primary bg-primary/25" />}
       {shape && (
         <img

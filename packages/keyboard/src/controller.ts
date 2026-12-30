@@ -42,6 +42,7 @@ import {
   restsAtEnd,
   revealDelta,
   takesKeyboard,
+  turnedRest,
   tween,
 } from "./logic";
 import { standInFor } from "./stand-in";
@@ -89,6 +90,43 @@ const NO_KEYS_MS = 600;
 const BACK_MS = 900;
 /** What a Safari tab leaves out then, for good: its small address is gone, and it does not count the bar over the keys. */
 const UNTOLD = { least: 80, most: 120 };
+/** So long after an iPad was turned iOS has let go of the window. */
+const TURNED_MS = 900;
+/** And so long after a field has lost the focus there. */
+const LEFT_MS = 300;
+/** As the person goes to another app the page is turned and turned back for a picture of it: that lasts not so long. */
+const PICTURED_MS = 250;
+/** Once the turned window is told of, or a field has the focus, so long until it has told of a hardware keyboard's bar. */
+const TOLD_MS = 400;
+/** And so long after a keyboard on the screen has made way for that bar. */
+const TOLD_AFTER_KEYS_MS = 700;
+/** Of a window smaller than the screen iOS tells the right height with a new focus, and so long after it. */
+const FRESH_MS = 1000;
+/** The first height of a keyboard may take so long after the person has gone to a field, on a busy computer. */
+const COMES_MS = 3000;
+/** Any other height there is asked for anew once iOS has told nothing else for so long. */
+const DOUBTED_MS = 700;
+/** With the focus handed over and back the answer is there after some 100 ms, for a keyboard on the screen. */
+const HANDED_MS = 400;
+/** And after 250 to 350 ms once no field had it: if not, there is no keyboard. */
+const ANSWERED_MS = 700;
+/** So often it asks, and again only so long after that: the answers may never settle. */
+const MOST_ASKED = 3;
+const ASKED_MS = 10_000;
+/** So much of such a window stays in sight as long as the height is in doubt. */
+const LEAST_SEEN = 120;
+/** On the Home Screen it tells of the wrong height up to so long before the page hears of the turn. */
+const TOLD_AHEAD_MS = 300;
+/** Another layout has its field, with the focus, after so long. */
+const ANEW_MS = 2000;
+/**
+ * What a keyboard comes for, and how long it may take on a slow phone. Rather too long: without one that is there Return
+ * would send what is half written.
+ */
+const CALLS = ["pointerdown", "keydown", "focus", "visibilitychange"] as const;
+const CALLED_MS = 10_000;
+const FOCUS = ["blur", "focusout", "focus", "focusin"] as const;
+const WORD = ["compositionstart", "compositionend"];
 
 /**
  * The person types on the screen. With a hardware keyboard this is false, also while iOS shows its bar
@@ -96,6 +134,17 @@ const UNTOLD = { least: 80, most: 120 };
  */
 export function typesOnScreen(): boolean {
   return state.up && state.height >= LEAST_KEYS;
+}
+
+/** Of a window of an iPad: the height is in doubt, and the last that was certain was that of the bar. */
+let isBarInDoubt = false;
+
+/**
+ * As `typesOnScreen`, but with a hardware keyboard false too while the height in a window of an iPad is in doubt. For
+ * whether a field may get the focus without raising a keyboard.
+ */
+export function hasScreenKeys(): boolean {
+  return typesOnScreen() && !isBarInDoubt;
 }
 
 export interface KeyboardOptions {
@@ -174,6 +223,11 @@ export function typingInFrame(frame: HTMLIFrameElement, typing: boolean): void {
   else idle.add(frame);
   for (const look of lookers) look();
 }
+
+/** The field that an iPad took the focus from as it was turned. For the page it still has it. */
+let turnedFrom: HTMLElement | undefined;
+/** What the person writes in: what has the focus, also while an iPad is turned and nothing may have it. */
+export const writesIn = (): Element | null => turnedFrom ?? document.activeElement;
 
 const installed = new WeakSet<HTMLElement>();
 /** Where a field is shown to iOS while it takes focus: px below the top, clear of any keyboard. */
@@ -475,6 +529,8 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   lastLift = ios ? keptLift() : 0;
   const motions: Record<KeyboardDirection, KeyboardMotion> = { ...IOS_KEYBOARD_MOTION, ...options.motion };
 
+  const isIpad = ios && !/iPhone/.test(navigator.userAgent);
+
   // A probe in the layout viewport. `100dvh` is the layout's height: `innerHeight` follows the
   // visual viewport down on iOS. Its padding reads the device's bottom inset, which `env()` hides
   // from us as soon as we override `--keyboard-safe-bottom`.
@@ -582,7 +638,11 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     looking = { height, bottoms: new Map(outer.map((el) => [el, el.getBoundingClientRect().bottom + up])) };
   };
 
+  /** The size of the window that room was made in last. */
+  let roomIn = "";
+  const sizeNow = (): string => `${window.innerWidth} ${Math.round(layoutHeight())}`;
   const makeRoom = (isAtRest = false): void => {
+    if (isIpad) roomIn = sizeNow();
     if (shown <= 0) {
       if (to <= 0) for (const el of behind) setBehind(el, false);
       for (const [el, { give, inside }] of avoiding) {
@@ -618,6 +678,12 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     }
   };
   const makeRoomNow = (): void => makeRoom(!raf && !flight);
+  /** The lift may be the same in a window of another size, and the room for it is not. */
+  const makeRoomAnew = (): void => {
+    if (to <= 0 || raf || flight) return;
+    makeRoom(true);
+    pan();
+  };
   roomMakers.add(makeRoomNow);
 
   // How far the window is panned to show a field the page made no room for (`panFor`). It follows the
@@ -1215,7 +1281,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   let ends: { el: HTMLElement; start: number; end: number } | undefined;
   const onSelection = (): void => {
     const el = field();
-    if (!el || to <= 0) return;
+    if (!el || to <= 0 || asking) return;
     if (touch) touch.text = true;
     caretAt = performance.now();
     if (el instanceof HTMLTextAreaElement) {
@@ -1290,6 +1356,9 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   const onVisibility = (): void => {
     clearTimeout(returning);
     if (document.visibilityState === "hidden") {
+      turned = undefined;
+      if (turns > 0) clearTimeout(turning);
+      turns = 0;
       if (!ios || !state.up || to <= 0) return;
       away = true;
       before = to;
@@ -1299,8 +1368,10 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       if (el && !documentMode) hold(el, BACK_MS);
       returning = setTimeout(() => {
         away = false;
-        // Of the bar for a hardware keyboard it does not tell again.
-        if (isBar && barField()) untold = true;
+        // The field may have only the bar now, also where it had a keyboard before, and iOS does not tell of that.
+        if (barField()) untold = true;
+        // Laid out for that picture, the room was that of the page on its other side.
+        if (isIpad) makeRoomAnew();
         queue();
       }, BACK_MS);
     }
@@ -1316,23 +1387,335 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   };
   /** A keyboard on the screen of an iPad was there for this field. */
   let hadKeys = false;
-  /** A window smaller than the screen: a keyboard may cover little of it, as a bar does. */
+  /** A window smaller than the screen: a keyboard may cover little of it. */
   const isSmaller = (): boolean =>
     [window.screen.width, window.screen.height].every((side) => Math.abs(side - window.outerHeight) > 40);
+  /** How much of the window is seen, in px of the screen, as iOS tells it. */
+  let shows = 0;
   /**
-   * When that makes way for the bar of a hardware keyboard, an iPad tells of the bar or of nothing, and half a second
-   * later of 40 to 81 px more than the bar takes, by the language. It never takes that back (measured on iPadOS 27.3).
+   * What iOS tells of such a window, and how much of that counts. As it is moved, made larger or gets another keyboard
+   * iOS may take its place on the screen off twice, tell of a moment in between, or nothing (measured on iPadOS 27.3).
+   * Which of these it was cannot be known, so no height is trusted but the one after a new focus: until then the room
+   * only has to be enough, and then the field gets the focus anew.
+   */
+  let inWindow: { readonly told: number; readonly counts: number; readonly firstAt?: number | undefined } | undefined;
+  /** The last height that was certain was one of a keyboard on the screen. It outlives the moment in which nothing is told. */
+  let hadScreenKeys: boolean | undefined;
+  /** What was seen over a keyboard on the screen the last time it was certain: the same height is no news. */
+  let known: number | undefined;
+  let freshUntil = Number.NEGATIVE_INFINITY;
+  /** The field was given the focus anew, and iOS has not answered yet. */
+  let asking = false;
+  /** Since then it has told of no keyboard: the next height is the answer, also if it is the same. */
+  let isGone = false;
+  let asked = 0;
+  let askedAt = 0;
+  let doubting: ReturnType<typeof setTimeout> | undefined;
+  /** Each time iOS tells, also while the person is away: of two heights after none the first is right. */
+  const look = (isEditing: boolean, isOther: boolean): void => {
+    const scale = viewport.scale || 1;
+    shows = viewport.height * scale;
+    if (!isIpad) return;
+    if (!isEditing || pinched() || !isSmaller()) {
+      if (asking && isEditing) return;
+      forgetWindow();
+      if (!isSmaller()) hadScreenKeys = undefined;
+      return;
+    }
+    const now = performance.now();
+    if (isOther) {
+      asked = 0;
+      known = undefined;
+    }
+    const whole = layoutHeight() * scale;
+    if (whole - shows < BAR / 2) {
+      // Picked up, or the keyboard was put away: the field is not to bring it back.
+      if (asking) isGone = true;
+      else if (inWindow) forgetWindow();
+      return;
+    }
+    if (inWindow && !isOther && !(asking && isGone) && Math.abs(inWindow.told - shows) <= 2) return;
+    // Of a moment in between, or of a bar: then the field is asked once more.
+    const covered = whole - shows;
+    if (asking && (shows <= 0 || (covered > BAR + 2 && covered < LEAST_KEYS))) return;
+    const isKnown = known !== undefined && Math.abs(known - shows) <= 2;
+    if (asking || (now < freshUntil && shows > 0) || (isKnown && !inWindow)) {
+      asking = isBarInDoubt = false;
+      freshUntil = Number.NEGATIVE_INFINITY;
+      clearTimeout(doubting);
+      inWindow = { told: shows, counts: shows, firstAt: isKnown || away ? now : undefined };
+      hadScreenKeys = covered >= LEAST_KEYS;
+      if (hadScreenKeys) known = shows;
+      return;
+    }
+    const { counts, firstAt } = inWindow ?? { counts: shows, firstAt: now };
+    const isSecond =
+      inWindow !== undefined &&
+      firstAt !== undefined &&
+      !isOther &&
+      now < firstAt + FRESH_MS &&
+      shows < counts &&
+      whole - counts >= LEAST_KEYS;
+    inWindow = { told: shows, counts: isSecond ? counts : Math.max(shows, LEAST_SEEN), firstAt };
+    hadScreenKeys ??= typesOnScreen();
+    isBarInDoubt = !hadScreenKeys;
+    doubt(hadScreenKeys && (firstAt !== undefined || isOther));
+  };
+  const forgetWindow = (): void => {
+    clearTimeout(doubting);
+    inWindow = undefined;
+    freshUntil = Number.NEGATIVE_INFINITY;
+    asking = isBarInDoubt = false;
+    asked = 0;
+  };
+  /** A field nobody sees, which has the focus for a moment. */
+  let other: HTMLTextAreaElement | undefined;
+  if (isIpad) {
+    other = document.createElement("textarea");
+    other.tabIndex = -1;
+    other.setAttribute("aria-hidden", "true");
+    other.style.cssText = `position:fixed;left:0;top:${HELD_AT}px;width:1px;height:1px;font-size:16px;opacity:0;pointer-events:none`;
+    document.body.append(other);
+  }
+  /**
+   * Gives the field the focus anew, which the page does not hear of. `isHanded`: from another field, as then a keyboard
+   * on the screen stays where it is. Of the bar for a hardware one iOS tells nothing then, or another wrong height: it
+   * needs a moment in which no field has the focus.
+   */
+  const doubt = (isHanded: boolean): void => {
+    clearTimeout(doubting);
+    if (performance.now() > askedAt + ASKED_MS) asked = 0;
+    if (asked >= MOST_ASKED) return;
+    doubting = setTimeout(() => {
+      const el = activeElement();
+      if (!(el instanceof HTMLElement) || !isTextEntry(el) || documentMode) return;
+      if (away || leaving || composes || touch || performance.now() - pressedAt < DOUBTED_MS) {
+        doubt(isHanded);
+        return;
+      }
+      asked++;
+      askedAt = performance.now();
+      ask(el, isHanded);
+    }, DOUBTED_MS);
+  };
+  const ask = (el: HTMLElement, isHanded: boolean): void => {
+    asking = true;
+    isGone = false;
+    const selection = el.isContentEditable ? document.getSelection() : null;
+    const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : undefined;
+    const goBack = (): void => {
+      if (el.isConnected) unheard(() => el.focus({ preventScroll: true }));
+      if (activeElement() !== el) {
+        other?.blur();
+        asking = false;
+        queue();
+        return;
+      }
+      if (range) {
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      }
+      freshUntil = performance.now() + FRESH_MS;
+      doubting = setTimeout(() => unanswered(el, isHanded), isHanded ? HANDED_MS : ANSWERED_MS);
+    };
+    if (isHanded && other) {
+      const to = other;
+      to.inputMode = el.inputMode;
+      unheard(() => to.focus({ preventScroll: true }));
+      goBack(); // some ms later the keyboard would be on its way down
+    } else {
+      unheard(() => el.blur());
+      // At once iOS takes no notice, and later the keyboard is gone.
+      doubting = setTimeout(() => {
+        if (document.activeElement === document.body) goBack();
+        else {
+          asking = false;
+          queue();
+        }
+      });
+    }
+  };
+  const unanswered = (el: HTMLElement, isHanded: boolean): void => {
+    const covered = (layoutHeight() - viewport.height) * (viewport.scale || 1);
+    if (isHanded && activeElement() === el && (covered < BAR / 2 || covered > BAR + 2)) {
+      ask(el, false);
+      return;
+    }
+    asking = isBarInDoubt = false;
+    hadScreenKeys = covered >= LEAST_KEYS;
+    if (covered < BAR / 2) untold = true;
+    else if (inWindow) {
+      inWindow = { told: shows, counts: shows };
+      if (covered >= LEAST_KEYS) known = shows;
+    }
+    queue();
+  };
+  /**
+   * When a keyboard on the screen makes way for the bar of a hardware one, an iPad tells of the bar or of nothing, and
+   * half a second later of 40 to 81 px more than the bar takes, by the language. It never takes that back (measured on
+   * iPadOS 27.3).
    */
   const ofBar = (told: ReturnType<typeof measureKeyboard>): ReturnType<typeof measureKeyboard> => {
-    if (!ios || !told || /iPhone/.test(navigator.userAgent) || isSmaller()) return told;
+    if (!isIpad) return told;
     // Safari's menu makes the px of the page larger or smaller, and not the bar.
     const scale = viewport.scale || 1;
-    if (told.height * scale >= LEAST_IPAD_KEYS) hadKeys = true;
+    if (inWindow) {
+      const less = Math.round((inWindow.counts - shows) / scale);
+      if (told && told.height - less >= LEAST_KEYS) hadKeys = true;
+      return told && { ...told, height: told.height - less, lift: Math.max(0, told.lift - less) };
+    }
+    const bar = Math.round(BAR / scale);
+    const isHigh = told !== null && told.height * scale >= (turned ? LEAST_KEYS : LEAST_IPAD_KEYS);
+    const isOfBar = turned !== undefined && isWrong(turned, isHigh);
+    if (!told) return told;
+    if (turned && (!isHigh || isOfBar)) return { ...told, height: bar, lift: told.lift > 0 ? bar : 0 };
+    if (isHigh) hadKeys = true;
     else if (hadKeys) {
-      const height = Math.min(told.height, Math.round(BAR / scale));
+      const height = Math.min(told.height, bar);
       return { ...told, height, lift: Math.max(0, told.lift - (told.height - height)) };
     }
     return told;
+  };
+  /**
+   * An iPad was turned, or its window got another size, while the person wrote with a hardware keyboard: since then iOS
+   * tells too much of its bar.
+   */
+  type Turned = {
+    readonly field: Element | null;
+    readonly at: number;
+    /** Until then what it tells is of the bar. Undefined: it has not told of the turned window yet. */
+    until?: number | undefined;
+    /** How high it said that the window was over the bar. It tells the same again with each new focus. */
+    readonly wrong: number[];
+    /** The field that has a keyboard on the screen, and since when it has it no more. */
+    keys?: { readonly field: Element | null; gone?: number } | undefined;
+    /** Since when it tells of the bar as it is, with the focus where it was. */
+    rightAt?: number | undefined;
+  };
+  let turned: Turned | undefined;
+  /** When a keyboard on the screen was told of last where none had been. */
+  let keysAt = Number.NEGATIVE_INFINITY;
+  const noteBar = (): void => {
+    const now = performance.now();
+    // Of a window smaller than the screen `look` knows.
+    const isKeys = isSmaller() || (typesOnScreen() && now - keysAt > TOLD_AHEAD_MS);
+    turned = isKeys ? undefined : { field: activeElement(), at: now, wrong: [] };
+  };
+  /** Whether so much is told of the bar. In doubt it is a keyboard: too much room is better than a hidden field. */
+  const isWrong = (since: Turned, isHigh: boolean): boolean => {
+    const now = performance.now();
+    const { keys, wrong } = since;
+    // Safari turns the page half a second before it tells how high the window is.
+    if (Math.abs(viewport.width - document.documentElement.clientWidth) <= 2) since.until ??= now + TOLD_MS;
+    if (!isHigh) {
+      if (keys) keys.gone ??= now;
+      since.rightAt ??= now;
+      return false;
+    }
+    const known = wrong.findIndex((one) => Math.abs(one - shows) <= 2);
+    // It tells the wrong height with a new focus, or soon after. Later that is a keyboard which came as the iPad was turned.
+    if (known >= 0) {
+      if (since.rightAt === undefined || now < since.rightAt + TOLD_AFTER_KEYS_MS) {
+        since.rightAt = undefined;
+        return true;
+      }
+      wrong.splice(known, 1);
+    }
+    const field = activeElement();
+    const isAfterKeys =
+      keys?.gone !== undefined &&
+      keys.field === field &&
+      now < keys.gone + TOLD_AFTER_KEYS_MS &&
+      // Tapped again, the field gets its keyboard back.
+      tappedAt < keys.gone;
+    if (since.until === undefined || now < since.until || isAfterKeys) {
+      wrong.push(Math.round(shows));
+      since.rightAt = undefined;
+      return true;
+    }
+    since.keys = { field };
+    return false;
+  };
+  /**
+   * After a turn an iPad tells a wrong height of the keyboard some 400 ms later, and never takes it back. That is over
+   * once the field has lost the focus (measured on iPadOS 27.3).
+   *
+   * The page does not hear of it: a name that is half written would be kept, and an address be gone. It is told once
+   * the person really leaves the field.
+   *
+   * With a hardware keyboard the person goes on in the same field, and what iOS tells of the bar is wrong with a new
+   * focus as well, up to half of the screen: that height counts as the bar's until they leave the app.
+   */
+  const onTurn = (): void => {
+    const active = activeElement();
+    if (!(active instanceof HTMLElement) || (field() === undefined && !inFrame())) return;
+    noteBar();
+    queue();
+    if (isSmaller()) return;
+    clearTimeout(turning);
+    turns++;
+    turning = setTimeout(() => {
+      const isTurned = turns % 2 === 1;
+      turns = 0;
+      if (isTurned && !turned && active === activeElement()) {
+        turnedFrom = active;
+        unheard(() => active.blur());
+      }
+      turning = setTimeout(settleTurned, TURNED_MS - PICTURED_MS);
+    }, PICTURED_MS);
+  };
+  const settleTurned = (): void => {
+    if (turnedFrom && !turnedFrom.isConnected) turnedFrom = undefined;
+    const now = activeElement();
+    if ((now !== document.body && now !== turned?.field) || documentMode || pinched()) return;
+    // iOS keeps the window where it was panned to for the field.
+    panned = 0;
+    panWindow(0, true);
+    // With Safari's bars over the page all that is `fixed` may stand too high, until the field has lost the focus once.
+    if (!(now instanceof HTMLElement) || !isTextEntry(now) || viewport.offsetTop < 1) return;
+    unheard(() => now.blur());
+    turning = setTimeout(() => {
+      if (activeElement() === document.body && now.isConnected) unheard(() => now.focus({ preventScroll: true }));
+    }, LEFT_MS);
+  };
+  /** A word is being put together, which would go with the focus. */
+  let composes = false;
+  const noteWord = (e: Event): void => void (composes = e.type === "compositionstart");
+  let isUnheard = false;
+  const unheard = (change: () => void): void => {
+    isUnheard = true;
+    change();
+    isUnheard = false;
+  };
+  const hush = (e: FocusEvent): void => {
+    if (!isUnheard) return;
+    e.stopImmediatePropagation();
+    if (asking ? e.type === "focusin" && e.target !== other : e.type === "focusin" || e.type === "focusout") onFocus(e);
+  };
+  const leaveTurned = (e: Event): void => {
+    const el = turnedFrom;
+    if (!el || (e.type === "pointerdown" && e.target !== el && keeps(e.target))) return;
+    turnedFrom = undefined;
+    if (e.target === el || !el.isConnected) return;
+    el.dispatchEvent(new FocusEvent("blur"));
+    el.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  };
+  let turning: ReturnType<typeof setTimeout> | undefined;
+  /** How often within `PICTURED_MS`. */
+  let turns = 0;
+  /** The size of an iPad's window, which a keyboard leaves as it is. */
+  let outer = `${window.outerWidth} ${window.outerHeight}`;
+  let isResized = false;
+  /** Of the last look: how high the screen was. */
+  let screenHeight = window.screen?.height ?? 0;
+  let screenWidth = window.screen?.width ?? 0;
+  /**
+   * When something last happened that brings a keyboard: a tap, a focus, or the way back to the app. One that has come
+   * and gone was the answer to it.
+   */
+  let calledAt = Number.NEGATIVE_INFINITY;
+  const onCall = (): void => {
+    calledAt = performance.now();
   };
   const sync = (): void => {
     frame = 0;
@@ -1344,7 +1727,29 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     const active = document.activeElement;
     if (active instanceof HTMLElement && active.closest("[inert]")) active.blur();
     const { width } = rest;
-    rest = nextRest(rest, { width: window.innerWidth, height: layoutHeight() }, typing || to > 0);
+    const now = { width: window.innerWidth, height: layoutHeight() };
+    const wasTurned = now.width !== width && window.screen.height !== screenHeight;
+    // The divider of a split screen, and not a keyboard: nothing has asked for one.
+    const isLowered = !ios && typing && !state.up && performance.now() - calledAt > CALLED_MS;
+    // Beside another app the window gets only a part of what the screen has more.
+    const wasWhole = Math.abs(width - screenWidth) <= 2;
+    rest =
+      wasTurned && wasWhole && !ios && typing && to + state.height > 0
+        ? turnedRest({ ...rest, screen: screenHeight }, { ...now, screen: window.screen.height })
+        : nextRest(rest, now, (typing || to > 0) && !isLowered);
+    screenHeight = window.screen.height;
+    screenWidth = window.screen.width;
+    // Chrome looks for the field as the keyboard comes, and not again.
+    if (wasTurned && !ios && typing) requestAnimationFrame(() => field()?.scrollIntoView({ block: "nearest" }));
+    const outerNow = `${window.outerWidth} ${window.outerHeight}`;
+    isResized ||= outerNow !== outer;
+    look(editing || asking, outerNow !== outer);
+    // On the Home Screen a turn is heard of only after iOS has told the wrong height.
+    if (isIpad && editing && (rest.width !== width || outerNow !== outer)) noteBar();
+    outer = outerNow;
+    // Off its place the window is some px short (`layoutHeight`).
+    if (isIpad && isResized && viewport.offsetTop <= 1.5) rest = now;
+    if (viewport.offsetTop <= 1.5) isResized = false;
     if (ios && rest.width !== width) {
       // Turned: the keyboard has another height there.
       lastLift = keptLift();
@@ -1361,6 +1766,8 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       visual: viewport,
     });
     if (away && !editing) stay(); // no field, so no keyboard comes back
+    // The field gets the focus anew.
+    if (asking) return;
     if (away) {
       // What iOS says until then comes and goes, also how high the window is.
       if (measured) {
@@ -1386,9 +1793,11 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       // iOS pans the page to the field; the layout makes room, so undo the pan, down to what the
       // field still needs. A page that scrolls the window itself keeps the browser's own pan.
       if (!documentMode) holdPan();
+      if (!typesOnScreen() && !isBar) keysAt = performance.now();
       publish({ up: true, height: frameNow.height, lift: frameNow.lift });
       confirm();
       moveTo(documentMode ? 0 : frameNow.lift);
+      if (isIpad && roomIn !== sizeNow()) makeRoomAnew();
     } else if (!editing) {
       publish(DOWN);
       moveTo(0);
@@ -1400,6 +1809,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       // two the person is still typing.
       publish(DOWN);
       moveTo(0);
+      calledAt = Number.NEGATIVE_INFINITY;
       if (ios) left = field();
     }
     // editing, but no frame yet: the keyboard is on its way; keep what we have.
@@ -1487,22 +1897,31 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   const follow = (): void => {
     if (behind.size > 0) makeRoom(); // it may be on the page that was behind a sheet until now
     riding = [];
-    leftAlone = atStart = false;
-    reveal(true);
+    if (!asking) leftAlone = atStart = false;
+    if (!leftAlone) reveal(true);
     pan();
     movedAt = performance.now();
     watch();
   };
 
   const onFocus = (e: FocusEvent): void => {
+    if (turned) turned.rightAt = undefined;
     if (e.type === "focusout") {
       lostAt = performance.now();
       if (e.target instanceof HTMLElement && isTextEntry(e.target)) lost = e.target;
     }
     if (e.type === "focusin") {
+      if (!isUnheard) {
+        asked = 0;
+        composes = false;
+        freshUntil = performance.now() + COMES_MS;
+      }
+      // The layout has its field anew, and iOS tells of the bar only now.
+      if (turned && !turned.field?.isConnected && turned.wrong.length === 0 && performance.now() < turned.at + ANEW_MS)
+        turned.until = performance.now() + TOLD_MS;
       if (to === 0) refreshMode();
       const el = field();
-      leftAlone = atStart = false;
+      if (!asking) leftAlone = atStart = false;
       // A dialog may have it now, which stands on the root's variables.
       if (to > 0 && e.target instanceof HTMLElement) noteInside(e.target);
       if (ios && to === 0 && performance.now() - pressedAt > GESTURE_MS) left = el;
@@ -1759,6 +2178,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   let tap: { x: number; y: number; id: number; target: EventTarget | null } | undefined;
   /** The last thing the person did, by finger or key. */
   let pressedAt = Number.NEGATIVE_INFINITY;
+  let tappedAt = Number.NEGATIVE_INFINITY;
   /** How long after it a focus is still taken for its doing. */
   let pressedFor = PRESSED_MS;
   const onPress = (): void => {
@@ -1781,6 +2201,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   };
   const onPointerDown = (e: PointerEvent): void => {
     onPress();
+    tappedAt = pressedAt;
     // A tap on a field that still has the focus raises the keyboard with no `focusin`, and iOS pans the
     // page (see `hold`). Without the focus, the same tap is a focus like any other.
     if (left && to === 0 && e.target instanceof Node && left.contains(e.target)) left.blur();
@@ -1810,12 +2231,20 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   viewport.addEventListener("scroll", syncNow);
   document.addEventListener("visibilitychange", onVisibility);
   document.addEventListener("focusin", onFocus);
+  for (const type of CALLS) window.addEventListener(type, onCall, { capture: true, passive: true });
   document.addEventListener("focusout", onFocus);
   document.addEventListener("input", onInput);
   document.addEventListener("selectionchange", onSelection);
   document.addEventListener("scroll", onAreaScroll, { capture: true, passive: true });
   window.addEventListener("scroll", onWindowScroll, { passive: true });
   window.addEventListener("resize", queue);
+  if (isIpad) {
+    window.addEventListener("orientationchange", onTurn);
+    for (const type of FOCUS) window.addEventListener(type, hush, true);
+    document.addEventListener("focusin", leaveTurned, true);
+    document.addEventListener("pointerdown", leaveTurned, true);
+    for (const type of WORD) document.addEventListener(type, noteWord, true);
+  }
   document.addEventListener("touchstart", onTouchStart, { passive: true });
   document.addEventListener("touchmove", onTouchMove, { passive: true });
   document.addEventListener("touchend", onTouchEnd, { passive: false }); // see `give`
@@ -1839,6 +2268,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     stay();
     document.removeEventListener("visibilitychange", onVisibility);
     document.removeEventListener("focusin", onFocus);
+    for (const type of CALLS) window.removeEventListener(type, onCall, { capture: true });
     document.removeEventListener("focusout", onFocus);
     document.removeEventListener("input", onInput);
     document.removeEventListener("selectionchange", onSelection);
@@ -1849,6 +2279,15 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     seen?.disconnect();
     window.removeEventListener("scroll", onWindowScroll);
     window.removeEventListener("resize", queue);
+    window.removeEventListener("orientationchange", onTurn);
+    for (const type of FOCUS) window.removeEventListener(type, hush, true);
+    document.removeEventListener("focusin", leaveTurned, true);
+    document.removeEventListener("pointerdown", leaveTurned, true);
+    for (const type of WORD) document.removeEventListener(type, noteWord, true);
+    turnedFrom = undefined;
+    clearTimeout(turning);
+    clearTimeout(doubting);
+    other?.remove();
     document.removeEventListener("touchstart", onTouchStart);
     document.removeEventListener("touchmove", onTouchMove);
     document.removeEventListener("touchend", onTouchEnd);
@@ -1857,6 +2296,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     document.removeEventListener("pointerdown", onPointerDown);
     document.removeEventListener("pointerup", onPointerUp);
     undoResize?.();
+    isBarInDoubt = false;
     publish(DOWN);
     to = 0;
     isEarly = false;

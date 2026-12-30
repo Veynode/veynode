@@ -6,7 +6,7 @@ import type { NodeView } from "./node-view"
 type Early = { [M in Method]?: (view: NodeView, params: Params<M>) => NodeView }
 
 const early: Early = {
-  "config/set": (view, { terminal, web, icon, name, ...others }) => {
+  "config/set": (view, { terminal, editor, web, icon, name, ...others }) => {
     const { config } = view
     return {
       ...view,
@@ -14,6 +14,7 @@ const early: Early = {
         ...config,
         ...others,
         terminal: { ...config.terminal, ...terminal },
+        editor: { ...config.editor, ...editor },
         web: { ...config.web, ...web },
         // Null: the usual one again.
         icon: icon === undefined ? config.icon : (icon ?? undefined),

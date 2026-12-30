@@ -118,3 +118,32 @@ test("a web page that has a tab is found there, however its address is written",
   expect(bench.openWeb("localhost:5173")).toBe(id);
   expect(bench.openWeb()).not.toBe(bench.openWeb());
 });
+
+test("a file that is only looked at gives its tab to the next one, until it is kept", () => {
+  const bench = new Bench(tabs("a"), () => {});
+  const look = (path: string) => bench.openFile(path, { isBrought: true, isPreview: true });
+  const keep = (path: string) => bench.openFile(path, { isBrought: false, isPreview: false });
+  const files = () =>
+    bench.state.tabs.flatMap((tab) => (tab.kind === "file" ? [[tab.path, tab.preview ?? false]] : []));
+  const first = look("/x");
+  expect(look("/y")).toBe(first);
+  expect(files()).toEqual([["/y", true]]);
+  expect(keep("/y")).toBe(first);
+  const second = look("/z");
+  expect(second).not.toBe(first);
+  // One that has a tab is shown there.
+  expect(look("/y")).toBe(first);
+  expect(files()).toEqual([
+    ["/y", false],
+    ["/z", true],
+  ]);
+  // Brought back it would be a second one that waits for the next file.
+  bench.close([second]);
+  look("/w");
+  bench.reopen(second);
+  expect(files()).toEqual([
+    ["/y", false],
+    ["/z", false],
+    ["/w", true],
+  ]);
+});

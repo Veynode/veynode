@@ -1,6 +1,6 @@
 import { type ReactElement, type ReactNode, useState } from "react"
 
-import { useIsMobile } from "../hooks/use-mobile"
+import { useIsMobileOnceClosed } from "../hooks/use-mobile"
 import { Action, Actions } from "./actions"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "./dialog"
 import {
@@ -33,8 +33,8 @@ export type PickerProps = {
 /** One of several, chosen at a button: in a menu there, on a phone in a dialog, with rows for a finger. */
 export function Picker(props: PickerProps) {
   const { title, button, children, choices, value, onChoose, more = [], side, align, className } = props
-  const phone = useIsMobile()
   const [open, setOpen] = useState(false)
+  const phone = useIsMobileOnceClosed(open)
   if (phone) {
     const last = (what: () => void) => () => {
       setOpen(false)
@@ -68,7 +68,7 @@ export function Picker(props: PickerProps) {
     )
   }
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={(to) => setOpen(to)}>
       <DropdownMenuTrigger render={button}>{children}</DropdownMenuTrigger>
       <DropdownMenuContent side={side} align={align} className={className}>
         <DropdownMenuRadioGroup value={value} onValueChange={(id: string) => onChoose(id)}>

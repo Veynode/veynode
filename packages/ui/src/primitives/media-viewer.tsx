@@ -59,7 +59,16 @@ export function MediaPlayer({
       setFound({ src, is: isLost ? "lost" : "broken" })
     },
   }
-  if (kind === "audio") return <audio data-slot="media" {...shared} />
+  if (kind === "audio")
+    return (
+      <audio
+        data-slot="media"
+        {...shared}
+        onLoadedMetadata={({ currentTarget }) => {
+          if (from) currentTarget.currentTime = from
+        }}
+      />
+    )
   return (
     <>
       <video

@@ -11,7 +11,7 @@ import {
   transitions,
   useReducedMotion,
 } from "@veynode/ui"
-import { useAtom, useAtomValue } from "jotai"
+import { atom, useAtom, useAtomValue, useSetAtom } from "jotai"
 import { XIcon } from "lucide-react"
 import {
   type KeyboardEvent,
@@ -32,7 +32,6 @@ import { tell } from "../../../shell/tell"
 import { savedAtom } from "../../../shell/use-saved"
 import { useIsVisible } from "../../../shell/use-visible"
 import { TabIcon, titleOf } from "../look"
-import { useBringTab } from "../use-tabs"
 import { pagesHereAtom } from "../web/here"
 import { showsPages, usePageView } from "../web/use-page"
 import {
@@ -45,6 +44,7 @@ import {
   heightFor,
   homeOf,
   landing,
+  pageForm,
   PICTURE,
   readPlace,
   sizeOf,
@@ -54,9 +54,12 @@ import {
 import { type Floated, type Leaves, useFloating } from "./floating"
 import { LivePicture } from "./LivePicture"
 import { PageOver } from "./PageOver"
+import { useOpenAtWork } from "./use-at-work"
 import { type Size, useSize } from "./use-size"
 
 const placeAtom = savedAtom("float-place", readPlace)
+/** How large the pages and screens are that the window has shown, by session and tab: it has their shape at once the next time. */
+const pageSizesAtom = atom<Record<string, { width: number; height: number } | undefined>>({})
 
 /** A finger that trembles still presses. */
 const SLOP = 6
@@ -70,7 +73,7 @@ const KEY_STEP = 40
 export function FloatingWindow({ sessionId, timeline }: { sessionId: string; timeline: Timeline | undefined }) {
   const { what, isUsed, isAtEdge, leaves, put } = useFloating(sessionId, timeline)
   const [place, setPlace] = useAtom(placeAtom)
-  const bring = useBringTab(sessionId)
+  const open = useOpenAtWork(sessionId)
   const area = useRef<HTMLDivElement>(null)
   const room = useSize(area)
   const tab = what?.tab
@@ -113,7 +116,7 @@ export function FloatingWindow({ sessionId, timeline }: { sessionId: string; tim
             place={place}
             area={area}
             room={room}
-            onOpen={() => bring()(what.tab.id)}
+            onOpen={() => open(what.tab)}
             onClose={() => put("closed")}
             onPlace={setPlace}
             onAway={() => put("edge")}
@@ -135,9 +138,10 @@ function useForm(sessionId: string, what: Floated | undefined): Form {
   )
   const [last, setLast] = useState<{ server: string; said: number }>()
   if (app && said && (last?.server !== app.server || last.said !== said)) setLast({ server: app.server, said })
-  if (!app) return PICTURE
+  const pageSizes = useAtomValue(pageSizesAtom)
+  if (!app) return what ? pageForm(pageSizes[`${sessionId} ${what.tab.id}`]) : PICTURE
   const height = said ?? (last?.server === app.server ? last.said : undefined)
-  return { kind: "app", shape: APP_WIDTH / appHeight(height) }
+  return { shape: APP_WIDTH / appHeight(height) }
 }
 
 /** Of the button at the edge, `h-13`. */
@@ -535,8 +539,25 @@ function Picture({
   const pages = useAtomValue(pagesHereAtom)
   const here = tab.kind === "web" && showsPages(own.isHere) ? pages.find(({ tabId }) => tabId === tab.id) : undefined
   const isOpen = usePageView(here?.live)?.status === "open"
-  if (here && isOpen) return active && <PageOver tabId={tab.id} page={here.live} />
-  return place && <LivePicture sessionId={sessionId} tab={tab} place={place} isLive={isUsed && active && isVisible} />
+  const setPageSizes = useSetAtom(pageSizesAtom)
+  const onSize = ({ width, height }: { width: number; height: number }) =>
+    setPageSizes((sizes) => {
+      const id = `${sessionId} ${tab.id}`
+      const known = sizes[id]
+      return known?.width === width && known.height === height ? sizes : { ...sizes, [id]: { width, height } }
+    })
+  if (here && isOpen) return active && <PageOver tabId={tab.id} page={here.live} onSize={onSize} />
+  return (
+    place && (
+      <LivePicture
+        sessionId={sessionId}
+        tab={tab}
+        place={place}
+        isLive={isUsed && active && isVisible}
+        onSize={onSize}
+      />
+    )
+  )
 }
 
 /** Ends that the agent uses this computer. */

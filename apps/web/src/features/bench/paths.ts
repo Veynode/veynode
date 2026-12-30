@@ -1,7 +1,6 @@
 import { isWhole, slashed } from "@veynode/protocol"
 
-/** With the home folder as people write it. */
-export const homely = (path: string): string => path.replace(/^(?:[a-z]:)?\/(Users|home)\/[^/]+/i, "~")
+import { homely } from "../../shell/homely"
 
 /** A path's own name, and where that is. */
 export function splitPath(path: string): [name: string, parent: string] {

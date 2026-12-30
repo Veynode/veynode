@@ -170,7 +170,7 @@
 [data-answers] > [data-apart]:not(:has(+ [data-apart])) {
   margin-inline-end: auto;
 }
-@media (width < 48rem) {
+@media (width < 744px) {
   [data-answers] {
     flex-wrap: wrap;
   }

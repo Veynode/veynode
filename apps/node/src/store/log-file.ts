@@ -1,5 +1,5 @@
 import type { SessionEvent } from "@veynode/protocol";
-import { appendFileSync, closeSync, openSync, readFileSync, readSync, statSync, truncateSync } from "node:fs";
+import { appendFileSync, closeSync, openSync, readSync, statSync, truncateSync } from "node:fs";
 import { open } from "node:fs/promises";
 
 /** So much is read at once, or a line that is longer. */
@@ -85,10 +85,31 @@ export class LogFile {
     truncateSync(this.#path, this.#placeOf(i));
   }
 
-  /** What is in the file before the entry there, or all of it. */
-  textBefore(i?: number): string {
+  /**
+   * What is in the file before the entry there, or all of it, in pieces of whole lines. Each is read as it is asked for:
+   * as one text it takes several times its size.
+   */
+  textBefore(i?: number): Generator<string> {
     if (i === undefined) this.write();
-    return readFileSync(this.#path).toString("utf8", 0, i === undefined ? undefined : this.#placeOf(i));
+    return this.#piecesTo(i === undefined ? sizeOf(this.#path) : this.#placeOf(i));
+  }
+
+  *#piecesTo(end: number): Generator<string> {
+    if (end === 0) return;
+    const ends = [...this.#places.filter((place) => place > 0 && place < end), end];
+    const file = openSync(this.#path, "r");
+    try {
+      let start = 0;
+      for (const [k, next] of ends.entries()) {
+        const after = ends[k + 1];
+        if (after !== undefined && after - start <= AT_ONCE) continue;
+        const bytes = Buffer.allocUnsafe(next - start);
+        yield bytes.toString("utf8", 0, readSync(file, bytes, 0, bytes.length, start));
+        start = next;
+      }
+    } finally {
+      closeSync(file);
+    }
   }
 
   #placeOf(i: number): number {

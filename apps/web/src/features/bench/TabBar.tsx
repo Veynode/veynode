@@ -5,12 +5,14 @@ import { PlusIcon } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 
 import { placeKey } from "../../data/nodes"
+import { ChatMark } from "./ChatMark"
 import { dropsAt, opensAt } from "./disk/held"
 import { useOpenFiles } from "./disk/use-open-files"
 import { NotSaved } from "./file/NotSaved"
 import { PhoneTitle } from "./grid/PhoneTitle"
 import { diskPlaceOf, TabIcon, titleOf } from "./look"
 import { TabStrip } from "./TabStrip"
+import { keepFile } from "./use-tabs"
 
 /** Files that are let go over the tab of a folder go into that. Held there for a while they open it. */
 function dropOf(sessionId: string, tab: BenchTab) {
@@ -57,7 +59,8 @@ export function TabBar({
           })
         }
         data-strip={phone ? undefined : (about ?? "")}
-        className="flex h-(--title-bar) items-center gap-1 pr-2 pl-3 max-md:gap-0 max-md:pl-2"
+        data-title-line=""
+        className="flex h-(--title-bar) items-center gap-1 pr-2 pl-[calc(12px+var(--title-start))] max-md:gap-0 max-md:pl-[calc(8px+var(--title-start))]"
       >
         {back}
         {phone ? (
@@ -73,7 +76,13 @@ export function TabBar({
               icon: <TabIcon sessionId={sessionId} tab={tab} size={20} />,
               count,
               drop: dropOf(sessionId, tab),
-              mark: tab.kind === "file" && <NotSaved sessionId={sessionId} path={tab.path} />,
+              onKeep: tab.kind === "file" && tab.preview ? () => keepFile(sessionId, tab) : undefined,
+              mark:
+                tab.kind === "file" ? (
+                  <NotSaved sessionId={sessionId} path={tab.path} />
+                ) : (
+                  tab.kind === "chat" && <ChatMark sessionId={sessionId} tab={tab} isFront={key === strip.active} />
+                ),
             }))}
           >
             {add}

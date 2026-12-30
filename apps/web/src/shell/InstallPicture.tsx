@@ -9,6 +9,7 @@ import {
   LanguagesIcon,
   type LucideIcon,
   MonitorDownIcon,
+  PlusIcon,
   RotateCwIcon,
   SearchIcon,
   ShareIcon,
@@ -125,6 +126,22 @@ const PICTURES = {
         <RotateCwIcon className="size-4" />
       </Address>
       <Round icon={CopyIcon} />
+    </Bar>
+  ),
+  "ipad-share": () => (
+    <Bar>
+      <Address>
+        <TextAlignStartIcon className="size-4.5" />
+        <span className="flex-1 truncate text-center">{pageHost()}</span>
+        <RotateCwIcon className="size-4" />
+      </Address>
+      <span className={`flex h-10 flex-none items-center gap-4 rounded-full px-3 ${CARD}`}>
+        <span className={`rounded-md p-0.5 ${HERE}`}>
+          <ShareIcon className="size-4.5" />
+        </span>
+        <PlusIcon className="size-4.5" />
+        <CopyIcon className="size-4.5" />
+      </span>
     </Bar>
   ),
   "ios-share": () => (

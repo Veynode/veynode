@@ -4,6 +4,8 @@ import { DialogHeader, DialogTitle } from "@veynode/ui"
 import { windowBridge } from "../../data/web"
 import { isMac, keysOf, SHORTCUTS, written } from "../../shell/shortcuts"
 
+const isLinux = () => /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)
+
 type Line = [name: string, ...keys: string[]]
 
 /** What only the part that has the focus hears, which is where these are heard: here they are only told. */
@@ -35,7 +37,7 @@ const parts = (mac: boolean, isWindow: boolean): { title: string; lines: Line[] 
       ["The folder it is in", "Main+↑"],
       ["Back or forward", "Main+[", "Main+]"],
       ["Quick look", "Space"],
-      ["Rename", mac ? "↩" : "F2"],
+      ["Rename", mac ? "↩\uFE0E" : "F2"],
       ["Get info", "Main+I"],
       ["Duplicate", "Main+D"],
       ["Move to Trash", mac ? "Main+⌫" : "Delete"],
@@ -52,6 +54,38 @@ const parts = (mac: boolean, isWindow: boolean): { title: string; lines: Line[] 
       ["Find files", "Main+F"],
       ["Go to a folder", "Shift+Main+G"],
       ["Home, Desktop, Downloads", "Shift+Main+H", "Shift+Main+D", "Alt+Main+L"],
+    ],
+  },
+  {
+    title: "Writing in a file",
+    lines: [
+      ["Save", "Main+S"],
+      ["Find and replace", "Main+F"],
+      ["Go to a line", "Ctrl+G"],
+      ["Select the word, then the next one like it", "Main+D"],
+      ["Select all like it", mac ? "Ctrl+Main+G" : "Alt+F3"],
+      ["A cursor in each selected line", "Shift+Main+L"],
+      ["One more cursor", "Main+Click"],
+      [
+        "One more cursor above or below",
+        ...(mac
+          ? ["Shift+Ctrl+↑", "Shift+Ctrl+↓"]
+          : isLinux()
+            ? ["Shift+Alt+↑", "Shift+Alt+↓"]
+            : ["Alt+Main+↑", "Alt+Main+↓"]),
+      ],
+      ["Select a column", "Alt+Drag"],
+      ["Move lines up or down", ...(mac ? ["Ctrl+Main+↑", "Ctrl+Main+↓"] : ["Shift+Main+↑", "Shift+Main+↓"])],
+      ["Select the line", "Main+L"],
+      ["Duplicate", "Shift+Main+D"],
+      ["Delete the line", "Shift+Ctrl+K"],
+      ["Join with the next line", "Main+J"],
+      ["New line below or above", "Main+Enter", "Shift+Main+Enter"],
+      ["Comment", "Main+/", "Alt+Main+/"],
+      ["Further in or out", "Main+]", "Main+["],
+      ["To the other bracket, or select up to it", "Ctrl+M", "Shift+Ctrl+M"],
+      ["Sort lines", mac ? "F5" : "F9"],
+      ["Undo the last selection", "Main+U"],
     ],
   },
   {
@@ -79,9 +113,16 @@ const parts = (mac: boolean, isWindow: boolean): { title: string; lines: Line[] 
 /** All shortcuts there are. A terminal and the screen of another computer have the keys for themselves. */
 export const ShortcutsDialog: OverlayComponent = () => {
   const [mac, isWindow] = [isMac(), windowBridge() !== undefined]
-  const everywhere = SHORTCUTS.map((one) => ({ name: one.name, keys: [keysOf(one, mac, isWindow)] }))
+  const everywhere = SHORTCUTS.filter(({ combo }) => isWindow || combo).map((one) => ({
+    name: one.name,
+    keys: [keysOf(one, mac, isWindow)],
+  }))
   // The menu of the window has it: apps/node/src/main/window/seen.ts.
-  if (isWindow) everywhere.push({ name: "New window", keys: [written("Shift+Main+N", mac)] })
+  if (isWindow)
+    everywhere.push(
+      { name: "New window", keys: [written("Shift+Main+N", mac)] },
+      { name: "Close window", keys: [written("Shift+Main+W", mac)] },
+    )
   // Heard in every other app, by the node: mcp/front-window.ts.
   const shot = windowBridge()?.shotKeys
   if (shot) everywhere.push({ name: "In another app: send its window to a chat", keys: [`${shot} + ${shot}`] })

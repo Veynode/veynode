@@ -1,6 +1,16 @@
 import { beginning } from "@veynode/protocol/printed";
 
-import { codeOf, endGroup, isWindows, outside, OWN_GROUP, shell, shellCommand, withSearchPath } from "../programs";
+import {
+  codeOf,
+  endGroup,
+  isWindows,
+  outside,
+  OWN_GROUP,
+  ownEnvironment,
+  shell,
+  shellCommand,
+  withSearchPath,
+} from "../programs";
 
 /** As long as Claude Code gives a command. */
 const MOST_MS = 120_000;
@@ -25,7 +35,7 @@ export async function runOnce(
   // `detached`: what it started can be ended with it.
   const child = Bun.spawn(outside(commandOf(command)), {
     cwd,
-    env: withSearchPath(process.env),
+    env: withSearchPath(ownEnvironment()),
     ...{ stdin: "ignore", stdout: "pipe", stderr: "pipe", detached: OWN_GROUP, windowsHide: true },
   });
   started?.(child.pid);

@@ -18,6 +18,7 @@ import { commandOf, isAsking, isBeingAllowed, noteOf } from "./ToolStep"
 import type { Field } from "./question-fields"
 import { askedIn, askedOf } from "./question-form"
 import {
+  cardsOf,
   loosePictures,
   type Picture,
   type PlanItem,
@@ -127,10 +128,11 @@ const prompt: Sample<(item: PromptItem, time: boolean, density?: number) => numb
         ...(loose.length > 0
           ? [sentHeight(sizesOf(loose, density), item.text || item.files.length > 0 ? width : width - endRoom)]
           : []),
-        ...item.files.map((one, i) => {
+        ...cardsOf(item.files).map(([one, ...more], i, cards) => {
+          if (!one || more.length > 0) return file // a pile is as high as one
           if (one.ran) return ranHeight(one.ran)
           if (!one.video || one.at === undefined) return file
-          const isLast = !item.text && i === item.files.length - 1
+          const isLast = !item.text && i === cards.length - 1
           return videoHeight(one.video, isLast ? width - endRoom : width) + videoName
         }),
         ...(item.text

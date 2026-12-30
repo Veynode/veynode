@@ -13,6 +13,7 @@ import {
   type Notice,
   type ComputerPermission,
   type Params,
+  type ComputerForm,
   parseRequest,
   OLDEST_PROTOCOL,
   PROTOCOL_VERSION,
@@ -36,7 +37,7 @@ import type { AgentKeeper } from "./acp/agent-keeper";
 import { agentsEnded } from "./acp/ending";
 import { Following } from "./acp/following";
 import { History } from "./acp/history";
-import { IdleAgents } from "./acp/idle-agents";
+import { IdleAgents, memoryLimit, mostIdle } from "./acp/idle-agents";
 import type { KnownAgents } from "./acp/known-agents";
 import { LiveLog } from "./acp/live-log";
 import { toldState } from "./acp/session-state";
@@ -57,6 +58,7 @@ import type { WebPages } from "./bench/web/pages";
 import { Computer } from "./mcp/computer";
 import { type AccessHolder, missingFor, openPermissions, type PermissionHolder } from "./mcp/computer-permissions";
 import type { McpConfigStore } from "./mcp/config";
+import { installedEditors, openInEditor } from "./bench/editors";
 import { McpEntry } from "./mcp/entry";
 import { ForOthers } from "./mcp/for-others";
 import { Marketplace } from "./mcp/marketplace";
@@ -90,9 +92,11 @@ import { webApp } from "./server/web";
 import { windowFor } from "./server/window-for";
 import type { AccountStore } from "./store/account-store";
 import type { ConfigStore } from "./store/config";
+import { EditorThemes } from "./store/editor-themes";
 import type { FolderIconStore } from "./store/folder-icons";
 import { answerTo, keySaid, linkHeaders } from "./store/link-key";
 import type { PushBrowser, PushStore } from "./store/push-store";
+import { KeptCopies } from "./store/kept-copies";
 import type { ScheduledStore } from "./store/scheduled-store";
 import type { SessionStore } from "./store/session-store";
 import type { SuggestedApps } from "./store/suggested-apps";
@@ -156,6 +160,8 @@ export type ServerOptions = {
   access?: AccessHolder | undefined;
   /** Holds off this computer's sleep, when `config.preventSleep` says so. Undefined: nothing here can. */
   holdOffSleep?: Hold | undefined;
+  /** What kind of computer this is. */
+  form?: ComputerForm | undefined;
   account: AccountStore;
   /** The address of the gateway for whoever names none. */
   gateway: string;
@@ -233,6 +239,7 @@ export function serve(options: ServerOptions) {
 
   const servers = new McpServers(mcpServers, config, ownPrograms);
   const marketplace = new Marketplace();
+  const themes = new EditorThemes(store.home);
   servers.onChange((which) =>
     toAll(
       which === "own"
@@ -278,6 +285,7 @@ export function serve(options: ServerOptions) {
     desk: options.desk,
   });
   desktop.agentsDisplay = () => computer.display();
+  desktop.agentsWindow = (sessionId) => computer.windowOfAgent(sessionId);
   const entry = new McpEntry();
   const awake = new Awake(
     options.holdOffSleep ?? (() => () => {}),
@@ -314,6 +322,7 @@ export function serve(options: ServerOptions) {
     },
     onChange: (copies) => toAll({ event: "copies", copies }),
     stayAwake: (id, atWork) => awake.set(`copy ${id}`, atWork),
+    kept: new KeptCopies(store.home),
   });
   const othersNow = () => others.all(name());
   const localhosts = new Localhosts({
@@ -537,7 +546,7 @@ export function serve(options: ServerOptions) {
         others: othersNow,
         entry,
         awake,
-        ...{ idle: new IdleAgents(), scheduled },
+        ...{ idle: new IdleAgents(mostIdle(memoryLimit())), scheduled },
       },
       ...{ web: options.web, isVeynode },
       secrets: () => [
@@ -697,6 +706,7 @@ export function serve(options: ServerOptions) {
   setting.keepFor(new Set(sessions.settingUp().map(({ setup }) => setup)));
   settingUp = setting;
   setting.start();
+  copying.goOn(devices.listed);
   // Not before: it asks which of them are there.
   moving = mover;
   mover.look();
@@ -907,13 +917,31 @@ export function serve(options: ServerOptions) {
     "computer_use/status": async () => ({
       ...(await computer.status()),
       program: options.holder ? toAllow(options.holder.program) : await responsibleProgram(),
+      upgrade: options.holder?.upgrade?.isDue() ?? false,
     }),
+    "computer_use/upgrade": async (_, socket) => {
+      if (!maySitHere(socket)) throw new Error("Only Veynode on that computer itself can do this");
+      if (!options.holder?.upgrade?.isDue()) return null;
+      options.holder.upgrade.make();
+      // The switches in System Settings would stay on for the one before, and do nothing for this one.
+      for (const permission of ["Accessibility", "ScreenCapture"])
+        await Bun.spawn(["/usr/bin/tccutil", "reset", permission, "com.veynode.computer-use"], {
+          stdout: "ignore",
+          stderr: "ignore",
+        }).exited;
+      computer.forget();
+      return null;
+    },
     "computer_use/settings": async (params) => {
       // First the one that was asked for, and then what else is missing.
       const { missing } = await computer.status();
       openPermissions([params.permission, ...missing.filter((one) => one !== params.permission)], options.holder);
       return null;
     },
+    "editor/themes": () => themes.list(),
+    "editor/theme": ({ name }) => themes.read(name),
+    "editor/programs": () => installedEditors(),
+    "editor/open": ({ id, path }) => done(openInEditor(id, path)),
     "microphone/status": async () => (await desktop.voice?.look()) ?? null,
     "microphone/change": async ({ step }) => (await desktop.voice?.change(step)) ?? null,
     "microphone/settings": async () => {
@@ -1034,6 +1062,7 @@ export function serve(options: ServerOptions) {
     "account/change_password": (params) => done(account.changePassword(params)),
     "account/set_password": (params) => done(account.setPassword(params)),
     "account/recovery_code": (params) => account.recoveryCode(params),
+    "account/password_off": (params) => account.turnPasswordOff(params),
     "account/remove_device": (params) => done(account.removeDevice(params)),
     "account/remove_passkey": (params) => done(account.removePasskey(params)),
     "account/providers": () => account.providers(),
@@ -1120,6 +1149,7 @@ export function serve(options: ServerOptions) {
       device: options.account.now()?.identity.publicKey,
       name: thisComputer(),
       system: SYSTEM,
+      form: options.form,
       hasDesktop: hasDesktop(),
       canPreventSleep: options.holdOffSleep !== undefined,
       dragsOut: !socket.data.remote && desktop.dragsOut,

@@ -16,6 +16,15 @@ export function onIos(nav: BrowserInfo): boolean {
   return /iP(hone|ad|od)/.test(nav.userAgent) || (nav.platform === "MacIntel" && nav.maxTouchPoints > 1);
 }
 
+/**
+ * Any browser on Android. A large tablet asks for the site of a computer and says that it is one with Linux, but not of
+ * its processor: there no computer's browser says ARM and has a touch screen.
+ */
+export function onAndroid(nav: Pick<BrowserInfo, "userAgent" | "platform" | "maxTouchPoints">): boolean {
+  if (/\bAndroid\b/.test(nav.userAgent)) return true;
+  return /\bLinux\b/.test(nav.userAgent) && /^Linux (arm|aarch)/.test(nav.platform) && nav.maxTouchPoints > 0;
+}
+
 /** How far the page runs past the window, in px. The window then rests `top` px down the document. */
 export interface Bleed {
   readonly top: number;

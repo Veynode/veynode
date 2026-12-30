@@ -26,3 +26,18 @@ test("one pane that cannot be split has nothing beside it", () => {
   const now = arrange(undefined, ["a"], "a")
   expect(besideOf(now, 0, sidesFor(now, "", 0, { columns: 1, rows: 1 }))).toBeUndefined()
 })
+
+test("a file joins what is beside the folder, and stays where it has a tab there", () => {
+  const room = { columns: 3, rows: 1 }
+  const now = splitOff(arrange(undefined, ["files", "a", "b"], "files"), "a", 0, "right")
+  const beside = besideOf(now, 0, sidesFor(now, "", 0, room))!
+  expect(beside.side).toBe("right")
+  const joined = [
+    [["files", "b"], "files"],
+    [["a", "new"], "new"],
+  ]
+  expect(tabsOf(putBeside(now, "new", beside, true))).toEqual(joined)
+  expect(putBeside(now, "a", beside, true)).toBe(now)
+  // One that covers the folder goes to the others.
+  expect(tabsOf(putBeside(now, "b", beside, true))[1]).toEqual([["a", "b"], "b"])
+})

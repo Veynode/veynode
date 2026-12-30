@@ -7,7 +7,7 @@ import { type KeyboardEvent, type PointerEvent, useRef } from "react"
  * the focus stays in the field. With nothing but a finger no row is shown as chosen, until somebody presses an arrow.
  */
 export function useRowChoice(label: string, ids: readonly string[], onTake: (id: string) => void) {
-  const canPoint = useMediaQuery("(any-pointer: fine)")
+  const canPoint = useMediaQuery("(any-hover: hover)")
   const rows = useRef<VirtualListHandle>(null)
   const { chosen, choose, step, field, listId, optionId } = useChoice(ids, canPoint)
   return {

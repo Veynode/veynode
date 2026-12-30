@@ -170,6 +170,8 @@ export type ChatBeside = {
 export type OpenDesktop = {
   name: string
   system: DesktopSystem
+  /** Its node tells of a copy there, without which nothing is shared by itself. */
+  sharesClipboard: boolean
   /** Presses these keys together. */
   press: (codes: readonly string[]) => void
   /** Puts this into its clipboard, or gives the text that is there. */

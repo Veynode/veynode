@@ -21,6 +21,7 @@ import {
 import { hostname, networkInterfaces } from "node:os";
 
 import type { AccountStore } from "../store/account-store";
+import { gatewaySocket } from "./gateway-socket";
 import { either, isByCable, LINE, nearElse, NearLines } from "./near-lines";
 import { nearWays } from "./near-wire";
 
@@ -325,7 +326,7 @@ export class Devices {
     near?: string,
   ): Try {
     const { promise: ready, resolve, reject } = Promise.withResolvers<Connection>();
-    const socket = new WebSocket(url, protocols);
+    const socket = near === undefined ? gatewaySocket(url, protocols) : new WebSocket(url, protocols);
     socket.binaryType = "arraybuffer";
     let connection: Connection | undefined;
     const nearer = this.#lines.dialTo(near);

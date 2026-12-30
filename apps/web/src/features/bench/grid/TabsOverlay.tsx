@@ -43,7 +43,7 @@ function OfChat({ sessionId, ...props }: Props & { sessionId: string }) {
       onSelect={(key) => bench.select(key === undefined ? undefined : idOf(key))}
       onClose={(key) => bench.closeInGrid([idOf(key)])}
       onMove={(key, to) => bench.move(idOf(key), to)}
-      onNew={() => bench.open({ kind: "blank" })}
+      onNew={() => bench.addBlank(bench.used)}
     />
   )
 }

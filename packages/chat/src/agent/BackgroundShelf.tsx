@@ -127,6 +127,10 @@ export function BackgroundShelf({
   if (hasLine !== isInstead && isShown) setHasLine(isInstead)
   const takesRoom = isInstead && instead?.isBrief ? isSaid || using.length > 0 : isShown
   const keepsRoom = useKeptRoom(takesRoom, turn)
+  const hasRoom = takesRoom || keepsRoom
+  const [room, setRoom] = useState({ hasRoom, turn, isGivenBack: false })
+  if (room.hasRoom !== hasRoom || room.turn !== turn)
+    setRoom({ hasRoom, turn, isGivenBack: room.hasRoom && !hasRoom && room.turn !== turn })
   // And so does what else it said.
   const [last, setLast] = useState({ hasTasks: isSaid, using })
   if (isShown && (last.hasTasks !== isSaid || !isSame(last.using, using))) setLast({ hasTasks: isSaid, using })
@@ -156,7 +160,8 @@ export function BackgroundShelf({
     <div
       data-slot="background-shelf"
       data-shown={isShown || undefined}
-      data-room={takesRoom || keepsRoom || undefined}
+      data-room={hasRoom || undefined}
+      data-given-back={room.isGivenBack || undefined}
       inert={!isShown}
     >
       <div data-slot="background-line">

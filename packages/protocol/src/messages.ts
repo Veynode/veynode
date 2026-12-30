@@ -135,6 +135,7 @@ export type Results = {
   "session/secret": null;
   "session/configure": null;
   "session/agent": null;
+  "session/open_empty": Session;
   "session/rename": null;
   "session/suggest_title": string;
   "session/archive": null;
@@ -208,10 +209,15 @@ export type Results = {
   "config/set": null;
   "computer_use/status": ComputerUseStatus;
   "computer_use/settings": null;
+  "computer_use/upgrade": null;
   /** Null: it needs no driver, or cannot use one. */
   "microphone/status": DesktopMicrophone | null;
   "microphone/change": DesktopMicrophone | null;
   "microphone/settings": null;
+  "editor/themes": { folder: string; themes: EditorThemeFile[] };
+  "editor/theme": EditorTheme;
+  "editor/programs": EditorProgram[];
+  "editor/open": null;
   "disk/status": DiskAccess | null;
   /** null: there is no connection to it. */
   "computer/route": Route | null;
@@ -268,6 +274,7 @@ export type Results = {
   "account/change_password": null;
   "account/set_password": null;
   "account/recovery_code": { code: string };
+  "account/password_off": { code: string };
   "account/remove_device": null;
   "account/remove_passkey": null;
   "account/providers": Provider[];
@@ -388,6 +395,8 @@ export type FolderIcons = Record<string, ChosenIcon>;
 
 /** What a computer runs: for the names of its keys and what they do, and for which Apps it can have. */
 export type DesktopSystem = "mac" | "linux" | "windows";
+/** What kind of computer it is, for its icon. `mini`: a small box, such as a Mac mini. `cloud`: rented, at one of those known. */
+export type ComputerForm = "laptop" | "desktop" | "mini" | "server" | "cloud";
 export type ScreenDisplay = { id: string; name: string };
 /**
  * Where a page can speak into a computer only through a driver for sound. `device`: what its apps have to use as their
@@ -397,11 +406,16 @@ export type ScreenDisplay = { id: string; name: string };
 export type DesktopMicrophone = { device: string } | { missing: "driver" | "restart" | "speaker" };
 /**
  * `displays`: those to choose from, the main one first, and none where all are shown as one. `display`: the one that is
- * shown. `windows`: `desktop/windows` and `desktop/capture` work there, and `files`: `desktop/carry` and `desktop/take`.
+ * shown. `windows`: `desktop/windows` and `desktop/capture` work there, `files`: `desktop/carry` and `desktop/take`, and
+ * `takes`: the second, also without the first. `window`: the one that is shown, as `agent` asked. With `stills` no stream
+ * comes, and the page asks `desktop/capture` for it again and again.
  */
 export type DesktopShown = {
+  window?: string;
+  stills?: boolean;
   windows?: boolean;
   files?: boolean;
+  takes?: boolean;
   system: DesktopSystem;
   displays?: ScreenDisplay[];
   display?: string | undefined;
@@ -410,6 +424,11 @@ export type DesktopShown = {
 export type DesktopHeld = { paths: string[]; folders: string[] };
 /** A window there, for a picture of it. */
 export type DesktopWindow = { id: string; app: string; title: string };
+/** `changed`: when, in ms. `problem`: why it cannot be used. */
+export type EditorThemeFile = { name: string; changed: number; problem?: string | undefined };
+/** What is used of a theme of VS Code. `tokenColors` is only looked at by what colours the code. */
+export type EditorTheme = { type: "light" | "dark"; colors: Record<string, string>; tokenColors: object[] };
+export type EditorProgram = { id: string; name: string };
 /** An app that is installed there. `runs`: it is open now. */
 export type DesktopApp = { id: string; name: string; runs: boolean };
 /** `data` is base64. */
@@ -503,6 +522,8 @@ export type NodeMessage =
       name: string;
       /** Undefined from a node before 0.2.0-beta.22, and as `global`. */
       system?: DesktopSystem;
+      /** Undefined from a node before 140. */
+      form?: ComputerForm | undefined;
       /** Whether it has a desktop that `desktop/open` can show. */
       hasDesktop: boolean;
       /** Whether it can be kept from falling asleep, as `config.preventSleep` says. Undefined from one before 63. */

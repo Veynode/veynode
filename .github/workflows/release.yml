@@ -112,6 +112,13 @@ jobs:
             echo "::error::npm has $version already: raise it in apps/node/package.json"; exit 1
           fi
           if git ls-remote --exit-code --tags origin "v$version"; then echo "::error::There is a tag v$version"; exit 1; fi
+      - name: The changelog says what is new
+        if: inputs.npm && env.GOES_OUT == 'true'
+        run: |
+          version=$(jq -r .version apps/node/package.json)
+          if ! awk -v heading="## $version" '/^## /{on = $0 == heading; next} on' CHANGELOG.md | grep -q '[^[:space:]]'; then
+            echo "::error::CHANGELOG.md says nothing under \"## $version\""; exit 1
+          fi
       # A version has its commit in it, so each commit is packed, but only once: a release takes what a trial of the same
       # commit has packed, or a release that broke off. So it can go on with a version that npm has a part of.
       - name: Is it packed already?
@@ -491,7 +498,9 @@ jobs:
             tar -xzOf "$package" package/sbom.cdx.json > "sbom-${name%%-0.0.0-*}-$version.cdx.json"
           done
           tar -xzOf "dist/veynode-cli-$version.tgz" package/code/sbom.cdx.json > "sbom-code-$version.cdx.json"
-          gh release create "v$version" sbom-*.cdx.json --target "$GITHUB_SHA" --generate-notes "$kind"
+          # What GitHub generates, such as the pull requests, comes below it.
+          awk -v heading="## $version" '/^## /{on = $0 == heading; next} on' CHANGELOG.md > notes.md
+          gh release create "v$version" sbom-*.cdx.json --target "$GITHUB_SHA" --notes-file notes.md --generate-notes "$kind"
 
   # The Docker image of a gateway of one's own, built from @veynode/gateway on npm.
   image:

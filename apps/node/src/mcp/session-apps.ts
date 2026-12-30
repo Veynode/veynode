@@ -349,6 +349,13 @@ export class SessionApps {
     this.#session.onNotes(this.notes);
   }
 
+  /** All of them go on in a session that takes the place of this one, whose log it has. */
+  goOnIn(next: SessionApps): void {
+    for (const { appId } of this.#open.all) this.#open.give(appId, next.#open);
+    for (const appId of this.#pressed) next.#pressed.add(appId);
+    for (const [appId, note] of this.#notes) next.#notes.set(appId, note);
+  }
+
   /** The node was started again: what their tools still had to show does not come any more. */
   endComing(): void {
     const without = new Set<string>();
@@ -389,10 +396,13 @@ export class SessionApps {
     return about !== "app" || this.#servers.all().some((server) => isOfServer(id, server));
   }
 
-  /** An App ends with its tab, and what it asked the person goes with it. One in the conversation itself has none. */
-  keep(tabs: BenchTab[]): void {
+  /** An App ends with its tab, and what it asked the person goes with it. One in the conversation itself has none.
+   * `of`: the session with these tabs. */
+  keep(tabs: BenchTab[], of = this.#session.id): void {
     const before = this.#tabs;
-    this.#tabs = new Set(tabs.flatMap((tab) => (tab.kind === "app" ? [tab.appId] : [])));
+    this.#tabs = new Set(
+      tabs.flatMap((tab) => (tab.kind === "app" && (tab.chat ?? of) === this.#session.id ? [tab.appId] : [])),
+    );
     for (const { appId, gone } of [...this.#asked.values()])
       if (before.has(appId) && !this.#tabs.has(appId)) gone.abort();
   }

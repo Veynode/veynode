@@ -2,7 +2,15 @@ import { atom, useAtom } from "jotai"
 import { useCallback, useMemo } from "react"
 
 /** What is chosen in a folder, by name. `last`: where the keys go on from. `from`: where a row of them began. */
-export type Chosen = { names: string[]; last?: string | undefined; from?: string | undefined }
+export type Chosen = {
+  names: string[]
+  last?: string | undefined
+  from?: string | undefined
+  /** Not from the list: it is to be brought into view there. */
+  isSought?: boolean
+}
+/** What the list of a folder is kept as, in `left.tsx`. */
+export const listOf = (tab: string, on: string, folder: string): string => `disk ${tab} ${on} ${folder}`
 export const NOTHING: Chosen = { names: [] }
 
 export type How = "only" | "too" | "through"
@@ -11,7 +19,9 @@ export type How = "only" | "too" | "through"
 export function choose(now: Chosen, all: string[], name: string, how: How): Chosen {
   if (how === "too") {
     const names = now.names.includes(name) ? now.names.filter((one) => one !== name) : [...now.names, name]
-    return { names, last: name, from: name }
+    // Taken away, it is not the one that Open or Quick look is about.
+    const at = names.includes(name) ? name : names.at(-1)
+    return { names, last: at, from: at }
   }
   const from = how === "through" && now.from !== undefined ? all.indexOf(now.from) : -1
   if (from < 0) return { names: [name], last: name, from: name }
@@ -40,6 +50,15 @@ export function stillThere(now: Chosen, all: ReadonlySet<string>): Chosen {
   if (now.names.every((name) => all.has(name))) return now
   const keep = (name: string | undefined) => (name !== undefined && all.has(name) ? name : undefined)
   return { names: now.names.filter((name) => all.has(name)), last: keep(now.last), from: keep(now.from) }
+}
+
+const shown = new WeakSet<Chosen>()
+
+/** Whether the list still has to go to it. Once: the reader may scroll on, and the page of the tab may come anew. */
+export function isToShow(chosen: Chosen, all: readonly string[]): boolean {
+  if (!chosen.isSought || shown.has(chosen) || chosen.last === undefined || !all.includes(chosen.last)) return false
+  shown.add(chosen)
+  return true
 }
 
 /** By tab: the page of one goes when the window gets narrow, and its choice does not. Another folder has none. */

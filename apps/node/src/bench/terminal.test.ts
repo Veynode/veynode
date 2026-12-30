@@ -241,3 +241,18 @@ test("OSC titles are reported, throttled to the last one, cleaned of secrets, an
   await untilTitle("");
   expect(terminal.title).toBe("");
 });
+
+test("a terminal has no marks of the Claude Code session the node was started from", async () => {
+  const before = process.env.CLAUDE_CODE_ENTRYPOINT;
+  process.env.CLAUDE_CODE_ENTRYPOINT = "sdk-ts";
+  try {
+    const terminal = start();
+    const only = page(terminal);
+    only.type('echo "is:${CLAUDE_CODE_ENTRYPOINT-none}:"\n');
+    await only.until(() => /is:(none|sdk-ts):/.test(only.text()));
+    expect(only.text()).toContain("is:none:");
+  } finally {
+    if (before === undefined) delete process.env.CLAUDE_CODE_ENTRYPOINT;
+    else process.env.CLAUDE_CODE_ENTRYPOINT = before;
+  }
+});

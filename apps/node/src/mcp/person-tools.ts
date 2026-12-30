@@ -2,6 +2,7 @@ import {
   ACCENTS,
   type Appearance,
   type AskCard,
+  isFullChat,
   type LaterPrompt,
   repeatText,
   type ScheduledConfig,
@@ -118,8 +119,7 @@ export function houseTools(house: House, own: string): OwnTool[] {
 }
 
 /** Those a person sees in their list. A side chat is in a tab of another. */
-const inList = ({ chats }: House): Session[] =>
-  chats.list().filter(({ parentSessionId, run }) => parentSessionId === undefined && !run);
+const inList = ({ chats }: House): Session[] => chats.list().filter((one) => isFullChat(one) && !one.run);
 
 function listChats(house: House, own: string): OwnTool {
   return define({
@@ -152,12 +152,19 @@ function listChats(house: House, own: string): OwnTool {
         .toSorted((a, b) => b.updatedAt - a.updatedAt);
       const chats = found
         .slice(0, limit)
-        .map(({ id, title, agent, cwd, noFolder, status, updatedAt, said, takeover, startedBy, pinnedAt }) => ({
-          ...{ id, title, agent: agent ?? "terminal", folder: noFolder ? undefined : cwd },
-          ...{ status: takeover ? "waiting" : status, used: new Date(updatedAt).toISOString() },
-          ...{ said: said && beginning(said, 120), started_by: startedBy, this_one: id === own || undefined },
-          pinned: pinnedAt !== undefined || undefined,
-        }));
+        .map(
+          ({ id, title, agent, onlyTabs, cwd, noFolder, status, updatedAt, said, takeover, startedBy, pinnedAt }) => ({
+            ...{
+              id,
+              title,
+              agent: agent ?? (onlyTabs ? "none, only tabs" : "terminal"),
+              folder: noFolder ? undefined : cwd,
+            },
+            ...{ status: takeover ? "waiting" : status, used: new Date(updatedAt).toISOString() },
+            ...{ said: said && beginning(said, 120), started_by: startedBy, this_one: id === own || undefined },
+            pinned: pinnedAt !== undefined || undefined,
+          }),
+        );
       return JSON.stringify({ chats, more: found.length - chats.length || undefined });
     },
   });
@@ -225,7 +232,7 @@ function archiveChats(house: House): OwnTool {
     }),
     run: ({ chats, archived }) =>
       forEach(chatsOf(house, chats), ({ id, agent }) => {
-        if (agent === undefined) throw new Error("A terminal cannot be archived");
+        if (agent === undefined) throw new Error("Only a chat can be archived: no agent works in this session");
         house.chats.archive(id, archived);
       }),
   });
@@ -550,6 +557,7 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
     run: () => {
       const {
         terminal,
+        editor,
         computerUse,
         windowShots,
         taskbar,
@@ -572,6 +580,7 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
         ...{
           name,
           terminal,
+          editor,
           computerUse,
           windowShots,
           ...(process.platform !== "linux" && { taskbar, trayIcon, folderMenu }),
@@ -603,11 +612,19 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
   });
 }
 
-const { terminal, web } = settings.shape;
+const { terminal, editor, web } = settings.shape;
 /** Strict all the way down: what it does not know would be left out, and still be called changed. */
 const change = z.strictObject({
   name: settings.shape.name.unwrap().nullable().optional().describe("Of this computer. null: as its system calls it"),
   terminal: terminal.partial().strict().optional(),
+  editor: editor
+    .partial()
+    .strict()
+    .optional()
+    .describe(
+      "How files look in Veynode. theme: Default, a well-known one such as Dracula or GitHub Dark, or the name of a " +
+        "VS Code theme in the folder themes beside config.json, without .json",
+    ),
   computerUse: z.boolean().optional().describe("Whether agents may ask to use this computer's apps"),
   windowShots: z
     .boolean()

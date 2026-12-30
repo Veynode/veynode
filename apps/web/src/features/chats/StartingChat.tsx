@@ -17,9 +17,8 @@ import { blocksOf } from "../../data/coming"
 import type { Place } from "../../data/nodes"
 import { NEW_CHAT } from "../../data/unsent"
 import { AgentIcon } from "../../shell/AgentIcon"
-import { usualComputer } from "../../shell/ComputerIcon"
+import { useComputerLook } from "../../shell/ComputerIcon"
 import { ConnectionLine } from "../../shell/ConnectionLine"
-import { lookOf } from "../../shell/look"
 import { TitleBar } from "../../shell/Page"
 import { newsOf } from "../../shell/reach"
 import { useTallTop } from "../../shell/use-tall-top"
@@ -78,7 +77,7 @@ export function StartingChat({
   )
   const setsUp = {
     computer: computerInWords(place),
-    sticker: lookOf(place.view.config.icon, usualComputer(place)).kind,
+    ...useComputerLook(place),
   }
   const drawPicture = useCallback<DrawPicture>(
     (named, room) => <NamedPicture {...room} chat={NEW_CHAT} named={named} />,

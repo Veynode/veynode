@@ -8,6 +8,7 @@ import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "rea
 
 import { useOfSession, usePlace } from "../../../data/node"
 import { FindBar } from "../../../shell/FindBar"
+import { useFocusesUnasked } from "../../../shell/keys-free"
 import { markWords, placesOrLinks } from "../../../shell/marks"
 import { findQuery } from "../queries"
 import { beginAt, lastSaid, outOfView, stepFrom } from "./find-steps"
@@ -41,7 +42,11 @@ export function FindInTalk({
   const { id: sessionId } = session
   const { node: there } = usePlace(sessionId)
   const phone = useMode() === "stack"
+  const focuses = useFocusesUnasked()
   const [from] = useState(() => finding.left ?? finding)
+  /** Another layout has this bar anew: the words, the keys and the reader's place stay as they are. */
+  const [isBack] = useState(() => finding.left !== undefined)
+  const [before] = useState(() => (finding.left ? finding.asked : undefined))
   const [text, setText] = useState(from.text)
   const [asked, setAsked] = useState(from.text.trim())
   useEffect(() => {
@@ -138,7 +143,7 @@ export function FindInTalk({
   const known = useRef<string>(undefined)
   const begin = useEffectEvent(() => {
     // It goes to the message it was opened for without waiting for the others.
-    if (from.seq !== undefined && known.current === undefined) goTo(from.seq, undefined, true)
+    if (!isBack && from.seq !== undefined && known.current === undefined) goTo(from.seq, undefined, true)
   })
   useEffect(() => begin(), [])
   const answered = useEffectEvent(() => {
@@ -185,7 +190,8 @@ export function FindInTalk({
 
   const close = () => {
     backToComposer(sessionId)
-    if (phone) return
+    // Only a keyboard that is there already stays.
+    if (phone || !(focuses || document.activeElement instanceof HTMLInputElement)) return
     box.current?.querySelector<HTMLElement>('[data-slot="composer-editor"]')?.focus({ preventScroll: true })
   }
   return (
@@ -204,7 +210,7 @@ export function FindInTalk({
         found={found && { count: found.length, at: Math.max(at, 0) + 1, more: data?.more }}
         onStep={step}
         onClose={close}
-        asked={finding.asked}
+        asked={finding.asked === before ? undefined : finding.asked}
       />
     </div>
   )

@@ -18,14 +18,15 @@ import { unsent } from "../../../data/unsent"
 import { windowBridge } from "../../../data/web"
 import { Divider } from "../../../shell/Divider"
 import { useFinder } from "../../../shell/finders"
-import { areKeysFree } from "../../../shell/keys-free"
+import { areKeysFree, hasMouse, useFocusesUnasked } from "../../../shell/keys-free"
 import { NotConnected } from "../../../shell/NotConnected"
 import { Empty } from "../../../shell/Page"
 import { tell } from "../../../shell/tell"
 import { useIsDark } from "../../../shell/theme"
 import { useHere } from "../../../shell/use-here"
+import { useKept } from "../../../shell/use-kept"
 import { useIsVisible } from "../../../shell/use-visible"
-import { OUTSIDE, openOutside } from "../links"
+import { openOutside, outsideName } from "../links"
 import { bringHere, canBring } from "../localhost"
 import { paramOf } from "../tab-menu"
 import { useOpenTab } from "../use-tabs"
@@ -97,7 +98,14 @@ function Browser({ session, tab, place, isHere }: { session: Session; tab: Tab; 
   if (yours && view.status === "ended" && link === "off")
     return <YoursOff place={place} yours={yours.name} onRetry={() => setAttempt(attempt + 1)} />
   if (view.status === "ended" && own?.isBlocked)
-    return <AllowBrowser place={place} sessionId={session.id} onRetry={() => setAttempt(attempt + 1)} />
+    return (
+      <AllowBrowser
+        place={place}
+        sessionId={session.id}
+        lacksLibraries={own.lacksLibraries}
+        onRetry={() => setAttempt(attempt + 1)}
+      />
+    )
   if (view.status === "taken" || view.status === "ended")
     return (
       <Instead
@@ -143,6 +151,7 @@ function Shown({
   const open = useOpenTab(session.id)
   const talk = useTalk()
   const phone = useMode() === "stack"
+  const focuses = useFocusesUnasked()
   const address = useRef<HTMLInputElement>(null)
   const [sizes, setSizes] = useAtom(sizesAtom)
   const [muted, setMuted] = useAtom(mutedAtom)
@@ -157,7 +166,7 @@ function Shown({
   useFinder(box, isSeen && url !== "", false, find)
   const [isPicking, setPicking] = useState(false)
   /** What is written in the field of a tab that has no page yet. */
-  const [wanted, setWanted] = useState("")
+  const [wanted, setWanted] = useKept(`wanted ${tab.id}`, "")
   const setSent = useSetAtom(sentAtom)
   const tools = view.popups.find(({ isTools }) => isTools)
   // In the person's own browser they are in its window, which only who sits there sees.
@@ -189,8 +198,8 @@ function Shown({
     }
   }, [page])
   useEffect(() => {
-    if (isEmpty && isSeen && !phone && areKeysFree()) address.current?.focus()
-  }, [isEmpty, isSeen, phone])
+    if (isEmpty && isSeen && focuses && areKeysFree()) address.current?.focus()
+  }, [isEmpty, isSeen, focuses])
   const refused = problem?.includes("CONNECTION_REFUSED") === true && isLocalAddress(url)
   useEffect(() => {
     if (!refused || !isSeen) return
@@ -218,7 +227,7 @@ function Shown({
 
   /** It has what is typed next. On a touch screen that would bring up the keyboard. */
   const focusPage = () => {
-    if (!matchMedia("(pointer: fine)").matches) return
+    if (!hasMouse()) return
     const at = isHere ? document.getElementById(tab.id) : body.current?.querySelector<HTMLElement>("[data-page-keys]")
     at?.focus({ preventScroll: true })
   }
@@ -267,7 +276,7 @@ function Shown({
     { name: "Reload without cache", onClick: () => page.reload(true) },
     // That would sign them out where they are signed in for everything else.
     ...(yours ? [] : [{ name: "Clear this site's data", onClick: () => void page.clearSite().catch(tell) }]),
-    ...(/^https?:/.test(url) && goOutside ? [{ name: OUTSIDE, onClick: goOutside }] : []),
+    ...(/^https?:/.test(url) && goOutside ? [{ name: outsideName(url), onClick: goOutside }] : []),
   ]
   return (
     <div ref={box} className="flex min-h-0 flex-1 flex-col">
@@ -276,7 +285,7 @@ function Shown({
         role="toolbar"
         aria-label="Browser"
         data-slot="page-bar"
-        className="flex h-10 flex-none items-center gap-0.5 border-b px-2 max-md:h-12 max-md:gap-1 in-data-keyboard-tight:hidden"
+        className="flex h-10 flex-none items-center gap-0.5 border-b px-2 max-md:h-12 max-md:gap-1 pointer-coarse:h-12 pointer-coarse:gap-1 pointer-coarse:[--finger:8px] in-data-keyboard-tight:not-focus-within:hidden"
       >
         <Button
           variant="ghost"
@@ -302,6 +311,7 @@ function Shown({
         )}
         <AddressBar
           ref={address}
+          tabId={tab.id}
           url={url}
           yours={yours?.name}
           sound={
@@ -322,7 +332,7 @@ function Shown({
         {hasAgent && (
           <Toggle
             size="sm"
-            className="ml-0.5 w-7 px-0"
+            className="ml-0.5 w-7 px-0 pointer-coarse:w-9"
             aria-label="Comment on an element"
             title="Comment on an element"
             disabled={isEmpty || problem !== undefined}
@@ -349,7 +359,7 @@ function Shown({
         {!phone && hasTools && (
           <Toggle
             size="sm"
-            className="w-7 px-0"
+            className="w-7 px-0 pointer-coarse:w-9"
             aria-label="Developer tools"
             title="Developer tools"
             pressed={tools !== undefined}

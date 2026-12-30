@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 
 import { codecOf } from "../../shell/frames"
 import { ackOf } from "../../shell/frames"
-import { inputOf, KEYS, keyThere, maskOf, notchesOf, readMessage, speechOf, tellsOf } from "./wire"
+import { inputOf, isWheel, KEYS, keyThere, letterOf, maskOf, notchesOf, readMessage, speechOf, tellsOf } from "./wire"
 
 const hex = (bytes: Uint8Array) => bytes.toHex()
 const HEAD = "4e534c3101"
@@ -43,11 +43,12 @@ test("sound comes and goes as screen-relay says it", () => {
   expect(hex(speechOf(9, 2, new Uint8Array([1, 2])))).toBe(`${HEAD}0900010000000900000002000000020102`)
 })
 
+const wheel = (deltaY: number, wheelDeltaY?: number, deltaMode = 0) => ({
+  ...{ deltaX: 0, deltaY, deltaMode, wheelDeltaY },
+  ctrlKey: false,
+})
+
 test("a wheel goes as far there as here, by a line on a Mac and by a click of a wheel elsewhere", () => {
-  const wheel = (deltaY: number, wheelDeltaY?: number, deltaMode = 0) => ({
-    ...{ deltaX: 0, deltaY, deltaMode, wheelDeltaY },
-    ctrlKey: false,
-  })
   const down = (e: ReturnType<typeof wheel>) => [notchesOf(e, "mac").y, notchesOf(e, "linux").y]
   // The trackpad of a Mac, and a mouse there that is turned slowly.
   expect(down(wheel(80, -240))).toEqual([10, 2])
@@ -60,14 +61,52 @@ test("a wheel goes as far there as here, by a line on a Mac and by a click of a 
   expect(down({ ...wheel(2, -120), ctrlKey: true })).toEqual([0.25, 0.02])
 })
 
+test("a wheel that clicks is told from two fingers on the trackpad of a tablet", () => {
+  // Chrome on Android with a mouse, turned by one click and by two, and with a trackpad.
+  expect([wheel(64, -120), wheel(-128, 240), wheel(20, -37)].map(isWheel)).toEqual([true, true, false])
+  // Safari on an iPad, where a slow step may be just as much, and a browser that does not say it.
+  expect([wheel(40, -120), wheel(13, -39), wheel(40)].map(isWheel)).toEqual([false, false, false])
+})
+
 test("Command on a Mac's keyboard is Control on another system", () => {
-  expect(["MetaLeft", "MetaRight", "KeyC"].map((code) => keyThere(code, true, "linux"))).toEqual([
+  expect(["MetaLeft", "MetaRight", "KeyC"].map((code) => keyThere(code, true, "linux", true))).toEqual([
     "ControlLeft",
     "ControlRight",
     "KeyC",
   ])
-  expect(keyThere("MetaLeft", true, "mac")).toBe("MetaLeft")
-  expect(keyThere("MetaLeft", false, "linux")).toBe("MetaLeft")
+  expect(keyThere("MetaLeft", true, "mac", true)).toBe("MetaLeft")
+  expect(keyThere("MetaLeft", false, "linux", true)).toBe("MetaLeft")
+})
+
+test("the left Ctrl of another keyboard is Command on a Mac, if the person wants that", () => {
+  const there = (code: string, swaps: boolean) => keyThere(code, false, "mac", swaps)
+  expect([there("ControlLeft", true), there("ControlRight", true)]).toEqual(["MetaLeft", "ControlRight"])
+  expect(there("ControlLeft", false)).toBe("ControlLeft")
+  expect(keyThere("ControlLeft", false, "windows", true)).toBe("ControlLeft")
+})
+
+test("the keys that paste are those that do so on the computer there", () => {
+  const press = { key: "v", code: "KeyV", metaKey: false, ctrlKey: false, altKey: false }
+  const [command, control] = [
+    { ...press, metaKey: true },
+    { ...press, ctrlKey: true },
+  ]
+  const [none, right] = [() => false, (code: string) => code === "ControlRight"]
+  expect(letterOf(command, true, "linux", true, none)).toBe("v")
+  expect(letterOf(control, true, "mac", true, none)).toBeUndefined()
+  expect(letterOf(control, false, "mac", true, none)).toBe("v")
+  expect(letterOf(control, false, "mac", false, none)).toBeUndefined()
+  expect(letterOf(control, false, "mac", true, right)).toBeUndefined()
+  expect(letterOf(control, false, "linux", true, right)).toBe("v")
+  // Dvorak, Russian, and AltGr.
+  expect(letterOf({ ...control, code: "Period" }, false, "linux", true, none)).toBe("v")
+  expect(letterOf({ ...control, key: "м" }, false, "linux", true, none)).toBe("v")
+  expect(letterOf({ ...control, altKey: true }, false, "linux", true, none)).toBeUndefined()
+})
+
+test("the news of a copy has nothing but its head", () => {
+  const bytes = Uint8Array.fromHex(`${HEAD}07${"0".repeat(28)}`)
+  expect(readMessage(bytes)).toEqual({ type: "copied" })
 })
 
 test("a key with Command is let go at once, and one that is held goes down again on a Mac", () => {

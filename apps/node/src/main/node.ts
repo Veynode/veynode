@@ -12,6 +12,7 @@ import { KnownAgents } from "../acp/known-agents";
 import { canHoldOffSleep, holdOffSleep } from "../acp/awake";
 import { Desktop, findEngine } from "../bench/desktop";
 import { hasDesktop } from "../bench/displays";
+import { formOfThis } from "../server/form";
 import { meetingPlace, portAt } from "../bench/host";
 import { TerminalClient } from "../bench/terminal-client";
 import { appsFolder } from "../bench/web/app-place";
@@ -34,7 +35,7 @@ import { besideCode, besideProgram, isInstalled, isPackaged, isWindows, itself }
 import { hasFullDisk } from "./access";
 import { type Here, pageOf, portIsTaken, show, startBeside } from "./background";
 import { greet } from "./greeting";
-import { placeHolder } from "./holder";
+import { holderUpgrade, placeHolder } from "./holder";
 import { ownGateway, portTaken, usualGateway } from "./own-gateway";
 import { lasting, unseen, windowsLine } from "./service";
 import { updaterFor } from "./updater";
@@ -133,6 +134,7 @@ export async function runNode(here: Options): Promise<void> {
   /** In development what the last `bun run build` made. */
   const built = (name: string) => (isInstalled ? besideProgram(name) : resolve(dirname(script), "../dist", name));
 
+  const form = formOfThis();
   const brought = built("holder");
   const holder = process.platform === "darwin" ? placeHolder(brought, root, "computerUse") : undefined;
   // Without a desktop there are no apps to use.
@@ -140,7 +142,8 @@ export async function runNode(here: Options): Promise<void> {
   /** Only a Mac has it. */
   const displays = built("displays");
   /** The same. */
-  const files = built("file-drag");
+  const windowVideo = built("window-video");
+  const files = built(isWindows ? "file-drag.exe" : "file-drag");
   /** On Linux the engine makes a microphone by itself. */
   const voice = built(isWindows ? "voice.exe" : "voice");
   /** The same. */
@@ -234,8 +237,9 @@ export async function runNode(here: Options): Promise<void> {
       hands && {
         hands,
         ...(existsSync(displays) && { displays }),
+        ...(existsSync(windowVideo) && { windowVideo }),
         ...(existsSync(voice) && { voice }),
-        ...(existsSync(files) && { files }),
+        ...(existsSync(files) && { files, carries: process.platform === "darwin" }),
       },
     ),
     macApps: existsSync(macApps) ? macApps : undefined,
@@ -253,7 +257,10 @@ export async function runNode(here: Options): Promise<void> {
     agentDesktop: agentDesktopProgram,
     rested: restedMs,
     desk: process.platform === "darwin" ? macDesk : undefined,
-    holder: holder === undefined ? undefined : { program: holder, guide: join(brought, "permission-guide") },
+    holder:
+      holder === undefined
+        ? undefined
+        : { program: holder, guide: join(brought, "permission-guide"), upgrade: holderUpgrade(brought, root) },
     access:
       heldBy === undefined
         ? undefined
@@ -263,6 +270,7 @@ export async function runNode(here: Options): Promise<void> {
             hasFullDisk,
             restart: () => void startBeside(here, [...here.program, "restart"]),
           },
+    form: await form,
     holdOffSleep: canHoldOffSleep() ? holdOffSleep : undefined,
     account: new AccountStore(home),
     gateway: usualGateway(home),

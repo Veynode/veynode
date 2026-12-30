@@ -16,6 +16,7 @@ import { onReturnInCode, stepOf } from "./code-indent"
 import { CodeLine } from "./CodeLine"
 import type { Coloured, Token } from "./coloured"
 import { languageOf } from "./highlight"
+import { useCodeTheme } from "./code-theme"
 import { colouredBefore, colourLater } from "./highlight-queue"
 import { lineAt, useLinePlaces } from "./line-places"
 import { type Change, onReturn, onTab } from "./list-keys"
@@ -35,8 +36,9 @@ function useColours(
   text: string,
   lines: readonly string[],
 ): ((line: number) => readonly Token[] | undefined) | undefined {
+  const theme = useCodeTheme()
   const [last, setLast] = useState<{ coloured: Coloured; lines: string[] } | undefined>(() => {
-    const coloured = colouredBefore(extensionIn(path), text)
+    const coloured = colouredBefore(extensionIn(path), text, theme?.source)
     return coloured && { coloured, lines: text.split("\n") }
   })
   const isFirst = last === undefined
@@ -45,7 +47,7 @@ function useColours(
     let live = true
     const timer = setTimeout(
       () =>
-        void colourLater(extensionIn(path), text).then(
+        void colourLater(extensionIn(path), text, false, theme?.source).then(
           (coloured) => live && coloured && setLast({ coloured, lines: text.split("\n") }),
         ),
       isFirst ? 0 : REST_MS,
@@ -54,7 +56,7 @@ function useColours(
       live = false
       clearTimeout(timer)
     }
-  }, [path, text, isFirst])
+  }, [path, text, theme, isFirst])
   return useMemo(() => last && colourer(last.coloured, last.lines, lines), [last, lines])
 }
 
@@ -80,15 +82,21 @@ type LinePlace = { line: number; top: number }
 export type CodeEditorHandle = {
   /** How far below the start of the editor a line begins, in px. */
   topOf: (line: number) => number
+  /** Only `CodeDesk` has these two. Puts this in the place of others, which ⌘Z takes back at once. `line`: from 1. */
+  replace?: (places: { line: number; from: number; to: number }[], insert: string) => void
+  /** Has the caret there, and the line in view. */
+  goTo?: (line: number) => void
 }
+/** What can be done with the field from outside. */
+export type CodeField = Pick<HTMLTextAreaElement, "focus" | "setSelectionRange">
 
-type CodeEditorProps = {
+export type CodeEditorProps = {
   label: string
   value: string
   /** Tells how it is coloured and what the keys do. Without it, it is Markdown. */
   path?: string | undefined
   placeholder?: string
-  ref?: Ref<HTMLTextAreaElement>
+  ref?: Ref<CodeField>
   handle?: Ref<CodeEditorHandle>
   /** Where it opens. Only read then. */
   place?: LinePlace | undefined
@@ -113,7 +121,7 @@ export function CodeEditor(props: CodeEditorProps) {
   const own = useRef<HTMLTextAreaElement>(null)
   useImperativeHandle(ref, () => own.current!)
   const drawn = useRef<HTMLDivElement>(null)
-  const { places, ready } = useLinePlaces(lines, drawn)
+  const { places, by, ready } = useLinePlaces(lines, drawn)
   useImperativeHandle(handle, () => ({ topOf: (line) => places[Math.min(line, places.length - 1) - 1] ?? 0 }), [places])
 
   const [part, setPart] = useState({ from: 0, to: 2 * PART })
@@ -124,6 +132,8 @@ export function CodeEditor(props: CodeEditorProps) {
     const from = view.getBoundingClientRect().top - drawn.current.getBoundingClientRect().top
     return { view, from, to: from + view.clientHeight }
   }
+  /** What was in view when it was scrolled last, and where the lines were then. */
+  const noted = useRef<{ by: typeof by; places: Float64Array; from: number; height: number }>(undefined)
   const look = useEffectEvent((isScroll: boolean) => {
     const seen = inView()
     if (!seen) return
@@ -131,6 +141,7 @@ export function CodeEditor(props: CodeEditorProps) {
     const to = (Math.ceil(seen.to / PART) + 1) * PART
     setPart((before) => (before.from === from && before.to === to ? before : { from, to }))
     if (!isScroll || !ready) return
+    noted.current = { by, places, from: seen.from, height: seen.view.clientHeight }
     const first = lineAt(places, Math.max(0, seen.from))
     onPlace?.({ line: first + 1, top: places[first]! - seen.from })
   })
@@ -153,6 +164,7 @@ export function CodeEditor(props: CodeEditorProps) {
     isOpen.current = true
     if (place) seen.view.scrollTop += (places[Math.min(place.line, lines.length) - 1] ?? 0) - place.top - seen.from
     look(false)
+    noted.current = { by, places, from: inView()!.from, height: seen.view.clientHeight }
   })
   useLayoutEffect(() => {
     if (ready && !isOpen.current) open()
@@ -183,6 +195,31 @@ export function CodeEditor(props: CodeEditorProps) {
     field.setSelectionRange(moved(from, before, value), moved(to, before, value))
     last.current = { value, from: field.selectionStart, to: field.selectionEnd }
   }, [value])
+
+  /** In another width the lines break elsewhere: the line with the caret stays in view, or else the first one there. */
+  const stay = useEffectEvent(() => {
+    const before = noted.current
+    if (!before) return
+    if (before.by === by) return void (before.places = places)
+    const seen = inView()
+    if (!seen || !by) return
+    const isIn = (line: number) => {
+      const top = before.places[line]! - before.from
+      return top >= 0 && top < before.height
+    }
+    const written = value.slice(0, last.current.from).split("\n").length - 1
+    const line = isIn(written) ? written : lineAt(before.places, Math.max(0, before.from))
+    const most = Math.max(0, seen.view.clientHeight - by.height)
+    // Of a line that begins over the view, something is still to be seen.
+    const least = by.height - (places[line + 1]! - places[line]!)
+    const top = Math.max(least, Math.min(most, before.places[line]! - before.from))
+    seen.view.scrollTop += places[line]! - top - seen.from
+    look(false)
+    noted.current = { by, places, from: inView()!.from, height: seen.view.clientHeight }
+  })
+  useLayoutEffect(() => {
+    if (ready) stay()
+  }, [ready, by, places])
 
   const onLine = useEffectEvent((event: InputEvent) => {
     if (event.inputType !== "insertLineBreak" || !event.cancelable) return

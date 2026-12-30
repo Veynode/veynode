@@ -20,6 +20,8 @@ import { atRest, withAppsComing, withComing } from "@veynode/chat/log"
 import { usePage, useStackState } from "@veynode/navigation/react"
 import {
   type BenchTab,
+  chatTabId,
+  isFullChat,
   type Mention,
   type PromptContent,
   REFUSALS_SINCE,
@@ -31,14 +33,14 @@ import { useAtom } from "jotai"
 import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { Disconnected } from "../../../data/link"
-import { useNodes, useOfSession, usePlace, useSession } from "../../../data/node"
+import { useAnySession, useNodes, useOfSession, usePlace, useSession } from "../../../data/node"
 import { isGone, type Place, placeKey } from "../../../data/nodes"
 import { allowComputerUse } from "../../../shell/computer-use"
 import { keepSent } from "../../../data/pictures"
 import { nodeMutation } from "../../../data/queries"
 import { opensAt, readingPlace } from "../../../data/reading"
 import { NEW_CHAT, unsent, useIsSending, useUnsent } from "../../../data/unsent"
-import { sessionPages, useAppNavigator } from "../../../navigation"
+import { isBench, sessionPages, useAppNavigator } from "../../../navigation"
 import { AgentIcon } from "../../../shell/AgentIcon"
 import { connected } from "../../../shell/connected"
 import { ComputersNotAllowed } from "../../../shell/ComputerUseNotice"
@@ -49,11 +51,12 @@ import { NotConnected } from "../../../shell/NotConnected"
 import { newsOf } from "../../../shell/reach"
 import { tell } from "../../../shell/tell"
 import { useOpenFile } from "../use-open-file"
-import { useBringTab, useOpenTab } from "../use-tabs"
+import { useBringTab, useShowFolder } from "../use-tabs"
 import { shownItemAtom, useTaskActions, useTaskChats } from "../use-tasks"
 import { useUsing } from "./use-using"
 import { useAtWorkBeside } from "./use-at-work"
 import { useHost } from "./use-host"
+import { AlsoWorks } from "./AlsoWorks"
 import { AppLooks } from "./AppLooks"
 import { AppInTalkContext, useAppInTalk } from "./app-in-talk"
 import { useOpenSteps } from "./StepsOverlay"
@@ -91,10 +94,12 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
   const { status, agents, removedAgents } = place.view
   const readable = useOfSession(sessionId, (view) => view.readable)
   const loaded = useOfSession(sessionId, (view) => view.loaded)
-  // One that waited is read in the middle of the work.
+  // One that waited is read in the middle of the work. One that was just sent is in the talk before it is in the log.
   const turn = useOfSession(
     sessionId,
-    ({ timeline }) => timeline.items.findLast((item) => item.kind === "prompt" && !item.waited)?.id,
+    ({ timeline, coming }) =>
+      (timeline.cut ? undefined : coming.at(-1)?.id) ??
+      timeline.items.findLast((item) => item.kind === "prompt" && !item.waited)?.id,
   )
   const gone = isGone(place)
   const showsTalk = (readable && (loaded || status !== "outdated")) || status === "online"
@@ -119,7 +124,8 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
   const goToChat = useCallback((id: string) => navigator.to(sessionPages.session, { sessionId: id }), [navigator])
   const askFirst = useAskFirst(session, state.config, onConfigure)
   const hasModels = state.config.some(({ category }) => category === "model")
-  const isSide = session.parentSessionId !== undefined
+  const isSide = !isFullChat(session)
+  const isInTab = session.parentSessionId !== undefined
   const changeModel = useCallback(() => {
     backToComposer(sessionId)
     openModels(composer.current)
@@ -132,7 +138,7 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
   const { onStop: onStopTask, onSee: onSeeTasks, onGoal } = useTaskActions(sessionId)
   const chats = useTaskChats(sessionId)
   const [shows, show] = useAtom(shownItemAtom)
-  // A side chat is itself a tab beside its chat, and so is what it leads to.
+  // A chat in a tab is beside the one of its session, and so is what it leads to.
   const beside = session.parentSessionId ?? sessionId
   const drawMention = useCallback(
     (mention: Mention, size: number) => <MentionIcon mention={mention} beside={beside} size={size} />,
@@ -156,11 +162,19 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
     const bring = bringTab()
     bring(await there.request("bench/open", { sessionId: beside, kind: "chat", ...(prompt.length > 0 && { prompt }) }))
   }
-  /** A new chat with the same agent in the same folder, or a new side chat beside the same one. */
+  /** A new chat with the same agent in the same folder. From one in a tab that is in a tab too. */
   const startAfresh = (words: string) => {
     if (isSide) return void askAside(words ? [{ type: "text", text: words }] : []).catch(tell)
+    if (isInTab) return void addChat(words).catch(tell)
     if (words) unsent.add(NEW_CHAT, words)
     startLike(navigator, sessionId)
+  }
+  const addChat = async (words: string) => {
+    const bring = bringTab()
+    const tabId = await there.request("bench/open", { sessionId: beside, kind: "chat", agent: agentId })
+    const tab = there.session(beside).state.bench.tabs.find(({ id }) => id === tabId)
+    if (words && tab?.kind === "chat") unsent.add(tab.sessionId, words)
+    bring(tabId)
   }
   /** What was selected waits in a new side chat for what the person asks about it. */
   const quoteAside = async (text: string) => {
@@ -188,11 +202,12 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
       })
     }
   }
-  const openTab = useOpenTab(beside)
+  const showFolder = useShowFolder(beside)
   const openFile = useOpenFile(session, session.parentSessionId)
   const openSteps = useOpenSteps(sessionId)
   const systemAt = useSystemAt(place)
-  const takeovers = useTakeovers(session, place, state.bench.tabs)
+  const tabsBeside = useOfSession(beside, (view) => view.state.bench.tabs)
+  const takeovers = useTakeovers(session, place, tabsBeside)
   useTakeFromAddress(session, loaded && status === "online", takeovers.onTake)
   // A side chat only reads, so there is no mode to choose.
   const shown = useMemo(
@@ -209,8 +224,9 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
               // Where nothing of it is, such as the room of the shelf, the talk can be touched.
               <div ref={composer} className="pointer-events-none! *:pointer-events-auto">
                 <ComputersNotAllowed sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
-                {!isSide && <SideChatNotice sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />}
+                {!isInTab && <SideChatNotice sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />}
                 <FindInstead session={session} />
+                {!gone && <AlsoWorks session={session} className="mx-auto mb-2 w-full max-w-3xl" />}
                 <BackgroundShelf
                   tasks={loaded && !gone ? [...chats, ...(state.tasks ?? [])] : undefined}
                   endedTasks={loaded ? state.endedTasks : undefined}
@@ -244,7 +260,7 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
                     keepSent(queries, sessionId, prompt)
                     return editing === undefined ? there.prompt(sessionId, prompt) : edit.onSend(editing, prompt)
                   }}
-                  onAside={isSide || editing !== undefined ? undefined : askAside}
+                  onAside={isInTab || editing !== undefined ? undefined : askAside}
                   onAfresh={editing === undefined ? startAfresh : undefined}
                   onShell={editing === undefined ? runShell : undefined}
                   onRecall={() => there.request("session/prompts", { sessionId })}
@@ -264,7 +280,7 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
                   onConfigure={onConfigure}
                   onForget={(appId) => note.mutate({ sessionId, appId, text: null })}
                   // What is chosen there goes to the chat the tab belongs to.
-                  onFolder={isSide ? undefined : () => openTab({ kind: "files" })}
+                  onFolder={isSide ? undefined : () => showFolder(session.cwd)}
                   settings={modelInside ? "inside" : "under"}
                   other={other}
                   context={context}
@@ -312,7 +328,7 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
                           backToComposer(sessionId)
                           unsent.addSelection(writingIn, { from: "chat", text })
                         },
-                        onAside: isSide ? undefined : (text) => void quoteAside(text),
+                        onAside: isInTab ? undefined : (text) => void quoteAside(text),
                       }}
                       {...readingPlace(sessionId, () => there.readEnd(sessionId))}
                       onNearEndChange={onNearEndChange}
@@ -372,7 +388,7 @@ function SessionTalk({
   const inTalk = useAppInTalk(sessionId, loaded ? timeline : undefined)
   useShownBeside(sessionId, loaded ? timeline : undefined, talk.onShown)
   useAtWorkBeside(sessionId)
-  useHost(sessionId)
+  useHost(sessionId, useAnySession(sessionId)?.parentSessionId !== undefined)
   const height = inTalk?.height
   const watched = useWatchedCards(sessionId, loaded ? timeline : undefined)
   const drawWatched = useCallback(({ id }: Watched) => <WatchedCard sessionId={sessionId} id={id} />, [sessionId])
@@ -402,19 +418,33 @@ function SessionTalk({
  * A notification leads to what is to be done by hand, not only to the chat: its address names the request (`take`). It
  * goes there once, and the way back is to the chat. One that is settled by then leaves the person in the chat.
  */
-function useTakeFromAddress({ id: sessionId, takeover }: Session, isKnown: boolean, onTake: Takeovers["onTake"]) {
+function useTakeFromAddress(
+  { id: sessionId, parentSessionId, takeover }: Session,
+  isKnown: boolean,
+  onTake: Takeovers["onTake"],
+) {
   const navigator = useAppNavigator()
   const { stack, search } = useStackState()
   const top = stack.at(-1)
-  const isHere = top?.name === sessionPages.session && top.params.sessionId === sessionId
+  // In a tab it is on the page of its session.
+  const isHere =
+    parentSessionId === undefined
+      ? top?.name === sessionPages.session && top.params.sessionId === sessionId
+      : top !== undefined && isBench(top) && top.params.sessionId === parentSessionId
   const take = isHere ? new URLSearchParams(search).get("take") : null
   const request = isKnown && takeover?.requestId === take ? takeover : undefined
   useEffect(() => {
     if (!request) return
-    navigator.to(sessionPages.session, { sessionId }, { replace: true })
+    if (parentSessionId === undefined) navigator.to(sessionPages.session, { sessionId }, { replace: true })
+    else
+      navigator.to(
+        sessionPages.bench,
+        { sessionId: parentSessionId },
+        { search: { tab: chatTabId(sessionId) }, replace: true },
+      )
     const { requestId: id, ...asked } = request
     onTake({ id, takeover: asked })
-  }, [request, navigator, sessionId, onTake])
+  }, [request, navigator, sessionId, parentSessionId, onTake])
 }
 
 /** Where the person allows what the system of a computer asks for. */
@@ -433,14 +463,18 @@ function useSystemAt(own: Place): SystemAt {
 }
 
 /** Where the person does by hand what the agent asks of them, and which of it they are at. */
-function useTakeovers({ id: sessionId, takeover }: Session, place: Place, tabs: BenchTab[]): Takeovers {
+function useTakeovers(
+  { id: sessionId, parentSessionId, takeover }: Session,
+  place: Place,
+  tabs: BenchTab[],
+): Takeovers {
   const navigator = useAppNavigator()
   const { isHere, name } = place
   const refuses = place.view.protocol >= REFUSALS_SINCE
   const computerId = placeKey(place)
-  // The page it is on. For a side chat that is the chat it is beside.
+  // The page it is on. For one in a tab that is its session's.
   const { sessionId: page = sessionId } = usePage().entry.params
-  const bringTab = useBringTab(sessionId)
+  const bringTab = useBringTab(parentSessionId ?? sessionId)
   const { mutate: run } = useMutation(nodeMutation("session/run", place.node))
   const signIn = useSignInFromChat(sessionId)
   const [taken, setTaken] = useState<string>()

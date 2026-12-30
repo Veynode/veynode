@@ -8,7 +8,7 @@ import type { Sound as Heard } from "../../shell/sound/player"
 const RECORD = 16
 /** Before a sound is when it was heard. */
 const SOUND_HEAD = 8
-const TYPE = { input: 3, cursor: 6, sound: 8, microphone: 9, audio: 10, mask: 11 }
+const TYPE = { input: 3, cursor: 6, sound: 8, clipboard: 7, microphone: 9, audio: 10, mask: 11 }
 /** The flag of a sound that is PCM and not Opus. */
 const PCM = 1
 
@@ -26,11 +26,16 @@ export type Sound = { type: "sound" } & Heard
 /** Whether that computer lets hear what it plays, and has a microphone that a page can speak into. */
 export type Audio = { type: "audio"; generation: number; sound: boolean; microphone: boolean }
 
+/** Something was copied on that computer. */
+export type Copied = { type: "copied" }
+
 /** What the engine says, as far as it is for this page. */
-export function readMessage(bytes: Uint8Array): Frame | Cursor | Sound | Audio | undefined {
-  if (bytes.length <= HEAD) return undefined
+export function readMessage(bytes: Uint8Array): Frame | Cursor | Sound | Audio | Copied | undefined {
+  if (bytes.length < HEAD) return undefined
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   if (view.getUint32(0) !== MAGIC) return undefined
+  if (view.getUint8(5) === TYPE.clipboard) return { type: "copied" }
+  if (bytes.length === HEAD) return undefined
   if (view.getUint8(5) === TYPE.audio) {
     const bits = view.getUint8(HEAD)
     return { type: "audio", generation: view.getUint32(8), sound: (bits & 1) !== 0, microphone: (bits & 2) !== 0 }
@@ -77,8 +82,9 @@ export const MOST_NOTCHES = 10
 /** So many px of a wheel are one notch, and so many lines, where a browser does not say it. */
 const NOTCH_PX = 100
 const NOTCH_LINES = 3
-/** Fingers hold what they scroll. A notch moves that by one line on a Mac, which is so high on the page. */
-export const LINE_PX = 8
+const LINE_PX = 8
+/** So many px of fingers are a notch: they hold what they scroll, which that moves by one line on a Mac, else by more. */
+export const slideOf = (system: DesktopSystem) => (system === "mac" ? LINE_PX : NOTCH_LINES * LINE_PX)
 
 /** One thing the person did, as the message that tells it. */
 export function inputOf(input: Input, generation: number): Uint8Array {
@@ -122,9 +128,41 @@ export function notchesOf(e: Wheel, system: DesktopSystem): { x: number; y: numb
   return { x: of(e.deltaX, e.wheelDeltaX), y: of(e.deltaY, e.wheelDeltaY) }
 }
 
-/** The key that does there what this one does here: ⌘ on a Mac's keyboard is Ctrl elsewhere. */
-export function keyThere(code: string, isMac: boolean, system: DesktopSystem): string {
-  return isMac && system !== "mac" ? code.replace("Meta", "Control") : code
+/**
+ * A wheel that clicks, and not two fingers on a trackpad: Chrome says 120 for each click. Safari on an iPad says three
+ * times the px for both.
+ */
+export function isWheel({ deltaX, deltaY, wheelDeltaX = 0, wheelDeltaY = 0 }: Wheel): boolean {
+  if (wheelDeltaX === 0 && wheelDeltaY === 0) return false
+  if (wheelDeltaX % 120 !== 0 || wheelDeltaY % 120 !== 0) return false
+  return wheelDeltaX !== -3 * deltaX || wheelDeltaY !== -3 * deltaY
+}
+
+/**
+ * The key that does there what this one does here: ⌘ on a Mac's keyboard is Ctrl elsewhere. `swaps`: and the left Ctrl of
+ * another keyboard is ⌘ on a Mac. The right one stays, for what a Mac does with that, such as in a terminal.
+ */
+export function keyThere(code: string, isMac: boolean, system: DesktopSystem, swaps: boolean): string {
+  if (isMac) return system === "mac" ? code : code.replace("Meta", "Control")
+  return swaps && system === "mac" && code === "ControlLeft" ? "MetaLeft" : code
+}
+
+/**
+ * The letter of a shortcut, wherever the keyboard has it, when the key that goes with it for copy and paste there is
+ * down. `down`: whether this key is.
+ */
+export function letterOf(
+  e: Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "altKey">,
+  isMac: boolean,
+  system: DesktopSystem,
+  swaps: boolean,
+  down: (code: string) => boolean,
+): string | undefined {
+  if (e.altKey || (isMac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey)) return undefined
+  if (!isMac && system === "mac" && (!swaps || down("ControlRight"))) return undefined
+  if (/^[a-z]$/i.test(e.key)) return e.key.toLowerCase()
+  // A keyboard without Latin letters has them where they are on others.
+  return e.code.startsWith("Key") ? e.code.slice(3).toLowerCase() : undefined
 }
 
 /**

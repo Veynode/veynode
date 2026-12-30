@@ -73,8 +73,10 @@ const all: Live[] = $$("[data-live]").map((el) => {
   };
 });
 export const lives = Object.fromEntries(all.map((l) => [l.id, l])) as Record<string, Live>;
+/** The app needs Safari 17.4 or as new a browser. In an older one there are its pictures, as before it runs. */
+const isNew = "withResolvers" in Promise;
 /** Not in a window as narrow as a phone's: that shows it on the phone. */
-const canRun = (l: Live) => l.isPhone || l.w < 1440 || !isSmall();
+const canRun = (l: Live) => isNew && (l.isPhone || l.w < 1440 || !isSmall());
 
 const appIn = (l: Live) => l.frame?.contentWindow as AppWindow | null | undefined;
 const isReady = (l: Live) => l.el.classList.contains("ready");
@@ -384,7 +386,7 @@ let isFetched = false;
 function fetchApp() {
   if (isFetched) return;
   isFetched = true;
-  requestIdleCallback?.(async () => {
+  globalThis.requestIdleCallback?.(async () => {
     const page = await (await fetch("/demo/start", { priority: "low" })).text();
     for (const [, href] of page.matchAll(/(?:src|href)="(\/demo\/assets\/[^"]+)"/g))
       document.head.append(Object.assign(document.createElement("link"), { rel: "prefetch", href }));

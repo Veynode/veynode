@@ -40,7 +40,7 @@ const KINDS: Partial<Record<StickerKind, string>> = {
   shield: "Shield",
   gamepad: "Gamepad",
 }
-/** What a computer can be. */
+/** What a computer can be, of any system. */
 export const COMPUTERS: typeof KINDS = {
   laptop: "Laptop",
   monitor: "Monitor",
@@ -51,18 +51,22 @@ export const COMPUTERS: typeof KINDS = {
 }
 
 /**
- * An icon to choose, and its color. `usual` is the one without a choice, which is told as null. `usualVaries`: it is
- * another one elsewhere, so that choosing it is a choice too.
+ * An icon to choose, and its color. `usual` is the one without a choice, which is told as null: undefined where that is
+ * no sticker, but an agent's mark, which has no color to choose. `usualVaries`: it is another one elsewhere, so that
+ * choosing it is a choice too. `usualColor`: of whatever is chosen, until its color is too.
  */
 export function IconChoice(props: {
   icon: ChosenIcon | undefined
   kinds?: typeof KINDS
-  usual: StickerKind
+  usual: StickerKind | undefined
   usualVaries?: boolean
+  usualColor?: StickerColor | undefined
   onChoose: (icon: ChosenIcon | null) => void
 }) {
-  const { kinds = KINDS, usual, usualVaries = false, onChoose } = props
-  const { kind, color } = lookOf(props.icon, usual)
+  const { kinds = KINDS, usual, usualVaries = false, usualColor, onChoose } = props
+  const look = lookOf(props.icon, usual)
+  const { kind } = look
+  const color = look.color ?? (props.icon ? undefined : usualColor)
   const choose = (look: { kind: StickerKind; color: StickerColor | undefined }) =>
     onChoose(look.kind === usual && !look.color && !usualVaries ? null : look)
   return (
@@ -79,8 +83,8 @@ export function IconChoice(props: {
           <Choice
             key={each}
             name={each}
-            chosen={each === (color ?? defaultColor[kind])}
-            onChoose={() => choose({ kind, color: each })}
+            chosen={kind !== undefined && each === (color ?? defaultColor[kind])}
+            onChoose={kind && (() => choose({ kind, color: each }))}
           >
             <span
               className="size-6 rounded-full dark:ring-1 dark:ring-foreground/30"
@@ -108,13 +112,14 @@ function Grid({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function Choice(props: { name: string; chosen: boolean; onChoose: () => void; children: ReactNode }) {
+function Choice(props: { name: string; chosen: boolean; onChoose: (() => void) | undefined; children: ReactNode }) {
   return (
     <Button
       variant="ghost"
       aria-label={props.name}
       aria-pressed={props.chosen}
       title={props.name}
+      disabled={!props.onChoose}
       onClick={props.onChoose}
       className="px-0 capitalize [--control:48px] aria-pressed:bg-foreground/12"
     >

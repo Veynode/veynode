@@ -43,6 +43,8 @@ export type WebEngines = {
     coming?: number | undefined;
     bytes: number;
     isBlocked?: boolean | undefined;
+    /** With `isBlocked`: it is libraries of the system that are missing, and the same terminal installs them. */
+    lacksLibraries?: boolean | undefined;
     isPlaced?: boolean | undefined;
   };
   /** How it stands with the person's own, when that is chosen, or has a tab. Undefined: nobody has wanted a page of it yet. */

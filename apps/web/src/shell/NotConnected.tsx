@@ -2,27 +2,11 @@ import { Button, Spinner } from "@veynode/ui"
 
 import { node, useNode, useNodes, useOwnName } from "../data/node"
 import { type Place, tooOld } from "../data/nodes"
-import { later } from "./later"
 import { HomeButton, Lost, LostButton } from "./Lost"
+import { StartVeynode, useNeverStarted } from "./never-started"
 import { Empty } from "./Page"
 import { newsOf, useWayBack } from "./reach"
 import { useWhyMissing } from "./use-session-of"
-
-/**
- * Whether this computer's node is not there, and was not since the page came: it may never have been started. Or it is
- * there, and does not let this browser in.
- */
-export function useNeverStarted(): boolean {
-  const { status, name } = useNode()
-  // It has a name as soon as it was heard of.
-  return status === "locked" || (status === "offline" && name === "")
-}
-
-/** Most pages never need it, and the first script has no room for it. */
-export const StartVeynode = later(
-  async () => (await import("./StartVeynode")).StartVeynode,
-  <Spinner className="m-auto" />,
-)
 
 type NotConnectedProps = {
   /** Whose node it is. Without a word it is that of the computer the page comes from, or of one that is too old. */

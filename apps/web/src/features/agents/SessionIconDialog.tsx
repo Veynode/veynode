@@ -8,10 +8,10 @@ import { Missing } from "../../shell/Missing"
 import { useSessionOf } from "../../shell/use-session-of"
 import { useWhere } from "./folder-name"
 import { IconChoice } from "../../shell/IconChoice"
-import { SessionIcon } from "./SessionIcon"
+import { SessionIcon, usualSticker } from "./SessionIcon"
 
-/** The icon of a session that is a terminal, to choose. */
-export const TerminalIconDialog: OverlayComponent = ({ overlay }) => {
+/** The icon of a chat or a terminal, to choose. */
+export const SessionIconDialog: OverlayComponent = ({ overlay }) => {
   const { session, missing } = useSessionOf(overlay)
   const where = useWhere()
   const paint = useMutation(nodeMutation("session/icon", usePlace(session?.id ?? "").node))
@@ -22,7 +22,7 @@ export const TerminalIconDialog: OverlayComponent = ({ overlay }) => {
       {/* The new one comes back from the node, to every page. */}
       <IconChoice
         icon={session.icon}
-        usual="terminal"
+        usual={usualSticker(session)}
         onChoose={(icon) => paint.mutate({ sessionId: session.id, icon })}
       />
     </>

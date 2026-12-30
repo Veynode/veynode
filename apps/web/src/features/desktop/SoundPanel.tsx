@@ -20,6 +20,7 @@ import {
 import { CheckIcon, MicIcon, Volume1Icon, Volume2Icon, VolumeXIcon } from "lucide-react"
 import { type ReactNode, type RefObject, useState } from "react"
 
+import { hasMouse } from "../../shell/keys-free"
 import { Group } from "./Choice"
 import type { DeviceChoice, Hearing, Speaking } from "./use-sound"
 
@@ -99,7 +100,7 @@ export function SoundPanel({ inBar, field, ...sounds }: SoundPanelProps) {
         aria-label="Sound"
         className="max-h-(--available-height) w-68 overflow-y-auto overscroll-contain p-1.5"
         // With fingers that would bring up the keyboard.
-        finalFocus={() => (matchMedia("(pointer: fine)").matches ? field.current : true)}
+        finalFocus={() => (hasMouse() ? field.current : true)}
       >
         <Menu {...sounds} setUp={setUp} />
       </PopoverContent>

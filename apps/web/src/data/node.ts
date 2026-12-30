@@ -680,6 +680,7 @@ export class NodeStore {
         unsent.drop(sessionId)
         unsent.drop(editOf(sessionId))
         this.#keepBench(sessionId, [])
+        this.apps.keep(sessionId, [])
         const { sessions, sides } = this.#known
         void this.talks?.only([...sessions, ...sides].map(({ id }) => id).filter((id) => id !== sessionId))
         return this.#tell(event)
@@ -722,26 +723,41 @@ export class NodeStore {
   }
 
   #keepTabs(sessionId: string, { bench: { tabs }, terminal }: SessionState): void {
-    this.#keepBench(sessionId, tabs, terminal ? [terminal, ...tabs] : tabs)
+    // Once it has a chat its terminal is in a tab, and may be closed.
+    const hasOwn = terminal && !this.#known.sessions.some(({ id, agent }) => id === sessionId && agent !== undefined)
+    this.#keepBench(sessionId, tabs, hasOwn ? [terminal, ...tabs] : tabs)
   }
 
   /** What runs in a tab ends with it. One that came from another session has brought it along. */
   #keepBench(sessionId: string, tabs: BenchTab[], terminals: { id: string }[] = tabs): void {
     this.#adopt(sessionId, tabs)
-    this.apps.keep(sessionId, tabs)
+    for (const [of, its] of this.#appTabs(sessionId, tabs)) this.apps.keep(of, its)
     this.web.keep(sessionId, tabs)
     this.terminals.keep(sessionId, terminals)
   }
 
+  /** Whose Apps are in these tabs. Those of another chat of the session are in the session's: it has none of its own. */
+  #appTabs(sessionId: string, tabs: BenchTab[]): [of: string, tabs: BenchTab[]][] {
+    const chats = this.#known.sides.filter(({ full }) => full)
+    if (chats.some(({ id }) => id === sessionId)) return []
+    const of = (chat?: string) => tabs.filter((tab) => (tab.kind === "app" ? tab.chat : undefined) === chat)
+    return [
+      [sessionId, of()],
+      ...chats
+        .filter(({ parentSessionId }) => parentSessionId === sessionId)
+        .map(({ id }): [string, BenchTab[]] => [id, of(id)]),
+    ]
+  }
+
   #adopt(sessionId: string, tabs: BenchTab[]): void {
-    this.apps.adopt(sessionId, tabs)
+    for (const [of, its] of this.#appTabs(sessionId, tabs)) this.apps.adopt(of, its)
     this.web.adopt(sessionId, tabs)
     this.terminals.adopt(sessionId, tabs)
   }
 
   #show(change: Partial<NodeView>): void {
     this.#known = { ...this.#known, ...change }
-    const { sessions, servers, agents, removedAgents, config } = this.#known
+    const { sessions, sides, servers, agents, removedAgents, config } = this.#known
     const isLeaving = ({ id }: Agent) => this.#leaving.has(`agent ${id}`)
     const view =
       this.#leaving.size === 0
@@ -749,6 +765,7 @@ export class NodeStore {
         : {
             ...this.#known,
             sessions: sessions.filter(({ id }) => !this.#leaving.has(`session ${id}`)),
+            sides: sides.filter(({ id }) => !this.#leaving.has(`session ${id}`)),
             servers: servers.filter(({ name }) => !this.#leaving.has(`server ${name}`)),
             agents: agents.filter((agent) => !isLeaving(agent)),
             config: { ...config, git: config.git && !this.#leaving.has("own git") },

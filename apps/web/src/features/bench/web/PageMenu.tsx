@@ -2,7 +2,7 @@ import { isLocalAddress } from "@veynode/protocol"
 import { Action, Actions, DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@veynode/ui"
 
 import { tell } from "../../../shell/tell"
-import { OUTSIDE, openOutside } from "../links"
+import { openOutside, outsideName } from "../links"
 import { Card } from "./Asks"
 import type { LivePage } from "./page"
 import { usePageView } from "./use-page"
@@ -27,7 +27,7 @@ export function PageMenu({
   const copy = (text: string) => () => void navigator.clipboard.writeText(text).catch(tell)
   const items = [
     ...(link ? [{ name: "Open in a new tab", go: () => onOpen(link) }] : []),
-    ...(link && (isHere || !isLocalAddress(link)) ? [{ name: OUTSIDE, go: () => openOutside(link) }] : []),
+    ...(link && (isHere || !isLocalAddress(link)) ? [{ name: outsideName(link), go: () => openOutside(link) }] : []),
     ...(link ? [{ name: "Copy link", go: copy(link) }] : []),
     ...(image ? [{ name: "Open picture in a new tab", go: () => onOpen(image) }] : []),
     ...(image ? [{ name: "Copy address of the picture", go: copy(image) }] : []),

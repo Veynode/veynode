@@ -4,6 +4,7 @@ import { DialogHeader, DialogScroll, DialogTitle, SearchInput, Tabs, TabsList, T
 import { useState } from "react"
 
 import { useAppNavigator } from "../../navigation"
+import { useFocusesUnasked } from "../../shell/keys-free"
 import { AgentShelf } from "./AgentShelf"
 import { AppShelf } from "./AppShelf"
 
@@ -11,6 +12,7 @@ import { AppShelf } from "./AppShelf"
 export const StoreDialog: OverlayComponent = ({ overlay }) => {
   const navigator = useAppNavigator()
   const phone = useMode() === "stack"
+  const focuses = useFocusesUnasked()
   const [query, setQuery] = useState("")
   const shelf = overlay.param === "apps" ? "apps" : "agents"
   return (
@@ -33,7 +35,7 @@ export const StoreDialog: OverlayComponent = ({ overlay }) => {
         <div className="min-w-0 flex-1">
           <SearchInput
             label={shelf === "apps" ? "Search Apps" : "Search agents"}
-            autoFocus={!phone}
+            autoFocus={focuses}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />

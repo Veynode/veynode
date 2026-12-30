@@ -31,8 +31,8 @@ export function RecoveryCode({ code, onSaved }: { code: string; onSaved: () => v
   return (
     <div className="flex w-full flex-col gap-4">
       <p className="text-center text-sm text-balance text-muted-foreground">
-        You need it on each new device if you sign in with {PROVIDER_NAMES}, and if you forget your password. Keep it in
-        a safe place: it is not shown again.
+        You need it on each new device if you sign in with {PROVIDER_NAMES}, and if you forget your password or turn it
+        off. Keep it in a safe place: it is not shown again.
       </p>
       <code
         // Also with the keys, where the button cannot.

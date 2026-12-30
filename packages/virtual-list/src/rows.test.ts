@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { between, drawnAt, Heights, indexOfKey, movedInView, rowsToDraw, steady } from "./rows";
+import { between, drawnAt, Heights, indexOfKey, movedInView, rowsToDraw, steady, topAt } from "./rows";
 
 describe("Heights", () => {
   const items = Array.from({ length: 1000 }, (_, i) => ({ i }));
@@ -239,4 +239,10 @@ describe("steady", () => {
     expect(steady(["a", "b"], ["b", "c"], (text) => text)).toEqual(["b", "c"]);
     expect(steady(before, [], keyOf)).toEqual([]);
   });
+});
+
+test("topAt: as far into a tall row at another width, and where it was in one that only grew", () => {
+  const left = { top: -3000, size: 10_000, width: 700 };
+  expect([topAt(left, 8000, 1000), topAt(left, 12_000, 700)]).toEqual([-2400, -3000]);
+  expect(topAt({ top: 40, size: 10_000, width: 700 }, 8000, 1000)).toBe(40);
 });

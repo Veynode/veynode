@@ -41,7 +41,12 @@
      keyboard up it can be higher than its place. wterm writes a height on it as well. */
   height: var(--shell-height, 100%) !important;
   contain: size layout; /* for a program that changes a line of a full screen: laid out in here, not from the page's top */
-  padding: 4px 6px 4px 20px;
+  /* Its end rests above the edge, and what is over it scrolls through that room. A low one gives less of it, and on a
+     phone there are its keys. */
+  padding: 4px 6px max(4px, var(--shell-foot, 0px)) 20px;
+  @media (pointer: fine) {
+    --shell-foot: min(var(--term-row-height) * 2, 8cqh);
+  }
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-gutter: stable;
@@ -159,18 +164,34 @@
     --control: 40px;
     padding-inline: var(--button-side, 14px);
   }
-  /* Over the composer's last row, as a part of it: the talk above it stays as it is, and what is attached too. */
+  /* In the composer's last row, in place of what is there: the capsule, its glass and its edge are the composer's own.
+     With the padding it is as high as that row. */
   [data-slot="selection-bar"][data-seated] {
     inset: auto 0 0;
-    padding: 2px;
-    border-radius: var(--corner-card);
-    background: var(--raised);
+    padding: 6px;
+    background: none;
     box-shadow: none;
     animation: seated var(--dur-tint) var(--ease-out);
+    @variant md {
+      padding: 2px;
+    }
   }
   [data-slot="selection-bar"][data-seated] [data-slot="button"] {
     flex: 1 1 auto;
     border-radius: var(--corner-round);
+  }
+  html[data-keyboard-tight] [data-slot="selection-bar"][data-seated] {
+    padding: 4px;
+    [data-slot="button"] {
+      --control: 36px;
+    }
+  }
+  /* Words over several lines stay, and fade out above the bar. */
+  [data-slot="composer-frame"]:has(> [data-slot="selection-bar"][data-seated]) > [data-slot="composer"] {
+    &:not([data-stacked]) > [data-slot="composer-row"],
+    &[data-stacked] > [data-slot="composer-row"] > :not(:has(> [data-slot="composer-editor"])) {
+      visibility: hidden;
+    }
   }
   [data-slot="shell"] .wterm {
     padding-left: 12px;

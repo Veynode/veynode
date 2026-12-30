@@ -434,11 +434,36 @@ button[data-slot="diff-sign"] {
   overflow-wrap: anywhere;
   tab-size: 4;
 }
+/* In a theme of its own, whatever the page is. */
+[data-code-theme] {
+  background: var(--code-ground);
+  [data-slot="code-line"] {
+    color: var(--code-words);
+  }
+  [data-slot="code-no"] {
+    color: var(--code-numbers, color-mix(in srgb, var(--code-words) 45%, var(--code-ground)));
+  }
+}
+/* What a file is in, to read and to write: its last line can be scrolled up to the middle, and on a phone, which has less
+   room, a quarter. The room is part of the text, so a press there goes to the last line. A text that ends above it does
+   not scroll. */
+[data-code-room] {
+  container-type: size;
+  --code-room: 50cqh;
+  @media (pointer: coarse) {
+    --code-room: 25cqh;
+  }
+  html[data-keyboard-tight] & {
+    --code-room: 0px;
+  }
+}
 /* One to write in: the field lies over the lines, and its text breaks where theirs does. */
 [data-slot="code-editor"] {
   position: relative;
   min-height: 100%;
-  padding-block: 8px;
+  padding-block: 8px calc(8px + var(--code-room, 0px));
+  /* In another width it finds the place again by itself. */
+  overflow-anchor: none;
   [data-slot="code-field"] {
     position: absolute;
     inset: 0;
@@ -451,7 +476,7 @@ button[data-slot="diff-sign"] {
     border-radius: 0;
     background: none;
     color: transparent;
-    caret-color: var(--foreground);
+    caret-color: var(--code-caret, var(--code-words, var(--foreground)));
     font: var(--code);
     font-kerning: none;
     font-variant-ligatures: none;
@@ -464,9 +489,119 @@ button[data-slot="diff-sign"] {
     }
   }
   [data-slot="code-line"][data-now] {
-    background: color-mix(in srgb, var(--foreground) 4%, transparent);
+    background: color-mix(in srgb, var(--code-words, var(--foreground)) 4%, transparent);
     [data-slot="code-no"] {
-      color: var(--foreground);
+      color: var(--code-number-now, var(--code-words, var(--foreground)));
+    }
+  }
+}
+/* The same for a keyboard and a mouse (CodeDesk): each line is one element, with its number before it. Named twice, as
+   CodeMirror puts styles of its own behind these. */
+[data-slot="code-desk"] {
+  min-height: 100%;
+  display: flex;
+  --code-left: calc(5ch + 16px);
+  font: var(--code);
+  .cm-editor.cm-editor {
+    flex: 1;
+    min-width: 0;
+    outline: none;
+    color: var(--code-words, var(--foreground));
+  }
+  .cm-editor .cm-scroller.cm-scroller {
+    min-height: 100%;
+    overflow: visible;
+    font: var(--code);
+    line-height: inherit;
+  }
+  .cm-editor .cm-content.cm-content {
+    padding-block: 8px calc(8px + var(--code-room, 0px));
+    caret-color: transparent;
+    font-kerning: none;
+    font-variant-ligatures: none;
+  }
+  .cm-editor .cm-line.cm-line {
+    position: relative;
+    padding: 0 16px 0 var(--code-left);
+    &::before {
+      content: attr(data-no);
+      position: absolute;
+      left: 0;
+      width: 5ch;
+      text-align: right;
+      font-weight: 400;
+      font-variant-numeric: tabular-nums;
+      color: var(
+        --code-numbers,
+        color-mix(in srgb, var(--code-words, var(--muted-foreground)) 45%, var(--code-ground, var(--background)))
+      );
+    }
+    /* How far in it is, step by step. */
+    &::after {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      left: var(--code-left);
+      width: calc(var(--indent, 0) * 1ch);
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        to right,
+        color-mix(in srgb, var(--code-words, var(--foreground)) 14%, transparent) 0 1px,
+        transparent 1px calc(var(--step, 2) * 1ch)
+      );
+    }
+    &[data-now] {
+      background: color-mix(in srgb, var(--code-words, var(--foreground)) 4%, transparent);
+      &::before {
+        color: var(--code-number-now, var(--code-words, var(--foreground)));
+      }
+    }
+  }
+  &[data-prose] .cm-editor .cm-line.cm-line::after {
+    content: none;
+  }
+  .cm-editor .cm-cursor.cm-cursor {
+    border-left: 2px solid var(--code-caret, var(--code-words, var(--foreground)));
+    margin-left: -1px;
+  }
+  .cm-editor .cm-selectionLayer.cm-selectionLayer .cm-selectionBackground.cm-selectionBackground {
+    background: color-mix(in srgb, var(--primary) 28%, transparent);
+  }
+  .cm-editor .cm-selectionMatch.cm-selectionMatch {
+    border-radius: 2px;
+    background: none;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--code-words, var(--foreground)) 35%, transparent);
+  }
+  .cm-editor.cm-focused .cm-matchingBracket.cm-matchingBracket {
+    background: none;
+    box-shadow: 0 2px 0 -0.5px color-mix(in srgb, var(--code-words, var(--foreground)) 60%, transparent);
+  }
+  .cm-editor.cm-focused .cm-nonmatchingBracket.cm-nonmatchingBracket {
+    background: none;
+  }
+  .cm-editor .cm-tooltip.cm-tooltip {
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--corner-inner);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-float);
+    /* A little off the ground of a theme, on which a shadow alone may not show. */
+    [data-code-theme] & {
+      background: color-mix(in srgb, var(--code-words) 9%, var(--code-ground));
+      color: var(--code-words);
+    }
+  }
+  .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul {
+    padding: 4px;
+    font: var(--code);
+    > li {
+      padding: 1px 8px;
+      border-radius: 6px;
+    }
+    > li[aria-selected] {
+      background: var(--primary);
+      color: var(--primary-foreground);
     }
   }
 }
@@ -483,6 +618,10 @@ button[data-slot="diff-sign"] {
 /* What is looked for is written in something that floats over the start of the text. */
 [data-find-room] {
   --find-room: 56px;
+  /* With what is to take its place under it. */
+  &[data-find-room="two"] {
+    --find-room: 100px;
+  }
   padding-top: var(--find-room);
   scroll-padding-top: var(--find-room);
   @variant max-md {

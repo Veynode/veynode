@@ -33,6 +33,23 @@ test("a key stays the same, but one that a crash has left empty is made anew", (
   expect(keyIn(file, "hex")).toBe(key);
 });
 
+test("two that make a key at once have the same one", () => {
+  const file = join(home, "key");
+  const random = crypto.getRandomValues.bind(crypto);
+  let first = "";
+  // The other one comes when this one has seen that there is none.
+  const making = spyOn(crypto, "getRandomValues").mockImplementationOnce(<T>(bytes: T): T => {
+    first = keyIn(file, "hex");
+    return random(bytes as Uint8Array<ArrayBuffer>) as T;
+  });
+  const second = keyIn(file, "hex");
+  making.mockRestore();
+  expect(first).toMatch(/^[\da-f]{64}$/);
+  expect(second).toBe(first);
+  expect(keyIn(file, "hex")).toBe(first);
+  expect(readdirSync(home)).toEqual(["key"]);
+});
+
 test("a server that is not written as one is left out, and the others are there with all they had", () => {
   const warn = spyOn(console, "warn").mockImplementation(() => {});
   const file = join(home, "mcp-servers.json");

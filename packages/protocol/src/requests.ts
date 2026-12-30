@@ -250,12 +250,23 @@ const given = z.object({
     .min(1)
     .max(MOST_GIVEN),
 });
-/** Files as an app gets them that they are dragged over: `names` are not on its computer yet. With `copies` none is moved. */
+/** So much base64 the picture of one that is dragged has at most. */
+export const MOST_DRAGGED_PICTURE = 400_000;
+/**
+ * Files as an app gets them that they are dragged over: `names` are not on its computer yet, and `picture` is what is seen
+ * of one while it is dragged, in base64. With `copies` none is moved.
+ */
 const dragged = z.union([
   z.object({ paths: diskPaths, copies: z.literal(true).optional() }),
   z.object({
     names: z
-      .array(z.object({ name: z.string().min(1).max(255), folder: z.literal(true).optional() }))
+      .array(
+        z.object({
+          name: z.string().min(1).max(255),
+          folder: z.literal(true).optional(),
+          picture: z.string().max(MOST_DRAGGED_PICTURE).optional(),
+        }),
+      )
       .min(1)
       .max(5000),
   }),

@@ -20,6 +20,10 @@ export type Held = {
   bag?: Bag | undefined
 }
 
+/** What the node makes a small copy of, or sends as it is. */
+export const PICTURE = /\.(avif|gif|ico|jpe?g|png|svg|webp)$/i
+/** Twice as many px as the largest icon has. */
+export const THUMB = 256
 /** The home folder of a computer, once it has said so: what belongs to no chat is in there. */
 export const homeOf = ({ view }: Place): string | undefined => view.global?.session.cwd
 

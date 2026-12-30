@@ -11,7 +11,7 @@ const SOURCE = String.raw`
  * file-drag held: prints as JSON the files that are being dragged now, by whatever app.
  * file-drag give: has files under the pointer for the next press of the mouse. The first line it reads is JSON: "paths", and
  * "copies" if they are not to be moved, or "names", each with its "name" and whether it is a "folder", for files that are
- * not here yet. It prints "ready", then "lifted" once they are dragged, and "took" or "refused" when they were let go, or
+ * not here yet, which may have a "picture" of theirs in base64. It prints "ready", then "lifted" once they are dragged, and "took" or "refused" when they were let go, or
  * cannot be had. Where those that are not here yet are to come it prints as "to" and JSON, one line for each; then it waits
  * for "done" or "failed". After "give up" nothing gets them any more. It ends with its input.
  *
@@ -20,6 +20,7 @@ const SOURCE = String.raw`
  * knows them itself: let go of there they are "refused". "away" ends that.
  */
 #import <AppKit/AppKit.h>
+#import <QuickLookThumbnailing/QuickLookThumbnailing.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 /* Nobody pressed the mouse. */
@@ -29,6 +30,11 @@ static const NSTimeInterval SHOWN = 0.05;
 /* The window is on the screen a moment after it was asked for. */
 static const NSTimeInterval LOOK = 0.02;
 static const int MOST_LOOKS = 50;
+/* What is dragged looks as in the Finder: the picture, and the name under it. */
+static const CGFloat ICON = 64, WIDE = 140, NAMED = 18, GAP = 4;
+/* Of a large pile only the first are seen, and the drag waits for their thumbnails so long in all. */
+static const NSUInteger MOST_PICTURED = 5;
+static const int64_t THUMBED_NS = 150 * NSEC_PER_MSEC;
 
 static void say(NSString *word) {
   printf("%s\n", word.UTF8String);
@@ -68,6 +74,45 @@ static int held(void) {
 
 typedef void (^Settle)(NSError *);
 
+/* What the Finder would show of a file of this computer. Nil: it was not there by then. */
+static NSImage *thumbnail(NSString *path, dispatch_time_t by) {
+  QLThumbnailGenerationRequest *request =
+      [[QLThumbnailGenerationRequest alloc] initWithFileAtURL:[NSURL fileURLWithPath:path]
+                                                         size:CGSizeMake(ICON, ICON)
+                                                        scale:2
+                                          representationTypes:QLThumbnailGenerationRequestRepresentationTypeThumbnail];
+  dispatch_semaphore_t made = dispatch_semaphore_create(0);
+  __block NSImage *image;
+  [QLThumbnailGenerator.sharedGenerator generateBestRepresentationForRequest:request
+                                                           completionHandler:^(QLThumbnailRepresentation *found, NSError *error) {
+                                                             image = found.NSImage;
+                                                             dispatch_semaphore_signal(made);
+                                                           }];
+  return dispatch_semaphore_wait(made, by) ? nil : image;
+}
+
+static NSImage *labelled(NSImage *icon, NSString *name) {
+  NSMutableParagraphStyle *middle = [NSMutableParagraphStyle new];
+  middle.alignment = NSTextAlignmentCenter;
+  middle.lineBreakMode = NSLineBreakByTruncatingMiddle;
+  NSDictionary *look = @{
+    NSFontAttributeName : [NSFont systemFontOfSize:12],
+    NSForegroundColorAttributeName : NSColor.whiteColor,
+    NSParagraphStyleAttributeName : middle,
+  };
+  return [NSImage imageWithSize:NSMakeSize(WIDE, ICON + GAP + NAMED) flipped:NO drawingHandler:^BOOL(NSRect all) {
+    CGFloat scale = MIN(ICON / icon.size.width, ICON / icon.size.height);
+    NSSize size = NSMakeSize(icon.size.width * scale, icon.size.height * scale);
+    [icon drawInRect:NSMakeRect((WIDE - size.width) / 2, NAMED + GAP + (ICON - size.height) / 2, size.width, size.height)];
+    CGFloat width = MIN(ceil([name sizeWithAttributes:look].width) + 10, WIDE);
+    NSRect pill = NSMakeRect((WIDE - width) / 2, 0, width, NAMED);
+    [NSColor.selectedContentBackgroundColor setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:pill xRadius:5 yRadius:5] fill];
+    [name drawInRect:NSInsetRect(pill, 4, 1.5) withAttributes:look];
+    return YES;
+  }];
+}
+
 @interface Under : NSView <NSDraggingSource, NSFilePromiseProviderDelegate>
 @property NSDictionary *files;
 @property NSMutableArray<Settle> *waiting;
@@ -78,6 +123,7 @@ typedef void (^Settle)(NSError *);
 @property BOOL isBack;
 @property BOOL isOver;
 @property NSPanel *panel;
+@property NSRunningApplication *before;
 @end
 
 @implementation Under
@@ -94,18 +140,27 @@ typedef void (^Settle)(NSError *);
 - (void)lift:(NSEvent *)event {
   NSMutableArray *items = [NSMutableArray array];
   NSPoint at = [self convertPoint:event.locationInWindow fromView:nil];
-  void (^add)(id<NSPasteboardWriting>, NSImage *) = ^(id<NSPasteboardWriting> writer, NSImage *icon) {
+  void (^add)(id<NSPasteboardWriting>, NSImage *, NSString *) = ^(id<NSPasteboardWriting> writer, NSImage *icon, NSString *name) {
     NSDraggingItem *item = [[NSDraggingItem alloc] initWithPasteboardWriter:writer];
-    [item setDraggingFrame:NSMakeRect(at.x - 16, at.y - 16, 32, 32) contents:icon];
+    NSImage *image = labelled(icon, name);
+    /* The pointer is in the middle of the picture. */
+    NSRect frame = NSMakeRect(at.x - WIDE / 2, at.y - NAMED - GAP - ICON / 2, image.size.width, image.size.height);
+    [item setDraggingFrame:frame contents:image];
     [items addObject:item];
   };
-  for (NSString *path in self.files[@"paths"]) add([NSURL fileURLWithPath:path], [NSWorkspace.sharedWorkspace iconForFile:path]);
+  dispatch_time_t by = dispatch_time(DISPATCH_TIME_NOW, THUMBED_NS);
+  for (NSString *path in self.files[@"paths"]) {
+    NSImage *icon = items.count < MOST_PICTURED ? thumbnail(path, by) : nil;
+    add([NSURL fileURLWithPath:path], icon ?: [NSWorkspace.sharedWorkspace iconForFile:path], path.lastPathComponent);
+  }
   for (NSDictionary *one in self.files[@"names"]) {
     UTType *type = [one[@"folder"] boolValue] ? UTTypeFolder : [UTType typeWithFilenameExtension:[one[@"name"] pathExtension]];
     if (!type) type = UTTypeData;
     NSFilePromiseProvider *promise = [[NSFilePromiseProvider alloc] initWithFileType:type.identifier delegate:self];
     promise.userInfo = one[@"name"];
-    add(promise, [NSWorkspace.sharedWorkspace iconForContentType:type]);
+    NSData *sent = one[@"picture"] ? [[NSData alloc] initWithBase64EncodedString:one[@"picture"] options:0] : nil;
+    NSImage *picture = sent ? [[NSImage alloc] initWithData:sent] : nil;
+    add(promise, picture.valid ? picture : [NSWorkspace.sharedWorkspace iconForContentType:type], one[@"name"]);
   }
   NSDraggingSession *session = [self beginDraggingSessionWithItems:items event:event source:self];
   session.animatesToStartingPositionsOnCancelOrFail = NO;
@@ -124,6 +179,7 @@ typedef void (^Settle)(NSError *);
 - (BOOL)ignoreModifierKeysForDraggingSession:(NSDraggingSession *)session { return !self.isHeldHere; }
 - (void)draggingSession:(NSDraggingSession *)session endedAtPoint:(NSPoint)point operation:(NSDragOperation)operation {
   self.isOver = YES;
+  [self.before activateWithOptions:0];
   if (self.isBack) operation = NSDragOperationNone;
   say(operation == NSDragOperationNone ? @"refused" : @"took");
   if (operation == NSDragOperationNone || !self.files[@"names"]) exit(0);
@@ -203,6 +259,10 @@ static void takeOver(Under *under) {
   [panel orderFrontRegardless];
   after(SHOWN, ^{
     if (!(NSEvent.pressedMouseButtons & 1)) refuse();
+    /* Only the drag of the app in front hears the mouse move and let go. */
+    under.before = NSWorkspace.sharedWorkspace.frontmostApplication;
+    [NSApp activateIgnoringOtherApps:YES];
+    [panel makeKeyAndOrderFront:nil];
     /* The press was in another program. The system only asks for one, and goes by the button from then on. */
     [under lift:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown
                                    location:[panel convertPointFromScreen:NSEvent.mouseLocation]
@@ -266,7 +326,7 @@ export async function buildFileDrag(program: string, identity = "-"): Promise<vo
   const source = `${program}.m`;
   mkdirSync(dirname(program), { recursive: true });
   writeFileSync(source, SOURCE);
-  await Bun.$`xcrun clang -Os -Wall -Werror -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -framework AppKit -framework UniformTypeIdentifiers -o ${program} ${source}`;
+  await Bun.$`xcrun clang -Os -Wall -Werror -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -framework AppKit -framework UniformTypeIdentifiers -framework QuickLookThumbnailing -o ${program} ${source}`;
   rmSync(source);
   const time = identity === "-" ? "--timestamp=none" : "--timestamp";
   await Bun.$`codesign --force --options runtime ${time} --sign ${identity} ${program}`.quiet();

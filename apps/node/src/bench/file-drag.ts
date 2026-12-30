@@ -80,7 +80,7 @@ const handOf = ({ generation, send }: Hand) => {
 /** `paths` are of this computer. `names`: files that come once it is known where to. */
 export type Carried =
   | { paths: string[]; copies?: true | undefined }
-  | { names: { name: string; folder?: true | undefined }[] };
+  | { names: { name: string; folder?: true | undefined; picture?: string | undefined }[] };
 /** `folder`: where files that are not here yet are to come. Without it the app does without them. */
 export type Landed = { took: boolean; folder?: string | undefined };
 

@@ -1,5 +1,13 @@
 import { attachPath } from "@veynode/chat/log"
-import { BROWSES_SINCE, type DiskCopy, type InTrash, type Params, type SameName, type Session } from "@veynode/protocol"
+import {
+  BROWSES_SINCE,
+  type DiskCopy,
+  type InTrash,
+  MOST_DRAGGED_PICTURE,
+  type Params,
+  type SameName,
+  type Session,
+} from "@veynode/protocol"
 import { type StickerKind, toast } from "@veynode/ui"
 import { atom, getDefaultStore } from "jotai"
 import { useCallback } from "react"
@@ -10,10 +18,24 @@ import { type Place, placeKey } from "../../../data/nodes"
 import { unsent } from "../../../data/unsent"
 import { useAppNavigator } from "../../../navigation"
 import { connected } from "../../../shell/connected"
+import { isMac } from "../../../shell/shortcuts"
 import { tell } from "../../../shell/tell"
 import { writingInOf } from "../chat/use-editing"
 import { canBrowse, disksOf, showNow } from "./queries"
-import { childOf, goesTo, type Held, homeOf, isCopy, nameOf, OUTSIDE, parentOf, type Spot, thingsOf } from "./where"
+import {
+  childOf,
+  goesTo,
+  type Held,
+  homeOf,
+  isCopy,
+  nameOf,
+  OUTSIDE,
+  parentOf,
+  PICTURE,
+  type Spot,
+  thingsOf,
+  THUMB,
+} from "./where"
 
 /** What this page has begun, for the tab it was begun in. How far it is, its computer tells. */
 export type Job = { id: string; on: string; tab: string | undefined; things: string; to: string }
@@ -462,7 +484,33 @@ const MOST_OUT = 5000
 export function dragSoon(held?: Held): void {
   const here = hereNow()
   if (held ? goesOut(held) : here?.view.dragsOut) void here!.node.request("disk/drag_soon", {}).catch(tell)
+  // Asked for now, they are here when the person is at the edge of the window.
+  if (held) void picturesOf(held)
 }
+
+/** Of so many of what is dragged there is a picture to see. */
+const MOST_PICTURED = 5
+const pictured = new WeakMap<string[], Promise<(Picture | undefined)[]>>()
+export type Picture = { mimeType: string; data: string }
+
+/** The small copies of those that are pictures, one place for each of the first few. */
+export function picturesOf({ from, paths }: Held): Promise<(Picture | undefined)[]> {
+  let all = pictured.get(paths)
+  if (all) return all
+  const place = placeOf(from)
+  all = Promise.all(
+    paths.slice(0, MOST_PICTURED).map(async (path) => {
+      if (!place || !canBrowse(place) || !PICTURE.test(path)) return undefined
+      const within = { width: THUMB, height: THUMB }
+      const look = await place.node.request("disk/look", { path, within }).catch(() => undefined)
+      return look?.kind === "picture" && look.data.length <= MOST_DRAGGED_PICTURE ? look : undefined
+    }),
+  )
+  pictured.set(paths, all)
+  return all
+}
+/** So long the drag waits for them: the button may be up soon. */
+const PICTURES_MS = 200
 
 /**
  * They are dragged out of the window: the system drags them on, and an app here says itself where it wants those of
@@ -481,7 +529,14 @@ export async function dragOut({ from, paths }: Held, folders: string[], tab: str
     return lifted
   }
   const id = madeId()
-  const names = paths.map((path) => ({ name: nameOf(path), ...(folders.includes(path) && { folder: true as const }) }))
+  // A Mac draws them under the pointer. It has its own of the files that are on it already.
+  const late = new Promise<never[]>((resolve) => setTimeout(resolve, PICTURES_MS, []))
+  const pictures = isMac() ? await Promise.race([picturesOf({ from, paths }), late]) : []
+  const names = paths.map((path, i) => ({
+    name: nameOf(path),
+    ...(folders.includes(path) && { folder: true as const }),
+    ...(pictures[i] && { picture: pictures[i].data }),
+  }))
   const copy = { id, from: source.device!, paths }
   let isLifted = false
   const job = { id, on: placeKey(here), tab, things: thingsOf(paths), to: here.name }

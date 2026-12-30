@@ -313,10 +313,18 @@ button[data-slot="diff-sign"] {
   & [data-slot="diff-line"] {
     grid-template-columns: var(--no) var(--no) var(--sign) minmax(0, 1fr);
   }
+  &[data-picks] [data-slot="diff-line"] {
+    grid-template-columns: var(--pick) var(--no) var(--no) var(--sign) minmax(0, 1fr);
+  }
   & > [data-far],
   & [data-slot="diff-text"] {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  /* A button would put its sign in the middle of the rows. */
+  & button[data-slot="diff-sign"] {
+    align-self: start;
+    height: 1lh;
   }
 }
 /* The first lines of a long one, when they are long themselves: no more of them than 30 rows. */

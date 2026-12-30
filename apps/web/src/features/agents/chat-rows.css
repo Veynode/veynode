@@ -133,6 +133,11 @@
   }
 }
 
+/* A folder's name stands for the chats under it: darker than a title of a group, which it is otherwise like. */
+[data-folder] [data-engraved] {
+  color: color-mix(in srgb, var(--foreground) 85%, transparent);
+}
+
 /* The button for a new chat in a folder, over its row, before the arrow. With a mouse it comes with the pointer. */
 [data-folder-row] {
   position: relative;

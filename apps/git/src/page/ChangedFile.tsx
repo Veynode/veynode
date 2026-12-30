@@ -9,6 +9,7 @@ import {
   type FileDiffModel,
   Spinner,
   useHighlightedSides,
+  useIsMobile,
 } from "@veynode/ui"
 import { type ReactNode, useCallback, useMemo } from "react"
 
@@ -150,6 +151,7 @@ type TextDiffProps = OfFile & { oldText: string | null; newText: string | null }
 function TextDiff({ path, place, now, oldText, newText, model, picks, onPick }: TextDiffProps) {
   const sides = useHighlightedSides(path, oldText, newText)
   const { under, lost, onComment } = useComments(now, path, model.lines)
+  const narrow = useIsMobile()
   return (
     <>
       <LostComments comments={lost} />
@@ -161,6 +163,7 @@ function TextDiff({ path, place, now, oldText, newText, model, picks, onPick }: 
         onPick={onPick}
         under={under}
         onComment={onComment}
+        wraps={narrow}
       />
     </>
   )

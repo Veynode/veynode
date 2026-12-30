@@ -6,6 +6,7 @@ import {
   FileDiffHeader,
   fileDiff,
   useHighlightedSides,
+  useIsMobile,
 } from "@veynode/ui"
 import { useCallback, useEffect, useMemo, useState } from "react"
 
@@ -70,6 +71,7 @@ function EditDiff({ path, oldText, newText, model }: ChatEdit & { path: string; 
       ref={showing({ path: placeOf(path, "chat"), lines: model.lines, numbered: false })}
       model={model}
       sides={useHighlightedSides(path, oldText, newText)}
+      wraps={useIsMobile()}
     />
   )
 }

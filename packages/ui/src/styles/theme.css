@@ -339,4 +339,10 @@ html.dark,
   pre {
     font-variant-ligatures: none;
   }
+  /* A little room between Chinese or Japanese and Latin letters, in titles only: it widens a text, and the heights of a
+     chat's rows are worked out without it. */
+  [data-part="title"],
+  h1:not([data-slot="response"] h1) {
+    text-autospace: normal;
+  }
 }

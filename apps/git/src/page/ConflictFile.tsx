@@ -7,6 +7,7 @@ import {
   fileDiff,
   FileDiffHeader,
   useHighlightedSides,
+  useIsMobile,
 } from "@veynode/ui"
 import { useCallback, useMemo, useState } from "react"
 
@@ -117,6 +118,7 @@ function Places({ path, ours, theirs, isMarked, names, sending, onTake }: Places
   const blocks = useMemo(() => blocksOf(model.lines), [model])
   const colors = useHighlightedSides(path, ours, theirs)
   const [chosen, setChosen] = useState<ReadonlyMap<string, Side>>(() => new Map())
+  const narrow = useIsMobile()
   const choose = (of: Block[], side: Side) =>
     setChosen((before) => new Map([...before, ...of.map(({ key }) => [key, side] as const)]))
   const left = blocks.filter(({ key }) => !chosen.has(key)).length
@@ -156,6 +158,7 @@ function Places({ path, ours, theirs, isMarked, names, sending, onTake }: Places
         sides={colors}
         versus={names}
         picks={picks}
+        wraps={narrow}
         over={(at) => (
           <Sides names={names} side={chosen.get(blocks[at]!.key)} onSide={(to) => choose([blocks[at]!], to)} />
         )}

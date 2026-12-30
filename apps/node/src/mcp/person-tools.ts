@@ -2,6 +2,7 @@ import {
   ACCENTS,
   type Appearance,
   type AskCard,
+  isFullChat,
   type LaterPrompt,
   repeatText,
   type ScheduledConfig,
@@ -118,8 +119,7 @@ export function houseTools(house: House, own: string): OwnTool[] {
 }
 
 /** Those a person sees in their list. A side chat is in a tab of another. */
-const inList = ({ chats }: House): Session[] =>
-  chats.list().filter(({ parentSessionId, run }) => parentSessionId === undefined && !run);
+const inList = ({ chats }: House): Session[] => chats.list().filter((one) => isFullChat(one) && !one.run);
 
 function listChats(house: House, own: string): OwnTool {
   return define({

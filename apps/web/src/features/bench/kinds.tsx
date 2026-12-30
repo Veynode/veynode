@@ -5,7 +5,7 @@ import type { ComponentType, ReactNode } from "react"
 import { later } from "../../shell/later"
 import { Empty } from "../../shell/Page"
 import { AppTab, OwnTab } from "./AppTab"
-import { SideChatTab } from "./chat/SideChatTab"
+import { ChatTab } from "./chat/ChatTab"
 import { homeOf } from "./disk/where"
 import { DiskTab } from "./disk/DiskTab"
 import { DetailsTab } from "./details/DetailsTab"
@@ -59,7 +59,7 @@ const contents: { [K in BenchTab["kind"]]: (tab: Tab<K>, session: Session, fromA
     <OwnTab key={`${session.id}-${tab.app}`} session={session} tab={tab} title={ownApps[tab.app].title} />
   ),
   app: (tab, session) => <AppTab key={tab.appId} session={session} tab={tab} />,
-  chat: (tab, session) => <SideChatTab key={tab.id} session={session} tab={tab} />,
+  chat: (tab, session) => <ChatTab key={tab.id} session={session} tab={tab} />,
   terminal: (tab, session) => (
     <>
       <TabTakeover session={session} tabId={tab.id} />

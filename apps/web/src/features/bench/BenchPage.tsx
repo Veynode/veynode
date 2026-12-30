@@ -1,5 +1,5 @@
 import { useMode, usePage } from "@veynode/navigation/react"
-import { isOnScreen, type Session, tabOfTakeover } from "@veynode/protocol"
+import { chatTabId, isOnScreen, type Session, tabOfTakeover } from "@veynode/protocol"
 import { Button, Notice, Spinner } from "@veynode/ui"
 import { useEffect, useRef } from "react"
 
@@ -30,8 +30,10 @@ import {
   type Path,
   sidesFor,
 } from "./split"
-import { MOVE_TO_CHAT, MOVE_TO_GLOBAL, paramOf, splitPlaces } from "./tab-menu"
+import { DELETE_CHAT, MOVE_TO_CHAT, MOVE_TO_GLOBAL, paramOf, RENAME_CHAT, splitPlaces } from "./tab-menu"
+import { useReopenedChat } from "./chat/use-reopened-chat"
 import { useBenchZone } from "./use-bench-zone"
+import { useChatsIn } from "./use-chats-in"
 import { useBenchTabs } from "./use-tabs"
 import { LeaveFull } from "./use-talk"
 
@@ -53,6 +55,8 @@ export function BenchPage(fromAbove: FromAbove) {
     (view) => front?.kind === "app" && appAskIn(view, front.appId) !== undefined,
   )
   const session = useAnySession(sessionId)
+  const chats = useChatsIn(sessionId)
+  useReopenedChat(sessionId)
   /** There is no chat and no terminal beside them: they have the page. */
   const isAlone = session?.onlyTabs !== undefined
 
@@ -121,6 +125,7 @@ export function BenchPage(fromAbove: FromAbove) {
   })
 
   const places = (id: string) => {
+    const chat = chats.find((one) => chatTabId(one.id) === id)?.id
     return [
       ...splitPlaces(bench, id, sidesOf, { ...bench, moveBelow: room.below ? bench.moveBelow : undefined }),
       ...(bench.canLeave(id)
@@ -132,6 +137,12 @@ export function BenchPage(fromAbove: FromAbove) {
             },
           ]
         : []),
+      ...(chat === undefined
+        ? []
+        : [
+            { label: RENAME_CHAT, onChoose: () => navigator.openOverlay("rename", { param: chat }) },
+            { label: DELETE_CHAT, onChoose: () => navigator.openOverlay("delete-chat", { param: chat }) },
+          ]),
     ]
   }
   // What it waits for is what the person is at. An App in front asks for itself, whoever else waits.

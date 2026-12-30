@@ -2175,6 +2175,51 @@ test("a side chat goes with its session, and with a tab that cannot come back", 
   expect((await browser()).hello.sessions).toMatchObject([{ id: second }]);
 });
 
+test("another chat of a session may do its work, and outlives its tab and the node", async () => {
+  const { ask, begin, entry } = await browser();
+  const host = await begin("one");
+  const [unused, tabId] = [
+    await ask("bench/open", { sessionId: host, kind: "chat", agent: "fake" }),
+    await ask("bench/open", { sessionId: host, kind: "chat", agent: "fake" }),
+  ];
+  const sessionId = tabId.replace("chat-", "");
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/configure", { sessionId, configId: "mode", value: "work" });
+  await ask("session/prompt", { sessionId, prompt: text("who") });
+  await entry("turn_end");
+  const { events } = await ask("session/open", { sessionId, after: 0 });
+  expect(JSON.stringify(events)).toContain("small, work");
+  await ask("bench/close", { sessionId: host, tabIds: [unused, tabId] });
+  await node.stop();
+  node = start();
+  const again = await browser();
+  expect(again.hello.sessions.filter(({ full }) => full)).toMatchObject([
+    { id: sessionId, parentSessionId: host, title: "who" },
+  ]);
+  await again.ask("bench/open", { sessionId: host, kind: "chat", chat: sessionId });
+  expect((await again.ask("session/open", { sessionId: host, after: 0 })).state.bench.tabs).toMatchObject([
+    { kind: "chat", title: "who", sessionId },
+  ]);
+  await again.ask("session/remove", { sessionId });
+  expect((await again.ask("session/open", { sessionId: host, after: 0 })).state.bench.tabs).toEqual([]);
+});
+
+test("another chat that asks has its tab again, and keeps its session from being archived", async () => {
+  const { ask, begin, entry } = await browser();
+  const host = await begin("one");
+  await ask("session/open", { sessionId: host, after: 0 });
+  await entry("turn_end");
+  const tabId = await ask("bench/open", { sessionId: host, kind: "chat", agent: "fake" });
+  const sessionId = tabId.replace("chat-", "");
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("bench/close", { sessionId: host, tabIds: [tabId] });
+  await ask("session/prompt", { sessionId, prompt: text("ask") });
+  await entry("permission");
+  const { state } = await ask("session/open", { sessionId: host, after: 0 });
+  expect(state.bench.tabs).toMatchObject([{ kind: "chat", sessionId }]);
+  await expect(ask("session/archive", { sessionId: host, archived: true })).rejects.toThrow("Another chat in it");
+});
+
 test("side chats that ask or work go with their session, and so do their agents", async () => {
   const { ask, begin, entry, until } = await browser();
   const parent = await begin("one");

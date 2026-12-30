@@ -1,6 +1,7 @@
 import { AppsContext } from "@veynode/chat"
 import { type ChatApp } from "@veynode/chat/log"
 import { useMode, usePage, useStackState } from "@veynode/navigation/react"
+import { chatTabId } from "@veynode/protocol"
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@veynode/ui"
 import { EllipsisIcon } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
@@ -50,6 +51,18 @@ export function SessionPage() {
     if (active) node.looked(sessionId)
   }, [active, node, sessionId])
 
+  // One that is in a tab of another session is to be seen there. What it asks by hand is in the address too.
+  const isIn = session?.full ? session.parentSessionId : undefined
+  useEffect(() => {
+    if (isIn === undefined || !active) return
+    const take = new URLSearchParams(navigator.getState().search).get("take")
+    navigator.to(
+      sessionPages.bench,
+      { sessionId: isIn },
+      { search: { tab: chatTabId(sessionId), ...(take !== null && { take }) }, replace: true },
+    )
+  }, [isIn, active, navigator, sessionId])
+
   // On a wide screen its tabs are under the title.
   const isWithoutTabs = active && !phone && hasOnlyTabs && !benchOpen
   useEffect(() => {
@@ -63,6 +76,8 @@ export function SessionPage() {
         <NoChat main />
       </div>
     )
+
+  if (isIn !== undefined) return <div className="h-full min-w-0 flex-1 bg-background" />
 
   const hasNoChat = session.agent === undefined
   // On a phone whose screen goes on behind an island and the home indicator, whole bars would take much of it: the title,

@@ -96,7 +96,8 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
 
   const chats = places.flatMap((place) => {
     const nameOf = new Map([...place.view.agents, ...place.view.removedAgents].map(({ id, name }) => [id, name]))
-    return place.view.sessions.map((session) => ({
+    const { sessions, sides } = place.view
+    return [...sessions, ...sides.filter(({ full }) => full)].map((session) => ({
       session,
       about: aboutChat(session, nameOf.get(session.agent ?? "") ?? "", searchedName(place)),
     }))

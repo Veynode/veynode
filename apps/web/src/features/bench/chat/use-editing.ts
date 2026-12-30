@@ -1,5 +1,5 @@
 import { putBack, type SentActions } from "@veynode/chat"
-import { EDITS_SINCE, type PromptContent, type Session } from "@veynode/protocol"
+import { EDITS_SINCE, isFullChat, type PromptContent, type Session } from "@veynode/protocol"
 import { atom, getDefaultStore, useAtom, useAtomValue } from "jotai"
 import { type RefObject, useCallback, useMemo } from "react"
 
@@ -21,15 +21,13 @@ export const useWritingIn = (sessionId: string): string =>
   useAtomValue(editingAtom).has(sessionId) ? editOf(sessionId) : sessionId
 
 /** Changes a message that was sent, in the composer, and begins other chats from one. */
-export function useEditing(
-  { id: sessionId, status, parentSessionId }: Session,
-  composer: RefObject<HTMLElement | null>,
-) {
+export function useEditing(session: Session, composer: RefObject<HTMLElement | null>) {
+  const { id: sessionId, status } = session
   const navigator = useAppNavigator()
   const { node: there, view } = usePlace(sessionId)
   const [all, setAll] = useAtom(editingAtom)
   const editing = all.get(sessionId)
-  const can = view.status === "online" && view.protocol >= EDITS_SINCE && parentSessionId === undefined
+  const can = view.status === "online" && view.protocol >= EDITS_SINCE && isFullChat(session)
   const rests = status === "idle"
 
   const set = useCallback(

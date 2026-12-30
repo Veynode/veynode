@@ -258,7 +258,10 @@ const endedNow = (): Pick<Session, "updatedAt" | "endedAt"> => {
 export class AgentSession extends BaseSession implements Correspondent {
   #program: AgentProgram;
   #offer: Offer;
+  /** Of a side chat only. */
   readonly #parent: Parent | undefined;
+  /** The session in whose tab it is, though it is a whole chat. */
+  readonly #host: (() => Beside | undefined) | undefined;
   readonly #agents: KnownAgents;
   readonly #screens: Screens;
   readonly #remote: RemoteTools;
@@ -402,10 +405,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     {
       draft,
       parent,
+      host,
       wasBeside = false,
     }: {
       draft?: { wanted: Setting[]; start?: Start | undefined };
       parent?: Parent | undefined;
+      host?: (() => Beside | undefined) | undefined;
       /** Agents of its own worked in the background when the node stopped. */
       wasBeside?: boolean;
     } = {},
@@ -414,6 +419,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#program = program;
     this.#offer = offer;
     this.#parent = parent;
+    this.#host = host;
     this.#agents = around.agents;
     this.#screens = around.screens;
     this.#remote = new RemoteTools({
@@ -1563,7 +1569,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     const { own, apps, others } = this.#screens.named;
     return {
       servers: this.servers.on().map(({ name }) => name),
-      tabs: (this.#parent?.beside() ?? this).bench.state.tabs,
+      tabs: this.#beside.bench.state.tabs,
       desktop: own && !isAside,
       apps: isAside ? [] : apps,
       isAside,
@@ -1768,7 +1774,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   runCommand(requestId: string): void {
-    this.#questions.runCommand(requestId, this.terminals);
+    this.#questions.runCommand(requestId, this.#beside.terminals);
   }
 
   giveSecret(requestId: string, secret: string): Promise<void> {
@@ -1962,6 +1968,9 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** The session its tabs are of. */
   get #beside(): Beside {
+    const host = this.#host?.();
+    // What was given for a place in this chat is its own to keep from being seen.
+    if (host) return { bench: host.bench, terminals: host.terminals, hidden: this.hidden };
     return this.#parent?.beside() ?? this;
   }
 
@@ -2925,7 +2934,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       .ask((requestId) => ({ type: "takeover", requestId, takeover }), "takeover")
       .then((answer) => {
         const isDone = answer.kind === "handed_back" && answer.done;
-        if (takeover.terminal && !isDone) this.terminals.takeBack(takeover.terminal.tabId);
+        if (takeover.terminal && !isDone) this.#beside.terminals.takeBack(takeover.terminal.tabId);
         if (answer.kind === "cancelled") return;
         if (takeover.server !== undefined && answer.kind === "handed_back")
           return this.#signedIn(takeover.server, answer.note);

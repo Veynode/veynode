@@ -5,6 +5,7 @@ import { type ReactNode, useRef } from "react"
 import { useAppNavigator } from "../../../navigation"
 import { TabIcon, titleOf } from "../look"
 import { TabCount } from "../TabCount"
+import { useChatsIn } from "../use-chats-in"
 import { lookNow } from "./sights"
 
 type Tab = { key: string; sessionId: string; tab: BenchTab; count?: number | undefined }
@@ -45,6 +46,11 @@ export function PhoneTitle({
   const isTurned = useRef(false)
   const at = tabs.findIndex(({ key }) => key === active)
   const front = tabs[at]
+  const chats = useChatsIn(about ?? "")
+  const isAsked = chats.some(
+    ({ id, status, takeover }) =>
+      (status === "waiting" || takeover) && !(front?.tab.kind === "chat" && front.tab.sessionId === id),
+  )
   return (
     <>
       <div
@@ -85,11 +91,12 @@ export function PhoneTitle({
           <Button
             variant="ghost"
             size="icon"
-            className="flex-none"
-            aria-label={`All tabs, ${tabs.length}`}
+            className="relative flex-none"
+            aria-label={`All tabs, ${tabs.length}${isAsked ? ", a chat waits for you" : ""}`}
             onClick={openGrid}
           >
             <TabCount count={tabs.length} />
+            {isAsked && <span data-state-dot="waiting" className="absolute top-1 right-1" />}
           </Button>
         </>
       )}

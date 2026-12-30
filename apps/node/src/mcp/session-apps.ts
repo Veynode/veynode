@@ -396,10 +396,13 @@ export class SessionApps {
     return about !== "app" || this.#servers.all().some((server) => isOfServer(id, server));
   }
 
-  /** An App ends with its tab, and what it asked the person goes with it. One in the conversation itself has none. */
-  keep(tabs: BenchTab[]): void {
+  /** An App ends with its tab, and what it asked the person goes with it. One in the conversation itself has none.
+   * `of`: the session with these tabs. */
+  keep(tabs: BenchTab[], of = this.#session.id): void {
     const before = this.#tabs;
-    this.#tabs = new Set(tabs.flatMap((tab) => (tab.kind === "app" ? [tab.appId] : [])));
+    this.#tabs = new Set(
+      tabs.flatMap((tab) => (tab.kind === "app" && (tab.chat ?? of) === this.#session.id ? [tab.appId] : [])),
+    );
     for (const { appId, gone } of [...this.#asked.values()])
       if (before.has(appId) && !this.#tabs.has(appId)) gone.abort();
   }

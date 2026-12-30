@@ -8,6 +8,8 @@ export const CLOSE_RIGHT = "Close tabs to the right"
 export const REOPEN = "Reopen closed tab"
 export const MOVE_TO_GLOBAL = "Move to Tabs"
 export const MOVE_TO_CHAT = "Move to chat"
+export const RENAME_CHAT = "Rename chat"
+export const DELETE_CHAT = "Delete chat"
 
 export { paramOf } from "../../shell/tab-param"
 export function tabIn(param: string | undefined): { sessionId: string; tabId: string } {

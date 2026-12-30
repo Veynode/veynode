@@ -38,10 +38,11 @@ import { keepSplit, useSplit } from "./use-split"
 type Wanted =
   | { kind: "blank" }
   | { kind: "terminal"; instead?: string | undefined; for?: "browser"; signsInTo?: string }
-  | { kind: "chat" | "details" | "files" | "desktop"; instead?: string | undefined }
+  | { kind: "chat"; agent?: string; chat?: string; instead?: string | undefined }
+  | { kind: "details" | "files" | "desktop"; instead?: string | undefined }
   | { kind: "own"; app: OwnApp; instead?: string | undefined }
   | { kind: "web"; url?: string | undefined; engine?: string | undefined; instead?: string | undefined }
-  | { kind: "app"; appId: string }
+  | { kind: "app"; appId: string; chat?: string | undefined }
   | { kind: "screen"; of: string; name: string; instead?: string | undefined }
   | { kind: "entry"; server: string; of?: string | undefined; tool: string; instead?: string | undefined }
   | { kind: "disk"; path: string; of?: string | undefined; instead?: string | undefined }

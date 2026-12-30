@@ -2,7 +2,9 @@ import {
   type BenchTab,
   canRun,
   canSend,
+  chatTabId,
   type Interrupted,
+  isFullChat,
   type NamedAgent,
   type Params,
   type PastSession,
@@ -26,7 +28,7 @@ import type { AppPageOpen } from "../mcp/open-apps";
 import { plainPath } from "../programs";
 import type { SessionRecord, SessionStore } from "../store/session-store";
 import { type AgentProgram, isInTerminal, lineOf, signInLineOf, updateAgent } from "./agents";
-import { type Around, isBusy, type SessionListener } from "./base-session";
+import { type Around, type BaseSession, isBusy, type SessionListener } from "./base-session";
 import { Global } from "./global";
 import type { Told } from "./history";
 import type { KnownAgents } from "./known-agents";
@@ -104,8 +106,16 @@ export class Sessions {
       onSession: (session) => {
         listener.onSession(session);
         this.#nameTab(session);
+        this.#showAtWork(session);
       },
-      onSideGone: (id) => this.#sessions.has(id) && this.remove(id),
+      onState: (id, state) => {
+        listener.onState(id, state);
+        if (state.bench) this.#keepAppsOf(id, state.bench.tabs);
+      },
+      onSideGone: (id) => {
+        const session = this.#sessions.get(id)?.session;
+        if (session && !this.#staysClosed(session)) this.remove(id);
+      },
     };
     const agentsOf = () => this.#agentSessions();
     const letters = new Letters(
@@ -192,8 +202,9 @@ export class Sessions {
       // Left out with the one it belongs to: a damaged file, or an agent this version does not know.
       if (!this.#sessions.has(parent) && all.includes(parent)) this.#sessions.delete(id);
       // The node stopped before the tab it was in was gone for good.
-      else if (!this.#hasTab(session)) this.remove(id);
+      else if (!this.#staysClosed(session) && !this.#hasTab(session)) this.remove(id);
     }
+    for (const [id, { bench }] of this.#sessions) this.#keepAppsOf(id, bench.state.tabs);
     // The shells of one that was left out are not known here.
     if (store.ids().every((id) => this.find(id)))
       void terminals.keep([this.global, ...this.#sessions.values()].flatMap((session) => session.terminals.ids));
@@ -241,18 +252,20 @@ export class Sessions {
     draft?: { wanted: Setting[]; start?: Start | undefined },
     wasBeside = false,
   ): AgentSession {
-    const { id, parentSessionId } = record.session;
+    const { id, parentSessionId, full } = record.session;
     const session = new AgentSession(program, this.#around, record, this.#offerOf(program.id), {
       ...(draft && { draft }),
       wasBeside,
-      ...(parentSessionId !== undefined && {
-        parent: {
-          idIn: () => this.withAgent(parentSessionId).idIn(program.id),
-          missed: () => this.withAgent(parentSessionId).missedBy(program.id),
-          files: this.#store.filesOf(parentSessionId),
-          beside: () => this.find(parentSessionId),
-        },
-      }),
+      ...(parentSessionId !== undefined && full && { host: () => this.find(parentSessionId) }),
+      ...(parentSessionId !== undefined &&
+        !full && {
+          parent: {
+            idIn: () => this.withAgent(parentSessionId).idIn(program.id),
+            missed: () => this.withAgent(parentSessionId).missedBy(program.id),
+            files: this.#store.filesOf(parentSessionId),
+            beside: () => this.find(parentSessionId),
+          },
+        }),
     });
     this.#sessions.set(id, session);
     return session;
@@ -278,6 +291,31 @@ export class Sessions {
   /** Whether a side chat still has its tab. */
   #hasTab({ id, parentSessionId = "" }: Session): boolean {
     return this.#sessions.get(parentSessionId)?.hasSideChat(id) ?? false;
+  }
+
+  /** A whole chat is there without its tab too, once something was said in it. */
+  #staysClosed({ full, title }: Session): boolean {
+    return full === true && title !== "";
+  }
+
+  /** One that waits for the person has its tab again, in a session that is in the list: nobody would see it otherwise. */
+  #showAtWork(session: Session): void {
+    const { id, title, full, parentSessionId = "", status, takeover } = session;
+    if (!full || !(isBusy(session) || takeover)) return;
+    const host = this.#sessions.get(parentSessionId);
+    if (host?.session.archivedAt !== undefined) this.archive(parentSessionId, false);
+    if (
+      (status === "waiting" || takeover) &&
+      host &&
+      !host.bench.state.tabs.some((tab) => tab.kind === "chat" && tab.sessionId === id)
+    )
+      host.bench.open(chatTab(id, title));
+  }
+
+  /** The Apps of its other chats have their tabs there, and end with them. */
+  #keepAppsOf(host: string, tabs: BenchTab[]): void {
+    for (const { session, apps } of this.#sessions.values())
+      if (session.full && session.parentSessionId === host) apps.keep(tabs, host);
   }
 
   /** The tab of a side chat has its title, once it has one. */
@@ -324,6 +362,7 @@ export class Sessions {
   archive(id: string, archived: boolean, at = Date.now()): void {
     const chat = this.withAgent(id);
     const { archivedAt } = chat.session;
+    if (archived && this.hasBusyChat(id)) throw new Error("Another chat in it is still working or waits for you");
     chat.archive(archived, at, (side) => {
       const session = this.find(side)?.session;
       return session !== undefined && (isBusy(session) || session.background === true);
@@ -331,10 +370,17 @@ export class Sessions {
     for (const { session, draft } of this.#agentSessions()) {
       if (session.startedBy !== id || draft) continue;
       const goesAlong = archived
-        ? session.archivedAt === undefined && !isBusy(session)
+        ? session.archivedAt === undefined && !isBusy(session) && !this.hasBusyChat(session.id)
         : archivedAt !== undefined && session.archivedAt === archivedAt;
       if (goesAlong) this.archive(session.id, archived, at);
     }
+  }
+
+  /** Whether one of its other chats works, or waits for the person. */
+  hasBusyChat(id: string): boolean {
+    return this.#agentSessions().some(
+      ({ session }) => session.full && session.parentSessionId === id && isBusy(session),
+    );
   }
 
   /** The agents get other tools from now on. */
@@ -352,12 +398,12 @@ export class Sessions {
     return [...this.#sessions.values()].flatMap(({ draft, session }) => (draft ? [] : [session]));
   }
 
-  /** Not in the side chats, which are in a tab of another, nor in the runs of tasks. */
+  /** Not in the side chats, nor in the runs of tasks. */
   search(
     { text, computer = "", after }: Params<"session/search">,
     signal: AbortSignal,
   ): ReturnType<typeof searchChats> {
-    const chats = this.list().filter(({ parentSessionId, run }) => parentSessionId === undefined && !run);
+    const chats = this.list().filter((one) => isFullChat(one) && !one.run);
     const namesOf = ({ agent = "" }: Session) => [this.#agents.find(agent)?.name ?? "", computer];
     return searchChats(chats, { text, after, namesOf, logOf: (id) => this.#store.logOf(id), signal });
   }
@@ -437,8 +483,7 @@ export class Sessions {
     const others = [...this.#sessions.values()]
       .filter((one) => one instanceof AgentSession)
       .filter(
-        (one) =>
-          one !== here && !one.draft && !one.session.parentSessionId && !one.session.run && one.session.cwd === cwd,
+        (one) => one !== here && !one.draft && isFullChat(one.session) && !one.session.run && one.session.cwd === cwd,
       )
       .toSorted((a, b) => b.session.updatedAt - a.session.updatedAt);
     const prompts: string[] = [];
@@ -486,7 +531,7 @@ export class Sessions {
     const tasks = this.#around.scheduled.all().filter(({ chat, next }) => chat === id && next !== undefined);
     return [
       ...(await this.withAgent(id).stays()),
-      ...sides.map(({ title }) => `the side chat “${title}”`),
+      ...sides.map(({ title, full }) => `the ${full ? "other" : "side"} chat “${title}”`),
       ...tasks.map(({ name }) => `the scheduled task “${name}”`),
     ];
   }
@@ -806,7 +851,16 @@ export class Sessions {
         return terminals.add(instead, params.for === "browser" ? this.#around.web.allowing : undefined);
       return terminals.add(instead, this.#signInLine(signsInTo, isAway));
     }
-    if (params.kind === "chat") return this.openSide(params.sessionId, params);
+    if (params.kind === "chat") {
+      if (params.agent !== undefined) return this.#openChat(session, params.agent, params.instead);
+      if (params.chat !== undefined) return this.#openAgain(session, params.chat, params.instead);
+      return this.openSide(params.sessionId, params);
+    }
+    if (params.kind === "app" && params.chat !== undefined) {
+      const { appId, chat } = params;
+      const of = this.#chatIn(session, chat);
+      return bench.open({ id: `app-${appId}`, kind: "app", appId, ...of.apps.tab(appId), chat });
+    }
     const show = (appId: string, instead?: string) =>
       bench.open({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }, instead);
     if (params.kind === "app") return show(params.appId);
@@ -817,6 +871,49 @@ export class Sessions {
       if (before) bench.change(before.id, () => ({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }));
       return show(appId, params.instead);
     });
+  }
+
+  /** One more chat of a session, in the same folder, with an agent of the person's choice. */
+  #openChat(host: BaseSession, agent: string, instead: string | undefined): string {
+    const { id: parentSessionId, cwd, folders, noFolder, parentSessionId: isInAnother, run } = host.session;
+    const program = this.#programOf(agent);
+    if (!(host instanceof AgentSession) || host.draft || isInAnother !== undefined || run)
+      throw new Error("No chat can be added here");
+    if (host.waitsForProject) throw new Error("The project of this chat is not here yet");
+    const now = Date.now();
+    const id = crypto.randomUUID();
+    const place = { cwd, ...(noFolder && { noFolder }), ...withFolders(folders) };
+    const record: SessionRecord = {
+      session: {
+        id,
+        agent,
+        parentSessionId,
+        full: true,
+        ...place,
+        title: "",
+        status: "idle",
+        createdAt: now,
+        updatedAt: now,
+      },
+      agentSessionId: null,
+      state: { config: [], commands: [], usage: null },
+    };
+    this.#store.save(record);
+    const chat = this.#add(program, record);
+    this.#listener.onSession(chat.session);
+    chat.prepare();
+    return host.bench.open(chatTab(id, ""), instead);
+  }
+
+  #chatIn(host: BaseSession, id: string): AgentSession {
+    const chat = this.withAgent(id);
+    if (!chat.session.full || chat.session.parentSessionId !== host.session.id)
+      throw new Error("This chat does not belong here");
+    return chat;
+  }
+
+  #openAgain(host: BaseSession, id: string, instead: string | undefined): string {
+    return host.bench.open(chatTab(id, this.#chatIn(host, id).session.title), instead);
   }
 
   /**
@@ -858,7 +955,7 @@ export class Sessions {
     };
     this.#store.save(record);
     this.#listener.onSession(this.#add(program, record).session);
-    const tabId = bench.open({ id: `chat-${id}`, kind: "chat", title: "Side chat", sessionId: id }, instead);
+    const tabId = bench.open({ id: chatTabId(id), kind: "chat", title: "Side chat", sessionId: id }, instead);
     if (prompt) this.withAgent(id).prompt(prompt);
     return tabId;
   }
@@ -869,8 +966,8 @@ export class Sessions {
    */
   branch(from: string, seq?: number): { session: Session; prompt: PromptContent[] } {
     const chat = this.withAgent(from);
-    const { agent = "", cwd, folders, noFolder, title, parentSessionId } = chat.session;
-    if (parentSessionId !== undefined) throw new Error("A side chat has none of its own");
+    const { agent = "", cwd, folders, noFolder, title } = chat.session;
+    if (!isFullChat(chat.session)) throw new Error("A side chat has none of its own");
     const program = this.#programOf(agent);
     const { config, commands } = chat.state;
     const { log, ...known } = seq === undefined ? chat.whole() : chat.before(seq);
@@ -1160,6 +1257,12 @@ export class Sessions {
     // It may be a run that was not over: its own end tells nobody.
     this.#around.scheduled.gone(id);
     for (const [side, { session: one }] of this.#sessions) if (one.parentSessionId === id) this.remove(side);
+    const { full, parentSessionId = "" } = session.session;
+    const host = full && this.#sessions.get(parentSessionId);
+    if (!host) return;
+    for (const tab of host.bench.all)
+      if ((tab.kind === "chat" && tab.sessionId === id) || (tab.kind === "app" && tab.chat === id))
+        host.bench.drop(tab.id);
   }
 
   /** The node starts again in a moment: what works goes on until then. */
@@ -1180,6 +1283,11 @@ export class Sessions {
     this.global.end();
   }
 }
+
+/** The tab in which another chat of a session is. */
+const chatTab = (id: string, title: string): BenchTab => ({
+  ...{ id: chatTabId(id), kind: "chat", title: title || "New chat", sessionId: id },
+});
 
 const withFolders = (folders: string[] = []): Pick<Session, "folders"> =>
   folders.length > 0 ? { folders: [...new Set(folders)] } : {};

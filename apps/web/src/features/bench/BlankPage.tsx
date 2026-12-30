@@ -20,6 +20,7 @@ import { clearedAtom, clearRecentAtom } from "./cleared"
 import type { Offer } from "./kinds"
 import type { AppOffer } from "./offered-apps"
 import type { AddChat } from "./use-add-chat"
+import type { MoreChats } from "./use-more-chats"
 import { shortAddress } from "./links"
 import { splitPath } from "./paths"
 import { foundQuery } from "./queries"
@@ -31,7 +32,13 @@ const MOST_FOUND = 8
 const MOST_PAGES = 2
 const MOST_RECENT = 5
 
-type Chosen = Offer["what"] | Omit<AppOffer, "title"> | { kind: "web"; url: string } | { kind: "file"; path: string }
+type Chosen =
+  | { kind: "chat"; agent: string }
+  | { kind: "chat"; chat: string }
+  | Offer["what"]
+  | Omit<AppOffer, "title">
+  | { kind: "web"; url: string }
+  | { kind: "file"; path: string }
 
 /** What can be opened in one session. */
 type Group = {
@@ -64,6 +71,7 @@ export function BlankPage({
   elsewhere = [],
   session,
   chats,
+  closed,
   opening,
   onOpen,
   onReopen,
@@ -72,8 +80,10 @@ export function BlankPage({
   /** What the other computers have for the chat. */
   elsewhere?: Group[]
   session?: Session
-  /** It has no chat yet, and can get one. */
+  /** The agents for its first chat, or for one more. */
   chats?: AddChat | undefined
+  /** The chats of it whose tab was closed. */
+  closed?: Pick<MoreChats, "closed" | "open"> | undefined
   /** What is on its way: an App's server may have to start first. */
   opening: Params<"bench/open"> | undefined
   onOpen: OnOpen
@@ -127,7 +137,14 @@ export function BlankPage({
     busy: chats?.adding === id,
     onClick: () => chats?.add(id),
   }))
-  const all = [...withAgents, ...choicesIn(parts), marketplace, ...choicesIn(others)]
+  const closedChats = (closed?.closed ?? []).map(({ id, agent, title, status, background, unseen }): Choice => ({
+    key: `closed ${id}`,
+    title,
+    detail: status !== "idle" || background ? "Working" : unseen ? "Done, not opened yet" : undefined,
+    icon: () => <AgentIcon agent={agent} size="row" />,
+    onClick: () => closed?.open(id),
+  }))
+  const all = [...withAgents, ...closedChats, ...choicesIn(parts), marketplace, ...choicesIn(others)]
   const { called, beside } = matching(all, said)
   const found: Choice[] =
     said === ""
@@ -188,7 +205,13 @@ export function BlankPage({
                 <Action icon={<Undo2Icon />} name={REOPEN} onClick={onReopen} />
               </Actions>
             )}
-            {withAgents.length > 0 && <Tiles title="Chat" choices={withAgents} />}
+            {withAgents.length > 0 && <Tiles title={closed ? "New chat" : "Chat"} choices={withAgents} />}
+            {closedChats.length > 0 && (
+              <section>
+                <h2>Closed chats</h2>
+                <Rows choices={closedChats} />
+              </section>
+            )}
             {only ? (
               <>
                 <Tiles title="Open" choices={only.own} />

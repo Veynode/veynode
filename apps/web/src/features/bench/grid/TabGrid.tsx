@@ -4,6 +4,7 @@ import { CheckIcon, PlusIcon, XIcon } from "lucide-react"
 import { type CSSProperties, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { BackButton } from "../../../shell/Page"
+import { ChatMark } from "../ChatMark"
 import { TabIcon, tintOf, titleOf } from "../look"
 import { paramOf } from "../tab-menu"
 import { fly } from "./flight"
@@ -308,6 +309,7 @@ function Card({
         <span>
           <TabIcon sessionId={sessionId} tab={tab} size={20} />
           <span className="truncate">{title}</span>
+          {tab.kind === "chat" && <ChatMark sessionId={sessionId} tab={tab} />}
         </span>
       </button>
       <button type="button" data-close="" aria-label={`Close ${title}`} onClick={card.onClose}>

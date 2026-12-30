@@ -11,19 +11,21 @@ import { useSight } from "./use-sight"
 
 type SessionAppProps = {
   sessionId: string
+  /** The session whose tabs are beside it, where that is another one. */
+  beside?: string | undefined
   app: ChatApp
   /** Something lies over the conversation, and goes first. */
   onLeave?: (() => void) | undefined
 }
 
 /** An App in a session's conversation, which leads to its tab in the bench. The last one runs in its place. */
-export function SessionApp({ sessionId, app, onLeave }: SessionAppProps) {
-  const { panes, open } = useBenchTabs(sessionId)
+export function SessionApp({ sessionId, beside = sessionId, app, onLeave }: SessionAppProps) {
+  const { panes, open } = useBenchTabs(beside)
   const inTalk = use(AppInTalkContext)
   const closeInTalk = useSetAtom(closeInTalkAtom)
   const onOpen = () => {
     onLeave?.()
-    open({ kind: "app", appId: app.id })
+    open({ kind: "app", appId: app.id, ...(beside !== sessionId && { chat: sessionId }) })
   }
   if (inTalk?.app.id === app.id)
     return <InTalk {...inTalk} sessionId={sessionId} onOpen={onOpen} onClose={() => closeInTalk(app.id)} />

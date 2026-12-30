@@ -10,6 +10,7 @@ import {
   type FileContent,
   type FileListing,
   type FoundFiles,
+  isFullChat,
   type NamedAgent,
   type Params,
   type PermissionOption,
@@ -215,7 +216,7 @@ export abstract class BaseSession {
       log: (entry: SessionEntry) => this.log(entry),
     };
     // A side chat has no Details to take it back in: there it ends with the node or with the tab.
-    const isSide = record.session.parentSessionId !== undefined;
+    const isSide = !isFullChat(record.session);
     this.allowances = new Allowances(() => this.tellAllowed(), isSide ? undefined : kept);
     this.apps = new SessionApps(servers, {
       id,

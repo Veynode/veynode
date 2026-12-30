@@ -651,7 +651,8 @@ const requestSchemas = {
       engine: z.string().max(100).optional(),
       instead,
     }),
-    z.object({ sessionId, kind: z.literal("app"), appId }),
+    /** `chat`: the `full` one beside this session that brought it. */
+    z.object({ sessionId, kind: z.literal("app"), appId, chat: sessionId.optional() }),
     /**
      * One of a server's `entries`: its tool is called, without arguments, and the tab is there when that is done. With
      * `file`, a path, one of its `opens`: that App is given the file, and takes the place of one that shows it already.
@@ -679,7 +680,18 @@ const requestSchemas = {
       signsInTo: z.string().optional(),
       start: terminalStart.optional(),
     }),
-    z.object({ sessionId, kind: z.literal("chat"), instead, prompt: prompt.optional() }),
+    /**
+     * A side chat, which begins with `prompt`. With `agent` one more chat of the session, for that agent, and with `chat`
+     * one of those whose tab was closed. Both since `MORE_CHATS_SINCE`.
+     */
+    z.object({
+      sessionId,
+      kind: z.literal("chat"),
+      instead,
+      prompt: prompt.optional(),
+      agent: z.string().optional(),
+      chat: sessionId.optional(),
+    }),
   ]),
   "bench/close": z.object({ sessionId, tabIds: z.array(z.string()).min(1) }),
   /** `to`: its place among the tabs once it is there. `all`: also among those that are `newer`, which older pages do not see. */

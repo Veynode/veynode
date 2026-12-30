@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 138;
+export const PROTOCOL_VERSION = 139;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -84,6 +84,8 @@ export const EDITORS_SINCE = 136;
 export const TERMINAL_TABS_SINCE = 137;
 /** Since when a session can begin empty (`session/open_empty`), and `session/agent` adds a chat to one that has none. */
 export const EMPTY_SESSIONS_SINCE = 138;
+/** Since when a session can have more than one chat: see `Session.full`. */
+export const MORE_CHATS_SINCE = 139;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;

@@ -5,6 +5,7 @@ import { PlusIcon } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 
 import { placeKey } from "../../data/nodes"
+import { ChatMark } from "./ChatMark"
 import { dropsAt, opensAt } from "./disk/held"
 import { useOpenFiles } from "./disk/use-open-files"
 import { NotSaved } from "./file/NotSaved"
@@ -75,7 +76,12 @@ export function TabBar({
               count,
               drop: dropOf(sessionId, tab),
               onKeep: tab.kind === "file" && tab.preview ? () => keepFile(sessionId, tab) : undefined,
-              mark: tab.kind === "file" && <NotSaved sessionId={sessionId} path={tab.path} />,
+              mark:
+                tab.kind === "file" ? (
+                  <NotSaved sessionId={sessionId} path={tab.path} />
+                ) : (
+                  tab.kind === "chat" && <ChatMark sessionId={sessionId} tab={tab} isFront={key === strip.active} />
+                ),
             }))}
           >
             {add}

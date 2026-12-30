@@ -7,6 +7,7 @@ import { BlankPage } from "./BlankPage"
 import { diskOf, offered, screenOf } from "./kinds"
 import { appsFrom, offeredApps, placesBeside } from "./offered-apps"
 import { useAddChat } from "./use-add-chat"
+import { useMoreChats } from "./use-more-chats"
 
 type BlankBesideProps = { session: Session } & Pick<ComponentProps<typeof BlankPage>, "opening" | "onOpen" | "onReopen">
 
@@ -47,12 +48,15 @@ export function BlankBeside({ session, ...blank }: BlankBesideProps) {
   })
   // With things of others beside them it has to be said whose these are, too.
   const isAlone = elsewhere.every(({ offers, apps }) => offers.length + apps.length === 0)
+  const first = useAddChat(session)
+  const more = useMoreChats(session, blank.opening, blank.onOpen)
   return (
     <BlankPage
       {...blank}
       groups={[isAlone ? own : { ...own, place }]}
       session={session}
-      chats={useAddChat(session)}
+      chats={first ?? more}
+      closed={more}
       elsewhere={elsewhere}
     />
   )

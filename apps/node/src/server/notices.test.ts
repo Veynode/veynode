@@ -119,6 +119,15 @@ test("a side chat asks in the name of its chat, and does not say that it is done
   expect(told).toEqual(["p asks: Waits for you: rm -r dist"]);
 });
 
+test("another chat of a session speaks for itself, also when it is done", () => {
+  const other = { parentSessionId: "p", full: true } as const;
+  become({ ...other, status: "running" });
+  become({ ...other, said: "Written" });
+  jest.advanceTimersByTime(3000);
+  expect(told).toEqual(["s done: Written"]);
+  expect(isUnseen()).toBe(true);
+});
+
 test("only what is to be done by hand says where that is, and not while another question comes first", () => {
   const takeover = { requestId: "t", task: "Sign in", reason: "", until: "" };
   become({ takeover, asking: { requestId: "t", at: 0, text: "Sign in" } });

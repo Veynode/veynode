@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import { AppsContext, type RowParts, StepsDialog } from "@veynode/chat"
 import { atRest, type ChatApp, type Timeline } from "@veynode/chat/log"
 import { type OverlayComponent, PageProvider, useMode, useStackState } from "@veynode/navigation/react"
-import type { Session } from "@veynode/protocol"
+import { isFullChat, type Session } from "@veynode/protocol"
 import { DialogHeader, DialogTitle, Spinner } from "@veynode/ui"
 import { useCallback, useMemo } from "react"
 
@@ -82,7 +82,7 @@ function Steps({ session, line, close }: { session: Session; line: string; close
   )
   const own = { ...useRowParts(session), line, onAsked: close }
   const openFile = useOpenFile(session, parentSessionId)
-  const drawApp = (app: ChatApp) => <SessionApp sessionId={chat} app={app} onLeave={close} />
+  const drawApp = (app: ChatApp) => <SessionApp sessionId={chat} beside={parentSessionId} app={app} onLeave={close} />
   return (
     <div
       className="contents"
@@ -93,7 +93,7 @@ function Steps({ session, line, close }: { session: Session; line: string; close
       })}
     >
       {/* A side chat draws none in its talk either. */}
-      <AppsContext value={parentSessionId === undefined ? drawApp : null}>
+      <AppsContext value={isFullChat(session) ? drawApp : null}>
         <AppLooks sessionId={chat}>
           <StepsDialog
             {...own}

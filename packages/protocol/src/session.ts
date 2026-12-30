@@ -148,11 +148,23 @@ export type Session = {
   pinnedAt?: number | undefined;
   /** A side chat of that session: it is in a tab there, and in no list. */
   parentSessionId?: string;
+  /**
+   * No side chat, but one more chat of that session: it has an agent of its own choice, works as any other, and stays when
+   * its tab is closed. Since `MORE_CHATS_SINCE`.
+   */
+  full?: true | undefined;
   /** The agent of that chat began it, to give it work. That one may be gone. */
   startedBy?: string | undefined;
   /** A run of that scheduled task: it is in no list either, until the person goes on with it. */
   run?: { task: string } | undefined;
 };
+
+/** Whether it is a chat of its own, and not only a question beside another. */
+export const isFullChat = ({ parentSessionId, full }: Pick<Session, "parentSessionId" | "full">): boolean =>
+  parentSessionId === undefined || full === true;
+
+/** The id of the tab in which a chat is beside another. */
+export const chatTabId = (sessionId: string): string => `chat-${sessionId}`;
 
 /** What a session waits for, short enough for a list: of several questions the oldest. All of it is in its log. */
 export type Asking = {
@@ -426,9 +438,9 @@ type AnyTab =
     }
   /** One of the Apps that come with Veynode. Its id is its name. */
   | { id: string; kind: "own"; app: OwnApp }
-  /** `server`: as in `AppCall`. */
-  | { id: string; kind: "app"; appId: string; title: string; server: string }
-  /** `sessionId`: the side chat in it, a session with this one as its parent. */
+  /** `server`: as in `AppCall`. `chat`: the one that brought it, where that is a `full` one in a tab of this session. */
+  | { id: string; kind: "app"; appId: string; title: string; server: string; chat?: string | undefined }
+  /** `sessionId`: the chat in it, a session with this one as its parent. */
   | { id: string; kind: "chat"; title: string; sessionId: string }
   /**
    * `ended`: its shell ended as soon as it had started. Another starts when the person asks for it. `cwd`: its folder,
@@ -447,7 +459,8 @@ export const canMove = ({ kind }: BenchTab): boolean =>
   kind === "screen";
 
 /** Whether it can go there now. A sign-in stays where no agent is, which would have the tab beside its session. */
-export const canSend = (tab: BenchTab): boolean => canMove(tab) && !(tab.kind === "web" && tab.signIn);
+export const canSend = (tab: BenchTab): boolean =>
+  canMove(tab) && !(tab.kind === "web" && tab.signIn) && !(tab.kind === "app" && tab.chat !== undefined);
 
 /** `over`: it came to nothing, or another one took its place. There is no page any more then, nor once it is done. */
 export type TabSignIn = { server: string; is: "going" | "done" | "over" };

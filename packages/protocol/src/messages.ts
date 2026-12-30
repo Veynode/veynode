@@ -24,6 +24,7 @@ import type {
   NamedAgent,
   SignInPage,
   Bench,
+  BenchTab,
   ContextReport,
   GlobalTabs,
   LaterPart,
@@ -157,6 +158,7 @@ export type Results = {
   "bench/move": null;
   "bench/go": null;
   "bench/keep": null;
+  "bench/list": BenchTab[];
   "bench/reopen": string;
   /** The id of the tab there. */
   "bench/send": string;

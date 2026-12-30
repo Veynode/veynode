@@ -296,6 +296,7 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
       bench.keep(params.tabId);
       return null;
     },
+    "bench/list": ({ sessionId }) => sessions.get(sessionId).bench.state.tabs,
     "bench/keep": (params) => {
       sessions.get(params.sessionId).bench.keep(params.tabId);
       return null;

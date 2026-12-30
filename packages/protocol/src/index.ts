@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 148;
+export const PROTOCOL_VERSION = 149;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -164,3 +164,5 @@ export const PLAN_TABS_SINCE = 144;
 export const TASK_DETAILS_SINCE = 145;
 /** Since this a Windows can be set up to be unlocked from afar. */
 export const UNLOCK_SINCE = 147;
+/** Since when the tabs of a session can be asked for without opening it: `bench/list`. */
+export const TAB_LIST_SINCE = 149;

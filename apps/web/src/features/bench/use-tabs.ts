@@ -64,7 +64,8 @@ const KINDS: Record<BenchTab["kind"], true> = {
   terminal: true,
 }
 /** Not a kind that only a newer Veynode, on another computer, has. */
-const isShown = (tab: BenchTab) => Object.hasOwn(KINDS, tab.kind) && (tab.kind !== "own" || OWN_APPS.includes(tab.app))
+export const isShown = (tab: BenchTab) =>
+  Object.hasOwn(KINDS, tab.kind) && (tab.kind !== "own" || OWN_APPS.includes(tab.app))
 
 /** How many tabs are beside a session. */
 export const useTabCount = (sessionId: string) =>

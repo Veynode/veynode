@@ -2,4 +2,5 @@
 export * from "./reasoning"
 export * from "./response"
 export { responseBlocksWithPaths } from "./response-blocks"
+export { lacksDiagrams, useDiagramWait } from "./use-diagram-wait"
 export { lacksMath, useMathWait } from "./use-math"

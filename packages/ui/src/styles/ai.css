@@ -279,6 +279,31 @@
   outline-offset: -2px;
   border-radius: var(--corner-inner);
 }
+/* A diagram, on the panel of an answer's code. A wide one gets smaller, but not past reading it: then it scrolls. */
+[data-slot="diagram"] {
+  border-radius: var(--corner-notice);
+  background: var(--surface);
+}
+[data-slot="diagram-room"] {
+  overflow-x: auto;
+  padding: 12px;
+  scrollbar-width: thin;
+
+  img {
+    display: block;
+    margin-inline: auto;
+    width: var(--natural);
+    max-width: 100%;
+    min-width: calc(var(--natural) * 0.6);
+    height: auto;
+  }
+}
+/* There the button to copy is always seen: it has a line of its own, over nothing of the diagram. */
+@media (hover: none) {
+  [data-slot="diagram-room"] {
+    padding-top: 44px;
+  }
+}
 /* A flag of a command stays in one piece (CommandWords), as far as a line is long enough. */
 [data-slot="command-flag"] {
   display: inline-block;
@@ -293,7 +318,8 @@
   opacity: 0;
   transition: opacity var(--dur-tint) var(--ease-out);
 }
-:is([data-slot="terminal"], [data-slot="code-block"], [data-slot="response-table"]):hover [data-slot="copy-button"],
+:is([data-slot="terminal"], [data-slot="code-block"], [data-slot="response-table"], [data-slot="diagram"]):hover
+  [data-slot="copy-button"],
 [data-slot="copy-button"]:focus-visible {
   opacity: 1;
 }

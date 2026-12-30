@@ -375,22 +375,22 @@ html[data-pressed] :where(a, button):focus-visible {
 /* Icons inside running text, in em so that they follow its size (the table in README.md). What is seen of one is
    `--mention-icon`; each kind fills another part of its box, so each gets a box of its own. */
 :root {
-  --mention-icon: 1.25em;
+  --mention-icon: 1.45em;
   --mention-gap: 0.25em;
   /* A sticker, with the white around it, and the picture of an app or a site: they leave a rim empty. */
-  --mention-sticker: 1.6em;
+  --mention-sticker: 1.85em;
   /* A line icon draws 20 of its 24. */
-  --mention-line: 1.375em;
+  --mention-line: 1.6em;
   /* An agent's mark reaches its edges, and is solid. */
-  --mention-mark: 1.125em;
+  --mention-mark: 1.3em;
   /* How far the ground of a name goes beyond it, on both sides. */
   --mention-pad: 0.2em;
 }
 /* The @ of a name, as wide as an icon and the gap behind it: a field can only be told so by a font. This one has
-   nothing but an @ in the middle of 1.5em (`--mention-icon` and `--mention-gap`), drawn for it. */
+   nothing but an @ in the middle of 1.7em (`--mention-icon` and `--mention-gap`), drawn for it. */
 @font-face {
   font-family: "Mention Sign";
-  src: url("data:font/woff2;base64,d09GMgABAAAAAAKEAAoAAAAABBgAAAI6AAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAANAqDPIMrATYCJAMICwYABCAFbwcgG08DIJ6HsWNiRlJ2zuw7QhDUWtmzO8/EjpAshCSQTFzqXMiFHSpWiDNwukZd3bm/f7j4geSBZAUY6HmipV+gqmLPK+zwvz9V38vaGMBFEsQxKRfLBkt8tj3vFaRGH6gXLNHyVre5GeVTIBhpV6f0j+jGuWKLERLzCjAHEvNccvWLMoZ1h99Q8kXQEHRyRzYIXBOJr4EERZ+rFC/UDQRA4gByogFvIIV05/X+nLDypyjLzGqxGEEAeTQsDMOypClUCkYYxqSS2y8tLCwuLi/PBnhHOI7nfd+u1UqjipKSoqKysiwQTddl2ak3hmmaBBCeUxQEISY+tG3rpTgOw4JqmiSZ83JDVVUEyMd1HcfpsSdhGEo+CKKoqFkWRS0QUQoKCjBeAxb0XJFQco3fS2GAKLrhHLD5X3n6VezQxQdPXn7u/oXFnP/lJuttrN3yfebBa9/hk1effv3tvdt3jWsXNmaGCzzuu5mPpkzWYWXXg49U4wkVWje4OTXU4PY7WfFh2/hKSr5kVwwm8S1zm5tzLfFJw4pfyyi+YrzxzLF5errZ8bnRbiyXFzm8o6RL59kX7sGuK2Hvs52OpXaWu4/af+wRwOOP/ahr2VIBgAAEPHhmv82m/M1U198BvOV+cx+ITEXutCeAjpYYv5vSODdAEJkVggz+oQuMnovMUcOAHFewQZJ8xSSwhG2jYaKgn0gzBK44cNKwJqL6KaynS37rIlNFD6NMM8AYbuNLg2JfU08Pf3yGYTqYRMcAAAA=")
+  src: url("data:font/woff2;base64,d09GMgABAAAAAAJ4AAoAAAAABBgAAAItAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAANAqDPIMrATYCJAMICwYABCAFbwcgG08DII7RJ8s19cTjE8cVEg99+/3uzO5XRKTSqbzTwVui9V/Sa0izTvZM9IF5tZ3It5ngCEahf1aSK1R/93+q3mVtDGAIg5xNcwHGRxdQQWL0gfqCJVregmzTGeFTIBhoV6f0j0q3iXGgo3J7wAMAlg2fsg+h2DvAF6RtQhKKaJ5OCE3VtqHCGJv/f27+rwQUTtSFLV6huIbL812Zol0mEpnc9HJzcwIHcEGDRSKRSoVGwdPVcHR0JrlbQ0ICAoKCwsK8BGxHZDK53G43e3u7h4cHBwcGhoZ6CtFotUqlOSIeT6dTCSie02g4HEGSWGw2692dnR0dXbVGo1BI2OBytVqlgPq4Xs/nixMFAoNB4+Lg4OTkpjOZRKJ8AMxSuEyBzW/BMTPSqKORju8V8cA4DJZ87D9i/tVSvnp69fx5+Thq8/5dTyeNW6g17x6jb5KK2c3r36f3h9v77ullb2OFP/98yOO8Hj2iDT1UTUFpM5DmrKyvvjye+zgb/jGA2nD2Q0g7j9G2zOa+vuZMG7rtlPojnTdQvTeMjIaGDMZN77gzTF9k8gSqS3mLdzyV1ari3S3mMdwDPK1bxpELvlzOvxgxbnkh/oFAcOcxfZlN9vjDlPIB74m8w/ABuAAlIxH5hCILvXeTdkcJArjQCBhlt2EJBFILtJ/4VO1fMYdxjl3qGZSLOhCWzTGnSXvdT04/nf9bFxmIVKhKg1LVwk7iwrC4i1PIjzeqkKsOnAMAAAA=")
     format("woff2");
   unicode-range: U+40;
 }
@@ -411,14 +411,13 @@ html[data-pressed] :where(a, button):focus-visible {
   background: color-mix(in srgb, var(--mention-tint) 22%, transparent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--mention-tint) 22%, transparent);
 }
+/* In the blue of what was sent, its colour is on white, or it would not be seen. */
 [data-slot="bubble"][data-variant="default"] [data-slot="mention"][data-tinted] {
-  background: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--mention-tint) 38%, var(--primary-foreground)) 26%,
-    transparent
-  );
-  box-shadow: 0 0 0 2px
-    color-mix(in srgb, color-mix(in srgb, var(--mention-tint) 38%, var(--primary-foreground)) 26%, transparent);
+  padding: 0 4px 0 2px;
+  background: color-mix(in srgb, var(--mention-tint) 24%, #fff);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mention-tint) 24%, #fff);
+  color: color-mix(in srgb, var(--mention-tint) 42%, #000);
+  font-weight: 600;
 }
 [data-slot="mention"][data-plain] {
   padding: 0;

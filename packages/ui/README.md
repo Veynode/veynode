@@ -92,7 +92,7 @@ The size is what is given to the icon (its box). Stickers leave a rim of their b
 
 | Where | Sticker | Line icon | Agent's mark |
 | --- | --- | --- | --- |
-| Inside running text (a name after an @, in a bubble and in the composer) | 1.6em | 1.375em | 1.125em |
+| Inside running text (a name after an @, in a bubble and in the composer) | 1.85em | 1.6em | 1.3em |
 | Rows of a card (`size="row"`) | 38 | 20 before the words, 16 after | 28 |
 | Rows of the sidebar and of a task | 24, on a phone 32 | 16 | |
 | Menus, pickers, tabs, breadcrumbs, search results | 20 | 16 | 20 |
@@ -102,7 +102,7 @@ The size is what is given to the icon (its box). Stickers leave a rim of their b
 | A card that asks | 40 | | 40 |
 | A page or an empty place that is about one thing | 88, a file's preview 128 | | |
 
-Inside text the sizes are the variables `--mention-*` of `styles/components.css`, so that they follow the text: what is seen is about `--mention-icon` (1.25em), and `--mention-gap` (0.25em) is between it and the name. A flat drawing, such as a Mac mini, is scaled up there. Never pass another size for one of them: the styles set it.
+Inside text the sizes are the variables `--mention-*` of `styles/components.css`, so that they follow the text: what is seen is about `--mention-icon` (1.45em), and `--mention-gap` (0.25em) is between it and the name. A flat drawing, such as a Mac mini, is scaled up there. Never pass another size for one of them: the styles set it.
 
 ## Motion: CSS or Motion
 

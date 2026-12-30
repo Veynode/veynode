@@ -51,7 +51,7 @@
 [data-chat-row] [data-part="uses"] {
   transition: opacity var(--dur-tint) var(--ease-out);
 }
-[data-chat-row] [data-part="age"] {
+[data-chat-row] [data-part="when"] {
   min-width: 20px;
   text-align: right;
 }

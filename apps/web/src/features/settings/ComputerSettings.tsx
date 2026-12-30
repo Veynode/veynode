@@ -10,6 +10,7 @@ import {
   SUGGESTS_SINCE,
 } from "@veynode/protocol"
 import {
+  agoOf,
   Button,
   PageRow,
   Select,
@@ -233,9 +234,7 @@ function whyOf({ by, last }: Route, isOffHere: boolean): string | undefined {
   if (isOffHere) return "Direct is off on this computer"
   if (!last || last.was === "quiet" || (last.was === "none" && by === "straight"))
     return by === "relay" ? "Direct while there is much to send" : undefined
-  const minutes = Math.floor(last.ago / 60_000)
-  const ago = minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`
-  return `${LAST[last.was]} ${ago}`
+  return `${LAST[last.was]} ${agoOf(Date.now() - last.ago)}`
 }
 
 /** How this computer is reached, and whether that may be without the relay. */

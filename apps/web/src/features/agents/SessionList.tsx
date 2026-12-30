@@ -1,7 +1,6 @@
 import type { Session } from "@veynode/protocol"
 import { Link, useMode, useStackState } from "@veynode/navigation/react"
 import {
-  ageOf,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -131,28 +130,6 @@ type Hands = {
   archive: (session: Session) => Promise<boolean>
 }
 
-/** Advances once a minute while visible, so compact relative ages stay current without per-row timers. */
-function useMinute(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!active) return
-    let timer: ReturnType<typeof setInterval> | undefined
-    const sync = () => {
-      clearInterval(timer)
-      if (document.visibilityState !== "visible") return
-      setNow(Date.now())
-      timer = setInterval(() => setNow(Date.now()), 60_000)
-    }
-    sync()
-    document.addEventListener("visibilitychange", sync)
-    return () => {
-      clearInterval(timer)
-      document.removeEventListener("visibilitychange", sync)
-    }
-  }, [active])
-  return now
-}
-
 /**
  * The agents' sessions on all computers, by the folder they work in. The newest folder comes first, and in it the chat that
  * was done last, until the person drags them into another order. Those that are pinned are together before all folders.
@@ -160,7 +137,6 @@ function useMinute(active: boolean): number {
 export function SessionList() {
   const { places, sessions } = useNodes()
   const wide = useMode() !== "stack"
-  const now = useMinute(wide)
   const open = useStackState().stack.find(isSession)?.params.sessionId
   const linkTo = useSessionLink()
   const [order, setOrder] = useAtom(orderAtom)
@@ -330,7 +306,6 @@ export function SessionList() {
               }
               list={list}
               layout={layout}
-              now={now}
               hands={hands}
               linkTo={linkTo}
               used={used}
@@ -379,8 +354,6 @@ function FolderGroup(props: {
   list: RefObject<HTMLUListElement | null>
   /** Another one: the rows were laid out again. */
   layout: string
-  /** Current minute timestamp for compact relative ages. */
-  now: number
   hands: Hands
   linkTo: ReturnType<typeof useSessionLink>
   used: Map<string, Place>
@@ -462,7 +435,7 @@ function FolderGroup(props: {
                   folder: folder.key,
                   // Its own page says it, when that is beside the list.
                   uses: props.open === session.id ? undefined : props.used.get(session.id),
-                  age: session.updatedAt > 0 ? ageOf(session.updatedAt, props.now) : undefined,
+                  when: session.updatedAt > 0 ? whenOf(session.updatedAt) : undefined,
                   layout,
                 }))}
                 samples={samples}
@@ -508,7 +481,7 @@ const SessionRow = memo(function SessionRow(props: {
   /** The computer that its agent uses, or has no permission for. */
   uses: Place | undefined
   /** Compact relative time since last update, shown at rest on desktop. */
-  age: string | undefined
+  when: string | undefined
   folder: string
   /** How many are in its list. */
   count: number
@@ -517,7 +490,7 @@ const SessionRow = memo(function SessionRow(props: {
   hands: Hands
   linkTo: ReturnType<typeof useSessionLink>
 }) {
-  const { session, node, online, isHeld, open, uses, age, folder, hands, linkTo } = props
+  const { session, node, online, isHeld, open, uses, when, folder, hands, linkTo } = props
   const phone = useMode() === "stack"
   // What it does now, nobody knows without the node. For a moment it stays, so that no row changes.
   const mark = isHeld ? markOf(session, open ? session.id : undefined) : undefined
@@ -532,7 +505,7 @@ const SessionRow = memo(function SessionRow(props: {
   const canMore = !phone && !canTick && !renaming && !isBlocked && !uses && !isActiveState
   const isMenuOpen = canMore && menuOpen
   const hasAction = canTick || canMore
-  const showAge = !phone && !renaming && !uses && !isActiveState && age !== undefined
+  const showWhen = !phone && !renaming && !uses && !isActiveState && when !== undefined
   const lift = useLift({
     axis: "y",
     within: props.list,
@@ -657,10 +630,10 @@ const SessionRow = memo(function SessionRow(props: {
             className="text-muted-foreground"
             aria-label={`Uses ${uses.isHere ? "this computer" : uses.name}`}
           />
-        ) : showAge ? (
+        ) : showWhen ? (
           <span data-part="meta">
             {mark === "done" && <span data-state-dot="done" role="img" aria-label={markWords.done} />}
-            <span data-part="age">{age}</span>
+            <span data-part="when">{when}</span>
           </span>
         ) : (
           <StatusMark mark={mark} />

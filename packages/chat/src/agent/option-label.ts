@@ -16,6 +16,10 @@ export function labelOf(name: string, command?: string): string {
   return `Always allow ${repeats ? "commands like this" : scope}`
 }
 
+/** A plain yes and no are worded as everywhere else in the app, whichever words the agent has for them. */
+const YES = ["Yes", "Allow"]
+const NO = ["No", "Reject", "Deny"]
+
 /** So long a word fits into half of a card on a phone. */
 const SHORT = 14
 
@@ -32,9 +36,15 @@ export type Answers = {
 export function answersOf(options: PermissionOption[], command?: string): Answers {
   const main = options.find(({ kind }) => kind === "allow_once") ?? options[0]
   const place = (option: PermissionOption) => (option === main ? 2 : option.kind === "allow_always" ? 0 : 1)
+  const isYes = ({ kind, name }: PermissionOption) => kind === "allow_once" && YES.includes(name)
+  const isNo = ({ kind, name }: PermissionOption) => kind === "reject_once" && NO.includes(name)
+  // Only as a pair: a lone "No" stands beside sentences that begin with "Yes".
+  const isPlain = options.some(isYes) && options.some(isNo)
+  const wordOf = (option: PermissionOption) =>
+    isPlain && isYes(option) ? "Allow" : isPlain && isNo(option) ? "Deny" : labelOf(option.name, command)
   const shown = options
     .toSorted((a, b) => place(a) - place(b))
-    .map((option) => ({ option, label: labelOf(option.name, command), isMain: option === main }))
+    .map((option) => ({ option, label: wordOf(option), isMain: option === main }))
   const apart = options.filter((option) => place(option) === 0).length
   const others = shown.slice(apart)
   return { shown, apart, isPair: others.length <= 2 && others.every(({ label }) => label.length <= SHORT) }

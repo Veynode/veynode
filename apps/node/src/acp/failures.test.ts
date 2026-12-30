@@ -5,7 +5,17 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { failureIn, failureOf, isUnanswered, NotStarted, onceMore, retryIn, wantsSignIn } from "./failures";
+import {
+  forWantOfMemory,
+  KILLED,
+  failureIn,
+  failureOf,
+  isUnanswered,
+  NotStarted,
+  onceMore,
+  retryIn,
+  wantsSignIn,
+} from "./failures";
 import { Log } from "./log";
 
 const meta = (category: string, actions: string[] = [], severity = "error") => ({
@@ -83,4 +93,15 @@ test("the same is asked once more, all of it, until something was done of it", (
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("a turn that failed while Linux ended a process for want of memory says so", () => {
+  const lost = { kind: "connection", agent: "A", words: "The connection was lost" } as const;
+  const killed = { kind: "stopped", agent: "A", words: KILLED } as const;
+  expect(forWantOfMemory(lost, "A", 3, 4)).toEqual(killed);
+  expect(forWantOfMemory("gone", "A", 0, 1)).toEqual(killed);
+  expect(forWantOfMemory(lost, "A", 3, 3)).toBe(lost);
+  expect(forWantOfMemory(lost, "A", undefined, undefined)).toBe(lost);
+  const limit = { kind: "limit", agent: "A" } as const;
+  expect(forWantOfMemory(limit, "A", 3, 4)).toBe(limit);
 });

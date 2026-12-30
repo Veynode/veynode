@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { version } from "../package.json";
-import { type Command, readCommand, Usage } from "./main/arguments";
+import { type Command, Failed, readCommand, Usage } from "./main/arguments";
 import type { Here } from "./main/background";
 import { isInstalled, itself } from "./programs";
 import { linkKey } from "./store/link-key";
@@ -19,6 +19,7 @@ const HELP = `Usage: vn <command>
   desktop     Open it in a window of its own, for which it gets Electron the first time
   login       Put this computer in your account
   logout      Take it out of your account (-y: do not ask)
+  chat        The chats of this computer: list them, begin one, write to one
   uninstall   Take it out of your account, stop it for good, and say how to remove it (-y: do not ask)
     --erase   and delete your chats and all else that it keeps on this computer
   version     Which version this is
@@ -36,7 +37,24 @@ vn start
   --gateway-port N     its port, else 11480
   --gateway-url URL    where others reach it: an https address that leads to that port
 
-It ends with 0 when it is done, 1 when that failed, 2 when the command is wrong, and 3 when status finds it not running.`;
+vn chat [list]             the chats, the newest first (--all: the archived too, --json)
+  new "what to do"         begin one, and say its id
+    --agent ID             else the one of your newest chat
+    --cwd FOLDER           else the folder you are in
+    --model ID, --mode ID  as the agent calls them
+  send ID "what to say"    write to it
+  show ID                  what was said last (--json)
+  answer ID [CHOICE]       what it asks to be allowed; without CHOICE, the choices
+  stop ID                  stop what it is doing
+  archive ID               put it away
+  --on COMPUTER            another of your computers, by its name. new then finds the project of this folder there,
+                           or takes --cwd as a folder there
+The chats of all your computers that are connected are listed, and found by their id; --on looks at one only.
+ID may be its beginning. Without the words, new and send read them from standard input.
+new, send and answer take --wait: they end once the agent is done, and say what it answered (--json).
+
+It ends with 0 when it is done, 1 when that failed, 2 when the command is wrong, 3 when Veynode does not run
+(status, chat), and 4 when the chat waits for you.`;
 
 /** In development the page comes from Vite, and an installed node may be running beside this one. */
 const dev = process.argv.includes("--dev");
@@ -152,5 +170,5 @@ try {
 } catch (error) {
   const isUsage = error instanceof Usage;
   console.error(isUsage ? `${error.message}\nSee: vn help` : error instanceof Error ? error.message : error);
-  process.exit(isUsage ? 2 : 1);
+  process.exit(isUsage ? 2 : error instanceof Failed ? error.code : 1);
 }

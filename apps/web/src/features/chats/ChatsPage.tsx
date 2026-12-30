@@ -23,6 +23,7 @@ import { GlobalRow } from "../bench/GlobalRow"
 import { MOVED_TO } from "../../data/hosted"
 import { movedSeen } from "./moved-seen"
 import { phoneOffered } from "./phone-offered"
+import { useDeepFoot } from "./use-deep-foot"
 import "./chats.css"
 
 /** With what a long list needs, which the first script has no room for. */
@@ -67,6 +68,7 @@ export function ChatsPage() {
   useEffect(() => void getSessionList().catch(() => {}), [])
   // On a wide screen the page beside the list says it.
   const phone = useMode() === "stack"
+  const [probe, deep] = useDeepFoot()
   const isFolded = useSidebarFolded()
   const start = useNeverStarted() && phone
   // Also while only another computer has not said yet what it has.
@@ -83,7 +85,7 @@ export function ChatsPage() {
     : undefined
   const scheduled = hasScheduled(places) ? markOf(scheduledOn(places)) : undefined
   const pages = (
-    <SidebarMenu>
+    <SidebarMenu data-glass-rim={(phone && deep) || undefined}>
       <NavRow page="/new" to={navigator.href("/new")} icon={<Sticker kind="newChat" size={24} />} label="New" />
       <NavRow overlay="search" icon={<Sticker kind="search" size={24} />} label="Search" />
       {!phone && (
@@ -117,7 +119,12 @@ export function ChatsPage() {
     </SidebarMenu>
   )
   return (
-    <div data-slot="chats-page" data-floats={phone || undefined} className="contents">
+    <div
+      data-slot="chats-page"
+      data-floats={phone || undefined}
+      data-capsule={(phone && deep) || undefined}
+      className="contents"
+    >
       {/* The first row sits level with the title of the page beside it. */}
       <SidebarContent className="pt-(--head) pb-(--foot) md:scroll-fade-t md:[--scroll-fade-reveal:1.5rem] md:[--scroll-fade-t-size:1.5rem]">
         {!phone && <SidebarGroup className="pt-1.5">{pages}</SidebarGroup>}
@@ -154,7 +161,12 @@ export function ChatsPage() {
       {/* One that is too old has the notice above. */}
       {lost && sessions.length > 0 && tooOld(lost.view) !== "computer" && <LostNotice place={lost} canTry={phone} />}
       {isFolded && <FoldedNames />}
-      {phone && <nav data-slot="dock">{pages}</nav>}
+      {phone && (
+        <nav data-slot="dock">
+          <i ref={probe} aria-hidden />
+          {pages}
+        </nav>
+      )}
     </div>
   )
 }

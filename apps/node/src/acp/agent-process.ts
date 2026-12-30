@@ -9,6 +9,8 @@ export type AgentProcess = {
   /** `hangs`: it did not stop when it was told to. Resolves when it is over. */
   end: (how?: "hangs") => Promise<void>;
   exited: Promise<void>;
+  /** Whether it was ended from outside with no way to say a word, as Linux does when memory runs out. */
+  killed: () => Promise<boolean>;
   /** The end of what it wrote to its error output. */
   lastWords: () => Promise<string>;
 };
@@ -38,6 +40,13 @@ export function startAgent({ command, cwd, env }: Command): AgentProcess {
     for (let read = await reader.read(); !read.done; read = await reader.read())
       words = (words + read.value).slice(-LAST_WORDS);
   })();
+  /** When it was told to end. */
+  let told: number | undefined;
+  /** We killed it ourselves: at once, or after it had its time. */
+  let forced = false;
+  const exited = child.exited.then(() => {
+    if (told !== undefined && performance.now() - told >= GRACE_MS) forced = true;
+  });
   return {
     input: new WritableStream({
       async write(chunk) {
@@ -50,6 +59,8 @@ export function startAgent({ command, cwd, env }: Command): AgentProcess {
     }),
     output: child.stdout,
     end(how) {
+      told ??= performance.now();
+      if (how === "hangs" && child.exitCode === null && child.signalCode === null) forced = true;
       endProgram(child);
       if (how !== "hangs") return ended(child, GRACE_MS);
       // The adapter does end, and leaves behind an agent that listens to nobody. Only then: what a hook of the person's
@@ -65,7 +76,12 @@ export function startAgent({ command, cwd, env }: Command): AgentProcess {
         setTimeout(end, GRACE_MS);
       });
     },
-    exited: child.exited.then(() => {}),
+    exited,
+    async killed() {
+      // Its output may close a moment before it is known how it ended.
+      await Promise.race([exited, Bun.sleep(LAST_WORDS_MS)]);
+      return !forced && child.signalCode === "SIGKILL";
+    },
     // A process the agent started may still hold the output open.
     async lastWords() {
       await Promise.race([listening.catch(() => undefined), Bun.sleep(LAST_WORDS_MS)]);

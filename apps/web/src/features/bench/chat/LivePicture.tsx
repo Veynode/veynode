@@ -1,5 +1,5 @@
 import type { WebPointer, WebSight } from "@veynode/protocol"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 
 import type { Place } from "../../../data/nodes"
 import { LastPictures } from "../../../shell/last-pictures"
@@ -30,11 +30,14 @@ export function LivePicture({
   tab,
   place,
   isLive,
+  onSize,
 }: {
   sessionId: string
   tab: WatchedTab
   place: Place
   isLive: boolean
+  /** How large the page or the screen is, once it is known. */
+  onSize: (size: WebSight) => void
 }) {
   /** Its last picture and the part of it that was seen go by this. */
   const id = `${sessionId} ${tab.id}`
@@ -46,8 +49,18 @@ export function LivePicture({
   const [view, setView] = useState(() => views.get(id))
   const [hand] = useState((): { onPointer: ((pointer: WebPointer) => void) | undefined } => ({ onPointer: undefined }))
   const room = useSize(box)
+  const tell = useEffectEvent(onSize)
+  const sight = view?.sight
   useEffect(() => {
-    const now = eyeOn(canvas.current!, () => setShown(true))
+    if (sight) tell(sight)
+  }, [sight])
+  useEffect(() => {
+    // A page says how large it is by its sight: a picture of it may be of a part only.
+    const now = eyeOn(
+      canvas.current!,
+      () => setShown(true),
+      (size) => tab.kind !== "web" && tell(size),
+    )
     eye.current = now
     return () => {
       eye.current = undefined
@@ -55,7 +68,7 @@ export function LivePicture({
       void lasts.keep(id, "", now.player.copy())
       now.player.close()
     }
-  }, [id])
+  }, [id, tab.kind])
 
   // The picture of a page comes as large as it is shown, but that of a screen is as large as the screen.
   const width = tab.kind === "web" ? undefined : room?.width
@@ -78,7 +91,7 @@ export function LivePicture({
   useEffect(() => {
     const now = eye.current
     if (!isLive || !isOnline || !now) return
-    if (kind !== "web") return peekScreen(node.desktop, now)
+    if (kind !== "web") return peekScreen(node.desktop, now, sessionId)
     // Its place is not measured yet.
     if (!size) return
     const width = Math.ceil(Math.min(size * Math.min(devicePixelRatio, MOST_DENSITY), MOST_PIXELS))

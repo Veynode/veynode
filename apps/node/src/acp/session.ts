@@ -109,8 +109,12 @@ import {
   resetIn,
   retryIn,
   sentenceOf,
+  forWantOfMemory,
+  KILLED,
+  oomKills,
   lackedSignIn,
   wantsSignIn,
+  wasKilled,
   wouldFailToo,
 } from "./failures";
 import { backTo, cursorBefore, type Replay } from "./going-back";
@@ -738,6 +742,16 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (archived && this.session.settingUp?.is === "going")
       throw new Error("The project of this chat is on its way. Stop that first");
     super.archive(archived, ...how);
+    if (archived) this.restNow();
+  }
+
+  /** Its agent ends at once if it has nothing to do, as when the chat is put away. */
+  restNow(): void {
+    // What it does in the background, or is to do at a time, is in its process.
+    if (!this.#connection || this.#isBusy || this.#goesOn || this.#tellsUntil > Date.now()) return;
+    if (this.#timers.hasWakeup || this.#timers.hasTasks) return;
+    this.#use();
+    this.#rest();
   }
 
   #mustHaveProject(): void {
@@ -2042,7 +2056,7 @@ export class AgentSession extends BaseSession implements Correspondent {
         await this.#steering;
         const next = this.#next();
         // Then what waits goes with what is asked next, or when the person says so.
-        if (next.length === 0 || (!isFirst && wouldFailToo(this.events))) break;
+        if (next.length === 0 || (!isFirst && (wouldFailToo(this.events) || wasKilled(this.events)))) break;
         this.#handed = next;
         this.#setQueue(this.#queue.filter((prompt) => !next.includes(prompt)));
         // It begins by writing them into the log.
@@ -2252,13 +2266,14 @@ export class AgentSession extends BaseSession implements Correspondent {
     const goesAnew = () => this.#anew && !this.over && isUnanswered(this.events, this.#askedAt);
     let isAnew = false;
     let connection: AgentConnection | undefined;
+    const kills = oomKills();
     try {
       const { stopReason, _meta } = await ask((now) => (connection = now));
       const failure = this.#cancelled ? undefined : failureIn(_meta, this.#program.name, this.#retrying);
       isAnew = goesAnew();
       if (isAnew || (failure && isUnanswered(this.events, this.#askedAt))) putBack();
       if (isAnew) return this.#content;
-      if (failure) this.#logFailure(failure);
+      if (failure) this.#logTurnFailure(failure, kills);
       else {
         this.log({ type: "turn_end", stopReason });
         if (!this.#cancelled) this.#agents.answered(this.#program.id, true);
@@ -2268,7 +2283,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       isAnew = goesAnew();
       if (isAnew || (!this.#cancelled && isUnanswered(this.events, this.#askedAt))) putBack();
       if (this.#cancelled && !isAnew) this.log({ type: "turn_end", stopReason: "cancelled" });
-      else if (!isAnew) this.#logFailure(await this.#explain(error, connection));
+      else if (!isAnew) this.#logTurnFailure(await this.#explain(error, connection), kills);
       if (hasDied(error)) this.#disconnect();
       if (isAnew) return this.#content;
       this.#endGoal(this.#cancelled ? "stopped" : "failed");
@@ -2303,9 +2318,22 @@ export class AgentSession extends BaseSession implements Correspondent {
   async #explain(error: unknown, connection: AgentConnection | undefined): Promise<Failure | string> {
     const { name: agent } = this.#program;
     // The error only says that the connection is gone.
-    if (connection?.lost()) return { kind: "stopped", agent, words: (await connection.lastWords()) || undefined };
+    if (connection?.lost())
+      return {
+        kind: "stopped",
+        agent,
+        words: (await connection.killed()) ? KILLED : (await connection.lastWords()) || undefined,
+      };
     if (hasDied(error)) return { kind: "stopped", agent };
     return failureOf(error, agent) ?? (error instanceof Error ? error.message : String(error));
+  }
+
+  /** `kills`: `oomKills` when the turn began. */
+  #logTurnFailure(said: Failure | string, kills: number | undefined): void {
+    const why = forWantOfMemory(said, this.#program.name, kills, oomKills());
+    this.#logFailure(why);
+    // What is left of it, without the program that was ended, starts anew.
+    if (why !== said) this.#disconnect();
   }
 
   #logFailure(said: Failure | string): void {
@@ -2414,13 +2442,17 @@ export class AgentSession extends BaseSession implements Correspondent {
       onQuestion: (request, signal) => this.#askQuestion(request, signal),
       onExit: () => {
         // Not if another one has taken its place.
-        void this.#connection?.then(
-          (current) => {
+        const exiting = this.#connection;
+        void exiting?.then(
+          async (current) => {
             if (current !== mine) return;
+            const words = (await current.killed()) ? KILLED : undefined;
+            // It may have been replaced while that was asked.
+            if (this.#connection !== exiting) return;
             this.#questions.drop("agent");
             // A turn that the person asked for says so itself. Before the status: whoever hears that it rests hears why.
             if (!this.#working && !this.#cancelled && this.#ownTurns > 0 && !this.events.hasFailed)
-              this.#logFailure({ kind: "stopped", agent: this.#program.name });
+              this.#logFailure({ kind: "stopped", agent: this.#program.name, words });
             this.#letGo();
             // What it is to do at a time is in its process. Not at once: it may end again and again.
             setTimeout(() => this.over || !this.#timers.hasTasks || this.prepare(), AGAIN_MS).unref();
@@ -3174,8 +3206,9 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#use();
     // One that is being taken back may do something in the background that is not known here yet.
     if (!this.#connection || this.#isBusy || this.#goesOn) return;
+    // It is about to say what came of its work in the background: not one to end for another's sake.
     const tells = this.#tellsUntil - Date.now();
-    if (this.#outdated && tells > 0) {
+    if (tells > 0) {
       this.#idle = setTimeout(() => this.#restWhenIdle(), tells);
       return;
     }

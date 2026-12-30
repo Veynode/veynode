@@ -8,7 +8,7 @@ import { computerUsers } from "../../../shell/computer-use"
 import { tell } from "../../../shell/tell"
 import { TabIcon, titleOf } from "../look"
 import { useShowAtWork } from "./use-at-work"
-import { floatingAtom } from "./floating"
+import { floatingAtom, useBringBack } from "./floating"
 import { inSightAtom } from "./use-sight"
 
 /**
@@ -20,6 +20,8 @@ export function useUsing(sessionId: string): Using[] {
   const own = usePlace(sessionId)
   const atWork = useShowAtWork(sessionId)
   const tab = atWork?.tab
+  // What was closed comes back first: a press on the window then opens its tab.
+  const show = useBringBack(sessionId) ?? atWork?.show
   const isFloating = useAtomValue(floatingAtom)[sessionId] === tab?.id
   const inSight = useAtomValue(inSightAtom)
   const isSeen = tab !== undefined && (isFloating || (tab.kind === "app" && inSight[tab.appId] === true))
@@ -36,7 +38,7 @@ export function useUsing(sessionId: string): Using[] {
         id: placeKey(place),
         icon: <MousePointerClickIcon className="size-4 flex-none" />,
         name: isHere ? "this computer" : name,
-        onShow: isShown(place) ? atWork?.show : undefined,
+        onShow: isShown(place) ? show : undefined,
         onStop: () => void node.request("computer_use/stop", { sessionId }).then(() => {}, tell),
       }
     })
@@ -51,5 +53,5 @@ export function useUsing(sessionId: string): Using[] {
     ]
   if (!atWork || !tab || isSeen || tab.kind === "desktop" || tab.kind === "screen") return computers
   const icon = <TabIcon sessionId={sessionId} tab={tab} size={18} />
-  return [...computers, { id: tab.id, icon, name: titleOf(sessionId, tab), onShow: atWork.show }]
+  return [...computers, { id: tab.id, icon, name: titleOf(sessionId, tab), onShow: show }]
 }

@@ -286,7 +286,8 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
     :is(
       [data-over-talk="capsules"] button,
       [data-slot="chat-compose"] [data-slot="composer"]:not([data-dropping]),
-      [data-slot="scroll-to-end"]:not([data-news])
+      [data-slot="scroll-to-end"]:not([data-news]),
+      [data-glass-rim]
     )::before {
     content: "";
     position: absolute;

@@ -34,6 +34,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { version } from "../package.json";
+import { KILLED } from "./acp/failures";
 import { pack } from "./server/moving-git";
 import { AgentKeeper, agentPlace } from "./acp/agent-keeper";
 import type { AgentProgram } from "./acp/agents";
@@ -177,6 +178,8 @@ agent({ name: "fake" })
     return {};
   })
   .onRequest(methods.agent.session.setConfigOption, ({ params: { configId, value } }) => {
+    // As Linux does when memory runs out.
+    if (value === "large" && existsSync(join(dirname(process.argv[1]), "dies"))) process.kill(process.pid, "SIGKILL");
     if (configId === "mode") mode = value;
     else model = value;
     took();
@@ -1352,6 +1355,18 @@ test("the computer stays awake for as long as the person chose, from the start o
   expect(sleep).toEqual(["held off", "held off"]);
   await (await browser()).ask("config/set", { preventSleep: "never" });
   expect(sleep).toEqual(["held off", "held off", "let go"]);
+});
+
+test.skipIf(process.platform === "win32")("what waits stays when the computer ends the agent", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("wait");
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/prompt", { sessionId, prompt: text("next") });
+  writeFileSync(join(home, "dies"), "");
+  await ask("session/configure", { sessionId, configId: "model", value: "large" }).catch(() => {});
+  expect(await entry("error")).toMatchObject({ failure: { kind: "stopped", words: KILLED } });
+  const { state } = await ask("session/open", { sessionId, after: 0 });
+  expect(state.queue.map(({ content }) => content)).toEqual([text("next")]);
 });
 
 test("an agent that crashes says why, and the next prompt starts it again", async () => {

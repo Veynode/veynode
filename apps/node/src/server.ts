@@ -37,7 +37,7 @@ import type { AgentKeeper } from "./acp/agent-keeper";
 import { agentsEnded } from "./acp/ending";
 import { Following } from "./acp/following";
 import { History } from "./acp/history";
-import { IdleAgents } from "./acp/idle-agents";
+import { IdleAgents, memoryLimit, mostIdle } from "./acp/idle-agents";
 import type { KnownAgents } from "./acp/known-agents";
 import { LiveLog } from "./acp/live-log";
 import { toldState } from "./acp/session-state";
@@ -285,6 +285,7 @@ export function serve(options: ServerOptions) {
     desk: options.desk,
   });
   desktop.agentsDisplay = () => computer.display();
+  desktop.agentsWindow = (sessionId) => computer.windowOfAgent(sessionId);
   const entry = new McpEntry();
   const awake = new Awake(
     options.holdOffSleep ?? (() => () => {}),
@@ -545,7 +546,7 @@ export function serve(options: ServerOptions) {
         others: othersNow,
         entry,
         awake,
-        ...{ idle: new IdleAgents(), scheduled },
+        ...{ idle: new IdleAgents(mostIdle(memoryLimit())), scheduled },
       },
       ...{ web: options.web, isVeynode },
       secrets: () => [
@@ -916,7 +917,21 @@ export function serve(options: ServerOptions) {
     "computer_use/status": async () => ({
       ...(await computer.status()),
       program: options.holder ? toAllow(options.holder.program) : await responsibleProgram(),
+      upgrade: options.holder?.upgrade?.isDue() ?? false,
     }),
+    "computer_use/upgrade": async (_, socket) => {
+      if (!maySitHere(socket)) throw new Error("Only Veynode on that computer itself can do this");
+      if (!options.holder?.upgrade?.isDue()) return null;
+      options.holder.upgrade.make();
+      // The switches in System Settings would stay on for the one before, and do nothing for this one.
+      for (const permission of ["Accessibility", "ScreenCapture"])
+        await Bun.spawn(["/usr/bin/tccutil", "reset", permission, "com.veynode.computer-use"], {
+          stdout: "ignore",
+          stderr: "ignore",
+        }).exited;
+      computer.forget();
+      return null;
+    },
     "computer_use/settings": async (params) => {
       // First the one that was asked for, and then what else is missing.
       const { missing } = await computer.status();

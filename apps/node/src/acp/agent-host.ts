@@ -27,7 +27,8 @@ export type HostMessage =
   /** Null: there is none. */
   | { did: "take"; state: string | null }
   | { failed: string }
-  | { ended: string };
+  /** `killed`: see `AgentProcess`. A host of before does not say it. */
+  | { ended: string; killed?: boolean };
 
 const NEWLINE = 10;
 /** A prompt may have many pictures in it. */
@@ -70,7 +71,7 @@ export function hostAgents(path: string): void {
     if (!kept) return;
     agents.delete(key);
     clearTimeout(kept.late);
-    say(kept.client, { ended: await kept.process.lastWords() });
+    say(kept.client, { ended: await kept.process.lastWords(), killed: await kept.process.killed() });
     host.check();
   }
 

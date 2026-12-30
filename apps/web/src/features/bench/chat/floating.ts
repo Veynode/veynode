@@ -23,6 +23,13 @@ export const floatingAtom = atom<Partial<Record<string, string>>>({})
 /** What the person did with the window, by session: until the agent's turn is over. */
 const putAwayAtom = atom<Partial<Record<string, "closed" | "edge">>>({})
 
+/** Brings the window back that the person has closed. Undefined where they have not. */
+export function useBringBack(sessionId: string): (() => void) | undefined {
+  const [away, setAway] = useAtom(putAwayAtom)
+  if (away[sessionId] !== "closed") return undefined
+  return () => setAway((all) => ({ ...all, [sessionId]: undefined }))
+}
+
 /** How long the last picture stays once the agent is done. */
 const STAYS_MS = 4000
 

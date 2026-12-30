@@ -20,13 +20,24 @@ const LOOKS_MS = 500
  * A page that this window has itself, in the small window over the talk: the page, and no picture of it. Its webview can
  * have no other parent, or it would load anew, so it is kept over this box, wherever that goes. The page keeps its size.
  */
-export function PageOver({ tabId, page }: { tabId: string; page: LivePage }) {
+export function PageOver({
+  tabId,
+  page,
+  onSize,
+}: {
+  tabId: string
+  page: LivePage
+  /** How large the page is. */
+  onSize: (size: { width: number; height: number }) => void
+}) {
   const box = useRef<HTMLSpanElement>(null)
   const room = useSize(box)
   const over = useAtomValue(overAtom)[tabId]
   const chosen = useAtomValue(sizesAtom)[tabId]
   const { width, height } = chosen ?? lastSizeOf(tabId) ?? USUAL
   const [seenFrom, setSeenFrom] = useState(0)
+  const tell = useEffectEvent(onSize)
+  useLayoutEffect(() => tell({ width, height }), [width, height])
   const crop = room && cropOf({ width, height }, room)
   const left = crop ? Math.max(0, (room.width - width * crop.scale) / 2) : 0
   const top = !crop

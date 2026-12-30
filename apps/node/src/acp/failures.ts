@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { RequestError, type SessionUpdate } from "@agentclientprotocol/sdk";
 import type { ContentBlock, Failure, SessionEvent, SessionState } from "@veynode/protocol";
 
@@ -88,6 +89,43 @@ export function retryIn(update: SessionUpdate): SessionState["retrying"] {
   if (said?.severity !== "warning") return undefined;
   const { category } = said;
   return category === "connection" ? category : category === "service" || category === "limit" ? "service" : undefined;
+}
+
+/** The words of an agent that was ended from outside: what it wrote itself is no reason then. */
+export const KILLED = "The computer ended it, which mostly means that it ran out of memory.";
+
+/** Whether the last turn failed because the computer ended the agent. What waits would start it anew, to the same end. */
+export function wasKilled(log: Log): boolean {
+  const failure = lastFailure(log);
+  return failure?.kind === "stopped" && failure.words === KILLED;
+}
+
+/**
+ * So many processes Linux has ended for want of memory, since the computer started. Undefined elsewhere. By this it
+ * shows also where it was not the agent's own program but one that it runs, which each agent words in its own way.
+ */
+export function oomKills(vmstat = "/proc/vmstat"): number | undefined {
+  try {
+    const count = /^oom_kill (\d+)$/m.exec(readFileSync(vmstat, "utf8"))?.[1];
+    return count === undefined ? undefined : Number(count);
+  } catch {
+    return undefined;
+  }
+}
+
+/** What can come of a program that is gone: the others say something of their own. */
+const OF_A_LOSS = new Set<Failure["kind"]>(["stopped", "connection", "other"]);
+
+/** Why a turn failed, if Linux ended a process for want of memory while it ran: `before` and `now` are `oomKills`. */
+export function forWantOfMemory(
+  said: Failure | string,
+  agent: string,
+  before: number | undefined,
+  now: number | undefined,
+): Failure | string {
+  const isLoss = typeof said === "string" || OF_A_LOSS.has(said.kind);
+  if (!isLoss || before === undefined || now === undefined || now <= before) return said;
+  return { kind: "stopped", agent, words: KILLED };
 }
 
 /** It in one text, for whoever only reads that: another agent, or a page of before. */

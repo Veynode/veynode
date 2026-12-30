@@ -30,6 +30,7 @@ import { RenameForm } from "../../../shell/RenameForm"
 import { useFocusesUnasked } from "../../../shell/keys-free"
 import { tell } from "../../../shell/tell"
 import { useRowChoice } from "../../../shell/use-row-choice"
+import { useSettled } from "../../../shell/use-settled"
 import { openListAt } from "../left"
 import { homely } from "../../../shell/homely"
 import { splitPath } from "../paths"
@@ -396,7 +397,8 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
   const phone = useMode() === "stack"
   const { tab, spot } = aboutIn(overlay.param)
   const [text, setText] = useState("")
-  const wanted = text.trim()
+  const typed = text.trim()
+  const wanted = useSettled(typed)
   const { able, found: others, isLooking: isElsewhere, failed, cut, more } = useFoundFiles(places, wanted)
   const { sessionId, tabId } = tabIn(tab)
   const own = nodes.of(sessionId)
@@ -409,7 +411,7 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
     placeholderData: keepPreviousData,
   })
   const ofChat = wanted === "" ? [] : (inChat.data?.paths ?? [])
-  const isLooking = isElsewhere || inChat.isFetching
+  const isLooking = isElsewhere || inChat.isFetching || wanted !== typed
   const { near, far } = byNearness(
     [
       ...ofChat.map((name): FoundFile => {
@@ -445,7 +447,7 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
       const one = found.find((row) => row.id === id)
       // What was found for the words before is still there for a moment.
       const path = folded(one?.path ?? "")
-      if (one && wordsIn(folded(wanted)).every((word) => path.includes(word))) go(one.place, one.path, one.folder)
+      if (one && wordsIn(folded(typed)).every((word) => path.includes(word))) go(one.place, one.path, one.folder)
     },
   )
   return (

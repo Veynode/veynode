@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { type Params, serverKey, type Session } from "@veynode/protocol"
-import { Action, Actions, Button, fileSticker, SearchInput, Spinner, Sticker } from "@veynode/ui"
+import { Action, Actions, Button, fileSticker, SearchInput, Spinner, Sticker, useIsMobile } from "@veynode/ui"
 import { useAtomValue, useSetAtom } from "jotai"
 import { Undo2Icon } from "lucide-react"
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
@@ -14,6 +14,7 @@ import { ComputerIcon } from "../../shell/ComputerIcon"
 import { areKeysFree, useFocusesUnasked } from "../../shell/keys-free"
 import { Empty } from "../../shell/Page"
 import { useKept } from "../../shell/use-kept"
+import { useSettled } from "../../shell/use-settled"
 import { localPages, matching, type Written, writtenAs } from "./blank"
 import { editingCalls, lastChanged } from "./chat-edits"
 import { clearedAtom, clearRecentAtom } from "./cleared"
@@ -91,6 +92,7 @@ export function BlankPage({
   onReopen: (() => void) | undefined
 }) {
   const navigator = useAppNavigator()
+  const phone = useIsMobile()
   const [words, setWords] = useKept(`blank ${session?.id ?? ""}`, "")
   const focuses = useFocusesUnasked()
   const field = useRef<HTMLInputElement>(null)
@@ -113,8 +115,8 @@ export function BlankPage({
   }
 
   const files = useQuery({
-    ...foundQuery(session?.id ?? "", said),
-    enabled: session !== undefined && said !== "",
+    ...foundQuery(session?.id ?? "", asked),
+    enabled: session !== undefined && asked !== "",
     placeholderData: keepPreviousData,
   })
   const written = writtenAs(words)
@@ -122,6 +124,7 @@ export function BlankPage({
   const pages = written ? groups.filter(({ hasWeb }) => hasWeb).map((group) => pageChoice(group, written, onOpen)) : []
   const choicesIn = (those: typeof parts) => those.flatMap(({ own, apps }) => [...own, ...apps])
   const withAgents = (chats?.agents ?? []).map(({ id, name }): Choice => ({
+  const asked = useSettled(said)
     key: `chat ${id}`,
     title: name,
     // A mark fills its square, and a sticker does not.
@@ -159,7 +162,7 @@ export function BlankPage({
         ]
 
   // Return takes the first one, and waits for the files that may be that.
-  const isLooking = !isSure && files.isFetching
+  const isLooking = !isSure && (files.isFetching || (session !== undefined && asked !== said))
   const [entered, setEntered] = useState<string>()
   const takeFirst = useEffectEvent(() => {
     setEntered(undefined)
@@ -181,15 +184,18 @@ export function BlankPage({
           <SearchInput
             ref={field}
             label={
-              session
-                ? "Search the web, files and Apps, or enter an address"
-                : "Search the web and Apps, or enter an address"
+              phone
+                ? "Search or enter an address"
+                : session
+                  ? "Search the web, files and Apps, or enter an address"
+                  : "Search the web and Apps, or enter an address"
             }
             enterKeyHint="go"
             autoComplete="off"
             value={words}
             onChange={(e) => setWords(e.target.value)}
           />
+            // A phone's field would cut the long one.
         </form>
         {said !== "" ? (
           found.length > 0 ? (

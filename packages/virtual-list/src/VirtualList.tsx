@@ -1,3 +1,5 @@
+"use client";
+
 import {
   elementScroll,
   observeElementOffset,
@@ -7,6 +9,8 @@ import {
 } from "@tanstack/virtual-core";
 import {
   type CSSProperties,
+  type ForwardedRef,
+  forwardRef,
   Fragment,
   memo,
   type ReactNode,
@@ -19,6 +23,7 @@ import {
   useReducer,
   useRef,
   useState,
+  version,
 } from "react";
 import { flushSync } from "react-dom";
 import { onFonts, textConditions } from "./fonts";
@@ -192,6 +197,11 @@ const ROW: CSSProperties = { position: "absolute", insetInline: 0, display: "flo
 /** What is inside its padding gets another width with the list, and with the size of `rem`. */
 const RULER: CSSProperties = { position: "absolute", insetInline: 0, paddingInlineStart: "1rem" };
 
+/** React before 19 leaves `inert={true}` out of the page. */
+const INERT = { inert: (Number.parseInt(version, 10) >= 19 || "") as boolean };
+/** React before 19 warns of `useLayoutEffect` on the server, where neither of them runs. */
+const useBeforePaint = typeof document === "undefined" ? useEffect : useLayoutEffect;
+
 const idOf = (item: unknown): Key => (item as { id: Key }).id;
 
 /**
@@ -199,18 +209,21 @@ const idOf = (item: unknown): Key => (item as { id: Key }).id;
  * whatever comes before and after it. Only the rows near the view are in the page.
  *
  * ```tsx
- * <PageScroll anchor="end">
+ * <div style={{ height: "100dvh", overflowY: "auto" }}>
  *   <VirtualList items={messages} anchor="end">{(message) => <Message message={message} />}</VirtualList>
- * </PageScroll>
+ * </div>
  * ```
  */
-export function VirtualList<T extends { readonly id: Key }, S extends Samples = {}>(
-  props: VirtualListProps<T, S>,
-): ReactNode;
-export function VirtualList<T, S extends Samples = {}>(
-  props: VirtualListProps<T, S> & { readonly keyOf: (item: T) => Key },
-): ReactNode;
-export function VirtualList<T, S extends Samples = {}>(props: VirtualListProps<T, S>): ReactNode {
+export const VirtualList = forwardRef(List) as {
+  <T extends { readonly id: Key }, S extends Samples = {}>(props: VirtualListProps<T, S>): ReactNode;
+  <T, S extends Samples = {}>(props: VirtualListProps<T, S> & { readonly keyOf: (item: T) => Key }): ReactNode;
+};
+
+/** With `forwardRef`, as React before 19 does not hand `ref` on with the other props. */
+function List<T, S extends Samples = {}>(
+  props: Omit<VirtualListProps<T, S>, "ref">,
+  ref: ForwardedRef<VirtualListHandle>,
+): ReactNode {
   const list = useRef<HTMLDivElement>(null);
   const ruler = useRef<HTMLDivElement>(null);
   const drawnSamples = useRef<HTMLDivElement>(null);
@@ -232,7 +245,7 @@ export function VirtualList<T, S extends Samples = {}>(props: VirtualListProps<T
   const [sampling, setSampling] = useState(() => samples !== undefined && !lastRead.has(samples));
 
   // Nothing is drawn on the server or in the first pass: how high rows are depends on the width.
-  useLayoutEffect(() => {
+  useBeforePaint(() => {
     const el = list.current!;
     const around = scrollAreaOf(el);
     const read = (): At<S> | undefined => {
@@ -313,23 +326,19 @@ export function VirtualList<T, S extends Samples = {}>(props: VirtualListProps<T
     // Only what it opens with.
   }, []);
 
-  useImperativeHandle(
-    props.ref,
-    () => {
-      const tell = (command: (to: VirtualListHandle) => void): void => {
-        if (rows.current) command(rows.current);
-        else asked.current = command;
-      };
-      return {
-        scrollTo: (key, options) => tell((to) => to.scrollTo(key, options)),
-        scrollToEnd: (options) => tell((to) => to.scrollToEnd(options)),
-        hold: (element, up) => rows.current?.hold(element, up),
-      };
-    },
-    [],
-  );
+  useImperativeHandle(ref, () => {
+    const tell = (command: (to: VirtualListHandle) => void): void => {
+      if (rows.current) command(rows.current);
+      else asked.current = command;
+    };
+    return {
+      scrollTo: (key, options) => tell((to) => to.scrollTo(key, options)),
+      scrollToEnd: (options) => tell((to) => to.scrollToEnd(options)),
+      hold: (element, up) => rows.current?.hold(element, up),
+    };
+  }, []);
   const ready = place !== undefined && at !== undefined;
-  useLayoutEffect(() => {
+  useBeforePaint(() => {
     if (ready && rows.current) asked.current?.(rows.current);
     asked.current = undefined;
   }, [ready]);
@@ -344,7 +353,7 @@ export function VirtualList<T, S extends Samples = {}>(props: VirtualListProps<T
     >
       <div ref={ruler} aria-hidden="true" style={RULER} />
       {samples && sampling && (
-        <div ref={drawnSamples} aria-hidden="true" inert style={OUT_OF_SIGHT}>
+        <div ref={drawnSamples} aria-hidden="true" {...INERT} style={OUT_OF_SIGHT}>
           {Object.entries(samples).map(([name, { node }]) => (
             <div key={name} style={ROW}>
               {node}
@@ -355,7 +364,7 @@ export function VirtualList<T, S extends Samples = {}>(props: VirtualListProps<T
       {place && at && (
         <Rows<T, S>
           {...props}
-          ref={rows}
+          handle={rows}
           keyOf={keyOf}
           estimate={estimate}
           gap={gap}
@@ -400,7 +409,8 @@ interface At<S extends Samples> {
 const heightsAt = <T, S extends Samples>(height: Options<T, S>["height"], at: At<S>, estimate: number): Heights<T> =>
   new Heights<T>(typeof height === "function" ? (item) => height(item, at.width, at.by) : height, at.width, estimate);
 
-interface RowsProps<T, S extends Samples> extends Options<T, S> {
+interface RowsProps<T, S extends Samples> extends Omit<Options<T, S>, "ref"> {
+  readonly handle: Ref<VirtualListHandle>;
   readonly keyOf: (item: T) => Key;
   readonly estimate: number;
   readonly gap: number;
@@ -1139,7 +1149,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   }, [final, grownBy]);
 
   useImperativeHandle(
-    props.ref,
+    props.handle,
     () => {
       /** Far away it begins near its goal: a long glide shows nothing, and its goal moves as rows are measured. */
       const glideFrom = (goal: number | undefined): void => {
@@ -1212,7 +1222,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   return (
     <Fragment>
       {ahead.length > 0 && (
-        <div ref={stage} data-drawn-ahead="" aria-hidden="true" inert style={OUT_OF_SIGHT}>
+        <div ref={stage} data-drawn-ahead="" aria-hidden="true" {...INERT} style={OUT_OF_SIGHT}>
           {ahead.map((index) => (
             <div key={keyOf(items[index]!)} style={ROW}>
               <Content id={keyOf(items[index]!)} item={items[index]!} index={index} render={render} roomOf={roomOf} />

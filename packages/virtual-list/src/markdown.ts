@@ -57,7 +57,7 @@ interface Frame {
   readonly inset: number;
 }
 
-type Face = Readonly<Record<"style" | "weight" | "size" | "family" | "spacing", string>>;
+type Face = Record<"style" | "weight" | "size" | "family" | "spacing", string>;
 
 interface Reading {
   readonly edges: Edges;
@@ -80,6 +80,8 @@ interface Code {
   readonly most: number;
   /** How much less wide its lines are than what it is in. */
   readonly inset: number;
+  /** It is drawn with a line break behind it, as rehype does: then an empty line at its end is seen. */
+  readonly ends: boolean;
   readonly font: TextBlock;
 }
 
@@ -104,6 +106,8 @@ interface Table {
 
 interface Inline {
   readonly set: Partial<Face>;
+  /** In a text as bold as a heading its weight is another one: `bolder` than that. */
+  readonly inBold: { readonly around: string; readonly weight: string };
   readonly extra: number;
 }
 
@@ -154,7 +158,7 @@ export function markdownSample(options: {
       const [first, last] = [body.firstElementChild!, body.lastElementChild!];
       const drawn = last.getBoundingClientRect().bottom - first.getBoundingClientRect().top;
       const height = heightOf(row);
-      const width = px(getComputedStyle(body).width);
+      const width = roomIn(body);
       const inline = readInline(tree, body);
       const alone = putAlone(elementsOf(tree, body));
       // `inside`: with the margins of what is in it, for a block whose content is always the same.
@@ -314,6 +318,7 @@ function readCode(node: MarkdownNode, el: Element): Code {
     lines: node.value!.split("\n").length,
     most: Number.isNaN(most) ? Infinity : height + most - outerHeight(area),
     inset: roomIn(el.parentElement!) - font.inside,
+    ends: pre.textContent.endsWith("\n"),
     font,
   };
 }
@@ -328,6 +333,7 @@ function readTable(el: Element): Table {
     th: frameOf(head!.cells[column]!).inset,
     td: frameOf(first!.cells[column]!).inset,
   }));
+  const end = getComputedStyle(first!.cells[1]!);
   const most = parseFloat(getComputedStyle(first!.cells[0]!.firstElementChild ?? first!.cells[0]!).maxWidth);
   return {
     around: outerHeight(el) - head!.height - 2 * first!.height - last!.height,
@@ -339,7 +345,7 @@ function readTable(el: Element): Table {
     th: blockOf(head!.cells[0]!),
     td: blockOf(first!.cells[0]!),
     most: Number.isNaN(most) ? Infinity : most,
-    least: px(getComputedStyle(first!.cells[1]!).minWidth),
+    least: px(end.minWidth) && px(end.minWidth) + (end.boxSizing === "border-box" ? 0 : pads[1]!.td),
     pads,
   };
 }
@@ -369,7 +375,8 @@ function readInline(tree: readonly MarkdownNode[], body: Element): Map<string, I
           .filter((key) => a[key] !== inText[key] || b[key] !== inTitle[key])
           .map((key) => [key, a[key]]),
       );
-      styles.set(node.type, { set, extra: frameOf(text.children[i]!).inset });
+      const inBold = { around: inTitle.weight, weight: b.weight };
+      styles.set(node.type, { set, inBold, extra: frameOf(text.children[i]!).inset });
     });
   return styles;
 }
@@ -454,7 +461,9 @@ const framed = ({ top, height, bottom }: Box, { before, after }: Frame): Box => 
   bottom: after ? 0 : bottom,
 });
 
-function codeHeight(value: string, { height, lines, most, inset, font }: Code, width: number): number {
+function codeHeight(value: string, { height, lines, most, inset, ends, font }: Code, width: number): number {
+  // Drawn without a line break, and so without a line.
+  if (!value && ends) return unknown();
   const heightAt = (count: number) => height + (count - lines) * font.lineHeight;
   // So many lines that it does not matter whether some of them wrap.
   if (heightAt(value.split("\n").length) >= most) return most;
@@ -465,7 +474,8 @@ function codeHeight(value: string, { height, lines, most, inset, font }: Code, w
     return " ".repeat(column);
   });
   // Without any code it is one line high.
-  return Math.min(most, heightAt(linesOf([{ text: text || " ", ...font }], font, width - inset) ?? unknown()));
+  const drawn = ends ? `${text}\n` : text || " ";
+  return Math.min(most, heightAt(linesOf([{ text: drawn, ...font }], font, width - inset) ?? unknown()));
 }
 
 function tableHeight(node: MarkdownNode, table: Table, width: number, inline: Map<string, Inline>): number {
@@ -532,6 +542,7 @@ function runsOf(nodes: readonly MarkdownNode[], block: TextBlock, inline: Map<st
     const own = inline.get(node.type);
     if (!own && node.type !== "text") unknown();
     const now = own ? { ...face, ...own.set } : face;
+    if (own?.set.weight && face.weight === own.inBold.around) now.weight = own.inBold.weight;
     const pad = extra + (own?.extra ?? 0);
     if (node.children) return node.children.forEach((child) => add(child, now, pad));
     if (!node.value) return;

@@ -11,7 +11,7 @@ import { $ } from "bun";
 
 const ROOT = resolve(import.meta.dir, "..");
 /** Those under a licence that lets others build on them. */
-const PACKAGES = ["keyboard"];
+const PACKAGES = ["keyboard", "virtual-list"];
 
 const [name = "", out] = process.argv.slice(2);
 if (!PACKAGES.includes(name) || !out) throw new Error(`bun scripts/build-package.ts <${PACKAGES.join("|")}> <folder>`);

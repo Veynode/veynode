@@ -29,6 +29,6 @@ For whoever writes a list or a row. The package does what it can by itself; thes
 
 ## Scrolling
 
-17. **Only the list writes the position of its scroll area.** Use `scrollTo` and `scrollToEnd`. `PageScroll` and the keyboard package may: they go to the same end.
+17. **Only the list writes the position of its scroll area.** Use `scrollTo` and `scrollToEnd`. `@veynode/keyboard` may, and `PageScroll` of `@veynode/navigation`: they go to the same end.
 18. **Do not scroll down when something arrives.** With `anchor="end"` the list does, if the reader is there. After the person sends something, call `scrollToEnd()`.
 19. **No `scroll-behavior: smooth` and no `column-reverse`** on the scroll area.

@@ -1,11 +1,17 @@
 # @veynode/virtual-list
 
-A list of any length that keeps only the rows near the screen in the page. It takes the place of `items.map(...)`: same place in the page, same content before and after it. It holds the reader's place when rows above change, and stays at the end of a chat. React; no logic of the app, so other projects can use it as is.
+A virtual list for React, made for chats and AI answers. It takes the place of `items.map(...)` and keeps only the rows near the screen in the page, so the length of a chat does not matter to the browser. It holds the reader's place when older messages load above, stays at the end while an answer is written, and knows how high text and Markdown will be before it is drawn.
+
+- **No sizes to write down.** It reads fonts, padding and margins from your own components, so `estimateSize` and constants copied from the CSS are not needed.
+- **A height is exact or unknown, never guessed.** A row it cannot tell is drawn out of sight and measured.
+- **Rows are ordinary React** in ordinary order: no `column-reverse`, no wrapper to position, no ref on each row.
+- React 18 and 19, MIT. 22 KB gzipped, or 46 KB with the heights of Markdown.
 
 ```bash
-bun run --cwd packages/virtual-list demo   # a chat and, with ?lines, a plain list; "Check" tests the list in this browser
-bun test packages/virtual-list
+npm install @veynode/virtual-list
 ```
+
+**An early version.** It comes out of [Veynode](https://veynode.com), whose chats, file lists and logs run on it; no other project has used it yet, and names may still change before 1.0.
 
 ## Usage
 
@@ -15,20 +21,20 @@ Put it in anything that scrolls. There is nothing else to set up.
 import { VirtualList } from "@veynode/virtual-list";
 
 // A list
-<PageScroll>
+<div style={{ height: "100dvh", overflowY: "auto" }}>
   <Title />
   <VirtualList items={sessions}>{(session) => <SessionRow session={session} />}</VirtualList>
-</PageScroll>
+</div>
 
 // Rows of one height
 <VirtualList items={files} height={44}>{(file) => <FileRow file={file} />}</VirtualList>
 
 // A chat: opens at its last row and stays there while the reader is there
-<PageScroll anchor="end">
+<div style={{ height: "100dvh", overflowY: "auto" }}>
   <VirtualList items={messages} anchor="end" onNearStart={loadOlder}>
     {(message) => <Message message={message} />}
   </VirtualList>
-</PageScroll>
+</div>
 ```
 
 | Prop | |
@@ -110,7 +116,39 @@ const samples = {
 - `parse` gives the tree that is drawn, as remark makes it, with the same plugins.
 - For a row of several parts write the sample yourself: `{ node, read: (drawn) => (item) => px }`, with `textIn(drawn)` for the texts in it, which show `WORDS`.
 - In development the console says when a row is not as high as its `height`. The list then goes by what was drawn.
-- `./text` brings Pretext, 43 KB gzipped, and `./markdown` 3 KB more. The list alone is 17 KB.
+- `./text` brings [Pretext](https://github.com/chenglou/pretext) and is 43 KB gzipped with the list, `./markdown` 46 KB. The list alone is 22 KB.
+
+### With react-markdown
+
+```tsx
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import remarkParse from "remark-parse";
+import { unified } from "unified";
+import { VirtualList } from "@veynode/virtual-list";
+import { markdownSample } from "@veynode/virtual-list/markdown";
+
+const plugins = [remarkGfm];
+const parser = unified().use(remarkParse).use(plugins);
+const Answer = ({ text }) => (
+  <div className="answer">
+    <ReactMarkdown remarkPlugins={plugins} components={components}>{text}</ReactMarkdown>
+  </div>
+);
+
+const samples = {
+  answer: markdownSample({
+    draw: (text) => <Answer text={text} />,
+    parse: (text) => parser.parse(text).children,
+  }),
+};
+
+<VirtualList items={answers} samples={samples} height={(a, _, by) => by.answer(a.text)} anchor="end">
+  {(a) => <Answer text={a.text} />}
+</VirtualList>;
+```
+
+`components` puts one element around what is in a table's cell. [demo/markdown.tsx](https://github.com/Veynode/veynode/blob/main/packages/virtual-list/demo/markdown.tsx) and [its CSS](https://github.com/Veynode/veynode/blob/main/packages/virtual-list/demo/markdown.css) are all of it; the lines that the CSS needs are marked there.
 
 ## What to know
 
@@ -126,9 +164,52 @@ const samples = {
 - A row that is dragged past the one the reader is at is not followed: the view stays where it is.
 - Browsers end an element at about 33 million px: 760,000 rows of 44 px. Rows beyond that cannot be reached.
 - It does not do: a page that scrolls as a whole (it says so in an error), lists that scroll sideways, grids, columns that line up over all rows, and headings that stick.
-- On the server, and so in a page built ahead, the list is empty.
+- On the server, and so in a page built ahead, the list has no rows: how high they are depends on the width. Of the samples the HTML has the text, hidden. What a search engine is to read does not belong into a virtual list.
+
+## How exact the heights are
+
+Measured on 30 December 2026 with the 10,000 made-up answers of the demo, drawn by react-markdown: headings, lists, tasks, quotes, code, tables, links, emoji and Chinese. The first 500 were drawn and compared.
+
+| | Known before drawing | Of these right, to half a px |
+| --- | --- | --- |
+| Chromium 156, 720 px wide | 466 of 500 | 466 |
+| Safari, iPhone 18 Pro simulator, iOS 27.3, 402 px wide | 415 of 500 | 415 |
+
+The others were given as unknown, most of them for inline code close to the end of a line. The list draws those out of sight to know.
+
+One such answer, five or six blocks long, took about 1 ms on a Mac with an M3 Pro, and some 0.8 ms of that is remark's parsing. The list does this work in pieces of 6 ms with pauses in between, the answers next to the reader first, so the page can be used meanwhile. If you have the parsed trees already, let `parse` return those.
+
+## Questions
+
+**Why does a virtual list jump when it scrolls up?** Because it guesses the height of rows nobody has seen, and corrects the guess when they are drawn. The more the guess is off, the more there is to correct. With `height` and samples the height is known before the row comes into view, so there is nothing to correct.
+
+**How can a chat load older messages without a jump?** Give each message an `id` and put the older ones in front of `items`, with `anchor="end"` and `onNearStart`. The list keeps the message that is being read where it is on the screen.
+
+**How does it stay at the bottom while an AI answer streams in?** With `anchor="end"` it follows as long as the reader is at the end. One step up, however small, and it stops; back at the end it goes on. Give `undefined` as the height of the answer being written, and it is measured as it grows.
+
+**How is the height of Markdown known without drawing it?** The list draws one sample with one of each block, reads fonts, line heights, padding and margins from it, and works out from the Markdown tree where each line ends, with [Pretext](https://github.com/chenglou/pretext). It knows paragraphs, headings, lists, tasks, quotes, code, rules and tables.
+
+**Does it work with TanStack Virtual, or instead of it?** Instead: the engine of TanStack Virtual is inside.
+
+## Others
+
+As their pages said on 30 December 2026:
+
+| | Heights of rows | Licence | Take it when |
+| --- | --- | --- | --- |
+| [TanStack Virtual](https://tanstack.com/virtual/latest/docs/chat) | measured once drawn, `estimateSize` before | MIT | you want to draw all of the list yourself, or need another framework, grids or sideways scrolling |
+| [virtua](https://github.com/inokawa/virtua) | measured once drawn | MIT | size matters most (from 3 KB), or you use Vue, Solid, Svelte or Angular |
+| [Virtuoso Message List](https://virtuoso.dev/message-list/) | not said | commercial, by the seat | you want a finished chat list with support |
+| [Pretext](https://github.com/chenglou/pretext/blob/main/pages/demos/markdown-chat.md) | worked out before drawing | MIT | you write the list yourself: it measures text, and its demo shows a chat of Markdown |
+| @veynode/virtual-list | worked out before drawing where it can tell, else measured out of sight | MIT | you have a chat or a feed in React with components and CSS of your own |
 
 ## Testing
+
+```bash
+bun run --cwd packages/virtual-list demo            # a chat and, with ?lines, a plain list; "Check" tests the list in this browser
+bun run --cwd packages/virtual-list demo:markdown   # 10,000 answers; "Compare" tests the heights in this browser
+bun test packages/virtual-list
+```
 
 Scrolling needs a real layout, so it is tested in the browser: **Check** in the demo scrolls, changes, hides, leaves and opens a chat 400 times at random and looks at every painted frame for blank parts, gaps, a reader's row that moved, an end that was left, and an `onFollow` that said something else than what happened. Then it hides the list on its own. `?seed=2` walks another way, `?count=5000` is a longer chat. Run it in Chromium after a change to how the list scrolls or measures; in Safari and in the iOS simulator before a release and after an update of `@tanstack/virtual-core`.
 

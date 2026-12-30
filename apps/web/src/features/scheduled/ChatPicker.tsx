@@ -95,7 +95,7 @@ function Choices({ chats, onChoose }: { chats: Session[]; onChoose: (id: string)
       <DialogScroll
         key={text}
         data-tall=""
-        className="-mt-11 scroll-pt-11 px-3 pt-11 max-md:flex-1 md:h-[min(28.75rem,50dvh+2.75rem)]"
+        className="-mt-11 scroll-pt-11 px-3 pt-11 in-data-[slot=dialog-body]:flex-1 in-data-[slot=dialog-content]:h-[min(28.75rem,50dvh+2.75rem)]"
       >
         {rows.length === 0 ? (
           <p className="grid h-full place-items-center text-sm text-muted-foreground">No chat matches</p>

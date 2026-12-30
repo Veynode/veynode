@@ -5,6 +5,7 @@ import { CheckIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon } from "luc
 import { type CSSProperties, type ReactNode, type Ref, useImperativeHandle, useRef } from "react"
 
 import { type Hands, idOf, Item, type ViewHandle } from "./Item"
+import { noteAt, wasAt } from "./left"
 import { Name } from "./Name"
 import { NameField } from "./NameField"
 import { orderAtom } from "./shown"
@@ -106,11 +107,14 @@ export function DiskRows({
   entries,
   hands,
   isBare = false,
+  isKept = !isBare,
 }: {
   ref?: Ref<ViewHandle>
   entries: Entry[]
   hands: Hands
   isBare?: boolean
+  /** It opens where the tab was left. */
+  isKept?: boolean
 }) {
   const list = useRef<VirtualListHandle>(null)
   useImperativeHandle(ref, () => ({ scrollTo: (name) => list.current?.scrollTo(name) }), [])
@@ -131,6 +135,10 @@ export function DiskRows({
         }))}
         samples={samples}
         height={(_row, _width, by) => (isBare ? by.bare : by.row)}
+        {...(isKept && {
+          defaultPosition: wasAt(hands, "list"),
+          onPositionChange: (at) => noteAt(hands, "list", at),
+        })}
         choice={{
           listId: `${hands.label} list`,
           label: "Files",
@@ -151,7 +159,7 @@ export function DiskRows({
                   to !== undefined ? (
                     <Name name={to} />
                   ) : (
-                    <NameField name={name} onName={hands.onName} />
+                    <NameField name={name} written={hands.written} onName={hands.onName} />
                   )
                 ) : undefined
               }

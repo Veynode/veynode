@@ -439,6 +439,8 @@ button[data-slot="diff-sign"] {
   position: relative;
   min-height: 100%;
   padding-block: 8px;
+  /* In another width it finds the place again by itself. */
+  overflow-anchor: none;
   [data-slot="code-field"] {
     position: absolute;
     inset: 0;

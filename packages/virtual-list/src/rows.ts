@@ -262,3 +262,13 @@ export function rowsToDraw(
   const more = used.filter((i) => rows.length === 0 || i < first || i > last);
   return more.length > 0 ? [...new Set([...rows, ...more])].sort((a, b) => a - b) : rows;
 }
+
+/**
+ * Where a row begins from the top of the view, for one that is now `sizeNow` high in a list `widthNow` wide: at another
+ * width the reader is as far into it as before. At the same one what it grew by came below them.
+ */
+export const topAt = (
+  { top, size, width }: { top: number; size?: number; width?: number },
+  sizeNow: number,
+  widthNow: number,
+): number => (top < 0 && size && width !== widthNow ? (top * sizeNow) / size : top);

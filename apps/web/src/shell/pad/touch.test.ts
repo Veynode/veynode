@@ -8,7 +8,7 @@ const on = () => {
   did = []
   return touch({
     click: (button, { x, y }) => did.push(`click ${button} at ${x} ${y}`),
-    over: ({ x, y }) => did.push(`over ${x} ${y}`),
+    over: ({ x, y }, two) => did.push(`${two ? "both over" : "over"} ${x} ${y}`),
     scroll: (x, y) => did.push(`scroll ${x} ${y}`),
     stay: ({ x, y }) => did.push(`stay ${x} ${y}`),
     drag: ({ x, y }) => did.push(`drag ${x} ${y}`),
@@ -34,6 +34,14 @@ test("a tap clicks where it is, and one that moves scrolls what it began on", ()
   expect(did).toEqual(["click 1 at 10 10", "over 50 50", "scroll 0 20"])
 })
 
+test("a finger that rolls over its tip clicks, and scrolls nothing", () => {
+  const picture = on()
+  picture.down(1, { x: 10, y: 10 })
+  picture.move(1, { x: 10, y: 18 })
+  picture.up(1, false)
+  expect(did).toEqual(["click 1 at 10 10"])
+})
+
 test("a finger that stays is a right click, or drags once it moves, and a lost one is neither", () => {
   const picture = on()
   for (const then of ["leaves", "moves", "is lost"]) {
@@ -48,6 +56,16 @@ test("a finger that stays is a right click, or drags once it moves, and a lost o
     ...["moves", "stay 10 10", "drag 40 10", "drop"],
     ...["is lost", "stay 10 10", "leave"],
   ])
+})
+
+test("a finger that rolls and then stays is a right click", () => {
+  const picture = on()
+  picture.down(1, { x: 100, y: 100 })
+  picture.move(1, { x: 107, y: 100 })
+  jest.advanceTimersByTime(HOLD_MS)
+  picture.move(1, { x: 107.3, y: 100 })
+  picture.up(1, false)
+  expect(did).toEqual(["stay 100 100", "leave", "click 3 at 100 100"])
 })
 
 test("two fingers tap for the other button, or move the picture, and the one that is left does nothing", () => {
@@ -67,7 +85,7 @@ test("two fingers tap for the other button, or move the picture, and the one tha
   picture.move(1, { x: 0, y: 90 })
   jest.advanceTimersByTime(HOLD_MS)
   picture.up(1, false)
-  expect(did).toEqual(["pan 0 5", "pan 0 10"])
+  expect(did).toEqual(["both over 50 0", "pan 0 5", "pan 0 10"])
   did = []
   picture.down(1, { x: 0, y: 0 })
   picture.down(2, { x: 100, y: 0 })

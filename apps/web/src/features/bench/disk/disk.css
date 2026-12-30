@@ -418,6 +418,10 @@
   [data-part="column"] {
     position: relative;
   }
+  /* What is gone to does not end up under the head, which stays. */
+  [data-part="rows"]:has([data-part="columns-head"]) {
+    scroll-padding-top: 34px;
+  }
   /* Pulled with the mouse over what is to be chosen. Where it is, band.ts says. */
   [data-part="band"] {
     position: absolute;
@@ -568,7 +572,7 @@
     white-space: nowrap;
   }
   /* In the order of the Finder: when, how large, what. */
-  @media (min-width: 768px) {
+  @media (min-width: 744px) {
     [data-part="size"]:empty::before {
       content: "--";
     }
@@ -586,7 +590,7 @@
       order: 4;
     }
   }
-  @media (max-width: 767px) {
+  @media (max-width: 743px) {
     [data-part="kind"] {
       display: none;
     }
@@ -930,7 +934,7 @@
     }
   }
   /* Two lines, for a finger. */
-  @media (max-width: 767px) {
+  @media (max-width: 743px) {
     [data-pick] {
       display: grid;
     }
@@ -998,9 +1002,14 @@
       text-overflow: ellipsis;
     }
     /* An iPad's window has its handle in that corner, over the page. */
-    @media (pointer: coarse) and (min-width: 768px) {
+    @media (pointer: coarse) and (min-width: 744px) {
       padding-right: 28px;
     }
+  }
+
+  /* Next to the keyboard of a wide screen on its side there is room for the name that is written, and no more. */
+  html[data-stack-tight] &:focus-within :is([data-part="more"], [data-part="foot"]) {
+    display: none;
   }
 
   /* What can be done with what is chosen, for a finger. */
@@ -1036,8 +1045,14 @@
     > :last-child {
       margin-left: 4px;
     }
-    @media (pointer: coarse), (max-width: 767px) {
+    @media (pointer: coarse), (max-width: 743px) {
       display: flex;
+    }
+  }
+  /* In the gallery its room is there before: else the first of two taps moves the strip away from the second. */
+  @media (pointer: coarse) {
+    [data-view="gallery"] + [data-part="more"]:not(:has(+ [data-part="foot"])) {
+      margin-bottom: calc(51px + var(--stack-inset-bottom, 0px));
     }
   }
 

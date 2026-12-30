@@ -529,7 +529,11 @@ export class Screen implements TerminalScreen {
       core: this.#core,
       autoResize: false,
       scrollbackLines: HISTORY_LINES,
-      onData: (text) => this.#typed(text),
+      onData: (text) => {
+        // What the library keeps in its empty field, which a word that Android's keyboard suggests has taken along.
+        const typed = text.replace(/\u200b$/, "")
+        if (typed) this.#typed(typed)
+      },
     })
     this.#wterm = wterm
     keepScrolled(wterm, () => this.#trim())

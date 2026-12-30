@@ -196,16 +196,17 @@ export function hold(
   event: Press<HTMLElement>,
   take: () => Files,
   onLand: (held: Held, target: Target) => void,
-  onRest: (at: Point) => void,
+  onRest: (at: Point, on: Element) => void,
 ): void {
-  if (event.button === 0 && !event.ctrlKey) follows(event, take, onLand, onRest)
+  if (event.button !== 0 || event.ctrlKey) return
+  // Not what is there once it leaves: that is still the layer that the files are drawn on.
+  const on = event.target as Element
+  follows(event, take, onLand, (at) => onRest(at, on))
 }
 
-/** A finger rested there: it gets the menu that a mouse has with its other button. */
-export const askMenu = ({ x: clientX, y: clientY }: Point) =>
-  document
-    .elementFromPoint(clientX, clientY)
-    ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX, clientY }))
+/** A finger rested there, on this: it gets the menu that a mouse has with its other button. */
+export const askMenu = ({ x: clientX, y: clientY }: Point, on: Element) =>
+  on.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX, clientY }))
 
 /** Files that are dragged already, such as out of a picture of a screen, by a mouse that is down. */
 export const goOnHolding = (mouse: PointerEvent, files: Files, onLand: (held: Held, target: Target) => void): void =>
@@ -467,6 +468,15 @@ function follows(
     if (!hasMoved) onRest?.({ x: clientX, y: clientY })
   }
   const cancel = (e: PointerEvent) => e.pointerId === pointerId && end()
+  // Else the browser would take the finger to scroll with, and with it what it holds.
+  const still = (e: TouchEvent) => void (taken && e.cancelable && e.preventDefault())
+  // Nor is one that rests for Chrome's own menu on Android, or for the nearest text that can be selected, wherever that
+  // is: it is taken away for both. Our menu comes once it leaves.
+  const rests = (e: Event) => {
+    if (!e.isTrusted) return
+    e.preventDefault()
+    e.stopPropagation()
+  }
   const key = (e: KeyboardEvent) => {
     if (/^(Alt|Control|Meta|Shift)$/.test(e.key)) how = howBy(e)
     // What it is held over opens at once, as in the Finder.
@@ -487,6 +497,9 @@ function follows(
     window.removeEventListener("pointermove", move)
     window.removeEventListener("pointerup", up)
     window.removeEventListener("pointercancel", cancel)
+    window.removeEventListener("touchmove", still)
+    window.removeEventListener("contextmenu", rests, { capture: true })
+    window.removeEventListener("selectstart", rests, { capture: true })
     window.removeEventListener("keydown", key, { capture: true })
     window.removeEventListener("keyup", key, { capture: true })
   }
@@ -494,6 +507,11 @@ function follows(
   window.addEventListener("pointermove", move)
   window.addEventListener("pointerup", up)
   window.addEventListener("pointercancel", cancel)
+  if (!isMouse) {
+    window.addEventListener("touchmove", still, { passive: false })
+    window.addEventListener("contextmenu", rests, { capture: true })
+    window.addEventListener("selectstart", rests, { capture: true })
+  }
   window.addEventListener("keydown", key, { capture: true })
   window.addEventListener("keyup", key, { capture: true })
   if (hasMoved) lift()

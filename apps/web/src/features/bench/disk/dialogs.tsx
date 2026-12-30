@@ -61,7 +61,7 @@ export const DiskFolderDialog: OverlayComponent = ({ overlay, close }) => {
   const making = useMutation({
     mutationFn: (name: string) => newFolder(place!, spot.path, name),
     onSuccess: (_made, name) => {
-      choose({ names: [name], last: name, from: name })
+      choose({ names: [name], last: name, from: name, isSought: true })
       close()
     },
   })
@@ -91,7 +91,7 @@ export const DiskRenameDialog: OverlayComponent = ({ overlay, close }) => {
     mutationFn: (to: string) =>
       rename(place!, spot.path, to, (path) => {
         const name = nameOf(path)
-        choose({ names: [name], last: name, from: name })
+        choose({ names: [name], last: name, from: name, isSought: true })
       }),
     onSuccess: close,
   })
@@ -130,7 +130,7 @@ export const DiskGoDialog: OverlayComponent = ({ overlay, close }) => {
       })
       const folder = about.folder ? about.path : (parentOf(about.path) ?? about.path)
       const name = nameOf(about.path)
-      if (!about.folder) choose({ names: [name], last: name, from: name }, `${spot.on} ${folder}`)
+      if (!about.folder) choose({ names: [name], last: name, from: name, isSought: true }, `${spot.on} ${folder}`)
       await own.node.request("bench/go", {
         sessionId,
         tabId,
@@ -222,7 +222,7 @@ export const DiskSendDialog: OverlayComponent = ({ overlay, close }) => {
   return (
     <>
       <Title>{`Send ${thingsOf(paths)} to`}</Title>
-      <DialogScroll className="flex flex-col gap-4 md:max-h-[min(34rem,60dvh)]">
+      <DialogScroll className="flex flex-col gap-4 *:flex-none in-data-[slot=dialog-content]:max-h-[min(34rem,60dvh)]">
         {places.length > 1 && (
           <Actions>
             {places
@@ -305,7 +305,7 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
   const go = (place: Place, path: string, isFolder: boolean) => {
     const folder = isFolder ? path : (parentOf(path) ?? path)
     const name = nameOf(path)
-    if (!isFolder) choose({ names: [name], last: name, from: name }, `${placeKey(place)} ${folder}`)
+    if (!isFolder) choose({ names: [name], last: name, from: name, isSought: true }, `${placeKey(place)} ${folder}`)
     going.mutate({ sessionId, tabId, path: folder, ...(place !== own && { of: place.device }) })
   }
   return (
@@ -319,7 +319,11 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
         onChange={(e) => setText(e.target.value)}
       />
       {/* What is found for other words starts from the top. */}
-      <DialogScroll key={wanted} data-tall="" className="max-md:flex-1 md:h-[min(26rem,50dvh)]">
+      <DialogScroll
+        key={wanted}
+        data-tall=""
+        className="in-data-[slot=dialog-body]:flex-1 in-data-[slot=dialog-content]:h-[min(26rem,50dvh)]"
+      >
         {wanted !== "" && found.length > 0 ? (
           <VirtualList items={found} samples={foundSamples} height={({ part }, _width, by) => by[part]}>
             {({ place, path, folder, part }) => (

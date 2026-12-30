@@ -39,7 +39,7 @@ export const MoveWindowDialog: OverlayComponent = ({ overlay, close }) => {
         <DialogTitle>{one ? `Move ${one.name} to` : "It is not in the message any more"}</DialogTitle>
       </DialogHeader>
       {one && (
-        <DialogScroll className="md:max-h-[min(26rem,50dvh)] px-3">
+        <DialogScroll className="in-data-[slot=dialog-content]:max-h-[min(26rem,50dvh)] px-3">
           {from !== NEW_CHAT && (
             <ChatRow icon={<SquarePenIcon className="size-5" />} title="New chat" onClick={() => move(NEW_CHAT)} />
           )}

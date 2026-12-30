@@ -1,4 +1,4 @@
-import { type BrowserInfo, onIos } from "@veynode/keyboard/window";
+import { type BrowserInfo, onAndroid, onIos } from "@veynode/keyboard/window";
 
 /**
  * Whether the browser itself turns a drag from the screen's edge into Back and moves the page along with
@@ -9,7 +9,7 @@ import { type BrowserInfo, onIos } from "@veynode/keyboard/window";
  * moves and then takes the finger away: a page that followed it would spring back, and only then leave.
  */
 export function browserSwipesBack(nav: BrowserInfo, entries: number): boolean {
-  if (/Android/.test(nav.userAgent)) return true;
+  if (onAndroid(nav)) return true;
   return onIos(nav) && !nav.standalone && entries > 1;
 }
 

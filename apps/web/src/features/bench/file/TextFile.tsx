@@ -20,7 +20,9 @@ import { CheckIcon, CodeIcon, CopyIcon, EyeIcon, PencilIcon, SearchIcon } from "
 import { lazy, type RefObject, Suspense, useEffect, useMemo, useRef, useState } from "react"
 
 import { useFinder } from "../../../shell/finders"
+import { useFocusesUnasked } from "../../../shell/keys-free"
 import { Empty } from "../../../shell/Page"
+import { useKept } from "../../../shell/use-kept"
 import { followLinks } from "../follow-links"
 import { type Pointed, usePointed } from "../pointed"
 import { useOpenFile } from "../use-open-file"
@@ -32,6 +34,7 @@ import { FindInFile } from "./FindInFile"
 import { LINE, lineHeight, lineSamples } from "./line-heights"
 import { linesOf } from "./places"
 import { Readable } from "./Readable"
+import { useProsePlace } from "./prose-place"
 import { isSvg, svgSrc } from "./svg"
 import type { Editing, Since } from "./use-editing"
 
@@ -61,14 +64,15 @@ export function TextFile({ text, note, editing, ...file }: TextFileProps) {
   const lines = usePointed(session.id, path)
   const pointed = isTab ? lines : undefined
   const [last, setLast] = useState(pointed)
-  const [writes, setWrites] = useState(editing?.draft !== undefined && !pointed)
-  // Drawn as what it means, a text has no lines.
-  const [source, setSource] = useState(pointed !== undefined || writes)
+  const id = `${session.id}:${path}`
+  /** Also without a draft, as right after Save. */
+  const [writes, setWrites] = useKept(`writes ${id} ${isTab}`, editing?.draft !== undefined && !pointed)
   const isWritten = writes && editing !== undefined
   const compares = editing?.compares === true
   const isDirty = editing?.draft !== undefined
   const field = useRef<HTMLTextAreaElement>(null)
-  const id = `${session.id}:${path}`
+  // Drawn as what it means, a text has no lines.
+  const [source, setSource] = useKept(`source ${id} ${isTab}`, pointed !== undefined || writes, () => true)
   if (pointed !== last) {
     setLast(pointed)
     setSource(pointed !== undefined || writes)
@@ -85,24 +89,29 @@ export function TextFile({ text, note, editing, ...file }: TextFileProps) {
   const [copied, copy] = useCopy()
   const { active } = usePage()
   const phone = useMode() === "stack"
+  const focuses = useFocusesUnasked()
   const tab = useRef<Element>(null)
   const area = useRef<HTMLDivElement>(null)
   const list = useRef<VirtualListHandle>(null)
   const written = { area: useRef<HTMLDivElement>(null), list: useRef<VirtualListHandle>(null) }
   /** How often it was asked for. Undefined: it is closed. */
-  const [finds, setFinds] = useState<number>()
+  const [finds, setFinds] = useKept<number | undefined>(`finds ${id} ${isTab}`, undefined)
+  /** In this layout. After a change the words and the keys stay as they are. */
+  const [isAsked, setAsked] = useState(false)
   const find = () => {
+    setAsked(true)
     // What is looked for is marked in the lines: a table and a picture have none.
     if (isTable || isPicture) setSource(true)
     setFinds((count = 0) => count + 1)
   }
   const show = (as: string) => {
     setSource(as === "source")
-    // It goes on where the caret was. On a phone the keyboard would come up.
-    if (as === "source" && isWritten && !phone)
+    // It goes on where the caret was. With a finger the keyboard would come up.
+    if (as === "source" && isWritten && focuses)
       requestAnimationFrame(() => field.current?.focus({ preventScroll: true }))
   }
   useFinder(tab, active && text !== "" && !compares, phone, find)
+  useProsePlace(id, area, isMarkdown && !showsLines && !compares && text !== "")
   const follow = followLinks((to) => {
     // `/docs` in a README is a folder of the project.
     const ofProject = !to.fromRoot && to.path.startsWith("/") && !to.path.startsWith(`${session.cwd}/`)
@@ -231,7 +240,7 @@ export function TextFile({ text, note, editing, ...file }: TextFileProps) {
           <Empty title="This file is empty" sticker={fileSticker(path)} />
         ) : isTable && !showsLines ? (
           <Suspense>
-            <CsvTable path={path} text={text} />
+            <CsvTable keptAs={id} path={path} text={text} />
           </Suspense>
         ) : isPicture && !showsLines ? (
           <FilePicture sessionId={session.id} path={path} src={svgSrc(text)} isDraft={editing?.draft !== undefined} />
@@ -252,12 +261,13 @@ export function TextFile({ text, note, editing, ...file }: TextFileProps) {
             file={text}
             showsLines={showsLines}
             {...(isEdited ? written : { area, list })}
-            asked={finds}
+            keptAs={`${id} ${isTab}`}
+            asked={isAsked ? finds : undefined}
             isEdited={isEdited}
             onClose={(at) => {
               setFinds(undefined)
               // Only a keyboard that is there already stays. Without a field for it the page would jump.
-              if (phone && !(isEdited && document.activeElement instanceof HTMLInputElement)) return
+              if (!focuses && !(isEdited && document.activeElement instanceof HTMLInputElement)) return
               if (!isEdited) area.current?.focus({ preventScroll: true })
               else if (field.current) {
                 // It goes on from what was found.

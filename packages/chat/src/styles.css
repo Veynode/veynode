@@ -281,7 +281,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
    1600 nits (PQ), and so little of it is laid over the glass, under the words, that it stays white when the screen has no
    light to spare. A JPEG with a gain map is only white in a background of Safari's. No simulator and no ordinary
    screenshot shows any of it. The dark paper's glass needs none. */
-@media (dynamic-range: high) and (width < 48rem) {
+@media (dynamic-range: high) and (width < 744px) {
   html:not(.dark)
     :is(
       [data-over-talk="capsules"] button,

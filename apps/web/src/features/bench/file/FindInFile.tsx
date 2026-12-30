@@ -5,6 +5,7 @@ import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useMemo, us
 
 import { FindBar } from "../../../shell/FindBar"
 import { markWords, MOST, rangesIn } from "../../../shell/marks"
+import { useKept } from "../../../shell/use-kept"
 import { stepFrom } from "../chat/find-steps"
 import { firstFrom, linesOf, type PlaceInFile, placesInFile } from "./places"
 
@@ -33,7 +34,10 @@ type FindInFileProps = {
   /** What scrolls. */
   area: RefObject<HTMLElement | null>
   list: RefObject<VirtualListHandle | null>
-  asked: number
+  /** What was looked for goes along into another layout under this name. */
+  keptAs: string
+  /** Undefined: it was open already, in another layout. */
+  asked: number | undefined
   /** The lines are a field, which has the focus next. */
   isEdited: boolean
   /** `at`: the place it was at last, in lines. */
@@ -71,9 +75,9 @@ function useRoomAbove({ area, list, showsLines }: Pick<FindInFileProps, "area" |
 }
 
 /** Looks for these very letters in a file. In lines it goes by the text, and in Markdown by what is drawn of it. */
-export function FindInFile({ file, showsLines, area, list, asked, isEdited, onClose }: FindInFileProps) {
+export function FindInFile({ file, showsLines, area, list, keptAs, asked, isEdited, onClose }: FindInFileProps) {
   useRoomAbove({ area, list, showsLines })
-  const [text, setText] = useState("")
+  const [text, setText] = useKept(`find ${keptAs}`, "")
   const [settled, setSettled] = useState("")
   useEffect(() => {
     const timer = setTimeout(() => setSettled(text), TYPING_MS)
@@ -87,7 +91,9 @@ export function FindInFile({ file, showsLines, area, list, asked, isEdited, onCl
   /** How many there are in what is drawn of Markdown. */
   const [drawn, setDrawn] = useState(0)
   const count = inLines?.places.length ?? drawn
-  const [chosen, setChosen] = useState(0)
+  const [found, setFound] = useKept<{ sought: string; index: number } | undefined>(`found ${keptAs}`, undefined)
+  const chosen = found?.index ?? 0
+  const setChosen = (index: number) => setFound({ sought, index })
   // The file may have changed.
   const at = Math.min(chosen, count - 1)
 
@@ -131,7 +137,14 @@ export function FindInFile({ file, showsLines, area, list, asked, isEdited, onCl
       return box.bottom > top && box.top < bottom
     }
     const before = last.current
+    // It came along from another layout, where the reader had stepped to it. They may have scrolled on since: the file
+    // is where it was left.
+    const wasAt = (count: number) => !before && found?.sought === sought && chosen < count
     if (inLines) {
+      if (wasAt(inLines.places.length)) {
+        last.current = inLines.places[chosen]
+        return
+      }
       const seen = [...area.current.querySelectorAll(LINES)].filter(isSeen)
       const isThere = before && "line" in before && seen.some((row) => lineOf(row) === before.line)
       if (inLines.places.length > 0)
@@ -140,6 +153,12 @@ export function FindInFile({ file, showsLines, area, list, asked, isEdited, onCl
     }
     const ranges = inProse()
     setDrawn(ranges.length)
+    // Not drawn yet, or there are none.
+    if (ranges.length === 0) return
+    if (wasAt(ranges.length)) {
+      last.current = ranges[chosen]
+      return
+    }
     goTo(nextIn(ranges, top, before instanceof Range && isSeen(before) ? before : undefined))
   })
   // Lines that came or went above it have moved it.

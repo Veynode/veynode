@@ -8,6 +8,7 @@ import {
   keyboardOverlap,
   measureKeyboard,
   nextRest,
+  turnedRest,
   panFor,
   restsAtEnd,
   revealDelta,
@@ -119,6 +120,13 @@ describe("measureKeyboard", () => {
     });
     expect(frame).toEqual({ height: 182, lift: 182, pan: 0 });
   });
+});
+
+test("after a turn on Android the keyboard still counts, and one that went on the way does not", () => {
+  // 1280 × 800 with 140 px of bars. The layout is without the keyboard, or as high as it can be.
+  const rest = { height: 660, screen: 800 };
+  expect(turnedRest(rest, { width: 800, height: 700, screen: 1280 })).toEqual({ width: 800, height: 1140 });
+  expect(turnedRest(rest, { width: 800, height: 1140, screen: 1280 })).toEqual({ width: 800, height: 1140 });
 });
 
 describe("nextRest", () => {

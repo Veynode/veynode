@@ -1,8 +1,10 @@
+import { onAndroid } from "@veynode/keyboard/window"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import type { DesktopSystem } from "@veynode/protocol"
 import { DialogHeader, DialogTitle } from "@veynode/ui"
 import { useAtomValue } from "jotai"
 
+import { hasMouse } from "../../shell/keys-free"
 import { tabletPadAtom, useTablet } from "../../shell/pad/use-tablet"
 import { openDesktopAtom } from "./shortcuts"
 
@@ -40,6 +42,12 @@ const WITH_MOUSE: Way[] = [
   ["Zoom", "Hold Control and scroll"],
   ["See the rest", "Move to an edge of the picture"],
 ]
+/** Android keeps this key of a real keyboard, and all that goes with it. */
+const KEPT_KEY: Record<DesktopSystem, Way> = {
+  mac: ["⌘ of a keyboard", "Android keeps it. Tap ⌘ under the picture, then press the key"],
+  windows: ["Windows key", "Android keeps that of a keyboard. Tap win under the picture, then press the key"],
+  linux: ["Super key", "Android keeps that of a keyboard. Tap super under the picture, then press the key"],
+}
 /** What three fingers do on a Mac. */
 const ON_MAC: Way[] = [
   ["All windows", "Three fingers up"],
@@ -77,8 +85,12 @@ export const GuideDialog: OverlayComponent = () => {
   const system = useAtomValue(openDesktopAtom)?.system ?? "mac"
   const isTablet = useTablet()
   const isPad = useAtomValue(tabletPadAtom)
-  const onTablet = [...(isPad ? AS_PAD : ON_TABLET), ...(system === "mac" ? ON_MAC : [])]
-  const hasMouse = isTablet && matchMedia("(any-pointer: fine)").matches
+  const onTablet = [
+    ...(isPad ? AS_PAD : ON_TABLET),
+    ...(system === "mac" ? ON_MAC : []),
+    ...(onAndroid(navigator) ? [KEPT_KEY[system]] : []),
+  ]
+  const pointsToo = isTablet && hasMouse()
   const ways = isTablet ? onTablet : [...WAYS, ...OWN[system]]
   return (
     <>
@@ -87,7 +99,7 @@ export const GuideDialog: OverlayComponent = () => {
       </DialogHeader>
       <div className="flex flex-col gap-5 text-sm">
         <Ways ways={ways} />
-        {hasMouse && (
+        {pointsToo && (
           <div>
             <h3 className="text-xs text-muted-foreground">With a trackpad or a mouse</h3>
             <Ways ways={WITH_MOUSE} />

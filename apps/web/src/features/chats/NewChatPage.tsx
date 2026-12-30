@@ -285,7 +285,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, children }: Star
       <Page untitled={!phone} over={phone}>
         <div data-slot="chat-start" className="flex w-full flex-1 flex-col px-[max(1rem,calc(50%-24rem))]">
           <div
-            className={`flex flex-1 flex-col justify-center gap-4 py-4 in-data-stack-tight:hidden ${phone ? "items-start" : "items-center"}`}
+            className={`flex flex-1 flex-col justify-center gap-4 py-4 ${phone ? "items-start in-data-stack-tight:hidden" : "items-center in-data-stack-tight:not-has-data-popup-open:hidden"}`}
           >
             {/* What was sent goes where it says now. */}
             <h2 data-slot={phone ? "new-sentence" : "new-things"} inert={written[0].starting}>
@@ -339,7 +339,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, children }: Star
               {pastChats}
             </div>
           </div>
-          <div className="flex-none text-base">
+          <div className="mt-auto flex-none text-base">
             {agent ? (
               <AgentComposer
                 agent={agent.name}

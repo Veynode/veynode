@@ -123,6 +123,16 @@ export function notchesOf(e: Wheel, system: DesktopSystem): { x: number; y: numb
   return { x: of(e.deltaX, e.wheelDeltaX), y: of(e.deltaY, e.wheelDeltaY) }
 }
 
+/**
+ * A wheel that clicks, and not two fingers on a trackpad: Chrome says 120 for each click. Safari on an iPad says three
+ * times the px for both.
+ */
+export function isWheel({ deltaX, deltaY, wheelDeltaX = 0, wheelDeltaY = 0 }: Wheel): boolean {
+  if (wheelDeltaX === 0 && wheelDeltaY === 0) return false
+  if (wheelDeltaX % 120 !== 0 || wheelDeltaY % 120 !== 0) return false
+  return wheelDeltaX !== -3 * deltaX || wheelDeltaY !== -3 * deltaY
+}
+
 /** The key that does there what this one does here: ⌘ on a Mac's keyboard is Ctrl elsewhere. */
 export function keyThere(code: string, isMac: boolean, system: DesktopSystem): string {
   return isMac && system !== "mac" ? code.replace("Meta", "Control") : code

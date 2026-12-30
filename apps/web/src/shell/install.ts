@@ -1,3 +1,4 @@
+import { onAndroid } from "@veynode/keyboard/window"
 import { atom, getDefaultStore } from "jotai"
 
 import { HOSTED, MOVED_TO } from "../data/hosted"
@@ -36,12 +37,12 @@ export const isIos = ({ userAgent, maxTouchPoints }: Browser): boolean =>
 export const isIpad = (browser: Browser): boolean => isIos(browser) && !/iPhone/.test(browser.userAgent)
 
 /** How this browser makes an app of a page, if it does and that app would work. */
-export function wayOf(browser: Browser, isHosted: boolean): InstallWay | undefined {
+export function wayOf(browser: Browser & { platform: string }, isHosted: boolean): InstallWay | undefined {
   const { userAgent } = browser
   // Apple gives the app a storage of its own. On a gateway's page the person signs in there again, but a computer's own
   // page has a key from its address, which the app would not get.
   if (isIos(browser)) return isHosted ? "ios" : undefined
-  if (/\bChrome\//.test(userAgent)) return /\bAndroid\b/.test(userAgent) ? "android" : "desktop"
+  if (/\bChrome\//.test(userAgent)) return onAndroid(browser) ? "android" : "desktop"
   return isHosted && /\bMacintosh;.*\bSafari\//.test(userAgent) ? "mac-safari" : undefined
 }
 

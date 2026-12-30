@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react"
 
+import "./window-rests"
+
 /** Of Chrome. With it the keys that are the browser's own, such as Escape, go to the page. */
 type Keyboard = { lock?: () => Promise<void>; unlock?: () => void }
 const keyboard = () => (navigator as { keyboard?: Keyboard }).keyboard

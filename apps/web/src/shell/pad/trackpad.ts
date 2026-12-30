@@ -5,7 +5,7 @@ const ALONE_PX = 32
 /** So long after the first finger others still land with it. */
 export const EARLY_MS = 250
 /** A finger that is gone by then and has not come further has only rolled over its tip: that is a tap as well. */
-const ROLL_PX = 10
+export const ROLL_PX = 10
 /** What is shorter is a tap. */
 export const HOLD_MS = 450
 /** So far each of three fingers has gone when they have swiped, and one that slides. */

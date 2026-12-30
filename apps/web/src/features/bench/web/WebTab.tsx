@@ -18,12 +18,13 @@ import { unsent } from "../../../data/unsent"
 import { windowBridge } from "../../../data/web"
 import { Divider } from "../../../shell/Divider"
 import { useFinder } from "../../../shell/finders"
-import { areKeysFree, useFocusesUnasked } from "../../../shell/keys-free"
+import { areKeysFree, hasMouse, useFocusesUnasked } from "../../../shell/keys-free"
 import { NotConnected } from "../../../shell/NotConnected"
 import { Empty } from "../../../shell/Page"
 import { tell } from "../../../shell/tell"
 import { useIsDark } from "../../../shell/theme"
 import { useHere } from "../../../shell/use-here"
+import { useKept } from "../../../shell/use-kept"
 import { useIsVisible } from "../../../shell/use-visible"
 import { OUTSIDE, openOutside } from "../links"
 import { bringHere, canBring } from "../localhost"
@@ -158,7 +159,7 @@ function Shown({
   useFinder(box, isSeen && url !== "", false, find)
   const [isPicking, setPicking] = useState(false)
   /** What is written in the field of a tab that has no page yet. */
-  const [wanted, setWanted] = useState("")
+  const [wanted, setWanted] = useKept(`wanted ${tab.id}`, "")
   const setSent = useSetAtom(sentAtom)
   const tools = view.popups.find(({ isTools }) => isTools)
   // In the person's own browser they are in its window, which only who sits there sees.
@@ -219,7 +220,7 @@ function Shown({
 
   /** It has what is typed next. On a touch screen that would bring up the keyboard. */
   const focusPage = () => {
-    if (!matchMedia("(pointer: fine)").matches) return
+    if (!hasMouse()) return
     const at = isHere ? document.getElementById(tab.id) : body.current?.querySelector<HTMLElement>("[data-page-keys]")
     at?.focus({ preventScroll: true })
   }
@@ -277,7 +278,7 @@ function Shown({
         role="toolbar"
         aria-label="Browser"
         data-slot="page-bar"
-        className="flex h-10 flex-none items-center gap-0.5 border-b px-2 max-md:h-12 max-md:gap-1 pointer-coarse:h-12 pointer-coarse:gap-1 pointer-coarse:[--finger:8px] in-data-stack-tight:hidden"
+        className="flex h-10 flex-none items-center gap-0.5 border-b px-2 max-md:h-12 max-md:gap-1 pointer-coarse:h-12 pointer-coarse:gap-1 pointer-coarse:[--finger:8px] in-data-stack-tight:not-focus-within:hidden"
       >
         <Button
           variant="ghost"
@@ -303,6 +304,7 @@ function Shown({
         )}
         <AddressBar
           ref={address}
+          tabId={tab.id}
           url={url}
           yours={yours?.name}
           sound={

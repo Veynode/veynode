@@ -61,6 +61,17 @@ test("a tap brings the page to its top once, and the window goes back when iOS i
   expect([ups, y]).toEqual([2, 72]);
 });
 
+test("a key scrolls what is around the focus, and never the window", () => {
+  document.body.insertAdjacentHTML("beforeend", `<main tabindex="-1"><button>Go</button><textarea></textarea></main>`);
+  const scrolls = (at: Element, key: string): boolean =>
+    at.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  const [main, button, field] = ["main", "button", "textarea"].map((name) => document.querySelector(name)!);
+  expect([document.body, main!].map((at) => scrolls(at, " "))).toEqual([false, false]);
+  expect([area.firstElementChild!, button!, field!].map((at) => scrolls(at, " "))).toEqual([true, true, true]);
+  expect([button!, field!].map((at) => scrolls(at, "ArrowUp"))).toEqual([false, true]);
+  expect(scrolls(main!, "a")).toBe(true);
+});
+
 test("a window that a finger or the keyboard moves is put back at once", () => {
   finger("touchstart", 1);
   moved(62);

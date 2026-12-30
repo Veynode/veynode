@@ -1,8 +1,16 @@
 import { CatchBoundary } from "@tanstack/react-router"
 import { useAtom } from "jotai"
-import { type ComponentProps, type ReactNode, useRef } from "react"
+import { type ComponentProps, type ReactNode, type RefObject, useEffect, useEffectEvent, useRef } from "react"
 import { LonePage, renderPage, SplitView, StackView, useMode, useStackState } from "@veynode/navigation/react"
-import { highlightInWorker, Sidebar, SidebarInset, SidebarProvider, SidebarResizer, sidebarSize } from "@veynode/ui"
+import {
+  highlightInWorker,
+  Sidebar,
+  SidebarInset,
+  SidebarProvider,
+  SidebarResizer,
+  sidebarSize,
+  useCloseRequest,
+} from "@veynode/ui"
 
 import type { Slot } from "../navigation"
 import { Logo } from "./Logo"
@@ -82,6 +90,31 @@ function WindowBar() {
   )
 }
 
+/** Escape puts the sidebar away that lies over the page. What is open over it, such as a menu, hears of it alone. */
+function useEscape(frame: RefObject<HTMLElement | null>, active: boolean, onEscape: () => void) {
+  const escape = useEffectEvent(onEscape)
+  useEffect(() => {
+    if (!active) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
+      const at = e.target as Element
+      const isUnder = at.closest('[data-slot="sidebar-inset"]') !== null
+      // In the page under it the key would stop the agent. In the list a title that is written has it first.
+      if (isUnder ? e.eventPhase !== Event.CAPTURING_PHASE : e.eventPhase === Event.CAPTURING_PHASE) return
+      if (at !== document.body && !frame.current?.contains(at)) return
+      e.preventDefault()
+      if (isUnder) e.stopPropagation()
+      escape()
+    }
+    document.addEventListener("keydown", onKey, true)
+    document.addEventListener("keydown", onKey)
+    return () => {
+      document.removeEventListener("keydown", onKey, true)
+      document.removeEventListener("keydown", onKey)
+    }
+  }, [active, frame])
+}
+
 /** Not the bench: what is in its tabs begins by being mounted. */
 const PREPARED = ["main"]
 
@@ -91,12 +124,16 @@ function WideFrame({
   open,
   onOpenChange,
 }: Required<Pick<ComponentProps<typeof SidebarProvider>, "children" | "open" | "onOpenChange">>) {
-  const { notFound } = useStackState()
+  const { notFound, overlays } = useStackState()
   const isTouched = useTouched()
   const isOver = useListOverPage()
   const isAlone = isTouched && (isOver || !open)
   const putAway = () => onOpenChange(false)
   const frame = useRef<HTMLDivElement>(null)
+  // Not under a dialog, which is in the history: Back would close this one first.
+  const isInFront = isOver && open && overlays.length === 0
+  useCloseRequest(isInFront, putAway)
+  useEscape(frame, isInFront, putAway)
   useSidebarSwipe(frame, { active: isTouched, isOver, open, onOpenChange })
   return (
     <SplitView
@@ -125,7 +162,9 @@ function WideFrame({
             collapsible={isTouched ? "offcanvas" : "icon"}
             // What it was opened for is found.
             onClick={(e) =>
-              isOver && (e.target as Element).closest('a, [data-slot="sidebar-menu-button"]') !== null && putAway()
+              isOver &&
+              (e.target as Element).closest('a, [data-slot="sidebar-menu-button"], [data-leads]') !== null &&
+              putAway()
             }
           >
             {isTouched && <div data-slot="sidebar-line" />}

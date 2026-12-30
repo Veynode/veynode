@@ -6,6 +6,7 @@ import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { cn } from "cn"
 import { createPortal } from "react-dom"
 
+import { useBackCloses } from "../hooks/use-close-request"
 import { useIsMobile } from "../hooks/use-mobile"
 import { Button } from "./button"
 import { Drawer, DrawerPanel } from "./drawer"
@@ -21,6 +22,8 @@ type DialogProps = Omit<
 > & {
   /** It only asks: one question, or one short field. On a phone it is then a card in the middle, as an alert of iOS. */
   alert?: boolean | undefined
+  /** Whether it is open stands in the address: Back closes it by itself. */
+  inHistory?: boolean | undefined
 }
 
 /** Whether it only asks, by its `alert`. */
@@ -38,12 +41,16 @@ const ShapeContext = React.createContext<{ alert: boolean; sheet: HTMLElement | 
  * On a phone a sheet from the bottom, or with `alert` a card in the middle, on a wide screen a window there. Base UI
  * builds all on one root, so whoever uses it writes it once, and only the content differs.
  */
-function Dialog({ alert = false, ...props }: DialogProps) {
+function Dialog({ alert = false, inHistory = false, ...props }: DialogProps) {
   const isMobile = useIsMobile()
   // An alert waits for an answer: a tap beside it is none.
   return (
     <AsksContext value={alert}>
-      <Drawer {...(alert && isMobile && { disablePointerDismissal: true })} {...props} />
+      <Drawer
+        {...(alert && isMobile && { disablePointerDismissal: true })}
+        {...props}
+        {...useBackCloses(props, inHistory)}
+      />
     </AsksContext>
   )
 }
@@ -147,7 +154,7 @@ function DialogPanel({ ref, className, children, showCloseButton = true, ...prop
           className,
         )}
         // With fingers alone a field would bring up the keyboard, over what the person came to see. As in a sheet.
-        initialFocus={() => matchMedia("(any-pointer: fine)").matches || popup.current}
+        initialFocus={() => matchMedia("(any-hover: hover)").matches || popup.current}
         {...props}
       >
         <ShapeContext value={about}>{children}</ShapeContext>
@@ -162,6 +169,9 @@ function DialogPanel({ ref, className, children, showCloseButton = true, ...prop
  * content is as far from them as all else. The dialog gives it its height, or it has one of its own. On a phone one that
  * is longer opens half as high as the screen, and is pulled up. With `data-tall`, for one under a field, the dialog is as
  * high as it can be from the start, and the keyboard lies over the end of the list.
+ *
+ * A height that it has only in a window goes by `in-data-[slot=dialog-content]:` and not by `md:`: an iPad that is
+ * turned keeps the shape and not the width.
  */
 function DialogScroll({ className, ...props }: React.ComponentProps<"div">) {
   return (

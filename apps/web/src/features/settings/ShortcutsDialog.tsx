@@ -35,7 +35,7 @@ const parts = (mac: boolean, isWindow: boolean): { title: string; lines: Line[] 
       ["The folder it is in", "Main+↑"],
       ["Back or forward", "Main+[", "Main+]"],
       ["Quick look", "Space"],
-      ["Rename", mac ? "↩" : "F2"],
+      ["Rename", mac ? "↩\uFE0E" : "F2"],
       ["Get info", "Main+I"],
       ["Duplicate", "Main+D"],
       ["Move to Trash", mac ? "Main+⌫" : "Delete"],

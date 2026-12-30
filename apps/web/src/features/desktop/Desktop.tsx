@@ -32,12 +32,12 @@ import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { allowComputerUse, computerUseQuery, computerUsers, useStopComputerUse } from "../../shell/computer-use"
 import { ComputerIcon } from "../../shell/ComputerIcon"
-import { areKeysFree } from "../../shell/keys-free"
+import { areKeysFree, hasMouse } from "../../shell/keys-free"
+import { showKeyboard } from "../../shell/soft-keyboard"
 import { microphoneQuery } from "../../shell/microphone"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, TitleBar } from "../../shell/Page"
 import { LeaveHint, MouseHint, SlideHint, TouchHint, WayHint, ZoomHint } from "../../shell/pad/hints"
-import { isIpad } from "../../shell/install"
 import { Pointer, type Shape } from "../../shell/pad/Pointer"
 import { TouchPad } from "../../shell/pad/TouchPad"
 import { tabletPadAtom, useTablet } from "../../shell/pad/use-tablet"
@@ -249,7 +249,10 @@ export function Desktop({
       { control, comesBack, display, far: HOSTED ? place.id : undefined },
       {
         sized: (now) => {
+          const before = size.current
           size.current = now
+          // Another resolution of the same display.
+          if (before && (before.width !== now.width || before.height !== now.height)) view.resized(before)
           showAnew()
         },
         shown: () => {
@@ -295,14 +298,12 @@ export function Desktop({
   const isTab = beside !== undefined
   /** The person has asked for the screen. In a tab the control also comes back by itself, while they do something else. */
   const isAsked = useRef(true)
-  // A mouse says where it points, but keys need the field. On a phone that would bring up the keyboard. An iPad with a
-  // trackpad has a keyboard too, and says of itself still that it is for fingers.
+  // A mouse says where it points, but keys need the field. On a phone that would bring up the keyboard.
   useEffect(() => {
     if (!active) return
     const takesKeys = !isTab || (isAsked.current && areKeysFree())
     isAsked.current = false
-    const pointer = isIpad(window.navigator) ? "any-pointer" : "pointer"
-    if (takesKeys && matchMedia(`(${pointer}: fine)`).matches) field.current?.focus({ preventScroll: true })
+    if (takesKeys && hasMouse()) field.current?.focus({ preventScroll: true })
   }, [active, isTab])
 
   const { onOutside } = useFiles({
@@ -697,7 +698,7 @@ export function Desktop({
           onHold={hold}
           onPress={press}
           onDown={keepDown}
-          onKeyboard={() => field.current?.focus({ preventScroll: true })}
+          onKeyboard={() => field.current && showKeyboard(field.current)}
           tools={
             isTablet && (
               <div className={GROUP}>

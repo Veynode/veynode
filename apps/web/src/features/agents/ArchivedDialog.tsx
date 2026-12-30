@@ -23,7 +23,7 @@ export const ArchivedDialog: OverlayComponent = ({ close }) => {
       <DialogHeader>
         <DialogTitle>Archived chats</DialogTitle>
       </DialogHeader>
-      <DialogScroll className="md:max-h-[min(26rem,50dvh)] px-3">
+      <DialogScroll className="in-data-[slot=dialog-content]:max-h-[min(26rem,50dvh)] px-3">
         {chats.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">No chat is archived</p>
         ) : (

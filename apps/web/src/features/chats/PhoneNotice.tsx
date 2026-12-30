@@ -12,8 +12,8 @@ import { InstallNotice } from "./InstallNotice"
 import { phoneOffered } from "./phone-offered"
 
 /**
- * Under the list, until the person has their phone here too, or does not want it. Settings, Account has the same. In
- * Safari on an iPad the app for its own Home Screen comes first: only there it can tell that an agent waits.
+ * Under the list, until the person has their phone here too, or does not want it. Settings, Account has the same. On a
+ * tablet the app for its own Home Screen comes first: only there an iPad can tell that an agent waits.
  */
 export function PhoneNotice() {
   const navigator = useAppNavigator()
@@ -26,7 +26,7 @@ export function PhoneNotice() {
   useEffect(() => {
     if (hasAnother) setOffered(true)
   }, [hasAnother, setOffered])
-  if (way === "ios" && !wasInstallOffered) return <InstallNotice />
+  if ((way === "ios" || way === "android") && !wasInstallOffered) return <InstallNotice />
   if (isPending) return <i hidden {...COMES} />
   if (account === undefined || account?.controlled || hasAnother) return null
   return (

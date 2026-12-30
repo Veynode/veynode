@@ -16,6 +16,8 @@ import { inset, insetVars } from "./safe-area";
 export interface OverlayRenderProps {
   readonly overlay: OverlayEntry;
   readonly close: () => void;
+  /** The same with Escape. Only a real keyboard has it: a field that had the focus before gets it back, on a tablet too. */
+  readonly escape: () => void;
   readonly mode: Mode;
   /** The top overlay; the others are inert. */
   readonly top: boolean;
@@ -46,6 +48,8 @@ export function OverlayHost(props: OverlayHostProps): ReactNode {
   const closeOnEscape = props.closeOnEscape ?? true;
   const restore = useRef<(Element | null)[]>([]);
   const count = state.overlays.length;
+  /** The last one was closed with a key, which only a real keyboard has. */
+  const byKey = useRef(false);
 
   // A closed overlay stays, out of reach, until its frame has left the screen. Kept in the same
   // render that drops it from the state, so it is never missing for a frame.
@@ -69,6 +73,7 @@ export function OverlayHost(props: OverlayHostProps): ReactNode {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === "Escape" && !e.defaultPrevented) {
         e.preventDefault();
+        byKey.current = true;
         navigator.closeOverlay();
       }
     };
@@ -78,13 +83,16 @@ export function OverlayHost(props: OverlayHostProps): ReactNode {
 
   // Focus goes back to where it was when the lowest of the closed overlays opened.
   useLayoutEffect(() => {
+    const isByKey = byKey.current;
+    byKey.current = false;
     if (restore.current.length > count) {
       const before = restore.current[count];
       restore.current.length = count;
       if (!(before instanceof HTMLElement) || !before.isConnected) return;
       // On a touch screen a field does not get it back: closing a sheet lowers the keyboard, as it does
       // natively; the page behind keeps its field, unfocused. With a real keyboard one goes on writing.
-      if (!isTextEntry(before) || !matchMedia("(pointer: coarse)").matches) before.focus({ preventScroll: true });
+      if (!isTextEntry(before) || isByKey || !matchMedia("(pointer: coarse)").matches)
+        before.focus({ preventScroll: true });
     }
   }, [count]);
 
@@ -94,11 +102,15 @@ export function OverlayHost(props: OverlayHostProps): ReactNode {
         const closing = leaving.includes(overlay);
         // Only this one: a second tap on a backdrop must not close what is under it as well.
         const close = (): void => navigator.closeOverlay({ from: overlay });
+        const escape = (): void => {
+          byKey.current = true;
+          close();
+        };
         const View = overlay.config.view as OverlayComponent | undefined;
         const top = !closing && overlay.index === count - 1;
         const onGone = (): void => setLeaving((list) => list.filter((o) => o !== overlay));
         const content = View ? <View overlay={overlay} close={close} closing={closing} onGone={onGone} /> : null;
-        const frame = { overlay, close, mode, top, closing, onGone, content };
+        const frame = { overlay, close, escape, mode, top, closing, onGone, content };
         // The default frame has hooks, so it must be a component, not a call.
         return (
           <Screen key={overlay.key} index={overlay.index}>

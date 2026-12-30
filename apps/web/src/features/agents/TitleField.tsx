@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query"
 import type { Session } from "@veynode/protocol"
 import { Input } from "@veynode/ui"
-import { useRef } from "react"
+import { useEffectEvent, useLayoutEffect, useRef } from "react"
 import { flushSync } from "react-dom"
 
 import { usePlace } from "../../data/node"
@@ -44,6 +44,15 @@ export function TitleField({
       },
     )
   }
+  // A small iPad that is turned has another layout, and the field is gone without a word.
+  const isGone = useEffectEvent((written: string) => {
+    const title = written.trim()
+    if (!over.current && title && title !== session.title) rename.mutate({ sessionId: session.id, title })
+  })
+  useLayoutEffect(() => {
+    const at = field.current!
+    return () => void isGone(at.value)
+  }, [field])
   return (
     <>
       <Input

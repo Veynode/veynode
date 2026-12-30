@@ -1,6 +1,6 @@
 import { type RefObject, useCallback, useEffectEvent, useLayoutEffect, useRef } from "react"
 
-import { fullScale, lookAt, moveView, type Place, pushView, type Size, type View, wholeScale } from "./view"
+import { fullScale, lookAt, moveView, NEARLY, type Place, pushView, type Size, type View, wholeScale } from "./view"
 
 /**
  * For fingers, which cannot point at what is small: the picture is larger than its frame and follows the pointer. An
@@ -110,6 +110,18 @@ export function useView({
     whole: () => {
       zoomed.current = false
       if (view.current) draw(wholeScale)
+    },
+    /** The picture has more px of its own than it had, or fewer: it stays as large on the screen. */
+    resized: (before: Size) => {
+      const [now, size, box] = [view.current, picture.current, frame.current?.getBoundingClientRect()]
+      if (!now || !size || !box) return
+      if (now.scale <= wholeScale(box, before) * NEARLY) {
+        zoomed.current = false
+        return draw(wholeScale)
+      }
+      const scale = (now.scale * before.width) / size.width
+      view.current = { ...now, scale }
+      draw(() => scale)
     },
     zoom: (by: number) => {
       const now = view.current

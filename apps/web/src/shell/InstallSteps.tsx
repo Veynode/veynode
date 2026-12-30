@@ -1,3 +1,4 @@
+import { onAndroid } from "@veynode/keyboard/window"
 import { GATEWAY } from "@veynode/protocol"
 import { Button, Terminal } from "@veynode/ui"
 import { useState } from "react"
@@ -16,8 +17,8 @@ const GUIDE = "https://veynode.com/install"
 /** The system whose steps are shown one by one on the website. */
 export type Guide = "mac" | "linux" | "windows"
 
-/** For the one line that Macs and Linux share. */
-export const unixGuide = (): Guide => (/Linux/.test(navigator.userAgent) ? "linux" : "mac")
+/** For the one line that Macs and Linux share. A phone or a tablet is not what gets it, though Android is a Linux. */
+export const unixGuide = (): Guide => (/Linux/.test(navigator.userAgent) && !onAndroid(navigator) ? "linux" : "mac")
 
 export const GuideLink = ({ guide }: { guide: Guide }) => (
   <a

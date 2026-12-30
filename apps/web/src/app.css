@@ -35,13 +35,39 @@
 @media (display-mode: standalone) {
   @supports (-webkit-touch-callout: none) {
     :root {
-      --stack-window: min(100lvh, 100svh + env(safe-area-inset-top, 0px));
+      --stack-window: min(100lvh, 100svh + env(safe-area-inset-top, 0px) + var(--moved-down, 0px));
       /* Also while nothing in it is that high. */
       min-height: var(--stack-window);
       /* Or a finger on what does not scroll, such as the composer, drags the whole app off the screen. */
       overscroll-behavior-y: none;
     }
   }
+}
+/* A tab of an iPad with the list beside the page, where nothing holds the window (runUnderBars): pulled down, all of it
+   would stay lower, or load anew. */
+@supports (-webkit-touch-callout: none) {
+  @variant md {
+    :root {
+      overscroll-behavior-y: none;
+    }
+  }
+}
+/* Chrome on Android: a page that is pulled down where nothing scrolls would load anew, and one that asks for the site of a
+   computer, as large tablets do, could be made larger with two fingers. What an app of its own has is not touched. */
+@supports not (-webkit-touch-callout: none) {
+  :root {
+    overscroll-behavior-y: none;
+  }
+  @media (pointer: coarse) {
+    :root {
+      touch-action: pan-x pan-y;
+    }
+  }
+}
+/* The same of an iPad's app in a window that was moved down from the top of the screen: iOS counts what was kept free there
+   off its height, and a strip stays empty (22px, measured on iPadOS 27.3). It has no bars: any more is all of it. */
+:root[data-window-buttons] {
+  --moved-down: 100px;
 }
 /* An iPad's app in a window: the system's three buttons lie over its corner, from 20 to 62px and 11 to 34px below what it
    keeps free at the top (window-buttons.ts). They take a touch up to 20px beside them. */
@@ -100,8 +126,11 @@
   @variant before-bare {
     display: none;
   }
-  /* The line it was in is gone then (see `[data-pane] > header`), and it would lie on the picture. */
+  /* The line it was in is gone then (see `[data-pane] > header`), and it would lie on the words or the picture. */
   &[data-sidebar-toggle=""] {
+    html[data-stack-tight] & {
+      display: none;
+    }
     @variant low-writing {
       &:has(~ * [data-remote-screen] textarea:focus) {
         display: none;
@@ -172,7 +201,7 @@
   }
 }
 /* Over the page (shell/sidebar-open.ts). */
-@media (pointer: coarse) and (width >= 48rem) and (width < 880px) {
+@media (pointer: coarse) and (width >= 744px) and (width < 880px) {
   [data-slot="sidebar"] {
     > [data-slot="sidebar-gap"] {
       width: 0;
@@ -446,14 +475,25 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
   pointer-events: none;
 }
 
-/* A phone on its side. By its height, and not less wide than one can be: the keyboard makes an upright one low. */
-@custom-variant sideways (@media (pointer: coarse) and (min-width: 560px) and (max-height: 500px));
+/* A phone on its side. By its height, and not less wide than one can be: the keyboard makes an upright one low. And by its
+   screen, which has a shorter side than any tablet's: on Android the keyboard makes the page of those as low. */
+@custom-variant sideways (@media (pointer: coarse) and (min-width: 560px) and (max-height: 500px) and ((max-device-width: 599px) or (max-device-height: 599px)));
 
-/* A tablet with its keyboard over the lower half: on its side little is left above it. */
+/* A tablet with its keyboard over the lower half: on its side little is left above it. The height is that of the page
+   without the keyboard on an iPad, and of what is left on Android. */
 @custom-variant low-writing {
-  @media (pointer: coarse) and (min-width: 700px) and (min-height: 501px) and (max-height: 1000px) {
-    html[data-stack-keyboard=""] & {
-      @slot;
+  @supports (-webkit-touch-callout: none) {
+    @media (pointer: coarse) and (min-width: 700px) and (max-height: 1000px) and (min-device-width: 600px) and (min-device-height: 600px) {
+      html[data-stack-keyboard=""] & {
+        @slot;
+      }
+    }
+  }
+  @supports not (-webkit-touch-callout: none) {
+    @media (pointer: coarse) and (min-width: 700px) and (min-aspect-ratio: 5/4) and (min-device-width: 600px) and (min-device-height: 600px) {
+      html[data-stack-keyboard=""] & {
+        @slot;
+      }
     }
   }
 }
@@ -462,7 +502,7 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
    wants it so. For the box itself, not for what is in it: `:has(…)` and then something inside has a browser style the
    whole page anew with every row or word that comes. */
 @custom-variant bare {
-  @media (pointer: coarse) and (min-width: 560px) and (max-height: 500px) {
+  @media (pointer: coarse) and (min-width: 560px) and (max-height: 500px) and ((max-device-width: 599px) or (max-device-height: 599px)) {
     &:has([data-remote-screen]) {
       @slot;
     }
@@ -473,7 +513,7 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
 }
 /* What stands before such a box. */
 @custom-variant before-bare {
-  @media (pointer: coarse) and (min-width: 560px) and (max-height: 500px) {
+  @media (pointer: coarse) and (min-width: 560px) and (max-height: 500px) and ((max-device-width: 599px) or (max-device-height: 599px)) {
     &:has(~ * [data-remote-screen]) {
       @slot;
     }

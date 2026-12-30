@@ -55,7 +55,7 @@ export const DiskMoveDialog: OverlayComponent = ({ overlay, close }) => {
   }
   return (
     // As high in every folder: nothing goes away from under the finger. See `FolderChoices`.
-    <div className="flex min-h-0 flex-col gap-4 md:h-[min(32rem,80dvh)]">
+    <div className="flex min-h-0 flex-col gap-4 in-data-[slot=dialog-content]:h-[min(32rem,80dvh)]">
       <DialogHeader>
         <DialogTitle className="truncate">{`Move ${thingsOf(paths)} to`}</DialogTitle>
       </DialogHeader>

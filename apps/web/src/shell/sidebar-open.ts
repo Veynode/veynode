@@ -1,6 +1,7 @@
 import { useMediaQuery, useSidebar } from "@veynode/ui"
-import { useMode } from "@veynode/navigation/react"
-import { atom, useAtom } from "jotai"
+import { useMode, useStackState } from "@veynode/navigation/react"
+import { atom, useAtom, useSetAtom } from "jotai"
+import { useEffect } from "react"
 
 import { orElse, savedAtom } from "./use-saved"
 
@@ -15,7 +16,15 @@ export const useListOverPage = () => useMediaQuery("(pointer: coarse) and (width
 
 /** Whether the sidebar of a wide screen is open. */
 export function useSidebarOpen() {
-  return useAtom(useListOverPage() ? overPageAtom : sidebarOpenAtom)
+  const isOver = useListOverPage()
+  const isWide = useMode() === "split"
+  const setOverPage = useSetAtom(overPageAtom)
+  const page = useStackState().stack.findLast(({ route }) => route.slot === "main")?.key
+  // It was opened to go somewhere. And in another window, or after a turn, it is not to come back by itself.
+  useEffect(() => {
+    if (isOver && isWide) return () => setOverPage(false)
+  }, [isOver, isWide, page, setOverPage])
+  return useAtom(isOver ? overPageAtom : sidebarOpenAtom)
 }
 
 /** Whether only the icons of the sidebar are there. */

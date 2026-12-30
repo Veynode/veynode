@@ -17,6 +17,19 @@ const MOST_WIDE = 860
 const MOST_PIXELS = 12_000_000
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
 
+type Place = {
+  zoom: number
+  /** The page at the top, and how much of its height is above that. */
+  page: number
+  above: number
+  /** The height of that page for its width. */
+  shape?: number
+  /** What was in the middle, as a part of the width. */
+  middle: number
+}
+/** Where each file was left, for as long as this page is there. */
+const left = new Map<string, Place>()
+
 type PdfFileProps = {
   source: Source
   /** What is there until its first page is known. */
@@ -52,15 +65,18 @@ export default function PdfFile({ source, waits, instead }: PdfFileProps) {
   }, [source.key, source.version])
   if (error) return instead(whyNot(error))
   if (!open) return waits
-  return <Pages {...open} />
+  return <Pages {...open} keptAs={source.key} />
 }
 
-function Pages({ pdf, first }: { pdf: PDFDocumentProxy; first: number }) {
+function Pages({ pdf, first, keptAs }: { pdf: PDFDocumentProxy; first: number; keptAs: string }) {
+  const [before] = useState(() => left.get(keptAs))
   const area = useRef<HTMLDivElement>(null)
   const [room, setRoom] = useState(0)
-  const [zoom, setZoom] = useState(1)
-  const [at, setAt] = useState(1)
-  const [shapes, setShapes] = useState<ReadonlyMap<number, number>>(new Map())
+  const [zoom, setZoom] = useState(before?.zoom ?? 1)
+  const [at, setAt] = useState(Math.min(before?.page ?? 1, pdf.numPages))
+  const [shapes, setShapes] = useState<ReadonlyMap<number, number>>(
+    () => new Map(before?.shape ? [[before.page, before.shape]] : []),
+  )
   useLayoutEffect(() => {
     const sizes = new ResizeObserver(() => setRoom(area.current!.clientWidth))
     sizes.observe(area.current!)
@@ -68,14 +84,14 @@ function Pages({ pdf, first }: { pdf: PDFDocumentProxy; first: number }) {
   }, [])
   const width = Math.round(Math.min(room - 2 * BESIDE, MOST_WIDE) * zoom)
   const wide = Math.max(room, width + 2 * BESIDE)
-  const before = useRef(wide)
+  const note = (now: Partial<Place>) =>
+    left.set(keptAs, { ...(left.get(keptAs) ?? { zoom, page: 1, above: 0, middle: 0.5 }), ...now })
   // What was in the middle stays there. How far down it is the list knows.
+  // By what was noted: in a narrower page the browser has moved it by now.
   useLayoutEffect(() => {
-    const { scrollLeft, clientWidth } = area.current!
-    if (before.current > 0)
-      area.current!.scrollLeft = ((scrollLeft + clientWidth / 2) * wide) / before.current - clientWidth / 2
-    before.current = wide
-  }, [wide])
+    const { middle = 0.5 } = left.get(keptAs) ?? {}
+    area.current!.scrollLeft = middle * wide - area.current!.clientWidth / 2
+  }, [wide, room, keptAs])
   const pages = Array.from({ length: pdf.numPages }, (_, i) => ({
     id: i + 1,
     width,
@@ -88,14 +104,38 @@ function Pages({ pdf, first }: { pdf: PDFDocumentProxy; first: number }) {
     )
     const last = Math.max(1, ...seen.map((page) => Number(page.dataset.page)))
     setAt(last)
+    const { scrollLeft, clientWidth, scrollWidth } = area.current!
+    // In a wider view the browser may have moved it.
+    if (clientWidth > 0 && clientWidth === room) note({ middle: (scrollLeft + clientWidth / 2) / scrollWidth })
   }
-  const step = (by: 1 | -1) => setZoom(ZOOMS[ZOOMS.indexOf(zoom) + by] ?? zoom)
+  const step = (by: 1 | -1) => {
+    const next = ZOOMS[ZOOMS.indexOf(zoom) + by] ?? zoom
+    setZoom(next)
+    note({ zoom: next })
+  }
+  const heightOf = (page: number) => pages[page - 1]?.height ?? 1
   return (
     <div data-slot="pdf">
       <div ref={area} data-part="area" tabIndex={0} aria-label="Pages" onScroll={see}>
         {width > 0 && (
           <div style={{ width: wide }}>
-            <VirtualList items={pages} height={({ height }) => height} gap={BESIDE}>
+            <VirtualList
+              items={pages}
+              height={({ height }) => height}
+              gap={BESIDE}
+              defaultPosition={before && { key: before.page, top: -before.above * heightOf(before.page) }}
+              onPositionChange={(to) =>
+                note(
+                  to
+                    ? {
+                        page: Number(to.key),
+                        above: -to.top / heightOf(Number(to.key)),
+                        shape: shapes.get(Number(to.key)) ?? first,
+                      }
+                    : { page: 1, above: 0, shape: first },
+                )
+              }
+            >
               {(page) => (
                 <Page
                   pdf={pdf}

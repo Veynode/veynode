@@ -1,3 +1,4 @@
+import { onAndroid } from "@veynode/keyboard/window"
 import { useMutation } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { Button, DialogDescription, DialogHeader, DialogTitle, toast, useCopy } from "@veynode/ui"
@@ -25,7 +26,7 @@ export const BravePushDialog: OverlayComponent = ({ close }) => {
     },
   })
   // Its settings have no address there.
-  const isPhone = /\bAndroid\b/.test(navigator.userAgent)
+  const isPhone = onAndroid(navigator)
   const open: Step = isPhone
     ? [undefined, "Open Brave's settings", "The switch is with those for privacy."]
     : [undefined, "Open a new tab with this address", PAGE]

@@ -25,6 +25,7 @@
     {
       "path": "../../packages/chat"
     },
-    { "path": "../../packages/link" }
+    { "path": "../../packages/link" },
+    { "path": "../../packages/keyboard" }
   ]
 }

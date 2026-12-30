@@ -21,6 +21,7 @@ import { type PointerEvent, type ReactNode, useEffect, useState } from "react"
 import { useNodes } from "../../data/node"
 import { type Place, placeKey, tooOld } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
+import { useFocusesUnasked } from "../../shell/keys-free"
 import { orElse, savedAtom } from "../../shell/use-saved"
 import { chosenLook, useRowChoice } from "../../shell/use-row-choice"
 import { findAt } from "../bench/chat/finding"
@@ -73,6 +74,7 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
   const linkTo = useSessionLink()
   const where = useWhere()
   const phone = useMode() === "stack"
+  const focuses = useFocusesUnasked()
   const { places } = useNodes()
   const openFiles = useOpenFiles(undefined)
   const [searchesFiles, setSearchesFiles] = useAtom(searchesFilesAtom)
@@ -181,7 +183,7 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
       return
     }
     const { id, session, seq } = row
-    if (seq !== undefined) findAt(session, text.trim(), seq, !phone)
+    if (seq !== undefined) findAt(session, text.trim(), seq, focuses)
     close()
     navigator.navigate(linkTo(id))
   }
@@ -210,7 +212,7 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
       <DialogScroll
         key={text}
         data-tall=""
-        className="-mt-11 scroll-pt-8 pt-8 max-md:flex-1 md:h-[min(28.75rem,50dvh+2.75rem)]"
+        className="-mt-11 scroll-pt-8 pt-8 in-data-[slot=dialog-body]:flex-1 in-data-[slot=dialog-content]:h-[min(28.75rem,50dvh+2.75rem)]"
       >
         <VirtualList
           {...list}

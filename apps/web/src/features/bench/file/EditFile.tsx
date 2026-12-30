@@ -1,7 +1,8 @@
 import type { VirtualListHandle, VirtualListPosition } from "@veynode/virtual-list"
 import { CodeEditor, type CodeEditorHandle } from "@veynode/ui"
-import { useMode } from "@veynode/navigation/react"
 import { type RefObject, useEffect, useEffectEvent, useImperativeHandle, useRef } from "react"
+
+import { areKeysComing, useFocusesUnasked } from "../../../shell/keys-free"
 
 type EditFileProps = {
   path: string
@@ -20,7 +21,7 @@ type EditFileProps = {
 
 /** A text to write in. */
 export function EditFile({ path, text, area, list, field, place, onPlace, ...on }: EditFileProps) {
-  const phone = useMode() === "stack"
+  const focuses = useFocusesUnasked()
   const lines = useRef<CodeEditorHandle>(null)
   useImperativeHandle(list, () => {
     const by = (px: number) => {
@@ -35,9 +36,9 @@ export function EditFile({ path, text, area, list, field, place, onPlace, ...on 
       hold: (element, up = 0) => element && by(up),
     }
   }, [area])
-  // On a phone the person first taps where they want to write.
+  // With a finger the person first taps where they want to write.
   const begin = useEffectEvent(() => {
-    if (phone || !field.current) return
+    if (!focuses || !field.current || areKeysComing()) return
     const at = place ? text.split("\n", Number(place.key) - 1).join("\n").length + (Number(place.key) > 1 ? 1 : 0) : 0
     field.current.focus({ preventScroll: true })
     field.current.setSelectionRange(at, at)

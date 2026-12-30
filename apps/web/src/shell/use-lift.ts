@@ -79,7 +79,10 @@ export function useLift({ axis, within, onLift, onDrop }: Options) {
     if (!up) return
     // Before what has the focus: a terminal would take it for its own.
     const escape = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return
+      // Its menu goes first.
+      if (e.key !== "Escape" || opened.current) return
+      // Prevented too: Chrome would take it for Back.
+      e.preventDefault()
       e.stopPropagation()
       giveUp()
     }
@@ -135,7 +138,8 @@ export function useLift({ axis, within, onLift, onDrop }: Options) {
         kept.current = true
         setCanDrag(true)
         pressed.current = { by: e.currentTarget, pointer: e.pointerId }
-        if (e.pointerType !== "touch") return controls.start(e)
+        // A pen scrolls as a finger does, and rests to lift.
+        if (e.pointerType === "mouse") return controls.start(e)
         isTouched.current = true
         const timer = window.setTimeout(() => {
           press.current!.isLifted = true

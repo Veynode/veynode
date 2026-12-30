@@ -1,5 +1,5 @@
 import { useIsMobile } from "@veynode/ui"
-import { useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { type Cell, columnName, CUT_NOTE, type Merge, type Sheet, widthsOf } from "./sheet"
 
@@ -14,6 +14,15 @@ const SIZES = {
 const BESIDE = 17
 /** So much more than is seen is drawn, for a quick scroll. */
 const AHEAD = 300
+
+type Place = {
+  /** Down, in rows, and to the right, in columns: they are of another size on a phone. */
+  down: number
+  right: number
+  pressed: { row: number; column: number } | undefined
+}
+/** Where each table was left, for as long as this page is there. */
+const left = new Map<string, Place>()
 
 type Part = { top: number; bottom: number; left: number; right: number }
 
@@ -45,17 +54,55 @@ function usePart() {
 }
 
 /** A table to look through: only what is near the view is in the page. Its columns line up and its headings stay. */
-export function SheetTable({ sheet }: { sheet: Sheet }) {
+export function SheetTable({ keptAs, sheet }: { keptAs: string; sheet: Sheet }) {
   const { rows, columns, merges, frozen, cut } = sheet
   const { row: height, letter, numbers } = useIsMobile() ? SIZES.phone : SIZES.wide
   const { area, part, read } = usePart()
-  const [pressed, setPressed] = useState<{ row: number; column: number }>()
+  const [pressed, setPressed] = useState(() => left.get(keptAs)?.pressed)
   /** Where each column begins, and where the last one ends. */
   const starts = useMemo(() => {
     const all = [0]
     for (const width of widthsOf(sheet)) all.push(all.at(-1)! + Math.round(width * letter) + BESIDE)
     return all
   }, [sheet, letter])
+  const goBack = useEffectEvent(() => {
+    const before = left.get(keptAs)
+    if (!before) return
+    const column = Math.min(Math.floor(before.right), columns - 1)
+    const [from = 0, to = from] = starts.slice(column)
+    area.current!.scrollTop = before.down * height
+    area.current!.scrollLeft = from + (before.right - column) * (to - from)
+    size.current = `${area.current!.clientWidth} ${area.current!.clientHeight}`
+    returned.current = { top: area.current!.scrollTop, left: area.current!.scrollLeft }
+  })
+  // Before it is seen.
+  useLayoutEffect(() => goBack(), [])
+  const note = (now: Partial<Place>) =>
+    left.set(keptAs, { ...(left.get(keptAs) ?? { down: 0, right: 0, pressed }), ...now })
+  const size = useRef("")
+  /** Where that brought it: in a higher view not as far as it was left. */
+  const returned = useRef<{ top: number; left: number }>(undefined)
+  const noteScroll = () => {
+    const { scrollTop, scrollLeft, clientHeight, clientWidth } = area.current!
+    // Hidden, it is at its start.
+    if (clientHeight === 0) return
+    // In a larger view the browser moved it, as there is less to scroll.
+    const now = `${clientWidth} ${clientHeight}`
+    const isMoved = size.current !== "" && size.current !== now
+    size.current = now
+    if (isMoved || (returned.current?.top === scrollTop && returned.current.left === scrollLeft)) return
+    returned.current = undefined
+    const column = Math.max(
+      starts.findLastIndex((start) => start <= scrollLeft),
+      0,
+    )
+    const [from = 0, to = from] = starts.slice(column)
+    note({ down: scrollTop / height, right: column + (to > from ? (scrollLeft - from) / (to - from) : 0) })
+  }
+  const press = (cell: { row: number; column: number }) => {
+    setPressed(cell)
+    note({ pressed: cell })
+  }
   /** The cells that are part of a larger one, which is drawn by itself. */
   const covered = useMemo(() => {
     const covered = new Set<string>()
@@ -90,7 +137,7 @@ export function SheetTable({ sheet }: { sheet: Sheet }) {
           width: starts[column + (merge?.columns ?? 1)]! - starts[column]!,
           height: height * (merge?.rows ?? 1),
         }}
-        onClick={() => setPressed({ row, column })}
+        onClick={() => press({ row, column })}
       >
         <span>{cell?.text}</span>
       </div>
@@ -135,7 +182,17 @@ export function SheetTable({ sheet }: { sheet: Sheet }) {
           {cell?.formula && cell.formula === cell.text && <i>The file has no result for this formula</i>}
         </span>
       </div>
-      <div ref={area} role="grid" aria-rowcount={rows.length} data-slot="sheet-area" tabIndex={0} onScroll={read}>
+      <div
+        ref={area}
+        role="grid"
+        aria-rowcount={rows.length}
+        data-slot="sheet-area"
+        tabIndex={0}
+        onScroll={() => {
+          read()
+          noteScroll()
+        }}
+      >
         <div data-slot="sheet-all" style={{ width: numbers + starts.at(-1)!, height: height * (rows.length + 1) }}>
           <div data-slot="sheet-head" style={{ height: height * (frozen + 1) }}>
             {numbersOf(Array.from({ length: frozen + 1 }, (_, at) => at - 1))}

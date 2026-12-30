@@ -8,16 +8,31 @@ import { touch } from "../../shell/pad/touch"
 import { reachOf, trackpad, type Way } from "../../shell/pad/trackpad"
 import { type Size, wholeScale } from "../../shell/pad/view"
 import { isMac } from "../../shell/shortcuts"
-import { fillField, softKeyOf } from "../../shell/soft-keyboard"
+import { hasMouse } from "../../shell/keys-free"
+import { isIos } from "../../shell/install"
+import { fillField, keepsKeyboardAway, softKeyOf } from "../../shell/soft-keyboard"
 import { isModifier, LostKeys, Modifiers } from "./lost-keys"
 import { codesOf } from "./shortcuts"
-import { codeOf, type Input, KEYS, keyThere, MOST_NOTCHES, notchesOf, type Place, slideOf, tellsOf } from "./wire"
+import {
+  codeOf,
+  type Input,
+  KEYS,
+  keyThere,
+  isWheel,
+  MOST_NOTCHES,
+  notchesOf,
+  type Place,
+  slideOf,
+  tellsOf,
+} from "./wire"
 
 /** A finger on a button of the trackpad moves the pointer when it has gone so far. */
 const STILL_PX = 6
 /** A tap so soon after one on the picture, and so near, is a double click: at the same place, however the finger shook. */
 const TWICE_MS = 500
 const TWICE_PX = 40
+/** The same where fingers point at all of the picture: what is beside it there is nearer. */
+const TWICE_POINTED_PX = 20
 
 /** A key that is held repeats so often, as on a keyboard. */
 const REPEAT_MS = 80
@@ -84,7 +99,7 @@ export function useHands({
   holdDrags,
   stream,
   system,
-  send,
+  send: sendOn,
   onPoint,
   onZoom,
   onLook,
@@ -128,6 +143,13 @@ export function useHands({
   const rest = useRef({ x: 0, y: 0 })
   const capsLock = useRef(false)
   const live = stream === "live"
+  /** What the fingers have left goes on scrolling, until this. */
+  const settle = useRef<() => void>(undefined)
+  const send = (input: Input) => {
+    // Else Control, or a shortcut with it, would make what is there larger with what is left of the swipe.
+    if (input.type === "key" && input.down) settle.current?.()
+    sendOn(input)
+  }
   const [lost] = useState(() => new LostKeys())
   const [modifiers] = useState(() => new Modifiers())
   const [held, setHeld] = useState<readonly string[]>([])
@@ -152,7 +174,10 @@ export function useHands({
     for (const code of codes.toReversed()) key(code, false)
     letGo()
   }
+  /** The word that an input method still makes goes before a key of the row that comes after it. */
+  const finishWord = useRef<() => void>(undefined)
   const press = (codes: readonly string[]) => {
+    finishWord.current?.()
     if (lost.counts(live)) strike(codes)
   }
   const hold = (code: string) => {
@@ -164,6 +189,7 @@ export function useHands({
   const keepDown = (codes: readonly string[]) => {
     const last = codes.at(-1)
     if (last === undefined || !lost.counts(live)) return () => {}
+    finishWord.current?.()
     // From now on they are the finger's.
     keep(holding.current.filter((code) => !codes.includes(code)))
     for (const code of codes) key(code, true)
@@ -260,7 +286,7 @@ export function useHands({
   useEffect(() => {
     const el = canvas.current
     if (!el || !active) return
-    point(at.current)
+    point(at.current, points)
 
     const follow = (e: Pick<PointerEvent, "clientX" | "clientY">, stays = false) => {
       if (!size.current) return
@@ -286,7 +312,7 @@ export function useHands({
         touched &&
         tapped &&
         performance.now() - tapped.at < TWICE_MS &&
-        Math.hypot(touched.x - tapped.x, touched.y - tapped.y) < TWICE_PX
+        Math.hypot(touched.x - tapped.x, touched.y - tapped.y) < (points ? TWICE_POINTED_PX : TWICE_PX)
       if (touched && !again) follow({ clientX: touched.x, clientY: touched.y }, points)
       tapped = touched && { ...touched, at: performance.now() }
       click(which)
@@ -333,7 +359,10 @@ export function useHands({
         touched = at
         tap(which)
       },
-      over: pointAt,
+      // Two scroll only where there is nowhere to move the picture.
+      over: (at, two) => {
+        if (!two || seesAll()) pointAt(at)
+      },
       scroll: rolls.by,
       stay: (at) => {
         pointAt(at)
@@ -419,7 +448,8 @@ export function useHands({
       turns.stop()
       // The field keeps the focus.
       e.preventDefault()
-      field.current?.focus({ preventScroll: true })
+      // A pen comes without a keyboard, and iOS would bring up its own.
+      if (e.pointerType !== "pen" || !isIos(navigator) || hasMouse()) field.current?.focus({ preventScroll: true })
       followMouse(e)
       // The computer knows no others, such as the one that goes back.
       clicked = pressed[e.button]
@@ -455,6 +485,10 @@ export function useHands({
     // On an iPad, where the picture can be made larger. Elsewhere it is for the computer.
     const zooms = matchMedia("(pointer: coarse)").matches
     const turns = glideAlone((x, y) => scroll(x, y, slideOf(system)))
+    settle.current = () => {
+      rolls.stop()
+      turns.stop()
+    }
     let turn = { zooms: false, at: -Infinity }
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
@@ -469,8 +503,11 @@ export function useHands({
           return look(0, 0, Math.exp(-e.deltaY / (isPinch ? PINCH_PX : TURN_PX)), { x: e.clientX, y: e.clientY })
         }
       }
+      // The picture may have moved under a mouse that rests, or a finger was somewhere else since.
+      follow(e, true)
       tellModifiers(e)
-      if (zooms && e.deltaMode === 0) return turns.by(e.deltaX, e.deltaY)
+      if (zooms && e.deltaMode === 0 && !isWheel(e)) return turns.by(e.deltaX, e.deltaY)
+      turns.stop()
       const { x, y } = notchesOf(e, system)
       scroll(x, y, 1)
     }
@@ -481,11 +518,13 @@ export function useHands({
       surface.addEventListener("pointerup", up)
       surface.addEventListener("pointercancel", up)
       surface.addEventListener("contextmenu", menu)
+      // After a finger's tap: it would take the focus from the field, and with it the keys.
+      surface.addEventListener("mousedown", menu)
     }
     el.addEventListener("wheel", wheel, { passive: false })
     return () => {
-      rolls.stop()
-      turns.stop()
+      settle.current?.()
+      settle.current = undefined
       fingers.end()
       onPicture.end()
       for (const id of [...onButtons.keys()]) leaveButton(id)
@@ -496,6 +535,7 @@ export function useHands({
         surface.removeEventListener("pointerup", up)
         surface.removeEventListener("pointercancel", up)
         surface.removeEventListener("contextmenu", menu)
+        surface.removeEventListener("mousedown", menu)
       }
       el.removeEventListener("wheel", wheel)
     }
@@ -515,11 +555,15 @@ export function useHands({
      * was begun while nobody listened is not.
      */
     let isWordHeard = false
+    /** What it is so far, and how much of that the computer was told of before its end. */
+    let [word, told] = ["", ""]
+    const untold = (text: string) => (text.startsWith(told) ? text.slice(told.length) : text)
     const composes = () => {
       isWordHeard &&= counts()
       if (!isWordHeard) lost.pause()
     }
     const begun = () => {
+      word = told = ""
       isWordHeard = true
       composes()
     }
@@ -564,12 +608,24 @@ export function useHands({
       if (softKey) tellKeys([softKey])
       else tellText(e.data ?? e.dataTransfer?.getData("text/plain") ?? "")
     }
+    const composing = (e: CompositionEvent) => void (word = e.data)
     const composed = (e: CompositionEvent) => {
+      const text = untold(e.data)
+      word = told = ""
       composes()
-      if (isWordHeard) tellText(e.data)
+      if (isWordHeard && text) tellText(text)
       isWordHeard = true
       fillField(el)
     }
+    finishWord.current = () => {
+      const text = untold(word)
+      if (!isWordHeard || !text) return
+      told = word
+      tellText(text)
+      // Its end may be told of nevertheless, and with more.
+      fillField(el)
+    }
+    const keyboard = keepsKeyboardAway(el)
     const blur = () => {
       releaseAll()
       modifiers.forget()
@@ -579,6 +635,7 @@ export function useHands({
     el.addEventListener("keyup", key)
     el.addEventListener("beforeinput", input)
     el.addEventListener("compositionstart", begun)
+    el.addEventListener("compositionupdate", composing)
     el.addEventListener("compositionend", composed)
     el.addEventListener("blur", blur)
     return () => {
@@ -586,7 +643,10 @@ export function useHands({
       el.removeEventListener("keyup", key)
       el.removeEventListener("beforeinput", input)
       el.removeEventListener("compositionstart", begun)
+      el.removeEventListener("compositionupdate", composing)
       el.removeEventListener("compositionend", composed)
+      finishWord.current = undefined
+      keyboard()
       el.removeEventListener("blur", blur)
       blur()
     }

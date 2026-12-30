@@ -55,7 +55,7 @@ function History({ place, agent, close }: { place: Place; agent: string; close: 
       <DialogScroll
         key={query}
         data-tall=""
-        className="-mt-11 scroll-pt-11 px-3 pt-11 max-md:flex-1 md:h-[min(28.75rem,50dvh+2.75rem)]"
+        className="-mt-11 scroll-pt-11 px-3 pt-11 in-data-[slot=dialog-body]:flex-1 in-data-[slot=dialog-content]:h-[min(28.75rem,50dvh+2.75rem)]"
       >
         {error !== undefined ? (
           <p role="alert" className="px-3 py-2 text-sm wrap-anywhere text-destructive">

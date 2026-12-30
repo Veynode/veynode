@@ -112,4 +112,5 @@ export {
   whenOf,
 } from "./lib/times"
 export { useChoice } from "./hooks/use-choice"
+export { useCloseRequest } from "./hooks/use-close-request"
 export { MOBILE_BREAKPOINT, SmallScreen, useIsMobile, useMediaQuery } from "./hooks/use-mobile"

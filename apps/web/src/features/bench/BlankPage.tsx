@@ -11,6 +11,7 @@ import { useAppNavigator } from "../../navigation"
 import { SessionAppIcon } from "../../shell/AppIcon"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { Empty } from "../../shell/Page"
+import { useKept } from "../../shell/use-kept"
 import { localPages, matching, type Written, writtenAs } from "./blank"
 import { editingCalls, lastChanged } from "./chat-edits"
 import { clearedAtom, clearRecentAtom } from "./cleared"
@@ -74,7 +75,7 @@ export function BlankPage({
   onReopen: (() => void) | undefined
 }) {
   const navigator = useAppNavigator()
-  const [words, setWords] = useState("")
+  const [words, setWords] = useKept(`blank ${session?.id ?? ""}`, "")
   const said = words.trim()
   const parts = groups.map((group) => ({ group, ...choicesOf(group, opening, onOpen) }))
   const others = elsewhere

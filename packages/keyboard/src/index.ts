@@ -4,6 +4,7 @@ export {
   END_ANCHOR_ATTRIBUTE,
   fieldMiddle,
   getKeyboardState,
+  hasScreenKeys,
   installKeyboard,
   isTextEntry,
   KEEP_KEYBOARD_ATTRIBUTE,
@@ -15,6 +16,7 @@ export {
   subscribeKeyboard,
   typesOnScreen,
   typingInFrame,
+  writesIn,
 } from "./controller";
 export {
   cubicBezier,
@@ -32,5 +34,6 @@ export {
   restsAtEnd,
   revealDelta,
   takesKeyboard,
+  turnedRest,
   tween,
 } from "./logic";

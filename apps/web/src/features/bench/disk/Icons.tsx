@@ -1,9 +1,10 @@
 import type { DiskEntry } from "@veynode/protocol"
-import { heightSample, VirtualList, type VirtualListHandle } from "@veynode/virtual-list"
+import { heightSample, VirtualList, type VirtualListHandle, type VirtualListPosition } from "@veynode/virtual-list"
 import { type ReactNode, type Ref, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import type { Place } from "../../../data/nodes"
 import { type Hands, Item, type ViewHandle } from "./Item"
+import { noteAt, wasAt } from "./left"
 import { NameInTwo } from "./Name"
 import { NameField } from "./NameField"
 import { Thumb } from "./Preview"
@@ -42,6 +43,26 @@ const samples = {
   ),
 }
 
+type IconRow = { id: string; cells: DiskEntry[] }
+
+/** Where rows with so many in each open: at the one that has what was the first in view. Read once, as they open. */
+function OpensAt({
+  hands,
+  rows,
+  children,
+}: {
+  hands: Hands
+  rows: IconRow[]
+  children: (at: VirtualListPosition | undefined) => ReactNode
+}) {
+  const [at] = useState(() => {
+    const last = wasAt(hands, "icons")
+    const first = last && rows.find(({ cells }) => cells.some(({ name }) => name === last.key))
+    return first && { key: first.id, top: last.top }
+  })
+  return children(at)
+}
+
 /** The folder as icons, as many in a row as there is room for. */
 export function DiskIcons({
   ref,
@@ -70,7 +91,7 @@ export function DiskIcons({
     () =>
       across === 0
         ? []
-        : Array.from({ length: Math.ceil(entries.length / across) }, (_, i) => {
+        : Array.from({ length: Math.ceil(entries.length / across) }, (_, i): IconRow => {
             const cells = entries.slice(i * across, (i + 1) * across)
             return { id: cells[0]!.name, cells }
           }),
@@ -83,50 +104,69 @@ export function DiskIcons({
       scrollTo: (name) => {
         const row = rows.find(({ cells }) => cells.some((one) => one.name === name))
         if (row) list.current?.scrollTo(row.id)
+        else if (across === 0) wanted.current = name
       },
     }),
     [across, rows],
   )
+  /** Asked for before it was known how many are in a row. */
+  const wanted = useRef<string>(undefined)
+  useLayoutEffect(() => {
+    const name = wanted.current
+    if (across === 0 || name === undefined) return
+    wanted.current = undefined
+    const row = rows.find(({ cells }) => cells.some((one) => one.name === name))
+    if (row) list.current?.scrollTo(row.id)
+  }, [across, rows])
   const names = new Set(hands.chosen.names)
   return (
     <div ref={box} data-part="list" role="listbox" aria-label="Files" aria-multiselectable>
-      <VirtualList
-        ref={list}
-        items={rows.map((row) => ({
-          ...row,
-          room,
-          chosen: row.cells.map(({ name }) => (names.has(name) ? "1" : "0")).join(""),
-          ...(row.cells.some(({ name }) => name === hands.naming?.name) && { naming: hands.naming }),
-        }))}
-        samples={samples}
-        height={(_row, _width, by) => by.row}
-      >
-        {({ cells, room, chosen, naming }) => (
-          <div data-part="cells" style={{ gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))` }}>
-            {cells.map((entry, i) => (
-              <Item key={entry.name} entry={entry} hands={hands} isOption>
-                <Cell
-                  name={entry.name}
-                  title={
-                    naming?.name !== entry.name ? (
-                      <NameInTwo name={entry.name} room={room} />
-                    ) : naming.to === undefined ? (
-                      <NameField name={entry.name} onName={hands.onName} />
-                    ) : (
-                      <NameInTwo name={naming.to} room={room} />
-                    )
-                  }
-                  isChosen={chosen[i] === "1"}
-                  isHidden={entry.hidden === true}
-                  onPick={() => hands.onChoose(entry.name, "too")}
-                >
-                  <Thumb place={place} path={childOf(hands.folder.path, entry.name)} entry={entry} size={72} />
-                </Cell>
-              </Item>
-            ))}
-          </div>
-        )}
-      </VirtualList>
+      {across > 0 && (
+        // With another number in a row they are other rows.
+        <OpensAt key={across} hands={hands} rows={rows}>
+          {(at) => (
+            <VirtualList
+              ref={list}
+              items={rows.map((row) => ({
+                ...row,
+                room,
+                chosen: row.cells.map(({ name }) => (names.has(name) ? "1" : "0")).join(""),
+                ...(row.cells.some(({ name }) => name === hands.naming?.name) && { naming: hands.naming }),
+              }))}
+              samples={samples}
+              height={(_row, _width, by) => by.row}
+              defaultPosition={at}
+              onPositionChange={(at) => noteAt(hands, "icons", at)}
+            >
+              {({ cells, room, chosen, naming }) => (
+                <div data-part="cells" style={{ gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))` }}>
+                  {cells.map((entry, i) => (
+                    <Item key={entry.name} entry={entry} hands={hands} isOption>
+                      <Cell
+                        name={entry.name}
+                        title={
+                          naming?.name !== entry.name ? (
+                            <NameInTwo name={entry.name} room={room} />
+                          ) : naming.to === undefined ? (
+                            <NameField name={entry.name} written={hands.written} onName={hands.onName} />
+                          ) : (
+                            <NameInTwo name={naming.to} room={room} />
+                          )
+                        }
+                        isChosen={chosen[i] === "1"}
+                        isHidden={entry.hidden === true}
+                        onPick={() => hands.onChoose(entry.name, "too")}
+                      >
+                        <Thumb place={place} path={childOf(hands.folder.path, entry.name)} entry={entry} size={72} />
+                      </Cell>
+                    </Item>
+                  ))}
+                </div>
+              )}
+            </VirtualList>
+          )}
+        </OpensAt>
+      )}
     </div>
   )
 }

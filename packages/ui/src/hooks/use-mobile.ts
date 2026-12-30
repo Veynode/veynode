@@ -1,7 +1,10 @@
 import * as React from "react"
 
-/** The width in px from which pages are side by side. `--breakpoint-md` in styles/theme.css is the same (tested). */
-export const MOBILE_BREAKPOINT = 768
+/**
+ * The width in px from which pages are side by side. `--breakpoint-md` in styles/theme.css is the same (tested). It is
+ * that of the smallest iPad held upright: another layout has its pages anew, which a turn of an iPad must not cost.
+ */
+export const MOBILE_BREAKPOINT = 744
 
 /** The media query of a small screen. A page in a frame, which is as wide as its panel, has one of its own. */
 export const SmallScreen = React.createContext(`(width < ${MOBILE_BREAKPOINT}px)`)

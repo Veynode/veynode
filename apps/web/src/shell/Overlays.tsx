@@ -41,7 +41,16 @@ function DialogError({ reset }: { reset: () => void }) {
   )
 }
 
-function Frame({ overlay, content, top, closing, close, onGone, there }: OverlayRenderProps & { there: boolean }) {
+function Frame({
+  overlay,
+  content,
+  top,
+  closing,
+  close,
+  escape,
+  onGone,
+  there,
+}: OverlayRenderProps & { there: boolean }) {
   // To Base UI a dialog that mounts open was always open, and does not move. So it opens right after, before it is drawn.
   const [open, setOpen] = useState(there)
   useLayoutEffect(() => setOpen(!closing), [closing, top])
@@ -51,14 +60,16 @@ function Frame({ overlay, content, top, closing, close, onGone, there }: Overlay
   }, [closing, hasLeft, onGone])
   return (
     <Dialog
+      inHistory
       alert={overlay.config.alert}
       open={open && !closing}
-      onOpenChange={(to) => {
+      onOpenChange={(to, { reason }) => {
         // To a dialog, a tap in the one above it is a tap outside. Only the top one closes.
         if (to || !top) return
         // At once: the address goes back a moment later, and a drawer let go of that is still open by then comes back up.
         setOpen(false)
-        close()
+        if (reason === "escape-key") escape()
+        else close()
       }}
       onOpenChangeComplete={(is) => setHasLeft(!is)}
     >

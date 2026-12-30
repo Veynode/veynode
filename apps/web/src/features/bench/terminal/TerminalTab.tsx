@@ -10,7 +10,7 @@ import { unsent } from "../../../data/unsent"
 import { isGlobal, useAppNavigator } from "../../../navigation"
 import { Empty } from "../../../shell/Page"
 import { ConnectionLine } from "../../../shell/ConnectionLine"
-import { isSteppingTabs } from "../../../shell/keys-free"
+import { areKeysComing, hasMouse, isSteppingTabs } from "../../../shell/keys-free"
 import { newsOf } from "../../../shell/reach"
 import { terminalLook } from "../../../shell/terminal-look"
 import type { Terminal } from "../../../data/terminals"
@@ -178,7 +178,7 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
 }
 
 /** Typing is the one thing to do here. But on a phone it would bring up the keyboard. */
-const wantsKeys = () => matchMedia("(pointer: fine)").matches && !isSteppingTabs()
+const wantsKeys = () => hasMouse() && !isSteppingTabs() && !areKeysComing()
 
 type Key = {
   key: string

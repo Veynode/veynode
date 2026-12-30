@@ -3,7 +3,7 @@
  * All that iOS does is to scroll the window up, and here the window does not scroll: what does is an area inside the
  * page. So the window rests a little way down the document, and when it goes up without a finger, that was the tap.
  */
-import { scrollersOf } from "@veynode/keyboard";
+import { isTextEntry, scrollersOf } from "@veynode/keyboard";
 import { type BrowserInfo, holdWindow, onIos, setRoomAbove, windowPan } from "@veynode/keyboard/window";
 import { TAPS } from "./taps";
 
@@ -51,6 +51,21 @@ const AGAIN = 500;
 const AFTER_TOUCH = 300;
 const AFTER_FOCUS = 700;
 
+/** The keys of a real keyboard that scroll. */
+const SCROLLS = [" ", "PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"];
+/** What does something of its own with all of them, and what does with Space. */
+const USES = "input, select, video, audio";
+const USES_SPACE = "button, a, summary, [role]:not([tabindex='-1'])";
+
+/** Whether a key would scroll the window, as nothing around what has the focus scrolls. */
+function scrollsWindow({ key, target }: KeyboardEvent): boolean {
+  if (!SCROLLS.includes(key)) return false;
+  if (!(target instanceof HTMLElement) || target === document.body) return true;
+  if (isTextEntry(target) || target.matches(USES) || (key === " " && target.matches(USES_SPACE))) return false;
+  const inside = target.firstElementChild;
+  return scrollersOf(inside instanceof HTMLElement ? inside : target).every((area) => !area.contains(target));
+}
+
 /** Holds the window in its place, and lets it go only for a tap on the status bar. */
 export function watchStatusBar(): () => void {
   /** Until when a move is no tap. */
@@ -97,10 +112,15 @@ export function watchStatusBar(): () => void {
   const onFocus = (): void => {
     busy = Math.max(busy, performance.now() + AFTER_FOCUS);
   };
+  // iOS takes no order while it scrolls: put back then, the page would be drawn somewhere else than it is.
+  const onKey = (e: KeyboardEvent): void => {
+    if (!e.defaultPrevented && scrollsWindow(e)) e.preventDefault();
+  };
   const touches = ["touchstart", "touchend", "touchcancel"] as const;
   const focuses = ["focusin", "focusout"] as const;
   window.addEventListener("scroll", onScroll, { passive: true });
   document.addEventListener("scrollend", onScrollEnd);
+  window.addEventListener("keydown", onKey);
   for (const name of touches) document.addEventListener(name, onTouch, { capture: true, passive: true });
   for (const name of focuses) document.addEventListener(name, onFocus);
   return () => {
@@ -108,6 +128,7 @@ export function watchStatusBar(): () => void {
     clearTimeout(still);
     window.removeEventListener("scroll", onScroll);
     document.removeEventListener("scrollend", onScrollEnd);
+    window.removeEventListener("keydown", onKey);
     for (const name of touches) document.removeEventListener(name, onTouch, { capture: true });
     for (const name of focuses) document.removeEventListener(name, onFocus);
   };

@@ -847,7 +847,11 @@ function FolderRow(props: {
       }
       items={
         <>
-          <DropdownMenuItem disabled={place.view.status !== "online"} onClick={() => startIn(navigator, place, cwd)}>
+          <DropdownMenuItem
+            data-leads=""
+            disabled={place.view.status !== "online"}
+            onClick={() => startIn(navigator, place, cwd)}
+          >
             {NEW_CHAT_HERE}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => navigator.openOverlay("folder", { param: session.id })}>

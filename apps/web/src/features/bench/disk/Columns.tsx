@@ -44,7 +44,17 @@ export function DiskColumns({
   const isSeveral = several.length > 1
   // What was chosen last is at the end.
   useLayoutEffect(() => {
-    if (box.current) box.current.scrollLeft = box.current.scrollWidth
+    const el = box.current
+    if (!el) return
+    el.scrollLeft = el.scrollWidth
+    // In a narrower view as well, if it was in view.
+    let wide = el.clientWidth
+    const sizes = new ResizeObserver(() => {
+      if (el.scrollLeft + wide >= el.scrollWidth - 1) el.scrollLeft = el.scrollWidth
+      wide = el.clientWidth
+    })
+    sizes.observe(el)
+    return () => sizes.disconnect()
   }, [path, inside, isSeveral])
   return (
     <div ref={box} data-part="columns" data-scrolls-aside="" style={{ "--column": `${usual}px` } as CSSProperties}>
@@ -125,7 +135,7 @@ function Column({
       {...dropsAt(hands.folder, "room")}
     >
       {data && !isGone && entries.length > 0 ? (
-        <DiskRows {...(ref && { ref })} entries={entries} hands={hands} isBare />
+        <DiskRows {...(ref && { ref })} entries={entries} hands={hands} isBare isKept={chosen !== undefined} />
       ) : (
         (data || error) && <p>{data?.isKept && !isGone ? "macOS keeps this from Veynode" : (why ?? "Nothing here")}</p>
       )}

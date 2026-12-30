@@ -16,7 +16,7 @@ import { VirtualList } from "@veynode/virtual-list"
 import { type ComponentType, lazy, type ReactNode, Suspense, useEffect, useState } from "react"
 
 import { diskMediaQuery, type Source, sourceOnDisk } from "../../../data/media"
-import type { Place } from "../../../data/nodes"
+import { type Place, placeKey } from "../../../data/nodes"
 import { didNotCome } from "../../../data/streams"
 import { type MediaFile, mediaIn, noPreview, type ReadAs, readAs, readIn, tooLargeToPlay } from "../file/no-preview"
 import { LINE, lineHeight, lineSamples } from "../file/line-heights"
@@ -126,7 +126,11 @@ function Shown(props: LookedProps & { why?: string }) {
     ) : /\.[ct]sv$/i.test(name) ? (
       <Suspense fallback={<Waits {...props} />}>
         <Read wish={TABLE} onWish={props.onWish}>
-          <CsvTable path={path} text={data.cut ? data.text.slice(0, data.text.lastIndexOf("\n")) : data.text} />
+          <CsvTable
+            keptAs={`look ${placeKey(place)} ${path}`}
+            path={path}
+            text={data.cut ? data.text.slice(0, data.text.lastIndexOf("\n")) : data.text}
+          />
         </Read>
       </Suspense>
     ) : (

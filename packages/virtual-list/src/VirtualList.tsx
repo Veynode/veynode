@@ -23,6 +23,7 @@ import {
 import { flushSync } from "react-dom";
 import { onFonts, textConditions } from "./fonts";
 import { isHidden, offsetIn, reachOf, scrollAreaOf, sizeOf, toEnd, viewOf, watchAround, widthOf } from "./place";
+import { type Part, partAt, partNow, rowTop } from "./part";
 import {
   between,
   drawnAt,
@@ -34,6 +35,7 @@ import {
   SETTLE_MS,
   steady,
   whole,
+  topAt,
 } from "./rows";
 import { heightOf, type Readings, type Samples } from "./sample";
 import { wheelFling } from "./wheel";
@@ -93,6 +95,11 @@ export interface VirtualListPosition {
   readonly key: Key;
   /** In px. Negative when the row begins above the view. */
   readonly top: number;
+  /** How high the row was, and how wide the list, if it begins above: at another width it is higher or lower. */
+  readonly size?: number;
+  readonly width?: number;
+  /** What of that row the reader was at. */
+  readonly part?: Part;
 }
 
 /** The first row in view, and the rows that are to stay for the reader, from `first` to `last`. */
@@ -264,7 +271,8 @@ export function VirtualList<T, S extends Samples = {}>(props: VirtualListProps<T
         items.slice(0, count).reduce((sum, item) => sum + heights.size(item) + gap, 0);
       el.style.height = `${upTo(items.length) - gap}px`;
       if (defaultPosition && items[start] && keyOf(items[start]) === defaultPosition.key)
-        around.scrollTop = offsetIn(around, el) + upTo(start) - defaultPosition.top;
+        around.scrollTop =
+          offsetIn(around, el) + upTo(start) - topAt(defaultPosition, heights.size(items[start]), el.offsetWidth);
       else if (anchor === "end") around.scrollTop = around.scrollHeight;
     }
     setPlace({ area: around, list: el, top: around.scrollTop });
@@ -533,7 +541,10 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     // At another width or with another font what was measured does not count any more, except where nothing
     // better is known. The same for a row out of view that now gives its height.
     const measured = engine.current?.itemSizeCache;
-    if (last.current !== heights) for (const item of items) if (heights.knows(item)) measured?.delete(keyOf(item));
+    // One that is drawn is measured anew right away, against what it was: forgotten, all of it would move the reader.
+    if (last.current !== heights)
+      for (const item of items)
+        if (heights.knows(item) && !drawn.current.has(keyOf(item))) measured?.delete(keyOf(item));
     for (const item of replaced.current) {
       if (heights.given(item) !== undefined && !drawn.current.has(keyOf(item))) measured?.delete(keyOf(item));
       if (heights.asked(item)) replaced.current.delete(item);
@@ -549,8 +560,11 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   const [covered] = useState(
     () => (choice !== undefined && Number.parseFloat(getComputedStyle(area).scrollPaddingTop)) || 0,
   );
+  // A bar may float over its end.
+  const [coveredBelow] = useState(() => Number.parseFloat(getComputedStyle(area).scrollPaddingBottom) || 0);
   const options = {
     scrollPaddingStart: covered,
+    scrollPaddingEnd: coveredBelow,
     count: items.length,
     getItemKey: rows.getItemKey,
     estimateSize: rows.estimateSize,
@@ -682,11 +696,35 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   const measure = useRef(measured);
   measure.current = measured;
 
+  /** The reader's row has grown under them: how far they are into it is counted from what it is now. */
+  const grown = useRef<(isOther: boolean) => void>(() => {});
+  const rowWas = useRef<{ readonly key: Key; readonly width: number; readonly height: number }>(undefined);
+  grown.current = (isOther) => {
+    const at = position.current;
+    const row = at?.part && drawn.current.get(at.key);
+    if (!row) return;
+    const now = { key: at!.key, width: list.offsetWidth, height: row.offsetHeight };
+    const was = at!.width === now.width ? { ...now, height: at!.size ?? now.height } : rowWas.current;
+    rowWas.current = now;
+    if (isOther || returning.current || was?.key !== now.key || was.width !== now.width) return;
+    // The place is counted anew only then: each time it is rounded.
+    const part = Math.abs(now.height - was.height) >= 2 ? partNow(row, area, at!.part!.nth) : undefined;
+    if (!part) return;
+    const top = row.getBoundingClientRect().top - area.getBoundingClientRect().top - area.clientTop;
+    position.current = { key: now.key, top, size: now.height, width: now.width, part };
+  };
+  /** How wide the list was when its rows were measured. Safari tells of the area first, and then of the rows. */
+  const measuredAt = useRef(list.offsetWidth);
   const [sizes] = useState(
     () =>
       new ResizeObserver((entries) => {
         if (isHidden(area, list)) return;
         changed.current = false;
+        // At another width the reader goes on as far into the row as they were.
+        const isOther = measuredAt.current !== list.offsetWidth;
+        measuredAt.current = list.offsetWidth;
+        const goesBack = isOther && !returning.current && !stays.current && !held.current && !inHand();
+        if (goesBack) returning.current = position.current;
         busy.current = true;
         for (const { target, borderBoxSize } of entries) {
           const key = keys.get(target);
@@ -694,6 +732,12 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
         }
         busy.current = false;
         if (changed.current) flushSync(redraw);
+        // As high as before, and so the reader is where they were.
+        else if (goesBack) {
+          returning.current = undefined;
+          returnedTo.current = area.scrollTop;
+        }
+        grown.current(isOther);
       }),
   );
   const [attach] = useState(() => (key: Key, el: HTMLElement) => {
@@ -724,7 +768,14 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   const telling = useRef(0);
   const tell = (): void => {
     clearTimeout(telling.current);
-    if (samePosition(position.current, told.current)) return;
+    const at = position.current;
+    // Only now: it reads where all of the row is.
+    if (at && at.top < 0 && !at.part && at.width === list.offsetWidth) {
+      const row = drawn.current.get(at.key);
+      const part = row && partAt(row, area);
+      if (part) position.current = { ...at, part };
+    }
+    if (samePosition(position.current, told.current) && position.current?.part === told.current?.part) return;
     told.current = position.current;
     latest.current.onPositionChange?.(position.current);
   };
@@ -741,6 +792,10 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     const keptBack = (v.measurementsCache.at(-1)?.end ?? 0) - v.getTotalSize();
     return y - keptBack;
   };
+  /** By another page: there no reader scrolls it, and what moves it is the layout. */
+  const isCovered = (): boolean => area.closest("[inert]") !== null;
+  /** Where the list has brought the reader at another width: until they scroll their place is the one they had. */
+  const returnedTo = useRef<number>(undefined);
   const marked = (): void => {
     const index = v.range?.startIndex;
     mark.current =
@@ -748,8 +803,14 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
         ? undefined
         : { key: keyOf(items[index]), y: yPainted(index), top: area.scrollTop };
     const opens = anchor === "end" ? stays.current || endFrom() <= END : area.scrollTop <= 0;
-    const now = opens || !mark.current ? undefined : { key: mark.current.key, top: mark.current.y };
-    if (samePosition(now, position.current)) return;
+    const y = mark.current?.y ?? 0;
+    const inside = y < 0 && { size: v.measurementsCache[index!]?.size ?? 0, width: list.offsetWidth };
+    const now = opens || !mark.current ? undefined : { key: mark.current.key, top: y, ...inside };
+    // The rows are still to be measured at another width, and the reader to be brought back.
+    if (!stays.current && (measuredAt.current !== list.offsetWidth || returning.current)) return;
+    if (now && returnedTo.current !== undefined && Math.abs(area.scrollTop - returnedTo.current) <= 1) return;
+    returnedTo.current = undefined;
+    if (samePosition(now, position.current) && now?.width === position.current?.width) return;
     position.current = now;
     clearTimeout(telling.current);
     telling.current = window.setTimeout(tell, REST_AT_MS);
@@ -794,7 +855,9 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     }
     // At another width the row may be lower than what was above the view then.
     const size = v.measurementsCache[index]?.size ?? 0;
-    const px = yOf(index) - Math.max(to.top, 1 - size);
+    const row = drawn.current.get(to.key);
+    const top = (row && to.part && rowTop(row, to.part)) ?? topAt(to, size, list.offsetWidth);
+    const px = yOf(index) - Math.max(top, 1 - size);
     const before = area.scrollTop;
     if (Math.abs(px) >= 1) v.scrollToOffset(before + px, { behavior: "auto" });
     if (area.scrollTop !== before) {
@@ -802,8 +865,10 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
       v.scrollOffset = area.scrollTop;
       redraw();
     }
+    returnedTo.current = area.scrollTop;
     // From then on the engine keeps the reader's row where it is.
     settled.current ||= requestAnimationFrame(() => {
+      settled.current = 0;
       if (!returning.current) return;
       returning.current = undefined;
       // In a higher view the row cannot be that far up any more: the reader is at the end, and stays there.
@@ -872,6 +937,12 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     if (last.current === heights) return;
     last.current = heights;
     hush();
+    // They are measured here before the observer hears of the new width.
+    const isOther = measuredAt.current !== list.offsetWidth && !isHidden(area, list);
+    if (isOther && !returning.current && !stays.current && !held.current && !inHand()) {
+      returning.current = position.current;
+      measuredAt.current = list.offsetWidth;
+    }
     for (const key of drawn.current.keys()) fresh.current.add(key);
   }, [heights]);
 
@@ -887,7 +958,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     // The reader has just scrolled up, and the event that says so is still to come.
     if (movedBy() < 0) {
       down.current = false;
-      if (toEnd(area) >= 1) stays.current = false;
+      if (toEnd(area) >= 1 && !isCovered()) stays.current = false;
     }
     busy.current = true;
     list.style.height = `${total}px`;
@@ -1059,8 +1130,9 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
       // More came while the finger was down, or before the fling was over.
       if (inHand() && stays.current && px >= 0) return;
       const left = endFrom();
-      if (!mine || left > END || (px < 0 && left >= 1)) stays.current = false;
-      else if (left <= 1 || down.current) {
+      if (!mine || left > END || (px < 0 && left >= 1)) {
+        if (!isCovered()) stays.current = false;
+      } else if (left <= 1 || down.current) {
         if (!stays.current) reached.current = reachOf(area);
         stays.current = true;
       }

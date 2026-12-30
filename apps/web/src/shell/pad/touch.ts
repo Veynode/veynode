@@ -1,12 +1,12 @@
-import { EARLY_MS, type Finger, HOLD_MS, kindOfTwo, STILL_PX, type Way, wayOfAll } from "./trackpad"
+import { EARLY_MS, type Finger, HOLD_MS, kindOfTwo, ROLL_PX, STILL_PX, type Way, wayOfAll } from "./trackpad"
 
 type Point = { x: number; y: number }
 
 type Does = {
   /** 1 left, 3 right, where the finger is. */
   click: (button: number, at: Point) => void
-  /** One finger is about to scroll what is under it. */
-  over: (at: Point) => void
+  /** One finger is about to scroll what is under it, or `two` are to go the same way around it. */
+  over: (at: Point, two: boolean) => void
   scroll: (x: number, y: number) => void
   /** The finger has stayed: it takes what is under it along, or is a right click if it leaves from there. */
   stay: (at: Point) => void
@@ -60,6 +60,8 @@ export function touch(does: Does) {
           taps = false
           if (kind !== "still" || most > 1) return
           kind = "stay"
+          // It may have rolled a little by now, and is not to drag for that.
+          for (const one of fingers.values()) one.from = one.at
           does.stay(at)
         }, HOLD_MS)
       }
@@ -73,7 +75,8 @@ export function touch(does: Does) {
       const last = finger.at
       finger.at = at
       if (kind === "still" || kind === "stay") {
-        if (apart(finger.from, at) < STILL_PX) return
+        // One that taps rolls over its tip, and is not to scroll for that.
+        if (apart(finger.from, at) < (kind === "still" && most === 1 ? ROLL_PX : STILL_PX)) return
         taps = false
         if (kind === "stay") kind = "drag"
         else if (most > 2) kind = most === 3 && does.swipe ? "swipe" : "done"
@@ -81,9 +84,11 @@ export function touch(does: Does) {
           const now = kindOfTwo([...fingers.values()])
           if (!now) return
           kind = now === "zoom" ? "look" : "pan"
+          const [one, other] = [...fingers.values()]
+          if (kind === "pan" && one && other) does.over(between(one.from, other.from), true)
         } else {
           kind = "scroll"
-          does.over(finger.from)
+          does.over(finger.from, false)
         }
       }
       if (kind === "drag") return does.drag(at)

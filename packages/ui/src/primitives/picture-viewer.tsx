@@ -14,6 +14,7 @@ import {
 } from "lucide-react"
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react"
 
+import { useCloseRequest } from "../hooks/use-close-request"
 import { Button } from "./button"
 import { fileOfPicture, pngOfPicture } from "./picture-file"
 import { PictureMarks } from "./picture-marks"
@@ -182,6 +183,7 @@ export function PictureViewer(props: PictureViewerProps) {
     stage.current?.halt()
     root.current?.focus({ preventScroll: true })
   }
+  useCloseRequest(marking, endMarking)
   const onKeyDown = (event: KeyboardEvent) => {
     if (marking) {
       if (event.key !== "Escape") return

@@ -43,6 +43,7 @@ import {
   use,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -67,9 +68,10 @@ import { useOpenTab } from "../use-tabs"
 import { useTalk } from "../use-talk"
 import { useFollowed } from "../queries"
 import { type Over, pullBand, startsBand, sweepOver } from "./band"
-import { type Chosen, choose, NOTHING, step, stepRow, stillThere, useChosen } from "./chosen"
+import { type Chosen, choose, isToShow, NOTHING, step, stepRow, stillThere, useChosen } from "./chosen"
 import { Crumbs } from "./Crumbs"
 import { diskParam } from "./dialogs"
+import { wantedName, type Written } from "./NameField"
 import { canDownload, download } from "./download"
 import { askMenu, dropsAt, hold, isHolding, returnsAt, type Target } from "./held"
 import { ComputerMenu, type Folder, HeldDrops, type Opens, Places } from "./Places"
@@ -77,6 +79,7 @@ import { DiskColumns } from "./Columns"
 import { DiskGallery } from "./Gallery"
 import { DiskIcons } from "./Icons"
 import { type Hands, idOf, type ViewHandle } from "./Item"
+import { isLeft } from "./left"
 import { DiskRows, RowsHead, SORT_NAMES } from "./Rows"
 import { Look, lookingAtom } from "./Look"
 import { Shelf } from "./Shelf"
@@ -174,7 +177,7 @@ export function DiskTab({ session, tab }: { session: Session; tab: Tab<"disk"> }
     // Back from a folder that is in there, it is chosen.
     if (place && to.on === placeKey(place) && parentOf(path) === to.path) {
       const name = nameOf(path)
-      chooseIn({ names: [name], last: name, from: name }, `${to.on} ${to.path}`)
+      chooseIn({ names: [name], last: name, from: name, isSought: true }, `${to.on} ${to.path}`)
     }
     go({ place: there, path: to.path })
   })
@@ -252,8 +255,11 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   const typed = useRef({ text: "", at: 0 })
   const { data: places } = useQuery({ ...placesQuery(place), ...useFollowed() })
   /** What gets another name where it stands. `to`: it has it, and the list will say so in a moment. */
-  const [naming, setNaming] = useState<{ name: string; to?: string }>()
-  if (naming?.to !== undefined && data && !names.includes(naming.name)) setNaming(undefined)
+  const [named, setNaming] = useState<{ in: string; name: string; to?: string }>()
+  /** Not in another folder, where one may be called the same. */
+  const naming = named?.in === path ? named : undefined
+  if (named?.to !== undefined && (!naming || (data && !names.includes(named.name)))) setNaming(undefined)
+  const writing: Written = useRef(undefined)
   const canName = !phone && view !== "gallery"
   /** One that was just made is not in the list yet. */
   const awaited = naming && naming.to === undefined && names.includes(naming.name) ? naming.name : undefined
@@ -297,7 +303,17 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   }
   // What is chosen is to be seen in another view too.
   const showChosen = useEffectEvent(() => chosen.last !== undefined && list.current?.scrollTo(chosen.last))
-  useEffect(() => void showChosen(), [view])
+  const lastView = useRef<View>(undefined)
+  const viewChanged = useEffectEvent(() => {
+    const opens = lastView.current === undefined
+    if (lastView.current === view) return
+    lastView.current = view
+    const where = { label: tab, folder: { on, path } }
+    if (!opens || view === "gallery" || !isLeft(where, view === "icons" ? view : "list")) showChosen()
+  })
+  useEffect(() => viewChanged(), [view])
+  const showSought = useEffectEvent(() => isToShow(kept, names) && showChosen())
+  useEffect(() => void showSought(), [kept, names])
 
   const enter = (folder: string) => onGo({ place, path: folder })
   /** Chooses in any folder that is seen, which is then the one the tab is at. */
@@ -309,7 +325,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   const leave = () => {
     const up = parentOf(path)
     const name = nameOf(path)
-    if (up !== undefined) pick(up, { names: [name], last: name, from: name })
+    if (up !== undefined) pick(up, { names: [name], last: name, from: name, isSought: true })
   }
   const openEntry = (folder: string, { name, folder: isFolder }: DiskEntry) => {
     if (isFolder) enter(childOf(folder, name))
@@ -406,6 +422,25 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     if (hasNoLook) setLooking(undefined)
   }, [hasNoLook, setLooking])
   useEffect(() => () => setLooking((now) => (now?.tab === tab ? undefined : now)), [tab, setLooking])
+  const noteLook = useEffectEvent(() => {
+    if (isLooking) lookLeft = { tab, name: lookedAt, at: Date.now() }
+  })
+  useEffect(() => () => noteLook(), [])
+  /** It was open as the layout became the phone's: there it goes on as a dialog. */
+  const goesOn = useRef(phone && (isLooking || hasJustLooked(tab)))
+  const lookOn = useEffectEvent(() => {
+    if (!goesOn.current || !active || !data) return
+    goesOn.current = false
+    const wanted = lookLeft?.tab === tab ? lookLeft.name : lookedAt
+    lookLeft = undefined
+    const entry = entries.find(({ name }) => name === wanted)
+    if (entry && !entry.folder) dialog("disk-look", { on, path: childOf(path, entry.name) })
+  })
+  useEffect(() => lookOn(), [active, data])
+  useEffect(() => {
+    const timer = setTimeout(() => (goesOn.current = false), TURNS_MS)
+    return () => clearTimeout(timer)
+  }, [])
   const showAbout = () =>
     paths.length > 1 ? dialog("disk-several") : dialog("disk-about", { on, path: paths[0] ?? path })
   const copy = (cuts?: true) => paths.length > 0 && setCopied({ from: on, paths, ...(cuts && { cuts }) })
@@ -445,18 +480,33 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   const rename = () => {
     const [name] = chosen.names
     if (name === undefined || chosen.names.length > 1) return
-    if (canName) setNaming({ name })
+    if (canName) setNaming({ in: path, name })
     else dialog("disk-rename", { on, path: childOf(path, name) })
   }
   const chooseOne = (name: string) => setChosen({ names: [name], last: name, from: name })
+  /** The field is gone without a word: a small iPad was turned, or another device took the tab to another folder. */
+  const keepWritten = useEffectEvent((isGone: boolean) => {
+    if (!named || (!isGone && named.in === path)) return
+    const { of, to } = writing.current ?? {}
+    writing.current = undefined
+    const wanted = of === named.name && named.to === undefined ? wantedName(of, to) : undefined
+    if (wanted !== undefined) void renameIt(place, childOf(named.in, named.name), wanted, () => {}).catch(tell)
+    if (!isGone) setNaming(undefined)
+  })
+  useLayoutEffect(() => keepWritten(false), [path])
+  useLayoutEffect(() => () => keepWritten(true), [])
   const callIt = async (to: string | undefined) => {
+    writing.current = undefined
     box.current?.focus({ preventScroll: true })
     if (to === undefined || !naming) return setNaming(undefined)
     const { name } = naming
     const before = name.slice(0, name.lastIndexOf("/") + 1)
-    setNaming({ name, to })
+    setNaming({ in: path, name, to })
     try {
-      await renameIt(place, childOf(path, name), to, (at) => chooseOne(before + nameOf(at)))
+      await renameIt(place, childOf(path, name), to, (at) => {
+        const now = before + nameOf(at)
+        setChosen({ names: [now], last: now, from: now, isSought: true })
+      })
     } catch (error) {
       setNaming(undefined)
       tell(error as Error)
@@ -480,7 +530,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       }
       await showNow(place, [childOf(path, name), ...(into ? paths : [])])
       chooseOne(name)
-      setNaming({ name })
+      setNaming({ in: path, name })
     } catch (error) {
       tell(error as Error)
     }
@@ -535,7 +585,9 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     label: folder === path ? tab : `${tab} ${folder}`,
     folder: { on, path: folder },
     chosen: there,
-    isPicking: phone || there.names.length > 0,
+    // In a column before the last one what is chosen is only the way.
+    isPicking: folder === path && (phone || there.names.length > 0),
+    isStrip: view === "gallery",
     onChoose: (name, how) =>
       pick(
         folder,
@@ -554,7 +606,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     },
     ...(folder === path && {
       naming,
-      ...(canName && { onRename: (name: string) => setNaming({ name }) }),
+      ...(canName && { onRename: (name: string) => setNaming({ in: path, name }) }),
       ...(view === "list" &&
         !phone && {
           onUnfold: (name: string, isDeep: boolean) => {
@@ -563,6 +615,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
           },
         }),
     }),
+    written: writing,
     onName: (to) => void callIt(to),
     onHold: phone
       ? undefined
@@ -753,7 +806,9 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
           { label: "Move to Trash", keys: "Main+⌫", destructive: true, onChoose: trash },
           "line",
           { label: "Get info", keys: "Main+I", onChoose: showAbout },
-          ...(only ? [{ names: true as const, label: "Rename", keys: isMac() ? "↩" : "F2", onChoose: rename }] : []),
+          ...(only
+            ? [{ names: true as const, label: "Rename", keys: isMac() ? "↩\uFE0E" : "F2", onChoose: rename }]
+            : []),
           { label: "Duplicate", keys: "Main+D", onChoose: twice },
           { label: "Quick look", keys: "Space", onChoose: look },
           "line",
@@ -1034,6 +1089,13 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
 /** `names`: a name is written then, and the focus is not to go back to the files. */
 type Item = { names?: true; label: string; keys?: string; destructive?: boolean; onChoose: () => unknown }
 
+/** By then the page is in the other layout, after a turn. */
+const TURNS_MS = 2000
+
+/** The Quick look that was open as its tab was taken off the page: beside a chat the next one comes a moment later. */
+let lookLeft: { tab: string; name: string | undefined; at: number } | undefined
+
+const hasJustLooked = (tab: string) => lookLeft?.tab === tab && Date.now() - lookLeft.at < TURNS_MS
 /** So long after it led somewhere a dialog is gone. */
 const DIALOG_GOES_MS = 1000
 /** The space bar held down for longer than this ends the look when it is let go, as in the Finder. */

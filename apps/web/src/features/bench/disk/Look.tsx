@@ -1,5 +1,6 @@
 import type { DiskEntry } from "@veynode/protocol"
-import { Button } from "@veynode/ui"
+import { useStackState } from "@veynode/navigation/react"
+import { Button, useCloseRequest } from "@veynode/ui"
 import { atom } from "jotai"
 import { ChevronLeftIcon, ChevronRightIcon, Maximize2Icon, Minimize2Icon, XIcon } from "lucide-react"
 import {
@@ -52,6 +53,10 @@ export function Look(props: LookProps) {
   const [isFull, setFull] = useState(false)
   const [moved, setMoved] = useState({ x: 0, y: 0 })
   const held = useRef<{ x: number; y: number }>(undefined)
+
+  const { overlays } = useStackState()
+  // Not under a dialog, which is in the history: Back would close this one first.
+  useCloseRequest(!leaves && overlays.length === 0, onClose)
 
   const zoom = useEffectEvent((isBack: boolean) => {
     const thumb = thumbOf()?.getBoundingClientRect()

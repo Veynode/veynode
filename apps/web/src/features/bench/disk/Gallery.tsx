@@ -1,5 +1,5 @@
 import type { DiskEntry } from "@veynode/protocol"
-import { type Ref, useImperativeHandle, useLayoutEffect, useRef, useState } from "react"
+import { type Ref, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState } from "react"
 
 import type { Place } from "../../../data/nodes"
 import { type Hands, Item, type ViewHandle } from "./Item"
@@ -31,23 +31,30 @@ export function DiskGallery({
     const to = Math.ceil((scrollLeft + clientWidth) / WIDE) + MORE
     setSeen((now) => (now.from === from && now.to === to ? now : { from, to }))
   }
+  const show = (name: string | undefined) => {
+    const at = entries.findIndex((one) => one.name === name)
+    const box = strip.current
+    if (box && at >= 0) box.scrollLeft = at * WIDE - (box.clientWidth - WIDE) / 2
+  }
+  /** The chosen one stays in view, if it was. */
+  const keep = useEffectEvent((wide: number) => {
+    const { scrollLeft, clientWidth } = strip.current!
+    const at = entries.findIndex(({ name }) => name === hands.chosen.last) * WIDE
+    const isIn = (width: number) => at >= scrollLeft - 1 && at + WIDE <= scrollLeft + width + 1
+    if (at >= 0 && isIn(wide) && !isIn(clientWidth)) show(hands.chosen.last)
+  })
   useLayoutEffect(() => {
     look()
-    const watch = new ResizeObserver(look)
+    let wide = strip.current!.clientWidth
+    const watch = new ResizeObserver(() => {
+      keep(wide)
+      wide = strip.current?.clientWidth ?? wide
+      look()
+    })
     watch.observe(strip.current!)
     return () => watch.disconnect()
   }, [])
-  useImperativeHandle(
-    ref,
-    () => ({
-      scrollTo: (name) => {
-        const at = entries.findIndex((one) => one.name === name)
-        const box = strip.current
-        if (box && at >= 0) box.scrollLeft = at * WIDE - (box.clientWidth - WIDE) / 2
-      },
-    }),
-    [entries],
-  )
+  useImperativeHandle(ref, () => ({ scrollTo: show }))
   const { chosen, folder } = hands
   const large = entries.find(({ name }) => name === chosen.last) ?? entries[0]!
   const pathOf = ({ name }: DiskEntry) => childOf(folder.path, name)

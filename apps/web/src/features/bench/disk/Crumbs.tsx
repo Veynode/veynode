@@ -25,9 +25,16 @@ export function Crumbs({
   const way = wayTo(path, home, place.name)
   // The end is what the person looks for, where there is no room for all.
   useLayoutEffect(() => {
-    if (!line.current) return
-    line.current.scrollLeft = line.current.scrollWidth
-    fade(line.current)
+    const el = line.current
+    if (!el) return
+    const toEnd = () => {
+      el.scrollLeft = el.scrollWidth
+      fade(el)
+    }
+    toEnd()
+    const sizes = new ResizeObserver(toEnd)
+    sizes.observe(el)
+    return () => sizes.disconnect()
   }, [path, place.name])
   return (
     <nav

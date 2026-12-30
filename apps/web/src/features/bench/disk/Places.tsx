@@ -79,6 +79,8 @@ export function Places({
   const others = useProjects().filter((one) => one.place !== project?.place || one.path !== project.path)
   const isHome = project && project.path === homeOf(project.place)
   const projects = project && !isHome && canBrowse(project.place) ? [project, ...others] : others
+  // Which computer a project is on is only said where they are not all on the same one.
+  const isMixed = new Set(projects.map(({ place }) => placeKey(place))).size > 1
   const [opened, setOpened] = useAtom(openedAtom)
   const current = at?.on
   useEffect(() => {
@@ -95,9 +97,15 @@ export function Places({
         <PlaceRow
           key={`${placeKey(place)} ${path}`}
           name={nameOf(path)}
-          detail={places.length > 1 ? place.name : undefined}
+          detail={
+            isMixed ? (
+              <span role="img" aria-label={place.name}>
+                <ComputerIcon place={place} size={16} />
+              </span>
+            ) : undefined
+          }
           icon={<Sticker kind="folder" size={20} flat={false} />}
-          title={path}
+          title={places.length > 1 ? `${path} on ${place.name}` : path}
           isCurrent={isAt(place, path)}
           drop={{ on: placeKey(place), path }}
           to={{ place, path }}
@@ -199,7 +207,7 @@ function PlaceRow({
   opens,
 }: {
   name: string
-  detail?: string | undefined
+  detail?: ReactNode
   icon: ReactNode
   title?: string
   isInside?: boolean

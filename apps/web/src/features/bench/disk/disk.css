@@ -244,13 +244,14 @@
     text-align: left;
     &[data-inside] {
       height: 28px;
-      padding-left: 14px;
+      /* Their icons and names stand under those of the computer. */
+      padding-left: 10px;
       color: var(--muted-foreground);
       font-size: 13px;
       > svg {
         width: 15px;
         height: 15px;
-        margin-right: 1px;
+        margin-right: 3px;
       }
       &[aria-current] {
         color: var(--foreground);

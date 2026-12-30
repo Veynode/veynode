@@ -889,6 +889,17 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
     pointer-events: none;
   }
 }
+/* What can be undone waits for its time unless it is closed, so that button is there from the start, also for a finger. */
+[data-slot="toast"][data-type="undo"] [data-slot="toast-close"] {
+  opacity: 1;
+  pointer-events: auto;
+  /* A finger's, away from Undo. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -12px -12px 0 0;
+  }
+}
 /* A dialog's one grid column may shrink, so a wide strip scrolls instead of widening the dialog. */
 :is([data-slot="dialog-content"], [data-slot="dialog-body"]) {
   grid-template-columns: minmax(0, 1fr);

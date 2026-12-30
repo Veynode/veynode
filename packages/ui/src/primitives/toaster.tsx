@@ -81,12 +81,9 @@ function Toasts({ picture: Picture }: ToasterProps) {
           <Spinner className="mr-1 flex-none text-muted-foreground" />
         )}
         {item.actionProps && <Toast.Action data-slot="toast-action" />}
-        {/* What can be undone is there for a moment only, and goes by itself. */}
-        {item.type !== "undo" && (
-          <Toast.Close data-slot="toast-close" aria-label="Close">
-            <XIcon />
-          </Toast.Close>
-        )}
+        <Toast.Close data-slot="toast-close" aria-label="Close">
+          <XIcon />
+        </Toast.Close>
       </Toast.Content>
     </Toast.Root>
   ))

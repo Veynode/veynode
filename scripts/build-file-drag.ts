@@ -32,9 +32,10 @@ static const NSTimeInterval LOOK = 0.02;
 static const int MOST_LOOKS = 50;
 /* What is dragged looks as in the Finder: the picture, and the name under it. */
 static const CGFloat ICON = 64, WIDE = 140, NAMED = 18, GAP = 4;
-/* Of a large pile only the first are seen, and the drag waits for their thumbnails so long in all. */
+/* Of a large pile only the first are seen. */
 static const NSUInteger MOST_PICTURED = 5;
-static const int64_t THUMBED_NS = 150 * NSEC_PER_MSEC;
+/* So long what nothing took slides back before it is gone. */
+static const NSTimeInterval BACK = 0.6;
 
 static void say(NSString *word) {
   printf("%s\n", word.UTF8String);
@@ -73,23 +74,6 @@ static int held(void) {
 }
 
 typedef void (^Settle)(NSError *);
-
-/* What the Finder would show of a file of this computer. Nil: it was not there by then. */
-static NSImage *thumbnail(NSString *path, dispatch_time_t by) {
-  QLThumbnailGenerationRequest *request =
-      [[QLThumbnailGenerationRequest alloc] initWithFileAtURL:[NSURL fileURLWithPath:path]
-                                                         size:CGSizeMake(ICON, ICON)
-                                                        scale:2
-                                          representationTypes:QLThumbnailGenerationRequestRepresentationTypeThumbnail];
-  dispatch_semaphore_t made = dispatch_semaphore_create(0);
-  __block NSImage *image;
-  [QLThumbnailGenerator.sharedGenerator generateBestRepresentationForRequest:request
-                                                           completionHandler:^(QLThumbnailRepresentation *found, NSError *error) {
-                                                             image = found.NSImage;
-                                                             dispatch_semaphore_signal(made);
-                                                           }];
-  return dispatch_semaphore_wait(made, by) ? nil : image;
-}
 
 static NSImage *labelled(NSImage *icon, NSString *name) {
   NSMutableParagraphStyle *middle = [NSMutableParagraphStyle new];
@@ -148,11 +132,8 @@ static NSImage *labelled(NSImage *icon, NSString *name) {
     [item setDraggingFrame:frame contents:image];
     [items addObject:item];
   };
-  dispatch_time_t by = dispatch_time(DISPATCH_TIME_NOW, THUMBED_NS);
-  for (NSString *path in self.files[@"paths"]) {
-    NSImage *icon = items.count < MOST_PICTURED ? thumbnail(path, by) : nil;
-    add([NSURL fileURLWithPath:path], icon ?: [NSWorkspace.sharedWorkspace iconForFile:path], path.lastPathComponent);
-  }
+  for (NSString *path in self.files[@"paths"])
+    add([NSURL fileURLWithPath:path], [NSWorkspace.sharedWorkspace iconForFile:path], path.lastPathComponent);
   for (NSDictionary *one in self.files[@"names"]) {
     UTType *type = [one[@"folder"] boolValue] ? UTTypeFolder : [UTType typeWithFilenameExtension:[one[@"name"] pathExtension]];
     if (!type) type = UTTypeData;
@@ -163,12 +144,39 @@ static NSImage *labelled(NSImage *icon, NSString *name) {
     add(promise, picture.valid ? picture : [NSWorkspace.sharedWorkspace iconForContentType:type], one[@"name"]);
   }
   NSDraggingSession *session = [self beginDraggingSessionWithItems:items event:event source:self];
-  session.animatesToStartingPositionsOnCancelOrFail = NO;
+  session.animatesToStartingPositionsOnCancelOrFail = self.isHeldHere;
   session.draggingFormation = NSDraggingFormationPile;
+  [self picture:session];
   /* What is below it takes them. */
   self.window.ignoresMouseEvents = YES;
   self.isLifted = YES;
   say(@"lifted");
+}
+/* Thumbnails take a moment, some of them long: the files are dragged with their icons until each is there. */
+- (void)picture:(NSDraggingSession *)session {
+  NSArray<NSString *> *paths = self.files[@"paths"];
+  for (NSUInteger i = 0; i < MIN(paths.count, MOST_PICTURED); i++) {
+    QLThumbnailGenerationRequest *request =
+        [[QLThumbnailGenerationRequest alloc] initWithFileAtURL:[NSURL fileURLWithPath:paths[i]]
+                                                           size:CGSizeMake(ICON, ICON)
+                                                          scale:2
+                                            representationTypes:QLThumbnailGenerationRequestRepresentationTypeThumbnail];
+    [QLThumbnailGenerator.sharedGenerator
+        generateBestRepresentationForRequest:request
+                           completionHandler:^(QLThumbnailRepresentation *found, NSError *error) {
+                             if (!found) return;
+                             dispatch_async(dispatch_get_main_queue(), ^{
+                               NSImage *image = labelled(found.NSImage, paths[i].lastPathComponent);
+                               [session enumerateDraggingItemsWithOptions:0
+                                                                  forView:self
+                                                                  classes:@[ NSURL.class ]
+                                                            searchOptions:@{}
+                                                               usingBlock:^(NSDraggingItem *item, NSInteger at, BOOL *stop) {
+                                                                 if (at == (NSInteger)i) [item setDraggingFrame:item.draggingFrame contents:image];
+                                                               }];
+                             });
+                           }];
+  }
 }
 - (NSDragOperation)draggingSession:(NSDraggingSession *)session sourceOperationMaskForDraggingContext:(NSDraggingContext)context {
   if (self.isGivenUp) return NSDragOperationNone;
@@ -182,7 +190,11 @@ static NSImage *labelled(NSImage *icon, NSString *name) {
   [self.before activateWithOptions:0];
   if (self.isBack) operation = NSDragOperationNone;
   say(operation == NSDragOperationNone ? @"refused" : @"took");
-  if (operation == NSDragOperationNone || !self.files[@"names"]) exit(0);
+  if (operation == NSDragOperationNone && session.animatesToStartingPositionsOnCancelOrFail && !self.isBack) {
+    /* The node ends this program once it hears of the refusal, which would cut the way back short. */
+    signal(SIGTERM, SIG_IGN);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(BACK * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ exit(0); });
+  } else if (operation == NSDragOperationNone || !self.files[@"names"]) exit(0);
 }
 - (NSOperationQueue *)operationQueueForFilePromiseProvider:(NSFilePromiseProvider *)promise { return self.queue; }
 - (NSString *)filePromiseProvider:(NSFilePromiseProvider *)promise fileNameForType:(NSString *)type { return promise.userInfo; }

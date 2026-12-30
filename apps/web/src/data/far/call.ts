@@ -59,10 +59,7 @@ const DOUBTED_MS = 60_000
 const ASKS_MS = 1000
 /** Making a socket takes about so many times as long as a request on a connection that is there. */
 const ROUNDS = 4
-/**
- * After so long without a word a page that is seen asks whether the line is still there. A bit more than half of the
- * time between two pulses, so that it asks once between them: a relay counts its messages.
- */
+/** After so long without a word, what the person does makes a page ask whether the line is still there. */
 const STILL_MS = 8000
 /** A timer that comes so late has waited for the page. */
 const LATE_MS = 400
@@ -97,6 +94,8 @@ function moves(then: () => void): () => void {
 
 /** Heard before the link is told to hurry (node.ts). */
 const SEEN = ["visibilitychange", "online"]
+/** What the person does on a page. */
+const ACTS = ["pointerdown", "keydown", "wheel"]
 /** Of a WebSocket. */
 const CONNECTING = 0
 /** What a browser says of a line that broke. The relay has codes of its own. */
@@ -265,7 +264,6 @@ export function call(computerId: string, on: Call): { end: (isAsked?: boolean) =
   let late: ReturnType<typeof setTimeout> | undefined
   let again: ReturnType<typeof setTimeout> | undefined
   let watching: ReturnType<typeof setTimeout> | undefined
-  let listening: ReturnType<typeof setTimeout> | undefined
   let isReady = false
   let isOver = false
   let forgets = () => {}
@@ -294,11 +292,11 @@ export function call(computerId: string, on: Call): { end: (isAsked?: boolean) =
     clearTimeout(late)
     clearTimeout(again)
     clearTimeout(watching)
-    clearTimeout(listening)
     forgets()
     if (routes.get(computerId) === ownRoute) routes.delete(computerId)
     clearTimeout(answer)
     for (const name of SEEN) removeEventListener(name, look, true)
+    for (const name of ACTS) removeEventListener(name, acted, true)
     // Whatever a browser makes of closing it, the next call has to come.
     try {
       connection?.close()
@@ -322,7 +320,6 @@ export function call(computerId: string, on: Call): { end: (isAsked?: boolean) =
   // A phone stops a page that nobody looks at, and nobody tells it then that a connection has gone. It ends before the
   // link is told to hurry (node.ts), which listens further in.
   const look = () => {
-    listen()
     if (document.visibilityState !== "visible" || began === undefined) return
     const age = Date.now() - heardAt
     if (!isMaking()) return age <= QUIET_MS ? ask() : end()
@@ -378,15 +375,13 @@ export function call(computerId: string, on: Call): { end: (isAsked?: boolean) =
     }, ANSWER_MS)
   }
   /**
-   * A change of network that nobody tells of leaves a line that is only quiet. Only in Safari, which has no event for
-   * it, and while the page is seen.
+   * A change of network that nobody tells of leaves a line that is only quiet. Safari has no event for it. It is asked
+   * only when the page is seen again (`look`) or the person does something, as a phone's radio wakes for each word;
+   * else the pulse tells.
    */
-  const listen = () => {
-    clearTimeout(listening)
-    if (!isReady || isOver || !isSafari() || document.visibilityState !== "visible") return
-    const quiet = Date.now() - heardAt
-    if (quiet >= STILL_MS) ask()
-    listening = setTimeout(listen, quiet >= STILL_MS ? STILL_MS : STILL_MS - quiet)
+  const acted = () => {
+    if (!isSafari() || answer !== undefined || document.visibilityState !== "visible") return
+    if (Date.now() - heardAt >= STILL_MS) ask()
   }
   /** On either way to it: while a line is there, that is where it says what it has had. */
   const heard = () => {
@@ -395,6 +390,7 @@ export function call(computerId: string, on: Call): { end: (isAsked?: boolean) =
     answer = undefined
   }
   for (const name of SEEN) addEventListener(name, look, true)
+  for (const name of ACTS) addEventListener(name, acted, { capture: true, passive: true })
   const tooLate = () => {
     // A page that stood still meanwhile has not waited.
     const hasWaited = Date.now() - heardAt < PATIENCE_MS + LATE_MS && document.visibilityState === "visible"
@@ -453,7 +449,6 @@ export function call(computerId: string, on: Call): { end: (isAsked?: boolean) =
           ready: () => {
             isReady = true
             say(`there after ${since()}`)
-            listen()
             routes.set(computerId, (ownRoute = () => route("relay")))
             on.ready(connection!, sent)
             return true

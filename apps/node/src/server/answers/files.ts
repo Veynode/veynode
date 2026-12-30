@@ -2,11 +2,13 @@ import { type NodeMessage, packFrame, type Params } from "@veynode/protocol";
 
 import type { Awake } from "../../acp/awake";
 import type { Sessions } from "../../acp/sessions";
+import { compressOnDisk, extractOnDisk } from "../../bench/archive";
 import type { Desktop, LetGo } from "../../bench/desktop";
 import { aboutOnDisk, listDisk, lookOnDisk, moveOnDisk, readPiece, renameOnDisk, walkDisk } from "../../bench/disk";
 import { findOnDisk } from "../../bench/disk-find";
 import { diskPlaces, whereDisks } from "../../bench/disks";
 import { news } from "../../bench/news";
+import { appsFor, openOnDisk } from "../../bench/open-with";
 import { keepGone, returnKept, trashKept } from "../../bench/trash";
 import { emptyTrash, restore, trashed } from "../../bench/trash-can";
 import { createFolder, listFolders } from "../../folders";
@@ -111,6 +113,16 @@ export class FileAnswers {
     }
   }
 
+  /** While it packs or unpacks, the computer stays awake and is not started again. */
+  async #pack<T>(work: () => Promise<T>): Promise<T> {
+    this.#parts.awake.set("moves files", ++this.#moves > 0);
+    try {
+      return await work();
+    } finally {
+      this.#parts.awake.set("moves files", --this.#moves > 0);
+    }
+  }
+
   /** Files are on their way to another computer or within this one: no moment to start again. */
   get isAtWork(): boolean {
     return this.#moves > 0 || this.#given !== undefined;
@@ -177,6 +189,10 @@ export class FileAnswers {
         }),
       "disk/find": ({ text, again }) => findOnDisk(text, { again }),
       "disk/rename": ({ path, name }) => renameOnDisk(path, name),
+      "disk/apps": ({ path }) => appsFor(path),
+      "disk/open": ({ path, app }) => done(openOnDisk(path, app)),
+      "disk/compress": ({ paths }) => this.#pack(() => compressOnDisk(paths)),
+      "disk/extract": ({ path }) => this.#pack(() => extractOnDisk(path)),
       "disk/trash": ({ id, paths }) => trashKept(id, paths),
       "disk/put_back": ({ id }) => done(returnKept(id)),
       "disk/trashed": () => trashed(),

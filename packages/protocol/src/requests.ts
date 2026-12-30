@@ -192,6 +192,7 @@ export const settings = z.object({
   trayIcon: z.boolean(),
   folderMenu: z.boolean(),
   autoUpdate: z.boolean(),
+  favorites: z.array(z.string().min(1).max(4000)).max(100),
   preventSleep: z.enum(PREVENT_SLEEP),
   syncChats: z.boolean(),
   syncSince: z.enum(SYNC_SINCE),
@@ -1216,6 +1217,14 @@ const requestSchemas = {
   /** What is in a file, as with `file/read`. Of one that no page can show, only its type and size. */
   "disk/look": z.object({ path: diskPath, within }),
   "disk/about": z.object({ path: diskPath }),
+  /** The apps of that computer that open this, the usual one first. */
+  "disk/apps": z.object({ path: diskPath }),
+  /** Opens it there, as a double click does. With `app`, one of `disk/apps`, in that one. */
+  "disk/open": z.object({ path: diskPath, app: z.string().min(1).max(1000).optional() }),
+  /** Packs these, which are in one folder, into a zip file beside them. */
+  "disk/compress": z.object({ paths: diskPaths }),
+  /** Unpacks a zip or tar file beside it. */
+  "disk/extract": z.object({ path: diskPath }),
   "disk/rename": z.object({ path: diskPath, name: z.string().trim().min(1).max(255) }),
   "disk/trash": z.object({ id: z.string().min(1).max(100), paths: diskPaths }),
   /** Brings back what is in the Trash by this `id`: of a `disk/trash`, or what a move or a copy has replaced. */

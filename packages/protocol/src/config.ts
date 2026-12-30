@@ -54,6 +54,8 @@ export type Config = {
   folderMenu: boolean;
   /** The browser that is a tab beside a session. */
   web: WebConfig;
+  /** Folders of this computer that the person keeps at hand in Files, by their paths. */
+  favorites: string[];
   /** Whether it changes to a new version by itself, while nobody and no agent uses it. */
   autoUpdate: boolean;
   preventSleep: PreventSleep;
@@ -86,6 +88,7 @@ export const defaultConfig: Config = {
   trayIcon: true,
   folderMenu: true,
   autoUpdate: true,
+  favorites: [],
   preventSleep: "waiting",
   syncChats: false,
   syncSince: "month",

@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { BROWSES_SINCE, PREVIEWS_SINCE, type DiskEntry, type Session } from "@veynode/protocol"
+import { BROWSES_SINCE, PREVIEWS_SINCE, type DiskEntry, type Session, isArchive } from "@veynode/protocol"
 import {
   Button,
   copyText,
@@ -11,6 +11,9 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuSwitchItem,
   DropdownMenuTrigger,
   Spinner,
@@ -81,6 +84,7 @@ import { Crumbs } from "./Crumbs"
 import { diskParam } from "./dialogs"
 import { wantedName, type Written } from "./NameField"
 import { canDownload, download } from "./download"
+import { appsQuery, canActOn, compress, extract, openWith, setFavorite } from "./file-actions"
 import { askMenu, dropsAt, hold, isHolding, returnsAt, type Target } from "./held"
 import { ComputerMenu, type Folder, HeldDrops, type Opens, Places } from "./Places"
 import { DiskColumns } from "./Columns"
@@ -464,6 +468,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       | "disk-find"
       | "disk-look"
       | "disk-view"
+      | "disk-more"
       | "disk-about"
       | "disk-several"
       | "disk-go",
@@ -877,6 +882,29 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       return entry !== undefined && !entry.folder
     })
   const weight = entries.reduce((sum, { name, bytes }) => (chosen.names.includes(name) ? sum + bytes : sum), 0)
+  const canAct = canActOn(place) && !inTrash
+  const onlyFile = only && !only.folder ? childOf(path, only.name) : undefined
+  const apps = useQuery({
+    ...appsQuery(place, onlyFile ?? ""),
+    ...(!(canAct && !phone && about === "chosen" && onlyFile !== undefined) && { enabled: false }),
+  }).data
+  const isFavorite = (folder: string) => place.view.config.favorites.includes(folder)
+  const favoriteItem = (folder: string): Item => ({
+    label: isFavorite(folder) ? "Remove from Favorites" : "Add to Favorites",
+    onChoose: () => setFavorite(place, folder, !isFavorite(folder)),
+  })
+  /** The new one is chosen, if it is here and the person has not gone on to something else. */
+  const chooseMade = async (making: Promise<string | undefined>) => {
+    const made = await making
+    if (made === undefined || parentOf(made) !== path || chosenNow.current !== kept) return
+    const name = nameOf(made)
+    change({ names: [name], last: name, from: name })
+  }
+  // Only what is in one folder goes into one archive.
+  const canCompress = canAct && paths.length > 0 && new Set(paths.map((one) => parentOf(one))).size === 1
+  const compressChosen = () => void chooseMade(compress(place, paths))
+  const archive = canAct && onlyFile !== undefined && isArchive(only!.name) ? onlyFile : undefined
+  const extractChosen = () => void chooseMade(extract(place, archive!))
   const items: (Item | "line")[] =
     about === "folder"
       ? [
@@ -886,6 +914,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
           "line",
           { label: "Get info", keys: "Main+I", onChoose: showAbout },
           { label: "Copy path", keys: "Alt+Main+C", onChoose: copyPaths },
+          ...(canAct ? [favoriteItem(path)] : []),
           ...(copied && !inTrash
             ? [
                 "line" as const,
@@ -899,6 +928,22 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
         ]
       : [
           { label: "Open", keys: "Main+↓", onChoose: openChosen },
+          ...(canAct && !phone && onlyFile !== undefined
+            ? [
+                {
+                  label: `Open with${editorOn}`,
+                  sub: [
+                    ...(apps?.some((app) => app.isDefault)
+                      ? []
+                      : [{ label: "Default app", onChoose: () => openWith(place, onlyFile) }]),
+                    ...(apps ?? []).map((app) => ({
+                      label: app.isDefault ? `${app.name} (default)` : app.name,
+                      onChoose: () => openWith(place, onlyFile, app.id),
+                    })),
+                  ],
+                },
+              ]
+            : []),
           ...(only?.folder
             ? [
                 { label: "Open in a new tab", onChoose: () => openFolderTab(childOf(path, only.name)) },
@@ -942,6 +987,16 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
             : []),
           { label: "Duplicate", keys: "Main+D", onChoose: twice },
           { label: "Quick look", keys: "Space", onChoose: look },
+          ...(canCompress
+            ? [
+                {
+                  label: paths.length === 1 ? "Compress" : `Compress ${paths.length} items`,
+                  onChoose: compressChosen,
+                },
+              ]
+            : []),
+          ...(archive !== undefined ? [{ label: "Extract", onChoose: extractChosen }] : []),
+          ...(canAct && only?.folder ? [favoriteItem(childOf(path, only.name))] : []),
           "line",
           { label: "Copy", keys: "Main+C", onChoose: copy },
           { label: paths.length === 1 ? "Copy path" : "Copy paths", keys: "Alt+Main+C", onChoose: copyPaths },
@@ -1150,13 +1205,24 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
             if (opens && isHolding()) return details.cancel()
             if (opens) picked.current = undefined
           }}
-          onOpenChangeComplete={(opens) => !opens && picked.current?.onChoose()}
+          onOpenChangeComplete={(opens) => !opens && picked.current?.onChoose?.()}
         >
           <ContextMenuTrigger render={room}>{shown}</ContextMenuTrigger>
           <DropdownMenuContent className="w-64" finalFocus={() => !(canName && picked.current?.names)}>
             {items.map((item, i) =>
               item === "line" ? (
                 <DropdownMenuSeparator key={i} />
+              ) : item.sub ? (
+                <DropdownMenuSub key={item.label}>
+                  <DropdownMenuSubTrigger>{item.label}</DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="max-w-72">
+                    {item.sub.map((one) => (
+                      <DropdownMenuItem key={one.label} onClick={() => (picked.current = one)}>
+                        <span className="min-w-0 truncate">{one.label}</span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
               ) : (
                 <Fragment key={item.label}>
                   <DropdownMenuItem
@@ -1244,7 +1310,8 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
               <Undo2Icon />
             </Tool>
           )}
-          {canSave && (
+          {/* No room for a button each: from here on a dialog has them. */}
+          {canSave && !canAct && (
             <Tool label="Download" onClick={save}>
               <DownloadIcon />
             </Tool>
@@ -1252,6 +1319,11 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
           <Tool label="Move to…" onClick={() => dialog("disk-move")}>
             <FolderInputIcon />
           </Tool>
+          {canAct && (
+            <Tool label="More" onClick={() => dialog("disk-more")}>
+              <EllipsisIcon />
+            </Tool>
+          )}
           <Button onClick={send}>Send to…</Button>
         </footer>
       )}
@@ -1260,7 +1332,15 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
 }
 
 /** `names`: a name is written then, and the focus is not to go back to the files. */
-type Item = { names?: true; label: string; keys?: string; destructive?: boolean; onChoose: () => unknown }
+type Item = {
+  names?: true
+  label: string
+  keys?: string
+  destructive?: boolean
+  /** A menu of its own beside the item, which then does nothing by itself. */
+  sub?: Item[]
+  onChoose?: () => unknown
+}
 
 /** By then the page is in the other layout, after a turn. */
 const TURNS_MS = 2000

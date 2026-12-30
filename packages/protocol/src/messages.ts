@@ -15,6 +15,7 @@ import type { Computer, Localhost, OnlyControlled, Route } from "./computers";
 import type { Appearance, Config } from "./config";
 import type {
   DiskAbout,
+  DiskApp,
   DiskCopy,
   DiskFolder,
   DiskFound,
@@ -317,6 +318,11 @@ export type Results = {
   "disk/look": FileContent;
   "disk/about": DiskAbout;
   /** Where it is now. */
+  "disk/apps": DiskApp[];
+  "disk/open": null;
+  /** Where the new one is. */
+  "disk/compress": string;
+  "disk/extract": string;
   "disk/rename": string;
   "disk/trash": InTrash;
   "disk/put_back": null;

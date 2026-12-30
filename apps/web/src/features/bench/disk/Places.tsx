@@ -34,6 +34,7 @@ import { tell } from "../../../shell/tell"
 import { useOneStop } from "../../../shell/use-one-stop"
 import { useFollowed } from "../queries"
 import { dropsAt, heldFromAtom, isHeldAtom, type Taker, takesAt } from "./held"
+import { canActOn, setFavorite } from "./file-actions"
 import { canBrowse, canSeeTrash, placesQuery } from "./queries"
 import { PLACES, placesWideAtom } from "./shown"
 import { placeOf, toTrash } from "./transfer"
@@ -56,6 +57,12 @@ export function useProjects(most = MOST_PROJECTS): Folder[] {
   return recentFolders(chats, homeOf, most).map(({ on, path }) => ({ place: on, path }))
 }
 
+/** The folders the person keeps at hand, of every computer that can show them. */
+function useFavorites(): Folder[] {
+  const { places } = useNodes()
+  return places.filter(canActOn).flatMap((place) => place.view.config.favorites.map((path) => ({ place, path })))
+}
+
 /** Once opened a computer stays so, in every tab: no row moves away from under the pointer. */
 const openedAtom = atom<readonly string[]>([])
 
@@ -76,6 +83,7 @@ export function Places({
   opens: Opens
 }) {
   const { places } = useNodes()
+  const favorites = useFavorites()
   const others = useProjects().filter((one) => one.place !== project?.place || one.path !== project.path)
   const isHome = project && project.path === homeOf(project.place)
   const projects = project && !isHome && canBrowse(project.place) ? [project, ...others] : others
@@ -92,6 +100,28 @@ export function Places({
   const stop = useOneStop("y")
   const list = (
     <nav ref={nav} data-part="places" data-scrolls="" aria-label="Places" style={{ width: widthOf(wide) }} {...stop}>
+      {favorites.length > 0 && <h2>Favorites</h2>}
+      {favorites.map(({ place, path }) => (
+        <PlaceRow
+          key={`${placeKey(place)} ${path}`}
+          name={nameOf(path) || path}
+          detail={
+            places.length > 1 ? (
+              <span role="img" aria-label={place.name}>
+                <ComputerIcon place={place} size={16} />
+              </span>
+            ) : undefined
+          }
+          icon={<Sticker kind="folder" size={20} flat={false} />}
+          title={places.length > 1 ? `${path} on ${place.name}` : path}
+          isCurrent={isAt(place, path)}
+          drop={{ on: placeKey(place), path }}
+          to={{ place, path }}
+          onGo={onGo}
+          opens={opens}
+          onForget={() => setFavorite(place, path, false)}
+        />
+      ))}
       {projects.length > 0 && <h2>Projects</h2>}
       {projects.map(({ place, path }) => (
         <PlaceRow
@@ -205,7 +235,10 @@ function PlaceRow({
   to,
   onGo,
   opens,
+  onForget,
 }: {
+  /** Of a favorite: takes it from them. */
+  onForget?: () => void
   name: string
   detail?: ReactNode
   icon: ReactNode
@@ -244,6 +277,7 @@ function PlaceRow({
       <DropdownMenuContent className="w-52">
         <DropdownMenuItem onClick={() => opens.inTab(to)}>Open in a new tab</DropdownMenuItem>
         {opens.beside && <DropdownMenuItem onClick={() => opens.beside?.(to)}>Open beside</DropdownMenuItem>}
+        {onForget && <DropdownMenuItem onClick={onForget}>Remove from Favorites</DropdownMenuItem>}
       </DropdownMenuContent>
     </ContextMenu>
   )
@@ -265,9 +299,10 @@ export function ComputerMenu({
   const { places } = useNodes()
   const { data } = useQuery(placesQuery(at))
   const disks = data?.disks ?? []
+  const favorites = useFavorites()
   const isThere = project && ((project.place === at && project.path === here) || project.path === homeOf(project.place))
   const back = isThere ? undefined : project
-  if (places.length < 2 && disks.length === 0 && !back) return null
+  if (places.length < 2 && disks.length === 0 && favorites.length === 0 && !back) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -294,6 +329,13 @@ export function ComputerMenu({
             <DropdownMenuSeparator />
           </>
         )}
+        {favorites.map(({ place, path }) => (
+          <DropdownMenuItem key={`${placeKey(place)} ${path}`} onClick={() => onGo({ place, path })}>
+            <Sticker kind="folder" size={20} flat={false} />
+            <span className="min-w-0 truncate">{nameOf(path) || path}</span>
+          </DropdownMenuItem>
+        ))}
+        {favorites.length > 0 && <DropdownMenuSeparator />}
         <DropdownMenuRadioGroup value={placeKey(at)}>
           {places.map((place) => {
             const home = homeOf(place)

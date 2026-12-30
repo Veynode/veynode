@@ -68,6 +68,7 @@ export const overlays = {
     view: later(async () => (await import("./features/bench/disk/dialogs")).DiskSeveralDialog, WAITING),
   },
   "disk-look": { view: later(async () => (await import("./features/bench/disk/dialogs")).DiskLookDialog, WAITING) },
+  "disk-more": { view: later(async () => (await import("./features/bench/disk/MoreDialog")).DiskMoreDialog, WAITING) },
   "disk-view": { view: later(async () => (await import("./features/bench/disk/ViewDialog")).DiskViewDialog, WAITING) },
   "disk-picture": {
     view: later(async () => (await import("./features/bench/disk/DiskPicture")).DiskPictureOverlay, null),

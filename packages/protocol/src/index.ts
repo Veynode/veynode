@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 155;
+export const PROTOCOL_VERSION = 156;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -172,3 +172,5 @@ export const UNLOCK_SINCE = 147;
 export const TAB_LIST_SINCE = 149;
 /** Since then the Trash can be looked into: `disk/trashed`. */
 export const TRASH_SINCE = 154;
+/** Since then files are opened with an app of that computer, compressed and extracted, and folders are kept as favorites. */
+export const FILE_ACTIONS_SINCE = 156;

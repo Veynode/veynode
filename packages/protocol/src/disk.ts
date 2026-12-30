@@ -35,6 +35,12 @@ export type DiskPlaces = {
   trash?: string | undefined;
 };
 
+/** An app of a computer that opens a file. `id` is what `disk/open` takes. */
+export type DiskApp = { id: string; name: string; isDefault?: true | undefined };
+
+/** Whether `disk/extract` can unpack a file by this name. */
+export const isArchive = (name: string): boolean => /\.(zip|tar|tgz|tar\.(gz|bz2|xz))$/i.test(name);
+
 /** Something is in the Trash. `canReturn`: `disk/put_back` can bring it back from there. */
 export type InTrash = { canReturn: boolean };
 

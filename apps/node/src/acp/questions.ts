@@ -1,4 +1,4 @@
-import { isOnScreen, withAskCard } from "@veynode/protocol";
+import { isOnScreen, NOT_OPEN, withAskCard } from "@veynode/protocol";
 import type {
   Answer,
   Asking,
@@ -178,7 +178,7 @@ export class Questions {
 
   answer(requestId: string, answer: Answer): void {
     const asked = this.#asked.get(requestId);
-    if (!asked) throw new Error("This question is no longer open");
+    if (!asked) throw new Error(NOT_OPEN);
     if (asked.by === "secret" && !(asked.put && answer.kind === "decline")) throw new Error("This is no answer to it");
     asked.give(answer);
   }

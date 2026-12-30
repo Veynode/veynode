@@ -8,6 +8,7 @@ import {
   type Notice,
   type Params,
   KEEPS_TABS_SINCE,
+  NOT_OPEN,
   PAUSES_SINCE,
   PROMPT_IDS_SINCE,
   type PromptContent,
@@ -110,6 +111,8 @@ export class NodeStore {
   #waiting: (() => void)[] = []
   #isOver = false
   readonly #unqueuing = new Set<string>()
+  /** The answers on their way, by question. */
+  readonly #answering = new Map<string, { said: string; sent: Promise<null> }>()
   #listeners = new Set<Listener>()
   readonly #sessions: OpenSessions
   #link: Link
@@ -473,17 +476,47 @@ export class NodeStore {
     return false
   }
 
+  /**
+   * Waits for a connection as a prompt does, and shows meanwhile. A question has one answer: the same one again is the
+   * one on its way, and another one is refused.
+   */
+  #answer(params: Params<"session/answer">): Promise<null> {
+    const { sessionId, requestId, answer } = params
+    const key = `${sessionId} ${requestId}`
+    const said = JSON.stringify(answer)
+    const going = this.#answering.get(key)
+    if (going?.said === said) return going.sent
+    if (going) return Promise.reject(new Error("Your first answer is still on its way"))
+    const settle = this.#sessions.answer(sessionId, requestId, answer)
+    const sent = this.#surely(async (again) => {
+      try {
+        return await this.#link.request("session/answer", params)
+      } catch (error) {
+        if (!again || (error as Error).message !== NOT_OPEN) throw error
+        // It arrived the first time, or nobody waits for one any more. The log says which: what it does not have goes.
+        settle(true)
+        return null
+      }
+    }, AWAY_MS)
+      .then(
+        (result) => {
+          settle(false)
+          return result
+        },
+        (error: unknown) => {
+          settle(true)
+          throw error
+        },
+      )
+      .finally(() => this.#answering.delete(key))
+    this.#answering.set(key, { said, sent })
+    return sent
+  }
+
   /** What the person changes with it shows at once, and is as it was when it fails. */
   request<M extends Method>(method: M, params: Params<M>): Promise<Results[M]> {
+    if (method === "session/answer") return this.#answer(params as Params<"session/answer">) as Promise<Results[M]>
     const asked = this.#link.request(method, params)
-    if (method === "session/answer") {
-      const { sessionId, requestId, answer } = params as Params<"session/answer">
-      const takeBack = this.#sessions.answer(sessionId, requestId, answer)
-      return asked.catch((error: unknown) => {
-        takeBack()
-        throw error
-      })
-    }
     const change = earlyOf(method, params)
     if (!change) return asked
     this.#early.add(change)

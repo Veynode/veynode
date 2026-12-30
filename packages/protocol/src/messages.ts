@@ -53,6 +53,9 @@ import type { PackedProject, ProjectAbout, ProjectPlace, Setup } from "./setup";
 import type { Interrupted, Update } from "./update";
 import type { WebEngines, WebSize } from "./web";
 
+/** What a node says to an answer for a question that nobody waits on: the page tells it apart after a lost connection. */
+export const NOT_OPEN = "This question is no longer open";
+
 /** What each request answers. */
 export type Results = {
   "agent/list": AgentInfo[];

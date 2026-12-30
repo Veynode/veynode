@@ -106,6 +106,8 @@ type Going = {
   done: (isHere: boolean) => void
   isOver?: true
 }
+/** An answer on its way. `shown`: each item that shows it, with the one that waited. */
+type Given = { sessionId: string; answer: Answer; shown: Map<Timeline["items"][number], Timeline["items"][number]> }
 type Opened = {
   view: SessionView
   listeners: Set<Listener>
@@ -232,6 +234,8 @@ type Needs = {
 export class OpenSessions {
   /** The one left last is the last. */
   #opened = new Map<string, Opened>()
+  /** The answers on their way, by question. */
+  readonly #given = new Map<string, Given>()
   /** When it draws next: `wait` is how long that was to be. */
   #drawing?: { timer: ReturnType<typeof setTimeout>; wait: number } | undefined
   /** Nobody sees the page: when it does without what is said, or that it does. */
@@ -477,28 +481,40 @@ export class OpenSessions {
     }
   }
 
-  /** Shows an answer of the person's before the log has it. Returns what has it wait again, for one that failed. */
-  answer(sessionId: string, requestId: string, answer: Answer): () => void {
+  /**
+   * Shows an answer of the person's before the log has it, also when the session is read again meanwhile. Call what it
+   * returns when that answer is over: with `true` the question waits again, unless more is known of it by now.
+   */
+  answer(sessionId: string, requestId: string, answer: Answer): (isTakenBack: boolean) => void {
+    const given: Given = { sessionId, answer, shown: new Map() }
+    this.#given.set(requestId, given)
     const opened = this.#opened.get(sessionId)
-    if (!opened) return () => {}
-    const show = (timeline: Timeline) => {
-      const before = opened.view.timeline
-      if (changesBefore(opened.base, before, timeline)) delete opened.base
-      opened.view = { ...opened.view, timeline }
-      for (const listener of opened.listeners) listener()
+    if (opened) this.#showGiven(opened, requestId, given)
+    return (isTakenBack) => {
+      if (this.#given.get(requestId) === given) this.#given.delete(requestId)
+      const now = this.#opened.get(sessionId)
+      // Not when it was answered on another device meanwhile: that is another item.
+      if (!isTakenBack || !now?.view.timeline.items.some((item) => given.shown.has(item))) return
+      const { timeline } = now.view
+      const items = timeline.items.map((item) => given.shown.get(item) ?? item)
+      given.shown.clear()
+      this.#showAnswered(now, { ...timeline, items })
     }
-    const { items: before } = opened.view.timeline
+  }
+
+  #showGiven(opened: Opened, requestId: string, { answer, shown }: Given): void {
+    const { items } = opened.view.timeline
     const now = withAnswer(opened.view.timeline, requestId, answer)
-    const at = now.items.findIndex((item, i) => item !== before[i])
-    if (at < 0) return () => {}
-    show(now)
-    const [was, early] = [before[at]!, now.items[at]!]
-    return () => {
-      const { timeline } = opened.view
-      // Not when more is known of it by now, as that it was answered on another device.
-      if (timeline.items.includes(early))
-        show({ ...timeline, items: timeline.items.map((item) => (item === early ? was : item)) })
-    }
+    const at = now.items.findIndex((item, i) => item !== items[i])
+    if (at < 0) return
+    shown.set(now.items[at]!, items[at]!)
+    this.#showAnswered(opened, now)
+  }
+
+  #showAnswered(opened: Opened, timeline: Timeline): void {
+    if (changesBefore(opened.base, opened.view.timeline, timeline)) delete opened.base
+    opened.view = { ...opened.view, timeline }
+    for (const listener of opened.listeners) listener()
   }
 
   /** What the person did to its tabs, before the node knows. */
@@ -762,6 +778,9 @@ export class OpenSessions {
       const isHere = (id: string) => isIn(all.items, id) || state.queue.some((one) => one.id === id)
       opened.view = without({ timeline, coming, state, loaded: true, readable: true, history }, isHere, false)
       this.needs.onPrompts(sessionId, isHere)
+      // The node may not have them yet.
+      for (const [requestId, given] of this.#given)
+        if (given.sessionId === sessionId) this.#showGiven(opened, requestId, given)
       // Or the reader has set out for another part since this was asked for.
       if (opened.going === going) {
         delete opened.from

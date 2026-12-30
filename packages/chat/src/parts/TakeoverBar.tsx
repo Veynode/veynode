@@ -10,6 +10,8 @@ export type TakeoverBarProps = {
   agent: string
   /** What the agent sees of it, for a password or a code may be typed there. Default: it may see the screen. */
   sees?: string | undefined
+  /** What they said is on its way. */
+  busy?: boolean | undefined
   /** The person gives it back. `done` is their word; the agent still checks. */
   onHandBack: (done: boolean, note: string) => void
 }
@@ -19,7 +21,8 @@ export type TakeoverBarProps = {
  * What does not fit is there at a press. Only what did not work asks for words, in the same line: what is under it
  * keeps its size.
  */
-export function TakeoverBar({ takeover, agent, sees = `${agent} may see this screen`, onHandBack }: TakeoverBarProps) {
+export function TakeoverBar(props: TakeoverBarProps) {
+  const { takeover, agent, sees = `${agent} may see this screen`, busy, onHandBack } = props
   const [note, setNote] = useState<string>()
   const [whole, setWhole] = useState(false)
   if (note !== undefined)
@@ -45,7 +48,7 @@ export function TakeoverBar({ takeover, agent, sees = `${agent} may see this scr
           <Button type="button" variant="ghost" size="icon-sm" aria-label="Cancel" onClick={() => setNote(undefined)}>
             <XIcon />
           </Button>
-          <Button type="submit" size="sm">
+          <Button type="submit" size="sm" disabled={busy}>
             Send
           </Button>
         </form>
@@ -63,11 +66,12 @@ export function TakeoverBar({ takeover, agent, sees = `${agent} may see this scr
           size="sm"
           className="text-muted-foreground"
           title="Say what went wrong"
+          disabled={busy}
           onClick={() => setNote("")}
         >
           Can&apos;t
         </Button>
-        <Button size="sm" onClick={() => onHandBack(true, "")}>
+        <Button size="sm" disabled={busy} onClick={() => onHandBack(true, "")}>
           Done
         </Button>
       </div>

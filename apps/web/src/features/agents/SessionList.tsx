@@ -827,7 +827,7 @@ function FolderRow(props: {
       {hides && <StatusMark mark={hides.mark} />}
     </>
   )
-  const look = `${FOLDER_ROW} outline-hidden select-none ring-sidebar-ring ${hides?.open ? "bg-sidebar-accent" : "hover:bg-sidebar-hover data-popup-open:bg-sidebar-hover"}`
+  const look = `${FOLDER_ROW} outline-hidden select-none ring-sidebar-ring ${hides?.open ? "bg-sidebar-active" : "hover:bg-sidebar-hover data-popup-open:bg-sidebar-hover"}`
   if (!place || noFolder)
     return (
       <CollapsibleTrigger data-folder className={look} {...(place && lift.handle)}>

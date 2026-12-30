@@ -429,6 +429,11 @@
     overflow-wrap: anywhere;
   }
 }
+/* What goes on in the next line is set in, or it reads as a line of its own. */
+[data-slot="response"] [data-streamdown="code-block-body"] code > span {
+  padding-left: 4ch;
+  text-indent: -4ch;
+}
 /* Code that is still empty is one line high, before its colours come and after. */
 [data-slot="response"] [data-streamdown="code-block-body"] code {
   display: block;

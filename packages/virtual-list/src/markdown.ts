@@ -82,6 +82,8 @@ interface Code {
   readonly inset: number;
   /** It is drawn with a line break behind it, as rehype does: then an empty line at its end is seen. */
   readonly ends: boolean;
+  /** How far in a line goes on that wraps. */
+  readonly hang: number;
   readonly font: TextBlock;
 }
 
@@ -319,6 +321,7 @@ function readCode(node: MarkdownNode, el: Element): Code {
     most: Number.isNaN(most) ? Infinity : height + most - outerHeight(area),
     inset: roomIn(el.parentElement!) - font.inside,
     ends: pre.textContent.endsWith("\n"),
+    hang: Math.max(0, -parseFloat(getComputedStyle(pre.querySelector("code > span") ?? pre).textIndent)) || 0,
     font,
   };
 }
@@ -461,7 +464,7 @@ const framed = ({ top, height, bottom }: Box, { before, after }: Frame): Box => 
   bottom: after ? 0 : bottom,
 });
 
-function codeHeight(value: string, { height, lines, most, inset, ends, font }: Code, width: number): number {
+function codeHeight(value: string, { height, lines, most, inset, ends, hang, font }: Code, width: number): number {
   // Drawn without a line break, and so without a line.
   if (!value && ends) return unknown();
   const heightAt = (count: number) => height + (count - lines) * font.lineHeight;
@@ -475,7 +478,11 @@ function codeHeight(value: string, { height, lines, most, inset, ends, font }: C
   });
   // Without any code it is one line high.
   const drawn = ends ? `${text}\n` : text || " ";
-  return Math.min(most, heightAt(linesOf([{ text: drawn, ...font }], font, width - inset) ?? unknown()));
+  const linesIn = (room: number) => linesOf([{ text: drawn, ...font }], font, room);
+  const count = linesIn(width - inset);
+  // Lines that are set in as they go on are as many as with all the room or with all of it less wide, or between.
+  if (hang && linesIn(width - inset - hang) !== count) return unknown();
+  return Math.min(most, heightAt(count ?? unknown()));
 }
 
 function tableHeight(node: MarkdownNode, table: Table, width: number, inline: Map<string, Inline>): number {

@@ -48,6 +48,7 @@ import { isMac, written } from "../../shell/shortcuts"
 import { useFullScreen } from "../../shell/use-full-screen"
 import { useIsVisible } from "../../shell/use-visible"
 import { addScreen } from "./add-screen"
+import { useAwake } from "./awake"
 import { useWork } from "./Choice"
 import { FullScreenBar } from "./FullScreenBar"
 import { NewerCopy } from "./newer-copy"
@@ -182,6 +183,7 @@ export function Desktop({
   if (wasLost !== isLost) setWasLost(isLost)
   const reconnects = shown && !isAway && !taken && (stream === "paused" || isLost)
   const isCut = reconnects || isAway
+  useAwake(isSeen && online && stream === "live" && !taken && !isMirror && error === undefined)
   /** The canvas and what is around it are on the page. */
   const isDrawn = online || shown
   const agentUses = computerUsers(place).some((user) => !user.isBlocked)

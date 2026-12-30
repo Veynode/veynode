@@ -31,6 +31,9 @@
       height: 100%;
       object-fit: cover;
     }
+    &[data-tinted] {
+      background: color-mix(in srgb, var(--computer-tint) 9%, var(--surface));
+    }
   }
   /* Until its tab is there. */
   [data-opening] > * {
@@ -43,6 +46,9 @@
     @media (hover: hover) {
       &:hover {
         background: var(--surface-2);
+      }
+      &[data-tinted]:hover {
+        background: color-mix(in srgb, var(--computer-tint) 15%, var(--surface));
       }
     }
   }
@@ -69,6 +75,10 @@
   }
 }
 
+.dark [data-slot="computer"] [data-part="screen"][data-tinted] {
+  background: color-mix(in srgb, var(--computer-tint) 13%, var(--surface));
+}
+
 /* On a phone they are in the list, on the paper. Two of them fill its width, and of more the next one looks in.
    This file comes with its component and does not know `max-md`, which is this width. */
 @media (width < 744px) {
@@ -85,6 +95,9 @@
     }
     [data-part="screen"] {
       background: var(--raised);
+      &[data-tinted] {
+        background: color-mix(in srgb, var(--computer-tint) 10%, var(--raised));
+      }
     }
     [data-part="name"] {
       font-size: 16px;
@@ -94,5 +107,8 @@
       font-size: 14px;
       line-height: 20px;
     }
+  }
+  .dark [data-slot="computer"] [data-part="screen"][data-tinted] {
+    background: color-mix(in srgb, var(--computer-tint) 14%, var(--raised));
   }
 }

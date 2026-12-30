@@ -22,3 +22,18 @@ test("a name comes through every shell's quotes as it was typed, and an icon wit
   expect(readLook("vn_abc")).toEqual({ name: undefined, icon: undefined });
   expect(readLook("vn_abc --name 100%")).toEqual({ name: undefined, icon: undefined });
 });
+
+test("shape-only and color-only icon overrides round-trip through login commands", () => {
+  expect(writeLook({ icon: { kind: "linux" } })).toBe(" --icon linux");
+  expect(readLook("vn_abc --icon linux")).toEqual({ name: undefined, icon: { kind: "linux", color: undefined } });
+
+  expect(writeLook({ icon: { kind: "", color: "orange" } })).toBe(" --icon :orange");
+  expect(readLook("vn_abc --icon :orange")).toEqual({ name: undefined, icon: { kind: "", color: "orange" } });
+  expect(readLook("vn_abc --icon :orange --name Studio%20Mac")).toEqual({
+    name: "Studio Mac",
+    icon: { kind: "", color: "orange" },
+  });
+
+  expect(writeLook({ icon: { kind: "" } })).toBe("");
+  expect(readLook("vn_abc --icon :")).toEqual({ name: undefined, icon: undefined });
+});

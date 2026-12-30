@@ -5,6 +5,7 @@ import {
   EditingLine,
   ChatRoom,
   MentionIconContext,
+  MentionTintContext,
   type OnSecret,
   putBack,
   SecretContext,
@@ -64,7 +65,8 @@ import { FloatingWindow } from "./FloatingWindow"
 import { FindInstead, FindRoom } from "./FindRoom"
 import { backToComposer } from "./finding"
 import { Talk } from "./Talk"
-import { MentionIcon } from "./MentionIcon"
+import { MentionIcon, mentionTintOf } from "./MentionIcon"
+import { computerToast } from "../../../shell/ComputerIcon"
 import { useOpenPicture } from "./PictureOverlay"
 import { SideChatNotice } from "./SideChatNotice"
 import { useOpenUnsent } from "./UnsentOverlays"
@@ -140,10 +142,12 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
   const [shows, show] = useAtom(shownItemAtom)
   // A chat in a tab is beside the one of its session, and so is what it leads to.
   const beside = session.parentSessionId ?? sessionId
+  const { places } = useNodes()
   const drawMention = useCallback(
     (mention: Mention, size: number) => <MentionIcon mention={mention} beside={beside} size={size} />,
     [beside],
   )
+  const tintMention = useCallback((mention: Mention) => mentionTintOf(places, mention), [places])
   const takeBack = async (ids: string[]) => {
     const taken = await Promise.allSettled(ids.map((promptId) => there.unqueue(sessionId, promptId)))
     // The agent has read the others meanwhile.
@@ -197,7 +201,7 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
       if (!(error instanceof Disconnected) || status !== "online") throw error
       // Nobody knows whether it arrived. Back in the composer by itself it would be run twice; gone, it is to be typed again.
       toast.offer("The connection was lost", "Put back", () => unsent.add(sessionId, `!${command}`), {
-        sticker: "laptop",
+        ...computerToast(place),
         detail: `This may still run, and its output then comes to the chat: ${command}`,
       })
     }
@@ -217,130 +221,132 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
   return (
     <AppLooks sessionId={sessionId}>
       <MentionIconContext value={drawMention}>
-        <FindRoom key={sessionId} session={session}>
-          <ChatRoom
-            chat={sessionId}
-            composer={
-              // Where nothing of it is, such as the room of the shelf, the talk can be touched.
-              <div ref={composer} className="pointer-events-none! *:pointer-events-auto">
-                <ComputersNotAllowed sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
-                {!isInTab && <SideChatNotice sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />}
-                <FindInstead session={session} />
-                {!gone && <AlsoWorks session={session} className="mx-auto mb-2 w-full max-w-3xl" />}
-                <BackgroundShelf
-                  tasks={loaded && !gone ? [...chats, ...(state.tasks ?? [])] : undefined}
-                  endedTasks={loaded ? state.endedTasks : undefined}
-                  works={works}
-                  agentIcon={<AgentIcon agent={agentId} />}
-                  onStop={onStopTask}
-                  onSee={onSeeTasks}
-                  onWorkflow={(id) => show({ sessionId, id })}
-                  goal={loaded && !gone ? state.goal : undefined}
-                  onGoal={onGoal}
-                  wakes={loaded && !gone ? state.wakes : undefined}
-                  using={using}
-                  turn={turn}
-                  instead={
-                    editing !== undefined && newsOf(place) === undefined
-                      ? { isShown: true, line: <EditingLine onCancel={edit.onCancel} /> }
-                      : {
-                          isShown: newsOf(place) !== undefined || (sends && status === "connecting"),
-                          isBrief: place.reach === "reconnecting" || status === "connecting",
-                          line: <ConnectionLine place={place} sends={sends} />,
-                        }
-                  }
-                />
-                <Writing
-                  chat={sessionId}
-                  unsentIn={writingIn}
-                  agent={agent.name}
-                  state={shown}
-                  running={works}
-                  onSend={(prompt) => {
-                    keepSent(queries, sessionId, prompt)
-                    return editing === undefined ? there.prompt(sessionId, prompt) : edit.onSend(editing, prompt)
-                  }}
-                  onAside={isInTab || editing !== undefined ? undefined : askAside}
-                  onAfresh={editing === undefined ? startAfresh : undefined}
-                  onShell={editing === undefined ? runShell : undefined}
-                  onRecall={() => there.request("session/prompts", { sessionId })}
-                  place={place}
-                  beside={beside}
-                  isSide={isSide}
-                  onStop={() => stop.mutate({ sessionId, stay: true })}
-                  onSendNow={sendNow}
-                  onLeave={editing === undefined ? undefined : edit.onCancel}
-                  // A side chat is for a question of now: nothing tells that one was answered hours later.
-                  onLater={
-                    isSide || editing !== undefined
-                      ? undefined
-                      : state.later && (() => navigator.openOverlay("send-later", { param: sessionId }))
-                  }
-                  onTakeBack={takeQueue}
-                  onConfigure={onConfigure}
-                  onForget={(appId) => note.mutate({ sessionId, appId, text: null })}
-                  // What is chosen there goes to the chat the tab belongs to.
-                  onFolder={isSide ? undefined : () => showFolder(session.cwd)}
-                  settings={modelInside ? "inside" : "under"}
-                  other={other}
-                  context={context}
-                  onPicture={openUnsentPicture}
-                  onOpen={openUnsent}
-                  drawPoster={parts.drawPoster}
-                />
-              </div>
-            }
-          >
-            {showsTalk ? (
-              <SecretContext value={onSecret}>
-                <SystemContext value={systemAt}>
-                  <TakeoversContext value={takeovers}>
-                    <SessionTalk
-                      {...parts}
-                      sent={sent}
-                      onChat={goToChat}
-                      editing={editing}
-                      askFirst={status === "online" ? askFirst : undefined}
-                      onChangeModel={hasModels && status === "online" ? changeModel : undefined}
-                      sessionId={sessionId}
-                      waiting={{
-                        queue: state.queue,
-                        later: state.later,
-                        goesOnAt: state.goesOnAt,
-                        onTakeBack: takeQueue,
-                        // Another program works in it, which cannot be stopped from here.
-                        onSendNow: state.worksElsewhere ? undefined : sendNow,
-                        onTakeLater: (id) => void takeBack([id]),
-                        move: session.move,
-                        setup: loaded && state.setup ? { of: state.setup, agent: agent.name } : undefined,
-                        onStay: () =>
-                          void there.request("session/stay", { sessionId }).catch((error: Error) => tell(error)),
-                      }}
-                      commands={state.commands}
-                      shining={wordsThatShine(state.config)}
-                      tasks={state.tasks}
-                      onStopTask={onStopTask}
-                      shows={shows?.sessionId === sessionId ? shows : undefined}
-                      onSteps={openSteps}
-                      onFile={openFile}
-                      quoting={{
-                        onAdd: (text) => {
-                          backToComposer(sessionId)
-                          unsent.addSelection(writingIn, { from: "chat", text })
-                        },
-                        onAside: isInTab ? undefined : (text) => void quoteAside(text),
-                      }}
-                      {...readingPlace(sessionId, () => there.readEnd(sessionId))}
-                      onNearEndChange={onNearEndChange}
-                    />
-                  </TakeoversContext>
-                </SystemContext>
-              </SecretContext>
-            ) : (
-              <NotConnected place={place} />
-            )}
-          </ChatRoom>
-        </FindRoom>
+        <MentionTintContext value={tintMention}>
+          <FindRoom key={sessionId} session={session}>
+            <ChatRoom
+              chat={sessionId}
+              composer={
+                // Where nothing of it is, such as the room of the shelf, the talk can be touched.
+                <div ref={composer} className="pointer-events-none! *:pointer-events-auto">
+                  <ComputersNotAllowed sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
+                  {!isInTab && <SideChatNotice sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />}
+                  <FindInstead session={session} />
+                  {!gone && <AlsoWorks session={session} className="mx-auto mb-2 w-full max-w-3xl" />}
+                  <BackgroundShelf
+                    tasks={loaded && !gone ? [...chats, ...(state.tasks ?? [])] : undefined}
+                    endedTasks={loaded ? state.endedTasks : undefined}
+                    works={works}
+                    agentIcon={<AgentIcon agent={agentId} />}
+                    onStop={onStopTask}
+                    onSee={onSeeTasks}
+                    onWorkflow={(id) => show({ sessionId, id })}
+                    goal={loaded && !gone ? state.goal : undefined}
+                    onGoal={onGoal}
+                    wakes={loaded && !gone ? state.wakes : undefined}
+                    using={using}
+                    turn={turn}
+                    instead={
+                      editing !== undefined && newsOf(place) === undefined
+                        ? { isShown: true, line: <EditingLine onCancel={edit.onCancel} /> }
+                        : {
+                            isShown: newsOf(place) !== undefined || (sends && status === "connecting"),
+                            isBrief: place.reach === "reconnecting" || status === "connecting",
+                            line: <ConnectionLine place={place} sends={sends} />,
+                          }
+                    }
+                  />
+                  <Writing
+                    chat={sessionId}
+                    unsentIn={writingIn}
+                    agent={agent.name}
+                    state={shown}
+                    running={works}
+                    onSend={(prompt) => {
+                      keepSent(queries, sessionId, prompt)
+                      return editing === undefined ? there.prompt(sessionId, prompt) : edit.onSend(editing, prompt)
+                    }}
+                    onAside={isInTab || editing !== undefined ? undefined : askAside}
+                    onAfresh={editing === undefined ? startAfresh : undefined}
+                    onShell={editing === undefined ? runShell : undefined}
+                    onRecall={() => there.request("session/prompts", { sessionId })}
+                    place={place}
+                    beside={beside}
+                    isSide={isSide}
+                    onStop={() => stop.mutate({ sessionId, stay: true })}
+                    onSendNow={sendNow}
+                    onLeave={editing === undefined ? undefined : edit.onCancel}
+                    // A side chat is for a question of now: nothing tells that one was answered hours later.
+                    onLater={
+                      isSide || editing !== undefined
+                        ? undefined
+                        : state.later && (() => navigator.openOverlay("send-later", { param: sessionId }))
+                    }
+                    onTakeBack={takeQueue}
+                    onConfigure={onConfigure}
+                    onForget={(appId) => note.mutate({ sessionId, appId, text: null })}
+                    // What is chosen there goes to the chat the tab belongs to.
+                    onFolder={isSide ? undefined : () => showFolder(session.cwd)}
+                    settings={modelInside ? "inside" : "under"}
+                    other={other}
+                    context={context}
+                    onPicture={openUnsentPicture}
+                    onOpen={openUnsent}
+                    drawPoster={parts.drawPoster}
+                  />
+                </div>
+              }
+            >
+              {showsTalk ? (
+                <SecretContext value={onSecret}>
+                  <SystemContext value={systemAt}>
+                    <TakeoversContext value={takeovers}>
+                      <SessionTalk
+                        {...parts}
+                        sent={sent}
+                        onChat={goToChat}
+                        editing={editing}
+                        askFirst={status === "online" ? askFirst : undefined}
+                        onChangeModel={hasModels && status === "online" ? changeModel : undefined}
+                        sessionId={sessionId}
+                        waiting={{
+                          queue: state.queue,
+                          later: state.later,
+                          goesOnAt: state.goesOnAt,
+                          onTakeBack: takeQueue,
+                          // Another program works in it, which cannot be stopped from here.
+                          onSendNow: state.worksElsewhere ? undefined : sendNow,
+                          onTakeLater: (id) => void takeBack([id]),
+                          move: session.move,
+                          setup: loaded && state.setup ? { of: state.setup, agent: agent.name } : undefined,
+                          onStay: () =>
+                            void there.request("session/stay", { sessionId }).catch((error: Error) => tell(error)),
+                        }}
+                        commands={state.commands}
+                        shining={wordsThatShine(state.config)}
+                        tasks={state.tasks}
+                        onStopTask={onStopTask}
+                        shows={shows?.sessionId === sessionId ? shows : undefined}
+                        onSteps={openSteps}
+                        onFile={openFile}
+                        quoting={{
+                          onAdd: (text) => {
+                            backToComposer(sessionId)
+                            unsent.addSelection(writingIn, { from: "chat", text })
+                          },
+                          onAside: isInTab ? undefined : (text) => void quoteAside(text),
+                        }}
+                        {...readingPlace(sessionId, () => there.readEnd(sessionId))}
+                        onNearEndChange={onNearEndChange}
+                      />
+                    </TakeoversContext>
+                  </SystemContext>
+                </SecretContext>
+              ) : (
+                <NotConnected place={place} />
+              )}
+            </ChatRoom>
+          </FindRoom>
+        </MentionTintContext>
       </MentionIconContext>
     </AppLooks>
   )

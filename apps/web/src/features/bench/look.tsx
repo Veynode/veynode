@@ -5,7 +5,7 @@ import { nodes, usePlace, usePlaceWith } from "../../data/node"
 import type { Place } from "../../data/nodes"
 import { AgentIcon } from "../../shell/AgentIcon"
 import { SessionAppIcon } from "../../shell/AppIcon"
-import { ComputerIcon } from "../../shell/ComputerIcon"
+import { ComputerIcon, computerPaint } from "../../shell/ComputerIcon"
 import { homeOf, nameOf } from "./disk/where"
 import { splitPath } from "./paths"
 import { useChatOf } from "./use-chats-in"
@@ -86,8 +86,16 @@ export function titleOf(sessionId: string, tab: BenchTab): string {
 }
 
 /** The colour of a tab's sticker, for what lies under it. */
-export function tintOf(tab: BenchTab): string {
+export function tintOf(tab: BenchTab, sessionId?: string): string {
   if (tab.kind === "app") return paintOf(serverOfKey(tab.server).name)[0]
+  if (tab.kind === "screen") {
+    const place = nodes.of(tab.of)
+    if (place.node.has(tab.of)) return computerPaint(place)
+  }
+  if (tab.kind === "desktop" && sessionId !== undefined) {
+    const place = nodes.of(sessionId)
+    if (place.node.has(sessionId)) return computerPaint(place)
+  }
   const kind = lookOf(tab).sticker(tab as never)
   return kind ? paints[defaultColor[kind]][0] : "transparent"
 }

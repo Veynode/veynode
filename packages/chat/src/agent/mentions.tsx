@@ -23,6 +23,9 @@ export const MentionIconContext = createContext(({ kind, name, of }: Named, size
   ),
 )
 
+/** Optional tint color for a mention pill (e.g. a computer's color). */
+export const MentionTintContext = createContext((_mention: Named): string | undefined => undefined)
+
 export type Found<T> = { from: number; to: number } & (
   | { known: T; path?: undefined }
   | { known?: undefined; path: string }
@@ -90,20 +93,26 @@ export const apartFrom = <T extends { from: number; to: number }>(
 /** What the person said: names with their icons, commands, and the words that shine. */
 export function SaidText({ text, mentions, words }: { text: string; mentions: Named[]; words: RegExp | undefined }) {
   const iconOf = use(MentionIconContext)
+  const tintOf = use(MentionTintContext)
   const commands = use(CommandsContext)
   const names = mentionsIn(text, mentions).map(({ from, to, known, path }) => ({
     ...{ from, to },
     icon: known ? iconOf(known, SIZE) : <PathIcon path={path} size={SIZE} />,
+    tint: known ? tintOf(known) : undefined,
   }))
-  const inWords = apartFrom(names, commandsIn(text, commands)).map((one) => ({ ...one, icon: undefined }))
+  const inWords = apartFrom(names, commandsIn(text, commands)).map((one) => ({
+    ...one,
+    icon: undefined,
+    tint: undefined,
+  }))
   const found = [...names, ...inWords].toSorted((a, b) => a.from - b.from)
   let at = 0
-  const parts = found.map(({ from, to, icon }) => {
+  const parts = found.map(({ from, to, icon, tint }) => {
     const before = text.slice(at, from)
     at = to
     return [
       <ShiningText key={`${from} before`} text={before} words={words} />,
-      <Mention key={from} icon={icon}>
+      <Mention key={from} icon={icon} tint={tint}>
         {text.slice(icon ? from + 1 : from, to)}
       </Mention>,
     ]

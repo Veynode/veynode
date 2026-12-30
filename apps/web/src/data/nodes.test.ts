@@ -26,7 +26,13 @@ class FakeSocket {
   say(message: NodeMessage) {
     this.onmessage?.({ data: JSON.stringify(message) })
   }
-  hello(name: string, sessions: Session[], computers: Computer[] = [], hasDesktop = true) {
+  hello(
+    name: string,
+    sessions: Session[],
+    computers: Computer[] = [],
+    hasDesktop = true,
+    extra: Partial<Extract<NodeMessage, { event: "hello" }>> = {},
+  ) {
     this.say({
       event: "hello",
       protocol: PROTOCOL_VERSION,
@@ -45,6 +51,7 @@ class FakeSocket {
       form: "server",
       scheduled: [],
       computers,
+      ...extra,
     })
   }
 }
@@ -216,7 +223,11 @@ test("a computer that is away still has its own icon, and is known to be a serve
   const first = setup()
   first.nodes.subscribe(() => {})
   first.sockets[""]![0]!.hello("Laptop", [], [mini(true)])
-  first.sockets.mini![0]!.hello("mini.local", [], [], false)
+  first.sockets.mini![0]!.hello("mini.local", [], [], false, {
+    system: "linux",
+    form: "server",
+    machineHash: "abcdef0123456789",
+  })
   first.sockets.mini![0]!.say({ event: "config", config: { ...defaultConfig, icon } })
   const { nodes, sockets } = setup()
   nodes.subscribe(() => {})
@@ -226,6 +237,7 @@ test("a computer that is away still has its own icon, and is known to be a serve
     hasDesktop: false,
     system: "linux",
     form: "server",
+    machineHash: "abcdef0123456789",
   })
 })
 

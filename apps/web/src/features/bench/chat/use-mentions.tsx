@@ -20,7 +20,7 @@ import { useNodes } from "../../../data/node"
 import type { Place } from "../../../data/nodes"
 import { AgentIcon } from "../../../shell/AgentIcon"
 import { AppIcon } from "../../../shell/AppIcon"
-import { ComputerIcon } from "../../../shell/ComputerIcon"
+import { ComputerIcon, computerPaint } from "../../../shell/ComputerIcon"
 import { useLastFront } from "../front-tab"
 import { TabIcon } from "../look"
 import { lentServers } from "../offered-apps"
@@ -120,6 +120,7 @@ export function useMentions(
       offered.push({
         ...{ name, detail: "Another computer", far: farOf(name, other, { kind: "computer" }) },
         icon: <ComputerIcon place={other} size={SIZE} />,
+        tint: computerPaint(other),
       })
     for (const server of open) {
       const its = elsewhereMentionOf(server.name, other.name)

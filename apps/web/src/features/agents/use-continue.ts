@@ -6,6 +6,7 @@ import { useAtomValue, useSetAtom } from "jotai"
 import { nodes, useNodes, usePlace } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { sessionPages, useAppNavigator } from "../../navigation"
+import { computerToast } from "../../shell/ComputerIcon"
 import { paramOf } from "../../shell/tab-param"
 import { tell } from "../../shell/tell"
 import { weightOf } from "../bench/disk/where"
@@ -74,7 +75,10 @@ export function useContinue(session: Session | undefined, { replace = false } = 
   }
   /** Shows that it is on its way until the other computer has told of it. `go` gives the chat there. */
   const follow = async (place: Place, go: () => Promise<string | undefined>) => {
-    const { tell: say, end } = toast.going(`Moving to ${computerInWords(place)}`, { sticker: "laptop", detail: title })
+    const { tell: say, end } = toast.going(`Moving to ${computerInWords(place)}`, {
+      ...computerToast(place),
+      detail: title,
+    })
     const leave = here.node.subscribe(() => {
       const sent = here.node.view().moves.find((one) => one.sessionId === sessionId)
       if (sent) say(sent.done / sent.bytes, sentInWords(sent))

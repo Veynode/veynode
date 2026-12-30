@@ -193,7 +193,13 @@ export class Nodes {
       const leave = node.subscribe(() => {
         const now = node.view()
         const isNew =
-          now.sessions !== last.sessions || now.folderIcons !== last.folderIcons || now.config !== last.config
+          now.sessions !== last.sessions ||
+          now.folderIcons !== last.folderIcons ||
+          now.config !== last.config ||
+          now.system !== last.system ||
+          now.form !== last.form ||
+          now.macModel !== last.macModel ||
+          now.machineHash !== last.machineHash
         last = now
         if (isNew && now.status === "online") keptChats.keep(id, now)
         this.#tell()

@@ -2,14 +2,29 @@ import { computerMentionOf, type Mention, serverKey } from "@veynode/protocol"
 import { Sticker } from "@veynode/ui"
 
 import { nodes, useNodes, useOfSession, usePlaceAt } from "../../../data/node"
+import type { Place } from "../../../data/nodes"
 import { AgentIcon } from "../../../shell/AgentIcon"
 import { SessionAppIcon } from "../../../shell/AppIcon"
-import { DesktopAppIcon } from "./DesktopAppIcon"
-import { ComputerIcon } from "../../../shell/ComputerIcon"
+import { ComputerIcon, computerPaint } from "../../../shell/ComputerIcon"
 import { TabIcon } from "../look"
+import { DesktopAppIcon } from "./DesktopAppIcon"
 
 /** `beside`: the chat that has the tabs. */
 type Props = { mention: Mention; beside: string; size: number }
+
+/** Resolves a `@computer` mention to its current `Place`, by device id when recorded or else by mention name. */
+function mentionedComputerOf(places: Place[], { name, on }: Pick<Mention, "name" | "on">): Place | undefined {
+  return on !== undefined
+    ? places.find((one) => one.device === on)
+    : places.find((one) => computerMentionOf(one.name)?.toLowerCase() === name)
+}
+
+/** Subtle tint color for `@computer` mentions only; other mention kinds stay neutral. */
+export function mentionTintOf(places: Place[], mention: Mention): string | undefined {
+  if (mention.kind !== "computer") return undefined
+  const place = mentionedComputerOf(places, mention)
+  return place ? computerPaint(place) : undefined
+}
 
 /** The icon of what was named after an @ when it was sent. What is gone since then has that of its kind. */
 export function MentionIcon({ mention, beside, size }: Props) {
@@ -25,9 +40,8 @@ export function MentionIcon({ mention, beside, size }: Props) {
 
 function NamedComputer({ name, on, size }: { name: string; on: string | undefined; size: number }) {
   const { places } = useNodes()
-  const known = usePlaceAt(on)
-  const place = on === undefined ? places.find((one) => computerMentionOf(one.name)?.toLowerCase() === name) : known
-  return place ? <ComputerIcon place={place} size={size} /> : <Sticker kind="monitor" size={size} flat={false} />
+  const place = mentionedComputerOf(places, { name, on })
+  return place ? <ComputerIcon place={place} size={size} /> : <Sticker kind="desktop-any" size={size} flat={false} />
 }
 
 function NamedElsewhere({ id, on, size }: { id: string | undefined; on: string; size: number }) {

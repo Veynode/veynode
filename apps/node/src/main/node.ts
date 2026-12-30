@@ -12,7 +12,7 @@ import { KnownAgents } from "../acp/known-agents";
 import { canHoldOffSleep, holdOffSleep } from "../acp/awake";
 import { Desktop, findEngine } from "../bench/desktop";
 import { hasDesktop } from "../bench/displays";
-import { formOfThis } from "../server/form";
+import { identityOfThis } from "../server/form";
 import { meetingPlace, portAt } from "../bench/host";
 import { TerminalClient } from "../bench/terminal-client";
 import { appsFolder } from "../bench/web/app-place";
@@ -134,7 +134,7 @@ export async function runNode(here: Options): Promise<void> {
   /** In development what the last `bun run build` made. */
   const built = (name: string) => (isInstalled ? besideProgram(name) : resolve(dirname(script), "../dist", name));
 
-  const form = formOfThis();
+  const identity = identityOfThis();
   const brought = built("holder");
   const holder = process.platform === "darwin" ? placeHolder(brought, root, "computerUse") : undefined;
   // Without a desktop there are no apps to use.
@@ -270,7 +270,7 @@ export async function runNode(here: Options): Promise<void> {
             hasFullDisk,
             restart: () => void startBeside(here, [...here.program, "restart"]),
           },
-    form: await form,
+    ...(await identity),
     holdOffSleep: canHoldOffSleep() ? holdOffSleep : undefined,
     account: new AccountStore(home),
     gateway: usualGateway(home),

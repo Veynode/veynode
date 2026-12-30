@@ -3,6 +3,7 @@ import { Notice, SidebarFooter, toast } from "@veynode/ui"
 import { useEffect } from "react"
 
 import type { Place } from "../../data/nodes"
+import { useComputerToast } from "../../shell/ComputerIcon"
 import { ConnectionLine } from "../../shell/ConnectionLine"
 import { newsOf } from "../../shell/reach"
 
@@ -16,7 +17,11 @@ export function LostNotice({ place, canTry }: { place: Place; canTry: boolean })
   const news = newsOf(place, true)
   const isFirstPage = canTry ? stack.length === 1 : stack.at(-1)?.name === "/overview"
   const toasted = isFirstPage && place.reach === "reconnecting" ? news : undefined
-  useEffect(() => (toasted === undefined ? undefined : toast.busy(toasted, { sticker: "laptop" })), [toasted])
+  const { sticker, color } = useComputerToast(place)
+  useEffect(
+    () => (toasted === undefined ? undefined : toast.busy(toasted, { sticker, color })),
+    [toasted, sticker, color],
+  )
   if (news === undefined || toasted !== undefined) return null
   // On a phone it lies over the rows, and needs a ground.
   if (canTry)

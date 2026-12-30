@@ -393,6 +393,23 @@ html[data-pressed] :where(a, button):focus-visible {
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
+[data-slot="mention"][data-tinted] {
+  background: color-mix(in srgb, var(--mention-tint) 16%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mention-tint) 16%, transparent);
+}
+.dark [data-slot="mention"][data-tinted] {
+  background: color-mix(in srgb, var(--mention-tint) 22%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mention-tint) 22%, transparent);
+}
+[data-slot="bubble"][data-variant="default"] [data-slot="mention"][data-tinted] {
+  background: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--mention-tint) 38%, var(--primary-foreground)) 26%,
+    transparent
+  );
+  box-shadow: 0 0 0 2px
+    color-mix(in srgb, color-mix(in srgb, var(--mention-tint) 38%, var(--primary-foreground)) 26%, transparent);
+}
 [data-slot="mention"][data-plain] {
   padding: 0;
 }

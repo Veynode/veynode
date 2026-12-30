@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link, usePage } from "@veynode/navigation/react"
 import { Spinner } from "@veynode/ui"
-import type { ReactNode } from "react"
+import type { CSSProperties, ReactNode } from "react"
 
 import { isPlaceHeld, type Place, placeKey, showsDesktop } from "../../data/nodes"
 import { screenQuery } from "../../data/queries"
-import { ComputerIcon } from "../../shell/ComputerIcon"
+import { ComputerIcon, useComputerPaint } from "../../shell/ComputerIcon"
 import { stateOf } from "../../shell/reach"
 import { useScreenTab } from "./use-global"
 import "./computers.css"
@@ -36,17 +36,21 @@ function Computer({ place }: { place: Place }) {
   const online = isPlaceHeld(place)
   const coming = view.status === "connecting"
   const picture = online && !isError ? data : undefined
+  const paint = useComputerPaint(place)
   const screen = picture ? (
     <img src={`data:${picture.mimeType};base64,${picture.data}`} alt="" decoding="sync" draggable={false} />
   ) : (
     <ComputerIcon place={place} size={56} />
   )
+  const tinted = picture ? undefined : { "data-tinted": "", style: { "--computer-tint": paint } as CSSProperties }
   return (
     <li data-slot="computer" data-away={online || coming ? undefined : ""}>
       {!online || !showsDesktop(place) || !tab ? (
-        <div data-part="screen">{screen}</div>
+        <div data-part="screen" {...tinted}>
+          {screen}
+        </div>
       ) : tab.href !== undefined ? (
-        <Link to={tab.href} data-part="screen" aria-label={`Desktop of ${name}`}>
+        <Link to={tab.href} data-part="screen" aria-label={`Desktop of ${name}`} {...tinted}>
           {screen}
         </Link>
       ) : (
@@ -56,6 +60,7 @@ function Computer({ place }: { place: Place }) {
           data-opening={tab.isOpening ? "" : undefined}
           aria-label={`Desktop of ${name}`}
           onClick={() => !tab.isOpening && tab.open()}
+          {...tinted}
         >
           {screen}
           {tab.isOpening && <Spinner />}

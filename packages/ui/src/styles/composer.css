@@ -96,6 +96,13 @@ html[data-keyboard-tight] [data-slot="composer"] [data-slot="composer-marks"] {
   position: absolute;
   background: color-mix(in srgb, var(--foreground) 7%, var(--raised));
 }
+[data-slot="composer-mark"][data-tinted],
+[data-slot="composer-mark-icon"][data-tinted] {
+  background: color-mix(in srgb, var(--mark-tint) 15%, var(--raised));
+}
+.dark :is([data-slot="composer-mark"], [data-slot="composer-mark-icon"])[data-tinted] {
+  background: color-mix(in srgb, var(--mark-tint) 20%, var(--raised));
+}
 [data-slot="composer-mark"] {
   /* More on the right: an icon has an empty edge of its own. */
   box-sizing: content-box;

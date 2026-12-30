@@ -6,7 +6,13 @@ import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react"
 import { askedAt, pathMention } from "./asked"
 
 /** Something besides files that can be named with an @: an App, a tab. `far`: it is on another computer. */
-export type Mention = { name: string; detail: string; icon: ReactNode; far?: FarMention | undefined }
+export type Mention = {
+  name: string
+  detail: string
+  icon: ReactNode
+  tint?: string | undefined
+  far?: FarMention | undefined
+}
 export type Mentions = {
   offered: Mention[]
   /** The other chats, the last used first. There can be many: only a few are shown until there are words. */

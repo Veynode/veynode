@@ -45,7 +45,7 @@ export {
 export { IsSeenContext, spent, useSeconds } from "./parts/Elapsed"
 export { TakeoverBar } from "./parts/TakeoverBar"
 export { AppCard, AppIconContext, AppsContext, ComputerNameContext } from "./apps/AppCard"
-export { MentionIconContext } from "./agent/mentions"
+export { MentionIconContext, MentionTintContext } from "./agent/mentions"
 export type { DrawComputer } from "./agent/NoticeLine"
 export { AppSlot } from "./apps/AppSlot"
 export { InlineApp } from "./apps/InlineApp"

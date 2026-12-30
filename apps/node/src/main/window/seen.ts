@@ -516,7 +516,13 @@ let lying: Stacked[] | undefined;
 function askLie(): Promise<Stacked[] | undefined> {
   // With one window there is no other that a tab could go to.
   if (windows.length < 2) return Promise.resolve(undefined);
-  return (lie ??= stacking().then((list) => (lying = list)));
+  if (lie) return lie;
+  const asked = (lie = stacking());
+  // One that answers after its drag has ended says nothing of how they lie in the next.
+  void asked.then((list) => {
+    if (lie === asked) lying = list;
+  });
+  return asked;
 }
 function forgetLie(): void {
   lie = lying = undefined;

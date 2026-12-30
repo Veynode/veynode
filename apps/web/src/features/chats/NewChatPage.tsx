@@ -10,10 +10,9 @@ import { madeId, useDraft, useNode, useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { keepSent } from "../../data/pictures"
 import { AFTER_FIRST, NEW_CHAT, unsent, useUnsent } from "../../data/unsent"
-import { useAppNavigator } from "../../navigation"
+import { useAppNavigator, sessionPages } from "../../navigation"
 import { AgentPicker, type Without } from "../../shell/AgentPicker"
 import { Page } from "../../shell/Page"
-import { BenchRoom } from "../../shell/Sheet"
 import { aboutQuery, canTell } from "../agents/about-project"
 import { ComputerPicker } from "../agents/ComputerPicker"
 import { foldersIn } from "../agents/earlier"
@@ -23,7 +22,6 @@ import { NotConnected } from "../../shell/NotConnected"
 import { tell } from "../../shell/tell"
 import { installedAgentsQuery } from "../agents/queries"
 import { PastChatsButton } from "../agents/PastChatsButton"
-import { useBenchComes, useSessionLink } from "../agents/session-link"
 import { useEarlier } from "../agents/use-earlier"
 import { likeIn, wantedIn, writesAtOnceAtom } from "../../shell/new-chat"
 import { useSetUp } from "../agents/use-set-up"
@@ -163,8 +161,6 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
   const { active } = usePage()
   const phone = useMode() === "stack"
   const navigator = useAppNavigator()
-  const linkTo = useSessionLink()
-  const benchComes = useBenchComes()
   const { agents, sessions } = place.view
   const written = useUnsent(NEW_CHAT)
   const openPicture = useOpenPicture(NEW_CHAT)
@@ -242,6 +238,8 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
   /** What the chat says of its project until it is there. */
   const [drawn, setDrawn] = useState<Setup>()
   const [next, changeNext] = useUnsent(AFTER_FIRST)
+  /** A new chat comes without the bench, open or not beside the one before. */
+  const chatHref = (sessionId: string) => navigator.href(sessionPages.session, { sessionId })
   const start = async (agentId: string, prompt: PromptContent[]) => {
     const from = navigator.getState().stack.at(-1)?.key
     const cwd = setUp ? undefined : await folder.settled()
@@ -278,7 +276,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
       if (navigator.getState().stack.at(-1)?.key !== from) return drop()
       // In place of this page: going back leads to the list.
       takeOver(sessionId, () => {
-        navigator.navigate(linkTo(sessionId), { replace: true })
+        navigator.navigate(chatHref(sessionId), { replace: true })
         drop()
       })
     } catch (error) {
@@ -303,7 +301,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
     if (navigator.getState().stack.at(-1)?.key !== from) return
     const [now] = written
     if (now.text !== "" || now.attached.length > 0) unsent.change(sessionId, () => now)
-    navigator.navigate(linkTo(sessionId), { replace: true })
+    navigator.navigate(chatHref(sessionId), { replace: true })
     unsent.drop(NEW_CHAT)
   }
   if (first && offered && written[0].starting)
@@ -324,7 +322,6 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
             onConfigure={onConfigure}
           />
         </div>
-        {benchComes && <BenchRoom />}
       </div>
     )
   const pastChats = agent && <PastChatsButton place={place} agent={agent.id} />

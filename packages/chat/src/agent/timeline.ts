@@ -29,6 +29,7 @@ import {
   linkedSizesOf,
   type VideoLook,
   videoLookOf,
+  mediaType,
   mentionsOf,
   type AskCard,
   type Setup,
@@ -579,6 +580,19 @@ function ownPictures(content: ContentBlock[]): Map<string, number[][]> {
 export function loosePictures({ images, files }: Pick<PromptItem, "images" | "files">): [place: number, Picture][] {
   const own = new Set(files.flatMap(({ pictures = [] }) => pictures))
   return images.flatMap((image, i) => (own.has(i) ? [] : [[i, image] as [number, Picture]]))
+}
+
+/** So many files of one message lie in a pile. */
+const PILE = 3
+/** One that is only its name: it has no picture, plays nothing and opens to no text. */
+const isPlain = ({ name, app, opens, ran, pictures }: SentFile) =>
+  !app && !opens && !ran && !pictures?.length && mediaType(name) === undefined
+
+/** The cards of a message's files: one file each, or all that are only names in one, where the first of them was. */
+export function cardsOf(files: SentFile[]): SentFile[][] {
+  const plain = files.filter(isPlain)
+  if (plain.length < PILE) return files.map((file) => [file])
+  return files.flatMap((file) => (file === plain[0] ? [plain] : plain.includes(file) ? [] : [[file]]))
 }
 
 const pathOf = (uri: string) => (uri.startsWith("file://") && URL.canParse(uri) ? pathIn(uri) : undefined)

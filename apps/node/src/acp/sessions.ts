@@ -1,4 +1,5 @@
 import {
+  type BenchTab,
   canRun,
   canSend,
   type Interrupted,
@@ -32,8 +33,10 @@ import type { KnownAgents } from "./known-agents";
 import { Letters } from "./letters";
 import { AgentSession, type Offer, type Start } from "./session";
 import { signInItself } from "./own-sign-in";
+import { QuietSession } from "./quiet-session";
 import { searchChats } from "./search";
 import { isOurs, modelsIn, onlyReading, readsNever, type Setting } from "./session-state";
+import { TabsSession } from "./tabs-session";
 import { TerminalSession } from "./terminal-session";
 
 /** `onRemoved`: also for the side chats that went with a session, or with their tab. */
@@ -81,7 +84,7 @@ export class Sessions {
   /** What the agents still have of chats that were deleted here. */
   readonly #deleted: Set<string>;
   readonly #onRemoved: Listener["onRemoved"];
-  readonly #sessions = new Map<string, AgentSession | TerminalSession>();
+  readonly #sessions = new Map<string, AgentSession | QuietSession>();
   readonly global: Global;
   /** By agent. */
   readonly #offers = new Map<string, Offer>();
@@ -174,7 +177,10 @@ export class Sessions {
         if (program) {
           const { background } = record.session;
           this.#add(program, { ...record, session: asLeft(record.session) }, undefined, background);
-        } else if (agent === undefined) this.#sessions.set(id, new TerminalSession(this.#around, record));
+        } else if (agent === undefined) {
+          const Quiet = record.session.onlyTabs ? TabsSession : TerminalSession;
+          this.#sessions.set(id, new Quiet(this.#around, record));
+        }
       } catch (error) {
         console.warn(`Session ${id} is left out:`, error);
       }
@@ -402,11 +408,11 @@ export class Sessions {
     return [...this.#sessions.values()].filter((one) => one instanceof AgentSession);
   }
 
-  find(id: string): AgentSession | TerminalSession | Global | undefined {
+  find(id: string): AgentSession | QuietSession | undefined {
     return id === this.global.session.id ? this.global : this.#sessions.get(id);
   }
 
-  get(id: string): AgentSession | TerminalSession | Global {
+  get(id: string): AgentSession | QuietSession {
     const session = this.find(id);
     if (!session) throw new Error("This chat does not exist");
     return session;
@@ -421,7 +427,7 @@ export class Sessions {
   withAgent(id: string): AgentSession {
     const session = this.get(id);
     if (session instanceof AgentSession) return session;
-    throw new Error("This is a terminal: no agent works in it");
+    throw new Error("There is no chat here: no agent works in it");
   }
 
   /** What was asked in this chat, after what was asked in the last others in its folder. The newest is at the end. */
@@ -626,16 +632,47 @@ export class Sessions {
     session.setFolders(withFolders(folders).folders);
   }
 
+  /** One with nothing in it: the person opens there what they want, and adds a chat if they like. */
+  openEmpty(folder: string | undefined): Session {
+    if (folder !== undefined) checkFolder(folder);
+    const now = Date.now();
+    const id = crypto.randomUUID();
+    const place =
+      folder === undefined ? { cwd: plainPath(this.#store.makeFolder(id)), noFolder: true as const } : { cwd: folder };
+    const title = nextTitle(
+      "New session",
+      this.list().map((session) => session.title),
+    );
+    const record: SessionRecord = {
+      session: { id, onlyTabs: {}, ...place, title, status: "idle", createdAt: now, updatedAt: now },
+      agentSessionId: null,
+      state: { config: [], commands: [], usage: null },
+      isUnasked: true,
+    };
+    this.#store.save(record);
+    this.#sessions.set(id, new TabsSession(this.#around, record));
+    this.#listener.onSession(record.session);
+    return record.session;
+  }
+
   /** A session that is a terminal. `agent`: the one whose own program is started in it. */
   createTerminal(agent: string | undefined, folder: string | undefined): Session {
-    const program = agent === undefined ? undefined : this.#programOf(agent);
-    if (program && !isInTerminal(program)) throw new Error(`${program.name} is not installed for the terminal`);
-    return this.#typeInTerminal(program?.name ?? "Terminal", program?.cli && `${lineOf(program.cli)}\r`, folder);
+    const { name, line } = this.#startOf({ agent });
+    return this.#typeInTerminal(name, line, folder);
   }
 
   /** The shell of that Linux in WSL, in the same folder. */
   createWslTerminal(distro: string, folder: string | undefined): Session {
-    return this.#typeInTerminal(distro, `${wslLine(distro, folder)}\r`, folder);
+    const { name, line } = this.#startOf({ wsl: distro, cwd: folder });
+    return this.#typeInTerminal(name, line, folder);
+  }
+
+  /** What a terminal is called at first, and what is typed into it. */
+  #startOf({ agent, cwd, wsl }: Params<"terminal/create">): { name: string; line: string | undefined } {
+    if (wsl !== undefined) return { name: wsl, line: `${wslLine(wsl, cwd)}\r` };
+    const program = agent === undefined ? undefined : this.#programOf(agent);
+    if (program && !isInTerminal(program)) throw new Error(`${program.name} is not installed for the terminal`);
+    return { name: program?.name ?? "Terminal", line: program?.cli && `${lineOf(program.cli)}\r` };
   }
 
   /** `line` installs the agent. The person starts it, who sees it first. One that is there for that already is enough. */
@@ -753,12 +790,18 @@ export class Sessions {
       const tab = { id: `disk-${crypto.randomUUID()}`, kind: "disk", path, ...(of !== undefined && { of }) } as const;
       return bench.open(tab, instead);
     }
-    if (params.kind === "file") return session.openFile(params.path, params.instead, isChosen);
+    if (params.kind === "file") return session.openFile(params.path, params.instead, isChosen, params.preview);
     // Its shell would be in a folder that another one takes the place of.
     if (params.kind === "terminal" && session instanceof AgentSession && session.waitsForProject)
       throw new Error("The project of this chat is not here yet");
     if (params.kind === "terminal") {
-      const { instead, signsInTo } = params;
+      const { instead, signsInTo, start } = params;
+      if (start) {
+        const { cwd } = start;
+        if (cwd !== undefined) checkFolder(cwd);
+        const { name, line } = this.#startOf(start);
+        return terminals.add(instead, line, { name, cwd });
+      }
       if (signsInTo === undefined)
         return terminals.add(instead, params.for === "browser" ? this.#around.web.allowing : undefined);
       return terminals.add(instead, this.#signInLine(signsInTo, isAway));
@@ -928,10 +971,57 @@ export class Sessions {
     for (let i = 2; ; i++) if (!taken.has(`${name} (${i})`)) return `${name} (${i})`;
   }
 
-  /** Another agent goes on with a session. */
+  /** Another agent goes on with a session, or the first one begins in it. */
   changeAgent(id: string, agent: string): void {
     const program = this.#programOf(agent);
-    this.withAgent(id).handTo(program, this.#offerOf(program.id));
+    const session = this.get(id);
+    if (session instanceof AgentSession) session.handTo(program, this.#offerOf(program.id));
+    else this.#addChat(session, program);
+  }
+
+  /** The session stays the same one, with its place in the list and its tabs. Its own terminal goes on in a tab. */
+  #addChat(before: QuietSession, program: AgentProgram): void {
+    const { id, installs, signsInTo } = before.session;
+    if (before === this.global || installs || signsInTo) throw new Error("No chat can be added here");
+    if (before.isAsking) throw new Error("An App here waits for your answer. Give that first");
+    const { main } = before.terminals;
+    // A terminal without a folder is in the home folder, which is not one for an agent.
+    const moves = before.session.noFolder && !before.session.onlyTabs;
+    // What can fail comes before the other one ends.
+    const folder = moves ? { cwd: plainPath(this.#store.makeFolder(id)) } : {};
+    const { session, bench = [], renamed, defaultTitle: _, ...rest } = before.handOver();
+    const { onlyTabs: _tabs, ...kept } = session;
+    const own: BenchTab[] = main
+      ? [{ id: main.id, kind: "terminal", title: renamed ? "Terminal" : session.title, ended: main.ended }]
+      : [];
+    const stay = (tab: BenchTab): BenchTab =>
+      tab.kind === "terminal"
+        ? { ...tab, cwd: tab.cwd ?? kept.cwd }
+        : tab.kind === "file"
+          ? { ...tab, brought: true }
+          : tab;
+    // In a blank one the agent was chosen, if there is one.
+    const tabs = [...own, ...bench.filter(({ kind }) => kind !== "blank")];
+    const record: SessionRecord = {
+      ...rest,
+      ...(renamed && { renamed }),
+      session: {
+        ...kept,
+        agent: program.id,
+        ...folder,
+        updatedAt: Date.now(),
+      },
+      bench: moves ? tabs.map(stay) : tabs,
+      // Its first prompt gives it a name, unless the person did.
+      isUnasked: true,
+    };
+    this.#store.save(record);
+    const next = this.#add(program, record);
+    before.apps.goOnIn(next.apps);
+    before.terminals.goOnIn(next.terminals);
+    this.#listener.onSession(next.session);
+    next.prepare();
+    this.#listener.onState(id, next.state);
   }
 
   /** The one that goes on with this session of the agent, or did before it got another agent. */

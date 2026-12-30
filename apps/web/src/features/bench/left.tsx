@@ -13,6 +13,10 @@ const choices = new Map<string, unknown>()
 export const wasScrolled = (id: string): boolean => lists.has(id)
 
 type Key = VirtualListPosition["key"]
+
+/** Next time this list opens with that row in view, a little under its top. */
+export const openListAt = (id: string, key: Key): void => void lists.set(id, { key, top: 80 })
+
 type KeptListProps<T, S extends Samples> = VirtualListProps<T, S> & {
   keptAs: string
   /** The row that has now what this one began with, if that may be another. */

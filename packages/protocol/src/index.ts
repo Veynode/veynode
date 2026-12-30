@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 134;
+export const PROTOCOL_VERSION = 138;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -76,6 +76,14 @@ export const SAME_PROJECT_SINCE = 130;
 export const PROJECT_STATE_SINCE = 132;
 /** Since when a project can be brought to a computer that does not have it: `session/set_up`, `project/about`. */
 export const SETS_UP_SINCE = 134;
+/** Since when a file that is only looked at has a tab that the next one takes over: `preview` of `bench/open`. */
+export const PREVIEWS_SINCE = 135;
+/** Since when files have a theme, and open in the editors that are installed there: `editor`, `editor/themes`, `editor/open`. */
+export const EDITORS_SINCE = 136;
+/** Since when a terminal in a tab can start in a folder, with an agent's own program or a Linux: `start` of `bench/open`. */
+export const TERMINAL_TABS_SINCE = 137;
+/** Since when a session can begin empty (`session/open_empty`), and `session/agent` adds a chat to one that has none. */
+export const EMPTY_SESSIONS_SINCE = 138;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;

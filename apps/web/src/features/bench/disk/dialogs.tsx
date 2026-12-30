@@ -1,6 +1,7 @@
-import { useMutation, useQueries, useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQueries, useQuery } from "@tanstack/react-query"
 import { type OverlayComponent, useMode } from "@veynode/navigation/react"
 import type { SameName, Session } from "@veynode/protocol"
+import { aboutChat, folded, wordsIn } from "@veynode/protocol/search"
 import {
   Action,
   Actions,
@@ -18,23 +19,27 @@ import {
 } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { getDefaultStore } from "jotai"
-import { Fragment, useState } from "react"
+import { Fragment, type ReactNode, useState } from "react"
 
-import { nodes, useNodes } from "../../../data/node"
+import { nodes, useAnySession, useNodes } from "../../../data/node"
 import { type Place, placeKey } from "../../../data/nodes"
 import { nodeMutation } from "../../../data/queries"
 import { AgentIcon } from "../../../shell/AgentIcon"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { RenameForm } from "../../../shell/RenameForm"
 import { tell } from "../../../shell/tell"
-import { homely, splitPath } from "../paths"
+import { useRowChoice } from "../../../shell/use-row-choice"
+import { openListAt } from "../left"
+import { homely } from "../../../shell/homely"
+import { splitPath } from "../paths"
 import { tabIn } from "../tab-menu"
 import { useOpenTab } from "../use-tabs"
-import { useChosen } from "./chosen"
+import { foundQuery } from "../queries"
+import { listOf, useChosen } from "./chosen"
 import { Looked } from "./Looked"
 import { DiskTabContext } from "./OpenPicture"
-import { useProjects } from "./Places"
-import { notesOnFiles, useFoundFiles } from "./found"
+import { type Folder, useProjects } from "./Places"
+import { type FoundFile, byNearness, notesOnFiles, useFoundFiles } from "./found"
 import { aboutQuery, diskQuery } from "./queries"
 import { useListed } from "./shown"
 import { askedAtom, give, newFolder, placeOf, rename, spotName, usePut, whyForChat, whyNot } from "./transfer"
@@ -196,6 +201,18 @@ export const SameNamesDialog: OverlayComponent = ({ close }) => {
 }
 
 const MOST_CHATS = 8
+/** From so many places on it can be searched. Of what is found there are only so many. */
+const MANY = 8
+const MOST_FOUND = 40
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <GroupHead>{title}</GroupHead>
+      <Actions>{children}</Actions>
+    </section>
+  )
+}
 
 /** What is chosen in a tab goes to another computer, folder or chat, without being dragged. */
 export const DiskSendDialog: OverlayComponent = ({ overlay, close }) => {
@@ -223,14 +240,18 @@ function SendTo({
   sessions: readonly Session[]
   close: () => void
 }) {
-  const projects = useProjects()
+  const recent = useProjects()
+  const everyProject = useProjects(Number.POSITIVE_INFINITY)
+  const phone = useMode() === "stack"
+  const [text, setText] = useState("")
   const [{ names }, choose] = useChosen(tab, `${spot.on} ${spot.path}`)
   const { entries } = useListed(place, spot.path)
   const put = usePut()
   if (names.length === 0) return <Title>Nothing is chosen</Title>
   const tops = topsOf(names)
   const paths = tops.map((name) => childOf(spot.path, name))
-  const held = { from: spot.on, paths }
+  // What is sent stays here, also where a drag to the same folder would move it.
+  const held = { from: spot.on, paths, copies: true as const }
   const allFiles = tops.every((name) => {
     const entry = entries.find((one) => one.name === name)
     return entry !== undefined && !entry.folder
@@ -242,35 +263,74 @@ function SendTo({
   }
   const to = (there: Place, path: string) => done(() => void put(held, { on: placeKey(there), path }, tab))
   const takes = (there: Place) => whyNot(place, there) === undefined
-  const chats = allFiles
+  const { sessionId } = tabIn(tab)
+  const words = wordsIn(text)
+  const isFound = (about: string) => words.every((word) => about.includes(word))
+  // A chat takes files only.
+  const allChats = allFiles
     ? sessions
         .filter(({ id, agent }) => agent !== undefined && whyForChat(place, nodes.of(id)) === undefined)
         .toSorted((a, b) => b.updatedAt - a.updatedAt)
-        .slice(0, MOST_CHATS)
     : []
-  const folders = projects.filter((one) => takes(one.place) && !(one.place === place && one.path === spot.path))
-  return (
+  const own = allChats.find((chat) => chat.id === sessionId && isFound(folded(`This chat ${chat.title}`)))
+  const foundChats = allChats.filter(
+    (chat) => chat.id !== sessionId && isFound(aboutChat(chat, nodes.of(chat.id).name)),
+  )
+  const canTake = (one: Folder) => takes(one.place) && !(one.place === place && one.path === spot.path)
+  const allFolders = everyProject.filter(canTake)
+  const foundFolders =
+    words.length === 0
+      ? recent.filter(canTake)
+      : allFolders.filter((one) => isFound(folded(`${one.path} ${one.place.name}`)))
+  const chats = foundChats.slice(0, words.length === 0 ? MOST_CHATS : MOST_FOUND)
+  const folders = foundFolders.slice(0, MOST_FOUND)
+  const isCut = words.length > 0 && (chats.length < foundChats.length || folders.length < foundFolders.length)
+  const computers = places.filter((there) => there !== place && isFound(folded(there.name)))
+  const isMany = places.length - 1 + allFolders.length + allChats.length > MANY
+  const isEmpty = !own && computers.length + folders.length + chats.length === 0
+  const shown = (
     <>
       <Title>{`Send ${thingsOf(paths)} to`}</Title>
-      <DialogScroll className="flex flex-col gap-4 md:max-h-[min(34rem,60dvh)]">
-        {places.length > 1 && (
+      {isMany && (
+        <SearchInput
+          label="Computer, folder or chat"
+          autoFocus={!phone}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+      )}
+      {/* What is found leaves it as high as it was, and begins at the top. */}
+      <DialogScroll
+        key={words.join(" ")}
+        {...(isMany && { "data-tall": "" })}
+        className={`flex flex-col gap-4 *:flex-none ${isMany ? "max-md:flex-1 md:h-[min(34rem,60dvh)]" : "md:max-h-[min(34rem,60dvh)]"}`}
+      >
+        {own && (
           <Actions>
-            {places
-              .filter((there) => there !== place)
-              .map((there) => (
-                <Action
-                  key={placeKey(there)}
-                  icon={<ComputerIcon place={there} size="row" />}
-                  name={there.name}
-                  detail={whyNot(place, there) ?? "Downloads"}
-                  disabled={!takes(there)}
-                  onClick={to(there, "")}
-                />
-              ))}
+            <Action
+              icon={<AgentIcon agent={own.agent} size="row" />}
+              name="This chat"
+              detail={own.title}
+              onClick={done(() => give(held, own.id, tab))}
+            />
           </Actions>
         )}
+        {computers.length > 0 && (
+          <Group title="Computers">
+            {computers.map((there) => (
+              <Action
+                key={placeKey(there)}
+                icon={<ComputerIcon place={there} size="row" />}
+                name={there.name}
+                detail={whyNot(place, there) ?? "Downloads"}
+                disabled={!takes(there)}
+                onClick={to(there, "")}
+              />
+            ))}
+          </Group>
+        )}
         {folders.length > 0 && (
-          <Actions>
+          <Group title="Folders">
             {folders.map(({ place: there, path }) => (
               <Action
                 key={`${placeKey(there)} ${path}`}
@@ -280,10 +340,10 @@ function SendTo({
                 onClick={to(there, path)}
               />
             ))}
-          </Actions>
+          </Group>
         )}
         {chats.length > 0 && (
-          <Actions>
+          <Group title={own ? "Other chats" : "Chats"}>
             {chats.map(({ id, agent, title }) => (
               <Action
                 key={id}
@@ -293,16 +353,24 @@ function SendTo({
                 onClick={done(() => give(held, id, tab))}
               />
             ))}
-          </Actions>
+          </Group>
         )}
-        {places.length === 1 && folders.length + chats.length === 0 && (
+        {isCut && <p className="text-center text-sm text-muted-foreground">There are more. Another word finds fewer</p>}
+        {isEmpty && (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            Your other computers, projects and chats will be here
+            {words.length > 0 ? "Nothing has this name" : "Your other computers, projects and chats will be here"}
           </p>
         )}
       </DialogScroll>
     </>
   )
+  // As in the search: beside the title the list has the height.
+  return isMany ? <div className="flex min-h-0 flex-col gap-6">{shown}</div> : shown
+}
+
+/** Over a card of a dialog. `isLater`: there is another one before it. */
+function GroupHead({ isLater = false, children }: { isLater?: boolean; children: ReactNode }) {
+  return <h3 className={`pb-2 text-xs text-muted-foreground ${isLater ? "pt-4" : ""}`}>{children}</h3>
 }
 
 const foundSample = (part: CardPart) =>
@@ -313,60 +381,115 @@ const foundSample = (part: CardPart) =>
   )
 /** The ends of the card have some room of their own. */
 const foundSamples = {
+  head: heightSample(<GroupHead isLater>Sample</GroupHead>),
+  firstHead: heightSample(<GroupHead>Sample</GroupHead>),
   only: foundSample("only"),
   first: foundSample("first"),
   middle: foundSample("middle"),
   last: foundSample("last"),
 }
 
-/** Looks for a name on all computers at once. What is found is shown in its folder, in the tab this came from. */
+/** Looks for a name in the folder the tab is at, and on all computers at once. What is found is shown in its folder, in the tab this came from. */
 export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
   const { places } = useNodes()
   const phone = useMode() === "stack"
-  const { tab } = aboutIn(overlay.param)
+  const { tab, spot } = aboutIn(overlay.param)
   const [text, setText] = useState("")
   const wanted = text.trim()
-  const { able, found: files, isLooking, failed, cut, more } = useFoundFiles(places, wanted)
+  const { able, found: others, isLooking: isElsewhere, failed, cut, more } = useFoundFiles(places, wanted)
   const { sessionId, tabId } = tabIn(tab)
   const own = nodes.of(sessionId)
+  // The chat's own folder is looked through anew each time, wherever it is, and by the way to a file too.
+  const chat = useAnySession(sessionId)
+  const isBeside = own.view.global?.session.id !== sessionId
+  const inChat = useQuery({
+    ...foundQuery(sessionId, wanted),
+    enabled: chat !== undefined && isBeside && wanted !== "",
+    placeholderData: keepPreviousData,
+  })
+  const ofChat = wanted === "" ? [] : (inChat.data?.paths ?? [])
+  const isLooking = isElsewhere || inChat.isFetching
+  const { near, far } = byNearness(
+    [
+      ...ofChat.map((name): FoundFile => {
+        const path = childOf(chat!.cwd, name)
+        return { id: `${placeKey(own)} ${path}`, place: own, path, folder: false }
+      }),
+      ...others,
+    ],
+    ({ place, path }) => placeKey(place) === spot.on && path.startsWith(childOf(spot.path, "")),
+  )
   const going = useMutation({ ...nodeMutation("bench/go", own.node), onSuccess: close, onError: tell })
   const [, choose] = useChosen(tab, "")
-  const found = files.map((one, i, { length }) => ({ ...one, part: partOf(i, length) }))
+  const rowsOf = (files: FoundFile[], head: string, isLater: boolean) =>
+    files.map((one, i, { length }) => ({
+      ...one,
+      part: partOf(i, length),
+      ...(i === 0 && { head: isLater ? ("head" as const) : ("firstHead" as const), title: head }),
+    }))
+  const found = [...rowsOf(near, `In ${nameOf(spot.path) || "/"}`, false), ...rowsOf(far, "Elsewhere", near.length > 0)]
   const go = (place: Place, path: string, isFolder: boolean) => {
     const folder = isFolder ? path : (parentOf(path) ?? path)
     const name = nameOf(path)
-    if (!isFolder) choose({ names: [name], last: name, from: name }, `${placeKey(place)} ${folder}`)
+    if (!isFolder) {
+      choose({ names: [name], last: name, from: name, isFound: true }, `${placeKey(place)} ${folder}`)
+      openListAt(listOf(tab, placeKey(place), folder), name)
+    }
     going.mutate({ sessionId, tabId, path: folder, ...(place !== own && { of: place.device }) })
   }
+  const { field, forget, chosen, point, list } = useRowChoice(
+    "Found",
+    found.map(({ id }) => id),
+    (id) => {
+      const one = found.find((row) => row.id === id)
+      // What was found for the words before is still there for a moment.
+      const path = folded(one?.path ?? "")
+      if (one && wordsIn(folded(wanted)).every((word) => path.includes(word))) go(one.place, one.path, one.folder)
+    },
+  )
   return (
     // One box, or the title would take the height that is for the list.
     <div className="flex min-h-0 flex-col gap-6">
-      <Title>Search all computers</Title>
+      <Title>Search files</Title>
       <SearchInput
         label="Name of a file or folder"
         autoFocus={!phone}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        {...field}
+        onChange={(e) => {
+          setText(e.target.value)
+          forget()
+        }}
       />
       {/* What is found for other words starts from the top. */}
       <DialogScroll key={wanted} data-tall="" className="max-md:flex-1 md:h-[min(26rem,50dvh)]">
         {wanted !== "" && found.length > 0 ? (
-          <VirtualList items={found} samples={foundSamples} height={({ part }, _width, by) => by[part]}>
-            {({ place, path, folder, part }) => (
-              <ActionsRow part={part}>
-                <Action
-                  icon={<Sticker kind={folder ? "folder" : fileSticker(nameOf(path))} size="row" />}
-                  name={nameOf(path)}
-                  detail={`${place.name} · ${splitPath(homely(path))[1] || "/"}`}
-                  onClick={() => go(place, path, folder)}
-                />
-              </ActionsRow>
+          <VirtualList
+            {...list}
+            items={found.map((row) => ({ ...row, isAt: row.id === chosen }))}
+            samples={foundSamples}
+            height={(row, _width, by) => by[row.part] + (row.head ? by[row.head] : 0)}
+          >
+            {(row) => (
+              <>
+                {row.head && <GroupHead isLater={row.head === "head"}>{row.title}</GroupHead>}
+                <ActionsRow part={row.part}>
+                  <Action
+                    icon={<Sticker kind={row.folder ? "folder" : fileSticker(nameOf(row.path))} size="row" />}
+                    name={nameOf(row.path)}
+                    detail={`${row.place.name} · ${splitPath(homely(row.path))[1] || "/"}`}
+                    isAt={row.isAt}
+                    onPointerMove={point(row.id)}
+                    onClick={() => go(row.place, row.path, row.folder)}
+                  />
+                </ActionsRow>
+              </>
             )}
           </VirtualList>
         ) : (
           <p className="pt-8 pb-1 text-center text-sm text-muted-foreground">
             {wanted === ""
-              ? `In the home folders of ${able.length === 1 ? able[0]!.name : `${able.length} computers`}`
+              ? `First in ${nameOf(spot.path)}, then in the home folders of ${able.length === 1 ? able[0]!.name : `${able.length} computers`}`
               : isLooking
                 ? "Looking"
                 : "Nothing has this name"}

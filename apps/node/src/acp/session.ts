@@ -942,7 +942,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /** All of its log, and what its agent knows of that: for another chat that goes on from here. */
-  whole(): Pick<SessionRecord, "from" | "backTo" | "seen"> & { log: string } {
+  whole(): Pick<SessionRecord, "from" | "backTo" | "seen"> & { log: Iterable<string> } {
     if (this.#draft) throw new Error("This chat has not begun yet");
     this.#mustHaveProject();
     this.#mustNotWork();
@@ -1058,7 +1058,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** What was said after this entry, as it is on the disk, for the chat on another computer that takes its place. */
   leaving(after = 0): string {
     this.mustBeDone();
-    if (after === 0) return this.whole().log;
+    if (after === 0) return [...this.whole().log].join("");
     const since = this.events.entries(this.events.indexOf(after + 1));
     return Array.from(since, (event) => `${JSON.stringify(event)}\n`).join("");
   }
@@ -1161,7 +1161,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /** What there is of its log before a prompt, and what its agents know of that: for another chat that goes on there. */
-  before(seq: number): { log: string; from: string | undefined; backTo: BackTo | undefined } {
+  before(seq: number): { log: Iterable<string>; from: string | undefined; backTo: BackTo | undefined } {
     const { at } = this.#sentAt(seq);
     const { agentSessionId, seen } = this.record;
     const back = seen === undefined ? backTo(this.events.only(["prompt"]), seq) : undefined;

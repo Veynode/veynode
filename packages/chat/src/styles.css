@@ -731,6 +731,121 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
     }
   }
 }
+/* Several files that were sent: a pile, and what it fans out to. */
+[data-slot="sent-pile"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: min(100%, 320px);
+  padding-left: 10px;
+  border-radius: var(--corner-card);
+  background: var(--muted);
+  text-align: left;
+}
+[data-slot="sent-pile-stickers"] {
+  display: grid;
+  flex: none;
+
+  > * {
+    grid-area: 1 / 1;
+  }
+  > :nth-child(1) {
+    z-index: 2;
+  }
+  > :nth-child(2) {
+    z-index: 1;
+    translate: 5px -1px;
+    rotate: 14deg;
+  }
+  > :nth-child(3) {
+    translate: -4px -2px;
+    rotate: -14deg;
+  }
+}
+/* The nearest to the pile is its first file. Each comes out of the pile, a little after the one before, and leans more. */
+[data-slot="sent-fan"] {
+  --turn: 1;
+  --widest: min(320px, 100vw - 32px);
+  display: flex;
+  flex-direction: column-reverse;
+  max-width: var(--widest);
+  transition: opacity var(--dur-pop-out) var(--ease-in);
+
+  &[data-side="bottom"] {
+    --turn: -1;
+    flex-direction: column;
+  }
+  &[data-ending-style] {
+    opacity: 0;
+  }
+  > * {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 44px;
+    flex: none;
+    width: fit-content;
+    max-width: calc(var(--widest) - var(--i) * var(--i) * 1.4px);
+    padding-left: 7px;
+    text-align: left;
+    transform-origin: 26px 50%;
+    translate: calc(var(--i) * var(--i) * 1.4px) 0;
+    rotate: calc(var(--i) * var(--turn) * 1.7deg);
+    transition:
+      translate var(--dur-travel) var(--ease-spring) calc(var(--i) * 20ms),
+      rotate var(--dur-travel) var(--ease-spring) calc(var(--i) * 20ms),
+      opacity var(--dur-tint) calc(var(--i) * 20ms);
+  }
+  &:is([data-starting-style], [data-ending-style]) > * {
+    translate: 0 calc((var(--i) + 1) * var(--turn) * 44px);
+    rotate: 0deg;
+    opacity: 0;
+  }
+  &[data-ending-style] > * {
+    transition-duration: var(--dur-pop-out);
+    transition-delay: 0s;
+    transition-timing-function: var(--ease-in);
+  }
+  > * > span {
+    overflow: hidden;
+    padding: 4px 11px;
+    border-radius: var(--corner-round);
+    background: var(--popover);
+    box-shadow: var(--shadow-float);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &[data-list] {
+    flex-direction: column;
+    max-height: min(var(--available-height), 420px);
+    overflow-y: auto;
+    padding: 4px 8px 4px 0;
+    border-radius: var(--corner-panel);
+    background: var(--popover);
+    box-shadow: var(--shadow-float);
+    > * {
+      translate: none;
+      rotate: none;
+      max-width: 100%;
+      transition: none;
+    }
+    > * > span {
+      background: none;
+      box-shadow: none;
+    }
+  }
+}
+@media (hover: hover) {
+  [data-slot="sent-pile"]:hover {
+    background: var(--surface-2);
+  }
+  [data-slot="sent-fan"] > button:hover > span {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+}
 /* A video: a picture out of it, up to 480 by 320px or 320 by 480px, and its name. The numbers are those of video-room.ts. */
 /* A video or a sound that was sent. The card of a video opens to it (useOpening). */
 [data-slot="sent-media"] {
@@ -1245,6 +1360,10 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
 
   &[data-room] {
     height: 32px;
+  }
+  /* The talk goes up for the new prompt in the same frame: that is one glide, and not two against each other. */
+  &[data-given-back] {
+    transition: none;
   }
   &:not([data-shown]) {
     pointer-events: none;
@@ -2082,7 +2201,7 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
   margin-top: 12px;
   /* So the talk is as high as when they are in it, and nothing moves as they are read. */
   &:last-child {
-    margin-bottom: -8px;
+    margin-bottom: calc(-8px - var(--finger)); /* the buttons under them are higher for one */
   }
 }
 [data-slot="waiting-prompts"] [data-slot="bubble-content"] {

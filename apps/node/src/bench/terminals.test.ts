@@ -65,6 +65,17 @@ test("a command for the person is typed in once and not started, an agent's own 
   expect(typed).toEqual(["claude\r", "sudo ls"]);
 });
 
+test("a command that is not typed yet goes on with its terminal in the session that takes the place of another", () => {
+  const before = setup();
+  const next = setup();
+  const id = before.terminals.add(undefined, "sudo ls");
+  next.bench.open(before.bench.state.tabs[0]!);
+  before.terminals.goOnIn(next.terminals);
+  next.show(id);
+  before.show(id);
+  expect([before.typed, next.typed]).toEqual([[], ["sudo ls"]]);
+});
+
 test("a command the person runs is started by the page that shows it, once", () => {
   const { terminals, typed, show } = setup();
   const id = terminals.add(undefined, "bun run dev");

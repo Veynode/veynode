@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { AgentComposer, type Leaving } from "@veynode/chat"
 import { promptOf } from "@veynode/chat/log"
 import { useMode, usePage, useStackState } from "@veynode/navigation/react"
-import { FOLDERS_SINCE, type PromptContent, type Session, type Setup } from "@veynode/protocol"
+import { EMPTY_SESSIONS_SINCE, FOLDERS_SINCE, type PromptContent, type Session, type Setup } from "@veynode/protocol"
 import { useAtom } from "jotai"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 
@@ -11,7 +11,7 @@ import { type Place, placeKey } from "../../data/nodes"
 import { keepSent } from "../../data/pictures"
 import { AFTER_FIRST, NEW_CHAT, unsent, useUnsent } from "../../data/unsent"
 import { useAppNavigator } from "../../navigation"
-import { AgentPicker } from "../../shell/AgentPicker"
+import { AgentPicker, type Without } from "../../shell/AgentPicker"
 import { Page } from "../../shell/Page"
 import { BenchRoom } from "../../shell/Sheet"
 import { aboutQuery, canTell } from "../agents/about-project"
@@ -36,6 +36,7 @@ import { AgentsToGet } from "./AgentsToGet"
 import { FirstStep } from "./FirstStep"
 import { NewerNotice } from "./NewerNotice"
 import { OutdatedNotice, SetUpNotice } from "./SetUpNotice"
+import { SessionStart } from "./SessionStart"
 import { type First, StartingChat } from "./StartingChat"
 import { TerminalStart } from "./TerminalStart"
 import { type ChosenFolder, folderOf, lastOf, useFolder } from "./use-folder"
@@ -44,11 +45,11 @@ import "./new-chat.css"
 const RECENT = 5
 const NO_MORE: string[] = []
 
-type Kind = "chat" | "terminal"
+type Kind = "chat" | Without
 
 const firstOf = (prompt: PromptContent[]): First => ({ id: madeId(), at: Date.now(), prompt })
 
-/** Where a chat or a terminal is started. It stays while the connection is away, with the words in it. */
+/** Where a chat, a terminal or an empty session is started. It stays while the connection is away, with the words in it. */
 export function NewChatPage() {
   const { understood } = useNode()
   const { places } = useNodes()
@@ -152,8 +153,8 @@ type StartOnProps = {
 }
 
 /**
- * A chat, with which agent, how it is set, and the first words; or a terminal, and what runs in it. On which computer
- * and in which folder of it, for both: one sentence says it, and its words are what changes it; on a wide screen these
+ * A chat, with which agent, how it is set, and the first words; or a terminal, and what runs in it; or an empty session.
+ * On which computer and in which folder of it, for all: one sentence says it, and its words are what changes it; on a wide screen these
  * are things as on a desk. `children`: the one for the computer, where there are several. The composer is at the end of
  * the page, where it is in the chat too.
  */
@@ -176,7 +177,11 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
   // What was written and not sent is to be seen again. It stays the chat when that is deleted.
   const [hasWritten, setHasWritten] = useState(false)
   if (!hasWritten && (written[0].text !== "" || written[0].attached.length > 0)) setHasWritten(true)
-  const kind = chosen ?? (last && last.agent === undefined && !hadNone && !hasWritten ? "terminal" : "chat")
+  const hasSession = place.view.protocol >= EMPTY_SESSIONS_SINCE
+  const kind =
+    // An older computer has none, and the one before may have been newer.
+    (chosen === "session" && !hasSession ? undefined : chosen) ??
+    (last && last.agent === undefined && !last.onlyTabs && !hadNone && !hasWritten ? "terminal" : "chat")
   // The person may come back from a terminal where one was installed.
   useQuery({ ...installedAgentsQuery(place), enabled: active })
   // Who has just signed in to an agent wants to chat with it.
@@ -344,10 +349,11 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
                 <span className={phone ? "" : "sr-only"}>{agent ? "Ask " : "Open "}</span>
                 <AgentPicker
                   agents={agents}
-                  value={agent}
-                  onChange={(id) => {
-                    if (id !== undefined) setAgentId(id)
-                    onKind(id === undefined ? "terminal" : "chat")
+                  value={agent ?? (kind === "session" ? kind : "terminal")}
+                  hasSession={hasSession}
+                  onChange={(value) => {
+                    if (typeof value !== "string") setAgentId(value.agent)
+                    onKind(typeof value === "string" ? value : "chat")
                   }}
                   large={!phone}
                 />
@@ -416,7 +422,11 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
             ) : (
               <>
                 {!offered && <AgentsToGet place={place} />}
-                <TerminalStart place={place} folder={folder} />
+                {kind === "session" ? (
+                  <SessionStart place={place} folder={folder} />
+                ) : (
+                  <TerminalStart place={place} folder={folder} />
+                )}
               </>
             )}
           </div>

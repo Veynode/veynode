@@ -57,6 +57,7 @@ import type { WebPages } from "./bench/web/pages";
 import { Computer } from "./mcp/computer";
 import { type AccessHolder, missingFor, openPermissions, type PermissionHolder } from "./mcp/computer-permissions";
 import type { McpConfigStore } from "./mcp/config";
+import { installedEditors, openInEditor } from "./bench/editors";
 import { McpEntry } from "./mcp/entry";
 import { ForOthers } from "./mcp/for-others";
 import { Marketplace } from "./mcp/marketplace";
@@ -90,9 +91,11 @@ import { webApp } from "./server/web";
 import { windowFor } from "./server/window-for";
 import type { AccountStore } from "./store/account-store";
 import type { ConfigStore } from "./store/config";
+import { EditorThemes } from "./store/editor-themes";
 import type { FolderIconStore } from "./store/folder-icons";
 import { answerTo, keySaid, linkHeaders } from "./store/link-key";
 import type { PushBrowser, PushStore } from "./store/push-store";
+import { KeptCopies } from "./store/kept-copies";
 import type { ScheduledStore } from "./store/scheduled-store";
 import type { SessionStore } from "./store/session-store";
 import type { SuggestedApps } from "./store/suggested-apps";
@@ -233,6 +236,7 @@ export function serve(options: ServerOptions) {
 
   const servers = new McpServers(mcpServers, config, ownPrograms);
   const marketplace = new Marketplace();
+  const themes = new EditorThemes(store.home);
   servers.onChange((which) =>
     toAll(
       which === "own"
@@ -314,6 +318,7 @@ export function serve(options: ServerOptions) {
     },
     onChange: (copies) => toAll({ event: "copies", copies }),
     stayAwake: (id, atWork) => awake.set(`copy ${id}`, atWork),
+    kept: new KeptCopies(store.home),
   });
   const othersNow = () => others.all(name());
   const localhosts = new Localhosts({
@@ -697,6 +702,7 @@ export function serve(options: ServerOptions) {
   setting.keepFor(new Set(sessions.settingUp().map(({ setup }) => setup)));
   settingUp = setting;
   setting.start();
+  copying.goOn(devices.listed);
   // Not before: it asks which of them are there.
   moving = mover;
   mover.look();
@@ -914,6 +920,10 @@ export function serve(options: ServerOptions) {
       openPermissions([params.permission, ...missing.filter((one) => one !== params.permission)], options.holder);
       return null;
     },
+    "editor/themes": () => themes.list(),
+    "editor/theme": ({ name }) => themes.read(name),
+    "editor/programs": () => installedEditors(),
+    "editor/open": ({ id, path }) => done(openInEditor(id, path)),
     "microphone/status": async () => (await desktop.voice?.look()) ?? null,
     "microphone/change": async ({ step }) => (await desktop.voice?.change(step)) ?? null,
     "microphone/settings": async () => {

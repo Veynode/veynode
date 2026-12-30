@@ -1,6 +1,7 @@
 import {
   type Computer,
   type Config,
+  type EditorConfig,
   type Method,
   type NodeMessage,
   OLDEST_PROTOCOL,
@@ -41,10 +42,13 @@ const answers: { [M in Method]?: (params: Params<M>) => Promise<Results[M]> } = 
   "account/disconnect": (params) => done(account.disconnect(params)),
   "account/sign_out": () => done(account.signOut()),
   "account/delete": (params) => account.delete(params),
-  "config/set": async ({ terminal }) => {
+  "config/set": async ({ terminal, editor }) => {
     if (terminal) kept.setTerminal(terminal as Partial<TerminalConfig>)
+    if (editor) kept.setEditor(editor as Partial<EditorConfig>)
     return null
   },
+  // A browser has no folder to put one in.
+  "editor/themes": () => Promise.resolve({ folder: "", themes: [] }),
 }
 
 /** No Git runs here, whatever is the usual setting. */

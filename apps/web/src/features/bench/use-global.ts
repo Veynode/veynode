@@ -12,6 +12,7 @@ import { connected } from "../../shell/connected"
 import { tell } from "../../shell/tell"
 import { type Beside, putBeside } from "./beside"
 import { closeTabs } from "./close-tabs"
+import { writeInBlank } from "./blank-field"
 import { nextTab, placeAmongAll, placeAmongOwn } from "./next-tab"
 import { keepRecent, recentOf, useRecent } from "./recent-tabs"
 import {
@@ -90,6 +91,19 @@ export function useBringGlobalTab() {
   )
 }
 
+/** Goes to the blank tab there, which is a new one unless there is one. */
+export function useAddGlobalBlank() {
+  const navigator = useAppNavigator()
+  const setBlank = useSetAtom(blankAtom)
+  return () => {
+    const { stack, search } = navigator.getState()
+    const isHere = stack.some(isGlobal)
+    if (isHere && isBlank(new URLSearchParams(search).get("tab") ?? undefined)) return writeInBlank()
+    setBlank(true)
+    navigator.to(GLOBAL, {}, { search: { tab: BLANK.key }, replace: isHere })
+  }
+}
+
 /** The screen of a computer, in its tab there. Undefined until it was heard of. */
 export function useScreenTab({ node, view }: Place) {
   const hrefOf = useGlobalHref()
@@ -116,6 +130,7 @@ export function useGlobalTabs() {
   const { places } = useNodes()
   const { stack, search } = useStackState()
   const bring = useBringGlobalTab()
+  const addBlank = useAddGlobalBlank()
   const [hasBlank, setBlank] = useAtom(blankAtom)
   // While its page slides away the address is another's.
   const named = stack.some(isGlobal) ? (new URLSearchParams(search).get("tab") ?? undefined) : undefined
@@ -221,15 +236,12 @@ export function useGlobalTabs() {
       put(splitOff(now, key, beside, side, BLANK.key), key)
     },
     /** One that was just opened. */
-    putBeside: (key: string, beside: Beside) => put(putBeside(now, key, beside), key),
+    putBeside: (key: string, beside: Beside, joins?: boolean) => put(putBeside(now, key, beside, joins), key),
     moveOver: (key: string, to: number) => put(moveOver(now, key, to), key),
     resize: (path: Path, share: number) => keepSplit(WHOLE, { ...now, layout: resize(layout, path, share) }),
     canReopen: closer !== undefined,
     select: go,
-    addBlank: () => {
-      setBlank(true)
-      go(BLANK.key)
-    },
+    addBlank,
     close: (keys: string[]) => {
       goOnWithout([...closable(keys).flatMap(({ closing }) => keysOf(closing)), ...keys.filter(isBlank)])
       drop(keys)

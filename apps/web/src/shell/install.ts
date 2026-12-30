@@ -13,6 +13,14 @@ export const installOffer = atom<InstallOffer | undefined>(undefined)
 /** The person has seen how it goes, or has put the card away. */
 export const installOffered = savedAtom("install-offered", orElse<boolean>(false))
 
+/** Asks the browser's own question, and says whether the person took it. To be called in the press itself, else Chromium refuses. */
+export const askToInstall = atom(null, async (get, set): Promise<boolean> => {
+  const offer = get(installOffer)
+  // It can be asked once. After a no, the steps are there.
+  set(installOffer, undefined)
+  return (await offer?.prompt())?.outcome === "accepted"
+})
+
 /** To be called with the first script: the browser says it only once, and does not wait for whoever hears it. */
 export function hearInstallOffer(): void {
   const store = getDefaultStore()

@@ -101,10 +101,7 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
       const { events, later } = logFrom(session.written, from);
       return { events: withoutPictures(events, session), later };
     },
-    "session/pick": (params) => {
-      const session = sessions.get(params.sessionId);
-      return withoutPictures(pick(session.events, params), session);
-    },
+    "session/pick": (params) => pick(sessions.get(params.sessionId), params),
     "session/picture": async ({ sessionId, name, channel, ...which }, socket) => {
       const { events, state } = sessions.get(sessionId);
       const { part, ...picture } = await partOf(
@@ -242,6 +239,7 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
       sessions.changeAgent(params.sessionId, params.agent);
       return null;
     },
+    "session/open_empty": ({ cwd }) => sessions.openEmpty(cwd),
     "session/rename": (params) => {
       sessions.get(params.sessionId).rename(params.title);
       return null;

@@ -16,6 +16,7 @@ import { onReturnInCode, stepOf } from "./code-indent"
 import { CodeLine } from "./CodeLine"
 import type { Coloured, Token } from "./coloured"
 import { languageOf } from "./highlight"
+import { useCodeTheme } from "./code-theme"
 import { colouredBefore, colourLater } from "./highlight-queue"
 import { lineAt, useLinePlaces } from "./line-places"
 import { type Change, onReturn, onTab } from "./list-keys"
@@ -35,8 +36,9 @@ function useColours(
   text: string,
   lines: readonly string[],
 ): ((line: number) => readonly Token[] | undefined) | undefined {
+  const theme = useCodeTheme()
   const [last, setLast] = useState<{ coloured: Coloured; lines: string[] } | undefined>(() => {
-    const coloured = colouredBefore(extensionIn(path), text)
+    const coloured = colouredBefore(extensionIn(path), text, theme?.source)
     return coloured && { coloured, lines: text.split("\n") }
   })
   const isFirst = last === undefined
@@ -45,7 +47,7 @@ function useColours(
     let live = true
     const timer = setTimeout(
       () =>
-        void colourLater(extensionIn(path), text).then(
+        void colourLater(extensionIn(path), text, false, theme?.source).then(
           (coloured) => live && coloured && setLast({ coloured, lines: text.split("\n") }),
         ),
       isFirst ? 0 : REST_MS,
@@ -54,7 +56,7 @@ function useColours(
       live = false
       clearTimeout(timer)
     }
-  }, [path, text, isFirst])
+  }, [path, text, theme, isFirst])
   return useMemo(() => last && colourer(last.coloured, last.lines, lines), [last, lines])
 }
 
@@ -80,15 +82,21 @@ type LinePlace = { line: number; top: number }
 export type CodeEditorHandle = {
   /** How far below the start of the editor a line begins, in px. */
   topOf: (line: number) => number
+  /** Only `CodeDesk` has these two. Puts this in the place of others, which ⌘Z takes back at once. `line`: from 1. */
+  replace?: (places: { line: number; from: number; to: number }[], insert: string) => void
+  /** Has the caret there, and the line in view. */
+  goTo?: (line: number) => void
 }
+/** What can be done with the field from outside. */
+export type CodeField = Pick<HTMLTextAreaElement, "focus" | "setSelectionRange">
 
-type CodeEditorProps = {
+export type CodeEditorProps = {
   label: string
   value: string
   /** Tells how it is coloured and what the keys do. Without it, it is Markdown. */
   path?: string | undefined
   placeholder?: string
-  ref?: Ref<HTMLTextAreaElement>
+  ref?: Ref<CodeField>
   handle?: Ref<CodeEditorHandle>
   /** Where it opens. Only read then. */
   place?: LinePlace | undefined

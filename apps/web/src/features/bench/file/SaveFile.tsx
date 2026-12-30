@@ -9,16 +9,14 @@ import { splitPath } from "../paths"
 import { srcOf } from "./FilePicture"
 import { savedAs, tooLarge } from "./saved-as"
 
-type SaveFileProps = {
-  sessionId: string
-  path: string
-  file: FileContent
+type Saved = { sessionId: string; path: string; file: FileContent }
+type SaveFileProps = Saved & {
   /** With its word: there is nothing else to do with the file. */
   isMain?: boolean
 }
 
-/** Saves a file of the chat's computer on this device. Nothing where that is not possible. */
-export function SaveFile({ sessionId, path, file, isMain = false }: SaveFileProps) {
+/** What saves a file of the chat's computer on this device. Undefined where that is not possible. */
+export function useSaveFile({ sessionId, path, file }: Saved) {
   const queries = useQueryClient()
   const name = splitPath(path)[0]
   const whole = savedAs(file)
@@ -37,15 +35,27 @@ export function SaveFile({ sessionId, path, file, isMain = false }: SaveFileProp
     // It does not wait for the sheet: until that is closed the file would still seem to be on its way.
     onSuccess: (src) => void saveFile({ src, name }),
   })
-  if (!whole || tooLarge(file)) return null
+  if (!whole || tooLarge(file)) return undefined
   const shares = sharesFile(name, whole.mimeType)
-  const label = shares ? "Share" : "Save"
-  const icon = isComing ? <Spinner /> : shares ? <ShareIcon /> : <DownloadIcon />
-  const done = <span className="tabular-nums">{Math.floor(share * 100)}%</span>
+  return {
+    shares,
+    label: shares ? "Share" : "Save",
+    icon: isComing ? <Spinner /> : shares ? <ShareIcon /> : <DownloadIcon />,
+    isComing,
+    done: <span className="tabular-nums">{Math.floor(share * 100)}%</span>,
+    size: sizeOf(whole.bytes),
+    save: () => mutate(file.version),
+  }
+}
+
+export function SaveFile({ isMain = false, ...saved }: SaveFileProps) {
+  const saving = useSaveFile(saved)
+  if (!saving) return null
+  const { label, icon, isComing, done, size, save } = saving
   if (isMain)
     return (
-      <Button variant="outline" size="sm" aria-label={label} disabled={isComing} onClick={() => mutate(file.version)}>
-        {icon} {isComing ? done : `${label} ${sizeOf(whole.bytes)}`}
+      <Button variant="outline" size="sm" aria-label={label} disabled={isComing} onClick={save}>
+        {icon} {isComing ? done : `${label} ${size}`}
       </Button>
     )
   return (
@@ -55,9 +65,9 @@ export function SaveFile({ sessionId, path, file, isMain = false }: SaveFileProp
       aria-label={label}
       title={label}
       disabled={isComing}
-      onClick={() => mutate(file.version)}
+      onClick={save}
     >
-      {icon} {isComing && file.kind !== "picture" && done}
+      {icon} {isComing && saved.file.kind !== "picture" && done}
     </Button>
   )
 }

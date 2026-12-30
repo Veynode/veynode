@@ -5,7 +5,7 @@ import { duration, ease } from "./tokens"
  * it is on is drawn or shown again. The first two are old gestures of the Mac.
  */
 
-const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
+export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 
 const bezier = (curve: readonly number[]) => `cubic-bezier(${curve.join()})`
 const UP = "cubic-bezier(0.2, 0.6, 0.35, 1)"
@@ -41,6 +41,14 @@ export function shake(field: Element): void {
     },
     440,
   )
+}
+
+/** A button lights up once, as the Mac's in Aqua did all the time: what it needs is there now. */
+export function breathe(button: Element): void {
+  if (still()) return
+  const glow = (ring: number, blur: number, much: number) =>
+    `0 0 0 ${ring}px color-mix(in srgb, var(--primary) ${much / 2}%, transparent), 0 0 ${blur}px color-mix(in srgb, var(--primary) ${much}%, transparent)`
+  button.animate({ boxShadow: [glow(0, 0, 0), glow(4, 20, 60), glow(0, 0, 0)], easing: "ease-in-out" }, 1100)
 }
 
 /** Something that was thrown here gives way a little under itself. */

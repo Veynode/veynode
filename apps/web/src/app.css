@@ -348,6 +348,17 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
     }
   }
 }
+/* And in the part under the chat: the chat goes, and the bench beside it. */
+[data-sheet] > div:has(> * > [data-below] [data-remote-screen="full"]) {
+  > :first-child,
+  ~ * {
+    display: none;
+  }
+  [data-below],
+  [data-below] > div {
+    height: 100cqh !important;
+  }
+}
 [data-pane] > header {
   @variant before-bare {
     display: none;

@@ -10,6 +10,7 @@ import { homeOf } from "./disk/where"
 import { DiskTab } from "./disk/DiskTab"
 import { DetailsTab } from "./details/DetailsTab"
 import { FileTab } from "./file/FileTab"
+import { KeepsChanged } from "./file/KeepsChanged"
 import { FilesTab } from "./files/FilesTab"
 import type { Place } from "../../data/nodes"
 import { canBrowse } from "./disk/queries"
@@ -34,7 +35,12 @@ const contents: { [K in BenchTab["kind"]]: (tab: Tab<K>, session: Session, fromA
   // What it can become is the page's to say.
   blank: () => null,
   details: (_, session) => <DetailsTab key={session.id} session={session} />,
-  file: ({ id, path }, session) => <FileTab key={`${session.id}-${id}`} session={session} path={path} isTab />,
+  file: (tab, session) => (
+    <>
+      {tab.preview && <KeepsChanged session={session} tab={tab} />}
+      <FileTab key={`${session.id}-${tab.path}`} session={session} path={tab.path} isTab />
+    </>
+  ),
   disk: (tab, session) => <DiskTab key={`${session.id}-${tab.id}`} session={session} tab={tab} />,
   files: (_, session) => <FilesTab key={session.id} session={session} />,
   desktop: (_, session, { Desktop }) => <Desktop key={session.id} session={session} />,
@@ -109,15 +115,15 @@ const terminal: Offer = {
 export const screenOf = (of: string, name: string): Offer => ({ ...desktop, what: { kind: "screen", of, name } })
 
 /**
- * The files of a whole computer, for the person only. `beside`: the chat's computer, where it is beside a chat, whose own
- * files are called just that. Nothing where one of them is too old.
+ * The files of a whole computer, for the person only. `beside`: the chat's computer, where it is beside a chat, and the
+ * folder it begins with there. Nothing where one of them is too old.
  */
 export function diskOf(place: Place, beside?: { own: Place; path: string }): Offer[] {
   const path = beside?.own === place ? beside.path : homeOf(place)
   if (path === undefined || !canBrowse(place) || (beside && !canBrowse(beside.own))) return []
   if (beside && beside.own !== place && place.device === undefined) return []
   const of = beside && beside.own !== place ? { of: place.device } : {}
-  return [{ what: { kind: "disk", path, ...of }, title: beside ? "All files" : "Files", sticker: "folder" }]
+  return [{ what: { kind: "disk", path, ...of }, title: "Files", sticker: "folder" }]
 }
 
 /** What a blank page of Global can become, besides an App. */
@@ -140,8 +146,8 @@ export const offered = (
   { disk, hasAgent, hasDesktop, hasWeb }: { disk: Offer[]; hasAgent: boolean; hasDesktop: boolean; hasWeb: boolean },
 ): Offer[] => [
   { what: { kind: "details" }, title: "Details", sticker: "info" },
-  { what: { kind: "files" }, title: "Files", sticker: "folder" },
-  ...disk,
+  // Of a computer that is too old for the others there are only those of the chat.
+  ...(disk.length > 0 ? disk : [{ what: { kind: "files" as const }, title: "Files", sticker: "folder" as const }]),
   ...OWN_APPS.filter((app) => config[app]).map((app) => ({ what: { kind: "own" as const, app }, ...ownApps[app] })),
   terminal,
   ...(hasWeb ? [web] : []),

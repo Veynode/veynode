@@ -19,6 +19,7 @@ import type { Row } from "./rows"
 import { SecretCard } from "./SecretCard"
 import { SetupDone } from "./SetupCard"
 import { SentEnd } from "./SentEnd"
+import { SentPile } from "./SentPile"
 import { SentCommand } from "./SentCommand"
 import { ShownCard } from "./ShownCard"
 import { SentTextPart } from "./SentTextPart"
@@ -28,6 +29,7 @@ import { editsOf } from "./steps"
 import { TakeoverStep } from "./TakeoverStep"
 import { ThinkingContext } from "./thinking"
 import {
+  cardsOf,
   isWorkflow,
   loosePictures,
   type PromptItem,
@@ -268,23 +270,28 @@ function Prompt({ item, time, unsent, onPicture }: PromptProps) {
               ))}
             </div>
           )}
-          {item.files.map(({ opens, ran, pictures: [place] = [], ...sent }, i) => {
-            const last = endsWith === "file" && i === item.files.length - 1
+          {cardsOf(item.files).map((files, card, cards) => {
+            const last = endsWith === "file" && card === cards.length - 1
+            const [{ opens, ran, pictures: [place] = [], ...sent }] = files as [SentFile]
+            const i = item.files.indexOf(files[0]!)
             if (ran) return <SentCommand key={i} id={`${item.id} ${i}`} end={last && end} {...ran} />
             const shows = place === undefined ? undefined : item.images[place]
             const picture = shows && <CardPicture id={pictureId(item.id, place)} image={shows} onOpen={onPicture} />
-            const file = opens ? (
-              <SentTextPart
-                key={i}
-                id={`${item.id} ${i}`}
-                name={sent.name}
-                app={sent.app}
-                picture={picture}
-                {...opens}
-              />
-            ) : (
-              <SentFileCard key={i} id={`${item.id} ${i}`} picture={picture} {...sent} />
-            )
+            const file =
+              files.length > 1 ? (
+                <SentPile key={i} files={files} />
+              ) : opens ? (
+                <SentTextPart
+                  key={i}
+                  id={`${item.id} ${i}`}
+                  name={sent.name}
+                  app={sent.app}
+                  picture={picture}
+                  {...opens}
+                />
+              ) : (
+                <SentFileCard key={i} id={`${item.id} ${i}`} picture={picture} {...sent} />
+              )
             if (!last) return file
             return (
               <div key={i} data-slot="sent-last">

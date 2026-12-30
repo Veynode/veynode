@@ -1,3 +1,5 @@
+import { basename } from "node:path";
+
 import { type BenchTab, type MainTerminal, readOutput } from "@veynode/protocol";
 
 import type { Bench } from "../bench";
@@ -9,7 +11,7 @@ import type { TerminalClient } from "./terminal-client";
 
 const PREFIX = "terminal-";
 const NAME = "Terminal";
-const DEFAULT_TITLE = new RegExp(`^${NAME}(?: \\d+)?$`);
+const DEFAULT_TITLE = new RegExp(`^${NAME}(?: · .+)?(?: \\d+)?$`);
 
 /**
  * The terminal that a session is, in no tab. `first`: typed into it once its shell is there. `onTitle`: a program in it
@@ -63,6 +65,8 @@ export class Terminals {
   /** Initial titles of bench terminal tabs, restored when a program clears its title. */
   readonly #defaults = new Map<string, string>();
   readonly #signIns: SignIns;
+  /** Has all of them now. A page that shows one still does so through this one. */
+  #heir: Terminals | undefined;
 
   constructor(
     cwd: string,
@@ -96,15 +100,22 @@ export class Terminals {
     return this.#main ? [this.#main.id, ...inTabs] : inTabs;
   }
 
-  /** A new one, in a tab of its own. `command`: it stands behind the prompt, for the person to start. */
-  add(instead?: string, command?: string): string {
+  /**
+   * A new one, in a tab of its own. `command`: it stands behind the prompt, for the person to start. `cwd`: another folder
+   * than the session's, which its name then says.
+   */
+  add(
+    instead?: string,
+    command?: string,
+    { name = NAME, cwd }: { name?: string; cwd?: string | undefined } = {},
+  ): string {
     const taken = this.#bench.all.flatMap((tab) => (tab.kind === "terminal" ? [tab.title] : []));
-    const title = nextTitle(NAME, taken);
+    const title = nextTitle(cwd === undefined ? name : `${name} · ${basename(cwd) || cwd}`, taken);
     const id = PREFIX + crypto.randomUUID();
     if (command !== undefined) this.#first.set(id, command);
     this.#defaults.set(id, title);
     this.#hearTitle(id);
-    return this.#bench.open({ id, kind: "terminal", title, ended: false }, instead);
+    return this.#bench.open({ id, kind: "terminal", title, ended: false, ...(cwd !== undefined && { cwd }) }, instead);
   }
 
   /** Has the command of `add` started, and not only typed in, by the first page that shows its terminal. */
@@ -159,6 +170,16 @@ export class Terminals {
     this.#hearTitle(id);
     const cwd = tab.cwd ?? from.#cwd;
     return this.#bench.take({ ...tab, title, cwd: cwd === this.#cwd ? undefined : cwd });
+  }
+
+  /** All of them go on, with their shells, in a session that takes the place of this one and has their tabs. */
+  goOnIn(next: Terminals): void {
+    this.#heir = next;
+    for (const [id, first] of this.#first) next.#first.set(id, first);
+    this.#first.clear();
+    for (const id of this.ids) this.#signIns.forget(id);
+    // They tell that one from now on when their shell ends.
+    for (const { id, kind } of next.#bench.state.tabs) if (kind === "terminal") next.get(id);
   }
 
   /** Takes a tab away again whose command nobody has seen. */
@@ -282,14 +303,16 @@ export class Terminals {
           send(output);
           const printed = readOutput(output);
           if (printed.bytes.length === 0) return;
-          this.#signIns.hear(id, printed);
-          if (!this.#first.has(id)) return;
+          const holder = this.#heir ?? this;
+          holder.#signIns.hear(id, printed);
+          if (!holder.#first.has(id)) return;
           clearTimeout(quiet);
           quiet = setTimeout(() => {
-            const first = this.#first.get(id);
+            const waiting = (this.#heir ?? this).#first;
+            const first = waiting.get(id);
             if (first === undefined) return;
             watching.type(new TextEncoder().encode(first));
-            this.#first.delete(id);
+            waiting.delete(id);
           }, PROMPT_MS);
         });
         const isMain = id === this.#main?.id;

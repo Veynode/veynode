@@ -21,7 +21,7 @@ afterEach(() => {
 
 test("a setting that is not right is left out and named, and the others hold", () => {
   const { terminal, problem } = readConfig(
-    JSON.stringify({ theme: "Dark", terminal: { theme: "Nord", fontFamily: "Hack", fontSize: 200, fontsize: 14 } }),
+    JSON.stringify({ theme: "Dark", terminal: { theme: 1, fontFamily: "Hack", fontSize: 200, fontsize: 14 } }),
   );
   expect(terminal).toEqual({ ...defaultConfig.terminal, fontFamily: "Hack" });
   expect(problem?.split("\n").map((line) => line.split(":")[0])).toEqual([

@@ -1,15 +1,21 @@
 import type { ChosenIcon } from "./requests";
 import { AUTO_ENGINE, type WebConfig } from "./web";
 
-/** `Default` is light or dark as the page is, the others always. Their colours are the page's to know. */
+/** Those a terminal has besides the ones for files. `Default` is light or dark as the page is, the others always. */
 export const TERMINAL_THEMES = ["Default", "Light", "Dark"] as const;
 
 export type TerminalConfig = {
-  theme: (typeof TERMINAL_THEMES)[number];
+  /** One of `TERMINAL_THEMES`, or as in `EditorConfig`. Before `EDITORS_SINCE` only the former. */
+  theme: string;
   /** As it is called on the device that shows the terminal. */
   fontFamily: string;
   fontSize: number;
 };
+
+/** `Default` is light or dark as the page is. The others are the page's to know, or are files of the person's own. */
+export const DEFAULT_EDITOR_THEME = "Default";
+/** `theme`: may be one that is not there, or not any more. Then it is the usual one. */
+export type EditorConfig = { theme: string };
 
 /** How the page itself looks, in one browser. The first is the usual one. Their colours are the page's to know. */
 export const THEMES = ["system", "light", "dark"] as const;
@@ -32,6 +38,8 @@ export type SyncSince = (typeof SYNC_SINCE)[number];
 /** What the person set in `config.json`, in Settings or by hand. */
 export type Config = {
   terminal: TerminalConfig;
+  /** How files look, to read and to write in. A node before `EDITORS_SINCE` does not say. */
+  editor: EditorConfig;
   /** Whether agents may ask to use this computer's apps. */
   computerUse: boolean;
   /** Whether both Command keys, or both Ctrl keys, send the window in front to a chat, while `vn desktop` is open. */
@@ -69,6 +77,7 @@ export type Config = {
 
 export const defaultConfig: Config = {
   terminal: { theme: "Default", fontFamily: "JetBrains Mono", fontSize: 13 },
+  editor: { theme: DEFAULT_EDITOR_THEME },
   computerUse: true,
   windowShots: true,
   taskbar: true,

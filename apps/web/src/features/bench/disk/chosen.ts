@@ -1,8 +1,10 @@
 import { atom, useAtom } from "jotai"
 import { useCallback, useMemo } from "react"
 
-/** What is chosen in a folder, by name. `last`: where the keys go on from. `from`: where a row of them began. */
-export type Chosen = { names: string[]; last?: string | undefined; from?: string | undefined }
+/** What is chosen in a folder, by name. `last`: where the keys go on from. `from`: where a row of them began. `isFound`: a search led to it, so it is yet to be shown. */
+export type Chosen = { names: string[]; last?: string | undefined; from?: string | undefined; isFound?: true }
+/** What the list of a folder is kept as, in `left.tsx`. */
+export const listOf = (tab: string, on: string, folder: string): string => `disk ${tab} ${on} ${folder}`
 export const NOTHING: Chosen = { names: [] }
 
 export type How = "only" | "too" | "through"

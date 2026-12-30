@@ -1,6 +1,7 @@
 import type { GrammarState, LanguageRegistration } from "shiki/core"
 
 import { type Colours, Colouring } from "./coloured"
+import type { ThemeSource } from "./code-theme"
 import type { Highlighter } from "./highlight-core"
 import { LANGUAGES } from "./languages"
 
@@ -47,7 +48,7 @@ const others = () => new Promise((done) => setTimeout(done))
 const STEP = 2000
 
 /** The colours of `text` as a file with this extension; undefined for one that is not in the table. */
-export async function colour(extension: string, text: string): Promise<Colours | undefined> {
+export async function colour(extension: string, text: string, theme?: ThemeSource): Promise<Colours | undefined> {
   const language = LANGUAGES[extension]
   const name = language && (SAME[language] ?? language)
   const load = name && LOADERS[name]
@@ -60,23 +61,25 @@ export async function colour(extension: string, text: string): Promise<Colours |
     loading.catch(() => loaded.delete(name))
   }
   await loaded.get(name)
+  if (theme) await shiki.loadTheme(theme.id, theme.source)
   const last = text.lastIndexOf("\n") + 1
-  const goesOn = before?.name === name && text.startsWith(before.text)
-  const known = goesOn || before?.name !== name ? undefined : before
-  const whole = goesOn ? before! : begun(name, known, text)
+  const isAlike = before?.name === name && before.theme === theme?.id
+  const goesOn = isAlike && text.startsWith(before!.text)
+  const known = goesOn || !isAlike ? undefined : before
+  const whole = goesOn ? before! : begun(name, theme?.id, known, text)
   /** From `end` on it is the same as the one before, where it was so many characters nearer to the beginning. */
   const longer = known ? text.length - known.all.length : 0
   const end = known ? text.length - alikeAtEnd(known.all, text, whole.text.length) : 0
   const paint = (part: string) => {
     const from = whole.text.length
-    const { lines, state } = shiki.tokens(part, name, whole.marks.at(-1)?.state)
+    const { lines, state } = shiki.tokens(part, name, whole.marks.at(-1)?.state, theme?.id)
     for (const line of lines) {
       const [first] = line
-      const pieces = line.map(({ content, offset, variants: { light, dark } }) => ({
+      const pieces = line.map(({ content, offset, variants }) => ({
         end: from + offset + content.length,
         look: {
-          color: light?.color && dark?.color && `light-dark(${light.color}, ${dark.color})`,
-          fontStyle: light?.fontStyle,
+          color: colorOf(variants, theme !== undefined),
+          fontStyle: variants.light?.fontStyle,
         },
       }))
       whole.colouring.add(first?.content ? pieces : [], first?.content ? from + first.offset : 0)
@@ -115,6 +118,11 @@ export async function colour(extension: string, text: string): Promise<Colours |
   return colours
 }
 
+type Variants = Partial<Record<string, { color?: string | undefined }>>
+/** One theme has its own color, whatever the page is. */
+const colorOf = ({ light, dark }: Variants, isOne: boolean): string | undefined =>
+  isOne ? light?.color : light?.color && dark?.color && `light-dark(${light.color}, ${dark.color})`
+
 /** How the grammar stood after so many characters and lines. */
 type Mark = { at: number; lines: number; state: GrammarState }
 /**
@@ -122,19 +130,19 @@ type Mark = { at: number; lines: number; state: GrammarState }
  * writes in it: only from the mark before these to where the grammar stands as before is it coloured again.
  * `all`: the text with its last line.
  */
-type Whole = { name: string; all: string; text: string; colouring: Colouring; marks: Mark[] }
+type Whole = { name: string; theme: string | undefined; all: string; text: string; colouring: Colouring; marks: Mark[] }
 let before: Whole | undefined
 
 /** With what is the same at the beginning of the one before. */
-function begun(name: string, known: Whole | undefined, text: string): Whole {
+function begun(name: string, theme: string | undefined, known: Whole | undefined, text: string): Whole {
   const colouring = new Colouring()
-  if (!known) return { name, all: "", text: "", colouring, marks: [] }
+  if (!known) return { name, theme, all: "", text: "", colouring, marks: [] }
   let same = 0
   while (same < known.text.length && known.text[same] === text[same]) same++
   const marks = known.marks.filter(({ at }) => at <= same)
   const { at, lines } = marks.at(-1) ?? { at: 0, lines: 0 }
   colouring.take(known.colouring, 0, lines, 0)
-  return { name, all: "", text: text.slice(0, at), colouring, marks }
+  return { name, theme, all: "", text: text.slice(0, at), colouring, marks }
 }
 
 /** So many characters at their ends are the same, without the first `from` of both. */

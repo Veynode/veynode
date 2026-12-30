@@ -4,7 +4,8 @@ import type { PointerEvent, ReactNode } from "react"
 
 import type { Mark } from "./tree"
 
-const marks: Record<Mark, { sign: string; says: string; look: string }> = {
+/** How each looks beside a name, and in what colour that is then. */
+export const MARKS: Record<Mark, { sign: string; says: string; look: string }> = {
   new: { sign: "A", says: "New", look: "text-(--done)" },
   changed: { sign: "M", says: "Changed", look: "text-(--waiting)" },
   conflict: { sign: "!", says: "In conflict", look: "text-(--failed)" },
@@ -33,9 +34,19 @@ type FileRowProps = {
   onHold?: ((e: PointerEvent<HTMLElement>) => void) | undefined
 }
 
+export function MarkSign({ mark }: { mark: Mark }) {
+  const { sign, says, look } = MARKS[mark]
+  return (
+    <span data-part="mark" className={`w-3 flex-none text-center text-xs ${look}`} title={says}>
+      <span aria-hidden>{sign}</span>
+      <span className="sr-only">{says}</span>
+    </span>
+  )
+}
+
 export function FileRow(props: FileRowProps) {
   const { path, name, detail, depth, folder, open, ignored, mark, chosen, children, onClick, onHold } = props
-  const { sign, says, look } = (mark && marks[mark]) ?? {}
+  const { look } = (mark && MARKS[mark]) ?? {}
   return (
     <Button
       data-wide
@@ -73,12 +84,7 @@ export function FileRow(props: FileRowProps) {
         <span className="min-w-0 flex-1 truncate text-left text-xs text-muted-foreground">{detail}</span>
       )}
       {children}
-      {sign && (
-        <span className={`w-3 flex-none text-center text-xs ${look}`} title={says}>
-          <span aria-hidden>{sign}</span>
-          <span className="sr-only">{says}</span>
-        </span>
-      )}
+      {mark && <MarkSign mark={mark} />}
     </Button>
   )
 }

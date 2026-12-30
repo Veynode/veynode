@@ -181,7 +181,7 @@ function sendToChat(office: Office): OwnTool {
       const chat = find();
       if (!chat) throw new Error("There is no such chat. list_chats has those there are");
       if (id === own) throw new Error("This is the chat you are in");
-      if (chat.agent === undefined) throw new Error("This is a terminal: no agent works in it");
+      if (chat.agent === undefined) throw new Error("There is no chat here: no agent works in it");
       if (!office.isLinked(id)) {
         await consent.get(ask, {
           id: `write to ${id}`,

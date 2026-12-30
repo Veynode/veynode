@@ -206,3 +206,19 @@ test("Global is in no list, and keeps only what its tabs need when the node star
   expect((await later.apps.view(kept.appId)).view.html).toBe("<p>Board</p>");
   expect(readdirSync(join(home, "data", "sessions", idOf(later), "views"))).toHaveLength(1);
 });
+
+test("a terminal in a tab starts in the folder it is asked for, which its name says", () => {
+  const sessionId = idOf(sessions.global);
+  const cwd = join(home, "shop");
+  mkdirSync(cwd);
+  const open = (start: object) => sessions.openTab({ sessionId, kind: "terminal", start });
+  for (const start of [{ cwd }, { cwd }, {}]) void open(start);
+  expect(sessions.global.bench.all).toMatchObject([
+    { title: "Terminal · shop", cwd },
+    { title: "Terminal · shop 2", cwd },
+    { title: "Terminal" },
+  ]);
+  expect(() => open({ cwd: join(home, "gone") })).toThrow();
+  expect(() => open({ agent: "nobody" })).toThrow();
+  expect(sessions.global.bench.all).toHaveLength(3);
+});

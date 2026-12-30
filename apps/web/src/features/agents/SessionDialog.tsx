@@ -55,6 +55,7 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
       <div className="flex flex-col gap-3">
         <Actions>
           <Action icon={<PencilIcon />} name={NAMES.rename} onClick={() => rename(session)} />
+          <Action icon={<PaletteIcon />} name={NAMES.icon} onClick={() => changeIcon(session)} />
           {pin && !isOpen && (
             <Action
               icon={pin.isPinned ? <PinOffIcon /> : <PinIcon />}
@@ -93,9 +94,6 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
               disabled={choice.isBusy}
               onClick={() => changeAgent(session)}
             />
-          )}
-          {session.agent === undefined && (
-            <Action icon={<PaletteIcon />} name={NAMES.icon} onClick={() => changeIcon(session)} />
           )}
           {duplicate && (
             <Action

@@ -722,7 +722,9 @@ export class NodeStore {
   }
 
   #keepTabs(sessionId: string, { bench: { tabs }, terminal }: SessionState): void {
-    this.#keepBench(sessionId, tabs, terminal ? [terminal, ...tabs] : tabs)
+    // Once it has a chat its terminal is in a tab, and may be closed.
+    const hasOwn = terminal && !this.#known.sessions.some(({ id, agent }) => id === sessionId && agent !== undefined)
+    this.#keepBench(sessionId, tabs, hasOwn ? [terminal, ...tabs] : tabs)
   }
 
   /** What runs in a tab ends with it. One that came from another session has brought it along. */

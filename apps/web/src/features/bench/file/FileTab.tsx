@@ -47,27 +47,32 @@ export function FileTab(props: FileProps) {
   const isShown = data.kind !== "other" || inside !== undefined || media !== undefined
   const saving = { sessionId: session.id, path, file: read }
   const limit = tooLarge(data)
+  const end = (
+    <>
+      {/* A session that is a terminal has nobody to tell. */}
+      {session.agent !== undefined && <AddToContext sessionId={session.id} path={path} />}
+      {props.end}
+    </>
+  )
+  if (data.kind === "text" && !inside)
+    return (
+      <TextFile
+        {...{ ...props, end, there: saving }}
+        text={draft?.text ?? data.text}
+        editing={editing}
+        note={data.cut && ["Only the first 1 MB is shown", limit].filter(Boolean).join(". ")}
+      />
+    )
   const file = {
     ...props,
     end: (
       <>
         {isShown && <OpenWith {...saving} />}
         {isShown && <SaveFile {...saving} />}
-        {/* A session that is a terminal has nobody to tell. */}
-        {session.agent !== undefined && <AddToContext sessionId={session.id} path={path} />}
-        {props.end}
+        {end}
       </>
     ),
   }
-  if (data.kind === "text" && !inside)
-    return (
-      <TextFile
-        {...file}
-        text={draft?.text ?? data.text}
-        editing={editing}
-        note={data.cut && ["Only the first 1 MB is shown", limit].filter(Boolean).join(". ")}
-      />
-    )
   const instead = (why: string | undefined) => (
     <Empty title={why ?? limit ?? ""} detail={why ? limit : undefined} sticker={fileSticker(path)}>
       <div className="flex max-w-full flex-wrap justify-center gap-2">

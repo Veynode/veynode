@@ -23,16 +23,19 @@ import {
   MonitorIcon,
   Trash2Icon,
 } from "lucide-react"
-import { type ReactNode, useEffect } from "react"
+import { type ReactNode, useEffect, useRef } from "react"
 
 import { useNodes } from "../../../data/node"
 import { isPlaceHeld, type Place, placeKey } from "../../../data/nodes"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
+import { Divider } from "../../../shell/Divider"
 import { isMac } from "../../../shell/shortcuts"
 import { tell } from "../../../shell/tell"
+import { useOneStop } from "../../../shell/use-one-stop"
 import { useFollowed } from "../queries"
 import { dropsAt, heldFromAtom, isHeldAtom, type Taker, takesAt } from "./held"
 import { canBrowse, placesQuery } from "./queries"
+import { PLACES, placesWideAtom } from "./shown"
 import { placeOf, toTrash } from "./transfer"
 import { homeOf, nameOf, recentFolders, type Spot } from "./where"
 
@@ -44,30 +47,49 @@ type Go = (to: Folder) => void
 export type Opens = { inTab: Go; beside: Go | undefined }
 
 /** The folders chats were in last, on the computers that can show theirs. */
-export function useProjects(): { place: Place; path: string }[] {
+export function useProjects(most = MOST_PROJECTS): Folder[] {
   const { places, sessions } = useNodes()
   const chats = sessions.flatMap((session: Session) => {
     const on = places.find(({ node }) => node.has(session.id))
     return on && canBrowse(on) ? [{ on, session }] : []
   })
-  return recentFolders(chats, homeOf, MOST_PROJECTS).map(({ on, path }) => ({ place: on, path }))
+  return recentFolders(chats, homeOf, most).map(({ on, path }) => ({ place: on, path }))
 }
 
 /** Once opened a computer stays so, in every tab: no row moves away from under the pointer. */
 const openedAtom = atom<readonly string[]>([])
 
+/** Where the window is narrow the folder comes first. */
+const widthOf = (px: number) => `min(${px}px, max(${PLACES.least}px, 100% - ${PLACES.rest}px))`
+
 /** Beside the folder: where the person may want to go, or drop something. */
-export function Places({ at, onGo, opens }: { at: Spot | undefined; onGo: Go; opens: Opens }) {
+export function Places({
+  at,
+  project,
+  onGo,
+  opens,
+}: {
+  at: Spot | undefined
+  /** Of the chat they are beside: it comes first. */
+  project: Folder | undefined
+  onGo: Go
+  opens: Opens
+}) {
   const { places } = useNodes()
-  const projects = useProjects()
+  const others = useProjects().filter((one) => one.place !== project?.place || one.path !== project.path)
+  const isHome = project && project.path === homeOf(project.place)
+  const projects = project && !isHome && canBrowse(project.place) ? [project, ...others] : others
   const [opened, setOpened] = useAtom(openedAtom)
   const current = at?.on
   useEffect(() => {
     if (current !== undefined) setOpened((all) => (all.includes(current) ? all : [...all, current]))
   }, [current, setOpened])
   const isAt = (place: Place, path: string | undefined) => at?.on === placeKey(place) && at.path === path
-  return (
-    <nav data-part="places" data-scrolls="" aria-label="Places">
+  const nav = useRef<HTMLElement>(null)
+  const [wide, setWide] = useAtom(placesWideAtom)
+  const stop = useOneStop("y")
+  const list = (
+    <nav ref={nav} data-part="places" data-scrolls="" aria-label="Places" style={{ width: widthOf(wide) }} {...stop}>
       {projects.length > 0 && <h2>Projects</h2>}
       {projects.map(({ place, path }) => (
         <PlaceRow
@@ -104,6 +126,26 @@ export function Places({ at, onGo, opens }: { at: Spot | undefined; onGo: Go; op
       })}
       <TrashDrop />
     </nav>
+  )
+  return (
+    <>
+      {list}
+      <Divider
+        label="Resize places"
+        upright
+        shareAt={({ clientX }) => {
+          const room = nav.current?.parentElement
+          if (!nav.current || !room) return undefined
+          const most = Math.min(PLACES.most, room.clientWidth - PLACES.rest)
+          return Math.round(Math.max(PLACES.least, Math.min(most, clientX - nav.current.getBoundingClientRect().left)))
+        }}
+        onDraw={(px) => {
+          if (nav.current) nav.current.style.width = widthOf(px)
+        }}
+        onShare={setWide}
+        onReset={() => setWide(PLACES.usual)}
+      />
+    </>
   )
 }
 
@@ -172,6 +214,7 @@ function PlaceRow({
     <button
       type="button"
       data-part="place"
+      tabIndex={-1}
       data-inside={isInside ? "" : undefined}
       title={title}
       aria-current={isCurrent ? "location" : undefined}
@@ -199,11 +242,24 @@ function PlaceRow({
 }
 
 /** Where there is no room for those beside the folder: the computer it is on with its disks, and the others to go to. */
-export function ComputerMenu({ at, onGo }: { at: Place; onGo: Go }) {
+export function ComputerMenu({
+  at,
+  path: here,
+  project,
+  onGo,
+}: {
+  at: Place
+  path: string
+  /** Of the chat it is beside: the way back there. */
+  project: Folder | undefined
+  onGo: Go
+}) {
   const { places } = useNodes()
   const { data } = useQuery(placesQuery(at))
   const disks = data?.disks ?? []
-  if (places.length < 2 && disks.length === 0) return null
+  const isThere = project && ((project.place === at && project.path === here) || project.path === homeOf(project.place))
+  const back = isThere ? undefined : project
+  if (places.length < 2 && disks.length === 0 && !back) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -221,6 +277,15 @@ export function ComputerMenu({ at, onGo }: { at: Place; onGo: Go }) {
         <ChevronDownIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-52">
+        {back && (
+          <>
+            <DropdownMenuItem onClick={() => onGo(back)}>
+              <Sticker kind="folder" size={20} flat={false} />
+              <span className="min-w-0 truncate">{nameOf(back.path)}</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
         <DropdownMenuRadioGroup value={placeKey(at)}>
           {places.map((place) => {
             const home = homeOf(place)

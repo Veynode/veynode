@@ -325,13 +325,16 @@ export class SessionStore {
   }
 
   /** Gives a new session the log of another one, with what that names: the pages of Apps and their state, and what was sent. */
-  copy(from: string, to: string, log: string): void {
+  copy(from: string, to: string, log: Iterable<string>): void {
     for (const name of ["views", "app-states"]) {
       const folder = join(this.#folder, from, name);
       if (existsSync(folder)) cpSync(folder, join(this.#folder, to, name), { recursive: true });
     }
     cpSync(this.filesOf(from), this.filesOf(to), { recursive: true });
-    replaceFile(this.logOf(to), log.replaceAll(`/files/${from}/`, `/files/${to}/`));
+    const renamed = function* () {
+      for (const piece of log) yield piece.replaceAll(`/files/${from}/`, `/files/${to}/`);
+    };
+    replaceFile(this.logOf(to), renamed());
   }
 
   /** What a chat brings from another computer: its log, and the files that names. */

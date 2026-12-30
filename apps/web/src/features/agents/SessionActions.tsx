@@ -54,8 +54,7 @@ export function useSessionActions({ replace = false } = {}) {
     rename: open("rename"),
     changeAgent: open("chat-agent"),
     continueOn: open("continue-on"),
-    /** Of a terminal: a chat has its agent's. */
-    changeIcon: open("terminal-icon"),
+    changeIcon: open("session-icon"),
     /**
      * Of a chat: in a terminal nobody knows what an agent wrote. Only in the app from the Microsoft Store, whose policy
      * 11.16 wants it of apps with generative AI.
@@ -80,6 +79,7 @@ export function SessionMenuItems({ session, onRename }: { session: Session; onRe
   return (
     <>
       <DropdownMenuItem onClick={onRename}>{NAMES.rename}</DropdownMenuItem>
+      <DropdownMenuItem onClick={() => changeIcon(session)}>{NAMES.icon}</DropdownMenuItem>
       {pin && <DropdownMenuItem onClick={pin.change}>{pin.isPinned ? NAMES.unpin : NAMES.pin}</DropdownMenuItem>}
       {openWindow && <DropdownMenuItem onClick={openWindow}>{NAMES.window}</DropdownMenuItem>}
       {find && <DropdownMenuItem onClick={find}>{NAMES.find}</DropdownMenuItem>}
@@ -99,9 +99,6 @@ export function SessionMenuItems({ session, onRename }: { session: Session; onRe
             </DropdownMenuRadioGroup>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
-      )}
-      {session.agent === undefined && (
-        <DropdownMenuItem onClick={() => changeIcon(session)}>{NAMES.icon}</DropdownMenuItem>
       )}
       {duplicate && (
         <DropdownMenuItem disabled={duplicate.isBusy} onClick={duplicate.start}>

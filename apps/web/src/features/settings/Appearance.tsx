@@ -1,3 +1,4 @@
+import { EDITORS_SINCE } from "@veynode/protocol"
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle, PageRow, RadioGroup, RadioGroupItem } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { AppWindowIcon, GaugeIcon, KeyboardIcon, MonitorIcon, MoonIcon, PaletteIcon, SunIcon } from "lucide-react"
@@ -6,6 +7,7 @@ import { useNode } from "../../data/node"
 import { useAppNavigator } from "../../navigation"
 import { installWay, isIos } from "../../shell/install"
 import { type Accent, accentAtom, accents, type Theme, themeAtom } from "../../shell/theme"
+import { EditorRows } from "./EditorRows"
 import { Row, Rows } from "./Rows"
 import { TerminalRows } from "./TerminalRows"
 
@@ -17,9 +19,10 @@ const themes = [
 
 const nameOf = (accent: Accent) => accent.charAt(0).toUpperCase() + accent.slice(1)
 
-/** How Veynode looks in this browser, and its terminals everywhere. */
+/** How Veynode looks in this browser, and its files and terminals everywhere. */
 export function Appearance() {
   const stack = useAppNavigator()
+  const { status, protocol } = useNode()
   const [chosenTheme, setTheme] = useAtom(themeAtom)
   const [chosenAccent, setAccent] = useAtom(accentAtom)
   return (
@@ -63,7 +66,12 @@ export function Appearance() {
           </RadioGroup>
         </Row>
       </Rows>
-      {useNode().status === "online" && <TerminalRows />}
+      {status === "online" && (
+        <>
+          {protocol >= EDITORS_SINCE && <EditorRows />}
+          <TerminalRows />
+        </>
+      )}
       {installWay() && (
         <Rows>
           <PageRow

@@ -1,6 +1,6 @@
 import { createContext } from "react"
 
-import { type Arrangement, moveOver, panesOf, type Side, splitOff } from "./split"
+import { type Arrangement, moveOver, panesOf, paneWith, type Side, splitOff } from "./split"
 
 /** Next to a pane: a new one on that side of it, or, without a side, another one that is there. */
 export type Beside = { pane: number; side?: Side }
@@ -14,8 +14,18 @@ export function besideOf({ layout }: Arrangement, pane: number, sides: readonly 
   return next === undefined || next === pane ? undefined : { pane: next }
 }
 
-export const putBeside = (now: Arrangement, tab: string, { pane, side }: Beside): Arrangement =>
-  side ? splitOff(now, tab, pane, side) : moveOver(now, tab, pane)
+/** `joins`: it stays where it is seen together with this pane already, and else comes to one that is there. */
+export function putBeside(now: Arrangement, tab: string, { pane, side }: Beside, joins = false): Arrangement {
+  if (!side) return moveOver(now, tab, pane)
+  if (!joins) return splitOff(now, tab, pane, side)
+  const there = paneWith(now, tab)
+  if (there && there.id !== pane) return now
+  const next = besideOf(now, pane, [])
+  return next ? moveOver(now, tab, next.pane) : splitOff(now, tab, pane, side)
+}
 
-/** For what is in a tab: puts another tab, by its id, next to it. Undefined where there is no room, as on a phone. */
-export const BesideContext = createContext<((tabId: string) => void) | undefined>(undefined)
+/** Another tab, by its id: puts it next to this one, or says whether it is in another pane. `joins`: as in `putBeside`. */
+export type Besides = { put: (tabId: string, joins?: boolean) => void; has: (tabId: string) => boolean }
+
+/** For what is in a tab. Undefined where there is no room for one next to it, as on a phone. */
+export const BesideContext = createContext<Besides | undefined>(undefined)

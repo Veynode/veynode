@@ -3287,6 +3287,65 @@ test("a terminal goes to Global with its shell, and one that starts there is in 
   }
 });
 
+test.each(["empty", "a terminal"])(
+  "a session that began as %s gets a chat, and its shell goes on in a tab",
+  async (began) => {
+    const shell = process.env.SHELL ?? LINE_SHELL;
+    process.env.SHELL = LINE_SHELL;
+    try {
+      const page = await browser();
+      const isEmpty = began === "empty";
+      const { id: sessionId, title } = await page.ask(isEmpty ? "session/open_empty" : "terminal/create", {
+        cwd: home,
+      });
+      expect(title).toBe(isEmpty ? "New session" : "Terminal");
+      const { state } = await page.ask("session/open", { sessionId, after: 0 });
+      const tabId = isEmpty ? await page.ask("bench/open", { sessionId, kind: "terminal" }) : state.terminal!.id;
+      const grid = { cols: 200, rows: 30 };
+      await page.ask("terminal/open", { sessionId, tabId, channel: 1, after: 0, ...grid });
+      page.type(1, "kept=still\n");
+      if (isEmpty) expect((await browser()).hello.sessions).toMatchObject([{ onlyTabs: { first: "terminal" } }]);
+      // The agent is chosen in a blank tab, which is not left over.
+      await page.ask("bench/open", { sessionId, kind: "blank" });
+      await page.ask("session/agent", { sessionId, agent: "fake" });
+      page.type(1, "echo $kept here\n");
+      await page.prints(1, "still here");
+      const now = await page.ask("session/open", { sessionId, after: 0 });
+      expect(now.state.bench.tabs).toMatchObject([{ id: tabId, kind: "terminal", title: "Terminal" }]);
+      await page.ask("session/prompt", { sessionId, prompt: text("look at it") });
+      await page.entry("turn_end");
+      page.close();
+      await node.stop();
+      node = start();
+      const later = await browser();
+      const [session, ...others] = later.hello.sessions;
+      expect(others).toEqual([]);
+      expect(session).toMatchObject({ id: sessionId, agent: "fake", title: "look at it" });
+      expect(session).not.toHaveProperty("onlyTabs");
+      await later.ask("terminal/open", { sessionId, tabId, channel: 1, after: 0, ...grid });
+      later.type(1, "echo $kept there\n");
+      await later.prints(1, "still there");
+    } finally {
+      process.env.SHELL = shell;
+    }
+  },
+);
+
+test("an agent that is added to a terminal without a folder does not work in the home folder", async () => {
+  const { ask } = await browser();
+  const { id: sessionId, cwd } = await ask("terminal/create", {});
+  await ask("session/agent", { sessionId, agent: "fake" });
+  const [session] = (await browser()).hello.sessions;
+  expect(session).toMatchObject({ agent: "fake", noFolder: true });
+  expect(session!.cwd).not.toBe(cwd);
+  // The shell stays where it is, also if it starts anew.
+  expect((await ask("session/open", { sessionId, after: 0 })).state.bench.tabs).toMatchObject([{ cwd }]);
+  // Nothing was said in it yet, and it is still there.
+  await node.stop();
+  node = start();
+  expect((await browser()).hello.sessions).toMatchObject([{ id: sessionId, agent: "fake", cwd: session!.cwd }]);
+});
+
 test("a session can be a terminal that starts an agent's own program once, and is there after a restart", async () => {
   const shell = process.env.SHELL ?? LINE_SHELL;
   process.env.SHELL = LINE_SHELL;

@@ -1,8 +1,10 @@
-import { useStackState } from "@veynode/navigation/react"
+import type { Session } from "@veynode/protocol"
+import { useMode, useStackState } from "@veynode/navigation/react"
 import { useMediaQuery } from "@veynode/ui"
 import { getDefaultStore, useAtomValue } from "jotai"
 import { useCallback, useEffect } from "react"
 
+import { nodes, useAnySession } from "../../data/node"
 import { isBench, isSession, sessionPages, useAppNavigator } from "../../navigation"
 import { orElse, savedAtom } from "../../shell/use-saved"
 
@@ -20,21 +22,38 @@ export function useOpenSession(): string | undefined {
   return page && isSession(page) ? page.params.sessionId : undefined
 }
 
-/** The address of a session. The bench stays as it is from one to the next: open, or closed. */
-export function useSessionLink(): (sessionId: string) => string {
+type Linked = Pick<Session, "id" | "onlyTabs">
+
+/** It has no chat and no terminal of its own: where there is room for it, its bench is the page. */
+const hasOnlyTabs = (session: string | Linked) =>
+  typeof session === "string"
+    ? nodes.of(session).view.sessions.some(({ id, onlyTabs }) => id === session && onlyTabs !== undefined)
+    : session.onlyTabs !== undefined
+
+/**
+ * The address of a session. The bench stays as it is from one to the next: open, or closed. What is drawn gives the
+ * session itself: its address is another one once an empty session has a chat.
+ */
+export function useSessionLink(): (session: string | Linked) => string {
   const navigator = useAppNavigator()
   const room = useRoom()
   const { stack } = useStackState()
+  const wide = useMode() === "split"
+  const from = useOpenSession()
+  // Its bench is always open, which says nothing of the next one.
+  const isFromTabs = useAnySession(from ?? "")?.onlyTabs !== undefined
   // On a phone it is the same function whatever is open: with another one the whole list is drawn again.
-  const inSession = useOpenSession() !== undefined && room
+  const inSession = from !== undefined && room && !isFromTabs
   const benchOpen = room && stack.some(isBench)
   return useCallback(
-    (sessionId) => {
+    (session) => {
       // Read when it is needed: a list of chats is not drawn again each time the bench opens or closes.
-      const open = room && (inSession ? benchOpen : getDefaultStore().get(benchOpenAtom))
-      return navigator.href(open ? sessionPages.bench : sessionPages.session, { sessionId })
+      const open = hasOnlyTabs(session) ? wide : room && (inSession ? benchOpen : getDefaultStore().get(benchOpenAtom))
+      return navigator.href(open ? sessionPages.bench : sessionPages.session, {
+        sessionId: typeof session === "string" ? session : session.id,
+      })
     },
-    [navigator, room, inSession, benchOpen],
+    [navigator, room, wide, inSession, benchOpen],
   )
 }
 

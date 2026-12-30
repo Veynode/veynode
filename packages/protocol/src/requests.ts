@@ -4,7 +4,7 @@ import { accountEmail, provider } from "./account";
 import { MOST_APP_TOOLS, MOST_VIEW_STATE, OWN_APPS, viewStateSize } from "./apps";
 import { LONGEST_COPY } from "./channels";
 import { COMPUTER_PERMISSIONS } from "./computer-use";
-import { type Config, PREVENT_SLEEP, SYNC_SINCE, TERMINAL_THEMES } from "./config";
+import { type Config, PREVENT_SLEEP, SYNC_SINCE } from "./config";
 import { MOST_GIVEN, SAME_NAMES } from "./disk";
 import type { PushAddress } from "./notices";
 import { scheduledConfig } from "./scheduled";
@@ -34,6 +34,13 @@ const promptContent = z.discriminatedUnion("type", [
 export type PromptContent = z.infer<typeof promptContent>;
 
 const prompt = z.array(promptContent).min(1);
+
+/** `agent`: its own program is started in it. `wsl`: the shell of that Linux, one of `terminal/wsl`. Without `cwd`: home. */
+const terminalStart = z.object({
+  agent: z.string().optional(),
+  cwd: z.string().optional(),
+  wsl: z.string().min(1).max(200).optional(),
+});
 
 const answer = z.discriminatedUnion("kind", [
   /** One of a permission request's options. */
@@ -150,11 +157,13 @@ const changedConfig = z.union([
   z.object({ url: serverUrl, headers: changedPairs }),
 ]);
 
+const themeName = z.string().min(1).max(200);
 const terminalConfig = z.object({
-  theme: z.enum(TERMINAL_THEMES),
+  theme: themeName,
   fontFamily: z.string().min(1).max(200),
   fontSize: z.number().min(8).max(32),
 });
+const editorConfig = z.object({ theme: themeName });
 /** However it is written, what is kept is the name that a page's host is compared with. */
 const site = z
   .string()
@@ -176,6 +185,7 @@ const computerName = z.string().trim().min(1).max(100);
 /** What the person sets, in Settings or by hand in `config.json`. A new one is a line here, in `Config` and in its default. */
 export const settings = z.object({
   terminal: terminalConfig,
+  editor: editorConfig,
   computerUse: z.boolean(),
   windowShots: z.boolean(),
   taskbar: z.boolean(),
@@ -567,9 +577,12 @@ const requestSchemas = {
   "session/configure": z.object({ sessionId, configId: z.string(), value: setting }),
   /**
    * Another agent goes on with the session, which has no turn then. It hears what it has not seen of the conversation
-   * with the next prompt.
+   * with the next prompt. One without an agent gets its first, and keeps its tabs: its own terminal is the first of them
+   * then. Since `EMPTY_SESSIONS_SINCE`.
    */
   "session/agent": z.object({ sessionId, agent: z.string() }),
+  /** One with nothing in it yet, in the list at once: see `Session.onlyTabs`. Without `cwd` in a folder of its own. */
+  "session/open_empty": z.object({ cwd: z.string().optional() }),
   /** From then on it keeps this title, whatever its agent would call it. */
   "session/rename": z.object({ sessionId, title: z.string().trim().min(1).max(200) }),
   /** What its agent would call it now, by what was said in it. It changes nothing, and takes some seconds. */
@@ -613,8 +626,19 @@ const requestSchemas = {
     z.object({ sessionId, kind: z.literal("desktop"), instead }),
     /** The screen of another computer, beside a chat. */
     z.object({ sessionId, kind: z.literal("screen"), of: sessionId, name: z.string().max(200), instead }),
-    /** `chosen`: the person found it in a `disk` tab, so it is read wherever it is. Since `BROWSES_SINCE`. */
-    z.object({ sessionId, kind: z.literal("file"), path: z.string().min(1), chosen: z.boolean().optional(), instead }),
+    /**
+     * `chosen`: the person found it in a `disk` tab, so it is read wherever it is. Since `BROWSES_SINCE`. `preview`: it
+     * comes into the one tab of files that are only looked at, unless it has a tab. Asked for without, that tab is the
+     * file's own from then on. Since `PREVIEWS_SINCE`.
+     */
+    z.object({
+      sessionId,
+      kind: z.literal("file"),
+      path: z.string().min(1),
+      chosen: z.boolean().optional(),
+      preview: z.boolean().optional(),
+      instead,
+    }),
     z.object({ sessionId, kind: z.literal("disk"), path: diskPath, of: device.optional(), instead }),
     /**
      * Each is a new one, but not for a page that has a tab. Without `url` the person says it there. `engine`: as the tab
@@ -644,7 +668,8 @@ const requestSchemas = {
     }),
     /**
      * `for`: what lets Veynode's own browser start stands behind the prompt, for the person to run. `signsInTo`: the
-     * own program of that agent signs in there at once, as a `Failure` says it can.
+     * own program of that agent signs in there at once, as a `Failure` says it can. `start`: where it begins and what is
+     * started in it, as with `terminal/create`. Since `TERMINAL_TABS_SINCE`.
      */
     z.object({
       sessionId,
@@ -652,6 +677,7 @@ const requestSchemas = {
       instead,
       for: z.literal("browser").optional(),
       signsInTo: z.string().optional(),
+      start: terminalStart.optional(),
     }),
     z.object({ sessionId, kind: z.literal("chat"), instead, prompt: prompt.optional() }),
   ]),
@@ -672,14 +698,10 @@ const requestSchemas = {
   /** Takes a tab to another session, or to Global or from there, with what runs in it. Only one that `canSend`. */
   "bench/send": z.object({ sessionId, tabId: z.string(), to: sessionId }),
   /**
-   * A session that is a terminal, in the list from the start. `agent`: its own program is started in it. Without `cwd`
-   * it is in the home folder. `wsl`: the shell of that Linux, one of `terminal/wsl`.
+   * A session that is a terminal, in the list from the start. On the page New the person chooses
+   * between this and a tab of Global (`start` of `bench/open`).
    */
-  "terminal/create": z.object({
-    agent: z.string().optional(),
-    cwd: z.string().optional(),
-    wsl: z.string().min(1).max(200).optional(),
-  }),
+  "terminal/create": terminalStart,
   /** Which Linux systems a Windows computer has in WSL. */
   "terminal/wsl": z.object({}),
   /**
@@ -896,6 +918,7 @@ const requestSchemas = {
   "config/set": settings
     .extend({
       terminal: terminalConfig.partial(),
+      editor: editorConfig.partial(),
       web: webConfig.partial(),
       icon: chosenIcon.nullable(),
       name: computerName.nullable(),
@@ -927,6 +950,13 @@ const requestSchemas = {
   "microphone/change": z.object({ step: z.enum(["install", "load", "remove"]) }),
   /** Opens the page of the system's settings where the person chooses the speakers, on that computer. */
   "microphone/settings": z.object({}),
+  /** The person's own themes for files, as VS Code has them, in the folder `themes` beside `config.json`. Since 136. */
+  "editor/themes": z.object({}),
+  "editor/theme": z.object({ name: z.string().min(1).max(200) }),
+  /** The editors that are installed on that computer. */
+  "editor/programs": z.object({}),
+  /** Opens a file or a folder in one of them, on that computer. */
+  "editor/open": z.object({ id: z.string().min(1).max(40), path: diskPath }),
   /** Whether macOS lets the agents and terminals of this computer at every file. */
   "disk/status": z.object({}),
   /**

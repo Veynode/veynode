@@ -135,6 +135,7 @@ export type Results = {
   "session/secret": null;
   "session/configure": null;
   "session/agent": null;
+  "session/open_empty": Session;
   "session/rename": null;
   "session/suggest_title": string;
   "session/archive": null;
@@ -212,6 +213,10 @@ export type Results = {
   "microphone/status": DesktopMicrophone | null;
   "microphone/change": DesktopMicrophone | null;
   "microphone/settings": null;
+  "editor/themes": { folder: string; themes: EditorThemeFile[] };
+  "editor/theme": EditorTheme;
+  "editor/programs": EditorProgram[];
+  "editor/open": null;
   "disk/status": DiskAccess | null;
   /** null: there is no connection to it. */
   "computer/route": Route | null;
@@ -410,6 +415,11 @@ export type DesktopShown = {
 export type DesktopHeld = { paths: string[]; folders: string[] };
 /** A window there, for a picture of it. */
 export type DesktopWindow = { id: string; app: string; title: string };
+/** `changed`: when, in ms. `problem`: why it cannot be used. */
+export type EditorThemeFile = { name: string; changed: number; problem?: string | undefined };
+/** What is used of a theme of VS Code. `tokenColors` is only looked at by what colours the code. */
+export type EditorTheme = { type: "light" | "dark"; colors: Record<string, string>; tokenColors: object[] };
+export type EditorProgram = { id: string; name: string };
 /** An app that is installed there. `runs`: it is open now. */
 export type DesktopApp = { id: string; name: string; runs: boolean };
 /** `data` is base64. */

@@ -44,7 +44,7 @@ export function install(folder: string, download: Download): Promise<InstalledPr
     }
     const bytes = await bytesAt(new URL(download.url));
     if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== download.sha256)
-      throw new Error("What was downloaded is not what the registry of agents says");
+      throw new Error("What was downloaded is not what its makers published");
     const program = inside(at, download.program);
     if (isPacked(bytes)) await unpack(at, bytes);
     else {

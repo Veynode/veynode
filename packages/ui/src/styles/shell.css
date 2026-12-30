@@ -41,7 +41,12 @@
      keyboard up it can be higher than its place. wterm writes a height on it as well. */
   height: var(--shell-height, 100%) !important;
   contain: size layout; /* for a program that changes a line of a full screen: laid out in here, not from the page's top */
-  padding: 4px 6px 4px 20px;
+  /* Its end rests above the edge, and what is over it scrolls through that room. A low one gives less of it, and on a
+     phone there are its keys. */
+  padding: 4px 6px max(4px, var(--shell-foot, 0px)) 20px;
+  @media (pointer: fine) {
+    --shell-foot: min(var(--term-row-height) * 2, 8cqh);
+  }
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-gutter: stable;

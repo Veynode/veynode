@@ -41,3 +41,8 @@ test("leaves to the menu of the window what that has", () => {
   expect(deedOf(press("k", "KeyK", "ms"), true, true)).toBeUndefined()
   expect(deedOf(press("b", "KeyB", "m"), true, true)).toBe("sidebar")
 })
+
+test("leaves to a browser the keys that only the window can have", () => {
+  expect(deedOf(press("w", "KeyW", "m"), true, false)).toBeUndefined()
+  expect(deedOf(press("t", "KeyT", "c"), false, false)).toBeUndefined()
+})

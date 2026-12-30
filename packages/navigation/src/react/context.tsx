@@ -14,6 +14,7 @@ import type { Entry, OverlayEntry } from "../match";
 import type { Navigator, StackState } from "../navigator";
 import { installKeyboard, type KeyboardOptions } from "@veynode/keyboard";
 import { Ahead } from "./ahead";
+import { holdFirstEntry } from "./first-entry";
 import { Moves } from "./moves";
 
 /** What a route's `view` should be for the React views: a component that gets its entry. */
@@ -66,6 +67,7 @@ export function StackProvider(props: StackProviderProps): ReactNode {
   const state = useSyncExternalStore(moves.subscribe, moves.get, moves.get);
   const keyboard = props.keyboard;
   useEffect(() => (keyboard === false ? undefined : installKeyboard(keyboard)), [keyboard]);
+  useEffect(() => holdFirstEntry(props.navigator), [props.navigator]);
   const titleOf = props.title;
   useEffect(() => {
     if (titleOf === false || typeof document === "undefined") return;

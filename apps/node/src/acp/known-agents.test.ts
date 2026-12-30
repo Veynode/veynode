@@ -167,7 +167,7 @@ test("a download with something else in it is not installed", async () => {
     install(join(folder, "1.0.0"), { kind: "file", url: server.url.href, sha256, program, args: [], env: {} });
   const right = new Bun.CryptoHasher("sha256").update("#!/bin/sh\n").digest("hex");
   try {
-    await expect(file("0".repeat(64))).rejects.toThrow("not what the registry");
+    await expect(file("0".repeat(64))).rejects.toThrow("not what its makers published");
     await expect(file(right, "../../out")).rejects.toThrow("not in what was downloaded");
     expect(existsSync(join(folder, "1.0.0"))).toBe(false);
     await file(right);

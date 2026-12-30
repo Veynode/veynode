@@ -1,6 +1,8 @@
 import { bringPlace, uncovered, useGoTo } from "@veynode/chat"
 import { folded } from "@veynode/protocol/search"
 import { DRAWN_AHEAD, type VirtualListHandle } from "@veynode/virtual-list"
+import { Button, Input } from "@veynode/ui"
+import { ReplaceIcon } from "lucide-react"
 import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { FindBar } from "../../../shell/FindBar"
@@ -36,6 +38,8 @@ type FindInFileProps = {
   asked: number
   /** The lines are a field, which has the focus next. */
   isEdited: boolean
+  /** Only where the lines can take it. */
+  onReplace?: ((places: PlaceInFile[], by: string) => void) | undefined
   /** `at`: the place it was at last, in lines. */
   onClose: (at?: PlaceInFile) => void
 }
@@ -44,7 +48,12 @@ type FindInFileProps = {
  * What floats over the start of a text covers nothing for good: there is room above the first line to scroll to. What the
  * reader sees stays where it is.
  */
-function useRoomAbove({ area, list, showsLines }: Pick<FindInFileProps, "area" | "list" | "showsLines">) {
+function useRoomAbove({
+  area,
+  list,
+  showsLines,
+  isTwo,
+}: Pick<FindInFileProps, "area" | "list" | "showsLines"> & { isTwo: boolean }) {
   useLayoutEffect(() => {
     const view = area.current
     if (!view) return
@@ -53,7 +62,8 @@ function useRoomAbove({ area, list, showsLines }: Pick<FindInFileProps, "area" |
       const drawn = [...view.querySelectorAll(`[data-row]:not(${DRAWN_AHEAD})`)]
       const seen = drawn.find((row) => row.getBoundingClientRect().bottom > top) ?? view.firstElementChild
       const before = seen ? topOf(seen) : 0
-      view.toggleAttribute("data-find-room", isThere)
+      if (isThere) view.setAttribute("data-find-room", isTwo ? "two" : "")
+      else view.removeAttribute("data-find-room")
       if (!seen) return
       const up = topOf(seen) - before
       const rows = list.current
@@ -67,12 +77,12 @@ function useRoomAbove({ area, list, showsLines }: Pick<FindInFileProps, "area" |
     }
     change(true)
     return () => change(false)
-  }, [area, list, showsLines])
+  }, [area, list, showsLines, isTwo])
 }
 
 /** Looks for these very letters in a file. In lines it goes by the text, and in Markdown by what is drawn of it. */
-export function FindInFile({ file, showsLines, area, list, asked, isEdited, onClose }: FindInFileProps) {
-  useRoomAbove({ area, list, showsLines })
+export function FindInFile({ file, showsLines, area, list, asked, isEdited, onReplace, onClose }: FindInFileProps) {
+  useRoomAbove({ area, list, showsLines, isTwo: onReplace !== undefined })
   const [text, setText] = useState("")
   const [settled, setSettled] = useState("")
   useEffect(() => {
@@ -142,10 +152,27 @@ export function FindInFile({ file, showsLines, area, list, asked, isEdited, onCl
     setDrawn(ranges.length)
     goTo(nextIn(ranges, top, before instanceof Range && isSeen(before) ? before : undefined))
   })
+  const [by, setBy] = useState("")
+  /** It gets the focus after a replacement: with no more of them the buttons are disabled, and one with it loses it. */
+  const byField = useRef<HTMLInputElement>(null)
+  /** One was replaced: once the file is as it is now, the next one is shown. */
+  const goesOn = useRef(false)
+  const replace = () => {
+    const place = settled === text ? inLines?.places[at] : undefined
+    if (!place) return
+    last.current = { line: place.line, from: place.from + by.length }
+    goesOn.current = true
+    onReplace?.([place], by)
+    byField.current?.focus()
+  }
   // Lines that came or went above it have moved it.
   const changed = useEffectEvent(() => {
     const before = last.current
-    if (inLines && before && "line" in before) setChosen(firstFrom(inLines.places, before))
+    if (!inLines || !before || !("line" in before)) return
+    const next = firstFrom(inLines.places, before)
+    if (goesOn.current && inLines.places.length > 0) goTo(next)
+    else setChosen(next)
+    goesOn.current = false
   })
   useEffect(() => changed(), [inLines])
   /** The file as it was when these letters were typed. */
@@ -200,6 +227,49 @@ export function FindInFile({ file, showsLines, area, list, asked, isEdited, onCl
         asked={asked}
         passesFocus={isEdited}
       />
+      {onReplace && (
+        <form
+          className="mt-1 flex h-10 items-center gap-1 rounded-(--corner-panel) bg-popover pr-1.5 pl-3 shadow-(--shadow-float)"
+          onSubmit={(e) => {
+            e.preventDefault()
+            replace()
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" || e.nativeEvent.isComposing) return
+            e.preventDefault()
+            onClose(inLines?.places[at])
+          }}
+        >
+          <ReplaceIcon aria-hidden className="size-4 flex-none text-muted-foreground" />
+          <Input
+            ref={byField}
+            data-bare=""
+            autoComplete="off"
+            spellCheck={false}
+            aria-label="Replace with"
+            placeholder="Replace with"
+            className="flex-1 border-0 bg-transparent px-1.5 [--control:36px] md:text-sm"
+            value={by}
+            onChange={(e) => setBy(e.target.value)}
+          />
+          <Button type="submit" variant="ghost" size="sm" disabled={!sought || count === 0}>
+            Replace
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            // Of more than are counted it would leave some out.
+            disabled={!sought || count === 0 || settled !== text || inLines?.more === true}
+            onClick={() => {
+              if (inLines) onReplace(inLines.places, by)
+              byField.current?.focus()
+            }}
+          >
+            All
+          </Button>
+        </form>
+      )}
     </div>
   )
 }

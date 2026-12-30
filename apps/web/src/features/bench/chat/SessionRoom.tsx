@@ -49,7 +49,7 @@ import { NotConnected } from "../../../shell/NotConnected"
 import { newsOf } from "../../../shell/reach"
 import { tell } from "../../../shell/tell"
 import { useOpenFile } from "../use-open-file"
-import { useBringTab, useOpenTab } from "../use-tabs"
+import { useBringTab, useShowFolder } from "../use-tabs"
 import { shownItemAtom, useTaskActions, useTaskChats } from "../use-tasks"
 import { useUsing } from "./use-using"
 import { useAtWorkBeside } from "./use-at-work"
@@ -91,10 +91,12 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
   const { status, agents, removedAgents } = place.view
   const readable = useOfSession(sessionId, (view) => view.readable)
   const loaded = useOfSession(sessionId, (view) => view.loaded)
-  // One that waited is read in the middle of the work.
+  // One that waited is read in the middle of the work. One that was just sent is in the talk before it is in the log.
   const turn = useOfSession(
     sessionId,
-    ({ timeline }) => timeline.items.findLast((item) => item.kind === "prompt" && !item.waited)?.id,
+    ({ timeline, coming }) =>
+      (timeline.cut ? undefined : coming.at(-1)?.id) ??
+      timeline.items.findLast((item) => item.kind === "prompt" && !item.waited)?.id,
   )
   const gone = isGone(place)
   const showsTalk = (readable && (loaded || status !== "outdated")) || status === "online"
@@ -188,7 +190,7 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
       })
     }
   }
-  const openTab = useOpenTab(beside)
+  const showFolder = useShowFolder(beside)
   const openFile = useOpenFile(session, session.parentSessionId)
   const openSteps = useOpenSteps(sessionId)
   const systemAt = useSystemAt(place)
@@ -264,7 +266,7 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
                   onConfigure={onConfigure}
                   onForget={(appId) => note.mutate({ sessionId, appId, text: null })}
                   // What is chosen there goes to the chat the tab belongs to.
-                  onFolder={isSide ? undefined : () => openTab({ kind: "files" })}
+                  onFolder={isSide ? undefined : () => showFolder(session.cwd)}
                   settings={modelInside ? "inside" : "under"}
                   other={other}
                   context={context}

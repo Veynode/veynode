@@ -1,8 +1,20 @@
 import type { DiskEntry } from "@veynode/protocol"
 import { heightSample, type VirtualListHandle } from "@veynode/virtual-list"
-import { type ReactNode, type Ref, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react"
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 
 import type { Place } from "../../../data/nodes"
+import { MARKS } from "../files/FileRow"
+import type { Mark } from "../files/tree"
 import { KeptList } from "../left"
 import { type Hands, Item, type ViewHandle } from "./Item"
 import { NameInTwo } from "./Name"
@@ -19,16 +31,19 @@ const AROUND = 26
 type CellProps = {
   name: string
   title: ReactNode
+  mark?: Mark | undefined
   isChosen: boolean
   isHidden?: boolean
   onPick?: () => void
   children: ReactNode
 }
 
-const Cell = ({ name, title, isChosen, isHidden = false, onPick, children }: CellProps) => (
+const Cell = ({ name, title, mark, isChosen, isHidden = false, onPick, children }: CellProps) => (
   <div data-part="cell" data-chosen={isChosen ? "" : undefined} data-hidden={isHidden ? "" : undefined}>
     <div data-part="picture">{children}</div>
-    <span data-part="title">{title}</span>
+    <span data-part="title" className={mark && MARKS[mark].look}>
+      {title}
+    </span>
     <Pick name={name} isChosen={isChosen} {...(onPick && { onPick })} />
   </div>
 )
@@ -57,6 +72,8 @@ export function DiskIcons({
 }) {
   const box = useRef<HTMLDivElement>(null)
   const list = useRef<VirtualListHandle>(null)
+  /** Asked for before there were rows. */
+  const asked = useRef<string>(undefined)
   const [wide, setWide] = useState(0)
   const across = wide === 0 ? 0 : Math.max(1, Math.floor(wide / LEAST))
   const room = wide / across - AROUND
@@ -77,17 +94,19 @@ export function DiskIcons({
           }),
     [entries, across],
   )
-  useImperativeHandle(
-    ref,
-    () => ({
-      across,
-      scrollTo: (name) => {
-        const row = rows.find(({ cells }) => cells.some((one) => one.name === name))
-        if (row) list.current?.scrollTo(row.id)
-      },
-    }),
-    [across, rows],
-  )
+  const scrollTo = (name: string) => {
+    if (across === 0) return void (asked.current = name)
+    const row = rows.find(({ cells }) => cells.some((one) => one.name === name))
+    if (row) list.current?.scrollTo(row.id)
+  }
+  useImperativeHandle(ref, () => ({ across, scrollTo }))
+  const showAsked = useEffectEvent(() => {
+    const name = asked.current
+    if (across === 0 || name === undefined) return
+    asked.current = undefined
+    scrollTo(name)
+  })
+  useEffect(() => showAsked(), [across])
   const names = new Set(hands.chosen.names)
   return (
     <div ref={box} data-part="list" role="listbox" aria-label="Files" aria-multiselectable>
@@ -102,12 +121,16 @@ export function DiskIcons({
             ...row,
             room,
             chosen: row.cells.map(({ name }) => (names.has(name) ? "1" : "0")).join(""),
+            marks: row.cells.map(({ name }) => hands.marks.get(childOf(hands.folder.path, name)) ?? "").join(),
+            ignored: row.cells
+              .map(({ name }) => (hands.ignored.has(childOf(hands.folder.path, name)) ? "1" : "0"))
+              .join(""),
             ...(row.cells.some(({ name }) => name === hands.naming?.name) && { naming: hands.naming }),
           }))}
           samples={samples}
           height={(_row, _width, by) => by.row}
         >
-          {({ cells, room, chosen, naming }) => (
+          {({ cells, room, chosen, marks, ignored, naming }) => (
             <div data-part="cells" style={{ gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))` }}>
               {cells.map((entry, i) => (
                 <Item key={entry.name} entry={entry} hands={hands} isOption>
@@ -123,7 +146,8 @@ export function DiskIcons({
                       )
                     }
                     isChosen={chosen[i] === "1"}
-                    isHidden={entry.hidden === true}
+                    mark={(marks.split(",")[i] || undefined) as Mark | undefined}
+                    isHidden={entry.hidden === true || ignored[i] === "1"}
                     onPick={() => hands.onChoose(entry.name, "too")}
                   >
                     <Thumb place={place} path={childOf(hands.folder.path, entry.name)} entry={entry} size={72} />

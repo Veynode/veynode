@@ -89,8 +89,10 @@ export type SessionStatus = "idle" | "running" | "waiting";
 /** A session as a list shows it. */
 export type Session = {
   id: string;
-  /** Without one it is a terminal: a shell has the page, and there is no conversation. */
+  /** Without one there is no conversation: a shell has the page, or with `onlyTabs` the tabs. `session/agent` adds one. */
   agent?: string;
+  /** It has no terminal of its own either, and is what is in its tabs. `first`: the kind of the first one, for its icon. */
+  onlyTabs?: { first?: BenchTab["kind"] | undefined } | undefined;
   /** A terminal that is there only to sign in to this agent. */
   signsInTo?: string;
   /** A terminal that is there to install this agent. `runs`: what does it goes on now. */
@@ -102,7 +104,7 @@ export type Session = {
   /** Nobody chose a folder: `cwd` is one of its own, empty at first, or the home folder for a terminal. */
   noFolder?: true;
   title: string;
-  /** The one the person gave it. Pages offer that for a terminal: a chat has its agent's. */
+  /** The one the person gave it. Without it a chat has its agent's mark. */
   icon?: ChosenIcon | undefined;
   status: SessionStatus;
   /** Only while it is `waiting`. */
@@ -403,8 +405,11 @@ type AnyTab =
    * page finds it. `name`: what it was called, for when it is away.
    */
   | { id: string; kind: "screen"; of: string; name: string }
-  /** `path`: from the root of that computer. `brought`: from a session that may read it, so this one may too. */
-  | { id: string; kind: "file"; path: string; brought?: true }
+  /**
+   * `path`: from the root of that computer. `brought`: from a session that may read it, so this one may too. `preview`:
+   * the next file that is only looked at takes its place.
+   */
+  | { id: string; kind: "file"; path: string; brought?: true; preview?: true | undefined }
   /**
    * A web page in a browser of the session's computer. `url`: empty until the person says one. `title` and `icon`: the
    * page's own. `signIn`: the person signs in to that MCP server there, see `server/sign_in_tab`. `engine`: it is in this
@@ -426,8 +431,8 @@ type AnyTab =
   /** `sessionId`: the side chat in it, a session with this one as its parent. */
   | { id: string; kind: "chat"; title: string; sessionId: string }
   /**
-   * `ended`: its shell ended as soon as it had started. Another starts when the person asks for it. `cwd`: the folder of
-   * the session it was brought from, if that is another one.
+   * `ended`: its shell ended as soon as it had started. Another starts when the person asks for it. `cwd`: its folder,
+   * if that is not the one of the session.
    */
   | { id: string; kind: "terminal"; title: string; ended: boolean; cwd?: string | undefined };
 

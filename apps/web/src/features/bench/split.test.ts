@@ -3,9 +3,12 @@ import { expect, test } from "bun:test"
 import {
   afterClosing,
   arrange,
+  type Arrangement,
   countOf,
   type Layout,
+  foldedIn,
   isSplit,
+  moveBelow,
   moveOver,
   readArrangement,
   resize,
@@ -87,6 +90,40 @@ test("a tab splits at the edge it is nearest to, and not in the middle", () => {
 
 test("what is saved comes back, and anything else is nothing", () => {
   expect(readArrangement(JSON.parse(JSON.stringify(two)))).toEqual(two)
+  expect(readArrangement(JSON.parse(JSON.stringify(under)))).toEqual(under)
   for (const other of [null, 3, [], { layout: { parts: [] }, used: 0 }, { tabs: [["a"], ["b"]], share: 0.5 }])
     expect(readArrangement(other)).toBeUndefined()
+})
+
+/** c and d are under the chat. */
+const under = moveBelow(moveBelow(whole, "c"), "d")
+const lookOf = ({ layout, below }: Arrangement) => [look(layout), below && look(below.pane)]
+
+test("tabs go under the chat and come back, and the last one takes that pane away", () => {
+  expect(lookOf(under)).toEqual(["a b*", "c d*"])
+  const one = moveOver(under, "d", 0)
+  expect(lookOf(one)).toEqual(["a b d*", "c*"])
+  expect(lookOf(moveOver(one, "c", 0))).toEqual(["a b d c*", undefined])
+  expect(lookOf(arrange(under, ["a", "b"], undefined))).toEqual(["a b*", undefined])
+  expect(lookOf(splitOff(under, "d", 0, "right"))).toEqual(["(a b* | d*)", "c*"])
+})
+
+test("with all tabs under the chat nothing is beside it, until one comes there", () => {
+  const all = moveBelow(moveBelow(under, "a"), "b")
+  expect(lookOf(all)).toEqual(["", "c d a b*"])
+  expect(arrange(all, ["a", "b", "c", "d"], undefined).used).toBe(all.used)
+  expect(lookOf(moveOver(all, "a", 0))).toEqual(["a*", "c d b*"])
+  expect(lookOf(arrange(all, ["a", "b", "c", "d", "new"], "new"))).toEqual(["new*", "a b* c d"])
+  expect(lookOf(arrange(all, [], undefined))).toEqual(["", undefined])
+  expect(look(foldedIn(all))).toBe("c d a b*")
+  expect(look(foldedIn(under))).toBe("(a b* / c d*)")
+})
+
+test("under the chat comes a new tab only if it is a blank one, or takes the place of the one in front there", () => {
+  expect(lookOf(arrange(under, [...all, "file"], "file"))).toEqual(["a b file*", "c d*"])
+  const blank = arrange(under, [...all, "blank"], "blank", ["blank"])
+  expect(lookOf(blank)).toEqual(["a b*", "c d blank*"])
+  expect(lookOf(arrange(blank, [...all, "terminal"], undefined))).toEqual(["a b*", "c d terminal*"])
+  // The person is at the bench beside the chat.
+  expect(lookOf(arrange({ ...under, used: 0 }, [...all, "blank"], "blank", ["blank"]))).toEqual(["a b blank*", "c d*"])
 })

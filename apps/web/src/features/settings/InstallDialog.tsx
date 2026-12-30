@@ -1,22 +1,21 @@
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { Button, DialogDescription, DialogHeader, DialogTitle } from "@veynode/ui"
-import { useAtom, useSetAtom } from "jotai"
+import { useAtomValue, useSetAtom } from "jotai"
 import { useEffect, useState } from "react"
 
 import { HomeScreenSteps } from "../../shell/HomeScreenSteps"
-import { installOffer, installOffered, installWay } from "../../shell/install"
+import { askToInstall, installOffer, installOffered, installWay } from "../../shell/install"
 
 /** Makes an app of this page: with one press where the browser can be asked, and else in the steps it has for that. */
 export const InstallDialog: OverlayComponent = ({ close }) => {
   // Once it is installed there is none any more.
   const [way] = useState(installWay)
-  const [offer, setOffer] = useAtom(installOffer)
+  const offer = useAtomValue(installOffer)
+  const ask = useSetAtom(askToInstall)
   const setOffered = useSetAtom(installOffered)
   useEffect(() => setOffered(true), [setOffered])
   const install = async () => {
-    // It can be asked once. After a no, the steps are there.
-    setOffer(undefined)
-    if ((await offer?.prompt())?.outcome === "accepted") close()
+    if (await ask()) close()
   }
   return (
     <>

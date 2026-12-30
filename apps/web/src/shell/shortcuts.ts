@@ -6,6 +6,8 @@ export type Deed =
   | "next-waiting"
   | "next-tab"
   | "previous-tab"
+  | "new-tab"
+  | "close-tab"
   | "sidebar"
   | "shortcuts"
   | "settings"
@@ -19,7 +21,8 @@ type Combo = { key?: string; code?: string; main?: true; shift?: true }
 type Shortcut = {
   deed: Deed
   name: string
-  combo: Combo
+  /** Without it only the window has it: a browser keeps these keys for itself. */
+  combo?: Combo
   /** The window of `vn desktop` has it in its menu, with these keys (apps/node/src/main/window/seen.ts). */
   inWindow?: string
 }
@@ -45,6 +48,8 @@ export const SHORTCUTS: Shortcut[] = [
     combo: { code: "Comma", main: true, shift: true },
     inWindow: "Shift+Ctrl+Tab",
   },
+  { deed: "new-tab", name: "New tab", inWindow: "Main+T" },
+  { deed: "close-tab", name: "Close tab, or the window without one", inWindow: "Main+W" },
   { deed: "sidebar", name: "Show or hide the sidebar", combo: { key: "b", main: true } },
   { deed: "settings", name: "Settings", combo: { code: "Comma", main: true }, inWindow: "Main+," },
   { deed: "shortcuts", name: "Keyboard shortcuts", combo: { key: "/", main: true }, inWindow: "Main+/" },
@@ -66,7 +71,7 @@ export function written(keys: string, mac: boolean): string {
 
 export function keysOf({ combo, inWindow }: Shortcut, mac: boolean, isWindow: boolean): string {
   if (isWindow && inWindow !== undefined) return written(inWindow, mac)
-  const { key, code = "", main, shift } = combo
+  const { key, code = "", main, shift } = combo ?? {}
   const sign = key?.toUpperCase() ?? SIGNS[code] ?? code
   return written([shift && "Shift", main && "Main", sign].filter(Boolean).join("+"), mac)
 }
@@ -93,5 +98,5 @@ function matches({ key, code, ...combo }: Combo, press: Press, mac: boolean): bo
 
 /** What these keys do. `isWindow`: in the window of `vn desktop`, whose menu hears its own. */
 export function deedOf(press: Press, mac: boolean, isWindow: boolean): Deed | undefined {
-  return SHORTCUTS.find(({ combo, inWindow }) => !(isWindow && inWindow) && matches(combo, press, mac))?.deed
+  return SHORTCUTS.find(({ combo, inWindow }) => combo && !(isWindow && inWindow) && matches(combo, press, mac))?.deed
 }

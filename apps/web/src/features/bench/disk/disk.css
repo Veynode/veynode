@@ -213,11 +213,13 @@
   [data-part="places"] {
     display: none;
     flex: none;
-    width: 216px;
     padding: 4px 8px calc(16px + var(--stack-inset-bottom, 0px));
-    border-right: 1px solid var(--border);
     background: var(--surface);
+    outline: none;
     overflow-y: auto;
+    + [role="separator"] {
+      display: none;
+    }
     /* Each computer with its folders. */
     > div:has([data-inside]) + div,
     > div + div:has([data-inside]) {
@@ -349,7 +351,8 @@
     }
   }
   @container (min-width: 620px) {
-    [data-part="places"] {
+    [data-part="places"],
+    [data-part="places"] + [role="separator"] {
       display: block;
     }
     [data-part="computer"],
@@ -378,10 +381,21 @@
     flex: 1;
     align-items: center;
     min-width: 0;
+    outline: none;
     overflow-x: auto;
     scrollbar-width: none;
-    &[data-cut] {
-      mask-image: linear-gradient(to right, transparent, #000 28px);
+    /* No mask: with one Chromium at times leaves out the whole line, as when a dialog opens. */
+    &[data-cut]::before {
+      position: sticky;
+      z-index: 1;
+      left: 0;
+      flex: none;
+      align-self: stretch;
+      width: 28px;
+      margin-right: -28px;
+      background: linear-gradient(to right, var(--background), transparent);
+      content: "";
+      pointer-events: none;
     }
     > svg {
       flex: none;
@@ -423,6 +437,10 @@
     padding: 0 8px calc(24px + var(--stack-inset-bottom, 0px));
     outline: none;
     overflow-y: auto;
+    /* With one chosen that shows where the keys are. */
+    &:focus-visible:not([data-picking]) {
+      box-shadow: inset 0 0 0 2px var(--ring);
+    }
   }
   [data-part="rows"],
   [data-part="column"] {
@@ -962,6 +980,14 @@
     [data-part="name"] {
       grid-area: 1 / 2 / 2 / 4;
       line-height: 22px;
+      &:has(+ [data-part="mark"]) {
+        padding-right: 20px;
+      }
+    }
+    [data-part="mark"] {
+      grid-area: 1 / 3;
+      justify-self: end;
+      line-height: 22px;
     }
     [data-part="size"],
     [data-part="when"] {
@@ -1117,6 +1143,13 @@
     /* The words as large as those of Safari's address, and what is beside them too. */
     [data-part="crumbs"] {
       font-size: 16px;
+      /* On glass a ground of its own would be seen. */
+      &[data-cut] {
+        mask-image: linear-gradient(to right, transparent, #000 28px);
+        &::before {
+          content: none;
+        }
+      }
       > button {
         height: 40px;
         padding: 0 5px;

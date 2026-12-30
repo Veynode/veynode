@@ -12,7 +12,7 @@ Code imports from its own layer and the ones below it: never upwards, never side
 - `apps/git`: Git, an MCP App in a package of its own on npm, which the node gets and starts as a program. Nothing imports it.
 - `apps/website`: the website at veynode.com, with the web app running in it on a made-up node. Nothing imports it.
 - `apps/relay-cf`: the Cloudflare Worker for a self-hosted gateway. Nothing imports it.
-- `deploy/`: no workspace, but what a person copies to run a gateway of their own on Cloudflare or in Docker. Each folder installs `@veynode/gateway`, which `scripts/build-gateway.ts` makes of `apps/relay-cf/src/index.ts` and `apps/node/src/main/gateway-program.ts`.
+- `deploy/`: no workspace, but what a person copies to run a gateway of their own on Cloudflare or in Docker. `cloudflare/` and `docker/` install `@veynode/gateway`, which `scripts/build-gateway.ts` makes of `apps/relay-cf/src/index.ts` and `apps/node/src/main/gateway-program.ts`. `desktop/` is no gateway but a throwaway Ubuntu with a desktop and Veynode in it.
 - `packages/chat`: a session's log → timeline → chat components, from props only.
 - `packages/ui`: the design system. No data, no routing, nothing about the app.
 - `packages/navigation` → `packages/keyboard`, and `packages/virtual-list`: generic, nothing about the app.

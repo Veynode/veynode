@@ -86,7 +86,7 @@ export function useAtWorkBeside(sessionId: string) {
     }
     come(tab.id)
     // The rest of a tab, such as its title, changes while the agent uses it.
-  }, [tab?.id, sessionId])
+  }, [tab?.id, tab?.kind === "app" && tab.appId, sessionId])
   useEffect(() => {
     for (const [id, appId] of apps.current)
       if (!tabs.some((one) => one.id === id)) {

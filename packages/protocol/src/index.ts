@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 154;
+export const PROTOCOL_VERSION = 155;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -60,7 +60,7 @@ export const AROUND_SINCE = 117;
 export const MICROPHONE_SINCE = 118;
 /** Since when a node says how it reaches another computer, and can be kept to the relay: `computer/route`, `directLines`. */
 export const ROUTES_SINCE = 120;
-/** Since when a tab of the agent's becomes the person's: `bench/keep`. */
+/** Since when a node is told that the person has looked at a tab of the agent's: `bench/keep`. */
 export const KEEPS_TABS_SINCE = 124;
 /** Since when an App can give the chat a video or a sound that its server has just made: `app/file`. */
 export const APP_FILES_SINCE = 125;

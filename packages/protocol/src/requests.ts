@@ -727,7 +727,7 @@ const requestSchemas = {
   }),
   /** The tabs beside a session. Unlike `session/open` it does not count as looking at the session. */
   "bench/list": z.object({ sessionId }),
-  /** The person has gone to a tab that is `byAgent`: it is theirs from now on. */
+  /** The person has gone to a tab that is `byAgent`: it is `seen` from now on. */
   "bench/keep": z.object({ sessionId, tabId: z.string() }),
   /** The tab that was closed last comes back to its place, or the one with this id. */
   "bench/reopen": z.object({ sessionId, tabId: z.string().optional() }),

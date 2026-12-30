@@ -37,6 +37,7 @@ export function AppTab({ session, tab }: { session: Session; tab: Extract<BenchT
   if (host)
     return (
       <Running
+        key={tab.appId}
         session={session}
         chat={chat}
         appId={tab.appId}

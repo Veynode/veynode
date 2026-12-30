@@ -282,7 +282,7 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
     "bench/open": async (params, { data }) => {
       const id = await sessions.openTab(params, data.remote !== undefined);
       // It may be one that the agent has opened before.
-      sessions.get(params.sessionId).bench.keep(id);
+      sessions.get(params.sessionId).bench.see(id);
       return id;
     },
     "bench/close": (params) => {
@@ -298,7 +298,7 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
     },
     "bench/list": ({ sessionId }) => sessions.get(sessionId).bench.state.tabs,
     "bench/keep": (params) => {
-      sessions.get(params.sessionId).bench.keep(params.tabId);
+      sessions.get(params.sessionId).bench.see(params.tabId);
       return null;
     },
     "bench/go": ({ sessionId, tabId, path, of }) => {

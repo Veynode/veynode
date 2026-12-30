@@ -64,8 +64,8 @@ export type AppsSession = {
   onNotes: (notes: AppNote[]) => void;
   /** Those that the agent brings in a moment: see `SessionState.appsComing`. */
   onComing: (apps: AppCall[]) => void;
-  /** The agent does something in this App, which it has brought before. */
-  onUse: (appId: string) => void;
+  /** The agent does something in this App, which it has brought before. `isOne`: see `AtWork.uses`. */
+  onUse: (appId: string, isOne?: boolean) => void;
   /** What the person allows in it without a question. */
   allowances: Allowances;
   /** What the person calls it: "this chat". */
@@ -164,7 +164,8 @@ export class SessionApps {
   readonly run: RunTool = async (server, name, args, { signal, toolCallId, params, notify }) => {
     // Of now: they may stop it before it gets to the call.
     const stops = server.of === undefined ? [] : [this.#stop.signal];
-    const tool = (await server.tools()).find((one) => one.name === name);
+    const tools = await server.tools();
+    const tool = tools.find((one) => one.name === name);
     if (!tool || !isFor("model", tool)) return failed(`There is no tool called ${name}`);
     server.hold(this);
     const progressToken = (params?._meta as { progressToken?: string | number } | undefined)?.progressToken;
@@ -197,7 +198,11 @@ export class SessionApps {
       );
     } else if (!tool.annotations?.readOnlyHint) {
       const app = this.#broughtBy(server);
-      if (app) this.#session.onUse(app.id);
+      if (app)
+        this.#session.onUse(
+          app.id,
+          tools.some((one) => one.name === app.tool && isEntry(one)),
+        );
     }
     return calling;
   };

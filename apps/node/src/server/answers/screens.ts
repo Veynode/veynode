@@ -104,7 +104,7 @@ export function screenAnswers(parts: Parts): AnswersTo<"terminal" | "desktop" | 
           send: (kind, payload) => void socket.send(packFrame(channel, Buffer.concat([Buffer.of(kind), payload]))),
           closed: (taken, why) => send(socket, { event: "web_closed", channel, taken, why }),
           // Pages from before `KEEPS_TABS_SINCE` do not say that the person has gone to it.
-          used: () => sessions.find(params.sessionId)?.bench.keep(tabOf(tabId)),
+          used: () => sessions.find(params.sessionId)?.bench.see(tabOf(tabId)),
         },
         // On another computer it is one of a window there.
         socket.data.remote ? undefined : here,

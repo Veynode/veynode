@@ -423,8 +423,11 @@ export type Bench = {
 /** `terminal`: the id of its tab, or of `SessionState.terminal`. `code`: to be written on the page. */
 export type TerminalSignIn = { terminal: string; url: string; code?: string | undefined };
 
-/** `byAgent`: the agent has opened it and the person has not gone to it yet, so it may be closed by itself. */
-export type BenchTab = AnyTab & { byAgent?: true | undefined };
+/**
+ * `byAgent`: the agent has opened it, so it may be closed by itself. `seen`: the person has looked at it since, and it
+ * stays until the chat has rested for a day.
+ */
+export type BenchTab = AnyTab & { byAgent?: true | undefined; seen?: true | undefined };
 
 type AnyTab =
   /** Empty: the person has yet to say what it shall be. */

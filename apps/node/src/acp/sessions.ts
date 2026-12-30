@@ -873,8 +873,10 @@ export class Sessions {
       const of = this.#chatIn(session, chat);
       return bench.open({ id: `app-${appId}`, kind: "app", appId, ...of.apps.tab(appId), chat });
     }
-    const show = (appId: string, instead?: string) =>
-      bench.open({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }, instead);
+    const show = (appId: string, instead?: string) => {
+      const there = bench.all.find((tab) => tab.kind === "app" && tab.appId === appId);
+      return bench.open({ id: there?.id ?? `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }, instead);
+    };
     if (params.kind === "app") return show(params.appId);
     if (params.kind === "web") return bench.openWeb(params.url, params.instead, params.engine);
     return apps.open(params).then((appId) => {

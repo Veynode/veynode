@@ -592,13 +592,11 @@ export class NodeStore {
     return this.request("bench/move", { sessionId, tabId, to, all: true })
   }
 
-  /** The person has gone to this tab. One that the agent has opened does not go by itself after that. */
+  /** The person has gone to this tab. One that the agent has opened stays while the chat is in use after that. */
   keepTab(sessionId: string, tabId: string): void {
     if (this.#link.status !== "online" || this.#known.protocol < KEEPS_TABS_SINCE) return
-    if (!this.tabsOf(sessionId).some(({ id, byAgent }) => id === tabId && byAgent)) return
-    this.#showTabs(sessionId, (tabs) =>
-      tabs.map(({ byAgent, ...tab }) => (tab.id === tabId ? tab : { ...tab, byAgent })),
-    )
+    if (!this.tabsOf(sessionId).some(({ id, byAgent, seen }) => id === tabId && byAgent && !seen)) return
+    this.#showTabs(sessionId, (tabs) => tabs.map((tab) => (tab.id === tabId ? { ...tab, seen: true } : tab)))
     // It was only looked at: that is no reason to say anything.
     this.request("bench/keep", { sessionId, tabId }).catch(() => {})
   }

@@ -250,7 +250,8 @@ export abstract class BaseSession {
       },
       onNotes: (notes) => this.over || listener.onState(id, { notes }),
       onComing: (appsComing) => this.over || listener.onState(id, { appsComing }),
-      onUse: (appId) => this.atWork.uses({ id: `app-${appId}`, kind: "app", appId, ...this.apps.tab(appId) }),
+      onUse: (appId, isOne) =>
+        this.atWork.uses({ id: `app-${appId}`, kind: "app", appId, ...this.apps.tab(appId) }, isOne),
       name: record.isSidebar ? "Tabs" : "this chat",
     });
     this.apps.keep(tabs);
@@ -574,7 +575,8 @@ export abstract class BaseSession {
     this.allowances.over(() => {
       events.cut(at);
       this.#events = undefined;
-      for (const id of apps) this.bench.drop(`app-${id}`);
+      for (const tab of this.bench.state.tabs)
+        if (tab.kind === "app" && apps.includes(tab.appId)) this.bench.drop(tab.id);
       this.listener.onCut(this.session.id, seq);
     });
   }

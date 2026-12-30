@@ -20,7 +20,7 @@ function siteOf(url: string): string | undefined {
  * tab to take over. One that the person closes stays closed for the rest of the turn. They do not
  * add up: those from the turns before go with the first one of a new turn, all web pages but the last with the end of a
  * turn, and the rest once the chat has rested for a day. That is only for tabs that are `byAgent`, which the node keeps
- * with them: none that the person has opened or gone to.
+ * with them: none that the person has opened. One that they have looked at, `seen`, goes only with that day of rest.
  */
 export class AtWork {
   readonly #bench: Bench;
@@ -38,14 +38,28 @@ export class AtWork {
     return this.#tab;
   }
 
-  uses(tab: BenchTab): void {
+  /**
+   * `isOne`: an App that goes on by itself, such as a simulator, which each call may bring anew. There is one tab of it,
+   * also where that is the person's.
+   */
+  uses(used: BenchTab, isOne = false): void {
+    const tabs = this.#bench.state.tabs;
+    const has = used.kind === "app" ? tabs.find((one) => one.kind === "app" && one.appId === used.appId) : undefined;
+    const before =
+      isOne && !has && used.kind === "app"
+        ? tabs.findLast((one) => one.kind === "app" && !one.chat && one.server === used.server)
+        : undefined;
+    // A tab keeps its id while another App is in it: pages that show it stay on it.
+    const tab = { ...used, id: (has ?? before)?.id ?? used.id };
     const { id } = tab;
-    const isThere = this.#bench.state.tabs.some((one) => one.id === id);
+    const isThere = tabs.some((one) => one.id === id);
     const isScreen = tab.kind === "desktop" || tab.kind === "screen";
     // The person has closed it.
     if (!isScreen && !isThere && this.#used.has(id)) return;
     this.#isUsed(id);
-    if (!isScreen && !isThere) this.#bench.open({ ...tab, byAgent: true });
+    // It stays where it is, and whose it is.
+    if (before) this.#bench.change(id, () => ({ ...tab, byAgent: before.byAgent, seen: before.seen }));
+    else if (!isScreen && !isThere) this.#bench.open({ ...tab, byAgent: true });
     if (this.#tab !== id) this.#onChange((this.#tab = id));
     // Web pages have rules of their own.
     const mine = this.#mine.filter((old) => old.id !== id && old.kind !== "web");
@@ -91,11 +105,12 @@ export class AtWork {
   /** Nothing goes on in this chat. `since`: when that began. */
   rests(since: number, now = Date.now()): void {
     if (now - since < RESTED_MS) return;
-    this.#close(this.#mine.filter(({ kind }) => kind === "web" || kind === "app"));
+    this.#close(this.#bench.state.tabs.filter(({ byAgent, kind }) => byAgent && (kind === "web" || kind === "app")));
   }
 
+  /** Those that may go while the chat is in use. */
   get #mine(): BenchTab[] {
-    return this.#bench.state.tabs.filter(({ byAgent }) => byAgent);
+    return this.#bench.state.tabs.filter(({ byAgent, seen }) => byAgent && !seen);
   }
 
   #isUsed(id: string): void {

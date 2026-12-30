@@ -2814,6 +2814,22 @@ thead th:nth-child(2) {
     width: 16.6%;
   }
 }
+/* A table of figures: no column is ours. */
+.even {
+  min-width: 0;
+}
+.even td:nth-child(2),
+.even thead th:nth-child(2) {
+  background: none;
+}
+.even td {
+  color: var(--ink);
+}
+@media (min-width: 901px) {
+  .even tbody th {
+    width: 50%;
+  }
+}
 td.yes {
   font-weight: 600;
 }

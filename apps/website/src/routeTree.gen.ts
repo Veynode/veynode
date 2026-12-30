@@ -30,6 +30,7 @@ import { Route as LocalhostOnPhoneRouteImport } from "./routes/localhost-on-phon
 import { Route as MacMiniServerRouteImport } from "./routes/mac-mini-server";
 import { Route as McpAppsRouteImport } from "./routes/mcp-apps";
 import { Route as PrivacyRouteImport } from "./routes/privacy";
+import { Route as ReactVirtualListChatRouteImport } from "./routes/react-virtual-list-chat";
 import { Route as RemoteDesktopRouteImport } from "./routes/remote-desktop";
 import { Route as SelfHostingRouteImport } from "./routes/self-hosting";
 import { Route as SeveralComputersRouteImport } from "./routes/several-computers";
@@ -144,6 +145,11 @@ const PrivacyRoute = PrivacyRouteImport.update({
   path: "/privacy",
   getParentRoute: () => rootRouteImport,
 } as any);
+const ReactVirtualListChatRoute = ReactVirtualListChatRouteImport.update({
+  id: "/react-virtual-list-chat",
+  path: "/react-virtual-list-chat",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const RemoteDesktopRoute = RemoteDesktopRouteImport.update({
   id: "/remote-desktop",
   path: "/remote-desktop",
@@ -197,6 +203,7 @@ export interface FileRoutesByFullPath {
   "/mac-mini-server": typeof MacMiniServerRoute;
   "/mcp-apps": typeof McpAppsRoute;
   "/privacy": typeof PrivacyRoute;
+  "/react-virtual-list-chat": typeof ReactVirtualListChatRoute;
   "/remote-desktop": typeof RemoteDesktopRoute;
   "/self-hosting": typeof SelfHostingRoute;
   "/several-computers": typeof SeveralComputersRoute;
@@ -226,6 +233,7 @@ export interface FileRoutesByTo {
   "/mac-mini-server": typeof MacMiniServerRoute;
   "/mcp-apps": typeof McpAppsRoute;
   "/privacy": typeof PrivacyRoute;
+  "/react-virtual-list-chat": typeof ReactVirtualListChatRoute;
   "/remote-desktop": typeof RemoteDesktopRoute;
   "/self-hosting": typeof SelfHostingRoute;
   "/several-computers": typeof SeveralComputersRoute;
@@ -256,6 +264,7 @@ export interface FileRoutesById {
   "/mac-mini-server": typeof MacMiniServerRoute;
   "/mcp-apps": typeof McpAppsRoute;
   "/privacy": typeof PrivacyRoute;
+  "/react-virtual-list-chat": typeof ReactVirtualListChatRoute;
   "/remote-desktop": typeof RemoteDesktopRoute;
   "/self-hosting": typeof SelfHostingRoute;
   "/several-computers": typeof SeveralComputersRoute;
@@ -287,6 +296,7 @@ export interface FileRouteTypes {
     | "/mac-mini-server"
     | "/mcp-apps"
     | "/privacy"
+    | "/react-virtual-list-chat"
     | "/remote-desktop"
     | "/self-hosting"
     | "/several-computers"
@@ -316,6 +326,7 @@ export interface FileRouteTypes {
     | "/mac-mini-server"
     | "/mcp-apps"
     | "/privacy"
+    | "/react-virtual-list-chat"
     | "/remote-desktop"
     | "/self-hosting"
     | "/several-computers"
@@ -345,6 +356,7 @@ export interface FileRouteTypes {
     | "/mac-mini-server"
     | "/mcp-apps"
     | "/privacy"
+    | "/react-virtual-list-chat"
     | "/remote-desktop"
     | "/self-hosting"
     | "/several-computers"
@@ -375,6 +387,7 @@ export interface RootRouteChildren {
   MacMiniServerRoute: typeof MacMiniServerRoute;
   McpAppsRoute: typeof McpAppsRoute;
   PrivacyRoute: typeof PrivacyRoute;
+  ReactVirtualListChatRoute: typeof ReactVirtualListChatRoute;
   RemoteDesktopRoute: typeof RemoteDesktopRoute;
   SelfHostingRoute: typeof SelfHostingRoute;
   SeveralComputersRoute: typeof SeveralComputersRoute;
@@ -532,6 +545,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof PrivacyRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/react-virtual-list-chat": {
+      id: "/react-virtual-list-chat";
+      path: "/react-virtual-list-chat";
+      fullPath: "/react-virtual-list-chat";
+      preLoaderRoute: typeof ReactVirtualListChatRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/remote-desktop": {
       id: "/remote-desktop";
       path: "/remote-desktop";
@@ -600,6 +620,7 @@ const rootRouteChildren: RootRouteChildren = {
   MacMiniServerRoute: MacMiniServerRoute,
   McpAppsRoute: McpAppsRoute,
   PrivacyRoute: PrivacyRoute,
+  ReactVirtualListChatRoute: ReactVirtualListChatRoute,
   RemoteDesktopRoute: RemoteDesktopRoute,
   SelfHostingRoute: SelfHostingRoute,
   SeveralComputersRoute: SeveralComputersRoute,

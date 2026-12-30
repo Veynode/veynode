@@ -198,6 +198,7 @@ export default defineConfig({
         { path: "/agent-remote-desktop", prerender: { outputPath: "/agent-remote-desktop.html" } },
         { path: "/localhost-on-phone", prerender: { outputPath: "/localhost-on-phone.html" } },
         { path: "/keyboard", prerender: { outputPath: "/keyboard.html" } },
+        { path: "/react-virtual-list-chat", prerender: { outputPath: "/react-virtual-list-chat.html" } },
         { path: "/several-computers", prerender: { outputPath: "/several-computers.html" } },
         { path: "/remote-desktop", prerender: { outputPath: "/remote-desktop.html" } },
         { path: "/privacy", prerender: { outputPath: "/privacy.html" } },

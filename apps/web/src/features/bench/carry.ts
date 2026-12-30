@@ -28,18 +28,19 @@ type Zone = (held: Held, at: Point) => Drop | null | undefined
 const PARTS = ["bench", "chat", "chat row", "global"] as const
 const zones = new Map<(typeof PARTS)[number], { readonly current: Zone }>()
 
-/** Has this part of the window take tabs, from wherever they come. */
-export function useDropZone(part: (typeof PARTS)[number], zone: Zone): void {
+/** Has this part of the window take tabs, from wherever they come. `isOn`: false while its page is not in front. */
+export function useDropZone(part: (typeof PARTS)[number], zone: Zone, isOn = true): void {
   const now = useRef(zone)
   useLayoutEffect(() => {
     now.current = zone
   })
   useEffect(() => {
+    if (!isOn) return
     zones.set(part, now)
     return () => {
       if (zones.get(part) === now) zones.delete(part)
     }
-  }, [part])
+  }, [part, isOn])
 }
 
 /** What the parts make of a tab that is held at this point. */

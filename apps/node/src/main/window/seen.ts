@@ -249,6 +249,7 @@ async function addWindow(url: string, { isMaximized, ...place }: Partial<WindowP
   });
   page.on("did-attach-webview", (_event, guest) => keepTab(guest));
   page.on("render-process-gone", () => setTimeout(() => opened.isDestroyed() || page.reload(), 1000));
+  page.on("did-navigate", () => leaveFor(undefined));
   page.on("context-menu", (_event, about) => openContextMenu(opened, page, about));
   page.on("input-event", (_event, { type }) => {
     if (type === "rawKeyDown") wrote();
@@ -275,6 +276,8 @@ async function addWindow(url: string, { isMaximized, ...place }: Partial<WindowP
   opened.on("closed", () => {
     windows = windows.filter((one) => one !== opened);
     chatsOf.delete(opened);
+    // It may have been dragging a tab over another one.
+    leaveFor(undefined);
     if (isOpen()) return showChats();
     if (IS_MAC) app.setActivationPolicy("accessory");
     tell("Veynode.windowClosed", {});
@@ -462,6 +465,8 @@ let tabOver: BrowserWindow | undefined;
 const takes = new Map<number, { from: BrowserWindow; answer: (taken: TabTaken) => void }>();
 let lastTake = 0;
 
+/** Where the pointer was when a window let a tab go beside all of them. */
+const letGoAt = new WeakMap<BrowserWindow, { x: number; y: number }>();
 /** So long a window has to say what it made of a tab. */
 const TAKE_MS = 2000;
 
@@ -478,7 +483,8 @@ const HELD_AT = { x: 320, y: 20 };
 
 /** A window as large as this one, where the pointer is, and all of it on that display. */
 function placeAtPointer(like: BrowserWindow): Partial<WindowPlace> {
-  const cursor = screen.getCursorScreenPoint();
+  const cursor = letGoAt.get(like) ?? screen.getCursorScreenPoint();
+  letGoAt.delete(like);
   const { workArea } = screen.getDisplayNearestPoint(cursor);
   const size = like.getNormalBounds();
   const width = Math.min(size.width, workArea.width);
@@ -524,7 +530,11 @@ ipcMain.handle("drop-tab", async (event, held: CarriedTab): Promise<TabTaken> =>
   const under = asking && otherUnder(asking);
   leaveFor(under?.window);
   tabOver = undefined;
-  if (!under) return { leaves: false, isOut: asking !== undefined && !isUnderPointer(asking) };
+  if (!under) {
+    const isOut = asking !== undefined && !isUnderPointer(asking);
+    if (isOut) letGoAt.set(asking, screen.getCursorScreenPoint());
+    return { leaves: false, isOut };
+  }
   const ask = ++lastTake;
   const taken = new Promise<TabTaken>((answer) => {
     takes.set(ask, { from: under.window, answer });

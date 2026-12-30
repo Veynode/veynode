@@ -244,7 +244,10 @@ export function BenchPage(fromAbove: FromAbove) {
                   else putBack()
                 }
           }
-          onLand={() => land(() => held.current !== undefined && bench.letGo([held.current]))}
+          onLand={() => {
+            const tab = held.current
+            return land(() => tab !== undefined && bench.letGo([tab]))
+          }}
         />
       )
     }

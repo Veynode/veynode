@@ -1,6 +1,6 @@
 import type { RefObject } from "react"
 
-import { type Box, type Drop, type Held, isIn, useDropZone, within } from "./carry"
+import { type Box, type Drop, type Held, isIn, type Point, useDropZone, within } from "./carry"
 import { BELOW_SHARE, type Side, sideAt } from "./split"
 
 /** To a pane, or to a new one on that side of it. */
@@ -14,6 +14,12 @@ const halfOf = ({ left, top, width, height }: Box, side: Side): Box => {
     left: side === "right" ? left + half.width : left,
     top: side === "bottom" ? top + half.height : top,
   }
+}
+
+/** Whether this is what is seen there, under what is held: nothing lies over it, such as the sidebar or a dialog. */
+export function isSeenAt(element: Element, { x, y }: Point): boolean {
+  const top = document.elementsFromPoint(x, y).find((one) => !one.closest("[data-carried]"))
+  return top !== undefined && element.contains(top)
 }
 
 /** What becomes of one of its tabs over the bench: it splits a pane at its edge, and goes to another pane elsewhere. */
@@ -44,7 +50,7 @@ export function useBenchZone({
       .flatMap((box) => [...(box?.querySelectorAll<HTMLElement>("[data-pane]") ?? [])])
       .find((one) => isIn(point, one.getBoundingClientRect()))
     if (id === undefined) {
-      if (!over) return undefined
+      if (!over || !isSeenAt(over, point)) return undefined
       const land = joins(held)
       const box = within(over.getBoundingClientRect())
       return land && { key: "bench joins", look: "room", box, leaves: true, land }

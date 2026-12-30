@@ -11,11 +11,12 @@ import { isBench, sessionPages, useAppNavigator } from "../../navigation"
 import { TitleBar } from "../../shell/Page"
 import { useTallTop } from "../../shell/use-tall-top"
 import { BenchToggle } from "../bench/BenchToggle"
-import { isIn as isOver, useDropZone, within } from "../bench/carry"
+import { useDropZone, within } from "../bench/carry"
 import { SessionApp } from "../bench/chat/SessionApp"
 import { SessionRoom } from "../bench/chat/SessionRoom"
 import { useLinks } from "../bench/links"
 import { canTake } from "../bench/send-tab"
+import { isSeenAt } from "../bench/use-bench-zone"
 import { SessionTerminal } from "../bench/terminal/SessionTerminal"
 import { useSendTab } from "../bench/use-send-tab"
 import { useTabCount } from "../bench/use-tabs"
@@ -51,19 +52,17 @@ export function SessionPage() {
   // A tab that another window holds over the talk comes here.
   const room = useRef<HTMLDivElement>(null)
   const send = useSendTab()
-  useDropZone("chat", (held, at) => {
-    const box = active && held.isAfar ? room.current?.getBoundingClientRect() : undefined
-    if (!box || !isOver(at, box)) return undefined
-    const { sessionId: from, tab } = held
-    if (!canTake(from, tab, sessionId)) return null
-    return {
-      key: "chat",
-      look: "room",
-      box: within(box),
-      leaves: true,
-      land: () => send(from, tab, sessionId),
-    }
-  })
+  useDropZone(
+    "chat",
+    (held, at) => {
+      if (!held.isAfar || !room.current || !isSeenAt(room.current, at)) return undefined
+      const { sessionId: from, tab } = held
+      if (!canTake(from, tab, sessionId)) return null
+      const box = within(room.current.getBoundingClientRect())
+      return { key: "chat", look: "room", box, leaves: true, land: () => send(from, tab, sessionId) }
+    },
+    active,
+  )
   const drawApp = useCallback((app: ChatApp) => <SessionApp sessionId={sessionId} app={app} />, [sessionId])
 
   useEffect(() => {

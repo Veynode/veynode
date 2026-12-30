@@ -134,7 +134,10 @@ export function GlobalPage(fromAbove: FromAbove) {
                         else putBack()
                       }
                 }
-                onLand={() => land(() => held.current !== undefined && global.letGo(held.current))}
+                onLand={() => {
+                  const key = held.current
+                  return land(() => key !== undefined && global.letGo(key))
+                }}
               />
               <div data-content="" className="flex min-h-0 flex-1 flex-col">
                 {isComing && id === used ? (

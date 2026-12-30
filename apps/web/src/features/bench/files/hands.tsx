@@ -24,7 +24,7 @@ export function useHoldFile({ id, cwd }: Session) {
       () => ({ held: { from, paths: [at] }, folders: isFolder ? [at] : [] }),
       (held, target) => {
         if ("chat" in target) give(held, target.chat)
-        else void put(held, target.spot, undefined)
+        else void put(held, target.spot)
       },
       askMenu,
     )

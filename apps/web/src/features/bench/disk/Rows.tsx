@@ -1,6 +1,5 @@
 import { dayAndTimeOf, fileSticker, Sticker } from "@veynode/ui"
 import { heightSample, type VirtualListHandle } from "@veynode/virtual-list"
-import { useAtom } from "jotai"
 import { CheckIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react"
 import { type CSSProperties, type ReactNode, type Ref, useImperativeHandle, useRef } from "react"
 
@@ -10,7 +9,7 @@ import { KeptList } from "../left"
 import { type Hands, idOf, Item, type ViewHandle } from "./Item"
 import { Name } from "./Name"
 import { NameField } from "./NameField"
-import { orderAtom } from "./shown"
+import { useLayout } from "./shown"
 import { childOf, kindOf, nameOf, orderBy, type Row as Entry, type Sort, SORT_NAMES, weightOf } from "./where"
 
 /** For a finger. A mouse chooses with the item itself. */
@@ -198,7 +197,7 @@ const PARTS: [Sort, part: string][] = [
 
 /** Over the list: what each column is, and a press puts it in that order. */
 export function RowsHead() {
-  const [order, setOrder] = useAtom(orderAtom)
+  const [{ order }, setLayout] = useLayout()
   return (
     <div data-part="columns-head">
       {PARTS.map(([by, part]) => (
@@ -208,7 +207,7 @@ export function RowsHead() {
           data-part={part}
           aria-pressed={order.by === by}
           aria-label={`Sort by ${SORT_NAMES[by].toLowerCase()}`}
-          onClick={() => setOrder(orderBy(order, by))}
+          onClick={() => setLayout({ order: orderBy(order, by) })}
         >
           {SORT_NAMES[by]}
           {order.by === by && (order.down ? <ChevronDownIcon aria-hidden /> : <ChevronUpIcon aria-hidden />)}

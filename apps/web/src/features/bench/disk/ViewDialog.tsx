@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { Action, Actions, DialogHeader, DialogScroll, DialogTitle, SwitchAction } from "@veynode/ui"
-import { useAtom } from "jotai"
 import { ArrowDownIcon, ArrowUpIcon, FolderPlusIcon, LayoutGridIcon, ListIcon } from "lucide-react"
 
 import { nodes, useNodes } from "../../../data/node"
@@ -9,7 +8,7 @@ import { useAppNavigator } from "../../../navigation"
 import { tabIn } from "../tab-menu"
 import { aboutIn } from "./dialogs"
 import { diskQuery } from "./queries"
-import { foldersFirstAtom, orderAtom, showsHiddenAtom, viewAtom } from "./shown"
+import { useLayout } from "./shown"
 import { orderBy, phoneViewOf, type Sort, SORT_NAMES, SORTS } from "./where"
 
 const BY_LETTER = { up: "A to Z", down: "Z to A" }
@@ -30,10 +29,7 @@ export const DiskViewDialog: OverlayComponent = ({ overlay }) => {
   const { tab, spot, place } = aboutIn(overlay.param)
   const own = nodes.of(tabIn(tab).sessionId)
   const { data } = useQuery({ ...diskQuery(place ?? own, spot.path), ...(!place && { enabled: false }) })
-  const [wanted, setView] = useAtom(viewAtom)
-  const [order, setOrder] = useAtom(orderAtom)
-  const [foldersFirst, setFoldersFirst] = useAtom(foldersFirstAtom)
-  const [showsHidden, setShowsHidden] = useAtom(showsHiddenAtom)
+  const [{ view: wanted, order, foldersFirst, showsHidden }, setLayout] = useLayout(tab)
   const view = phoneViewOf(wanted)
   return (
     <>
@@ -56,7 +52,7 @@ export const DiskViewDialog: OverlayComponent = ({ overlay }) => {
               icon={one === "icons" ? <LayoutGridIcon /> : <ListIcon />}
               name={one === "icons" ? "Icons" : "List"}
               chosen={view === one}
-              onClick={() => view !== one && setView(one)}
+              onClick={() => view !== one && setLayout({ view: one })}
             />
           ))}
         </Actions>
@@ -76,14 +72,22 @@ export const DiskViewDialog: OverlayComponent = ({ overlay }) => {
                   )
                 }
                 chosen={order.by === one}
-                onClick={() => setOrder(orderBy(order, one))}
+                onClick={() => setLayout({ order: orderBy(order, one) })}
               />
             ))}
           </Actions>
         </section>
         <Actions>
-          <SwitchAction name="Folders first" checked={foldersFirst} onChange={setFoldersFirst} />
-          <SwitchAction name="Hidden files" checked={showsHidden} onChange={setShowsHidden} />
+          <SwitchAction
+            name="Folders first"
+            checked={foldersFirst}
+            onChange={(foldersFirst) => setLayout({ foldersFirst })}
+          />
+          <SwitchAction
+            name="Hidden files"
+            checked={showsHidden}
+            onChange={(showsHidden) => setLayout({ showsHidden })}
+          />
         </Actions>
       </DialogScroll>
     </>

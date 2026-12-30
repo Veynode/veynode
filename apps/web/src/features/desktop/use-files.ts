@@ -7,7 +7,7 @@ import type { Size } from "../../shell/pad/view"
 import { tell } from "../../shell/tell"
 import { download } from "../bench/disk/download"
 import { type Files, goOnHolding, isHolding, isOutside, isOverTaker, type Taker, takesAt } from "../bench/disk/held"
-import { dragSoon, give, landOnScreen, saysOfScreen, screenKey, usePut } from "../bench/disk/transfer"
+import { dragSoon, give, landOnScreen, saysOfScreen, usePut } from "../bench/disk/transfer"
 import { type Held, nameOf, OUTSIDE } from "../bench/disk/where"
 import type { DesktopScreen } from "./screen"
 import { placeOn } from "./use-hands"
@@ -101,7 +101,7 @@ export function useFiles({
   })
   const land = useEffectEvent((files: Files, point: Place) => {
     const { held } = files
-    const toDownloads = () => void put(held, { on: placeKey(place), path: "" }, screenKey(place))
+    const toDownloads = () => void put(held, { on: placeKey(place), path: "" })
     over(files, point)
     const one = drag.current
     if (!one) return toDownloads()
@@ -151,8 +151,8 @@ export function useFiles({
   /** Let go outside the window where the system takes no files from a page: then they come to Downloads. */
   const toHere = (held: Held) => {
     const here = nodes.view().places.find(({ isHere }) => isHere)
-    if (!here) void download(place, held.paths, screenKey(place))
-    else if (here !== place) void put(held, { on: placeKey(here), path: "" }, screenKey(place))
+    if (!here) void download(place, held.paths)
+    else if (here !== place) void put(held, { on: placeKey(here), path: "" })
   }
 
   const onOutside = (e: PointerEvent, at: Place) => {
@@ -181,10 +181,10 @@ export function useFiles({
       }
       goOnHolding(
         mouse.current,
-        { held: { from: placeKey(place), paths }, folders, tab: screenKey(place) },
+        { held: { from: placeKey(place), paths }, folders },
         (held, target) => {
           if ("chat" in target) give(held, target.chat)
-          else void put(held, target.spot, undefined)
+          else void put(held, target.spot)
         },
         toHere,
       )

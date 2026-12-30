@@ -14,7 +14,6 @@ import {
   Sticker,
 } from "@veynode/ui"
 import { VirtualList } from "@veynode/virtual-list"
-import { useAtomValue } from "jotai"
 import { ChevronLeftIcon, ChevronRightIcon, HardDriveIcon } from "lucide-react"
 import { useState } from "react"
 
@@ -26,7 +25,7 @@ import { useChosen } from "./chosen"
 import { aboutIn } from "./dialogs"
 import { useProjects } from "./Places"
 import { diskQuery, placesQuery } from "./queries"
-import { showsHiddenAtom } from "./shown"
+import { useLayout } from "./shown"
 import { usePut } from "./transfer"
 import { childOf, goesTo, homeOf, nameOf, parentOf, thingsOf, topsOf } from "./where"
 
@@ -51,7 +50,7 @@ export const DiskMoveDialog: OverlayComponent = ({ overlay, close }) => {
     if (!to) return
     close()
     choose({ names: [] })
-    void put({ ...held, ...how }, to, tab)
+    void put({ ...held, ...how }, to)
   }
   return (
     // As high in every folder: nothing goes away from under the finger. See `FolderChoices`.
@@ -62,7 +61,7 @@ export const DiskMoveDialog: OverlayComponent = ({ overlay, close }) => {
       {at === undefined ? (
         <Beginnings place={place} onGo={setAt} />
       ) : (
-        <Folders place={place} path={at} leftOut={paths} onGo={setAt} />
+        <Folders tab={tab} place={place} path={at} leftOut={paths} onGo={setAt} />
       )}
       <DialogFooter>
         <Button size="lg" variant="outline" disabled={!takes({ copies: true })} onClick={() => land({ copies: true })}>
@@ -106,18 +105,20 @@ const DISK = (
 const Into = () => <ChevronRightIcon className="size-4 flex-none text-muted-foreground" />
 
 function Folders({
+  tab,
   place,
   path,
   leftOut,
   onGo,
 }: {
+  tab: string
   place: Place
   path: string
   /** What is to move cannot go into itself. */
   leftOut: string[]
   onGo: Go
 }) {
-  const showsHidden = useAtomValue(showsHiddenAtom)
+  const [{ showsHidden }] = useLayout(tab)
   const { data, error } = useQuery(diskQuery(place, path))
   const { data: places } = useQuery(placesQuery(place))
   // Over the home folder and a disk there is mostly nothing to look for: from there it goes to where one begins.

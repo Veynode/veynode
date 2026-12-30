@@ -33,6 +33,7 @@ type Preference =
   | "disk-hidden"
   | "disk-order"
   | "disk-places"
+  | "disk-tabs"
   | "disk-view"
   | "desktop-sound"
   | "desktop-volume"

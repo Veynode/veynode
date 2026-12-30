@@ -89,9 +89,8 @@ import { type Hands, idOf, type ViewHandle } from "./Item"
 import { DiskRows, RowsHead } from "./Rows"
 import { DiskTabContext } from "./OpenPicture"
 import { Look, lookingAtom } from "./Look"
-import { Shelf } from "./Shelf"
 import { canBrowse, placesQuery, showNow, useShowsNow } from "./queries"
-import { foldersFirstAtom, openedAtom, openedKey, orderAtom, showsHiddenAtom, useShown, viewAtom } from "./shown"
+import { openedAtom, openedKey, useLayout, useShown } from "./shown"
 import { useTrail } from "./trail"
 import {
   cannotUndo,
@@ -232,7 +231,6 @@ export function DiskTab({ session, tab }: { session: Session; tab: Tab<"disk"> }
             </Button>
           </Empty>
         )}
-        <Shelf tab={key} on={place && placeKey(place)} path={path} />
       </div>
     </div>
   )
@@ -256,12 +254,11 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   const on = placeKey(place)
   const { editors, on: editorOn, openIn: openInEditor } = useEditors(place)
   const here: Spot = { on, path }
-  const [order, setOrder] = useAtom(orderAtom)
-  const [showsHidden, setShowsHidden] = useAtom(showsHiddenAtom)
-  const [wanted, setView] = useAtom(viewAtom)
+  const [{ view: wanted, order, showsHidden, foldersFirst }, setLayout] = useLayout(tab)
+  // As it looks now it stays, whatever is chosen in other tabs.
+  useEffect(() => setLayout({}), [setLayout])
   // There is no room for more columns there, and what is large is a page of its own.
   const view = phone ? phoneViewOf(wanted) : wanted
-  const [foldersFirst, setFoldersFirst] = useAtom(foldersFirstAtom)
   const setOpened = useSetAtom(openedAtom)
   const [copied, setCopied] = useAtom(copiedAtom)
   const { data, error, entries, names } = useShown(place, path)
@@ -432,9 +429,9 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       return tell(error as Error)
     }
     setOpened((all) => {
-      if (to) return new Set([...all, ...found.map((one) => openedKey(on, one))])
+      if (to) return new Set([...all, ...found.map((one) => openedKey(tab, on, one))])
       const isIn = (key: string) =>
-        tops.some((one) => key === openedKey(on, one) || key.startsWith(openedKey(on, childOf(one, ""))))
+        tops.some((one) => key === openedKey(tab, on, one) || key.startsWith(openedKey(tab, on, childOf(one, ""))))
       return new Set([...all].filter((key) => !isIn(key)))
     })
   }
@@ -442,7 +439,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     setOpened((all) => {
       const next = new Set(all)
       for (const name of names) {
-        const key = openedKey(on, childOf(path, name))
+        const key = openedKey(tab, on, childOf(path, name))
         if (to ?? !next.has(key)) next.add(key)
         else next.delete(key)
       }
@@ -518,7 +515,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   const chosenNow = useRef(kept)
   useEffect(() => void (chosenNow.current = kept), [kept])
   const bring = async (held: Held) => {
-    const made = await put(held, here, tab)
+    const made = await put(held, here)
     const come = made.filter((one) => parentOf(one) === path).map(nameOf)
     if (come.length > 0 && chosenNow.current === kept) change({ names: come, last: come.at(-1), from: come[0] })
   }
@@ -533,7 +530,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     for (const folder of new Set(paths.map((one) => parentOf(one) ?? one))) {
       const those = paths.filter((one) => parentOf(one) === folder)
       // oxlint-disable-next-line no-await-in-loop
-      made.push(...(await put({ from: on, paths: those, copies: true }, { on, path: folder }, tab)))
+      made.push(...(await put({ from: on, paths: those, copies: true }, { on, path: folder })))
     }
     const come = made.map((one) => one.slice(childOf(path, "").length))
     if (come.length > 0 && chosenNow.current === kept) change({ names: come, last: come.at(-1), from: come[0] })
@@ -544,7 +541,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   const send = () => dialog("disk-send")
   const talk = useTalk()
   const addToChat = () => {
-    give({ from: on, paths }, session.id, tab)
+    give({ from: on, paths }, session.id)
     talk.show()
   }
   const rename = () => {
@@ -596,7 +593,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
         // It gets another name in a moment, where nothing would find them to bring them back. And before they are in it:
         // if not all of them get there, the folder would take the others along to the Trash.
         cannotUndo()
-        await moveTo(place, paths, { on, path: childOf(path, name) }, undefined, tab)
+        await moveTo(place, paths, { on, path: childOf(path, name) }, undefined)
       }
       await showNow(place, [childOf(path, name), ...(into ? paths : [])])
       chooseOne(name)
@@ -606,7 +603,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     }
   }
   const canSave = canDownload(useNodes().places)
-  const save = () => void download(place, paths, tab)
+  const save = () => void download(place, paths)
   const copyPaths = () => void copyText((paths.length > 0 ? paths : [path]).join("\n"))
   // The other views show it themselves, and what is only in the cloud would come from there.
   const canLookAt = ({ folder, away }: DiskEntry) =>
@@ -635,8 +632,8 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   const hasAll = chosen.names.length >= names.length
 
   const land = (held: Held, target: Target) => {
-    if ("chat" in target) give(held, target.chat, tab)
-    else void put(held, target.spot, tab)
+    if ("chat" in target) give(held, target.chat)
+    else void put(held, target.spot)
   }
   /** `there`: what is chosen in that folder. */
   const take = (folder: string, all: DiskEntry[], there: Chosen, entry: DiskEntry) => () => {
@@ -755,12 +752,12 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       }
       if (isBoth && letter === "n") return paths.length > 0 && void makeFolder(true)
       const by = isBoth && e.altKey ? SORT_KEYS[e.code] : undefined
-      if (by) return setOrder(orderBy(order, by))
+      if (by) return setLayout({ order: orderBy(order, by) })
       if (e.key === "ArrowUp") return leave()
       if (e.key === "ArrowDown" || letter === "o") return openChosen()
       if (e.key === "Backspace") return trash()
       const seen = IN_ORDER.find((one) => LOOKS[one].key === e.key)
-      if (seen) return setView(seen)
+      if (seen) return setLayout({ view: seen })
       if (e.key === "[") return trail.back?.()
       if (e.key === "]") return trail.forward?.()
       // On a Mac Alt makes another letter of it.
@@ -1028,7 +1025,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       {!phone && (
         <div data-part="views" role="group" aria-label="View" {...viewStop}>
           {IN_ORDER.map((one) => (
-            <Tool key={one} label={LOOKS[one].name} isOn={view === one} isPart onClick={() => setView(one)}>
+            <Tool key={one} label={LOOKS[one].name} isOn={view === one} isPart onClick={() => setLayout({ view: one })}>
               {LOOKS[one].icon}
             </Tool>
           ))}
@@ -1046,7 +1043,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
             <EllipsisIcon data-part="more-views" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
-            <DropdownMenuRadioGroup value={view} onValueChange={(to: View) => setView(to)}>
+            <DropdownMenuRadioGroup value={view} onValueChange={(view: View) => setLayout({ view })}>
               {IN_ORDER.map((one) => (
                 <DropdownMenuRadioItem key={one} value={one} closeOnClick>
                   {LOOKS[one].icon}
@@ -1055,21 +1052,30 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
               ))}
             </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuRadioGroup value={order.by} onValueChange={(to: Sort) => setOrder(orderBy(order, to))}>
+            <DropdownMenuRadioGroup
+              value={order.by}
+              onValueChange={(to: Sort) => setLayout({ order: orderBy(order, to) })}
+            >
               {SORTS.map((one) => (
                 <DropdownMenuRadioItem key={one} value={one} closeOnClick>
                   {SORT_NAMES[one]}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
-            <DropdownMenuSwitchItem checked={order.down} onCheckedChange={(down) => setOrder({ ...order, down })}>
+            <DropdownMenuSwitchItem
+              checked={order.down}
+              onCheckedChange={(down) => setLayout({ order: { ...order, down } })}
+            >
               Reverse order
             </DropdownMenuSwitchItem>
             <DropdownMenuSeparator />
-            <DropdownMenuSwitchItem checked={foldersFirst} onCheckedChange={(to) => setFoldersFirst(to)}>
+            <DropdownMenuSwitchItem
+              checked={foldersFirst}
+              onCheckedChange={(foldersFirst) => setLayout({ foldersFirst })}
+            >
               Folders first
             </DropdownMenuSwitchItem>
-            <DropdownMenuSwitchItem checked={showsHidden} onCheckedChange={(to) => setShowsHidden(to)}>
+            <DropdownMenuSwitchItem checked={showsHidden} onCheckedChange={(showsHidden) => setLayout({ showsHidden })}>
               Hidden files
             </DropdownMenuSwitchItem>
           </DropdownMenuContent>

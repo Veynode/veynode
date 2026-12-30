@@ -61,8 +61,6 @@ import { SoundPanel } from "./SoundPanel"
 import { type ChatBeside, openDesktopAtom, type OpenDesktop, pressKeys, SPACES } from "./shortcuts"
 import { TouchKeys } from "./TouchKeys"
 import { type Stream, useHands } from "./use-hands"
-import { Shelf } from "../bench/disk/Shelf"
-import { screenKey } from "../bench/disk/transfer"
 import { useFiles } from "./use-files"
 import { useMagnifier } from "./use-magnifier"
 import { useSound } from "./use-sound"
@@ -710,10 +708,6 @@ export function Desktop({
           spellCheck={false}
           className="pointer-events-none absolute bottom-1/2 left-1/2 size-px resize-none text-base opacity-0"
         />
-        {/* Over it, or the picture would become smaller for a moment. Most are there before one could read it. */}
-        <div className="absolute inset-x-2 bottom-2 mx-auto max-w-md animate-in overflow-hidden rounded-lg bg-popover shadow-lg delay-500 fill-mode-backwards fade-in empty:hidden">
-          <Shelf tab={screenKey(place)} on={undefined} />
-        </div>
         {!shown && <Spinner className="absolute inset-0 m-auto sideways:text-white" />}
         {isCut && (
           <div

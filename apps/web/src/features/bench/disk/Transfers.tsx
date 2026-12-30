@@ -1,33 +1,28 @@
-import { Button, Progress, Sticker } from "@veynode/ui"
+import { Button, CornerList, Progress, Sticker } from "@veynode/ui"
 import { useAtomValue } from "jotai"
 
 import { useNodes } from "../../../data/node"
 import { placeKey } from "../../../data/nodes"
-import "./disk.css"
+import "./transfers.css"
 import { downloadsAtom } from "./download"
 import { jobsAtom, spotName, stickerOf, stopCopy } from "./transfer"
 import { thingsOf, weightOf } from "./where"
 
-/** What is on its way: what was begun in this tab or comes to its folder, and what another page has begun there. */
-export function Shelf({ tab, on, path }: { tab: string; on: string | undefined; path?: string }) {
+/** All that is on its way, once in the window: what this page has begun and what others have. */
+export function Transfers() {
   const { places } = useNodes()
   const jobs = useAtomValue(jobsAtom)
-  const downloads = useAtomValue(downloadsAtom).filter((one) => one.tab === tab)
+  const downloads = useAtomValue(downloadsAtom)
   const going = places.flatMap((place) =>
-    place.view.copies
-      .filter(({ is }) => is === "going" || is === "waiting")
-      .flatMap((copy) => {
-        const job = jobs.find(({ id }) => id === copy.id)
-        const isOn = placeKey(place) === on
-        // Dragged to another tab, the person is in that one now.
-        const isHere = job?.tab === undefined ? isOn : job.tab === tab || (isOn && copy.to === path)
-        const to = job?.to ?? spotName({ on: placeKey(place), path: copy.to })
-        return isHere ? [{ place, copy, to }] : []
-      }),
+    place.view.copies.flatMap((copy) => {
+      if (copy.is !== "going" && copy.is !== "waiting") return []
+      const to = jobs.find(({ id }) => id === copy.id)?.to ?? spotName({ on: placeKey(place), path: copy.to })
+      return [{ place, copy, to }]
+    }),
   )
   if (going.length + downloads.length === 0) return null
   return (
-    <ul data-slot="disk-shelf" role="status">
+    <CornerList data-slot="transfers" role="status">
       {going.map(({ place, copy: { id, names, moves, bytes, done, is }, to }) => (
         <Line
           key={id}
@@ -43,7 +38,7 @@ export function Shelf({ tab, on, path }: { tab: string; on: string | undefined; 
       {downloads.map(({ id, paths, done, bytes, stop }) => (
         <Line key={id} says={`Downloading ${thingsOf(paths)}`} of={paths} done={done} bytes={bytes} onStop={stop} />
       ))}
-    </ul>
+    </CornerList>
   )
 }
 

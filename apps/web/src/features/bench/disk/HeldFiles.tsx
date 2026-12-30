@@ -15,7 +15,7 @@ export function HeldFiles() {
     () =>
       takeFromOutside((held, target) => {
         if ("chat" in target) give(held, target.chat)
-        else void put(held, target.spot, undefined)
+        else void put(held, target.spot)
       }),
     [put],
   )

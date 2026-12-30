@@ -13,7 +13,6 @@ import { MOST_ZIPPED, zipOf } from "./zip"
 /** What comes to this browser. `bytes` undefined: it is still looked what there is. */
 export type Download = {
   id: string
-  tab: string
   paths: string[]
   done: number
   bytes: number | undefined
@@ -29,10 +28,10 @@ const MOST = 2 * 1024 ** 3
 export const canDownload = (places: Place[]): boolean => !places.some(({ isHere }) => isHere)
 
 /** Has the browser save files of a computer: one as it is, and more of them, or a folder, packed into one. */
-export async function download(place: Place, paths: string[], tab: string): Promise<void> {
+export async function download(place: Place, paths: string[]): Promise<void> {
   const { node } = place
   const stopping = new AbortController()
-  const mine: Download = { id: madeId(), tab, paths, done: 0, bytes: undefined, stop: () => stopping.abort() }
+  const mine: Download = { id: madeId(), paths, done: 0, bytes: undefined, stop: () => stopping.abort() }
   const change = (to: Partial<Download>) =>
     store.set(downloadsAtom, (all) => all.map((one) => (one.id === mine.id ? { ...one, ...to } : one)))
   store.set(downloadsAtom, (all) => [...all, mine])

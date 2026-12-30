@@ -37,13 +37,13 @@ import {
   THUMB,
 } from "./where"
 
-/** What this page has begun, for the tab it was begun in. How far it is, its computer tells. */
-export type Job = { id: string; on: string; tab: string | undefined; things: string; to: string }
+/** What this page has begun. How far it is, its computer tells. */
+export type Job = { id: string; things: string; to: string }
 const store = getDefaultStore()
 export const jobsAtom = atom<Job[]>([])
 
 /** Something has the name already, and the person says what is to become of it. */
-export type Asked = { held: Held; to: Spot; names: string[]; tab: string | undefined }
+export type Asked = { held: Held; to: Spot; names: string[] }
 /** What the dialog about it is about. Its address says only that there is one. */
 export const askedAtom = atom<Asked | undefined>(undefined)
 
@@ -268,16 +268,10 @@ type Put = { same: string[]; made: string[]; replaced?: Replaced | undefined }
 type Replaced = InTrash & { id: string }
 
 /** Answers once they are there: to another disk that takes as long as a copy, and the shelf tells how far it is. */
-export async function moveTo(
-  { node }: Place,
-  paths: string[],
-  to: Spot,
-  same: SameName | undefined,
-  tab: string | undefined,
-): Promise<Put> {
+export async function moveTo({ node }: Place, paths: string[], to: Spot, same: SameName | undefined): Promise<Put> {
   const id = madeId()
   let put: Put = { same: [], made: [] }
-  const job = { id, on: to.on, tab, things: thingsOf(paths), to: spotName(to) }
+  const job = { id, things: thingsOf(paths), to: spotName(to) }
   const done = await follow(job, node, async () => {
     const { comes, replaced, ...answer } = await node.request("disk/move", {
       id,
@@ -291,16 +285,10 @@ export async function moveTo(
   return done ? { same: [], made: done.made, replaced: done.replaced && { ...done.replaced, id } } : put
 }
 
-async function move(
-  held: Held,
-  place: Place,
-  to: Spot,
-  same: SameName | undefined,
-  tab: string | undefined,
-): Promise<Put> {
+async function move(held: Held, place: Place, to: Spot, same: SameName | undefined): Promise<Put> {
   const { node } = place
   const { paths } = held
-  const answer = await moveTo(place, paths, to, same, tab)
+  const answer = await moveTo(place, paths, to, same)
   const { made, replaced } = answer
   if (made.length === 0) return answer
   await showNow(place, [...paths, ...made])
@@ -316,7 +304,7 @@ async function move(
       title,
       sticker,
       async () => {
-        const { made: again } = await moveTo(place, made, { on: to.on, path: back }, "both", tab)
+        const { made: again } = await moveTo(place, made, { on: to.on, path: back }, "both")
         // One that got another name there has its own again.
         if (same === "both" && again.length === paths.length)
           for (const [i, path] of again.entries())
@@ -327,26 +315,19 @@ async function move(
         await showNow(place, [...paths, ...made])
         if (!isWhole) throw new Error(`${again.length} of ${made.length} are back where they were`)
       },
-      () => putAgain(() => move(held, place, to, same, tab)),
+      () => putAgain(() => move(held, place, to, same)),
     )
   return answer
 }
 
-async function copy(
-  held: Held,
-  from: Source,
-  there: Place,
-  to: Spot,
-  same: SameName | undefined,
-  tab?: string,
-): Promise<Put> {
+async function copy(held: Held, from: Source, there: Place, to: Spot, same: SameName | undefined): Promise<Put> {
   const { paths } = held
   const id = madeId()
   const { node } = there
   let names: string[] = []
   const things = thingsOf(paths)
   const given = held.bag && node.gives.open(id, held.bag)
-  const done = await follow({ id, on: to.on, tab, things, to: spotName(to) }, node, async () => {
+  const done = await follow({ id, things, to: spotName(to) }, node, async () => {
     const params = { id, paths, to: { folder: to.path }, ...(same && { same }) }
     const of = from === OUTSIDE ? given?.from : from === there ? undefined : from.device
     names = (await node.request("disk/copy", of === undefined ? params : { ...params, from: of })).same
@@ -371,7 +352,7 @@ async function copy(
         if (replaced) await node.request("disk/put_back", { id })
         await showNow(there, made)
       },
-      () => putAgain(() => copy(held, from, there, to, same, tab)),
+      () => putAgain(() => copy(held, from, there, to, same)),
     )
   return { same: names, made: done.made }
 }
@@ -383,7 +364,7 @@ async function copy(
 export function usePut() {
   const navigator = useAppNavigator()
   return useCallback(
-    async (held: Held, to: Spot, tab: string | undefined, same?: SameName): Promise<string[]> => {
+    async (held: Held, to: Spot, same?: SameName): Promise<string[]> => {
       const [from, there] = [sourceOf(held.from), placeOf(to.on)]
       if (!from || !there || !connected(there.node)) return []
       try {
@@ -395,10 +376,10 @@ export function usePut() {
         const isBeside = from === there && held.paths.every((path) => parentOf(path) === spot.path)
         const { same: names, made } =
           from === there && !isCopy(held, spot, disksOf(there))
-            ? await move(held, there, spot, same, tab)
-            : await copy(held, from, there, spot, same ?? (isBeside ? "both" : undefined), tab)
+            ? await move(held, there, spot, same)
+            : await copy(held, from, there, spot, same ?? (isBeside ? "both" : undefined))
         if (names.length === 0) return made
-        store.set(askedAtom, { held, to: spot, names, tab })
+        store.set(askedAtom, { held, to: spot, names })
         navigator.openOverlay("same-names")
       } catch (error) {
         tell(error as Error)
@@ -408,9 +389,6 @@ export function usePut() {
     [navigator],
   )
 }
-
-/** What comes to that screen is followed there, as in a tab with files. */
-export const screenKey = (there: Place): string => `screen ${placeKey(there)}`
 
 /** What would become of them on the screen of that computer. */
 export function saysOfScreen(held: Held, there: Place, drags: boolean): { says: string; can: boolean } | undefined {
@@ -450,15 +428,11 @@ export async function landOnScreen(
   const source = from === OUTSIDE ? given?.from : from.device
   if (source === undefined) return
   let isTaken = false
-  const copy = await follow(
-    { id, on: placeKey(there), tab: screenKey(there), things, to: there.name },
-    there.node,
-    async () => {
-      const { took, comes } = await letGo({ id, from: source, paths })
-      isTaken = took
-      return comes
-    },
-  ).finally(() => given?.close())
+  const copy = await follow({ id, things, to: there.name }, there.node, async () => {
+    const { took, comes } = await letGo({ id, from: source, paths })
+    isTaken = took
+    return comes
+  }).finally(() => given?.close())
   if (!isTaken) {
     const detail = `${there.name} can still have it in Downloads`
     return toast.offer(`Nothing takes ${things} there`, "Copy", instead, {
@@ -516,7 +490,7 @@ const PICTURES_MS = 200
  * They are dragged out of the window: the system drags them on, and an app here says itself where it wants those of
  * another computer. False: the button was up before that, and nothing has happened. Else it answers once they are let go.
  */
-export async function dragOut({ from, paths }: Held, folders: string[], tab: string | undefined): Promise<boolean> {
+export async function dragOut({ from, paths }: Held, folders: string[]): Promise<boolean> {
   const [source, here] = [placeOf(from), hereNow()]
   if (!source || !here) return false
   const { node } = here
@@ -539,8 +513,7 @@ export async function dragOut({ from, paths }: Held, folders: string[], tab: str
   }))
   const copy = { id, from: source.device!, paths }
   let isLifted = false
-  const job = { id, on: placeKey(here), tab, things: thingsOf(paths), to: here.name }
-  // What comes is told by the shelf of the tab it was taken from.
+  const job = { id, things: thingsOf(paths), to: here.name }
   const begin = async () => {
     const { lifted, comes } = await node.request("disk/drag_out", { files: { names }, copy })
     isLifted = lifted
@@ -586,7 +559,7 @@ const sessionIn = ({ view: { sessions, sides } }: Place, chat: string): Session 
   [...sessions, ...sides].find(({ id }) => id === chat)
 
 /** They go along with the next words of a chat. From another computer they are copied to its own first. */
-export function give({ from: key, paths }: Held, chat: string, tab?: string): void {
+export function give({ from: key, paths }: Held, chat: string): void {
   const [from, there] = [placeOf(key), nodes.of(chat)]
   if (!from) return
   const into = writingInOf(chat)
@@ -597,7 +570,7 @@ export function give({ from: key, paths }: Held, chat: string, tab?: string): vo
   const { device } = from
   const id = madeId()
   const things = thingsOf(paths)
-  const coming = follow({ id, on: placeKey(there), tab, things, to: "the chat" }, node, async () => {
+  const coming = follow({ id, things, to: "the chat" }, node, async () => {
     await node.request("disk/copy", { id, from: device, paths, to: { chat } })
     return true
   }).then((copied) => (copied?.made ?? []).map((path) => attachPath(path)))

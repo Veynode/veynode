@@ -123,6 +123,7 @@ const ControlledPage = later(
 )
 
 const HeldFiles = later(async () => (await import("../features/bench/disk/HeldFiles")).HeldFiles, null)
+const Transfers = later(async () => (await import("../features/bench/disk/Transfers")).Transfers, null)
 const CarriedTab = later(async () => (await import("../features/bench/CarriedTab")).CarriedTab, null)
 
 const LinkMenu = later(async () => (await import("../features/bench/LinkMenu")).LinkMenu, null)
@@ -229,6 +230,7 @@ function Live({ isSeen }: { isSeen: boolean }) {
         {PageAnswer && <PageAnswer />}
         <CarriedTab />
         <HeldFiles />
+        <Transfers />
         <Toasts />
       </StackProvider>
     </QueryClientProvider>

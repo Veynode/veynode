@@ -738,6 +738,23 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   --muted: #3a3a3f;
   --input: #323237;
   --accent: #424248;
+  /* A phone's are a step further from its darker ground, and so the states on them are lighter. */
+  @variant max-md {
+    --popover: #222224;
+    --surface: #2e2e31;
+    --surface-2: #3a3a3e;
+    --raised: #3a3a3e;
+    --muted: #3a3a3e;
+    --input: #2e2e31;
+    --accent: #3c3c40;
+    --muted-foreground: #b0b0b8;
+    --done-tint: #1c4438;
+    --failed: #ff7d81;
+    --failed-tint: #4a2a30;
+    --waiting-tint: #493b24;
+    --info: #74b0ff;
+    --info-tint: #263a56;
+  }
 }
 /* These open over a dialog too, so they are lighter than what lies on one. */
 .dark
@@ -755,6 +772,15 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   --input: #3a3a3f;
   --secondary: #44444a;
   --accent: #44444a;
+  @variant max-md {
+    --popover: #38383b;
+    --raised: #424246;
+    --muted: #46464a;
+    --input: #424246;
+    --secondary: #46464a;
+    --accent: #46464a;
+    --muted-foreground: #b0b0b8;
+  }
 }
 .dark :is([data-slot="dialog-overlay"], [data-slot="drawer-overlay"]) {
   background: rgb(0 0 0 / 0.45);

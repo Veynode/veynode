@@ -303,6 +303,27 @@
   color-scheme: dark;
 }
 
+/* On a phone every page has one ground, the paper of the list, and what lies on it is clearly lighter. A terminal set
+   to dark has it too. */
+html.dark,
+[data-terminal-theme="Dark"] {
+  @variant max-md {
+    --background: #0c0c0e;
+    --card: #1f1f21;
+    --popover: #222224;
+    --secondary: #3c3c40;
+    --muted: #29292c;
+    --accent: #3c3c40;
+    --input: #29292c;
+    --sidebar-accent: #1f1f21;
+    --surface: #1f1f21;
+    --surface-2: #2b2b2e;
+    --raised: #29292c;
+    --glass: linear-gradient(rgb(56 56 60 / 0.86), rgb(56 56 60 / 0.86));
+    --faint: #8a8a91;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

@@ -144,6 +144,13 @@
   inset: auto 0 0;
   padding: 60px 8px var(--rest);
   pointer-events: none;
+  /* As high as the screen's inset, for use-deep-foot.ts. */
+  > i {
+    position: absolute;
+    visibility: hidden;
+    width: 0;
+    height: var(--stack-safe-bottom, env(safe-area-inset-bottom, 0px));
+  }
   /* No bar of its own: the rows are seen well until the icons, and are gone soon behind them. */
   background: linear-gradient(
     to bottom,
@@ -193,6 +200,52 @@
       font-size: 11px;
       line-height: 18px;
       text-align: center;
+    }
+  }
+}
+
+/* Over an iPhone's home indicator, or the address bar of its Safari, the foot looks deep and empty. There the icons are
+   in a capsule, which reaches down into it. */
+[data-slot="chats-page"][data-floats][data-capsule] {
+  --edge: 21px;
+  /* From one end of Safari's bar to the other, so that the two are one width. */
+  --side: 34px;
+  /* Over a home indicator 21px from the foot, and close over the bar of Safari, a little below the window's foot there. What of the inset is
+     not the screen's is how far the page runs on under that bar (navigation's bleed): all of that is kept clear. */
+  --screen: var(--stack-safe-bottom, env(safe-area-inset-bottom, 0px));
+  --rest: max(
+    8px,
+    calc(var(--stack-inset-bottom, 0px) - var(--screen) + clamp(-6px, var(--screen) * 100 - 6px, var(--edge)))
+  );
+  --foot: calc(var(--rest) + 74px);
+
+  > [data-slot="sidebar-footer"] {
+    padding-inline: var(--side);
+  }
+  > [data-slot="dock"] {
+    padding: 24px var(--side) var(--rest);
+    /* The rows go on to the edge of the screen, past the capsule: nothing fades them out there. */
+    background: none;
+
+    /* Of the composer's glass, edge and all. The light on its rim is in chat's `styles.css`, by `data-glass-rim`. */
+    > [data-slot="sidebar-menu"] {
+      position: relative;
+      isolation: isolate;
+      padding: 3px;
+      border-radius: 31px;
+      background: var(--glass);
+      backdrop-filter: var(--glass-blur);
+      box-shadow:
+        var(--shadow-glass),
+        0 4px 18px rgb(11 13 18 / 0.08);
+      @media (prefers-reduced-transparency: reduce) {
+        background: var(--raised);
+        backdrop-filter: none;
+      }
+    }
+    /* As iOS writes under the icons of its own bar: on glass thin letters are faint. */
+    [data-slot="sidebar-menu-button"][data-size="default"] {
+      font-weight: 600;
     }
   }
 }

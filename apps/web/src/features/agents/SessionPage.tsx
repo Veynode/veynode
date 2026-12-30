@@ -3,11 +3,12 @@ import { type ChatApp } from "@veynode/chat/log"
 import { useMode, usePage, useStackState } from "@veynode/navigation/react"
 import { chatTabId } from "@veynode/protocol"
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@veynode/ui"
-import { EllipsisIcon } from "lucide-react"
+import { ChevronDownIcon, EllipsisIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { useAnySession, usePlace } from "../../data/node"
+import { useAnySession, useNodes, usePlace } from "../../data/node"
 import { isBench, sessionPages, useAppNavigator } from "../../navigation"
+import { ComputerSubline, ComputerTag } from "../../shell/ComputerTag"
 import { TitleBar } from "../../shell/Page"
 import { useTallTop } from "../../shell/use-tall-top"
 import { BenchToggle } from "../bench/BenchToggle"
@@ -19,7 +20,7 @@ import { canTake } from "../bench/send-tab"
 import { isSeenAt } from "../bench/use-bench-zone"
 import { SessionTerminal } from "../bench/terminal/SessionTerminal"
 import { useSendTab } from "../bench/use-send-tab"
-import { useTabCount } from "../bench/use-tabs"
+import { useBringTab, useOpenTab, useTabCount } from "../bench/use-tabs"
 import { AddChat } from "./AddChat"
 import { EmptySession } from "./EmptySession"
 import { SessionIcon } from "./SessionIcon"
@@ -37,7 +38,12 @@ export function SessionPage() {
   const { entry, active, backTo, goBack } = usePage()
   const benchOpen = useStackState().stack.some(isBench)
   const sessionId = entry.params.sessionId ?? ""
-  const { node } = usePlace(sessionId)
+  const { places } = useNodes()
+  const place = usePlace(sessionId)
+  const { node } = place
+  const showComputer = places.length > 1
+  const bringTab = useBringTab(sessionId)
+  const openTab = useOpenTab(sessionId)
   const { changeAgent } = useSessionActions()
   const navigator = useAppNavigator()
   const phone = useMode() === "stack"
@@ -101,6 +107,12 @@ export function SessionPage() {
   // On a phone whose screen goes on behind an island and the home indicator, whole bars would take much of it: the title,
   // its buttons and the composer float over the talk, and nothing is under the composer.
   const floats = phone && !hasNoChat && top.isTall
+  const openDetails = () => {
+    const details = node.session(sessionId).state.bench.tabs.find(({ kind }) => kind === "details")
+    if (details) return bringTab()(details.id)
+    if (place.view.status === "online") openTab({ kind: "details" })
+    else navigator.to(sessionPages.bench, { sessionId }, { replace: benchOpen })
+  }
   return (
     <div
       ref={room}
@@ -118,6 +130,26 @@ export function SessionPage() {
           floats={floats}
           onBack={backTo && goBack}
           onTitle={() => (phone ? navigator.openOverlay("chat", { param: sessionId }) : setRenaming(true))}
+          afterTitle={
+            !phone && showComputer ? (
+              <ComputerTag place={place} className="max-w-44 flex-none" onClick={openDetails} />
+            ) : undefined
+          }
+          label={
+            phone && showComputer ? (
+              <span className={`flex min-w-0 flex-col items-start text-left ${floats ? "" : "gap-0.5"}`}>
+                {floats ? (
+                  <span className="max-w-full truncate text-sm leading-4.5 font-semibold">{session.title}</span>
+                ) : (
+                  <span className="flex max-w-full items-center gap-1">
+                    <span className="truncate leading-5">{session.title}</span>
+                    <ChevronDownIcon className="size-4 flex-none text-muted-foreground" />
+                  </span>
+                )}
+                <ComputerSubline place={place} compact={floats} />
+              </span>
+            ) : undefined
+          }
           field={
             renaming && (
               <TitleField

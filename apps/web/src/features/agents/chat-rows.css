@@ -202,6 +202,57 @@
   }
 }
 
+/* Desktop pinned rows across multiple computers give the computer pill its own second line so titles keep full width. */
+@media (width >= 744px) {
+  [data-chat-row][data-with-computer] {
+    > [data-slot="sidebar-menu-sub-button"] {
+      display: grid;
+      grid-template:
+        "icon title end" 20px
+        "icon computer computer" 18px / 24px minmax(0, 1fr) auto;
+      align-items: center;
+      align-content: center;
+      gap: 3px 8px;
+      height: 50px;
+      @media (pointer: coarse) {
+        height: 54px;
+      }
+      > [data-part="icon"] {
+        grid-area: icon;
+        align-self: start;
+        height: 20px;
+      }
+      > :is([data-part="title"], input) {
+        grid-area: title;
+      }
+      > :is([data-part="meta"], [data-part="uses"], [role="img"]) {
+        grid-area: end;
+      }
+      > [data-part="computer"] {
+        display: flex;
+        grid-area: computer;
+        align-items: center;
+        min-width: 0;
+        max-width: 100%;
+        overflow: visible;
+      }
+    }
+    > :is([data-part="tick"], [data-part="more"], [data-part="allow"]) {
+      top: 15px;
+      @media (pointer: coarse) {
+        top: 17px;
+      }
+    }
+    &[data-started] [data-part="started"] {
+      align-items: flex-start;
+      padding-top: 5px;
+      > * {
+        height: 20px;
+      }
+    }
+  }
+}
+
 /* How far a finger has pulled a row aside. One value moves all of it, so that nothing gapes between the row and the
    buttons behind it. */
 @property --swipe {
@@ -395,15 +446,6 @@
         font-weight: 500;
       }
     }
-    [data-part="computer"] {
-      display: inline-block;
-      max-width: 45%;
-      overflow: hidden;
-      color: color-mix(in oklab, var(--foreground) 72%, var(--muted-foreground));
-      font-weight: 500;
-      text-overflow: ellipsis;
-      vertical-align: bottom;
-    }
     [data-part="words"] {
       grid-area: words;
       overflow: hidden;
@@ -412,12 +454,24 @@
       line-height: 20px;
       text-overflow: ellipsis;
       white-space: nowrap;
+      &[data-with-computer] {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 20px;
+        white-space: normal;
+      }
       &[data-command] {
         font-family: var(--font-mono);
         font-size: 12px;
         font-variant-ligatures: none;
         white-space: pre;
       }
+    }
+    [data-part="words-text"][data-command] {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-variant-ligatures: none;
     }
 
     &[data-blocked] {

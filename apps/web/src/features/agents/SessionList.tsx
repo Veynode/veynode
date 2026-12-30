@@ -47,14 +47,13 @@ import {
 } from "react"
 
 import { useNodes } from "../../data/node"
-import { isGone, isPlaceHeld, type Place } from "../../data/nodes"
+import { isPlaceHeld, type Place } from "../../data/nodes"
 import { isSession, useAppNavigator } from "../../navigation"
-import { ComputerIcon } from "../../shell/ComputerIcon"
 import { computerUsers } from "../../shell/computer-use"
+import { ComputerTag } from "../../shell/ComputerTag"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { later } from "../../shell/later"
 import { NEW_CHAT_HERE, startIn } from "../../shell/new-chat"
-import { stateOf } from "../../shell/reach"
 import { RowMenu } from "../../shell/RowMenu"
 import { useLift } from "../../shell/use-lift"
 import { useSwipe } from "../../shell/use-swipe"
@@ -106,10 +105,15 @@ const Scroller = motion.create(function Scroller({ inside, children, ref }: Scro
   return children
 })
 
-/** All chats are as high as this one. */
+/** All chats are as high as this one, except desktop pinned rows when multiple computers add a second line. */
 const samples = {
   chat: heightSample(
     <SidebarMenuSubItem data-chat-row className={CHAT_ROW} render={<div />}>
+      <SidebarMenuSubButton render={<div />}>Sample</SidebarMenuSubButton>
+    </SidebarMenuSubItem>,
+  ),
+  chatWithComputer: heightSample(
+    <SidebarMenuSubItem data-chat-row data-with-computer className={CHAT_ROW} render={<div />}>
       <SidebarMenuSubButton render={<div />}>Sample</SidebarMenuSubButton>
     </SidebarMenuSubItem>,
   ),
@@ -324,7 +328,7 @@ export function SessionList() {
               linkTo={linkTo}
               used={used}
               pulls={pulls}
-              hasOwn={places.some(({ id }) => id === undefined)}
+              showComputer={showComputer}
             />
           ))}
         </SidebarMenu>
@@ -374,17 +378,12 @@ function FolderGroup(props: {
   used: Map<string, Place>
   /** By the chat. */
   pulls: Record<string, Pull>
-  /** One of the computers is the one this page is of. A gateway's page has none. */
-  hasOwn: boolean
+  /** More than one computer is linked, so folders and pinned rows say which one they run on. */
+  showComputer: boolean
 }) {
-  const { folder, layout, hands, closed } = props
+  const { folder, layout, hands, closed, showComputer } = props
   const { place, placeOf, inside, under } = folder
-  // Where all are on one computer, and none is the page's own, its name in each row would say nothing.
-  const saysWhere = !place && (props.hasOwn || new Set(inside.map(({ id }) => placeOf.get(id))).size > 1)
-  const computerOf = (id: string) => {
-    const at = placeOf.get(id)!
-    return saysWhere && at.id !== undefined ? at.name : undefined
-  }
+  const computerPlaceOf = (id: string) => (!place && showComputer ? placeOf.get(id) : undefined)
   const chats = useRef<HTMLDivElement>(null)
   const lift = useLift({
     axis: "y",
@@ -417,6 +416,7 @@ function FolderGroup(props: {
       <Collapsible open={!closed} onOpenChange={(opens) => props.onClose(!opens)}>
         <FolderRow
           folder={folder}
+          showComputer={showComputer}
           hides={closed ? { mark: markIn(folder, props.open), open: isOpenInside } : undefined}
           lift={lift}
         />
@@ -447,7 +447,7 @@ function FolderGroup(props: {
                   online: placeOf.get(session.id)!.view.status === "online",
                   canPin: takesPins(placeOf.get(session.id)!),
                   isHeld: isPlaceHeld(placeOf.get(session.id)!),
-                  computer: computerOf(session.id),
+                  computerPlace: computerPlaceOf(session.id),
                   open: props.open === session.id,
                   folder: folder.key,
                   // Its own page says it, when that is beside the list.
@@ -457,7 +457,7 @@ function FolderGroup(props: {
                   layout,
                 }))}
                 samples={samples}
-                height={(_chat, _width, by) => by.chat}
+                height={(chat, _width, by) => (chat.computerPlace ? by.chatWithComputer : by.chat)}
               >
                 {(chat) => <SessionRow {...chat} count={ids.length} list={chats} hands={hands} linkTo={props.linkTo} />}
               </VirtualList>
@@ -493,8 +493,8 @@ const SessionRow = memo(function SessionRow(props: {
   canPin: boolean
   /** It is, or was until just now and is tried again. */
   isHeld: boolean
-  /** The name of the one it is on, where nothing else says it. */
-  computer: string | undefined
+  /** The computer this row runs on, when its group spans multiple computers (Pinned). */
+  computerPlace: Place | undefined
   open: boolean
   /** The computer that its agent uses, or has no permission for. */
   uses: Place | undefined
@@ -590,6 +590,7 @@ const SessionRow = memo(function SessionRow(props: {
           }}
           data-swiped={swipe.isOut || undefined}
           data-chat-row
+          data-with-computer={props.computerPlace !== undefined || undefined}
           data-asks={asks || undefined}
           data-blocked={(isBlocked && !asks) || undefined}
           data-under={props.isUnder || undefined}
@@ -652,7 +653,7 @@ const SessionRow = memo(function SessionRow(props: {
           </span>
         )}
         {phone ? (
-          <Lines session={session} mark={mark} computer={props.computer} />
+          <Lines session={session} mark={mark} computerPlace={props.computerPlace} />
         ) : renaming ? null : uses ? (
           <MousePointerClickIcon
             data-part="uses"
@@ -669,6 +670,11 @@ const SessionRow = memo(function SessionRow(props: {
           </span>
         ) : startsWithStatus ? null : (
           <StatusMark mark={mark} />
+        )}
+        {!phone && props.computerPlace && (
+          <span data-part="computer">
+            <ComputerTag place={props.computerPlace} size="xs" />
+          </span>
         )}
       </SidebarMenuSubButton>
       {asks && (
@@ -761,13 +767,12 @@ const SessionRow = memo(function SessionRow(props: {
 })
 
 /** What the row of a phone says besides the title: what its agent said last, and when; or what it asks. */
-function Lines(props: { session: Session; mark: Mark | undefined; computer: string | undefined }) {
-  const { session, mark } = props
+function Lines(props: { session: Session; mark: Mark | undefined; computerPlace: Place | undefined }) {
+  const { session, mark, computerPlace } = props
   const { said, asking, updatedAt, busySince, unseen } = session
   const waits = mark === "waiting"
   const words = waits ? asking?.text : said
-  // Beside its button there is no room for it.
-  const computer = waits ? undefined : props.computer
+  const isCommand = waits && asking?.command !== undefined
   const hasFailed = session.failed && doingOf(session) === "idle"
   return (
     <>
@@ -784,11 +789,21 @@ function Lines(props: { session: Session; mark: Mark | undefined; computer: stri
           )}
         </span>
       )}
-      {(words || computer) && (
-        <span data-part="words" data-command={(waits && asking?.command !== undefined) || undefined}>
-          {computer && <span data-part="computer">{computer}</span>}
-          {computer && words && " · "}
-          {words}
+      {(words || computerPlace) && (
+        <span
+          data-part="words"
+          data-with-computer={computerPlace ? "" : undefined}
+          data-command={(!computerPlace && isCommand) || undefined}
+        >
+          {computerPlace && <ComputerTag place={computerPlace} size="xs" className="max-w-[48%] flex-none" />}
+          {words &&
+            (computerPlace ? (
+              <span data-part="words-text" data-command={isCommand || undefined} className="min-w-0 flex-1 truncate">
+                {words}
+              </span>
+            ) : (
+              words
+            ))}
         </span>
       )}
     </>
@@ -797,57 +812,34 @@ function Lines(props: { session: Session; mark: Mark | undefined; computer: stri
 
 function FolderRow(props: {
   folder: Folder
+  /** More than one computer is linked, so the folder header shows which computer it belongs to. */
+  showComputer: boolean
   /** Its chats are folded away: what they do, and whether the page of one is open. */
   hides: { mark: Mark | undefined; open: boolean } | undefined
   lift: ReturnType<typeof useLift>
 }) {
-  const { folder, hides, lift } = props
+  const { folder, showComputer, hides, lift } = props
   const { place } = folder
   // One that works in it.
   const session = folder.inside[0]!
   const navigator = useAppNavigator()
   const { cwd, noFolder } = session
-  const hasOthers = useNodes().places.length > 1
   const waiting = folder.inside.filter(({ status }) => status === "waiting").length
   const icon = useHop(hides && (!place || place.view.status === "online") ? waiting : undefined)
-  // A folder of the computer the person sits at goes without saying, as all do where there is only one.
-  const elsewhere = hasOthers && place && !place.isHere ? place : undefined
-  // Not while it is only being tried again.
-  const gone = elsewhere && isGone(elsewhere) ? stateOf(elsewhere) : undefined
   const startsHere = place && !noFolder
   const inside = (
     <>
-      <span ref={icon} className={ROW_ICON}>
+      <span ref={icon} className={`${ROW_ICON} max-md:*:size-7!`}>
         {place ? (
-          <span className="relative grid">
-            {/* A phone makes what is in this larger, and the badge is not to be. */}
-            <span className="grid max-md:*:size-7!">
-              <FolderIcon place={place} path={noFolder ? undefined : cwd} size={24} />
-            </span>
-            {elsewhere && (
-              <span
-                className={`absolute -right-1 -bottom-1 grid drop-shadow-[0_0_1px_var(--paper)] ${gone ? "opacity-50" : ""}`}
-              >
-                <ComputerIcon place={elsewhere} size={16} />
-              </span>
-            )}
-          </span>
+          <FolderIcon place={place} path={noFolder ? undefined : cwd} size={24} />
         ) : (
-          <PinIcon data-takes="pinned" className="size-4 text-muted-foreground max-md:size-7 max-md:p-1" />
+          <PinIcon data-takes="pinned" className="size-4 text-muted-foreground max-md:p-1" />
         )}
       </span>
-      {/* Two lines in the height of one. */}
-      <span className="flex min-w-0 flex-1 flex-col text-left">
-        <span data-engraved className="truncate leading-4 max-md:leading-5">
-          {nameOf(folder)}
-        </span>
-        {elsewhere && (
-          <span className="flex text-xs/[13px] font-normal text-muted-foreground max-md:text-xs/4">
-            <span className={`truncate ${gone ? "opacity-50" : ""}`}>{elsewhere.name}</span>
-            {gone && <span className="flex-none whitespace-pre"> · {gone}</span>}
-          </span>
-        )}
+      <span data-engraved className="min-w-0 flex-1 truncate text-left">
+        {nameOf(folder)}
       </span>
+      {showComputer && place && <ComputerTag place={place} className="max-w-[44%] flex-none max-md:max-w-[48%]" />}
       {hides && <StatusMark mark={hides.mark} />}
       {/* Where the button for a new chat lies: a button cannot be inside one. */}
       {startsHere && <span data-part="room" className="w-6 flex-none max-md:w-9" />}
@@ -867,12 +859,11 @@ function FolderRow(props: {
         overlay="folder"
         param={session.id}
         onOpen={lift.onMenu}
-        // Under the name it may be cut off.
         row={
           <CollapsibleTrigger
             data-folder
             className={look}
-            title={place.id === undefined ? cwd : `${cwd} · ${place.name}`}
+            title={showComputer ? `${cwd} · ${place.name}` : cwd}
             {...lift.handle}
           />
         }
@@ -885,7 +876,7 @@ function FolderRow(props: {
             >
               {NEW_CHAT_HERE}
             </DropdownMenuItem>
-            {hasOthers && (
+            {showComputer && (
               <DropdownMenuItem onClick={() => navigator.openOverlay("on-computers", { param: session.id })}>
                 {ON_COMPUTERS}
               </DropdownMenuItem>

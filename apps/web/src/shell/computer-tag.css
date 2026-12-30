@@ -1,0 +1,145 @@
+/* Compact pill identifying which computer a folder or session runs on when several computers are linked. */
+[data-slot="computer-tag"] {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--computer-tint) 12%, transparent);
+  color: color-mix(in oklab, var(--foreground) 78%, var(--muted-foreground));
+  font-family: var(--font-sans);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+
+  .dark & {
+    background: color-mix(in srgb, var(--computer-tint) 20%, transparent);
+  }
+
+  &[data-size="sm"] {
+    height: 20px;
+    gap: 3.5px;
+    padding: 0 6px 0 3.5px;
+    font-size: 11px;
+    @media (width < 768px) {
+      height: 24px;
+      gap: 5px;
+      padding: 0 9px 0 5px;
+      font-size: 12px;
+      > [data-part="icon"] > * {
+        width: 16px !important;
+        height: 16px !important;
+      }
+    }
+  }
+
+  &[data-size="xs"] {
+    height: 17px;
+    gap: 3px;
+    padding: 0 5px 0 3px;
+    font-size: 10.5px;
+    @media (width < 768px) {
+      height: 18px;
+      padding: 0 6px 0 3.5px;
+      font-size: 11px;
+    }
+  }
+
+  > [data-part="icon"] {
+    display: grid;
+    flex: none;
+    place-items: center;
+  }
+
+  > [data-part="name"] {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &[data-offline] {
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+    color: var(--muted-foreground);
+    opacity: 0.62;
+
+    .dark & {
+      background: color-mix(in srgb, var(--foreground) 10%, transparent);
+    }
+
+    > [data-part="icon"] {
+      filter: grayscale(1);
+    }
+  }
+}
+
+button[data-slot="computer-tag"] {
+  transition:
+    background-color var(--dur-tint) var(--ease-out),
+    color var(--dur-tint) var(--ease-out),
+    opacity var(--dur-tint) var(--ease-out);
+
+  @media (hover: hover) {
+    &:hover {
+      background: color-mix(in srgb, var(--computer-tint) 19%, transparent);
+      color: var(--foreground);
+      .dark & {
+        background: color-mix(in srgb, var(--computer-tint) 28%, transparent);
+      }
+    }
+    &[data-offline]:hover {
+      background: color-mix(in srgb, var(--foreground) 10%, transparent);
+      color: var(--foreground);
+      opacity: 0.82;
+      .dark & {
+        background: color-mix(in srgb, var(--foreground) 16%, transparent);
+      }
+    }
+  }
+
+  &:active {
+    background: color-mix(in srgb, var(--computer-tint) 24%, transparent);
+    .dark & {
+      background: color-mix(in srgb, var(--computer-tint) 34%, transparent);
+    }
+  }
+}
+
+/* Quiet computer subline under a session title on a phone, inside both the bar and the floating glass capsule. */
+[data-slot="computer-subline"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+
+  &[data-compact] {
+    gap: 3.5px;
+    font-size: 11px;
+    line-height: 14px;
+  }
+
+  > [data-part="icon"] {
+    display: grid;
+    flex: none;
+    place-items: center;
+  }
+
+  > [data-part="name"] {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &[data-offline] {
+    opacity: 0.6;
+
+    > [data-part="icon"] {
+      filter: grayscale(1);
+    }
+  }
+}

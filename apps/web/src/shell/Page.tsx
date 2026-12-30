@@ -45,6 +45,10 @@ type TitleBarProps = {
   floats?: boolean
   /** The title is pressed: to change it, and on a phone for all that can be done with what it names. */
   onTitle?: (() => void) | undefined
+  /** Beside the title on a wide screen, outside the rename button so it can act on its own. */
+  afterTitle?: ReactNode
+  /** Replaces the title text inside the title button, e.g. a two-line mobile title with a computer subline. */
+  label?: ReactNode
   /** In place of the title while it is changed: its field. */
   field?: ReactNode
   /** At the end of the line: what can be done with the page, its buttons. */
@@ -65,7 +69,7 @@ export function BackButton({ onClick }: { onClick: () => void }) {
  * The title has it to itself: where a talk works, its folder and its computer, is in its Details.
  */
 export function TitleBar(props: TitleBarProps) {
-  const { ref, title, icon, onBack, over = false, floats = false, onTitle, field, children } = props
+  const { ref, title, icon, onBack, over = false, floats = false, onTitle, afterTitle, label, field, children } = props
   const phone = useMode() === "stack"
   return (
     <header
@@ -93,7 +97,7 @@ export function TitleBar(props: TitleBarProps) {
               onClick={onTitle}
             >
               {icon}
-              <span className="truncate">{title}</span>
+              {label ?? <span className="truncate">{title}</span>}
             </button>
           </h1>
         )}
@@ -111,16 +115,21 @@ export function TitleBar(props: TitleBarProps) {
                   type="button"
                   title={phone ? undefined : "Rename"}
                   aria-haspopup={phone ? "dialog" : undefined}
-                  className="-mx-1 flex max-w-[calc(100%+8px)] items-center gap-1 rounded-sm px-1 py-1 outline-none hover:bg-muted max-md:py-2.5"
+                  className={`-mx-1 flex max-w-[calc(100%+8px)] items-center gap-1 rounded-sm px-1 py-1 outline-none hover:bg-muted ${label ? "" : "max-md:py-2.5"}`}
                   onClick={onTitle}
                 >
-                  <span className="truncate">{title}</span>
-                  {phone && <ChevronDown className="size-4 flex-none text-muted-foreground" />}
+                  {label ?? (
+                    <>
+                      <span className="truncate">{title}</span>
+                      {phone && <ChevronDown className="size-4 flex-none text-muted-foreground" />}
+                    </>
+                  )}
                 </button>
               ) : (
                 title
               )}
             </h1>
+            {!field && afterTitle}
           </div>
         )}
         {children && (

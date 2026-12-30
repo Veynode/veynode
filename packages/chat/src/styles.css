@@ -1065,6 +1065,10 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
   background: var(--surface);
   text-align: start;
   transition: background var(--dur-tint) var(--ease-out);
+  /* On a phone it ends where the composer does. */
+  @media (width < 768px) {
+    max-width: none;
+  }
 }
 @media (hover: hover) {
   [data-slot="app-card"]:hover {

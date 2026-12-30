@@ -230,7 +230,8 @@ function Keys({ screen, control }: { screen: Screen; control: boolean }) {
       // With the keyboard up Safari takes the taps on the lowest 18px of the page as well, for its address, and puts the
       // keyboard away. So it moves by less than the lines above it, which must not show through it: the keyboard's
       // controller would not leave the move to the browser then. Where that leaves a line or two, they are the terminal's.
-      className="no-scrollbar [@container(max-height:6rem)]:hidden! hidden bg-(--term-bg) flex-none gap-1.5 overflow-x-auto overscroll-x-contain px-3 pt-1 pb-2 in-data-keyboard:pb-5 pointer-coarse:flex"
+      // Those that go on past an edge fade into it: the row goes on there.
+      className="no-scrollbar [mask-image:linear-gradient(to_right,transparent,black_12px,black_calc(100%-12px),transparent)] [@container(max-height:6rem)]:hidden! hidden bg-(--term-bg) flex-none gap-1.5 overflow-x-auto overscroll-x-contain px-3 pt-1 pb-2 in-data-keyboard:pb-5 pointer-coarse:flex"
     >
       {/* A page that did not come over HTTPS has no clipboard. */}
       {KEYS.filter(({ key }) => key !== "Paste" || isSecureContext).map((one) => {

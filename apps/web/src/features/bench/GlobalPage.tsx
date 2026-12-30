@@ -11,17 +11,19 @@ import { NotConnected } from "../../shell/NotConnected"
 import { BackButton } from "../../shell/Page"
 import { useRoom } from "../../shell/Sheet"
 import { useFullScreen } from "../../shell/use-full-screen"
+import { tell } from "../../shell/tell"
 import { useOpenTabThere } from "../../shell/server-sign-in"
 import { useTabKeys } from "../../shell/use-shortcuts"
 import { besideOf, BesideContext } from "./beside"
 import { BlankPage } from "./BlankPage"
-import { carry, land, putBack } from "./carry"
+import { carry, land, putBack } from "./carrying"
 import { FullButton } from "./FullButton"
 import { contentOf, diskOf, type FromAbove, offeredAlone } from "./kinds"
 import { useLinks } from "./links"
 import { TabPanel } from "./grid/TabPanel"
 import { offeredApps } from "./offered-apps"
 import { Panes } from "./Panes"
+import { canTake, globalOf, sendTab } from "./send-tab"
 import { fitted, inCorner, sidesFor } from "./split"
 import { MOVE_TO_CHAT, paramOf, splitPlaces } from "./tab-menu"
 import { useBenchZone } from "./use-bench-zone"
@@ -50,7 +52,13 @@ export function GlobalPage(fromAbove: FromAbove) {
   const drawn = fitted(layout, room)
   const sidesOf = (key: string, pane: number) =>
     global.canSplit(key, pane) ? sidesFor({ layout, used }, key, pane, room) : []
+  const bring = useBringGlobalTab()
   useBenchZone({
+    joins: ({ sessionId, tab }) => {
+      const to = globalOf(sessionId, tab)
+      if (to === undefined || !canTake(sessionId, tab, to)) return null
+      return () => void sendTab(sessionId, tab, to).then(bring(to)).catch(tell)
+    },
     idOf: ({ sessionId, tab }) =>
       isBlank(tab.id) ? tab.id : tabs.find(({ key }) => key === paramOf(sessionId, tab.id))?.key,
     panes: page,

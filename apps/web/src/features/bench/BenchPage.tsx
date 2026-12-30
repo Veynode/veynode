@@ -15,7 +15,8 @@ import { BenchPane } from "./BenchPane"
 import { BenchToggle } from "./BenchToggle"
 import { besideOf } from "./beside"
 import { BlankBeside } from "./BlankBeside"
-import { carry, land, putBack } from "./carry"
+import { carry, land, putBack } from "./carrying"
+import { canTake } from "./send-tab"
 import { FullButton } from "./FullButton"
 import type { FromAbove } from "./kinds"
 import { Panes } from "./Panes"
@@ -34,7 +35,7 @@ import { DELETE_CHAT, MOVE_TO_CHAT, MOVE_TO_GLOBAL, paramOf, RENAME_CHAT, splitP
 import { useReopenedChat } from "./chat/use-reopened-chat"
 import { useBenchZone } from "./use-bench-zone"
 import { useChatsIn } from "./use-chats-in"
-import { useBenchTabs } from "./use-tabs"
+import { useBenchTabs, useSendTab } from "./use-tabs"
 import { LeaveFull } from "./use-talk"
 
 /** Beside a session: its tabs, which the node keeps, in one pane or in several. */
@@ -88,8 +89,10 @@ export function BenchPage(fromAbove: FromAbove) {
     panes: box,
     sidesOf,
     onLand: (id, { pane, side }) => (side ? bench.splitOff(id, side, pane) : bench.moveOver(id, pane)),
+    joins: ({ sessionId: from, tab }) => (canTake(from, tab, sessionId) ? () => send(from, tab, sessionId) : null),
     under: { host, onLand: room.below && !bench.below ? bench.moveBelow : undefined },
   })
+  const send = useSendTab()
   /** The tab that is held outside the strips. */
   const held = useRef<string>(undefined)
 

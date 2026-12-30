@@ -1,4 +1,4 @@
-import type { Notice, WindowBridge, WindowSaid } from "@veynode/protocol";
+import type { CarriedTab, Notice, WindowBridge, WindowSaid } from "@veynode/protocol";
 import { contextBridge, ipcRenderer } from "electron";
 
 const isWindowsGlass = process.platform === "win32" && Number(process.getSystemVersion().split(".")[2] ?? 0) >= 22621;
@@ -25,8 +25,21 @@ const bridge: WindowBridge = {
     take();
     return () => void ipcRenderer.off("notice", take);
   },
-  openWindow: (path, sessionId) => ipcRenderer.send("open-window", path, sessionId),
+  openWindow: (path, sessionId, atPointer) => ipcRenderer.send("open-window", path, sessionId, atPointer),
   land: (shot, to) => ipcRenderer.invoke("land", shot, to),
+  carryTab: (held) => ipcRenderer.send("carry-tab", held),
+  dropTab: (held) => ipcRenderer.invoke("drop-tab", held),
+  onTab: (hear) => {
+    const listener = (
+      _event: unknown,
+      { held, at, ask }: { held?: CarriedTab; at: { x: number; y: number }; ask?: number },
+    ) => {
+      const taken = hear(held, at, ask !== undefined);
+      if (ask !== undefined) ipcRenderer.send("tab-taken", ask, taken);
+    };
+    ipcRenderer.on("tab", listener);
+    return () => void ipcRenderer.off("tab", listener);
+  },
   setChats:
     process.platform === "win32" || process.platform === "darwin"
       ? (chats) => ipcRenderer.send("chats", chats)

@@ -1,9 +1,15 @@
 import { useAtom } from "jotai"
-import { type ReactNode, type Ref, useLayoutEffect, useRef } from "react"
+import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef } from "react"
 
-import { type Carried, carriedAtom, setGhost } from "./carry"
+import { nodes } from "../../data/node"
+import { windowBridge } from "../../data/web"
+import { connected } from "../../shell/connected"
+import { tell } from "../../shell/tell"
+import { type Carried, carriedAtom, carry, land, putBack, setGhost, onTornOff } from "./carrying"
 import { TabIcon, titleOf } from "./look"
+import { canTake, globalOf, sendTab } from "./send-tab"
 import { paramOf } from "./tab-menu"
+import { useGlobalHref } from "./use-global"
 
 export const LOOKS = {
   room: "rounded-lg bg-primary/10 ring-1 ring-primary/30 ring-inset",
@@ -20,6 +26,34 @@ const tabsNamed = (...names: string[]) => names.map((name) => `[data-tab="${CSS.
 /** The tab that is dragged through the window, and what becomes of it there. There is one for the whole app. */
 export function CarriedTab() {
   const [carried, setCarried] = useAtom(carriedAtom)
+  const hrefOf = useGlobalHref()
+  // One that is let go beside all windows goes to Tabs, and those open in a window of their own with it in front.
+  useEffect(() =>
+    onTornOff(({ sessionId, tab }, leave) => {
+      const { node, view } = nodes.of(sessionId)
+      const isThere = view.global?.session.id === sessionId
+      const to = isThere ? sessionId : globalOf(sessionId, tab)
+      if (to === undefined || !connected(node) || !(isThere || canTake(sessionId, tab, to))) return
+      leave?.()
+      void Promise.resolve(isThere ? tab.id : sendTab(sessionId, tab, to))
+        .then((id) => windowBridge()?.openWindow(hrefOf(paramOf(to, id)), "", true))
+        .catch(tell)
+    }),
+  )
+  // One that another window drags over this one.
+  useEffect(
+    () =>
+      windowBridge()?.onTab?.((held, at, isDropped) => {
+        let leaves = false
+        if (!held) putBack()
+        else {
+          carry({ ...held, isAfar: true }, at)
+          if (isDropped) land(() => (leaves = true))
+        }
+        return { leaves }
+      }),
+    [],
+  )
   return carried && <Layer {...carried} onLanded={() => setCarried(undefined)} />
 }
 

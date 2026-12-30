@@ -1,4 +1,13 @@
-import type { Notice, ScreenBox, TaskbarChats, WebAllow, WebLoginAnswer, WindowSaid } from "@veynode/protocol";
+import type {
+  CarriedTab,
+  Notice,
+  ScreenBox,
+  TabTaken,
+  TaskbarChats,
+  WebAllow,
+  WebLoginAnswer,
+  WindowSaid,
+} from "@veynode/protocol";
 import {
   app,
   BrowserWindow,
@@ -177,11 +186,11 @@ export async function openWindow(url: string, onTell: Tell): Promise<void> {
 }
 
 /** Opens one more, at this address of the app. */
-function openAnother(path = "/"): void {
+function openAnother(path = "/", place?: Partial<WindowPlace>): void {
   const url = new URL(path, start);
   if (!isOpen() || url.origin !== origin) return;
   url.hash = new URL(start).hash;
-  addWindow(url.href, placeBeside(windows[0]!)).catch(console.error);
+  addWindow(url.href, place ?? placeBeside(windows[0]!)).catch(console.error);
 }
 
 async function addWindow(url: string, { isMaximized, ...place }: Partial<WindowPlace>): Promise<void> {
@@ -440,12 +449,99 @@ ipcMain.on("chats", (event, chats: TaskbarChats) => {
 ipcMain.on("theme", (event, theme: "system" | "light" | "dark") => {
   if (windowAsking(event)) nativeTheme.themeSource = theme;
 });
-ipcMain.on("open-window", (event, path: string, sessionId: string) => {
+ipcMain.on("open-window", (event, path: string, sessionId: string, atPointer?: boolean) => {
   const asking = windowAsking(event);
   if (!asking) return;
   const there = windowWith(sessionId);
   if (there && there !== asking) showWindow(there);
-  else openAnother(path);
+  else openAnother(path, atPointer ? placeAtPointer(asking) : undefined);
+});
+/** The window that a tab of another one is held over. */
+let tabOver: BrowserWindow | undefined;
+/** Who waits to hear what a window made of a tab. */
+const takes = new Map<number, { from: BrowserWindow; answer: (taken: TabTaken) => void }>();
+let lastTake = 0;
+
+/** So long a window has to say what it made of a tab. */
+const TAKE_MS = 2000;
+
+/** Whether the pointer is on this window. */
+function isUnderPointer(window: BrowserWindow): boolean {
+  const { x, y } = screen.getCursorScreenPoint();
+  const box = window.getBounds();
+  return x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height;
+}
+const isSeen = (window: BrowserWindow) => window.isVisible() && !window.isMinimized();
+
+/** So far into a new window the pointer is, where a tab was let go: on its strip of tabs, roughly. */
+const HELD_AT = { x: 320, y: 20 };
+
+/** A window as large as this one, where the pointer is, and all of it on that display. */
+function placeAtPointer(like: BrowserWindow): Partial<WindowPlace> {
+  const cursor = screen.getCursorScreenPoint();
+  const { workArea } = screen.getDisplayNearestPoint(cursor);
+  const size = like.getNormalBounds();
+  const width = Math.min(size.width, workArea.width);
+  const height = Math.min(size.height, workArea.height);
+  const within = (at: number, from: number, room: number) => Math.min(Math.max(at, from), from + room);
+  return {
+    x: within(cursor.x - HELD_AT.x, workArea.x, workArea.width - width),
+    y: within(cursor.y - HELD_AT.y, workArea.y, workArea.height - height),
+    width,
+    height,
+  };
+}
+
+/**
+ * The window under the pointer, if it is another than the one that drags: that one has the focus and so lies over the
+ * others. They are in the order of their last use, which is the order in which they lie.
+ */
+function otherUnder(asking: BrowserWindow): { window: BrowserWindow; at: { x: number; y: number } } | undefined {
+  if (isUnderPointer(asking)) return undefined;
+  const window = windows.find((one) => isSeen(one) && isUnderPointer(one));
+  if (!window) return undefined;
+  const { x, y } = screen.getCursorScreenPoint();
+  const page = window.getContentBounds();
+  const zoom = window.webContents.getZoomFactor();
+  return { window, at: { x: (x - page.x) / zoom, y: (y - page.y) / zoom } };
+}
+
+/** Tells the window a tab was over that it has gone, unless it is over that one still. */
+function leaveFor(window: BrowserWindow | undefined): void {
+  if (tabOver && tabOver !== window && !tabOver.isDestroyed()) tabOver.webContents.send("tab", { at: { x: 0, y: 0 } });
+  tabOver = window;
+}
+
+ipcMain.on("carry-tab", (event, held: CarriedTab | undefined) => {
+  const asking = windowAsking(event);
+  if (!asking) return;
+  const under = held && otherUnder(asking);
+  leaveFor(under?.window);
+  under?.window.webContents.send("tab", { held, at: under.at });
+});
+ipcMain.handle("drop-tab", async (event, held: CarriedTab): Promise<TabTaken> => {
+  const asking = windowAsking(event);
+  const under = asking && otherUnder(asking);
+  leaveFor(under?.window);
+  tabOver = undefined;
+  if (!under) return { leaves: false, isOut: asking !== undefined && !isUnderPointer(asking) };
+  const ask = ++lastTake;
+  const taken = new Promise<TabTaken>((answer) => {
+    takes.set(ask, { from: under.window, answer });
+    setTimeout(answer, TAKE_MS, { leaves: false });
+  });
+  under.window.webContents.send("tab", { held, at: under.at, ask });
+  // The person goes on there.
+  showWindow(under.window);
+  try {
+    return await taken;
+  } finally {
+    takes.delete(ask);
+  }
+});
+ipcMain.on("tab-taken", (event, ask: number, taken: TabTaken) => {
+  const take = takes.get(ask);
+  if (take && take.from === windowAsking(event)) take.answer(taken);
 });
 // Also when the system changes.
 if (IS_WINDOWS_GLASS) nativeTheme.on("updated", () => windows.forEach((one) => one.setTitleBarOverlay(windowsBar())));

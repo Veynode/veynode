@@ -4,18 +4,20 @@ import { useMode, usePage, useStackState } from "@veynode/navigation/react"
 import { chatTabId } from "@veynode/protocol"
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@veynode/ui"
 import { EllipsisIcon } from "lucide-react"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { useAnySession, usePlace } from "../../data/node"
 import { isBench, sessionPages, useAppNavigator } from "../../navigation"
 import { TitleBar } from "../../shell/Page"
 import { useTallTop } from "../../shell/use-tall-top"
 import { BenchToggle } from "../bench/BenchToggle"
+import { isIn as isOver, useDropZone, within } from "../bench/carry"
 import { SessionApp } from "../bench/chat/SessionApp"
 import { SessionRoom } from "../bench/chat/SessionRoom"
 import { useLinks } from "../bench/links"
+import { canTake } from "../bench/send-tab"
 import { SessionTerminal } from "../bench/terminal/SessionTerminal"
-import { useTabCount } from "../bench/use-tabs"
+import { useSendTab, useTabCount } from "../bench/use-tabs"
 import { AddChat } from "./AddChat"
 import { EmptySession } from "./EmptySession"
 import { SessionIcon } from "./SessionIcon"
@@ -45,6 +47,22 @@ export function SessionPage() {
   useKeepBench(active && session && !hasOnlyTabs ? benchOpen : undefined)
   const choice = useAgentChoice(session)
   const onLink = useLinks(sessionId)
+  // A tab that another window holds over the talk comes here.
+  const room = useRef<HTMLDivElement>(null)
+  const send = useSendTab()
+  useDropZone("chat", (held, at) => {
+    const box = active && held.isAfar ? room.current?.getBoundingClientRect() : undefined
+    if (!box || !isOver(at, box)) return undefined
+    const { sessionId: from, tab } = held
+    if (!canTake(from, tab, sessionId)) return null
+    return {
+      key: "chat",
+      look: "room",
+      box: within(box),
+      leaves: true,
+      land: () => send(from, tab, sessionId),
+    }
+  })
   const drawApp = useCallback((app: ChatApp) => <SessionApp sessionId={sessionId} app={app} />, [sessionId])
 
   useEffect(() => {
@@ -85,6 +103,7 @@ export function SessionPage() {
   const floats = phone && !hasNoChat && top.isTall
   return (
     <div
+      ref={room}
       className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background [--title-inset:calc(var(--title-bar)+var(--stack-inset-top,0px))]"
       data-settings={floats ? "title" : undefined}
       onClick={onLink}

@@ -333,8 +333,17 @@ export class Copying {
     const { signal } = stop;
     const tops = new Map(paths.map((path) => [nameIn(path), path]));
     let all = job.kept?.items;
+    // Known before all of it is looked at, for what is shown of it meanwhile.
+    if (source === HERE && paths.length === 1 && (await isFolder(paths[0]!))) copy.folder = true;
     if (!all) {
-      const { items } = await source.walk(paths);
+      // Only of those here it can be told how far that is.
+      const { items } = await (source === HERE
+        ? walkDisk(paths, true, (found) => {
+            signal.throwIfAborted();
+            copy.found = found;
+            this.#tellSoon();
+          })
+        : source.walk(paths));
       signal.throwIfAborted();
       checkPaths(items, tops);
       all = kept(items);
@@ -343,6 +352,9 @@ export class Copying {
     const made = job.kept?.made;
     for (const name of made?.keys() ?? []) tops.delete(name);
     const tree = { tops, items: made?.size ? all.filter(({ path }) => tops.has(path.split("/")[0]!)) : all };
+    delete copy.found;
+    if (copy.names.length === 1 && all.some(({ is, path }) => is === "folder" && path === copy.names[0]))
+      copy.folder = true;
     copy.bytes += tree.items.reduce((sum, { bytes, fork = 0 }) => sum + bytes + fork, 0);
     this.#tell();
     return tree;

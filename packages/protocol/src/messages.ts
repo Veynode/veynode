@@ -13,7 +13,17 @@ import type {
 import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
 import type { Computer, Localhost, OnlyControlled, Route } from "./computers";
 import type { Appearance, Config } from "./config";
-import type { DiskAbout, DiskCopy, DiskFolder, DiskFound, DiskPlaces, DiskTree, FileWanted, InTrash } from "./disk";
+import type {
+  DiskAbout,
+  DiskCopy,
+  DiskFolder,
+  DiskFound,
+  DiskPlaces,
+  DiskTree,
+  FileWanted,
+  InTrash,
+  TrashCan,
+} from "./disk";
 import type { Notice, NoticesLet } from "./notices";
 import type { Size } from "./pictures";
 import type { ChosenIcon, Method, Params, PromptContent } from "./requests";
@@ -307,6 +317,9 @@ export type Results = {
   "disk/rename": string;
   "disk/trash": InTrash;
   "disk/put_back": null;
+  "disk/trashed": TrashCan;
+  "disk/restore": null;
+  "disk/empty_trash": null;
   /** `same`: these names are there already, and nothing was done yet. `made`: where they are now. `comes`: `copies` tells it. */
   "disk/move": { same: string[]; made: string[]; comes?: true | undefined; replaced?: InTrash | undefined };
   /** The same. Without any it has begun, and `copies` tells how it goes. */

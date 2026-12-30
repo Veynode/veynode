@@ -273,6 +273,19 @@ export const drawings = {
       `<path d="${FOLDER}" fill="${s}"/>${a("peek", rect(13, 30, 38, 18, 3, "#fff"), "32px 40px")}` +
       a("flap", rect(7, 24, 50, 28, 6, m) + pill(13, 29, 10), "32px 52px"),
   },
+  /** The Trash. */
+  trash: {
+    tilt: 5,
+    sil: "M25 7h14a5 5 0 0 1 5 5v2h8a5 5 0 0 1 5 5v3a4 4 0 0 1-4 4h-1l-3 25a7 7 0 0 1-7 6H22a7 7 0 0 1-7-6l-3-25h-1a4 4 0 0 1-4-4v-3a5 5 0 0 1 5-5h8v-2a5 5 0 0 1 5-5Z",
+    art: ([m, s, l, ink]) =>
+      `<path d="M12 24h40l-3.2 27a7 7 0 0 1-7 6H22.2a7 7 0 0 1-7-6Z" fill="${m}"/>` +
+      line("M24 33l1 15 M32 33v15 M40 33l-1 15", ink) +
+      a(
+        "flap",
+        rect(21, 7, 22, 12, 5, s) + rect(7, 14, 50, 12, 5, s) + pill(13, 18, 10) + rect(27, 11, 10, 4, 2, l),
+        "52px 22px",
+      ),
+  },
   terminal: {
     tilt: -4,
     sil: WINDOW,
@@ -561,6 +574,7 @@ export const defaultColor: Record<StickerKind, StickerColor> = {
   vm: "yellow",
   cpu: "orange",
   folder: "yellow",
+  trash: "steel",
   terminal: "black",
   cloud: "blue",
   globe: "teal",

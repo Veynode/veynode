@@ -361,8 +361,10 @@ async function removeAll(path: string): Promise<void> {
   await rmdir(path).catch(unlessGone);
 }
 
+const FOUND_EVERY = 500;
+
 /** All that is in these, each folder before what is in it. `isHere`: they stay on this computer. */
-export async function walkDisk(paths: string[], isHere = false): Promise<DiskTree> {
+export async function walkDisk(paths: string[], isHere = false, found?: (count: number) => void): Promise<DiskTree> {
   const items: DiskItem[] = [];
   let left = 0;
   const add = async (at: string, path: string, isBeside: boolean): Promise<void> => {
@@ -370,6 +372,7 @@ export async function walkDisk(paths: string[], isHere = false): Promise<DiskTre
       throw refused(error, basename(at));
     });
     if (items.length === MOST_ITEMS) throw new Error("These are too many files at once. Pack them into one first");
+    if (items.length > 0 && items.length % FOUND_EVERY === 0) found?.(items.length);
     const { mode, mtimeMs } = about;
     const known = { path, bytes: 0, version: versionOf(about), mode: mode & 0o777, changed: Math.round(mtimeMs) };
     if (about.isSymbolicLink()) return void items.push({ ...known, is: "link", link: await readlink(at) });

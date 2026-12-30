@@ -46,10 +46,18 @@ export const childOf = (folder: string, name: string): string =>
 const isIn = (path: string, folder: string) => path === folder || path.startsWith(childOf(folder, ""))
 
 /** The way to a folder: from the home folder, which is called as its computer, or from the root on. */
+/** Whether this is the folder of a Trash, of a Mac or of Linux. */
+export const isTrash = (path: string): boolean => /\/(\.Trash|Trash\/files)$/.test(path)
+/** Or anything in one. */
+export const isInTrash = (path: string): boolean => /\/(\.Trash|Trash\/files)(\/|$)/.test(path)
+
 export function wayTo(path: string, home: string | undefined, computer: string): { path: string; name: string }[] {
   const way: { path: string; name: string }[] = []
   for (let at: string | undefined = path; at !== undefined; at = parentOf(at)) {
     if (at === home) return [{ path: at, name: computer }, ...way]
+    // Where the system keeps it says nothing to the person.
+    if (isTrash(at))
+      return [...(home === undefined ? [] : [{ path: home, name: computer }]), { path: at, name: "Trash" }, ...way]
     const up = parentOf(at)
     way.unshift({ path: at, name: up === undefined ? `${computer} ${at}` : nameOf(at) })
   }

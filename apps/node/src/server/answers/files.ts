@@ -8,6 +8,7 @@ import { findOnDisk } from "../../bench/disk-find";
 import { diskPlaces, whereDisks } from "../../bench/disks";
 import { news } from "../../bench/news";
 import { keepGone, returnKept, trashKept } from "../../bench/trash";
+import { emptyTrash, restore, trashed } from "../../bench/trash-can";
 import { createFolder, listFolders } from "../../folders";
 import { type AccessHolder, diskAccess, openPermissions, openSettings } from "../../mcp/computer-permissions";
 import type { FolderIconStore } from "../../store/folder-icons";
@@ -178,6 +179,9 @@ export class FileAnswers {
       "disk/rename": ({ path, name }) => renameOnDisk(path, name),
       "disk/trash": ({ id, paths }) => trashKept(id, paths),
       "disk/put_back": ({ id }) => done(returnKept(id)),
+      "disk/trashed": () => trashed(),
+      "disk/restore": ({ at }) => done(restore(at)),
+      "disk/empty_trash": () => done(emptyTrash()),
       "disk/move": (params) => this.#moveFiles(params),
       "disk/copy": (params, socket) => this.#beginCopy(params, socket),
       "disk/drag_soon": () => {

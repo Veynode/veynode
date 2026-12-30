@@ -31,10 +31,30 @@ export type DiskPlaces = {
   home: string;
   places: { name: string; path: string }[];
   disks: { name: string; path: string }[];
+  /** The folder the person's Trash is, where the system has one that can be shown as it is. Not on Windows. */
+  trash?: string | undefined;
 };
 
 /** Something is in the Trash. `canReturn`: `disk/put_back` can bring it back from there. */
 export type InTrash = { canReturn: boolean };
+
+/** Something in the Trash of a computer. `at`: where it is in there, by which it is asked for. */
+export type Trashed = {
+  at: string;
+  name: string;
+  /** The folder it was in. Undefined: the system did not keep that, and it cannot be put back from here. */
+  from?: string | undefined;
+  /** When it went there, in ms. */
+  deleted: number;
+  /** Of a file only: what is in a folder is not counted. */
+  bytes?: number | undefined;
+  folder?: true | undefined;
+};
+/**
+ * The newest first, and whether there is `more` than is told. `closed`: macOS shows the Trash only with Full Disk
+ * Access.
+ */
+export type TrashCan = { items: Trashed[]; more?: true | undefined; closed?: true | undefined };
 
 /**
  * The best of what was found, and whether there is `more` with these words. `goesOn`: the disk is still read, and asked
@@ -98,6 +118,10 @@ export type DiskCopy = {
   names: string[];
   /** To another disk of this computer: each goes from its old place once it is here. */
   moves?: true | undefined;
+  /** It is one folder. */
+  folder?: true | undefined;
+  /** While it is still looked what there is: of so many files and folders it is known. */
+  found?: number | undefined;
   bytes: number;
   done: number;
   is: "going" | "waiting" | "done" | "failed" | "stopped";

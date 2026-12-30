@@ -24,9 +24,15 @@ export async function diskPlaces(known?: string): Promise<DiskPlaces | null> {
     home: plainPath(home),
     places: names.flatMap((name, i) => (there[i]?.isDirectory() ? [{ name, path: plainPath(join(home, name)) }] : [])),
     disks,
+    ...(!isWindows && { trash: plainPath(trashFolder(home)) }),
   };
   const version = Bun.hash(JSON.stringify(found)).toString(36);
   return version === known ? null : { ...found, version };
+}
+
+function trashFolder(home: string): string {
+  if (process.platform === "darwin") return join(home, ".Trash");
+  return join(process.env.XDG_DATA_HOME || join(home, ".local/share"), "Trash/files");
 }
 
 /** Where it would be seen that one comes or goes. */

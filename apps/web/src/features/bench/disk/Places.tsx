@@ -21,11 +21,11 @@ import {
   FolderIcon,
   HardDriveIcon,
   MonitorIcon,
-  Trash2Icon,
 } from "lucide-react"
 import { type ReactNode, useEffect, useRef } from "react"
 
 import { useNodes } from "../../../data/node"
+import { useAppNavigator } from "../../../navigation"
 import { isPlaceHeld, type Place, placeKey } from "../../../data/nodes"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { Divider } from "../../../shell/Divider"
@@ -34,10 +34,10 @@ import { tell } from "../../../shell/tell"
 import { useOneStop } from "../../../shell/use-one-stop"
 import { useFollowed } from "../queries"
 import { dropsAt, heldFromAtom, isHeldAtom, type Taker, takesAt } from "./held"
-import { canBrowse, placesQuery } from "./queries"
+import { canBrowse, canSeeTrash, placesQuery } from "./queries"
 import { PLACES, placesWideAtom } from "./shown"
 import { placeOf, toTrash } from "./transfer"
-import { homeOf, nameOf, recentFolders, type Spot } from "./where"
+import { homeOf, isInTrash, nameOf, recentFolders, type Spot } from "./where"
 
 const MOST_PROJECTS = 6
 
@@ -132,7 +132,7 @@ export function Places({
           </div>
         )
       })}
-      <TrashDrop />
+      <TrashRow at={at} onGo={onGo} opens={opens} />
     </nav>
   )
   return (
@@ -341,13 +341,48 @@ const TRASH: Taker = {
   },
 }
 
-/** Only while files are held that can go there: nobody can look into it from here. */
+/**
+ * The Trash of the computer of the folder: it opens as a folder does, and held files go into it. Where the system has
+ * none that can be shown as a folder, a list says what is in it.
+ */
+function TrashRow({ at, onGo, opens }: { at: Spot | undefined; onGo: Go; opens: Opens }) {
+  const navigator = useAppNavigator()
+  const { places } = useNodes()
+  const from = useAtomValue(heldFromAtom)
+  const place = places.find((one) => placeKey(one) === (from ?? at?.on))
+  const { data } = useQuery({ ...placesQuery(place ?? places[0]!), ...(!place && { enabled: false }) })
+  if (!place || !(from !== undefined || canSeeTrash(place))) return null
+  const folder = data?.trash
+  const to = folder === undefined ? undefined : { place, path: folder }
+  return (
+    <button
+      type="button"
+      ref={(element) => takesAt(element, TRASH)}
+      data-part="place"
+      data-takes="trash"
+      tabIndex={-1}
+      aria-current={at && placeKey(place) === at.on && isInTrash(at.path) ? "location" : undefined}
+      onClick={(e) => {
+        if (!canSeeTrash(place)) return
+        if (to) ((isMac() ? e.metaKey : e.ctrlKey) ? opens.inTab : onGo)(to)
+        else navigator.openOverlay("disk-trash", { param: placeKey(place) })
+      }}
+      onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+      onAuxClick={(e) => e.button === 1 && to && opens.inTab(to)}
+    >
+      <Sticker kind="trash" size={20} flat={false} />
+      <span>Trash</span>
+    </button>
+  )
+}
+
+/** Over the files, only while some are held that can go there. */
 function TrashDrop() {
   const from = useAtomValue(heldFromAtom)
   if (from === undefined || !placeOf(from)) return null
   return (
     <div ref={(element) => takesAt(element, TRASH)} data-part="trash" data-takes="trash">
-      <Trash2Icon aria-hidden />
+      <Sticker kind="trash" size={20} flat={false} />
       Trash
     </div>
   )

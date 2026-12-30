@@ -7,7 +7,8 @@ import type { Place } from "../../../data/nodes"
 import { holdPage } from "../../../data/page-work"
 import { tell } from "../../../shell/tell"
 import { typeOfFile } from "../web/file-type"
-import { nameOf, parentOf } from "./where"
+import { finish } from "./finished"
+import { nameOf, parentOf, thingsOf } from "./where"
 import { MOST_ZIPPED, zipOf } from "./zip"
 
 /** What comes to this browser. `bytes` undefined: it is still looked what there is. */
@@ -82,6 +83,12 @@ export async function download(place: Place, paths: string[]): Promise<void> {
     }
     stopping.signal.throwIfAborted()
     await keepFile(new File(parts, name, { type: typeOfFile(name) }))
+    finish({
+      id: mine.id,
+      says: `Downloaded ${thingsOf(paths)}`,
+      detail: name,
+      sticker: paths.length > 1 ? "cards" : "doc",
+    })
   } catch (error) {
     if (!stopping.signal.aborted) tell(error as Error)
   } finally {

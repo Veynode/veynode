@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { Action, Actions, DialogHeader, DialogScroll, DialogTitle, SwitchAction } from "@veynode/ui"
-import { ArrowDownIcon, ArrowUpIcon, FolderPlusIcon, LayoutGridIcon, ListIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, FolderPlusIcon, LayoutGridIcon, ListIcon, Trash2Icon } from "lucide-react"
 
 import { nodes, useNodes } from "../../../data/node"
 import { useAppNavigator } from "../../../navigation"
+import { tell } from "../../../shell/tell"
 import { tabIn } from "../tab-menu"
 import { aboutIn } from "./dialogs"
-import { diskQuery } from "./queries"
+import { canSeeTrash, diskQuery, placesQuery } from "./queries"
 import { useLayout } from "./shown"
 import { orderBy, phoneViewOf, type Sort, SORT_NAMES, SORTS } from "./where"
 
@@ -23,7 +24,7 @@ const WAYS: Record<Sort, { up: string; down: string }> = {
  * On a phone: a new folder, and how the files are shown. On a wide screen it is a menu, and the views have buttons.
  * It stays for more than one choice, as the files behind it change at once. The same order once more turns it round.
  */
-export const DiskViewDialog: OverlayComponent = ({ overlay }) => {
+export const DiskViewDialog: OverlayComponent = ({ overlay, close }) => {
   useNodes()
   const navigator = useAppNavigator()
   const { tab, spot, place } = aboutIn(overlay.param)
@@ -31,6 +32,15 @@ export const DiskViewDialog: OverlayComponent = ({ overlay }) => {
   const { data } = useQuery({ ...diskQuery(place ?? own, spot.path), ...(!place && { enabled: false }) })
   const [{ view: wanted, order, foldersFirst, showsHidden }, setLayout] = useLayout(tab)
   const view = phoneViewOf(wanted)
+  const trash = useQuery({ ...placesQuery(place ?? own), ...(!place && { enabled: false }) }).data?.trash
+  const openTrash = () => {
+    if (!place) return
+    if (trash === undefined) return navigator.openOverlay("disk-trash", { param: spot.on, replace: true })
+    const { sessionId, tabId } = tabIn(tab)
+    const of = place === own ? undefined : place.device
+    void own.node.request("bench/go", { sessionId, tabId, path: trash, ...(of && { of }) }).catch(tell)
+    close()
+  }
   return (
     <>
       <DialogHeader>
@@ -44,6 +54,7 @@ export const DiskViewDialog: OverlayComponent = ({ overlay }) => {
             disabled={!data || data.isKept === true}
             onClick={() => navigator.openOverlay("disk-folder", { param: overlay.param, replace: true })}
           />
+          {place && canSeeTrash(place) && <Action icon={<Trash2Icon />} name="Trash" onClick={openTrash} />}
         </Actions>
         <Actions>
           {(["icons", "list"] as const).map((one) => (

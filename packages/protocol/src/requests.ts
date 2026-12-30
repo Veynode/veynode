@@ -1220,6 +1220,12 @@ const requestSchemas = {
   "disk/trash": z.object({ id: z.string().min(1).max(100), paths: diskPaths }),
   /** Brings back what is in the Trash by this `id`: of a `disk/trash`, or what a move or a copy has replaced. */
   "disk/put_back": z.object({ id: z.string().min(1).max(100) }),
+  /** What is in the Trash of this computer. */
+  "disk/trashed": z.object({}),
+  /** Each back to where it was, by the `at` of `disk/trashed`. Where the name is taken there, nothing is done. */
+  "disk/restore": z.object({ at: diskPaths }),
+  /** Deletes for good what is in the Trash. */
+  "disk/empty_trash": z.object({}),
   /**
    * To another folder of this computer. Without `same` nothing is done where a name is there already. To another disk
    * it takes as long as a copy, and is one of the `copies` by this `id` from then on.

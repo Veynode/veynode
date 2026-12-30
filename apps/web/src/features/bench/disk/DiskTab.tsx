@@ -33,6 +33,7 @@ import {
   PencilIcon,
   SearchIcon,
   Trash2Icon,
+  Undo2Icon,
 } from "lucide-react"
 import {
   Fragment,
@@ -89,7 +90,7 @@ import { type Hands, idOf, type ViewHandle } from "./Item"
 import { DiskRows, RowsHead } from "./Rows"
 import { DiskTabContext } from "./OpenPicture"
 import { Look, lookingAtom } from "./Look"
-import { canBrowse, placesQuery, showNow, useShowsNow } from "./queries"
+import { canBrowse, canSeeTrash, placesQuery, showNow, trashQuery, useShowsNow } from "./queries"
 import { openedAtom, openedKey, useLayout, useShown } from "./shown"
 import { useTrail } from "./trail"
 import {
@@ -102,12 +103,14 @@ import {
   placeOf,
   redoLast,
   rename as renameIt,
+  putBack,
   toTrash,
   undoLast,
   usePut,
 } from "./transfer"
 import { useOpenFiles } from "./use-open-files"
 import {
+  isInTrash,
   childOf,
   freeAmong,
   type Held,
@@ -313,6 +316,12 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   const openFile = useOpenTab(place === own ? session.id : (place.view.global?.session.id ?? ""))
   const typed = useRef({ text: "", at: 0 })
   const { data: places } = useQuery({ ...placesQuery(place), ...useFollowed() })
+  /** The folder shown is the Trash, or in it: there things are put back and deleted, not made. */
+  const inTrash = isInTrash(path)
+  const trashed = useQuery({ ...trashQuery(place), ...(!inTrash && { enabled: false }) })
+  // Where each was from is asked again as the folder changes.
+  const askAgain = useEffectEvent(() => void (inTrash && trashed.refetch()))
+  useEffect(() => askAgain(), [data?.version])
   /** What gets another name where it stands. `to`: it has it, and the list will say so in a moment. */
   const [named, setNaming] = useState<{ in: string; name: string; to?: string }>()
   /** Not in another folder, where one may be called the same. */
@@ -536,8 +545,18 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     if (come.length > 0 && chosenNow.current === kept) change({ names: come, last: come.at(-1), from: come[0] })
   }
   const trash = () => {
-    if (paths.length > 0) void toTrash(place, paths).catch(tell)
+    if (paths.length > 0 && !inTrash) void toTrash(place, paths).catch(tell)
   }
+  /** Those of the chosen that the system knows the way back of: all of them, or none. */
+  const returnable = paths.flatMap(
+    (one) => trashed.data?.items.find((item) => item.at === one && item.from !== undefined) ?? [],
+  )
+  const canReturn = paths.length > 0 && returnable.length === paths.length
+  const giveBack = () =>
+    void putBack(place, returnable)
+      .then(() => trashed.refetch())
+      .catch(tell)
+  const emptyTrash = () => navigator.openOverlay("disk-trash", { param: on })
   const send = () => dialog("disk-send")
   const talk = useTalk()
   const addToChat = () => {
@@ -861,11 +880,13 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   const items: (Item | "line")[] =
     about === "folder"
       ? [
-          { names: true, label: "New folder", keys: "Shift+Main+N", onChoose: makeFolder },
+          ...(inTrash
+            ? [{ label: "Empty Trash…", destructive: true, onChoose: emptyTrash }]
+            : [{ names: true as const, label: "New folder", keys: "Shift+Main+N", onChoose: makeFolder }]),
           "line",
           { label: "Get info", keys: "Main+I", onChoose: showAbout },
           { label: "Copy path", keys: "Alt+Main+C", onChoose: copyPaths },
-          ...(copied
+          ...(copied && !inTrash
             ? [
                 "line" as const,
                 { label: `Paste ${thingsOf(copied.paths)}`, keys: "Main+V", onChoose: () => paste() },
@@ -912,7 +933,8 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
                 "line" as const,
               ]
             : []),
-          { label: "Move to Trash", keys: "Main+⌫", destructive: true, onChoose: trash },
+          ...(canReturn ? [{ label: "Put back", onChoose: giveBack }] : []),
+          ...(inTrash ? [] : [{ label: "Move to Trash", keys: "Main+⌫", destructive: true, onChoose: trash }]),
           "line",
           { label: "Get info", keys: "Main+I", onChoose: showAbout },
           ...(only
@@ -950,6 +972,14 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       const way = wayTo(path, homeOf(place), place.name).map((one) => one.path)
       return <DiskColumns ref={list} place={place} way={way} chosen={chosen} handsOf={handsOf} />
     }
+    if (inTrash && trashed.data?.closed)
+      return (
+        <Empty title="macOS shows the Trash only to programs with Full Disk Access" sticker="trash">
+          <Button variant="outline" onClick={() => navigator.openOverlay("disk-access", { param: on })}>
+            Allow it
+          </Button>
+        </Empty>
+      )
     if (isGone) return <Empty title={error.message} state="failed" />
     if (!data) return <Waiting />
     if (data.isKept) return <KeptFolder place={place} folder={data} asks={undefined} className="m-auto max-w-sm p-6" />
@@ -1016,7 +1046,12 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
           <SearchIcon />
         </Tool>
       </div>
-      {!phone && (
+      {inTrash && (
+        <Button variant="ghost" size="sm" onClick={emptyTrash}>
+          Empty…
+        </Button>
+      )}
+      {!phone && !inTrash && (
         <Tool label="New folder" onClick={() => void makeFolder()} disabled={!data || data.isKept}>
           <FolderPlusIcon />
         </Tool>
@@ -1078,6 +1113,17 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
             <DropdownMenuSwitchItem checked={showsHidden} onCheckedChange={(showsHidden) => setLayout({ showsHidden })}>
               Hidden files
             </DropdownMenuSwitchItem>
+            {canSeeTrash(place) && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => (places?.trash === undefined ? emptyTrash() : onGo({ place, path: places.trash }))}
+                >
+                  <Trash2Icon />
+                  Trash
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
@@ -1182,9 +1228,16 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
               <PencilIcon />
             </Tool>
           )}
-          <Tool label="Move to Trash" onClick={trash}>
-            <Trash2Icon />
-          </Tool>
+          {!inTrash && (
+            <Tool label="Move to Trash" onClick={trash}>
+              <Trash2Icon />
+            </Tool>
+          )}
+          {canReturn && (
+            <Tool label="Put back" onClick={giveBack}>
+              <Undo2Icon />
+            </Tool>
+          )}
           {canSave && (
             <Tool label="Download" onClick={save}>
               <DownloadIcon />

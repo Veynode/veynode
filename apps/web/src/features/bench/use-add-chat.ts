@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query"
-import { type Agent, EMPTY_SESSIONS_SINCE, type Session } from "@veynode/protocol"
+import { type Agent, EMPTY_SESSIONS_SINCE, type Session, TAB_CHATS_SINCE } from "@veynode/protocol"
 import { useMode } from "@veynode/navigation/react"
 
 import { usePlace } from "../../data/node"
@@ -16,10 +16,10 @@ export type AddChat = {
 }
 
 /**
- * Adds a chat to a session that has none. It takes the main place, and the tabs go beside it, or under it when they are
- * terminals, whose lines need the width. Undefined where no chat can be added.
+ * Adds a chat to a terminal. It takes the main place, and the tabs go beside it, or under it when they are terminals,
+ * whose lines need the width. Undefined where no chat can be added, and for a session of tabs, whose chats are tabs.
  */
-export function useAddChat({ id: sessionId, agent, signsInTo, installs }: Session): AddChat | undefined {
+export function useAddChat({ id: sessionId, agent, onlyTabs, signsInTo, installs }: Session): AddChat | undefined {
   const navigator = useAppNavigator()
   const phone = useMode() === "stack"
   const { node, view } = usePlace(sessionId)
@@ -43,6 +43,8 @@ export function useAddChat({ id: sessionId, agent, signsInTo, installs }: Sessio
   const { agents, protocol } = view
   if (agent !== undefined || signsInTo !== undefined || installs) return undefined
   if (protocol < EMPTY_SESSIONS_SINCE || agents.length === 0) return undefined
+  // An older computer makes such a session the chat.
+  if (onlyTabs && protocol >= TAB_CHATS_SINCE) return undefined
   return {
     agents,
     adding: isPending ? variables.agent : undefined,

@@ -597,8 +597,15 @@ const requestSchemas = {
    * then. Since `EMPTY_SESSIONS_SINCE`.
    */
   "session/agent": z.object({ sessionId, agent: z.string() }),
-  /** One with nothing in it yet, in the list at once: see `Session.onlyTabs`. Without `cwd` in a folder of its own. */
-  "session/open_empty": z.object({ cwd: z.string().optional() }),
+  /**
+   * One with nothing in it yet, in the list at once: see `Session.onlyTabs`. Without `cwd` in a folder of its own.
+   * `title` and `icon` since `NAMED_SPACES_SINCE`.
+   */
+  "session/open_empty": z.object({
+    cwd: z.string().optional(),
+    title: z.string().trim().min(1).max(200).optional(),
+    icon: chosenIcon.optional(),
+  }),
   /** From then on it keeps this title, whatever its agent would call it. */
   "session/rename": z.object({ sessionId, title: z.string().trim().min(1).max(200) }),
   /** What its agent would call it now, by what was said in it. It changes nothing, and takes some seconds. */

@@ -18,7 +18,7 @@ import { useSettled } from "../../shell/use-settled"
 import { localPages, matching, type Written, writtenAs } from "./blank"
 import { editingCalls, lastChanged } from "./chat-edits"
 import { clearedAtom, clearRecentAtom } from "./cleared"
-import type { Offer } from "./kinds"
+import { isOfSession, type Offer } from "./kinds"
 import type { AppOffer } from "./offered-apps"
 import type { AddChat } from "./use-add-chat"
 import type { MoreChats } from "./use-more-chats"
@@ -102,7 +102,17 @@ export function BlankPage({
   })
   useEffect(() => writes(), [])
   const said = words.trim()
-  const parts = groups.map((group) => ({ group, ...choicesOf(group, opening, onOpen) }))
+  // Beside a chat, what is of the conversation has a row of its own, under no computer.
+  const ofSession = session
+    ? groups.flatMap(
+        ({ sessionId, offers }) =>
+          choicesOf({ sessionId, offers: offers.filter(isOfSession), apps: [], hasWeb: false }, opening, onOpen).own,
+      )
+    : []
+  const parts = groups.map((group) => {
+    const offers = session ? group.offers.filter((offer) => !isOfSession(offer)) : group.offers
+    return { group, ...choicesOf({ ...group, offers }, opening, onOpen) }
+  })
   const others = elsewhere
     .map((group) => ({ group, ...choicesOf(group, opening, onOpen) }))
     .filter(({ own, apps }) => own.length + apps.length > 0)
@@ -146,7 +156,7 @@ export function BlankPage({
     icon: () => <AgentIcon agent={agent} size="row" />,
     onClick: () => closed?.open(id),
   }))
-  const all = [...withAgents, ...closedChats, ...choicesIn(parts), marketplace, ...choicesIn(others)]
+  const all = [...withAgents, ...closedChats, ...ofSession, ...choicesIn(parts), marketplace, ...choicesIn(others)]
   const { called, beside } = matching(all, said)
   const found: Choice[] =
     said === ""
@@ -216,6 +226,9 @@ export function BlankPage({
                 <h2>Closed chats</h2>
                 <Rows choices={closedChats} />
               </section>
+            )}
+            {ofSession.length > 0 && (
+              <Tiles title={session?.agent === undefined ? "This space" : "This chat"} choices={ofSession} />
             )}
             {only ? (
               <>

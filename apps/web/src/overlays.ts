@@ -207,6 +207,9 @@ export const overlays = {
     view: later(async () => (await import("./features/bench/chat/UnsentOverlays")).UnsentTextDialog, WAITING),
   },
   update: { view: later(async () => (await import("./features/settings/UpdateDialog")).UpdateDialog, WAITING) },
+  "new-space-icon": {
+    view: later(async () => (await import("./features/chats/NewSpaceIconDialog")).NewSpaceIconDialog, WAITING),
+  },
   "session-icon": {
     view: later(async () => (await import("./features/agents/SessionIconDialog")).SessionIconDialog, WAITING),
   },

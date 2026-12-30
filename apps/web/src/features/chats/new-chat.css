@@ -162,6 +162,44 @@
     opacity: 0.5;
   }
 }
+/* The icon and the name of a space: smaller and quieter than the sentence, as neither has to be given. */
+[data-slot="space-name"] {
+  display: flex;
+  height: 48px;
+  /* On a phone it is as wide as the page, as the button under it is. */
+  @media (min-width: 744px) {
+    width: 280px;
+  }
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+
+  &:focus-within {
+    box-shadow: 0 0 0 2px var(--ring);
+  }
+  > button {
+    display: flex;
+    height: 100%;
+    flex: none;
+    align-items: center;
+    padding: 0 4px;
+    gap: 3px;
+
+    > svg.lucide {
+      width: 14px;
+      height: 14px;
+      opacity: 0.55;
+    }
+  }
+  > [data-slot="input"] {
+    min-width: 0;
+    flex: 1;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+}
 /* Over the composer, in room of its own: nothing moves when it comes. */
 [data-slot="new-foot"] {
   position: relative;

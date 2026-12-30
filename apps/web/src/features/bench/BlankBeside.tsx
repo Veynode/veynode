@@ -23,6 +23,7 @@ export function BlankBeside({ session, ...blank }: BlankBesideProps) {
     sessionId,
     offers: offered(config, {
       disk: diskOf(place, { own: place, path: cwd }),
+      hasAgent,
       hasDesktop: showsDesktop(place),
       hasWeb,
     }),

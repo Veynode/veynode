@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 150;
+export const PROTOCOL_VERSION = 153;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -82,10 +82,14 @@ export const PREVIEWS_SINCE = 135;
 export const EDITORS_SINCE = 136;
 /** Since when a terminal in a tab can start in a folder, with an agent's own program or a Linux: `start` of `bench/open`. */
 export const TERMINAL_TABS_SINCE = 137;
-/** Since when a session can begin empty (`session/open_empty`), and `session/agent` adds a chat to one that has none. */
+/** Since when a session can begin empty (`session/open_empty`), and `session/agent` adds a chat to a terminal. */
 export const EMPTY_SESSIONS_SINCE = 138;
 /** Since when a session can have more than one chat: see `Session.full`. */
 export const MORE_CHATS_SINCE = 139;
+/** Since when a session that began empty stays one of tabs: its chats are in them. */
+export const TAB_CHATS_SINCE = 152;
+/** Since when `session/open_empty` takes a title and an icon. */
+export const NAMED_SPACES_SINCE = 153;
 /** Since when a desktop tells who controls it of a copy there. Without that, a page's own paste could overwrite it. */
 export const CLIPBOARD_SINCE = 143;
 /** Whether this version and that of somebody's `hello` still speak with each other. */

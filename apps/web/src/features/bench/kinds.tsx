@@ -81,13 +81,19 @@ export const contentOf = (tab: BenchTab, session: Session, fromAbove: FromAbove)
 
 export type Offer = {
   what:
-    | { kind: "terminal" | "details" | "files" | "desktop" | "web" }
+    | { kind: "terminal" | "chat" | "details" | "files" | "desktop" | "web" }
     | { kind: "own"; app: OwnApp }
     | { kind: "screen"; of: string; name: string }
     | { kind: "disk"; path: string; of?: string | undefined }
   title: string
   sticker: StickerKind
 }
+
+const sideChat: Offer = { what: { kind: "chat" }, title: "Side chat", sticker: "newChat" }
+
+/** What shows or asks about the conversation or its folder, and is not a thing of a computer. */
+export const isOfSession = ({ what }: Offer): boolean =>
+  what.kind === "details" || what.kind === "own" || what.kind === "chat"
 
 const desktop: Offer = {
   what: { kind: "desktop" },
@@ -134,17 +140,18 @@ export const offeredAlone = ({
 }): Offer[] => [...disk, terminal, ...(hasWeb ? [web] : []), ...(hasDesktop ? [desktop] : [])]
 
 /**
- * What a blank page can become. A desktop needs one that can be shown here, and pages something there that shows
- * them.
+ * What a blank page can become. A side chat needs an agent, a desktop one that can be shown here, and pages something
+ * there that shows them.
  */
 export const offered = (
   config: Pick<Config, OwnApp>,
-  { disk, hasDesktop, hasWeb }: { disk: Offer[]; hasDesktop: boolean; hasWeb: boolean },
+  { disk, hasAgent, hasDesktop, hasWeb }: { disk: Offer[]; hasAgent: boolean; hasDesktop: boolean; hasWeb: boolean },
 ): Offer[] => [
   { what: { kind: "details" }, title: "Details", sticker: "info" },
   // Of a computer that is too old for the others there are only those of the chat.
   ...(disk.length > 0 ? disk : [{ what: { kind: "files" as const }, title: "Files", sticker: "folder" as const }]),
   ...OWN_APPS.filter((app) => config[app]).map((app) => ({ what: { kind: "own" as const, app }, ...ownApps[app] })),
+  ...(hasAgent ? [sideChat] : []),
   terminal,
   ...(hasWeb ? [web] : []),
   ...(hasDesktop ? [desktop] : []),

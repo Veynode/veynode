@@ -321,9 +321,11 @@ export class Sessions {
       if (session.full && session.parentSessionId === host) apps.keep(tabs, host);
   }
 
-  /** The tab of a side chat has its title, once it has one. */
+  /** The tab of a side chat has its title, once it has one. A session of tabs is called by its first chat. */
   #nameTab({ id, title, parentSessionId }: Session): void {
-    const bench = parentSessionId === undefined ? undefined : this.#sessions.get(parentSessionId)?.bench;
+    const host = parentSessionId === undefined ? undefined : this.#sessions.get(parentSessionId);
+    if (host instanceof TabsSession && title) host.nameAfter(id, title);
+    const bench = host?.bench;
     const tab = bench?.all.find((one) => one.kind === "chat" && one.sessionId === id);
     if (bench && tab?.kind === "chat" && title && tab.title !== title)
       bench.change(tab.id, (now) => ({ ...now, title }));
@@ -681,19 +683,25 @@ export class Sessions {
     session.setFolders(withFolders(folders).folders);
   }
 
-  /** One with nothing in it: the person opens there what they want, and adds a chat if they like. */
-  openEmpty(folder: string | undefined): Session {
+  /**
+   * One with nothing in it: the person opens there what they want, and adds a chat if they like. With a `title` it keeps
+   * that, whatever is said in it.
+   */
+  openEmpty({ cwd: folder, title: chosen, icon }: Params<"session/open_empty">): Session {
     if (folder !== undefined) checkFolder(folder);
     const now = Date.now();
     const id = crypto.randomUUID();
     const place =
       folder === undefined ? { cwd: plainPath(this.#store.makeFolder(id)), noFolder: true as const } : { cwd: folder };
-    const title = nextTitle(
-      "New session",
-      this.list().map((session) => session.title),
-    );
+    const title =
+      chosen ??
+      nextTitle(
+        "New space",
+        this.list().map((session) => session.title),
+      );
     const record: SessionRecord = {
-      session: { id, onlyTabs: {}, ...place, title, status: "idle", createdAt: now, updatedAt: now },
+      session: { id, onlyTabs: {}, ...place, title, icon, status: "idle", createdAt: now, updatedAt: now },
+      ...(chosen !== undefined && { renamed: true }),
       agentSessionId: null,
       state: { config: [], commands: [], usage: null },
       isUnasked: true,
@@ -877,13 +885,14 @@ export class Sessions {
     });
   }
 
-  /** One more chat of a session, in the same folder, with an agent of the person's choice. */
+  /** A chat in a tab of a session, in the same folder, with an agent of the person's choice. */
   #openChat(host: BaseSession, agent: string, instead: string | undefined): string {
     const { id: parentSessionId, cwd, folders, noFolder, parentSessionId: isInAnother, run } = host.session;
     const program = this.#programOf(agent);
-    if (!(host instanceof AgentSession) || host.draft || isInAnother !== undefined || run)
-      throw new Error("No chat can be added here");
-    if (host.waitsForProject) throw new Error("The project of this chat is not here yet");
+    const holds = host instanceof AgentSession || host instanceof TabsSession;
+    if (!holds || host.draft || isInAnother !== undefined || run) throw new Error("No chat can be added here");
+    if (host instanceof AgentSession && host.waitsForProject)
+      throw new Error("The project of this chat is not here yet");
     const now = Date.now();
     const id = crypto.randomUUID();
     const place = { cwd, ...(noFolder && { noFolder }), ...withFolders(folders) };
@@ -1072,11 +1081,13 @@ export class Sessions {
     for (let i = 2; ; i++) if (!taken.has(`${name} (${i})`)) return `${name} (${i})`;
   }
 
-  /** Another agent goes on with a session, or the first one begins in it. */
+  /** Another agent goes on with a session, or the first one begins in it. One of tabs gets it in a tab, and stays one. */
   changeAgent(id: string, agent: string): void {
     const program = this.#programOf(agent);
     const session = this.get(id);
     if (session instanceof AgentSession) session.handTo(program, this.#offerOf(program.id));
+    else if (session instanceof TabsSession)
+      this.#openChat(session, agent, session.bench.state.tabs.find(({ kind }) => kind === "blank")?.id);
     else this.#addChat(session, program);
   }
 
@@ -1087,17 +1098,16 @@ export class Sessions {
     if (before.isAsking) throw new Error("An App here waits for your answer. Give that first");
     const { main } = before.terminals;
     // A terminal without a folder is in the home folder, which is not one for an agent.
-    const moves = before.session.noFolder && !before.session.onlyTabs;
+    const moves = before.session.noFolder;
     // What can fail comes before the other one ends.
     const folder = moves ? { cwd: plainPath(this.#store.makeFolder(id)) } : {};
     const { session, bench = [], renamed, defaultTitle: _, ...rest } = before.handOver();
-    const { onlyTabs: _tabs, ...kept } = session;
     const own: BenchTab[] = main
       ? [{ id: main.id, kind: "terminal", title: renamed ? "Terminal" : session.title, ended: main.ended }]
       : [];
     const stay = (tab: BenchTab): BenchTab =>
       tab.kind === "terminal"
-        ? { ...tab, cwd: tab.cwd ?? kept.cwd }
+        ? { ...tab, cwd: tab.cwd ?? session.cwd }
         : tab.kind === "file"
           ? { ...tab, brought: true }
           : tab;
@@ -1107,7 +1117,7 @@ export class Sessions {
       ...rest,
       ...(renamed && { renamed }),
       session: {
-        ...kept,
+        ...session,
         agent: program.id,
         ...folder,
         updatedAt: Date.now(),

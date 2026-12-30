@@ -240,7 +240,7 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
       sessions.changeAgent(params.sessionId, params.agent);
       return null;
     },
-    "session/open_empty": ({ cwd }) => sessions.openEmpty(cwd),
+    "session/open_empty": (params) => sessions.openEmpty(params),
     "session/rename": (params) => {
       sessions.get(params.sessionId).rename(params.title);
       return null;

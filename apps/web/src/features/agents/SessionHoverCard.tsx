@@ -166,7 +166,7 @@ function PreviewBody({ preview }: { preview: SessionPreview }) {
   const agentName =
     session.agent === undefined
       ? session.onlyTabs
-        ? "Session"
+        ? "Space"
         : "Terminal"
       : (place.view.agents.find(({ id }) => id === session.agent)?.name ?? session.agent)
   const subText = started > 0 ? `${started} sub-chat${started === 1 ? "" : "s"}` : ""

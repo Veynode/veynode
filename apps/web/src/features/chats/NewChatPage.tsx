@@ -2,7 +2,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { AgentComposer, type Leaving } from "@veynode/chat"
 import { promptOf } from "@veynode/chat/log"
 import { useMode, usePage, useStackState } from "@veynode/navigation/react"
-import { EMPTY_SESSIONS_SINCE, FOLDERS_SINCE, type PromptContent, type Session, type Setup } from "@veynode/protocol"
+import {
+  EMPTY_SESSIONS_SINCE,
+  FOLDERS_SINCE,
+  NAMED_SPACES_SINCE,
+  type PromptContent,
+  type Session,
+  type Setup,
+} from "@veynode/protocol"
 import { useAtom } from "jotai"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 
@@ -35,6 +42,7 @@ import { FirstStep } from "./FirstStep"
 import { NewerNotice } from "./NewerNotice"
 import { OutdatedNotice, SetUpNotice } from "./SetUpNotice"
 import { SessionStart } from "./SessionStart"
+import { SpaceName } from "./SpaceName"
 import { type First, StartingChat } from "./StartingChat"
 import { TerminalStart } from "./TerminalStart"
 import { type ChosenFolder, folderOf, lastOf, useFolder } from "./use-folder"
@@ -47,7 +55,7 @@ type Kind = "chat" | Without
 
 const firstOf = (prompt: PromptContent[]): First => ({ id: madeId(), at: Date.now(), prompt })
 
-/** Where a chat, a terminal or an empty session is started. It stays while the connection is away, with the words in it. */
+/** Where a chat, a terminal or an empty space is started. It stays while the connection is away, with the words in it. */
 export function NewChatPage() {
   const { understood } = useNode()
   const { places } = useNodes()
@@ -151,7 +159,7 @@ type StartOnProps = {
 }
 
 /**
- * A chat, with which agent, how it is set, and the first words; or a terminal, and what runs in it; or an empty session.
+ * A chat, with which agent, how it is set, and the first words; or a terminal, and what runs in it; or an empty space.
  * On which computer and in which folder of it, for all: one sentence says it, and its words are what changes it; on a wide screen these
  * are things as on a desk. `children`: the one for the computer, where there are several. The composer is at the end of
  * the page, where it is in the chat too.
@@ -324,6 +332,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
         </div>
       </div>
     )
+  const namesSpace = !agent && kind === "session" && place.view.protocol >= NAMED_SPACES_SINCE
   const pastChats = agent && <PastChatsButton place={place} agent={agent.id} />
   const moreFolders = agent &&
     cwd !== undefined &&
@@ -338,7 +347,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
       <Page untitled={!phone} over={phone}>
         <div data-slot="chat-start" className="flex w-full flex-1 flex-col px-[max(1rem,calc(50%-24rem))]">
           <div
-            className={`flex flex-1 flex-col justify-center gap-4 py-4 ${phone ? "items-start in-data-keyboard-tight:hidden" : "items-center in-data-keyboard-tight:not-has-data-popup-open:hidden"}`}
+            className={`flex flex-1 flex-col justify-center gap-4 py-4 ${phone ? "items-start in-data-keyboard-tight:not-focus-within:hidden" : "items-center in-data-keyboard-tight:not-focus-within:not-has-data-popup-open:hidden"}`}
           >
             {/* What was sent goes where it says now. */}
             <h2 data-slot={phone ? "new-sentence" : "new-things"} inert={written[0].starting}>
@@ -385,6 +394,13 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
               </span>
             </h2>
             {agent && <FirstStep place={place} agent={agent} />}
+            {/* Right after the sentence: there is nothing to write, which the foot of the page is for. */}
+            {!agent && kind === "session" && (
+              <div className={`mt-2 flex flex-col gap-3 ${phone ? "self-stretch" : "items-center"}`}>
+                {namesSpace && <SpaceName />}
+                <SessionStart place={place} folder={folder} />
+              </div>
+            )}
             {/* They come later than the rest, which stays where it is. */}
             <div
               className={`flex min-h-9 items-center ${phone ? "-mt-1 -ml-2" : "max-w-full flex-wrap justify-center"}`}
@@ -423,11 +439,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
             ) : (
               <>
                 {!offered && <AgentsToGet place={place} />}
-                {kind === "session" ? (
-                  <SessionStart place={place} folder={folder} />
-                ) : (
-                  <TerminalStart place={place} folder={folder} />
-                )}
+                {kind === "terminal" && <TerminalStart place={place} folder={folder} />}
               </>
             )}
           </div>

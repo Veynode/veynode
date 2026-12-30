@@ -17,16 +17,16 @@ export type AgentPickerProps = {
   large?: boolean
 }
 
-/** What is begun without an agent: a terminal, or a session with nothing in it yet. */
+/** What is begun without an agent: a terminal, or a space with nothing in it yet. */
 export type Without = "terminal" | "session"
-const NAMES: Record<Without, string> = { terminal: "Terminal", session: "Session" }
+const NAMES: Record<Without, string> = { terminal: "Terminal", session: "Space" }
 const WithoutIcon = ({ kind, size }: { kind: Without; size: number | "row" }) => (
   <Sticker kind={kind === "terminal" ? "terminal" : "tabs"} size={size} />
 )
 /** No agent has such an id. */
 const idOf = (kind: Without) => `:${kind}`
 
-/** Which of a computer's agents a new chat is with, or a terminal or an empty session instead. Later the agent is in the chat's menu. */
+/** Which of a computer's agents a new chat is with, or a terminal or an empty space instead. Later the agent is in the chat's menu. */
 export function AgentPicker({ agents, value, hasSession, onChange, large = false }: AgentPickerProps) {
   const navigator = useAppNavigator()
   const size = useIsMobile() ? "row" : 18

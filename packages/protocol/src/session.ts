@@ -89,7 +89,8 @@ export type SessionStatus = "idle" | "running" | "waiting";
 /** A session as a list shows it. */
 export type Session = {
   id: string;
-  /** Without one there is no conversation: a shell has the page, or with `onlyTabs` the tabs. `session/agent` adds one. */
+  /** Without one there is no conversation: a shell has the page, or with `onlyTabs` the tabs. `session/agent` adds one:
+   * to a terminal as its own, to tabs in one more of them. */
   agent?: string;
   /** It has no terminal of its own either, and is what is in its tabs. `first`: the kind of the first one, for its icon. */
   onlyTabs?: { first?: BenchTab["kind"] | undefined } | undefined;

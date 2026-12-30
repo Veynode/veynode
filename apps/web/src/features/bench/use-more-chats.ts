@@ -1,4 +1,4 @@
-import { MORE_CHATS_SINCE, type Params, type Session } from "@veynode/protocol"
+import { MORE_CHATS_SINCE, type Params, type Session, TAB_CHATS_SINCE } from "@veynode/protocol"
 
 import { useOfSession, usePlace } from "../../data/node"
 import type { AddChat } from "./use-add-chat"
@@ -9,17 +9,17 @@ export type MoreChats = AddChat & { closed: Session[]; open: (chat: string) => v
 
 type What = { kind: "chat"; agent: string } | { kind: "chat"; chat: string }
 
-/** More chats for a session that has one. Undefined where there can be none. */
+/** Chats in tabs, for a session that has one or is of tabs. Undefined where there can be none. */
 export function useMoreChats(
-  { id: sessionId, agent, run, parentSessionId, settingUp }: Session,
+  { id: sessionId, agent, onlyTabs, run, parentSessionId, settingUp }: Session,
   opening: Params<"bench/open"> | undefined,
   onOpen: (sessionId: string, what: What) => void,
 ): MoreChats | undefined {
   const { agents, protocol } = usePlace(sessionId).view
   const chats = useChatsIn(sessionId)
   const tabs = useOfSession(sessionId, ({ state }) => state.bench.tabs)
-  if (agent === undefined || run || parentSessionId !== undefined || settingUp || protocol < MORE_CHATS_SINCE)
-    return undefined
+  const holds = agent !== undefined ? protocol >= MORE_CHATS_SINCE : onlyTabs && protocol >= TAB_CHATS_SINCE
+  if (!holds || run || parentSessionId !== undefined || settingUp) return undefined
   const adding = opening?.kind === "chat" && opening.sessionId === sessionId ? opening.agent : undefined
   return {
     agents,

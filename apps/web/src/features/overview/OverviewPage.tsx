@@ -78,7 +78,7 @@ export function OverviewPage() {
   )
   return (
     <div data-slot="overview-page" className="relative flex h-full min-w-0 flex-1">
-      <Page broad>
+      <Page>
         {!isThere ? (
           <NotConnected main />
         ) : (

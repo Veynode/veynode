@@ -7,29 +7,31 @@ import { isSession } from "../navigation"
 import { Dot } from "./Dot"
 
 /**
- * Shows the list and puts it away. While it is away, a dot says that a chat other than the open one waits. `isLow`: the
- * list is there, and the sheet beside it, or the list itself over the page, begins that much further down.
+ * Shows the list and puts it away, at the top left of the page, on the line of its title, and at the same place on a list
+ * that lies over the page. While it is away, a dot says that a chat other than the open one waits. `inert`: the list
+ * lies over it.
  */
-export function SidebarToggle({ isLow }: { isLow: boolean }) {
+export function SidebarToggle({ inert = false }: { inert?: boolean }) {
   const { open, setOpen } = useSidebar()
   const { sessions } = useNodes()
   const here = useStackState().stack.find(isSession)?.params.sessionId
   const waits = !open && sessions.some(({ id, status }) => status === "waiting" && id !== here)
   const label = open ? "Hide the sidebar" : "Show the sidebar"
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      // It is no switch that is on: the list itself says that it is there.
-      className="aria-expanded:bg-transparent aria-expanded:hover:bg-muted"
-      data-sidebar-toggle={isLow ? "low" : ""}
-      aria-label={waits ? `${label}, a chat waits for you` : label}
-      title={label}
-      aria-expanded={open}
-      onClick={() => setOpen(!open)}
-    >
-      <PanelLeftIcon />
-      {waits && <Dot look="asks" className="absolute top-1 right-1" />}
-    </Button>
+    <div data-slot="sidebar-lead" inert={inert}>
+      <Button
+        variant="ghost"
+        size="icon"
+        // No ground: a talk goes on under it. And it is no switch that is on: the list itself says that it is there.
+        className="relative hover:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent"
+        aria-label={waits ? `${label}, a chat waits for you` : label}
+        title={label}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <PanelLeftIcon />
+        {waits && <Dot look="asks" className="absolute top-1 right-1" />}
+      </Button>
+    </div>
   )
 }

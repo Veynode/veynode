@@ -93,7 +93,6 @@ export function SessionPage() {
       <div className={hasNoChat ? "flex-none" : "absolute inset-x-0 top-0 z-10"}>
         <TitleBar
           ref={top.ref}
-          wide={hasNoChat}
           over={!hasNoChat}
           title={session.title}
           icon={<SessionIcon session={session} size={floats ? 20 : 16} />}

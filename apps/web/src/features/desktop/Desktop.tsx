@@ -487,7 +487,7 @@ export function Desktop({
           <div className="mr-2 flex gap-1.5">{children}</div>
         </div>
       ) : (
-        <TitleBar wide title={name} icon={<ComputerIcon place={place} size={24} />} onBack={onBack}>
+        <TitleBar title={name} icon={<ComputerIcon place={place} size={24} />} onBack={onBack}>
           <div className="mr-2 flex gap-1.5 max-md:mr-1 pointer-fine:**:data-[slot=button]:[--control:32px]">
             {children}
           </div>

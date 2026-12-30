@@ -13,8 +13,6 @@ type PageProps = {
   untitled?: boolean
   /** What can be done with the page: one button, at the end of its title. */
   action?: ReactNode
-  /** Its content is in columns once it has 56rem, and then up to 70rem broad. */
-  broad?: boolean
   /** What scrolls fades out under its title, as a talk does: there is no line. */
   over?: boolean
 }
@@ -23,16 +21,11 @@ type PageProps = {
  * A page: its content, which scrolls below its title bar. That does not stick to the top of what scrolls: Safari fills
  * the status bar with the colour of what does, and leaves it so when a dialog or a picture covers the page.
  */
-export function Page({ children, title, untitled = false, action, broad = false, over = false }: PageProps) {
+export function Page({ children, title, untitled = false, action, over = false }: PageProps) {
   const { entry, backTo, goBack } = usePage()
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col bg-background">
-      <TitleBar
-        title={untitled ? undefined : (title ?? entry.title)}
-        broad={broad}
-        over={over}
-        onBack={backTo && goBack}
-      >
+      <TitleBar title={untitled ? undefined : (title ?? entry.title)} over={over} onBack={backTo && goBack}>
         {action}
       </TitleBar>
       <PageScroll className="flex flex-col">{children}</PageScroll>
@@ -46,10 +39,6 @@ type TitleBarProps = {
   /** Before the title: whose page it is. */
   icon?: ReactNode
   onBack: (() => void) | undefined
-  /** The page has no column: what is in it goes from edge to edge. */
-  wide?: boolean
-  /** As a `Page` has it. */
-  broad?: boolean
   /** It lies over a talk, which fades out under it: it has no ground and no line. */
   over?: boolean
   /** Over a talk on a phone: the title is in the middle, and it and the buttons are each a capsule of glass. */
@@ -58,7 +47,7 @@ type TitleBarProps = {
   onTitle?: (() => void) | undefined
   /** In place of the title while it is changed: its field. */
   field?: ReactNode
-  /** At the end of the column: what can be done with the page, its buttons. */
+  /** At the end of the line: what can be done with the page, its buttons. */
   children?: ReactNode
 }
 
@@ -72,37 +61,25 @@ export function BackButton({ onClick }: { onClick: () => void }) {
 }
 
 /**
- * One line over the page's column, with the way back on a phone. A rule parts it from what scrolls below it. The title
- * has it to itself: where a talk works, its folder and its computer, is in its Details.
+ * One line over the page, from its left, with the way back on a phone. A rule parts it from what scrolls below it.
+ * The title has it to itself: where a talk works, its folder and its computer, is in its Details.
  */
 export function TitleBar(props: TitleBarProps) {
-  const {
-    ref,
-    title,
-    icon,
-    onBack,
-    wide = false,
-    broad = false,
-    over = false,
-    floats = false,
-    onTitle,
-    field,
-    children,
-  } = props
+  const { ref, title, icon, onBack, over = false, floats = false, onTitle, field, children } = props
   const phone = useMode() === "stack"
   return (
     <header
       ref={ref}
       data-over-talk={floats ? "capsules" : over ? "" : undefined}
       // Beside the keyboard on a phone on its side there is room for the words, and for nothing else.
-      className={`flex-none px-4 ${broad ? "@container" : ""} pt-[var(--stack-inset-top,0px)] in-data-keyboard-tight:not-focus-within:hidden ${over ? "" : "bg-background"} ${over || title === undefined ? "" : "border-b"}`}
+      className={`flex-none px-4 pt-[var(--stack-inset-top,0px)] in-data-keyboard-tight:not-focus-within:hidden ${over ? "" : "bg-background"} ${over || title === undefined ? "" : "border-b"}`}
     >
       <div
         data-title-line=""
-        className={`mx-auto ${wide ? "[--column:100%]" : broad ? "[--column:48rem] @[54rem]:[--column:70rem]" : "[--column:48rem]"} ${floats ? "grid grid-cols-[1fr_minmax(0,auto)_1fr]" : "flex"} h-(--title-bar) w-full ${wide ? "" : "max-w-3xl"} ${broad ? "@[54rem]:max-w-[70rem]" : ""} items-center gap-2 pl-[max(0px,var(--title-start)-max(0px,(100%-var(--column))/2))]`}
+        className={`${floats ? "grid grid-cols-[1fr_minmax(0,auto)_1fr]" : "flex"} h-(--title-bar) w-full items-center gap-2 pl-(--title-start)`}
       >
         {phone && onBack && (
-          // Its arrow stands at the column's edge.
+          // Its arrow stands at the line's edge.
           <div className="-ml-2 flex flex-none">
             <BackButton onClick={onBack} />
           </div>
@@ -121,8 +98,7 @@ export function TitleBar(props: TitleBarProps) {
           </h1>
         )}
         {title !== undefined && !floats && (
-          // Over cards, in line with their words. With an icon it is a talk's, whose words are at the column's edge.
-          <div className={`flex min-w-0 items-center gap-2 ${icon ? "" : "md:pl-3"} ${broad ? "@[54rem]:pl-1" : ""}`}>
+          <div className="flex min-w-0 items-center gap-2">
             {icon}
             <h1
               className={`min-w-0 text-sm font-semibold max-md:text-base ${field ? "flex items-center gap-1" : onTitle ? "" : "truncate"}`}
@@ -148,7 +124,7 @@ export function TitleBar(props: TitleBarProps) {
           </div>
         )}
         {children && (
-          // The last glyph ends where the column does, and the composer under it.
+          // The last glyph ends at the line's edge.
           <div className="-mr-2 ml-auto flex flex-none items-center gap-1 max-md:-mr-3">{children}</div>
         )}
       </div>

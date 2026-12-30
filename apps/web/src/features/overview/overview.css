@@ -281,7 +281,7 @@
   }
 }
 
-/* Room for three columns: the page is as broad as they are (`broad` of shell/Page.tsx). */
+/* Room for three columns: the page is as broad as they are. */
 @container (width >= 56rem) {
   [data-slot="overview"] > div {
     max-width: calc(70rem + 2rem);

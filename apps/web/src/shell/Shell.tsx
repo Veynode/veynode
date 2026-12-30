@@ -178,6 +178,8 @@ function WideFrame({
             }
           >
             <div data-slot="sidebar-line" />
+            {/* To close it, where the page has the one that opened it. */}
+            {isOver && <SidebarToggle />}
             {list}
             {children}
           </Sidebar>
@@ -187,10 +189,10 @@ function WideFrame({
             data-covered={isOver && open ? "" : undefined}
           >
             {notFound ? <NotFound /> : <Sheet page={entries.main?.key} main={main} bench={bench} />}
+            {/* It goes with the page. After it: the page says when it is in the way (see `bare`), and no line of the page
+                moves the window from under it. */}
+            <SidebarToggle inert={isOver && open} />
           </SidebarInset>
-          {/* One for both, that stays where it is while the list and the page move under it. Last, so that no line of the
-              page moves the window from under it. */}
-          <SidebarToggle isLow={open} />
         </SidebarProvider>
       )}
     />

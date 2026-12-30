@@ -99,49 +99,47 @@
     --title-start: inherit;
   }
 }
-/* On a wide screen the list is put away whole: the page has all of the window then, and in its corner the button
-   that brings the list back. */
-[data-slot="sidebar-wrapper"] > [data-slot="sidebar-inset"][data-alone] {
-  /* What is in it stays under a list that comes over it. */
-  isolation: isolate;
-  margin: 0 var(--stack-inset-right, 0px) 0 0;
-  border-radius: 0;
-  box-shadow: none;
-  --title-start: 40px;
-  html[data-window-buttons] & {
-    --title-start: 104px;
-  }
-}
-[data-slot="sidebar-wrapper"] > [data-sidebar-toggle] {
-  position: absolute;
-  z-index: var(--layer-divider);
-  top: calc(var(--window-top) + (var(--title-bar) - 32px) / 2);
-  left: calc(var(--stack-inset-left, 0px) + 12px);
-  &[data-sidebar-toggle="low"] {
-    top: calc(var(--window-top) + (var(--title-bar) - 32px) / 2 + var(--sheet-drop, 8px));
-  }
-  html[data-window-buttons] & {
-    left: 78px;
-  }
-  /* The line it was in is gone then (see `[data-pane] > header`), and it would lie on the words or the picture. */
-  &[data-sidebar-toggle=""] {
-    html[data-keyboard-tight] & {
-      display: none;
+/* On a wide screen the button that folds the list stands at the top left of the page, on the line of its title, which
+   begins after it. Without the list in sight the page has all of the window. */
+[data-slot="sidebar-wrapper"] > [data-slot="sidebar-inset"] {
+  --title-start: 36px;
+  &[data-alone] {
+    /* What is in it stays under a list that comes over it. */
+    isolation: isolate;
+    margin: 0 var(--stack-inset-right, 0px) 0 0;
+    border-radius: 0;
+    box-shadow: none;
+    html[data-window-buttons] & {
+      --title-start: 104px;
     }
   }
 }
+[data-slot="sidebar-lead"] {
+  position: absolute;
+  z-index: var(--layer-divider);
+  top: calc(var(--stack-inset-top, 0px) + (var(--title-bar) - 32px) / 2);
+  left: 12px;
+  display: flex;
+  html[data-window-buttons] :is([data-slot="sidebar"], [data-slot="sidebar-inset"][data-alone]) & {
+    left: 78px;
+  }
+}
+/* The line it is in is gone then (see `[data-pane] > header`), and it would lie on the words or the picture. */
+html[data-keyboard-tight] [data-slot="sidebar-inset"] > [data-slot="sidebar-lead"] {
+  display: none;
+}
 /* It comes after the page, which says when it is in the way (see `bare`). */
-[data-slot="sidebar-inset"] {
-  &:has([data-remote-screen="full"], [data-full-view]) ~ [data-sidebar-toggle] {
+[data-slot="sidebar-inset"] > [data-sheet] {
+  &:has([data-remote-screen="full"], [data-full-view]) ~ [data-slot="sidebar-lead"] {
     display: none;
   }
   @media (pointer: coarse) and (min-width: 560px) and (max-height: 500px) and ((max-device-width: 599px) or (max-device-height: 599px)) {
-    &:has([data-remote-screen]) ~ [data-sidebar-toggle] {
+    &:has([data-remote-screen]) ~ [data-slot="sidebar-lead"] {
       display: none;
     }
   }
   @variant low-writing {
-    &:has([data-remote-screen] textarea:focus) ~ [data-sidebar-toggle=""] {
+    &:has([data-remote-screen] textarea:focus) ~ [data-slot="sidebar-lead"] {
       display: none;
     }
   }
@@ -160,22 +158,29 @@
   }
 }
 @variant md {
+  /* How far down the list begins. Beside the page only by what is kept free at the top, so that its first row is level
+     with the page's title. */
   :root {
-    --sidebar-line: calc(var(--window-top) - var(--window-line) + var(--title-bar));
+    --sidebar-line: calc(var(--window-top) - var(--window-line));
     &[data-window-buttons] {
       /* The list begins 8px further down than the window. */
       --sidebar-line: calc(var(--window-top) - var(--window-line) + 38px);
     }
   }
+  /* Over the page it has the button that closes it above its first row. */
+  [data-slot="sidebar-wrapper"]:where([data-over]) {
+    --sidebar-line: calc(var(--window-top) - var(--window-line) + var(--title-bar) - 8px);
+  }
+  /* A margin, which can also take it up. */
   [data-slot="sidebar-line"] {
     flex: none;
-    height: var(--sidebar-line);
+    margin-top: var(--sidebar-line);
   }
   /* The list, the page with its corners and what is in its line, and the button go together, or each is seen to jump. */
   [data-slot="sidebar-gap"],
   [data-slot="sidebar-container"],
   [data-slot="sidebar-inset"],
-  [data-sidebar-toggle],
+  [data-slot="sidebar-lead"],
   [data-title-line] {
     transition: none var(--dur-travel) var(--ease-morph);
   }
@@ -188,8 +193,8 @@
   [data-slot="sidebar-inset"] {
     transition-property: margin, border-radius, box-shadow;
   }
-  [data-sidebar-toggle] {
-    transition-property: top, background-color;
+  [data-slot="sidebar-lead"] {
+    transition-property: top, left;
   }
   [data-title-line] {
     transition-property: padding-left;
@@ -248,11 +253,8 @@
    list. Its title is 8px higher then, and so is what stands on the same line in the list. */
 @variant md {
   html[data-flush] {
-    --sheet-drop: 0px;
     /* On Windows the two begin below the window's bar anyway. */
-    --sidebar-line: calc(
-      var(--window-top) - var(--window-line) + var(--title-bar) - max(0px, 8px - var(--window-line))
-    );
+    --sidebar-line: calc(var(--window-top) - var(--window-line) - max(0px, 8px - var(--window-line)));
     [data-slot="sidebar-wrapper"] > [data-slot="sidebar-inset"] {
       margin: 0 var(--stack-inset-right, 0px) 0 0;
       border-radius: 0;
@@ -311,11 +313,13 @@
     content: "";
     -webkit-app-region: drag;
   }
-  /* The button of the list stands beside them, on their line, and the list needs no line of its own for it. */
+  /* The button of the list stands beside them, on their line, and the list over the page needs no line of its own for
+     it. */
   @variant md {
     [data-slot="sidebar-wrapper"] {
       --sidebar-line: 0px;
-      > [data-sidebar-toggle][data-sidebar-toggle] {
+      > [data-slot="sidebar"] [data-slot="sidebar-lead"],
+      > [data-slot="sidebar-inset"][data-alone] > [data-slot="sidebar-lead"] {
         top: 5px;
         left: var(--window-buttons);
       }
@@ -335,7 +339,7 @@
   }
 }
 /* On Windows they are on the right, where the sheet's own buttons would be under them. So all of the window has a bar
-   there, on the glass: the sheet begins below it, and the first row of the list is on the line of the sheet's title. */
+   there, on the glass: the sheet and the list begin below it. */
 [data-slot="window-bar"] {
   display: none;
 }
@@ -364,8 +368,9 @@
       > [data-slot="sidebar-inset"] {
         margin-top: 0;
       }
-      > [data-sidebar-toggle][data-sidebar-toggle="low"] {
-        top: calc(var(--window-top) + (var(--title-bar) - 32px) / 2);
+      /* The list is not below the bar by itself. */
+      > [data-slot="sidebar"] [data-slot="sidebar-lead"] {
+        top: calc(var(--window-line) + (var(--title-bar) - 32px) / 2);
       }
     }
     [data-slot="sidebar-inner"] {
@@ -418,7 +423,7 @@
   [role="listbox"],
   [role="dialog"],
   [role="alertdialog"],
-  [data-sidebar-toggle],
+  [data-slot="sidebar-lead"],
   [data-covered] header,
   [data-covered] [role="tablist"]
 ) {

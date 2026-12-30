@@ -2,7 +2,7 @@
 [data-slot="chats-page"] {
   --head: var(--stack-inset-top, 0px);
   --foot: var(--stack-inset-bottom, 0px);
-  /* The line with the button that folds it (app.css), which has that room then. */
+  /* What is kept free above its first row (app.css). */
   --line: 0px;
   @media (width >= 744px) {
     --head: 0px;

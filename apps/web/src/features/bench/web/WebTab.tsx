@@ -205,7 +205,7 @@ function Shown({
   useEffect(() => {
     if (!refused || !isSeen || !isVisible) return
     // One that builds the page first may take longer than that to answer.
-    const timer = setInterval(() => page.view().isLoading || page.reload(), RETRY_MS)
+    const timer = setInterval(() => page.view().isLoading || page.go(page.view().url, true), RETRY_MS)
     return () => clearInterval(timer)
   }, [page, refused, isSeen, isVisible])
   const { search } = useStackState()

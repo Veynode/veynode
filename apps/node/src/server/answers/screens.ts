@@ -6,6 +6,8 @@ import type { Desktop } from "../../bench/desktop";
 import { letToFront } from "../../bench/web/front";
 import type { WebPages } from "../../bench/web/pages";
 import { wslDistros } from "../../bench/wsl";
+import { isByHand } from "../../bench/file-drag";
+import { isBrowsed, isTyped } from "../deeds";
 import { send, SYSTEM } from "../socket";
 import { type AnswersTo, done } from "./answer";
 import type { FileAnswers } from "./files";
@@ -38,7 +40,7 @@ export function screenAnswers(parts: Parts): AnswersTo<"terminal" | "desktop" | 
         (output) => void socket.send(packFrame(channel, output), true),
       );
       data.channels.get(channel)?.leave();
-      data.channels.set(channel, watching);
+      data.channels.set(channel, Object.assign(watching, { isDeed: isTyped }));
       await opened;
       return null;
     },
@@ -67,7 +69,7 @@ export function screenAnswers(parts: Parts): AnswersTo<"terminal" | "desktop" | 
         { sound, display, comesBack, agent, after: data.channels.get(channel) },
       );
       data.channels.get(channel)?.leave();
-      data.channels.set(channel, watching);
+      data.channels.set(channel, Object.assign(watching, control && { isDeed: isByHand }));
       return { ...(await opened), system: SYSTEM };
     },
     "desktop/clipboard": async (params, { data }) => {
@@ -111,7 +113,7 @@ export function screenAnswers(parts: Parts): AnswersTo<"terminal" | "desktop" | 
         wanted,
       );
       socket.data.channels.get(channel)?.leave();
-      socket.data.channels.set(channel, watching);
+      socket.data.channels.set(channel, Object.assign(watching, { isDeed: isBrowsed }));
       return await opened;
     },
     "web/host": ({ sessionId }, { data }) => {

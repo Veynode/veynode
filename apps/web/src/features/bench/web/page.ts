@@ -397,15 +397,19 @@ export class LivePage {
     this.ask(method, params).catch(() => {})
   }
 
-  go(written: string): void {
+  /** `byItself`: the person did not ask, and the node is not to take it for their hand on it (`isBrowsed`). */
+  go(written: string, byItself?: true): void {
     const url = addressOf(written)
     const { url: before, problem, isLeaving } = this.#view
     this.#show({ url, isLeaving: problem !== undefined && (isLeaving || url !== before) })
-    void this.#navigate(url).catch((error: Error) => this.#fail(error.message))
+    void this.#navigate(url, byItself).catch((error: Error) => this.#fail(error.message))
   }
-  async #navigate(url: string): Promise<void> {
+  async #navigate(url: string, byItself?: true): Promise<void> {
     this.#show({ isLoading: true })
-    const { errorText } = await this.ask<{ errorText?: string }>("Page.navigate", { url })
+    const { errorText } = await this.ask<{ errorText?: string }>("Page.navigate", {
+      url,
+      ...(byItself && { byItself }),
+    })
     // Another one has taken its place, or it is a file to keep.
     if (errorText && errorText !== "net::ERR_ABORTED") this.#fail(errorText)
   }

@@ -75,6 +75,7 @@ import { FileAnswers } from "./server/answers/files";
 import { screenAnswers } from "./server/answers/screens";
 import { sessionAnswers } from "./server/answers/sessions";
 import { type Browser, send, type Socket, SYSTEM } from "./server/socket";
+import { isDeed, isPageAsked } from "./server/deeds";
 import { Copying } from "./server/copying";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { dial } from "./server/dial";
@@ -1139,7 +1140,9 @@ export function serve(options: ServerOptions) {
   async function answer<M extends Method>(method: M, params: Params<M>, socket: Socket): Promise<Results[M]> {
     if (socket.data.remote && ONLY_HERE.test(method))
       throw new Error("Only Veynode on that computer itself can do this");
-    return await answers[method](params, socket);
+    const result = await answers[method](params, socket);
+    if (socket.data.remote && isDeed(method, params, result)) awake.used();
+    return result;
   }
 
   function begin(socket: Socket): void {
@@ -1185,12 +1188,17 @@ export function serve(options: ServerOptions) {
     // Without an answer the page asks the next node. An answer would say that it was done.
     if (isStopping) return;
     if (typeof message !== "string") {
-      if (socket.data.tunnel) return socket.data.tunnel.hear(message);
+      if (socket.data.tunnel) {
+        if (isPageAsked(message)) awake.used();
+        return socket.data.tunnel.hear(message);
+      }
       if (message.length < 4) return socket.close(1007, "Not a channel's message");
       const { channel, payload } = readFrame(message);
       updates?.used();
       // One that was closed a moment ago may still get some.
-      return socket.data.channels.get(channel)?.type(payload);
+      const watching = socket.data.channels.get(channel);
+      if (socket.data.remote && watching?.isDeed?.(payload)) awake.used();
+      return watching?.type(payload);
     }
     let id: number | undefined;
     try {

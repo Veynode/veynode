@@ -50,6 +50,11 @@ export function pointingOf(message: Uint8Array): "moves" | "presses" | undefined
   return type === MOVE ? "moves" : type === PRESS || type === RELEASE || type === RELEASE_ALL ? "presses" : undefined;
 }
 
+/** A key or the mouse in the person's hand. All are let go by a page that they merely leave. */
+export function isByHand(message: Uint8Array): boolean {
+  return message.length > HEAD && message[5] === INPUT && message[HEAD] !== RELEASE_ALL;
+}
+
 /** `code`: which key or button. */
 export function inputOf(generation: number, type: number, code: number, at?: Point): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(HEAD + RECORD);

@@ -8,6 +8,9 @@ import { useState } from "react"
 const lists = new Map<string, VirtualListPosition | undefined>()
 const choices = new Map<string, unknown>()
 
+/** How far along the strip of a gallery was, in px. */
+export const strips = new Map<string, number>()
+
 /** Whether this list was scrolled before, be it back to its start. */
 export const wasScrolled = (id: string): boolean => lists.has(id)
 

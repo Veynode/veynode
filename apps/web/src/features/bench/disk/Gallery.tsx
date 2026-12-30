@@ -2,6 +2,7 @@ import type { DiskEntry } from "@veynode/protocol"
 import { type Ref, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState } from "react"
 
 import type { Place } from "../../../data/nodes"
+import { strips } from "../left"
 import { type Hands, Item, type ViewHandle } from "./Item"
 import { Facts, Preview, Several, Thumb } from "./Preview"
 import { childOf } from "./where"
@@ -43,8 +44,12 @@ export function DiskGallery({
     const isIn = (width: number) => at >= scrollLeft - 1 && at + WIDE <= scrollLeft + width + 1
     if (at >= 0 && isIn(wide) && !isIn(clientWidth)) show(hands.chosen.last)
   })
+  // Where it was left in this folder.
   useLayoutEffect(() => {
+    strip.current!.scrollLeft = strips.get(hands.keptAs) ?? 0
     look()
+  }, [hands.keptAs])
+  useLayoutEffect(() => {
     let wide = strip.current!.clientWidth
     const watch = new ResizeObserver(() => {
       keep(wide)
@@ -75,7 +80,10 @@ export function DiskGallery({
         role="listbox"
         aria-label="Files"
         aria-multiselectable
-        onScroll={look}
+        onScroll={() => {
+          strips.set(hands.keptAs, strip.current!.scrollLeft)
+          look()
+        }}
       >
         <div style={{ width: entries.length * WIDE }}>
           {entries.slice(seen.from, seen.to).map((entry, i) => (

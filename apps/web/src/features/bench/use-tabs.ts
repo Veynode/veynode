@@ -203,10 +203,10 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
 
   const kept = useSplit(sessionId)
   // A phone has no room for two panes. It leaves them as they are, for when the window is wide again.
-  const now = useMemo(
-    () => arrange(phone ? undefined : kept, idsOf(tabs), wanted ?? undefined, blanksOf(tabs)),
-    [phone, kept, tabs, wanted],
-  )
+  const panesKept = phone ? undefined : kept
+  // In one piece and not named by the address, the tab that was in front last is what is seen, and what a split keeps.
+  const inFront = wanted ?? (panesKept ? undefined : lastFrontOf(sessionId))
+  const now = useMemo(() => arrange(panesKept, idsOf(tabs), inFront, blanksOf(tabs)), [panesKept, tabs, inFront])
   const { layout, used, below } = now
   const isInParts = below !== undefined || shownPanes(now).length > 1
   const keeps = Boolean(page) && loaded && !phone

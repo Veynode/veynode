@@ -24,8 +24,9 @@ export function UnsavedCode({ email }: { email: string }) {
   return (
     <div className="mx-auto flex w-full max-w-sm flex-col gap-4 py-4">
       <Heading title="Did you save your recovery code?">
-        You need it on each new device if you sign in with {PROVIDER_NAMES}, and if you forget your password. It cannot
-        be shown a second time, but you can make a new one with your password. The old one then stops working.
+        You need it on each new device if you sign in with {PROVIDER_NAMES}, and if you forget your password or turn it
+        off. It cannot be shown a second time, but you can make a new one with your password. The old one then stops
+        working.
       </Heading>
       <form
         className="flex flex-col gap-4"

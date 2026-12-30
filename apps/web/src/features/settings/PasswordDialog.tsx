@@ -6,10 +6,10 @@ import { useRef, useState } from "react"
 
 import { HOSTED } from "../../data/hosted"
 import { accountQuery } from "../../shell/account"
-import { CodeToo, PasswordField } from "../../shell/Labeled"
 import { NewPassword } from "../../shell/NewPassword"
 import { useShake } from "../../shell/use-shake"
 import { useAccountChange } from "./InAccount"
+import { OwnPassword } from "./OwnPassword"
 import { passwordIn, Whose } from "../../shell/Whose"
 
 /**
@@ -17,7 +17,7 @@ import { passwordIn, Whose } from "../../shell/Whose"
  * computer has the account's key, so there it also goes without the current password, and then every other device goes.
  */
 export const PasswordDialog: OverlayComponent = ({ close }) => {
-  const { email = "" } = useQuery(accountQuery).data ?? {}
+  const { email = "", passwordOff } = useQuery(accountQuery).data ?? {}
   // Mostly it is changed because somebody else may know it.
   const [others, setOthers] = useState(true)
   const [isForgotten, setForgotten] = useState(false)
@@ -38,7 +38,7 @@ export const PasswordDialog: OverlayComponent = ({ close }) => {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{isForgotten ? "Set a new password" : "Change password"}</DialogTitle>
+        <DialogTitle>{isForgotten || passwordOff ? "Set a new password" : "Change password"}</DialogTitle>
         {isForgotten && (
           <DialogDescription>
             This computer is signed in, so it needs neither the old password nor your recovery code. Every other device
@@ -55,13 +55,11 @@ export const PasswordDialog: OverlayComponent = ({ close }) => {
       >
         <Whose email={email} />
         {!isForgotten && (
-          <PasswordField
+          <OwnPassword
             ref={currentField}
             label="Current password"
             name="current"
-            autoComplete="current-password"
             enterKeyHint="next"
-            required
             aside={
               !HOSTED && (
                 <Button
@@ -70,13 +68,12 @@ export const PasswordDialog: OverlayComponent = ({ close }) => {
                   disabled={isBusy}
                   onClick={() => setForgotten(true)}
                 >
-                  Forgot password?
+                  {passwordOff ? "Lost it?" : "Forgot password?"}
                 </Button>
               )
             }
           />
         )}
-        {!isForgotten && <CodeToo />}
         <NewPassword ref={newField} label="New password" email={email} enterKeyHint="done" />
         {!isForgotten && (
           <label className="flex items-center gap-2.5 py-1 text-sm">
@@ -85,7 +82,7 @@ export const PasswordDialog: OverlayComponent = ({ close }) => {
           </label>
         )}
         <Button type="submit" size="lg" busy={isBusy}>
-          {isForgotten ? "Set new password" : "Change password"}
+          {isForgotten || passwordOff ? "Set new password" : "Change password"}
         </Button>
       </form>
     </>

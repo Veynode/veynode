@@ -36,6 +36,7 @@ const answers: { [M in Method]?: (params: Params<M>) => Promise<Results[M]> } = 
   "account/let_in": (params) => done(account.letIn(params)),
   "account/change_password": (params) => done(account.changePassword(params)),
   "account/recovery_code": (params) => account.recoveryCode(params),
+  "account/password_off": (params) => account.turnPasswordOff(params),
   "account/remove_device": (params) => done(account.removeDevice(params)),
   "account/remove_passkey": (params) => done(account.removePasskey(params)),
   "account/providers": () => account.providers(),

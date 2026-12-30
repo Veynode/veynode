@@ -5,10 +5,10 @@ import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle } f
 import { PROVIDERS } from "../../data/social"
 import { connectProvider } from "../../data/to-provider"
 import { accountQuery } from "../../shell/account"
-import { CodeToo, PasswordField } from "../../shell/Labeled"
 import { Missing } from "../../shell/Missing"
 import { passwordIn, Whose } from "../../shell/Whose"
 import { useAccountChange } from "./InAccount"
+import { OwnPassword } from "./OwnPassword"
 
 const NONE = <Missing>This cannot be connected here</Missing>
 
@@ -38,8 +38,7 @@ export const ConnectDialog: OverlayComponent = ({ overlay }) => {
         }}
       >
         <Whose email={email} />
-        <PasswordField autoComplete="current-password" enterKeyHint="go" required />
-        <CodeToo />
+        <OwnPassword enterKeyHint="go" />
         <Button type="submit" size="lg" busy={isLeaving}>
           Continue to {name}
         </Button>
@@ -50,7 +49,7 @@ export const ConnectDialog: OverlayComponent = ({ overlay }) => {
 
 /** `overlay.param`: which. */
 export const DisconnectDialog: OverlayComponent = ({ overlay, close }) => {
-  const { email = "" } = useQuery(accountQuery).data ?? {}
+  const { email = "", passwordOff } = useQuery(accountQuery).data ?? {}
   const disconnecting = useAccountChange("account/disconnect", close)
   const found = PROVIDERS.find(({ id }) => id === overlay.param)
   if (!found) return NONE
@@ -60,7 +59,8 @@ export const DisconnectDialog: OverlayComponent = ({ overlay, close }) => {
       <DialogHeader>
         <DialogTitle>Disconnect {name}?</DialogTitle>
         <DialogDescription className="wrap-anywhere">
-          Then you sign in with {email} and your password, or your recovery code if you never set one.
+          Then you sign in with {email} and{" "}
+          {passwordOff ? "your recovery code." : "your password, or your recovery code if you never set one."}
         </DialogDescription>
       </DialogHeader>
       <DialogAnswers>

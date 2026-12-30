@@ -1047,6 +1047,7 @@ export function serve(options: ServerOptions) {
     "account/change_password": (params) => done(account.changePassword(params)),
     "account/set_password": (params) => done(account.setPassword(params)),
     "account/recovery_code": (params) => account.recoveryCode(params),
+    "account/password_off": (params) => account.turnPasswordOff(params),
     "account/remove_device": (params) => done(account.removeDevice(params)),
     "account/remove_passkey": (params) => done(account.removePasskey(params)),
     "account/providers": () => account.providers(),

@@ -1100,6 +1100,8 @@ const requestSchemas = {
   "account/set_password": z.object({ password }),
   /** Takes the place of the last one. Not without `password`, which pages up to 0.2.0-beta.27 do not send. */
   "account/recovery_code": z.object({ password: password.optional() }),
+  /** A new recovery code takes the place of the password, until the person sets another one. */
+  "account/password_off": z.object({ password }),
   "account/remove_device": z.object({ id: z.string() }),
   /** One is added only by a page of the gateway: a passkey belongs to an address. */
   "account/remove_passkey": z.object({ id: z.string() }),

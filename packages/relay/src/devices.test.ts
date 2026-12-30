@@ -3,7 +3,7 @@ import { type RelayAsk, relayWords } from "@veynode/protocol";
 import { Database } from "bun:sqlite";
 import { beforeEach, expect, test } from "bun:test";
 
-import { ASK_TABLE, DEVICE_TABLES, LOGIN_TABLE } from "./database";
+import { ASK_TABLE, DEVICE_TABLES, LOGIN_TABLE, PASSWORD_OFF_TABLE } from "./database";
 import { Devices } from "./devices";
 import { Refusal } from "./refusal";
 
@@ -19,7 +19,7 @@ let written: string[];
 beforeEach(() => {
   const sqlite = new Database(":memory:");
   sqlite.run("PRAGMA foreign_keys = ON");
-  sqlite.run(DEVICE_TABLES + LOGIN_TABLE + ASK_TABLE);
+  sqlite.run(DEVICE_TABLES + LOGIN_TABLE + ASK_TABLE + PASSWORD_OFF_TABLE);
   now = Date.now();
   written = [];
   devices = new Devices(
@@ -161,6 +161,8 @@ test("with a new root key nothing of before counts", async () => {
   const id = "p".repeat(43);
   const passkey = { id, credential: "credential", name: "iPhone", root: "sealed root", signIn: "sealed sign-in" };
   await devices.addPasskey(ada, passkey);
+  await devices.setPasswordOff(ada, { off: true });
+  expect(await devices.list("ada", [])).toMatchObject({ passwordOff: true });
   const removals = await signRemovals(root.privateKey, { account: "ada", serial: 7, ids: ["gone"] });
   await devices.remove(ada, removals, async () => {});
   expect(await devices.openPasskey({ account: "ada", id })).toEqual({ root: "sealed root", signIn: "sealed sign-in" });
@@ -168,7 +170,12 @@ test("with a new root key nothing of before counts", async () => {
   expect(JSON.stringify(await devices.list("ada", []))).not.toContain(id);
 
   expect(await register(phone, { ...ada, root: other.publicKey }, other)).toBe(true);
-  expect(await devices.list("ada", [])).toMatchObject({ devices: [{}], removals: null, passkeys: [] });
+  expect(await devices.list("ada", [])).toMatchObject({
+    devices: [{}],
+    removals: null,
+    passkeys: [],
+    passwordOff: false,
+  });
   expect(await listed()).toEqual([phone.publicKey]);
   expect(await statusOf(devices.openPasskey({ account: "ada", id }))).toBe(404);
 });

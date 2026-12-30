@@ -273,6 +273,7 @@ export type Results = {
   "account/change_password": null;
   "account/set_password": null;
   "account/recovery_code": { code: string };
+  "account/password_off": { code: string };
   "account/remove_device": null;
   "account/remove_passkey": null;
   "account/providers": Provider[];

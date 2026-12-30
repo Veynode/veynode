@@ -369,7 +369,7 @@ let look = () => {}
 document.addEventListener("visibilitychange", () => look())
 
 /** Until the page is seen again. Out of sight nobody needs the news. */
-const seen = () =>
+export const seen = () =>
   new Promise<void>((resolve) => {
     look = () => shown && !document.hidden && resolve()
     look()

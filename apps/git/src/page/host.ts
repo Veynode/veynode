@@ -56,6 +56,9 @@ export async function call<Result>(name: string, args: Json): Promise<Result> {
   return structuredContent as Result
 }
 
+/** Has the host open a web page. */
+export const openLink = (url: string): void => void request("ui/open-link", { url }).catch(() => undefined)
+
 /** The grammars of a language, from the App's own server. */
 export async function language<Grammar>(name: string): Promise<Grammar[]> {
   const { contents } = (await request("resources/read", { uri: `ui://git/language/${name}` })) as {

@@ -13,6 +13,7 @@ import { Foot } from "./Foot"
 import { useKeptPlace } from "./kept-place"
 import { History } from "./History"
 import { areSmall } from "./open-files"
+import { Pull } from "./Pull"
 import { CommentsBar } from "./LineComments"
 import { readSelection } from "./selection"
 import { Stashes } from "./Stashes"
@@ -78,12 +79,18 @@ export function Git() {
       : scope === "uncommitted"
         ? "Nothing to commit"
         : "This branch has no changes"
+  const nothingListed = edits.length === 0 && !changes?.total && !commits && !underWay && count === 0
   return (
     <>
       <Bar status={status} scope={scope} lines={changes ?? said} withChat={told !== undefined} />
+      {compared && status && !status.isMain && nothingListed && (
+        <div className="flex-none px-3">
+          <Pull status={status} />
+        </div>
+      )}
       {scope === "chat" && told === null ? (
         <Spinner className="m-auto translate-y-[calc(var(--inset-bottom)/-2)]" />
-      ) : edits.length === 0 && !changes?.total && !commits && !underWay && count === 0 ? (
+      ) : nothingListed ? (
         <Empty title={nothing} />
       ) : (
         <main className="flex min-h-0 flex-1 flex-col">
@@ -95,6 +102,7 @@ export function Git() {
             read={readSelection}
             onAdd={onAdd}
           >
+            {compared && status && !status.isMain && <Pull status={status} />}
             {underWay && <UnderWay {...underWay} conflicts={status!.conflicts} />}
             {edits.map((file) => (
               <ChatFile key={file.path} file={file} defaultOpen={small} />

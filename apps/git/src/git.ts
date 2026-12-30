@@ -206,3 +206,41 @@ export const NO_GIT = "Git is not installed on this computer";
  * What the tools answer. `state` names this status; null: the folder is in no repository, or this computer has no Git.
  */
 export type Changes = { state: string; status: GitStatus | null; hasGit?: false; moved?: Moved };
+
+/** One of a pull request's checks. `started` and `ended` are in milliseconds, where GitHub says them. */
+export type PullCheck = {
+  name: string;
+  state: "running" | "failed" | "passed";
+  url?: string | undefined;
+  started?: number | undefined;
+  ended?: number | undefined;
+};
+
+/** A pull request on GitHub that is open or merged. */
+export type PullRequest = {
+  number: number;
+  title: string;
+  url: string;
+  merged: boolean;
+  /** Its last commit, and the branch it goes into. */
+  head: string;
+  base: string;
+  checks: PullCheck[];
+  /** Review comments that nobody has resolved. */
+  comments: number;
+  /** `ready`: it can be merged now. `unknown`: GitHub has not said yet. The others say what is in the way. */
+  merge: "ready" | "conflicts" | "draft" | "behind" | "review" | "blocked" | "unknown";
+  /** How this repository merges: the first of these that it allows. */
+  method: "squash" | "merge" | "rebase";
+};
+
+/**
+ * What there is of a pull request for the branch that is checked out. `none`: there can be none, such as without a remote
+ * on github.com. `absent`: one can be opened. `no_gh` and `signed_out`: GitHub's command is missing or has no sign-in.
+ */
+export type PullState =
+  | { kind: "none" }
+  | { kind: "no_gh" }
+  | { kind: "signed_out" }
+  | { kind: "absent"; base: string }
+  | { kind: "pull"; pull: PullRequest };

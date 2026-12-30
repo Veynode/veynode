@@ -179,6 +179,20 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
     async ({ path: file, ...at }) => answer(file, await (await folders.repository(at)).conflict(file)),
   );
 
+  server.registerTool(
+    "pull_request",
+    {
+      description: "The pull request on GitHub of the branch that is checked out, and its checks",
+      inputSchema: z.object(where),
+      annotations: { readOnlyHint: true },
+      _meta: forPage,
+    },
+    async (at) => {
+      const state = await (await folders.repository(at)).pullRequest();
+      return answer(state.kind === "pull" ? state.pull.title : state.kind, state);
+    },
+  );
+
   /** A tool that changes something, and answers how the repository is after it. */
   const change = <Input extends z.ZodRawShape>(
     name: string,
@@ -332,6 +346,21 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
     "Takes a file back to the last commit. One that is not in it is deleted",
     { path, version: z.string().optional().describe("That of the file the person saw") },
     (repository, { path: file, version }) => repository.discard(file, version),
+  );
+  change("create_pull_request", "Pushes the branch and opens a pull request for it", { on }, (repository, given) =>
+    repository.createPullRequest(given.on),
+  );
+  change(
+    "merge_pull_request",
+    "Merges a pull request on GitHub, unless it has another last commit by now",
+    { number: z.number().int().min(1), head: hash, method: z.enum(["squash", "merge", "rebase"]) },
+    (repository, given) => repository.mergePullRequest(given.number, given.head, given.method),
+  );
+  change(
+    "delete_merged_branch",
+    "Goes to the branch a merged pull request went into, and deletes its own here and on GitHub",
+    { branch, head: hash, base: branch },
+    (repository, given) => repository.deleteMergedBranch(given.branch, given.head, given.base),
   );
   return server;
 }

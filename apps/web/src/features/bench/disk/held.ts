@@ -210,9 +210,16 @@ export const askMenu = ({ x: clientX, y: clientY }: Point) =>
     .elementFromPoint(clientX, clientY)
     ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX, clientY }))
 
-/** Files that are dragged already, such as out of a picture of a screen, by a mouse that is down. */
-export const goOnHolding = (mouse: PointerEvent, files: Files, onLand: (held: Held, target: Target) => void): void =>
-  follows(mouse, () => files, onLand)
+/**
+ * Files that are dragged already, such as out of a picture of a screen, by a mouse that is down. `onOut`: they were let go
+ * outside the window, and the system had not taken them over.
+ */
+export const goOnHolding = (
+  mouse: PointerEvent,
+  files: Files,
+  onLand: (held: Held, target: Target) => void,
+  onOut: (held: Held) => void,
+): void => follows(mouse, () => files, onLand, undefined, onOut)
 
 /** Looks with each frame what the files are over, as long as they are held: says it, scrolls there, and opens what opens. */
 function seeking(now: () => Files, mayOpen: () => boolean) {
@@ -291,18 +298,20 @@ function giveTo(target: Target | "strip" | Taker, element: HTMLElement, files: F
   else onLand(files.held, target)
 }
 
-const isOutside = ({ clientX: x, clientY: y }: MouseEvent) => x < 0 || y < 0 || x >= innerWidth || y >= innerHeight
+/** The mouse is outside the window, which hears of it only while it is down. */
+export const isOutside = ({ clientX: x, clientY: y }: Pick<MouseEvent, "clientX" | "clientY">) =>
+  x < 0 || y < 0 || x >= innerWidth || y >= innerHeight
 
 /** What the person dragged out of the window, until it is let go. `end`: the page holds it no more itself. */
 let out: { files: Files; end: () => void } | undefined
 
-/** The system drags them on. If it does not, the page goes on holding them. */
-function handOver(files: Files, end: () => void): void {
+/** The system drags them on. If it does not, the page goes on holding them, or it was too late: `missed`. */
+function handOver(files: Files, end: () => void, missed: () => void): void {
   const mine = { files, end }
   out = mine
   dragOut(files.held, files.folders, files.tab)
     .then(
-      (isLifted) => isLifted && end(),
+      (isLifted) => (isLifted ? end() : missed()),
       (error: Error) => {
         end()
         tell(error)
@@ -411,12 +420,13 @@ export function takeFromOutside(onLand: OnLand): () => void {
   }
 }
 
-/** `onRest` undefined: they are lifted already. */
+/** `onRest` undefined: they are lifted already. `onOut` as in `goOnHolding`. */
 function follows(
   event: Pick<PointerEvent, "clientX" | "clientY" | "pointerId" | "pointerType">,
   take: () => Files,
   onLand: (held: Held, target: Target) => void,
   onRest?: (at: Point) => void,
+  onOut?: (held: Held) => void,
 ): void {
   if (isHolding()) return
   const { clientX, clientY, pointerId } = event
@@ -426,6 +436,8 @@ function follows(
   const now = (): Files => ({ ...taken!, held: { ...taken!.held, ...how } })
   let hasMoved = onRest === undefined
   let isOut = false
+  /** What was let go outside while the system was to take it over. */
+  let dropped: Held | undefined
   const seeks = seeking(now, () => hasMoved)
 
   const lift = () => {
@@ -452,7 +464,10 @@ function follows(
     if (!taken) return isMouse ? lift() : end()
     const wasOut = isOut
     isOut = isOutside(e)
-    if (isMouse && isOut && !wasOut && !out && goesOut(taken.held)) handOver(taken, end)
+    if (isOut && !wasOut) leave()
+  }
+  const leave = () => {
+    if (isMouse && taken && !out && goesOut(taken.held)) handOver(taken, end, () => dropped && onOut?.(dropped))
   }
   const up = (e: PointerEvent) => {
     if (e.pointerId !== pointerId) return
@@ -463,6 +478,10 @@ function follows(
     end()
     if (!held) return
     if (isMine) dragBack(true)
+    if (isMouse && isOutside(e)) {
+      if (out) dropped = held.held
+      else onOut?.(held.held)
+    }
     if (lands) giveTo(lands.target, lands.element, held, { ...at }, onLand)
     // They are in its composer now, where the person says what they are for.
     if (lands?.element.dataset.session !== undefined) lands.element.click()
@@ -499,5 +518,8 @@ function follows(
   window.addEventListener("pointercancel", cancel)
   window.addEventListener("keydown", key, { capture: true })
   window.addEventListener("keyup", key, { capture: true })
-  if (hasMoved) lift()
+  if (!hasMoved) return
+  lift()
+  isOut = isOutside(event)
+  if (isOut) leave()
 }

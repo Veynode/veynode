@@ -141,8 +141,7 @@ export async function runNode(here: Options): Promise<void> {
   const agentDesktopProgram = hasDesktop() ? agentDesktop() : undefined;
   /** Only a Mac has it. */
   const displays = built("displays");
-  /** The same. */
-  const files = built("file-drag");
+  const files = built(isWindows ? "file-drag.exe" : "file-drag");
   /** On Linux the engine makes a microphone by itself. */
   const voice = built(isWindows ? "voice.exe" : "voice");
   /** The same. */
@@ -237,7 +236,7 @@ export async function runNode(here: Options): Promise<void> {
         hands,
         ...(existsSync(displays) && { displays }),
         ...(existsSync(voice) && { voice }),
-        ...(existsSync(files) && { files }),
+        ...(existsSync(files) && { files, carries: process.platform === "darwin" }),
       },
     ),
     macApps: existsSync(macApps) ? macApps : undefined,

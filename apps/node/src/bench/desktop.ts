@@ -17,6 +17,7 @@ import {
   pointingOf,
   takeFiles,
 } from "./file-drag";
+import { WaitingRoom } from "./waiting-room";
 import { Voice } from "./microphone";
 import { isSpeech, pcmOf, Speech } from "./speech";
 import type { Watching } from "./terminal";
@@ -79,9 +80,10 @@ type Page = {
 };
 /**
  * `displays`: the program that knows them. `voice`: the one through which a page speaks into a Mac or into Windows. `hands`: how
- * agent-desktop is started, which takes pictures of windows. `files`: the one that drags files into apps, on a Mac.
+ * agent-desktop is started, which takes pictures of windows. `files`: the one that drags files out of the screen and out
+ * of a page, and `carries`: into apps on the screen too, on a Mac.
  */
-type Programs = { displays?: string; voice?: string; files?: string; hands: string[] };
+type Programs = { displays?: string; voice?: string; files?: string; carries?: boolean; hands: string[] };
 
 /** screen-relay closes a connection with this code when another one has taken the control. */
 const TAKEN = 4001;
@@ -127,6 +129,7 @@ export class Desktop {
   readonly #displays: string | undefined;
   /** The program that drags files. */
   readonly #files: string | undefined;
+  readonly #carries: boolean;
   /** The mouse and the keys of those that control it. */
   readonly #handOf = new Map<Watching, Hand>();
   /** The files a page drags over the screen. `lands`: they are being let go, and its mouse would carry them away. */
@@ -164,6 +167,7 @@ export class Desktop {
     this.#holder = holder === undefined ? [] : [holder];
     this.#displays = programs?.displays;
     this.#files = programs?.files;
+    this.#carries = programs?.carries === true;
     this.#looker = programs?.hands;
     if (programs?.voice !== undefined) this.voice = new Voice(programs.voice);
   }
@@ -205,6 +209,7 @@ export class Desktop {
    * answers whether they do.
    */
   async carry(watching: Watching, files: Carried, at: Point): Promise<boolean> {
+    if (!this.#carries) throw new Error("Files cannot be dragged into the apps of that computer");
     const { program, hand } = this.#drags(watching);
     if (this.#carried.size > 0) throw new Error("Other files are being dragged there");
     const carry = new Carry(program, hand, files, at);
@@ -235,7 +240,7 @@ export class Desktop {
   /** They drag some in a page, and may leave it with them. */
   dragSoon(): void {
     if (this.#files === undefined || this.#soon) return;
-    const out = new DragOut(this.#files);
+    const out = this.#dragOut(this.#files);
     const end = () => {
       out.end();
       this.#soon = undefined;
@@ -247,7 +252,7 @@ export class Desktop {
   async dragOut(files: Carried): Promise<LetGo & { lifted: boolean }> {
     if (this.#files === undefined) throw new Error("Files cannot be dragged out of Veynode on this computer");
     this.#out?.end();
-    const out = this.#soon?.out ?? new DragOut(this.#files);
+    const out = this.#soon?.out ?? this.#dragOut(this.#files);
     clearTimeout(this.#soon?.over);
     this.#soon = undefined;
     this.#out = out;
@@ -260,6 +265,15 @@ export class Desktop {
     }
   }
 
+  /** On a Mac an app names the folder where they are to come. Elsewhere it gets them from one of ours. */
+  #dragOut(program: string): DragOut {
+    if (this.#carries) return new DragOut(program);
+    const waits = new WaitingRoom(join(this.#home, "dragged"));
+    const out = new DragOut(program, waits.folder);
+    void out.exited.then(() => waits.leave());
+    return out;
+  }
+
   dragBack(isBack: boolean): void {
     this.#out?.isBack(isBack);
   }
@@ -267,7 +281,7 @@ export class Desktop {
   /** The files that this page drags on the screen, which are not dragged there any more then. */
   async take(watching: Watching, at: Point): Promise<DesktopHeld> {
     const { program, hand } = this.#drags(watching);
-    return await takeFiles(program, hand, at);
+    return await takeFiles(program, hand, at, process.platform !== "darwin");
   }
 
   /** While files are dragged for a page its mouse only moves them, and not before they are held or while they are let go. */
@@ -290,7 +304,7 @@ export class Desktop {
   #drags(watching: Watching): { program: string; hand: Hand } {
     const hand = this.#handOf.get(watching);
     if (!hand || !this.#controls.has(watching)) throw new Error("Another page has the control");
-    if (this.#files === undefined) throw new Error("Files cannot be dragged into the apps of that computer");
+    if (this.#files === undefined) throw new Error("Files cannot be dragged on that computer");
     return { program: this.#files, hand };
   }
 
@@ -367,7 +381,8 @@ export class Desktop {
         displays,
         display: this.#display,
         windows: this.#looker !== undefined,
-        files: this.#files !== undefined,
+        files: this.#carries && this.#files !== undefined,
+        takes: this.#files !== undefined,
       };
       if (left) {
         this.#rest();

@@ -91,10 +91,18 @@ class Dragging {
   readonly #heard: string[] = [];
   #hears: (() => void) | undefined;
   #isOver = false;
+  readonly #waits: string | undefined;
 
-  constructor(program: string, how: "give" | "take") {
-    this.#child = Bun.spawn([program, how], { stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+  /** `waits`: where files of another computer come first, if the program gives them to the app from there. */
+  constructor(program: string, how: "give" | "take", waits?: string) {
+    this.#waits = waits;
+    const words = waits === undefined ? [how] : [how, waits];
+    this.#child = Bun.spawn([program, ...words], { stdin: "pipe", stdout: "pipe", stderr: "ignore" });
     void this.#read();
+  }
+
+  get exited(): Promise<number> {
+    return this.#child.exited;
   }
 
   begin(files: Carried): this {
@@ -117,7 +125,7 @@ class Dragging {
       if (line === undefined) break;
       folders.add(dirname((JSON.parse(line.slice(TO.length)) as { path: string }).path));
     }
-    const [folder, ...others] = folders;
+    const [folder, ...others] = folders.size > 0 && this.#waits !== undefined ? [this.#waits] : folders;
     if (others.length > 0) {
       // Or it would wait for them.
       this.settle(false);
@@ -279,9 +287,17 @@ const HELD_MS = 600_000;
 export class DragOut {
   readonly #dragging: Dragging;
 
-  /** The program takes a moment to start, and somebody may be quick: so it is before they leave the page. */
-  constructor(program: string) {
-    this.#dragging = new Dragging(program, "take");
+  /**
+   * The program takes a moment to start, and somebody may be quick: so it is before they leave the page. `waits`: the
+   * folder where files of another computer come first. On a Mac the app names its own.
+   */
+  constructor(program: string, waits?: string) {
+    this.#dragging = new Dragging(program, "take", waits);
+  }
+
+  /** The app has all that it wants of them, or gets nothing. */
+  get exited(): Promise<number> {
+    return this.#dragging.exited;
   }
 
   /** False when the button was up already. */
@@ -311,12 +327,23 @@ export class DragOut {
   }
 }
 
-/** Takes the files that are being dragged there out of the page's hand on that screen. None: it drags no files. */
-export async function takeFiles(program: string, hand: Hand, at: Point): Promise<DesktopHeld> {
+/**
+ * Takes the files that are being dragged there out of the page's hand on that screen. None: it drags no files. `covers`:
+ * the program is under the pointer until the button is up, and takes nothing, as on Windows and Linux.
+ */
+export async function takeFiles(program: string, hand: Hand, at: Point, covers = false): Promise<DesktopHeld> {
   const tell = handOf(hand);
   const child = Bun.spawn([program, "held"], { stdin: "ignore", stderr: "ignore", timeout: READY_MS });
-  const held = JSON.parse(await new Response(child.stdout).text()) as DesktopHeld;
+  let said = "";
+  for await (const text of child.stdout.pipeThrough(new TextDecoderStream())) if ((said += text).includes("\n")) break;
+  const held = JSON.parse(said) as DesktopHeld;
   if (held.paths.length === 0) return held;
+  if (covers) {
+    tell(MOVE, 0, at);
+    await Bun.sleep(POINTS_MS);
+    tell(RELEASE, LEFT, at);
+    return held;
+  }
   // Given up before the button is let go, they stay where they are.
   tell(KEY_DOWN, ESCAPE);
   tell(KEY_UP, ESCAPE);

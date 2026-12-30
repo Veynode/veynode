@@ -318,6 +318,8 @@ export function Desktop({
     size,
     screen,
     drags: active && facts?.files === true,
+    // Before there was the second word, the first one said both.
+    takes: active && (facts?.takes ?? facts?.files) === true,
   })
   const { held, hold, press, keepDown, roll } = useHands({
     canvas,

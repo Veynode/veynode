@@ -1,7 +1,7 @@
 import type { DesktopSystem } from "@veynode/protocol"
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react"
 
-import { isHolding, isOverTaker } from "../bench/disk/held"
+import { isHolding, isOutside, isOverTaker } from "../bench/disk/held"
 import { fingerEnds } from "../../shell/finger-ends"
 import { glide } from "../../shell/pad/glide"
 import { reachOf, trackpad, type Way } from "../../shell/pad/trackpad"
@@ -243,7 +243,7 @@ export function useHands({
         system === "mac" &&
         clicked === 1 &&
         isFromBelow &&
-        isOverTaker(e.clientX, e.clientY, el.closest("[data-takes]"))
+        (isOutside(e) || isOverTaker(e.clientX, e.clientY, el.closest("[data-takes]")))
       point(placeOn(el, size.current, { x: e.clientX, y: e.clientY }, drags))
     }
     const isIn = (e: Pick<PointerEvent, "clientX" | "clientY">) => {

@@ -405,11 +405,13 @@ export type ScreenDisplay = { id: string; name: string };
 export type DesktopMicrophone = { device: string } | { missing: "driver" | "restart" | "speaker" };
 /**
  * `displays`: those to choose from, the main one first, and none where all are shown as one. `display`: the one that is
- * shown. `windows`: `desktop/windows` and `desktop/capture` work there, and `files`: `desktop/carry` and `desktop/take`.
+ * shown. `windows`: `desktop/windows` and `desktop/capture` work there, `files`: `desktop/carry` and `desktop/take`, and
+ * `takes`: the second, also without the first.
  */
 export type DesktopShown = {
   windows?: boolean;
   files?: boolean;
+  takes?: boolean;
   system: DesktopSystem;
   displays?: ScreenDisplay[];
   display?: string | undefined;

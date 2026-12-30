@@ -78,7 +78,9 @@ export const portIsTaken = (here: Pick<Here, "port" | "isUsual">) =>
 
 /** Says so. */
 export const notRunning = async (here: Here) =>
-  (await isTaken(here.port)) ? `Veynode does not answer. ${portIsTaken(here)}` : "Veynode does not run";
+  (await isTaken(here.port))
+    ? `Veynode does not answer. ${portIsTaken(here)}`
+    : "Veynode does not run. Start it with: vn";
 
 /** After an update the one before runs on. */
 export const older = ({ version: its, pid }: Running) =>

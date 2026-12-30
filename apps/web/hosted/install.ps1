@@ -36,7 +36,9 @@ function Install-Veynode {
   }
 
   $wanted = if ($env:VEYNODE_VERSION) { $env:VEYNODE_VERSION } else { 'latest' }
-  $said = Invoke-RestMethod -UseBasicParsing "$registry/@veynode/cli/$wanted"
+  $mirror = "Where npm's registry cannot be reached, set `$env:VEYNODE_REGISTRY to a mirror of it"
+  try { $said = Invoke-RestMethod -UseBasicParsing "$registry/@veynode/cli/$wanted" }
+  catch { throw "Veynode was not installed: could not get it from $registry. $mirror. $_" }
   $about = $said.vn
   $version = $about.version
   # From 0.2.2 on what it runs on is a package of its own, which stays the same over versions. Before, all was in one.
@@ -66,12 +68,14 @@ function Install-Veynode {
         Remove-Item $archive
       }
       $its = if ($runtime) { $runtime } else { $version }
-      Invoke-WebRequest -UseBasicParsing "$registry/@veynode/cli-$kind/-/cli-$kind-$its.tgz" -OutFile $archive
+      try { Invoke-WebRequest -UseBasicParsing "$registry/@veynode/cli-$kind/-/cli-$kind-$its.tgz" -OutFile $archive }
+      catch { throw "could not get it from $registry. $mirror. $_" }
       $hash = [BitConverter]::ToString((Get-Hash ([Security.Cryptography.SHA256]::Create()))) -replace '-'
       if ($hash -ne $sum) { throw 'what came is not what was published' }
       Expand-Package @()
       if ($runtime) {
-        Invoke-WebRequest -UseBasicParsing "$registry/@veynode/cli/-/cli-$version.tgz" -OutFile $archive
+        try { Invoke-WebRequest -UseBasicParsing "$registry/@veynode/cli/-/cli-$version.tgz" -OutFile $archive }
+        catch { throw "could not get it from $registry. $mirror. $_" }
         $hash = [Convert]::ToBase64String((Get-Hash ([Security.Cryptography.SHA512]::Create())))
         if ("sha512-$hash" -cne $said.dist.integrity) { throw 'what came is not what was published' }
         Expand-Package @('package/code')

@@ -1,5 +1,5 @@
 import type { AskAbout, AskCard } from "@veynode/protocol"
-import { AppSticker, Button, Spinner, Sticker, type StickerKind } from "@veynode/ui"
+import { AppSticker, Button, Spinner, Sticker, type StickerKind, CommandWords } from "@veynode/ui"
 import { MessageResponse } from "@veynode/ui/markdown"
 import { CheckIcon, XIcon } from "lucide-react"
 import { createContext, use } from "react"
@@ -62,7 +62,9 @@ export function AskedCard({ item, onAnswer }: { item: AskedItem; onAnswer: OnAns
     )
   const runs = command !== undefined && (
     <div data-slot="takeover-command">
-      <code aria-label="What it runs">{command}</code>
+      <code aria-label="What it runs">
+        <CommandWords command={command} />
+      </code>
     </div>
   )
   const ways = asks && (

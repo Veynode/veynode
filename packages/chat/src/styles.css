@@ -1401,6 +1401,21 @@ button[data-slot="workflow-agent"] {
 [data-slot="background-shelf"]:not([data-shown]) * {
   animation-play-state: paused !important;
 }
+/* A button in what stands in the line's place, such as to try again, is larger for a finger than the line. It reaches up
+   over the talk, as the shelf cuts off what is below it. */
+@media (pointer: coarse) {
+  /* Also while the line has no room of its own, and all of it lies over the talk. */
+  [data-slot="background-shelf"]:has(div[data-slot="background"] > button) {
+    clip-path: inset(-44px 0 0);
+  }
+  [data-slot="background-line"]:has(> div[data-slot="background"] button) {
+    overflow: visible;
+  }
+  div[data-slot="background"] > button::after {
+    top: -18px;
+    bottom: -6px;
+  }
+}
 [data-slot="background"] {
   display: flex;
   flex: 1 0 auto;

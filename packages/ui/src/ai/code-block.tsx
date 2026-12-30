@@ -1,6 +1,7 @@
 import { cn } from "cn"
 
 import { type Token, tokensOf, useHighlightedSides } from "../diff/highlight"
+import { CommandWords } from "./command-words"
 import { CopyPanel } from "./copy-panel"
 
 export type CodeBlockProps = {
@@ -32,13 +33,17 @@ export function CodeBlock({ code, language, label, named = false, className }: C
       className={cn("relative", className)}
     >
       <pre role="group" aria-label={label}>
-        {tokens && fits
-          ? tokens.map((token, i) => (
-              <span key={i} style={{ color: token.color }}>
-                {token.content}
-              </span>
-            ))
-          : code}
+        {language === "sh" ? (
+          <CommandWords command={code} tokens={fits ? tokens : undefined} />
+        ) : tokens && fits ? (
+          tokens.map((token, i) => (
+            <span key={i} style={{ color: token.color }}>
+              {token.content}
+            </span>
+          ))
+        ) : (
+          code
+        )}
       </pre>
     </CopyPanel>
   )

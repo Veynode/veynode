@@ -279,6 +279,12 @@
   outline-offset: -2px;
   border-radius: var(--corner-inner);
 }
+/* A flag of a command stays in one piece (CommandWords), as far as a line is long enough. */
+[data-slot="command-flag"] {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
 [data-slot="copy-button"] {
   position: absolute;
   top: 6px;

@@ -14,6 +14,7 @@ import { areKeysComing, hasMouse, isSteppingTabs } from "../../../shell/keys-fre
 import { newsOf } from "../../../shell/reach"
 import { useTerminalTheme } from "../../../shell/editor-theme"
 import { terminalLook } from "../../../shell/terminal-look"
+import { useIsVisible } from "../../../shell/use-visible"
 import type { Terminal } from "../../../data/terminals"
 import { paramOf } from "../tab-menu"
 import { useTalk } from "../use-talk"
@@ -25,6 +26,8 @@ const screens = new WeakMap<Terminal, Screen>()
 
 /** Under another page it goes on for so long, so that there is a picture when that one is swiped away. */
 const COVERED_MS = 1000
+/** And so long while the browser shows another tab, or the phone another app: as long as a chat's log. */
+const HIDDEN_MS = 5000
 
 type TerminalTabProps = {
   session: Session
@@ -89,14 +92,17 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
     }
   }, [navigator, session.id, tab.id, terminal, main, isInGlobal])
 
+  // Nobody sees it. One that is covered stays so when the page is seen again.
+  const isVisible = useIsVisible()
+  const pausesAfter = isCovered ? COVERED_MS : isVisible ? undefined : HIDDEN_MS
   useEffect(() => {
-    if (!screen || !isCovered) return
-    const timer = setTimeout(() => screen.pause(), COVERED_MS)
+    if (!screen || pausesAfter === undefined) return
+    const timer = setTimeout(() => screen.pause(), pausesAfter)
     return () => {
       clearTimeout(timer)
       screen.resume()
     }
-  }, [screen, isCovered])
+  }, [screen, pausesAfter])
 
   const restart = () =>
     void terminal.restart().then(

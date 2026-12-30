@@ -201,12 +201,13 @@ function Shown({
     if (isEmpty && isSeen && focuses && areKeysFree()) address.current?.focus()
   }, [isEmpty, isSeen, focuses])
   const refused = problem?.includes("CONNECTION_REFUSED") === true && isLocalAddress(url)
+  const isVisible = useIsVisible()
   useEffect(() => {
-    if (!refused || !isSeen) return
+    if (!refused || !isSeen || !isVisible) return
     // One that builds the page first may take longer than that to answer.
     const timer = setInterval(() => page.view().isLoading || page.reload(), RETRY_MS)
     return () => clearInterval(timer)
-  }, [page, refused, isSeen])
+  }, [page, refused, isSeen, isVisible])
   const { search } = useStackState()
   const hear = useEffectEvent((command: "reload" | "address") => {
     // The bench can show more than one: the address names the one that is used.

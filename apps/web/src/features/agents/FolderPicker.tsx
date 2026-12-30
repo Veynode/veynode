@@ -148,7 +148,9 @@ export function FolderPicker({ place, value, recent, onChange, adds, standIn, id
       <PopoverContent
         align="start"
         initialFocus={canPoint ? search : false}
-        // Over its button rather than under the keyboard.
+        // Under its button or over it, as high as the room there, and never beside it over what else is to be chosen.
+        collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
+        // For a finger, over its button rather than under the keyboard.
         {...(!canPoint && { collisionAvoidance: { side: "shift", align: "shift" }, sticky: true })}
         className="flex h-[min(520px,var(--available-height))] w-80 flex-col gap-0 overflow-hidden p-0"
       >

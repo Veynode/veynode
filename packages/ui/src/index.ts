@@ -92,6 +92,7 @@ export { scrollAreaOf } from "./lib/stretch"
 export * from "./motion"
 
 // AI Elements, in Veynode's words and glyphs.
+export * from "./ai/command-words"
 export * from "./ai/types"
 export * from "./ai/tool"
 export * from "./ai/confirmation"

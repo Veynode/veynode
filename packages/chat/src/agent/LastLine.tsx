@@ -34,10 +34,10 @@ type LastLineProps = {
  * The line under the last row: that the agent thinks. What came last shows by itself for a while that the agent works,
  * except what the person said or did.
  *
- * It has its room also when it says nothing, just where the next row will be, so the talk stays where it is as the words
- * come and go. Two rows have that room in them. One
- * that begins with a thought is as high, and the line comes back with the next row. The end of an answer (`TurnEnd`) is
- * lower by a little, which stays free under it: nothing moves when a turn ends. Words that are there then fade away.
+ * It has its room under an answer or a card also when it says nothing, just where the next row will be, so the talk
+ * stays where it is as the words come and go. A thought or a line of steps says it itself: it is as high as this line
+ * with its air, takes its place, and has nothing under it. The end of an answer (`TurnEnd`) is lower by a little, which
+ * stays free under it: nothing moves when a turn ends. Words that are there then fade away.
  *
  * When a model does not answer for long, it says so instead, and has the ways on.
  */
@@ -64,7 +64,8 @@ export function LastLine({ end, at, again, arrives, unanswered }: LastLineProps)
         )}
       </div>
     )
-  if (item.kind === "thought" && at === undefined) return null
+  // A thought or a line of steps says it itself, and never leaves it to this one.
+  if ((item.kind === "thought" || end.steps) && at === undefined) return null
   return (
     <div className="flex h-lh items-center gap-1.5 text-sm" style={{ marginTop: airUnder(end) }}>
       {since !== undefined && (

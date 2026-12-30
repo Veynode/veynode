@@ -36,6 +36,7 @@ import { FileMenu, type FileThere } from "./FileMenu"
 import { FilePicture } from "./FilePicture"
 import { FindInFile } from "./FindInFile"
 import { GoToLine } from "./GoToLine"
+import { HtmlFile } from "./HtmlFile"
 import { LINE, lineHeight, lineSamples } from "./line-heights"
 import { linesOf } from "./places"
 import { Readable } from "./Readable"
@@ -63,7 +64,7 @@ const SINCE: Record<Since, string> = {
   other: "This file cannot be changed here any more",
 }
 
-/** A text to read, to copy and to write in: code with its colours, Markdown as what it means, CSV as a table, SVG as its picture. */
+/** A text to read, to copy and to write in: code with its colours, Markdown as what it means, CSV as a table, SVG as its picture, HTML as its page. */
 export function TextFile({ text, note, editing, there, ...file }: TextFileProps) {
   const { session, path, isTab = false } = file
   const open = useOpenFile(session)
@@ -89,7 +90,8 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
   const isMarkdown = isProse(path) && text.length <= MOST_MARKDOWN
   const isTable = /\.(csv|tsv)$/i.test(path)
   const isPicture = isSvg(path)
-  const hasPreview = isMarkdown || isTable || isPicture
+  const isPage = /\.html?$/i.test(path)
+  const hasPreview = isMarkdown || isTable || isPicture || isPage
   const showsLines = !hasPreview || source
   /** The field is seen. It is still there behind the preview, with its caret and what can be undone. */
   const isEdited = isWritten && showsLines
@@ -113,8 +115,8 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
   const find = () => {
     setAsked(true)
     setAsksLine(false)
-    // What is looked for is marked in the lines: a table and a picture have none.
-    if (isTable || isPicture) setSource(true)
+    // What is looked for is marked in the lines: a table, a picture and a page have none.
+    if (isTable || isPicture || isPage) setSource(true)
     setFinds((count = 0) => count + 1)
   }
   const show = (as: string) => {
@@ -245,6 +247,9 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
           </Suspense>
         ) : isPicture && !showsLines ? (
           <FilePicture sessionId={session.id} path={path} src={svgSrc(text)} isDraft={editing?.draft !== undefined} />
+        ) : isPage && !showsLines ? (
+          // Each change is a new page: what it had made of the last one would stay.
+          <HtmlFile key={text} session={session} path={path} html={text} />
         ) : (
           <Readable session={session} path={path} text={text} area={area}>
             {!showsLines ? (

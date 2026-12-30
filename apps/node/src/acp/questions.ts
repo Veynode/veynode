@@ -46,6 +46,8 @@ type Needs = {
   onChange: () => void;
   /** Only the command of a takeover began, or is not known to run any more. That may be in the middle of a turn. */
   onRuns: () => void;
+  /** The plan it asked about got an answer, or nobody waits for one any more. */
+  onPlanAnswered: () => void;
 };
 
 /** What waits in a session for the person's answer. */
@@ -120,6 +122,8 @@ export class Questions {
       const give = (answer: Given) => {
         this.#asked.delete(requestId);
         log({ type: "answer", requestId, answer });
+        const step = entry.type === "permission" ? [...before, entry.toolCall] : [];
+        if (step.some((one) => "kind" in one && one.kind === "switch_mode")) this.needs.onPlanAnswered();
         onChange();
         resolve(answer);
       };

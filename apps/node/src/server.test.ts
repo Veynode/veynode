@@ -3246,6 +3246,23 @@ test("a file has one tab, and only those of the chat's folder are read", async (
   expect(listing?.folders).toEqual([{ path: "src", entries: [{ name: "a.ts" }] }]);
 });
 
+test("a brought HTML file lets the style sheets and pictures in its folder be read, and nothing else", async () => {
+  const page = await browser();
+  const { id: sessionId } = page.hello.global!.session;
+  const site = join(home, "site");
+  mkdirSync(join(site, "css"), { recursive: true });
+  for (const file of ["site/index.html", "site/css/a.css", "site/.env", "out.css"])
+    writeFileSync(join(home, file), "x");
+  symlinkSync(join(site, ".env"), join(site, "env.css"));
+  symlinkSync(join(home, "out.css"), join(site, "out.css"));
+  const read = (path: string) => page.ask("file/read", { sessionId, path: join(site, path) });
+  await expect(read("css/a.css")).rejects.toThrow("outside the chat's folder");
+  await page.ask("bench/open", { sessionId, kind: "file", path: join(site, "index.html"), chosen: true });
+  expect(await read("css/a.css")).toMatchObject({ kind: "text" });
+  for (const path of [".env", "env.css", "out.css", "../out.css"])
+    await expect(read(path)).rejects.toThrow("outside the chat's folder");
+});
+
 test("only a file that is in the chat's folder, or that its agent wrote, is written", async () => {
   const { ask, begin } = await browser();
   const sessionId = await begin("hello");

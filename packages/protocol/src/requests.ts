@@ -621,6 +621,7 @@ const requestSchemas = {
     z.object({ sessionId, kind: z.literal("blank") }),
     z.object({ sessionId, kind: z.literal("own"), app: z.enum(OWN_APPS), instead }),
     z.object({ sessionId, kind: z.literal("details"), instead }),
+    z.object({ sessionId, kind: z.literal("plan"), instead }),
     z.object({ sessionId, kind: z.literal("files"), instead }),
     /** Only its tab: what is in it comes with `desktop/open`. */
     z.object({ sessionId, kind: z.literal("desktop"), instead }),

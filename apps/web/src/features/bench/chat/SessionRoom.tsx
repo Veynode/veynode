@@ -16,6 +16,7 @@ import {
   type Watched,
   wordsThatShine,
   openModels,
+  PlanContext,
 } from "@veynode/chat"
 import { atRest, withAppsComing, withComing } from "@veynode/chat/log"
 import { usePage, useStackState } from "@veynode/navigation/react"
@@ -28,6 +29,7 @@ import {
   REFUSALS_SINCE,
   type Session,
   tabOfTakeover,
+  PLAN_TABS_SINCE,
 } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 import { useAtom } from "jotai"
@@ -61,6 +63,7 @@ import { AlsoWorks } from "./AlsoWorks"
 import { AppLooks } from "./AppLooks"
 import { AppInTalkContext, useAppInTalk } from "./app-in-talk"
 import { useOpenSteps } from "./StepsOverlay"
+import { useBenchTabs } from "../use-tabs"
 import { FloatingWindow } from "./FloatingWindow"
 import { FindInstead, FindRoom } from "./FindRoom"
 import { backToComposer } from "./finding"
@@ -398,23 +401,27 @@ function SessionTalk({
   const height = inTalk?.height
   const watched = useWatchedCards(sessionId, loaded ? timeline : undefined)
   const drawWatched = useCallback(({ id }: Watched) => <WatchedCard sessionId={sessionId} id={id} />, [sessionId])
+  const { open, front: beside } = useBenchTabs(sessionId)
+  const plan = { open: () => open({ kind: "plan" }), isShown: beside?.kind === "plan" }
   return (
     <AppInTalkContext value={inTalk}>
-      <Talk
-        {...talk}
-        defaultPosition={opensAt(sessionId, timeline)}
-        readable={readable}
-        timeline={shown}
-        tasks={loaded && !gone ? tasks : undefined}
-        history={loaded ? history : Number.POSITIVE_INFINITY}
-        onEarlier={(around, isClose) => void node.readEarlier(sessionId, around, isClose)}
-        onLater={(around) => void node.readLater(sessionId, around)}
-        onToEnd={() => node.toEnd(sessionId)}
-        earlierComes={view.status === "online"}
-        watched={watched}
-        drawWatched={drawWatched}
-        inline={inTalk && height !== undefined ? { id: inTalk.app.id, height } : undefined}
-      />
+      <PlanContext value={view.protocol >= PLAN_TABS_SINCE ? plan : undefined}>
+        <Talk
+          {...talk}
+          defaultPosition={opensAt(sessionId, timeline)}
+          readable={readable}
+          timeline={shown}
+          tasks={loaded && !gone ? tasks : undefined}
+          history={loaded ? history : Number.POSITIVE_INFINITY}
+          onEarlier={(around, isClose) => void node.readEarlier(sessionId, around, isClose)}
+          onLater={(around) => void node.readLater(sessionId, around)}
+          onToEnd={() => node.toEnd(sessionId)}
+          earlierComes={view.status === "online"}
+          watched={watched}
+          drawWatched={drawWatched}
+          inline={inTalk && height !== undefined ? { id: inTalk.app.id, height } : undefined}
+        />
+      </PlanContext>
       <FloatingWindow sessionId={sessionId} timeline={loaded ? timeline : undefined} />
     </AppInTalkContext>
   )

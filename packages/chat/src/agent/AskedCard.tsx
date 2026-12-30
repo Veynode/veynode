@@ -7,6 +7,7 @@ import { createContext, use } from "react"
 import { AppIconContext } from "../apps/AppCard"
 import { AskHead } from "../parts/AskHead"
 import { useKept } from "../parts/kept"
+import { LongText } from "../parts/LongText"
 import { textOf } from "./steps"
 import type { ToolItem } from "./timeline"
 import { isAsking, isBeingAllowed } from "./ToolStep"
@@ -59,6 +60,25 @@ export function AskedCard({ item, onAnswer }: { item: AskedItem; onAnswer: OnAns
     ) : (
       <AppSticker name={about.app} logo={about.logo} size={40} flat={false} />
     )
+  const runs = command !== undefined && (
+    <div data-slot="takeover-command">
+      <code aria-label="What it runs">{command}</code>
+    </div>
+  )
+  const ways = asks && (
+    <div data-slot="takeover-ways">
+      {no && (
+        <Button variant="ghost" className="text-muted-foreground" onClick={answer(no.optionId)}>
+          {no.name}
+        </Button>
+      )}
+      {yes && (
+        <Button className="ml-auto" variant={ends ? "destructive" : "default"} onClick={answer(yes.optionId)}>
+          {system && away !== undefined ? `Open settings on ${away}` : yes.name}
+        </Button>
+      )}
+    </div>
+  )
   return (
     <section data-slot="takeover" data-state={asks || isDoing ? "waiting" : "ended"} aria-label={title}>
       <AskHead
@@ -82,27 +102,22 @@ export function AskedCard({ item, onAnswer }: { item: AskedItem; onAnswer: OnAns
         open={told}
         onOpenChange={setTold}
       >
-        <MessageResponse className="text-sm">{textOf(item)}</MessageResponse>
+        <LongText
+          name={id}
+          title={title}
+          note={line}
+          answers={
+            <>
+              {runs}
+              {ways}
+            </>
+          }
+        >
+          <MessageResponse className="text-sm">{textOf(item)}</MessageResponse>
+        </LongText>
       </AskHead>
-      {command !== undefined && (
-        <div data-slot="takeover-command">
-          <code aria-label="What it runs">{command}</code>
-        </div>
-      )}
-      {asks && (
-        <div data-slot="takeover-ways">
-          {no && (
-            <Button variant="ghost" className="text-muted-foreground" onClick={answer(no.optionId)}>
-              {no.name}
-            </Button>
-          )}
-          {yes && (
-            <Button className="ml-auto" variant={ends ? "destructive" : "default"} onClick={answer(yes.optionId)}>
-              {system && away !== undefined ? `Open settings on ${away}` : yes.name}
-            </Button>
-          )}
-        </div>
-      )}
+      {runs}
+      {ways}
       {isDoing && openSystem && (
         <div data-slot="takeover-ways">
           <Button variant="ghost" onClick={openSystem}>

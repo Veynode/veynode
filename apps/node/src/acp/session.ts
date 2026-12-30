@@ -350,6 +350,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   #reading: Promise<ContextReport> | undefined;
   readonly #questions = new Questions({
     events: () => this.events,
+    onPlanAnswered: () =>
+      this.#beside.bench.close(this.#beside.bench.all.flatMap((tab) => (tab.kind === "plan" ? [tab.id] : []))),
     log: (entry) => this.log(entry),
     clean: (said) => this.#beside.hidden.clean(said),
     isStopped: () => this.#isStopping,

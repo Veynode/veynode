@@ -403,6 +403,8 @@ type AnyTab =
   | { id: string; kind: "blank" }
   /** Where the session works, what it can use and what it made. */
   | { id: string; kind: "details" }
+  /** The plan the agent asks to go ahead with, to be read beside the chat. */
+  | { id: string; kind: "plan" }
   /** What is in the session's folder. */
   | { id: string; kind: "files" }
   /**

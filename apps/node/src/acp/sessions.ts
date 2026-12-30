@@ -825,7 +825,7 @@ export class Sessions {
       this.#around.servers.mustHaveOwn(app);
       return bench.open({ id: app, kind: "own", app }, instead);
     }
-    if (params.kind === "details" || params.kind === "files" || params.kind === "desktop")
+    if (params.kind === "details" || params.kind === "plan" || params.kind === "files" || params.kind === "desktop")
       return bench.open({ id: params.kind, kind: params.kind }, params.instead);
     if (params.kind === "screen") {
       const { of, name, instead } = params;

@@ -32,6 +32,7 @@ const looks: {
 } = {
   blank: { title: () => "New tab", sticker: () => undefined },
   details: { title: () => "Details", sticker: () => "info" },
+  plan: { title: () => "Plan", sticker: () => "newChat" },
   file: { title: ({ path }) => splitPath(path)[0], sticker: ({ path }) => fileSticker(path) },
   disk: { title: ({ path }) => nameOf(path), sticker: () => "folder" },
   files: { title: () => "Files", sticker: () => "folder" },

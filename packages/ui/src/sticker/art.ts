@@ -4,7 +4,7 @@
  * 4-6deg tilt. Below STICKER_MIN_SIZE it is drawn flat.
  */
 
-import { computersTo } from "./computers"
+import { commandMark, computersTo } from "./computers"
 import { type FileKind, fileMarks } from "./files"
 
 export type Paint = [body: string, shade: string, light: string, ink: string]
@@ -76,10 +76,7 @@ const HOME =
 const BUBBLE =
   "M18 10h28a10 10 0 0 1 10 10v18a10 10 0 0 1-10 10H30l-10 8.5a2 2 0 0 1-3.3-1.5V48A10 10 0 0 1 8 38V20a10 10 0 0 1 10-10Z"
 const CLOUD = "M20 49a12.5 12.5 0 0 1-2-24.8A15.5 15.5 0 0 1 47.3 21 14 14 0 0 1 45 49Z"
-const APPLE_BODY =
-  "M32 22C37.5 16.5 52.5 18 53 32C53.5 44.5 45.5 56 38.5 56C35 56 33.5 54 32 54C30.5 54 29 56 25.5 56C18.5 56 10.5 44.5 11 32C11.5 18 26.5 16.5 32 22Z"
-const APPLE_STEM = "M27.6 11.4a2 2 0 0 1 3.6-1c1.6 3 2.5 6.4 2.5 10.6h-3.4c0-3.2-.7-6.3-2.7-9.6Z"
-const APPLE_LEAF = "M33 19C33 11.5 39 7.5 46 8C46.5 15 41 20 33 19Z"
+const KEY = "M20 9h24a11 11 0 0 1 11 11v24a11 11 0 0 1-11 11H20A11 11 0 0 1 9 44V20A11 11 0 0 1 20 9Z"
 const MACBOOK_PRO =
   "M16 11h32a4 4 0 0 1 4 4v24h6v5.5a4.5 4.5 0 0 1-4.5 4.5h-43A4.5 4.5 0 0 1 6 44.5V39h6V15a4 4 0 0 1 4-4Z"
 const MACBOOK_AIR =
@@ -88,9 +85,6 @@ const MAC_MINI =
   "M14 21h36a7 7 0 0 1 7 7v9a7 7 0 0 1-7 7h-1.5v1a3 3 0 0 1-3 3h-27a3 3 0 0 1-3-3v-1H14a7 7 0 0 1-7-7v-9a7 7 0 0 1 7-7Z"
 const MAC_STUDIO =
   "M18 10h28a8 8 0 0 1 8 8v23a8 8 0 0 1-8 8h-1v2a3 3 0 0 1-3 3H22a3 3 0 0 1-3-3v-2h-1a8 8 0 0 1-8-8V18a8 8 0 0 1 8-8Z"
-const miniApple = (y: number, s: number, fill: string) =>
-  `<g transform="translate(32 ${y}) scale(${s})" fill="${fill}" opacity=".9">` +
-  `<path d="M0-2.8C1.7-4.5 6.2-4 6.4.4C6.6 4.2 4.1 7.8 2 7.8C.9 7.8.5 7.2 0 7.2s-.9.6-2 .6C-4.1 7.8-6.6 4.2-6.4.4-6.2-4-1.7-4.5 0-2.8ZM.4-4C.5-6.2 2.3-7.4 4.3-7.2 4.4-5.1 2.8-3.7.4-4Z"/></g>`
 const rect = (x: number, y: number, w: number, h: number, rx: number, fill: string, extra = "") =>
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}"${extra}/>`
 const DISC = "M32 8a24 24 0 0 1 0 48a24 24 0 0 1 0-48Z"
@@ -157,16 +151,15 @@ export const drawings = {
       `<path d="M15.8 32a12.5 12.5 0 0 0 22.4 0Z" fill="#fff" opacity=".35"/>` +
       shine("M19 24.5a8.4 8.4 0 0 1 6-6"),
   },
+  /** Any Mac: one of its keys. The id is stored with a computer's look. */
   apple: {
     tilt: -5,
-    sil: `${APPLE_BODY} ${APPLE_STEM} ${APPLE_LEAF}`,
-    art: ([m, s, l]) =>
-      `<path d="${APPLE_STEM}" fill="${BEZEL}"/>` +
-      `<path d="${APPLE_LEAF}" fill="${l}"/>` +
-      `<path d="M33.8 18.6C38 18.8 43 16 45.6 11.2C44.5 16.4 39.8 19.6 33.8 18.6Z" fill="${m}" opacity=".5"/>` +
-      `<path d="${APPLE_BODY}" fill="${m}"/>` +
-      `<path d="M12.1 41H51.9C49.6 49.5 43.8 56 38.5 56C35 56 33.5 54 32 54C30.5 54 29 56 25.5 56C20.2 56 14.4 49.5 12.1 41Z" fill="${s}"/>` +
-      shine("M18 31a10 10 0 0 1 6-8"),
+    sil: KEY,
+    art: ([m, s, , ink]) =>
+      `<path d="${KEY}" fill="${m}"/>` +
+      `<path d="M9 43h46v1a11 11 0 0 1-11 11H20A11 11 0 0 1 9 44Z" fill="${s}"/>` +
+      shine("M14.5 21a7 7 0 0 1 7-6.5") +
+      commandMark(32, 31, 32, ink),
   },
   "macbook-pro": {
     tilt: -5,
@@ -177,7 +170,7 @@ export const drawings = {
       `<path d="M49.5 18.5v16a2 2 0 0 1-2 2H23Z" fill="${s}"/>` +
       `<path d="M27.5 13.5h9v2.2a1.6 1.6 0 0 1-1.6 1.6h-5.8a1.6 1.6 0 0 1-1.6-1.6Z" fill="#1e222b"/>` +
       pill(17.5, 16.5, 6.5) +
-      miniApple(24.5, 0.56, ink) +
+      commandMark(32, 24.5, 15, ink) +
       rect(24, 32.8, 16, 2, 1, l, ' opacity=".85"') +
       `<path d="M6 39h52v5.5a4.5 4.5 0 0 1-4.5 4.5h-43A4.5 4.5 0 0 1 6 44.5Z" fill="#3a404d"/>` +
       `<path d="M6 44.5h52a4.5 4.5 0 0 1-4.5 4.5h-43A4.5 4.5 0 0 1 6 44.5Z" fill="#262a34"/>` +
@@ -194,7 +187,7 @@ export const drawings = {
       rect(16.5, 17.5, 31, 19, 1.8, m) +
       `<path d="M16.5 19.3a1.8 1.8 0 0 1 1.8-1.8h27.4a1.8 1.8 0 0 1 1.8 1.8v6.2C41 29 25 22 16.5 27.5Z" fill="${l}" opacity=".5"/>` +
       `<path d="M16.5 33h31v1.7a1.8 1.8 0 0 1-1.8 1.8H18.3a1.8 1.8 0 0 1-1.8-1.8Z" fill="${s}" opacity=".65"/>` +
-      miniApple(26.5, 0.52, ink) +
+      commandMark(32, 27, 14, ink) +
       `<path d="M6 39h52l-2 4.2a3.5 3.5 0 0 1-3.2 2.3H11.2A3.5 3.5 0 0 1 8 43.2Z" fill="#eef1f6"/>` +
       `<path d="M7.3 42h49.4l-.7 1.2a3.5 3.5 0 0 1-3.2 2.3H11.2A3.5 3.5 0 0 1 8 43.2Z" fill="#c7ced9"/>` +
       `<path d="M27.5 39h9v1.2a1.4 1.4 0 0 1-1.4 1.4h-6.2a1.4 1.4 0 0 1-1.4-1.4Z" fill="#a8b0be"/>`,
@@ -207,7 +200,7 @@ export const drawings = {
       rect(7, 21, 50, 23, 7, m) +
       `<path d="M7 34h50v3a7 7 0 0 1-7 7H14a7 7 0 0 1-7-7Z" fill="${s}"/>` +
       pill(13, 25, 9) +
-      miniApple(31.5, 0.56, ink) +
+      commandMark(32, 31.5, 15, ink) +
       rect(14.5, 36.6, 2.4, 4.8, 1.2, BEZEL) +
       rect(19, 36.6, 2.4, 4.8, 1.2, BEZEL) +
       `<circle cx="48.5" cy="39" r="1.9" fill="${ink}"/>`,
@@ -221,7 +214,7 @@ export const drawings = {
       `<path d="M18 10h28a8 8 0 0 1 8 8v2.5H10V18a8 8 0 0 1 8-8Z" fill="${l}" opacity=".32"/>` +
       `<path d="M10 37h44v4a8 8 0 0 1-8 8H18a8 8 0 0 1-8-8Z" fill="${s}"/>` +
       pill(15.5, 14.5, 9) +
-      miniApple(26, 0.72, ink) +
+      commandMark(32, 27, 18, ink) +
       rect(16.5, 40.5, 2.4, 5, 1.2, BEZEL) +
       rect(21, 40.5, 2.4, 5, 1.2, BEZEL) +
       rect(26.5, 42, 10.5, 2.6, 1.3, BEZEL) +

@@ -92,10 +92,17 @@ const bodies: Record<Form, Body> = {
   },
 }
 
+/** The mark of a Mac's keys, around 32, 32 and 56 large. */
+const command = (ink: string) =>
+  `<path d="M25 25h14v14h-14Z M25 25v-7a7 7 0 1 0-7 7Z M39 25v-7a7 7 0 1 1 7 7Z M25 39v7a7 7 0 1 1-7-7Z M39 39v7a7 7 0 1 0 7-7Z" fill="none" stroke="${ink}" stroke-width="7.4" stroke-linejoin="round"/>`
+
+/** That mark around `x`, `y`, `size` large. */
+export const commandMark = (x: number, y: number, size: number, ink: string) =>
+  `<g transform="translate(${x} ${y}) scale(${size / 56}) translate(-32 -32)">${command(ink)}</g>`
+
 /** Each around 32, 32 and 56 large. `hole`: what is seen through it. */
 const marks: Record<System, (ink: string, hole: string) => string> = {
-  mac: (ink) =>
-    `<path d="M25 25h14v14h-14Z M25 25v-7a7 7 0 1 0-7 7Z M39 25v-7a7 7 0 1 1 7 7Z M25 39v7a7 7 0 1 1-7-7Z M39 39v7a7 7 0 1 0 7-7Z" fill="none" stroke="${ink}" stroke-width="7.4" stroke-linejoin="round"/>`,
+  mac: (ink) => command(ink),
   windows: (ink) =>
     `<path d="M32 8.5a18 18 0 0 1 18 18V52a3.5 3.5 0 0 1-3.5 3.5h-29A3.5 3.5 0 0 1 14 52V26.5a18 18 0 0 1 18-18ZM32 9v46M14 32h36" fill="none" stroke="${ink}" stroke-width="6.5"/>`,
   linux: (ink, hole) =>

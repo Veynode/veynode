@@ -44,6 +44,8 @@ export {
 } from "./agent/pictures"
 export { IsSeenContext, spent, useSeconds } from "./parts/Elapsed"
 export { TakeoverBar } from "./parts/TakeoverBar"
+export { PermissionCard } from "./agent/PermissionCard"
+export { PlanContext, planTextOf } from "./agent/ToolStep"
 export { AppCard, AppIconContext, AppsContext, ComputerNameContext } from "./apps/AppCard"
 export { MentionIconContext, MentionTintContext } from "./agent/mentions"
 export type { DrawComputer } from "./agent/NoticeLine"

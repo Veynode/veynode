@@ -105,14 +105,14 @@ function QuestionField({
           <RadioGroup
             aria-labelledby={id}
             aria-required={field.required}
-            className="gap-1.5"
+            className="gap-0"
             value={chosen[0] ?? null}
             onValueChange={(choice) => onChange(String(choice))}
           >
-            {choices}
+            <div data-slot="question-choices">{choices}</div>
           </RadioGroup>
         ) : (
-          choices
+          <div data-slot="question-choices">{choices}</div>
         )}
       </FieldSet>
     )

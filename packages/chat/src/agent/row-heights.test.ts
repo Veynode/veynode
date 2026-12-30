@@ -19,7 +19,6 @@ const by: Parameters<typeof agentRowHeight>[2] = {
   line: 21,
   opens: 22,
   files: (count) => count * 100,
-  agreed: (text) => 200 + text.length,
   permission: (answers = 0, command = "", note = "") => answers + command.length + note.length,
   answers: ({ shown }) => 1000 * shown.length,
   question: (item) => 300 + item.message.length,
@@ -103,7 +102,7 @@ test("a tool is a line, or one for each file", () => {
   expect(heightOf(tool(), { nested: [{ kind: "text", text: "a" }] })).toBe(22)
   expect(heightOf(tool({ content: [diff, text, diff] }))).toBe(200)
   expect(heightOf(tool({ content: [diff], status: "failed" }))).toBe(21)
-  expect(heightOf(tool({ toolKind: "switch_mode", content: [text] }))).toBe(205)
+  expect(heightOf(tool({ toolKind: "switch_mode", content: [text] }))).toBeUndefined()
 })
 
 test("steps that are one line are as high as one", () => {
@@ -146,7 +145,7 @@ test("a step that asks has its card under it", () => {
   // The card of a command says what its line would.
   expect(heightOf(tool({ toolKind: "execute", command: "ls", content: [text], ask }))).toBe(2007)
   expect(heightOf(tool({ toolKind: "execute", command: "ls", purpose: "abc", ask }))).toBe(2005)
-  expect(heightOf(tool({ toolKind: "switch_mode", content: [text], ask }))).toBe(2205)
+  expect(heightOf(tool({ toolKind: "switch_mode", content: [text], ask }))).toBeUndefined()
 })
 
 test("what is open above a question is drawn", () => {

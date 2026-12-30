@@ -2116,6 +2116,82 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
   border: 1.5px solid var(--foreground);
   background: linear-gradient(to right, var(--foreground) 50%, transparent 50%);
 }
+/* The first lines of a plan that is read beside the chat, or its title while it is there. All of it is one press. */
+[data-slot="plan-preview"] {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  max-width: 42rem;
+  padding: 10px 12px;
+  border-radius: var(--corner-inner);
+  background: var(--surface);
+  font-size: var(--text-sm);
+  & > button::after {
+    position: absolute;
+    content: "";
+    inset: 0;
+  }
+  & > button {
+    color: var(--primary);
+    font-weight: 500;
+  }
+  &[data-shown] {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  &[data-shown] > button {
+    color: var(--muted-foreground);
+  }
+}
+[data-slot="confirmation"] [data-slot="plan-preview"],
+.dark [data-slot="plan-preview"] {
+  background: var(--raised);
+}
+[data-slot="plan-preview-text"] {
+  width: 100%;
+  max-height: 7.5lh;
+  overflow: clip;
+  mask-image: linear-gradient(#000 60%, transparent);
+}
+/* The same for what a question is about, which opens in a dialog. */
+[data-slot="long-text"] {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  font-size: var(--text-sm);
+  & > button {
+    color: var(--primary);
+    font-weight: 500;
+  }
+  &[data-cut] > button::after {
+    position: absolute;
+    content: "";
+    inset: 0;
+  }
+  &[data-cut] > [data-slot="long-text-body"] {
+    mask-image: linear-gradient(#000 60%, transparent);
+  }
+}
+[data-slot="long-text-body"] {
+  width: 100%;
+  max-height: 7.5lh;
+  overflow: clip;
+  &[data-all] {
+    max-height: none;
+  }
+}
+[data-slot="confirmation"] [data-slot="long-text"] {
+  padding: 10px 12px;
+  border-radius: var(--corner-inner);
+  background: var(--raised);
+}
 [data-slot="agent-plan-text"] {
   padding: 14px 16px;
   font-size: var(--text-sm);
@@ -2136,26 +2212,47 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
   border-color: transparent;
   background: var(--raised);
 }
+/* The choices are the rows of one list, as the answers of a permission are. */
+[data-slot="question-choices"] {
+  overflow: clip;
+  border-radius: var(--corner-inner);
+  background: var(--raised);
+}
 [data-slot="question-choice"] {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 8px 12px;
-  border-radius: var(--corner-notice);
-  background: var(--raised);
+  padding: 10px 12px;
   font-size: var(--text-sm);
   font-weight: 400;
-  line-height: var(--text-sm--line-height);
 }
-.dark [data-slot="question"] :is([data-slot="input"], [data-slot="question-choice"]) {
+[data-slot="question-choice"] + [data-slot="question-choice"] {
+  border-top: 1px solid var(--border);
+}
+.dark [data-slot="question"] :is([data-slot="input"], [data-slot="question-choices"]) {
   background: var(--input);
 }
 [data-slot="question-choice"]:has([data-checked]) {
-  box-shadow: inset 0 0 0 1.5px var(--primary);
+  color: var(--primary);
 }
-[data-slot="question-choice"] :is([data-slot="checkbox"], [data-slot="radio-group-item"]) {
+/* Of one choice the chosen row says so in colour, at its end too. */
+[data-slot="question-choice"] [data-slot="radio-group-item"] {
+  order: 1;
+  margin: calc((1lh - 16px) / 2) 0 0 auto;
+  opacity: 0;
+}
+[data-slot="question-choice"] [data-slot="radio-group-item"]:is([data-checked], :focus-visible) {
+  opacity: 1;
+}
+[data-slot="question-choice"] [data-slot="checkbox"] {
   /* 16px, beside the first line and never higher than it. */
   margin: calc((1lh - 16px) / 2) 0;
+}
+[data-slot="question"] [data-state-dot="waiting"] {
+  display: none;
+}
+[data-slot="question"] [data-slot="button"] {
+  border-radius: 999px;
 }
 
 /* Where a secret goes, with what is exact about it as it is there. */

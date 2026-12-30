@@ -26,6 +26,7 @@ beforeEach(() => {
     clean: (said) => said,
     isStopped: () => isStopped,
     onChange: () => heard.push(waits()),
+    onPlanAnswered: () => 0,
     onRuns: () => heard.push(questions.takeover?.runs ? "runs" : "runs no more"),
   });
 });

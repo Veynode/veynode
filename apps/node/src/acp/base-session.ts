@@ -58,6 +58,9 @@ import { sent, wrote, showed } from "./outline";
 import type { Scheduled } from "./scheduled";
 import type { State } from "./session-state";
 
+const PAGE = /\.html?$/i;
+const SHOWN_BY_PAGE = /\.(css|avif|gif|ico|jpe?g|png|svg|webp)$/i;
+
 /** What is known of a log that nobody asked for in this long is let go of. To read through one of 30 MB takes some 50 ms. */
 const FORGET_MS = 30 * 60_000;
 /** A terminal title that keeps changing (as with a spinner) is saved once it stays still for this long. */
@@ -423,11 +426,13 @@ export abstract class BaseSession {
 
   /**
    * One in its folder, or one elsewhere that its agent wrote, showed, linked to or named (`filesIn`), that the person sent, or that was brought
-   * here. No other is read for a page.
+   * here, and what a page that was brought here shows. No other is read for a page.
    */
   async mayRead(path: string): Promise<boolean> {
     const { cwd } = this.session;
     if ((await isInside(path, cwd)) || this.#given.has(path) || this.isBrought(path)) return true;
+    // Not kept among the given ones: it goes when the tab of the page does.
+    if (await this.isShownByBrought(path)) return true;
     const { events, state } = this;
     const waiting = [...state.queue, ...(state.later ?? [])];
     if (!sent(events, waiting, path) && !wrote(events, cwd, path) && !showed(events, path)) {
@@ -448,6 +453,19 @@ export abstract class BaseSession {
   /** It was read in another session, and its tab came from there. */
   protected isBrought(path: string): boolean {
     return this.bench.all.some((tab) => tab.kind === "file" && tab.brought === true && tab.path === path);
+  }
+
+  /**
+   * A style sheet or a picture in the folder of an HTML file that was brought here, or below it: its preview shows them.
+   * A link there that leads elsewhere, or to another kind of file, is not one.
+   */
+  protected async isShownByBrought(path: string): Promise<boolean> {
+    const pages = this.bench.all.flatMap((tab) =>
+      tab.kind === "file" && tab.brought === true && PAGE.test(tab.path) ? [tab.path] : [],
+    );
+    if (pages.length === 0 || !SHOWN_BY_PAGE.test(path) || !SHOWN_BY_PAGE.test(await realPath(path))) return false;
+    for (const page of pages) if (await isInside(path, dirname(page))) return true;
+    return false;
   }
 
   /** Takes a tab of another session, with what runs in it. */

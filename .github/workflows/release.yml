@@ -574,7 +574,8 @@ jobs:
       - run: bun scripts/release.ts publish-git
         if: env.GOES_OUT == 'true'
 
-  # The packages for the Microsoft Store, which only Windows can pack. Nothing secret is here.
+  # The packages for the Microsoft Store, which only Windows can pack. Nothing secret is here. With npm it does not wait
+  # for that, which takes many minutes to give what it has got: it packs what goes there.
   msix:
     needs: ready
     if: inputs.store
@@ -585,7 +586,7 @@ jobs:
       run:
         shell: bash
     env:
-      BEFORE: ${{ inputs.npm && inputs.for != 'Only try' && 'publish' || '' }}
+      BEFORE: ${{ inputs.npm && !needs.ready.outputs.packed && 'make' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -600,7 +601,16 @@ jobs:
           /c/Windows/System32/tar.exe -xf zig.zip
           cygpath -w "$PWD/zig-x86_64-windows-0.15.2" >> "$GITHUB_PATH"
       - *turn
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.npm
+        with:
+          name: packages
+          path: dist
+          run-id: ${{ needs.ready.outputs.packed || github.run_id }}
+          # With one it looks in other runs too.
+          github-token: ${{ needs.ready.outputs.packed && github.token || '' }}
       - name: npm serves it
+        if: ${{ !inputs.npm }}
         run: |
           version=$(jq -r .version apps/node/package.json)
           npm=https://registry.npmjs.org/@veynode
@@ -639,7 +649,8 @@ jobs:
       # Says to Microsoft which repository and environment this is: there is no secret for it.
       id-token: write
     env:
-      BEFORE: checked msix
+      # Microsoft lets it out by itself, so npm has the version first.
+      BEFORE: checked msix ${{ inputs.npm && 'publish' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0

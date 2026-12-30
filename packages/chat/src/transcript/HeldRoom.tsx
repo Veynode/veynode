@@ -20,6 +20,8 @@ export type HeldRoomProps = {
  * What was last in the talk goes, and what comes in its place is lower at first: the talk stays as high as it was, so
  * nothing above moves down, and up again a moment later. The next turn begins in what is left of the room.
  *
+ * It is never more than half of what nothing covers: a card higher than the view would else leave nothing to see.
+ *
  * It is given back at another width, when the turn itself is gone, as after a change of its message, and with the next
  * turn if it is so high that nothing of the talk would be seen above it.
  *
@@ -50,15 +52,37 @@ export function HeldRoom({ content, start, end, turn, by, has, still }: HeldRoom
     })
     // It is as wide as the content, and no higher when more comes.
     if (start.current) watch.observe(start.current)
-    return () => watch.disconnect()
-  }, [content, start])
+    // What goes makes one of these lower, and this is before that is seen.
+    const room = new ResizeObserver(() => content.current && limit(content.current, start.current, end.current))
+    for (const child of content.current?.children ?? []) room.observe(child)
+    return () => {
+      watch.disconnect()
+      room.disconnect()
+    }
+  }, [content, start, end])
   return null
+}
+
+/** Gives back what is more than half of the view below the last thing. */
+function limit(content: HTMLElement, start: HTMLElement | null, end: HTMLElement | null) {
+  const held = Number.parseFloat(content.style.minHeight)
+  if (!held || !end) return
+  const over = roomIn(content, end) - uncovered(content, start, end) / 2
+  // A page under another one has no size.
+  if (over > 0 && content.offsetHeight) content.style.minHeight = `${held - over}px`
+}
+
+const roomIn = (content: HTMLElement, end: HTMLElement) =>
+  content.getBoundingClientRect().bottom - end.getBoundingClientRect().bottom
+
+/** How much of the view nothing covers. All there is without a view. */
+function uncovered(content: HTMLElement, start: HTMLElement | null, end: HTMLElement | null): number {
+  const view = content.closest('[data-slot="transcript-viewport"]')
+  if (!view || !start || !end) return 0
+  return view.clientHeight - start.offsetHeight - end.offsetHeight
 }
 
 /** Of a view at the end of the talk, the room would take all that nothing covers. */
 function isTooHigh(content: HTMLElement, start: HTMLElement | null, end: HTMLElement | null): boolean {
-  const view = content.closest('[data-slot="transcript-viewport"]')
-  if (!view || !start || !end) return true
-  const room = content.getBoundingClientRect().bottom - end.getBoundingClientRect().bottom
-  return room > view.clientHeight - start.offsetHeight - end.offsetHeight
+  return !end || roomIn(content, end) > uncovered(content, start, end)
 }

@@ -39,7 +39,7 @@ type Wanted =
   | { kind: "blank" }
   | { kind: "terminal"; instead?: string | undefined; for?: "browser"; signsInTo?: string }
   | { kind: "chat"; agent?: string; chat?: string; instead?: string | undefined }
-  | { kind: "details" | "files" | "desktop"; instead?: string | undefined }
+  | { kind: "details" | "plan" | "files" | "desktop"; instead?: string | undefined }
   | { kind: "own"; app: OwnApp; instead?: string | undefined }
   | { kind: "web"; url?: string | undefined; engine?: string | undefined; instead?: string | undefined }
   | { kind: "app"; appId: string; chat?: string | undefined }
@@ -51,6 +51,7 @@ type Wanted =
 const KINDS: Record<BenchTab["kind"], true> = {
   blank: true,
   details: true,
+  plan: true,
   disk: true,
   files: true,
   desktop: true,
@@ -199,7 +200,9 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
   const { tabs: all, canReopen } = useOfSession(sessionId, (view) => view.state.bench)
   const tabs = useMemo(() => all.filter(isShown), [all])
   const named = page ? new URLSearchParams(search).get("tab") : null
-  const wanted = all.some((tab) => tab.id === named && !isShown(tab)) ? null : named
+  // A plan closes by itself once it has its answer: that is not a tab the person misses.
+  const isOver = named === "plan" && !all.some((tab) => tab.id === named)
+  const wanted = isOver || all.some((tab) => tab.id === named && !isShown(tab)) ? null : named
 
   const kept = useSplit(sessionId)
   // A phone has no room for two panes. It leaves them as they are, for when the window is wide again.
@@ -215,7 +218,8 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
   }, [keeps, sessionId, now])
 
   const byId = (id: string | null | undefined) => tabs.find((tab) => tab.id === id)
-  const isLeaving = !page && phone && asked?.isBench
+  // The address has left the bench while its page still goes: it shows what it did, and not for a moment a blank page.
+  const isLeaving = !page && asked?.isBench
   const front: BenchTab | undefined =
     !page && !isLeaving
       ? undefined
@@ -223,7 +227,7 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
         ? byId(wanted)
         : isInParts
           ? byId(shownPanes(now).find(({ id }) => id === used)?.front)
-          : (byId(lastFrontOf(sessionId)) ?? tabs[0])
+          : (byId(lastFrontOf(sessionId)) ?? byId(recentOf(sessionId).find((id) => byId(id))) ?? tabs[0])
   const frontId = front?.id
   useEffect(() => {
     if (frontId === undefined) return

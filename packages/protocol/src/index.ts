@@ -158,3 +158,5 @@ export * from "./selection";
 export * from "./update";
 export * from "./web";
 export * from "./window";
+/** Since then a plan that is asked about has a tab of its own: `bench/open` with `plan`. */
+export const PLAN_TABS_SINCE = 144;

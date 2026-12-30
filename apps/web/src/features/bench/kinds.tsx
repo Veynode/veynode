@@ -9,6 +9,7 @@ import { ChatTab } from "./chat/ChatTab"
 import { homeOf } from "./disk/where"
 import { DiskTab } from "./disk/DiskTab"
 import { DetailsTab } from "./details/DetailsTab"
+import { PlanTab } from "./chat/PlanTab"
 import { FileTab } from "./file/FileTab"
 import { KeepsChanged } from "./file/KeepsChanged"
 import { FilesTab } from "./files/FilesTab"
@@ -35,6 +36,7 @@ const contents: { [K in BenchTab["kind"]]: (tab: Tab<K>, session: Session, fromA
   // What it can become is the page's to say.
   blank: () => null,
   details: (_, session) => <DetailsTab key={session.id} session={session} />,
+  plan: (_, session) => <PlanTab key={session.id} session={session} />,
   file: (tab, session) => (
     <>
       {tab.preview && <KeepsChanged session={session} tab={tab} />}
@@ -79,18 +81,12 @@ export const contentOf = (tab: BenchTab, session: Session, fromAbove: FromAbove)
 
 export type Offer = {
   what:
-    | { kind: "terminal" | "chat" | "details" | "files" | "desktop" | "web" }
+    | { kind: "terminal" | "details" | "files" | "desktop" | "web" }
     | { kind: "own"; app: OwnApp }
     | { kind: "screen"; of: string; name: string }
     | { kind: "disk"; path: string; of?: string | undefined }
   title: string
   sticker: StickerKind
-}
-
-const sideChat: Offer = {
-  what: { kind: "chat" },
-  title: "Side chat",
-  sticker: "newChat",
 }
 
 const desktop: Offer = {
@@ -138,12 +134,12 @@ export const offeredAlone = ({
 }): Offer[] => [...disk, terminal, ...(hasWeb ? [web] : []), ...(hasDesktop ? [desktop] : [])]
 
 /**
- * What a blank page can become. A side chat needs an agent, a desktop one that can be shown here, and pages
- * something there that shows them.
+ * What a blank page can become. A desktop needs one that can be shown here, and pages something there that shows
+ * them.
  */
 export const offered = (
   config: Pick<Config, OwnApp>,
-  { disk, hasAgent, hasDesktop, hasWeb }: { disk: Offer[]; hasAgent: boolean; hasDesktop: boolean; hasWeb: boolean },
+  { disk, hasDesktop, hasWeb }: { disk: Offer[]; hasDesktop: boolean; hasWeb: boolean },
 ): Offer[] => [
   { what: { kind: "details" }, title: "Details", sticker: "info" },
   // Of a computer that is too old for the others there are only those of the chat.
@@ -152,5 +148,4 @@ export const offered = (
   terminal,
   ...(hasWeb ? [web] : []),
   ...(hasDesktop ? [desktop] : []),
-  ...(hasAgent ? [sideChat] : []),
 ]

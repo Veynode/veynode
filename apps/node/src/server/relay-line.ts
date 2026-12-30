@@ -2,6 +2,7 @@ import { relaySocket, type SignedIn } from "@veynode/link";
 import { type Directory, RELAY_PING, RELAY_PING_MS, RELAY_PONG, RelayEnd, relayNews } from "@veynode/protocol";
 
 import { numbersHere } from "./devices";
+import { gatewaySocket } from "./gateway-socket";
 
 const FIRST_RETRY_MS = 1000;
 const LAST_RETRY_MS = 30_000;
@@ -30,6 +31,8 @@ export class RelayLine {
   #retry: Timer | undefined;
   #wait = FIRST_RETRY_MS;
   #isUp = true;
+  /** When the line was lost that is not back yet. */
+  #downSince: number | undefined;
 
   constructor(private readonly options: RelayLineOptions) {}
 
@@ -39,6 +42,7 @@ export class RelayLine {
     this.#signedIn = signedIn;
     clearTimeout(this.#retry);
     this.#wait = FIRST_RETRY_MS;
+    this.#downSince = undefined;
     this.#end?.();
     if (signedIn) void this.#open(signedIn);
   }
@@ -59,9 +63,14 @@ export class RelayLine {
       socket.close();
     };
     this.#end = end;
-    const lost = (code?: number) => {
+    const lost = (why: string, code?: number) => {
       if (this.#end !== end) return;
       end();
+      // Once, not at each try that follows.
+      if (this.#downSince === undefined) {
+        this.#downSince = Date.now();
+        console.warn(`The line to the gateway is lost: ${why}`);
+      }
       this.#say(false);
       // It was signed out from another device, or was off for a day.
       if (code === RelayEnd.signedOut) this.options.confirm();
@@ -73,10 +82,11 @@ export class RelayLine {
     };
     const beat = setInterval(() => {
       const next = pulse.look(performance.now(), Date.now(), numbersHere());
-      if (next === "lost") lost();
-      else if (next === "ping" && socket.readyState === WebSocket.OPEN) socket.send(RELAY_PING);
+      if (next === "ping") {
+        if (socket.readyState === WebSocket.OPEN) socket.send(RELAY_PING);
+      } else if (next) lost(WHY[next]);
     }, LOOK_MS);
-    socket.onclose = ({ code }) => lost(code);
+    socket.onclose = ({ code, reason }) => lost(`it closed with ${code}${reason && ` (${reason})`}`, code);
     socket.onmessage = ({ data }: MessageEvent<string>) => {
       // What still came for the account before is not for the one now.
       if (this.#end !== end) return;
@@ -87,6 +97,11 @@ export class RelayLine {
       if (this.#wait > FIRST_RETRY_MS) this.options.confirm();
       this.#wait = FIRST_RETRY_MS;
       this.#say(true);
+      if (this.#downSince !== undefined) {
+        const seconds = Math.round((Date.now() - this.#downSince) / 1000);
+        console.log(`The line to the gateway is back after ${seconds} s`);
+        this.#downSince = undefined;
+      }
       if ("call" in news) void ask(signedIn, news.call).then(this.options.onCall);
       else this.options.onDirectory(news.directory);
     };
@@ -96,10 +111,17 @@ export class RelayLine {
 /** `answer`: the call that it takes. */
 async function ask(signedIn: SignedIn, answer?: string): Promise<WebSocket> {
   const [url, protocols] = await relaySocket(signedIn, answer === undefined ? {} : { answer });
-  const socket = new WebSocket(url, protocols);
+  const socket = gatewaySocket(url, protocols);
   socket.binaryType = "arraybuffer";
   return socket;
 }
+
+/** Why a line is taken for gone, as the log says it. */
+const WHY = {
+  silent: "nothing was heard from it",
+  slept: "the computer slept, or was too busy to look",
+  moved: "an address of the computer went",
+};
 
 /**
  * What to do about a line that may be gone. The relay goes by the pings alone, so they go out whatever else is heard.
@@ -120,12 +142,14 @@ export class Pulse {
     this.#heard = now;
   }
 
-  look(now: number, time: number, here: string[] = []): "ping" | "lost" | undefined {
+  look(now: number, time: number, here: string[] = []): "ping" | keyof typeof WHY | undefined {
     const slept = time - this.#looked > RELAY_PING_MS;
     // One that came beside them, as with a VPN, changes nothing for the line.
     const moved = this.#here.some((address) => !here.includes(address));
     [this.#looked, this.#here] = [time, here];
-    if (slept || moved || now - this.#heard > RELAY_PING_MS + ANSWER_MS) return "lost";
+    if (slept) return "slept";
+    if (moved) return "moved";
+    if (now - this.#heard > RELAY_PING_MS + ANSWER_MS) return "silent";
     if (now - this.#pinged < RELAY_PING_MS) return undefined;
     this.#pinged = now;
     return "ping";

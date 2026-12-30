@@ -17,6 +17,8 @@ export type KeptProcess = AgentProcess & {
 };
 
 const STOPPED = "The process that keeps the agents has stopped";
+/** The host says how an agent ended a moment after its output has ended. */
+const KILLED_MS = 2000;
 
 /** On Windows it is a `.json`, and `agents.json` has the agents that the person added: each would replace the other. */
 export const agentPlace = (windows = isWindows) => meetingPlace(windows ? "agent-host" : "agents", windows);
@@ -63,6 +65,7 @@ function connect(socket: WebSocket, key: string) {
   };
   const { promise: exited, resolve: exit } = Promise.withResolvers<void>();
   let words = "";
+  let killed = false;
   let asked: ReturnType<typeof Promise.withResolvers<HostMessage>> | undefined;
   let output!: ReadableStreamDefaultController<Uint8Array>;
   let isOver = false;
@@ -89,6 +92,10 @@ function connect(socket: WebSocket, key: string) {
     }),
     output: new ReadableStream({ start: (controller) => void (output = controller) }),
     lastWords: () => Promise.resolve(words),
+    async killed() {
+      await Promise.race([exited, Bun.sleep(KILLED_MS)]);
+      return killed;
+    },
     async end(how) {
       // It is somebody else's now.
       if (isHeld) return over();
@@ -107,6 +114,7 @@ function connect(socket: WebSocket, key: string) {
     const message = JSON.parse(data) as HostMessage;
     if ("ended" in message) {
       words = message.ended;
+      killed = message.killed === true;
       over();
       socket.close();
     } else if ("failed" in message) {

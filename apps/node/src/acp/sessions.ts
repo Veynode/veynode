@@ -367,6 +367,7 @@ export class Sessions {
       const session = this.find(side)?.session;
       return session !== undefined && (isBusy(session) || session.background === true);
     });
+    if (archived) for (const side of this.#agentSessions()) if (side.session.parentSessionId === id) side.restNow();
     for (const { session, draft } of this.#agentSessions()) {
       if (session.startedBy !== id || draft) continue;
       const goesAlong = archived

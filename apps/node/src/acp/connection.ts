@@ -80,6 +80,8 @@ export type AgentConnection = {
   lost: () => boolean;
   /** The end of what it wrote to its error output, for when it ended without saying why. */
   lastWords: () => Promise<string>;
+  /** See `AgentProcess`. */
+  killed: () => Promise<boolean>;
   /**
    * Leaves it to the next node, with what `state` then says, and answers with its key. Undefined when that cannot be. It
    * has to be closed after this.
@@ -179,7 +181,7 @@ export async function connectAgent(
     void process.end();
     handlers.onExit();
   });
-  const { lastWords } = process;
+  const { lastWords, killed } = process;
 
   const lost = () => connection.signal.aborted;
   async function hold(state: () => unknown): Promise<string | undefined> {
@@ -231,7 +233,7 @@ export async function connectAgent(
       },
     };
     const { agent } = connection;
-    return { agent, capabilities, signIns, steers, reads, provider, contexts, lost, lastWords, hold, taken };
+    return { agent, capabilities, signIns, steers, reads, provider, contexts, lost, lastWords, killed, hold, taken };
   } catch (error) {
     close();
     const said = await lastWords();

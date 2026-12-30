@@ -37,7 +37,7 @@ import type { AgentKeeper } from "./acp/agent-keeper";
 import { agentsEnded } from "./acp/ending";
 import { Following } from "./acp/following";
 import { History } from "./acp/history";
-import { IdleAgents } from "./acp/idle-agents";
+import { IdleAgents, memoryLimit, mostIdle } from "./acp/idle-agents";
 import type { KnownAgents } from "./acp/known-agents";
 import { LiveLog } from "./acp/live-log";
 import { toldState } from "./acp/session-state";
@@ -545,7 +545,7 @@ export function serve(options: ServerOptions) {
         others: othersNow,
         entry,
         awake,
-        ...{ idle: new IdleAgents(), scheduled },
+        ...{ idle: new IdleAgents(mostIdle(memoryLimit())), scheduled },
       },
       ...{ web: options.web, isVeynode },
       secrets: () => [

@@ -76,6 +76,8 @@ ${Object.entries(env)
 ExecStart=${command.map(word).join(" ")}
 Restart=on-failure
 RestartSec=10
+# An agent that Linux ends for want of memory does not take Veynode with it.
+OOMPolicy=continue
 KillMode=process
 TimeoutStopSec=25
 StandardOutput=append:${path(log)}

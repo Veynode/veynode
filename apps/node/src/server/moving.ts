@@ -1,6 +1,7 @@
 import {
   type EnvChange,
   MOVES_SINCE,
+  PINS_SINCE,
   SETS_UP_SINCE,
   type MoveSent,
   type Method,
@@ -596,12 +597,16 @@ export class Moving {
     const { to, ...known } = leaving;
     const twin = { ...known, computer: to };
     const isDone = chat.events.seq === twin.seq && chat.session.status === "idle";
+    const pinned = chat.session.pinnedAt !== undefined;
     const computer = this.#options.nameOf(to);
     if (chat.plan) this.#options.onGone(chat.session.id, taken, computer, changed);
     const there = { sessionId: taken.id, title: taken.title, computer, ...(changed && { changed }) };
     chat.hasMoved(there, twin, isDone, isDone && runs);
     if (isDone && !stays && !runs && !this.#options.sessions.hasBusyChat(chat.session.id))
       this.#options.sessions.archive(chat.session.id, true);
+    // The pin goes along, also off a chat that goes back. Asked for by itself, which computers of before know too.
+    if (pinned !== (taken.pinnedAt !== undefined))
+      await this.#options.ask(to, PINS_SINCE, "session/pin", { sessionId: taken.id, pinned }).catch(() => {});
   }
 
   async #findOut(chat: AgentSession, leaving: Leaving): Promise<Session> {

@@ -214,7 +214,11 @@ export function Desktop({
       // Safari lets a page do that only in a press of a key. The clipboard's own dialog has the text.
     }
   })
-  const paste = async (text: string) => {
+  const paste = async (text: string, other: string) => {
+    if (newer.isStuck(other)) {
+      toast.error("Not pasted", { detail: "Only text can be pasted there" })
+      throw new Error("The clipboard here has no text")
+    }
     if (!newer.isHere(text)) return
     try {
       if (text.length > LONGEST_COPY) throw new Error("This text is too long to send")

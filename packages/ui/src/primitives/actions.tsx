@@ -99,8 +99,8 @@ export function Action({
       >
         {icon && <ItemMedia variant="icon">{icon}</ItemMedia>}
         <Words name={name} detail={detail} />
-        {chosen && <CheckIcon className="size-5 flex-none" />}
         {end}
+        {chosen && <CheckIcon className="size-5 flex-none" />}
       </Item>
     </div>
   )

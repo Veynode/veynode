@@ -40,9 +40,10 @@ import { Disconnected } from "../../../data/link"
 import { useAnySession, useNodes, useOfSession, usePlace, useSession } from "../../../data/node"
 import { isGone, type Place, placeKey } from "../../../data/nodes"
 import { allowComputerUse } from "../../../shell/computer-use"
+import { handOver } from "../../../data/hand-over"
 import { keepSent } from "../../../data/pictures"
 import { nodeMutation } from "../../../data/queries"
-import { opensAt, readingPlace } from "../../../data/reading"
+import { readingPlace } from "../../../data/reading"
 import { NEW_CHAT, unsent, useIsSending, useUnsent } from "../../../data/unsent"
 import { isBench, sessionPages, useAppNavigator } from "../../../navigation"
 import { AgentIcon } from "../../../shell/AgentIcon"
@@ -70,6 +71,7 @@ import { FindInstead, FindRoom } from "./FindRoom"
 import { backToComposer } from "./finding"
 import { Talk } from "./Talk"
 import { MentionIcon, useMentionTint } from "./MentionIcon"
+import { opensAtNews } from "./opens-at"
 import { computerToast } from "../../../shell/ComputerIcon"
 import { useOpenPicture } from "./PictureOverlay"
 import { SideChatNotice } from "./SideChatNotice"
@@ -95,6 +97,7 @@ type SessionRoomProps = {
 /** The talk of a session, and where the person writes. */
 export function SessionRoom({ session, modelInside = false, other }: SessionRoomProps) {
   const { id: sessionId } = session
+  useHandedOver(session)
   const place = usePlace(sessionId)
   const { node: there } = place
   const { status, agents, removedAgents } = place.view
@@ -358,6 +361,29 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
   )
 }
 
+/**
+ * What was not sent in the chat this one was continued from, at another computer, comes here. Also for one that went by
+ * itself once its agent was done: no page was there to hand it over.
+ */
+function useHandedOver({ id, cwd, archivedAt }: Session) {
+  const from = useOfSession(id, ({ timeline }) => {
+    // Only until the person goes on here, or the chat goes on from here: a later draft stays where it is written.
+    const item = timeline.items.findLast(
+      (item) => item.kind === "prompt" || (item.kind === "notice" && item.chat !== undefined),
+    )
+    return item?.kind === "notice" && item.title === "Continued from" ? item.chat?.id : undefined
+  })
+  const before = useAnySession(from ?? "")
+  const [written] = useUnsent(from ?? "")
+  // Not while another page is in front: in the old chat, the words would leave the composer as they are typed.
+  const { active } = usePage()
+  // Only once it is put away there: one that goes on keeps its own.
+  const was = active && archivedAt === undefined && before?.archivedAt !== undefined ? before.cwd : undefined
+  useEffect(() => {
+    if (from !== undefined && was !== undefined) handOver(from, id, [was, cwd])
+  }, [from, was, cwd, id, written])
+}
+
 type WritingProps = Omit<ComponentProps<typeof AgentComposer>, "unsent" | "mentions"> & {
   chat: string
   /** Where what is written is kept. */
@@ -384,12 +410,29 @@ function SessionTalk({
   ComponentProps<typeof Talk>,
   "timeline" | "readable" | "history" | "onEarlier" | "onLater" | "onToEnd" | "earlierComes" | "inline"
 >) {
-  const { timeline: written, coming, state, loaded, readable, history } = useSession(sessionId, usePage().active)
+  const {
+    timeline: written,
+    coming,
+    state,
+    loaded,
+    current,
+    readable,
+    history,
+  } = useSession(sessionId, usePage().active)
   const { appsComing } = state
   const timeline = useMemo(() => withAppsComing(written, appsComing), [written, appsComing])
   const place = usePlace(sessionId)
   const { node, view } = place
   const gone = isGone(place)
+  const session = useAnySession(sessionId)
+  // Looking at it takes the mark, so it is kept from the start. The list may learn of it only as the log is read.
+  const unseen = session?.unseen === true && session.status === "idle"
+  const [wasUnseen, setWasUnseen] = useState(unseen)
+  if (unseen && !wasUnseen && !current) setWasUnseen(true)
+  // Where it opens is settled as the talk is drawn: not from what was here before the answer. Once drawn it stays.
+  const awaits = wasUnseen && !current && !gone && view.status !== "outdated"
+  const [isDrawn, setDrawn] = useState(false)
+  if (!isDrawn && readable && !awaits) setDrawn(true)
   // Its computer is away: what is here may be days old.
   const isOld = readable && (!loaded || gone)
   const all = useMemo(() => {
@@ -400,7 +443,7 @@ function SessionTalk({
   const inTalk = useAppInTalk(sessionId, loaded ? timeline : undefined)
   useShownBeside(sessionId, loaded ? timeline : undefined, talk.onShown)
   useAtWorkBeside(sessionId)
-  useHost(sessionId, useAnySession(sessionId)?.parentSessionId !== undefined)
+  useHost(sessionId, session?.parentSessionId !== undefined)
   const height = inTalk?.height
   const watched = useWatchedCards(sessionId, loaded ? timeline : undefined)
   const drawWatched = useCallback(({ id }: Watched) => <WatchedCard sessionId={sessionId} id={id} />, [sessionId])
@@ -411,8 +454,8 @@ function SessionTalk({
       <PlanContext value={view.protocol >= PLAN_TABS_SINCE ? plan : undefined}>
         <Talk
           {...talk}
-          defaultPosition={opensAt(sessionId, timeline)}
-          readable={readable}
+          defaultPosition={opensAtNews(sessionId, timeline, wasUnseen && current)}
+          readable={readable && (isDrawn || !awaits)}
           timeline={shown}
           tasks={loaded && !gone ? tasks : undefined}
           history={loaded ? history : Number.POSITIVE_INFINITY}

@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { useQueries, useQuery } from "@tanstack/react-query"
 import { type OverlayComponent, useMode } from "@veynode/navigation/react"
 import {
   Actions,
@@ -25,6 +25,7 @@ import { computerName, folderName, ON_COMPUTERS } from "./folder-name"
 import { canSay, onComputersQuery } from "./project-query"
 import { newestFor, type Standing, standingsTo } from "./project-state"
 import { awayWords, ownWords, wordsOf } from "./project-words"
+import { namedAgentsQuery } from "../bench/queries"
 import { canSetUp, tooOldToSetUp } from "./about-project"
 import { useSessionLink } from "./session-link"
 import { useContinue } from "./use-continue"
@@ -43,6 +44,10 @@ export const OnComputersDialog: OverlayComponent = ({ overlay, close }) => {
   const { data, error } = useQuery({
     ...onComputersQuery(places, here, path ?? "", WAIT_MS),
     enabled: path !== undefined && canSay(here),
+  })
+  // Who is signed in to what on those it could be set up on.
+  const named = useQueries({
+    queries: places.map((place) => ({ ...namedAgentsQuery(place), enabled: canSetUp(here, place) })),
   })
   if (path === undefined) return <Missing>{missing}</Missing>
   const own = placeKey(here)
@@ -66,10 +71,14 @@ export const OnComputersDialog: OverlayComponent = ({ overlay, close }) => {
       return ownWords(mine.state, { ahead: next?.behind, behind: next?.ahead })
     }
     if (data === null) return key === own ? "Not in a Git repository with a commit" : "Cannot be compared"
-    if (data?.absent.includes(key))
-      return tooOldToSetUp(here, place) === place
-        ? "Not on this computer. To set it up, update Veynode there"
+    if (data?.absent.includes(key)) {
+      if (tooOldToSetUp(here, place) === place) return "Not on this computer. To set it up, update Veynode there"
+      const by = canSetUp(here, place) ? agentFor(place, session?.agent) : undefined
+      const theirs = named[places.indexOf(place)]?.data
+      return by && theirs?.some((one) => one.id === by.id && one.signedOut)
+        ? `Not on this computer. ${by.name} is not signed in there`
         : "Not on this computer"
+    }
     const there = seen[key]
     return there && mine
       ? wordsOf(there.state, standings[key]!, mine.state, phone ? here.name : "here")
@@ -133,6 +142,10 @@ function ChatName({ id }: { id: string | undefined }) {
   ) : null
 }
 
+/** The one that goes on there: the chat's own, where that computer has it. */
+const agentFor = ({ view }: Place, own: string | undefined) =>
+  view.agents.find(({ id }) => id === own) ?? view.agents[0]
+
 type SetUpThereProps = { place: Place; here: Place; path: string; agent: string | undefined; close: () => void }
 
 /** Brings it there as it was chosen last, and leads to the chat that waits for it. */
@@ -141,11 +154,10 @@ function SetUpThere({ place, here, path, agent, close }: SetUpThereProps) {
   const navigator = useAppNavigator()
   const linkTo = useSessionLink()
   const [isStarting, setStarting] = useState(false)
-  const { agents } = place.view
   const start = async () => {
     setStarting(true)
     try {
-      const sessionId = await setUp!.start((agents.find(({ id }) => id === agent) ?? agents[0]!).id)
+      const sessionId = await setUp!.start(agentFor(place, agent)!.id)
       close()
       navigator.navigate(linkTo(sessionId))
     } catch (error) {

@@ -83,7 +83,7 @@ import { dial } from "./server/dial";
 import { giveLocalhost, Localhosts } from "./server/localhosts";
 import { fromComputer, Notices } from "./server/notices";
 import { type NoticeProgram, SystemNotices } from "./server/system-notices";
-import { isPushService, MOST_PUSHED, pushed, pushTo } from "./server/push";
+import { isPushService, MOST_PUSHED, Outbox, pushed } from "./server/push";
 import { GivingProjects } from "./server/giving-projects";
 import { Moving } from "./server/moving";
 import { type Machine, SettingUp } from "./server/setting-up";
@@ -475,6 +475,7 @@ export function serve(options: ServerOptions) {
     (sessionId) => sessions.find(sessionId)?.written,
   );
   const systemNotices = new SystemNotices(options.noticeProgram, (notice) => options.web.notify(notice));
+  const outbox = new Outbox(pushes);
   // Before the sessions: they may say something as soon as they are read.
   const notices = new Notices({
     pages: () => [...sockets].map(({ data }) => data),
@@ -496,7 +497,7 @@ export function serve(options: ServerOptions) {
   const naming = (notice: Notice) => (namesThis.add(notice), notice);
   /** As other devices get it. Set once the account's computers are known: a task may fail before that. */
   let fromHere = (notice: Notice) => notice;
-  function sendNotice(notice: Notice, isDone: boolean): void {
+  function sendNotice(notice: Notice, isDone: boolean, isSo?: () => boolean): void {
     const away = fromHere(notice);
     for (const socket of sockets) {
       const { notices: wants } = socket.data;
@@ -509,7 +510,8 @@ export function serve(options: ServerOptions) {
       if (!mayHear(browser) || (isDone && !browser.done)) continue;
       // Without a device it is a browser on this computer.
       const text = pushed(browser.device === undefined ? notice : away, browser.push.app);
-      if (Buffer.byteLength(text) <= MOST_PUSHED) void pushTo(pushes, browser, text, notice.task ?? notice.sessionId);
+      if (Buffer.byteLength(text) <= MOST_PUSHED)
+        void outbox.send(browser, text, notice.task ?? notice.sessionId, isSo);
     }
   }
 
@@ -757,7 +759,11 @@ export function serve(options: ServerOptions) {
       heard.catch((error: unknown) => console.warn("The devices of the account cannot be kept:", error));
     },
     confirm,
-    onUp: (isUp) => void devices.told(isUp),
+    onUp: (isUp) => {
+      void devices.told(isUp);
+      // What the network did not let out meanwhile.
+      if (isUp) void outbox.again();
+    },
   });
   line.keep(options.account.now());
   confirm();
@@ -1275,6 +1281,7 @@ export function serve(options: ServerOptions) {
       config.close();
       drafts.close();
       notices.stop();
+      outbox.stop();
       mover.close();
       setting.close();
       giving.close();

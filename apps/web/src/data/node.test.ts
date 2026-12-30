@@ -591,6 +591,22 @@ test("what is said while a session opens is not lost", async () => {
   expect(textOf(store)).toEqual(["ab"])
 })
 
+test("a session that was left is not current until what was said meanwhile is read", async () => {
+  const { store, sockets } = setup()
+  const stop = store.subscribeSession("s", () => {})
+  const [socket] = sockets
+  socket!.hello()
+  socket!.say({ id: 1, result: { state, events: [say(1, "a")] } })
+  await drawn()
+  expect(store.session("s").current).toBe(true)
+  stop()
+  expect(store.session("s")).toMatchObject({ loaded: true, current: false })
+  store.subscribeSession("s", () => {})
+  socket!.say({ id: socket!.sent.at(-1)!.id, result: { state, events: [say(2, "b")] } })
+  await drawn()
+  expect(store.session("s").current).toBe(true)
+})
+
 test("a session read ahead is asked for once, and left again when nobody opens it", async () => {
   const { store, sockets } = setup()
   store.subscribe(() => {})

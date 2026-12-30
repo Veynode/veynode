@@ -252,3 +252,33 @@ test("a notice for another device says which computer it is from, within the len
   expect(body).toBe(`Mini · ${"x".repeat(292)}…`);
   expect(rest).toEqual({ sessionId: "s", title: "Fix it" });
 });
+
+test("what was told is no longer to be once it is answered, seen or gone", () => {
+  const still: (() => boolean)[] = [];
+  notices = new Notices({
+    pages: () => pages,
+    find: (id) => (id === session.id ? session : undefined),
+    isNothing: () => false,
+    tell: (_notice, _isDone, isSo) => still.push(isSo),
+    mark: () => {},
+  });
+  const tellsOfAQuestion = (requestId: string) => {
+    become({ status: "waiting", asking: { ...asking, requestId } });
+    jest.advanceTimersByTime(3000);
+    return still.at(-1)!;
+  };
+  const answered = tellsOfAQuestion("a");
+  expect(answered()).toBe(true);
+  become({ status: "running" });
+  expect(answered()).toBe(false);
+  const seen = tellsOfAQuestion("b");
+  jest.advanceTimersByTime(1000);
+  pages = [{ open: new Map([["s", Date.now()]]) }];
+  attend(pages[0]!);
+  expect(seen()).toBe(false);
+  pages = [];
+  jest.advanceTimersByTime(120_000);
+  const gone = tellsOfAQuestion("c");
+  notices.forget("s");
+  expect(gone()).toBe(false);
+});

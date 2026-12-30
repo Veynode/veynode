@@ -47,13 +47,14 @@ import {
 } from "react"
 
 import { useNodes } from "../../data/node"
-import { isPlaceHeld, type Place } from "../../data/nodes"
+import { isGone, isPlaceHeld, type Place } from "../../data/nodes"
 import { isSession, useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { computerUsers } from "../../shell/computer-use"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { later } from "../../shell/later"
 import { NEW_CHAT_HERE, startIn } from "../../shell/new-chat"
+import { stateOf } from "../../shell/reach"
 import { RowMenu } from "../../shell/RowMenu"
 import { useLift } from "../../shell/use-lift"
 import { useSwipe } from "../../shell/use-swipe"
@@ -806,6 +807,8 @@ function FolderRow(props: {
   const icon = useHop(hides && (!place || place.view.status === "online") ? waiting : undefined)
   // A folder of the computer the person sits at goes without saying, as all do where there is only one.
   const elsewhere = hasOthers && place && !place.isHere ? place : undefined
+  // Not while it is only being tried again.
+  const gone = elsewhere && isGone(elsewhere) ? stateOf(elsewhere) : undefined
   const startsHere = place && !noFolder
   const inside = (
     <>
@@ -817,7 +820,9 @@ function FolderRow(props: {
               <FolderIcon place={place} path={noFolder ? undefined : cwd} size={24} />
             </span>
             {elsewhere && (
-              <span className="absolute -right-1 -bottom-1 grid drop-shadow-[0_0_1px_var(--paper)]">
+              <span
+                className={`absolute -right-1 -bottom-1 grid drop-shadow-[0_0_1px_var(--paper)] ${gone ? "opacity-50" : ""}`}
+              >
                 <ComputerIcon place={elsewhere} size={16} />
               </span>
             )}
@@ -832,8 +837,9 @@ function FolderRow(props: {
           {nameOf(folder)}
         </span>
         {elsewhere && (
-          <span className="truncate text-xs/[13px] font-normal text-muted-foreground max-md:text-xs/4">
-            {elsewhere.name}
+          <span className="flex text-xs/[13px] font-normal text-muted-foreground max-md:text-xs/4">
+            <span className={`truncate ${gone ? "opacity-50" : ""}`}>{elsewhere.name}</span>
+            {gone && <span className="flex-none whitespace-pre"> · {gone}</span>}
           </span>
         )}
       </span>

@@ -108,12 +108,13 @@ export function SessionMenuItems({ session, onRename }: { session: Session; onRe
       {move?.back && (
         <DropdownMenuItem disabled={!move.back.canStart} onClick={move.back.start}>
           <span className="truncate">{move.back.name}</span>
+          {move.back.why && <span className="ml-auto flex-none text-muted-foreground">{move.back.why}</span>}
         </DropdownMenuItem>
       )}
       {move && (
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>{NAMES.move}</DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-52">
+          <DropdownMenuSubContent className="w-64">
             {move.places.map((place) => (
               <DropdownMenuItem
                 key={placeKey(place)}
@@ -122,6 +123,7 @@ export function SessionMenuItems({ session, onRename }: { session: Session; onRe
               >
                 <ComputerIcon place={place} size={20} />
                 <span className="truncate">{computerName(place)}</span>
+                <span className="ml-auto flex-none text-muted-foreground">{move.whyNot(place)}</span>
               </DropdownMenuItem>
             ))}
           </DropdownMenuSubContent>

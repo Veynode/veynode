@@ -140,8 +140,11 @@ export function useHands({
   send: (input: Input) => void
   /** The keys that copy were pressed. */
   onCopy: () => void
-  /** This text is to be pasted there. The keys for that, and all after them, wait until it is there. */
-  onPaste: (text: string) => Promise<void>
+  /**
+   * This text is to be pasted there. The keys for that, and all after them, wait until it is there; they are not pressed
+   * if this fails. `other`: says what the clipboard here has where that is no text.
+   */
+  onPaste: (text: string, other: string) => Promise<void>
   /** `stays`: a mouse, or a finger on the picture, is there already, and the picture is not to follow. */
   onPoint: (at: Place, stays: boolean) => void
   onZoom: (by: number) => void
@@ -253,7 +256,7 @@ export function useHands({
     showUnder()
   }
   /** Presses these there, once the text is there that they paste. */
-  const paste = async (text: string, codes: readonly string[]) => {
+  const paste = async (text: string, other: string, codes: readonly string[]) => {
     const pressAnew = () => {
       // The person may hold them still or not: the computer hears of those that are down with the next key.
       release()
@@ -263,7 +266,7 @@ export function useHands({
     if (later.current) return pressAnew()
     const waiting: Input[] = []
     later.current = waiting
-    const isThere = await onPaste(text).then(
+    const isThere = await onPaste(text, other).then(
       () => true,
       () => false,
     )
@@ -652,10 +655,10 @@ export function useHands({
     }
     /** The keys that paste were pressed, and the browser has not said yet what. */
     let pasting: { codes: string[]; timer: ReturnType<typeof setTimeout> } | undefined
-    const pasted = (text: string) => {
+    const pasted = (text: string, other = "") => {
       if (!pasting) return
       clearTimeout(pasting.timer)
-      void tellPaste(text, pasting.codes)
+      void tellPaste(text, other, pasting.codes)
       pasting = undefined
     }
     const begun = () => {
@@ -717,7 +720,11 @@ export function useHands({
       if (!pasting) return
       e.preventDefault()
       e.stopPropagation()
-      pasted(e.clipboardData?.getData("text/plain") ?? "")
+      const data = e.clipboardData
+      const text = data?.getData("text/plain") ?? ""
+      // Its kinds and sizes tell one picture from the next.
+      const files = Array.from(data?.files ?? [], (file) => `${file.type}:${file.size}`)
+      pasted(text, text ? "" : [...(data?.types ?? []), ...files].join(" "))
     }
     const input = (e: InputEvent) => {
       if (e.isComposing) return

@@ -353,8 +353,13 @@ test("a chat goes on at another computer with what was not committed, and is arc
   expect((await chatOf(mac)).sessions[0]!.archivedAt).toBeUndefined();
 
   await cloneTo(atMini, "two", there);
+  await atMac.ask("session/pin", { sessionId, pinned: true });
   const moved = await atMac.ask("session/move", { sessionId, to, into: "beside" });
   expect(moved).toMatchObject({ agent: "two", status: "idle" });
+  const pinOf = async (at: typeof mac, id: string) =>
+    (await chatOf(at)).sessions.find((one) => one.id === id)!.pinnedAt;
+  expect(await pinOf(mini, moved.id)).toBeNumber();
+  await atMini.ask("session/pin", { sessionId: moved.id, pinned: false });
   expect(moved.cwd).toMatch(/deck-[\w-]+\/src$/);
   expect(readFileSync(join(moved.cwd, "new"), "utf8")).toBe("new");
   expect(existsSync(join(there, "src", "new"))).toBe(false);
@@ -384,6 +389,7 @@ test("a chat goes on at another computer with what was not committed, and is arc
   const again = await atMini.ask("session/move", { ...toMac, into: "back" });
   expect(again).toMatchObject({ id: sessionId, agent: "one", cwd: join(here, "src") });
   expect(again.archivedAt).toBeUndefined();
+  expect(await pinOf(mac, sessionId)).toBeUndefined();
   expect(readFileSync(join(here, "src", "one"), "utf8")).toBe("two");
   expect(readFileSync(join(here, "src", "new"), "utf8")).toBe("new");
   const now = (await atMac.ask("session/open", { sessionId, after: 0 })).events;

@@ -38,6 +38,8 @@ export type SessionView = {
   state: SessionState
   /** Its log is here. Until then the page does not know whether it is empty. */
   loaded: boolean
+  /** Also what was said while nobody looked: not only what was here when it was left. */
+  current: boolean
   /** What was said in it can be shown: its log is here, or what this browser kept of it while its computer is away. */
   readable: boolean
   /** The last entry that was there when the node was asked for them: what is new since the last visit is history too. */
@@ -59,6 +61,7 @@ export const notLoaded: SessionView = {
   coming: [],
   state: EMPTY_STATE,
   loaded: false,
+  current: false,
   readable: false,
   history: 0,
 }
@@ -275,7 +278,10 @@ export class OpenSessions {
     return () => {
       opened.listeners.delete(listener)
       // While it is read ahead it is not opened again for the next listener. Whoever reads it leaves it, if none came.
-      if (opened.listeners.size === 0 && !opened.ahead) this.#leave(sessionId, opened)
+      if (opened.listeners.size > 0 || opened.ahead) return
+      // Not after a read ahead: that was just now, and its page is about to come.
+      opened.view = { ...opened.view, current: false }
+      this.#leave(sessionId, opened)
     }
   }
   view = (sessionId: string): SessionView => this.#opened.get(sessionId)?.view ?? notLoaded
@@ -776,7 +782,11 @@ export class OpenSessions {
       const history = anew && !view.timeline.cut ? view.history : timeline.seq
       const { coming } = opened.view
       const isHere = (id: string) => isIn(all.items, id) || state.queue.some((one) => one.id === id)
-      opened.view = without({ timeline, coming, state, loaded: true, readable: true, history }, isHere, false)
+      opened.view = without(
+        { timeline, coming, state, loaded: true, current: true, readable: true, history },
+        isHere,
+        false,
+      )
       this.needs.onPrompts(sessionId, isHere)
       // The node may not have them yet.
       for (const [requestId, given] of this.#given)

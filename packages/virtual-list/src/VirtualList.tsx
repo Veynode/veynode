@@ -874,9 +874,12 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     settled.current ||= requestAnimationFrame(() => {
       settled.current = 0;
       if (!returning.current) return;
+      const atEnd = anchor === "end" && endFrom() <= 1;
+      // Not drawn yet, the row has only its estimate, with which the place may be beyond the end.
+      if (atEnd && !drawn.current.has(returning.current.key)) return;
       returning.current = undefined;
       // In a higher view the row cannot be that far up any more: the reader is at the end, and stays there.
-      if (anchor === "end" && endFrom() <= 1) stays.current = true;
+      if (atEnd) stays.current = true;
     });
   };
 

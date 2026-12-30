@@ -11,17 +11,7 @@ import {
   type WebLink,
   YOURS_ENGINE,
 } from "@veynode/protocol"
-import {
-  Button,
-  DropdownMenuItem,
-  Progress,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Switch,
-} from "@veynode/ui"
+import { Button, Progress, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch } from "@veynode/ui"
 import {
   AppWindowIcon,
   CookieIcon,
@@ -29,6 +19,9 @@ import {
   GlobeIcon,
   LayoutGridIcon,
   LinkIcon,
+  LockIcon,
+  LockOpenIcon,
+  LogOutIcon,
   SparklesIcon,
 } from "lucide-react"
 import type { ReactNode } from "react"
@@ -291,18 +284,23 @@ function Site({ place, site, hasSomething }: { place: Place; site: string; hasSo
       name={site}
       detail={isOurs ? undefined : isClosed ? "Kept from agents" : "Agents ask you in each chat"}
     >
-      <RowActions of={site}>
-        {!isOurs && (
-          <DropdownMenuItem onClick={() => set.mutate({ web: { closedToAgents: isClosed ? open() : close() } })}>
-            {isClosed ? "Let agents ask" : "Keep from agents"}
-          </DropdownMenuItem>
-        )}
-        {hasSomething && (
-          <DropdownMenuItem variant="destructive" disabled={signOut.isPending} onClick={() => signOut.mutate({ site })}>
-            Sign out
-          </DropdownMenuItem>
-        )}
-      </RowActions>
+      <RowActions
+        of={site}
+        actions={[
+          !isOurs && {
+            name: isClosed ? "Let agents ask" : "Keep from agents",
+            icon: isClosed ? <LockOpenIcon /> : <LockIcon />,
+            onClick: () => set.mutate({ web: { closedToAgents: isClosed ? open() : close() } }),
+          },
+          hasSomething && {
+            name: "Sign out",
+            icon: <LogOutIcon />,
+            destructive: true,
+            disabled: signOut.isPending,
+            onClick: () => signOut.mutate({ site }),
+          },
+        ]}
+      />
     </Row>
   )
 }

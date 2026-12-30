@@ -11,7 +11,6 @@ import {
 } from "@veynode/protocol"
 import {
   Button,
-  DropdownMenuItem,
   PageRow,
   Select,
   SelectContent,
@@ -21,6 +20,7 @@ import {
   SwitchAction,
   useCopy,
 } from "@veynode/ui"
+import { ImageIcon, PencilIcon, Trash2Icon } from "lucide-react"
 
 import { connectionLog } from "../../data/far/connection-log"
 import { HOSTED } from "../../data/hosted"
@@ -345,22 +345,26 @@ export function ComputerActions({ place }: { place: Place }) {
   const online = view.status === "online"
   if (!online && id === undefined) return null
   return (
-    <RowActions of={name}>
-      {online && (
-        <>
-          <DropdownMenuItem onClick={() => navigator.openOverlay("computer-name", { param: placeKey(place) })}>
-            Rename
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => navigator.openOverlay("computer-icon", { param: placeKey(place) })}>
-            Change icon
-          </DropdownMenuItem>
-        </>
-      )}
-      {id !== undefined && (
-        <DropdownMenuItem variant="destructive" onClick={() => navigator.openOverlay("remove-device", { param: id })}>
-          Remove
-        </DropdownMenuItem>
-      )}
-    </RowActions>
+    <RowActions
+      of={name}
+      actions={[
+        online && {
+          name: "Rename",
+          icon: <PencilIcon />,
+          onClick: () => navigator.openOverlay("computer-name", { param: placeKey(place) }),
+        },
+        online && {
+          name: "Change icon",
+          icon: <ImageIcon />,
+          onClick: () => navigator.openOverlay("computer-icon", { param: placeKey(place) }),
+        },
+        id !== undefined && {
+          name: "Remove",
+          icon: <Trash2Icon />,
+          destructive: true,
+          onClick: () => navigator.openOverlay("remove-device", { param: id }),
+        },
+      ]}
+    />
   )
 }

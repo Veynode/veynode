@@ -1,8 +1,18 @@
 import { useQuery } from "@tanstack/react-query"
 import { currentGateway, type Device, GATEWAY, type MyAccount } from "@veynode/protocol"
-import { Button, DropdownMenuItem, Sticker, SwitchAction, dateOf, toast } from "@veynode/ui"
+import { Button, Sticker, SwitchAction, dateOf, toast } from "@veynode/ui"
 import { useAtom } from "jotai"
-import { GlobeIcon, KeyRoundIcon, PlusIcon, SmartphoneIcon, UserIcon } from "lucide-react"
+import {
+  GlobeIcon,
+  KeyRoundIcon,
+  LockIcon,
+  LogOutIcon,
+  PlusIcon,
+  SmartphoneIcon,
+  Trash2Icon,
+  UnlinkIcon,
+  UserIcon,
+} from "lucide-react"
 import { useEffect } from "react"
 
 import { HOSTED } from "../../data/hosted"
@@ -32,9 +42,10 @@ function Controlled({ email, gateway }: MyAccount) {
     <div className="flex flex-col gap-1.5">
       <Rows>
         <Row icon={<UserIcon />} name={email} detail={gatewayOf(gateway)}>
-          <RowActions of={email}>
-            <DropdownMenuItem onClick={() => navigator.openOverlay("sign-out")}>Sign out</DropdownMenuItem>
-          </RowActions>
+          <RowActions
+            of={email}
+            actions={[{ name: "Sign out", icon: <LogOutIcon />, onClick: () => navigator.openOverlay("sign-out") }]}
+          />
         </Row>
       </Rows>
       <p className="px-3 text-sm text-muted-foreground">
@@ -60,18 +71,28 @@ function SignedIn({ email, gateway, devices, here, passkeys, passwordOff }: MyAc
     <div className="flex flex-col gap-5">
       <Rows>
         <Row icon={<UserIcon />} name={email} detail={gatewayOf(gateway)}>
-          <RowActions of={email}>
-            <DropdownMenuItem onClick={() => navigator.openOverlay("password")}>
-              {passwordOff ? "Set a password" : "Change password"}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => navigator.openOverlay("recovery-code")}>
-              New recovery code
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={leave}>Sign out</DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onClick={() => navigator.openOverlay("delete-account")}>
-              Delete account
-            </DropdownMenuItem>
-          </RowActions>
+          <RowActions
+            of={email}
+            actions={[
+              {
+                name: passwordOff ? "Set a password" : "Change password",
+                icon: <LockIcon />,
+                onClick: () => navigator.openOverlay("password"),
+              },
+              {
+                name: "New recovery code",
+                icon: <KeyRoundIcon />,
+                onClick: () => navigator.openOverlay("recovery-code"),
+              },
+              { name: "Sign out", icon: <LogOutIcon />, onClick: leave },
+              {
+                name: "Delete account",
+                icon: <Trash2Icon />,
+                destructive: true,
+                onClick: () => navigator.openOverlay("delete-account"),
+              },
+            ]}
+          />
         </Row>
         {passwordOff !== undefined && (
           <SwitchAction
@@ -134,14 +155,17 @@ function DeviceRow({ device, isThis }: { device: Device; isThis: boolean }) {
       ].join(" · ")}
     >
       {!isThis && (
-        <RowActions of={name}>
-          <DropdownMenuItem
-            variant="destructive"
-            onClick={() => navigator.openOverlay("remove-device", { param: device.id })}
-          >
-            Remove
-          </DropdownMenuItem>
-        </RowActions>
+        <RowActions
+          of={name}
+          actions={[
+            {
+              name: "Remove",
+              icon: <Trash2Icon />,
+              destructive: true,
+              onClick: () => navigator.openOverlay("remove-device", { param: device.id }),
+            },
+          ]}
+        />
       )}
     </Row>
   )
@@ -167,14 +191,17 @@ function Providers() {
           return (
             <Row key={id} icon={<ProviderMark of={id} />} name={name} detail={isLinked ? "Connected" : "Not connected"}>
               {isLinked ? (
-                <RowActions of={name}>
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onClick={() => navigator.openOverlay("disconnect-provider", { param: id })}
-                  >
-                    Disconnect
-                  </DropdownMenuItem>
-                </RowActions>
+                <RowActions
+                  of={name}
+                  actions={[
+                    {
+                      name: "Disconnect",
+                      icon: <UnlinkIcon />,
+                      destructive: true,
+                      onClick: () => navigator.openOverlay("disconnect-provider", { param: id }),
+                    },
+                  ]}
+                />
               ) : (
                 <Button
                   variant="outline"
@@ -220,14 +247,17 @@ function Passkeys({ passkeys }: Pick<MyAccount, "passkeys">) {
         <Rows>
           {passkeys.map(({ id, name, made }) => (
             <Row key={id} icon={<KeyRoundIcon />} name={name} detail={`Added ${dayOf(made)}`}>
-              <RowActions of={name}>
-                <DropdownMenuItem
-                  variant="destructive"
-                  onClick={() => navigator.openOverlay("remove-passkey", { param: id })}
-                >
-                  Remove
-                </DropdownMenuItem>
-              </RowActions>
+              <RowActions
+                of={name}
+                actions={[
+                  {
+                    name: "Remove",
+                    icon: <Trash2Icon />,
+                    destructive: true,
+                    onClick: () => navigator.openOverlay("remove-passkey", { param: id }),
+                  },
+                ]}
+              />
             </Row>
           ))}
         </Rows>

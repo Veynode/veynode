@@ -331,7 +331,8 @@
       height: 14px;
       color: var(--muted-foreground);
     }
-    + [data-part="crumbs"] [data-part="own"] {
+    /* Not `+`: an open menu puts an element of its own between the two. */
+    ~ [data-part="crumbs"] [data-part="own"] {
       display: none;
     }
   }
@@ -375,7 +376,7 @@
     [data-part="drops"] {
       display: none;
     }
-    [data-part="computer"] + [data-part="crumbs"] [data-part="own"] {
+    [data-part="computer"] ~ [data-part="crumbs"] [data-part="own"] {
       display: block;
     }
   }

@@ -39,6 +39,7 @@ import { useConfigure } from "../bench/chat/use-configure"
 import { useMentions } from "../bench/chat/use-mentions"
 import { AgentsToGet } from "./AgentsToGet"
 import { FirstStep } from "./FirstStep"
+import { holdFoot } from "./hold-foot"
 import { NewerNotice } from "./NewerNotice"
 import { OutdatedNotice, SetUpNotice } from "./SetUpNotice"
 import { SessionStart } from "./SessionStart"
@@ -338,7 +339,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
     cwd !== undefined &&
     place.view.protocol >= FOLDERS_SINCE &&
     (state.takesFolders || more.length > 0) && (
-      <MoreFolders place={place} cwd={cwd} folders={more} recent={[...folders]} onChange={setMore} large={!phone} />
+      <MoreFolders place={place} cwd={cwd} folders={more} recent={[...folders]} onChange={setMore} large />
     )
   return (
     // Files can be dropped anywhere on the page.
@@ -390,10 +391,8 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
                   }}
                   large={!phone}
                 />
-                {phone && moreFolders}
               </span>
             </h2>
-            {agent && <FirstStep place={place} agent={agent} />}
             {/* Right after the sentence: there is nothing to write, which the foot of the page is for. */}
             {!agent && kind === "session" && (
               <div className={`mt-2 flex flex-col gap-3 ${phone ? "self-stretch" : "items-center"}`}>
@@ -403,14 +402,15 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
             )}
             {/* They come later than the rest, which stays where it is. */}
             <div
-              className={`flex min-h-9 items-center ${phone ? "-mt-1 -ml-2" : "max-w-full flex-wrap justify-center"}`}
+              className={`flex min-h-9 max-w-full flex-wrap items-center ${phone ? "-mt-1 -ml-2" : "justify-center"}`}
             >
-              {!phone && moreFolders}
+              {moreFolders}
               {pastChats}
             </div>
           </div>
           {/* In a low window it stays in sight, with its pictures too, over the end of what is above. */}
           <div
+            ref={holdFoot}
             data-slot="new-foot"
             className="mt-auto flex-none text-base md:not-in-data-keyboard-tight:sticky! md:not-in-data-keyboard-tight:bottom-4"
           >
@@ -421,6 +421,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
             {agent && cwd !== undefined && !outdated && !written[0].starting && (
               <NewerNotice key={`${placeKey(place)} ${cwd}`} place={place} path={cwd} onWorkThere={onComputer} />
             )}
+            {agent && !written[0].starting && <FirstStep place={place} agent={agent} />}
             {agent ? (
               <AgentComposer
                 agent={agent.name}

@@ -319,7 +319,8 @@ export function ComputerMenu({
         <ComputerIcon place={at} size={20} />
         <ChevronDownIcon />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-52">
+      {/* As wide as the names: one of a computer stays on a line. */}
+      <DropdownMenuContent align="start" className="w-auto max-w-[min(20rem,var(--available-width))] min-w-52">
         {back && (
           <>
             <DropdownMenuItem onClick={() => onGo(back)}>
@@ -348,7 +349,7 @@ export function ComputerMenu({
                 onClick={() => home !== undefined && onGo({ place, path: home })}
               >
                 <ComputerIcon place={place} size={20} />
-                {place.name}
+                <span className="min-w-0 truncate">{place.name}</span>
               </DropdownMenuRadioItem>
             )
           })}
@@ -357,7 +358,7 @@ export function ComputerMenu({
         {disks.map(({ name, path }) => (
           <DropdownMenuItem key={path} onClick={() => onGo({ place: at, path })}>
             <HardDriveIcon />
-            {name}
+            <span className="min-w-0 truncate">{name}</span>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

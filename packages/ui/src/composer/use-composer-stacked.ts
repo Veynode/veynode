@@ -91,6 +91,11 @@ export function useComposerStacked(editor: RefObject<HTMLTextAreaElement | null>
     if (!words) return
     const seen = words.offsetHeight + stopGrowing(words)
     const { height } = words.style
+    // The field is measured collapsed. What is around it keeps its height meanwhile, or a page that scrolls would lose
+    // its place.
+    const place = words.parentElement!
+    place.style.minHeight = `${place.offsetHeight}px`
+    const release = () => void (place.style.minHeight = "")
     words.style.height = "auto"
     const written = words.value
     let next = stacked
@@ -109,6 +114,7 @@ export function useComposerStacked(editor: RefObject<HTMLTextAreaElement | null>
       words.style.height = height // the move to the other shape starts from this one as it is seen
       hideCaret(words, transitions.morph.duration * 1000) // it would be where the words will be, or were
       start.current = startOf(words)
+      release()
       setStacked(next)
       return
     }
@@ -120,6 +126,7 @@ export function useComposerStacked(editor: RefObject<HTMLTextAreaElement | null>
     fitted.current = { text, stacked }
     // The other shape is Motion's, and a window that is resized has it at once.
     if (stacked && before?.stacked && before.text !== text) grow(words, words.offsetHeight - seen)
+    release() // only now: a glide begins as high as the field was
     // With a line gone, a caret that comes to stand after a character gets there a picture or more late.
     if (now < parseFloat(height) && written[words.selectionStart - 1] !== "\n") hideCaret(words, CARET_LATE)
   }, [editor, text, stacked, width])

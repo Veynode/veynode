@@ -1,4 +1,4 @@
-import { type DiskItem, MOST_PIECE } from "@veynode/protocol"
+import { BYTES_ASIDE_SINCE } from "@veynode/protocol"
 import { keepFile } from "@veynode/ui"
 import { atom, getDefaultStore } from "jotai"
 
@@ -8,6 +8,7 @@ import { holdPage } from "../../../data/page-work"
 import { tell } from "../../../shell/tell"
 import { typeOfFile } from "../web/file-type"
 import { finish } from "./finished"
+import { AT_ONCE, readPieces } from "./pieces"
 import { nameOf, parentOf, thingsOf } from "./where"
 import { MOST_ZIPPED, zipOf } from "./zip"
 
@@ -48,39 +49,34 @@ export async function download(place: Place, paths: string[]): Promise<void> {
     if (kept.length === 0) throw new Error("There is no file in this")
     if (kept.length > MOST_ZIPPED) throw new Error("These are too many files at once. Pack them into one first")
     change({ bytes })
-    let done = 0
-    const read = async ({ path, version, bytes: size }: DiskItem) => {
-      const [top = "", ...rest] = path.split("/")
-      const at = [rootOf.get(top)!, ...rest].join("/")
-      const parts: Uint8Array<ArrayBuffer>[] = []
-      for (let from = 0; from < size;) {
-        stopping.signal.throwIfAborted()
-        const which = { path: at, version, from, bytes: Math.min(MOST_PIECE, size - from) }
-        const part = await node.piece(which)
-        if (part.length === 0) throw new Error(`${nameOf(path)} was changed while it was copied`)
-        parts.push(part)
-        from += part.length
-        change({ done: (done += part.length) })
-      }
-      return parts
-    }
     const [first] = kept
     const isOne = kept.length === 1 && first!.is === "file"
     const name = isOne
       ? nameOf(first!.path)
       : `${nameOf(paths.length === 1 ? paths[0]! : (parentOf(paths[0]!) ?? ""))}.zip`
-    let parts: Uint8Array<ArrayBuffer>[]
-    if (isOne) parts = await read(first!)
-    else {
-      const entries = []
-      for (const item of kept)
-        entries.push({
-          path: item.is === "folder" ? `${item.path}/` : item.path,
-          changed: item.changed,
-          parts: item.is === "folder" ? [] : await read(item),
-        })
-      parts = zipOf(entries)
-    }
+    const files = kept.filter(({ is }) => is === "file")
+    let done = 0
+    const read = await readPieces(
+      files,
+      ({ path, version }, from, bytes) => {
+        const [top = "", ...rest] = path.split("/")
+        return node.piece({ path: [rootOf.get(top)!, ...rest].join("/"), version, from, bytes })
+      },
+      // One from before sends them among all else, which more of them would hold up longer.
+      node.view().protocol >= BYTES_ASIDE_SINCE ? AT_ONCE : 1,
+      stopping.signal,
+      (came) => change({ done: (done += came) }),
+    )
+    const partsOf = new Map(files.map((file, at) => [file, read[at]!]))
+    const parts = isOne
+      ? read[0]!
+      : zipOf(
+          kept.map((item) => ({
+            path: item.is === "folder" ? `${item.path}/` : item.path,
+            changed: item.changed,
+            parts: partsOf.get(item) ?? [],
+          })),
+        )
     stopping.signal.throwIfAborted()
     await keepFile(new File(parts, name, { type: typeOfFile(name) }))
     finish({

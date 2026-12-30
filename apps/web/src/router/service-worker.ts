@@ -120,9 +120,10 @@ const page = async (request: Request) => (await caches.match(DOCUMENT, { cacheNa
 
 async function file(event: WorkerFetch) {
   const { request } = event
-  const found = await kept(await builds(), request)
-  if (found) return found
-  const response = await fetch(request)
+  const own = await kept([CACHE], request)
+  if (own) return own
+  const response = (await kept(await builds(), request)) ?? (await fetch(request))
+  // Also what a build before had: that one goes with the next update.
   if (response.ok) {
     const copy = response.clone()
     event.waitUntil(caches.open(CACHE).then((cache) => cache.put(request, copy)))

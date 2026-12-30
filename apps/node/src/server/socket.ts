@@ -45,8 +45,8 @@ export type Socket = {
   /** `packs`, `mayWait`: as with a `Stream`. On this computer nothing is packed, and nothing waits. */
   send(message: string | Uint8Array, packs?: boolean, mayWait?: boolean): unknown;
   close(code?: number, reason?: string): void;
-  /** Sends something long, which the rest may overtake. Not needed on this computer. */
-  aside?: (message: string) => void;
+  /** Sends something long, which the rest may overtake, its messages in this order. Not needed on this computer. */
+  aside?: (...messages: (string | Uint8Array)[]) => void;
 };
 
 export const send = (socket: Socket, message: NodeMessage) => void socket.send(JSON.stringify(message));

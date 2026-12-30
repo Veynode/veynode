@@ -200,7 +200,9 @@ const SERVERS_MS = 10_000;
 const DUE_MS = 15 * 60_000;
 
 /** What comes just before or after the answer to one of these belongs to it. */
-const IN_ORDER = /^session\/(open|later|picture)$/;
+const IN_ORDER = /^session\/(open|later)$/;
+/** These send bytes just before their answer. To another computer both go together, so that the rest may overtake them. */
+const WITH_BYTES = /^(file\/part|disk\/piece|session\/picture)$/;
 const LONG = 32 * 1024;
 /** So much of what came of a scheduled task its page shows. The chat has all of it. */
 const MOST_READ = 50_000;
@@ -1227,8 +1229,14 @@ export function serve(options: ServerOptions) {
     try {
       const request = parseRequest(message);
       id = request.id;
-      const said = JSON.stringify({ id, result: await answer(request.method, request.params, socket) });
-      if (socket.aside && said.length > LONG && !IN_ORDER.test(request.method)) socket.aside(said);
+      const bytes: (string | Uint8Array)[] = [];
+      const to =
+        socket.aside && WITH_BYTES.test(request.method)
+          ? { ...socket, send: (data: string | Uint8Array) => bytes.push(data) }
+          : socket;
+      const said = JSON.stringify({ id, result: await answer(request.method, request.params, to) });
+      const isAside = bytes.length > 0 || (said.length > LONG && !IN_ORDER.test(request.method));
+      if (socket.aside && isAside) socket.aside(...bytes, said);
       else socket.send(said);
     } catch (error) {
       if (error instanceof InvalidRequest) id = error.id;
@@ -1252,7 +1260,11 @@ export function serve(options: ServerOptions) {
     notices.look();
   }
 
-  function serveRemote(stream: Stream, remote: NonNullable<Browser["remote"]>, aside: (message: string) => void): void {
+  function serveRemote(
+    stream: Stream,
+    remote: NonNullable<Browser["remote"]>,
+    aside: NonNullable<Socket["aside"]>,
+  ): void {
     const socket: Socket = {
       data: { open: new Map(), paused: new Set(), channels: new Map(), remote, icons: new Map() },
       send: stream.send,

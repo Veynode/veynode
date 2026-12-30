@@ -138,6 +138,14 @@ test("a file that is not kept from the start is asked for once, and only the app
   expect(asked).toEqual(["/next/assets/python.js"])
 })
 
+test("a file that was used once is still there after further updates", async () => {
+  await (await caches.open("veynode-app-old")).put("assets/python.js", new Response("kept"))
+  expect(await ask("assets/python.js", "cors")).toBe("kept")
+  builds.delete("veynode-app-old")
+  online = false
+  expect(await ask("assets/python.js", "cors")).toBe("kept")
+})
+
 test("what only a gateway's page needs is kept only for one", async () => {
   const keepsGate = async () => (await (await caches.open("veynode-app-new")).match("assets/gate-new.js")) !== undefined
   expect(await keepsGate()).toBe(false)

@@ -23,6 +23,7 @@ export const SessionIconDialog: OverlayComponent = ({ overlay }) => {
       <IconChoice
         icon={session.icon}
         usual={usualSticker(session)}
+        mark={<SessionIcon session={{ ...session, icon: undefined }} size={32} />}
         onChoose={(icon) => paint.mutate({ sessionId: session.id, icon })}
       />
     </>

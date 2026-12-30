@@ -92,7 +92,8 @@ export function nextIndependentIcon(
  * An icon to choose, and its color. `usual` is the one without a choice, which is told as null: undefined where that is
  * no sticker, but an agent's mark, which has no color to choose. `usualVaries`: it is another one elsewhere, so that
  * choosing it is a choice too. `usualColor`: the one without a chosen color, never the chosen one. `independent`: shape and
- * color override defaults independently, and the automatic ones have a dot.
+ * color override defaults independently. What is automatic has a dot, and choosing it goes back to it: `mark` draws it
+ * where `usual` is no sticker.
  */
 export function IconChoice(props: {
   icon: ChosenIcon | undefined
@@ -101,9 +102,10 @@ export function IconChoice(props: {
   usualVaries?: boolean
   usualColor?: StickerColor | undefined
   independent?: boolean
+  mark?: ReactNode
   onChoose: (icon: ChosenIcon | null) => void
 }) {
-  const { kinds = KINDS, usual, usualVaries = false, usualColor, independent = false, onChoose } = props
+  const { kinds = KINDS, usual, usualVaries = false, usualColor, independent = false, mark, onChoose } = props
   const look = lookOf(props.icon, usual, independent ? usualColor : undefined)
   const { kind } = look
   const color = independent ? look.color : (look.color ?? (props.icon ? undefined : usualColor))
@@ -114,24 +116,34 @@ export function IconChoice(props: {
 
   const pickKind = (each: StickerKind) => {
     if (independent) onChoose(nextIndependentIcon(props.icon, { kind: each }, { usual, usualColor, usualVaries }))
-    else onChoose(each === usual && !color && !usualVaries ? null : { kind: each, color })
+    else onChoose(each === usual ? null : { kind: each, color })
   }
   const pickColor = (each: StickerColor) => {
     if (independent) onChoose(nextIndependentIcon(props.icon, { color: each }, { usual, usualColor, usualVaries }))
-    else if (kind !== undefined) onChoose(kind === usual && !each && !usualVaries ? null : { kind, color: each })
+    else if (kind !== undefined) onChoose({ kind, color: each })
   }
 
-  const isDefault = usualVaries ? !props.icon : kind === usual && !color
   const activeKind = usualVaries && independent ? chosenKind : kind
   const shownColor =
     usualVaries && independent ? chosenColor : kind !== undefined ? (color ?? defaultColor[kind]) : undefined
   // Not where it is another one elsewhere: nobody knows it yet.
-  const automatic = independent && !usualVaries ? { kind: usual, color: usualColor } : undefined
+  const automatic = usualVaries ? undefined : { kind: usual, color: independent ? usualColor : undefined }
+  // The usual one that is not among them comes first, in the place of one that says nearly the same.
+  const isApart = !independent && (usual === undefined || !Object.hasOwn(kinds, usual))
+  const spare: StickerKind = usual === undefined ? "terminal" : "cards"
+  const shown = (Object.entries(kinds) as [StickerKind, string][]).filter(
+    ([each]) => !isApart || each !== spare || chosenKind === spare,
+  )
 
   return (
     <div className="flex flex-col gap-3">
       <Grid label="Icon">
-        {(Object.entries(kinds) as [StickerKind, string][]).map(([each, name]) => (
+        {isApart && (
+          <Choice name="Default" chosen={kind === usual} automatic onChoose={() => onChoose(null)}>
+            {usual === undefined ? mark : <Sticker kind={usual} color={kind === usual ? color : undefined} size={32} />}
+          </Choice>
+        )}
+        {shown.map(([each, name]) => (
           <Choice
             key={each}
             name={name}
@@ -159,12 +171,6 @@ export function IconChoice(props: {
           </Choice>
         ))}
       </Grid>
-      {/* An independent choice goes back by picking the automatic shape and color. */}
-      {!independent && (
-        <Button variant="secondary" disabled={isDefault} onClick={() => onChoose(null)}>
-          Use the default icon
-        </Button>
-      )}
     </div>
   )
 }

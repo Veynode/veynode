@@ -156,5 +156,5 @@ function begin(): void {
 unsent.onClear(() => {
   unkept.clear()
   if (store.get(draftsAtom)) store.set(draftsAtom, new Map())
-  void clear(box()).catch(() => {})
+  if (typeof indexedDB !== "undefined") void clear(box()).catch(() => {})
 })

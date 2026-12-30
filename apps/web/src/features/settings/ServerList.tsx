@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query"
 import { GIT_PACKAGE_SINCE, type McpServerInfo, SERVERS_ELSEWHERE_SINCE } from "@veynode/protocol"
 import { Button, Spinner, Sticker, Switch } from "@veynode/ui"
 import { useAtom } from "jotai"
-import { MicIcon, MicOffIcon, PencilIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
+import { MicIcon, MicOffIcon, PencilIcon, RefreshCwIcon, StoreIcon, Trash2Icon } from "lucide-react"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
@@ -43,7 +43,7 @@ export function OpenApps() {
       title="Get more Apps"
       onClick={() => navigator.openOverlay("store", { param: "apps" })}
     >
-      <PlusIcon />
+      <StoreIcon />
     </Button>
   )
 }

@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { type AgentInfo, SYNC_SINCE, type SyncSince } from "@veynode/protocol"
 import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Spinner, Switch } from "@veynode/ui"
-import { HistoryIcon, LogInIcon, PlusIcon, RefreshCwIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
+import { HistoryIcon, LogInIcon, RefreshCwIcon, StoreIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
 
 import { Disconnected } from "../../data/link"
 import { useNodes } from "../../data/node"
@@ -99,7 +99,7 @@ export function OpenStore() {
       title="Get more agents"
       onClick={() => navigator.openOverlay("store")}
     >
-      <PlusIcon />
+      <StoreIcon />
     </Button>
   )
 }

@@ -22,7 +22,15 @@ import {
 } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useAtom } from "jotai"
-import { ArchiveIcon, CheckIcon, ChevronDownIcon, EllipsisIcon, MousePointerClickIcon, PinIcon } from "lucide-react"
+import {
+  ArchiveIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  EllipsisIcon,
+  MousePointerClickIcon,
+  PinIcon,
+  PlusIcon,
+} from "lucide-react"
 import {
   type KeyboardEvent,
   memo,
@@ -41,6 +49,7 @@ import {
 import { useNodes } from "../../data/node"
 import { isPlaceHeld, type Place } from "../../data/nodes"
 import { isSession, useAppNavigator } from "../../navigation"
+import { ComputerIcon } from "../../shell/ComputerIcon"
 import { computerUsers } from "../../shell/computer-use"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { later } from "../../shell/later"
@@ -795,21 +804,43 @@ function FolderRow(props: {
   const hasOthers = useNodes().places.length > 1
   const waiting = folder.inside.filter(({ status }) => status === "waiting").length
   const icon = useHop(hides && (!place || place.view.status === "online") ? waiting : undefined)
+  // A folder of the computer the person sits at goes without saying, as all do where there is only one.
+  const elsewhere = hasOthers && place && !place.isHere ? place : undefined
+  const startsHere = place && !noFolder
   const inside = (
     <>
-      <span ref={icon} className={`${ROW_ICON} max-md:*:size-7!`}>
+      <span ref={icon} className={ROW_ICON}>
         {place ? (
-          <FolderIcon place={place} path={noFolder ? undefined : cwd} size={24} />
+          <span className="relative grid">
+            {/* A phone makes what is in this larger, and the badge is not to be. */}
+            <span className="grid max-md:*:size-7!">
+              <FolderIcon place={place} path={noFolder ? undefined : cwd} size={24} />
+            </span>
+            {elsewhere && (
+              <span className="absolute -right-1 -bottom-1 grid drop-shadow-[0_0_1px_var(--paper)]">
+                <ComputerIcon place={elsewhere} size={16} />
+              </span>
+            )}
+          </span>
         ) : (
-          <PinIcon data-takes="pinned" className="size-4 text-muted-foreground max-md:p-1" />
+          <PinIcon data-takes="pinned" className="size-4 text-muted-foreground max-md:size-7 max-md:p-1" />
         )}
       </span>
-      <span data-engraved className="truncate">
-        {nameOf(folder)}
+      {/* Two lines in the height of one. */}
+      <span className="flex min-w-0 flex-1 flex-col text-left">
+        <span data-engraved className="truncate leading-4 max-md:leading-5">
+          {nameOf(folder)}
+        </span>
+        {elsewhere && (
+          <span className="truncate text-xs/[13px] font-normal text-muted-foreground max-md:text-xs/4">
+            {elsewhere.name}
+          </span>
+        )}
       </span>
-      <ChevronDownIcon data-chevron className="-ml-1 size-3.5 flex-none text-muted-foreground" />
-      <span className="flex-1" />
       {hides && <StatusMark mark={hides.mark} />}
+      {/* Where the button for a new chat lies: a button cannot be inside one. */}
+      {startsHere && <span data-part="room" className="w-6 flex-none max-md:w-9" />}
+      <ChevronDownIcon data-chevron className="size-4 flex-none text-muted-foreground max-md:size-4.5" />
     </>
   )
   const look = `${FOLDER_ROW} outline-hidden select-none ring-sidebar-ring ${hides?.open ? "bg-sidebar-active" : "hover:bg-sidebar-hover data-popup-open:bg-sidebar-hover"}`
@@ -820,40 +851,54 @@ function FolderRow(props: {
       </CollapsibleTrigger>
     )
   return (
-    <RowMenu
-      overlay="folder"
-      param={session.id}
-      onOpen={lift.onMenu}
-      // Which computer it is on is said here only: beside the name it took the room of that.
-      row={
-        <CollapsibleTrigger
-          data-folder
-          className={look}
-          title={place.id === undefined ? cwd : `${cwd} · ${place.name}`}
-          {...lift.handle}
-        />
-      }
-      items={
-        <>
-          <DropdownMenuItem
-            data-leads=""
-            disabled={place.view.status !== "online"}
-            onClick={() => startIn(navigator, place, cwd)}
-          >
-            {NEW_CHAT_HERE}
-          </DropdownMenuItem>
-          {hasOthers && (
-            <DropdownMenuItem onClick={() => navigator.openOverlay("on-computers", { param: session.id })}>
-              {ON_COMPUTERS}
+    <div data-folder-row>
+      <RowMenu
+        overlay="folder"
+        param={session.id}
+        onOpen={lift.onMenu}
+        // Under the name it may be cut off.
+        row={
+          <CollapsibleTrigger
+            data-folder
+            className={look}
+            title={place.id === undefined ? cwd : `${cwd} · ${place.name}`}
+            {...lift.handle}
+          />
+        }
+        items={
+          <>
+            <DropdownMenuItem
+              data-leads=""
+              disabled={place.view.status !== "online"}
+              onClick={() => startIn(navigator, place, cwd)}
+            >
+              {NEW_CHAT_HERE}
             </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onClick={() => navigator.openOverlay("folder", { param: session.id })}>
-            Change icon
-          </DropdownMenuItem>
-        </>
-      }
-    >
-      {inside}
-    </RowMenu>
+            {hasOthers && (
+              <DropdownMenuItem onClick={() => navigator.openOverlay("on-computers", { param: session.id })}>
+                {ON_COMPUTERS}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onClick={() => navigator.openOverlay("folder", { param: session.id })}>
+              Change icon
+            </DropdownMenuItem>
+          </>
+        }
+      >
+        {inside}
+      </RowMenu>
+      {/* Not a stop of the Tab key at each folder: the menu has it too. */}
+      <button
+        type="button"
+        data-part="new"
+        tabIndex={-1}
+        title={NEW_CHAT_HERE}
+        aria-label={NEW_CHAT_HERE}
+        disabled={place.view.status !== "online"}
+        onClick={() => startIn(navigator, place, cwd)}
+      >
+        <PlusIcon />
+      </button>
+    </div>
   )
 }

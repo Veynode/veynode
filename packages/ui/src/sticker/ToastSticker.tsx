@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react"
 
-import { alertDrawing, type StickerKind } from "./art"
+import { alertDrawing, type StickerColor, type StickerKind } from "./art"
 import { Sticker, StickerSvg } from "./Sticker"
 
 const SIZE = 40
@@ -11,17 +11,19 @@ const SIZE = 40
  */
 export function ToastSticker({
   sticker,
+  color,
   failed,
   size = SIZE,
 }: {
   sticker: StickerKind | undefined
+  color?: StickerColor | undefined
   failed: boolean
   size?: number
 }) {
   if (!sticker && !failed) return null
   return (
     <span data-slot="toast-picture" style={{ "--picture": `${size}px` } as CSSProperties}>
-      {sticker ? <Sticker kind={sticker} size={size} /> : <StickerSvg {...alertDrawing} size={size} />}
+      {sticker ? <Sticker kind={sticker} color={color} size={size} /> : <StickerSvg {...alertDrawing} size={size} />}
       {sticker && failed && <span data-slot="toast-badge">!</span>}
     </span>
   )

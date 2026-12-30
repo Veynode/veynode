@@ -13,6 +13,7 @@ import {
   type Notice,
   type ComputerPermission,
   type Params,
+  type ComputerForm,
   parseRequest,
   OLDEST_PROTOCOL,
   PROTOCOL_VERSION,
@@ -159,6 +160,8 @@ export type ServerOptions = {
   access?: AccessHolder | undefined;
   /** Holds off this computer's sleep, when `config.preventSleep` says so. Undefined: nothing here can. */
   holdOffSleep?: Hold | undefined;
+  /** What kind of computer this is. */
+  form?: ComputerForm | undefined;
   account: AccountStore;
   /** The address of the gateway for whoever names none. */
   gateway: string;
@@ -1130,6 +1133,7 @@ export function serve(options: ServerOptions) {
       device: options.account.now()?.identity.publicKey,
       name: thisComputer(),
       system: SYSTEM,
+      form: options.form,
       hasDesktop: hasDesktop(),
       canPreventSleep: options.holdOffSleep !== undefined,
       dragsOut: !socket.data.remote && desktop.dragsOut,

@@ -210,7 +210,7 @@ function Look({ look, onChange }: { look: ComputerLook; onChange: (look: Compute
         <CollapsibleTrigger
           render={<Button variant="secondary" size="icon" aria-label="Icon" title="Icon" className="flex-none" />}
         >
-          <Sticker {...lookOf(look.icon, "monitor")} size={24} />
+          <Sticker {...lookOf(look.icon, "desktop-any")} size={24} />
         </CollapsibleTrigger>
         <Input
           aria-label="Name of the computer"
@@ -226,7 +226,7 @@ function Look({ look, onChange }: { look: ComputerLook; onChange: (look: Compute
         <IconChoice
           icon={look.icon}
           kinds={COMPUTERS}
-          usual="monitor"
+          usual="desktop-any"
           usualVaries
           onChoose={(icon) => onChange({ ...look, icon: icon ?? undefined })}
         />

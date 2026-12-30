@@ -1,5 +1,5 @@
 import type { Setup } from "@veynode/protocol"
-import { Button, type StickerKind } from "@veynode/ui"
+import { Button, type StickerColor, type StickerKind } from "@veynode/ui"
 import { createContext, use, useState } from "react"
 
 import { spent } from "../parts/Elapsed"
@@ -12,6 +12,7 @@ export type SetsUp = {
   /** What that computer is called within a sentence, and what it looks like. */
   computer: string
   sticker: StickerKind
+  color?: StickerColor | undefined
   /** Undefined while that computer cannot be asked. It is over when it was done, or the person was told why not. */
   onDo?: ((to: SetupWay) => Promise<void>) | undefined
 }
@@ -21,12 +22,18 @@ const MARKS = { next: "waiting", going: "running", done: "done", failed: "failed
 
 /** How the project of a chat comes to its computer: each step, and what the person can do when one fails. */
 export function SetupCard({ setup, agent }: { setup: Setup; agent: string }) {
-  const { computer, sticker, onDo } = use(SetsUpContext)
+  const { computer, sticker, color, onDo } = use(SetsUpContext)
   const [asking, setAsking] = useState(false)
   const { title, detail, about, failed, steps, ways } = setupInWords(setup, computer, agent)
   const { arrived, bytes } = setup
   return (
-    <TalkCard sticker={about === "project" ? "folder" : sticker} failed={failed} title={title} detail={detail}>
+    <TalkCard
+      sticker={about === "project" ? "folder" : sticker}
+      color={about === "project" ? undefined : color}
+      failed={failed}
+      title={title}
+      detail={detail}
+    >
       {steps && (
         <ul data-slot="setup-steps">
           {steps.map(({ kind, is, name, says, end }) => (

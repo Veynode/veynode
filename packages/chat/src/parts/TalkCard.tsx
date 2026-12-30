@@ -1,4 +1,4 @@
-import { type StickerKind, ToastSticker } from "@veynode/ui"
+import { type StickerColor, type StickerKind, ToastSticker } from "@veynode/ui"
 import type { ReactNode } from "react"
 
 /**
@@ -7,12 +7,14 @@ import type { ReactNode } from "react"
  */
 export function TalkCard({
   sticker,
+  color,
   failed,
   title,
   detail,
   children,
 }: {
   sticker: StickerKind | undefined
+  color?: StickerColor | undefined
   failed: boolean
   title: ReactNode
   detail?: ReactNode
@@ -21,7 +23,7 @@ export function TalkCard({
   return (
     <div data-slot="talk-card" data-brief={detail ? undefined : ""}>
       <div data-slot="talk-card-head">
-        <ToastSticker sticker={sticker} failed={failed} />
+        <ToastSticker sticker={sticker} color={color} failed={failed} />
         <div className="min-w-0">
           <p data-slot="talk-card-title">{title}</p>
           {detail && <p data-slot="talk-card-detail">{detail}</p>}

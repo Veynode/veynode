@@ -393,6 +393,8 @@ export type FolderIcons = Record<string, ChosenIcon>;
 
 /** What a computer runs: for the names of its keys and what they do, and for which Apps it can have. */
 export type DesktopSystem = "mac" | "linux" | "windows";
+/** What kind of computer it is, for its icon. `mini`: a small box, such as a Mac mini. `cloud`: rented, at one of those known. */
+export type ComputerForm = "laptop" | "desktop" | "mini" | "server" | "cloud";
 export type ScreenDisplay = { id: string; name: string };
 /**
  * Where a page can speak into a computer only through a driver for sound. `device`: what its apps have to use as their
@@ -513,6 +515,8 @@ export type NodeMessage =
       name: string;
       /** Undefined from a node before 0.2.0-beta.22, and as `global`. */
       system?: DesktopSystem;
+      /** Undefined from a node before 140. */
+      form?: ComputerForm | undefined;
       /** Whether it has a desktop that `desktop/open` can show. */
       hasDesktop: boolean;
       /** Whether it can be kept from falling asleep, as `config.preventSleep` says. Undefined from one before 63. */

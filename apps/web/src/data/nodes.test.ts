@@ -41,6 +41,8 @@ class FakeSocket {
       hasScreen: true,
       name,
       hasDesktop,
+      system: "linux",
+      form: "server",
       scheduled: [],
       computers,
     })
@@ -209,7 +211,7 @@ test("a page that is loaded while a computer is away has its chats as they were,
   expect(nodes.view().sessions.map(({ id }) => id)).toEqual(["e", "d", "c"])
 })
 
-test("a computer that is away still has its own icon, and is known to have no desktop", () => {
+test("a computer that is away still has its own icon, and is known to be a server without a desktop", () => {
   const icon = { kind: "server", color: "teal" }
   const first = setup()
   first.nodes.subscribe(() => {})
@@ -219,7 +221,12 @@ test("a computer that is away still has its own icon, and is known to have no de
   const { nodes, sockets } = setup()
   nodes.subscribe(() => {})
   sockets[""]![0]!.hello("Laptop", [], [mini(false)])
-  expect(nodes.view().places[1]!.view).toMatchObject({ config: { icon }, hasDesktop: false })
+  expect(nodes.view().places[1]!.view).toMatchObject({
+    config: { icon },
+    hasDesktop: false,
+    system: "linux",
+    form: "server",
+  })
 })
 
 test("a computer has the name the person gave it, also while it is away, and without one that of its system", () => {

@@ -40,7 +40,7 @@ const KINDS: Partial<Record<StickerKind, string>> = {
   shield: "Shield",
   gamepad: "Gamepad",
 }
-/** What a computer can be. */
+/** What a computer can be, of any system. */
 export const COMPUTERS: typeof KINDS = {
   laptop: "Laptop",
   monitor: "Monitor",
@@ -53,17 +53,20 @@ export const COMPUTERS: typeof KINDS = {
 /**
  * An icon to choose, and its color. `usual` is the one without a choice, which is told as null: undefined where that is
  * no sticker, but an agent's mark, which has no color to choose. `usualVaries`: it is another one elsewhere, so that
- * choosing it is a choice too.
+ * choosing it is a choice too. `usualColor`: of whatever is chosen, until its color is too.
  */
 export function IconChoice(props: {
   icon: ChosenIcon | undefined
   kinds?: typeof KINDS
   usual: StickerKind | undefined
   usualVaries?: boolean
+  usualColor?: StickerColor | undefined
   onChoose: (icon: ChosenIcon | null) => void
 }) {
-  const { kinds = KINDS, usual, usualVaries = false, onChoose } = props
-  const { kind, color } = lookOf(props.icon, usual)
+  const { kinds = KINDS, usual, usualVaries = false, usualColor, onChoose } = props
+  const look = lookOf(props.icon, usual)
+  const { kind } = look
+  const color = look.color ?? (props.icon ? undefined : usualColor)
   const choose = (look: { kind: StickerKind; color: StickerColor | undefined }) =>
     onChoose(look.kind === usual && !look.color && !usualVaries ? null : look)
   return (

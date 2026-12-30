@@ -2,7 +2,7 @@ import { useStackState } from "@veynode/navigation/react"
 import { Button, IconSwap } from "@veynode/ui"
 import { PanelRightIcon } from "lucide-react"
 
-import { useOfSession } from "../../data/node"
+import { useOfSession } from "../../data/use-session"
 import { isBench, sessionPages, useAppNavigator } from "../../navigation"
 import { useHop } from "../../shell/use-hop"
 import { TabCount } from "./TabCount"

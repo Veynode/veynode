@@ -1,6 +1,7 @@
 import { MORE_CHATS_SINCE, type Params, type Session, TAB_CHATS_SINCE } from "@veynode/protocol"
 
-import { useOfSession, usePlace } from "../../data/node"
+import { usePlace } from "../../data/node"
+import { useOfSession } from "../../data/use-session"
 import type { AddChat } from "./use-add-chat"
 import { useChatsIn } from "./use-chats-in"
 

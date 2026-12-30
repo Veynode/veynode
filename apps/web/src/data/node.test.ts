@@ -19,6 +19,7 @@ import { nothingUnsent, sendAll, withComing } from "@veynode/chat/log"
 import type { KeptTalk, KeptTalks } from "./kept-talks"
 import { NodeStore } from "./node"
 import { opensAt, placeOf, readingPlace } from "./reading"
+import "./use-session"
 import { NEW_CHAT, unsent } from "./unsent"
 
 const session: Session = {

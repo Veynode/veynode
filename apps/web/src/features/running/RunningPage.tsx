@@ -35,7 +35,7 @@ import { useSessionLink } from "../agents/session-link"
 import { closeTabs } from "../bench/close-tabs"
 import { TabIcon, titleOf } from "../bench/look"
 import { paramOf } from "../bench/tab-menu"
-import { useGlobalHref } from "../bench/use-global"
+import { useGlobalHref } from "../bench/global-tabs"
 import { useTaskActions } from "../bench/use-tasks"
 
 type Head = Pick<RunningGroup, "place" | "session" | "tabs"> & {

@@ -7,7 +7,7 @@ import { isPlaceHeld, type Place, placeKey, showsDesktop } from "../../data/node
 import { screenQuery } from "../../data/queries"
 import { ComputerIcon, useComputerPaint } from "../../shell/ComputerIcon"
 import { stateOf } from "../../shell/reach"
-import { useScreenTab } from "./use-global"
+import { useScreenTab } from "./global-tabs"
 import "./computers.css"
 
 /**

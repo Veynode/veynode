@@ -2,7 +2,7 @@ import { Button } from "@veynode/ui"
 import type { ComponentProps } from "react"
 
 import { type Place, showsDesktop } from "../../data/nodes"
-import { useScreenTab } from "./use-global"
+import { useScreenTab } from "./global-tabs"
 
 /** Where the person is, there may be no way to press anything on that computer but this. */
 export function ShowScreen({

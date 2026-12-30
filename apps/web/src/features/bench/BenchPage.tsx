@@ -3,7 +3,8 @@ import { chatTabId, isOnScreen, type Session, tabOfTakeover } from "@veynode/pro
 import { Button, Notice, Spinner } from "@veynode/ui"
 import { useEffect, useRef } from "react"
 
-import { useAnySession, useOfSession, usePlace } from "../../data/node"
+import { useAnySession, usePlace } from "../../data/node"
+import { useOfSession } from "../../data/use-session"
 import { useAppNavigator } from "../../navigation"
 import { NoChat, NotConnected } from "../../shell/NotConnected"
 import { BackButton, Empty } from "../../shell/Page"
@@ -35,7 +36,8 @@ import { DELETE_CHAT, MOVE_TO_CHAT, MOVE_TO_GLOBAL, paramOf, RENAME_CHAT, splitP
 import { useReopenedChat } from "./chat/use-reopened-chat"
 import { useBenchZone } from "./use-bench-zone"
 import { useChatsIn } from "./use-chats-in"
-import { useBenchTabs, useSendTab } from "./use-tabs"
+import { useSendTab } from "./use-send-tab"
+import { useBenchTabs } from "./use-tabs"
 import { LeaveFull } from "./use-talk"
 
 /** Beside a session: its tabs, which the node keeps, in one pane or in several. */

@@ -28,7 +28,8 @@ import { fitted, inCorner, sidesFor } from "./split"
 import { MOVE_TO_CHAT, paramOf, splitPlaces } from "./tab-menu"
 import { useBenchZone } from "./use-bench-zone"
 import { TabBar } from "./TabBar"
-import { type GlobalTab, isBlank, useGlobalTabs, useBringGlobalTab } from "./use-global"
+import { type GlobalTab, isBlank, useBringGlobalTab } from "./global-tabs"
+import { useGlobalTabs } from "./use-global"
 
 /** The tabs that belong to no chat, as a browser has them: those of all computers in one strip, or in several panes. */
 export function GlobalPage(fromAbove: FromAbove) {

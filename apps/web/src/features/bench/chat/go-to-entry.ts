@@ -2,6 +2,8 @@ import { getDefaultStore } from "jotai"
 
 import { nodes } from "../../../data/node"
 import { entryAt } from "../../../data/reading"
+// What `readAt` needs: a search goes here before any page that shows a session has brought it.
+import "../../../data/use-session"
 import { type ShownItem, shownItemAtom } from "../use-tasks"
 
 /** The row of a message, by the entry it begins with. Undefined while that part of the log is not here. */

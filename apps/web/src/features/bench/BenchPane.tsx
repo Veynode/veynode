@@ -1,7 +1,8 @@
 import type { BenchTab, Session } from "@veynode/protocol"
 import type { ComponentProps, ReactNode } from "react"
 
-import { useOfSession, usePlace } from "../../data/node"
+import { usePlace } from "../../data/node"
+import { useOfSession } from "../../data/use-session"
 import { BesideContext, type Besides } from "./beside"
 import { contentOf, type FromAbove } from "./kinds"
 import { useLinks } from "./links"

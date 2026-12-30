@@ -4,7 +4,7 @@ import type { OverlayComponent } from "@veynode/navigation/react"
 import { DialogHeader, DialogTitle } from "@veynode/ui"
 import { useRef } from "react"
 
-import { useOfSession, useSession } from "../../../data/node"
+import { useOfSession, useSession } from "../../../data/use-session"
 import { taskDetailQuery } from "../queries"
 
 /**

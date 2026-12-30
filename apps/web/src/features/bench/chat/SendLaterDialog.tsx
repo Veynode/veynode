@@ -19,7 +19,8 @@ import {
 } from "@veynode/ui"
 import { type ReactNode, useEffect, useState } from "react"
 
-import { usePlace, useOfSession } from "../../../data/node"
+import { usePlace } from "../../../data/node"
+import { useOfSession } from "../../../data/use-session"
 import { keepSent } from "../../../data/pictures"
 import { unsent, useUnsent } from "../../../data/unsent"
 import { tell } from "../../../shell/tell"

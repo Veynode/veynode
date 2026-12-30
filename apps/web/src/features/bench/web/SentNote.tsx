@@ -4,7 +4,7 @@ import { useAtom } from "jotai"
 import { MessageCircleIcon, MessageCircleQuestionMarkIcon, XIcon } from "lucide-react"
 import { useEffect, useEffectEvent } from "react"
 
-import { useOfSession } from "../../../data/node"
+import { useOfSession } from "../../../data/use-session"
 import { tell } from "../../../shell/tell"
 import type { LivePage } from "./page"
 import { type Sent, sentAtom, stageOf } from "./sent"

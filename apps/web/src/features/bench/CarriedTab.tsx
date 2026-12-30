@@ -9,7 +9,7 @@ import { type Carried, carriedAtom, carry, land, putBack, setGhost, onTornOff } 
 import { TabIcon, titleOf } from "./look"
 import { canTake, globalOf, sendTab } from "./send-tab"
 import { paramOf } from "./tab-menu"
-import { useGlobalHref } from "./use-global"
+import { useGlobalHref } from "./global-tabs"
 
 export const LOOKS = {
   room: "rounded-lg bg-primary/10 ring-1 ring-primary/30 ring-inset",

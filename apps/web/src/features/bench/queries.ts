@@ -1,4 +1,3 @@
-import { TAB_LIST_SINCE } from "@veynode/protocol"
 import { keepPreviousData, type Query, queryOptions } from "@tanstack/react-query"
 import {
   emptyTimeline,
@@ -78,10 +77,6 @@ export const appsQuery = (place: Place) =>
     queryFn: () => place.node.request("desktop/apps", {}),
     staleTime: 60_000,
   })
-
-/** The agents that can be named, with their models. */
-export const namedAgentsQuery = (place: Place) =>
-  queryOptions({ queryKey: ["named-agents", placeKey(place)], queryFn: () => place.node.request("agent/named", {}) })
 
 /** As an address for an `<img>`. Null: it has none. */
 export const appIconQuery = (place: Place, id: string) =>
@@ -182,13 +177,4 @@ export const taskDetailQuery = (sessionId: string, id: string, agent: number | u
     refetchInterval: runs ? LOOKS_MS : false,
     placeholderData: keepPreviousData,
     gcTime: 0,
-  })
-
-/** The tabs beside a session that need not be open here. Asked for each time: it is not told when they change. */
-export const tabsQuery = (place: Place, sessionId: string) =>
-  queryOptions({
-    queryKey: ["tabs", sessionId],
-    queryFn: () => place.node.request("bench/list", { sessionId }),
-    enabled: place.view.status === "online" && place.view.protocol >= TAB_LIST_SINCE,
-    staleTime: 0,
   })

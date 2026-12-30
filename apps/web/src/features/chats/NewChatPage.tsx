@@ -13,7 +13,8 @@ import {
 import { useAtom } from "jotai"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 
-import { madeId, useDraft, useNode, useNodes } from "../../data/node"
+import { madeId, useNode, useNodes } from "../../data/node"
+import { useDraft } from "../../data/use-session"
 import { type Place, placeKey } from "../../data/nodes"
 import { keepSent } from "../../data/pictures"
 import { AFTER_FIRST, NEW_CHAT, unsent, useUnsent } from "../../data/unsent"

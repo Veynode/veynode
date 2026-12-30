@@ -5,7 +5,7 @@ import { NavRow } from "../../shell/NavRow"
 import { tell } from "../../shell/tell"
 import { isIn, useDropZone } from "./carry"
 import { canTake, globalOf, sendTab } from "./send-tab"
-import { useGlobalCount, useGlobalHref } from "./use-global"
+import { useGlobalCount, useGlobalHref } from "./global-tabs"
 
 /** The row of the list that leads to the tabs that belong to no chat. A chat's tab can be dragged to it. */
 export function GlobalRow() {

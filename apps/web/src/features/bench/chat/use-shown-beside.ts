@@ -2,7 +2,7 @@ import type { ShownItem, Timeline } from "@veynode/chat/log"
 import { useMode, usePage } from "@veynode/navigation/react"
 import { useEffect, useEffectEvent, useRef } from "react"
 
-import { useOfSession } from "../../../data/node"
+import { useOfSession } from "../../../data/use-session"
 import { useAppNavigator } from "../../../navigation"
 import { cameUp, mayComeUp } from "./coming-up"
 

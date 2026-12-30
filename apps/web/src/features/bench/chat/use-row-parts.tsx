@@ -13,7 +13,8 @@ import { type Answer, mediaType, type Session, SIGN_IN_WAYS_SINCE } from "@veyno
 import { useCallback, useMemo } from "react"
 
 import { Disconnected } from "../../../data/link"
-import { useOfSession, usePlace } from "../../../data/node"
+import { usePlace } from "../../../data/node"
+import { useOfSession } from "../../../data/use-session"
 import { placeKey } from "../../../data/nodes"
 import { useComputerLook } from "../../../shell/ComputerIcon"
 import { useMode } from "@veynode/navigation/react"

@@ -1,7 +1,8 @@
 import { WatchedCard as Card } from "@veynode/chat"
 import { useAtomValue } from "jotai"
 
-import { useOfSession, usePlace } from "../../../data/node"
+import { usePlace } from "../../../data/node"
+import { useOfSession } from "../../../data/use-session"
 import { TabIcon, titleOf } from "../look"
 import { useBringTab, useOpenTab } from "../use-tabs"
 import { useIsUsed, watchedCardsAtom, type WatchedTab } from "./watched-cards"

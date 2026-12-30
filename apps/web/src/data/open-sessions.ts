@@ -1,6 +1,5 @@
 import {
   type Around,
-  type ComingPrompt,
   cutAfter,
   emptyTimeline,
   extend,
@@ -29,42 +28,7 @@ import { blocksOf, promptsIn, without } from "./coming"
 import type { KeptTalks } from "./kept-talks"
 import { Disconnected, isHidden } from "./link"
 import { isFurtherUp, openAt, placeOf } from "./reading"
-
-/** One session, for its page. */
-export type SessionView = {
-  timeline: Timeline
-  /** What the person has just sent and the timeline does not have yet (`withComing`). */
-  coming: ComingPrompt[]
-  state: SessionState
-  /** Its log is here. Until then the page does not know whether it is empty. */
-  loaded: boolean
-  /** Also what was said while nobody looked: not only what was here when it was left. */
-  current: boolean
-  /** What was said in it can be shown: its log is here, or what this browser kept of it while its computer is away. */
-  readable: boolean
-  /** The last entry that was there when the node was asked for them: what is new since the last visit is history too. */
-  history: number
-}
-
-const EMPTY_STATE: SessionState = {
-  starting: true,
-  config: [],
-  commands: [],
-  usage: null,
-  queue: [],
-  tasks: [],
-  notes: [],
-  bench: { tabs: [], canReopen: false },
-}
-export const notLoaded: SessionView = {
-  timeline: emptyTimeline,
-  coming: [],
-  state: EMPTY_STATE,
-  loaded: false,
-  current: false,
-  readable: false,
-  history: 0,
-}
+import { awake, EMPTY_STATE, notLoaded, type SessionView, UNSEEN_MS } from "./session-view"
 
 /**
  * So many sessions stay read when nobody looks at them, the ones left last: going back to one of them shows it at once.
@@ -87,14 +51,6 @@ const MOST_ITEMS = 800
 const MOST_AWAY = 5000
 /** Of these, on either side of the reader. More where all of them are only a few rows: what their list asks for. */
 const AROUND = MOST_AWAY / 2
-
-/**
- * What an agent does is drawn some fifteen times a second, and most of what a phone has to do meanwhile is that. This
- * often will do on a page under another one, and for a reader who does not see the end: for the bar at the side, and the
- * count of what is new. So it will in a page that the browser does not show. With the draw that shows it again it is up
- * to date.
- */
-export const UNSEEN_MS = 3000
 
 /** A page that is hidden for this long does without what is said, until it is seen. Who only glances away misses nothing. */
 const REST_MS = 5000
@@ -210,11 +166,6 @@ function inBounds(sessionId: string, opened: Opened, timeline: Timeline): Timeli
   return items.length > end ? cutAfter(timeline, end) : timeline
 }
 
-/** So many ms in which the page runs. One that the phone has stopped would find all of it over when it goes on. */
-export async function awake(ms: number): Promise<false> {
-  for (let left = ms; left > 0; left -= 500) await new Promise((resolve) => setTimeout(resolve, 500))
-  return false
-}
 /** A part of a log that could not be read is asked for again after so long, and each time after twice that, up to this. */
 const PART_MS = 1000
 const MOST_PART_MS = 30_000

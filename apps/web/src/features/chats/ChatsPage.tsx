@@ -121,7 +121,7 @@ export function ChatsPage() {
       {/* The first row sits level with the title of the page beside it. */}
       <SidebarContent className="pt-(--head) pb-(--foot) md:scroll-fade-t md:[--scroll-fade-reveal:1.5rem] md:[--scroll-fade-t-size:1.5rem]">
         {!phone && <SidebarGroup className="pt-1.5">{pages}</SidebarGroup>}
-        {phone && !start && places.length > 0 && <Computers places={places} />}
+        {phone && !start && places.length > 0 && <Computers places={places} marked />}
         {sessions.length > 0 ? (
           <SessionList />
         ) : start ? (

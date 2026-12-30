@@ -60,7 +60,20 @@
     white-space: nowrap;
   }
   [data-part="name"] {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     font-weight: 500;
+
+    > * {
+      flex: none;
+    }
+    > :last-child {
+      flex: 0 1 auto;
+      overflow: hidden;
+      min-width: 0;
+      text-overflow: ellipsis;
+    }
   }
   [data-part="status"] {
     color: var(--muted-foreground);

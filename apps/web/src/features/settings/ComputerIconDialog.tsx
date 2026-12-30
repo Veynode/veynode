@@ -25,7 +25,7 @@ export const ComputerIconDialog: OverlayComponent = ({ overlay }) => {
 function kindsOf({ view }: Place): Partial<Record<StickerKind, string>> {
   const system = view.system ?? "any"
   return {
-    apple: "Apple",
+    apple: "Mac",
     [`laptop-${system}`]: "Laptop with a mark",
     [`desktop-${system}`]: "Desktop with a mark",
     [`mini-${system}`]: "Mini computer with a mark",

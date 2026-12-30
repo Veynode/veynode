@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { defaultConfig } from "@veynode/protocol"
 
 import { nothingYet, type NodeView } from "../data/node-view"
-import { colorKeyOf, usualComputer } from "./ComputerIcon"
+import { colorKeysOf, usualComputer } from "./ComputerIcon"
 import { nextIndependentIcon } from "./IconChoice"
 
 const placeWith = (view: Partial<NodeView>, extra: { id?: string; device?: string; name?: string } = {}) => ({
@@ -25,13 +25,19 @@ test("usualComputer prefers specific Mac models unless cloud, else form with sys
   expect(usualComputer(placeWith({}))).toBe("desktop-any")
 })
 
-test("colorKeyOf prefers machineHash over account device id so colors survive re-adding", () => {
-  expect(colorKeyOf(placeWith({ machineHash: "abc123", device: "pub-1", name: "host-a" }, { device: "pub-1" }))).toBe(
+test("a color goes by the machine's fingerprint, unless two places have the same one", () => {
+  const added = placeWith({ machineHash: "abc123" }, { device: "pub-1" })
+  const clone = placeWith({ machineHash: "same" }, { device: "pub-2" })
+  const other = placeWith({ machineHash: "same" }, { device: "pub-3" })
+  const named = placeWith({ name: "host-a" }, { name: "Custom Name" })
+  const offline = placeWith({}, { name: "Offline Box" })
+  expect(colorKeysOf([added, clone, other, named, offline])).toEqual([
     "abc123",
-  )
-  expect(colorKeyOf(placeWith({ device: "pub-1", name: "host-a" }, { device: "pub-1" }))).toBe("pub-1")
-  expect(colorKeyOf(placeWith({ name: "host-a" }, { name: "Custom Name" }))).toBe("host-a")
-  expect(colorKeyOf(placeWith({}, { name: "Offline Box" }))).toBe("Offline Box")
+    "pub-2",
+    "pub-3",
+    "host-a",
+    "Offline Box",
+  ])
 })
 
 test("nextIndependentIcon stores shape and color overrides independently and resets cleanly to null", () => {

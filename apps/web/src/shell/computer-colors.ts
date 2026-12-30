@@ -14,13 +14,14 @@ function hash(text: string): number {
 
 /**
  * A color for each computer by its id, so that it is the same on every device. One that is taken goes on to the next
- * free one, as long as there are any. `chosen`: the person gave it that one.
+ * free one, as long as there are any. `chosen`: the person gave it that one, which one of the same id without a choice
+ * does not take from it.
  */
 export function colorsOf(computers: { id: string; chosen?: StickerColor | undefined }[]): Map<string, StickerColor> {
   const colors = new Map<string, StickerColor>()
   for (const { id, chosen } of computers) if (chosen) colors.set(id, chosen)
   const taken = new Set(colors.values())
-  const ids = computers.flatMap(({ id, chosen }) => (chosen ? [] : [id]))
+  const ids = computers.flatMap(({ id }) => (colors.has(id) ? [] : [id]))
   // In the same order everywhere: each device has the one the person sits at first.
   for (const id of ids.toSorted((a, b) => (a < b ? -1 : 1))) {
     const at = hash(id)

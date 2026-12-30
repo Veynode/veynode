@@ -15,21 +15,39 @@ export const usualComputer = ({ view: { system, form, macModel, hasDesktop } }: 
     ? macModel
     : `${form ?? (hasDesktop === false ? "server" : "desktop")}-${system ?? "any"}`
 
-/** Prefer the local OS machine fingerprint so colors survive remove/re-add and renames, falling back to account id/name. */
-export const colorKeyOf = ({ id, device, name, view }: Pick<Place, "id" | "device" | "name" | "view">) =>
-  view.machineHash || device || view.device || id || view.name || name
+type Keyed = Pick<Place, "id" | "device" | "name" | "view">
 
-const known = new WeakMap<Place[], Map<string, StickerColor>>()
+/**
+ * What the color of each goes by, in their order. The fingerprint of its system, so that it survives remove, re-add and
+ * renames. Cloned machines and two nodes on one have the same: those go by what the account knows them by.
+ */
+export function colorKeysOf(places: Keyed[]): string[] {
+  const seen = new Set<string>()
+  const shared = new Set<string>()
+  for (const { view } of places)
+    if (view.machineHash) (seen.has(view.machineHash) ? shared : seen).add(view.machineHash)
+  return places.map(({ id, device, name, view }) => {
+    const hash = view.machineHash && !shared.has(view.machineHash) ? view.machineHash : undefined
+    return hash || device || view.device || id || view.name || name
+  })
+}
+
+const chosenColor = ({ view }: Keyed) => lookOf(view.config.icon, undefined).color
+
+// By node: a place is another one whenever something of it changes, and one may still be drawn from before.
+const known = new WeakMap<Place[], Map<Place["node"], StickerColor>>()
 function colorOf(place: Place): StickerColor | undefined {
+  const chosen = chosenColor(place)
+  if (chosen) return chosen
   const { places } = nodes.view()
   let colors = known.get(places)
   if (!colors) {
-    colors = colorsOf(
-      places.map((one) => ({ id: colorKeyOf(one), chosen: lookOf(one.view.config.icon, usualComputer(one)).color })),
-    )
+    const keys = colorKeysOf(places)
+    const byKey = colorsOf(places.map((one, i) => ({ id: keys[i]!, chosen: chosenColor(one) })))
+    colors = new Map(places.map((one, i) => [one.node, byKey.get(keys[i]!)!]))
     known.set(places, colors)
   }
-  return colors.get(colorKeyOf(place)) ?? lookOf(place.view.config.icon, usualComputer(place)).color
+  return colors.get(place.node)
 }
 
 const paintOfLook = (sticker: StickerKind, color: StickerColor | undefined): string =>

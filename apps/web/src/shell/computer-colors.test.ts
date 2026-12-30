@@ -21,3 +21,8 @@ test("a chosen color stays, and no other computer gets it", () => {
   expect(colors.get("computer-0")).toBe(usual)
   expect([...colors.values()].filter((color) => color === usual)).toHaveLength(1)
 })
+
+test("one without a choice does not take the color from one of the same id that has one", () => {
+  const colors = colorsOf([{ id: "twin", chosen: colorChoices[11]! }, { id: "twin" }])
+  expect(colors.get("twin")).toBe(colorChoices[11]!)
+})

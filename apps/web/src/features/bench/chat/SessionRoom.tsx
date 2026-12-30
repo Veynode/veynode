@@ -68,7 +68,7 @@ import { FloatingWindow } from "./FloatingWindow"
 import { FindInstead, FindRoom } from "./FindRoom"
 import { backToComposer } from "./finding"
 import { Talk } from "./Talk"
-import { MentionIcon, mentionTintOf } from "./MentionIcon"
+import { MentionIcon, useMentionTint } from "./MentionIcon"
 import { computerToast } from "../../../shell/ComputerIcon"
 import { useOpenPicture } from "./PictureOverlay"
 import { SideChatNotice } from "./SideChatNotice"
@@ -145,12 +145,11 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
   const [shows, show] = useAtom(shownItemAtom)
   // A chat in a tab is beside the one of its session, and so is what it leads to.
   const beside = session.parentSessionId ?? sessionId
-  const { places } = useNodes()
   const drawMention = useCallback(
     (mention: Mention, size: number) => <MentionIcon mention={mention} beside={beside} size={size} />,
     [beside],
   )
-  const tintMention = useCallback((mention: Mention) => mentionTintOf(places, mention), [places])
+  const tintMention = useMentionTint()
   const takeBack = async (ids: string[]) => {
     const taken = await Promise.allSettled(ids.map((promptId) => there.unqueue(sessionId, promptId)))
     // The agent has read the others meanwhile.

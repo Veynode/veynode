@@ -526,9 +526,9 @@ export type NodeMessage =
       system?: DesktopSystem;
       /** Undefined from a node before 140. */
       form?: ComputerForm | undefined;
-      /** Specific Mac hardware model, when detected. Undefined from a node before 144. */
+      /** Specific Mac hardware model, when detected. Undefined from a node before 146. */
       macModel?: MacModel | undefined;
-      /** Irreversible local hash of this computer's stable machine ID, for consistent color assignment across re-adds. Undefined from a node before 144 or when unavailable. */
+      /** Irreversible local hash of this computer's stable machine ID, for consistent color assignment across re-adds. Undefined from a node before 146 or when unavailable. */
       machineHash?: string | undefined;
       /** Whether it has a desktop that `desktop/open` can show. */
       hasDesktop: boolean;

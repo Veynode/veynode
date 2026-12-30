@@ -54,10 +54,10 @@ export const COMPUTERS: typeof KINDS = {
   cloud: "Cloud",
 }
 
-/** Specific Apple Mac models folded under the Apple tile, expanded in a hover/tap variant tray. */
+/** Specific Apple Mac models folded under the Mac tile, expanded in a hover/tap variant tray. */
 export const COMPUTER_VARIANTS: Partial<Record<StickerKind, readonly IconVariant[]>> = {
   apple: [
-    { kind: "apple", name: "Apple", short: "Apple" },
+    { kind: "apple", name: "Mac", short: "Mac" },
     { kind: "macbook-pro", name: "MacBook Pro", short: "Pro" },
     { kind: "macbook-air", name: "MacBook Air", short: "Air" },
     { kind: "mac-mini", name: "Mac mini", short: "mini" },

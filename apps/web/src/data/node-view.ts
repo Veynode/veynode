@@ -64,9 +64,9 @@ export type NodeView = {
   /** Undefined until it said so, and from one before 0.2.0-beta.22. */
   system: DesktopSystem | undefined
   form: ComputerForm | undefined
-  /** Specific Mac hardware model, when detected. Undefined from one before 144. */
+  /** Specific Mac hardware model, when detected. Undefined from one before 146. */
   macModel: MacModel | undefined
-  /** Irreversible local hash of this computer's stable machine ID. Undefined from one before 144. */
+  /** Irreversible local hash of this computer's stable machine ID. Undefined from one before 146. */
   machineHash: string | undefined
   /** Undefined until it said so. */
   hasDesktop: boolean | undefined

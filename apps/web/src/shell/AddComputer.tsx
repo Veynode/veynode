@@ -225,7 +225,7 @@ function Look({ look, onChange }: { look: ComputerLook; onChange: (look: Compute
       <CollapsibleContent>
         <IconChoice
           icon={look.icon}
-          kinds={{ apple: "Apple", ...COMPUTERS }}
+          kinds={{ apple: "Mac", ...COMPUTERS }}
           variants={COMPUTER_VARIANTS}
           usual="desktop-any"
           usualVaries

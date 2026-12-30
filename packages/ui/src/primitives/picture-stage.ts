@@ -197,6 +197,7 @@ export class PictureStage {
   #spot: Spot | undefined
   #hidden: HTMLElement | undefined
   #leaving = false
+  #carried = false
   #closer = false
   /** The picture that is where it is at first. Before its size is known that cannot be said. */
   #placed: string | undefined
@@ -352,6 +353,8 @@ export class PictureStage {
   /** From its place on the page, when it is in sight. */
   open(): void {
     this.#leaving = false
+    this.#carried = false
+    delete this.options.root.dataset.carried
     this.#measure()
     for (const track of [this.#row, this.#pull, this.#away]) track.set(0)
     this.#place()
@@ -365,10 +368,15 @@ export class PictureStage {
     this.#run()
   }
 
-  /** Back to its place, or off the stage when that is out of sight. */
-  leave(): void {
+  /**
+   * Back to its place, or off the stage when that is out of sight. `carried`: a copy goes on from where the picture is,
+   * so that it stays there and is gone.
+   */
+  leave(carried = false): void {
     if (this.#leaving) return
     this.#leaving = true
+    this.#carried = carried
+    if (carried) this.options.root.dataset.carried = ""
     this.#pointers.clear()
     this.#mode = "none"
     this.#compares = false
@@ -376,6 +384,12 @@ export class PictureStage {
     clearTimeout(this.#tap?.timer)
     for (const track of [this.#scale, this.#x, this.#y]) track.set(track.at)
     this.#row.spring(0, PACE.turn)
+    if (carried) {
+      this.#hide(undefined)
+      this.#spot = undefined
+      this.#away.spring(1, PACE.fly)
+      return this.#run()
+    }
     this.#spot = this.#fitOf(this.#id) && this.#spotOf(this.#id)
     const pulled = this.#pull.at
     // On with the speed of the finger, for a little, or right off the stage.
@@ -1233,7 +1247,10 @@ export class PictureStage {
     y += this.#pull.at + this.#lag.pull.at
     img.style.clipPath = ""
     img.style.opacity = ""
-    if (away > 0 && spot) {
+    if (this.#carried) {
+      // The copy lies over it at first, and may take a frame or two to be there.
+      img.style.opacity = String(Math.max(0, 1 - away * 3))
+    } else if (away > 0 && spot) {
       const there = Math.max(spot.width / fit.width, spot.height / fit.height)
       const cut = { x: fit.width - spot.width / there, y: fit.height - spot.height / there }
       const [left, top] = [cut.x * spot.part.x, cut.y * spot.part.y]

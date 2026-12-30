@@ -158,6 +158,10 @@ export async function flyIn(chat: string, one: Attachment, from: AddedFrom | und
     const corner = picture ? getComputedStyle(place).borderRadius : what.style.borderRadius
     if (picture) what.style.objectPosition = there.objectPosition
     const { style } = what
+    // It is its middle that goes: by a corner, what shrinks from the whole screen would swing out to that side first.
+    style.left = `${parseFloat(style.left) + parseFloat(style.width) / 2}px`
+    style.top = `${parseFloat(style.top) + parseFloat(style.height) / 2}px`
+    style.translate = "-50% -50%"
     const go = (names: ("left" | "top" | "width" | "height" | "borderRadius")[], to: string[], easing: string) =>
       what!.animate(Object.fromEntries(names.map((name, i) => [name, [style[name], to[i]!]])), {
         ...{ duration: ms, easing, fill: "forwards" },
@@ -165,8 +169,8 @@ export async function flyIn(chat: string, one: Attachment, from: AddedFrom | und
     // Apart, so that it goes in a curve: first it gets small, and then it falls into its place.
     await Promise.all([
       go(["width", "height", "borderRadius"], [`${box.width}px`, `${box.height}px`, corner], CURVES.size),
-      go(["left"], [`${box.x}px`], CURVES.left),
-      go(["top"], [`${box.y}px`], CURVES.top),
+      go(["left"], [`${box.x + box.width / 2}px`], CURVES.left),
+      go(["top"], [`${box.y + box.height / 2}px`], CURVES.top),
     ])
   } finally {
     landing?.arrive()

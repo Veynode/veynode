@@ -28,12 +28,14 @@ const clears = new Set<() => void>()
 export type AddedFrom =
   | { x: number; y: number }
   | { x: number; y: number; width: number; height: number; phone?: "leads" | "under" }
-type OnAdded = (chat: string, one: Attachment, from: AddedFrom | undefined) => void
+/** True: it carries the thing off from where it was, such as by flying a copy of it to the composer. */
+type OnAdded = (chat: string, one: Attachment, from: AddedFrom | undefined) => boolean
 const listeners = new Set<OnAdded>()
 
-/** Tells of the first: a long picture is several. */
-function added(chat: string, [one]: Attachment[], from: AddedFrom | undefined): void {
-  if (one && unsent.of(chat).attached.includes(one)) for (const listener of listeners) listener(chat, one, from)
+/** Tells of the first: a long picture is several. True if one of those told carries it off. */
+function added(chat: string, [one]: Attachment[], from: AddedFrom | undefined): boolean {
+  if (!one || !unsent.of(chat).attached.includes(one)) return false
+  return [...listeners].map((listener) => listener(chat, one, from)).includes(true)
 }
 
 /** Also for a page that is gone: a file is read, or a message comes back, after the person has left. */
@@ -80,11 +82,11 @@ export const unsent = {
     if (!isThere) unsent.addAll(chat, [attachPath(path)])
   },
 
-  /** What was made here, such as a picture of a screen, goes along with the next words. */
-  async addMade(chat: string, file: File, from?: AddedFrom): Promise<void> {
+  /** What was made here, such as a picture of a screen, goes along with the next words. True: it flies there. */
+  async addMade(chat: string, file: File, from?: AddedFrom): Promise<boolean> {
     const made = attach(file)
     await unsent.addComing(chat, file.name, made)
-    added(chat, await made, from)
+    return added(chat, await made, from)
   },
 
   /**

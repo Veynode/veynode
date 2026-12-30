@@ -304,11 +304,7 @@ function Part({ part: { name, tokens, items, color }, size }: { part: ContextPar
     <>
       <span aria-hidden="true" className="size-2.5 flex-none rounded-[3px]" style={{ background: color }} />
       <span className="min-w-0 truncate">{name}</span>
-      {items.length > 0 && (
-        <ChevronDownIcon
-          className={`size-3.5 flex-none text-muted-foreground transition-transform ${open ? "" : "-rotate-90"}`}
-        />
-      )}
+      {items.length > 0 && <ChevronDownIcon data-chevron className="size-3.5 flex-none text-muted-foreground" />}
       <span className="ml-auto text-muted-foreground tabular-nums">{compact.format(tokens)}</span>
       <span className="w-11 flex-none text-right tabular-nums">{percent.format(part(tokens, size))}</span>
     </>
@@ -317,7 +313,13 @@ function Part({ part: { name, tokens, items, color }, size }: { part: ContextPar
   if (items.length === 0) return <li className={row}>{line}</li>
   return (
     <li>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`${row} text-left`}>
+      <button
+        type="button"
+        aria-expanded={open}
+        data-panel-open={open || undefined}
+        onClick={() => setOpen(!open)}
+        className={`${row} text-left`}
+      >
         {line}
       </button>
       {open && (

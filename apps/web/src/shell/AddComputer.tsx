@@ -162,9 +162,9 @@ export function AddComputer() {
       )}
       {hasLine && (
         <Collapsible>
-          <CollapsibleTrigger render={<Button variant="ghost" className="group w-full text-muted-foreground" />}>
+          <CollapsibleTrigger render={<Button variant="ghost" className="w-full text-muted-foreground" />}>
             Options
-            <ChevronDownIcon className="transition-transform group-aria-expanded:rotate-180" />
+            <ChevronDownIcon data-chevron />
           </CollapsibleTrigger>
           <CollapsibleContent>
             <div className="flex flex-col gap-3 pt-3">

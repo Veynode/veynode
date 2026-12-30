@@ -480,10 +480,11 @@ function LongSection<T>({ title, most, items, keyOf, row = "line", more, end, ch
       size="sm"
       className={`${isUnder ? "-ml-3" : end ? "" : "-mr-3"} font-normal text-muted-foreground not-hover:aria-expanded:bg-transparent aria-expanded:text-muted-foreground ${buttonLook}`}
       aria-expanded={all}
+      data-panel-open={all || undefined}
       onClick={toggle}
     >
       {more ?? (all ? "Show less" : isUnder ? `Show ${items.length - most} more` : "Show more")}
-      {more && <ChevronDownIcon className={`size-3.5 transition-transform ${all ? "" : "-rotate-90"}`} />}
+      {more && <ChevronDownIcon data-chevron className="size-3.5" />}
     </Button>
   )
   return (

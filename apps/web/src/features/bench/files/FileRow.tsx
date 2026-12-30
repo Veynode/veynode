@@ -1,5 +1,5 @@
 import { Button, fileSticker, Sticker } from "@veynode/ui"
-import { ChevronRightIcon } from "lucide-react"
+import { ChevronDownIcon } from "lucide-react"
 import type { PointerEvent, ReactNode } from "react"
 
 import type { Mark } from "./tree"
@@ -55,6 +55,7 @@ export function FileRow(props: FileRowProps) {
       variant="ghost"
       title={path}
       aria-expanded={folder ? open : undefined}
+      data-panel-open={(folder && open) || undefined}
       aria-current={chosen || undefined}
       className="h-8 w-full justify-start gap-2 pr-2.5 font-normal not-hover:aria-expanded:bg-transparent aria-[current]:bg-muted md:pointer-coarse:h-10 max-md:h-11 max-md:text-base"
       style={{ paddingLeft: 8 + STEP * (depth ?? 0) }}
@@ -64,9 +65,7 @@ export function FileRow(props: FileRowProps) {
       {/* In the tree the files stand under the folders. */}
       {depth !== undefined && (
         <span className="-mr-1 grid size-3.5 flex-none place-items-center text-muted-foreground">
-          {folder && (
-            <ChevronRightIcon className="size-3.5 transition-[rotate] duration-150 in-aria-expanded:rotate-90" />
-          )}
+          {folder && <ChevronDownIcon data-chevron className="size-3.5" />}
         </span>
       )}
       <Sticker

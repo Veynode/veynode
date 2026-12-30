@@ -42,7 +42,7 @@ export function SentTextPart({ id, name, app, as, sticker, detail, text, picture
         {picture}
         <CollapsibleTrigger
           tabIndex={-1}
-          className="group/sent flex min-w-0 flex-1 items-center justify-between gap-2 pr-3 text-left outline-none"
+          className="flex min-w-0 flex-1 items-center justify-between gap-2 pr-3 text-left outline-none"
         >
           <AttachedFile
             name={name}
@@ -51,7 +51,7 @@ export function SentTextPart({ id, name, app, as, sticker, detail, text, picture
             sticker={picture ? null : sticker}
             className="py-2 pl-2.5"
           />
-          <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground transition-transform group-data-panel-open/sent:rotate-180" />
+          <ChevronDownIcon data-chevron className="size-4 shrink-0 text-muted-foreground" />
         </CollapsibleTrigger>
       </div>
       <CollapsibleContent>

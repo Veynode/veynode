@@ -54,21 +54,22 @@ export const COMPUTERS: typeof KINDS = {
   cloud: "Cloud",
 }
 
-/** Specific Apple Mac models folded under the Mac tile, expanded in a hover/tap variant tray. */
+/** The shapes of a Mac, folded under the Mac tile. Described, not named after Apple's products. */
 export const COMPUTER_VARIANTS: Partial<Record<StickerKind, readonly IconVariant[]>> = {
   apple: [
-    { kind: "apple", name: "Mac", short: "Mac" },
-    { kind: "macbook-pro", name: "MacBook Pro", short: "Pro" },
-    { kind: "macbook-air", name: "MacBook Air", short: "Air" },
-    { kind: "mac-mini", name: "Mac mini", short: "mini" },
-    { kind: "mac-studio", name: "Mac Studio", short: "Studio" },
+    { kind: "apple", name: "Mac" },
+    { kind: "macbook-pro", name: "Mac laptop" },
+    { kind: "macbook-air", name: "Thin Mac laptop" },
+    { kind: "mac-mini", name: "Small Mac" },
+    { kind: "mac-studio", name: "Tall small Mac" },
   ],
 }
 
 /**
  * Computes the stored `ChosenIcon` (or `null` for default) when a user picks a shape or color independently.
  * Leaving `kind` empty (`""`) keeps the auto-detected shape while overriding only color; leaving `color` undefined
- * keeps the auto-assigned color while overriding only shape.
+ * keeps the auto-assigned color while overriding only shape. Picking the automatic shape or color clears that choice.
+ * Where the automatic one is not known (`usualVaries`), picking the chosen one again does.
  */
 export function nextIndependentIcon(
   current: ChosenIcon | undefined,
@@ -81,9 +82,14 @@ export function nextIndependentIcon(
     current?.color && Object.hasOwn(paints, current.color) ? (current.color as StickerColor) : undefined
   let nextKind = "kind" in change ? change.kind : knownKind
   let nextColor = "color" in change ? change.color : knownColor
-  if (!defaults.usualVaries && nextKind === defaults.usual) nextKind = undefined
-  if (!defaults.usualVaries && defaults.usualColor !== undefined && nextColor === defaults.usualColor)
-    nextColor = undefined
+  if (defaults.usualVaries) {
+    if ("kind" in change && change.kind === knownKind) nextKind = undefined
+    if ("color" in change && change.color === knownColor) nextColor = undefined
+  } else {
+    if (nextKind === defaults.usual) nextKind = undefined
+    // Only a picked color: a chosen one stays as the shape changes, though it is the automatic one just now.
+    if ("color" in change && nextColor === defaults.usualColor) nextColor = undefined
+  }
   if (nextKind === undefined && nextColor === undefined) return null
   return { kind: nextKind ?? "", ...(nextColor !== undefined && { color: nextColor }) }
 }
@@ -91,7 +97,7 @@ export function nextIndependentIcon(
 /**
  * An icon to choose, and its color. `usual` is the one without a choice, which is told as null: undefined where that is
  * no sticker, but an agent's mark, which has no color to choose. `usualVaries`: it is another one elsewhere, so that
- * choosing it is a choice too. `usualColor`: of whatever is chosen, until its color is too. `independent`: shape and
+ * choosing it is a choice too. `usualColor`: the one without a chosen color, never the chosen one. `independent`: shape and
  * color override defaults independently.
  */
 export function IconChoice(props: {
@@ -122,7 +128,7 @@ export function IconChoice(props: {
     else if (kind !== undefined) onChoose(kind === usual && !each && !usualVaries ? null : { kind, color: each })
   }
 
-  const isDefault = independent ? !chosenKind && !chosenColor : usualVaries ? !props.icon : kind === usual && !color
+  const isDefault = usualVaries ? !props.icon : kind === usual && !color
   const activeKind = usualVaries && independent ? chosenKind : kind
   const shownColor =
     usualVaries && independent ? chosenColor : kind !== undefined ? (color ?? defaultColor[kind]) : undefined
@@ -166,9 +172,12 @@ export function IconChoice(props: {
           </Choice>
         ))}
       </Grid>
-      <Button variant="secondary" disabled={isDefault} onClick={() => onChoose(null)}>
-        Use the default icon
-      </Button>
+      {/* An independent choice goes back by picking the automatic shape and color. */}
+      {!independent && (
+        <Button variant="secondary" disabled={isDefault} onClick={() => onChoose(null)}>
+          Use the default icon
+        </Button>
+      )}
     </div>
   )
 }

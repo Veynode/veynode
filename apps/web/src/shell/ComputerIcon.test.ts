@@ -2,7 +2,8 @@ import { expect, test } from "bun:test"
 import { defaultConfig } from "@veynode/protocol"
 
 import { nothingYet, type NodeView } from "../data/node-view"
-import { colorKeysOf, usualComputer } from "./ComputerIcon"
+import type { Place } from "../data/nodes"
+import { colorKeysOf, colorsFor, computerToast, usualComputer } from "./ComputerIcon"
 import { nextIndependentIcon } from "./IconChoice"
 
 const placeWith = (view: Partial<NodeView>, extra: { id?: string; device?: string; name?: string } = {}) => ({
@@ -62,4 +63,35 @@ test("nextIndependentIcon stores shape and color overrides independently and res
   expect(nextIndependentIcon(undefined, { kind: "mac-studio" }, { usual: "desktop-any", usualVaries: true })).toEqual({
     kind: "mac-studio",
   })
+})
+
+test("a chosen color stays as the shape changes and as it is picked again", () => {
+  const icon = { kind: "", color: "pink" }
+  const places = [placeWith({ config: { ...defaultConfig, icon } }, { id: "one" })]
+  const [usualColor] = colorsFor(places, () => true)
+  expect(usualColor).not.toBe("pink")
+  const defaults = { usual: "desktop-mac" as const, usualColor }
+
+  expect(nextIndependentIcon(icon, { kind: "vm" }, defaults)).toEqual({ kind: "vm", color: "pink" })
+  expect(nextIndependentIcon(icon, { color: "pink" }, defaults)).toEqual(icon)
+  expect(nextIndependentIcon(icon, { color: usualColor }, defaults)).toBeNull()
+  // Also one that it would have by itself just now.
+  const same = { kind: "", color: usualColor! }
+  expect(nextIndependentIcon(same, { kind: "vm" }, defaults)).toEqual({ kind: "vm", color: usualColor })
+  // Picking the automatic one takes the choice back.
+  expect(nextIndependentIcon(same, { color: usualColor }, defaults)).toBeNull()
+})
+
+test("where the automatic icon is not known yet, picking the chosen shape or color again takes it back", () => {
+  const defaults = { usual: "desktop-any" as const, usualVaries: true }
+  const icon = { kind: "vm", color: "pink" }
+  expect(nextIndependentIcon(icon, { kind: "vm" }, defaults)).toEqual({ kind: "", color: "pink" })
+  expect(nextIndependentIcon(icon, { color: "pink" }, defaults)).toEqual({ kind: "vm" })
+  expect(nextIndependentIcon({ kind: "vm" }, { kind: "vm" }, defaults)).toBeNull()
+})
+
+test("a toast about a computer shows the picture it was given", () => {
+  const icon = { kind: "rocket", color: "pink" }
+  const place = placeWith({ config: { ...defaultConfig, icon } }) as unknown as Place
+  expect(computerToast(place)).toEqual({ sticker: "rocket", color: "pink" })
 })

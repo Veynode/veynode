@@ -6,9 +6,6 @@ import type { Place } from "../data/nodes"
 import { colorsOf } from "./computer-colors"
 import { lookOf } from "./look"
 
-const TOAST_COMPUTER =
-  /^(apple|macbook-(pro|air)|mac-(mini|studio)|cloud|laptop|monitor|mini|server|vm|(laptop|desktop|mini|server|cloud)-(mac|windows|linux|any))$/
-
 /** Without a choice a computer looks like its specific Mac model, or its form with the mark of its system. */
 export const usualComputer = ({ view: { system, form, macModel, hasDesktop } }: Pick<Place, "view">): StickerKind =>
   form !== "cloud" && macModel
@@ -34,6 +31,14 @@ export function colorKeysOf(places: Keyed[]): string[] {
 
 const chosenColor = ({ view }: Keyed) => lookOf(view.config.icon, undefined).color
 
+/** The color of each. `without`: that one's choice does not count, which gives the color it has by itself. */
+export function colorsFor<P extends Keyed>(places: P[], without?: (place: P) => boolean): StickerColor[] {
+  const keys = colorKeysOf(places)
+  const chosen = places.map((one) => (without?.(one) ? undefined : chosenColor(one)))
+  const byKey = colorsOf(places.map((_, i) => ({ id: keys[i]!, chosen: chosen[i] })))
+  return places.map((_, i) => chosen[i] ?? byKey.get(keys[i]!)!)
+}
+
 // By node: a place is another one whenever something of it changes, and one may still be drawn from before.
 const known = new WeakMap<Place[], Map<Place["node"], StickerColor>>()
 function colorOf(place: Place): StickerColor | undefined {
@@ -42,9 +47,8 @@ function colorOf(place: Place): StickerColor | undefined {
   const { places } = nodes.view()
   let colors = known.get(places)
   if (!colors) {
-    const keys = colorKeysOf(places)
-    const byKey = colorsOf(places.map((one, i) => ({ id: keys[i]!, chosen: chosenColor(one) })))
-    colors = new Map(places.map((one, i) => [one.node, byKey.get(keys[i]!)!]))
+    const each = colorsFor(places)
+    colors = new Map(places.map((one, i) => [one.node, each[i]!]))
     known.set(places, colors)
   }
   return colors.get(place.node)
@@ -53,14 +57,21 @@ function colorOf(place: Place): StickerColor | undefined {
 const paintOfLook = (sticker: StickerKind, color: StickerColor | undefined): string =>
   paints[color ?? defaultColor[sticker]][0]
 
-const toastOfLook = (sticker: StickerKind, color: StickerColor | undefined) => ({
-  sticker: (TOAST_COMPUTER.test(sticker) ? sticker : "desktop-any") as Thing,
-  color,
-})
+// Whatever it was given to look like is one of the things a toast can be about.
+const toastOfLook = (sticker: StickerKind, color: StickerColor | undefined) => ({ sticker: sticker as Thing, color })
 
 /** The color a computer has now: the one the person chose, or else one assigned from its stable machine fingerprint. */
-export function useComputerColor(place: Place): StickerColor | undefined {
+function useComputerColor(place: Place): StickerColor | undefined {
   const read = () => colorOf(place)
+  return useSyncExternalStore(nodes.subscribe, read, read)
+}
+
+/** The color it would have without a choice of its own. */
+export function useUsualComputerColor(place: Place): StickerColor | undefined {
+  const read = () => {
+    const { places } = nodes.view()
+    return colorsFor(places, (one) => one.node === place.node)[places.findIndex((one) => one.node === place.node)]
+  }
   return useSyncExternalStore(nodes.subscribe, read, read)
 }
 

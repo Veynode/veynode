@@ -3,15 +3,24 @@ import { Toast } from "@base-ui/react/toast"
 type ComputerFormThing = "laptop" | "desktop" | "mini" | "server" | "cloud"
 type ComputerSystemThing = "mac" | "windows" | "linux" | "any"
 
-/** The things a toast can be about, each the name of a sticker. */
+/** The things a toast can be about, each the name of a sticker. A computer may have been given any of an icon's. */
 export type Thing =
   | `${ComputerFormThing}-${ComputerSystemThing}`
   | "apple"
   | "archive"
+  | "book"
+  | "bug"
+  | "calendar"
   | "cards"
+  | "chart"
   | "cloud"
+  | "cpu"
   | "doc"
+  | "film"
+  | "flask"
   | "folder"
+  | "gamepad"
+  | "gauge"
   | "laptop"
   | "mac-mini"
   | "mac-studio"
@@ -19,10 +28,16 @@ export type Thing =
   | "macbook-pro"
   | "mini"
   | "monitor"
+  | "palette"
+  | "phone"
   | "picture"
+  | "rocket"
   | "server"
+  | "shield"
+  | "table"
   | "terminal"
   | "vm"
+  | "wrench"
 
 /** Sticker color names that a toast's sticker may carry. */
 export type ThingColor =

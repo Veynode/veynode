@@ -9,10 +9,10 @@ import {
 } from "@veynode/ui"
 import { useState } from "react"
 
-export type IconVariant = { kind: StickerKind; name: string; short: string }
+export type IconVariant = { kind: StickerKind; name: string }
 
 /**
- * An icon slot that folds related hardware variants (e.g. Apple Mac models) into a floating tray opened on hover or tap.
+ * An icon slot that folds related hardware variants (e.g. the shapes of a Mac) into a floating tray opened on hover or tap.
  * When one of the variants is active, its sticker is shown directly in the slot.
  */
 export function IconVariantChoice(props: {
@@ -38,7 +38,7 @@ export function IconVariantChoice(props: {
             variant="ghost"
             aria-label={`${label} variants`}
             aria-pressed={active !== undefined}
-            title={`${label} — hover or click for models`}
+            title={`${label} — hover or click for more`}
             className="relative px-0 [--control:48px] aria-pressed:bg-foreground/12"
           />
         }
@@ -50,7 +50,7 @@ export function IconVariantChoice(props: {
         />
       </PopoverTrigger>
       <PopoverContent side="bottom" align="start" sideOffset={6} className="w-auto rounded-2xl p-1.5">
-        <div role="group" aria-label={`${props.name} models`} className="flex items-center gap-1">
+        <div role="group" aria-label={`${props.name} shapes`} className="flex items-center gap-1">
           {props.group.map((item) => (
             <Button
               key={item.kind}
@@ -62,10 +62,9 @@ export function IconVariantChoice(props: {
                 props.onPick(item.kind)
                 setOpen(false)
               }}
-              className="h-auto! min-w-13 flex-col gap-1 rounded-xl! px-2 py-2 [--control:auto] aria-pressed:bg-foreground/12"
+              className="px-0 [--control:48px] aria-pressed:bg-foreground/12"
             >
               <Sticker kind={item.kind} color={props.color} size={32} />
-              <span className="text-[11px] leading-none font-medium text-muted-foreground">{item.short}</span>
             </Button>
           ))}
         </div>

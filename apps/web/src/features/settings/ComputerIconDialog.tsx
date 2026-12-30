@@ -4,7 +4,7 @@ import { DialogSubject, type StickerKind } from "@veynode/ui"
 
 import type { Place } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
-import { ComputerIcon, useComputerColor, usualComputer } from "../../shell/ComputerIcon"
+import { ComputerIcon, usualComputer, useUsualComputerColor } from "../../shell/ComputerIcon"
 import { COMPUTER_VARIANTS, COMPUTERS, IconChoice } from "../../shell/IconChoice"
 import { Missing } from "../../shell/Missing"
 import { usePlaceOf } from "../../shell/use-place-of"
@@ -44,7 +44,7 @@ function Choice({ place }: { place: Place }) {
       kinds={kindsOf(place)}
       variants={COMPUTER_VARIANTS}
       usual={usualComputer(place)}
-      usualColor={useComputerColor(place)}
+      usualColor={useUsualComputerColor(place)}
       independent
       onChoose={(icon) => set.mutate({ icon })}
     />

@@ -271,6 +271,15 @@ type AddSheetProps = {
   onConfigure: OnConfigure
 }
 
+/** In the sheet the rows are tall, and their icons are drawn larger. */
+const withLargeIcons = (rows: Rows): Rows => ({
+  ...rows,
+  choices: rows.choices.map((choice) => ({
+    ...choice,
+    icon: <span data-slot="mention-row-icon">{choice.icon}</span>,
+  })),
+})
+
 /** The same for a finger. What is long has a page of its own, with all of the sheet for it. */
 function AddSheet(props: SharedProps & AddSheetProps) {
   const {
@@ -321,12 +330,10 @@ function AddSheet(props: SharedProps & AddSheetProps) {
           mention: {
             title: MENTION,
             tall: isLong(mentions),
-            content: (close) =>
-              isLong(mentions) ? (
-                <SearchedRows {...closing(mentions, close)} {...MENTION_SEARCH} />
-              ) : (
-                <ChoiceRows {...closing(mentions, close)} />
-              ),
+            content: (close) => {
+              const rows = closing(withLargeIcons(mentions), close)
+              return isLong(mentions) ? <SearchedRows {...rows} {...MENTION_SEARCH} /> : <ChoiceRows {...rows} />
+            },
           },
         }),
         ...(searched && {

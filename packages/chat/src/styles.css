@@ -2428,6 +2428,23 @@ button[data-slot="workflow-agent"] {
     background: var(--accent);
   }
 }
+/* What can be named, in the sheet of the +. */
+[data-slot="mention-row-icon"] {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+
+  /* Over the size that the icon was asked for. A sticker has a rim around its drawing, and gets more. */
+  > * {
+    width: 26px !important;
+    height: 26px !important;
+  }
+  > :is([data-sticker], img) {
+    width: 32px !important;
+    height: 32px !important;
+  }
+}
 /* What is written there is a command for the shell. */
 [data-shell] [data-slot="composer-editor"] {
   font-family: var(--font-mono);

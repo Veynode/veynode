@@ -115,7 +115,16 @@ export function SessionPage() {
           {/* What it has is behind the title there. */}
           {!phone && (
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="More" />}>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="hover:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent"
+                    aria-label="More"
+                  />
+                }
+              >
                 <EllipsisIcon />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">

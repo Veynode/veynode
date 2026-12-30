@@ -2782,6 +2782,24 @@ describe("drawn by the browser", () => {
       expect(await wait()).toBeCloseTo(before);
     });
 
+    test("an editor with text is not looked at before the tap has put its caret", async () => {
+      const { rows } = await known();
+      const area = scroller(rows.ownerDocument.body, { top: 0, bottom: 714, clientHeight: 714, scrollHeight: 3000 });
+      area.setAttribute("data-keyboard-text", "");
+      const editor = document.createElement("textarea");
+      editor.value = "Tide";
+      rects.set(editor, { top: 600, bottom: 660 });
+      area.append(editor);
+      // A look at the way up scrolls what the field is in, and back again.
+      const written: number[] = [];
+      let top = 0;
+      Object.defineProperty(area, "scrollTop", { get: () => top, set: (to: number) => void written.push((top = to)) });
+      area.scrollBy = ((by: ScrollToOptions) => void written.push(by.top ?? 0)) as typeof area.scrollBy;
+      editor.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", pointerId: 1 }));
+      advance(32);
+      expect(written).toEqual([]);
+    });
+
     test("no keyboard comes, as with one on the table: the page goes back, and waits the next time", async () => {
       const { field, room } = await known();
       tap(field);

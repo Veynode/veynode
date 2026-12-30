@@ -21,6 +21,7 @@ import { VirtualList, type VirtualListHandle, type VirtualListPosition } from "@
 import { CodeIcon, EyeIcon, PencilIcon } from "lucide-react"
 import { lazy, type RefObject, Suspense, useEffect, useMemo, useRef, useState } from "react"
 
+import { asWritten } from "../../../data/file-drafts"
 import { useEditorTheme } from "../../../shell/editor-theme"
 import { useFinder } from "../../../shell/finders"
 import { useFocusesUnasked } from "../../../shell/keys-free"
@@ -75,6 +76,8 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
   /** Also without a draft, as right after Save. */
   const [writes, setWrites] = useKept(`writes ${id} ${isTab}`, editing?.draft !== undefined && !pointed)
   const isWritten = writes && editing !== undefined
+  /** As the field has it. A place in it is one in this, also with CRLF in the file. */
+  const typed = isWritten ? asWritten(text) : text
   const compares = editing?.compares === true
   const isDirty = editing?.draft !== undefined
   const field = useRef<CodeField>(null)
@@ -143,6 +146,7 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
       <FileBar
         {...file}
         end={undefined}
+        isWritten={isEdited}
         mark={
           editing?.draft && (
             <button
@@ -227,7 +231,7 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
           // It keeps what can be undone while the changes or the preview are looked at.
           <div className={compares || !isEdited ? "hidden" : "contents"}>
             <EditFile
-              {...{ path, text, field, lines: desk, ...written }}
+              {...{ path, text: typed, field, lines: desk, ...written }}
               onLine={() => {
                 setFinds(undefined)
                 setAsksLine(true)
@@ -290,7 +294,7 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
               else if (field.current) {
                 // It goes on from what was found.
                 if (at) {
-                  const from = text.split("\n", at.line - 1).reduce((sum, line) => sum + line.length + 1, at.from)
+                  const from = typed.split("\n", at.line - 1).reduce((sum, line) => sum + line.length + 1, at.from)
                   field.current.setSelectionRange(from, from)
                 }
                 field.current.focus({ preventScroll: true })

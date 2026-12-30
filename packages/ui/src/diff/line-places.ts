@@ -53,6 +53,8 @@ export function useLinePlaces(lines: readonly string[], among: RefObject<HTMLEle
   /** The heights of the lines that break, for one width. */
   const known = useRef(new Map<string, number>())
   const [asked, setAsked] = useState(0)
+  /** The places given last. */
+  const last = useRef<Float64Array>(undefined)
 
   const { places, unknown } = useMemo(() => {
     // It is what `known` has that is another one then.
@@ -65,7 +67,10 @@ export function useLinePlaces(lines: readonly string[], among: RefObject<HTMLEle
       if (by && !(line.length * by.letter <= by.room && NARROW.test(line) && lengthOf(line) * by.letter <= by.room)) {
         const read = known.current.get(line)
         if (read === undefined) unknown.add(line)
-        own = read ?? height * Math.ceil((line.length * by.letter) / by.room)
+        // Until it is asked it is never lower than what was there: lower for a moment, and a text scrolled to its
+        // end would be pulled down with it.
+        const was = last.current && i + 1 < last.current.length ? last.current[i + 1]! - last.current[i]! : 0
+        own = read ?? Math.max(was, height * Math.ceil((line.length * by.letter) / by.room))
       }
       places[i + 1] = places[i]! + own
     }
@@ -96,6 +101,9 @@ export function useLinePlaces(lines: readonly string[], among: RefObject<HTMLEle
   }, [among, look])
 
   useLayoutEffect(() => {
+    last.current = places
+  }, [places])
+  useLayoutEffect(() => {
     if (unknown.size === 0 || !among.current) return
     const texts = [...unknown]
     const drawn = texts.map((text) => lineOf(text).line)
@@ -119,4 +127,16 @@ export function lineAt(places: Float64Array, px: number): number {
     else to = middle - 1
   }
   return Math.max(0, from)
+}
+
+/** Which line one is, from 0, once the text is another one: as far as what is before or after it is still the same. */
+export function movedLine(before: readonly string[], now: readonly string[], line: number): number {
+  const least = Math.min(before.length, now.length)
+  let start = 0
+  while (start < least && before[start] === now[start]) start++
+  if (line < start) return line
+  let end = 0
+  while (end < least - start && before[before.length - 1 - end] === now[now.length - 1 - end]) end++
+  const moved = line >= before.length - end ? line + now.length - before.length : line
+  return Math.max(0, Math.min(moved, now.length - 1))
 }

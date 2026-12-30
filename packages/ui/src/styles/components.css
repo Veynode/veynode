@@ -2,10 +2,11 @@
 /* iOS zooms the page in on a field with smaller words than 16px, at any width (an iPad, a phone on its
    side), and leaves it there. That is as they are seen: a page made smaller in Safari's menu has more px.
    Only iOS knows this property. !important: whoever sizes a field, for iOS this is the least. One with larger words says
-   so with `--field-text`. */
+   so with `--field-text`. Not the field of a code editor (diff.css): its letters must be those of the lines drawn under
+   it, and `maximum-scale=1` keeps iOS from zooming in on it. */
 @supports (-webkit-touch-callout: none) {
   input,
-  textarea,
+  textarea:not([data-slot="code-field"]),
   select,
   [contenteditable]:not([contenteditable="false"]) {
     font-size: max(16px / var(--keyboard-page-zoom, 1), var(--field-text, 1rem)) !important;

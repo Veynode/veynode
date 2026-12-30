@@ -24,13 +24,21 @@ export function FileBar({
   start,
   end,
   mark,
+  isWritten = false,
   children,
-}: FileProps & { /** Right after its path. */ mark?: ReactNode; children?: ReactNode }) {
+}: FileProps & {
+  /** Right after its path. */
+  mark?: ReactNode
+  /** The file is being written in. */
+  isWritten?: boolean
+  children?: ReactNode
+}) {
   const phone = useMode() === "stack"
   return (
-    // What is not saved yet needs its Save, however little the keyboard leaves.
+    // What is not saved yet needs its Save. But while it is written and the keyboard leaves next to nothing, as on a
+    // phone on its side, that is for the line being typed: the Save comes back once the keyboard is away.
     <div
-      className={`flex h-10 flex-none items-center gap-1 pr-2 pl-4 max-md:h-12 has-[>button:first-child]:pl-2 ${mark ? "" : "in-data-keyboard-tight:hidden"}`}
+      className={`flex h-10 flex-none items-center gap-1 pr-2 pl-4 max-md:h-12 has-[>button:first-child]:pl-2 ${mark && !isWritten ? "" : "in-data-keyboard-tight:hidden"}`}
     >
       {start}
       <span className="flex min-w-0 flex-1 items-center">

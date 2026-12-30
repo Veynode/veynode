@@ -2205,7 +2205,10 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     if (left && to === 0 && e.target instanceof Node && left.contains(e.target)) left.blur();
     left = undefined;
     const pressed = e.pointerType === "touch" && to === 0 ? fieldAt(e.target) : undefined;
-    if (pressed) setTimeout(() => lookAhead(pressed));
+    // Not for an editor with text: what shows there goes by the caret, which this tap has yet to move. The look at
+    // the old one would take the text somewhere else and back.
+    if (pressed && !(pressed.closest(TEXT) && "value" in pressed && pressed.value))
+      setTimeout(() => lookAhead(pressed));
     tap =
       e.pointerType === "touch" && to > 0
         ? { x: e.clientX, y: e.clientY, id: e.pointerId, target: e.target }

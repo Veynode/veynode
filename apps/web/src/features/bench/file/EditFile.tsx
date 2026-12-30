@@ -52,9 +52,7 @@ export function EditFile({ path, text, area, list, field, lines, place, onPlace,
   // With a finger the person first taps where they want to write.
   const begin = () => {
     if (!focuses || !field.current || areKeysComing()) return
-    // As the field has it.
-    const own = text.replaceAll("\r\n", "\n")
-    const at = place ? own.split("\n", Number(place.key) - 1).join("\n").length + (Number(place.key) > 1 ? 1 : 0) : 0
+    const at = place ? text.split("\n", Number(place.key) - 1).join("\n").length + (Number(place.key) > 1 ? 1 : 0) : 0
     field.current.focus({ preventScroll: true })
     field.current.setSelectionRange(at, at)
   }

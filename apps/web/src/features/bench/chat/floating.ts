@@ -1,4 +1,4 @@
-import { type AppHost, appKey, type ChatApp, type Timeline } from "@veynode/chat/log"
+import { AppHost, appKey, type ChatApp, type Timeline } from "@veynode/chat/log"
 import { AppsContext } from "@veynode/chat"
 import { usePage } from "@veynode/navigation/react"
 import type { BenchTab } from "@veynode/protocol"
@@ -91,7 +91,7 @@ export function useFloating(sessionId: string, timeline: Timeline | undefined) {
   }, [sessionId, tabId, setFloating])
 
   let what: Floated | undefined
-  if (shown?.app) what = { kind: "app", tab: shown.tab, app: shown.app, host: apps.host(sessionId, shown.app) }
+  if (shown?.app) what = { kind: "app", tab: shown.tab, app: shown.app, host: apps.host(AppHost, sessionId, shown.app) }
   else if (shown) what = { kind: "picture", tab: shown.tab as WatchedTab }
   const leaves: Leaves = isBeside ? "opened" : away === "edge" ? "edge" : "done"
   return { what, isUsed: !isOver, isAtEdge: away === "edge", leaves, put }

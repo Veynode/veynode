@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { AppAsk, AppSlot } from "@veynode/chat"
-import { type AppHost, type ChatApp, comingApp, type ToolItem } from "@veynode/chat/log"
+import { AppHost, type ChatApp, comingApp, type ToolItem } from "@veynode/chat/log"
 import { type BenchTab, chatTabId, type OwnApp, type Session } from "@veynode/protocol"
 import { usePageShown } from "@veynode/navigation/react"
 import { Notice, Spinner } from "@veynode/ui"
@@ -33,7 +33,7 @@ export function AppTab({ session, tab }: { session: Session; tab: Extract<BenchT
   const early = useMemo(() => coming && comingApp(coming), [coming])
   const app = (call?.kind === "tool" ? call.app : undefined) ?? early
   // It may have come with its tab from another session, and is here before the node has said what it is.
-  const host = app ? apps.host(chat, app) : apps.running(chat, tab.appId)
+  const host = app ? apps.host(AppHost, chat, app) : apps.running(chat, tab.appId)
   if (host)
     return (
       <Running
@@ -63,7 +63,9 @@ export function AppTab({ session, tab }: { session: Session; tab: Extract<BenchT
 
 /** What one of Veynode's own Apps runs in. Its chat is only a name for what the person has written in it. */
 const ownHost = ({ id, cwd }: Session, app: OwnApp, title: string) =>
-  nodes.of(id).node.apps.host(id, { id: app, title, server: "Veynode", input: { folder: cwd, chat: id } }, true)
+  nodes
+    .of(id)
+    .node.apps.host(AppHost, id, { id: app, title, server: "Veynode", input: { folder: cwd, chat: id } }, true)
 
 /**
  * An App that comes with Veynode. It alone is told what the agent said it changed in the conversation: the files, and

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { AppHost } from "@veynode/chat/log"
 import type { BenchTab } from "@veynode/protocol"
 
 import type { AppStorage } from "./app-storage"
@@ -28,29 +29,29 @@ test("an App lives while it has a tab, or is the one in the conversation", () =>
     async () => null as never,
     () => true,
   )
-  const a = store.host("s", app("a"))
+  const a = store.host(AppHost, "s", app("a"))
   store.setInTalk("s", "a")
   store.keep("s", [])
-  expect(store.host("s", app("a"))).toBe(a)
+  expect(store.host(AppHost, "s", app("a"))).toBe(a)
 
   // Beside the chat it is the same one, and so it is when its tab is closed.
   store.keep("s", [tab("a")])
   store.keep("s", [])
-  expect(store.host("s", app("a"))).toBe(a)
+  expect(store.host(AppHost, "s", app("a"))).toBe(a)
 
   // Another one is the last now. That one has no say in what is beside the chat.
   store.keep("s", [tab("a")])
   store.setInTalk("s", "b")
-  expect(store.host("s", app("a"))).toBe(a)
+  expect(store.host(AppHost, "s", app("a"))).toBe(a)
   store.keep("s", [])
-  expect(store.host("s", app("a"))).not.toBe(a)
+  expect(store.host(AppHost, "s", app("a"))).not.toBe(a)
 })
 
 test("an App that floated over the conversation ends with that, though it has a tab, if it was only watched", () => {
   const { store } = moving()
   store.keep("s", [tab("a")])
   store.setFloating("s", "a")
-  store.host("s", app("a"))
+  store.host(AppHost, "s", app("a"))
   store.setFloating("s", undefined)
   expect(store.running("s", "a")).toBeUndefined()
 })
@@ -59,18 +60,18 @@ test("an App goes on when its tab goes to another session, and ends with it ther
   const { store, hear } = moving()
   store.keep("s", [tab("a")])
   store.keep("side", [])
-  const a = store.host("s", app("a"))
-  const git = store.host("s", { ...app("git"), server: "Veynode" }, true)
+  const a = store.host(AppHost, "s", app("a"))
+  const git = store.host(AppHost, "s", { ...app("git"), server: "Veynode" }, true)
 
   const own: BenchTab = { id: "git", kind: "own", app: "git" }
   hear("side", [tab("a"), own])
-  expect(store.host("side", app("a"))).toBe(a)
+  expect(store.host(AppHost, "side", app("a"))).toBe(a)
   // Each session has its own of these.
-  expect(store.host("s", { ...app("git"), server: "Veynode" }, true)).toBe(git)
+  expect(store.host(AppHost, "s", { ...app("git"), server: "Veynode" }, true)).toBe(git)
   // What the session before still says is no news: it was said before the tab left.
   hear("s", [tab("a"), own])
   hear("s", [own])
-  expect(store.host("side", app("a"))).toBe(a)
+  expect(store.host(AppHost, "side", app("a"))).toBe(a)
 
   hear("side", [])
   expect(store.running("side", "a")).toBeUndefined()
@@ -79,19 +80,19 @@ test("an App goes on when its tab goes to another session, and ends with it ther
 test("the App that goes to another session is the one in the tab, not one that runs in a conversation", () => {
   const { store, hear } = moving()
   store.setInTalk("s", "a")
-  const inTalk = store.host("s", app("a"))
+  const inTalk = store.host(AppHost, "s", app("a"))
   hear("side", [tab("a")])
-  const inTab = store.host("side", app("a"))
+  const inTab = store.host(AppHost, "side", app("a"))
 
   hear("t", [tab("a")])
   hear("side", [])
-  expect(store.host("t", app("a"))).toBe(inTab)
-  expect(store.host("s", app("a"))).toBe(inTalk)
+  expect(store.host(AppHost, "t", app("a"))).toBe(inTab)
+  expect(store.host(AppHost, "s", app("a"))).toBe(inTalk)
 
   // Back where it began, it takes the place of that one.
   hear("s", [tab("a")])
   hear("t", [])
-  expect(store.host("s", app("a"))).toBe(inTab)
+  expect(store.host(AppHost, "s", app("a"))).toBe(inTab)
 })
 
 test("what an App keeps and may hear is not that of a server with its name on another computer", async () => {
@@ -108,7 +109,7 @@ test("what an App keeps and may hear is not that of a server with its name on an
   const listens: unknown[] = []
   store.mayListen = (server) => void listens.push(server)
   for (const server of ["s", "mini:s"]) {
-    const { source } = store.host("s", { ...app(server), server }) as unknown as {
+    const { source } = store.host(AppHost, "s", { ...app(server), server }) as unknown as {
       source: { onOpen: () => Promise<unknown>; mayListen: () => unknown }
     }
     await source.onOpen()

@@ -1,4 +1,4 @@
-import { AppHost, type ChatApp } from "@veynode/chat/log"
+import type { AppHost, ChatApp } from "@veynode/chat/log"
 import {
   APP_FILES_SINCE,
   type BenchTab,
@@ -119,8 +119,11 @@ export class AppStore {
     this.#end(sessionId)
   }
 
-  /** The running App for a call, or one of Veynode's own. It starts when its place shows it. */
-  host(sessionId: string, app: ChatApp, own = false): AppHost {
+  /**
+   * The running App for a call, or one of Veynode's own. It starts when its place shows it. `Host`: `AppHost`, which the
+   * place brings with its code, as the first script does not need it.
+   */
+  host(Host: typeof AppHost, sessionId: string, app: ChatApp, own = false): AppHost {
     const key = keyOf(sessionId, app.id)
     const known = this.#hosts.get(key)
     if (known) return known.host
@@ -140,7 +143,7 @@ export class AppStore {
       this.#storage = await (this.#loading ??= this.#keeping?.load())
       await this.#storage?.open(box)
     }
-    const host = new AppHost(app, {
+    const host = new Host(app, {
       onOpen: async () => {
         const [page] = await Promise.all([
           this.#request("app/open", at),

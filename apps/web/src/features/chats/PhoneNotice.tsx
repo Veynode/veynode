@@ -30,7 +30,7 @@ export function PhoneNotice() {
   if (isPending) return <i hidden {...COMES} />
   if (account === undefined || account?.controlled || hasAnother) return null
   return (
-    <SidebarFooter className="flex-none px-2 pb-2 group-data-[collapsible=icon]:hidden">
+    <SidebarFooter className="flex-none px-2 pb-2">
       <Notice>
         <SmartphoneIcon className="size-4 flex-none" />
         <span className="min-w-0 flex-1 truncate font-medium">Your phone</span>

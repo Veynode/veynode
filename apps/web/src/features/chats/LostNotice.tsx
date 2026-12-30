@@ -34,7 +34,7 @@ export function LostNotice({ place, canTry }: { place: Place; canTry: boolean })
       </SidebarFooter>
     )
   return (
-    <SidebarFooter className="flex-none flex-row items-center gap-2 px-4 pb-[calc(12px+var(--foot))] text-sm text-muted-foreground group-data-[collapsible=icon]:hidden">
+    <SidebarFooter className="flex-none flex-row items-center gap-2 px-4 pb-[calc(12px+var(--foot))] text-sm text-muted-foreground">
       <ConnectionLine place={place} isAll canTry={false} />
     </SidebarFooter>
   )

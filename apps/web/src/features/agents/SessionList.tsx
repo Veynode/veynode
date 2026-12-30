@@ -46,13 +46,11 @@ import { FolderIcon } from "../../shell/FolderIcon"
 import { later } from "../../shell/later"
 import { NEW_CHAT_HERE, startIn } from "../../shell/new-chat"
 import { RowMenu } from "../../shell/RowMenu"
-import { useSidebarFolded } from "../../shell/sidebar-open"
 import { useLift } from "../../shell/use-lift"
 import { useSwipe } from "../../shell/use-swipe"
 import { isIn, useDropZone } from "../bench/carry"
 import { canTake } from "../bench/send-tab"
 import { useSendTab } from "../bench/use-tabs"
-import { FoldedFolders } from "./FoldedFolders"
 import { AnswerButton } from "./AnswerButton"
 import { AllowComputerUse } from "./AllowComputerUse"
 import { BusyFor } from "./BusyFor"
@@ -152,8 +150,7 @@ function useMinute(active: boolean): number {
 export function SessionList() {
   const { places, sessions } = useNodes()
   const wide = useMode() !== "stack"
-  const isFolded = useSidebarFolded()
-  const now = useMinute(wide && !isFolded)
+  const now = useMinute(wide)
   const open = useStackState().stack.find(isSession)?.params.sessionId
   const linkTo = useSessionLink()
   const [order, setOrder] = useAtom(orderAtom)
@@ -163,7 +160,7 @@ export function SessionList() {
   const [drag, setDrag] = useState<{ list: string; ids: string[] }>()
   const box = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLUListElement>(null)
-  const isHeld = useHold(box, isFolded)
+  const isHeld = useHold(box)
   /** When each chat came, as it was when the hand came upon the list: until that goes they stay where they are. */
   const [held, setHeld] = useState<ReadonlyMap<string, number>>()
 
@@ -174,7 +171,7 @@ export function SessionList() {
       el?.querySelector("[data-lifted], [data-swiping]") && e.cancelable && e.preventDefault()
     el?.addEventListener("touchmove", touch, { passive: false })
     return () => el?.removeEventListener("touchmove", touch)
-  }, [isFolded])
+  }, [])
 
   // A tab that is held over a chat goes there.
   const send = useSendTab()
@@ -304,18 +301,6 @@ export function SessionList() {
   }
   const lookupPreview = (id: string) => previewById.get(id)
 
-  if (isFolded)
-    return (
-      <>
-        <FoldedFolders
-          folders={folders}
-          open={open}
-          linkTo={linkTo}
-          onUnfold={(key) => setClosed(closed.filter((one) => one !== key))}
-        />
-        <SessionHoverCard lookup={lookupPreview} />
-      </>
-    )
   return (
     <SidebarGroup ref={box}>
       <Scroller layoutScroll inside={list}>

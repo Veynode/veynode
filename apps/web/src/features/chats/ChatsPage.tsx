@@ -5,7 +5,7 @@ import { useEffect } from "react"
 
 import { usePageIsOld } from "../../data/new-page"
 import { useNode, useNodes } from "../../data/node"
-import { hasUpdate, tooOld } from "../../data/nodes"
+import { hasUpdate, type Place, tooOld } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { unsavedCode } from "../../shell/account"
 import { computerUsers } from "../../shell/computer-use"
@@ -13,10 +13,9 @@ import { installOffered } from "../../shell/install"
 import { COMES, later } from "../../shell/later"
 import { NavRow } from "../../shell/NavRow"
 import { Empty } from "../../shell/Page"
-import { newsOf } from "../../shell/reach"
+import { newsOf, useWayBack } from "../../shell/reach"
 import { hasScheduled, markOf, scheduledOn } from "../../shell/scheduled"
 import { StartVeynode, useNeverStarted } from "../../shell/never-started"
-import { useSidebarFolded } from "../../shell/sidebar-open"
 import { SessionListSkeleton } from "../agents/SessionListSkeleton"
 import { Computers } from "../bench/Computers"
 import { GlobalRow } from "../bench/GlobalRow"
@@ -29,9 +28,6 @@ import "./chats.css"
 /** With what a long list needs, which the first script has no room for. */
 const getSessionList = async () => (await import("../agents/SessionList")).SessionList
 const SessionList = later(getSessionList, <SessionListSkeleton />)
-
-/** What the icons are called, while the sidebar is folded to these. */
-const FoldedNames = later(async () => (await import("./FoldedNames")).FoldedNames, null)
 
 /** Seldom there. */
 const UsedComputers = later(async () => (await import("./UsedComputers")).UsedComputers, null)
@@ -51,8 +47,6 @@ const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNo
  * The app's list: the sidebar on a wide screen, the first page on a phone. New, Search, Overview, Tabs, Running,
  * Scheduled, Marketplace and Settings, then the conversations. On a phone four of them float over the foot of the list, in reach of the thumb: Running,
  * Scheduled and Marketplace are at the top of Settings there, and Overview would have the same chats twice. The list there has the computers, and each chat what it said or asks.
- * The sidebar can be folded to its icons, and then has the folders of the conversations
- * (`FoldedFolders`); what has no icon hides, with `group-data-[collapsible=icon]:hidden`.
  */
 export function ChatsPage() {
   const navigator = useAppNavigator()
@@ -69,7 +63,6 @@ export function ChatsPage() {
   // On a wide screen the page beside the list says it.
   const phone = useMode() === "stack"
   const [probe, deep] = useDeepFoot()
-  const isFolded = useSidebarFolded()
   const start = useNeverStarted() && phone
   // Also while only another computer has not said yet what it has.
   const coming =
@@ -143,10 +136,14 @@ export function ChatsPage() {
             state={offline ? "gone" : undefined}
             main
           >
-            {!offline && <Button onClick={() => navigator.to("/new")}>New chat</Button>}
+            {!offline ? (
+              <Button onClick={() => navigator.to("/new")}>New chat</Button>
+            ) : (
+              lost && <WayBack place={lost} />
+            )}
           </Empty>
         ) : (
-          <p className="grid flex-1 place-items-center text-sm whitespace-nowrap text-muted-foreground group-data-[collapsible=icon]:hidden">
+          <p className="grid flex-1 place-items-center text-sm whitespace-nowrap text-muted-foreground">
             {offline ? ((lost && newsOf(lost, true)) ?? "Not connected") : "No chats yet"}
           </p>
         )}
@@ -160,7 +157,6 @@ export function ChatsPage() {
       {!hasUpdates && !isMoved && phone && !wasInstallOffered && !start && status === "online" && <InstallNotice />}
       {/* One that is too old has the notice above. */}
       {lost && sessions.length > 0 && tooOld(lost.view) !== "computer" && <LostNotice place={lost} canTry={phone} />}
-      {isFolded && <FoldedNames />}
       {phone && (
         <nav data-slot="dock">
           <i ref={probe} aria-hidden />
@@ -168,5 +164,17 @@ export function ChatsPage() {
         </nav>
       )}
     </div>
+  )
+}
+
+/** Nothing for a computer that is known to be off. */
+function WayBack({ place }: { place: Place }) {
+  const back = useWayBack(place)
+  return (
+    back && (
+      <Button variant="outline" onClick={back.act}>
+        {back.label}
+      </Button>
+    )
   )
 }

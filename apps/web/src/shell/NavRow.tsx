@@ -35,7 +35,6 @@ export function NavRow({ page, to, icon, label, overlay, count = 0, mark, ref }:
   return (
     <SidebarMenuItem ref={ref}>
       <SidebarMenuButton
-        tooltip={label}
         isActive={wide && open}
         render={
           overlay && (wide || to === undefined) ? (
@@ -49,9 +48,7 @@ export function NavRow({ page, to, icon, label, overlay, count = 0, mark, ref }:
         <span data-part="label">{label}</span>
         {mark && <Dot look={mark} className="ml-auto mr-1" />}
         {count > 0 && (
-          <span className="ml-auto pr-1 text-xs text-muted-foreground tabular-nums group-data-[collapsible=icon]:hidden max-md:text-sm">
-            {count}
-          </span>
+          <span className="ml-auto pr-1 text-xs text-muted-foreground tabular-nums max-md:text-sm">{count}</span>
         )}
       </SidebarMenuButton>
     </SidebarMenuItem>

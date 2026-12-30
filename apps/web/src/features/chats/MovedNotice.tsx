@@ -12,13 +12,7 @@ export function MovedNotice({ isPhone }: { isPhone: boolean }) {
   if (!MOVED_TO) return null
   const { host } = new URL(MOVED_TO)
   return (
-    <SidebarFooter
-      className={
-        isPhone
-          ? "flex-none px-2 pb-[calc(8px+var(--foot))]"
-          : "flex-none px-2 pb-2 group-data-[collapsible=icon]:hidden"
-      }
-    >
+    <SidebarFooter className={isPhone ? "flex-none px-2 pb-[calc(8px+var(--foot))]" : "flex-none px-2 pb-2"}>
       <Notice>
         {isPhone && <Logo size={28} />}
         {/* A sidebar has no room for the address itself. */}

@@ -4,7 +4,7 @@
   --foot: var(--stack-inset-bottom, 0px);
   /* The line with the button that folds it (app.css), which has that room then. */
   --line: 0px;
-  @media (pointer: coarse) and (width >= 744px) {
+  @media (width >= 744px) {
     --head: 0px;
     --line: var(--sidebar-line);
   }

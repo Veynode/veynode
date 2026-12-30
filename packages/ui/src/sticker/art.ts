@@ -80,8 +80,9 @@ const MACBOOK_PRO =
   "M16 11h32a4 4 0 0 1 4 4v24h6v5.5a4.5 4.5 0 0 1-4.5 4.5h-43A4.5 4.5 0 0 1 6 44.5V39h6V15a4 4 0 0 1 4-4Z"
 const MACBOOK_AIR =
   "M18 15h28a4 4 0 0 1 4 4v20h8l-2 4.2a3.5 3.5 0 0 1-3.2 2.3H11.2A3.5 3.5 0 0 1 8 43.2L6 39h8V19a4 4 0 0 1 4-4Z"
+/** Seen a little from above: a square box that is wider at the front, on its round foot. */
 const MAC_MINI =
-  "M14 21h36a7 7 0 0 1 7 7v9a7 7 0 0 1-7 7h-1.5v1a3 3 0 0 1-3 3h-27a3 3 0 0 1-3-3v-1H14a7 7 0 0 1-7-7v-9a7 7 0 0 1 7-7Z"
+  "M17 14h30a5 5 0 0 1 4.7 3.3L57.2 33a9 9 0 0 1 .8 3.7V42a6 6 0 0 1-6 6h-4v1a3 3 0 0 1-3 3H19a3 3 0 0 1-3-3v-1h-4a6 6 0 0 1-6-6v-5.3a9 9 0 0 1 .8-3.7l5.5-15.7A5 5 0 0 1 17 14Z"
 const MAC_STUDIO =
   "M18 10h28a8 8 0 0 1 8 8v23a8 8 0 0 1-8 8h-1v2a3 3 0 0 1-3 3H22a3 3 0 0 1-3-3v-2h-1a8 8 0 0 1-8-8V18a8 8 0 0 1 8-8Z"
 const rect = (x: number, y: number, w: number, h: number, rx: number, fill: string, extra = "") =>
@@ -177,15 +178,15 @@ export const drawings = {
   "mac-mini": {
     tilt: -4,
     sil: MAC_MINI,
-    art: ([m, s, , ink]) =>
-      `<path d="M15.5 42h33v3a3 3 0 0 1-3 3h-27a3 3 0 0 1-3-3Z" fill="#262a34"/>` +
-      rect(7, 21, 50, 23, 7, m) +
-      `<path d="M7 34h50v3a7 7 0 0 1-7 7H14a7 7 0 0 1-7-7Z" fill="${s}"/>` +
-      pill(13, 25, 9) +
-      commandMark(32, 31.5, 15, ink) +
-      rect(14.5, 36.6, 2.4, 4.8, 1.2, BEZEL) +
-      rect(19, 36.6, 2.4, 4.8, 1.2, BEZEL) +
-      `<circle cx="48.5" cy="39" r="1.9" fill="${ink}"/>`,
+    art: ([m, s, l, ink]) =>
+      `<path d="M16 46h32v3a3 3 0 0 1-3 3H19a3 3 0 0 1-3-3Z" fill="#3a404d"/>` +
+      `<path d="M17 14h30a5 5 0 0 1 4.7 3.3L58 36v3H6v-3l6.3-18.7A5 5 0 0 1 17 14Z" fill="${m}"/>` +
+      `<path d="M6 37h52v5a6 6 0 0 1-6 6H12a6 6 0 0 1-6-6Z" fill="${s}"/>` +
+      pill(17, 17.5, 7) +
+      `<g transform="translate(32 26.5) scale(1 .8)">${commandMark(0, 0, 21, ink)}</g>` +
+      rect(13.5, 40.5, 3, 4.6, 1.5, BEZEL) +
+      rect(19, 40.5, 3, 4.6, 1.5, BEZEL) +
+      a("flash", `<circle cx="49.5" cy="42.8" r="2.2" fill="${l}"/>`, "49.5px 42.8px"),
   },
   "mac-studio": {
     tilt: 4,

@@ -457,7 +457,7 @@ html[data-pressed] :where(a, button):focus-visible {
     height: var(--mention-line) !important;
   }
   /* The flat ones are drawn low in their box, and would look smaller than the others. */
-  > :is([data-sticker="mac-mini"], [data-sticker="macbook-air"], [data-sticker^="mini"]) {
+  > :is([data-sticker="macbook-air"], [data-sticker^="mini"]) {
     scale: 1.12;
   }
 }

@@ -404,9 +404,10 @@ button[data-slot="diff-sign"] {
 /* The letters of a file, the same to read and to write in. */
 :root {
   --code: 14px/20px var(--font-mono);
-  /* iOS zooms in on a field with smaller letters. */
+  /* Small enough for some 40 letters on a phone. The field may be under 16px: the page's `maximum-scale=1` keeps iOS
+     from zooming in on it. It follows the text size of the system. */
   @media (pointer: coarse) {
-    --code: max(16px / var(--keyboard-page-zoom, 1), 1rem) / 24px var(--font-mono);
+    --code: 0.8125rem / 1.25rem var(--font-mono);
   }
 }
 /* Markdown has those that it is shown in once it is drawn as what it means. */

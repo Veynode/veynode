@@ -64,6 +64,29 @@ export const erasedAt = <T extends { from: number; to: number }>(found: T[], car
       ? found.find(({ from, to }) => from <= caret && caret < to)
       : undefined
 
+type Selected = { words: string; start: number; end: number }
+
+/**
+ * What is selected once neither end is inside a name. A single step from one of its ends, as an arrow key takes, goes
+ * past it; whatever else gets there, as a click, goes to the nearer end. `last` is what was selected before: what has
+ * not moved since stays, as the caret does while a name comes to be around it by typing.
+ */
+export function keptOut(found: { from: number; to: number }[], now: Selected, last?: Selected) {
+  const same = last?.words === now.words ? last : undefined
+  if (same?.start === now.start && same.end === now.end) return { start: now.start, end: now.end }
+  const out = (at: number, before?: number) => {
+    const one = found.find(({ from, to }) => from < at && at < to)
+    if (!one) return at
+    if (before !== undefined && Math.abs(at - before) === 1) {
+      if (before === one.from) return one.to
+      if (before === one.to) return one.from
+    }
+    return at - one.from < one.to - at ? one.from : one.to
+  }
+  const start = out(now.start, same?.start)
+  return { start, end: now.start === now.end ? start : out(now.end, same?.end) }
+}
+
 /**
  * What the words name on other computers. What is offered under a name now goes before what it was when it was `noted`:
  * the person sees that one.

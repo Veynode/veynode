@@ -22,7 +22,16 @@ import { attach, MOST_BYTES, PICTURE_TYPES, sizeOf, weightOf, type Attachment } 
 import type { OnConfigure } from "./choices"
 import { askedAfresh, commandsIn, withCommand } from "./commands"
 import { ComposerSettings, ConfigBar, type ConfigBarProps } from "./ConfigBar"
-import { apartFrom, erasedAt, farIn, MentionIconContext, mentionsIn, MentionTintContext, PathIcon } from "./mentions"
+import {
+  apartFrom,
+  erasedAt,
+  farIn,
+  keptOut,
+  MentionIconContext,
+  mentionsIn,
+  MentionTintContext,
+  PathIcon,
+} from "./mentions"
 import { looksAs } from "./look"
 import { type DrawPoster, isPictured, shownOf, unsentId } from "./pictures"
 import { CardPicture } from "./PictureTiles"
@@ -200,6 +209,20 @@ export function AgentComposer({
     menu.close(words)
     put(words, words.length)
   })
+  const selected = useRef<{ words: string; start: number; end: number }>(undefined)
+  /** A name is one thing to the caret too: it does not stop inside, where the next key would take the name apart. */
+  const onCaretChange = (editor: HTMLTextAreaElement) => {
+    const { value: words, selectionStart, selectionEnd, selectionDirection } = editor
+    const now = { words, start: selectionStart, end: selectionEnd }
+    let { start, end } = now
+    // Not before the names are those of these words: the field says it again once they are.
+    if (shell === undefined && words === text) {
+      ;({ start, end } = keptOut(marks, now, selected.current))
+      if (start !== selectionStart || end !== selectionEnd) editor.setSelectionRange(start, end, selectionDirection)
+    }
+    selected.current = { words, start, end }
+    setCaret(end)
+  }
   /** From the menu of the +: where the caret was. */
   const mention = (name: string) => {
     const { selectionStart = text.length, selectionEnd = text.length } = field() ?? {}
@@ -376,7 +399,7 @@ export function AgentComposer({
           // Not while the person waits for a file to send it: Send would be Stop under their finger.
           onStop={canStop && reading.length === 0 ? onStop : undefined}
           onKeyDown={onKeyDown}
-          onCaretChange={setCaret}
+          onCaretChange={onCaretChange}
           list={menu.open}
           dropping={dropping}
           onPaste={(event) => {

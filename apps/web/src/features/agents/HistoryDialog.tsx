@@ -1,5 +1,5 @@
 import type { OverlayComponent } from "@veynode/navigation/react"
-import { DialogHeader, DialogScroll, DialogTitle, SearchInput, Spinner } from "@veynode/ui"
+import { Button, DialogHeader, DialogScroll, DialogTitle, SearchInput, Spinner } from "@veynode/ui"
 import { useState } from "react"
 
 import { OWN, type Place } from "../../data/nodes"
@@ -24,7 +24,7 @@ function History({ place, agent, close }: { place: Place; agent: string; close: 
   const focuses = useFocusesUnasked()
   const [query, setQuery] = useState("")
   const [limit, setLimit] = useState(PAGE)
-  const { found, error } = usePastChats(place, agent, limit, query)
+  const { found, error, retry } = usePastChats(place, agent, limit, query)
   /** Also while the agent is still telling: what it tells next may end at the same row, and then nobody asks again. */
   const goesOn = found !== undefined && ((found.more && limit < MOST) || found.reading)
   const name = place.view.agents.find(({ id }) => id === agent)?.name ?? "this agent"
@@ -58,9 +58,16 @@ function History({ place, agent, close }: { place: Place; agent: string; close: 
         className="-mt-11 scroll-pt-11 px-3 pt-11 in-data-[slot=dialog-body]:flex-1 in-data-[slot=dialog-content]:h-[min(28.75rem,50dvh+2.75rem)]"
       >
         {error !== undefined ? (
-          <p role="alert" className="px-3 py-2 text-sm wrap-anywhere text-destructive">
-            {error}
-          </p>
+          <div className="flex flex-col items-start gap-2 px-3 py-2">
+            <p role="alert" className="text-sm wrap-anywhere text-destructive">
+              {error}
+            </p>
+            {retry && (
+              <Button size="sm" variant="outline" onClick={retry}>
+                Try again
+              </Button>
+            )}
+          </div>
         ) : !found || (found.reading && found.sessions.length === 0) ? (
           <div className="grid h-full place-items-center">
             <Spinner />

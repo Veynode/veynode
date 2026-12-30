@@ -106,7 +106,7 @@ export function OpenStore() {
 
 function Agents({ place }: { place: Place }) {
   const { agents } = place.view
-  const { data, error } = useQuery(agentsQuery(place))
+  const { data, error, refetch } = useQuery(agentsQuery(place))
   // One that was removed is not asked for again, and may still be brought back.
   // Once the computer is back it is asked again.
   const isFailed = error && !(error instanceof Disconnected)
@@ -123,7 +123,13 @@ function Agents({ place }: { place: Place }) {
               value={!error && <Spinner className="size-3.5" />}
             />
           ))}
-      {isFailed && <Row icon={<TriangleAlertIcon />} name="Agents" problem="Not checked" reason={error.message} />}
+      {isFailed && (
+        <Row icon={<TriangleAlertIcon />} name="Agents" problem="Not checked" reason={error.message}>
+          <Button size="sm" variant="outline" onClick={() => void refetch()}>
+            Try again
+          </Button>
+        </Row>
+      )}
     </Rows>
   )
 }

@@ -1,4 +1,4 @@
-import { atom, useAtom } from "jotai"
+import { atom, getDefaultStore, useAtom } from "jotai"
 import { useCallback, useMemo } from "react"
 
 /** What is chosen in a folder, by name. `last`: where the keys go on from. `from`: where a row of them began. */
@@ -78,4 +78,10 @@ export function useChosen(tab: string, folder: string): [Chosen, (to: Chosen, in
   )
   const set = useCallback((chosen: Chosen, inFolder = folder) => keep({ folder: inFolder, chosen }), [keep, folder])
   return [kept?.folder === folder ? kept.chosen : NOTHING, set]
+}
+
+/** Chooses in a tab from outside of it, also in one that is not there yet, and the list goes to what is chosen. */
+export function seek(tab: string, folder: string, names: string[]): void {
+  const chosen: Chosen = { names, last: names.at(-1), from: names[0], isSought: true }
+  getDefaultStore().set(chosenAtom, (all) => new Map(all).set(tab, { folder, chosen }))
 }

@@ -11,6 +11,8 @@ export type Finished = {
   sticker: StickerKind
   /** The folder that has it now. */
   show?: Spot | undefined
+  /** What is new in that folder, by name: it is chosen there when it is shown. */
+  names?: string[] | undefined
   undo?: (() => void) | undefined
 }
 
@@ -19,14 +21,13 @@ export const finishedAtom = atom<Finished[]>([])
 /** Those that the card has had a line of: how one of them ends is told there, and not by a toast. */
 export const carded = new Set<string>()
 
-/** So long it stays. */
-const STAYS_MS = 8000
+/** So long a line stays that nobody points at. */
+export const STAYS_MS = 8000
 
 const store = getDefaultStore()
 
 export function finish(one: Finished): void {
   store.set(finishedAtom, (all) => [...all.filter(({ id }) => id !== one.id), one])
-  setTimeout(() => dismiss(one.id), STAYS_MS)
 }
 
 export const dismiss = (id: string): void => {

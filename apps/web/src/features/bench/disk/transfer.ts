@@ -163,6 +163,7 @@ type Ended = {
   detail: string
   sticker: "cards" | "doc" | "archive" | "folder"
   show?: Spot | undefined
+  names?: string[] | undefined
 }
 const sentence = ({ says, detail }: Ended) => (detail === "" ? says : `${says} ${detail}`)
 
@@ -329,6 +330,7 @@ async function move(held: Held, place: Place, to: Spot, same: SameName | undefin
     detail: `to ${nameIn(to)}`,
     sticker: made.length > 1 ? "cards" : "doc",
     show: to,
+    names: made.map(nameOf),
   }
   const back = parentOf(paths[0]!)
   const goesBack = replaced?.canReturn !== false && back !== undefined && paths.every((path) => parentOf(path) === back)
@@ -377,6 +379,7 @@ async function copy(held: Held, from: Source, there: Place, to: Spot, same: Same
     detail: `to ${from === there ? nameIn(to) : whereName(to)}`,
     sticker: made.length > 1 ? "cards" : done.folder ? "folder" : "doc",
     show: to,
+    names: made.map(nameOf),
   }
   // The same each time it is tried: a connection may go before the answer.
   const trashId = madeId()

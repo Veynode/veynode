@@ -1046,11 +1046,17 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
           <SearchIcon />
         </Tool>
       </div>
-      {inTrash && (
-        <Button variant="ghost" size="sm" onClick={emptyTrash}>
-          Empty…
-        </Button>
-      )}
+      {/* The round buttons at the foot of a phone have no room for a word. */}
+      {inTrash &&
+        (phone ? (
+          <Tool label="Empty Trash" onClick={emptyTrash}>
+            <Trash2Icon />
+          </Tool>
+        ) : (
+          <Button variant="ghost" size="sm" onClick={emptyTrash}>
+            Empty…
+          </Button>
+        ))}
       {!phone && !inTrash && (
         <Tool label="New folder" onClick={() => void makeFolder()} disabled={!data || data.isKept}>
           <FolderPlusIcon />

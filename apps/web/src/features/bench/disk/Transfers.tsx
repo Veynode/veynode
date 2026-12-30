@@ -6,13 +6,16 @@ import { useEffect, useState } from "react"
 
 import { useNodes } from "../../../data/node"
 import { type Place, placeKey } from "../../../data/nodes"
-import { useOpenTab } from "../use-tabs"
+import { paramOf } from "../../../shell/tab-param"
+import { tell } from "../../../shell/tell"
+import { useBringTab } from "../use-tabs"
 import "./transfers.css"
+import { seek } from "./chosen"
 import { downloadsAtom } from "./download"
-import { carded, dismiss, type Finished, finishedAtom } from "./finished"
+import { carded, dismiss, type Finished, finishedAtom, STAYS_MS } from "./finished"
 import { leftOf, paceOf, type Sample, sampled } from "./pace"
 import { jobsAtom, stickerOf, stopCopy, whereName } from "./transfer"
-import { thingsOf, weightOf } from "./where"
+import { type Spot, thingsOf, weightOf } from "./where"
 
 /** The person has put it aside: then only a small round of it is there. */
 const smallAtom = atom(false)
@@ -49,6 +52,8 @@ export function Transfers() {
   const downloads = useAtomValue(downloadsAtom)
   const finished = useAtomValue(finishedAtom)
   const [isSmall, setSmall] = useAtom(smallAtom)
+  // While the pointer is on the card nothing goes from under it.
+  const [isHeld, setHeld] = useState(false)
   const copies = places.flatMap((place) =>
     place.view.copies.flatMap((copy) => {
       if (copy.is !== "going" && copy.is !== "waiting") return []
@@ -69,24 +74,49 @@ export function Transfers() {
   ]
   const ids = going.map(({ id }) => id).join()
   useEffect(() => ids.split(",").forEach((id) => id && carded.add(id)), [ids])
+  // A card that goes away says nothing of the pointer leaving it.
+  if (isHeld && (isSmall || going.length + finished.length === 0)) setHeld(false)
   if (going.length + finished.length === 0) return null
-  if (isSmall) return <Small going={going} onOpen={() => setSmall(false)} />
   return (
-    <CornerList data-slot="transfers" aria-label="Transfers">
-      <li data-part="head">
-        <span>{going.length > 0 ? `${going.length} on the way` : "Done"}</span>
-        <Button variant="ghost" size="icon-sm" aria-label="Make small" onClick={() => setSmall(true)}>
-          <ChevronDownIcon />
-        </Button>
-      </li>
-      {going.map((one) => (
-        <Line key={one.id} {...one} />
+    <>
+      {finished.map(({ id }) => (
+        <Expires key={id} id={id} isHeld={isHeld} />
       ))}
-      {finished.map((one) => (
-        <Done key={one.id} {...one} />
-      ))}
-    </CornerList>
+      {isSmall ? (
+        <Small going={going} onOpen={() => setSmall(false)} />
+      ) : (
+        <CornerList
+          data-slot="transfers"
+          aria-label="Transfers"
+          onPointerEnter={() => setHeld(true)}
+          onPointerLeave={() => setHeld(false)}
+        >
+          <li data-part="head">
+            <span>{going.length > 0 ? `${going.length} on the way` : "Done"}</span>
+            <Button variant="ghost" size="icon-sm" aria-label="Make small" onClick={() => setSmall(true)}>
+              <ChevronDownIcon />
+            </Button>
+          </li>
+          {going.map((one) => (
+            <Line key={one.id} {...one} />
+          ))}
+          {finished.map((one) => (
+            <Done key={one.id} {...one} />
+          ))}
+        </CornerList>
+      )}
+    </>
   )
+}
+
+/** Takes a line that has ended away after a while, which begins anew once it is let go of. */
+function Expires({ id, isHeld }: { id: string; isHeld: boolean }) {
+  useEffect(() => {
+    if (isHeld) return
+    const timer = setTimeout(() => dismiss(id), STAYS_MS)
+    return () => clearTimeout(timer)
+  }, [id, isHeld])
+  return null
 }
 
 /** A ring that fills, in the corner, so that it covers hardly anything. */
@@ -152,20 +182,25 @@ function Line({ says, detail, sticker, done, bytes, found, waits = false, onStop
   )
 }
 
-function Done({ id, says, detail, sticker, show, undo }: Finished) {
+function Done({ id, says, detail, sticker, show, names, undo }: Finished) {
   return (
     <li>
       <Sticker kind={sticker} size={28} />
+      {/* The buttons are below the words, which have the whole width so. */}
       <div>
         <b>{says}</b>
-        {detail && <small>{detail}</small>}
+        {detail && <small title={detail}>{detail}</small>}
+        {(undo || show) && (
+          <span data-part="does">
+            {undo && (
+              <Button variant="outline" size="sm" onClick={undo}>
+                Undo
+              </Button>
+            )}
+            {show && <Show spot={show} names={names} id={id} />}
+          </span>
+        )}
       </div>
-      {undo && (
-        <Button variant="ghost" size="sm" onClick={undo}>
-          Undo
-        </Button>
-      )}
-      {show && <Show spot={show} id={id} />}
       <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={() => dismiss(id)}>
         <XIcon />
       </Button>
@@ -173,22 +208,27 @@ function Done({ id, says, detail, sticker, show, undo }: Finished) {
   )
 }
 
-/** Opens the folder in a tab of the page of Tabs. */
-function Show({ spot, id }: { spot: { on: string; path: string }; id: string }) {
+/** Opens the folder in a tab of the page of Tabs, the one that has it already or a new one, with what is new chosen. */
+function Show({ spot, names, id }: { spot: Spot; names: string[] | undefined; id: string }) {
   const { places } = useNodes()
   const here = places.find(({ isHere }) => isHere) ?? places[0]
   const there = places.find((one) => placeKey(one) === spot.on)
-  const open = useOpenTab(here?.view.global?.session.id ?? "")
-  if (!there || !here?.view.global) return null
+  const global = here?.view.global
+  const bring = useBringTab(global?.session.id ?? "")
+  if (!here || !there || !global) return null
+  const show = async () => {
+    const sessionId = global.session.id
+    const of = there === here ? undefined : there.device
+    const go = bring()
+    const tab =
+      global.bench.tabs.find((one) => one.kind === "disk" && one.path === spot.path && one.of === of)?.id ??
+      (await here.node.request("bench/open", { sessionId, kind: "disk", path: spot.path, ...(of && { of }) }))
+    if (names) seek(paramOf(sessionId, tab), `${spot.on} ${spot.path}`, names)
+    go(tab)
+    dismiss(id)
+  }
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      onClick={() => {
-        open({ kind: "disk", path: spot.path, ...(there !== here && { of: there.device }) })
-        dismiss(id)
-      }}
-    >
+    <Button variant="outline" size="sm" onClick={() => void show().catch(tell)}>
       Show
     </Button>
   )

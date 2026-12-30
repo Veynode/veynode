@@ -1142,9 +1142,10 @@ test("the real mouse acts only in a window that is in front, and the person gets
   const did: string[] = [];
   let isInFront = false;
   const show = () => writeFileSync(join(folder, "windows"), JSON.stringify([{ ...NOTES, is_focused: isInFront }]));
+  let rested = Infinity;
   computer = new Computer({
     ...{ program: join(folder, "agent-desktop"), isOn: () => true, held: () => undefined, kept, onChange: () => {} },
-    patience: 0,
+    ...{ patience: 0, rested: () => rested },
     desk: {
       take: async () => ({
         isLeft: async () => true,
@@ -1172,4 +1173,10 @@ test("the real mouse acts only in a window that is in front, and the person gets
   await call("a", "computer_press", { app: "Notes", keys: "escape" });
   expect(did.at(-1)).toBe("gave back");
   expect(did).toHaveLength(5);
+  // The person touches something while the mouse rests.
+  await act("hover");
+  expect(did).toHaveLength(5);
+  rested = 0;
+  for (const until = Date.now() + 2000; did.length === 5 && Date.now() < until;) await Bun.sleep(10);
+  expect(did).toHaveLength(6);
 });

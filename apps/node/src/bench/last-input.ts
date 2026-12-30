@@ -4,8 +4,8 @@ import { answerOf } from "../programs";
 
 /** What the hardware says, so that nothing an agent sends an app counts. */
 const HARDWARE = 1;
-/** The buttons of the mouse, a key, the wheel. To move the mouse does nothing yet. */
-const KINDS = [1, 3, 10, 22];
+/** The buttons of the mouse, to move or drag it, a key, the wheel. */
+const KINDS = [1, 3, 5, 6, 7, 10, 22];
 
 type Since = (state: number, kind: number) => number;
 let since: Since | undefined | null = null;
@@ -23,7 +23,7 @@ function load(): Since | undefined {
   }
 }
 
-/** For how many ms the person has pressed and typed nothing on this computer. Infinity where nobody says so. */
+/** For how many ms the person has touched neither mouse nor keys of this computer. Infinity where nobody says so. */
 export function restedMs(): number {
   if (since === null) since = load();
   const read = since;

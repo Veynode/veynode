@@ -79,7 +79,7 @@ type Options = {
   onAllowed?: (sessionId: string) => void;
   /** How long an agent waits for the screen before it is told why it cannot have it. */
   patience?: number;
-  /** For how many ms the person has pressed and typed nothing on this computer. */
+  /** For how many ms the person has touched neither mouse nor keys of this computer. */
   rested?: (() => number) | undefined;
   /** What the person has in front, where a window has to be there for a moment. */
   desk?: Desk | undefined;
@@ -102,8 +102,10 @@ const NOT_IN_FRONT =
   "to bring the window to the front";
 /** How long a window has to come to the front, each time one asks. */
 const FRONT_MS = 700;
-/** What the mouse rests on is shown so long, or until the agent does the next thing. */
+/** What the mouse rests on is shown so long, or until the agent does the next thing, or the person touches anything. */
 const RESTS_MS = 15_000;
+/** How soon the person is noticed then: what they type goes into that window until they are. */
+const TOUCH_MS = 50;
 const THEIRS =
   "The person is using that window now. Nothing was done. Do the same again: it waits until they leave it alone. Look at " +
   "the window before, for they may have changed it";
@@ -318,7 +320,8 @@ export class Computer {
 
   /**
    * Does something with the real mouse in a window, which has to be in front for that, once the person rests. They get
-   * back what they had in front, and their pointer where it was: at once, but for what the mouse only rests on.
+   * back what they had in front, and their pointer where it was: at once, but for what the mouse only rests on, and
+   * then as soon as they touch anything.
    */
   async #inFront<T>(
     sessionId: string,
@@ -328,6 +331,8 @@ export class Computer {
     signal: AbortSignal,
     does: () => Promise<T>,
   ): Promise<T> {
+    // They have come back since: it is theirs again.
+    if (this.#using.get(sessionId)?.lent?.isTouched()) await this.#giveBack(sessionId);
     const lent = this.#using.get(sessionId)?.lent;
     // It is still the agent's from the last time.
     if (!lent) await this.#untilRested(signal, MOUSE_BUSY);
@@ -341,10 +346,20 @@ export class Computer {
       if (using) delete using.lent;
       if (taken && using && command === "hover" && !signal.aborted) {
         await taken.isLeft();
-        using.lent = { taken, timer: setTimeout(() => void this.#giveBack(sessionId), RESTS_MS) };
-        using.lent.timer.unref();
+        using.lent = this.#lend(sessionId, taken);
       } else await taken?.giveBack();
     }
+  }
+
+  #lend(sessionId: string, taken: Taken): Lent {
+    const since = Date.now();
+    // Only what came after the mouse was there: what the agent did with it may count as input too.
+    const isTouched = () => (this.#options.rested?.() ?? Infinity) < Date.now() - since - TOUCH_MS;
+    const timer = setInterval(() => {
+      if (isTouched() || Date.now() - since >= RESTS_MS) void this.#giveBack(sessionId);
+    }, TOUCH_MS);
+    timer.unref();
+    return { taken, timer, isTouched };
   }
 
   /** The person has their desktop again, unless they have gone on with something else by themselves. */
@@ -871,7 +886,7 @@ type Placed = {
 };
 type Display = { id: string; bounds: Box };
 /** What the person had in front, until the agent has seen what its mouse rests on. */
-type Lent = { taken: Taken; timer: Timer };
+type Lent = { taken: Taken; timer: Timer; isTouched: () => boolean };
 
 /** What was found of a window, and until when it is looked at again and again. */
 type Cover = { at: Seen; isCovered: boolean; until: number };

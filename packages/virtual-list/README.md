@@ -43,7 +43,7 @@ import { VirtualList } from "@veynode/virtual-list";
 | `keyOf` | What tells a row from the others. Only needed if the items have no `id` |
 | `height` | A number, or `(item, width, by) => px`, with `undefined` for a row that has to be drawn to know |
 | `samples` | Rows that the list draws once, out of sight, to read heights from. What they say is `by` in `height` |
-| `estimate` | What a row of unknown height counts for until it is drawn. Default 80 |
+| `estimate` | What a row of unknown height counts for until it is drawn. By default the average of those that are known, or 80 |
 | `gap` | Space between rows, in px |
 | `anchor` | `"end"` for a chat |
 | `onNearStart` | Time to load older rows: the first one is less than three views away, or twenty for a reader who has left the end. Called again when the first row is another one, and when it is close. It gets `around`, and whether it is less than three |
@@ -86,7 +86,7 @@ Groups with headings are one list each, one below the other in the same scroll a
 
 ## Heights
 
-Start without `height`. Every row is then measured when it is scrolled to, and the reader's place holds. With `height` the list knows how high all rows are soon after it opens: the scroll bar is right, a jump lands at once, and nothing is corrected later.
+Start without `height`. Every row is then measured when it is scrolled to, and the reader's place holds. With `height` the list works out how high all rows are, a little at a time from when it opens, so the scroll bar soon comes close to the truth ([measured below](#measured-against-others)).
 
 No number is written twice. A **sample** is a row, or a part of one, that the list draws once where nobody sees it, with your own component, in its own place and as wide as its rows. The heights of the others are worked out from what is read there:
 
@@ -181,7 +181,7 @@ One such answer, five or six blocks long, took about 1 ms on a Mac with an M3 Pr
 
 ## Questions
 
-**Why does a virtual list jump when it scrolls up?** Because it guesses the height of rows nobody has seen, and corrects the guess when they are drawn. The more the guess is off, the more there is to correct. With `height` and samples the height is known before the row comes into view, so there is nothing to correct.
+**Why does a virtual list jump when it scrolls up?** Because it guesses the height of rows nobody has seen, and has to correct the guess when they are drawn. A list that corrects the scroll position before the frame is painted does not jump: in Chromium neither TanStack Virtual, nor virtua, nor this one did ([measured](#measured-against-others)). If yours does, look for a list that does not hold the reader's place, items without a key of their own, or `scrollTop` written by hand beside it.
 
 **How can a chat load older messages without a jump?** Give each message an `id` and put the older ones in front of `items`, with `anchor="end"` and `onNearStart`. The list keeps the message that is being read where it is on the screen.
 
@@ -201,7 +201,27 @@ As their pages said on 30 December 2026:
 | [virtua](https://github.com/inokawa/virtua) | measured once drawn | MIT | size matters most (from 3 KB), or you use Vue, Solid, Svelte or Angular |
 | [Virtuoso Message List](https://virtuoso.dev/message-list/) | not said | commercial, by the seat | you want a finished chat list with support |
 | [Pretext](https://github.com/chenglou/pretext/blob/main/pages/demos/markdown-chat.md) | worked out before drawing | MIT | you write the list yourself: it measures text, and its demo shows a chat of Markdown |
+| [PretextUI](https://www.npmjs.com/package/@pretextui/react) | worked out before drawing, from a font, line height and padding that you give | MIT | your rows are one text each |
+| [pretext-chat](https://github.com/ShipItAndPray/pretext-chat) | worked out before drawing | none given, and not on npm | you want finished bubbles and a composer to start from |
 | @veynode/virtual-list | worked out before drawing where it can tell, else measured out of sight | MIT | you have a chat or a feed in React with components and CSS of your own |
+
+### Measured against others
+
+On 30 December 2026, in Chromium 159: 2,000 of the demo's answers, the same components and CSS in each list, set up as its own chat example does (TanStack Virtual 3.15.5 with `estimateSize` 120, virtua 0.56.1).
+
+**No jumps in any of them.** The browser was sent wheel events (16,800 px up from the end, 1000 px wide), and touches that drag and fling (402 px wide). Rows moved as in a plain list without virtualization, and no frame was blank. Momentum in Safari on iOS, the harder case, is not compared yet.
+
+**The scroll bar differs.** This is the height each list gives itself while nobody scrolls, against that of all 2,000 answers drawn:
+
+| | 1000 px wide | 402 px wide |
+| --- | --- | --- |
+| All drawn | 1,176,177 px | 1,756,579 px |
+| @veynode/virtual-list, after half a second | 8% too high | 6% too high |
+| @veynode/virtual-list, after 5 s | 1% too low | 3% too low |
+| virtua | 10% too low | 15% too low |
+| TanStack Virtual, estimate 120 | 78% too low | 84% too low |
+
+With an estimate near the average TanStack Virtual comes close as well: that is a number to find and to keep right for each width. Drawing all 2,000 without a virtual list took about 4 seconds to open; each of the three took about 0.2.
 
 ## Testing
 

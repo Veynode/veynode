@@ -33,6 +33,7 @@ import {
   drawnAt,
   Heights,
   indexOfKey,
+  ESTIMATE,
   type Key,
   movedInView,
   rowsToDraw,
@@ -71,7 +72,6 @@ const WIDTH_MS = 100;
 const ARRIVE_MS = 1000;
 /** A scroll that stands still for this long has come to rest. */
 const REST_AT_MS = 150;
-const ESTIMATE = 80;
 /** A selection keeps the rows between its ends drawn, to be copied, as long as there are not more than these. */
 const SELECTED = 300;
 /** A smooth scroll from further away begins this many views from where it goes. */
@@ -130,7 +130,7 @@ interface Options<T, S extends Samples> {
   readonly height?: number | ((item: T, width: number, by: Readings<S>) => number | undefined) | undefined;
   /** Rows to read heights from (see `textSample` and `heightSample`). Make them outside the component. */
   readonly samples?: S | undefined;
-  /** What a row of unknown height counts for until it is drawn. Default 80. */
+  /** What a row of unknown height counts for until it is drawn. By default the average of those that are known, or 80. */
   readonly estimate?: number | undefined;
   /** Space between rows, in px. */
   readonly gap?: number | undefined;
@@ -239,7 +239,7 @@ function List<T, S extends Samples = {}>(
   }>();
   const [at, setAt] = useState<At<S>>();
   const keyOf = props.keyOf ?? idOf;
-  const { items, height, samples, estimate = ESTIMATE, gap = 0, anchor = "start", defaultPosition } = props;
+  const { items, height, samples, estimate, gap = 0, anchor = "start", defaultPosition } = props;
   // Drawn in the first pass, to be read before anything is seen. The next list with the same ones goes by
   // what was read, as long as it is as wide.
   const [sampling, setSampling] = useState(() => samples !== undefined && !lastRead.has(samples));
@@ -406,13 +406,13 @@ interface At<S extends Samples> {
   readonly by: Readings<S>;
 }
 
-const heightsAt = <T, S extends Samples>(height: Options<T, S>["height"], at: At<S>, estimate: number): Heights<T> =>
+const heightsAt = <T, S extends Samples>(height: Options<T, S>["height"], at: At<S>, estimate?: number): Heights<T> =>
   new Heights<T>(typeof height === "function" ? (item) => height(item, at.width, at.by) : height, at.width, estimate);
 
 interface RowsProps<T, S extends Samples> extends Omit<Options<T, S>, "ref"> {
   readonly handle: Ref<VirtualListHandle>;
   readonly keyOf: (item: T) => Key;
-  readonly estimate: number;
+  readonly estimate: number | undefined;
   readonly gap: number;
   readonly anchor: "start" | "end";
   readonly list: HTMLElement;
@@ -620,7 +620,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
       });
       const kept = [...(focus === undefined ? [] : [at(focus)]), ...between(ends, SELECTED)];
       away.current = awayAt(v.scrollOffset ?? area.scrollTop);
-      const sizeAt = (i: number): number => v.measurementsCache[i]?.size ?? estimate;
+      const sizeAt = (i: number): number => v.measurementsCache[i]?.size ?? estimate ?? ESTIMATE;
       const next = rowsToDraw(view, sizeAt, aheadNow() - away.current, kept, before);
       chosen.current = { items, rows: next };
       return next as number[];
@@ -725,7 +725,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   const [roomOf] = useState(() => (key: Key, near: number): number => {
     const { items, keyOf } = latest.current;
     const index = indexOfKey(items.length, (i) => keyOf(items[i]!), key, near);
-    return engine.current?.measurementsCache[index]?.size ?? estimate;
+    return engine.current?.measurementsCache[index]?.size ?? estimate ?? ESTIMATE;
   });
 
   /** Where the reader is, and what the app was told of it. */
@@ -916,7 +916,17 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     goBack();
     // Not from under a finger, nor out of a fling: when it has come to rest.
     if (toEnd(area) <= 1) reached.current = undefined;
-    else if (stays.current && reachOf(area) !== reached.current && !inHand()) v.scrollToEnd();
+    else if (stays.current && reachOf(area) !== reached.current && !inHand()) {
+      const before = area.scrollTop;
+      v.scrollToEnd();
+      if (Math.abs(area.scrollTop - before) >= 1) {
+        // As in `goBack`: until the event the engine would draw the rows where the reader was. And while it waits for
+        // that, it holds nothing in place: heights that come now would take the rows in view away for a moment.
+        v.cancelScroll();
+        v.scrollOffset = area.scrollTop;
+        redraw();
+      }
+    }
     keepHeld();
     // What got shorter has brought the reader to the end, without a scroll that says so. If it is above the list,
     // the redraw that follows puts the reader back.

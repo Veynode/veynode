@@ -1299,8 +1299,8 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       if (el && !documentMode) hold(el, BACK_MS);
       returning = setTimeout(() => {
         away = false;
-        // Of the bar for a hardware keyboard it does not tell again.
-        if (isBar && barField()) untold = true;
+        // The field may have only the bar now, also where it had a keyboard before, and iOS does not tell of that.
+        if (barField()) untold = true;
         queue();
       }, BACK_MS);
     }

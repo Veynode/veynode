@@ -756,6 +756,16 @@ test("back from another app the page waits for the keyboard where it was, and go
   expect(getKeyboardState().up).toBe(true);
   advance(2000);
   expect([cssVar("--keyboard-inset"), getKeyboardState().up]).toEqual(["", false]);
+  // An app on the home screen may have only the bar then, of which iOS does not tell.
+  Object.defineProperty(navigator, "standalone", { value: true, configurable: true });
+  raise(384);
+  leaveAndReturn();
+  advance(2000);
+  expect([cssVar("--keyboard-inset"), typesOnScreen()]).toEqual(["68px", false]);
+  raise(384); // and a keyboard that comes late takes its place
+  advance(1000);
+  expect([cssVar("--keyboard-inset"), typesOnScreen()]).toEqual(["330px", true]);
+  Reflect.deleteProperty(navigator, "standalone");
   Reflect.deleteProperty(document, "visibilityState");
 });
 

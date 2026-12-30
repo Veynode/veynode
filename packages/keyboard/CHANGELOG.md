@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- iPhone, an app on the home screen: back from another app the field no longer lies under the bar with the arrows and ✓ where iOS brings only that and not the keyboard that was there before.
+
 ## 0.1.1
 
 - iPad: no empty strip over the bar of a hardware keyboard once it takes the place of the keyboard on the screen. iPadOS 27.3 then tells some 40 to 80 px more than the bar takes. In a window smaller than the screen nothing changed.

@@ -56,16 +56,15 @@ export function OverviewPage() {
   const now = useNow()
   const newcomer = useNewcomer(places, isSettled)
   const mac = useMacHere(places)
-  const first = [waiting, working, finished].find((chats) => chats.length > 0)
   const count = sessions.filter(needsPerson).length
   const needs = count === 0 ? "Nothing needs you" : count === 1 ? "1 chat needs you" : `${count} chats need you`
-  const column = (title: string, nothing: ReactNode, chats: Session[], hasAsked = false) => (
+  const column = (title: ReactNode, nothing: ReactNode, chats: Session[], hasAsked = false) => (
     <section>
       <h2>{title}</h2>
       {chats.length === 0 ? (
         <p>{nothing}</p>
       ) : (
-        <div data-first={chats === first ? "" : undefined}>
+        <div data-part="list">
           <VirtualList
             items={chats.map((session) => ({ id: session.id, session, now, hasAsked }))}
             samples={samples}
@@ -90,9 +89,17 @@ export function OverviewPage() {
               {apps.length > 0 && <Apps apps={apps} />}
               {!newcomer && (
                 <>
-                  <h2>{needs}</h2>
                   <div data-slot="overview-chats">
-                    {column(needs, count === 0 ? <CheckIcon aria-hidden /> : "In the other columns", waiting, true)}
+                    {column(
+                      // Where there are columns the first one says how many; in one list it is a part like the others.
+                      <>
+                        <span data-part="count">{needs}</span>
+                        <span data-part="part">Needs you</span>
+                      </>,
+                      count === 0 ? <CheckIcon aria-hidden /> : "In the other columns",
+                      waiting,
+                      true,
+                    )}
                     {column("Working", "Nothing is running", working)}
                     {column("Finished", "Nothing is finished yet", finished)}
                   </div>

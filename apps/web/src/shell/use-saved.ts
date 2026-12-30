@@ -20,6 +20,7 @@ type Preference =
   | "cleared-recent"
   | "theme"
   | "accent"
+  | "page-space"
   | "script"
   | "notices"
   | "notices-offered"

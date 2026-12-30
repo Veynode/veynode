@@ -118,7 +118,7 @@
   top: calc(var(--window-top) + (var(--title-bar) - 32px) / 2);
   left: calc(var(--stack-inset-left, 0px) + 12px);
   &[data-sidebar-toggle="low"] {
-    top: calc(var(--window-top) + (var(--title-bar) - 32px) / 2 + 8px);
+    top: calc(var(--window-top) + (var(--title-bar) - 32px) / 2 + var(--sheet-drop, 8px));
   }
   html[data-window-buttons] & {
     left: 78px;
@@ -244,6 +244,23 @@
     opacity: 1;
   }
 }
+/* Without space around it (Settings, Appearance) the page goes to the window's edges, and one line parts it from the
+   list. Its title is 8px higher then, and so is what stands on the same line in the list. */
+@variant md {
+  html[data-flush] {
+    --sheet-drop: 0px;
+    /* On Windows the two begin below the window's bar anyway. */
+    --sidebar-line: calc(
+      var(--window-top) - var(--window-line) + var(--title-bar) - max(0px, 8px - var(--window-line))
+    );
+    [data-slot="sidebar-wrapper"] > [data-slot="sidebar-inset"] {
+      margin: 0 var(--stack-inset-right, 0px) 0 0;
+      border-radius: 0;
+      /* Left of it, and above it where the window has a bar. */
+      box-shadow: -1px -1px 0 var(--border);
+    }
+  }
+}
 /* The window of `vn desktop` has no bar on a Mac: its three buttons are over the page, in the list's corner, and what is
    empty at the top moves it. Everywhere else, and in full screen, there is no such area, and this does nothing. */
 :root {
@@ -301,6 +318,10 @@
       > [data-sidebar-toggle][data-sidebar-toggle] {
         top: 5px;
         left: var(--window-buttons);
+      }
+      /* A page at the top of the window has its title on their line. */
+      :where(html[data-flush]) & > [data-slot="sidebar-inset"] {
+        --title-bar: 42px;
       }
       /* Without the list the page's own line begins after both. */
       > [data-slot="sidebar-inset"][data-alone] {

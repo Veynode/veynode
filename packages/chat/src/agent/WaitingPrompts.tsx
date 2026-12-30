@@ -136,7 +136,9 @@ function Waiting({ prompts, label, children }: { prompts: SessionState["queue"];
           </li>
         ))}
       </ul>
-      <div className="mt-1 flex justify-end">{children}</div>
+      <div data-slot="waiting-actions" className="flex justify-end">
+        {children}
+      </div>
     </div>
   )
 }

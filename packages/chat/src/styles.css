@@ -2384,8 +2384,12 @@ button[data-slot="workflow-agent"] {
   margin-top: 12px;
   /* So the talk is as high as when they are in it, and nothing moves as they are read. */
   &:last-child {
-    margin-bottom: calc(-8px - var(--finger)); /* the buttons under them are higher for one */
+    margin-bottom: -8px;
   }
+}
+/* For a finger the buttons are higher: that goes up to the bubble, not down under the composer. */
+[data-slot="waiting-actions"] {
+  margin-top: calc(4px - var(--finger));
 }
 [data-slot="waiting-prompts"] [data-slot="bubble-content"] {
   --shine-here: var(--shine);

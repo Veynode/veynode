@@ -36,6 +36,9 @@ export function Marks({ editor, text, marks }: Props) {
       if (!field) return
       // The names, and then their signs: all in one go, as each time the words are set once more for it.
       const places = placesOf([...marks, ...marks.map(({ from }) => ({ from, to: from + 1 }))], field)
+      // The icons and the grounds are measured by the size of the words.
+      const size = getComputedStyle(field).fontSize
+      for (const layer of [under.current, over.current]) if (layer) layer.style.fontSize = size
       setDrawn(
         marks.flatMap(({ icon, tint }, i) => {
           const sign = places[marks.length + i]?.[0]

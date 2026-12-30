@@ -104,8 +104,8 @@ export const PathIcon = ({ path, size }: { path: string; size: number }) => (
   <Sticker kind={path.endsWith("/") ? "folder" : fileSticker(path)} size={size} flat={false} />
 )
 
-/** In the words, here and in the composer. */
-const SIZE = 22
+/** In the words, here and in the composer. The styles size it again by the text (`--mention-icon`). */
+const SIZE = 24
 
 /** Those of the commands that are in no name: a path may have a space and a slash. */
 export const apartFrom = <T extends { from: number; to: number }>(

@@ -104,23 +104,10 @@ html[data-keyboard-tight] [data-slot="composer"] [data-slot="composer-marks"] {
   background: color-mix(in srgb, var(--mark-tint) 20%, var(--raised));
 }
 [data-slot="composer-mark"] {
-  /* More on the right: an icon has an empty edge of its own. */
   box-sizing: content-box;
-  margin: -2px -4px -2px -3px;
-  padding: 2px 4px 2px 3px;
+  margin: -2px calc(-1 * var(--mention-pad));
+  padding: 2px var(--mention-pad);
   border-radius: 6px;
-}
-[data-slot="composer-mark-icon"] {
-  display: grid;
-  place-content: center start;
-
-  > * {
-    /* From 20px, as the lists have it, to 22px. */
-    scale: 1.1;
-    transform-origin: left;
-    /* A picture would be made as narrow as the sign, and keep its height. */
-    max-width: none;
-  }
 }
 /* All its words are cut out of its ground, on which only some have the colours (use-shine.ts). */
 [data-slot="composer-editor"][data-shines] {

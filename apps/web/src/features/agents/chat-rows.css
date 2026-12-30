@@ -78,6 +78,7 @@
 }
 [data-chat-row] > [data-part="tick"] > svg {
   stroke-width: 2.4;
+  --icon-stroke: 2.4;
 }
 [data-chat-row][data-menu-open] {
   > [data-part="more"] {

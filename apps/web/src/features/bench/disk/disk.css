@@ -951,6 +951,7 @@
       width: 12px;
       height: 12px;
       stroke-width: 3;
+      --icon-stroke: 3;
     }
   }
   /* A finger is drawn over them then, and does not scroll. */
@@ -1154,6 +1155,7 @@
         width: 23px;
         height: 23px;
         stroke-width: 1.9;
+        --icon-stroke: 1.9;
       }
       > .lucide-ellipsis {
         width: 21px;
@@ -1197,6 +1199,7 @@
           width: 20px;
           height: 20px;
           stroke-width: 1.9;
+          --icon-stroke: 1.9;
         }
       }
     }
@@ -1210,6 +1213,7 @@
           width: 20px;
           height: 20px;
           stroke-width: 1.9;
+          --icon-stroke: 1.9;
         }
       }
       &::before {

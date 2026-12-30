@@ -13,13 +13,13 @@ The design system: shadcn components, AI Elements, stickers and Bot faces, token
 | Directory | What goes in it | Examples |
 | --- | --- | --- |
 | `primitives/` | shadcn/ui (the Base UI version); every part has a `data-slot` | Button, Select, Field, Item, Sidebar, Bubble |
-| `sticker/` | Object stickers: `art.ts` is the drawing data, `files.ts` that of files with the endings each is for (`fileSticker(path)`), `Sticker.tsx` is the component. `AppSticker` is that of an App: its logo, or a window with the first letter of its name, and `ToastSticker` that of a toast, `<Toaster picture={ToastSticker} />`, or of a card that says what went wrong | `<Sticker kind="laptop" size={38} />` |
+| `sticker/` | Object stickers: `art.ts` is the drawing data, `files.ts` that of files with the endings each is for (`fileSticker(path)`), `Sticker.tsx` is the component. `AppSticker` is that of an App: its logo, or a window with the first letter of its name, and `ToastSticker` that of a toast, `<Toaster picture={ToastSticker} />`, or of a card that says what went wrong. What a sticker does as its control is pointed at or pressed is in `actions.css`, got after the first script (`@veynode/ui/sticker-actions`); the parts of a drawing that move are marked with `parts.ts` | `<Sticker kind="laptop" size={38} />` |
 | `face/` | Bot faces: the face drawing engine `screen-face.ts`, the palette `avatar.ts`, the `FaceLook` type | `BotFace`, `GroupFace`, `FaceThumb`, `AvatarPicker` |
 | `ai/` | AI Elements, with Veynode's own wording and state marks | MessageResponse (Markdown), Terminal, CodeBlock, Context, Reasoning, Tool, Confirmation, QueueItem |
 | `composer/` | The input of a chat: a capsule with a + (`add` gives it its menu or dialog) and a round send, which becomes two lines when one is not enough (`useComposerStacked`). Enter sends, except on a keyboard on the screen (`enterSends`). Words that do something when they are sent have the colours of `Shine` (`shining`), but not while the field scrolls (`use-shine.ts`). Names can have an icon in the place of their first sign (`marks`), as `Mention` draws them | `<Composer placeholder="Ask" onSend={send} />` |
 | `diff/` | Changes: `line-diff.ts` (Myers line diff, inline change marks, hunks with context and folding; has tests), `DiffView` (lines), `FileDiff` (one file: sticker, path, +/− line counts, expand), `CodeLine` (a line of a file with its number); `CodeEditor` (a field with colors under it, for fingers), `CodeDesk` (the same lines with several cursors and the keys of Sublime Text, `@veynode/ui/code-desk`); `highlight.ts` colors code with shiki, loaded on demand; what is in `CodeThemed` has a VS Code theme, some of which are in `@veynode/ui/code-themes` | `<FileDiff path="a.py" oldText={a} newText={b} />` |
 | `motion/` | The entry point for Motion and the motion parameters (`transitions`, `ease`, `duration`), the same numbers as the CSS variables; `MotionProvider` goes at the outermost level of the app | `<motion.div layout transition={transitions.morph} />` |
-| `styles/` | `shadcn` → `theme` (colours and scales) → `paper` (paper) → `components` (rules by data-slot) → `hardware` (keys, trackpad, scroll stick, an agent's pointer) → `composer` → `motion` (motion verbs) → `ai` → `terminal-themes` → `shell` → `diff` → `picture` → `face` | |
+| `styles/` | `shadcn` → `theme` (colours and scales) → `paper` (paper) → `components` (rules by data-slot) → `icons` (their lines) → `hardware` (keys, trackpad, scroll stick, an agent's pointer) → `composer` → `motion` (motion verbs) → `ai` → `terminal-themes` → `shell` → `diff` → `picture` → `face` | |
 
 ## How components are split
 
@@ -69,6 +69,8 @@ The design system: shadcn components, AI Elements, stickers and Bot faces, token
 A page says which part it takes and where that goes. It never says how high a control is, how round, how dark its shadow or how long its move: those are one of the steps here, and a step that is missing is added here first.
 
 - **The rows of the sidebar stand in three columns**, whatever they lead to and however deep they are: the middles of the icons, the beginnings of the words, and the marks at the end. All are 32px high, 2px apart, and as wide as the sidebar allows, on a phone 44 to 52px. What belongs together is set off by the space after it: no indent, which takes the room of the words, and no line.
+- **A lucide icon's line follows its size**, by `styles/icons.css`: 2 of its box of 24 up to 14px, 1.75 at 16–20px, 1.5 from 24px (the steps turn at 14.5 and 22px).
+  Size it as you like and write no `strokeWidth` for this; one that is meant to be heavier has one, or in CSS `stroke-width` and `--icon-stroke` alike.
 - **A control is as high as its size.** `--control` in `styles/components.css`: xs 24, sm 28, default 32, lg 36, a field 36; on a phone each is 8px higher. The corner follows from it, half of it less 6px, so a field and a button beside each other have the same; a tab of a strip, as a browser's, is one too (`data-slot="tab"`). Where a place needs another height, it is `[--control:28px]`; a height or a corner in a class does nothing. A button that is a row, or has several lines, gets `data-wide` and is as high as its words. A finger hits 44px in any case.
 - **A select in a row has no ground**: its words are grey, as what other rows say at their end, and its arrow ends where the row does. The ground comes when it is used.
 - **One of several is chosen with `Picker`**: a menu at its button, on a phone a dialog. `Select` is for a row of settings, where the values are a word or two, and is a menu everywhere.
@@ -83,6 +85,24 @@ A page says which part it takes and where that goes. It never says how high a co
 - **Colours are readable.** Words are 4.5:1 on what is under them, also the white ones on each accent and a state's on its tint; the line of an empty box or circle (`--faint`) is 3:1. A field is a soft ground with a light line, less than 3:1, so it always has its name over it or words in it; the one that is written in has a line in the accent. A search has a magnifier instead (`SearchInput`). The accent is a ground, not a colour for words: a link is `--link`. There is one red, `--failed`; `--destructive` is its name in shadcn.
 - **One ring says where the keyboard is**, the same for everything: a part brings none of its own. What fills a card, or its top, has the card's corners (`border-radius: inherit`), or the card would cut the ring's.
 - **`Notice` is the line of news** over or under what it is about ("Not connected"), with what can be done about it at its end.
+
+## Icon sizes
+
+The size is what is given to the icon (its box). Stickers leave a rim of their box empty.
+
+| Where | Sticker | Line icon | Agent's mark |
+| --- | --- | --- | --- |
+| Inside running text (a name after an @, in a bubble and in the composer) | 1.6em | 1.375em | 1.125em |
+| Rows of a card (`size="row"`) | 38 | 20 before the words, 16 after | 28 |
+| Rows of the sidebar and of a task | 24, on a phone 32 | 16 | |
+| Menus, pickers, tabs, breadcrumbs, search results | 20 | 16 | 20 |
+| Buttons | | 16, `xs` 12, the composer's + 20 and on a phone 22 | |
+| A step or a changed file in a chat | 18 | | |
+| A file that was sent, the subject of a dialog | 32 | | |
+| A card that asks | 40 | | 40 |
+| A page or an empty place that is about one thing | 88, a file's preview 128 | | |
+
+Inside text the sizes are the variables `--mention-*` of `styles/components.css`, so that they follow the text: what is seen is about `--mention-icon` (1.25em), and `--mention-gap` (0.25em) is between it and the name. A flat drawing, such as a Mac mini, is scaled up there. Never pass another size for one of them: the styles set it.
 
 ## Motion: CSS or Motion
 

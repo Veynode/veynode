@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import type { DiskEntry, FileContent, Size } from "@veynode/protocol"
+import { type DiskEntry, type FileContent, mediaType, type Size } from "@veynode/protocol"
 import {
   CodeLine,
   fileSticker,
@@ -26,7 +26,7 @@ import { followLinks } from "../follow-links"
 import { OpenPicture } from "./OpenPicture"
 import { LARGE, Thumb } from "./Preview"
 import { aboutQuery, lookQuery, useStays } from "./queries"
-import { kindOf, nameOf, weightOf } from "./where"
+import { kindOf, nameOf, PICTURE, weightOf } from "./where"
 
 /** Nobody reads more of a file that they have not opened. */
 const MOST_READ = 40_000
@@ -35,8 +35,31 @@ const MOST_READ = 40_000
 export type Wish = Size & { free?: true }
 const TEXT: Wish = { width: 760, height: 900, free: true }
 const CARD: Wish = { width: 480, height: 220, free: true }
+const FIRST: Wish = { width: 640, height: 440, free: true }
+const VIDEO: Wish = { width: 1280, height: 720 }
 const SOUND: Wish = { width: 480, height: 180, free: true }
 const TABLE: Wish = { width: 1040, height: 720, free: true }
+
+/**
+ * How large it is likely to like to be, by its name and by the small picture of it that the folder has: so a quick look
+ * opens at its size, and does not have to change it in front of the person.
+ */
+export function wishOf({ name, folder }: DiskEntry, small: FileContent | undefined, drawn: Element | null | undefined) {
+  if (folder) return CARD
+  const as = readAs(name)
+  if (as) return READERS[as].wish
+  if (PICTURE.test(name) && small?.kind === "picture") {
+    if (small.of) return small.of
+    // It was not made smaller: it is this small itself.
+    if (drawn instanceof HTMLImageElement && drawn.naturalWidth > 0)
+      return { width: drawn.naturalWidth, height: drawn.naturalHeight }
+  }
+  if (/\.[ct]sv$/i.test(name)) return TABLE
+  const media = mediaType(name)
+  if (media?.startsWith("audio/")) return SOUND
+  if (media?.startsWith("video/")) return VIDEO
+  return /\.(txt|md|log|json|ya?ml|toml|xml|[cm]?[jt]sx?|py|rs|go|sh|css|html)$/i.test(name) ? TEXT : FIRST
+}
 
 /** What reads one of these only loads with the first one. */
 const READERS: Record<ReadAs, { Reader: ReturnType<typeof reader>; wish: Wish }> = {
@@ -103,7 +126,8 @@ function Read({ wish, onWish, children }: { wish: Wish; onWish: LookedProps["onW
 }
 
 const Waits = ({ place, path, entry }: LookedProps) => (
-  <div data-part="looked" data-waits="">
+  // Of a picture the small one has all of the room until the large one is here.
+  <div data-part="looked" data-waits={PICTURE.test(path) ? "picture" : ""}>
     <Thumb place={place} path={path} entry={entry} size={128} />
   </div>
 )
@@ -163,6 +187,7 @@ function Picture({
           src={`data:${mimeType};base64,${data}`}
           alt={entry.name}
           draggable={false}
+          decoding="sync"
           onError={() => setBroken(true)}
           onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) => {
             // An SVG may only say its shape, or nothing.

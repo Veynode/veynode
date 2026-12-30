@@ -183,9 +183,9 @@ export function Desktop({
   if (wasLost !== isLost) setWasLost(isLost)
   const reconnects = shown && !isAway && !taken && (stream === "paused" || isLost)
   const isCut = reconnects || isAway
-  useAwake(isSeen && online && stream === "live" && !taken && !isMirror && error === undefined)
   /** The canvas and what is around it are on the page. */
   const isDrawn = online || shown
+  useAwake(isSeen && online && stream === "live" && !taken && !isMirror && error === undefined)
   const agentUses = computerUsers(place).some((user) => !user.isBlocked)
   const { stop, isStopping } = useStopComputerUse(place)
   const navigator = useAppNavigator()

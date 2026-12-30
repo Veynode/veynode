@@ -114,6 +114,7 @@ export function BlankPage({
     onClick: () => navigator.openOverlay("store", { param: "apps" }),
   }
 
+  const asked = useSettled(said)
   const files = useQuery({
     ...foundQuery(session?.id ?? "", asked),
     enabled: session !== undefined && asked !== "",
@@ -124,7 +125,6 @@ export function BlankPage({
   const pages = written ? groups.filter(({ hasWeb }) => hasWeb).map((group) => pageChoice(group, written, onOpen)) : []
   const choicesIn = (those: typeof parts) => those.flatMap(({ own, apps }) => [...own, ...apps])
   const withAgents = (chats?.agents ?? []).map(({ id, name }): Choice => ({
-  const asked = useSettled(said)
     key: `chat ${id}`,
     title: name,
     // A mark fills its square, and a sticker does not.
@@ -183,6 +183,7 @@ export function BlankPage({
         >
           <SearchInput
             ref={field}
+            // A phone's field would cut the long one.
             label={
               phone
                 ? "Search or enter an address"
@@ -195,7 +196,6 @@ export function BlankPage({
             value={words}
             onChange={(e) => setWords(e.target.value)}
           />
-            // A phone's field would cut the long one.
         </form>
         {said !== "" ? (
           found.length > 0 ? (

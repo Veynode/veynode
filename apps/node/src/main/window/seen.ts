@@ -272,10 +272,10 @@ async function addWindow(url: string, { isMaximized, ...place }: Partial<WindowP
   });
   if (IS_MAC) await app.dock?.show();
   await page.loadURL(url).catch(({ code }: { code?: string }) => {
-    // What Electron says has the whole address, with the key in it, and this may end up in the log.
     // Without its page it is an empty window, which whoever asks for one next would be brought to: that one is made anew.
     // Another page that was asked for meanwhile ends a load too.
     if (code !== "ERR_ABORTED" && !opened.isDestroyed()) opened.destroy();
+    // What Electron says has the whole address, with the key in it, and this may end up in the log.
     throw new Error(`The page of the window did not load (${code})`);
   });
 }

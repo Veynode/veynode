@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { fullScale, lookAt, pushView, seenOf } from "./view"
+import { fullScale, lookAt, panned, pullOf, pushView, seenOf, zoomedAt } from "./view"
 
 const frame = { width: 400, height: 800 }
 const picture = { width: 3200, height: 1600 }
@@ -48,4 +48,26 @@ test("what is seen of a picture is where it is drawn, and no more than the frame
     part: { x: 200, y: 100, width: 800, height: 600 },
     place: { x: 0, y: 0, width: 400, height: 300 },
   })
+})
+
+test("two fingers make the picture larger around the mouse, and smaller again until all of it is seen", () => {
+  const at = { x: 100, y: 390 }
+  const first = zoomedAt(frame, picture, undefined, at, 4)!
+  // All of it is 400 by 200 px, 300 px from above.
+  expect(first).toEqual({ scale: 0.5, left: -300, top: 0 })
+  const second = zoomedAt(frame, picture, first, at, 1.5)!
+  expect((at.x - second.left) / second.scale).toBeCloseTo((at.x - first.left) / first.scale)
+  expect(zoomedAt(frame, picture, second, at, 100)?.scale).toBe(1)
+  expect(zoomedAt(frame, picture, second, at, 0.17)).toBeUndefined()
+  expect(zoomedAt(frame, picture, undefined, at, 1.01)?.scale).toBeCloseTo(0.12625)
+})
+
+test("a mouse near an edge pulls the picture in, and never past its own edge", () => {
+  const view = { scale: 0.5, left: -300, top: 0 }
+  expect([pullOf(400, 200), pullOf(400, 40)]).toEqual([0, 0])
+  expect(pullOf(400, 0)).toBeGreaterThan(pullOf(400, 20))
+  expect(pullOf(400, 395)).toBeLessThan(0)
+  expect(panned(frame, picture, view, { x: 50, y: 50 })).toEqual({ scale: 0.5, left: -250, top: 0 })
+  expect(panned(frame, picture, view, { x: 500, y: 0 }).left).toBe(0)
+  expect(panned(frame, picture, view, { x: -5000, y: 0 }).left).toBe(-1200)
 })

@@ -3775,7 +3775,7 @@ Bun.serve({
     expect(await one.ask("desktop/clipboard", { channel: 8 })).toBe("copied");
     await expect(one.ask("desktop/clipboard", { channel: 7 })).rejects.toThrow("has the control");
     await other.ask("desktop/open", { channel: 7, control: true, sound: "opus" });
-    await other.prints(7, "?take=1&audio=1");
+    await other.prints(7, "?take=1&clipboard=1&audio=1");
     expect(await one.until((m) => ("event" in m && m.event === "desktop_closed" ? m : undefined))).toMatchObject({
       channel: 8,
       taken: true,

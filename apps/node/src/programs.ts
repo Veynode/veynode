@@ -70,6 +70,16 @@ export const withSearchPath = (env: Record<string, string | undefined>): Record<
 });
 
 /**
+ * Marks of the Claude Code session this node may itself have been started from, such as by its `vn restart`. A Claude
+ * Code that sees them takes itself for a part of that session, and is counted as run by a program.
+ */
+const PARENT_SESSION = /^(CLAUDECODE|CLAUDE_CODE_(ENTRYPOINT|SESSION_ID|SSE_PORT|CHILD_SESSION)|CLAUDE_AGENT_SDK.*)$/;
+
+/** The environment of this node without those. */
+export const ownEnvironment = (): Record<string, string | undefined> =>
+  Object.fromEntries(Object.entries(process.env).filter(([name]) => !PARENT_SESSION.test(name)));
+
+/**
  * A path as Veynode writes it: from the root on, and with `/` on Windows too, which takes both. So a page and Git, which
  * know no other, need not ask which computer it is of.
  */

@@ -98,7 +98,14 @@ function Browser({ session, tab, place, isHere }: { session: Session; tab: Tab; 
   if (yours && view.status === "ended" && link === "off")
     return <YoursOff place={place} yours={yours.name} onRetry={() => setAttempt(attempt + 1)} />
   if (view.status === "ended" && own?.isBlocked)
-    return <AllowBrowser place={place} sessionId={session.id} onRetry={() => setAttempt(attempt + 1)} />
+    return (
+      <AllowBrowser
+        place={place}
+        sessionId={session.id}
+        lacksLibraries={own.lacksLibraries}
+        onRetry={() => setAttempt(attempt + 1)}
+      />
+    )
   if (view.status === "taken" || view.status === "ended")
     return (
       <Instead

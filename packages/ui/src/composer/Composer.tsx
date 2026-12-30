@@ -201,7 +201,7 @@ export function Composer({
             >
               {add(
                 <button type="button" data-slot="composer-add" aria-label="Add">
-                  <PlusIcon className="size-5 max-md:size-5.5" strokeWidth={2.2} />
+                  <PlusIcon className="size-5 max-md:size-5.5" strokeWidth={2.4} />
                 </button>,
               )}
             </motion.div>

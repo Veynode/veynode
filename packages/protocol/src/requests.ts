@@ -668,9 +668,9 @@ const requestSchemas = {
       instead,
     }),
     /**
-     * `for`: what lets Veynode's own browser start stands behind the prompt, for the person to run. `signsInTo`: the
-     * own program of that agent signs in there at once, as a `Failure` says it can. `start`: where it begins and what is
-     * started in it, as with `terminal/create`. Since `TERMINAL_TABS_SINCE`.
+     * `for`: what lets Veynode's own browser start, or installs what it lacks, stands behind the prompt, for the person
+     * to run. `signsInTo`: the own program of that agent signs in there at once, as a `Failure` says it can. `start`:
+     * where it begins and what is started in it, as with `terminal/create`. Since `TERMINAL_TABS_SINCE`.
      */
     z.object({
       sessionId,

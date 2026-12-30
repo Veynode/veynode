@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 
 import { codecOf } from "../../shell/frames"
 import { ackOf } from "../../shell/frames"
-import { inputOf, isWheel, KEYS, keyThere, maskOf, notchesOf, readMessage, speechOf, tellsOf } from "./wire"
+import { inputOf, isWheel, KEYS, keyThere, letterOf, maskOf, notchesOf, readMessage, speechOf, tellsOf } from "./wire"
 
 const hex = (bytes: Uint8Array) => bytes.toHex()
 const HEAD = "4e534c3101"
@@ -69,13 +69,44 @@ test("a wheel that clicks is told from two fingers on the trackpad of a tablet",
 })
 
 test("Command on a Mac's keyboard is Control on another system", () => {
-  expect(["MetaLeft", "MetaRight", "KeyC"].map((code) => keyThere(code, true, "linux"))).toEqual([
+  expect(["MetaLeft", "MetaRight", "KeyC"].map((code) => keyThere(code, true, "linux", true))).toEqual([
     "ControlLeft",
     "ControlRight",
     "KeyC",
   ])
-  expect(keyThere("MetaLeft", true, "mac")).toBe("MetaLeft")
-  expect(keyThere("MetaLeft", false, "linux")).toBe("MetaLeft")
+  expect(keyThere("MetaLeft", true, "mac", true)).toBe("MetaLeft")
+  expect(keyThere("MetaLeft", false, "linux", true)).toBe("MetaLeft")
+})
+
+test("the left Ctrl of another keyboard is Command on a Mac, if the person wants that", () => {
+  const there = (code: string, swaps: boolean) => keyThere(code, false, "mac", swaps)
+  expect([there("ControlLeft", true), there("ControlRight", true)]).toEqual(["MetaLeft", "ControlRight"])
+  expect(there("ControlLeft", false)).toBe("ControlLeft")
+  expect(keyThere("ControlLeft", false, "windows", true)).toBe("ControlLeft")
+})
+
+test("the keys that paste are those that do so on the computer there", () => {
+  const press = { key: "v", code: "KeyV", metaKey: false, ctrlKey: false, altKey: false }
+  const [command, control] = [
+    { ...press, metaKey: true },
+    { ...press, ctrlKey: true },
+  ]
+  const [none, right] = [() => false, (code: string) => code === "ControlRight"]
+  expect(letterOf(command, true, "linux", true, none)).toBe("v")
+  expect(letterOf(control, true, "mac", true, none)).toBeUndefined()
+  expect(letterOf(control, false, "mac", true, none)).toBe("v")
+  expect(letterOf(control, false, "mac", false, none)).toBeUndefined()
+  expect(letterOf(control, false, "mac", true, right)).toBeUndefined()
+  expect(letterOf(control, false, "linux", true, right)).toBe("v")
+  // Dvorak, Russian, and AltGr.
+  expect(letterOf({ ...control, code: "Period" }, false, "linux", true, none)).toBe("v")
+  expect(letterOf({ ...control, key: "м" }, false, "linux", true, none)).toBe("v")
+  expect(letterOf({ ...control, altKey: true }, false, "linux", true, none)).toBeUndefined()
+})
+
+test("the news of a copy has nothing but its head", () => {
+  const bytes = Uint8Array.fromHex(`${HEAD}07${"0".repeat(28)}`)
+  expect(readMessage(bytes)).toEqual({ type: "copied" })
 })
 
 test("a key with Command is let go at once, and one that is held goes down again on a Mac", () => {

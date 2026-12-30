@@ -12,8 +12,6 @@ const CLOSEST = 4
 const ratios = (frame: Size, picture: Size) => [frame.width / picture.width, frame.height / picture.height] as const
 /** The scale at which all of it is seen. */
 export const wholeScale = (frame: Size, picture: Size) => Math.min(...ratios(frame, picture))
-/** Hardly larger than all of it: that is what the person means then. */
-export const NEARLY = 1.03
 /** The scale at which it leaves nothing of the frame empty. */
 export const fullScale = (frame: Size, picture: Size) => Math.max(...ratios(frame, picture))
 
@@ -100,4 +98,46 @@ export function seenOf(frame: Size, picture: Size, view: View | undefined): { pa
     part: { x: x.start, y: y.start, width: x.size / scale, height: y.size / scale },
     place: { x: x.from, y: y.from, width: x.size, height: y.size },
   }
+}
+
+/** Hardly larger than all of it: that is what the person means then. */
+export const NEARLY = 1.03
+/** So near to an edge of the frame a mouse pulls in what is behind it, up to so many px in a ms. */
+const EDGE_PX = 40
+const PULL = 1.2
+
+/** With its corner there, or as near to that as leaves nothing of the frame empty that could be filled. */
+function placed(frame: Size, picture: Size, { scale, left, top }: View): View {
+  const corner = (room: number, size: number, at: number) =>
+    size <= room ? (room - size) / 2 : Math.max(room - size, Math.min(0, at))
+  return {
+    scale,
+    left: corner(frame.width, picture.width * scale, left),
+    top: corner(frame.height, picture.height * scale, top),
+  }
+}
+
+/** So many times larger, with what is at this px of the frame still there. Undefined: all of it is seen. */
+export function zoomedAt(frame: Size, picture: Size, view: View | undefined, at: Place, by: number): View | undefined {
+  const least = wholeScale(frame, picture)
+  const last = view ?? placed(frame, picture, { scale: least, left: 0, top: 0 })
+  const scale = Math.min(last.scale * by, Math.max(1, fullScale(frame, picture)))
+  // Two fingers begin with little, and would never get past this.
+  if (scale <= least * (by > 1 ? 1 : NEARLY)) return undefined
+  const grown = scale / last.scale
+  return placed(frame, picture, {
+    scale,
+    left: at.x - (at.x - last.left) * grown,
+    top: at.y - (at.y - last.top) * grown,
+  })
+}
+
+export const panned = (frame: Size, picture: Size, view: View, { x, y }: Place): View =>
+  placed(frame, picture, { ...view, left: view.left + x, top: view.top + y })
+
+/** How fast a mouse at this px of a side pulls the picture, in px for each ms: the faster the nearer to the edge. */
+export function pullOf(room: number, at: number): number {
+  const edge = Math.min(EDGE_PX, room / 4)
+  const near = (gap: number) => Math.max(0, Math.min(1, 1 - gap / edge)) ** 2
+  return PULL * (near(at) - near(room - at))
 }

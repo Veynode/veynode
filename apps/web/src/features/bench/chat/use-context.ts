@@ -13,6 +13,7 @@ export function useContextReport(session: Session) {
     failed: context.isPaused || (context.isError && !context.isFetching),
     // Nothing is said of them when they cannot be read: the context is what was asked for.
     limits: quota.limits,
+    limitsNote: quota.note,
     onOpen: () => {
       void context.refetch()
       void quota.read().catch(() => {})

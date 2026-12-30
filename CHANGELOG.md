@@ -19,6 +19,10 @@ Your computers update themselves. Some new things work only once the computer th
 - `vn chat` lists, starts and writes to chats from the command line, also on your other computers.
 - When an agent works in one window, the small view over the chat shows only that window. On a Mac, if it still shows the whole screen, upgrade Veynode Computer Use in Settings and allow it again.
 - Files can be dragged out of a Windows or Linux (X11) remote screen, as from a Mac.
+- A remote desktop shares the clipboard: text copied on one computer pastes on the other. The computer you control needs 0.2.14.
+- From a Windows or Linux keyboard, the left Ctrl is ⌘ on a remote Mac. The right Ctrl stays Ctrl. You can turn this off under Shortcuts.
+- With a mouse or trackpad, pinch to zoom into a remote screen.
+- On a Claude subscription, a chat now notes that it may use up the 5-hour limit faster than the terminal.
 - You can turn off password sign-in in Settings. You get a new recovery code instead. On a self-hosted gateway, update the gateway first.
 - Terminal tabs and sessions take the title that the running program sets (#6, thank you).
 - Each computer's icon shows what kind it is and its system. You can change the icon of any chat.
@@ -36,3 +40,5 @@ Your computers update themselves. Some new things work only once the computer th
 - In the app on the iPhone or iPad Home Screen, links can open in Safari itself.
 - A remote desktop that loses its connection no longer lets your typing and trackpad go elsewhere.
 - Copying a very long chat no longer makes Veynode use a lot of memory.
+- On a Linux computer that lacks libraries for Veynode's browser, you get the command that installs them.
+- If Veynode was started from inside Claude Code, Claude Code in its terminals is no longer counted as run by another program.

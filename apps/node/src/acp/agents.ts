@@ -15,6 +15,7 @@ import {
   outsideBy,
   quoted,
   shell,
+  ownEnvironment,
   withSearchPath,
 } from "../programs";
 import type { LastChosen } from "../store/last-chosen";
@@ -387,14 +388,8 @@ export const agentsIn = (root: string, line?: { file: string; command: string[] 
   },
 ];
 
-/**
- * Marks of the Claude Code session this node may itself have been started from. An agent that sees
- * them takes itself for a part of that session.
- */
-const PARENT_SESSION = /^(CLAUDECODE|CLAUDE_CODE_(ENTRYPOINT|SESSION_ID|SSE_PORT|CHILD_SESSION)|CLAUDE_AGENT_SDK.*)$/;
-
 /** What an agent's own program has as its environment. */
 export const environment = (): Record<string, string | undefined> => ({
   // What a package manager installed may be a script, which looks for its own runtime on the path.
-  ...withSearchPath(Object.fromEntries(Object.entries(process.env).filter(([name]) => !PARENT_SESSION.test(name)))),
+  ...withSearchPath(ownEnvironment()),
 });

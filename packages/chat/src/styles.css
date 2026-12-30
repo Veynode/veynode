@@ -2278,6 +2278,9 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
    the button above that. */
 [data-slot="transcript-viewport"] {
   scroll-padding: var(--title-inset, 0px) 0 calc(var(--composer-inset, 0px) + var(--talk-below, 0px) + 56px);
+  @variant max-md {
+    scroll-padding-bottom: calc(var(--composer-inset, 0px) + var(--talk-below, 0px) + 60px);
+  }
 }
 /* No row reads it. As it changes in each frame while the shelf rises, all that is in the rows would get new styles. */
 [data-row] {
@@ -2339,6 +2342,10 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
   gap: 0;
   width: fit-content;
   margin-inline: auto;
+  @variant max-md {
+    height: 40px;
+    padding-inline: 9px;
+  }
   & > svg {
     border-radius: var(--corner-round);
     transition:

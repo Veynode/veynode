@@ -3,6 +3,7 @@ import { connect, type NetConnectOpts } from "node:net";
 
 import { ended, isWindows } from "../../programs";
 import { NotAllowed } from "./allow";
+import { whatIsMissing } from "./libraries";
 
 export type Fields = Record<string, unknown>;
 type Said = {
@@ -18,6 +19,8 @@ export type BrowserEvent = { method: string; params: Fields; sessionId: string |
 /** A browser that does not even answer has this long. */
 const START_MS = 20_000;
 const END_MS = 3_000;
+/** What it said last comes at once after its end, unless something that it started still has its errors open. */
+const LAST_WORDS_MS = 1_000;
 
 /** Speaks the Chrome DevTools Protocol with a browser, whichever way that goes there. */
 export abstract class BrowserLink {
@@ -66,7 +69,10 @@ export abstract class BrowserLink {
 export class BrowserProcess extends BrowserLink {
   readonly #child: Bun.Subprocess;
   readonly #to: { write: (text: string) => void; end: () => void };
+  readonly #program: string;
   #said = "";
+  /** It says nothing more. */
+  readonly #silent: Promise<void>;
 
   /** `onEnd`: it has ended, by `end` or by itself. */
   constructor(command: string[], onEvent: (event: BrowserEvent) => void, onEnd: () => void) {
@@ -82,12 +88,14 @@ export class BrowserProcess extends BrowserLink {
       },
     });
     this.#child = child;
+    this.#program = command[0]!;
     const [, , , to, from] = child.stdio as unknown as number[];
     this.#to = writerOf(to!);
     void this.#hear(from!);
     const decoder = new TextDecoder();
     const hear = (bytes: Uint8Array) => void (this.#said = (this.#said + decoder.decode(bytes)).slice(-4000));
-    void (child.stderr as ReadableStream<Uint8Array>).pipeTo(new WritableStream({ write: hear })).catch(() => {});
+    const errors = child.stderr as ReadableStream<Uint8Array>;
+    this.#silent = errors.pipeTo(new WritableStream({ write: hear })).catch(() => {});
   }
 
   get pid(): number {
@@ -100,8 +108,12 @@ export class BrowserProcess extends BrowserLink {
     try {
       await this.send("Browser.getVersion");
     } catch (error) {
+      // Its end is often known before its last words are read, and they say why.
+      await Promise.race([this.#silent, Bun.sleep(LAST_WORDS_MS)]);
       if (/SUID sandbox helper binary was found|No usable sandbox/.test(this.#said))
         throw new NotAllowed("Linux does not let the browser protect itself from the pages", { cause: error });
+      const missing = await whatIsMissing(this.#program, this.#said);
+      if (missing) throw missing;
       throw new Error(whyNot(this.#said) ?? "The browser of that computer does not start", { cause: error });
     } finally {
       clearTimeout(late);
@@ -177,7 +189,5 @@ function writerOf(to: number): { write: (text: string) => void; end: () => void 
 function whyNot(said: string): string | undefined {
   if (/Running as root without/.test(said))
     return "The browser does not run as root. Start Veynode as another user there";
-  const [, missing] = /error while loading shared libraries: (\S+):/.exec(said) ?? [];
-  if (missing) return `The browser needs ${missing}, which is not installed on that computer`;
   return undefined;
 }

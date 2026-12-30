@@ -50,6 +50,8 @@ type Handlers = {
   /** It has ended by itself, and goes on in a moment. */
   paused: () => void
   cursor: (cursor: Cursor) => void
+  /** Something was copied there. */
+  copied: () => void
   opened: (there: DesktopShown) => void
   /** What it can do with sound, each time that changes. */
   audio: (audio: Audio) => void
@@ -124,6 +126,7 @@ export function openScreen(
         if (over) return
         const message = readMessage(bytes)
         if (message?.type === "cursor") on.cursor(message)
+        if (message?.type === "copied") on.copied()
         if (message?.type === "sound" && listens) on.sound(message)
         if (message?.type === "audio") {
           const isFirst = audio === undefined

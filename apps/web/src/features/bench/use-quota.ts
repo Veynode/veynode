@@ -1,5 +1,5 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { Results, Session } from "@veynode/protocol"
+import type { QuotaLimit, Results, Session } from "@veynode/protocol"
 import { useCallback } from "react"
 
 import { usePlace } from "../../data/node"
@@ -19,6 +19,15 @@ export const quotaQuery = (place: Place, { id: sessionId, agent }: Session, wake
     },
     staleTime: EACH_MS,
   })
+
+/**
+ * Claude counts a chat here as run by its Agent SDK, and that uses up the 5 hours of a subscription about twice as fast:
+ * https://github.com/anthropics/claude-code/issues/97074. Whoever pays by the token has no such limit.
+ */
+const quotaNote = (agent: string | undefined, limits: QuotaLimit[] | null | undefined) =>
+  agent === "claude" && limits?.some(({ name }) => name.startsWith("5-hour limit"))
+    ? "Claude chats here may use your 5-hour limit about twice as fast as claude in a terminal."
+    : undefined
 
 /**
  * What is left of the account a session's agent runs on. Null: nothing is to be said of it. Undefined: it is not known
@@ -43,5 +52,11 @@ export function useQuota(session: Session, watch: boolean) {
   }, [queries, place, session, tells])
   const asleep = data === "asleep"
   const limits = asleep ? undefined : data
-  return { limits: !tells || (limits === undefined && (isError || isPaused)) ? null : limits, asleep, isFetching, read }
+  return {
+    limits: !tells || (limits === undefined && (isError || isPaused)) ? null : limits,
+    note: quotaNote(session.agent, limits),
+    asleep,
+    isFetching,
+    read,
+  }
 }

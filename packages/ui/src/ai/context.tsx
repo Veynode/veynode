@@ -55,6 +55,8 @@ export type ContextProps = {
   failed?: boolean | undefined
   /** Of the account, under that. Null or none: nothing is said of them. Undefined: they were not read yet. */
   limits?: Limit[] | null | undefined
+  /** Under them: what there is to know of them. */
+  limitsNote?: string | undefined
   /** Each time it is opened: what is in it is to be read again. */
   onOpen?: (() => void) | undefined
 }
@@ -177,7 +179,7 @@ function ContextInDialog(context: ContextProps) {
   )
 }
 
-function ContextContent({ used, size, details, failed = false, limits }: ContextProps) {
+function ContextContent({ used, size, details, failed = false, limits, limitsNote }: ContextProps) {
   return (
     <>
       <Bar {...(details ?? { used, size })} parts={details?.parts} />
@@ -188,7 +190,7 @@ function ContextContent({ used, size, details, failed = false, limits }: Context
       ) : (
         details !== null && <Parts details={details} />
       )}
-      <Limits limits={limits} />
+      <Limits limits={limits} note={limitsNote} />
     </>
   )
 }
@@ -249,13 +251,13 @@ function Parts({ details }: { details: ContextDetails | undefined }) {
   )
 }
 
-function Limits({ limits }: { limits: Limit[] | null | undefined }) {
+function Limits({ limits, note }: { limits: Limit[] | null | undefined; note: string | undefined }) {
   if (limits?.length === 0 || limits === null) return null
   return (
     <section aria-label="Plan usage" aria-busy={!limits} className="mt-3 border-t border-border/50 pt-3">
       <p className="mb-2 font-medium">Plan usage</p>
       {limits ? (
-        <UsageLines lines={limits} />
+        <UsageLines lines={limits} note={note} />
       ) : (
         <div className="flex flex-col gap-3 pt-1">
           <Skeleton className="h-3 w-40" />
@@ -267,30 +269,33 @@ function Limits({ limits }: { limits: Limit[] | null | undefined }) {
 }
 
 /** How much of each is used: its name, a bar where there is a limit, and a quiet line under that. */
-export const UsageLines = ({ lines }: { lines: Limit[] }) => (
-  <ul className="flex flex-col gap-3 text-sm">
-    {lines.map(({ name, detail, percent: used, value, reached }) => (
-      <li key={name}>
-        <div className="flex justify-between gap-3">
-          <span className="min-w-0 truncate" title={name}>
-            {name}
-          </span>
-          <span className={`flex-none tabular-nums ${reached ? "text-destructive" : "text-muted-foreground"}`}>
-            {value}
-          </span>
-        </div>
-        {used !== undefined && (
-          <div aria-hidden="true" className="mt-1.5 h-1.5 overflow-hidden rounded-full" style={{ background: FREE }}>
-            <div
-              className="h-full rounded-full"
-              style={{ width: `${part(used, 100) * 100}%`, background: reached ? "var(--destructive)" : COLORS[0] }}
-            />
+export const UsageLines = ({ lines, note }: { lines: Limit[]; note?: string | undefined }) => (
+  <>
+    <ul className="flex flex-col gap-3 text-sm">
+      {lines.map(({ name, detail, percent: used, value, reached }) => (
+        <li key={name}>
+          <div className="flex justify-between gap-3">
+            <span className="min-w-0 truncate" title={name}>
+              {name}
+            </span>
+            <span className={`flex-none tabular-nums ${reached ? "text-destructive" : "text-muted-foreground"}`}>
+              {value}
+            </span>
           </div>
-        )}
-        {detail && <p className="mt-1 text-xs text-muted-foreground tabular-nums max-md:text-sm">{detail}</p>}
-      </li>
-    ))}
-  </ul>
+          {used !== undefined && (
+            <div aria-hidden="true" className="mt-1.5 h-1.5 overflow-hidden rounded-full" style={{ background: FREE }}>
+              <div
+                className="h-full rounded-full"
+                style={{ width: `${part(used, 100) * 100}%`, background: reached ? "var(--destructive)" : COLORS[0] }}
+              />
+            </div>
+          )}
+          {detail && <p className="mt-1 text-xs text-muted-foreground tabular-nums max-md:text-sm">{detail}</p>}
+        </li>
+      ))}
+    </ul>
+    {note && <p className="mt-3 text-xs text-muted-foreground max-md:text-sm">{note}</p>}
+  </>
 )
 
 function Part({ part: { name, tokens, items, color }, size }: { part: ContextPart & { color: string }; size: number }) {

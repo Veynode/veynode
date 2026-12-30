@@ -13,12 +13,14 @@ import { isIos } from "../../shell/install"
 import { fillField, keepsKeyboardAway, softKeyOf } from "../../shell/soft-keyboard"
 import { isModifier, LostKeys, Modifiers } from "./lost-keys"
 import { codesOf } from "./shortcuts"
+import type { useMagnifier } from "./use-magnifier"
 import {
   codeOf,
   type Input,
   KEYS,
   keyThere,
   isWheel,
+  letterOf,
   MOST_NOTCHES,
   notchesOf,
   type Place,
@@ -33,6 +35,11 @@ const TWICE_MS = 500
 const TWICE_PX = 40
 /** The same where fingers point at all of the picture: what is beside it there is nearer. */
 const TWICE_POINTED_PX = 20
+
+/** So long a browser may take to give what is pasted. Some keys that paste there do not do so here. */
+const PASTE_MS = 150
+/** What two fingers on a trackpad say, as how much larger that is. */
+const PINCH = 0.01
 
 /** A key that is held repeats so often, as on a keyboard. */
 const REPEAT_MS = 80
@@ -99,7 +106,12 @@ export function useHands({
   holdDrags,
   stream,
   system,
-  send: sendOn,
+  swaps,
+  shares,
+  magnifier,
+  send: sendNow,
+  onCopy,
+  onPaste,
   onPoint,
   onZoom,
   onLook,
@@ -119,7 +131,17 @@ export function useHands({
   holdDrags: boolean
   stream: Stream
   system: DesktopSystem
+  /** The left Ctrl is ⌘ on a Mac. */
+  swaps: boolean
+  /** What is copied on one computer can be pasted on the other. */
+  shares: boolean
+  /** Of a mouse. `zooms`: two fingers on its trackpad do that, and do not scroll. */
+  magnifier: Pick<ReturnType<typeof useMagnifier>, "zoom" | "pull" | "stop"> & { zooms: boolean }
   send: (input: Input) => void
+  /** The keys that copy were pressed. */
+  onCopy: () => void
+  /** This text is to be pasted there. The keys for that, and all after them, wait until it is there. */
+  onPaste: (text: string) => Promise<void>
   /** `stays`: a mouse, or a finger on the picture, is there already, and the picture is not to follow. */
   onPoint: (at: Place, stays: boolean) => void
   onZoom: (by: number) => void
@@ -145,11 +167,6 @@ export function useHands({
   const live = stream === "live"
   /** What the fingers have left goes on scrolling, until this. */
   const settle = useRef<() => void>(undefined)
-  const send = (input: Input) => {
-    // Else Control, or a shortcut with it, would make what is there larger with what is left of the swipe.
-    if (input.type === "key" && input.down) settle.current?.()
-    sendOn(input)
-  }
   const [lost] = useState(() => new LostKeys())
   const [modifiers] = useState(() => new Modifiers())
   const [held, setHeld] = useState<readonly string[]>([])
@@ -163,6 +180,14 @@ export function useHands({
   const [under, setUnder] = useState<readonly (readonly string[])[]>([])
   const fingersOn = useRef(new Map<readonly string[], ReturnType<typeof setInterval> | undefined>())
   const showUnder = () => setUnder([...fingersOn.current.keys()])
+  /** What is told once a text is there. */
+  const later = useRef<Input[]>(undefined)
+  const send = (input: Input) => {
+    // Else Control, or a shortcut with it, would make what is there larger with what is left of the swipe.
+    if (input.type === "key" && input.down) settle.current?.()
+    if (later.current && input.type !== "move") later.current.push(input)
+    else sendNow(input)
+  }
   const key = (code: string, down: boolean) => send({ type: "key", down, key: KEYS[code]! })
   const letGo = () => {
     if (holding.current.length === 0) return
@@ -227,6 +252,27 @@ export function useHands({
     fingersOn.current.clear()
     showUnder()
   }
+  /** Presses these there, once the text is there that they paste. */
+  const paste = async (text: string, codes: readonly string[]) => {
+    const pressAnew = () => {
+      // The person may hold them still or not: the computer hears of those that are down with the next key.
+      release()
+      strike(codes)
+    }
+    // Another one is still on its way, and this waits behind it.
+    if (later.current) return pressAnew()
+    const waiting: Input[] = []
+    later.current = waiting
+    const isThere = await onPaste(text).then(
+      () => true,
+      () => false,
+    )
+    // The stream has ended meanwhile.
+    if (later.current !== waiting) return
+    later.current = undefined
+    if (isThere) pressAnew()
+    for (const input of waiting) sendNow(input)
+  }
   const scrollBy = (x: number, y: number, notch: number) => {
     for (const [axis, by] of [["x", x] as const, ["y", y] as const]) {
       rest.current[axis] += by / notch
@@ -239,6 +285,24 @@ export function useHands({
     }
   }
   const roll = (x: number, y: number) => scrollBy(x, y, slideOf(system))
+
+  const there = (code: string) => keyThere(code, isMac(), system, swaps)
+  const thereNow = useEffectEvent(there)
+  const letter = useEffectEvent((e: KeyboardEvent) =>
+    letterOf(e, isMac(), system, swaps, (code) => modifiers.has(code)),
+  )
+  const copies = useEffectEvent(onCopy)
+  const pastes = useEffectEvent(() => shares)
+  const tellPaste = useEffectEvent(paste)
+  const pinch = useEffectEvent((e: WheelEvent) => {
+    // With the key itself it is for the computer. Where a finger is the first pointer, `wheel` has its own way with it.
+    const isPinch = e.ctrlKey && !modifiers.hasControl()
+    if (!isPinch || !magnifier.zooms || !matchMedia("(pointer: fine)").matches) return false
+    magnifier.zoom(Math.exp(-e.deltaY * PINCH), e)
+    return true
+  })
+  const pull = useEffectEvent((e: PointerEvent, moved: () => void) => magnifier.pull(e, moved))
+  const stopPull = useEffectEvent(() => magnifier.stop())
 
   const tell = useEffectEvent(send)
   const tellKeys = useEffectEvent(press)
@@ -258,7 +322,7 @@ export function useHands({
   const counts = useEffectEvent(() => lost.counts(live))
   /** Before a key or a click that goes together with them. */
   const tellModifiers = useEffectEvent((e: KeyboardEvent | MouseEvent) => {
-    if (live) for (const code of modifiers.missing(e)) key(keyThere(code, isMac(), system), true)
+    if (live) for (const code of modifiers.missing(e)) key(there(code), true)
   })
   const zoom = useEffectEvent(onZoom)
   const look = useEffectEvent(onLook)
@@ -279,6 +343,7 @@ export function useHands({
     return () => {
       // The computer has let go of all keys, and its Caps Lock is off at the start of each stream.
       capsLock.current = false
+      later.current = undefined
       releaseAll()
     }
   }, [stream, lost])
@@ -299,7 +364,8 @@ export function useHands({
       point(placeOn(el, size.current, { x: e.clientX, y: e.clientY }, drags), stays)
     }
     const isIn = (e: Pick<PointerEvent, "clientX" | "clientY">) => {
-      const box = el.getBoundingClientRect()
+      // Of the frame: the canvas is larger than that while the picture is zoomed.
+      const box = (el.closest("[data-takes]") ?? el).getBoundingClientRect()
       return e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom
     }
     const button = (down: boolean, button: number) => {
@@ -478,10 +544,19 @@ export function useHands({
       if (isFinger(e))
         return (pointing.has(e.pointerId) ? onPicture : fingers).move(e.pointerId, { x: e.clientX, y: e.clientY })
       // They are held here now, and there the button is up already.
-      if (isHolding()) return void (clicked = undefined)
+      if (isHolding()) {
+        stopPull()
+        return void (clicked = undefined)
+      }
+      const { clientX, clientY } = e
+      const moves = () => {
+        follow({ clientX, clientY }, true)
+        tell({ type: "move", at: at.current })
+      }
       followMouse(e)
       if (clicked === 1 && !isIn(e)) outside(e, at.current)
-      tell({ type: "move", at: at.current })
+      moves()
+      pull(e, moves)
     }
     const up = (e: PointerEvent) => {
       if (isFinger(e)) return
@@ -501,6 +576,7 @@ export function useHands({
     let turn = { zooms: false, at: -Infinity }
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
+      if (pinch(e)) return
       if (zooms) {
         // Safari on an iPad says nothing of a pinch on its trackpad, so there it is Control, as on a Mac. A computer that
         // zooms with Ctrl itself has it from ⌘.
@@ -521,6 +597,7 @@ export function useHands({
       scroll(x, y, 1)
     }
     const menu = (e: Event) => e.preventDefault()
+    const stay = () => stopPull()
     for (const surface of surfaces) {
       surface.addEventListener("pointerdown", down)
       surface.addEventListener("pointermove", move)
@@ -531,6 +608,7 @@ export function useHands({
       surface.addEventListener("mousedown", menu)
     }
     el.addEventListener("wheel", wheel, { passive: false })
+    el.addEventListener("pointerleave", stay)
     return () => {
       settle.current?.()
       settle.current = undefined
@@ -547,6 +625,7 @@ export function useHands({
         surface.removeEventListener("mousedown", menu)
       }
       el.removeEventListener("wheel", wheel)
+      el.removeEventListener("pointerleave", stay)
     }
   }, [active, points, holdDrags, system, canvas, size, pad, field])
 
@@ -571,6 +650,14 @@ export function useHands({
       isWordHeard &&= counts()
       if (!isWordHeard) lost.pause()
     }
+    /** The keys that paste were pressed, and the browser has not said yet what. */
+    let pasting: { codes: string[]; timer: ReturnType<typeof setTimeout> } | undefined
+    const pasted = (text: string) => {
+      if (!pasting) return
+      clearTimeout(pasting.timer)
+      void tellPaste(text, pasting.codes)
+      pasting = undefined
+    }
     const begun = () => {
       word = told = ""
       isWordHeard = true
@@ -578,7 +665,7 @@ export function useHands({
     }
     const key = (e: KeyboardEvent) => {
       const down = e.type === "keydown"
-      const known = KEYS[keyThere(e.code, isMac(), system)]
+      const known = KEYS[thereNow(e.code)]
       // The keys of an input method make a word, which comes when it is done.
       if (e.isComposing || e.keyCode === 229) {
         if (!down && modifiers.change(e.code, false, false)) tell({ type: "key", down, key: known! })
@@ -594,21 +681,43 @@ export function useHands({
       const locked = e.getModifierState("CapsLock")
       const goesWithOthers = isModifier(e.code)
       const isHeard = goesWithOthers ? hears() : counts()
+      // Windows says AltGr as Ctrl and Alt. As ⌘ the first would make a shortcut of what is only a letter.
+      if (down && e.key === "AltGraph" && thereNow("ControlLeft") === "MetaLeft" && modifiers.has("ControlLeft"))
+        if (modifiers.change("ControlLeft", false, false)) tell({ type: "key", down: false, key: KEYS.MetaLeft! })
       if (isHeard) {
         if (locked !== capsLock.current) tellKeys(["CapsLock"])
         capsLock.current = locked
       }
       if (known === undefined) return
-      e.preventDefault()
       e.stopPropagation()
+      // Only then the browser says what is pasted.
+      if (!(down && !e.repeat && isHeard && pastes() && letter(e) === "v")) e.preventDefault()
       if (e.code === "CapsLock") return
       if (goesWithOthers ? !modifiers.change(e.code, down, isHeard) : !isHeard) return
+      // What is typed after a paste comes after it.
+      if (down && !goesWithOthers && !e.repeat) pasted("")
+      const shortcut = down && !goesWithOthers && pastes() ? letter(e) : undefined
+      if (shortcut === "c" || shortcut === "x") copies()
+      if (shortcut === "v" && !e.repeat) {
+        const main = system === "mac" ? "MetaLeft" : "ControlLeft"
+        pasting = {
+          codes: [...(e.shiftKey ? ["ShiftLeft"] : []), main, e.code],
+          timer: setTimeout(() => pasted(""), PASTE_MS),
+        }
+        return
+      }
       if (down && !goesWithOthers) tellModifiers(e)
       const tells = down && !goesWithOthers ? tellsOf(e, isMac(), system) : [down]
       for (const down of tells) tell({ type: "key", down, key: known })
       // Nor does a Mac say it of a key that was down before Command.
       if (!down && e.key === "Meta") releaseAll()
       else if (!down) used()
+    }
+    const paste = (e: ClipboardEvent) => {
+      if (!pasting) return
+      e.preventDefault()
+      e.stopPropagation()
+      pasted(e.clipboardData?.getData("text/plain") ?? "")
     }
     const input = (e: InputEvent) => {
       if (e.isComposing) return
@@ -636,12 +745,15 @@ export function useHands({
     }
     const keyboard = keepsKeyboardAway(el)
     const blur = () => {
+      if (pasting) clearTimeout(pasting.timer)
+      pasting = undefined
       releaseAll()
       modifiers.forget()
     }
     fillField(el)
     el.addEventListener("keydown", key)
     el.addEventListener("keyup", key)
+    el.addEventListener("paste", paste)
     el.addEventListener("beforeinput", input)
     el.addEventListener("compositionstart", begun)
     el.addEventListener("compositionupdate", composing)
@@ -650,6 +762,7 @@ export function useHands({
     return () => {
       el.removeEventListener("keydown", key)
       el.removeEventListener("keyup", key)
+      el.removeEventListener("paste", paste)
       el.removeEventListener("beforeinput", input)
       el.removeEventListener("compositionstart", begun)
       el.removeEventListener("compositionupdate", composing)

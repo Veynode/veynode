@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { usePage } from "@veynode/navigation/react"
-import type { DesktopShown } from "@veynode/protocol"
-import { Button, Notice, Picker, Spinner } from "@veynode/ui"
+import { CLIPBOARD_SINCE, type DesktopShown, LONGEST_COPY } from "@veynode/protocol"
+import { Button, Notice, Picker, Spinner, toast } from "@veynode/ui"
 import { useAtom, useAtomValue, useSetAtom } from "jotai"
 import {
   CameraIcon,
@@ -50,7 +50,9 @@ import { useIsVisible } from "../../shell/use-visible"
 import { addScreen } from "./add-screen"
 import { useWork } from "./Choice"
 import { FullScreenBar } from "./FullScreenBar"
+import { NewerCopy } from "./newer-copy"
 import { cssOf, shapeOf } from "./pointer-shape"
+import { pinchesAtom, sharesClipboardAtom, swapsControlAtom } from "./preferences"
 import { type DesktopScreen, openScreen } from "./screen"
 import { isSameComputer } from "../../shell/same-computer"
 import { ScrollStick } from "./ScrollStick"
@@ -61,6 +63,7 @@ import { type Stream, useHands } from "./use-hands"
 import { Shelf } from "../bench/disk/Shelf"
 import { screenKey } from "../bench/disk/transfer"
 import { useFiles } from "./use-files"
+import { useMagnifier } from "./use-magnifier"
 import { useSound } from "./use-sound"
 import type { Audio } from "./wire"
 
@@ -192,6 +195,37 @@ export function Desktop({
     shows: looksActive,
   })
   const hear = useEffectEvent(onSound)
+  const canShare = place.view.protocol >= CLIPBOARD_SINCE
+  const shares = useAtomValue(sharesClipboardAtom) && canShare
+  const swaps = useAtomValue(swapsControlAtom)
+  const pinches = useAtomValue(pinchesAtom)
+  const [newer] = useState(() => new NewerCopy())
+  /** What was copied there is here too, but only while the person is at work there. */
+  const copied = useEffectEvent(async () => {
+    newer.copied()
+    const hasKeys = () => document.hasFocus() && document.activeElement === field.current
+    if (!shares || !hasMouse() || !hasKeys()) return
+    try {
+      const text = await screen.current?.clipboard()
+      if (!text || !hasKeys()) return
+      await window.navigator.clipboard.writeText(text)
+      newer.same(text)
+    } catch {
+      // Safari lets a page do that only in a press of a key. The clipboard's own dialog has the text.
+    }
+  })
+  const paste = async (text: string) => {
+    if (!newer.isHere(text)) return
+    try {
+      if (text.length > LONGEST_COPY) throw new Error("This text is too long to send")
+      if (!screen.current) throw new Error("No desktop is open")
+      await screen.current.clipboard(text)
+      newer.same(text)
+    } catch (error) {
+      toast.error("Not pasted", { detail: error instanceof Error ? error.message : undefined })
+      throw error
+    }
+  }
 
   const full = useFullScreen(isOpen && shown && error === undefined && !isMirror)
 
@@ -222,8 +256,10 @@ export function Desktop({
     return () => observer.disconnect()
   }, [error, isDrawn])
   const view = useView({ frame, picture: size, pointer, active: looksActive, free: isTablet, show })
+  const magnifier = useMagnifier({ frame, picture: size, on: looksActive && pinches, show })
   const showAnew = useEffectEvent(() => {
-    if (frame.current) show(frame.current.getBoundingClientRect(), view.now())
+    if (magnifier.now()) magnifier.fit()
+    else if (frame.current) show(frame.current.getBoundingClientRect(), view.now())
   })
   useEffect(() => {
     if (!frame.current) return
@@ -235,7 +271,10 @@ export function Desktop({
   const pictured = useRef<string>(undefined)
   const lookAnew = useEffectEvent((of: string | undefined) => {
     // How far the person had gone into the other one means nothing here.
-    if (pictured.current !== undefined && pictured.current !== of) view.whole()
+    if (pictured.current !== undefined && pictured.current !== of) {
+      view.whole()
+      magnifier.whole()
+    }
     pictured.current = of
   })
 
@@ -285,6 +324,7 @@ export function Desktop({
           setPointerShape(shape)
           if (control) picture.style.cursor = cssOf(shape)
         },
+        copied: () => void copied(),
         opened: (there) => {
           shows = there.display
           setFacts(there)
@@ -344,6 +384,11 @@ export function Desktop({
     holdDrags: isTablet && isPad,
     stream,
     system,
+    swaps,
+    shares,
+    magnifier: { ...magnifier, zooms: pinches },
+    onCopy: () => newer.copies(),
+    onPaste: paste,
     send: (input) => screen.current?.send(input),
     onOutside,
     isWhole: () => {
@@ -372,7 +417,7 @@ export function Desktop({
     chat?.show()
   }
   const showChat = useEffectEvent(goToChat)
-  const viewNow = useEffectEvent(() => view.now())
+  const viewNow = useEffectEvent(() => magnifier.now() ?? view.now())
   const openChat = useAtomValue(openDesktopAtom)?.chat
   const { busy: isAdding, act: add } = useWork(goToChat)
   const hasWindows = facts?.windows === true
@@ -385,8 +430,14 @@ export function Desktop({
     const own: OpenDesktop = {
       name,
       system,
+      sharesClipboard: canShare,
       press: (codes) => pressThere(codes),
-      clipboard: async (text) => await opened().clipboard(text),
+      clipboard: async (text) => {
+        const now = await opened().clipboard(text)
+        // It is the newest there is, though it was not copied there.
+        if (text !== undefined) newer.copied()
+        return now
+      },
       chat:
         chatId === undefined
           ? undefined
@@ -410,7 +461,7 @@ export function Desktop({
     }
     setOpenDesktop(own)
     return () => setOpenDesktop((now) => (now === own ? undefined : now))
-  }, [active, name, system, chatId, hasWindows, setOpenDesktop])
+  }, [active, name, system, canShare, chatId, hasWindows, setOpenDesktop, newer])
 
   const tool = (label: string, icon: ReactNode, onClick: () => void, disabled = false) => (
     <Button
@@ -647,6 +698,7 @@ export function Desktop({
         {/* In the picture and not outside it: iOS moves the page to where the field is. */}
         <textarea
           ref={field}
+          onBlur={() => newer.leaves()}
           data-takes-keys=""
           aria-label={`Keys for ${name}. ${leaving} leaves them for the buttons`}
           tabIndex={active ? 0 : -1}

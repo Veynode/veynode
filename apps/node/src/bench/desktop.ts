@@ -475,7 +475,10 @@ export class Desktop {
         this.#rest();
         return shown;
       }
-      const flags = [control ? "take=1" : "view=1", ...(sound ? [`audio=${sound === "pcm" ? "pcm" : 1}`] : [])];
+      const flags = [
+        ...(control ? ["take=1", "clipboard=1"] : ["view=1"]),
+        ...(sound ? [`audio=${sound === "pcm" ? "pcm" : 1}`] : []),
+      ];
       const one = new WebSocket(`ws://127.0.0.1:${port}/stream?${flags.join("&")}`, ["nsl1", `bearer.${token}`]);
       one.binaryType = "arraybuffer";
       socket = one;

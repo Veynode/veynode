@@ -57,6 +57,10 @@ export class Modifiers {
     return this.#down.has("ControlLeft") || this.#down.has("ControlRight")
   }
 
+  has(code: string): boolean {
+    return this.#down.has(code)
+  }
+
   /** The computer has let go of all. */
   released(): void {
     for (const code of this.#down.keys()) this.#down.set(code, false)

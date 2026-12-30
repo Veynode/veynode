@@ -229,7 +229,7 @@ const Counts = ({ added, deleted }: { added: number; deleted: number }) => (
 
 /** How full its context is, and what is left of the account its agent runs on. */
 function Usage({ session, context }: { session: Session; context: SessionState["usage"] }) {
-  const { limits, asleep, isFetching, read } = useQuota(session, usePage().active)
+  const { limits, note, asleep, isFetching, read } = useQuota(session, usePage().active)
   const [checked, setChecked] = useState(false)
   // Who has asked for it gets an answer.
   const isUntold = checked && !asleep && (limits === null || limits?.length === 0)
@@ -238,7 +238,7 @@ function Usage({ session, context }: { session: Session; context: SessionState["
   return (
     <Section title="Usage">
       <div className="py-1 max-md:*:text-base">
-        <UsageLines lines={lines} />
+        <UsageLines lines={lines} note={note} />
       </div>
       {(asleep || isUntold) && (
         <div className="flex h-8 items-center justify-between text-sm max-md:h-12 max-md:text-base">

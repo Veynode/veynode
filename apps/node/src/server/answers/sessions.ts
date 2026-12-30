@@ -202,6 +202,7 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
       await sessions.withAgent(params.sessionId).stopTask(params.taskId);
       return null;
     },
+    "session/task_detail": ({ sessionId, id, agent }) => sessions.withAgent(sessionId).taskDetail(id, agent),
     "session/goal": async (params) => {
       await sessions.withAgent(params.sessionId).controlGoal(params.action);
       return null;

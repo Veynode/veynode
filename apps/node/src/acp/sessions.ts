@@ -28,6 +28,7 @@ import type { AppPageOpen } from "../mcp/open-apps";
 import { plainPath } from "../programs";
 import type { SessionRecord, SessionStore } from "../store/session-store";
 import { type AgentProgram, isInTerminal, lineOf, signInLineOf, updateAgent } from "./agents";
+import { LocalServers } from "./local-servers";
 import { type Around, type BaseSession, isBusy, type SessionListener } from "./base-session";
 import { Global } from "./global";
 import type { Told } from "./history";
@@ -91,9 +92,10 @@ export class Sessions {
   /** By agent. */
   readonly #offers = new Map<string, Offer>();
   readonly #tidying: Timer;
+  readonly #localServers = new LocalServers();
 
   constructor(
-    around: Omit<Around, "listener" | "chats" | "running" | "logOf" | "originMoved" | "letters">,
+    around: Omit<Around, "listener" | "localServers" | "chats" | "running" | "logOf" | "originMoved" | "letters">,
     { onRemoved, ...listener }: Listener,
   ) {
     const { agents, store, servers, terminals } = around;
@@ -126,6 +128,7 @@ export class Sessions {
     this.#around = {
       ...around,
       listener: this.#listener,
+      localServers: this.#localServers,
       chats: {
         list: () => this.list(),
         archive: (id, archived) => this.archive(id, archived),
@@ -1275,6 +1278,12 @@ export class Sessions {
   }
 
   /** The node stops. The terminals go on without it. */
+  /** Finds the servers that the agents have left listening, and tells their chats. */
+  async lookForServers(): Promise<void> {
+    const all = await this.#localServers.look();
+    for (const session of this.#agentSessions()) session.hasServers(all);
+  }
+
   close(): void {
     clearInterval(this.#tidying);
     for (const [id, session] of this.#sessions) {

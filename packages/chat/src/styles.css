@@ -1316,6 +1316,17 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
     color: var(--muted-foreground);
   }
 }
+button[data-slot="workflow-agent"] {
+  width: 100%;
+  text-align: start;
+  border-radius: var(--corner-inner);
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--muted);
+    }
+  }
+}
 [data-slot="workflow-agent"] {
   grid-template-columns: 16px fit-content(60%) minmax(0, 1fr) auto;
   gap: 8px;
@@ -2036,6 +2047,61 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
   font-size: var(--text-base);
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+/* What a task has used, and all there is of one. */
+[data-slot="steps-used"] {
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+[data-slot="task-facts"] {
+  font-size: var(--text-sm);
+
+  > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+  dt {
+    flex: none;
+    color: var(--muted-foreground);
+  }
+  dd {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+}
+[data-slot="task-block"] {
+  font-size: var(--text-sm);
+
+  > h3 {
+    margin-bottom: 6px;
+    color: var(--muted-foreground);
+  }
+  > p,
+  > pre {
+    padding: 10px 12px;
+    border-radius: var(--corner-inner);
+    background: var(--muted);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+  > pre,
+  > [data-mono] {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    line-height: 1.6;
+  }
+  > pre {
+    height: min(16rem, 40dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 }
 /* In line with the title, across from what closes the dialog, so nothing under it moves as it comes and goes. In a
    window that is in this corner. */

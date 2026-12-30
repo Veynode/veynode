@@ -43,6 +43,7 @@ import type {
   Setup,
   StoreApp,
   Takeover,
+  TaskDetail,
   Wake,
 } from "@veynode/protocol";
 import {
@@ -93,6 +94,8 @@ import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
 import { type Around, BaseSession } from "./base-session";
 import { lacksAws } from "./claude-aws";
+import type { LocalServer } from "./local-servers";
+import { commandOf, tailOf } from "./claude-details";
 import { STOP_TASK, stopItself, TASKS_WANTED } from "./claude-tasks";
 import { ClaudeWriting, WRITING_WANTED } from "./claude-writing";
 import { ClaudeTimers } from "./claude-timers";
@@ -195,6 +198,7 @@ type Left = {
   workflows: TaskBoard["workflows"];
   /** Not from a node before 0.2.13. */
   tasksHeardAt?: TaskBoard["heardAt"];
+  taskDetails?: TaskBoard["details"];
   wakeup: number;
   next?: Wake | undefined;
   known: Known;
@@ -322,6 +326,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     () => this.#beside.hidden,
     (entry) => super.log(entry),
   );
+  readonly #localServers: Around["localServers"];
   #steering: Promise<void> | undefined;
   /** The commands the person runs here. */
   readonly #shells = new Set<AbortController>();
@@ -451,6 +456,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#letters = around.letters;
     this.#scheduled = around.scheduled;
     this.#appear = around.appear;
+    this.#localServers = around.localServers;
     const consent = new Consent(this.allowances);
     this.#pages = {
       ...{ web: around.web, isVeynode: around.isVeynode, isTaken: around.isTaken },
@@ -568,6 +574,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       tools: [...this.#tools],
       workflows: this.#background.workflows,
       tasksHeardAt: this.#background.heardAt,
+      taskDetails: this.#background.details,
       wakeup: this.#timers.wakeup,
       next: this.#timers.next,
       known: this.#known,
@@ -596,7 +603,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   #resume(taken: Taken): void {
-    const { turn, asked, tools, workflows, tasksHeardAt = [], wakeup, next } = taken.state as Left;
+    const { turn, asked, tools, workflows, tasksHeardAt = [], taskDetails = [], wakeup, next } = taken.state as Left;
     if (this.over) return;
     this.#askedAt = turn.askedAt;
     this.#timers.wakeup = wakeup;
@@ -604,6 +611,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     for (const id of tools) this.#tools.add(id);
     this.#background.workflows = workflows;
     this.#background.heardAt = tasksHeardAt;
+    this.#background.details = taskDetails;
     // What a tool of ours had asked is over with it. The agent asks the rest again, and that is still in the log.
     this.#questions.closeOld(asked);
     this.apps.endComing();
@@ -1861,8 +1869,24 @@ export class AgentSession extends BaseSession implements Correspondent {
       );
   }
 
+  /** The agent's id of its conversation, which what the agent starts has in its environment. */
+  get conversation(): string | undefined {
+    return this.record.agentSessionId ?? this.#agentSessionId;
+  }
+
+  /** Those of all that listen which it has started. */
+  hasServers(all: LocalServer[]): void {
+    const { conversation } = this;
+    this.#background.servers = all.filter((one) => one.conversation === conversation);
+  }
+
   /** Ends one thing it does in the background. The turn goes on. */
   async stopTask(taskId: string): Promise<void> {
+    const server = this.#background.server(taskId);
+    if (server) {
+      await this.#localServers.stop(server.pid, server.conversation);
+      return this.hasServers(await this.#localServers.look());
+    }
     const isThere = () => this.#background.running.some(({ id }) => id === taskId);
     const connection = await this.#connection;
     if (!connection || !isThere()) return;
@@ -1879,6 +1903,16 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.prompt([withAgentsWords(stopItself(task))]);
     // The page has its button turn until then.
     for (const until = Date.now() + STOPS_MS; isThere() && Date.now() < until;) await Bun.sleep(200);
+  }
+
+  /** More of one thing it does or did in the background, for who looks at it now. */
+  async taskDetail(id: string, agent?: number): Promise<TaskDetail> {
+    const { said, call, task, isCommand } = this.#background.detail(id, agent);
+    const clean = <T>(value: T) => this.#beside.hidden.clean(value);
+    if (!isCommand || !call) return clean(said);
+    const { command, path } = commandOf(this.events.about(call), task);
+    const output = path === undefined ? undefined : await tailOf(path, clean);
+    return { ...clean({ ...said, ...(command && { command }) }), ...(output && { output }) };
   }
 
   async controlGoal(action: Params<"session/goal">["action"]): Promise<void> {

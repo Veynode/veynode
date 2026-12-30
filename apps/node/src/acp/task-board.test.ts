@@ -93,3 +93,23 @@ test("it is told when no workflow runs any more, and whether the last was cut, b
   board.close();
   expect(overs).toEqual([false, true]);
 });
+
+test("a server has a row of its own, unless the command that runs it has one", () => {
+  const rows: string[][] = [];
+  board = new TaskBoard({
+    ...{ log: () => {}, clean: (said) => said, onOver: () => {} },
+    tell: ({ tasks }) => rows.push(tasks.map(({ id, port }) => `${id} ${port ?? "-"}`)),
+  });
+  board.set([task]);
+  const server = { pid: 7, conversation: "c", command: "vite" };
+  board.servers = [
+    { ...server, port: 5173, taskId: "w" },
+    { ...server, pid: 8, port: 3000, taskId: "gone" },
+  ];
+  board.set([]);
+  expect(rows.slice(1)).toEqual([
+    ["w 5173", "port:8:3000 3000"],
+    ["port:7:5173 5173", "port:8:3000 3000"],
+  ]);
+  expect(board.server("port:8:3000")?.pid).toBe(8);
+});

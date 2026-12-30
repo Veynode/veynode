@@ -8,7 +8,10 @@ import { endOf } from "./background-tasks";
  * Neither ACP nor the types of its SDK have the phases and the agents (`workflow_progress`), so nothing here counts on
  * them: without them there is only how long it takes and what it uses.
  */
-export const WORKFLOW_WANTED = ["task_progress", "task_notification"].map((subtype) => ({ type: "system", subtype }));
+export const WORKFLOW_WANTED = ["task_started", "task_progress", "task_notification"].map((subtype) => ({
+  type: "system",
+  subtype,
+}));
 
 /** The part of Claude Code's messages on a task that is used here (`SDKTaskProgressMessage` and `…Notification…`). */
 export type ClaudeTaskNews = {
@@ -19,8 +22,15 @@ export type ClaudeTaskNews = {
   summary?: string;
   /** Only once it is over. */
   status?: string;
-  usage?: { total_tokens: number; duration_ms: number };
+  usage?: { total_tokens: number; duration_ms: number; tool_uses?: number };
   workflow_progress?: unknown;
+  /** Of an agent of a workflow that has called another tool, in place of all there is of it. */
+  workflow_agent_tool_calls?: { index: number; toolCalls: number }[];
+  /** Of an agent: its kind and what it is asked, and then what it does. */
+  subagent_type?: string;
+  prompt?: string;
+  description?: string;
+  last_tool_name?: string;
 };
 
 type Entry = Record<string, unknown>;
@@ -42,9 +52,17 @@ export function workflowAfter(before: Workflow | undefined, news: ClaudeTaskNews
     tokens: usage?.total_tokens ?? known?.tokens ?? 0,
     // Each message has all of them, or only those that are new.
     phases: merged(known?.phases, entries, "workflow_phase", (id, { title }) => ({ id, title: cut(title) ?? `${id}` })),
-    agents: merged(known?.agents, entries, "workflow_agent", agentIn),
+    agents: called(merged(known?.agents, entries, "workflow_agent", agentIn), news.workflow_agent_tool_calls),
   };
 }
+
+const called = (agents: WorkflowAgent[], calls: ClaudeTaskNews["workflow_agent_tool_calls"]): WorkflowAgent[] =>
+  calls
+    ? agents.map((agent) => {
+        const tools = calls.find(({ index }) => index === agent.id)?.toolCalls;
+        return tools === undefined ? agent : { ...agent, tools };
+      })
+    : agents;
 
 function merged<T extends { id: number }>(
   known: T[] = [],
@@ -71,7 +89,7 @@ function agentIn(id: number, entry: Entry): WorkflowAgent {
         : typeof entry.startedAt === "number" && !wasStopped
           ? "running"
           : "waiting";
-  const { phaseIndex: phase, durationMs: took, lastToolName: tool, lastToolSummary } = entry;
+  const { phaseIndex: phase, durationMs: took, lastToolName: tool, lastToolSummary, tokens, toolCalls: tools } = entry;
   const about = cut(lastToolSummary);
   // A command says what it does by itself.
   const does = tool === "Bash" && about ? about : cut([tool, about].filter(Boolean).join(" "));
@@ -82,6 +100,8 @@ function agentIn(id: number, entry: Entry): WorkflowAgent {
     state,
     ...(typeof phase === "number" && { phase }),
     ...(typeof took === "number" && { took }),
+    ...(typeof tokens === "number" && { tokens }),
+    ...(typeof tools === "number" && { tools }),
     ...(says && { says }),
   };
 }

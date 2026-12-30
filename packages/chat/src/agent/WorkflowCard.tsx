@@ -7,7 +7,7 @@ import { StateMark } from "../parts/StateMark"
 import { TalkCard, TalkCardFoot } from "../parts/TalkCard"
 import type { WorkflowItem } from "./timeline"
 import { useSomeAgents } from "./use-some-agents"
-import { type Phase, TasksContext, useStanding } from "./workflow"
+import { type Phase, TaskDetailContext, TasksContext, useStanding } from "./workflow"
 
 /**
  * How a workflow goes, in the place of the call that started it: a row for each phase, with a piece of its strip for each
@@ -28,6 +28,7 @@ export function WorkflowCard({
   const seconds = useSeconds(since)
   const digits = String(Math.max(...phases.map(({ agents }) => agents.length))).length
   const stop = use(TasksContext)?.onStop
+  const openAgent = use(TaskDetailContext)
   return (
     <TalkCard
       sticker="workflow"
@@ -52,7 +53,13 @@ export function WorkflowCard({
               </span>
               <span>{phase.agents.length > 0 && `${phase.done} of ${phase.agents.length}`}</span>
             </div>
-            {open && <Agents id={`${item.id} ${phase.id}`} phase={phase} />}
+            {open && (
+              <Agents
+                id={`${item.id} ${phase.id}`}
+                phase={phase}
+                onOpen={openAgent && ((agent) => openAgent(item.id, agent))}
+              />
+            )}
           </div>
         ))}
       </div>
@@ -86,17 +93,20 @@ export function WorkflowCard({
   )
 }
 
-function Agents({ id, phase: { agents } }: { id: string; phase: Phase }) {
+type AgentsProps = { id: string; phase: Phase; onOpen: ((agent: number) => void) | undefined }
+
+function Agents({ id, phase: { agents }, onOpen }: AgentsProps) {
   const { shown, more } = useSomeAgents(id, agents)
+  const Row = onOpen ? "button" : "div"
   return (
     <div data-slot="workflow-agents">
       {shown.map(({ id, label, state, says, took }) => (
-        <div key={id} data-slot="workflow-agent">
+        <Row key={id} data-slot="workflow-agent" {...(onOpen && { type: "button", onClick: () => onOpen(id) })}>
           <StateMark state={state} />
           <span>{label}</span>
           <span data-part="says">{says}</span>
           <span>{took !== undefined && state !== "running" && spent(Math.round(took / 1000))}</span>
-        </div>
+        </Row>
       ))}
       {more}
     </div>

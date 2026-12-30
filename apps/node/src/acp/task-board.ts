@@ -1,12 +1,17 @@
-import type { BackgroundTask, SessionEntry, SessionState, Workflow } from "@veynode/protocol";
+import type { BackgroundTask, SessionEntry, SessionState, TaskDetail, Workflow } from "@veynode/protocol";
 
 import { BackgroundTasks } from "./background-tasks";
+import { type KeptDetails, TaskDetails } from "./claude-details";
+import type { LocalServer } from "./local-servers";
 import { type ClaudeTaskNews, workflowAfter } from "./claude-workflow";
 
 /** A workflow says more often how it goes than anybody reads, and each time costs a phone some battery. */
 const TELL_MS = 1000;
 
 type Shown = Pick<SessionState, "tasks" | "endedTasks">;
+
+/** With the port, by which a page opens it. */
+const idOf = ({ pid, port }: LocalServer) => `port:${pid}:${port}`;
 
 type Needs = {
   log: (entry: SessionEntry) => void;
@@ -23,6 +28,8 @@ export class TaskBoard {
   readonly #tasks = new BackgroundTasks();
   /** Also when they are over: what is said last may come late. */
   readonly #workflows = new Map<string, Workflow>();
+  readonly #details = new TaskDetails();
+  #servers: LocalServer[] = [];
   #telling: Timer | undefined;
   #isClosed = false;
 
@@ -35,9 +42,38 @@ export class TaskBoard {
   get shown(): Shown {
     const shown = <T extends BackgroundTask>(task: T): T => {
       const workflow = this.#workflows.get(task.id);
-      return this.needs.clean(workflow ? { ...task, workflow } : task);
+      const used = this.#details.get(task.id)?.used;
+      return this.needs.clean(workflow ? { ...task, workflow } : used ? { ...task, used } : task);
     };
-    return { tasks: this.#tasks.running.map(shown), endedTasks: this.#tasks.ended.map(shown) };
+    return { tasks: this.#withServers(this.#tasks.running.map(shown)), endedTasks: this.#tasks.ended.map(shown) };
+  }
+
+  /** Those of its conversation that listen now. They are no work of the agent's: nothing waits for them. */
+  set servers(servers: LocalServer[]) {
+    if (Bun.deepEquals(servers, this.#servers)) return;
+    this.#servers = servers;
+    this.#tell();
+  }
+
+  /** The one behind a row that is for a server alone. */
+  server(id: string): LocalServer | undefined {
+    return this.#servers.find((one) => idOf(one) === id);
+  }
+
+  /** A command that listens says where. Every other server has a row of its own. */
+  #withServers(tasks: BackgroundTask[]): BackgroundTask[] {
+    const commands = new Set(tasks.map(({ id }) => id));
+    const own = this.#servers.filter(({ taskId }) => !taskId || !commands.has(taskId));
+    return [
+      ...tasks.map((task) => {
+        const port = this.#servers.find(({ taskId }) => taskId === task.id)?.port;
+        return port ? { ...task, port } : task;
+      }),
+      ...own.map((one): BackgroundTask => {
+        const { command: title, port, startedAt } = one;
+        return this.needs.clean({ id: idOf(one), title, kind: "server", canStop: true, port, startedAt });
+      }),
+    ];
   }
 
   /** For the next node, when the agent goes on there. */
@@ -47,6 +83,24 @@ export class TaskBoard {
 
   set workflows(left: [id: string, workflow: Workflow][]) {
     for (const [id, workflow] of left) this.#workflows.set(id, workflow);
+  }
+
+  get details(): KeptDetails {
+    return this.#details.kept;
+  }
+
+  set details(left: KeptDetails) {
+    this.#details.kept = left;
+  }
+
+  /**
+   * More of a task, or of a workflow by the call that started it, or of one of its agents. `call`: what started it.
+   * `isCommand`: whether it is one, and so has an output.
+   */
+  detail(id: string, agent?: number): { said: TaskDetail; task: string; call?: string; isCommand: boolean } {
+    const task = [...this.#tasks.running, ...this.#tasks.ended].find((one) => one.id === id);
+    const { call, used: _, ...said } = this.#details.get(id, agent) ?? {};
+    return { said, task: id, ...(call && { call }), isCommand: task?.kind === "command" };
   }
 
   get heardAt(): [id: string, at: number][] {
@@ -74,13 +128,18 @@ export class TaskBoard {
   /** The log gets how a workflow begins and how it ends. What is between is only told, and not at every step of it. */
   hear(news: ClaudeTaskNews): void {
     if (news.status !== undefined) this.#tasks.ends(news.task_id, news.status);
+    const hasUsed = this.#details.hear(news);
     const before = this.#workflows.get(news.task_id);
     const workflow = workflowAfter(before, news, Date.now());
-    if (!workflow) return;
+    if (!workflow) {
+      // What an agent uses is in its row. That of a command or a foreground agent is in none.
+      if (hasUsed && this.running.some(({ id }) => id === news.task_id)) this.#later();
+      return;
+    }
     this.#workflows.set(news.task_id, workflow);
     const isNew = workflow.toolCallId !== before?.toolCallId;
     if (workflow.status !== "running") return this.#log(workflow);
-    if (!isNew) return void (this.#telling ??= setTimeout(() => this.#tell(), TELL_MS));
+    if (!isNew) return this.#later();
     // A page that has it in the log looks for it here.
     this.#tell();
     this.#log(workflow);
@@ -105,6 +164,10 @@ export class TaskBoard {
   close(): void {
     this.#isClosed = true;
     this.#endWorkflows([]);
+  }
+
+  #later(): void {
+    this.#telling ??= setTimeout(() => this.#tell(), TELL_MS);
   }
 
   #tell(): void {

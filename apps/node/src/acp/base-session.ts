@@ -47,6 +47,7 @@ import type { ConfigStore } from "../store/config";
 import { type BackTo, CUT, lastPlaceOf, type SessionRecord, type SessionStore } from "../store/session-store";
 import type { SuggestedApps } from "../store/suggested-apps";
 import type { Awake } from "./awake";
+import type { LocalServers } from "./local-servers";
 import type { AgentKeeper } from "./agent-keeper";
 import type { IdleAgents } from "./idle-agents";
 import type { Letters } from "./letters";
@@ -94,6 +95,7 @@ export type Around = {
   };
   /** What Veynode itself keeps and no log is to have, as it is now: an agent may print a file with it. */
   secrets: () => readonly string[];
+  localServers: LocalServers;
   /** What runs beside all sessions, for the agent that looks after it. */
   running: AllRunning;
   /** The Apps of the Marketplace that this computer can run. */

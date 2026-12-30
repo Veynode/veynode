@@ -553,6 +553,11 @@ const requestSchemas = {
   "session/go_on": z.object({ sessionId, on: z.boolean() }),
   /** Ends one of `SessionState.tasks`. */
   "session/stop_task": z.object({ sessionId, taskId: z.string() }),
+  /**
+   * More of one of `SessionState.tasks` or `endedTasks`, by its id, or of a workflow by the call that started it. With
+   * `agent`, of that agent of the workflow. Empty once the computer no longer knows it.
+   */
+  "session/task_detail": z.object({ sessionId, id: z.string(), agent: z.number().int().optional() }),
   /** What the person does with `SessionState.goal`. Only one that `canPause` is paused. */
   "session/goal": z.object({ sessionId, action: z.enum(["pause", "resume", "clear"]) }),
   /** All of `Session.folders`. The agent knows of them once it rests. */

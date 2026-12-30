@@ -38,7 +38,7 @@ import { ThinkingContext } from "./thinking"
 import { atRest, isWorkflow, type Timeline, type ToolItem, waits, type WorkflowItem } from "./timeline"
 import { commandOf, editAt, isAsking, outcomeOf, ToolDetails } from "./ToolStep"
 import { useWhole } from "./whole"
-import { TasksContext, useStanding } from "./workflow"
+import { amount, counted, TasksContext, useStanding } from "./workflow"
 import { WorkflowAgents } from "./WorkflowAgents"
 
 export type StepsDialogProps = RowParts & {
@@ -138,7 +138,9 @@ function Opened({ opened, onAsked, ...row }: RowProps & { opened: OpenedLine; on
  * opens, and stays so.
  */
 function OpenedWorkflow({ item, onAsked }: { item: WorkflowItem; onAsked: (() => void) | undefined }) {
-  const { status, phases, failed, since } = useStanding(item)
+  const { status, phases, failed, since, tokens } = useStanding(item)
+  const agents = phases.flatMap((phase) => phase.agents)
+  const tools = agents.reduce((sum, agent) => sum + (agent.tools ?? 0), 0)
   const [tall] = useState(status === "running")
   return (
     <>
@@ -151,7 +153,13 @@ function OpenedWorkflow({ item, onAsked }: { item: WorkflowItem; onAsked: (() =>
       />
       <DialogScroll>
         <div data-slot="steps" data-alone="" data-tall={tall ? "" : undefined}>
-          <Subject>{item.workflow.title}</Subject>
+          <div>
+            <Subject>{item.workflow.title}</Subject>
+            {/* There from the beginning, so that nothing under it moves. */}
+            <p data-slot="steps-used">
+              {[`${amount.format(tokens)} tokens`, ...(tools > 0 ? [counted(tools, "tool call")] : [])].join(" · ")}
+            </p>
+          </div>
           <WorkflowAgents id={item.id} phases={phases} runs={status === "running"} />
         </div>
       </DialogScroll>

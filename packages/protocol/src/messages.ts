@@ -35,6 +35,7 @@ import type {
   SessionEvent,
   SessionState,
   StoreAgent,
+  TaskDetail,
 } from "./session";
 import type { ScheduledTask } from "./scheduled";
 import type { PackedProject, ProjectAbout, ProjectPlace, Setup } from "./setup";
@@ -126,6 +127,7 @@ export type Results = {
   "session/retry": null;
   "session/go_on": null;
   "session/stop_task": null;
+  "session/task_detail": TaskDetail;
   "session/goal": null;
   "session/folders": null;
   "session/see_tasks": null;

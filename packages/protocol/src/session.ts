@@ -337,12 +337,36 @@ export type MainTerminal = { id: string; ended: boolean };
 export type BackgroundTask = {
   id: string;
   title: string;
-  kind: "command" | "agent" | "other";
+  /** `server`: one that listens on a port and that the agent has left running, of which it says nothing itself. */
+  kind: "command" | "agent" | "server" | "other";
   canStop: boolean;
+  /** Of a server, or of a command that listens: the lowest port, on the computer of the chat. */
+  port?: number | undefined;
   /** When it began, if the agent says so. */
   startedAt?: number | undefined;
   /** Only of a workflow: how it goes. */
   workflow?: Workflow | undefined;
+  /** What an agent has used so far: tokens, and calls of tools. No node says it before 145. */
+  used?: { tokens: number; tools: number } | undefined;
+};
+
+/**
+ * More of a task, or of one agent of a workflow, than is told all the time: only asked for while somebody looks at it.
+ * Each part only when the agent says it.
+ */
+export type TaskDetail = {
+  /** A command: what runs. */
+  command?: string | undefined;
+  /** The last lines it has printed. */
+  output?: string | undefined;
+  /** An agent: what kind it is, and with which model it works. */
+  type?: string | undefined;
+  model?: string | undefined;
+  /** What it was asked, and what it answered: of an agent of a workflow only how each begins. */
+  asked?: string | undefined;
+  answer?: string | undefined;
+  /** What it does now, or did last. */
+  now?: string | undefined;
 };
 
 export type EndedTask = BackgroundTask & {
@@ -379,6 +403,9 @@ export type WorkflowAgent = {
   took?: number | undefined;
   /** What it does now, or why it failed. */
   says?: string | undefined;
+  /** What it has used so far. No node says it before 145. */
+  tokens?: number | undefined;
+  tools?: number | undefined;
 };
 
 /** The tabs beside a session's conversation, the same on every device. Which one is in front is each page's own. */

@@ -191,6 +191,8 @@ const ONLY_HERE = /^(account|window)\/|^server\/sign_in$|^disk\/drag_/;
 
 /** This often the gateway hears that this computer is there. It connects none that did not say so for a day. */
 const CONFIRM_MS = 12 * 3600_000;
+/** How often it is looked for servers that agents have left listening. */
+const SERVERS_MS = 10_000;
 
 /** No update by itself this shortly before a prompt that the person chose a time for. */
 const DUE_MS = 15 * 60_000;
@@ -742,6 +744,11 @@ export function serve(options: ServerOptions) {
   line.keep(options.account.now());
   confirm();
   const confirming = setInterval(confirm, CONFIRM_MS);
+  // Only while a page is there: it costs battery.
+  const lookForServers = () => {
+    if (sockets.size > 0) void sessions.lookForServers().catch((error: unknown) => console.warn(error));
+  };
+  const lookingForServers = setInterval(lookForServers, SERVERS_MS);
 
   const pages = options.web;
   const signInTabs = new SignInTabs(servers, sessions.global.bench, {
@@ -1136,6 +1143,8 @@ export function serve(options: ServerOptions) {
 
   function begin(socket: Socket): void {
     sockets.add(socket);
+    // It hears of them in a moment.
+    queueMicrotask(lookForServers);
     send(socket, {
       event: "hello",
       protocol: PROTOCOL_VERSION,
@@ -1261,6 +1270,7 @@ export function serve(options: ServerOptions) {
       await pages.stop();
       await computer.close();
       clearInterval(confirming);
+      clearInterval(lookingForServers);
       line.keep(undefined);
       others.stop();
       localhosts.stop();

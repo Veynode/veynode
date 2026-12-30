@@ -10,12 +10,13 @@ import {
   useIsMobile,
 } from "@veynode/ui"
 import { ClockIcon, TargetIcon } from "lucide-react"
-import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
+import { type MouseEvent, type ReactNode, use, useEffect, useMemo, useRef, useState } from "react"
 
 import { StateMark } from "../parts/StateMark"
 import { countOf, type Task, tasksOf, wordsOf } from "./background"
 import { goalInWords, GoalRow, type OnGoal, wakeInWords, WakeRow } from "./NextRows"
 import { type TaskActions, TaskRow } from "./TaskRow"
+import { TaskDetailContext } from "./workflow"
 
 /** That all of it is done is said for so long. */
 const DONE_MS = 2500
@@ -89,6 +90,7 @@ export function BackgroundShelf({
 }) {
   const phone = useIsMobile()
   const button = useRef<HTMLButtonElement>(null)
+  const openDetail = use(TaskDetailContext)
   const [asked, setOpen] = useState(false)
   const tasks = useMemo(() => tasksOf(running ?? [], endedTasks), [running, endedTasks])
   const hasList = tasks.length > 0 || Boolean(goal) || wakes.length > 0
@@ -139,7 +141,8 @@ export function BackgroundShelf({
 
   const rows = tasks.map((task) => {
     const { workflow, chat } = task
-    const goes = chat?.onOpen ?? (workflow && (() => onWorkflow(workflow.toolCallId)))
+    const goes =
+      chat?.onOpen ?? (workflow ? () => onWorkflow(workflow.toolCallId) : openDetail && (() => openDetail(task.id)))
     const onOpen = goes && (() => (setOpen(false), goes()))
     return (
       <li key={task.id}>
@@ -190,7 +193,8 @@ export function BackgroundShelf({
                     <span data-state-dot="waiting" />
                   </span>
                 ) : (
-                  <StateMark state={mark} />
+                  // Its words say that something runs: nothing turns for it.
+                  mark !== "running" && <StateMark state={mark} />
                 )}
                 {/* The name of what is used needs the room, on a phone above all. */}
                 <span>{used.length > 0 || said.isShort ? words.replace(" in background", "") : words}</span>

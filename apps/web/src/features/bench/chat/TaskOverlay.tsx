@@ -1,0 +1,54 @@
+import { useQuery } from "@tanstack/react-query"
+import { type DetailOf, TaskDetailView } from "@veynode/chat"
+import type { OverlayComponent } from "@veynode/navigation/react"
+import { DialogHeader, DialogTitle } from "@veynode/ui"
+import { useRef } from "react"
+
+import { useOfSession, useSession } from "../../../data/node"
+import { taskDetailQuery } from "../queries"
+
+/**
+ * All of a task, or of an agent of a workflow. The overlay is about `<chat>:<agent>:<id>`: the id of the task, or with
+ * the number of an agent that of the call that started its workflow.
+ */
+export const TaskOverlay: OverlayComponent = ({ overlay: { param = "" } }) => {
+  const [chat = "", number = "", ...rest] = param.split(":")
+  const agent = number === "" ? undefined : Number(number)
+  const id = rest.join(":")
+  const now = useFound(chat, id, agent)
+  // It goes from the list with the person's next prompt. Who reads it goes on.
+  const last = useRef(now)
+  if (now) last.current = now
+  const of = now ?? last.current
+  if (!of)
+    return (
+      <DialogHeader>
+        <DialogTitle>This is not there any more</DialogTitle>
+      </DialogHeader>
+    )
+  return <Detail chat={chat} id={id} agent={agent} of={of} />
+}
+
+function Detail({ chat, id, agent, of }: { chat: string; id: string; agent: number | undefined; of: DetailOf }) {
+  const runs = "task" in of ? of.task.how === undefined : of.agent.state === "running"
+  const { data } = useQuery(taskDetailQuery(chat, id, agent, runs))
+  return <TaskDetailView of={of} detail={data} />
+}
+
+function useFound(chat: string, id: string, agent: number | undefined): DetailOf | undefined {
+  const running = useOfSession(chat, ({ state }) => state.tasks)
+  const ended = useOfSession(chat, ({ state }) => state.endedTasks)
+  const { timeline } = useSession(chat)
+  const tasks = [...(running ?? []), ...(ended ?? [])]
+  if (agent === undefined) {
+    const task = tasks.find((one) => one.id === id)
+    return task && { task }
+  }
+  // While it runs its task says how it goes, afterwards the log.
+  const logged = timeline.items.find((item) => item.id === id)
+  const workflow =
+    tasks.find((one) => one.workflow?.toolCallId === id)?.workflow ??
+    (logged && "workflow" in logged ? logged.workflow : undefined)
+  const found = workflow?.agents.find((one) => one.id === agent)
+  return found && { agent: found, phase: workflow!.phases.find((phase) => phase.id === found.phase)?.title }
+}

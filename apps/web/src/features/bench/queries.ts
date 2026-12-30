@@ -1,4 +1,4 @@
-import { type Query, queryOptions } from "@tanstack/react-query"
+import { keepPreviousData, type Query, queryOptions } from "@tanstack/react-query"
 import {
   emptyTimeline,
   extend,
@@ -164,5 +164,21 @@ export const findQuery = (sessionId: string, text: string, said: string, orMost:
     },
     enabled: text !== "",
     placeholderData: (last) => last,
+    gcTime: 0,
+  })
+
+/** How often what runs is asked for again, while somebody looks at it. */
+const LOOKS_MS = 1500
+
+/**
+ * More of a task, or of an agent of a workflow. Asked only while its dialog is open, and again and again only while it
+ * runs and the page is seen. Once it is over, `runs` is another question: the last lines of it come with that.
+ */
+export const taskDetailQuery = (sessionId: string, id: string, agent: number | undefined, runs: boolean) =>
+  queryOptions({
+    queryKey: ["task", sessionId, id, agent ?? null, runs],
+    queryFn: () => nodes.of(sessionId).node.request("session/task_detail", { sessionId, id, agent }),
+    refetchInterval: runs ? LOOKS_MS : false,
+    placeholderData: keepPreviousData,
     gcTime: 0,
   })

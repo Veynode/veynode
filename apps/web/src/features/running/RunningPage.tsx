@@ -240,7 +240,10 @@ function TaskRow({ part, sessionId, task, chat, agent, isStopping, onStopping }:
         kind === "agent" && !workflow ? (
           <AgentIcon agent={agent} size="row" />
         ) : (
-          <Sticker kind={workflow ? "workflow" : kind === "command" ? "terminal" : "gear"} size="row" />
+          <Sticker
+            kind={workflow ? "workflow" : kind === "command" ? "terminal" : kind === "server" ? "globe" : "gear"}
+            size="row"
+          />
         )
       }
       name={title}

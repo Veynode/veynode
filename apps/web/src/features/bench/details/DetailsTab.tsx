@@ -37,7 +37,7 @@ import { useGit } from "../use-git"
 import { useQuota } from "../use-quota"
 import { useBenchTabs, useShowFolder } from "../use-tabs"
 import { useTalk } from "../use-talk"
-import { shownItemAtom, useTaskActions, useTaskChats } from "../use-tasks"
+import { shownItemAtom, useOpenTask, useTaskActions, useTaskChats } from "../use-tasks"
 
 const sticker = (kind: StickerKind) => <Sticker kind={kind} size={20} flat={false} />
 
@@ -67,6 +67,7 @@ export function DetailsTab({ session }: { session: Session }) {
     [chats, state.tasks, state.endedTasks],
   )
   const taskActions = useTaskActions(id)
+  const openTask = useOpenTask(id)
   const show = useSetAtom(shownItemAtom)
   const talk = useTalk()
   const openGit = () => open({ kind: "own", app: "git" })
@@ -114,11 +115,12 @@ export function DetailsTab({ session }: { session: Session }) {
                 agentIcon={<AgentIcon agent={session.agent} />}
                 onOpen={
                   task.chat?.onOpen ??
-                  (task.workflow &&
-                    (() => {
-                      show({ sessionId: id, id: task.workflow!.toolCallId })
-                      talk.show()
-                    }))
+                  (task.workflow
+                    ? () => {
+                        show({ sessionId: id, id: task.workflow!.toolCallId })
+                        talk.show()
+                      }
+                    : openTask && (() => openTask(task.id)))
                 }
               />
             </div>

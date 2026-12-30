@@ -745,6 +745,11 @@ const requestSchemas = {
     sound: z.enum(["opus", "pcm"]).optional(),
     /** Which of its displays, for who controls it. Without it the one that is shown already, or else the main one. */
     display: z.string().optional(),
+    /**
+     * A session, for a page that only watches its agent: while that is at one window, that window alone is shown, also
+     * where others cover it. From one of the two it goes to the other by ending the stream, with `desktop_closed`.
+     */
+    agent: sessionId.optional(),
   }),
   /** The clipboard of that computer, for the page that controls it: puts this there, or gives the text it has. */
   "desktop/clipboard": z.object({ channel, text: z.string().max(LONGEST_COPY).optional() }),
@@ -953,6 +958,11 @@ const requestSchemas = {
   "computer_use/status": z.object({}),
   /** Opens the page of the system's settings where the person gives this permission, on that computer. */
   "computer_use/settings": z.object({ permission: z.enum(COMPUTER_PERMISSIONS) }),
+  /**
+   * Replaces the program that holds those permissions by the newer one. The person has to allow it again, so only for a
+   * page on that computer itself.
+   */
+  "computer_use/upgrade": z.object({}),
   /** Whether a page can speak into this computer, where that needs a driver for sound. */
   "microphone/status": z.object({}),
   /**

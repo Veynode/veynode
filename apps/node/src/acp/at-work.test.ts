@@ -16,15 +16,22 @@ function setup(tabs: BenchTab[] = []) {
 
 test("what the agent uses has a tab, which stays closed for the turn once the person has closed it", () => {
   const { bench, told, atWork, shown } = setup();
-  atWork.uses(desktop);
-  atWork.uses(desktop);
-  expect([shown(), told]).toEqual([["desktop"], ["desktop"]]);
-  bench.close(["desktop"]);
-  atWork.uses(desktop);
+  atWork.uses(app("a"));
+  atWork.uses(app("a"));
+  expect([shown(), told]).toEqual([["a"], ["a"]]);
+  bench.close(["a"]);
+  atWork.uses(app("a"));
   expect(shown()).toEqual([]);
   atWork.end();
+  atWork.uses(app("a"));
+  expect([shown(), told]).toEqual([["a"], ["a", null, "a"]]);
+  bench.end();
+});
+
+test("a screen is said to be used and gets no tab", () => {
+  const { bench, told, atWork, shown } = setup();
   atWork.uses(desktop);
-  expect([shown(), told]).toEqual([["desktop"], ["desktop", null, "desktop"]]);
+  expect([shown(), told]).toEqual([[], ["desktop"]]);
   bench.end();
 });
 
@@ -38,13 +45,13 @@ test("an App that comes anew takes the place of the one before, but not of one t
 
 test("those from the turns before go once the agent uses something else, but not those of this turn", () => {
   const { bench, atWork, shown } = setup([app("theirs")]);
-  atWork.uses(desktop);
+  atWork.uses(app("first"));
   atWork.end();
-  expect(shown()).toEqual(["theirs", "desktop"]);
+  expect(shown()).toEqual(["theirs", "first"]);
   atWork.uses({ ...app("phone"), server: "others" } as BenchTab);
   expect(shown()).toEqual(["theirs", "phone"]);
   atWork.uses(desktop);
-  expect(shown()).toEqual(["theirs", "phone", "desktop"]);
+  expect(shown()).toEqual(["theirs", "phone"]);
   bench.end();
 });
 
@@ -83,14 +90,14 @@ test("with the end of a turn only the page used last stays, and those the person
   // One without a page changes nothing.
   atWork.uses(desktop);
   atWork.end();
-  expect(shown()).toEqual([a, c, "desktop"]);
+  expect(shown()).toEqual([a, c]);
   // Whoever brings one back wants it.
   bench.reopen(b);
   const d = opens("http://localhost:4/");
   opens("https://example.com/");
   atWork.looksAt(d);
   atWork.end();
-  expect(new Set(shown())).toEqual(new Set([b, c, "desktop", d]));
+  expect(new Set(shown())).toEqual(new Set([b, c, d]));
   bench.end();
 });
 

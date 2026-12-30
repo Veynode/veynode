@@ -35,7 +35,7 @@ import { besideCode, besideProgram, isInstalled, isPackaged, isWindows, itself }
 import { hasFullDisk } from "./access";
 import { type Here, pageOf, portIsTaken, show, startBeside } from "./background";
 import { greet } from "./greeting";
-import { placeHolder } from "./holder";
+import { holderUpgrade, placeHolder } from "./holder";
 import { ownGateway, portTaken, usualGateway } from "./own-gateway";
 import { lasting, unseen, windowsLine } from "./service";
 import { updaterFor } from "./updater";
@@ -141,6 +141,8 @@ export async function runNode(here: Options): Promise<void> {
   const agentDesktopProgram = hasDesktop() ? agentDesktop() : undefined;
   /** Only a Mac has it. */
   const displays = built("displays");
+  /** The same. */
+  const windowVideo = built("window-video");
   const files = built(isWindows ? "file-drag.exe" : "file-drag");
   /** On Linux the engine makes a microphone by itself. */
   const voice = built(isWindows ? "voice.exe" : "voice");
@@ -235,6 +237,7 @@ export async function runNode(here: Options): Promise<void> {
       hands && {
         hands,
         ...(existsSync(displays) && { displays }),
+        ...(existsSync(windowVideo) && { windowVideo }),
         ...(existsSync(voice) && { voice }),
         ...(existsSync(files) && { files, carries: process.platform === "darwin" }),
       },
@@ -254,7 +257,10 @@ export async function runNode(here: Options): Promise<void> {
     agentDesktop: agentDesktopProgram,
     rested: restedMs,
     desk: process.platform === "darwin" ? macDesk : undefined,
-    holder: holder === undefined ? undefined : { program: holder, guide: join(brought, "permission-guide") },
+    holder:
+      holder === undefined
+        ? undefined
+        : { program: holder, guide: join(brought, "permission-guide"), upgrade: holderUpgrade(brought, root) },
     access:
       heldBy === undefined
         ? undefined

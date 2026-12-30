@@ -6,6 +6,7 @@ import { join, relative } from "node:path";
 import { isWindows, keepPrivate, ofWindows } from "../programs";
 import { onceFreeSync } from "../store/held";
 import { listDisplays } from "./displays";
+import { recordWindow } from "./window-watch";
 import {
   type Carried,
   Carry,
@@ -80,10 +81,17 @@ type Page = {
 };
 /**
  * `displays`: the program that knows them. `voice`: the one through which a page speaks into a Mac or into Windows. `hands`: how
- * agent-desktop is started, which takes pictures of windows. `files`: the one that drags files out of the screen and out
+ * agent-desktop is started, which takes pictures of windows. `windowVideo`: the one that records one of them. `files`: the one that drags files out of the screen and out
  * of a page, and `carries`: into apps on the screen too, on a Mac.
  */
-type Programs = { displays?: string; voice?: string; files?: string; carries?: boolean; hands: string[] };
+type Programs = {
+  displays?: string;
+  windowVideo?: string;
+  voice?: string;
+  files?: string;
+  carries?: boolean;
+  hands: string[];
+};
 
 /** screen-relay closes a connection with this code when another one has taken the control. */
 const TAKEN = 4001;
@@ -127,6 +135,14 @@ export class Desktop {
   readonly #looker: string[] | undefined;
   /** The program that knows the displays. */
   readonly #displays: string | undefined;
+  /** The program that records one window. */
+  readonly #windowVideo: string | undefined;
+  /** Those that watch the agent of a session, each with the window that it was at then. */
+  readonly #watchers = new Set<{ agent: string; window: string | undefined; end: () => void; leave: () => void }>();
+  #looking: Timer | undefined;
+  #switched = -STAY_MS;
+  /** The window that the agent of a session is at, if what it does is all there. */
+  agentsWindow: ((sessionId: string) => Promise<string | undefined>) | undefined;
   /** The program that drags files. */
   readonly #files: string | undefined;
   readonly #carries: boolean;
@@ -169,6 +185,7 @@ export class Desktop {
     this.#files = programs?.files;
     this.#carries = programs?.carries === true;
     this.#looker = programs?.hands;
+    this.#windowVideo = programs?.windowVideo;
     if (programs?.voice !== undefined) this.voice = new Voice(programs.voice);
   }
 
@@ -177,8 +194,75 @@ export class Desktop {
     return this.#hands.size > 0 || this.#away !== undefined;
   }
 
-  /** The agent may be on another display now: those who only watch go there with it. */
+  /**
+   * The window that the agent is at, as a video on a Mac and by pictures elsewhere, and the whole screen while it is at
+   * none. It ends once that is another one.
+   */
+  #watchAgent(agent: string, page: Page, how: Parameters<Desktop["watch"]>[2]) {
+    let inner: Watching | undefined;
+    let left = false;
+    const watching: Watching = {
+      type: (message) => inner?.type(message),
+      ack: () => {},
+      resize: () => {},
+      leave: () => {
+        left = true;
+        this.#watchers.delete(watcher);
+        inner?.leave();
+      },
+    };
+    const watcher = {
+      agent,
+      window: undefined as string | undefined,
+      leave: () => watching.leave(),
+      end: () => {
+        watching.leave();
+        page.closed(true);
+      },
+    };
+    const open = async (): Promise<Omit<DesktopShown, "system">> => {
+      const window = await this.#windowOf(agent);
+      if (left) return {};
+      watcher.window = window;
+      this.#watchers.add(watcher);
+      if (window !== undefined && this.#windowVideo) {
+        // The program knows it by the system's number.
+        const video = recordWindow([...this.#holder, this.#windowVideo, window.replace(/^\D+/, "")], page);
+        inner = video.watching;
+        if (await video.started) return { window };
+        if (left) return {};
+      }
+      // Only a Mac records one. Where it cannot, as with a holder from before, the whole screen is shown.
+      else if (window !== undefined && this.#looker) return { window, stills: true };
+      const screen = this.watch(false, page, how);
+      inner = screen.watching;
+      return await screen.opened;
+    };
+    return { watching, opened: open() };
+  }
+
+  async #windowOf(agent: string): Promise<string | undefined> {
+    return await this.agentsWindow?.(agent).catch(() => undefined);
+  }
+
+  /** Those who watch an agent that is at another window now open anew. */
+  #followWindows(): void {
+    if (this.#looking || this.#watchers.size === 0) return;
+    const wait = Math.max(this.#switched + STAY_MS - performance.now(), 0);
+    this.#looking = setTimeout(() => {
+      this.#looking = undefined;
+      for (const watcher of this.#watchers)
+        void this.#windowOf(watcher.agent).then((window) => {
+          if (window === watcher.window || !this.#watchers.has(watcher)) return;
+          this.#switched = performance.now();
+          watcher.end();
+        });
+    }, wait);
+  }
+
+  /** The agent may be at another window or on another display now: those who only watch go there with it. */
   follow(): void {
+    this.#followWindows();
     if (this.#following || !this.#isFree || this.#sockets.size === 0) return;
     const wait = Math.max(this.#followed + STAY_MS - performance.now(), 0);
     this.#following = setTimeout(async () => {
@@ -345,8 +429,11 @@ export class Desktop {
       display?: string | undefined;
       after?: Watching | undefined;
       comesBack?: boolean | undefined;
+      /** The session whose agent the page only watches. */
+      agent?: string | undefined;
     } = {},
   ): { watching: Watching; opened: Promise<Omit<DesktopShown, "system">> } {
+    if (how.agent !== undefined && !control) return this.#watchAgent(how.agent, page, { ...how, agent: undefined });
     const { sound, display, after, comesBack = false } = how;
     const isTooLate = control && (after !== undefined || comesBack) && this.#last !== undefined && this.#last !== after;
     const isLarge = control || !comesBack;
@@ -480,6 +567,8 @@ export class Desktop {
     this.#isOver = true;
     this.voice?.end();
     clearTimeout(this.#following);
+    clearTimeout(this.#looking);
+    for (const watcher of this.#watchers) watcher.leave();
     clearTimeout(this.#alone);
     this.#stopEngine();
   }

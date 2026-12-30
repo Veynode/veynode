@@ -209,6 +209,7 @@ export type Results = {
   "config/set": null;
   "computer_use/status": ComputerUseStatus;
   "computer_use/settings": null;
+  "computer_use/upgrade": null;
   /** Null: it needs no driver, or cannot use one. */
   "microphone/status": DesktopMicrophone | null;
   "microphone/change": DesktopMicrophone | null;
@@ -406,9 +407,12 @@ export type DesktopMicrophone = { device: string } | { missing: "driver" | "rest
 /**
  * `displays`: those to choose from, the main one first, and none where all are shown as one. `display`: the one that is
  * shown. `windows`: `desktop/windows` and `desktop/capture` work there, `files`: `desktop/carry` and `desktop/take`, and
- * `takes`: the second, also without the first.
+ * `takes`: the second, also without the first. `window`: the one that is shown, as `agent` asked. With `stills` no stream
+ * comes, and the page asks `desktop/capture` for it again and again.
  */
 export type DesktopShown = {
+  window?: string;
+  stills?: boolean;
   windows?: boolean;
   files?: boolean;
   takes?: boolean;

@@ -19,7 +19,11 @@ export type Eye = {
   failed?: (() => void) | undefined
 }
 
-export function eyeOn(canvas: HTMLCanvasElement, onShown: () => void): Eye {
+export function eyeOn(
+  canvas: HTMLCanvasElement,
+  onShown: () => void,
+  onSized: (size: { width: number; height: number }) => void,
+): Eye {
   const eye: Eye = {
     player: playerOn(canvas, {
       decoded: (...of) => eye.decoded?.(...of),
@@ -28,6 +32,7 @@ export function eyeOn(canvas: HTMLCanvasElement, onShown: () => void): Eye {
         onShown()
       },
       failed: () => eye.failed?.(),
+      sized: onSized,
     }),
   }
   return eye
@@ -111,23 +116,58 @@ export function peekPage(
   }
 }
 
-/** Draws the screen of a computer, which goes with the agent from one display to another. What it gives ends that. */
-export function peekScreen(desktop: DesktopStore, eye: Eye): () => void {
+/** A window that comes as no video is asked for so often. */
+const STILL_MS = 1_000
+
+/**
+ * Draws the screen of a computer, or only the window that the agent of that session is at there, and goes with the agent
+ * from one to another. What it gives ends that.
+ */
+export function peekScreen(desktop: DesktopStore, eye: Eye, agent: string): () => void {
   const { player } = eye
   let isOver = false
+  let next: ReturnType<typeof setTimeout> | undefined
+  /** A picture that was asked for before counts no more. */
+  let round = 0
+  const stop = () => {
+    round++
+    clearTimeout(next)
+  }
+  const look = async (window: string, mine: number) => {
+    try {
+      const { data, mimeType } = await link.capture(window)
+      const bytes = Uint8Array.from(atob(data), (one) => one.charCodeAt(0))
+      const picture = await createImageBitmap(new Blob([bytes], { type: mimeType }))
+      if (mine !== round) return picture.close()
+      player.draw(picture)
+    } catch {
+      // Such as one that is minimized: the last picture stays.
+    }
+    if (mine === round) next = setTimeout(() => void look(window, mine), STILL_MS)
+  }
   const link = desktop.open(
-    { control: false, comesBack: true },
+    { control: false, comesBack: true, agent },
     {
-      opened: () => {},
-      paused: () => player.restart(),
+      opened: ({ window, stills }) => {
+        stop()
+        if (window !== undefined && stills) void look(window, round)
+      },
+      paused: () => {
+        stop()
+        player.restart()
+      },
       hear: (bytes) => {
         const frame = isOver ? undefined : readFrame(bytes)
         if (frame) player.play(frame)
       },
-      closed: () => void (isOver = true),
+      closed: () => {
+        stop()
+        isOver = true
+      },
     },
   )
   const end = () => {
+    stop()
     eye.decoded = eye.shown = eye.failed = undefined
     if (!isOver) link.close()
     isOver = true

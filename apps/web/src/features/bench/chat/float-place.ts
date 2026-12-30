@@ -57,15 +57,14 @@ const BAR = 33
 /** The talk is as wide as this at most, in the middle. */
 const TALK = 800
 
-type Kind = "picture" | "app"
-/** What is shown, and its width by its height. */
-export type Form = { kind: Kind; shape: number }
-/** Its width in px: a picture is as a screen is, and so is an App that is wider than high; any other is upright. `fills`: as far as it grows by itself beside the talk. */
+/** The shape of what is shown: its width by its height. */
+export type Form = { shape: number }
+/** Its width in px, by whether it is wider than high, or upright. `fills`: as far as it grows by itself beside the talk. */
 const WIDTHS = {
-  picture: { wide: 320, phone: 180, fills: 460, least: 160, most: 960 },
-  app: { wide: 240, phone: 150, fills: 320, least: 130, most: 480 },
+  wide: { wide: 320, phone: 180, fills: 460, least: 160, most: 960 },
+  upright: { wide: 240, phone: 150, fills: 320, least: 130, most: 480 },
 }
-const widthsOf = ({ kind, shape }: Form) => WIDTHS[kind === "app" && shape > 1 ? "picture" : kind]
+const widthsOf = ({ shape }: Form) => WIDTHS[shape > 1 ? "wide" : "upright"]
 
 /** An App is drawn as large as in the talk itself, and then made smaller: so it has the room that it was made for. */
 export const APP_WIDTH = 400
@@ -75,7 +74,14 @@ const APP_LEAST = 160
 
 /** How high an App is drawn, by what it says of itself, if it has. */
 export const appHeight = (said: number | null | undefined) => (said ? clamp(said, APP_LEAST, APP_HEIGHT) : APP_HEIGHT)
-export const PICTURE: Form = { kind: "picture", shape: 16 / 10 }
+/** What has not said yet how large it is. */
+export const PICTURE: Form = { shape: 16 / 10 }
+/** A page or a screen that is narrower or wider than these is not shown whole: the window would be a sliver. */
+const NARROWEST = 9 / 21
+const WIDEST = 21 / 9
+/** The window of a page or a screen has its shape, so that all of it is seen. */
+export const pageForm = (page: Size | undefined): Form =>
+  page ? { shape: clamp(page.width / page.height, NARROWEST, WIDEST) } : PICTURE
 
 /**
  * How wide the window is. Until the person chooses, it takes the empty room beside the talk where that is enough for it,

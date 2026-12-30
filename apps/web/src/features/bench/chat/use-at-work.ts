@@ -1,12 +1,12 @@
 import { useMode, usePage, useStackState } from "@veynode/navigation/react"
 import type { BenchTab } from "@veynode/protocol"
 import { atom, useSetAtom } from "jotai"
-import { useEffect, useEffectEvent, useRef } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef } from "react"
 
 import { nodes, useOfSession, usePlace } from "../../../data/node"
 import { type Place, showsDesktop } from "../../../data/nodes"
 import { isBench, useAppNavigator } from "../../../navigation"
-import { useBringTab } from "../use-tabs"
+import { useBringTab, useOpenTab } from "../use-tabs"
 import { closeInTalkAtom } from "./app-in-talk"
 import { cameUp, mayComeUp } from "./coming-up"
 
@@ -21,13 +21,37 @@ function isToWatch(tab: BenchTab, place: Place): boolean {
   return (tab.kind === "desktop" || its.node.has(tab.of)) && !its.isHere && showsDesktop(its)
 }
 
-/** The tab with what the agent uses now, if there is something to watch in it. */
+const SCREEN_OF = "screen-"
+
+/**
+ * The tab with what the agent uses now, if there is something to watch in it. A screen has none until the person opens
+ * it: this is what that one will be.
+ */
 export function useAtWork(sessionId: string): BenchTab | undefined {
   const place = usePlace(sessionId)
-  const tab = useOfSession(sessionId, ({ loaded, state: { atWork, bench } }) =>
-    loaded && atWork ? bench.tabs.find(({ id }) => id === atWork) : undefined,
-  )
+  const id = useOfSession(sessionId, ({ loaded, state }) => (loaded ? (state.atWork ?? undefined) : undefined))
+  const kept = useOfSession(sessionId, ({ state }) => state.bench.tabs.find((one) => one.id === id))
+  const of = id?.startsWith(SCREEN_OF) ? id.slice(SCREEN_OF.length) : undefined
+  const name = of === undefined ? undefined : nodes.of(of).name
+  // The same one from one drawing to the next: it is compared.
+  const tab = useMemo((): BenchTab | undefined => {
+    if (kept) return kept
+    if (id === "desktop") return { id, kind: "desktop" }
+    return id !== undefined && of !== undefined ? { id, kind: "screen", of, name: name! } : undefined
+  }, [kept, id, of, name])
   return tab && isToWatch(tab, place) ? tab : undefined
+}
+
+/** Goes to the tab of what the agent uses, and opens it first if it has none. */
+export function useOpenAtWork(sessionId: string): (tab: BenchTab) => void {
+  const bringTab = useBringTab(sessionId)
+  const openTab = useOpenTab(sessionId)
+  const tabs = useOfSession(sessionId, ({ state }) => state.bench.tabs)
+  return (tab) => {
+    if (tabs.some(({ id }) => id === tab.id)) bringTab()(tab.id)
+    else if (tab.kind === "desktop") openTab({ kind: "desktop" })
+    else if (tab.kind === "screen") openTab({ kind: "screen", of: tab.of, name: tab.name })
+  }
 }
 
 /**
@@ -48,6 +72,8 @@ export function useAtWorkBeside(sessionId: string) {
   const come = useEffectEvent((id: string) => {
     const now = navigator.getState()
     if (!active || !wide || !now.stack.some(isBench) || !mayComeUp(sessionId, tabs, now)) return
+    // A screen that has no tab stays in its small window.
+    if (!tabs.some((one) => one.id === id)) return
     cameUp.set(sessionId, id)
     bringTab()(id)
   })
@@ -73,8 +99,8 @@ export function useAtWorkBeside(sessionId: string) {
 /** What leads to the tab from the talk. Undefined where it is in front already. */
 export function useShowAtWork(sessionId: string): { tab: BenchTab; show: () => void } | undefined {
   const tab = useAtWork(sessionId)
-  const bringTab = useBringTab(sessionId)
+  const open = useOpenAtWork(sessionId)
   const { stack, search } = useStackState()
   if (!tab || (stack.some(isBench) && new URLSearchParams(search).get("tab") === tab.id)) return undefined
-  return { tab, show: () => bringTab()(tab.id) }
+  return { tab, show: () => open(tab) }
 }

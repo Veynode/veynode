@@ -16,7 +16,8 @@ function siteOf(url: string): string | undefined {
 
 /**
  * What the agent uses now, for the person to watch: it has a tab beside the chat from then on, and pages bring that to
- * the front where it is in nobody's way. One that the person closes stays closed for the rest of the turn. They do not
+ * the front where it is in nobody's way. A screen gets none: pages show it in a small window, and the person opens its
+ * tab to take over. One that the person closes stays closed for the rest of the turn. They do not
  * add up: those from the turns before go with the first one of a new turn, all web pages but the last with the end of a
  * turn, and the rest once the chat has rested for a day. That is only for tabs that are `byAgent`, which the node keeps
  * with them: none that the person has opened or gone to.
@@ -40,9 +41,11 @@ export class AtWork {
   uses(tab: BenchTab): void {
     const { id } = tab;
     const isThere = this.#bench.state.tabs.some((one) => one.id === id);
-    if (!isThere && this.#used.has(id)) return;
+    const isScreen = tab.kind === "desktop" || tab.kind === "screen";
+    // The person has closed it.
+    if (!isScreen && !isThere && this.#used.has(id)) return;
     this.#isUsed(id);
-    if (!isThere) this.#bench.open({ ...tab, byAgent: true });
+    if (!isScreen && !isThere) this.#bench.open({ ...tab, byAgent: true });
     if (this.#tab !== id) this.#onChange((this.#tab = id));
     // Web pages have rules of their own.
     const mine = this.#mine.filter((old) => old.id !== id && old.kind !== "web");

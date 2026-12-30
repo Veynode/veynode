@@ -6,6 +6,7 @@ import {
   heightFor,
   homeOf,
   landing,
+  pageForm,
   PICTURE,
   readPlace,
   sizeOf,
@@ -15,7 +16,7 @@ import {
 
 const room = { left: 300, top: 50, width: 800, height: 600 }
 const box = (left: number, top: number) => ({ left, top, width: 320, height: 200 })
-const UPRIGHT = { kind: "app" as const, shape: APP_WIDTH / appHeight(undefined) }
+const UPRIGHT = { shape: APP_WIDTH / appHeight(undefined) }
 const still = { x: 0, y: 0 }
 
 test("a window that is let go goes to the nearer side at the height it has, or to where it was thrown", () => {
@@ -51,9 +52,18 @@ test("it is never larger than its room", () => {
 
 test("an App is as high as it says, within bounds, and one that is wide gets the width of a screen", () => {
   expect([undefined, null, 40, 250, 900].map(appHeight)).toEqual([480, 480, 160, 250, 480])
-  const wide = { kind: "app" as const, shape: APP_WIDTH / 250 }
+  const wide = { shape: APP_WIDTH / 250 }
   expect(widthOf(UPRIGHT, true, undefined, { width: 390, height: 700 })).toBe(150)
   expect(widthOf(wide, true, undefined, { width: 390, height: 700 })).toBe(180)
+})
+
+test("the window of a page has its shape, so that all of a phone's is seen", () => {
+  const phone = pageForm({ width: 402, height: 874 })
+  expect(phone.shape).toBeCloseTo(402 / 874)
+  expect(widthOf(phone, false, undefined, { width: 1000, height: 700 })).toBe(240)
+  expect(widthOf(phone, false, undefined, { width: 1000, height: 433 })).toBe(184)
+  expect(pageForm({ width: 200, height: 4000 }).shape).toBeCloseTo(9 / 21)
+  expect(pageForm(undefined)).toBe(PICTURE)
 })
 
 test("where it is at rest is where the page lays it out", () => {

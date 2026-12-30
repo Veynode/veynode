@@ -16,7 +16,12 @@ const PAGES: Record<Page, string> = {
 const CHECK_MS = 5_000;
 
 /** `program`: the one macOS gives its permissions to. `guide`: the window that shows the person how. */
-export type PermissionHolder = { program: string; guide: string };
+/** `upgrade`: there is a newer one, which the person has to allow again. */
+export type PermissionHolder = {
+  program: string;
+  guide: string;
+  upgrade?: { isDue: () => boolean; make: () => void };
+};
 
 let guiding: Bun.Subprocess | undefined;
 

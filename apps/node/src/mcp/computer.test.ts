@@ -415,6 +415,17 @@ test("the display is the one with most of the window that the agent is at, until
   expect(await computer.display()).toBe("1");
 });
 
+test("an agent's window is what is watched, until it does what goes beyond it", async () => {
+  const windows = [{ id: "w1", app_name: "Maps", visible: true, bounds: { x: 0, y: 0, width: 800, height: 600 } }];
+  writeFileSync(join(folder, "windows"), JSON.stringify(windows));
+  expect(await computer.windowOfAgent("a")).toBeUndefined();
+  await call("a", "computer_look", { app: "maps" });
+  expect(await computer.windowOfAgent("a")).toBe("w1");
+  // The Dock and the like have no window.
+  await call("a", "computer_look", { app: "Dock" });
+  expect(await computer.windowOfAgent("a")).toBeUndefined();
+});
+
 test("several steps are done in one go, and the agent hears which was not and what is in the window then", async () => {
   writeFileSync(join(folder, "field"), JSON.stringify({ app: "Form", tree: { role: "button", name: "Save" } }));
   const steps = [

@@ -1,5 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query"
-import type { DrawComputer, DrawLinkedPicture, DrawPicture, DrawPoster, DrawVideo, RowParts } from "@veynode/chat"
+import type {
+  DrawComputer,
+  DrawLinkedPicture,
+  DrawPicture,
+  DrawPoster,
+  DrawVideo,
+  RowParts,
+  SetsUp,
+} from "@veynode/chat"
 import { isWaiting, type ShownItem, type ToolItem } from "@veynode/chat/log"
 import { type Answer, mediaType, type Session, SIGN_IN_WAYS_SINCE } from "@veynode/protocol"
 import { useCallback, useMemo } from "react"
@@ -7,6 +15,7 @@ import { useCallback, useMemo } from "react"
 import { Disconnected } from "../../../data/link"
 import { useOfSession, usePlace } from "../../../data/node"
 import { placeKey } from "../../../data/nodes"
+import { useComputerLook } from "../../../shell/ComputerIcon"
 import { useMode } from "@veynode/navigation/react"
 import { useAppNavigator } from "../../../navigation"
 import { signInParam } from "../../../shell/agent-sign-in"
@@ -87,6 +96,18 @@ export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Sess
     [sessionId],
   )
   const drawComputer = useCallback<DrawComputer>((chat) => <ComputerOf chat={chat} />, [])
+  const computer = place.isHere ? "this computer" : place.name
+  const { sticker, color } = useComputerLook(place)
+  const setsUp = useMemo<SetsUp>(
+    () => ({
+      ...{ computer, sticker, color },
+      onDo:
+        status === "online"
+          ? (to) => there.request("session/setup", { sessionId, to }).then(() => {}, tell)
+          : undefined,
+    }),
+    [there, sessionId, status, computer, sticker, color],
+  )
   const onMedia = useOpenMedia(sessionId)
   const phone = useMode() === "stack"
   const onShown = useCallback(
@@ -113,5 +134,6 @@ export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Sess
     drawPoster,
     drawVideo,
     drawComputer,
+    setsUp,
   }
 }

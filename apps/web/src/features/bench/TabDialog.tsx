@@ -1,7 +1,16 @@
 import { type OverlayComponent, useStackState } from "@veynode/navigation/react"
 import { type BenchTab, canSend } from "@veynode/protocol"
 import { Action, Actions, DialogHeader, DialogSubject, DialogTitle, Spinner } from "@veynode/ui"
-import { AppWindowIcon, ArrowRightToLineIcon, CopyXIcon, MessageSquareShareIcon, Undo2Icon, XIcon } from "lucide-react"
+import {
+  AppWindowIcon,
+  ArrowRightToLineIcon,
+  CopyXIcon,
+  MessageSquareShareIcon,
+  PencilIcon,
+  Trash2Icon,
+  Undo2Icon,
+  XIcon,
+} from "lucide-react"
 import { useState } from "react"
 
 import { useOfSession, usePlace } from "../../data/node"
@@ -12,15 +21,18 @@ import {
   CLOSE,
   CLOSE_OTHERS,
   CLOSE_RIGHT,
+  DELETE_CHAT,
   isInGrid,
   MOVE_TO_CHAT,
   MOVE_TO_GLOBAL,
   othersOf,
   paramOf,
+  RENAME_CHAT,
   REOPEN,
   rightOf,
   tabIn,
 } from "./tab-menu"
+import { useChatsIn } from "./use-chats-in"
 import { isBlank, useGlobalTabs } from "./use-global"
 import { useBenchTabs } from "./use-tabs"
 
@@ -99,6 +111,7 @@ function Choices({
   toGlobal?: (() => void) | undefined
 }) {
   const navigator = useAppNavigator()
+  const chats = useChatsIn(now.tabs.find((tab) => tab.id === id)?.sessionId ?? "")
   // What was done here is not to be seen here: the dialog leaves as it was.
   const [last, setLast] = useState<Now>()
   const { tabs, canReopen, canLeave } = last ?? now
@@ -118,6 +131,7 @@ function Choices({
       </>
     )
   const { sessionId, tab } = one
+  const chat = tab.kind === "chat" && chats.some(({ id }) => id === tab.sessionId) ? tab.sessionId : undefined
   const others = othersOf(tabs, id)
   const right = rightOf(tabs, id)
   return (
@@ -147,6 +161,20 @@ function Choices({
               name={MOVE_TO_CHAT}
               // The chats it can go to take the place of this dialog.
               onClick={() => navigator.openOverlay("move-tab", { param: paramOf(sessionId, tab.id), replace: true })}
+            />
+          </Actions>
+        )}
+        {chat !== undefined && (
+          <Actions>
+            <Action
+              icon={<PencilIcon />}
+              name={RENAME_CHAT}
+              onClick={() => navigator.openOverlay("rename", { param: chat, replace: true })}
+            />
+            <Action
+              icon={<Trash2Icon />}
+              name={DELETE_CHAT}
+              onClick={() => navigator.openOverlay("delete-chat", { param: chat, replace: true })}
             />
           </Actions>
         )}

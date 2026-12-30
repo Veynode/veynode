@@ -519,9 +519,19 @@ export function setMenu(): void {
         { label: "New Chat", accelerator: "CmdOrCtrl+N", click: () => say({ command: "new-chat" }) },
         // The app has the keys first: in a tab with files they make a folder.
         { label: "New Window", accelerator: "Shift+CmdOrCtrl+N", click: () => openAnother() },
+        { label: "New Tab", accelerator: "CmdOrCtrl+T", click: () => say({ command: "new-tab" }) },
         line,
-        ...(IS_MAC ? [] : [settings, line]),
-        { role: IS_MAC ? "close" : "quit" },
+        {
+          label: "Close Tab",
+          accelerator: "CmdOrCtrl+W",
+          // The page closes the window where no tab is open. A small one of a web page has none.
+          click: (_item, used) => {
+            if (used && !windows.some((one) => one === used)) used.close();
+            else say({ command: "close-tab" });
+          },
+        },
+        { role: "close", label: "Close Window", accelerator: "Shift+CmdOrCtrl+W" },
+        ...(IS_MAC ? [] : [line, settings, line, { role: "quit" as const }]),
       ],
     },
     { role: "editMenu" },
@@ -551,7 +561,8 @@ export function setMenu(): void {
         { label: "Previous Tab", accelerator: "Ctrl+Shift+Tab", click: () => say({ command: "previous-tab" }) },
       ],
     },
-    { role: "windowMenu" },
+    // The usual one closes the window with Ctrl+W elsewhere.
+    IS_MAC ? { role: "windowMenu" } : { label: "Window", submenu: [{ role: "minimize" }, { role: "zoom" }] },
     {
       role: "help",
       submenu: [

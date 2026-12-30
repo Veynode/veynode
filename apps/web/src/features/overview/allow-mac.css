@@ -4,7 +4,7 @@
   right: 20px;
   bottom: calc(20px + var(--stack-inset-bottom, 0px));
   z-index: 1;
-  width: 300px;
+  width: 340px;
   padding: 16px;
   border-radius: var(--corner-card);
   background: var(--popover);
@@ -26,31 +26,48 @@
     right: 8px;
     color: var(--muted-foreground);
   }
-  > [role="status"] {
-    margin: 10px 0;
-    > :first-child {
-      font-weight: 500;
-    }
-    > :last-child {
-      color: var(--muted-foreground);
-      font-size: 13px;
-      font-variant-numeric: tabular-nums;
-      line-height: 18px;
-    }
+  > h2 {
+    margin: 10px 0 6px;
+    font-weight: 500;
   }
-  /* As high as a button, also without one. */
-  > [data-part="foot"] {
+  > h3 {
+    margin-top: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    color: var(--muted-foreground);
+    font-size: 13px;
+    line-height: 18px;
+  }
+  li {
     display: flex;
     align-items: center;
-    height: 32px;
-    > svg {
+    gap: 12px;
+    height: 52px;
+    > div {
+      flex: 1;
+      min-width: 0;
+    }
+    p {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      + p {
+        color: var(--muted-foreground);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+        line-height: 18px;
+      }
+    }
+    /* What is no button stands in the middle of where one was. */
+    > :last-child:not(button) {
       width: 20px;
       height: 20px;
+      margin-right: 8px;
     }
   }
 }
 
 /* The end of the page can be scrolled clear of it. */
 [data-slot="overview-page"]:has(> [data-slot="allow-mac"]) [data-slot="overview"] > div {
-  padding-bottom: calc(200px + var(--stack-inset-bottom, 0px));
+  padding-bottom: calc(310px + var(--stack-inset-bottom, 0px));
 }

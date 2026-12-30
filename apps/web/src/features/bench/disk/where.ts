@@ -134,9 +134,12 @@ export function shortened(name: string, fits: (text: string) => boolean): string
 
 export const VIEWS = ["list", "icons", "columns", "gallery"] as const
 export type View = (typeof VIEWS)[number]
+/** The one of the two that a phone has room for. */
+export const phoneViewOf = (wanted: View) => (wanted === "icons" || wanted === "gallery" ? "icons" : "list")
 
 export const SORTS = ["name", "changed", "size", "kind"] as const
 export type Sort = (typeof SORTS)[number]
+export const SORT_NAMES: Record<Sort, string> = { name: "Name", changed: "Date modified", size: "Size", kind: "Kind" }
 /** `down`: from Z to A, the newest or the largest first. */
 export type Order = { by: Sort; down: boolean }
 const BY_NAME: Order = { by: "name", down: false }
@@ -155,7 +158,7 @@ export function orderOf(saved: unknown): Order {
 
 const { compare: compareNames } = new Intl.Collator("en", { numeric: true })
 
-/** As they are shown. Folders are among the files, as in the Finder, if they are not to be `foldersFirst`. */
+/** As they are shown. Without `foldersFirst` folders are among the files, as in the Finder. */
 export function shownOf(
   entries: DiskEntry[],
   { by, down }: Order,

@@ -133,7 +133,7 @@ function startInSight(drawer: HTMLElement, backdrop: HTMLElement | null) {
       way.play()
     }
   }
-  const keyboardIsUp = () => document.documentElement.hasAttribute("data-stack-keyboard")
+  const keyboardIsUp = () => document.documentElement.hasAttribute("data-keyboard")
   const mayCome = CSS.supports("-webkit-touch-callout", "none") && !keyboardIsUp()
   const until = performance.now() + KEYBOARD_COMES_MS
   const show = () => {
@@ -180,8 +180,8 @@ function DrawerHead({ open, backdrop }: { open: boolean; backdrop: React.RefObje
   React.useLayoutEffect(() => {
     if (open) return
     const { style } = handle.current!.parentElement!
-    style.setProperty("--stack-keyboard", getComputedStyle(handle.current!).getPropertyValue("--stack-keyboard"))
-    return () => void style.removeProperty("--stack-keyboard")
+    style.setProperty("--keyboard-inset", getComputedStyle(handle.current!).getPropertyValue("--keyboard-inset"))
+    return () => void style.removeProperty("--keyboard-inset")
   }, [open])
   return <DrawerSwipeHandle ref={handle} />
 }
@@ -218,7 +218,7 @@ function DrawerPanel({ className, children, ...props }: Omit<DrawerPrimitive.Pop
             </div>
           )}
           data-slot="drawer-popup"
-          data-stack-sheet=""
+          data-keyboard-sheet=""
           onTouchMove={letGoOfText}
           className={cn(
             // Base.

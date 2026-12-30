@@ -20,6 +20,7 @@ import {
   SelectValue,
   Textarea,
   TimePicker,
+  useBreath,
 } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { type ReactNode, useState } from "react"
@@ -83,6 +84,8 @@ function Form({ able, at, task, close }: FormProps) {
       if (!task) navigator.to(pageHere("/scheduled/$taskId"), { taskId: id })
     },
   })
+  const isReady = draft.text.trim() !== "" && agentId !== undefined
+  const button = useBreath(isReady)
   const submit = () => {
     // Of a chat they are its own, which its computer knows best.
     const by = chat?.agent ?? agentId
@@ -190,7 +193,7 @@ function Form({ able, at, task, close }: FormProps) {
         )}
       </Actions>
       <div className="flex flex-col gap-2">
-        <DialogSave busy={save.isPending} disabled={!draft.text.trim() || agentId === undefined} onClick={submit}>
+        <DialogSave ref={button} busy={save.isPending} disabled={!isReady} onClick={submit}>
           {task ? "Save" : "Schedule"}
         </DialogSave>
         <p className="text-center text-xs text-muted-foreground">

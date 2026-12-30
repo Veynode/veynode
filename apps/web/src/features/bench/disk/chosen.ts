@@ -9,6 +9,8 @@ export type Chosen = {
   /** Not from the list: it is to be brought into view there. */
   isSought?: boolean
 }
+/** What the list of a folder is kept as, in `left.tsx`. */
+export const listOf = (tab: string, on: string, folder: string): string => `disk ${tab} ${on} ${folder}`
 export const NOTHING: Chosen = { names: [] }
 
 export type How = "only" | "too" | "through"

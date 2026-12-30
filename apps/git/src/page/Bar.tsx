@@ -2,10 +2,11 @@ import { Button, Picker, Spinner, toast } from "@veynode/ui"
 import { ArrowUpIcon, ChevronDownIcon, GitBranchIcon } from "lucide-react"
 import { useState } from "react"
 
-import { BOTH_NEW, type GitStatus } from "../git"
+import type { GitStatus } from "../git"
 import { BranchPicker } from "./BranchPicker"
 import { newBranch, push, renameBranch, switchTo } from "./deeds"
 import { ForceDialog } from "./ForceDialog"
+import { isRefused } from "./host"
 import { useNaming } from "./NameDialog"
 import { PullDialog } from "./PullDialog"
 import { act, change, type Tab } from "./store"
@@ -90,7 +91,7 @@ function BranchControl({ status }: { status: GitStatus }) {
   }
   const pull = () =>
     act("pull").catch((error: Error) => {
-      if (!error.message.endsWith(BOTH_NEW)) throw error
+      if (!isRefused(error, "bothNew")) throw error
       setPulling(true)
     })
   const commits = `${ahead} ${ahead === 1 ? "commit" : "commits"}`

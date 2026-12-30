@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In an app on an iPhone's home screen the system's own edge swipe, which began wherever the stack's does not (on the root page, on a field), could go back past the app's first entry to a page loaded earlier, and started the whole app again. It is held off there.
 - Pages move as iOS's own do, measured on iOS 27: a spring that takes on the speed of the finger, the page behind darker, and in an app on an iPhone's home screen the corners of the screen on the page in front. `duration` of `StackView` is gone.
 - In such an app a drag to the right goes back from anywhere on a page, except on what scrolls sideways or has a `touch-action` of its own. A finger can take a page that is still on its way.
 - On iOS a move shows its first frames too: WebKit skipped them while it handed the move to the system.

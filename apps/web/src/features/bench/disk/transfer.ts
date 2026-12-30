@@ -11,6 +11,7 @@ import { unsent } from "../../../data/unsent"
 import { useAppNavigator } from "../../../navigation"
 import { connected } from "../../../shell/connected"
 import { tell } from "../../../shell/tell"
+import { writingInOf } from "../chat/use-editing"
 import { canBrowse, disksOf, showNow } from "./queries"
 import { childOf, goesTo, type Held, homeOf, isCopy, nameOf, OUTSIDE, parentOf, type Spot, thingsOf } from "./where"
 
@@ -76,11 +77,11 @@ export function saysOfStrip(
   if (place.view.status !== "online") return { says: `${place.name} is not connected`, can: false }
   if (paths.length > MOST_TABS) return { says: `Only ${MOST_TABS} open at once`, can: false }
   // Beside a chat are the files of its own computer, but folders of all.
-  if (chat !== undefined && nodes.of(chat) !== place) {
-    if (folders.length < paths.length) return { says: `Files on ${place.name} open in Tabs, not here`, can: false }
-    const why = whyNot(place, nodes.of(chat))
-    if (why !== undefined) return { says: why, can: false }
-  }
+  const there = chat === undefined ? place : nodes.of(chat)
+  if (there !== place && folders.length < paths.length)
+    return { says: `Files on ${place.name} open in Tabs, not here`, can: false }
+  const why = folders.length > 0 ? whyNot(place, there) : undefined
+  if (why !== undefined) return { says: why, can: false }
   return { says: paths.length === 1 ? "Open in a new tab" : `Open in ${paths.length} new tabs`, can: true }
 }
 
@@ -457,9 +458,10 @@ export function goesOut({ from, paths }: Held): boolean {
 }
 const MOST_OUT = 5000
 
-/** They are lifted, and may be dragged out of the window. */
-export function dragSoon(held: Held): void {
-  if (goesOut(held)) void hereNow()!.node.request("disk/drag_soon", {}).catch(tell)
+/** They are lifted, and may be dragged out of the window. Without `held`: it looks as if there will be some. */
+export function dragSoon(held?: Held): void {
+  const here = hereNow()
+  if (held ? goesOut(held) : here?.view.dragsOut) void here!.node.request("disk/drag_soon", {}).catch(tell)
 }
 
 /**
@@ -507,12 +509,20 @@ export const dragBack = (isBack: boolean): void =>
 /** What the person has copied with the keys or the menu, for any folder of any computer. `cuts`: it moves there. */
 export const copiedAtom = atom<(Held & { cuts?: true | undefined }) | undefined>(undefined)
 
+/** Why nothing of `from` can go to a chat on `to`. On the same computer only the path is added. */
+export const whyForChat = (from: Place, to: Place): string | undefined => (from === to ? undefined : whyNot(from, to))
+
 /** What would become of them over a chat. */
-export function saysOfChat(held: Held, chat: string): { says: string; can: boolean } | undefined {
+export function saysOfChat(
+  held: Held,
+  chat: string,
+  folders: readonly string[] = [],
+): { says: string; can: boolean } | undefined {
   const [from, there] = [placeOf(held.from), nodes.of(chat)]
   const session = sessionIn(there, chat)
   if (!from || !session?.agent) return undefined
-  const why = whyNot(from, there)
+  if (folders.length > 0) return { says: "Only files can be added to a chat", can: false }
+  const why = whyForChat(from, there)
   if (why !== undefined) return { says: why, can: false }
   const name = there.view.agents.find(({ id }) => id === session.agent)?.name ?? session.agent
   return { says: `Give to ${name}`, can: true }
@@ -524,7 +534,8 @@ const sessionIn = ({ view: { sessions, sides } }: Place, chat: string): Session 
 export function give({ from: key, paths }: Held, chat: string, tab?: string): void {
   const [from, there] = [placeOf(key), nodes.of(chat)]
   if (!from) return
-  if (from === there) return paths.forEach((path) => unsent.addFile(chat, path))
+  const into = writingInOf(chat)
+  if (from === there) return paths.forEach((path) => unsent.addFile(into, path))
   const why = whyNot(from, there)
   if (why !== undefined || from.device === undefined) return tell(new Error(why))
   const { node } = there
@@ -535,7 +546,7 @@ export function give({ from: key, paths }: Held, chat: string, tab?: string): vo
     await node.request("disk/copy", { id, from: device, paths, to: { chat } })
     return true
   }).then((copied) => (copied?.made ?? []).map((path) => attachPath(path)))
-  unsent.addComing(chat, things, coming, { giveUp: () => stopCopy(node, id) }).catch(tell)
+  unsent.addComing(into, things, coming, { giveUp: () => stopCopy(node, id) }).catch(tell)
 }
 
 export const stopCopy = (node: NodeStore, id: string): void => void node.request("disk/stop", { id }).catch(tell)

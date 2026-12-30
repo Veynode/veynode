@@ -1,6 +1,7 @@
 import type { DiskEntry } from "@veynode/protocol"
 import { type PointerEvent, type ReactNode, useRef } from "react"
 
+import type { Mark } from "../files/tree"
 import { isOnFile } from "./band"
 import type { Chosen, How } from "./chosen"
 import { dropsAt } from "./held"
@@ -11,15 +12,21 @@ import { childOf, type Spot } from "./where"
 export type Hands = {
   /** What the ids of its items begin with. */
   label: string
+  /** Where the folder was scrolled to is kept by this. */
+  keptAs: string
   folder: Spot
   chosen: Chosen
+  /** How its files are against the last commit, by their paths. */
+  marks: ReadonlyMap<string, Mark>
+  /** What Git does not keep, by its path. */
+  ignored: ReadonlySet<string>
   /** A tap chooses one more, as others are chosen already. */
   isPicking: boolean
   /** They lie in a strip under the one that is seen large: a tap shows another one there, and only the next opens it. */
   isStrip: boolean
   onChoose: (name: string, how: How) => void
-  /** `isBeside`: in a tab of its own. */
-  onOpen: (name: string, isBeside?: boolean) => void
+  /** `isBeside`: in a tab of its own. `byTouch`: a finger has no other way to only look at it. */
+  onOpen: (name: string, isBeside?: boolean, byTouch?: boolean) => void
   /** Shows what is in a folder under it, or not any more. `isDeep`: and in all folders in there. Undefined: it is not that kind of view. */
   onUnfold?: ((name: string, isDeep: boolean) => void) | undefined
   /** What is being called something else. `to`: that is what it is called, though the list does not say so yet. */
@@ -91,7 +98,7 @@ export function Item({
         }
         if (isStrip && (chosen.names.length !== 1 || chosen.names[0] !== name)) return onChoose(name, "only")
         if (isPicking && !isStrip && chosen.names.length > 0) return onChoose(name, "too")
-        onOpen(name)
+        onOpen(name, false, true)
       }}
       // Held over a folder this comes by itself, whatever it is held with.
       onDoubleClick={(e) => {

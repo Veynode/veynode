@@ -119,7 +119,7 @@ export function useSuggestions({ text, caret, commands, named, mentions, onTake 
     // A tap in it, or a drag, is not one that puts the keyboard away.
     <ul
       data-slot="command-menu"
-      data-stack-keep-keyboard=""
+      data-keyboard-keep=""
       role="listbox"
       aria-label={asked?.sign === "@" ? "Mentions" : "Commands"}
       id={id}

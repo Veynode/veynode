@@ -288,6 +288,16 @@ test("nothing is left for who uses this browser next, also of what this page doe
   expect([kept.size, unsent.all().size]).toEqual([0, 0])
 })
 
+test("nothing is left for them either where storage only failed as the page was loaded", async () => {
+  kept.set("words a", { text: "secret", at: Date.now() })
+  reads = () => Promise.reject(new Error("The connection to the storage was lost"))
+  await reload()
+  reads = async () => {}
+  unsent.clear()
+  await settle()
+  expect(kept.size).toBe(0)
+})
+
 test("a message on its way is there again in a page that is loaded before it has arrived", async () => {
   await reload()
   const sent = { text: "sent", attached: [file] }

@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { type Changes, type Moved, NO_GIT, NO_REPOSITORY, type Where } from "../git";
 import type { Folders } from "./folders";
+import { Refusal } from "./refusal";
 import type { Repository } from "./repository";
 
 const PAGE = "ui://git/page";
@@ -191,10 +192,15 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
       async (given) => {
         const { folder, alone } = given as Where;
         let moved: Moved | undefined;
-        const changes = await folders.use({ folder, alone }, async (repository) => {
-          moved = (await work(repository, given as z.infer<z.ZodObject<Input>>)) ?? undefined;
-        });
-        return answer(count(changes), { ...changes, ...(moved && { moved }) } satisfies Changes);
+        try {
+          const changes = await folders.use({ folder, alone }, async (repository) => {
+            moved = (await work(repository, given as z.infer<z.ZodObject<Input>>)) ?? undefined;
+          });
+          return answer(count(changes), { ...changes, ...(moved && { moved }) } satisfies Changes);
+        } catch (error) {
+          if (!(error instanceof Refusal)) throw error;
+          return { ...answer(error.message, { refused: error.why }), isError: true };
+        }
       },
     );
 

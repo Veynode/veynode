@@ -14,6 +14,7 @@ export const DeleteDialog: OverlayComponent = ({ overlay, close }) => {
   const { session, missing } = useSessionOf(overlay)
   if (!session) return <Missing>{missing}</Missing>
   const { id, title, agent } = session
+  const others = nodes.of(id).view.sides.filter(({ full, parentSessionId }) => full && parentSessionId === id).length
   const remove = () => {
     const { node: there } = nodes.of(id)
     if (!connected(there)) return
@@ -26,6 +27,7 @@ export const DeleteDialog: OverlayComponent = ({ overlay, close }) => {
       <DialogHeader>
         <DialogTitle className="line-clamp-2 wrap-anywhere">Delete “{title}”?</DialogTitle>
         <DialogDescription>
+          {others > 0 && `${others === 1 ? "Its other chat goes" : `Its ${others} other chats go`} with it. `}
           Anything running in it stops.{agent !== undefined && " The agent may keep its own copy."}
         </DialogDescription>
       </DialogHeader>

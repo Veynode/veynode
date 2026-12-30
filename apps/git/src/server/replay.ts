@@ -1,5 +1,5 @@
-import { CONFLICTS } from "../git";
 import type { git, GitError } from "./command";
+import { Refusal } from "./refusal";
 
 export type Run = (args: string[], options?: Parameters<typeof git>[2]) => Promise<Buffer>;
 
@@ -28,7 +28,8 @@ export const filesOf = (count: number) => `${count} ${count === 1 ? "file" : "fi
  */
 export async function mergedTree(run: Run, tree: string, base: string | undefined, theirs: string, at = "") {
   const [name, ...files] = await merge(run, await commitOf(run, tree, base), theirs);
-  if (files.length > 0) throw new Error(`${CONFLICTS}${filesOf(files.length)}${at}. Nothing was changed`);
+  if (files.length > 0)
+    throw new Refusal("conflicts", `Conflicts in ${filesOf(files.length)}${at}. Nothing was changed`);
   return name!;
 }
 

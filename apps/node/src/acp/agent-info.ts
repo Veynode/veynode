@@ -19,7 +19,9 @@ export async function agentInfo(program: AgentProgram, quick = false): Promise<A
     ...(updateOf(program) !== undefined && { updates: true as const }),
     ...(isTooOld(program, version) && { tooOld: true as const }),
   };
-  return { id, name, signIn, ...more, installed: true, inTerminal: isInTerminal(program), version, signedIn };
+  // It only knows that it is to ask somebody else then.
+  const known = program.through?.() ? undefined : signedIn;
+  return { id, name, signIn, ...more, installed: true, inTerminal: isInTerminal(program), version, signedIn: known };
 }
 
 /** Undefined when it does not say, also because something else went wrong. */

@@ -33,7 +33,8 @@ const info = (text: string) => Buffer.from(`${text}\0`);
 
 /**
  * What a browser is sent. With `app` it is a declarative push message (Push API, 3.3): the browser shows it even when the
- * service worker does not start, and a press opens the address. `mutable` has it wake the worker first, which counts.
+ * service worker does not start, and a press opens the address. Never `mutable`, which wakes the worker first: when that
+ * gives no answer, WebKit ends the whole app on the iPhone (a RELEASE_ASSERT in `WebsiteDataStore::processPushMessage`).
  */
 export function pushed(notice: Notice, app: string | undefined): string {
   if (app === undefined) return JSON.stringify(notice);
@@ -51,7 +52,7 @@ export function pushed(notice: Notice, app: string | undefined): string {
     renotify: true,
     data: { sessionId, take, task },
   };
-  return JSON.stringify({ web_push: 8030, mutable: true, notification });
+  return JSON.stringify({ web_push: 8030, notification });
 }
 
 /** Encrypts it for that browser alone, as Web Push has it (RFC 8291). `fixed`: for a test. */

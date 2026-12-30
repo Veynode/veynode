@@ -148,6 +148,11 @@ export const windowIn = ({ attached }: Unsent): Attachment | undefined =>
 
 /** The chat that is not started yet. A session's id is never this. */
 export const NEW_CHAT = "new"
+/**
+ * What is written behind its first message while that is on its way, for any page that shows it so. It goes along to the
+ * chat, and as with `editOf` a page that is loaded again would not know what it is.
+ */
+export const AFTER_FIRST = "new after"
 
 const EDIT = "edit "
 /** A message that is being changed. It has a place of its own, so that what the person was writing stays. */

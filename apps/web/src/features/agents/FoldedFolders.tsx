@@ -81,7 +81,7 @@ export function FoldedFolders({ folders, open, linkTo, onUnfold }: FoldedFolders
                         key={session.id}
                         data-preview-session={session.id}
                         className={`${session.id === open ? "bg-accent" : ""} ${folder.under.has(session.id) ? "pl-8" : ""}`}
-                        render={<Link to={linkTo(session.id)} prepare={session.agent !== undefined} />}
+                        render={<Link to={linkTo(session)} prepare={session.agent !== undefined} />}
                       >
                         <SessionIcon session={session} size={16} />
                         <span data-part="title" className="min-w-0 flex-1 truncate">

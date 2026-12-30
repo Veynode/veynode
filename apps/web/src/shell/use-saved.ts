@@ -9,6 +9,7 @@ type Preference =
   | "searches-files"
   | "closed-folders"
   | "unfolded-chats"
+  | "editor"
   | "bench-share"
   | "bench-open"
   | "bench-splits"
@@ -24,12 +25,14 @@ type Preference =
   | "notices-offered"
   | "phone-offered"
   | "allow-closed"
+  | "allow-more-closed"
   | "moved-seen"
   | "install-offered"
   | "disk-column"
   | "disk-folders-first"
   | "disk-hidden"
   | "disk-order"
+  | "disk-places"
   | "disk-view"
   | "desktop-sound"
   | "desktop-volume"
@@ -45,6 +48,8 @@ type Preference =
   | "unsaved-code"
   | "move-brings-env"
   | "move-installs"
+  | "projects-seen"
+  | "projects-known"
 
 /** Where a preference is in `localStorage`. */
 export const savedKey = (preference: Preference) => KEPT_AS + preference

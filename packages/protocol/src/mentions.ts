@@ -1,4 +1,4 @@
-import type { BenchTab, Session } from "./session";
+import { type BenchTab, isFullChat, type Session } from "./session";
 
 /** The whole screen of the computer, among what can be named with an @. */
 export const DESKTOP_MENTION = "Desktop";
@@ -10,9 +10,9 @@ export function mentionOf(tab: BenchTab): string | undefined {
   return named(tab.title || host);
 }
 
-/** The same for another chat. Not a terminal, nor a side chat, which is in a tab of its own chat. */
-export const chatMentionOf = ({ agent, parentSessionId, title }: Session): string | undefined =>
-  agent === undefined || parentSessionId !== undefined ? undefined : named(title);
+/** The same for another chat. Not a terminal, nor a side chat, which is only a question beside its own. */
+export const chatMentionOf = ({ agent, title, ...session }: Session): string | undefined =>
+  agent === undefined || !isFullChat(session) ? undefined : named(title);
 
 /** The same for another computer, by what it is called. */
 export const computerMentionOf = (name: string): string | undefined => named(name);

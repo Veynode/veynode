@@ -7,12 +7,15 @@ import { node, nodes } from "../data/node"
 import { tooOld } from "../data/nodes"
 import { pageHasWork } from "../data/page-work"
 import { sockets } from "../data/stuck"
+import { isApp } from "../shell/install"
 import { theRest } from "../shell/later"
 
 /** An app on a phone is not loaded for days, only looked at again: so often it asks then whether there is a new build. */
 const LOOK_MS = 60_000
 /** A page whose sockets get nowhere is loaded again by itself no sooner than this after the last time. */
 const AGAIN_MS = 10 * 60_000
+/** A newer build that is here so soon after the person opened the app or came back takes its place at once. */
+const JUST_MS = 5000
 const AGAIN = `${KEPT_AS}loaded-again`
 
 /** What a page has that would not be there after it is loaded again. */
@@ -42,8 +45,21 @@ function loadAgain(): void {
   location.reload()
 }
 
+/**
+ * A browser that is short of room may throw away all that an app keeps, with the sign-in and what was not sent. An
+ * installed one may ask that it stays, and Chrome says yes or no by itself. Not in a tab: Firefox asks the person.
+ */
+function keepStorage(): void {
+  if (!isApp()) return
+  void navigator.storage
+    ?.persist?.()
+    .then((isKept) => isKept || note("the storage may be cleared"))
+    .catch(() => {})
+}
+
 /** Keeps the app on this device (service-worker.ts), and the page at the newest build. */
 export function keepApp(): void {
+  void theRest.then(keepStorage)
   // In development the files are other ones after every change. Without https a browser has no service worker.
   if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return
   const { serviceWorker } = navigator
@@ -57,13 +73,20 @@ export function keepApp(): void {
     if (pageIsOld() && !wouldLose()) location.reload()
   }
 
+  // Nobody has touched the page since they opened it or came back.
+  let cameAt = performance.now()
+  let isUntouched = true
+  for (const type of ["pointerdown", "keydown", "wheel"])
+    addEventListener(type, () => (isUntouched = false), { capture: true, passive: true })
+  const hasJustCome = () => isUntouched && performance.now() - cameAt < JUST_MS && !isWriting()
+
   // The first worker of all takes over a page of its own build.
   let hadWorker = serviceWorker.controller !== null
   serviceWorker.addEventListener("controllerchange", () => {
     if (hadWorker) setPageOld()
     hadWorker = true
     // Else not under the person's eyes, but when they come back.
-    if (document.hidden || nodes.view().places.some(({ view }) => view.status === "outdated")) renew()
+    if (document.hidden || hasJustCome() || nodes.view().places.some(({ view }) => view.status === "outdated")) renew()
   })
   const look = () => {
     lookedAt = Date.now()
@@ -75,6 +98,8 @@ export function keepApp(): void {
   }
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) return
+    cameAt = performance.now()
+    isUntouched = true
     renew()
     if (Date.now() - lookedAt >= LOOK_MS) look()
   })

@@ -6,6 +6,7 @@ import { type PointerEvent, type ReactNode, type SyntheticEvent, useRef, useStat
 import { usePlace } from "../../../data/node"
 import { placeKey } from "../../../data/nodes"
 import { askMenu, hold, isHolding } from "../disk/held"
+import { canBrowse } from "../disk/queries"
 import { give, usePut } from "../disk/transfer"
 import { useOpenTab } from "../use-tabs"
 import { useTalk } from "../use-talk"
@@ -32,7 +33,8 @@ export function useHoldFile({ id, cwd }: Session) {
 
 /** The menu of the row that was pressed. */
 export function WithMenu({ session: { id, cwd, agent }, children }: { session: Session; children: ReactNode }) {
-  const from = placeKey(usePlace(id))
+  const place = usePlace(id)
+  const from = placeKey(place)
   const open = useOpenTab(id)
   const talk = useTalk()
   const pressed = useRef<{ path: string; folder: boolean }>(undefined)
@@ -61,7 +63,7 @@ export function WithMenu({ session: { id, cwd, agent }, children }: { session: S
       {talk.mark}
       {row && (
         <DropdownMenuContent className="w-52">
-          {agent !== undefined && (
+          {agent !== undefined && !row.folder && (
             <DropdownMenuItem
               onClick={() => {
                 give({ from, paths: [row.path] }, id)
@@ -71,11 +73,13 @@ export function WithMenu({ session: { id, cwd, agent }, children }: { session: S
               Add to this chat
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem
-            onClick={() => open(row.folder ? { kind: "disk", path: row.path } : { kind: "file", path: row.path })}
-          >
-            Open in a new tab
-          </DropdownMenuItem>
+          {(!row.folder || canBrowse(place)) && (
+            <DropdownMenuItem
+              onClick={() => open(row.folder ? { kind: "disk", path: row.path } : { kind: "file", path: row.path })}
+            >
+              Open in a new tab
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onClick={() => void copyText(row.path)}>Copy path</DropdownMenuItem>
         </DropdownMenuContent>
       )}

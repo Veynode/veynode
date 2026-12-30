@@ -56,12 +56,13 @@ import { FoldedFolders } from "./FoldedFolders"
 import { AnswerButton } from "./AnswerButton"
 import { AllowComputerUse } from "./AllowComputerUse"
 import { BusyFor } from "./BusyFor"
+import { ON_COMPUTERS } from "./folder-name"
 import { doingOf, type Folder, keyOf, type Mark, markIn, markOf, underIn } from "./folders"
 import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
 import { byEnd, closedAtom, inOrder, movedTo, nested, orderAtom, reordered, unfoldedAtom } from "./order"
 import { comingsOf, nameOf, PINNED, pinnedOf } from "./pins"
 import { NAMES, SessionMenuItems } from "./SessionActions"
-import { SessionIcon } from "./SessionIcon"
+import { hasSticker, SessionIcon } from "./SessionIcon"
 import { SessionHoverCard, type SessionPreview } from "./SessionHoverCard"
 import { useSessionLink } from "./session-link"
 import { markWords, StatusMark } from "./StatusMark"
@@ -591,6 +592,7 @@ const SessionRow = memo(function SessionRow(props: {
             lift.handle.onPointerCancel()
             swipe.handle.onPointerCancel()
           }}
+          onTouchStart={swipe.handle.onTouchStart}
           onTouchEnd={(e: TouchEvent<HTMLLIElement>) => {
             lift.handle.onTouchEnd(e)
             swipe.handle.onTouchEnd(e)
@@ -635,7 +637,7 @@ const SessionRow = memo(function SessionRow(props: {
             <div />
           ) : (
             <Link
-              to={linkTo(session.id)}
+              to={linkTo(session)}
               prepare={session.agent !== undefined}
               onPointerDown={() => void node.readAhead(session.id)}
             />
@@ -643,7 +645,7 @@ const SessionRow = memo(function SessionRow(props: {
         }
       >
         <span ref={icon} data-part="icon" className={`${ROW_ICON} max-md:*:size-7!`}>
-          <SessionIcon session={session} size={session.agent === undefined ? 20 : 16} flat={false} />
+          <SessionIcon session={session} size={hasSticker(session) ? 20 : 16} flat={false} />
         </span>
         {renaming ? (
           <TitleField session={session} className="flex-1 bg-transparent!" onDone={() => setRenaming(false)} />
@@ -672,7 +674,7 @@ const SessionRow = memo(function SessionRow(props: {
       {asks && (
         // A finger on it does not lift the row.
         <span data-part="answer" onPointerDown={(press) => press.stopPropagation()}>
-          <AnswerButton session={session} to={linkTo(session.id)} isAway={!online} />
+          <AnswerButton session={session} to={linkTo(session)} isAway={!online} />
         </span>
       )}
       {isBlocked && uses && !asks && (
@@ -805,6 +807,7 @@ function FolderRow(props: {
   const session = folder.inside[0]!
   const navigator = useAppNavigator()
   const { cwd, noFolder } = session
+  const hasOthers = useNodes().places.length > 1
   const waiting = folder.inside.filter(({ status }) => status === "waiting").length
   const icon = useHop(hides && (!place || place.view.status === "online") ? waiting : undefined)
   const inside = (
@@ -854,6 +857,11 @@ function FolderRow(props: {
           >
             {NEW_CHAT_HERE}
           </DropdownMenuItem>
+          {hasOthers && (
+            <DropdownMenuItem onClick={() => navigator.openOverlay("on-computers", { param: session.id })}>
+              {ON_COMPUTERS}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onClick={() => navigator.openOverlay("folder", { param: session.id })}>
             Change icon
           </DropdownMenuItem>

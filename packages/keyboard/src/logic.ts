@@ -11,7 +11,7 @@
  *   for the keyboard: the visual viewport shrinks and the browser pans it (`offsetTop`) until the
  *   focused field shows.
  * - `lift`          how much of the layout's bottom the page must give up to end on the visible
- *   area: the number written as `--stack-keyboard`. It is 0 when the browser already resized the
+ *   area: the number written as `--keyboard-inset`. It is 0 when the browser already resized the
  *   layout (`interactive-widget=resizes-content`).
  * - `height`        the size the keyboard takes from the screen.
  */
@@ -99,7 +99,7 @@ export function insetInSteps(deviceInset: number, progress: number): number {
 }
 
 export interface RevealInput {
-  /** The field (or its caret line, or a `data-field` block) on screen. */
+  /** The field (or its caret line, or a `data-keyboard-field` block) on screen. */
   readonly top: number;
   readonly bottom: number;
   /** The visible part of its scroll area once the keyboard is up. */

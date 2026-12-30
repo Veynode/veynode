@@ -4,10 +4,14 @@ import {
   getLastGrammarState,
   type GrammarState,
   type LanguageRegistration,
+  type ThemeRegistrationRaw,
 } from "shiki/core"
 import { createJavaScriptRegexEngine, defaultJavaScriptRegexConstructor } from "shiki/engine/javascript"
 import dark from "shiki/themes/github-dark-default.mjs"
 import light from "shiki/themes/github-light.mjs"
+
+/** Both in one, so what is drawn follows the page by itself. */
+const USUAL = { light: "github-light", dark: "github-dark-default" }
 
 export type Highlighter = Awaited<ReturnType<typeof start>>
 
@@ -35,11 +39,15 @@ export async function start() {
     isSame: (one: GrammarState, other: GrammarState) =>
       one.themes.every((theme) => one.getInternalStack(theme)!.equals(other.getInternalStack(theme)!)),
     load: (...languages: LanguageRegistration[]) => shiki.loadLanguage(...languages),
-    /** `after`: how the grammar stood where this text begins, which is `state` of what is before it. */
-    tokens: (text: string, lang: string, after?: GrammarState) => {
+    /** Has it by this name from now on. */
+    loadTheme: async (name: string, source: object) => {
+      if (!shiki.getLoadedThemes().includes(name)) await shiki.loadTheme({ ...(source as ThemeRegistrationRaw), name })
+    },
+    /** `theme`: one that is loaded. Without it, it is the usual ones. `after`: how the grammar stood where this text begins, which is `state` of what is before it. */
+    tokens: (text: string, lang: string, after?: GrammarState, theme?: string) => {
       const lines = codeToTokensWithThemes(shiki, text, {
         lang,
-        themes: { light: "github-light", dark: "github-dark-default" },
+        themes: theme === undefined ? USUAL : { light: theme },
         tokenizeTimeLimit: LINE_MS,
         ...(after && { grammarState: after }),
       })

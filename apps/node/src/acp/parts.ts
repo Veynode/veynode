@@ -2,6 +2,7 @@ import type { Earlier, LaterPart, LogPart, Params, SessionEvent } from "@veynode
 
 import type { Log } from "./log";
 import { callIn, changedIn, earlierOf, joined, outline } from "./outline";
+import { type From, withoutPictures } from "./pictures";
 
 /**
  * So many entries are a part of a log, or some more. A page puts all it has together again for every few words that
@@ -94,21 +95,31 @@ export function logFrom(log: Log, from: number): LaterPart {
   return { events: joined(outline(part, 0)), later: earlierThan(log, end) };
 }
 
-/** Of all before that entry only what is about one thing: see `session/pick`. */
-export function pick(log: Log, { before, what }: Omit<Params<"session/pick">, "sessionId">): SessionEvent[] {
+/**
+ * Of all before that entry only what is about one thing, as a page gets it: see `session/pick`. Pictures are left out one
+ * after the other, as there is no room for all of a long chat.
+ */
+export function pick(from: From, { before, what }: Omit<Params<"session/pick">, "sessionId">): SessionEvent[] {
+  const { events: log } = from;
   const end = log.indexOf(before);
   if (what === "pictures") {
-    const all = [...log.only(["picture"], 0, end)];
     // One in a step is where the step began.
-    const calls = new Set(all.flatMap((event) => callIn(event)?.toolCallId ?? []));
-    const steps = [...calls].flatMap((id) => outline(log.about(id), 0));
-    return [...all.filter((event) => !callIn(event)), ...steps].sort((a, b) => a.seq - b.seq);
+    const calls = new Set<string>();
+    const others: SessionEvent[] = [];
+    for (const event of log.only(["picture"], 0, end)) {
+      const call = callIn(event);
+      if (call) calls.add(call.toolCallId);
+      else others.push(...withoutPictures([event], from));
+    }
+    const steps = [...calls].flatMap((id) => withoutPictures(outline(log.about(id), 0), from));
+    return [...others, ...steps].sort((a, b) => a.seq - b.seq);
   }
   // Without the agent's calls, which say no more about them.
   if (what === "apps") return [...log.only(["app", "app_result"], 0, end)];
   const edits: SessionEvent[][] = [];
   // One call after the other, as there is no room for all that they wrote.
-  for (const call of log.changes(end)) if (changedIn(call).length > 0) edits.push(outline(call, 0));
+  for (const call of log.changes(end))
+    if (changedIn(call).length > 0) edits.push(withoutPictures(outline(call, 0), from));
   return edits.flat().sort((a, b) => a.seq - b.seq);
 }
 

@@ -13,6 +13,7 @@ test("a command tells what it printed and how it failed", async () => {
   expect(await runOnce("pwd -P; echo no >&2; exit 3", cwd)).toEqual({
     stdout: `${cwd}\n`,
     stderr: "no\n\nExit code 3",
+    code: 3,
   });
 });
 

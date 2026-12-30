@@ -10,6 +10,7 @@ import {
   type FileContent,
   type FileListing,
   type FoundFiles,
+  isFullChat,
   type NamedAgent,
   type Params,
   type PermissionOption,
@@ -59,6 +60,8 @@ import type { State } from "./session-state";
 
 /** What is known of a log that nobody asked for in this long is let go of. To read through one of 30 MB takes some 50 ms. */
 const FORGET_MS = 30 * 60_000;
+/** A terminal title that keeps changing (as with a spinner) is saved once it stays still for this long. */
+const SETTLE_SAVE_MS = 3000;
 
 /** Who hears what happens in a session. */
 export type SessionListener = {
@@ -161,12 +164,13 @@ export abstract class BaseSession {
   /** Files outside its folder that its agent wrote, linked to or named, of those a page has asked for. */
   readonly #given = new Set<string>();
   #forget: Timer | undefined;
+  #saving: Timer | undefined;
 
-  /** `main`: the terminal it is, what is typed into that first, and what hears that Return was pressed in it. */
+  /** `main`: the terminal it is, what is typed into that first, and what hears its title and Return key. */
   constructor(
     { store, servers, others, config, terminals, web, secrets, listener }: Around,
     record: SessionRecord,
-    main?: { id: string; first: string | undefined; onReturn: () => void },
+    main?: { id: string; first: string | undefined; onTitle?: (title: string) => void; onReturn: () => void },
   ) {
     this.store = store;
     this.servers = servers;
@@ -189,9 +193,9 @@ export abstract class BaseSession {
       .map((tab) => (tab.kind === "terminal" ? { ...tab, ended: false } : tab));
     this.bench = new Bench(
       tabs,
-      (now) => {
+      (now, quiet) => {
         this.apps.keep(now);
-        this.#keepBench(now);
+        this.#keepBench(now, quiet);
       },
       (tab) => {
         if (tab.kind === "chat") listener.onSideGone(tab.sessionId);
@@ -205,13 +209,14 @@ export abstract class BaseSession {
       this.bench,
       terminals,
       main && { ...main, onChange: (terminal) => this.over || listener.onState(id, { terminal }) },
+      (text) => this.hidden.clean(text),
     );
     const kept = {
       events: (...types: SessionEvent["type"][]) => this.events.only(types),
       log: (entry: SessionEntry) => this.log(entry),
     };
     // A side chat has no Details to take it back in: there it ends with the node or with the tab.
-    const isSide = record.session.parentSessionId !== undefined;
+    const isSide = !isFullChat(record.session);
     this.allowances = new Allowances(() => this.tellAllowed(), isSide ? undefined : kept);
     this.apps = new SessionApps(servers, {
       id,
@@ -311,6 +316,7 @@ export abstract class BaseSession {
 
   rename(title: string): void {
     this.record.renamed = true;
+    this.record.defaultTitle = undefined;
     this.setSession({ title });
   }
 
@@ -330,6 +336,7 @@ export abstract class BaseSession {
       (tab) => canRun(tab) && !(tab.kind === "chat" && isAtWork(tab.sessionId)),
     );
     this.record.putAway = away;
+    this.record.runsOn = undefined;
     // A side chat whose tab is closed is deleted a minute later: it is only taken off.
     for (const tab of away) if (tab.kind === "chat") this.bench.drop(tab.id);
     this.bench.close(away.map(({ id }) => id));
@@ -373,11 +380,9 @@ export abstract class BaseSession {
   }
 
   /** The tab with a file: each has one. `isChosen`: the person found it on the disk, so it is read wherever it is. */
-  openFile(path: string, instead?: string, isChosen = false): string {
+  openFile(path: string, instead?: string, isChosen = false, isPreview = false): string {
     const at = plainPath(resolve(this.session.cwd, path));
-    const id = `file-${Bun.hash(at).toString(36)}`;
-    if (isChosen) this.bench.change(id, (tab) => (tab.kind === "file" ? { ...tab, brought: true } : tab));
-    return this.bench.open({ id, kind: "file", path: at, ...(isChosen && { brought: true as const }) }, instead);
+    return this.bench.openFile(at, { isBrought: isChosen, isPreview }, instead);
   }
 
   /** What is in a file, if it may be read here. */
@@ -483,12 +488,23 @@ export abstract class BaseSession {
     return findFiles(this.session.cwd, text);
   }
 
+  /** Ends, and leaves all that it has to a session with the same id. What still could come back of its tabs does not. */
+  handOver(): SessionRecord {
+    this.bench.dropClosed();
+    this.end();
+    return this.record;
+  }
+
   /** For good, as far as this node goes. */
   end(): void {
     this.over = true;
     clearTimeout(this.#forget);
-    // What could not be written is tried once more.
+    // What could not be written, or waited for a title to settle, is written now.
     if (!this.draft) this.write();
+    else {
+      clearTimeout(this.#saving);
+      this.#saving = undefined;
+    }
     this.bench.end();
   }
 
@@ -544,31 +560,47 @@ export abstract class BaseSession {
 
   /** Writes the log, after the record: without that nobody would find it. */
   write(): void {
-    if (this.store.isSaved(this.session.id)) this.#events?.write();
-    else this.save();
+    if (this.#saving || !this.store.isSaved(this.session.id)) this.save();
+    else this.#events?.write();
   }
 
   /** Writes the record, and what the disk did not take of the log before. */
   protected save(): void {
+    clearTimeout(this.#saving);
+    this.#saving = undefined;
     if (this.store.save(this.record)) this.#events?.write();
   }
 
-  protected setSession(change: Partial<Session>): void {
+  /** Writes the record once a changing title has settled, or when the session ends. */
+  protected saveSoon(): void {
+    clearTimeout(this.#saving);
+    this.#saving = setTimeout(() => this.over || this.save(), SETTLE_SAVE_MS).unref();
+  }
+
+  protected setSession(change: Partial<Session>, { deferSave = false } = {}): void {
     const next = { ...this.session, ...change };
     const works = next.status !== "idle" || next.background;
     this.record.session = { ...next, busySince: works ? (next.busySince ?? Date.now()) : undefined };
     // Nobody would see there what it does, or that it waits.
     if (isBusy(this.session)) this.record.session.archivedAt = undefined;
     if (this.draft || this.over) return;
-    this.save();
+    if (deferSave) this.saveSoon();
+    else this.save();
     this.listener.onSession(this.session);
     if (this.session.archivedAt === undefined && this.record.putAway) this.#bringTabsBack();
   }
 
-  #keepBench(tabs: BenchTab[]): void {
+  /** Other tabs are there now, or in another order. */
+  protected tabsChanged(_tabs: BenchTab[]): void {}
+
+  #keepBench(tabs: BenchTab[], deferSave = false): void {
     if (this.over) return;
     this.record.bench = tabs;
-    if (!this.draft) this.save();
+    this.tabsChanged(tabs);
+    if (!this.draft) {
+      if (deferSave) this.saveSoon();
+      else this.save();
+    }
     this.listener.onState(this.session.id, { bench: this.bench.state });
   }
 }

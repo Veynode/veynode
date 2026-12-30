@@ -72,6 +72,7 @@ export * from "./face/GroupFace"
 export * from "./face/AvatarPicker"
 
 // Diffs: an edit, line by line. And a file.
+export * from "./diff/code-theme"
 export * from "./diff/CodeEditor"
 export * from "./diff/CodeLine"
 export * from "./diff/line-diff"
@@ -101,6 +102,7 @@ export * from "./ai/context"
 
 export {
   ageOf,
+  agoOf,
   atTimeOf,
   clockOf,
   dateAndTimeOf,

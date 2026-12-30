@@ -2,13 +2,11 @@ import { Button, Input } from "@veynode/ui"
 import { EyeIcon, EyeOffIcon } from "lucide-react"
 import { type ComponentProps, type ReactNode, useId, useState } from "react"
 
-import { PROVIDER_NAMES } from "../data/to-provider"
-
 /** A field with its name above it. */
 export function Labeled({ label, children }: { label: string; children: (id: string) => ReactNode }) {
   const id = useId()
   return (
-    <div data-field="" className="flex flex-col gap-1.5">
+    <div data-keyboard-field="" className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-sm text-muted-foreground">
         {label}
       </label>
@@ -16,11 +14,6 @@ export function Labeled({ label, children }: { label: string; children: (id: str
     </div>
   )
 }
-
-/** Under a field for the password of who is signed in. */
-export const CodeToo = () => (
-  <p className="-mt-2 text-sm text-muted-foreground">With {PROVIDER_NAMES}, type your recovery code.</p>
-)
 
 type PasswordFieldProps = Omit<ComponentProps<typeof Input>, "id" | "type"> & {
   label?: string
@@ -54,7 +47,7 @@ export function PasswordField({ label = "Password", aside, ...props }: PasswordF
             className="absolute inset-y-0 right-1 my-auto text-muted-foreground"
             aria-label={isShown ? "Hide the password" : "Show the password"}
             // The keyboard stays.
-            onPointerDown={(e) => e.preventDefault()}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => setShown(!isShown)}
           >
             {isShown ? <EyeOffIcon /> : <EyeIcon />}

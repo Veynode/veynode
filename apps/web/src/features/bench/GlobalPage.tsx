@@ -12,7 +12,7 @@ import { BackButton } from "../../shell/Page"
 import { useRoom } from "../../shell/Sheet"
 import { useFullScreen } from "../../shell/use-full-screen"
 import { useOpenTabThere } from "../../shell/server-sign-in"
-import { useTabSteps } from "../../shell/use-shortcuts"
+import { useTabKeys } from "../../shell/use-shortcuts"
 import { besideOf, BesideContext } from "./beside"
 import { BlankPage } from "./BlankPage"
 import { carry, land, putBack } from "./carry"
@@ -34,7 +34,14 @@ export function GlobalPage(fromAbove: FromAbove) {
   const phone = useMode() === "stack"
   const navigator = useAppNavigator()
   const { tabs, front, isComing, panes, layout, used, ...global } = useGlobalTabs()
-  useTabSteps(panes.find(({ id }) => id === used)?.tabs.map(({ key }) => key) ?? [], front?.key, active, global.select)
+  useTabKeys({
+    ids: panes.find(({ id }) => id === used)?.tabs.map(({ key }) => key) ?? [],
+    front: front?.key,
+    isShown: active,
+    select: global.select,
+    onNew: global.addBlank,
+    onClose: (key) => global.close([key]),
+  })
   const full = useFullScreen(active && !phone && tabs.length > 0)
   /** The tab that is held outside the strips. */
   const held = useRef<string>(undefined)
@@ -126,7 +133,15 @@ export function GlobalPage(fromAbove: FromAbove) {
                 ) : shown && !isBlank(shown.key) ? (
                   <BesideContext
                     key={shown.key}
-                    value={beside && ((tabId) => global.putBeside(paramOf(shown.sessionId, tabId), beside))}
+                    value={
+                      beside && {
+                        put: (tabId, joins) => global.putBeside(paramOf(shown.sessionId, tabId), beside, joins),
+                        has: (tabId) => {
+                          const key = paramOf(shown.sessionId, tabId)
+                          return panes.some((one) => one.id !== id && one.tabs.some((tab) => tab.key === key))
+                        },
+                      }
+                    }
                   >
                     <InTab {...shown} fromAbove={fromAbove} />
                   </BesideContext>

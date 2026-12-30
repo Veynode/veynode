@@ -60,7 +60,7 @@ export function useView({
     let width = 0
     const observer = new ResizeObserver(() => {
       // The keyboard takes from the height only, and the words stay as large as they were.
-      const keyboard = document.documentElement.dataset.stackKeyboard
+      const keyboard = document.documentElement.dataset.keyboard
       const isWriting = keyboard === "" || keyboard === "leaving"
       if (box.clientWidth === width && view.current && (!free || zoomed.current || isWriting))
         // Of a tablet the tabs go at once and the keyboard comes slowly: there is more room for a moment.

@@ -17,6 +17,12 @@ const siteOf = (url: string): string => (URL.canParse(url) ? new URL(url).host :
 
 function asTheirs(tab: BenchTab): BenchTab {
   const { byAgent: _, ...rest } = tab;
+  return rest.kind === "file" ? asKept(rest) : rest;
+}
+
+type FileTab = Extract<BenchTab, { kind: "file" }>;
+function asKept(tab: FileTab): FileTab {
+  const { preview: _, ...rest } = tab;
   return rest;
 }
 
@@ -26,11 +32,15 @@ export class Bench {
   #closed: Closed[] = [];
   /** They are never saved: such an address can have a secret in it. */
   #signIns: TerminalSignIn[] = [];
-  readonly #onChange: (tabs: BenchTab[]) => void;
+  readonly #onChange: (tabs: BenchTab[], quiet?: boolean) => void;
   readonly #onGone: (tab: BenchTab) => void;
 
   /** `onGone`: a closed tab cannot come back any more. */
-  constructor(tabs: BenchTab[], onChange: (tabs: BenchTab[]) => void, onGone: (tab: BenchTab) => void = () => {}) {
+  constructor(
+    tabs: BenchTab[],
+    onChange: (tabs: BenchTab[], quiet?: boolean) => void,
+    onGone: (tab: BenchTab) => void = () => {},
+  ) {
     this.#tabs = tabs;
     this.#onChange = onChange;
     this.#onGone = onGone;
@@ -57,6 +67,26 @@ export class Bench {
     else if (this.#tabs.some(isBlank)) this.#set(this.#tabs.map((one) => (isBlank(one) ? tab : one)));
     else this.#set([...this.#tabs, tab]);
     return tab.id;
+  }
+
+  /**
+   * Goes to the tab of a file, or adds it. `isPreview`: it takes the place of the one that was looked at before, and that
+   * tab stays the same one, wherever a page has it. Asked for without, it is not given to another file any more.
+   */
+  openFile(path: string, how: { isBrought: boolean; isPreview: boolean }, instead?: string): string {
+    const file = { path, ...(how.isBrought && { brought: true as const }) };
+    const files = this.#tabs.filter((tab) => tab.kind === "file");
+    const there = files.find((tab) => tab.path === path);
+    if (there) {
+      const next = { ...(how.isPreview ? there : asKept(there)), ...file };
+      if (!Bun.deepEquals(next, there)) this.change(there.id, () => next);
+      return this.open(next, instead);
+    }
+    const last = how.isPreview ? files.find((tab) => tab.preview) : undefined;
+    const id = how.isPreview ? `file-${crypto.randomUUID()}` : `file-${Bun.hash(path).toString(36)}`;
+    const tab: FileTab = { id: last?.id ?? id, kind: "file", ...file, ...(how.isPreview && { preview: true }) };
+    if (last) this.change(last.id, () => tab);
+    return this.open(tab, instead);
   }
 
   /** Opens a tab for a web page. An address that has one already in that browser goes there. */
@@ -154,11 +184,11 @@ export class Bench {
     if (tab) this.#set(this.#tabs.filter((one) => one !== tab).toSpliced(to, 0, tab));
   }
 
-  /** A tab says something else of itself now, closed or not. */
-  change(id: string, to: (tab: BenchTab) => BenchTab): void {
+  /** A tab says something else of itself now, closed or not. `quiet`: may wait to be written until it settles. */
+  change(id: string, to: (tab: BenchTab) => BenchTab, quiet = false): void {
     const changed = (tab: BenchTab) => (tab.id === id ? to(tab) : tab);
     this.#closed = this.#closed.map((one) => ({ ...one, tab: changed(one.tab) }));
-    this.#set(this.#tabs.map(changed));
+    this.#set(this.#tabs.map(changed), quiet);
   }
 
   /** `id`: not the one that was closed last, but this one. It may never have been closed, or be back already. */
@@ -176,6 +206,13 @@ export class Bench {
     return last.tab.id;
   }
 
+  /** What was closed cannot come back from now on, and ends. */
+  dropClosed(): void {
+    const closed = this.#closed;
+    this.#forget(() => true);
+    for (const { tab } of closed) this.#onGone(tab);
+  }
+
   end(): void {
     this.#forget(() => true);
   }
@@ -188,8 +225,8 @@ export class Bench {
     });
   }
 
-  #set(tabs: BenchTab[]): void {
+  #set(tabs: BenchTab[], quiet = false): void {
     this.#tabs = tabs;
-    this.#onChange(tabs);
+    this.#onChange(tabs, quiet);
   }
 }

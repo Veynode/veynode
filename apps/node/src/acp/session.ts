@@ -40,6 +40,7 @@ import type {
   SessionEvent,
   SessionState,
   SessionStatus,
+  Setup,
   StoreApp,
   Takeover,
   Wake,
@@ -91,6 +92,7 @@ import type { KnownAgents } from "./known-agents";
 import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
 import { type Around, BaseSession } from "./base-session";
+import { lacksAws } from "./claude-aws";
 import { STOP_TASK, stopItself, TASKS_WANTED } from "./claude-tasks";
 import { ClaudeWriting, WRITING_WANTED } from "./claude-writing";
 import { ClaudeTimers } from "./claude-timers";
@@ -236,6 +238,8 @@ const NOT_FOUND = -32002;
 const SHARE_OF_OTHERS = 1 / 4;
 /** Of what it said last, for whoever asked for it. `read_chat` has the rest. */
 const LONGEST_REPORT = 8000;
+/** Steps of an agent that change no file. */
+const LOOKS = new Set(["read", "search", "fetch", "think"]);
 /** The person may answer before it is worth a word. */
 const WAITING_MS = 60_000;
 /** A longer one was not typed, and nobody looks for it with the arrows. */
@@ -254,7 +258,10 @@ const endedNow = (): Pick<Session, "updatedAt" | "endedAt"> => {
 export class AgentSession extends BaseSession implements Correspondent {
   #program: AgentProgram;
   #offer: Offer;
+  /** Of a side chat only. */
   readonly #parent: Parent | undefined;
+  /** The session in whose tab it is, though it is a whole chat. */
+  readonly #host: (() => Beside | undefined) | undefined;
   readonly #agents: KnownAgents;
   readonly #screens: Screens;
   readonly #remote: RemoteTools;
@@ -367,6 +374,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** Until when it may begin a turn about what has ended in the background: before that, it does not end for new tools. */
   #tellsUntil = 0;
   #worksElsewhere = false;
+  /** Its project is on its way to the computer that it is to go on at. */
+  #movesAfter: Setup | undefined;
   /** By its name, what takes back the question about a server the agent wants. */
   readonly #offered = new Map<string, AbortController>();
   #cancelled = false;
@@ -396,10 +405,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     {
       draft,
       parent,
+      host,
       wasBeside = false,
     }: {
       draft?: { wanted: Setting[]; start?: Start | undefined };
       parent?: Parent | undefined;
+      host?: (() => Beside | undefined) | undefined;
       /** Agents of its own worked in the background when the node stopped. */
       wasBeside?: boolean;
     } = {},
@@ -408,6 +419,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#program = program;
     this.#offer = offer;
     this.#parent = parent;
+    this.#host = host;
     this.#agents = around.agents;
     this.#screens = around.screens;
     this.#remote = new RemoteTools({
@@ -460,7 +472,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#awake = around.awake;
     this.#others = around.idle;
     this.#draft = draft !== undefined;
-    this.#wanted = draft?.wanted ?? [];
+    this.#wanted = draft?.wanted ?? record.wanted ?? [];
     this.#ownSettings = new Set(this.#wanted.map(([id]) => id));
     this.#toBegin = draft?.start;
     if (this.#toBegin?.changes === "never") record.onlyTells = true;
@@ -626,6 +638,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       bench: this.bench.state,
       atWork: this.atWork.tab,
       worksElsewhere: this.#worksElsewhere,
+      setup: this.record.setup ?? this.#movesAfter ?? null,
     };
   }
 
@@ -682,6 +695,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (updatedAt <= at && now === before) return;
     // One that was put away and goes on is there again.
     const goesOn = updatedAt > at && { ...wentOn(this.session, updatedAt, undefined), archivedAt: undefined };
+    if (goesOn) this.record.runsOn = undefined;
     this.setSession({ title: now, ...goesOn });
   }
 
@@ -701,7 +715,87 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (works === this.#worksElsewhere) return;
     this.#worksElsewhere = works;
     this.listener.onState(this.session.id, { worksElsewhere: works });
-    if (!works && !this.#working && this.#queue.some(({ stays }) => !stays)) this.#work = this.#workOn();
+    if (!works) this.#sendHeld();
+  }
+
+  /** What has kept it from beginning is over. */
+  #sendHeld(): void {
+    if (!this.#working && !this.#mayNotBegin && this.#queue.some(({ stays }) => !stays)) this.#work = this.#workOn();
+  }
+
+  /** Another program works in it, or its project is not here yet: what is sent waits. */
+  get #mayNotBegin(): boolean {
+    return this.#worksElsewhere || this.waitsForProject;
+  }
+
+  /** The folder it is to work in is still empty. */
+  get waitsForProject(): boolean {
+    const { setup } = this.record;
+    return setup !== undefined && setup.is !== "done";
+  }
+
+  override archive(archived: boolean, ...how: [at?: number, isAtWork?: (sideChat: string) => boolean]): void {
+    if (archived && this.session.settingUp?.is === "going")
+      throw new Error("The project of this chat is on its way. Stop that first");
+    super.archive(archived, ...how);
+  }
+
+  #mustHaveProject(): void {
+    if (this.waitsForProject) throw new Error(`${this.record.setup!.project} is not on this computer yet`);
+  }
+
+  /** By which it is known which one it waits for, and which request has begun it. */
+  get setUpBy(): { setup: string | undefined; request: string | undefined } {
+    return { setup: this.record.setup?.id, request: this.record.setUpBy };
+  }
+
+  /** How far its project is. Once that is there its agent gets what waits, or is there for what comes. */
+  setUp(setup: Setup): void {
+    const before = this.record.setup;
+    if (this.over || before?.id !== setup.id) return;
+    this.record.setup = setup;
+    this.listener.onState(this.session.id, { setup });
+    if (setup.is !== "done") {
+      const settingUp = { project: setup.project, is: setup.is };
+      if (this.session.settingUp?.is !== setup.is) this.setSession({ settingUp });
+      return;
+    }
+    this.setSession({ settingUp: undefined, updatedAt: Date.now() });
+    this.#sendHeld();
+    // Else it goes into the log behind what the person wrote first.
+    if (this.#working) return;
+    this.#logSetup();
+    this.prepare();
+  }
+
+  /** From now on the talk has it, where it was. */
+  #logSetup(): void {
+    const { setup } = this.record;
+    if (setup?.is !== "done") return;
+    this.record.setup = undefined;
+    this.log({ type: "setup", setup });
+    this.save();
+    this.listener.onState(this.session.id, { setup: null });
+  }
+
+  /** The one it has, or else what is asked in it now. */
+  #titleFor(content: ContentBlock[]): string {
+    const { title } = this.session;
+    const isIts = title !== "" && (!this.record.isUnasked || this.record.renamed);
+    this.record.isUnasked = undefined;
+    return isIts ? title : titleOf(content);
+  }
+
+  /** Before all that waits already. Its name is not from that. */
+  promptFirst(text: string): void {
+    this.record.isUnasked = undefined;
+    this.#setQueue([{ id: crypto.randomUUID(), content: [{ type: "text", text }] }, ...this.#queue]);
+  }
+
+  /** The project comes to that computer first, and then the chat does. Undefined: not any more. */
+  movesAfter(setup: Setup | undefined): void {
+    this.#movesAfter = setup;
+    this.listener.onState(this.session.id, { setup: setup ?? null });
   }
 
   /** Its ids in all the agents that work or worked in it. */
@@ -751,6 +845,7 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** Starts the agent ahead of the first prompt. If it cannot, the prompt tries again and says why. */
   prepare(): void {
+    if (this.waitsForProject) return;
     this.#connect().then(
       () => this.#restWhenIdle(),
       () => undefined,
@@ -802,6 +897,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   #mustRest(): void {
+    this.#mustHaveProject();
     const { name } = this.#program;
     this.#mustNotWork();
     if (this.#background.running.length > 0)
@@ -852,8 +948,9 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /** All of its log, and what its agent knows of that: for another chat that goes on from here. */
-  whole(): Pick<SessionRecord, "from" | "backTo" | "seen"> & { log: string } {
+  whole(): Pick<SessionRecord, "from" | "backTo" | "seen"> & { log: Iterable<string> } {
     if (this.#draft) throw new Error("This chat has not begun yet");
+    this.#mustHaveProject();
     this.#mustNotWork();
     const { agentSessionId, from, backTo, seen } = this.record;
     return { log: this.events.textBefore(), from: agentSessionId ?? from, backTo, seen };
@@ -874,6 +971,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** What keeps it here once the person has said that it is to go: its own `work`, or something that may never end. */
   get keptBy(): "work" | "command" | "prompt" | "wakes" | "chats" | undefined {
     const { status, takeover } = this.session;
+    if (this.waitsForProject) return "work";
     const isGoingOn = this.#works || this.#goesOn || this.#worksBeside || this.#later.goesOnAt !== null;
     if (status !== "idle" || takeover || isGoingOn || this.#queue.some(({ stays }) => !stays)) return "work";
     if (this.#background.running.length > 0) return "command";
@@ -894,11 +992,18 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** What it is now at another computer, as long as nothing goes on here. */
   get gone(): Extract<SessionEvent, { type: "moved" }> | undefined {
-    const { events } = this;
-    const at = this.session.archivedAt === undefined ? undefined : events.last(["moved"]);
+    const { events, record } = this;
+    const isAway = record.session.archivedAt !== undefined || record.runsOn;
+    const at = isAway ? events.last(["moved"]) : undefined;
     if (at === undefined || events.hasMore(at + 1)) return undefined;
     const moved = events.at(at);
     return moved.type === "moved" ? moved : undefined;
+  }
+
+  /** Whether something would end with its terminals. When that is not known, it may. */
+  async runsInTerminals(): Promise<boolean> {
+    const hasOne = this.bench.state.tabs.some(({ kind }) => kind === "terminal");
+    return hasOne && (await this.terminals.hasWork().catch(() => true));
   }
 
   /** What of it does not go along to another computer, in words. */
@@ -906,7 +1011,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     const { folders = [] } = this.session;
     const { goal } = this.record.state;
     const terminals = this.bench.state.tabs.filter(({ kind }) => kind === "terminal");
-    const runs = terminals.length > 0 && (await this.terminals.hasWork().catch(() => true));
+    const runs = await this.runsInTerminals();
     // Nobody misses the one in which packages were installed, once that is over.
     const hasOwn = terminals.some(({ id }) => id !== this.record.installedIn);
     return [
@@ -916,14 +1021,29 @@ export class AgentSession extends BaseSession implements Correspondent {
     ];
   }
 
-  /** Gets the packages of its folder, in a terminal for the person to see it. The one of the last time goes. */
-  async install(command: string): Promise<void> {
+  /**
+   * Gets the packages of its folder, in a terminal for the person to see it. The one of the last time goes. Whether that
+   * is over, and the agent has changed nothing meanwhile.
+   */
+  async install(command: string): Promise<boolean> {
+    const { seq } = this.events;
     const before = this.record.installedIn;
     const tabId = this.terminals.add(undefined, `${command}\r`);
     this.record.installedIn = tabId;
     this.save();
     if (before !== undefined) await this.terminals.dropIdle(before).catch(() => {});
     await this.terminals.start(tabId);
+    const isAlone = () => !this.mayHaveChanged(seq);
+    return await this.terminals.isOver(tabId, isAlone);
+  }
+
+  /** Whether its agent did more than look, after this entry. */
+  private mayHaveChanged(after: number): boolean {
+    for (const event of this.events.entries(this.events.indexOf(after + 1))) {
+      if (event.type !== "update" || event.update.sessionUpdate !== "tool_call") continue;
+      if (!LOOKS.has(event.update.kind ?? "other")) return true;
+    }
+    return false;
   }
 
   /** What the person was told when it went away last. */
@@ -944,7 +1064,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** What was said after this entry, as it is on the disk, for the chat on another computer that takes its place. */
   leaving(after = 0): string {
     this.mustBeDone();
-    if (after === 0) return this.whole().log;
+    if (after === 0) return [...this.whole().log].join("");
     const since = this.events.entries(this.events.indexOf(after + 1));
     return Array.from(since, (event) => `${JSON.stringify(event)}\n`).join("");
   }
@@ -1028,13 +1148,15 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.setSession({ title: from.title, icon: from.icon, updatedAt: Date.now() });
   }
 
-  /** It goes on as this one. `isDone`: nothing was said here since. */
+  /** It goes on as this one. `isDone`: nothing was said here since. `runsOn`: see `SessionRecord`. */
   hasMoved(
     to: Omit<Extract<SessionEvent, { type: "moved" }>, "type" | "seq" | "at">,
     twin: Twin,
     isDone: boolean,
+    runsOn: boolean,
   ): void {
     this.log({ type: "moved", ...to });
+    this.record.runsOn = runsOn || undefined;
     this.record.leaving = undefined;
     if (this.record.plan) this.setPlan(undefined, undefined);
     // Of what was cut since, the two do not have the same any more: they are two chats from then on.
@@ -1045,7 +1167,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /** What there is of its log before a prompt, and what its agents know of that: for another chat that goes on there. */
-  before(seq: number): { log: string; from: string | undefined; backTo: BackTo | undefined } {
+  before(seq: number): { log: Iterable<string>; from: string | undefined; backTo: BackTo | undefined } {
     const { at } = this.#sentAt(seq);
     const { agentSessionId, seen } = this.record;
     const back = seen === undefined ? backTo(this.events.only(["prompt"]), seq) : undefined;
@@ -1164,10 +1286,11 @@ export class AgentSession extends BaseSession implements Correspondent {
     }
     // Before the limit is over a letter would only fail, with all that waits, and then be what is asked for once more.
     const isHeld =
-      this.#worksElsewhere ||
+      this.#mayNotBegin ||
       this.#later.goesOnAt !== null ||
       (isFromChat && wouldFailToo(this.events) && (resetIn(this.events) ?? Infinity) > Date.now());
     // After what waits since before the node was started again, in the same turn.
+    if (this.waitsForProject) this.setSession({ title: this.#titleFor(kept), updatedAt: Date.now() });
     if (this.#working || this.#queue.length > 0 || isHeld) {
       this.#setQueue([...this.#queue, { id: id ?? crypto.randomUUID(), content: kept }]);
       if (!this.#working && !isHeld) this.#work = this.#workOn();
@@ -1386,6 +1509,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** Runs a command of the person's, and gives the agent what it printed, in the marks of Claude Code. */
   async runShell(command: string): Promise<void> {
     if (this.#draft) throw new Error("This chat has not begun yet");
+    this.#mustHaveProject();
     const shell = new AbortController();
     const { signal } = shell;
     this.#shells.add(shell);
@@ -1445,7 +1569,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     const { own, apps, others } = this.#screens.named;
     return {
       servers: this.servers.on().map(({ name }) => name),
-      tabs: (this.#parent?.beside() ?? this).bench.state.tabs,
+      tabs: this.#beside.bench.state.tabs,
       desktop: own && !isAside,
       apps: isAside ? [] : apps,
       isAside,
@@ -1502,7 +1626,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     const news = due.filter(({ id }) => !this.#queue.some((prompt) => prompt.id === id));
     this.#heard = [...this.#heard, ...news.map(({ id }) => id)].slice(-MOST_HEARD);
     this.#setQueue([...this.#queue, ...news.map(({ id, content }) => ({ id, content }))]);
-    if (!this.#working && !this.#worksElsewhere) this.#work = this.#workOn();
+    if (!this.#working && !this.#mayNotBegin) this.#work = this.#workOn();
   }
 
   /** What was sent, as it waits and is in the log. */
@@ -1608,7 +1732,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       this.#questions.drop("agent", "app", "takeover", "secret", "server");
       if (sends) {
         this.#later.stay();
-        if (!this.#worksElsewhere) this.#work = this.#workOn();
+        if (!this.#mayNotBegin) this.#work = this.#workOn();
       }
       return;
     }
@@ -1650,7 +1774,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   runCommand(requestId: string): void {
-    this.#questions.runCommand(requestId, this.terminals);
+    this.#questions.runCommand(requestId, this.#beside.terminals);
   }
 
   giveSecret(requestId: string, secret: string): Promise<void> {
@@ -1663,6 +1787,14 @@ export class AgentSession extends BaseSession implements Correspondent {
       throw new Error("A side chat only reads");
     this.#toBegin = undefined;
     this.#ownSettings.add(configId);
+    if (this.waitsForProject) {
+      // Its agent hears of it as it starts.
+      const { config } = this.record.state;
+      this.#setState({
+        config: config.map((one) => (one.id === configId ? ({ ...one, currentValue: value } as typeof one) : one)),
+      });
+      return false;
+    }
     try {
       await this.#withSession(({ agent }) => this.#setConfig(agent, configId, value));
       // From now on a plan is a plan.
@@ -1836,6 +1968,9 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** The session its tabs are of. */
   get #beside(): Beside {
+    const host = this.#host?.();
+    // What was given for a place in this chat is its own to keep from being seen.
+    if (host) return { bench: host.bench, terminals: host.terminals, hidden: this.hidden };
     return this.#parent?.beside() ?? this;
   }
 
@@ -2013,7 +2148,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#tools.clear();
     const content = prompts.flatMap((prompt) => prompt.content);
     this.setSession({
-      title: this.session.title || titleOf(content),
+      title: this.#titleFor(content),
       status: "running",
       asking: undefined,
       updatedAt: Date.now(),
@@ -2042,6 +2177,7 @@ export class AgentSession extends BaseSession implements Correspondent {
           }),
         ...(how && { [how]: true }),
       });
+    this.#logSetup();
     if (this.record.agentSessionId)
       this.#originMoved(this.record.agentSessionId, () => backTo(this.events.only(["prompt"]), next));
     this.#content = content;
@@ -2172,9 +2308,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     return failureOf(error, agent) ?? (error instanceof Error ? error.message : String(error));
   }
 
-  #logFailure(why: Failure | string): void {
-    const { id, name: agent, signIn: advice, isAdded: canSignIn } = this.#program;
-    if (typeof why === "string") return this.log({ type: "error", message: why, failure: { kind: "other", agent } });
+  #logFailure(said: Failure | string): void {
+    const { id, name: agent, signIn, isAdded: canSignIn } = this.#program;
+    if (typeof said === "string") return this.log({ type: "error", message: said, failure: { kind: "other", agent } });
+    const through = this.#program.through?.();
+    const why = through && lacksAws(said) ? { ...said, kind: "sign_in" as const } : said;
+    const advice = through?.signIn ?? signIn;
     if (why.kind === "sign_in") {
       this.#program.onSignedOut?.();
       this.#agents.answered(this.#program.id, false);
@@ -2224,6 +2363,8 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** The agent, started if it is not running, with this session open in it. */
   #connect(): Promise<AgentConnection> {
+    if (this.waitsForProject)
+      return Promise.reject(new Error(`${this.record.setup!.project} is not on this computer yet`));
     this.#use();
     if (this.#connection) return this.#connection;
     const process = new AbortController();
@@ -2448,6 +2589,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (!(sessionId || from || copied || back)) await this.#setAsLast(agent);
     for (const one of wanted) await this.#setUnlessSet(agent, one);
     this.#wanted = [];
+    this.record.wanted = undefined;
     if (this.#parent) await this.#onlyRead(agent);
     else if (this.#task) await this.#keepTo(agent, this.#task.changes);
     else if (this.#toBegin) {
@@ -2792,7 +2934,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       .ask((requestId) => ({ type: "takeover", requestId, takeover }), "takeover")
       .then((answer) => {
         const isDone = answer.kind === "handed_back" && answer.done;
-        if (takeover.terminal && !isDone) this.terminals.takeBack(takeover.terminal.tabId);
+        if (takeover.terminal && !isDone) this.#beside.terminals.takeBack(takeover.terminal.tabId);
         if (answer.kind === "cancelled") return;
         if (takeover.server !== undefined && answer.kind === "handed_back")
           return this.#signedIn(takeover.server, answer.note);
@@ -3191,7 +3333,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   #sendWaiting(): void {
     if (!this.#sendsAfter) return;
     this.#sendsAfter = false;
-    if (this.over || this.#working || this.#worksElsewhere || this.#next().length === 0) return;
+    if (this.over || this.#working || this.#mayNotBegin || this.#next().length === 0) return;
     this.#later.stay();
     this.#work = this.#workOn();
   }

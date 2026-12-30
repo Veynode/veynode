@@ -3,11 +3,12 @@ import { Spinner, timeOf, Tooltip, TooltipContent } from "@veynode/ui"
 import { FolderIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
+import { AgentIcon } from "../../shell/AgentIcon"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { isPlaceHeld, type Place } from "../../data/nodes"
 import { computerName } from "./folder-name"
 import { markOf } from "./folders"
-import { SessionIcon } from "./SessionIcon"
+import { hasSticker, SessionIcon } from "./SessionIcon"
 
 /** How long the pointer rests on a session row before its floating preview card appears. */
 const REST_MS = 600
@@ -157,7 +158,9 @@ function PreviewBody({ preview }: { preview: SessionPreview }) {
   const words = waits ? session.asking?.text : session.said
   const agentName =
     session.agent === undefined
-      ? "Terminal"
+      ? session.onlyTabs
+        ? "Session"
+        : "Terminal"
       : (place.view.agents.find(({ id }) => id === session.agent)?.name ?? session.agent)
   const subText = started > 0 ? `${started} sub-chat${started === 1 ? "" : "s"}` : ""
   const metaLeft = [agentName, subText].filter(Boolean).join(" · ")
@@ -227,7 +230,15 @@ function PreviewBody({ preview }: { preview: SessionPreview }) {
 
       <div className="mt-3 flex flex-col gap-1.5 border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
         <div className="flex items-center justify-between gap-2">
-          <span className="min-w-0 truncate">{metaLeft}</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            {/* Its own icon does not say which agent it is. */}
+            {session.agent !== undefined && hasSticker(session) && (
+              <span className="grid w-4 flex-none place-items-center">
+                <AgentIcon agent={session.agent} size={14} />
+              </span>
+            )}
+            <span className="min-w-0 truncate">{metaLeft}</span>
+          </span>
           {when && <span className="flex-none tabular-nums">{when}</span>}
         </div>
         {showComputer && (

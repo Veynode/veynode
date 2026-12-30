@@ -2,8 +2,9 @@ import { useMutation } from "@tanstack/react-query"
 import { Button } from "@veynode/ui"
 import { useEffect, useState } from "react"
 
-import type { Place } from "../data/nodes"
-import { nodeMutation } from "../data/queries"
+import type { Place } from "../../data/nodes"
+import { nodeMutation } from "../../data/queries"
+import { ShowScreen } from "./ShowScreen"
 
 /** Else a folder is there at once. */
 const ASKS_MS = 1_000
@@ -45,11 +46,14 @@ export function KeptFolder({
   const { isHere, name } = place
   if (asks !== undefined)
     return (
-      <p role="status" className={`${className} text-sm text-muted-foreground`}>
-        macOS asks {isHere ? "you" : `on ${name}`} whether Veynode may use {keptName(asks)}. This goes on once you allow
-        it
-        {isHere ? "" : " there"}.
-      </p>
+      <div className={`${className} flex flex-col items-start gap-3 text-sm`}>
+        <p role="status" className="text-muted-foreground">
+          macOS asks {isHere ? "you" : `on ${name}`} whether Veynode may use {keptName(asks)}. This goes on once you
+          allow it
+          {isHere ? "" : " there"}.
+        </p>
+        <ShowScreen place={place} size="sm" />
+      </div>
     )
   if (!folder?.isKept) return null
   return (
@@ -57,9 +61,12 @@ export function KeptFolder({
       <p className="text-muted-foreground">
         macOS does not let Veynode use this folder. In its settings, open Veynode and turn on {keptName(folder.path)}.
       </p>
-      <Button size="sm" busy={open.isPending} onClick={() => open.mutate({ only: "folders" })}>
-        {isHere ? "Open settings" : `Open settings on ${name}`}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" busy={open.isPending} onClick={() => open.mutate({ only: "folders" })}>
+          {isHere ? "Open settings" : `Open settings on ${name}`}
+        </Button>
+        <ShowScreen place={place} size="sm" />
+      </div>
     </div>
   )
 }

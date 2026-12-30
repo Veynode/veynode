@@ -31,6 +31,13 @@ export function useFoundFiles(places: Place[], words: string) {
   }
 }
 
+/** Those that are near, and all others, each only once. */
+export function byNearness(found: FoundFile[], isNear: (one: FoundFile) => boolean) {
+  const seen = new Set<string>()
+  const each = found.filter(({ id }) => !seen.has(id) && seen.add(id))
+  return { near: each.filter(isNear), far: each.filter((one) => !isNear(one)) }
+}
+
 /** What the person does not see in what was found. */
 export const notesOnFiles = ({ failed, cut, more }: { failed: Place[]; cut: Place[]; more: boolean }): string[] => [
   ...(more ? ["There are more files with this name. Another word finds fewer"] : []),

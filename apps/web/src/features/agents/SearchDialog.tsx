@@ -29,7 +29,8 @@ import { type FoundFile, notesOnFiles, useFoundFiles } from "../bench/disk/found
 import { canBrowse } from "../bench/disk/queries"
 import { useOpenFiles } from "../bench/disk/use-open-files"
 import { nameOf as fileName } from "../bench/disk/where"
-import { homely, splitPath } from "../bench/paths"
+import { homely } from "../../shell/homely"
+import { splitPath } from "../bench/paths"
 import { computerName, NO_FOLDER, useWhere } from "./folder-name"
 import { foundLine } from "./found-line"
 import { canSearch, searchedName, searchQuery } from "./queries"
@@ -97,7 +98,8 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
 
   const chats = places.flatMap((place) => {
     const nameOf = new Map([...place.view.agents, ...place.view.removedAgents].map(({ id, name }) => [id, name]))
-    return place.view.sessions.map((session) => ({
+    const { sessions, sides } = place.view
+    return [...sessions, ...sides.filter(({ full }) => full)].map((session) => ({
       session,
       about: aboutChat(session, nameOf.get(session.agent ?? "") ?? "", searchedName(place)),
     }))

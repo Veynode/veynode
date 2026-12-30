@@ -9,6 +9,7 @@ import type {
 } from "./acp";
 import type { AppCall, AppNote, AppResult, OwnApp } from "./apps";
 import type { Answer, ChosenIcon } from "./requests";
+import type { SettingUpNow, Setup } from "./setup";
 import type { PageIcon } from "./web";
 
 /** A coding agent this computer can run. `inTerminal`: the person has its own program, which a terminal can start. */
@@ -88,8 +89,10 @@ export type SessionStatus = "idle" | "running" | "waiting";
 /** A session as a list shows it. */
 export type Session = {
   id: string;
-  /** Without one it is a terminal: a shell has the page, and there is no conversation. */
+  /** Without one there is no conversation: a shell has the page, or with `onlyTabs` the tabs. `session/agent` adds one. */
   agent?: string;
+  /** It has no terminal of its own either, and is what is in its tabs. `first`: the kind of the first one, for its icon. */
+  onlyTabs?: { first?: BenchTab["kind"] | undefined } | undefined;
   /** A terminal that is there only to sign in to this agent. */
   signsInTo?: string;
   /** A terminal that is there to install this agent. `runs`: what does it goes on now. */
@@ -101,7 +104,7 @@ export type Session = {
   /** Nobody chose a folder: `cwd` is one of its own, empty at first, or the home folder for a terminal. */
   noFolder?: true;
   title: string;
-  /** The one the person gave it. Pages offer that for a terminal: a chat has its agent's. */
+  /** The one the person gave it. Without it a chat has its agent's mark. */
   icon?: ChosenIcon | undefined;
   status: SessionStatus;
   /** Only while it is `waiting`. */
@@ -137,17 +140,31 @@ export type Session = {
    * it did not go when it `failed`.
    */
   move?: { computer: string; why?: string | undefined; failed?: true | undefined } | undefined;
+  /** Its project is still on its way to this computer, or could not come. What the person writes waits until it is there. */
+  settingUp?: SettingUpNow | undefined;
   /** The computer it was at last, by its id in the account: it can move back there (`session/move_back`). */
   wasOn?: string | undefined;
   /** Since when the person has it at the top of the list. One that is put away meanwhile comes back to there. */
   pinnedAt?: number | undefined;
   /** A side chat of that session: it is in a tab there, and in no list. */
   parentSessionId?: string;
+  /**
+   * No side chat, but one more chat of that session: it has an agent of its own choice, works as any other, and stays when
+   * its tab is closed. Since `MORE_CHATS_SINCE`.
+   */
+  full?: true | undefined;
   /** The agent of that chat began it, to give it work. That one may be gone. */
   startedBy?: string | undefined;
   /** A run of that scheduled task: it is in no list either, until the person goes on with it. */
   run?: { task: string } | undefined;
 };
+
+/** Whether it is a chat of its own, and not only a question beside another. */
+export const isFullChat = ({ parentSessionId, full }: Pick<Session, "parentSessionId" | "full">): boolean =>
+  parentSessionId === undefined || full === true;
+
+/** The id of the tab in which a chat is beside another. */
+export const chatTabId = (sessionId: string): string => `chat-${sessionId}`;
 
 /** What a session waits for, short enough for a list: of several questions the oldest. All of it is in its log. */
 export type Asking = {
@@ -276,6 +293,8 @@ export type SessionState = {
   atWork?: string | null | undefined;
   /** Another program works in it, such as the agent's own in a terminal. What the person sends waits until that rests. */
   worksElsewhere?: boolean | undefined;
+  /** How its project comes here, or to the computer that it is to go on at. Once that is over the log has it. */
+  setup?: Setup | null | undefined;
 };
 
 /** What the person allowed with "Always in this chat", until they take it back (`session/disallow`). */
@@ -369,6 +388,8 @@ export type Bench = {
   canReopen: boolean;
   /** Commands that wait for the person to sign in on a page, by the terminal they run in. */
   signIns?: TerminalSignIn[] | undefined;
+  /** Only on the way to a page: see `setNewerApart`. */
+  newer?: { at: number; tab: BenchTab }[] | undefined;
 };
 
 /** `terminal`: the id of its tab, or of `SessionState.terminal`. `code`: to be written on the page. */
@@ -396,8 +417,11 @@ type AnyTab =
    * page finds it. `name`: what it was called, for when it is away.
    */
   | { id: string; kind: "screen"; of: string; name: string }
-  /** `path`: from the root of that computer. `brought`: from a session that may read it, so this one may too. */
-  | { id: string; kind: "file"; path: string; brought?: true }
+  /**
+   * `path`: from the root of that computer. `brought`: from a session that may read it, so this one may too. `preview`:
+   * the next file that is only looked at takes its place.
+   */
+  | { id: string; kind: "file"; path: string; brought?: true; preview?: true | undefined }
   /**
    * A web page in a browser of the session's computer. `url`: empty until the person says one. `title` and `icon`: the
    * page's own. `signIn`: the person signs in to that MCP server there, see `server/sign_in_tab`. `engine`: it is in this
@@ -414,13 +438,13 @@ type AnyTab =
     }
   /** One of the Apps that come with Veynode. Its id is its name. */
   | { id: string; kind: "own"; app: OwnApp }
-  /** `server`: as in `AppCall`. */
-  | { id: string; kind: "app"; appId: string; title: string; server: string }
-  /** `sessionId`: the side chat in it, a session with this one as its parent. */
+  /** `server`: as in `AppCall`. `chat`: the one that brought it, where that is a `full` one in a tab of this session. */
+  | { id: string; kind: "app"; appId: string; title: string; server: string; chat?: string | undefined }
+  /** `sessionId`: the chat in it, a session with this one as its parent. */
   | { id: string; kind: "chat"; title: string; sessionId: string }
   /**
-   * `ended`: its shell ended as soon as it had started. Another starts when the person asks for it. `cwd`: the folder of
-   * the session it was brought from, if that is another one.
+   * `ended`: its shell ended as soon as it had started. Another starts when the person asks for it. `cwd`: its folder,
+   * if that is not the one of the session.
    */
   | { id: string; kind: "terminal"; title: string; ended: boolean; cwd?: string | undefined };
 
@@ -435,7 +459,8 @@ export const canMove = ({ kind }: BenchTab): boolean =>
   kind === "screen";
 
 /** Whether it can go there now. A sign-in stays where no agent is, which would have the tab beside its session. */
-export const canSend = (tab: BenchTab): boolean => canMove(tab) && !(tab.kind === "web" && tab.signIn);
+export const canSend = (tab: BenchTab): boolean =>
+  canMove(tab) && !(tab.kind === "web" && tab.signIn) && !(tab.kind === "app" && tab.chat !== undefined);
 
 /** `over`: it came to nothing, or another one took its place. There is no page any more then, nor once it is done. */
 export type TabSignIn = { server: string; is: "going" | "done" | "over" };
@@ -562,6 +587,8 @@ export type SessionEntry =
   | { type: "branch"; sessionId: string; title: string; computer?: string | undefined; left?: string[] | undefined }
   /** It goes on as that chat on another computer. `changed`: its folder has changed here while it was on its way. */
   | { type: "moved"; sessionId: string; title: string; computer: string; changed?: true | undefined }
+  /** Its project has come from another computer. */
+  | { type: "setup"; setup: Setup }
   /** The turn failed. `message` is all that a log from before there was the `failure` has. */
   | { type: "error"; message: string; failure?: Failure };
 

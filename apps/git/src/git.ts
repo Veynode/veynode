@@ -49,20 +49,15 @@ export type GitStatus = {
 /** `ours` and `theirs`: what its two sides are called. Of a rebase `ours` is what it goes onto. */
 export type GitUnderWay = { what: "merge" | "rebase" | "cherry-pick" | "revert"; ours: string; theirs: string };
 
-/** How a refusal begins that there would be conflicts. The same can then be asked for with them. */
-export const CONFLICTS = "Conflicts in ";
-
-/** How a refusal begins to take back what waits, because of other files. Who is `sure` can still do it. */
-export const TAKES_ALONG = "This would also take back ";
-
-/** How a refusal begins to go to another branch, because of commits that are on none. As above. */
-export const LEAVES = "This would leave ";
-
-/** How a refusal to push begins, because the branch would go to one of another name. It can get one of its own there. */
-export const FOLLOWS = "This branch follows another one, ";
-
-/** How a refusal to pull ends when there are commits on both sides. The person then says how they come together. */
-export const BOTH_NEW = "both have new commits";
+/**
+ * Why something was refused that the person can still have in another way. The words beside it are for them alone.
+ * - `conflicts`: there would be some. The same can then be asked for with them.
+ * - `takesAlong`: to take back what waits would take back other files too. Who is `sure` can still do it.
+ * - `leaves`: to go to another branch, as commits are on none. As above.
+ * - `follows`: to push, as the branch would go to one of another name. It can get one of its own there.
+ * - `bothNew`: to pull, as there are commits on both sides. The person then says how they come together.
+ */
+export type GitRefusal = "conflicts" | "takesAlong" | "leaves" | "follows" | "bothNew";
 
 /**
  * A file that Git could not merge. `names`: what its marks call the two sides. Its two versions, which are the same but

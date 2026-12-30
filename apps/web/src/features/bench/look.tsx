@@ -3,10 +3,12 @@ import { defaultColor, fileSticker, paintOf, paints, Sticker, type StickerKind }
 
 import { nodes, usePlace, usePlaceWith } from "../../data/node"
 import type { Place } from "../../data/nodes"
+import { AgentIcon } from "../../shell/AgentIcon"
 import { SessionAppIcon } from "../../shell/AppIcon"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { homeOf, nameOf } from "./disk/where"
 import { splitPath } from "./paths"
+import { useChatOf } from "./use-chats-in"
 
 export const ownApps: Record<OwnApp, { title: string; sticker: StickerKind }> = {
   git: { title: "Git", sticker: "git" },
@@ -46,7 +48,10 @@ const looks: {
   terminal: { title: (tab) => tab.title, sticker: () => "terminal" },
 }
 
-const lookOf = <K extends BenchTab["kind"]>(tab: Tab<K>) => looks[tab.kind as K]
+/** A computer that is newer than this page may have one of a kind that came later. */
+const later = { title: () => "New kind of tab", sticker: () => undefined }
+const lookOf = <K extends BenchTab["kind"]>(tab: Tab<K>) => looks[tab.kind as K] ?? later
+
 /** Beside a chat a screen is the one of its computer. In Global, which has those of all of them, it is called as that. */
 const isInGlobal = ({ view }: Place, sessionId: string) => view.global?.session.id === sessionId
 
@@ -92,10 +97,23 @@ export function TabIcon({ sessionId, tab, size }: { sessionId: string; tab: Benc
   if (tab.kind === "app") return <SessionAppIcon sessionId={sessionId} server={tab.server} size={size} />
   if (tab.kind === "desktop") return <DesktopIcon sessionId={sessionId} size={size} />
   if (tab.kind === "screen") return <ScreenIcon of={tab.of} size={size} />
+  if (tab.kind === "chat") return <ChatIcon sessionId={sessionId} tab={tab} size={size} />
   // The page's own as soon as it is known, in the place of the globe.
   if (tab.kind === "web" && tab.icon) return <SiteIcon icon={tab.icon} size={size} />
   const kind = lookOf(tab).sticker(tab as never)
   return kind && <Sticker kind={kind} size={size} flat={false} />
+}
+
+/** Its agent's mark. A side chat has the same agent as the chat it is beside, and the mark says nothing there. */
+function ChatIcon({ sessionId, tab, size }: { sessionId: string; tab: Tab<"chat">; size: number }) {
+  const chat = useChatOf(sessionId, tab)
+  if (!chat) return <Sticker kind="newChat" size={size} flat={false} />
+  // It fills its square, and a sticker does not.
+  return (
+    <span className="grid flex-none place-items-center" style={{ width: size, height: size }}>
+      <AgentIcon agent={chat.agent} size={size * 0.8} />
+    </span>
+  )
 }
 
 /** Turned from dark to light or back, in the same hue. */

@@ -31,6 +31,8 @@ export type MyAccount = {
   devices: Device[];
   /** What signs in without the password, at the web app of the gateway. */
   passkeys: { id: string; name: string; made: number }[];
+  /** There is no password: the recovery code stands for it. Undefined where the gateway is too old to say. */
+  passwordOff?: boolean | undefined;
   /** The address of the gateway that has the account, and that all of its devices meet at. */
   gateway: string;
 };
@@ -88,6 +90,8 @@ export const directory = z.object({
   controlled: z.array(member).optional(),
   removals: removals.nullable(),
   passkeys: z.array(z.object({ credential: z.string(), name: z.string(), made: time })),
+  /** What a device said last: see `MyAccount`. A gateway of before does not say it. */
+  passwordOff: z.boolean().optional(),
   /** This gateway takes `RELAY_PROTOCOL`. One of before does not say so. */
   relayProtocol: z.literal(true).optional(),
 });
@@ -121,6 +125,8 @@ export const deviceRequests = {
   "/api/passkeys/remove": z.strictObject({ credential }),
   /** After a new password. */
   "/api/passkeys/sign-in": z.strictObject({ signIn: sealed }),
+  /** Whether the recovery code is in the password's place. The gateway cannot tell: it only keeps it for the others. */
+  "/api/password-off": z.strictObject({ off: z.boolean() }),
   /** Hands a login code to the computer that has this key, where `vn login` waits for it. Sealed: see `sealHanded`. */
   "/api/login/hand": z.strictObject({ to: key, sealed }),
   /** These two are for somebody who is not signed in. This one asks whether there is a login code: `HandedLogin`. */

@@ -88,6 +88,15 @@ test("a drag without files goes on, and one with files is given up before the bu
   ]);
 });
 
+test("where the program covers what is under the pointer, files are let go over it while it is still there", async () => {
+  const words = `echo '{"paths":["/a"],"folders":[]}'; exec sleep 2`;
+  const began = performance.now();
+  const { answer, told } = await trial(words, (program, hand) => takeFiles(program, hand, at, true));
+  expect(answer.paths).toEqual(["/a"]);
+  expect(told.map(({ type }) => type)).toEqual([3, 5]);
+  expect(performance.now() - began).toBeLessThan(1_900);
+});
+
 test("the mouse of a page is told from its keys, and a picture from other messages", () => {
   expect(pointingOf(inputOf(7, 3, 0, at))).toBe("moves");
   expect(pointingOf(inputOf(7, 5, 1, at))).toBe("presses");
@@ -118,4 +127,17 @@ test("what somebody drags out of a page is only waited for while they hold it", 
     lifted: true,
     landed: { took: true, folder: "/there" },
   });
+});
+
+test("files that wait in a folder of ours are fetched to it, whatever their names", async () => {
+  const words = `read files; echo lifted; echo took; echo 'to {"name":"a","path":"/x/a"}'; echo 'to {"name":"b","path":"/y/b"}'; read word`;
+  const { answer } = await trial(words, async (program) => {
+    const one = new DragOut(program, "/waits");
+    await one.lift({ names: [{ name: "a" }, { name: "b" }] });
+    const landed = await one.landed();
+    one.settle(true);
+    await one.exited;
+    return landed;
+  });
+  expect(answer).toEqual({ took: true, folder: "/waits" });
 });

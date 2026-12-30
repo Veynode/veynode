@@ -1,7 +1,10 @@
 import {
   fileSticker,
   Button,
+  type CodeEditorHandle,
+  type CodeField,
   CodeLine,
+  CodeThemed,
   type Coloured,
   isMarkdown as isProse,
   languageOf,
@@ -10,15 +13,15 @@ import {
   TabsTrigger,
   Toggle,
   tokensOf,
-  useCopy,
   useHighlightedSides,
 } from "@veynode/ui"
 import { MessageResponse } from "@veynode/ui/markdown"
 import { useMode, usePage } from "@veynode/navigation/react"
 import { VirtualList, type VirtualListHandle, type VirtualListPosition } from "@veynode/virtual-list"
-import { CheckIcon, CodeIcon, CopyIcon, EyeIcon, PencilIcon, SearchIcon } from "lucide-react"
+import { CodeIcon, EyeIcon, PencilIcon } from "lucide-react"
 import { lazy, type RefObject, Suspense, useEffect, useMemo, useRef, useState } from "react"
 
+import { useEditorTheme } from "../../../shell/editor-theme"
 import { useFinder } from "../../../shell/finders"
 import { useFocusesUnasked } from "../../../shell/keys-free"
 import { Empty } from "../../../shell/Page"
@@ -27,10 +30,12 @@ import { followLinks } from "../follow-links"
 import { type Pointed, usePointed } from "../pointed"
 import { useOpenFile } from "../use-open-file"
 import { Changes } from "./Changes"
-import { EditFile } from "./EditFile"
+import { EditFile, prepareToWrite } from "./EditFile"
 import { FileBar, type FileProps } from "./FileBar"
+import { FileMenu, type FileThere } from "./FileMenu"
 import { FilePicture } from "./FilePicture"
 import { FindInFile } from "./FindInFile"
+import { GoToLine } from "./GoToLine"
 import { LINE, lineHeight, lineSamples } from "./line-heights"
 import { linesOf } from "./places"
 import { Readable } from "./Readable"
@@ -49,6 +54,7 @@ type TextFileProps = FileProps & {
   note?: string | false | undefined
   /** It can be written in. `text` is with what was. */
   editing?: Editing | undefined
+  there?: FileThere | undefined
 }
 
 const SINCE: Record<Since, string> = {
@@ -58,7 +64,7 @@ const SINCE: Record<Since, string> = {
 }
 
 /** A text to read, to copy and to write in: code with its colours, Markdown as what it means, CSV as a table, SVG as its picture. */
-export function TextFile({ text, note, editing, ...file }: TextFileProps) {
+export function TextFile({ text, note, editing, there, ...file }: TextFileProps) {
   const { session, path, isTab = false } = file
   const open = useOpenFile(session)
   const lines = usePointed(session.id, path)
@@ -70,7 +76,8 @@ export function TextFile({ text, note, editing, ...file }: TextFileProps) {
   const isWritten = writes && editing !== undefined
   const compares = editing?.compares === true
   const isDirty = editing?.draft !== undefined
-  const field = useRef<HTMLTextAreaElement>(null)
+  const field = useRef<CodeField>(null)
+  const desk = useRef<CodeEditorHandle>(null)
   // Drawn as what it means, a text has no lines.
   const [source, setSource] = useKept(`source ${id} ${isTab}`, pointed !== undefined || writes, () => true)
   if (pointed !== last) {
@@ -86,7 +93,7 @@ export function TextFile({ text, note, editing, ...file }: TextFileProps) {
   const showsLines = !hasPreview || source
   /** The field is seen. It is still there behind the preview, with its caret and what can be undone. */
   const isEdited = isWritten && showsLines
-  const [copied, copy] = useCopy()
+  const { theme, isComing } = useEditorTheme()
   const { active } = usePage()
   const phone = useMode() === "stack"
   const focuses = useFocusesUnasked()
@@ -98,8 +105,14 @@ export function TextFile({ text, note, editing, ...file }: TextFileProps) {
   const [finds, setFinds] = useKept<number | undefined>(`finds ${id} ${isTab}`, undefined)
   /** In this layout. After a change the words and the keys stay as they are. */
   const [isAsked, setAsked] = useState(false)
+  const [asksLine, setAsksLine] = useState(false)
+  const canEdit = editing !== undefined
+  useEffect(() => {
+    if (canEdit) prepareToWrite()
+  }, [canEdit])
   const find = () => {
     setAsked(true)
+    setAsksLine(false)
     // What is looked for is marked in the lines: a table and a picture have none.
     if (isTable || isPicture) setSource(true)
     setFinds((count = 0) => count + 1)
@@ -143,6 +156,19 @@ export function TextFile({ text, note, editing, ...file }: TextFileProps) {
           )
         }
       >
+        {/* First, so that nothing beside it moves. */}
+        {isDirty && !compares && (
+          <Button
+            size="sm"
+            disabled={editing.since === "other"}
+            busy={editing.isSaving}
+            // The field keeps the keyboard.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={editing.save}
+          >
+            Save
+          </Button>
+        )}
         {hasPreview && !compares && (
           <Tabs value={source ? "source" : "preview"} onValueChange={show}>
             <TabsList data-size="sm" aria-label="Show as">
@@ -154,23 +180,6 @@ export function TextFile({ text, note, editing, ...file }: TextFileProps) {
               </TabsTrigger>
             </TabsList>
           </Tabs>
-        )}
-        {text !== "" && !compares && (
-          <Button variant="ghost" size="icon-sm" aria-label="Find in file" title="Find in file" onClick={find}>
-            <SearchIcon />
-          </Button>
-        )}
-        {/* On a phone the name of the file needs its room. */}
-        {!compares && !(phone && hasPreview) && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={copied ? "Copied" : "Copy"}
-            title="Copy"
-            onClick={() => void copy(text)}
-          >
-            {copied ? <CheckIcon /> : <CopyIcon />}
-          </Button>
         )}
         {editing && !compares && (
           <Toggle
@@ -186,26 +195,8 @@ export function TextFile({ text, note, editing, ...file }: TextFileProps) {
             <PencilIcon />
           </Toggle>
         )}
-        {!compares && (
-          // One takes the place of the other, so that nothing beside them moves.
-          <div
-            className={`grid flex-none items-center justify-items-end *:[grid-area:1/1] ${editing ? "min-w-14.5" : ""}`}
-          >
-            <div className={`flex items-center gap-1 ${isDirty ? "invisible" : ""}`}>{file.end}</div>
-            {isDirty && (
-              <Button
-                size="sm"
-                disabled={editing.since === "other"}
-                busy={editing.isSaving}
-                // The field keeps the keyboard.
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={editing.save}
-              >
-                Save
-              </Button>
-            )}
-          </div>
-        )}
+        {!compares && file.end}
+        {!compares && <FileMenu text={text} there={isDirty ? undefined : there} onFind={find} />}
       </FileBar>
       {note && <p className="flex-none bg-muted px-4 py-2 text-sm text-muted-foreground">{note}</p>}
       {editing?.since && !compares && (
@@ -222,13 +213,23 @@ export function TextFile({ text, note, editing, ...file }: TextFileProps) {
           )}
         </div>
       )}
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <CodeThemed
+        data-code-room=""
+        // What was changed has the page's own colours for that.
+        theme={showsLines && !compares ? theme : undefined}
+        // Not first in other colours. It is there in a moment. What is written in would lose the focus.
+        className={`relative flex min-h-0 flex-1 flex-col ${isComing && showsLines && !isWritten ? "invisible" : ""}`}
+      >
         {compares && <Changes path={path} editing={editing} />}
         {isWritten && (
           // It keeps what can be undone while the changes or the preview are looked at.
           <div className={compares || !isEdited ? "hidden" : "contents"}>
             <EditFile
-              {...{ path, text, field, ...written }}
+              {...{ path, text, field, lines: desk, ...written }}
+              onLine={() => {
+                setFinds(undefined)
+                setAsksLine(true)
+              }}
               place={pointed && !left.has(id) ? { key: String(pointed.first), top: ABOVE } : left.get(id)}
               onPlace={(at) => left.set(id, at)}
               onChange={editing.write}
@@ -255,6 +256,15 @@ export function TextFile({ text, note, editing, ...file }: TextFileProps) {
             )}
           </Readable>
         )}
+        {asksLine && isEdited && (
+          <GoToLine
+            onGo={(line) => {
+              setAsksLine(false)
+              if (line === undefined) field.current?.focus({ preventScroll: true })
+              else desk.current?.goTo?.(line)
+            }}
+          />
+        )}
         {/* After what it looks in, which has to be there first. */}
         {finds !== undefined && !compares && text !== "" && (showsLines || isMarkdown) && (
           <FindInFile
@@ -264,6 +274,9 @@ export function TextFile({ text, note, editing, ...file }: TextFileProps) {
             keptAs={`${id} ${isTab}`}
             asked={isAsked ? finds : undefined}
             isEdited={isEdited}
+            onReplace={
+              isEdited && desk.current?.replace ? (places, by) => desk.current?.replace?.(places, by) : undefined
+            }
             onClose={(at) => {
               setFinds(undefined)
               // Only a keyboard that is there already stays. Without a field for it the page would jump.
@@ -280,7 +293,7 @@ export function TextFile({ text, note, editing, ...file }: TextFileProps) {
             }}
           />
         )}
-      </div>
+      </CodeThemed>
     </div>
   )
 }
@@ -333,8 +346,8 @@ function Lines({ id, path, text, pointed, list }: LinesProps) {
   return (
     <div
       data-prose={isProse(path) ? "" : undefined}
-      // As far down as in the editor.
-      className={`pt-2 ${waits ? "animate-in delay-200 fill-mode-both fade-in" : ""}`}
+      // As far down as in the editor, and with as much room after them.
+      className={`pt-2 pb-[calc(8px+var(--code-room))] ${waits ? "animate-in delay-200 fill-mode-both fade-in" : ""}`}
     >
       <VirtualList
         // One that is open already opens again, at the line.

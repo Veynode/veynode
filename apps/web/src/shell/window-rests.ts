@@ -22,7 +22,7 @@ function hold(): void {
   let size = ""
   const look = () => {
     const { clientHeight, dataset } = document.documentElement
-    const isTheirs = document.fullscreenElement || dataset["stackKeyboard"] !== undefined
+    const isTheirs = document.fullscreenElement || dataset["keyboard"] !== undefined
     if (isTheirs || isTextEntry(document.activeElement) || visualViewport?.scale !== 1) return
     if (getBleed().top > 0 || getBleed().bottom > 0) return
     const rest = restingAt()

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Desktop, findEngine } from "./desktop";
+import { inputOf } from "./file-drag";
 
 test("an engine that was missing is looked for again, and says itself why it does not start", async () => {
   const home = mkdtempSync(join(tmpdir(), "veynode-desktop-"));
@@ -368,6 +369,58 @@ test("an engine of screen-relay that Veynode cannot speak with is not taken, how
   } finally {
     if (before === undefined) delete process.env.XDG_DATA_HOME;
     else process.env.XDG_DATA_HOME = before;
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("the mouse of a page is free again once its files are dropped, while the app under them has yet to answer", async () => {
+  const home = mkdtempSync(join(tmpdir(), "veynode-desktop-"));
+  const program = (name: string, code: string) => {
+    writeFileSync(join(home, name), code, { mode: 0o755 });
+    return join(home, name);
+  };
+  // Shows a picture, and says back what the mouse does.
+  const engine = program(
+    "engine",
+    `#!${process.execPath}
+    const picture = new Uint8Array(21);
+    picture[5] = 1;
+    Bun.serve({
+      hostname: "127.0.0.1",
+      port: Number(process.argv[process.argv.indexOf("--port") + 1]),
+      fetch: (request, server) => (server.upgrade(request) ? undefined : new Response("")),
+      websocket: { open: (socket) => void socket.send(picture), message: (socket, said) => void socket.send(said) },
+    });`,
+  );
+  const files = program("file-drag", "#!/bin/sh\nread files; echo ready; echo lifted; read answer");
+  const desktop = new Desktop(home, () => engine, undefined, { files, carries: true, hands: [] });
+  const [PICTURE, PRESS, RELEASE] = [-1, 4, 5] as const;
+  const heard: (number | undefined)[] = [];
+  let hears = () => {};
+  const hear = async (wanted: number | undefined, times = 1) => {
+    while (heard.filter((one) => one === wanted).length < times) await new Promise<void>((go) => (hears = go));
+  };
+  const send = (message: Uint8Array) => {
+    heard.push(message[5] === 1 ? PICTURE : message[20]);
+    hears();
+  };
+  try {
+    const { opened, watching } = desktop.watch(true, { send, closed: () => {} });
+    await opened;
+    await hear(PICTURE);
+    const at = { x: 0.5, y: 0.5 };
+    expect(await desktop.carry(watching, { paths: ["/a"] }, at)).toBe(true);
+    // The files are held with a press of our own.
+    watching.type(inputOf(0, PRESS, 1, at));
+    const landed = desktop.letGo(watching, at);
+    await hear(RELEASE);
+    expect(heard.filter((one) => one === PRESS)).toHaveLength(1);
+    watching.type(inputOf(0, PRESS, 1, at));
+    await hear(PRESS, 2);
+    watching.leave();
+    expect((await landed).took).toBe(false);
+  } finally {
+    desktop.stop();
     rmSync(home, { recursive: true, force: true });
   }
 });

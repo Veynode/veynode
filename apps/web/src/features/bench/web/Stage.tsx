@@ -51,7 +51,7 @@ function useRoomIn(box: HTMLElement | null) {
       const foot = Math.round(Number.parseFloat(getComputedStyle(box).paddingBottom))
       const [width, height] = [box.clientWidth, box.clientHeight - foot]
       if (width === 0 || height <= 0) return
-      const isWriting = document.documentElement.hasAttribute("data-stack-keyboard")
+      const isWriting = document.documentElement.hasAttribute("data-keyboard")
       setRoom((was) => ({
         ...{ width, height, foot, corners: cornersOf(box) },
         whole: isWriting && was?.width === width ? Math.max(was.whole, height) : height,

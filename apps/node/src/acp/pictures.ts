@@ -37,7 +37,7 @@ const MOST_ENTRIES = 512;
 const MOST_LETTERS = 4096;
 
 /** Of the session whose log the entries are from. */
-type From = { events: Log; session: { cwd: string } };
+export type From = { events: Log; session: { cwd: string } };
 
 /**
  * Entries of a log as a page gets them: the larger pictures by their names, and with the words of an answer how large the

@@ -135,7 +135,7 @@ export function AgentComposer({
   drawPoster,
 }: AgentComposerProps) {
   const own = useState(nothingUnsent)
-  const [{ text, attached, named = [], starting, reading }, change] = unsent ?? own
+  const [{ text, attached, named = [], starting, reading, sending }, change] = unsent ?? own
   /** What the words ask on the side, if they do. */
   const asideIn = (words: string) => (onAside ? askedAside(words) : undefined)
   const nameable = mentions
@@ -310,6 +310,8 @@ export function AgentComposer({
     shell === undefined ? reading.length === 0 && (text.trim() !== "" || attached.length > 0) : shell !== ""
   const waits = state.queue.length > 0
   const canStop = running || shells.length > 0
+  // It is for after the last answer. What was just sent is in the talk before the node says that the agent works.
+  const offers = !running && !starting && !waits && sending.length === 0 && attached.length === 0
 
   /**
    * The keys of Claude Code: up takes back what waits, or else brings back what was asked before; Escape stops, Enter with
@@ -340,7 +342,7 @@ export function AgentComposer({
       replace(from - 1, to, "\n")
     else if (key === "Escape" && onLeave) onLeave()
     else if (key === "Escape" && canStop) onStop?.()
-    else if (key === "Enter" && withControl && (running ? waits || canSend : waits && !canSend)) {
+    else if (key === "Enter" && withControl && !starting && (running ? waits || canSend : waits && !canSend)) {
       // Both in one go: the turn that is stopped is the one that runs now.
       if (canSend) void send(text.trim())
       if (!isApart) onSendNow?.()
@@ -354,8 +356,7 @@ export function AgentComposer({
         {menu.list}
         <Composer
           placeholder={`Ask ${agent}`}
-          // While it works it has not heard the answer to what it would ask.
-          suggestion={running || starting || attached.length > 0 ? undefined : (state.suggestion ?? undefined)}
+          suggestion={offers ? (state.suggestion ?? undefined) : undefined}
           value={text}
           onValueChange={setText}
           shining={wordsThatShine(state.config)}

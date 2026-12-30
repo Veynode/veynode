@@ -20,6 +20,7 @@ const TYPES: Record<string, string> = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
 };
+const CHAT = fileURLToPath(new URL("dist/keyboard", import.meta.url));
 const out = process.env.VEYNODE_WEBSITE_OUT ?? "dist/site";
 
 /*
@@ -36,6 +37,7 @@ const PAGE = [
   // What Cloudflare counts visits with: it puts this script into each page as it hands that out.
   "connect-src 'self' https://cloudflareinsights.com",
   "frame-src 'self'",
+  "media-src 'self'",
   "manifest-src 'self'",
   ...COMMON,
 ];
@@ -81,7 +83,10 @@ async function policiesOf(out: string, appPolicy: string): Promise<string> {
       rule(
         "/demo/*",
         [
-          ...PAGE.map((part) => (part.startsWith("connect-src") ? "connect-src 'self' data: blob:" : part)),
+          // Of two for the same thing a browser takes the first.
+          ...PAGE.filter((part) => !part.startsWith("media-src")).map((part) =>
+            part.startsWith("connect-src") ? "connect-src 'self' data: blob:" : part,
+          ),
           `script-src 'self' 'wasm-unsafe-eval' ${await scriptsIn([join(demo, "start.html")])}`,
           "media-src blob:",
           "worker-src 'self'",
@@ -144,8 +149,21 @@ const demo: Plugin = {
   },
 };
 
+/** The chat that /keyboard has the reader try, at /keyboard/chat, as `bun run demo` has built it. */
+const chat: Plugin = {
+  name: "veynode:chat",
+  buildApp: {
+    order: "post",
+    async handler({ environments }) {
+      if (existsSync(CHAT)) await cp(CHAT, `${environments.client!.config.build.outDir}/keyboard`, { recursive: true });
+      else this.warn("The chat of /keyboard is not there: `bun run demo` builds it.");
+    },
+  },
+};
+
 export default defineConfig({
-  build: { outDir: out, assetsDir: "scripts" },
+  // The website is for whoever comes, also on an old iPad. The app in it is not (src/scene/frames.ts).
+  build: { outDir: out, assetsDir: "scripts", target: ["es2020", "safari15"] },
   plugins: [
     tanstackStart({
       prerender: { enabled: true, crawlLinks: false },
@@ -180,6 +198,8 @@ export default defineConfig({
         { path: "/ios-simulator-remote", prerender: { outputPath: "/ios-simulator-remote.html" } },
         { path: "/agent-remote-desktop", prerender: { outputPath: "/agent-remote-desktop.html" } },
         { path: "/localhost-on-phone", prerender: { outputPath: "/localhost-on-phone.html" } },
+        { path: "/keyboard", prerender: { outputPath: "/keyboard.html" } },
+        { path: "/react-virtual-list-chat", prerender: { outputPath: "/react-virtual-list-chat.html" } },
         { path: "/several-computers", prerender: { outputPath: "/several-computers.html" } },
         { path: "/remote-desktop", prerender: { outputPath: "/remote-desktop.html" } },
         { path: "/privacy", prerender: { outputPath: "/privacy.html" } },
@@ -195,6 +215,7 @@ export default defineConfig({
     }),
     react(),
     demo,
+    chat,
     policy,
   ],
   server: { host: "127.0.0.1", port: 5341, strictPort: true },

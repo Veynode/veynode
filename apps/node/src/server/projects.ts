@@ -37,7 +37,7 @@ async function git(
 }
 
 const linesOf = (text = "") => text.split("\n").filter(Boolean);
-const real = (path: string) => realpath(path).catch(() => undefined);
+export const real = (path: string) => realpath(path).catch(() => undefined);
 const isFolder = async (path: string) => (await stat(path).catch(() => undefined))?.isDirectory() === true;
 
 /** The commits without a parent: a repository has the same ones on every computer. */

@@ -2,7 +2,8 @@ import { inFolder, type Session } from "@veynode/protocol"
 import { useMode } from "@veynode/navigation/react"
 import type { ReactNode } from "react"
 
-import { homely, splitPath } from "../paths"
+import { homely } from "../../../shell/homely"
+import { splitPath } from "../paths"
 
 export type FileProps = {
   session: Session
@@ -29,7 +30,7 @@ export function FileBar({
   return (
     // What is not saved yet needs its Save, however little the keyboard leaves.
     <div
-      className={`flex h-10 flex-none items-center gap-1 pr-2 pl-4 max-md:h-12 has-[>button:first-child]:pl-2 ${mark ? "" : "in-data-stack-tight:hidden"}`}
+      className={`flex h-10 flex-none items-center gap-1 pr-2 pl-4 max-md:h-12 has-[>button:first-child]:pl-2 ${mark ? "" : "in-data-keyboard-tight:hidden"}`}
     >
       {start}
       <span className="flex min-w-0 flex-1 items-center">

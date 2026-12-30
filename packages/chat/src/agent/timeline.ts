@@ -29,8 +29,10 @@ import {
   linkedSizesOf,
   type VideoLook,
   videoLookOf,
+  mediaType,
   mentionsOf,
   type AskCard,
+  type Setup,
   askCardOf,
   metaOf,
   namedPictureOf,
@@ -260,6 +262,9 @@ export type Ask = {
   answer?: "allowed" | "declined" | "cancelled" | undefined
 }
 
+/** Its project came from another computer. */
+type SetupItem = Base & { kind: "setup"; setup: Setup }
+
 export type TimelineItem =
   | PromptItem
   | TextItem
@@ -271,6 +276,7 @@ export type TimelineItem =
   | QuestionItem
   | TakeoverItem
   | SecretItem
+  | SetupItem
   | ToolItem
 
 export const emptyTimeline: Timeline = { seq: 0, running: false, items: [] }
@@ -576,6 +582,19 @@ export function loosePictures({ images, files }: Pick<PromptItem, "images" | "fi
   return images.flatMap((image, i) => (own.has(i) ? [] : [[i, image] as [number, Picture]]))
 }
 
+/** So many files of one message lie in a pile. */
+const PILE = 3
+/** One that is only its name: it has no picture, plays nothing and opens to no text. */
+const isPlain = ({ name, app, opens, ran, pictures }: SentFile) =>
+  !app && !opens && !ran && !pictures?.length && mediaType(name) === undefined
+
+/** The cards of a message's files: one file each, or all that are only names in one, where the first of them was. */
+export function cardsOf(files: SentFile[]): SentFile[][] {
+  const plain = files.filter(isPlain)
+  if (plain.length < PILE) return files.map((file) => [file])
+  return files.flatMap((file) => (file === plain[0] ? [plain] : plain.includes(file) ? [] : [[file]]))
+}
+
 const pathOf = (uri: string) => (uri.startsWith("file://") && URL.canParse(uri) ? pathIn(uri) : undefined)
 
 /** What a prompt says, as it is drawn. */
@@ -708,6 +727,8 @@ function add(timeline: Growing, event: SessionEvent): void {
         return { ...item, ...alone, app: { ...item.app, result } }
       })
     }
+    case "setup":
+      return push(timeline, { ...base, kind: "setup", setup: event.setup }, event.at)
     case "turn_end": {
       if (event.stopReason === "cancelled") stop(timeline)
       finish(timeline, event.at)

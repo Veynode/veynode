@@ -135,7 +135,7 @@ function Column({
       {...dropsAt(hands.folder, "room")}
     >
       {data && !isGone && entries.length > 0 ? (
-        <DiskRows {...(ref && { ref })} entries={entries} hands={hands} isBare isKept={chosen !== undefined} />
+        <DiskRows {...(ref && { ref })} entries={entries} hands={hands} isBare />
       ) : (
         (data || error) && <p>{data?.isKept && !isGone ? "macOS keeps this from Veynode" : (why ?? "Nothing here")}</p>
       )}

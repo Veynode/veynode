@@ -23,6 +23,7 @@ import { LINE, lineHeight, lineSamples } from "../file/line-heights"
 import { linesOf } from "../file/places"
 import { MOST_SAVED } from "../file/saved-as"
 import { followLinks } from "../follow-links"
+import { OpenPicture } from "./OpenPicture"
 import { LARGE, Thumb } from "./Preview"
 import { aboutQuery, lookQuery, useStays } from "./queries"
 import { kindOf, nameOf, weightOf } from "./where"
@@ -157,16 +158,18 @@ function Picture({
     return <Card {...{ place, path, entry, ...(onWish && { onWish }) }} says="This picture cannot be shown" />
   return (
     <div data-part="looked">
-      <img
-        src={`data:${mimeType};base64,${data}`}
-        alt={entry.name}
-        draggable={false}
-        onError={() => setBroken(true)}
-        onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) => {
-          // An SVG may only say its shape, or nothing.
-          if (width > 0 && height > 0) onWish?.(of ?? { width, height })
-        }}
-      />
+      <OpenPicture place={place} path={path} name={nameOf(entry.name)}>
+        <img
+          src={`data:${mimeType};base64,${data}`}
+          alt={entry.name}
+          draggable={false}
+          onError={() => setBroken(true)}
+          onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) => {
+            // An SVG may only say its shape, or nothing.
+            if (width > 0 && height > 0) onWish?.(of ?? { width, height })
+          }}
+        />
+      </OpenPicture>
     </div>
   )
 }

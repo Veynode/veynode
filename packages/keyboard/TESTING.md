@@ -11,8 +11,8 @@ The automated tests (`bun test packages/keyboard packages/navigation`) cover the
 | The same on an iPhone 17, in `apps/web` and not the demo | Portrait: 1, 3, 4, 5 (tap, drag down), 6, 7, 16 also at 75% and 125%, a hardware keyboard and back, a field in an `<iframe>`, 12 s and 3 min in the background with the keyboard up. Landscape: 1, 4, the line of the caret |
 | The same as an app on the home screen, drawn under the status bar | 1, 3, 6 (back), 9 only as far as iOS lets it: once such an app was turned on its side and back, iOS gives its pages the height of the bar over the keyboard (68 px) as that of the whole keyboard, until the app is started anew. A page with nothing of ours gets the same, with either style of the status bar |
 | iOS Simulator, iOS 27.3, iPad Pro 11, Safari tab, portrait and landscape; hide key, floating keyboard, hardware keyboard | Tested before the browser drew the move; **to be repeated** |
-| Real iPhone, Safari tab | Not needed for a change: the simulator is what we test iOS on |
-| Real iPhone, PWA on the home screen | **Not tested** |
+| Real iPhone, Safari tab | Tried by hand in `apps/web`, December 2026, with recordings; not item by item. Not needed for each change, but for one to the times of the move |
+| Real iPhone, PWA on the home screen | The same |
 | Real iPad: hardware keyboard, floating keyboard, split keyboard, Stage Manager, Slide Over | **Not tested** |
 | Real Pixel 6, Android 17, Chrome 158, Gboard, tab, portrait | Tested: 1, 3, 4, 10, 12, 19, the tap of 5; 9 only for what is left over |
 | Android PWA, Android Firefox, Samsung Internet, other keyboards | **Not tested** |

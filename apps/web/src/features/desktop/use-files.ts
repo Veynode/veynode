@@ -1,12 +1,14 @@
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react"
 
+import { nodes } from "../../data/node"
 import type { Place as Computer } from "../../data/nodes"
 import { placeKey } from "../../data/nodes"
 import type { Size } from "../../shell/pad/view"
 import { tell } from "../../shell/tell"
-import { type Files, goOnHolding, isHolding, isOverTaker, type Taker, takesAt } from "../bench/disk/held"
-import { give, landOnScreen, saysOfScreen, screenKey, usePut } from "../bench/disk/transfer"
-import { nameOf, OUTSIDE } from "../bench/disk/where"
+import { download } from "../bench/disk/download"
+import { type Files, goOnHolding, isHolding, isOutside, isOverTaker, type Taker, takesAt } from "../bench/disk/held"
+import { dragSoon, give, landOnScreen, saysOfScreen, screenKey, usePut } from "../bench/disk/transfer"
+import { type Held, nameOf, OUTSIDE } from "../bench/disk/where"
 import type { DesktopScreen } from "./screen"
 import { placeOn } from "./use-hands"
 import type { Place } from "./wire"
@@ -19,6 +21,7 @@ type Drag = { key: string; screen: DesktopScreen; at: Place; begun: Promise<bool
 /**
  * Files that are dragged onto the picture of a screen, and out of it. `drags`: that computer can have them in its apps.
  * Then they are dragged there too from the moment they are over the picture, so its apps show where they would go.
+ * `takes`: they can be dragged out, to what is beside the picture or right out of the window, onto the computer one sits at.
  */
 export function useFiles({
   place,
@@ -27,6 +30,7 @@ export function useFiles({
   size,
   screen,
   drags,
+  takes,
 }: {
   place: Computer
   frame: RefObject<HTMLElement | null>
@@ -34,6 +38,7 @@ export function useFiles({
   size: RefObject<Size | null>
   screen: RefObject<DesktopScreen | undefined>
   drags: boolean
+  takes: boolean
 }): { onOutside: (mouse: PointerEvent, at: Place) => void } {
   const put = usePut()
   /** What follows the pointer there now. */
@@ -143,6 +148,13 @@ export function useFiles({
     }
   }, [])
 
+  /** Let go outside the window where the system takes no files from a page: then they come to Downloads. */
+  const toHere = (held: Held) => {
+    const here = nodes.view().places.find(({ isHere }) => isHere)
+    if (!here) void download(place, held.paths, screenKey(place))
+    else if (here !== place) void put(held, { on: placeKey(here), path: "" }, screenKey(place))
+  }
+
   const onOutside = (e: PointerEvent, at: Place) => {
     mouse.current = e
     left.current = at
@@ -151,12 +163,14 @@ export function useFiles({
   /** Goes on while the mouse rests, as over a tab that is to open: that computer may lift them only after it was asked. */
   const ask = () => {
     const [now, own] = [mouse.current, screen.current]
-    if (!drags || !now || !own || isHolding() || !isOverTaker(now.clientX, now.clientY)) return
-    // It went back onto the picture.
-    if (frame.current?.contains(document.elementFromPoint(now.clientX, now.clientY))) return
+    // It may have gone back onto the picture.
+    if (!takes || !now || !own || isHolding()) return
+    const isOut = isOutside(now)
+    if (!isOut && !isOverTaker(now.clientX, now.clientY, frame.current)) return
     if (performance.now() - asked.current < AGAIN_MS) return
     asked.current = performance.now()
     clearTimeout(again.current)
+    if (isOut) dragSoon()
     own.take(left.current).then(({ paths, folders }) => {
       // Let go meanwhile, they are where they were.
       if (!mouse.current || isHolding()) return
@@ -172,6 +186,7 @@ export function useFiles({
           if ("chat" in target) give(held, target.chat)
           else void put(held, target.spot, undefined)
         },
+        toHere,
       )
     }, tell)
   }

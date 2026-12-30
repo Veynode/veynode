@@ -2,7 +2,7 @@ import type { BenchTab, Session } from "@veynode/protocol"
 import type { ComponentProps, ReactNode } from "react"
 
 import { usePlace } from "../../data/node"
-import { BesideContext } from "./beside"
+import { BesideContext, type Besides } from "./beside"
 import { contentOf, type FromAbove } from "./kinds"
 import { useLinks } from "./links"
 import { TabPanel } from "./grid/TabPanel"
@@ -19,7 +19,7 @@ export function BenchPane({
   notice,
   empty,
   onUse,
-  onBeside,
+  besides,
   ...bar
 }: {
   id: number
@@ -32,8 +32,8 @@ export function BenchPane({
   empty: ReactNode
   /** The person does something in it. */
   onUse: () => void
-  /** Puts a new tab next to it, where there is room. */
-  onBeside: ((tabId: string) => void) | undefined
+  /** What is next to it, where there is room. */
+  besides: Besides | undefined
 } & Omit<ComponentProps<typeof TabBar>, "about" | "tabs" | "active">) {
   const { node } = usePlace(session.id)
   const changes = useGit(
@@ -48,18 +48,21 @@ export function BenchPane({
       onFocusCapture={onUse}
       onClick={useLinks(session.id)}
     >
-      <TabBar
-        {...bar}
-        onUse={onUse}
-        about={session.id}
-        tabs={tabs.map((tab) => ({
-          key: tab.id,
-          sessionId: session.id,
-          tab,
-          count: tab.id === "git" ? changes : undefined,
-        }))}
-        active={front?.id}
-      />
+      {/* An empty session begins as a page. On a phone the way back is there. */}
+      {(tabs.length > 0 || !session.onlyTabs || bar.back) && (
+        <TabBar
+          {...bar}
+          onUse={onUse}
+          about={session.id}
+          tabs={tabs.map((tab) => ({
+            key: tab.id,
+            sessionId: session.id,
+            tab,
+            count: tab.id === "git" ? changes : undefined,
+          }))}
+          active={front?.id}
+        />
+      )}
       {notice}
       <div
         data-content=""
@@ -69,7 +72,7 @@ export function BenchPane({
       >
         {front && front.kind !== "blank" ? (
           <TabPanel key={front.id} sessionId={session.id} tab={front}>
-            <BesideContext value={onBeside}>{contentOf(front, session, fromAbove)}</BesideContext>
+            <BesideContext value={besides}>{contentOf(front, session, fromAbove)}</BesideContext>
           </TabPanel>
         ) : (
           empty

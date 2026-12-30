@@ -14,9 +14,11 @@ export const [UNSEEN, IN_TERMINAL] = ["own", "terminal"];
 /** How one signs in to an agent with its own program. The first is the one to take. */
 export function ownWays(program: AgentProgram): AgentSignIn[] {
   if (signInLineOf(program) === undefined) return [];
+  const through = program.through?.();
+  const name = through ? `Sign in to ${through.name}` : "Sign in with your account";
   return [
-    ...(program.signInWith?.unseen
-      ? [{ id: UNSEEN!, name: "Sign in with your account", place: "browser" as const, isUsual: true as const }]
+    ...((through ?? program).signInWith?.unseen
+      ? [{ id: UNSEEN!, name, place: "browser" as const, isUsual: true as const }]
       : []),
     { id: IN_TERMINAL!, name: "Use a terminal", place: "terminal" },
   ];
@@ -67,10 +69,11 @@ type Told = {
  * no use.
  */
 export async function signInItself(
-  program: AgentProgram,
+  agent: AgentProgram,
   isAway: boolean,
   { onPage, takes, signal, lookMs = LOOK_MS }: Told,
 ): Promise<void> {
+  const program = agent.through?.() ?? agent;
   const { name, cli, own, signInWith } = program;
   const path = own?.() ?? (cli && find(cli));
   if (!path || !signInWith?.unseen) throw new Error(`Nobody knows here how to sign in to ${name}`);

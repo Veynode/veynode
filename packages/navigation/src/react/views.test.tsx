@@ -440,6 +440,37 @@ describe("StackView", () => {
     }
   });
 
+  test("on an iPhone's home screen the system's swipe does not leave the app's first entry", async () => {
+    const real = window.navigator;
+    const iphone = { userAgent: "iPhone", platform: "iPhone", maxTouchPoints: 5, standalone: true };
+    Object.defineProperty(window, "navigator", { value: iphone, configurable: true });
+    try {
+      const { navigator, land } = await mount();
+      /** Whether the page keeps a finger for itself that goes from `x` by so much. */
+      const isHeld = (x: number, dx: number, dy: number): boolean => {
+        const touch = (type: string, clientX: number, clientY: number) => {
+          const event = new Event(type, { bubbles: true, cancelable: true });
+          Object.defineProperty(event, "touches", { value: [{ clientX, clientY }] });
+          document.body.dispatchEvent(event);
+          return event.defaultPrevented;
+        };
+        touch("touchstart", x, 300);
+        return touch("touchmove", x + dx, 300 + dy);
+      };
+      expect(isHeld(4, 14, 0)).toBe(true);
+      expect(isHeld(4, 10, 12)).toBe(true);
+      expect(isHeld(4, 2, 12)).toBe(false); // a scroll
+      expect(isHeld(200, 14, 0)).toBe(false);
+      await go(() => navigator.to("session", { id: "1" }));
+      expect(isHeld(4, 14, 0)).toBe(false); // the entry before is the app's own
+      await go(() => void navigator.up());
+      await land();
+      expect(isHeld(4, 14, 0)).toBe(true);
+    } finally {
+      Object.defineProperty(window, "navigator", { value: real, configurable: true });
+    }
+  });
+
   test("on iOS a page that is let go moves on by itself until the system has it, and React waits for that", async () => {
     const real = window.navigator;
     const iphone = { userAgent: "iPhone", platform: "iPhone", maxTouchPoints: 5, standalone: true };
@@ -603,7 +634,7 @@ describe("the keyboard", () => {
           mode === "stack" ? page("session").parentElement!.style.bottom : view.style.paddingBottom;
         expect(given()).toBe("330px");
         // Not through a variable: that would restyle the whole app on every frame.
-        expect(view.style.getPropertyValue("--stack-keyboard-overlap")).toBe("");
+        expect(view.style.getPropertyValue("--keyboard-overlap")).toBe("");
         // A dialog over the page takes the keyboard from the field behind it, and the room is given back.
         await go(() => navigator.openOverlay("confirm"));
         await act(() => new Promise((r) => setTimeout(r, 60)));

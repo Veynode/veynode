@@ -1,6 +1,7 @@
 import type { EnvChange, Params } from "@veynode/protocol";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   lstatSync,
   readFileSync,
@@ -180,6 +181,39 @@ const INSTALLS: [lock: string, command: string][] = [
 
 /** What gets the packages a project is made of, by the lock file in the folder of the chat or the nearest one above it. */
 export const installOf = (top: string, within: string): string | undefined => lockOf(top, within)?.command;
+
+/**
+ * Puts the lock file back as it is now: another version of the program that installs may write it anew, and nobody has
+ * changed the project. `kept`: a file for it, beside the project, for when this node ends before.
+ */
+export function keepLock(top: string, within: string, kept?: string): () => void {
+  const file = lockOf(top, within)?.file;
+  if (file === undefined) return () => {};
+  if (kept === undefined) {
+    const was = readFileSync(file);
+    return () => {
+      if (existsSync(file) && !readFileSync(file).equals(was)) writeFileSync(file, was);
+    };
+  }
+  // One that is there is of a time that was cut off, and what lies in the project may be half way by now.
+  if (!existsSync(kept)) copyFileSync(file, kept);
+  const was = readFileSync(kept);
+  return () => {
+    if (!existsSync(file) || !readFileSync(file).equals(was)) writeFileSync(file, was);
+    rmSync(kept, { force: true });
+  };
+}
+
+/** Where it is written which packages a project wants. */
+const WANTS = ["package.json", "pnpm-workspace.yaml", "pyproject.toml", "Gemfile", "composer.json"];
+
+/** What the packages in a repository are chosen by: while it is the same, nobody has added or taken away one. */
+export async function wantsOf(top: string): Promise<string> {
+  const names = WANTS.map((name) => `:(glob)**/${name}`);
+  const files = await git(top, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...names]);
+  const all = [...new Set(files.split("\0").filter(Boolean))].toSorted();
+  return hashOf(all.map((path) => `${path} ${hashAt(top, path)}\n`).join(""));
+}
 
 /** The same with what is in that file, to see whether it is another one. */
 export function lockKeyOf(top: string, within: string): string | undefined {

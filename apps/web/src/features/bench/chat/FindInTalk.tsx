@@ -199,7 +199,7 @@ export function FindInTalk({
     <div
       data-slot="composer-frame"
       data-instead=""
-      data-field=""
+      data-keyboard-field=""
       className="relative mx-auto w-full max-w-3xl [&~*]:hidden!"
     >
       <FindBar

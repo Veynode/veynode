@@ -7,6 +7,7 @@ import { useAppNavigator } from "../../navigation"
 import { writesAtOnceAtom } from "../../shell/new-chat"
 import { useSidebarOpen } from "../../shell/sidebar-open"
 import { useShortcuts } from "../../shell/use-shortcuts"
+import { useNewTab } from "../bench/use-tabs"
 import { nextWaiting } from "./next-waiting"
 import { useFrontWindow } from "./use-front-window"
 import { useOpenSession, useSessionLink } from "./session-link"
@@ -31,6 +32,7 @@ export function Keys() {
       if (next === undefined) toast.done("No other chat waits for you")
       else navigator.navigate(linkTo(next))
     },
+    "new-tab": useNewTab(open),
     sidebar: () => wide && setSidebarOpen(!sidebarOpen),
   })
   return null

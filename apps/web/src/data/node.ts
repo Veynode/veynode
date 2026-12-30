@@ -53,6 +53,15 @@ const MOST_TRIES = 3
 /** `randomUUID` is only there over HTTPS. */
 export const madeId = () => crypto.getRandomValues(new Uint32Array(4)).join("-")
 
+/** The same as a UUID, for what the protocol wants one of. */
+export function madeUuid(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80
+  const hex = bytes.toHex?.() ?? Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-")
+}
+
 type Listener = () => void
 
 /** A session that waits for its first prompt. */
@@ -293,6 +302,19 @@ export class NodeStore {
     this.#chosen.delete(agent)
     await this.#sessions.read(begun)
     return begun
+  }
+
+  /**
+   * Begins a chat whose project comes from another computer first. Asked for once more it is the same one, by its id. How
+   * its agent is set goes along as with `begin`.
+   */
+  async setUp(what: Omit<Params<"session/set_up">, "config">): Promise<string> {
+    const config = this.#chosen.get(what.agent) ?? {}
+    const { id } = await this.#surely(() => this.request("session/set_up", { ...what, config }), AWAY_MS)
+    this.#draft = undefined
+    this.#chosen.delete(what.agent)
+    await this.#sessions.read(id)
+    return id
   }
 
   /** What is said in the sessions, for the pages that show them: each of these is explained in `OpenSessions`. */
@@ -567,7 +589,7 @@ export class NodeStore {
       const tab = tabs.find(({ id }) => id === tabId)
       return tab ? tabs.filter((one) => one !== tab).toSpliced(to, 0, tab) : tabs
     })
-    return this.request("bench/move", { sessionId, tabId, to })
+    return this.request("bench/move", { sessionId, tabId, to, all: true })
   }
 
   /** The person has gone to this tab. One that the agent has opened does not go by itself after that. */
@@ -658,6 +680,7 @@ export class NodeStore {
         unsent.drop(sessionId)
         unsent.drop(editOf(sessionId))
         this.#keepBench(sessionId, [])
+        this.apps.keep(sessionId, [])
         const { sessions, sides } = this.#known
         void this.talks?.only([...sessions, ...sides].map(({ id }) => id).filter((id) => id !== sessionId))
         return this.#tell(event)
@@ -700,26 +723,41 @@ export class NodeStore {
   }
 
   #keepTabs(sessionId: string, { bench: { tabs }, terminal }: SessionState): void {
-    this.#keepBench(sessionId, tabs, terminal ? [terminal, ...tabs] : tabs)
+    // Once it has a chat its terminal is in a tab, and may be closed.
+    const hasOwn = terminal && !this.#known.sessions.some(({ id, agent }) => id === sessionId && agent !== undefined)
+    this.#keepBench(sessionId, tabs, hasOwn ? [terminal, ...tabs] : tabs)
   }
 
   /** What runs in a tab ends with it. One that came from another session has brought it along. */
   #keepBench(sessionId: string, tabs: BenchTab[], terminals: { id: string }[] = tabs): void {
     this.#adopt(sessionId, tabs)
-    this.apps.keep(sessionId, tabs)
+    for (const [of, its] of this.#appTabs(sessionId, tabs)) this.apps.keep(of, its)
     this.web.keep(sessionId, tabs)
     this.terminals.keep(sessionId, terminals)
   }
 
+  /** Whose Apps are in these tabs. Those of another chat of the session are in the session's: it has none of its own. */
+  #appTabs(sessionId: string, tabs: BenchTab[]): [of: string, tabs: BenchTab[]][] {
+    const chats = this.#known.sides.filter(({ full }) => full)
+    if (chats.some(({ id }) => id === sessionId)) return []
+    const of = (chat?: string) => tabs.filter((tab) => (tab.kind === "app" ? tab.chat : undefined) === chat)
+    return [
+      [sessionId, of()],
+      ...chats
+        .filter(({ parentSessionId }) => parentSessionId === sessionId)
+        .map(({ id }): [string, BenchTab[]] => [id, of(id)]),
+    ]
+  }
+
   #adopt(sessionId: string, tabs: BenchTab[]): void {
-    this.apps.adopt(sessionId, tabs)
+    for (const [of, its] of this.#appTabs(sessionId, tabs)) this.apps.adopt(of, its)
     this.web.adopt(sessionId, tabs)
     this.terminals.adopt(sessionId, tabs)
   }
 
   #show(change: Partial<NodeView>): void {
     this.#known = { ...this.#known, ...change }
-    const { sessions, servers, agents, removedAgents, config } = this.#known
+    const { sessions, sides, servers, agents, removedAgents, config } = this.#known
     const isLeaving = ({ id }: Agent) => this.#leaving.has(`agent ${id}`)
     const view =
       this.#leaving.size === 0
@@ -727,6 +765,7 @@ export class NodeStore {
         : {
             ...this.#known,
             sessions: sessions.filter(({ id }) => !this.#leaving.has(`session ${id}`)),
+            sides: sides.filter(({ id }) => !this.#leaving.has(`session ${id}`)),
             servers: servers.filter(({ name }) => !this.#leaving.has(`server ${name}`)),
             agents: agents.filter((agent) => !isLeaving(agent)),
             config: { ...config, git: config.git && !this.#leaving.has("own git") },

@@ -35,7 +35,7 @@ import { useAll } from "../use-all"
 import { useEditingCalls } from "../use-editing-calls"
 import { useGit } from "../use-git"
 import { useQuota } from "../use-quota"
-import { useBenchTabs } from "../use-tabs"
+import { useBenchTabs, useShowFolder } from "../use-tabs"
 import { useTalk } from "../use-talk"
 import { shownItemAtom, useTaskActions, useTaskChats } from "../use-tasks"
 
@@ -58,6 +58,7 @@ export function DetailsTab({ session }: { session: Session }) {
   } = place
   const state = useOfSession(id, (view) => view.state)
   const { open } = useBenchTabs(id)
+  const showFolder = useShowFolder(id)
   const git = useGit(id)
   const [folder, parent] = splitPath(cwd)
   const chats = useTaskChats(id)
@@ -132,7 +133,7 @@ export function DetailsTab({ session }: { session: Session }) {
           icon={<FolderIcon place={place} path={noFolder ? undefined : cwd} size={20} flat={false} />}
           {...(noFolder
             ? { name: "No folder" }
-            : { name: folder, detail: parent, title: cwd, onClick: () => open({ kind: "files" }) })}
+            : { name: folder, detail: parent, title: cwd, onClick: () => showFolder(cwd) })}
         />
         {session.agent !== undefined && !noFolder && (
           <Folders place={place} session={session} canAdd={state.takesFolders ?? false} />

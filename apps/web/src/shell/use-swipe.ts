@@ -52,6 +52,18 @@ export function useSwipe(options: Omit<Behind, "width"> & { onFull: () => void }
   }
 
   const shutNow = useEffectEvent(shut)
+  const isMoving = stage === "moving"
+  const lost = useEffectEvent(() => {
+    finger.current = undefined
+    letGo(0, false)
+  })
+  useEffect(() => {
+    if (!isMoving) return
+    // The only finger there is has just come down: nobody told that the one before had gone.
+    const touched = ({ touches }: globalThis.TouchEvent) => touches.length === 1 && lost()
+    window.addEventListener("touchstart", touched, { capture: true, passive: true })
+    return () => window.removeEventListener("touchstart", touched, { capture: true })
+  }, [isMoving])
   const isOpen = stage === "open"
   useEffect(() => {
     if (!isOpen) return
@@ -86,9 +98,10 @@ export function useSwipe(options: Omit<Behind, "width"> & { onFull: () => void }
     shut,
     handle: {
       onPointerDown: (e: PointerEvent<HTMLElement>) => {
+        // A second finger changes nothing of what the first one does: the row would be `data-swiping` for good.
+        if (!e.isPrimary) return
         finger.current = undefined
-        spent.current = false
-        if (e.pointerType !== "touch" || !e.isPrimary || buttons === 0) return
+        if (e.pointerType !== "touch" || buttons === 0) return
         row.current = e.currentTarget
         const { clientX: x, clientY: y, timeStamp: at } = e
         finger.current = { x, y, from: aside.current, swipes: false, last: { x, at }, speed: 0 }
@@ -126,6 +139,7 @@ export function useSwipe(options: Omit<Behind, "width"> & { onFull: () => void }
         navigator.vibrate?.(10)
       },
       onPointerUp: (e: PointerEvent<HTMLElement>) => {
+        if (!e.isPrimary) return
         const now = finger.current
         finger.current = undefined
         if (now?.swipes) letGo(e.timeStamp - now.last.at > RESTED_MS ? 0 : now.speed, true)
@@ -134,6 +148,10 @@ export function useSwipe(options: Omit<Behind, "width"> & { onFull: () => void }
         const now = finger.current
         finger.current = undefined
         if (now?.swipes) letGo(0, false)
+      },
+      // Not with the pointer: the buttons on the row keep that to themselves.
+      onTouchStart: () => {
+        spent.current = false
       },
       onTouchEnd: (e: TouchEvent<HTMLElement>) => {
         if (spent.current) return e.preventDefault()

@@ -26,7 +26,7 @@ import {
 } from "react"
 
 import { useLift } from "../../shell/use-lift"
-import { CLOSE, CLOSE_OTHERS, CLOSE_RIGHT, othersOf, REOPEN, rightOf } from "./tab-menu"
+import { CLOSE, CLOSE_OTHERS, CLOSE_RIGHT, KEEP, othersOf, REOPEN, rightOf } from "./tab-menu"
 
 export type StripTab = {
   id: string
@@ -34,6 +34,8 @@ export type StripTab = {
   icon: ReactNode
   count?: number | undefined
   mark?: ReactNode
+  /** What is in it gives way to the next one, until the person wants it for good: with its menu, or a double click. */
+  onKeep?: (() => void) | undefined
   /** What its element says of the files that it takes: `dropsAt`. */
   drop?: Record<`data-${string}`, string | undefined> | undefined
 }
@@ -257,6 +259,12 @@ export function TabStrip({
               onCloseWithX={() => closeWithX(tab.id)}
               onKeyDown={(e) => key(e, tab.id)}
             >
+              {tab.onKeep && (
+                <>
+                  <DropdownMenuItem onClick={tab.onKeep}>{KEEP}</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                </>
+              )}
               <DropdownMenuItem onClick={() => onClose([tab.id])}>{CLOSE}</DropdownMenuItem>
               <DropdownMenuItem disabled={tabs.length === 1} onClick={() => onClose(othersOf(tabs, tab.id))}>
                 {CLOSE_OTHERS}
@@ -380,6 +388,7 @@ function Tab(props: TabProps) {
         }}
         // A finger selects when it lifts: until then it may be scrolling.
         onClick={(e) => !(e.target as Element).closest("[data-close]") && onSelect()}
+        onDoubleClick={tab.onKeep}
         // Or a middle press would start the browser's own scrolling.
         onMouseDown={(e) => e.button === 1 && e.preventDefault()}
         onAuxClick={(e) => e.button === 1 && onClose()}
@@ -387,7 +396,9 @@ function Tab(props: TabProps) {
       >
         {tab.icon}
         {/* Tabs do not shrink, the strip scrolls. Only a long title, such as a web page's, fades out. */}
-        <span className="min-w-0 flex-1 overflow-hidden mask-r-from-[calc(100%-8px)] pr-2 pl-1.5 whitespace-nowrap">
+        <span
+          className={`min-w-0 flex-1 overflow-hidden mask-r-from-[calc(100%-8px)] pr-2 pl-1.5 whitespace-nowrap ${tab.onKeep ? "italic" : ""}`}
+        >
           {tab.title}
         </span>
         {tab.count ? <span className="pr-1 text-xs text-muted-foreground tabular-nums">{tab.count}</span> : null}

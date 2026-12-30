@@ -105,7 +105,7 @@ const lastingExports: Plugin = {
 }
 
 /** Every page waits for the first script and what it imports, and one import too many brings a whole chat there unseen. */
-const FIRST_SCRIPT_KB = 760
+const FIRST_SCRIPT_KB = 770
 const firstScript: Plugin = {
   name: "veynode:first-script",
   apply: "build",

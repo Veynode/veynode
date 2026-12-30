@@ -7,14 +7,33 @@ import { finderHere } from "./finders"
 import { stayThere } from "./keys-free"
 import { type Deed, deedOf, isMac, SHORTCUTS } from "./shortcuts"
 
-type StepTabs = (by: 1 | -1) => void
+type TabKeys = {
+  step: (by: 1 | -1) => void
+  add: () => void
+  /** False if there was none to close. */
+  close: () => boolean
+}
 
 /** Of the page that shows tabs now. */
-const stepTabsAtom = atom<{ step: StepTabs } | undefined>(undefined)
+const tabKeysAtom = atom<TabKeys | undefined>(undefined)
 
-/** The keys for the next and the previous tab are for these, while they are shown. */
-export function useTabSteps(ids: string[], front: string | undefined, isShown: boolean, select: (id: string) => void) {
-  const set = useSetAtom(stepTabsAtom)
+/** The keys for tabs are for these, while they are shown. */
+export function useTabKeys({
+  ids,
+  front,
+  isShown,
+  select,
+  onNew,
+  onClose,
+}: {
+  ids: string[]
+  front: string | undefined
+  isShown: boolean
+  select: (id: string) => void
+  onNew: () => void
+  onClose: (id: string) => void
+}) {
+  const set = useSetAtom(tabKeysAtom)
   const step = useEffectEvent((by: 1 | -1) => {
     const next = ids[(ids.indexOf(front ?? "") + by + ids.length) % ids.length]
     if (next === undefined || next === front) return
@@ -26,9 +45,15 @@ export function useTabSteps(ids: string[], front: string | undefined, isShown: b
     stayThere()
     select(next)
   })
+  const add = useEffectEvent(onNew)
+  const close = useEffectEvent(() => {
+    if (front === undefined) return false
+    onClose(front)
+    return true
+  })
   useEffect(() => {
     if (!isShown) return
-    const own = { step: (by: 1 | -1) => step(by) }
+    const own: TabKeys = { step: (by) => step(by), add: () => add(), close: () => close() }
     set(own)
     return () => set((now) => (now === own ? undefined : now))
   }, [isShown, set])
@@ -47,20 +72,30 @@ const isField = (at: EventTarget | null) =>
 
 /** Hears the shortcuts, from the keyboard and from the menu of the window. In one place of the app. */
 export function useShortcuts(
-  deeds: Record<Exclude<Deed, "next-tab" | "previous-tab" | "search" | "find" | "shortcuts" | "settings">, () => void>,
+  /** `new-tab`: where no tabs are shown. */
+  deeds: Record<"new-chat" | "next-waiting" | "sidebar" | "new-tab", () => void>,
 ) {
   const navigator = useAppNavigator()
-  const tabs = useAtomValue(stepTabsAtom)
+  const tabs = useAtomValue(tabKeysAtom)
   const isCovered = () => navigator.getState().overlays.length > 0
   const act = useEffectEvent((deed: Exclude<Deed, "find">) => {
     // What leads to another page closes what lies over this one.
     if (deed === "new-chat" || deed === "next-waiting") deeds[deed]()
-    else if (isCovered()) return
+    else if (deed === "close-tab") {
+      if (isCovered()) navigator.closeOverlay()
+      // Only the window has these keys.
+      else if (!tabs?.close()) window.close()
+    } else if (isCovered()) return
     else if (deed === "shortcuts" || deed === "search") navigator.openOverlay(deed)
     // On a phone it is a page: useFit has it so.
     else if (deed === "settings") navigator.openOverlay("settings")
     else if (deed === "sidebar") deeds.sidebar()
-    else tabs?.step(deed === "next-tab" ? 1 : -1)
+    else if (deed === "new-tab") {
+      // Whoever wrote in the chat goes on in the new tab.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+      if (tabs) tabs.add()
+      else deeds["new-tab"]()
+    } else tabs?.step(deed === "next-tab" ? 1 : -1)
   })
   const covered = useEffectEvent(isCovered)
   useEffect(() => {

@@ -53,6 +53,13 @@ CREATE TABLE IF NOT EXISTS asked_login (
 );
 `;
 
+/** The accounts without a password. It came last. */
+export const PASSWORD_OFF_TABLE = `
+CREATE TABLE IF NOT EXISTS password_off (
+  account TEXT PRIMARY KEY REFERENCES directory (account) ON DELETE CASCADE
+);
+`;
+
 /** For accounts of its own: what better-auth 1.7 expects, with its rate limit and `via` of `login-codes.ts`, and the keys. */
 export const ACCOUNT_TABLES = `
 CREATE TABLE "user" ("id" text not null primary key, "name" text not null, "email" text not null unique, "emailVerified" integer not null, "image" text, "createdAt" date not null, "updatedAt" date not null);

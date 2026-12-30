@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useState } from "react"
 
 import { useNode, useNodes } from "../../data/node"
 import { isHeld, isPlaceHeld, type Place, placeKey } from "../../data/nodes"
+import { rowsOf } from "../../data/row-of"
 import { useAppNavigator } from "../../navigation"
 import { useOnlyControlled } from "../../shell/account"
 import { later } from "../../shell/later"
@@ -47,7 +48,7 @@ export function OverviewPage() {
   const { places } = useNodes()
   // What a chat does now, nobody knows without its node.
   const sessions = places
-    .flatMap((place) => (isPlaceHeld(place) ? place.view.sessions : []))
+    .flatMap((place) => (isPlaceHeld(place) ? rowsOf(place.view) : []))
     .filter(({ archivedAt }) => archivedAt === undefined)
   const isSettled = useSettled(places.some(({ view }) => view.status === "connecting"))
   const [waiting, working, finished] = useColumns(sessions, isSettled)
@@ -144,7 +145,7 @@ function useMacHere(places: Place[]): Place | undefined {
   const { active } = usePage()
   const isWide = useMode() !== "stack"
   if (!active || !isWide) return undefined
-  return places.find(({ isHere, view }) => isHere && view.status === "online" && view.system === "mac")
+  return places.find((place) => place.isHere && isPlaceHeld(place) && place.view.system === "mac")
 }
 
 /** The page is seen, and the computers have answered. From then on, until it is left, nothing on it moves. */

@@ -1,19 +1,20 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { AgentComposer, type Leaving } from "@veynode/chat"
-import { nothingUnsent, promptOf, type Unsent } from "@veynode/chat/log"
+import { promptOf } from "@veynode/chat/log"
 import { useMode, usePage, useStackState } from "@veynode/navigation/react"
-import { FOLDERS_SINCE, type PromptContent, type Session } from "@veynode/protocol"
+import { EMPTY_SESSIONS_SINCE, FOLDERS_SINCE, type PromptContent, type Session, type Setup } from "@veynode/protocol"
 import { useAtom } from "jotai"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 
 import { madeId, useDraft, useNode, useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { keepSent } from "../../data/pictures"
-import { NEW_CHAT, unsent, useUnsent } from "../../data/unsent"
+import { AFTER_FIRST, NEW_CHAT, unsent, useUnsent } from "../../data/unsent"
 import { useAppNavigator } from "../../navigation"
-import { AgentPicker } from "../../shell/AgentPicker"
+import { AgentPicker, type Without } from "../../shell/AgentPicker"
 import { Page } from "../../shell/Page"
 import { BenchRoom } from "../../shell/Sheet"
+import { aboutQuery, canTell } from "../agents/about-project"
 import { ComputerPicker } from "../agents/ComputerPicker"
 import { foldersIn } from "../agents/earlier"
 import { FolderPicker } from "../agents/FolderPicker"
@@ -25,6 +26,7 @@ import { PastChatsButton } from "../agents/PastChatsButton"
 import { useBenchComes, useSessionLink } from "../agents/session-link"
 import { useEarlier } from "../agents/use-earlier"
 import { likeIn, wantedIn, writesAtOnceAtom } from "../../shell/new-chat"
+import { useSetUp } from "../agents/use-set-up"
 import { startChat, takeOver } from "../agents/start-transition"
 import { useOpenPicture } from "../bench/chat/PictureOverlay"
 import { useOpenUnsent } from "../bench/chat/UnsentOverlays"
@@ -32,6 +34,9 @@ import { useConfigure } from "../bench/chat/use-configure"
 import { useMentions } from "../bench/chat/use-mentions"
 import { AgentsToGet } from "./AgentsToGet"
 import { FirstStep } from "./FirstStep"
+import { NewerNotice } from "./NewerNotice"
+import { OutdatedNotice, SetUpNotice } from "./SetUpNotice"
+import { SessionStart } from "./SessionStart"
 import { type First, StartingChat } from "./StartingChat"
 import { TerminalStart } from "./TerminalStart"
 import { type ChosenFolder, folderOf, lastOf, useFolder } from "./use-folder"
@@ -40,11 +45,11 @@ import "./new-chat.css"
 const RECENT = 5
 const NO_MORE: string[] = []
 
-type Kind = "chat" | "terminal"
+type Kind = "chat" | Without
 
 const firstOf = (prompt: PromptContent[]): First => ({ id: madeId(), at: Date.now(), prompt })
 
-/** Where a chat or a terminal is started. It stays while the connection is away, with the words in it. */
+/** Where a chat, a terminal or an empty session is started. It stays while the connection is away, with the words in it. */
 export function NewChatPage() {
   const { understood } = useNode()
   const { places } = useNodes()
@@ -114,6 +119,10 @@ function Start() {
       folder={folder}
       chosen={kind ?? ((wanted ?? like) && "chat")}
       onKind={setKind}
+      onComputer={(id) => {
+        setLands(true)
+        setChosen(id)
+      }}
     >
       {places.length > 1 && (
         <ComputerPicker
@@ -139,17 +148,19 @@ type StartOnProps = {
   folder: ChosenFolder
   chosen: Kind | undefined
   onKind: (kind: Kind) => void
+  onComputer: (id: string | undefined) => void
   children: ReactNode
 }
 
 /**
- * A chat, with which agent, how it is set, and the first words; or a terminal, and what runs in it. On which computer
- * and in which folder of it, for both: one sentence says it, and its words are what changes it; on a wide screen these
+ * A chat, with which agent, how it is set, and the first words; or a terminal, and what runs in it; or an empty session.
+ * On which computer and in which folder of it, for all: one sentence says it, and its words are what changes it; on a wide screen these
  * are things as on a desk. `children`: the one for the computer, where there are several. The composer is at the end of
  * the page, where it is in the chat too.
  */
-function StartOn({ place, like, wanted, folder, chosen, onKind, children }: StartOnProps) {
-  const { cwd, standIn } = folder
+function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, children }: StartOnProps) {
+  const { cwd, standIn, missing, outdated } = folder
+  const { active } = usePage()
   const phone = useMode() === "stack"
   const navigator = useAppNavigator()
   const linkTo = useSessionLink()
@@ -166,9 +177,13 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, children }: Star
   // What was written and not sent is to be seen again. It stays the chat when that is deleted.
   const [hasWritten, setHasWritten] = useState(false)
   if (!hasWritten && (written[0].text !== "" || written[0].attached.length > 0)) setHasWritten(true)
-  const kind = chosen ?? (last && last.agent === undefined && !hadNone && !hasWritten ? "terminal" : "chat")
+  const hasSession = place.view.protocol >= EMPTY_SESSIONS_SINCE
+  const kind =
+    // An older computer has none, and the one before may have been newer.
+    (chosen === "session" && !hasSession ? undefined : chosen) ??
+    (last && last.agent === undefined && !last.onlyTabs && !hadNone && !hasWritten ? "terminal" : "chat")
   // The person may come back from a terminal where one was installed.
-  useQuery({ ...installedAgentsQuery(place), enabled: usePage().active })
+  useQuery({ ...installedAgentsQuery(place), enabled: active })
   // Who has just signed in to an agent wants to chat with it.
   const [agentId, setAgentId] = useState(() => {
     const recent = sessions.find(({ agent, signsInTo, installs }) => agent ?? signsInTo ?? installs)
@@ -178,7 +193,18 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, children }: Star
   /** Without one there are only terminals. */
   const offered = agents.find(({ id }) => id === agentId) ?? agents[0]
   const agent = kind === "chat" ? offered : undefined
-  const { id: draft, state: told, refusal } = useDraft(place, standIn ? undefined : agent?.id, cwd, more)
+  const {
+    id: draft,
+    state: told,
+    refusal,
+  } = useDraft(
+    place,
+    // What it can be set to is known without the project.
+    standIn && !missing ? undefined : agent?.id,
+    cwd,
+    more,
+  )
+  const setUp = useSetUp(place, missing, { isAsked: active })
   const { config, onConfigure } = useConfigure(
     `new ${placeKey(place)} ${agent?.id}`,
     told.config,
@@ -191,6 +217,12 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, children }: Star
   useEffect(() => {
     if (refusal) tell(refusal)
   }, [refusal])
+  // So that it can be named, and brought to another computer, while this one is away.
+  const isOneOfSeveral = useNodes().places.length > 1
+  useQuery({
+    ...aboutQuery(place, cwd ?? ""),
+    enabled: active && isOneOfSeveral && cwd !== undefined && canTell(place),
+  })
   const page = useRef<HTMLDivElement>(null)
   const [writesAtOnce, setWritesAtOnce] = useAtom(writesAtOnceAtom)
   useEffect(() => {
@@ -207,49 +239,72 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, children }: Star
   const [first, setFirst] = useState(() => (written[0].starting ? firstOf(promptOf(written[0])) : undefined))
   /** The chat is there, and it is just about to be sent. */
   const [leaves, setLeaves] = useState<{ left: Leaving | undefined }>()
-  // What is written after it, for the chat.
-  const [next, setNext] = useState(nothingUnsent)
-  const latest = useRef(next)
-  const changeNext = (change: (now: Unsent) => Unsent) => setNext((latest.current = change(latest.current)))
+  /** What the chat says of its project until it is there. */
+  const [drawn, setDrawn] = useState<Setup>()
+  const [next, changeNext] = useUnsent(AFTER_FIRST)
   const start = async (agentId: string, prompt: PromptContent[]) => {
     const from = navigator.getState().stack.at(-1)?.key
-    const cwd = await folder.settled()
+    const cwd = setUp ? undefined : await folder.settled()
     const one = firstOf(prompt)
     keepSent(queries, NEW_CHAT, prompt)
     const isThere = startChat(
       NEW_CHAT,
       (left) => {
         setLeaves({ left })
+        setDrawn(setUp?.drawn())
         setFirst(one)
       },
       () => setLeaves(undefined),
     )
     try {
-      const sessionId = await place.node.begin(agentId, cwd, prompt, more, one.id)
+      const sessionId = setUp
+        ? await setUp.start(agentId, { prompt, id: one.id })
+        : await place.node.begin(agentId, cwd, prompt, more, one.id)
       keepSent(queries, sessionId, prompt)
       await isThere
-      const { text, attached } = latest.current
-      if (text !== "" || attached.length > 0) unsent.change(sessionId, () => latest.current)
+      const next = unsent.of(AFTER_FIRST)
+      // Before what was written in the chat itself, for who went there from the list meanwhile.
+      if (next.text !== "" || next.attached.length > 0)
+        unsent.change(sessionId, (now) => ({
+          ...now,
+          text: [next.text, now.text].filter(Boolean).join("\n"),
+          attached: [...next.attached, ...now.attached],
+        }))
+      const drop = () => {
+        unsent.drop(NEW_CHAT)
+        unsent.drop(AFTER_FIRST)
+      }
       // Who has gone elsewhere meanwhile stays there. It is in the list.
-      if (navigator.getState().stack.at(-1)?.key !== from) return unsent.drop(NEW_CHAT)
+      if (navigator.getState().stack.at(-1)?.key !== from) return drop()
       // In place of this page: going back leads to the list.
       takeOver(sessionId, () => {
         navigator.navigate(linkTo(sessionId), { replace: true })
-        unsent.drop(NEW_CHAT)
+        drop()
       })
     } catch (error) {
       await isThere
       // Back in the composer, and behind it what was written since.
-      const { text, attached } = latest.current
+      const { text, attached } = unsent.of(AFTER_FIRST)
       unsent.change(NEW_CHAT, (now) => ({
         ...now,
         text: [now.text, text].filter(Boolean).join("\n"),
         attached: [...now.attached, ...attached],
       }))
-      changeNext(() => nothingUnsent)
+      unsent.drop(AFTER_FIRST)
       takeOver(NEW_CHAT, () => setFirst(undefined))
       throw error
     }
+  }
+  /** Only gets the project there. What is written so far goes along, and is not sent. */
+  const prepare = async (agentId: string) => {
+    if (!setUp) return
+    const from = navigator.getState().stack.at(-1)?.key
+    const sessionId = await setUp.start(agentId)
+    if (navigator.getState().stack.at(-1)?.key !== from) return
+    const [now] = written
+    if (now.text !== "" || now.attached.length > 0) unsent.change(sessionId, () => now)
+    navigator.navigate(linkTo(sessionId), { replace: true })
+    unsent.drop(NEW_CHAT)
   }
   if (first && offered && written[0].starting)
     return (
@@ -261,6 +316,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, children }: Star
             cwd={cwd}
             first={leaves ? undefined : first}
             leaving={leaves?.left}
+            setup={drawn}
             // Nothing can be sent before the first is there.
             unsent={[{ ...(leaves ? written[0] : next), starting: true }, changeNext]}
             state={state}
@@ -285,7 +341,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, children }: Star
       <Page untitled={!phone} over={phone}>
         <div data-slot="chat-start" className="flex w-full flex-1 flex-col px-[max(1rem,calc(50%-24rem))]">
           <div
-            className={`flex flex-1 flex-col justify-center gap-4 py-4 ${phone ? "items-start in-data-stack-tight:hidden" : "items-center in-data-stack-tight:not-has-data-popup-open:hidden"}`}
+            className={`flex flex-1 flex-col justify-center gap-4 py-4 ${phone ? "items-start in-data-keyboard-tight:hidden" : "items-center in-data-keyboard-tight:not-has-data-popup-open:hidden"}`}
           >
             {/* What was sent goes where it says now. */}
             <h2 data-slot={phone ? "new-sentence" : "new-things"} inert={written[0].starting}>
@@ -293,10 +349,11 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, children }: Star
                 <span className={phone ? "" : "sr-only"}>{agent ? "Ask " : "Open "}</span>
                 <AgentPicker
                   agents={agents}
-                  value={agent}
-                  onChange={(id) => {
-                    if (id !== undefined) setAgentId(id)
-                    onKind(id === undefined ? "terminal" : "chat")
+                  value={agent ?? (kind === "session" ? kind : "terminal")}
+                  hasSession={hasSession}
+                  onChange={(value) => {
+                    if (typeof value !== "string") setAgentId(value.agent)
+                    onKind(typeof value === "string" ? value : "chat")
                   }}
                   large={!phone}
                 />
@@ -340,7 +397,17 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, children }: Star
             </div>
           </div>
           {/* In a low window it stays in sight, with its pictures too, over the end of what is above. */}
-          <div className="mt-auto flex-none text-base md:not-in-data-stack-tight:sticky md:not-in-data-stack-tight:bottom-4">
+          <div
+            data-slot="new-foot"
+            className="mt-auto flex-none text-base md:not-in-data-keyboard-tight:sticky! md:not-in-data-keyboard-tight:bottom-4"
+          >
+            {setUp && offered && !written[0].starting && (
+              <SetUpNotice place={place} setUp={setUp} onSetUp={() => prepare(offered.id)} />
+            )}
+            {agent && outdated && !written[0].starting && <OutdatedNotice place={place} {...outdated} />}
+            {agent && cwd !== undefined && !outdated && !written[0].starting && (
+              <NewerNotice key={`${placeKey(place)} ${cwd}`} place={place} path={cwd} onWorkThere={onComputer} />
+            )}
             {agent ? (
               <AgentComposer
                 agent={agent.name}
@@ -359,7 +426,11 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, children }: Star
             ) : (
               <>
                 {!offered && <AgentsToGet place={place} />}
-                <TerminalStart place={place} folder={folder} />
+                {kind === "session" ? (
+                  <SessionStart place={place} folder={folder} />
+                ) : (
+                  <TerminalStart place={place} folder={folder} />
+                )}
               </>
             )}
           </div>

@@ -250,7 +250,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
       <div
         ref={area}
         data-slot="transcript-viewport"
-        data-stack-scroll="end"
+        data-keyboard-scroll="end"
         role="region"
         aria-label="Messages"
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the arrow keys scroll it

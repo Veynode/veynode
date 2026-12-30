@@ -1,4 +1,12 @@
-import { type ChosenIcon, type Config, defaultConfig, type FolderIcons, type Session } from "@veynode/protocol"
+import {
+  type ChosenIcon,
+  type ComputerForm,
+  type Config,
+  defaultConfig,
+  type DesktopSystem,
+  type FolderIcons,
+  type Session,
+} from "@veynode/protocol"
 
 import { KEPT_AS } from "./hosted"
 
@@ -9,6 +17,8 @@ export type KeptChats = {
   /** Only the icon and the name in it are kept. */
   config: Config
   hasDesktop: boolean | undefined
+  system: DesktopSystem | undefined
+  form: ComputerForm | undefined
 }
 
 /** Where those of a computer are in `localStorage`, by its id. */
@@ -28,11 +38,27 @@ export const keptChats = {
   },
 
   /** What a chat does is left out: nobody knows that while its computer is away. */
-  keep(computerId: string, { sessions, folderIcons, config: { icon, name }, hasDesktop }: KeptChats): void {
+  keep(computerId: string, { sessions, folderIcons, config: { icon, name }, ...computer }: KeptChats): void {
+    const { hasDesktop, system, form } = computer
     const rows = sessions.map(
-      ({ id, agent, cwd, noFolder, title, icon, createdAt, endedAt, askedAt, archivedAt, pinnedAt, startedBy }) => ({
+      ({
         id,
         agent,
+        onlyTabs,
+        cwd,
+        noFolder,
+        title,
+        icon,
+        createdAt,
+        endedAt,
+        askedAt,
+        archivedAt,
+        pinnedAt,
+        startedBy,
+      }) => ({
+        id,
+        agent,
+        onlyTabs,
         cwd,
         noFolder,
         title,
@@ -46,7 +72,10 @@ export const keptChats = {
       }),
     )
     try {
-      localStorage.setItem(PREFIX + computerId, JSON.stringify({ sessions: rows, folderIcons, icon, name, hasDesktop }))
+      localStorage.setItem(
+        PREFIX + computerId,
+        JSON.stringify({ sessions: rows, folderIcons, icon, name, hasDesktop, system, form }),
+      )
     } catch {
       // As it was before.
     }
@@ -64,9 +93,12 @@ export const keptChats = {
   },
 }
 
+const SYSTEMS: DesktopSystem[] = ["mac", "linux", "windows"]
+const FORMS: ComputerForm[] = ["laptop", "desktop", "mini", "server", "cloud"]
+
 /** It may be anything, such as what another version of Veynode has written. */
 function read(saved: unknown): KeptChats {
-  const { sessions, folderIcons, icon, name, hasDesktop } = (saved ?? {}) as Record<string, unknown>
+  const { sessions, folderIcons, icon, name, hasDesktop, system, form } = (saved ?? {}) as Record<string, unknown>
   return {
     sessions: (Array.isArray(sessions) ? (sessions as unknown[]) : []).flatMap((one): Session[] => {
       const row = (one ?? {}) as Session
@@ -80,5 +112,7 @@ function read(saved: unknown): KeptChats {
       ...(typeof name === "string" && { name }),
     },
     hasDesktop: typeof hasDesktop === "boolean" ? hasDesktop : undefined,
+    system: SYSTEMS.find((one) => one === system),
+    form: FORMS.find((one) => one === form),
   }
 }

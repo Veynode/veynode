@@ -1,6 +1,6 @@
 import type { SessionEvent } from "@veynode/protocol";
 import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
-import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -112,4 +112,17 @@ test("it says when somebody else wrote in the file", () => {
   expect(log.isCurrent).toBe(true);
   writeFileSync(path, `${JSON.stringify(entry(1))}\n`);
   expect(log.isCurrent).toBe(false);
+});
+
+test("what is before an entry comes in pieces that are the file as it is, with what a crash cut short in it", () => {
+  writeFileSync(path, `${JSON.stringify(entry(1, "é".repeat(400_000)))}\n{"seq":2,"cut\n`);
+  const { log } = open();
+  write(log, entry(2, "ü".repeat(400_000)), entry(3, "a"), entry(4));
+  const all = readFileSync(path, "utf8");
+  const pieces = [...log.textBefore()];
+  expect(pieces.length).toBeGreaterThan(1);
+  expect(pieces.every((piece) => piece.endsWith("\n"))).toBe(true);
+  expect(pieces.join("") === all).toBe(true);
+  expect([...log.textBefore(3)].join("") === all.slice(0, all.lastIndexOf('{"seq":4'))).toBe(true);
+  expect([...log.textBefore(0)]).toEqual([]);
 });

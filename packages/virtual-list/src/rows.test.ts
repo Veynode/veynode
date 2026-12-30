@@ -4,6 +4,24 @@ import { between, drawnAt, Heights, indexOfKey, movedInView, rowsToDraw, steady,
 describe("Heights", () => {
   const items = Array.from({ length: 1000 }, (_, i) => ({ i }));
 
+  test("counts a row that cannot tell for as much as the others are high, unless there is an estimate", () => {
+    const items = [{ i: 0 }, { i: 1 }, { i: 2 }];
+    const height = (item: { i: number }) => [500, undefined, 700][item.i];
+    const [free, told] = [new Heights(height, 300), new Heights(height, 300, 80)];
+    expect(free.size(items[1]!)).toBe(80);
+    free.fill(items, 0, 1000);
+    told.fill(items, 0, 1000);
+    expect([free.size(items[1]!), told.size(items[1]!)]).toEqual([600, 80]);
+  });
+
+  test("keeps to that when more rows come, so that those in between do not all move", () => {
+    const many = Array.from({ length: 61 }, (_, i) => ({ i }));
+    const heights = new Heights<{ i: number }>((item) => (item.i === 0 ? undefined : item.i === 60 ? 9000 : 30), 300);
+    heights.fill(many.slice(0, 60), 0, 1000);
+    heights.fill(many, 60, 1000);
+    expect(heights.size(many[0]!)).toBe(30);
+  });
+
   test("one number for all", () => {
     const heights = new Heights<{ i: number }>(44, 300, 80);
     expect(heights.fill(items, 0, 0)).toBe(true);

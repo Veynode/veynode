@@ -1,4 +1,4 @@
-import type { Notice, Session } from "@veynode/protocol";
+import { isFullChat, type Notice, type Session } from "@veynode/protocol";
 
 /** A turn may end and the next one begin at once, or a question be answered by a rule. */
 const SETTLE_MS = 2000;
@@ -36,7 +36,7 @@ type Options = {
 
 const askedBy = ({ asking, takeover }: Session) => asking?.requestId ?? takeover?.requestId;
 /** The chat in whose page a session is. */
-const pageOf = ({ id, parentSessionId }: Session) => parentSessionId ?? id;
+const pageOf = (session: Session) => (isFullChat(session) ? session.id : session.parentSessionId!);
 /** Until when somebody is at that page, as far as it has said. */
 const thereUntil = ({ attendedAt = -Infinity }: Attending) => attendedAt + ATTENDS_MS;
 
@@ -58,7 +58,7 @@ export class Notices {
   hear(session: Session): void {
     // Whoever types in a terminal is there.
     if (session.agent === undefined) return;
-    const { id, status, parentSessionId, archivedAt } = session;
+    const { id, status, archivedAt } = session;
     const before = this.#told.get(id);
     const now = toldOf(session);
     this.#told.set(id, now);
@@ -68,7 +68,7 @@ export class Notices {
     } else if (waits?.asked !== undefined || status !== "idle") this.#waiting.delete(id);
     if (status !== "idle" || archivedAt !== undefined) this.#ended.delete(id);
     // A side chat is beside what the person does, and nobody waits for it elsewhere.
-    if (before?.isBusy && status === "idle" && parentSessionId === undefined && !this.options.isNothing(session)) {
+    if (before?.isBusy && status === "idle" && isFullChat(session) && !this.options.isNothing(session)) {
       this.#waiting.set(id, { at: Date.now() });
       // A run is in no list.
       if (!session.run) this.#ended.set(id, Date.now());
@@ -81,6 +81,13 @@ export class Notices {
     const waits = this.#waiting.get(sessionId);
     if (!waits || waits.asked !== undefined) return;
     this.#waiting.set(sessionId, { at: Date.now(), notice });
+  }
+
+  /** Something else came to its end there that the person waits for. */
+  came(sessionId: string, notice: Notice): void {
+    this.#waiting.set(sessionId, { at: Date.now(), notice });
+    this.#ended.set(sessionId, Date.now());
+    this.look();
   }
 
   forget(sessionId: string): void {

@@ -32,17 +32,24 @@ export function drawnAt(item: unknown, px: number, width: number): void {
  */
 export const whole = (px: number): number => Math.ceil(px - 0.05);
 
+/** What a row counts for as long as nothing is known of any. */
+export const ESTIMATE = 80;
+/** So many known rows say how high the others usually are. */
+const ENOUGH = 50;
+
 /** The rows' heights at one width, as far as they are known without drawing them. */
 export class Heights<T> {
   private readonly objects = new WeakMap<object, number | undefined>();
   private readonly others = new Map<T, number | undefined>();
   private sum = 0;
   private count = 0;
+  /** The average, from when all were asked: many rows go by it, and would all move with every new one. */
+  private usual: number | undefined;
 
   constructor(
     private readonly height: RowHeight<T> | undefined,
     private readonly width: number,
-    private readonly estimate: number,
+    private readonly estimate?: number,
   ) {}
 
   private store(item: T): Pick<Map<unknown, number | undefined>, "has" | "get" | "set"> {
@@ -80,9 +87,10 @@ export class Heights<T> {
     if (given !== undefined) return given;
     const before = typeof item === "object" && item !== null ? seen.get(item)?.px : undefined;
     if (before !== undefined) return before;
-    // Not asked yet: most likely as high as those that were.
-    if (this.count > 0 && !this.store(item).has(item)) return this.sum / this.count;
-    return this.estimate;
+    // Not asked yet, or it cannot tell and nobody else did: most likely as high as those that are known.
+    if (this.count > 0 && (this.estimate === undefined || !this.asked(item)))
+      return this.usual ?? this.sum / this.count;
+    return this.estimate ?? ESTIMATE;
   }
 
   /** An item that changed counts for as much as before, until it is measured or gives its height itself. */
@@ -148,6 +156,7 @@ export class Heights<T> {
       if (up >= 0 && up < items.length && !ask(items[up]!)) return false;
       if (down < items.length && !ask(items[down]!)) return false;
     }
+    if (this.count >= ENOUGH) this.usual ??= this.sum / this.count;
     return true;
   }
 }

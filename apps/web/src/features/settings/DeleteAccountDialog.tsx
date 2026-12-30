@@ -3,9 +3,9 @@ import type { OverlayComponent } from "@veynode/navigation/react"
 import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle } from "@veynode/ui"
 
 import { accountQuery } from "../../shell/account"
-import { CodeToo, PasswordField } from "../../shell/Labeled"
 import { useShake } from "../../shell/use-shake"
 import { useAccountChange } from "./InAccount"
+import { OwnPassword } from "./OwnPassword"
 import { passwordIn, Whose } from "../../shell/Whose"
 
 /** Deletes the account, with its password: a device that is signed in is not enough. */
@@ -39,8 +39,7 @@ export const DeleteAccountDialog: OverlayComponent = ({ close }) => {
         </DialogDescription>
       </DialogHeader>
       <Whose email={email} />
-      <PasswordField ref={field} autoComplete="current-password" enterKeyHint="done" required />
-      <CodeToo />
+      <OwnPassword ref={field} enterKeyHint="done" />
       <DialogAnswers>
         <Button type="submit" variant="destructive" size="lg" busy={deleting.isPending}>
           Delete

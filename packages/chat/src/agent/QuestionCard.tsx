@@ -119,7 +119,7 @@ function QuestionField({
   }
   const toggles = field.type === "boolean"
   return (
-    <div data-field="" className={cn("flex gap-1.5", toggles ? "items-center justify-between" : "flex-col")}>
+    <div data-keyboard-field="" className={cn("flex gap-1.5", toggles ? "items-center justify-between" : "flex-col")}>
       <Label htmlFor={id} className="text-sm font-normal text-muted-foreground">
         {asked}
       </Label>

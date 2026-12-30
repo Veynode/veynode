@@ -1,11 +1,26 @@
 import type { DiskCopy } from "@veynode/protocol";
 import { afterAll, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { readPiece, walkDisk } from "../bench/disk";
+import { COMING, readPiece, walkDisk } from "../bench/disk";
 import { extrasOf, forkOf, giveExtras, kept } from "../bench/mac-extras";
+import { KeptCopies } from "../store/kept-copies";
 import { Copying, type Source } from "./copying";
 import { Given } from "./given";
 import { Refused } from "./others";
@@ -20,7 +35,7 @@ function folder(): string {
 const real: Source = { walk: (paths) => walkDisk(paths), piece: readPiece };
 
 /** Copies from "far", which is this disk behind `source`. */
-function copying(source: Partial<Source> = {}, trash?: (paths: string[]) => Promise<unknown>) {
+function copying(source: Partial<Source> = {}, trash?: (paths: string[]) => Promise<unknown>, home?: string) {
   let heard: (copy: DiskCopy) => void = () => {};
   const all = new Copying({
     source: () => ({ ...real, ...source }),
@@ -29,6 +44,7 @@ function copying(source: Partial<Source> = {}, trash?: (paths: string[]) => Prom
     stayAwake: () => {},
     patience: 5000,
     ...(trash && { trash }),
+    ...(home && { kept: new KeptCopies(home) }),
   });
   const until = (is: (copy: DiskCopy) => boolean) =>
     new Promise<DiskCopy>((resolve) => {
@@ -154,6 +170,120 @@ test("nothing is written through a link that came with it", async () => {
   await begin(["/far/app"], to);
   expect((await over()).is).toBe("failed");
   expect(readdirSync(outside)).toEqual([]);
+});
+
+const MIB = 1024 * 1024;
+/** One that is begun by a node which ends while it waits for the rest. `asked`: what the next one asks for. */
+async function cutShort(isThere: (from: number, path: string) => boolean) {
+  const [from, to, home] = [folder(), folder(), folder()];
+  mkdirSync(join(from, "app/in"), { recursive: true });
+  const large = Buffer.from(new Uint8Array(4 * MIB + 5).map((_, i) => (i * 7) % 251));
+  writeFileSync(join(from, "app/in/large"), large);
+  writeFileSync(join(from, "app/small"), "small");
+  symlinkSync("small", join(from, "app/link"));
+  chmodSync(join(from, "app/small"), 0o444);
+  let came = 0;
+  const first = copying(
+    {
+      piece: async (which) => {
+        if (!isThere(which.from, which.path)) throw new Error("It went away");
+        came += which.bytes;
+        return real.piece(which);
+      },
+    },
+    undefined,
+    home,
+  );
+  await first.begin([join(from, "app")], to);
+  await first.until((copy) => copy.is === "waiting" && copy.done === came && came > 0);
+  // It is no reason to put off an update.
+  expect(first.all.isAtWork).toBe(false);
+  first.all.close();
+  await first.all.isThere("1");
+  const asked: string[] = [];
+  const next = (source: Partial<Source> = {}) =>
+    copying(
+      {
+        piece: (which) => {
+          asked.push(`${which.path.split("/").at(-1)} ${which.from / MIB}`);
+          return real.piece(which);
+        },
+        ...source,
+      },
+      undefined,
+      home,
+    );
+  const coming = () =>
+    join(
+      to,
+      readdirSync(to).find((name) => name.startsWith(COMING))!,
+    );
+  const isWhole = () => {
+    expect(readdirSync(to)).toEqual(["app"]);
+    expect(readFileSync(join(to, "app/in/large")).equals(large)).toBe(true);
+    expect(readFileSync(join(to, "app/link"), "utf8")).toBe("small");
+    expect(statSync(join(to, "app/small")).mode & 0o777).toBe(0o444);
+    expect(readdirSync(join(home, "copies"))).toEqual([]);
+  };
+  return { from, to, home, asked, next, coming, isWhole, bytes: large.length + 5 };
+}
+
+test("a copy goes on after a restart, and only what is missing is asked for", async () => {
+  const { asked, next, isWhole, bytes } = await cutShort((from) => from < 2 * MIB);
+  const { all, over } = next();
+  const listed = Promise.withResolvers<void>();
+  all.goOn(listed.promise);
+  // A page that was there before finds it by its name, and nothing is asked before the computers are known.
+  expect(all.all).toMatchObject([{ id: "1", names: ["app"] }]);
+  expect(asked).toEqual([]);
+  listed.resolve();
+  expect(await over()).toMatchObject({ is: "done", bytes, done: bytes });
+  expect(asked.toSorted()).toEqual(["large 2", "large 3", "large 4"]);
+  isWhole();
+});
+
+test("what the disk lost of a piece that had come is asked for again", async () => {
+  const { asked, next, coming, isWhole } = await cutShort((from) => from < 2 * MIB);
+  const file = openSync(join(coming(), "app/in/large"), "r+");
+  writeSync(file, Buffer.alloc(100), 0, 100, MIB + 10);
+  closeSync(file);
+  const { all, over } = next();
+  all.goOn(Promise.resolve());
+  expect((await over()).is).toBe("done");
+  expect(asked.toSorted()).toEqual(["large 1", "large 2", "large 3", "large 4"]);
+  isWhole();
+});
+
+test("one that goes on and is stopped, or whose files were changed meanwhile, leaves nothing behind", async () => {
+  const stopped = await cutShort((from) => from < 2 * MIB);
+  const one = stopped.next({ piece: () => new Promise(() => {}) });
+  one.all.goOn(Promise.resolve());
+  one.all.stop("1");
+  expect((await one.over()).is).toBe("stopped");
+  const changed = await cutShort((from) => from < 2 * MIB);
+  const other = changed.next({ piece: () => Promise.reject(new Refused("This was changed")) });
+  other.all.goOn(Promise.resolve());
+  expect(await other.over()).toMatchObject({ is: "failed", why: "This was changed" });
+  for (const { to, home } of [stopped, changed])
+    expect([readdirSync(to), readdirSync(join(home, "copies"))]).toEqual([[], []]);
+});
+
+test("what had its place before a restart does not come a second time", async () => {
+  const [from, to, home] = [folder(), folder(), folder()];
+  for (const name of ["a", "b"]) writeFileSync(join(from, name), name);
+  const paths = [join(from, "a"), join(from, "b")];
+  const kept = new KeptCopies(home).begin({
+    ...{ id: "1", from: "far", paths, names: ["a", "b"], to },
+    coming: join(to, `${COMING}1`),
+  });
+  kept.found((await walkDisk(paths)).items);
+  writeFileSync(join(to, "a"), "a");
+  kept.settled("a", join(to, "a"));
+  kept.leave();
+  const { all, over } = copying({}, undefined, home);
+  all.goOn(Promise.resolve());
+  expect(await over()).toMatchObject({ is: "done", made: [join(to, "a"), join(to, "b")] });
+  expect(readdirSync(to).toSorted()).toEqual(["a", "b"]);
 });
 
 /** A page that has these files, and answers what it is asked for. */
@@ -288,3 +418,33 @@ test("a computer that is no Mac gets nothing of a Mac's that it could not keep",
   );
   expect(all).toEqual([{ ...item, path: "app/a" }]);
 });
+
+test.if(process.platform === "darwin")(
+  "a file that is locked in the Finder is copied, and left ones block nothing",
+  async () => {
+    const [from, to] = [folder(), folder()];
+    const lock = (path: string, how: string) => expect(Bun.spawnSync(["chflags", how, path]).exitCode).toBe(0);
+    const locked = join(from, "a");
+    writeFileSync(locked, "a");
+    // Of a node that ended while it copied, more than a day ago.
+    const left = join(to, `${COMING}1`);
+    mkdirSync(left);
+    writeFileSync(join(left, "b"), "b");
+    utimesSync(left, 1000, 1000);
+    for (const path of [locked, join(left, "b")]) lock(path, "uchg,hidden");
+    try {
+      const { all, over } = copying();
+      await all.begin({ id: "1", paths: [locked], to: { folder: to } });
+      expect(await over()).toMatchObject({ is: "done", made: [join(to, "a")] });
+      expect(readdirSync(to).toSorted()).toEqual([`${COMING}1`, "a"]);
+      // What else is said of it stays.
+      expect(
+        Bun.spawnSync(["stat", "-f", "%Sf", join(to, "a")])
+          .stdout.toString()
+          .trim(),
+      ).toBe("hidden");
+    } finally {
+      for (const path of [locked, join(left, "b")]) lock(path, "nouchg");
+    }
+  },
+);

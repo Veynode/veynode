@@ -25,10 +25,12 @@ import { Route as CompareRouteImport } from "./routes/compare";
 import { Route as HappyCoderAlternativeRouteImport } from "./routes/happy-coder-alternative";
 import { Route as InstallRouteImport } from "./routes/install";
 import { Route as IosSimulatorRemoteRouteImport } from "./routes/ios-simulator-remote";
+import { Route as KeyboardRouteImport } from "./routes/keyboard";
 import { Route as LocalhostOnPhoneRouteImport } from "./routes/localhost-on-phone";
 import { Route as MacMiniServerRouteImport } from "./routes/mac-mini-server";
 import { Route as McpAppsRouteImport } from "./routes/mcp-apps";
 import { Route as PrivacyRouteImport } from "./routes/privacy";
+import { Route as ReactVirtualListChatRouteImport } from "./routes/react-virtual-list-chat";
 import { Route as RemoteDesktopRouteImport } from "./routes/remote-desktop";
 import { Route as SelfHostingRouteImport } from "./routes/self-hosting";
 import { Route as SeveralComputersRouteImport } from "./routes/several-computers";
@@ -118,6 +120,11 @@ const IosSimulatorRemoteRoute = IosSimulatorRemoteRouteImport.update({
   path: "/ios-simulator-remote",
   getParentRoute: () => rootRouteImport,
 } as any);
+const KeyboardRoute = KeyboardRouteImport.update({
+  id: "/keyboard",
+  path: "/keyboard",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const LocalhostOnPhoneRoute = LocalhostOnPhoneRouteImport.update({
   id: "/localhost-on-phone",
   path: "/localhost-on-phone",
@@ -136,6 +143,11 @@ const McpAppsRoute = McpAppsRouteImport.update({
 const PrivacyRoute = PrivacyRouteImport.update({
   id: "/privacy",
   path: "/privacy",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const ReactVirtualListChatRoute = ReactVirtualListChatRouteImport.update({
+  id: "/react-virtual-list-chat",
+  path: "/react-virtual-list-chat",
   getParentRoute: () => rootRouteImport,
 } as any);
 const RemoteDesktopRoute = RemoteDesktopRouteImport.update({
@@ -186,10 +198,12 @@ export interface FileRoutesByFullPath {
   "/happy-coder-alternative": typeof HappyCoderAlternativeRoute;
   "/install": typeof InstallRoute;
   "/ios-simulator-remote": typeof IosSimulatorRemoteRoute;
+  "/keyboard": typeof KeyboardRoute;
   "/localhost-on-phone": typeof LocalhostOnPhoneRoute;
   "/mac-mini-server": typeof MacMiniServerRoute;
   "/mcp-apps": typeof McpAppsRoute;
   "/privacy": typeof PrivacyRoute;
+  "/react-virtual-list-chat": typeof ReactVirtualListChatRoute;
   "/remote-desktop": typeof RemoteDesktopRoute;
   "/self-hosting": typeof SelfHostingRoute;
   "/several-computers": typeof SeveralComputersRoute;
@@ -214,10 +228,12 @@ export interface FileRoutesByTo {
   "/happy-coder-alternative": typeof HappyCoderAlternativeRoute;
   "/install": typeof InstallRoute;
   "/ios-simulator-remote": typeof IosSimulatorRemoteRoute;
+  "/keyboard": typeof KeyboardRoute;
   "/localhost-on-phone": typeof LocalhostOnPhoneRoute;
   "/mac-mini-server": typeof MacMiniServerRoute;
   "/mcp-apps": typeof McpAppsRoute;
   "/privacy": typeof PrivacyRoute;
+  "/react-virtual-list-chat": typeof ReactVirtualListChatRoute;
   "/remote-desktop": typeof RemoteDesktopRoute;
   "/self-hosting": typeof SelfHostingRoute;
   "/several-computers": typeof SeveralComputersRoute;
@@ -243,10 +259,12 @@ export interface FileRoutesById {
   "/happy-coder-alternative": typeof HappyCoderAlternativeRoute;
   "/install": typeof InstallRoute;
   "/ios-simulator-remote": typeof IosSimulatorRemoteRoute;
+  "/keyboard": typeof KeyboardRoute;
   "/localhost-on-phone": typeof LocalhostOnPhoneRoute;
   "/mac-mini-server": typeof MacMiniServerRoute;
   "/mcp-apps": typeof McpAppsRoute;
   "/privacy": typeof PrivacyRoute;
+  "/react-virtual-list-chat": typeof ReactVirtualListChatRoute;
   "/remote-desktop": typeof RemoteDesktopRoute;
   "/self-hosting": typeof SelfHostingRoute;
   "/several-computers": typeof SeveralComputersRoute;
@@ -273,10 +291,12 @@ export interface FileRouteTypes {
     | "/happy-coder-alternative"
     | "/install"
     | "/ios-simulator-remote"
+    | "/keyboard"
     | "/localhost-on-phone"
     | "/mac-mini-server"
     | "/mcp-apps"
     | "/privacy"
+    | "/react-virtual-list-chat"
     | "/remote-desktop"
     | "/self-hosting"
     | "/several-computers"
@@ -301,10 +321,12 @@ export interface FileRouteTypes {
     | "/happy-coder-alternative"
     | "/install"
     | "/ios-simulator-remote"
+    | "/keyboard"
     | "/localhost-on-phone"
     | "/mac-mini-server"
     | "/mcp-apps"
     | "/privacy"
+    | "/react-virtual-list-chat"
     | "/remote-desktop"
     | "/self-hosting"
     | "/several-computers"
@@ -329,10 +351,12 @@ export interface FileRouteTypes {
     | "/happy-coder-alternative"
     | "/install"
     | "/ios-simulator-remote"
+    | "/keyboard"
     | "/localhost-on-phone"
     | "/mac-mini-server"
     | "/mcp-apps"
     | "/privacy"
+    | "/react-virtual-list-chat"
     | "/remote-desktop"
     | "/self-hosting"
     | "/several-computers"
@@ -358,10 +382,12 @@ export interface RootRouteChildren {
   HappyCoderAlternativeRoute: typeof HappyCoderAlternativeRoute;
   InstallRoute: typeof InstallRoute;
   IosSimulatorRemoteRoute: typeof IosSimulatorRemoteRoute;
+  KeyboardRoute: typeof KeyboardRoute;
   LocalhostOnPhoneRoute: typeof LocalhostOnPhoneRoute;
   MacMiniServerRoute: typeof MacMiniServerRoute;
   McpAppsRoute: typeof McpAppsRoute;
   PrivacyRoute: typeof PrivacyRoute;
+  ReactVirtualListChatRoute: typeof ReactVirtualListChatRoute;
   RemoteDesktopRoute: typeof RemoteDesktopRoute;
   SelfHostingRoute: typeof SelfHostingRoute;
   SeveralComputersRoute: typeof SeveralComputersRoute;
@@ -484,6 +510,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof IosSimulatorRemoteRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/keyboard": {
+      id: "/keyboard";
+      path: "/keyboard";
+      fullPath: "/keyboard";
+      preLoaderRoute: typeof KeyboardRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/localhost-on-phone": {
       id: "/localhost-on-phone";
       path: "/localhost-on-phone";
@@ -510,6 +543,13 @@ declare module "@tanstack/react-router" {
       path: "/privacy";
       fullPath: "/privacy";
       preLoaderRoute: typeof PrivacyRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/react-virtual-list-chat": {
+      id: "/react-virtual-list-chat";
+      path: "/react-virtual-list-chat";
+      fullPath: "/react-virtual-list-chat";
+      preLoaderRoute: typeof ReactVirtualListChatRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/remote-desktop": {
@@ -575,10 +615,12 @@ const rootRouteChildren: RootRouteChildren = {
   HappyCoderAlternativeRoute: HappyCoderAlternativeRoute,
   InstallRoute: InstallRoute,
   IosSimulatorRemoteRoute: IosSimulatorRemoteRoute,
+  KeyboardRoute: KeyboardRoute,
   LocalhostOnPhoneRoute: LocalhostOnPhoneRoute,
   MacMiniServerRoute: MacMiniServerRoute,
   McpAppsRoute: McpAppsRoute,
   PrivacyRoute: PrivacyRoute,
+  ReactVirtualListChatRoute: ReactVirtualListChatRoute,
   RemoteDesktopRoute: RemoteDesktopRoute,
   SelfHostingRoute: SelfHostingRoute,
   SeveralComputersRoute: SeveralComputersRoute,

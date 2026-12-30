@@ -9,6 +9,7 @@ import {
   LOGIN_TABLE,
   MOST_BYTES,
   OwnAccounts,
+  PASSWORD_OFF_TABLE,
   Relay,
   relayHeaders,
 } from "@veynode/relay";
@@ -156,6 +157,6 @@ function openDatabase(file: string): Database {
   database.run("PRAGMA journal_mode = WAL");
   database.run("PRAGMA foreign_keys = ON");
   if (isNew) database.transaction(() => database.run(ACCOUNT_TABLES + DEVICE_TABLES))();
-  database.run(LOGIN_TABLE + ASK_TABLE);
+  database.run(LOGIN_TABLE + ASK_TABLE + PASSWORD_OFF_TABLE);
   return database;
 }

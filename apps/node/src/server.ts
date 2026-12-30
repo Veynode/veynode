@@ -1,5 +1,4 @@
 import {
-  type AgentInfo,
   BROWSES_SINCE,
   GATEWAY_BEFORE,
   type Bench,
@@ -7,33 +6,33 @@ import {
   engineOf,
   isLocalAddress,
   leaveOutIcons,
+  setNewerApart,
   LOCKED,
   type Method,
   type NodeMessage,
   type Notice,
-  packFrame,
   type ComputerPermission,
   type Params,
+  type ComputerForm,
   parseRequest,
   OLDEST_PROTOCOL,
   PROTOCOL_VERSION,
   readFrame,
   type Results,
   type SyncSince,
+  SETS_UP_SINCE,
+  type Setup,
   sandboxResponse,
   sandboxUrl,
-  tabOf,
   isOnScreen,
   tabOfTakeover,
-  type ToldIcons,
   serverKey,
   serverOfKey,
-  type SignInPage,
 } from "@veynode/protocol";
 import { AccountClient, type Stream } from "@veynode/link";
 
 import { Awake, type Hold } from "./acp/awake";
-import { configured, type Draft, Drafts } from "./acp/drafts";
+import { Drafts } from "./acp/drafts";
 import type { AgentKeeper } from "./acp/agent-keeper";
 import { agentsEnded } from "./acp/ending";
 import { Following } from "./acp/following";
@@ -41,42 +40,25 @@ import { History } from "./acp/history";
 import { IdleAgents } from "./acp/idle-agents";
 import type { KnownAgents } from "./acp/known-agents";
 import { LiveLog } from "./acp/live-log";
-import { callOf } from "./acp/outline";
-import { IN_TERMINAL, UNSEEN } from "./acp/own-sign-in";
-import { logAfter, logBefore, logFrom, pick } from "./acp/parts";
 import { toldState } from "./acp/session-state";
-import { partOf, pictureIn, withoutPictures } from "./acp/pictures";
+import { withoutPictures } from "./acp/pictures";
 import { lastMessage } from "./acp/last-words";
 import { RunningBoard } from "./acp/running";
 import { isNothing, Scheduled } from "./acp/scheduled";
+import type { AgentSession } from "./acp/session";
 import { Syncing } from "./acp/syncing";
 import { Sessions } from "./acp/sessions";
 import { InstalledApps } from "./bench/apps";
 import type { Desk } from "./bench/desk";
-import type { Desktop, LetGo } from "./bench/desktop";
+import type { Desktop } from "./bench/desktop";
 import { hasDesktop } from "./bench/displays";
 import { openSoundSettings } from "./bench/microphone-driver";
-import { news } from "./bench/news";
-import type { Watching } from "./bench/terminal";
 import type { TerminalClient } from "./bench/terminal-client";
-import { letToFront } from "./bench/web/front";
 import type { WebPages } from "./bench/web/pages";
-import { wslDistros } from "./bench/wsl";
-import { aboutOnDisk, listDisk, lookOnDisk, moveOnDisk, readPiece, renameOnDisk, walkDisk } from "./bench/disk";
-import { findOnDisk } from "./bench/disk-find";
-import { diskPlaces, whereDisks } from "./bench/disks";
-import { keepGone, returnKept, trashKept } from "./bench/trash";
-import { createFolder, listFolders } from "./folders";
 import { Computer } from "./mcp/computer";
-import {
-  type AccessHolder,
-  diskAccess,
-  missingFor,
-  openPermissions,
-  openSettings,
-  type PermissionHolder,
-} from "./mcp/computer-permissions";
+import { type AccessHolder, missingFor, openPermissions, type PermissionHolder } from "./mcp/computer-permissions";
 import type { McpConfigStore } from "./mcp/config";
+import { installedEditors, openInEditor } from "./bench/editors";
 import { McpEntry } from "./mcp/entry";
 import { ForOthers } from "./mcp/for-others";
 import { Marketplace } from "./mcp/marketplace";
@@ -85,71 +67,40 @@ import { ServersForOthers } from "./mcp/servers-for-others";
 import { FrontWindow } from "./mcp/front-window";
 import { McpServers, type OwnPrograms } from "./mcp/servers";
 import { SignInTabs } from "./mcp/sign-in-tabs";
-import { isWindows, responsibleProgram, toAllow } from "./programs";
-import { type Copy, Copying } from "./server/copying";
+import { responsibleProgram, toAllow } from "./programs";
+import { agentAnswers } from "./server/answers/agents";
+import { type Answers, done } from "./server/answers/answer";
+import { FileAnswers } from "./server/answers/files";
+import { screenAnswers } from "./server/answers/screens";
+import { sessionAnswers } from "./server/answers/sessions";
+import { type Browser, send, type Socket, SYSTEM } from "./server/socket";
+import { Copying } from "./server/copying";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { dial } from "./server/dial";
 import { giveLocalhost, Localhosts } from "./server/localhosts";
-import { Given } from "./server/given";
 import { Notices } from "./server/notices";
 import { type NoticeProgram, SystemNotices } from "./server/system-notices";
 import { isPushService, MOST_PUSHED, pushed, pushTo } from "./server/push";
+import { GivingProjects } from "./server/giving-projects";
 import { Moving } from "./server/moving";
+import { type Machine, SettingUp } from "./server/setting-up";
 import { Others } from "./server/others";
-import { projectOf, sameProject } from "./server/projects";
 import { RelayLine } from "./server/relay-line";
-import type { AppPageOpen } from "./mcp/open-apps";
 import { Tray } from "./server/tray";
 import { type Updater, Updates } from "./server/updates";
 import { webApp } from "./server/web";
 import { windowFor } from "./server/window-for";
 import type { AccountStore } from "./store/account-store";
 import type { ConfigStore } from "./store/config";
+import { EditorThemes } from "./store/editor-themes";
 import type { FolderIconStore } from "./store/folder-icons";
 import { answerTo, keySaid, linkHeaders } from "./store/link-key";
 import type { PushBrowser, PushStore } from "./store/push-store";
+import { KeptCopies } from "./store/kept-copies";
 import type { ScheduledStore } from "./store/scheduled-store";
 import type { SessionStore } from "./store/session-store";
 import type { SuggestedApps } from "./store/suggested-apps";
 
-/** What one browser has open, the terminals by channel, and the session it is about to start. */
-type Browser = {
-  /** Since when. */
-  open: Map<string, number>;
-  /** Of those, whose log it does without: see `session/pause`. */
-  paused: Set<string>;
-  channels: Map<number, Watching>;
-  draft?: Draft;
-  /** What it looks for in the chats. */
-  search?: AbortController | undefined;
-  /** The same in one chat, by its id: a side chat may be searched beside its own. */
-  finds?: Map<string, AbortController>;
-  /** It is not on this computer, but on another one, whose node serves the sandbox to it at this port. 0: none does. */
-  remote?: { port: number; device: string };
-  /** The icons it was told, on another computer. */
-  icons?: ToldIcons | undefined;
-  /** The window of another computer wants to hear of the chats on this connection: see `notices/set`. */
-  notices?: { done: boolean } | undefined;
-  /** See `notices/attend`. */
-  attendedAt?: number | undefined;
-  /** The same, also once they have left it. */
-  usedAt?: number | undefined;
-  /** The chat whose pages it has itself: see `web/host`. */
-  hosts?: string | undefined;
-  /** All that comes as bytes from this node is for that: see `localhost/give`. */
-  tunnel?: Awaited<ReturnType<typeof giveLocalhost>> | undefined;
-  /** It has Apps open that have tools in themselves: see `app/tools`. */
-  page?: AppPageOpen | undefined;
-};
-/** A browser's socket here, or its stream from another computer. */
-type Socket = {
-  data: Browser;
-  /** `packs`, `mayWait`: as with a `Stream`. On this computer nothing is packed, and nothing waits. */
-  send(message: string | Uint8Array, packs?: boolean, mayWait?: boolean): unknown;
-  close(code?: number, reason?: string): void;
-  /** Sends something long, which the rest may overtake. Not needed on this computer. */
-  aside?: (message: string) => void;
-};
 /**
  * `to`: the computer a browser here wants to see. What it says then goes there as it is. `isLocked`: it did not say the
  * key.
@@ -158,18 +109,14 @@ type Local = Browser & { to?: string; stream?: Stream | undefined; isLocked: boo
 
 /** A prompt may have pictures and files in it: 40 MB as the composer counts, and a third more on the way. */
 const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
-/** What screen-relay writes at the sixth byte of a message with sound. */
-const DESKTOP_SOUND = 8;
-const SYSTEM = isWindows ? "windows" : process.platform === "darwin" ? "mac" : "linux";
-
-/** So long after a piece of a file this computer still stays awake for the next one. */
-const GIVES_MS = 60_000;
 
 const DAY_MS = 86_400_000;
 /** How long ago a session of an agent may have been used to be among the chats. */
 const SYNCED_MS: Record<SyncSince, number> = { week: 7 * DAY_MS, month: 30 * DAY_MS, all: Infinity };
 
 export type ServerOptions = {
+  /** Another home folder, room and Git than those of this computer, in a test. */
+  machine?: Partial<Machine> | undefined;
   port: number;
   /** The pages that may connect. Whoever connects can run programs here, so there is no "any". */
   origins: string[];
@@ -213,6 +160,8 @@ export type ServerOptions = {
   access?: AccessHolder | undefined;
   /** Holds off this computer's sleep, when `config.preventSleep` says so. Undefined: nothing here can. */
   holdOffSleep?: Hold | undefined;
+  /** What kind of computer this is. */
+  form?: ComputerForm | undefined;
   account: AccountStore;
   /** The address of the gateway for whoever names none. */
   gateway: string;
@@ -273,7 +222,6 @@ export function serve(options: ServerOptions) {
     config,
   } = options;
   const sockets = new Set<Socket>();
-  const send = (socket: Socket, message: NodeMessage) => void socket.send(JSON.stringify(message));
   const toAll = (message: NodeMessage) => sockets.forEach((socket) => send(socket, message));
   const isOpen = (sessionId: string) => (socket: Socket) => socket.data.open.has(sessionId);
   /** Whoever wants its log now: see `session/pause`. */
@@ -284,10 +232,14 @@ export function serve(options: ServerOptions) {
   const toOpen = (sessionId: string, message: NodeMessage) =>
     [...sockets].filter(isOpen(sessionId)).forEach((socket) => send(socket, message));
 
-  const benchFor = ({ data: { icons } }: Socket, bench: Bench) => (icons ? leaveOutIcons(bench, icons) : bench);
+  const benchFor = ({ data: { icons } }: Socket, bench: Bench) => {
+    const told = setNewerApart(bench);
+    return icons ? leaveOutIcons(told, icons) : told;
+  };
 
   const servers = new McpServers(mcpServers, config, ownPrograms);
   const marketplace = new Marketplace();
+  const themes = new EditorThemes(store.home);
   servers.onChange((which) =>
     toAll(
       which === "own"
@@ -369,66 +321,8 @@ export function serve(options: ServerOptions) {
     },
     onChange: (copies) => toAll({ event: "copies", copies }),
     stayAwake: (id, atWork) => awake.set(`copy ${id}`, atWork),
+    kept: new KeptCopies(store.home),
   });
-  /** The copies of files that only a page has. */
-  const givenOf = new Map<string, Given>();
-  const connectGiven = (one: Given, channel: number, socket: Socket) => {
-    const { hear: type, lost: leave } = one.connect((want) => send(socket, { event: "file_wanted", channel, want }));
-    socket.data.channels.get(channel)?.leave();
-    socket.data.channels.set(channel, { type, leave, resize: () => {}, ack: () => {} });
-  };
-  const beginCopy = async (params: Params<"disk/copy">, socket: Socket): Promise<{ same: string[] }> => {
-    const { id, from } = params;
-    if (typeof from !== "object") return await copying.begin(params as Copy);
-    // Asked for once more, as the connection went before the answer.
-    if (givenOf.has(id)) return { same: [] };
-    const one = new Given(from.items);
-    givenOf.set(id, one);
-    connectGiven(one, from.channel, socket);
-    try {
-      return await copying.begin({ ...params, from: one });
-    } finally {
-      void copying.isThere(id).then(() => givenOf.delete(id));
-    }
-  };
-  /** An app took files that were let go over it. Those that are not here yet come to where it wants them. */
-  const bring = async (
-    { took, folder, settle }: LetGo,
-    copy: Params<"desktop/let_go">["copy"],
-    socket: Socket,
-  ): Promise<{ took: boolean; comes: boolean }> => {
-    if (folder === undefined || !copy) return { took, comes: false };
-    try {
-      await beginCopy({ ...copy, to: { folder }, same: "both" }, socket);
-    } catch (error) {
-      settle(false);
-      throw error;
-    }
-    void copying.isThere(copy.id).then(settle);
-    return { took, comes: true };
-  };
-  /** Another computer gets files from here, and says nothing when it has them all. */
-  let given: Timer | undefined;
-  const staysForGiving = () => {
-    clearTimeout(given);
-    awake.set("gives files", true);
-    given = setTimeout(() => {
-      given = undefined;
-      awake.set("gives files", false);
-    }, GIVES_MS).unref();
-  };
-  let moves = 0;
-  const moveFiles = async ({ id, paths, to, same }: Params<"disk/move">) => {
-    // Asked for once more, as the connection went before the answer.
-    if (copying.has(id)) return { same: [], made: [], comes: true as const };
-    awake.set("moves files", ++moves > 0);
-    try {
-      const { replaced, ...moved } = await moveOnDisk(paths, to, same, (move) => copying.move(id, move));
-      return { ...moved, ...(replaced.length > 0 && { replaced: keepGone(id, replaced) }) };
-    } finally {
-      awake.set("moves files", --moves > 0);
-    }
-  };
   const othersNow = () => others.all(name());
   const localhosts = new Localhosts({
     open: (id) => devices.open(id, server.port!),
@@ -637,6 +531,7 @@ export function serve(options: ServerOptions) {
   let tray: Tray | undefined;
   /** Not there while the sessions are read: it looks at them itself then. */
   let moving: Moving | undefined;
+  let settingUp: SettingUp | undefined;
   const sessions = new Sessions(
     {
       agents,
@@ -704,6 +599,8 @@ export function serve(options: ServerOptions) {
         notices.forget(sessionId);
         running.forget(sessionId);
         toAll({ event: "session_removed", sessionId });
+        // Not while the sessions are being read.
+        settingUp?.keepFor(new Set(sessions.settingUp().map(({ setup }) => setup)));
       },
     },
   );
@@ -730,6 +627,37 @@ export function serve(options: ServerOptions) {
           : `Goes on at ${computer} now. You can close ${name()}.`,
       }),
   });
+
+  const giving = new GivingProjects(store.home, (id, atWork) => awake.set(`gives ${id}`, atWork));
+  const setting = new SettingUp({
+    home: store.home,
+    machine: options.machine,
+    nameOf: (id) => devices.list().find((one) => one.id === id)?.name ?? "that computer",
+    isOnline: (id) => devices.list().some((one) => one.id === id && one.online),
+    ask: (device, method, params) => others.ask(device, SETS_UP_SINCE, method, params),
+    piece: (device, piece) => others.askBytes(device, SETS_UP_SINCE, "disk/piece", piece),
+    stayAwake: (id, atWork) => awake.set(`setup ${id}`, atWork),
+    onChange: (setup) => {
+      for (const { chat, setup: id } of sessions.settingUp())
+        if (id === setup.id) {
+          const was = chat.session.settingUp?.is;
+          chat.setUp(setup);
+          tellOfSetup(chat, setup, was);
+        }
+    },
+  });
+  /** Who has left hears that it is there, unless its agent says something itself then, and what it waits for. */
+  function tellOfSetup({ session }: AgentSession, { project, is, why }: Setup, was: string | undefined): void {
+    if (was === is || (is !== "failed" && (is !== "done" || session.status !== "idle"))) return;
+    const isFixable = why?.kind === "install";
+    const body =
+      is === "done"
+        ? `${project} is ready on ${name()}.`
+        : isFixable
+          ? `${project} is on ${name()}, but its dependencies could not be installed.`
+          : `${project} could not be set up on ${name()}.`;
+    notices.came(session.id, { sessionId: session.id, title: session.title || project, body });
+  }
 
   sessions.adoptRuns((task) => scheduled.find(task) !== undefined);
   scheduled.start();
@@ -763,9 +691,21 @@ export function serve(options: ServerOptions) {
       localhosts.keep(devices.list().map(({ id }) => id));
       toolsMayChange();
       mover.look();
+      setting.look();
     },
     onOff: confirm,
   });
+  // As it was when the node stopped: one may have ended, or its chat be gone, without the other having heard.
+  for (const { chat, setup } of sessions.settingUp()) {
+    const { state } = chat;
+    const lost = { kind: "other", words: "What was here of it is gone. Start a new chat." } as const;
+    const now = setting.get(setup) ?? (state.setup?.is === "done" ? state.setup : undefined);
+    if (now ?? state.setup) chat.setUp(now ?? { ...state.setup!, is: "failed", why: lost });
+  }
+  setting.keepFor(new Set(sessions.settingUp().map(({ setup }) => setup)));
+  settingUp = setting;
+  setting.start();
+  copying.goOn(devices.listed);
   // Not before: it asks which of them are there.
   moving = mover;
   mover.look();
@@ -845,6 +785,18 @@ export function serve(options: ServerOptions) {
   pages.around = config.get.bind(config);
   let { taskbar, folderMenu } = config.get();
 
+  const files = new FileAnswers({
+    sessions,
+    copying,
+    awake,
+    giving,
+    setting,
+    desktop,
+    folderIcons,
+    access: options.access,
+    sockets,
+    toAll,
+  });
   const updates =
     options.updater &&
     new Updates({
@@ -867,8 +819,9 @@ export function serve(options: ServerOptions) {
         serversForOthers.isAtWork ||
         copying.isAtWork ||
         mover.isAtWork ||
-        moves > 0 ||
-        given !== undefined,
+        setting.isAtWork ||
+        giving.isAtWork ||
+        files.isAtWork,
       endsToo: options.updater.endsAll ? async () => sessions.withTerminals(await options.terminals.busy()) : undefined,
       tell: (update) => toAll({ event: "update", update }),
     });
@@ -913,477 +866,12 @@ export function serve(options: ServerOptions) {
 
   const cancel = async (sessionId: string) => await sessions.withAgent(sessionId).cancel("stop");
 
-  let listing: Promise<AgentInfo[]> | undefined;
-  /** One changed: who asks from now on is not to hear what was so before. */
-  const changesAgent = async <T>(doing: Promise<T>): Promise<T> => await doing.finally(() => (listing = undefined));
-  const done = async (doing: Promise<void>) => {
-    await doing;
-    return null;
-  };
-
   /** What this computer answers, by request. A request without a row, or with another one's answer, is a type error. */
-  const answers: { [M in Method]: (params: Params<M>, socket: Socket) => Results[M] | Promise<Results[M]> } = {
-    "agent/list": async ({ quick }) => {
-      if (quick) return await agents.list(true);
-      // Whoever asks meanwhile gets the same answer.
-      if (listing) return await listing;
-      const now = agents.list().finally(() => {
-        if (listing === now) listing = undefined;
-      });
-      listing = now;
-      return await now;
-    },
-    "agent/store": () => agents.store(),
-    "agent/size": ({ id }) => agents.size(id),
-    "agent/install": async ({ id, inTerminal }) => {
-      const line = agents.find(id)?.install;
-      if (inTerminal && line !== undefined) return sessions.install(id, line);
-      await changesAgent(agents.install(id));
-      return null;
-    },
-    "agent/update": async ({ id }) => {
-      await changesAgent(sessions.update(id));
-      return null;
-    },
-    "agent/add": async (params) => {
-      await changesAgent(agents.add(params));
-      return null;
-    },
-    "agent/remove": ({ id }) => {
-      agents.remove(id);
-      listing = undefined;
-      return null;
-    },
-    "agent/sign_ins": ({ id }) => agents.signIns(id),
-    "agent/sign_in": async ({ id, way, keys, attempt = "", goesOn }, socket) => {
-      const isAway = socket.data.remote !== undefined;
-      const onPage = (page: SignInPage) => send(socket, { event: "agent_sign_in", agent: id, ...page });
-      if (goesOn) {
-        await changesAgent(agents.going.join(id, attempt, onPage));
-        return null;
-      }
-      const isAdded = agents.find(id)?.isAdded;
-      if (way === undefined || (way === IN_TERMINAL && !isAdded)) {
-        agents.going.stop(id);
-        return sessions.signInWithItself(id, isAway);
-      }
-      if (way === UNSEEN && !isAdded) {
-        await changesAgent(sessions.signInUnseen(id, isAway, attempt, onPage));
-        return null;
-      }
-      const line = await changesAgent(agents.signIn(id, way, onPage, keys, attempt));
-      return line === null ? null : sessions.signIn(id, line);
-    },
-    "agent/sign_in_code": ({ id, code }) => {
-      agents.going.give(id, code);
-      return null;
-    },
-    "agent/sign_in_stop": ({ id }) => {
-      agents.going.stop(id);
-      return null;
-    },
-    "session/create": (params, { data }) => {
-      const session =
-        drafts.take(params) ??
-        sessions.create(params.agent, params.cwd, Object.entries(params.config), { folders: params.folders });
-      sessions.dropDraft(data.draft?.id);
-      data.draft = { id: session.id, params };
-      return session;
-    },
-    "session/open": async (params, { data }) => {
-      const unread = sessions.unread(params.sessionId);
-      if (unread) await following.fill(unread);
-      const session = sessions.get(params.sessionId);
-      // This page gets it with the answer, the others before.
-      live.flush(params.sessionId);
-      if (!data.open.has(params.sessionId)) data.open.set(params.sessionId, Date.now());
-      data.paused.delete(params.sessionId);
-      notices.look();
-      const { events, earlier } = logAfter(session.written, params);
-      const state = { ...toldState(session.state), allowed: session.allowed };
-      return { state, events: withoutPictures(events, session), earlier };
-    },
-    "session/earlier": (params) => {
-      const session = sessions.get(params.sessionId);
-      const { events, earlier } = logBefore(session.written, params.before);
-      return { events: withoutPictures(events, session), earlier };
-    },
-    "session/later": ({ sessionId, from }) => {
-      // It is up to date with this answer: what it has in it does not come once more.
-      live.flush(sessionId);
-      const session = sessions.get(sessionId);
-      const { events, later } = logFrom(session.written, from);
-      return { events: withoutPictures(events, session), later };
-    },
-    "session/pick": (params) => {
-      const session = sessions.get(params.sessionId);
-      return withoutPictures(pick(session.events, params), session);
-    },
-    "session/picture": async ({ sessionId, name, channel, ...which }, socket) => {
-      const { events, state } = sessions.get(sessionId);
-      const { part, ...picture } = await partOf(
-        pictureIn(events, [...state.queue, ...(state.later ?? [])], name),
-        which,
-      );
-      socket.send(packFrame(channel, part));
-      return picture;
-    },
-    "session/search": (params, { data }) => {
-      data.search?.abort();
-      data.search = new AbortController();
-      return sessions.search(params, data.search.signal);
-    },
-    "session/find": async (params, { data }) => {
-      const finds = (data.finds ??= new Map());
-      const find = new AbortController();
-      finds.get(params.sessionId)?.abort();
-      finds.set(params.sessionId, find);
-      try {
-        return await sessions.withAgent(params.sessionId).findSaid(params, find.signal);
-      } finally {
-        if (finds.get(params.sessionId) === find) finds.delete(params.sessionId);
-      }
-    },
-    "session/call": (params) => {
-      const session = sessions.get(params.sessionId);
-      return withoutPictures(callOf(session.events, params.toolCallId), session);
-    },
-    "session/leave": (params, { data }) => {
-      notices.leave(data, params.sessionId);
-      data.open.delete(params.sessionId);
-      data.paused.delete(params.sessionId);
-      notices.look();
-      return null;
-    },
-    "session/pause": ({ sessionId }, { data }) => {
-      if (data.open.has(sessionId)) data.paused.add(sessionId);
-      return null;
-    },
-    "session/prompt": ({ sessionId, prompt, id, first }, { data }) => {
-      const session = sessions.withAgent(sessionId);
-      if (first && !session.hasHeard(id) && !drafts.claim(sessionId, data.draft?.id))
-        throw new Error("This chat was begun from somewhere else");
-      session.adopt();
-      session.prompt(prompt, id);
-      return null;
-    },
-    "session/send_later": ({ sessionId, prompt, id, at }) => {
-      const session = sessions.withAgent(sessionId);
-      session.adopt();
-      session.promptLater(prompt, id, at);
-      return null;
-    },
-    "session/unqueue": (params) => sessions.withAgent(params.sessionId).unqueue(params.promptId, params.again),
-    "session/sent": ({ sessionId, seq }) => sessions.withAgent(sessionId).sent(seq),
-    "session/edit": ({ sessionId, seq, prompt, id }) => {
-      const session = sessions.withAgent(sessionId);
-      session.adopt();
-      session.edit(seq, prompt, id);
-      return null;
-    },
-    "session/branch": ({ sessionId, seq }) => sessions.branch(sessionId, seq),
-    "session/move": async (params) => await mover.move(params),
-    "session/move_when_done": async (params) => {
-      await mover.plan(params);
-      return null;
-    },
-    "session/move_back": async (params) => await mover.moveBack(params),
-    "session/stay": ({ sessionId }) => {
-      mover.stay(sessionId);
-      return null;
-    },
-    "session/places": async (params) => await mover.places(params),
-    "session/find_copy": async (params) => await mover.findCopy(params),
-    "session/take": async (params) => await mover.take(params),
-    "session/taken": async ({ move }) => await mover.taken(move),
-    "session/cancel": async ({ sessionId, stay }) => {
-      await sessions.withAgent(sessionId).cancel(stay ? "stop" : "send");
-      return null;
-    },
-    "session/shell": async ({ sessionId, command }) => {
-      const session = sessions.withAgent(sessionId);
-      session.adopt();
-      await session.runShell(command);
-      return null;
-    },
-    "session/prompts": ({ sessionId }) => sessions.promptsFor(sessionId),
-    "session/retry": async (params) => {
-      await sessions.withAgent(params.sessionId).retry();
-      return null;
-    },
-    "session/go_on": (params) => {
-      sessions.withAgent(params.sessionId).goOnAfterLimit(params.on);
-      return null;
-    },
-    "session/stop_task": async (params) => {
-      await sessions.withAgent(params.sessionId).stopTask(params.taskId);
-      return null;
-    },
-    "session/goal": async (params) => {
-      await sessions.withAgent(params.sessionId).controlGoal(params.action);
-      return null;
-    },
-    "session/folders": (params) => {
-      sessions.setFolders(params.sessionId, params.folders);
-      return null;
-    },
-    "session/see_tasks": async (params) => {
-      sessions.withAgent(params.sessionId).seeTasks();
-      return null;
-    },
-    "session/answer": (params) => {
-      sessions.get(params.sessionId).answer(params.requestId, params.answer);
-      return null;
-    },
-    "session/disallow": ({ sessionId, id }) => {
-      sessions.get(sessionId).disallow(id);
-      return null;
-    },
-    "session/run": ({ sessionId, requestId }) => {
-      sessions.withAgent(sessionId).runCommand(requestId);
-      return null;
-    },
-    "session/secret": async ({ sessionId, requestId, secret }) => {
-      await sessions.withAgent(sessionId).giveSecret(requestId, secret);
-      return null;
-    },
-    "session/configure": async (params, { data }) => {
-      await sessions.configure(params.sessionId, params.configId, params.value);
-      if (data.draft?.id === params.sessionId) data.draft = configured(data.draft, params);
-      return null;
-    },
-    "session/agent": (params) => {
-      sessions.changeAgent(params.sessionId, params.agent);
-      return null;
-    },
-    "session/rename": (params) => {
-      sessions.get(params.sessionId).rename(params.title);
-      return null;
-    },
-    "session/suggest_title": async (params) => {
-      return await sessions.withAgent(params.sessionId).suggestTitle();
-    },
-    "session/archive": (params) => {
-      sessions.archive(params.sessionId, params.archived);
-      return null;
-    },
-    "session/pin": (params) => {
-      sessions.get(params.sessionId).pin(params.pinned);
-      return null;
-    },
-    "session/icon": (params) => {
-      sessions.get(params.sessionId).setIcon(params.icon);
-      return null;
-    },
-    "session/context": async (params) => {
-      // Awaited here: Bun takes one that fails at once for an error nobody handles.
-      return await sessions.withAgent(params.sessionId).context();
-    },
-    "session/quota": async (params) => {
-      return await sessions.withAgent(params.sessionId).quota(params.wake);
-    },
-    "session/remove": (params) => {
-      sessions.remove(params.sessionId);
-      return null;
-    },
-    "history/list": async (params) => {
-      const { agent, query, limit } = params;
-      return await history.list(agent, query, limit, (id) => sessions.of(agent, id) !== undefined);
-    },
-    "history/import": async (params) => {
-      const { agent, id } = params;
-      return sessions.of(agent, id) ?? sessions.add(agent, await history.read(agent, id));
-    },
-    "bench/open": async (params, { data }) => {
-      const id = await sessions.openTab(params, data.remote !== undefined);
-      // It may be one that the agent has opened before.
-      sessions.get(params.sessionId).bench.keep(id);
-      return id;
-    },
-    "bench/close": (params) => {
-      sessions.get(params.sessionId).bench.close(params.tabIds);
-      return null;
-    },
-    "bench/move": (params) => {
-      const { bench } = sessions.get(params.sessionId);
-      bench.move(params.tabId, params.to);
-      bench.keep(params.tabId);
-      return null;
-    },
-    "bench/keep": (params) => {
-      sessions.get(params.sessionId).bench.keep(params.tabId);
-      return null;
-    },
-    "bench/go": ({ sessionId, tabId, path, of }) => {
-      sessions.get(sessionId).bench.go(tabId, path, of);
-      return null;
-    },
-    "bench/send": (params) => sessions.sendTab(params.sessionId, params.tabId, params.to),
-    "bench/reopen": (params) => sessions.get(params.sessionId).bench.reopen(params.tabId),
-    "terminal/create": ({ agent, cwd, wsl }) =>
-      wsl === undefined ? sessions.createTerminal(agent, cwd) : sessions.createWslTerminal(wsl, cwd),
-    "terminal/wsl": async () => ({ distros: await wslDistros() }),
-    "terminal/open": async (params, socket) => {
-      const { data } = socket;
-      const { channel, after, cols, rows } = params;
-      const terminal = sessions.get(params.sessionId).terminals.get(params.tabId);
-      const { watching, opened } = terminal.watch(
-        after,
-        { cols, rows },
-        (output) => void socket.send(packFrame(channel, output), true),
-      );
-      data.channels.get(channel)?.leave();
-      data.channels.set(channel, watching);
-      await opened;
-      return null;
-    },
-    "terminal/resize": (params, { data }) => {
-      data.channels.get(params.channel)?.resize({ cols: params.cols, rows: params.rows });
-      return null;
-    },
-    "terminal/install": async ({ sessionId }) => {
-      await sessions.runInstall(sessionId);
-      return null;
-    },
-    "terminal/restart": async (params) => {
-      await sessions.get(params.sessionId).terminals.get(params.tabId).restart();
-      return null;
-    },
-    "desktop/open": async (params, socket) => {
-      const { data } = socket;
-      const { channel, control, comesBack, sound, display } = params;
-      const { watching, opened } = desktop.watch(
-        control,
-        {
-          // Its sound comes in 50 pieces a second, which may go along with the pictures.
-          send: (message) => void socket.send(packFrame(channel, message), false, message[5] === DESKTOP_SOUND),
-          closed: (taken) => send(socket, { event: "desktop_closed", channel, taken }),
-        },
-        { sound, display, comesBack, after: data.channels.get(channel) },
-      );
-      data.channels.get(channel)?.leave();
-      data.channels.set(channel, watching);
-      return { ...(await opened), system: SYSTEM };
-    },
-    "desktop/clipboard": async (params, { data }) => {
-      const watching = data.channels.get(params.channel);
-      if (!watching) throw new Error("The desktop is not open any more");
-      return await desktop.clipboard(watching, params.text);
-    },
-    "desktop/carry": async ({ channel, files, at }, { data }) => {
-      const watching = data.channels.get(channel);
-      if (!watching) throw new Error("The desktop is not open any more");
-      return await desktop.carry(watching, files, at);
-    },
-    "desktop/let_go": async ({ channel, at, copy }, socket) => {
-      const { data } = socket;
-      const watching = data.channels.get(channel);
-      if (!watching) return { took: false, comes: false };
-      return await bring(await desktop.letGo(watching, at), copy, socket);
-    },
-    "desktop/take": async ({ channel, at }, { data }) => {
-      const watching = data.channels.get(channel);
-      if (!watching) throw new Error("The desktop is not open any more");
-      return await desktop.take(watching, at);
-    },
-    "desktop/windows": () => desktop.windows(),
-    "desktop/capture": ({ window }) => desktop.capture(window),
-    "web/open": async (params, socket) => {
-      const { channel, tabId, here, wanted } = params;
-      if (!sessions.get(params.sessionId).bench.all.some(({ id, kind }) => id === tabOf(tabId) && kind === "web"))
-        throw new Error("This tab is closed");
-      const { watching, opened } = pages.open(
-        tabId,
-        here !== undefined,
-        {
-          send: (kind, payload) => void socket.send(packFrame(channel, Buffer.concat([Buffer.of(kind), payload]))),
-          closed: (taken, why) => send(socket, { event: "web_closed", channel, taken, why }),
-        },
-        // On another computer it is one of a window there.
-        socket.data.remote ? undefined : here,
-        wanted,
-      );
-      socket.data.channels.get(channel)?.leave();
-      socket.data.channels.set(channel, watching);
-      return await opened;
-    },
-    "web/host": ({ sessionId }, { data }) => {
-      data.hosts = data.remote ? undefined : (sessionId ?? undefined);
-      // They have just opened it, and it says only later that they use it.
-      data.usedAt ??= Date.now();
-      return null;
-    },
-    "web/watch": async ({ sessionId, tabId, channel, width, height, form }, socket) => {
-      const { data } = socket;
-      if (!sessions.get(sessionId).bench.all.some(({ id, kind }) => id === tabId && kind === "web"))
-        throw new Error("This tab is closed");
-      const { watching, opened } = pages.watch(
-        tabId,
-        { width, height },
-        {
-          send: (kind, payload) => void socket.send(packFrame(channel, Buffer.concat([Buffer.of(kind), payload]))),
-          closed: (taken, why) => send(socket, { event: "web_closed", channel, taken, why }),
-        },
-        form !== undefined,
-      );
-      data.channels.get(channel)?.leave();
-      data.channels.set(channel, watching);
-      await opened;
-      return null;
-    },
-    "web/moved": ({ sessionId, tabId, url, title }) => {
-      sessions.get(sessionId).bench.moveWeb(tabId, url, title);
-      return null;
-    },
-    "web/size": ({ sessionId, tabId, size }) => {
-      if (sessions.get(sessionId).bench.all.some(({ id }) => id === tabId)) pages.keepSize(tabId, size);
-      return null;
-    },
-    "web/icon": ({ sessionId, tabId, icon }) => {
-      sessions.get(sessionId).bench.setIcon(tabId, icon);
-      return null;
-    },
-    "web/install": async () => {
-      await pages.install();
-      return null;
-    },
-    "web/uninstall": async () => {
-      await pages.uninstall();
-      return null;
-    },
-    "web/clear": async () => {
-      await pages.clear();
-      return null;
-    },
-    "web/sites": async () => ({ sites: await pages.sites() }),
-    "web/sign_out": async ({ site }) => {
-      await pages.signOut(site);
-      return null;
-    },
-    "web/link": async ({ on }) => {
-      await pages.link(on);
-      return null;
-    },
-    "window/open": async ({ notice }) => {
-      // Also for the app in it, once the person is done in their browser.
-      letToFront();
-      await pages.openWindow(notice);
-      return null;
-    },
-    "window/place": ({ on }) => done(pages.place(on)),
-    "desktop/picture": () => desktop.picture(),
-    "desktop/apps": () => apps.list(),
-    "agent/named": () => sessions.namedForPage(),
-    "desktop/app_icon": ({ id }) => apps.icon(id),
-    "channel/ack": (params, { data }) => {
-      data.channels.get(params.channel)?.ack(params.bytes);
-      return null;
-    },
-    "channel/close": (params, { data }) => {
-      data.channels.get(params.channel)?.leave();
-      data.channels.delete(params.channel);
-      return null;
-    },
+  const answers: Answers = {
+    ...agentAnswers({ agents, sessions }),
+    ...sessionAnswers({ sessions, drafts, live, notices, following, setting, mover, history }),
+    ...screenAnswers({ sessions, desktop, pages, apps, files }),
+    ...files.answers,
     "app/open": async (params, { data }) => {
       const { server: its, view } = await sessions.get(params.sessionId).apps.view(params.appId);
       const { html, csp, mayCopy = false, wantsMicrophone = false, isLarge } = view;
@@ -1435,6 +923,10 @@ export function serve(options: ServerOptions) {
       openPermissions([params.permission, ...missing.filter((one) => one !== params.permission)], options.holder);
       return null;
     },
+    "editor/themes": () => themes.list(),
+    "editor/theme": ({ name }) => themes.read(name),
+    "editor/programs": () => installedEditors(),
+    "editor/open": ({ id, path }) => done(openInEditor(id, path)),
     "microphone/status": async () => (await desktop.voice?.look()) ?? null,
     "microphone/change": async ({ step }) => (await desktop.voice?.change(step)) ?? null,
     "microphone/settings": async () => {
@@ -1459,17 +951,6 @@ export function serve(options: ServerOptions) {
       data.tunnel = tunnel;
       // It is no page, and hears of nothing else.
       sockets.delete(socket);
-      return null;
-    },
-    "disk/status": () => diskAccess(options.access),
-    "disk/settings": ({ only }) => {
-      if (only) openSettings(only);
-      else openPermissions(["full_disk"], options.access);
-      return null;
-    },
-    "disk/restart": () => {
-      if (!options.access) throw new Error("Start it again in a terminal there: vn restart");
-      options.access.restart();
       return null;
     },
     "computer_use/stop": async ({ sessionId: one }) => {
@@ -1566,98 +1047,13 @@ export function serve(options: ServerOptions) {
     "account/change_password": (params) => done(account.changePassword(params)),
     "account/set_password": (params) => done(account.setPassword(params)),
     "account/recovery_code": (params) => account.recoveryCode(params),
+    "account/password_off": (params) => account.turnPasswordOff(params),
     "account/remove_device": (params) => done(account.removeDevice(params)),
     "account/remove_passkey": (params) => done(account.removePasskey(params)),
     "account/providers": () => account.providers(),
     "account/disconnect": (params) => done(account.disconnect(params)),
     "account/sign_out": () => done(account.signOut()),
     "account/delete": (params) => account.delete(params),
-    "file/read": ({ sessionId, ...file }, socket) =>
-      news({
-        look: () => sessions.get(sessionId).readFile(file),
-        isWanted: () => sockets.has(socket),
-        where: () => sessions.get(sessionId).whereFile(file.path),
-        follows: `${sessionId} ${file.path}`,
-        known: file.known,
-      }),
-    "file/part": async ({ sessionId, channel, ...which }, socket) => {
-      socket.send(packFrame(channel, await sessions.get(sessionId).readPart(which)));
-      return null;
-    },
-    "file/write": ({ sessionId, ...file }) => sessions.get(sessionId).writeFile(file),
-    "file/list": ({ sessionId, folders, known }, socket) =>
-      news({
-        look: sessions.get(sessionId).listFiles(folders, known),
-        isWanted: () => sockets.has(socket),
-        where: () => sessions.get(sessionId).whereListed(folders),
-        follows: [sessionId, ...folders].join("\n"),
-        known,
-      }),
-    "file/find": (params) => sessions.get(params.sessionId).findFiles(params.text),
-    "file/where": (params) => sessions.get(params.sessionId).whereIs(params.path),
-    "disk/places": ({ known }, socket) =>
-      news({
-        look: () => diskPlaces(known),
-        isWanted: () => sockets.has(socket),
-        where: whereDisks,
-        follows: "disk places",
-        known,
-      }),
-    "disk/look": ({ path, within }) => lookOnDisk(path, within),
-    "disk/about": ({ path }) => aboutOnDisk(path),
-    "disk/list": ({ path, known }, socket) =>
-      news({
-        look: () => listDisk(path, known),
-        isWanted: () => sockets.has(socket),
-        where: async () => ({ folders: [path] }),
-        follows: `disk ${path}`,
-        known,
-      }),
-    "disk/find": ({ text, again }) => findOnDisk(text, { again }),
-    "disk/rename": ({ path, name }) => renameOnDisk(path, name),
-    "disk/trash": ({ id, paths }) => trashKept(id, paths),
-    "disk/put_back": ({ id }) => done(returnKept(id)),
-    "disk/move": moveFiles,
-    "disk/copy": beginCopy,
-    "disk/drag_soon": () => {
-      desktop.dragSoon();
-      return null;
-    },
-    "disk/drag_out": async ({ files, copy }, socket) => {
-      const { lifted, ...landed } = await desktop.dragOut(files);
-      return { lifted, ...(await bring(landed, copy, socket)) };
-    },
-    "disk/drag_back": ({ isBack }) => {
-      desktop.dragBack(isBack);
-      return null;
-    },
-    "disk/give": ({ id, channel }, socket) => {
-      const one = givenOf.get(id);
-      if (one) connectGiven(one, channel, socket);
-      return null;
-    },
-    "disk/stop": ({ id }) => {
-      copying.stop(id);
-      return null;
-    },
-    "disk/walk": ({ paths }) => {
-      staysForGiving();
-      return walkDisk(paths);
-    },
-    "disk/piece": async ({ channel, ...piece }, socket) => {
-      staysForGiving();
-      socket.send(packFrame(channel, await readPiece(piece)));
-      return null;
-    },
-    "folder/list": (params) => listFolders(params.path),
-    "folder/create": (params) => createFolder(params.path, params.name),
-    "folder/project": (params) => projectOf(params.path),
-    "folder/same": (params) => sameProject(params, sessions.foldersUsed()),
-    "folder/icon": (params) => {
-      folderIcons.set(params.path, params.icon);
-      toAll({ event: "folder_icons", folderIcons: folderIcons.all() });
-      return null;
-    },
     "notices/set": ({ done, push }, { data }) => {
       if (push && !isPushService(push.endpoint)) throw new Error("Veynode does not know this browser's push service");
       if (push) pushes.set({ push, done, device: data.remote?.device });
@@ -1738,6 +1134,7 @@ export function serve(options: ServerOptions) {
       device: options.account.now()?.identity.publicKey,
       name: thisComputer(),
       system: SYSTEM,
+      form: options.form,
       hasDesktop: hasDesktop(),
       canPreventSleep: options.holdOffSleep !== undefined,
       dragsOut: !socket.data.remote && desktop.dragsOut,
@@ -1822,8 +1219,10 @@ export function serve(options: ServerOptions) {
       drafts.close();
       notices.stop();
       mover.close();
+      setting.close();
+      giving.close();
       copying.close();
-      clearTimeout(given);
+      files.close();
       shots.watch(false);
       tray?.close();
       updates?.stop();

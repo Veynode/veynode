@@ -21,3 +21,6 @@ export function useWhere(): (session: Session) => string {
     return [noFolder ? "" : folderName(cwd), place?.id === undefined ? "" : place.name].filter(Boolean).join(" · ")
   }
 }
+
+/** What the menus of a folder call the card with its project on each computer. */
+export const ON_COMPUTERS = "On your computers"

@@ -37,6 +37,7 @@ import type {
   StoreAgent,
 } from "./session";
 import type { ScheduledTask } from "./scheduled";
+import type { PackedProject, ProjectAbout, ProjectPlace, Setup } from "./setup";
 import type { Interrupted, Update } from "./update";
 import type { WebEngines, WebSize } from "./web";
 
@@ -54,6 +55,8 @@ export type Results = {
   "agent/sign_in_code": null;
   "agent/sign_in_stop": null;
   "session/create": Session;
+  "session/set_up": Session;
+  "session/setup": null;
   /** With `earlier` the entries are not all after `after`: a page has nothing before them now. */
   "session/open": { state: SessionState } & LogPart;
   "session/earlier": LogPart;
@@ -132,6 +135,7 @@ export type Results = {
   "session/secret": null;
   "session/configure": null;
   "session/agent": null;
+  "session/open_empty": Session;
   "session/rename": null;
   "session/suggest_title": string;
   "session/archive": null;
@@ -209,6 +213,10 @@ export type Results = {
   "microphone/status": DesktopMicrophone | null;
   "microphone/change": DesktopMicrophone | null;
   "microphone/settings": null;
+  "editor/themes": { folder: string; themes: EditorThemeFile[] };
+  "editor/theme": EditorTheme;
+  "editor/programs": EditorProgram[];
+  "editor/open": null;
   "disk/status": DiskAccess | null;
   /** null: there is no connection to it. */
   "computer/route": Route | null;
@@ -265,6 +273,7 @@ export type Results = {
   "account/change_password": null;
   "account/set_password": null;
   "account/recovery_code": { code: string };
+  "account/password_off": { code: string };
   "account/remove_device": null;
   "account/remove_passkey": null;
   "account/providers": Provider[];
@@ -305,6 +314,15 @@ export type Results = {
   "folder/create": Folder;
   "folder/project": Params<"folder/same"> | null;
   "folder/same": string | null;
+  "folder/state": ProjectState | null;
+  "folder/compare": ProjectCompared[];
+  "project/about": ProjectAbout | null;
+  "project/place": ProjectPlace;
+  "project/pack": PackedProject;
+  "project/packed": null;
+  "project/env": { path: string; data: string }[];
+  "project/set_up": Setup;
+  "project/stop": null;
   "folder/icon": null;
   "notices/set": null;
   "notices/remove": null;
@@ -376,6 +394,8 @@ export type FolderIcons = Record<string, ChosenIcon>;
 
 /** What a computer runs: for the names of its keys and what they do, and for which Apps it can have. */
 export type DesktopSystem = "mac" | "linux" | "windows";
+/** What kind of computer it is, for its icon. `mini`: a small box, such as a Mac mini. `cloud`: rented, at one of those known. */
+export type ComputerForm = "laptop" | "desktop" | "mini" | "server" | "cloud";
 export type ScreenDisplay = { id: string; name: string };
 /**
  * Where a page can speak into a computer only through a driver for sound. `device`: what its apps have to use as their
@@ -385,11 +405,13 @@ export type ScreenDisplay = { id: string; name: string };
 export type DesktopMicrophone = { device: string } | { missing: "driver" | "restart" | "speaker" };
 /**
  * `displays`: those to choose from, the main one first, and none where all are shown as one. `display`: the one that is
- * shown. `windows`: `desktop/windows` and `desktop/capture` work there, and `files`: `desktop/carry` and `desktop/take`.
+ * shown. `windows`: `desktop/windows` and `desktop/capture` work there, `files`: `desktop/carry` and `desktop/take`, and
+ * `takes`: the second, also without the first.
  */
 export type DesktopShown = {
   windows?: boolean;
   files?: boolean;
+  takes?: boolean;
   system: DesktopSystem;
   displays?: ScreenDisplay[];
   display?: string | undefined;
@@ -398,6 +420,11 @@ export type DesktopShown = {
 export type DesktopHeld = { paths: string[]; folders: string[] };
 /** A window there, for a picture of it. */
 export type DesktopWindow = { id: string; app: string; title: string };
+/** `changed`: when, in ms. `problem`: why it cannot be used. */
+export type EditorThemeFile = { name: string; changed: number; problem?: string | undefined };
+/** What is used of a theme of VS Code. `tokenColors` is only looked at by what colours the code. */
+export type EditorTheme = { type: "light" | "dark"; colors: Record<string, string>; tokenColors: object[] };
+export type EditorProgram = { id: string; name: string };
 /** An app that is installed there. `runs`: it is open now. */
 export type DesktopApp = { id: string; name: string; runs: boolean };
 /** `data` is base64. */
@@ -416,6 +443,36 @@ export type PlacesThere = {
   back?:
     | { chat: string; folder: string; taken?: "changes" | "work" | "chat" | "branch" | "unread" | undefined }
     | undefined;
+};
+
+/** How a repository is, in the folder where one works. */
+export type ProjectState = {
+  head: string;
+  /** The last ones, `head` the first. */
+  commits: string[];
+  /** When the last one was made. */
+  committedAt: number;
+  /** Empty when it is on none. */
+  branch: string;
+  /** How many files are not committed, new ones too, and when the last of these was written. */
+  changes: number;
+  changedAt?: number | undefined;
+  /** All of its files, those not committed too. Undefined: that would take too long, or Git is in the middle of something. */
+  tree?: string | undefined;
+  /** The chat that worked in it last, of those that are not put away. */
+  chat?: string | undefined;
+};
+/**
+ * How a repository is to another one. `ahead`: how many of its commits that one does not have, and `behind` the other way
+ * round; undefined where it cannot say. `had`: a chat went from the one to the other when that was as it is now: in this
+ * `folder`, or another one of this `computer`. `onBranch`: its last commit is on a branch here, but not on the one that is
+ * worked on.
+ */
+export type ProjectCompared = {
+  ahead?: number | undefined;
+  behind?: number | undefined;
+  had?: "folder" | "computer" | undefined;
+  onBranch?: true | undefined;
 };
 
 /**
@@ -461,6 +518,8 @@ export type NodeMessage =
       name: string;
       /** Undefined from a node before 0.2.0-beta.22, and as `global`. */
       system?: DesktopSystem;
+      /** Undefined from a node before 140. */
+      form?: ComputerForm | undefined;
       /** Whether it has a desktop that `desktop/open` can show. */
       hasDesktop: boolean;
       /** Whether it can be kept from falling asleep, as `config.preventSleep` says. Undefined from one before 63. */

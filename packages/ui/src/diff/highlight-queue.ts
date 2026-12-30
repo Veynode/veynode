@@ -1,6 +1,7 @@
+import type { ThemeSource } from "./code-theme"
 import type { Coloured, Colours } from "./coloured"
 
-export type Question = { extension: string; text: string }
+export type Question = { extension: string; text: string; theme?: ThemeSource | undefined }
 export type Answer = Colours | undefined
 /** `growing`: more of the text is coming. */
 type Job = Question & { growing: boolean; done: (coloured: Coloured | undefined) => void }
@@ -20,15 +21,20 @@ export function highlightWith(start: () => Worker): void {
 
 /** So many texts are kept with their colours: one that is drawn anew, such as to write in it, has them at once. */
 const KEPT = 3
-let kept: { extension: string; coloured: Coloured }[] = []
+let kept: { extension: string; theme: string | undefined; coloured: Coloured }[] = []
 
 /** The colours of a text that was coloured a moment ago. */
-export const colouredBefore = (extension: string, text: string): Coloured | undefined =>
-  kept.find((one) => one.extension === extension && one.coloured.text === text)?.coloured
+export const colouredBefore = (extension: string, text: string, theme?: ThemeSource): Coloured | undefined =>
+  kept.find((one) => one.extension === extension && one.theme === theme?.id && one.coloured.text === text)?.coloured
 
 /** A text with its colours; undefined if it stays plain. */
-export function colourLater(extension: string, text: string, growing = false): Promise<Coloured | undefined> {
-  const known = colouredBefore(extension, text)
+export function colourLater(
+  extension: string,
+  text: string,
+  growing = false,
+  theme?: ThemeSource,
+): Promise<Coloured | undefined> {
+  const known = colouredBefore(extension, text, theme)
   if (known) return Promise.resolve(known)
   return new Promise((done) => {
     // Of a text that is being written only the last state counts: they come faster than they may be coloured.
@@ -37,7 +43,7 @@ export function colourLater(extension: string, text: string, growing = false): P
       if (isBefore) job.done(undefined)
       return !isBefore
     })
-    waiting.push({ extension, text, growing, done })
+    waiting.push({ extension, text, growing, theme, done })
     next()
   })
 }
@@ -47,10 +53,13 @@ function next(): void {
   clearTimeout(resting)
   current = waiting.shift()
   if (!current) return rest()
-  const { extension, text } = current
+  const { extension, text, theme } = current
   worker ??= started()
-  if (worker) worker.postMessage({ extension, text } satisfies Question)
-  else import("./highlight-engine").then(({ colour }) => colour(extension, text)).then(answer, () => answer(undefined))
+  if (worker) worker.postMessage({ extension, text, theme } satisfies Question)
+  else
+    import("./highlight-engine")
+      .then(({ colour }) => colour(extension, text, theme))
+      .then(answer, () => answer(undefined))
 }
 
 /** With its languages it has some 30 MB in Safari, for as long as it is there. */
@@ -65,7 +74,8 @@ function answer(colours: Answer): void {
   const job = current
   current = undefined
   const coloured = job && colours && { ...colours, text: job.text }
-  if (coloured && !job.growing) kept = [{ extension: job.extension, coloured }, ...kept].slice(0, KEPT)
+  if (coloured && !job.growing)
+    kept = [{ extension: job.extension, theme: job.theme?.id, coloured }, ...kept].slice(0, KEPT)
   job?.done(coloured)
   next()
 }

@@ -8,6 +8,7 @@ import type { Elsewhere } from "../acp/claude-elsewhere";
 import { KnownAgents } from "../acp/known-agents";
 import { Desktop, freePort } from "../bench/desktop";
 import { TerminalClient } from "../bench/terminal-client";
+import { Terminals } from "../bench/terminals";
 import { WebPages } from "../bench/web/pages";
 import { McpConfigStore } from "../mcp/config";
 import { serve, type ServerOptions } from "../server";
@@ -51,6 +52,11 @@ agent({ name: "fake" })
     for (const [name, args, late] of JSON.parse(prompt.at(-1).text)) {
       if (late) {
         setTimeout(() => call(name, args), 50);
+        continue;
+      }
+      if (name === "step") {
+        const update = { sessionUpdate: "tool_call", toolCallId: crypto.randomUUID(), title: "Step", ...args };
+        await client.notify(methods.client.session.update, { sessionId, update });
         continue;
       }
       const { result } = await call(name, args);
@@ -272,7 +278,7 @@ test("an agent uses the apps of another computer once the person allowed it in i
 });
 
 /** A chat on a Mac, in a repository with a change that is not committed, and another computer of the account, a Mini. */
-async function twoWithChat() {
+async function twoWithChat(ofMini: Partial<ServerOptions> = {}) {
   const [home, git, clone] = [folder(), realpathSync(folder()), realpathSync(folder())];
   writeFileSync(join(home, "agent.ts"), AGENT);
   const command = () => [process.execPath, join(home, "agent.ts")];
@@ -300,7 +306,10 @@ async function twoWithChat() {
   run(here, "add", ".");
   run(here, "commit", "-qm", "First");
 
-  const [mac, mini] = [computer({ agents: agents("one", "One") }), computer({ agents: agents("two", "Two") })];
+  const [mac, mini] = [
+    computer({ agents: agents("one", "One") }),
+    computer({ agents: agents("two", "Two"), ...ofMini }),
+  ];
   const [atMac, atMini] = [page(mac), page(mini)];
   await Promise.all([atMac.hello(), atMini.hello()]);
   await atMini.ask("config/set", { name: "Mini" });
@@ -393,6 +402,80 @@ test("a chat goes on at another computer with what was not committed, and is arc
   await atMac.ask("session/archive", { sessionId, archived: false });
   await say(atMac, sessionId);
   expect(await atMini.ask("session/places", toMac)).toMatchObject({ back: { taken: "chat" } });
+});
+
+describe("a project that is not on the other computer yet", () => {
+  const kept = (home: string) => ({
+    ...{ store: new SessionStore(home), account: new AccountStore(home), config: new ConfigStore(home) },
+  });
+  const typesOf = (events: SessionEvent[]) => events.map(({ type }) => type);
+
+  test("comes with its first message, which waits for it, also over a restart, and is sent once", async () => {
+    const [data, home] = [folder(), realpathSync(folder())];
+    const never = new Promise<boolean>(() => {});
+    const { mini, atMac, atMini, here, agents } = await twoWithChat({
+      ...kept(data),
+      machine: { home, hasGit: () => never },
+    });
+    writeFileSync(join(here, ".gitignore"), ".env\n");
+    writeFileSync(join(here, ".env"), "KEY=1");
+    const about = (await atMac.ask("project/about", { path: join(here, "src") }))!;
+    expect(about).toMatchObject({ name: "deck", path: here, within: "src", changes: 2, env: [".env"] });
+    const from = (await atMini.others(([one]) => one?.online === true))[0]!.id;
+    const set = {
+      ...{ id: crypto.randomUUID(), from, path: about.path, within: about.within, name: about.name },
+      ...{ changes: true, env: true, install: true, agent: "two", config: {} },
+      ...{ prompt: [{ type: "text" as const, text: "[]" }], promptId: "first" },
+    };
+    const chat = await atMini.ask("session/set_up", set);
+    // Once more, as if the answer had been lost.
+    expect((await atMini.ask("session/set_up", set)).id).toBe(chat.id);
+    expect(chat).toMatchObject({ cwd: join(home, "deck", "src"), title: "[]", settingUp: { project: "deck" } });
+    const { state, events } = await atMini.ask("session/open", { sessionId: chat.id, after: 0 });
+    expect(events).toEqual([]);
+    expect(state.queue.map(({ id }) => id)).toEqual(["first"]);
+    expect(state.setup).toMatchObject({ is: "going", steps: [{}, { kind: "env" }, { kind: "install" }] });
+    await atMini.ask("session/prompt", { sessionId: chat.id, id: "second", prompt: [{ type: "text", text: "[]" }] });
+    await mini.stop();
+
+    const again = page(computer({ agents: agents("two", "Two"), ...kept(data), machine: { home } }));
+    await again.hello();
+    let all: SessionEvent[] = [];
+    while (all.at(-1)?.type !== "turn_end") {
+      all = (await again.ask("session/open", { sessionId: chat.id, after: 0 })).events;
+      await Bun.sleep(20);
+    }
+    expect(typesOf(all)).toEqual(["prompt", "prompt", "setup", "turn_end"]);
+    expect(all.flatMap((one) => (one.type === "prompt" ? [one.id] : []))).toEqual(["first", "second"]);
+    // There is nothing to install.
+    expect(all[2]).toMatchObject({ setup: { is: "done", steps: [{ is: "done" }, { is: "done" }, { is: "skipped" }] } });
+    for (const [path, text] of [
+      ["src/one", "one"],
+      ["src/new", "new"],
+      [".env", "KEY=1"],
+    ] as const)
+      expect(readFileSync(join(home, "deck", path), "utf8")).toBe(text);
+    const after = await again.ask("session/open", { sessionId: chat.id, after: 0 });
+    expect(after.state.setup ?? null).toBeNull();
+  });
+
+  test("goes ahead of a chat that is to go on there", async () => {
+    const home = realpathSync(folder());
+    const { atMac, atMini, to, here, sessionId } = await twoWithChat({ machine: { home } });
+    await atMac.ask("session/open", { sessionId, after: 0 });
+    const bring = { id: crypto.randomUUID() };
+    await atMac.ask("session/move_when_done", { sessionId, to, into: "copy", bring });
+    const moved = await atMini.heard((one) =>
+      "session" in one && one.session.agent === "two" ? one.session : undefined,
+    );
+    expect(moved.cwd).toBe(join(home, "deck", "src"));
+    expect(readFileSync(join(moved.cwd, "new"), "utf8")).toBe("new");
+    expect(existsSync(join(here, "src", "new"))).toBe(true);
+    await atMac.heard((one) => ("session" in one && one.session.archivedAt !== undefined ? true : undefined));
+    const { state, events } = await atMac.ask("session/open", { sessionId, after: 0 });
+    expect(state.setup ?? null).toBeNull();
+    expect(events.at(-1)!.type).toBe("moved");
+  });
 });
 
 describe("when the connection is lost before the other computer answers", () => {
@@ -543,6 +626,41 @@ test("a computer that went down while it gave a chat away starts again, and asks
   expect(await page(start()).hello()).toMatchObject({ sessions: [{ id: sessionId }] });
 });
 
+test("a chat stays in the list while something runs in its terminals, but goes on only at the other computer", async () => {
+  const { mac, mini, atMac, atMini, to, here, there, sessionId, chatOf, cloneTo } = await twoWithChat();
+  await cloneTo(atMini, "two", there);
+  const tabId = await atMac.ask("bench/open", { sessionId, kind: "terminal" });
+  const spy = spyOn(Terminals.prototype, "hasWork").mockResolvedValue(true);
+  const now = async () => {
+    const { archivedAt } = (await chatOf(mac)).sessions.find(({ id }) => id === sessionId)!;
+    const { tabs } = (await atMac.ask("session/open", { sessionId, after: 0 })).state.bench;
+    return { isArchived: archivedAt !== undefined, tabs: tabs.map(({ id }) => id) };
+  };
+  try {
+    expect((await atMac.ask("session/places", { sessionId, to }))!.stays).toEqual(["what runs in its terminals"]);
+    const { id } = await atMac.ask("session/move", { sessionId, to, into: "beside" });
+    const press = () => atMac.ask("session/move_back", { sessionId });
+    const back = () => atMini.ask("session/move_back", { sessionId: id });
+    expect(await now()).toEqual({ isArchived: false, tabs: [tabId] });
+    expect((await atMac.ask("folder/state", { path: here }))!.chat).toBeUndefined();
+    // A second press gives it nothing to do again.
+    const { length } = (await atMini.ask("session/open", { sessionId: id, after: 0 })).events;
+    expect(await press()).toEqual({ is: "gone", chat: id });
+    expect((await atMini.ask("session/open", { sessionId: id, after: 0 })).events).toHaveLength(length);
+    expect((await chatOf(mini)).sessions).toHaveLength(2);
+
+    expect(await back()).toEqual({ is: "gone", chat: sessionId });
+    expect(await press()).toEqual({ is: "gone", chat: id });
+    expect(await now()).toEqual({ isArchived: false, tabs: [tabId] });
+    expect(await back()).toEqual({ is: "gone", chat: sessionId });
+    spy.mockResolvedValue(false);
+    expect(await press()).toEqual({ is: "gone", chat: id });
+    expect(await now()).toEqual({ isArchived: true, tabs: [] });
+  } finally {
+    spy.mockRestore();
+  }
+});
+
 test("a chat stays in the list when its folder has changed while it was on its way, and names what did not go", async () => {
   const { mac, atMac, atMini, to, here, there, sessionId, chatOf, cloneTo } = await twoWithChat();
   await cloneTo(atMini, "two", there);
@@ -638,6 +756,61 @@ test("a chat goes once its agent is done, with its env files, and what it needs 
   expect(readFileSync(join(taken.cwd, "..", ".env"), "utf8")).toBe(".env");
   expect(state.bench.tabs).toMatchObject([{ kind: "terminal" }]);
 });
+
+test.skipIf(process.platform === "win32")(
+  "a moved chat's lock file stays as it came, unless somebody may have changed it while its packages were installed",
+  async () => {
+    const own = folder();
+    const host = [process.execPath, join(import.meta.dir, "../main.ts"), "terminals"];
+    const terminals = new TerminalClient(own, host);
+    const { SHELL } = process.env;
+    ends.unshift(() => {
+      if (SHELL === undefined) delete process.env.SHELL;
+      else process.env.SHELL = SHELL;
+      void terminals.keep([]);
+      terminals.close();
+    });
+    // Another version of the program, which writes the file in its own way, once it may.
+    const program = "bun() { until [ -e ../go ]; do sleep 0.05; done; echo other > ../bun.lock; touch ../over; }";
+    writeFileSync(join(own, "rc"), program);
+    writeFileSync(join(own, "shell"), `#!/bin/sh\nexec /bin/bash --noprofile --rcfile ${join(own, "rc")} -i\n`, {
+      mode: 0o755,
+    });
+    process.env.SHELL = join(own, "shell");
+    const { atMac, atMini, to, here, there, sessionId, run, cloneTo } = await twoWithChat({ terminals });
+    writeFileSync(join(here, "bun.lock"), "as it came");
+    writeFileSync(join(here, "package.json"), "{}");
+    run(here, "add", ".");
+    run(here, "commit", "-qm", "Second");
+    await cloneTo(atMini, "two", there);
+
+    const lockAfter = async (meanwhile: (top: string, id: string) => unknown, expected: string) => {
+      const { id, cwd } = await atMac.ask("session/move", { sessionId, to, into: "beside", install: true });
+      const top = join(cwd, "..");
+      await meanwhile(top, id);
+      writeFileSync(join(top, "go"), "");
+      while (!existsSync(join(top, "over"))) await Bun.sleep(20);
+      const lock = () => readFileSync(join(top, "bun.lock"), "utf8").trim();
+      // Longer than it takes to see that the terminal is done.
+      for (let ms = 0; ms < (expected === "other" ? 1500 : 10_000) && lock() !== "as it came"; ms += 50)
+        await Bun.sleep(50);
+      expect(lock()).toBe(expected);
+      for (const name of ["go", "over"]) rmSync(join(top, name));
+      while ((await atMini.ask("session/move_back", { sessionId: id, install: false })).is !== "gone")
+        await Bun.sleep(50);
+    };
+    const steps = (kind: string) => async (_: string, id: string) => {
+      const prompt = [{ type: "text" as const, text: JSON.stringify([["step", { kind }]]) }];
+      await atMini.ask("session/prompt", { sessionId: id, id: crypto.randomUUID(), prompt });
+      const isDone = async () =>
+        (await atMini.ask("session/open", { sessionId: id, after: 0 })).events.at(-1)?.type === "turn_end";
+      while (!(await isDone())) await Bun.sleep(20);
+    };
+    await lockAfter(steps("read"), "as it came");
+    await lockAfter(steps("execute"), "other");
+  },
+  30_000,
+);
 
 test("a chat goes back and forth ten times by one press each, and leaves nothing more behind", async () => {
   const { mac, mini, atMac, atMini, to, here, there, sessionId, say, chatOf, cloneTo } = await twoWithChat();

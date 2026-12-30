@@ -3,6 +3,7 @@ import { Fragment, useLayoutEffect, useRef } from "react"
 
 import { type Place, placeKey } from "../../../data/nodes"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
+import { useOneStop } from "../../../shell/use-one-stop"
 import { dropsAt } from "./held"
 import { wayTo } from "./where"
 
@@ -22,19 +23,21 @@ export function Crumbs({
   onGo: (to: { place: Place; path: string }) => void
 }) {
   const line = useRef<HTMLElement>(null)
+  const stop = useOneStop("x")
   const way = wayTo(path, home, place.name)
   // The end is what the person looks for, where there is no room for all.
   useLayoutEffect(() => {
-    const el = line.current
-    if (!el) return
-    const toEnd = () => {
-      el.scrollLeft = el.scrollWidth
-      fade(el)
+    const own = line.current
+    if (!own) return
+    const showEnd = () => {
+      own.scrollLeft = own.scrollWidth
+      fade(own)
     }
-    toEnd()
-    const sizes = new ResizeObserver(toEnd)
-    sizes.observe(el)
-    return () => sizes.disconnect()
+    showEnd()
+    // Such as when the places beside it are made wider.
+    const watch = new ResizeObserver(showEnd)
+    watch.observe(own)
+    return () => watch.disconnect()
   }, [path, place.name])
   return (
     <nav
@@ -43,12 +46,14 @@ export function Crumbs({
       data-scrolls-aside=""
       aria-label="Folder"
       onScroll={(e) => fade(e.currentTarget)}
+      {...stop}
     >
       {way.map((part, i) => (
         <Fragment key={part.path}>
           {i > 0 && <ChevronRightIcon aria-hidden />}
           <button
             type="button"
+            tabIndex={-1}
             aria-current={i === way.length - 1 ? "location" : undefined}
             onClick={() => onGo({ place, path: part.path })}
             {...dropsAt({ on: placeKey(place), path: part.path }, "row", "click")}

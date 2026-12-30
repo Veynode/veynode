@@ -106,7 +106,7 @@ function Last(one: Scheduled & { onRun: () => void }) {
     )
   const chat = (name: string, isMain = false) =>
     session && (
-      <Button variant={isMain ? "default" : "secondary"} nativeButton={false} render={<Link to={linkTo(session.id)} />}>
+      <Button variant={isMain ? "default" : "secondary"} nativeButton={false} render={<Link to={linkTo(session)} />}>
         {name}
       </Button>
     )

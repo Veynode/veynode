@@ -206,11 +206,11 @@ const FromStore = ({ email }: { email: string }) => (
 function Look({ look, onChange }: { look: ComputerLook; onChange: (look: ComputerLook) => void }) {
   return (
     <Collapsible className="flex flex-col gap-3">
-      <div data-field="" className="flex items-center gap-2">
+      <div data-keyboard-field="" className="flex items-center gap-2">
         <CollapsibleTrigger
           render={<Button variant="secondary" size="icon" aria-label="Icon" title="Icon" className="flex-none" />}
         >
-          <Sticker {...lookOf(look.icon, "monitor")} size={24} />
+          <Sticker {...lookOf(look.icon, "desktop-any")} size={24} />
         </CollapsibleTrigger>
         <Input
           aria-label="Name of the computer"
@@ -226,7 +226,7 @@ function Look({ look, onChange }: { look: ComputerLook; onChange: (look: Compute
         <IconChoice
           icon={look.icon}
           kinds={COMPUTERS}
-          usual="monitor"
+          usual="desktop-any"
           usualVaries
           onChoose={(icon) => onChange({ ...look, icon: icon ?? undefined })}
         />

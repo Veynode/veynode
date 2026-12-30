@@ -77,6 +77,7 @@ const PARTS = [
   "direct",
   "displays",
   "file-drag",
+  "file-drag.exe",
   "voice",
   "voice.exe",
   "mac-apps",

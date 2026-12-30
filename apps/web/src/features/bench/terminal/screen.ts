@@ -128,7 +128,7 @@ export class Screen implements TerminalScreen {
       if (this.#place === undefined && clientHeight !== this.#height) return
       this.#place = scrollHeight - scrollTop - clientHeight < 5 ? undefined : scrollTop / this.#look.line
       // The field is at the cursor. The keyboard would scroll down to it from what was printed before.
-      this.#element.toggleAttribute("data-stack-stay", this.#place !== undefined)
+      this.#element.toggleAttribute("data-keyboard-stay", this.#place !== undefined)
     })
     // Before wterm's own listener.
     this.#element.addEventListener("wheel", (event) => this.#wheeled(event), { capture: true, passive: false })
@@ -540,7 +540,7 @@ export class Screen implements TerminalScreen {
     this.#look = this.#lookNow()
     await wterm.init()
     const field = this.#element.querySelector("textarea")
-    field?.setAttribute("data-stack-own-tap", "") // a program may listen for the mouse
+    field?.setAttribute("data-keyboard-own-tap", "") // a program may listen for the mouse
     // How to leave it with Escape and Tab, which does not work here.
     field?.removeAttribute("aria-description")
     for (const kind of ["keydown", "input"])
@@ -618,7 +618,7 @@ export class Screen implements TerminalScreen {
     const host = this.#host
     if (!host) return
     const { clientWidth: width, clientHeight: height } = host
-    if (!document.documentElement.hasAttribute("data-stack-keyboard")) this.#room = { width, height }
+    if (!document.documentElement.hasAttribute("data-keyboard")) this.#room = { width, height }
     const room = this.#room
     // Before the keyboard comes, too: where iOS sees the field behind it, even for a moment, it moves the page.
     const isKept = onIos && this.#isFull && width === room.width && height <= room.height
@@ -626,7 +626,7 @@ export class Screen implements TerminalScreen {
     this.#element.toggleAttribute("data-kept", isKept)
     this.#element.style.setProperty("--shell-height", isKept ? `${room.height}px` : "100%")
     // The keyboard's controller would scroll to the line that is typed in as well.
-    host.toggleAttribute("data-stack-stay", isKept)
+    host.toggleAttribute("data-keyboard-stay", isKept)
     if (this.#isShort) return this.#follow()
     this.#isMoved = false
     this.#element.style.transform = ""
@@ -747,7 +747,7 @@ export class Screen implements TerminalScreen {
   /** At once the first time: as the keyboard goes, what it covered stays empty until the program has drawn it. */
   #fitSoon(): void {
     // On its way with the keyboard the page is a few px higher than before: only where that ends is a size for it.
-    if (document.documentElement.matches('[data-stack-gliding][data-stack-keyboard=""]')) {
+    if (document.documentElement.matches('[data-keyboard-gliding][data-keyboard=""]')) {
       this.#outgrown = true
       this.#fitting ||= window.setTimeout(() => this.#fitAgain(), RESIZE_MS)
       return

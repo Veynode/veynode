@@ -128,7 +128,7 @@
   }
   /* The line it was in is gone then (see `[data-pane] > header`), and it would lie on the words or the picture. */
   &[data-sidebar-toggle=""] {
-    html[data-stack-tight] & {
+    html[data-keyboard-tight] & {
       display: none;
     }
     @variant low-writing {
@@ -390,7 +390,7 @@
 }
 /* A talk goes on behind the keyboard, below the end of its page. Not `clip visible`: Safari draws all in a box that is
    cut on one side only up to 2px too low, so the title and the composer jumped each time the keyboard came or went. */
-html[data-stack-keyboard] :is([data-stack-view] > div, [data-stack-page]):has([data-settings="title"]) {
+html[data-keyboard] :is([data-stack-view] > div, [data-stack-page]):has([data-settings="title"]) {
   overflow: visible !important;
 }
 
@@ -492,14 +492,14 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
 @custom-variant low-writing {
   @supports (-webkit-touch-callout: none) {
     @media (pointer: coarse) and (min-width: 700px) and (max-height: 1000px) and (min-device-width: 600px) and (min-device-height: 600px) {
-      html[data-stack-keyboard=""] & {
+      html[data-keyboard=""] & {
         @slot;
       }
     }
   }
   @supports not (-webkit-touch-callout: none) {
     @media (pointer: coarse) and (min-width: 700px) and (min-aspect-ratio: 5/4) and (min-device-width: 600px) and (min-device-height: 600px) {
-      html[data-stack-keyboard=""] & {
+      html[data-keyboard=""] & {
         @slot;
       }
     }
@@ -560,6 +560,17 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
     @variant bare {
       width: 100%;
     }
+  }
+}
+/* And in the part under the chat: the chat goes, and the bench beside it. */
+[data-sheet] > div:has(> * > [data-below] [data-remote-screen="full"]) {
+  > :first-child,
+  ~ * {
+    display: none;
+  }
+  [data-below],
+  [data-below] > div {
+    height: 100cqh !important;
   }
 }
 [data-pane] > header {

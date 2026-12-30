@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { BROWSES_SINCE, type DiskEntry, type Session } from "@veynode/protocol"
+import { BROWSES_SINCE, PREVIEWS_SINCE, type DiskEntry, type Session } from "@veynode/protocol"
 import {
   Button,
   copyText,
@@ -55,20 +55,27 @@ import { type Place, placeKey } from "../../../data/nodes"
 import { nodeMutation } from "../../../data/queries"
 import { useAppNavigator } from "../../../navigation"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
-import { KeptFolder } from "../../../shell/KeptFolder"
+import { KeptFolder } from "../KeptFolder"
 import { NotConnected } from "../../../shell/NotConnected"
 import { Empty } from "../../../shell/Page"
 import { useOpenTabThere } from "../../../shell/server-sign-in"
 import { tell } from "../../../shell/tell"
+import { useOneStop } from "../../../shell/use-one-stop"
 import { isMac, written } from "../../../shell/shortcuts"
 import { BesideContext } from "../beside"
 import type { Tab } from "../look"
 import { paramOf } from "../tab-menu"
+import { usePoint } from "../pointed"
+import { useEditors } from "../editors"
 import { useOpenTab } from "../use-tabs"
 import { useTalk } from "../use-talk"
+import { useGit } from "../use-git"
+import { useIgnored } from "./ignored"
+import { marksAt } from "./marks"
+import { wasScrolled } from "../left"
 import { useFollowed } from "../queries"
 import { type Over, pullBand, startsBand, sweepOver } from "./band"
-import { type Chosen, choose, isToShow, NOTHING, step, stepRow, stillThere, useChosen } from "./chosen"
+import { type Chosen, choose, isToShow, listOf, NOTHING, step, stepRow, stillThere, useChosen } from "./chosen"
 import { Crumbs } from "./Crumbs"
 import { diskParam } from "./dialogs"
 import { wantedName, type Written } from "./NameField"
@@ -79,8 +86,8 @@ import { DiskColumns } from "./Columns"
 import { DiskGallery } from "./Gallery"
 import { DiskIcons } from "./Icons"
 import { type Hands, idOf, type ViewHandle } from "./Item"
-import { isLeft } from "./left"
-import { DiskRows, RowsHead, SORT_NAMES } from "./Rows"
+import { DiskRows, RowsHead } from "./Rows"
+import { DiskTabContext } from "./OpenPicture"
 import { Look, lookingAtom } from "./Look"
 import { Shelf } from "./Shelf"
 import { canBrowse, placesQuery, showNow, useShowsNow } from "./queries"
@@ -108,9 +115,11 @@ import {
   homeOf,
   nameOf,
   orderBy,
+  phoneViewOf,
   parentOf,
   type Row,
   type Sort,
+  SORT_NAMES,
   SORTS,
   type Spot,
   thingsOf,
@@ -136,6 +145,10 @@ const SORT_KEYS: Partial<Record<string, Sort>> = { Digit1: "name", Digit2: "kind
 const MOST_UNFOLDED = 100
 const IN_ORDER = VIEWS.toSorted((a, b) => Number(LOOKS[a].key) - Number(LOOKS[b].key))
 
+/** The folder of the chat that the tab is beside, if it is beside one. */
+const projectOf = (session: Session, own: Place): Folder | undefined =>
+  own.view.global?.session.id === session.id ? undefined : { place: own, path: session.cwd }
+
 /** A folder of any of the person's computers, and beside it what else they may want to go to or drop on. */
 export function DiskTab({ session, tab }: { session: Session; tab: Tab<"disk"> }) {
   useShowsNow()
@@ -155,7 +168,7 @@ export function DiskTab({ session, tab }: { session: Session; tab: Tab<"disk"> }
       ...(to !== own && to.device !== undefined && { of: to.device }),
     })
   const openTab = useOpenTab(session.id)
-  const putBeside = use(BesideContext)
+  const nextTo = use(BesideContext)
   // If this tab is gone by then, it is a tab like any other.
   const besides = useMutation({ mutationFn: useOpenTabThere() })
   const folderIn = ({ place: to, path }: Folder) => ({
@@ -166,8 +179,9 @@ export function DiskTab({ session, tab }: { session: Session; tab: Tab<"disk"> }
   const openFolder: Opens = {
     inTab: (folder) => openTab(folderIn(folder)),
     beside:
-      putBeside &&
-      ((folder) => besides.mutate({ sessionId: session.id, ...folderIn(folder) }, { onSuccess: putBeside })),
+      nextTo &&
+      ((folder) =>
+        besides.mutate({ sessionId: session.id, ...folderIn(folder) }, { onSuccess: (id) => nextTo.put(id) })),
   }
   const key = paramOf(session.id, tab.id)
   const [, chooseIn] = useChosen(key, "")
@@ -189,21 +203,28 @@ export function DiskTab({ session, tab }: { session: Session; tab: Tab<"disk"> }
       data-returns=""
       data-floats={phone ? "" : undefined}
     >
-      <Places at={place && { on: placeKey(place), path }} onGo={go} opens={openFolder} />
+      <Places
+        at={place && { on: placeKey(place), path }}
+        project={projectOf(session, own)}
+        onGo={go}
+        opens={openFolder}
+      />
       <div data-part="folder">
         <HeldDrops />
         {place ? (
-          <FolderOf
-            key={placeKey(place)}
-            session={session}
-            tab={key}
-            own={own}
-            place={place}
-            path={path}
-            trail={trail}
-            onGo={go}
-            opens={openFolder}
-          />
+          <DiskTabContext value={key}>
+            <FolderOf
+              key={placeKey(place)}
+              session={session}
+              tab={key}
+              own={own}
+              place={place}
+              path={path}
+              trail={trail}
+              onGo={go}
+              opens={openFolder}
+            />
+          </DiskTabContext>
         ) : (
           <Empty title="This computer is not in your account any more" sticker="monitor" state="gone">
             <Button variant="outline" onClick={() => go({ place: own, path: session.cwd })}>
@@ -233,20 +254,61 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   const phone = useMode() === "stack"
   const navigator = useAppNavigator()
   const on = placeKey(place)
+  const { editors, on: editorOn, openIn: openInEditor } = useEditors(place)
   const here: Spot = { on, path }
   const [order, setOrder] = useAtom(orderAtom)
   const [showsHidden, setShowsHidden] = useAtom(showsHiddenAtom)
   const [wanted, setView] = useAtom(viewAtom)
   // There is no room for more columns there, and what is large is a page of its own.
-  const view = phone ? (wanted === "icons" || wanted === "gallery" ? "icons" : "list") : wanted
+  const view = phone ? phoneViewOf(wanted) : wanted
   const [foldersFirst, setFoldersFirst] = useAtom(foldersFirstAtom)
   const setOpened = useSetAtom(openedAtom)
   const [copied, setCopied] = useAtom(copiedAtom)
   const { data, error, entries, names } = useShown(place, path)
   const [kept, setChosen] = useChosen(tab, `${on} ${path}`)
+  const besides = use(BesideContext)
+  const point = usePoint()
+  const looks = useMutation({ mutationFn: useOpenTabThere(), onError: tell })
+  const looksIn = place === own && own.view.protocol >= PREVIEWS_SINCE && !phone ? own : undefined
+  const fileTabs = () =>
+    looksIn?.node.session(session.id).state.bench.tabs.flatMap((one) => (one.kind === "file" ? [one] : [])) ?? []
+  /** Next to the files is one of them: then the others are looked at there too, and nothing moves for it. */
+  const isLooked = () => fileTabs().some((one) => besides?.has(one.id))
+  /** Next to the files, where there is room. `keeps`: its tab is not for the next one that is only looked at. */
+  const showFile = (path: string, keeps: boolean) => {
+    const file = { kind: "file", path, chosen: true } as const
+    if (!looksIn) return openFile(file)
+    // In place of the files it is only seen once it is opened. Opened once more it is to stay.
+    if (!besides) {
+      const isAgain = fileTabs().some((one) => one.preview && one.path === path)
+      return openFile({ ...file, ...(!isAgain && { preview: true }) })
+    }
+    point(session.id, path)
+    looks.mutate(
+      { sessionId: session.id, ...file, ...(!keeps && { preview: true }) },
+      {
+        onSuccess: (id) => {
+          if (box.current?.contains(document.activeElement)) keysGoOn = { tab, until: Date.now() + SPLITS_MS }
+          besides.put(id, true)
+        },
+      },
+    )
+  }
   const chosen = useMemo(() => (data ? stillThere(kept, new Set(names)) : kept), [data, kept, names])
   const pathsOf = (names: string[], folder = path) => topsOf(names).map((name) => childOf(folder, name))
   const paths = pathsOf(chosen.names)
+  // Those of another chat are not known here, and Tabs is no chat.
+  const project = projectOf(session, own)
+  const isBeside = place === own && project !== undefined
+  const marks = marksAt(useGit(session.id, isBeside), session.cwd)
+  const seen = [
+    ...(view === "columns" ? wayTo(path, homeOf(place), place.name).map((one) => one.path) : [path]),
+    ...entries.flatMap(({ name, folder, isOpen }) =>
+      folder && (isOpen || (view === "columns" && name === chosen.last)) ? [childOf(path, name)] : [],
+    ),
+  ]
+  const ignored = useIgnored(session, isBeside ? seen : [])
+  const keptAs = (folder: string) => listOf(tab, on, folder)
   const list = useRef<ViewHandle>(null)
   const box = useRef<HTMLDivElement>(null)
   const put = usePut()
@@ -289,6 +351,10 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     look()
     return () => clearTimeout(timer)
   }, [path, view])
+  useEffect(() => {
+    if (keysGoOn?.tab === tab && Date.now() < keysGoOn.until) box.current?.focus({ preventScroll: true })
+    keysGoOn = undefined
+  }, [tab])
   /** What a mouse presses around the files leaves the keys with them, as in the Finder. */
   const keepKeys = (e: MouseEvent) => {
     if (
@@ -308,8 +374,8 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     const opens = lastView.current === undefined
     if (lastView.current === view) return
     lastView.current = view
-    const where = { label: tab, folder: { on, path } }
-    if (!opens || view === "gallery" || !isLeft(where, view === "icons" ? view : "list")) showChosen()
+    // A tab that is in front again, or in another layout, opens where it was left.
+    if (!opens || view === "gallery" || !wasScrolled(keptAs(path))) showChosen()
   })
   useEffect(() => viewChanged(), [view])
   const showSought = useEffectEvent(() => isToShow(kept, names) && showChosen())
@@ -327,11 +393,12 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     const name = nameOf(path)
     if (up !== undefined) pick(up, { names: [name], last: name, from: name, isSought: true })
   }
-  const openEntry = (folder: string, { name, folder: isFolder }: DiskEntry) => {
+  const openEntry = (folder: string, { name, folder: isFolder }: DiskEntry, byTouch = false) => {
     if (isFolder) enter(childOf(folder, name))
     // There a tab is a page of its own, and back from it would be no folder.
     else if (phone) dialog("disk-look", { on, path: childOf(folder, name) })
-    else openFile({ kind: "file", path: childOf(folder, name), chosen: true })
+    // The first press of two has shown it, if there was one to look at. A finger only presses once.
+    else showFile(childOf(folder, name), !byTouch && isLooked())
   }
   const open = (name: string) => {
     const entry = entries.find((one) => one.name === name)
@@ -390,6 +457,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       | "disk-send"
       | "disk-find"
       | "disk-look"
+      | "disk-view"
       | "disk-about"
       | "disk-several"
       | "disk-go",
@@ -407,6 +475,8 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     if (several.length > 0) goAmong(step({ names: [], last: lookedAt }, several, by, "only").last)
     else change(step(chosen, names, by, "only"))
   }
+  /** Where the keys went last. */
+  const [walked, setWalked] = useState<{ name: string }>()
   /** When the space bar opened it: held down, it is only a glance. */
   const pressed = useRef<number>(undefined)
   const endLook = () => setLooking(isLooking ? { tab, leaves: true } : undefined)
@@ -538,6 +608,24 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   const canSave = canDownload(useNodes().places)
   const save = () => void download(place, paths, tab)
   const copyPaths = () => void copyText((paths.length > 0 ? paths : [path]).join("\n"))
+  // The other views show it themselves, and what is only in the cloud would come from there.
+  const canLookAt = ({ folder, away }: DiskEntry) =>
+    !folder && !away && (view === "list" || view === "icons") && isLooked()
+  const showWalked = useEffectEvent(() => {
+    const [name] = chosen.names
+    const entry = chosen.names.length === 1 && name === walked?.name && entries.find((one) => one.name === name)
+    if (entry && !isLooking && canLookAt(entry)) showFile(childOf(path, entry.name), false)
+  })
+  useEffect(() => {
+    if (!walked) return
+    const timer = setTimeout(() => showWalked(), RESTS_MS)
+    return () => clearTimeout(timer)
+  }, [walked])
+  /** As the keys do. */
+  const walk = (to: Chosen) => {
+    change(to)
+    setWalked(to.last === undefined ? undefined : { name: to.last })
+  }
   const change = (to: Chosen) => {
     setChosen(to)
     if (to.last !== undefined) list.current?.scrollTo(to.last)
@@ -583,12 +671,20 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   })
   const handsOf = (folder: string, all: DiskEntry[], there: Chosen): Hands => ({
     label: folder === path ? tab : `${tab} ${folder}`,
+    keptAs: keptAs(folder),
     folder: { on, path: folder },
     chosen: there,
+    marks,
+    ignored,
     // In a column before the last one what is chosen is only the way.
     isPicking: folder === path && (phone || there.names.length > 0),
     isStrip: view === "gallery",
-    onChoose: (name, how) =>
+    onChoose: (name, how) => {
+      const entry = all.find((one) => one.name === name)
+      const at = childOf(folder, name)
+      // Once more on one that is there is for its name.
+      const isAgain = there.names.length === 1 && there.last === name && fileTabs().some((one) => one.path === at)
+      if (how === "only" && entry && !isAgain && canLookAt(entry)) showFile(at, false)
       pick(
         folder,
         choose(
@@ -598,11 +694,12 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
           // Icons have no row that one could go through.
           view === "icons" && how === "through" ? "too" : how,
         ),
-      ),
-    onOpen: (name, isBeside) => {
+      )
+    },
+    onOpen: (name, isBeside, byTouch) => {
       const entry = all.find((one) => one.name === name)
       if (isBeside && entry?.folder) openFolderTab(childOf(folder, name))
-      else if (entry) openEntry(folder, entry)
+      else if (entry) openEntry(folder, entry, byTouch)
     },
     ...(folder === path && {
       naming,
@@ -642,8 +739,8 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     // Text of what is shown of a file.
     if (isCommand && letter === "c" && String(window.getSelection())) return
     const isGrid = view === "icons"
-    const go = (by: number) => change(step(chosen, names, by, how))
-    const goRow = (by: 1 | -1) => (isGrid ? change(stepRow(chosen, names, by, list.current?.across ?? 1, how)) : go(by))
+    const go = (by: number) => walk(step(chosen, names, by, how))
+    const goRow = (by: 1 | -1) => (isGrid ? walk(stepRow(chosen, names, by, list.current?.across ?? 1, how)) : go(by))
     /** With the key for shortcuts. */
     const command = (): unknown => {
       // Those with Control and Command are only on a Mac.
@@ -716,7 +813,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
         const isOpen = entries.flatMap((one) => (one.isOpen && chosen.names.includes(one.name) ? [one.name] : []))
         if (isOpen.length > 0) return e.altKey ? void unfoldAll(isOpen, false) : unfold(isOpen, false)
         const up = chosen.last?.lastIndexOf("/") ?? -1
-        return up > 0 && change(choose(chosen, names, chosen.last!.slice(0, up), "only"))
+        return up > 0 && walk(choose(chosen, names, chosen.last!.slice(0, up), "only"))
       }
       if (e.key === "ArrowLeft" && view === "columns") return leave()
       if (e.key === "ArrowRight" && view !== "list") return go(1)
@@ -746,7 +843,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       const text = (now - typed.current.at < TYPING_MS ? typed.current.text : "") + letter
       typed.current = { text, at: now }
       const found = typedOf(names, text)
-      return found !== undefined && change(choose(chosen, names, found, "only"))
+      return found !== undefined && walk(choose(chosen, names, found, "only"))
     }
     keepsKeys.current = true
     // What is false here was only not possible now: the browser would do something else with it.
@@ -757,6 +854,12 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   /** What can be done with what is chosen, or with the folder itself. */
   const [about, setAbout] = useState<"chosen" | "folder">("folder")
   const [only] = chosen.names.length === 1 ? entries.filter(({ name }) => name === chosen.names[0]) : []
+  const allFiles =
+    chosen.names.length > 0 &&
+    chosen.names.every((name) => {
+      const entry = entries.find((one) => one.name === name)
+      return entry !== undefined && !entry.folder
+    })
   const weight = entries.reduce((sum, { name, bytes }) => (chosen.names.includes(name) ? sum + bytes : sum), 0)
   const items: (Item | "line")[] =
     about === "folder"
@@ -791,6 +894,15 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
                   : []),
               ]
             : []),
+          // One of them, as the menu is long: the file's own tab has them all.
+          ...(only && editors[0]
+            ? [
+                {
+                  label: `Open in ${editors[0].name}${editorOn}`,
+                  onChoose: () => openInEditor(editors[0]!.id, childOf(path, only.name)),
+                },
+              ]
+            : []),
           "line",
           ...(canName && paths.length > 1
             ? [
@@ -817,7 +929,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
           "line",
           { label: "Send to…", onChoose: send },
           ...(canSave ? [{ label: "Download", onChoose: save }] : []),
-          ...(session.agent === undefined ? [] : [{ label: "Add to this chat", onChoose: addToChat }]),
+          ...(session.agent === undefined || !allFiles ? [] : [{ label: "Add to this chat", onChoose: addToChat }]),
         ]
   /** What was chosen in the menu, which is done once that is gone. */
   const picked = useRef<Item>(undefined)
@@ -878,6 +990,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       {...dropsAt(here, "room")}
     />
   )
+  const viewStop = useOneStop("x")
   const above = path === homeOf(place) ? undefined : parentOf(path)
   const hasFoot = chosen.names.length > 0 && !isGone
   /** On a phone it is at the foot, for the thumb, and what can be done with what is chosen takes its place. */
@@ -900,9 +1013,9 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
         </div>
       )}
       <div data-part="address">
-        <ComputerMenu at={place} onGo={onGo} />
+        <ComputerMenu at={place} path={path} project={project} onGo={onGo} />
         <Crumbs place={place} path={path} home={homeOf(place)} onGo={onGo} />
-        <Tool label="Search all computers" onClick={() => dialog("disk-find")}>
+        <Tool label="Search files" onClick={() => dialog("disk-find")}>
           <SearchIcon />
         </Tool>
       </div>
@@ -913,60 +1026,55 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       )}
       {opens.beside && <BesideButton here={{ place, path }} onOpen={opens.beside} />}
       {!phone && (
-        <div data-part="views" role="group" aria-label="View">
+        <div data-part="views" role="group" aria-label="View" {...viewStop}>
           {IN_ORDER.map((one) => (
-            <Tool key={one} label={LOOKS[one].name} isOn={view === one} onClick={() => setView(one)}>
+            <Tool key={one} label={LOOKS[one].name} isOn={view === one} isPart onClick={() => setView(one)}>
               {LOOKS[one].icon}
             </Tool>
           ))}
         </div>
       )}
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={<Button variant="ghost" size="icon-sm" aria-label={phone ? "More" : "How files are shown"} />}
-        >
-          {/* Where the views have buttons of their own, theirs says it already. */}
-          {!phone && <span data-part="view">{LOOKS[view].icon}</span>}
-          <EllipsisIcon data-part={phone ? undefined : "more-views"} />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52">
-          {phone && (
-            <>
-              <DropdownMenuItem onClick={() => void makeFolder()} disabled={!data || data.isKept}>
-                <FolderPlusIcon />
-                New folder
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </>
-          )}
-          <DropdownMenuRadioGroup value={view} onValueChange={(to: View) => setView(to)}>
-            {IN_ORDER.filter((one) => !phone || one === "icons" || one === "list").map((one) => (
-              <DropdownMenuRadioItem key={one} value={one} closeOnClick>
-                {LOOKS[one].icon}
-                {LOOKS[one].name}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuRadioGroup value={order.by} onValueChange={(to: Sort) => setOrder(orderBy(order, to))}>
-            {SORTS.map((one) => (
-              <DropdownMenuRadioItem key={one} value={one} closeOnClick>
-                {SORT_NAMES[one]}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-          <DropdownMenuSwitchItem checked={order.down} onCheckedChange={(down) => setOrder({ ...order, down })}>
-            Reverse order
-          </DropdownMenuSwitchItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuSwitchItem checked={foldersFirst} onCheckedChange={(to) => setFoldersFirst(to)}>
-            Folders first
-          </DropdownMenuSwitchItem>
-          <DropdownMenuSwitchItem checked={showsHidden} onCheckedChange={(to) => setShowsHidden(to)}>
-            Hidden files
-          </DropdownMenuSwitchItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {phone ? (
+        <Tool label="More" onClick={() => dialog("disk-view")}>
+          <EllipsisIcon />
+        </Tool>
+      ) : (
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="How files are shown" />}>
+            {/* Where the views have buttons of their own, theirs says it already. */}
+            <span data-part="view">{LOOKS[view].icon}</span>
+            <EllipsisIcon data-part="more-views" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuRadioGroup value={view} onValueChange={(to: View) => setView(to)}>
+              {IN_ORDER.map((one) => (
+                <DropdownMenuRadioItem key={one} value={one} closeOnClick>
+                  {LOOKS[one].icon}
+                  {LOOKS[one].name}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuRadioGroup value={order.by} onValueChange={(to: Sort) => setOrder(orderBy(order, to))}>
+              {SORTS.map((one) => (
+                <DropdownMenuRadioItem key={one} value={one} closeOnClick>
+                  {SORT_NAMES[one]}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSwitchItem checked={order.down} onCheckedChange={(down) => setOrder({ ...order, down })}>
+              Reverse order
+            </DropdownMenuSwitchItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuSwitchItem checked={foldersFirst} onCheckedChange={(to) => setFoldersFirst(to)}>
+              Folders first
+            </DropdownMenuSwitchItem>
+            <DropdownMenuSwitchItem checked={showsHidden} onCheckedChange={(to) => setShowsHidden(to)}>
+              Hidden files
+            </DropdownMenuSwitchItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </header>
   )
   return (
@@ -1096,8 +1204,13 @@ const TURNS_MS = 2000
 let lookLeft: { tab: string; name: string | undefined; at: number } | undefined
 
 const hasJustLooked = (tab: string) => lookLeft?.tab === tab && Date.now() - lookLeft.at < TURNS_MS
+/** The files that had the keys when a pane came beside them: they are drawn anew there, and are to have them again. */
+let keysGoOn: { tab: string; until: number } | undefined
+const SPLITS_MS = 1000
 /** So long after it led somewhere a dialog is gone. */
 const DIALOG_GOES_MS = 1000
+/** Held down the arrows go over many files: only the one they rest at is shown beside them. */
+const RESTS_MS = 200
 /** The space bar held down for longer than this ends the look when it is let go, as in the Finder. */
 const GLANCE_MS = 500
 /** So long after a letter the next one goes on with the same name. */
@@ -1112,12 +1225,15 @@ function Tool({
   label,
   disabled = false,
   isOn,
+  isPart = false,
   onClick,
   children,
 }: {
   label: string
   disabled?: boolean | undefined
   isOn?: boolean
+  /** Of several with one stop for the Tab key. */
+  isPart?: boolean
   onClick: () => void
   children: ReactNode
 }) {
@@ -1128,6 +1244,7 @@ function Tool({
       aria-label={label}
       title={label}
       aria-pressed={isOn}
+      tabIndex={isPart ? -1 : undefined}
       disabled={disabled}
       onClick={onClick}
     >

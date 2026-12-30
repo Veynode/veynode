@@ -3,13 +3,15 @@ import { type Params, serverKey, type Session } from "@veynode/protocol"
 import { Action, Actions, Button, fileSticker, SearchInput, Spinner, Sticker } from "@veynode/ui"
 import { useAtomValue, useSetAtom } from "jotai"
 import { Undo2Icon } from "lucide-react"
-import { type ReactNode, useEffect, useEffectEvent, useMemo, useState } from "react"
+import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import { nodes, useOfSession } from "../../data/node"
 import type { Place } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
+import { AgentIcon } from "../../shell/AgentIcon"
 import { SessionAppIcon } from "../../shell/AppIcon"
 import { ComputerIcon } from "../../shell/ComputerIcon"
+import { areKeysFree, useFocusesUnasked } from "../../shell/keys-free"
 import { Empty } from "../../shell/Page"
 import { useKept } from "../../shell/use-kept"
 import { localPages, matching, type Written, writtenAs } from "./blank"
@@ -17,6 +19,8 @@ import { editingCalls, lastChanged } from "./chat-edits"
 import { clearedAtom, clearRecentAtom } from "./cleared"
 import type { Offer } from "./kinds"
 import type { AppOffer } from "./offered-apps"
+import type { AddChat } from "./use-add-chat"
+import type { MoreChats } from "./use-more-chats"
 import { shortAddress } from "./links"
 import { splitPath } from "./paths"
 import { foundQuery } from "./queries"
@@ -28,7 +32,13 @@ const MOST_FOUND = 8
 const MOST_PAGES = 2
 const MOST_RECENT = 5
 
-type Chosen = Offer["what"] | Omit<AppOffer, "title"> | { kind: "web"; url: string } | { kind: "file"; path: string }
+type Chosen =
+  | { kind: "chat"; agent: string }
+  | { kind: "chat"; chat: string }
+  | Offer["what"]
+  | Omit<AppOffer, "title">
+  | { kind: "web"; url: string }
+  | { kind: "file"; path: string }
 
 /** What can be opened in one session. */
 type Group = {
@@ -60,6 +70,8 @@ export function BlankPage({
   groups,
   elsewhere = [],
   session,
+  chats,
+  closed,
   opening,
   onOpen,
   onReopen,
@@ -68,6 +80,10 @@ export function BlankPage({
   /** What the other computers have for the chat. */
   elsewhere?: Group[]
   session?: Session
+  /** The agents for its first chat, or for one more. */
+  chats?: AddChat | undefined
+  /** The chats of it whose tab was closed. */
+  closed?: Pick<MoreChats, "closed" | "open"> | undefined
   /** What is on its way: an App's server may have to start first. */
   opening: Params<"bench/open"> | undefined
   onOpen: OnOpen
@@ -76,6 +92,13 @@ export function BlankPage({
 }) {
   const navigator = useAppNavigator()
   const [words, setWords] = useKept(`blank ${session?.id ?? ""}`, "")
+  const focuses = useFocusesUnasked()
+  const field = useRef<HTMLInputElement>(null)
+  const writes = useEffectEvent(() => {
+    // As in a browser. A keyboard on the screen comes only for a touch.
+    if (focuses && areKeysFree()) field.current?.focus({ preventScroll: true })
+  })
+  useEffect(() => writes(), [])
   const said = words.trim()
   const parts = groups.map((group) => ({ group, ...choicesOf(group, opening, onOpen) }))
   const others = elsewhere
@@ -98,7 +121,29 @@ export function BlankPage({
   const isSure = written?.is === "sure"
   const pages = written ? groups.filter(({ hasWeb }) => hasWeb).map((group) => pageChoice(group, written, onOpen)) : []
   const choicesIn = (those: typeof parts) => those.flatMap(({ own, apps }) => [...own, ...apps])
-  const all = [...choicesIn(parts), marketplace, ...choicesIn(others)]
+  const withAgents = (chats?.agents ?? []).map(({ id, name }): Choice => ({
+    key: `chat ${id}`,
+    title: name,
+    // A mark fills its square, and a sticker does not.
+    icon: (size) =>
+      size === "row" ? (
+        <AgentIcon agent={id} size="row" />
+      ) : (
+        <span className="grid place-items-center" style={{ width: size, height: size }}>
+          <AgentIcon agent={id} size={size * 0.75} />
+        </span>
+      ),
+    busy: chats?.adding === id,
+    onClick: () => chats?.add(id),
+  }))
+  const closedChats = (closed?.closed ?? []).map(({ id, agent, title, status, background, unseen }): Choice => ({
+    key: `closed ${id}`,
+    title,
+    detail: status !== "idle" || background ? "Working" : unseen ? "Done, not opened yet" : undefined,
+    icon: () => <AgentIcon agent={agent} size="row" />,
+    onClick: () => closed?.open(id),
+  }))
+  const all = [...withAgents, ...closedChats, ...choicesIn(parts), marketplace, ...choicesIn(others)]
   const { called, beside } = matching(all, said)
   const found: Choice[] =
     said === ""
@@ -134,6 +179,7 @@ export function BlankPage({
           }}
         >
           <SearchInput
+            ref={field}
             label={
               session
                 ? "Search the web, files and Apps, or enter an address"
@@ -157,6 +203,13 @@ export function BlankPage({
               <Actions>
                 <Action icon={<Undo2Icon />} name={REOPEN} onClick={onReopen} />
               </Actions>
+            )}
+            {withAgents.length > 0 && <Tiles title={closed ? "New chat" : "Chat"} choices={withAgents} />}
+            {closedChats.length > 0 && (
+              <section>
+                <h2>Closed chats</h2>
+                <Rows choices={closedChats} />
+              </section>
             )}
             {only ? (
               <>

@@ -3,7 +3,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 
 /** What all that works with files anywhere on the disk needs. */
 
-export const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code ?? "";
+export const codeOf = (error: unknown) => (error as NodeJS.ErrnoException | undefined)?.code ?? "";
 
 /** Why the system did not do it, for the person. */
 const REFUSED: Record<string, string> = {

@@ -4,6 +4,15 @@
   font-weight: 400 900;
   font-display: swap;
 }
+/* The height of the smallest window, which Safari has a unit for since 15.4. */
+:root {
+  --svh: 1vh;
+}
+@supports (height: 1svh) {
+  :root {
+    --svh: 1svh;
+  }
+}
 :root {
   color-scheme: light;
   --ink: #14161a;
@@ -79,7 +88,7 @@ h3 {
   text-wrap: balance;
 }
 h1 {
-  font-size: clamp(50px, min(8.6vw, 13.6svh), 128px);
+  font-size: clamp(50px, min(8.6vw, 13.6 * var(--svh)), 128px);
   font-weight: 800;
   letter-spacing: -0.018em;
   line-height: 0.98;
@@ -318,7 +327,7 @@ nav .btn {
   top: calc(-1 * var(--over));
   margin-block: calc(-1 * var(--over));
   padding-block: var(--over);
-  min-height: calc(100svh + 2 * var(--over));
+  min-height: calc(100 * var(--svh) + 2 * var(--over));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
@@ -344,9 +353,11 @@ nav .btn {
   pointer-events: none;
   /* From the top of the page, and soft where a part without dots begins. */
   -webkit-mask: linear-gradient(#000 calc(100% - 100px), transparent);
+  -webkit-mask: linear-gradient(#000 calc(100% - 100px), transparent);
   mask: linear-gradient(#000 calc(100% - 100px), transparent);
 }
 #end .dots {
+  -webkit-mask: linear-gradient(transparent, #000 100px calc(100% - 100px), transparent);
   -webkit-mask: linear-gradient(transparent, #000 100px calc(100% - 100px), transparent);
   mask: linear-gradient(transparent, #000 100px calc(100% - 100px), transparent);
 }
@@ -369,6 +380,7 @@ nav .btn {
   opacity: 0;
   transition: opacity 0.4s;
   -webkit-mask: radial-gradient(closest-side, #000, transparent);
+  -webkit-mask: radial-gradient(closest-side, #000, transparent);
   mask: radial-gradient(closest-side, #000, transparent);
 }
 .lamp.on {
@@ -381,8 +393,8 @@ nav .btn {
 }
 /* hero: what it is, and under it the thing itself */
 .hero {
-  --size: clamp(44px, min(8.1vw, 13.2svh), 122px);
-  min-height: calc(100svh - 78px);
+  --size: clamp(44px, min(8.1vw, 13.2 * var(--svh)), 122px);
+  min-height: calc(100 * var(--svh) - 78px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: space-evenly;
@@ -420,7 +432,7 @@ nav .btn {
 }
 /* Smaller than the heading is wide, or as there is room under the words. */
 .desk-view {
-  width: min(100vw - 48px, 880px, calc((100svh - 78px - 2 * var(--size) - 236px) * 3.034));
+  width: min(100vw - 48px, 880px, calc((100 * var(--svh) - 78px - 2 * var(--size) - 236px) * 3.034));
 }
 /* The things stand one behind the other in the room, each drawn as large as it would be without: scene/desk.ts turns it. */
 .desk-things {
@@ -685,7 +697,7 @@ nav .btn {
   height: 320vh;
 }
 .show {
-  --w: min(100%, calc((100svh - 220px) * 2.02));
+  --w: min(100%, calc((100 * var(--svh) - 220px) * 2.02));
   width: var(--w);
   margin-inline: auto;
 }
@@ -749,6 +761,10 @@ nav .btn {
   border-radius: 16px;
   overflow: hidden;
   background: var(--sheet);
+  box-shadow:
+    0 0 0 1px var(--edge),
+    0 2px 6px #0b0d120f,
+    0 24px 60px -12px var(--drop);
   box-shadow:
     0 0 0 1px var(--edge),
     0 2px 6px #0b0d120f,
@@ -1031,7 +1047,7 @@ section {
 /* The computer at home, and before it the phone. */
 .far {
   position: relative;
-  width: min(100%, 1180px, calc((100svh - 285px) * 1.87));
+  width: min(100%, 1180px, calc((100 * var(--svh) - 285px) * 1.87));
   margin-inline: auto;
   aspect-ratio: 1180/630;
 }
@@ -1170,7 +1186,7 @@ section {
   visibility: hidden;
 }
 .board {
-  width: min(100% - 2 * var(--pad), calc((100svh - 70px) * 1.6), 1240px);
+  width: min(100% - 2 * var(--pad), calc((100 * var(--svh) - 70px) * 1.6), 1240px);
   justify-self: center;
   align-self: center;
   position: relative;
@@ -1234,6 +1250,7 @@ section {
   color: var(--soft);
 }
 .steps li:not(.on) button:hover {
+  background: var(--sheet);
   background: color-mix(in srgb, var(--sheet) 55%, transparent);
 }
 .steps li.on button {
@@ -1247,7 +1264,7 @@ section {
 }
 .hand {
   justify-self: center;
-  width: min(100%, calc((100svh - 110px) * 0.462), 350px);
+  width: min(100%, calc((100 * var(--svh) - 110px) * 0.462), 350px);
 }
 .finger {
   position: absolute;
@@ -2018,6 +2035,7 @@ section {
   height: calc(279 * var(--p));
   padding: calc(52 * var(--p)) calc(6 * var(--p)) 0;
   border-radius: calc(26 * var(--p)) calc(26 * var(--p)) 0 0;
+  background: var(--form);
   background: color-mix(in srgb, var(--form) 84%, #7a7f92);
   display: flex;
   flex-direction: column;
@@ -2410,7 +2428,7 @@ dd {
   }
 }
 #across .screen {
-  width: min(100%, calc((100svh - 150px) * 1.82));
+  width: min(100%, calc((100 * var(--svh) - 150px) * 1.82));
   margin-inline: auto;
 }
 /* further */
@@ -2448,6 +2466,7 @@ dd {
   width: 18px;
   height: 18px;
   background: var(--none);
+  -webkit-mask: var(--way) center/contain no-repeat;
   -webkit-mask: var(--way) center/contain no-repeat;
   mask: var(--way) center/contain no-repeat;
   opacity: 0.6;
@@ -2625,6 +2644,7 @@ dd {
   height: 84px;
   padding: 0 14px 12px;
   border-radius: 26px;
+  background: var(--sheet);
   background: color-mix(in srgb, var(--sheet) 55%, transparent);
   -webkit-backdrop-filter: blur(18px) saturate(1.5);
   backdrop-filter: blur(18px) saturate(1.5);
@@ -2814,6 +2834,22 @@ thead th:nth-child(2) {
     width: 16.6%;
   }
 }
+/* A table of figures: no column is ours. */
+.even {
+  min-width: 0;
+}
+.even td:nth-child(2),
+.even thead th:nth-child(2) {
+  background: none;
+}
+.even td {
+  color: var(--ink);
+}
+@media (min-width: 901px) {
+  .even tbody th {
+    width: 50%;
+  }
+}
 td.yes {
   font-weight: 600;
 }
@@ -2866,7 +2902,7 @@ details p {
   padding-top: 10px;
 }
 #end {
-  min-height: 100svh;
+  min-height: calc(100 * var(--svh));
   display: grid;
   place-content: center;
   justify-items: center;
@@ -2951,7 +2987,7 @@ footer li a:hover {
 /* A laptop's window under its browser's bars is lower than one thinks. */
 @media (min-width: 901px) and (max-height: 830px) {
   #away h2 {
-    font-size: clamp(34px, 6svh, 50px);
+    font-size: clamp(34px, 6 * var(--svh), 50px);
   }
   .steps {
     gap: 2px;
@@ -3004,7 +3040,7 @@ footer li a:hover {
     font-size: clamp(38px, 12.4vw, 92px);
   }
   .desk-view {
-    --h: clamp(200px, calc(100svh - 78px - 480px), 250px);
+    --h: clamp(200px, calc(100 * var(--svh) - 78px - 480px), 250px);
     width: 100vw;
     min-width: 0;
     height: var(--h);
@@ -3017,7 +3053,7 @@ footer li a:hover {
   }
   #end {
     padding-block: 120px 160px;
-    min-height: 100svh;
+    min-height: calc(100 * var(--svh));
   }
   .hero p.soft {
     text-wrap: balance;
@@ -3045,7 +3081,7 @@ footer li a:hover {
   }
   .stage .phone {
     position: relative;
-    width: min(72%, calc((100svh - 236px) * 0.462), 300px);
+    width: min(72%, calc((100 * var(--svh) - 236px) * 0.462), 300px);
   }
   .try {
     margin-top: 14px;
@@ -3093,7 +3129,7 @@ footer li a:hover {
   }
   .moves .board {
     align-self: start;
-    margin-top: calc(13svh + 150px);
+    margin-top: calc(13 * var(--svh) + 150px);
   }
   .board {
     width: calc(100% - 2 * var(--pad));
@@ -3116,7 +3152,7 @@ footer li a:hover {
   }
   .moves .names {
     align-self: start;
-    padding-top: 13svh;
+    padding-top: calc(13 * var(--svh));
   }
   #away .pin {
     align-content: start;
@@ -3163,7 +3199,7 @@ footer li a:hover {
     visibility: visible;
   }
   .hand {
-    width: min(82%, calc((100svh - 238px) * 0.462), 350px);
+    width: min(82%, calc((100 * var(--svh) - 238px) * 0.462), 350px);
   }
   #pwa .pin {
     align-content: start;
@@ -3174,7 +3210,7 @@ footer li a:hover {
   }
   #pwa .two > .phone {
     order: 1;
-    width: min(82%, calc((100svh - 237px) * 0.462), 350px);
+    width: min(82%, calc((100 * var(--svh) - 237px) * 0.462), 350px);
   }
   /* Only the way to the steps is left of it. */
   #pwa .lead {
@@ -3403,6 +3439,7 @@ footer li a:hover {
   :is(.hero, #end) .cmd span {
     padding-inline: 16px 24px;
     -webkit-mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 28px), transparent);
+    -webkit-mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 28px), transparent);
     mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 28px), transparent);
   }
 }
@@ -3421,7 +3458,7 @@ footer li a:hover {
 }
 /* not found */
 #lost {
-  min-height: 100svh;
+  min-height: calc(100 * var(--svh));
   display: grid;
   place-content: center;
   justify-items: center;
@@ -3578,6 +3615,86 @@ main > section > #topic:last-child {
   overflow: visible;
   overflow-wrap: anywhere;
   white-space: normal;
+}
+#topic .films {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 290px));
+  gap: clamp(12px, 3vw, 40px);
+  margin-top: 28px;
+}
+#topic .films figure {
+  margin: 0;
+}
+#topic .films video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 8% / 3.7%;
+}
+#topic .films figcaption {
+  margin-top: 14px;
+  color: var(--soft);
+  font-size: 15px;
+  line-height: 1.4;
+}
+#topic .films b {
+  display: block;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+#topic .scan {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  margin-top: 20px;
+}
+#topic .scan img {
+  display: block;
+  border-radius: 16px;
+}
+#topic .scan p {
+  max-width: 24em;
+  margin: 0;
+}
+#topic .code {
+  max-width: 46em;
+  margin: 12px 0 0;
+  padding: 16px 18px;
+  overflow-x: auto;
+  border-radius: 16px;
+  background: var(--sheet);
+  font:
+    14px/1.6 "JetBrains Mono",
+    ui-monospace,
+    Menlo,
+    monospace;
+}
+#topic .code code {
+  padding: 0;
+  background: none;
+  font: inherit;
+}
+#topic .code span {
+  color: var(--light);
+}
+[data-theme="dark"] #topic .code span {
+  color: var(--dark);
+}
+@media (max-width: 640px) {
+  /* Beside each other here too, to be compared: a row to swipe, to the edges of the screen. */
+  #topic .films {
+    grid-template-columns: repeat(4, 210px);
+    gap: 16px;
+    margin-inline: calc(-1 * var(--pad));
+    padding-inline: var(--pad);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  #topic .scan {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 #topic .beside {
   display: grid;
@@ -3874,6 +3991,7 @@ main > section > #topic:last-child {
   display: flex;
   gap: 4px;
   padding: 4px 14px;
+  background: var(--card);
   background: color-mix(in srgb, var(--card) 80%, transparent);
 }
 .bit .menus > * {

@@ -72,7 +72,7 @@ import {
   type Range,
 } from "./folder-filter"
 import { folderName, NO_FOLDER } from "./folder-name"
-import { KeptFolder, useAskedByMac } from "../../shell/KeptFolder"
+import { KeptFolder, useAskedByMac } from "../bench/KeptFolder"
 import { folderQuery } from "./queries"
 
 export type FolderPickerProps = {
@@ -182,11 +182,11 @@ export function FolderChoices({
   const { query, filteredRecent, filteredFolders, target, chosen, listId, optionId, field, point, leave } = filter
   return (
     // On a phone `data-tall` on `DialogScroll` makes the drawer full height and keeps it still while the keyboard is up.
-    <div className="grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-4 in-data-[slot=dialog-content]:h-[min(32rem,calc(100dvh-5rem-var(--stack-keyboard,0px)))]">
+    <div className="grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-4 in-data-[slot=dialog-content]:h-[min(32rem,calc(100dvh-5rem-var(--keyboard-inset,0px)))]">
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
       </DialogHeader>
-      <div data-field="" className="z-10">
+      <div data-keyboard-field="" className="z-10">
         <SearchInput ref={search} label="Filter folders" autoFocus={canPoint && !phone} value={query} {...field} />
       </div>
       <DialogScroll
@@ -716,7 +716,7 @@ function NewFolder({
   if (!forFinger)
     return (
       <form
-        data-field=""
+        data-keyboard-field=""
         className="flex h-8 items-center gap-2 rounded-[10px] bg-foreground/5 pr-0.5 pl-[9px]"
         onSubmit={submit}
       >
@@ -726,7 +726,7 @@ function NewFolder({
     )
   return (
     <div role="listitem">
-      <Item size="sm" className="bg-foreground/5" render={<form data-field="" onSubmit={submit} />}>
+      <Item size="sm" className="bg-foreground/5" render={<form data-keyboard-field="" onSubmit={submit} />}>
         <ItemMedia variant="icon">
           <Sticker kind="folder" size="row" />
         </ItemMedia>

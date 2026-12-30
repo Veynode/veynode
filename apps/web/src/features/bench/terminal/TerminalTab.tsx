@@ -12,6 +12,7 @@ import { Empty } from "../../../shell/Page"
 import { ConnectionLine } from "../../../shell/ConnectionLine"
 import { areKeysComing, hasMouse, isSteppingTabs } from "../../../shell/keys-free"
 import { newsOf } from "../../../shell/reach"
+import { useTerminalTheme } from "../../../shell/editor-theme"
 import { terminalLook } from "../../../shell/terminal-look"
 import type { Terminal } from "../../../data/terminals"
 import { paramOf } from "../tab-menu"
@@ -54,7 +55,8 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
   // The other computers' look like this one's.
   const config = useNode().config.terminal
   // Before the browser moves what is scrolled in it.
-  useLayoutEffect(() => screen?.themeChanged(), [screen, config])
+  const { theme, isComing } = useTerminalTheme()
+  useLayoutEffect(() => screen?.themeChanged(), [screen, config, theme])
 
   useLayoutEffect(() => {
     const { transition, search } = navigator.getState()
@@ -127,10 +129,11 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
   return (
     <div
       data-slot="shell"
-      {...terminalLook(config)}
+      {...terminalLook(config, theme)}
       // A tap in it is for the terminal, which has the keyboard.
-      data-stack-keep-keyboard=""
-      className="[container-type:size] flex min-h-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)]"
+      data-keyboard-keep=""
+      // Not first in other colours. It keeps the focus.
+      className={`[container-type:size] flex min-h-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)] ${isComing ? "opacity-0" : ""}`}
     >
       <div ref={place} data-takes-keys="" className="relative min-h-0 flex-1 overflow-clip">
         {!screen && <Spinner className="absolute inset-0 m-auto" />}
@@ -221,7 +224,7 @@ function Keys({ screen, control }: { screen: Screen; control: boolean }) {
       // With the keyboard up Safari takes the taps on the lowest 18px of the page as well, for its address, and puts the
       // keyboard away. So it moves by less than the lines above it, which must not show through it: the keyboard's
       // controller would not leave the move to the browser then. Where that leaves a line or two, they are the terminal's.
-      className="no-scrollbar [@container(max-height:6rem)]:hidden! hidden bg-(--term-bg) flex-none gap-1.5 overflow-x-auto overscroll-x-contain px-3 pt-1 pb-2 in-data-stack-keyboard:pb-5 pointer-coarse:flex"
+      className="no-scrollbar [@container(max-height:6rem)]:hidden! hidden bg-(--term-bg) flex-none gap-1.5 overflow-x-auto overscroll-x-contain px-3 pt-1 pb-2 in-data-keyboard:pb-5 pointer-coarse:flex"
     >
       {/* A page that did not come over HTTPS has no clipboard. */}
       {KEYS.filter(({ key }) => key !== "Paste" || isSecureContext).map((one) => {

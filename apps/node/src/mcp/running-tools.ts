@@ -93,7 +93,7 @@ function stopRunning(needs: Needs): OwnTool {
       const closed = [...new Set(tabs)].map((id) => {
         const tab = place.tabs.find((one) => one.id === id);
         if (!tab) throw new Error(`There is no tab ${id} there. Nothing was stopped`);
-        if (tab.kind === "chat") throw new Error("Only the person can close a side chat. Nothing was stopped");
+        if (tab.kind === "chat") throw new Error("Only the person can close a chat. Nothing was stopped");
         return tab;
       });
       if (ended.length + closed.length === 0) throw new Error("Give it `tasks` or `tabs`");

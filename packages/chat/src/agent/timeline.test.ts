@@ -18,6 +18,7 @@ import { picturesOf } from "./pictures"
 import { rowsOf } from "./rows"
 import {
   atRest,
+  cardsOf,
   cutAfter,
   emptyTimeline,
   extend,
@@ -842,4 +843,12 @@ test("a safety check that only wants the same call once more is nothing to tell,
   const [call, , last] = unchecked("a", NO_MODEL)
   const plain = { ...last, update: { ...(last as { update: object }).update, _meta: {} } } as SessionEntry
   expect(kinds(read(prompt, call!, plain))).toEqual(["prompt", "tool"])
+})
+
+test("three files or more that are only names lie in one pile, where the first of them was", () => {
+  const [a, b, c] = [{ name: "a.pdf" }, { name: "b.csv" }, { name: "c.md" }]
+  const film = { name: "film.mp4", at: "/film.mp4" }
+  const page = { name: "Pasted text", opens: { as: "text", detail: "2 lines", text: "a" } } as const
+  expect(cardsOf([a, film, b])).toEqual([[a], [film], [b]])
+  expect(cardsOf([film, a, page, b, c])).toEqual([[film], [a, b, c], [page]])
 })

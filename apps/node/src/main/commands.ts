@@ -113,6 +113,7 @@ export function shownBy([what, which = ""]: string[]): Notice {
 
 /** Each answers with what to say. */
 export const COMMANDS = {
+  chat: async (here: Here, given: Given) => (await import("./chat")).chat(here, given),
   stop: async (here: Here) => {
     if (!(await end(here))) {
       if (await isTaken(here.port)) throw new Error(await notRunning(here));

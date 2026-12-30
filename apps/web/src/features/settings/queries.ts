@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query"
-import { type Results, type Route, ROUTES_SINCE } from "@veynode/protocol"
+import { type Results, type Route, ROUTES_SINCE, UNLOCK_SINCE } from "@veynode/protocol"
 
 import { routeTo } from "../../data/far/routes"
 import { HOSTED } from "../../data/hosted"
@@ -42,4 +42,12 @@ export const routeQuery = ({ id = "", view }: Place) =>
     enabled: id !== "" && view.status === "online" && (HOSTED || node.view().protocol >= ROUTES_SINCE),
     refetchInterval: ROUTE_MS,
     gcTime: 0,
+  })
+
+/** Whether a Windows there is set up to be unlocked from afar. */
+export const unlockQuery = (place: Place) =>
+  queryOptions({
+    queryKey: ["unlock", place.id],
+    queryFn: () => place.node.request("desktop/unlock", {}),
+    enabled: place.view.status === "online" && place.view.system === "windows" && place.view.protocol >= UNLOCK_SINCE,
   })

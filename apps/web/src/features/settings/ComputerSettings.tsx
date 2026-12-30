@@ -32,7 +32,7 @@ import { diskQuery } from "../../shell/disk-access"
 import { microphoneQuery } from "../../shell/microphone"
 import { stateOf, useWayBack } from "../../shell/reach"
 import { ComputerUse } from "./ComputerUse"
-import { routeQuery } from "./queries"
+import { routeQuery, unlockQuery } from "./queries"
 import { Row, RowActions, Rows } from "./Rows"
 import { UpdateMark } from "./UpdateMark"
 import { whyByHand } from "./updates"
@@ -46,6 +46,7 @@ export function ComputerSettings({ place }: { place: Place }) {
     <div className="flex flex-col gap-4">
       <ComputerUse place={place} />
       <AroundWindow place={place} />
+      <Unlock place={place} />
       <Way place={place} />
       <Rows>
         {canPreventSleep && <Sleep place={place} />}
@@ -114,6 +115,33 @@ function Sleep({ place: { name, node, view } }: { place: Place }) {
         </SelectContent>
       </Select>
     </Row>
+  )
+}
+
+/** Only a Windows. Setting it up is confirmed on its own screen, which the desktop from afar cannot click. */
+function Unlock({ place }: { place: Place }) {
+  const { name, node, isHere } = place
+  const { data: unlock, refetch } = useQuery(unlockQuery(place))
+  const set = useMutation(nodeMutation("desktop/unlock", node))
+  const change = (on: boolean) => set.mutate({ on }, { onSettled: () => refetch() })
+  if (!unlock) return null
+  const asks = isHere ? "Windows asks for an administrator" : `Someone at ${name} has to confirm it there`
+  return (
+    <Rows>
+      <SwitchAction
+        name="Unlock from other devices"
+        detail={set.isPending ? asks : "Type the password on the lock screen. Needs an administrator once"}
+        checked={unlock.isOn}
+        onChange={change}
+      />
+      {unlock.isStale && (
+        <Row name="Unlock service" detail={set.isPending ? asks : "From an older version of Veynode"}>
+          <Button size="sm" busy={set.isPending} onClick={() => change(true)}>
+            Update
+          </Button>
+        </Row>
+      )}
+    </Rows>
   )
 }
 

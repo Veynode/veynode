@@ -787,6 +787,11 @@ const requestSchemas = {
   "agent/named": z.object({}),
   "desktop/app_icon": z.object({ id: z.string().min(1).max(300) }),
   /**
+   * Whether the password can be typed on the lock screen of this computer from afar, and with `on` sets that up or takes
+   * it away: a Windows asks on its own screen for an administrator. Since `UNLOCK_SINCE`.
+   */
+  "desktop/unlock": z.object({ on: z.boolean().optional() }),
+  /**
    * The page of a tab, on a channel (`WEB`). A tab has one page, and it is where it was opened last: whoever had it
    * before hears `web_closed`. `here`: that page of the web app has it itself, as the window of `vn desktop` can. Then
    * the channel is only for that. It is which one it is there, as `WindowBridge` counts them, so that an agent can look

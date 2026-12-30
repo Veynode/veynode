@@ -6,6 +6,8 @@ import { join, relative } from "node:path";
 import { isWindows, keepPrivate, ofWindows } from "../programs";
 import { onceFreeSync } from "../store/held";
 import { listDisplays } from "./displays";
+import { holdDisplay, wakeDisplay } from "./mac-display";
+import { isLocked, type Unlock } from "./unlock";
 import { recordWindow } from "./window-watch";
 import {
   type Carried,
@@ -27,6 +29,7 @@ import { listWindows, pictureOfScreen, pictureOfWindow } from "./windows";
 /** An engine nobody watches this long is stopped, and the computer stops recording its screen. */
 const IDLE_MS = 30_000;
 const START_MS = 8_000;
+const LOCK_LOOK_MS = 1_000;
 /** Small windows left alone get fewer pictures again only after this long: the person may go back to all of the screen. */
 const ALONE_MS = 30_000;
 /**
@@ -91,6 +94,8 @@ type Programs = {
   files?: string;
   carries?: boolean;
   hands: string[];
+  /** Shows the lock screen of a Windows, and whether it is locked. */
+  unlock?: Pick<Unlock, "isOn" | "start" | "state" | "set"> & { isLocked?: () => boolean };
 };
 
 /** screen-relay closes a connection with this code when another one has taken the control. */
@@ -144,6 +149,11 @@ export class Desktop {
   /** The window that the agent of a session is at, if what it does is all there. */
   agentsWindow: ((sessionId: string) => Promise<string | undefined>) | undefined;
   /** The program that drags files. */
+  readonly #unlock: Programs["unlock"];
+  /** Looks whether the screen was locked or unlocked, which takes another engine. */
+  #lockLook: Timer | undefined;
+  /** Stops an engine that was started for a Windows that has been locked or unlocked since. */
+  #lookAtLock: (() => void) | undefined;
   readonly #files: string | undefined;
   readonly #carries: boolean;
   /** The mouse and the keys of those that control it. */
@@ -167,7 +177,7 @@ export class Desktop {
   #engine: Promise<Engine> | undefined;
   /** Where the engine has no microphone of its own. */
   readonly voice: Voice | undefined;
-  #process: Bun.Subprocess | undefined;
+  #process: { kill: () => void } | undefined;
   #idle: Timer | undefined;
   #isOver = false;
   /** When it went to another display after an agent, and when it looks again whether to. */
@@ -183,6 +193,7 @@ export class Desktop {
     this.#holder = holder === undefined ? [] : [holder];
     this.#displays = programs?.displays;
     this.#files = programs?.files;
+    this.#unlock = programs?.unlock;
     this.#carries = programs?.carries === true;
     this.#looker = programs?.hands;
     this.#windowVideo = programs?.windowVideo;
@@ -450,6 +461,8 @@ export class Desktop {
       const agents = !control && displays.length > 1 && this.#isFree ? await this.#whereAgentIs() : undefined;
       if (left) return { displays, display: this.#display };
       const wanted = displays.find(({ id }) => id === (agents ?? display))?.id;
+      // A page may ask right after an unlock, when the engine of before is gone and nobody has looked yet.
+      this.#lookAtLock?.();
       // Who only watches sees what is shown or where the agent is, and does not change it for the one that controls it.
       const chooses = control || (agents !== undefined && this.#isFree);
       if (!this.#engine) this.#display = wanted ?? main?.id;
@@ -458,7 +471,8 @@ export class Desktop {
       if (!this.#engine) this.#isForSmall = this.#large.size === 0;
       clearTimeout(this.#idle);
       // Started a moment later: one that fails at once clears `#engine` before it is set, and would be kept for good.
-      const engine = (this.#engine ??= Promise.resolve().then(() => this.#start()));
+      const awake = process.platform === "darwin" ? wakeDisplay() : Promise.resolve();
+      const engine = (this.#engine ??= awake.then(() => this.#start()));
       const { port, token } = await engine.catch((error) => {
         // Ended for somebody else before it was there: a small window takes what they get.
         if (isLarge || !this.#engine) throw error;
@@ -611,6 +625,7 @@ export class Desktop {
 
   #stopEngine(): void {
     clearTimeout(this.#idle);
+    this.#forgetLock();
     this.#engine = undefined;
     this.#process?.kill();
     this.#process = undefined;
@@ -621,9 +636,39 @@ export class Desktop {
     if (this.#sockets.size === 0) this.#idle = setTimeout(() => this.#stopEngine(), IDLE_MS);
   }
 
+  #engineEnded(ended: { kill: () => void }): void {
+    if (this.#process !== ended) return;
+    this.#forgetLock();
+    this.#process = undefined;
+    this.#engine = undefined;
+  }
+
+  /** A Windows that is locked or unlocked takes the other engine. The pages ask anew when their stream has ended. */
+  #watchLock(isLockedNow: () => boolean, was: boolean): void {
+    this.#lookAtLock = () => {
+      if (isLockedNow() !== was) this.#stopEngine();
+    };
+    this.#lockLook = setInterval(this.#lookAtLock, LOCK_LOOK_MS);
+  }
+
+  #forgetLock(): void {
+    clearInterval(this.#lockLook);
+    this.#lookAtLock = undefined;
+  }
+
+  /** Whether a locked Windows can be unlocked from here, which `on` sets up or takes away. */
+  async unlocking(on?: boolean): Promise<{ isOn: boolean; isStale: boolean } | null> {
+    if (on !== undefined && this.#unlock) {
+      await this.#unlock.set(on);
+      // The next one starts as it is set up now.
+      this.#stopEngine();
+    }
+    return this.#unlock?.state() ?? null;
+  }
+
   async #start(): Promise<Engine> {
     let said = "";
-    let child: Bun.Subprocess | undefined;
+    let child: { kill: () => void } | undefined;
     try {
       if (this.#isOver) throw new Error("Veynode ends there");
       // The engine would show the black screen behind the few apps that still use X11 there.
@@ -635,6 +680,18 @@ export class Desktop {
           `Remote desktop needs screen-relay. Run there: npm install -g screen-relay@${VERSION} && screen-relay install`,
         );
       const token = crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "");
+      this.#forgetLock();
+      const isLockedNow = this.#unlock?.isOn ? (this.#unlock.isLocked ?? isLocked) : undefined;
+      const wasLocked = isLockedNow?.() === true;
+      if (wasLocked) {
+        const held = this.#unlock!.start(token, this.#isForSmall, this.#display);
+        child = held;
+        this.#process = held;
+        void held.exited.then(() => this.#engineEnded(held));
+        const port = await held.port;
+        this.#watchLock(isLockedNow!, wasLocked);
+        return { port, token };
+      }
       const folder = join(this.#home, "desktop");
       mkdirSync(folder, { recursive: true, mode: 0o700 });
       const tokenFile = join(folder, "token");
@@ -662,16 +719,13 @@ export class Desktop {
           stdout: "ignore",
           stderr: "pipe",
           windowsHide: true,
-          onExit: (ended) => {
-            if (this.#process !== ended) return;
-            this.#process = undefined;
-            this.#engine = undefined;
-          },
+          onExit: (ended) => this.#engineEnded(ended),
         },
       );
       child = started;
       if (isWindows) writeFileSync(pidFile, String(started.pid));
       this.#process = started;
+      if (process.platform === "darwin") holdDisplay(started.pid);
       const decoder = new TextDecoder();
       let isSoft = false;
       const hear = (bytes: Uint8Array) => {
@@ -689,6 +743,7 @@ export class Desktop {
         if (hasEnded || Date.now() > late) throw new Error("The screen cannot be recorded");
         await Bun.sleep(50);
       }
+      if (isLockedNow) this.#watchLock(isLockedNow, wasLocked);
       return { port, token };
     } catch (error) {
       // Then the engine there is now is not this one, and goes on.

@@ -177,6 +177,8 @@ export type Results = {
   "agent/named": NamedAgent[];
   /** A PNG in base64. Null: it has none, or is not there any more. */
   "desktop/app_icon": string | null;
+  /** Null: a computer that needs no setting up for it, or cannot have it. `isStale`: set up by another version. */
+  "desktop/unlock": { isOn: boolean; isStale: boolean } | null;
   /** The name of the browser it is in. A page that is new there is empty, and has yet to go to its address. */
   /** `isYours`: see `yoursOf`. */
   /** `size`: what somebody has chosen for it, before who asks now. */

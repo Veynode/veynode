@@ -181,6 +181,7 @@ export function screenAnswers(parts: Parts): AnswersTo<"terminal" | "desktop" | 
     "desktop/picture": () => desktop.picture(),
     "desktop/apps": () => apps.list(),
     "desktop/app_icon": ({ id }) => apps.icon(id),
+    "desktop/unlock": ({ on }) => desktop.unlocking(on),
     "channel/ack": (params, { data }) => {
       data.channels.get(params.channel)?.ack(params.bytes);
       return null;

@@ -291,10 +291,9 @@ const SETUP_DOWN_MS = 80;
  */
 const HELD_UP_MS = 1000;
 /**
- * An iPhone's keyboard sets off so long after iOS has told of it, and goes so long after its field has lost the focus.
- * Read off a recording of a real one: in the simulator it does so some 50 ms earlier.
+ * An iPhone's keyboard goes so long after its field has lost the focus. Read off a recording of a real one. On its way
+ * up it sets off as iOS tells of it: a page that waited was behind it, hidden for a moment (tried on a real iPhone).
  */
-const SETS_OFF_AFTER_MS = 45;
 const GOES_AFTER_MS = 40;
 /** So far on its way down it is before iOS draws the page again. */
 const SEEN_AFTER_MS = 30;
@@ -791,7 +790,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     if (to === 0) leftAlone = false;
     // The keyboard does not wait for the look. One that only gets higher waits no second time.
     const now = performance.now();
-    const goesAt = flight && to > 0 ? Math.max(startedAt, now) : now + SETS_OFF_AFTER_MS;
+    const goesAt = flight && to > 0 ? Math.max(startedAt, now) : now;
     const el = next > 0 ? field() : undefined;
     if (el && !hasLookedAt(el, next)) lookAhead(el, next);
     pin(next < to);
@@ -2150,15 +2149,14 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   const confirm = (): void => {
     clearTimeout(takingBack);
     const now = performance.now();
-    const setOffAt = now + SETS_OFF_AFTER_MS;
     if (givenAt !== undefined) {
-      const after = setOffAt - givenAt;
+      const after = now - givenAt;
       // Later it was for something else.
       if (after <= LATEST_KEYS_MS) keysAfter = keysAfter === undefined ? after : (keysAfter + after) / 2;
     }
     givenAt = undefined;
     // As long as it stands at its start it can be put right without a leap. Then only where the keyboard would cover it.
-    const behindBy = startedAt - setOffAt;
+    const behindBy = startedAt - now;
     if (isEarly && flight && (now < startedAt || behindBy > FRAME_MS)) {
       startedAt -= behindBy;
       for (const part of flight.parts) part.currentTime = Number(part.currentTime) + behindBy;

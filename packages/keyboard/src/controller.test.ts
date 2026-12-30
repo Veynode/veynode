@@ -2738,18 +2738,18 @@ describe("drawn by the browser", () => {
       expect(room()).toBe(330);
     });
 
-    test("iOS tells of the keyboard before that sets off: later than the last time, the page waits as well", async () => {
+    test("iOS tells of the keyboard sooner than the last time: the page sets off at once", async () => {
       const { field } = await known();
       tap(field);
       const at = clock.now;
       advance(16);
       const [slide] = slides;
       const began = slide!.began()!;
-      advance(at + 132 - clock.now);
+      advance(at + 80 - clock.now);
       viewport.set(384);
-      // 45 ms from here to the end of its hold.
-      expect(slide!.hold - slide!.movedTo()!).toBeCloseTo(45);
-      expect(slide!.hold - (clock.now - began)).toBeLessThan(45);
+      // Its hold ends here, as the keyboard sets off.
+      expect(slide!.hold - slide!.movedTo()!).toBeCloseTo(0);
+      expect(slide!.hold).toBeGreaterThan(clock.now - began);
     });
 
     test("with text it is left to iOS, which alone knows where the caret goes", async () => {
@@ -3228,18 +3228,6 @@ describe("drawn by the browser", () => {
       ["rows", "translateY(-30px)"],
       ["bar", "translateY(-30px)"],
     ]);
-  });
-
-  test("told of a higher one 32 ms later, before it has set off: that does not put it off", () => {
-    const { field } = chat();
-    field.focus();
-    viewport.set(384);
-    const told = clock.now;
-    advance(32);
-    viewport.set(340);
-    const last = slides.filter((s) => !s.cancelled);
-    expect(last.map((s) => s.to)).toEqual(["translateY(-374px)", "translateY(-374px)"]);
-    expect(last[0]!.began()! + last[0]!.hold - told).toBeLessThanOrEqual(46);
   });
 
   test("told of a higher one half way: it does not stop in the air", () => {

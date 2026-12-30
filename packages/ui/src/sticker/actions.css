@@ -1,0 +1,506 @@
+/*
+ * What a sticker does when it is pointed at or pressed: once, ending as it began. `actions.ts` sets `data-play` on the
+ * sticker, and brings this file with it. Lengths of a part are the drawing's 64 units.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  [data-play] .a {
+    animation: var(--dur-detail) var(--ease-out) var(--d, 0ms) backwards;
+  }
+  [data-play] .turn {
+    animation-name: a-turn;
+    animation-timing-function: var(--ease-spring);
+  }
+  [data-play] .hop {
+    animation-name: a-hop;
+  }
+  [data-play] .nudge {
+    animation-name: a-nudge;
+  }
+  [data-play] .pop {
+    animation-name: a-pop;
+  }
+  [data-play] .eyes {
+    animation: a-squash var(--dur-travel) var(--ease-out) 2;
+  }
+  [data-play] .blink {
+    animation: a-blink var(--dur-travel) steps(1) 2;
+  }
+  [data-play] .flash {
+    animation-name: a-flash;
+  }
+  [data-play] .draw {
+    stroke-dasharray: 1 2;
+    animation-name: a-draw;
+  }
+  [data-play] .rise {
+    animation-name: a-rise;
+    animation-duration: calc(var(--dur-detail) * 1.4);
+  }
+  [data-play] .flap {
+    animation-name: a-flap;
+    animation-duration: calc(var(--dur-detail) * 1.4);
+  }
+  [data-play] .peek {
+    animation-name: a-peek;
+    animation-duration: calc(var(--dur-detail) * 1.4);
+  }
+  [data-play] .spin3d {
+    animation-name: a-spin3d;
+    animation-duration: calc(var(--dur-detail) * 1.4);
+    animation-timing-function: linear;
+  }
+  [data-play] .sunrise {
+    animation-name: a-sunrise;
+    animation-timing-function: var(--ease-spring);
+  }
+  [data-play] .iris {
+    animation-name: a-iris;
+  }
+  [data-play] .page {
+    animation-name: a-page;
+  }
+  [data-play] .door {
+    animation-name: a-door;
+    animation-duration: calc(var(--dur-detail) * 1.4);
+  }
+  [data-play] :is(.drain, .pile, .stream) {
+    animation-duration: calc(var(--dur-detail) * 2);
+  }
+  [data-play] .drain {
+    animation-name: a-drain;
+  }
+  [data-play] .pile {
+    animation-name: a-pile;
+  }
+  [data-play] .stream {
+    animation-name: a-stream;
+  }
+  [data-play] .reel {
+    animation-name: a-reel;
+  }
+  [data-play] .slosh {
+    animation-name: a-slosh;
+    animation-duration: calc(var(--dur-detail) * 1.4);
+  }
+  [data-play] .bubble {
+    animation-name: a-bubble;
+    animation-duration: calc(var(--dur-detail) * 1.3);
+  }
+  [data-play] .needle {
+    animation-name: a-needle;
+    animation-duration: calc(var(--dur-detail) * 1.5);
+  }
+  [data-play] .press {
+    animation-name: a-press;
+    animation-duration: var(--dur-travel);
+  }
+  [data-play] .grow {
+    animation-name: a-grow;
+    animation-timing-function: var(--ease-spring);
+  }
+
+  /* Those that move as one, outline and all: a part that left the outline would be cut off. */
+  svg[data-play][data-sticker="gear"] {
+    animation: a-notch var(--dur-detail) var(--ease-spring);
+  }
+  svg[data-play][data-sticker="bell"] {
+    --a: 14deg;
+    transform-origin: 50% 12%;
+    animation: a-swing calc(var(--dur-detail) * 1.4) var(--ease-out);
+  }
+  svg[data-play][data-sticker="key"] {
+    --a: -28deg;
+    animation: a-twist var(--dur-detail) var(--ease-out);
+  }
+  svg[data-play][data-sticker="rocket"] {
+    animation: a-launch calc(var(--dur-detail) * 1.5) var(--ease-out);
+  }
+  svg[data-play][data-sticker="search"] {
+    animation: a-orbit calc(var(--dur-detail) * 1.5) ease-in-out;
+  }
+  svg[data-play][data-sticker="wrench"] {
+    transform-origin: 65% 35%;
+    animation: a-ratchet calc(var(--dur-detail) * 1.3) var(--ease-out);
+  }
+  svg[data-play][data-sticker="pointer"] {
+    transform-origin: 20% 20%;
+    animation: a-click var(--dur-detail) var(--ease-out);
+  }
+  svg[data-play][data-sticker="plug"] {
+    --x: 3px;
+    --y: -5px;
+    animation: a-nudge var(--dur-detail) var(--ease-out);
+  }
+  /* On top of the lift of one that is pointed at (motion.css), which it would drop for as long as it plays. */
+  svg[data-play][data-sticker] {
+    animation-composition: add;
+  }
+}
+
+/* One tooth: eight of them are round, so it comes from one before and ends as it rests. */
+@keyframes a-notch {
+  from {
+    rotate: -45deg;
+  }
+}
+@keyframes a-turn {
+  from {
+    rotate: 0deg;
+  }
+  to {
+    rotate: var(--a);
+  }
+}
+@keyframes a-swing {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  20% {
+    rotate: var(--a);
+  }
+  45% {
+    rotate: calc(var(--a) * -0.7);
+  }
+  70% {
+    rotate: calc(var(--a) * 0.35);
+  }
+  85% {
+    rotate: calc(var(--a) * -0.15);
+  }
+}
+@keyframes a-hop {
+  0%,
+  100% {
+    translate: 0 0;
+    scale: 1;
+  }
+  30% {
+    translate: 0 -5px;
+    scale: 0.96 1.05;
+  }
+  60% {
+    translate: 0 0;
+    scale: 1.08 0.9;
+  }
+}
+@keyframes a-nudge {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  40%,
+  55% {
+    translate: var(--x, 0px) var(--y, 0px);
+  }
+}
+@keyframes a-pop {
+  0%,
+  100% {
+    scale: 1;
+  }
+  40% {
+    scale: var(--s, 1.25);
+  }
+  70% {
+    scale: 0.95;
+  }
+}
+@keyframes a-squash {
+  0%,
+  30%,
+  100% {
+    scale: 1;
+  }
+  15% {
+    scale: 1 0.12;
+  }
+}
+@keyframes a-blink {
+  0%,
+  50% {
+    opacity: 0;
+  }
+  50.1%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes a-flash {
+  0%,
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+  20% {
+    opacity: 0.15;
+  }
+  45% {
+    scale: 1.6;
+    opacity: 1;
+  }
+}
+@keyframes a-draw {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  1% {
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes a-rise {
+  0%,
+  100% {
+    translate: 0 0;
+    opacity: 1;
+  }
+  45% {
+    translate: 0 -6px;
+    opacity: 0;
+  }
+  55% {
+    translate: 0 3px;
+    opacity: 0;
+  }
+}
+@keyframes a-flap {
+  0%,
+  100% {
+    scale: 1;
+  }
+  35%,
+  65% {
+    scale: 1.02 0.78;
+  }
+}
+@keyframes a-peek {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  35%,
+  65% {
+    translate: 0 -5px;
+  }
+}
+@keyframes a-spin3d {
+  0%,
+  50%,
+  100% {
+    scale: 1;
+  }
+  25%,
+  75% {
+    scale: 0.22 1;
+  }
+}
+@keyframes a-sunrise {
+  from {
+    translate: -4px 22px;
+  }
+}
+@keyframes a-iris {
+  0%,
+  100% {
+    scale: 1;
+  }
+  30%,
+  45% {
+    scale: 0.15;
+  }
+  75% {
+    scale: 1.2;
+  }
+}
+@keyframes a-page {
+  0%,
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+  35% {
+    scale: 1 0.18;
+    opacity: 0.4;
+  }
+}
+@keyframes a-door {
+  0%,
+  100% {
+    scale: 1;
+  }
+  35%,
+  65% {
+    scale: 0.3 1;
+  }
+}
+@keyframes a-drain {
+  0% {
+    scale: 1.12;
+  }
+  55% {
+    scale: 0.4;
+  }
+  100% {
+    scale: 1;
+  }
+}
+@keyframes a-pile {
+  0% {
+    scale: 0.45 0.3;
+  }
+  70% {
+    scale: 1.04 1.1;
+  }
+}
+@keyframes a-stream {
+  0% {
+    scale: 1 0;
+  }
+  12%,
+  100% {
+    scale: 1;
+  }
+}
+@keyframes a-reel {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: -11px 0;
+  }
+}
+@keyframes a-slosh {
+  0%,
+  100% {
+    rotate: 0deg;
+    scale: 1;
+  }
+  25% {
+    rotate: 4deg;
+    scale: 1 1.08;
+  }
+  55% {
+    rotate: -3deg;
+  }
+  80% {
+    rotate: 1.5deg;
+  }
+}
+@keyframes a-bubble {
+  0% {
+    translate: 0 0;
+  }
+  45% {
+    translate: 0 -10px;
+    opacity: 0;
+  }
+  46% {
+    translate: 0 5px;
+    opacity: 0;
+  }
+  100% {
+    translate: 0 0;
+    opacity: 1;
+  }
+}
+@keyframes a-needle {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  20% {
+    rotate: -85deg;
+  }
+  60% {
+    rotate: 25deg;
+  }
+  80% {
+    rotate: -6deg;
+  }
+}
+@keyframes a-press {
+  0%,
+  100% {
+    translate: 0 0;
+    scale: 1;
+  }
+  40% {
+    translate: 0 1.4px;
+    scale: 0.86;
+  }
+}
+@keyframes a-grow {
+  from {
+    scale: 1 0.08;
+  }
+}
+@keyframes a-twist {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  40%,
+  55% {
+    rotate: var(--a);
+  }
+  80% {
+    rotate: 6deg;
+  }
+}
+@keyframes a-launch {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  15% {
+    translate: 0 2px;
+  }
+  55% {
+    translate: 0 -8px;
+  }
+  80% {
+    translate: 0 1px;
+  }
+}
+@keyframes a-orbit {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  25% {
+    translate: -4px -3px;
+  }
+  50% {
+    translate: 2px -4px;
+  }
+  75% {
+    translate: 3px 2px;
+  }
+}
+@keyframes a-ratchet {
+  0%,
+  45%,
+  100% {
+    rotate: 0deg;
+  }
+  25%,
+  70% {
+    rotate: 22deg;
+  }
+}
+@keyframes a-click {
+  0%,
+  100% {
+    scale: 1;
+  }
+  30% {
+    scale: 0.84;
+  }
+  60% {
+    scale: 1.04;
+  }
+}

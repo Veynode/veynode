@@ -6,6 +6,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  IconSwap,
   Spinner,
   toast,
   useCopy,
@@ -77,7 +78,7 @@ function OfText({ text, onFind }: Pick<FileMenuProps, "text" | "onFind">) {
 const Menu = ({ isBusy, children }: { isBusy: boolean; children: ReactNode }) => (
   <DropdownMenu>
     <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More" title="More" />}>
-      {isBusy ? <Spinner /> : <EllipsisIcon />}
+      <IconSwap shown={isBusy ? "busy" : "rest"} icons={{ rest: <EllipsisIcon />, busy: <Spinner /> }} />
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-56">
       {children}

@@ -1344,7 +1344,7 @@ button[data-slot="workflow-agent"] {
   height: 20px;
   color: var(--muted-foreground);
 
-  > :is(svg, [data-slot="spinner"]) {
+  :is(svg, [data-slot="spinner"]) {
     width: 15px;
     height: 15px;
   }

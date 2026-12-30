@@ -177,7 +177,9 @@ export function Empty({ title, detail, sticker, state, main = false, children }:
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 text-center text-sm text-muted-foreground">
       {hasPicture && (
         <div className={`[--ground:var(--background)] ${state === "gone" ? "opacity-50 grayscale" : ""}`}>
-          <ToastSticker sticker={sticker} failed={failed} size={main ? 88 : 56} />
+          <div data-stick>
+            <ToastSticker sticker={sticker} failed={failed} size={main ? 88 : 56} />
+          </div>
         </div>
       )}
       <div className="flex max-w-sm flex-col gap-1">

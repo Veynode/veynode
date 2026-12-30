@@ -1,5 +1,5 @@
 import { useStackState } from "@veynode/navigation/react"
-import { Button } from "@veynode/ui"
+import { Button, IconSwap } from "@veynode/ui"
 import { PanelRightIcon } from "lucide-react"
 
 import { isBench, sessionPages, useAppNavigator } from "../../navigation"
@@ -29,7 +29,11 @@ export function BenchToggle({ sessionId }: { sessionId: string }) {
       aria-pressed={page !== undefined}
       onClick={toggle}
     >
-      {count > 0 ? <TabCount count={count} /> : <PanelRightIcon />}
+      <IconSwap
+        shown={count > 0 ? "tabs" : "none"}
+        // As the last tab closes, its number shrinks away as it was, and not as a 0.
+        icons={{ tabs: <TabCount count={count || 1} />, none: <PanelRightIcon /> }}
+      />
     </Button>
   )
 }

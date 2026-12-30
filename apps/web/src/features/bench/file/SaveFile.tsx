@@ -1,7 +1,7 @@
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query"
 import { sizeOf } from "@veynode/chat/log"
 import type { FileContent } from "@veynode/protocol"
-import { Button, saveFile, sharesFile, Spinner } from "@veynode/ui"
+import { Button, IconSwap, saveFile, sharesFile, Spinner } from "@veynode/ui"
 import { DownloadIcon, ShareIcon } from "lucide-react"
 
 import { bringFile, mediaShareQuery } from "../../../data/media"
@@ -40,7 +40,12 @@ export function useSaveFile({ sessionId, path, file }: Saved) {
   return {
     shares,
     label: shares ? "Share" : "Save",
-    icon: isComing ? <Spinner /> : shares ? <ShareIcon /> : <DownloadIcon />,
+    icon: (
+      <IconSwap
+        shown={isComing ? "coming" : "there"}
+        icons={{ coming: <Spinner />, there: shares ? <ShareIcon /> : <DownloadIcon /> }}
+      />
+    ),
     isComing,
     done: <span className="tabular-nums">{Math.floor(share * 100)}%</span>,
     size: sizeOf(whole.bytes),

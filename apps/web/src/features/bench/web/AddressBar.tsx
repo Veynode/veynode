@@ -1,4 +1,4 @@
-import { Badge, Button, Input } from "@veynode/ui"
+import { Badge, Button, IconSwap, Input } from "@veynode/ui"
 import { RotateCwIcon, Volume2Icon, VolumeXIcon, XIcon } from "lucide-react"
 import { type CSSProperties, type Ref, useEffect, useEffectEvent, useRef } from "react"
 
@@ -128,7 +128,10 @@ export function AddressBar({
             title={sound.isMuted ? "Unmute" : "Mute"}
             onClick={() => sound.onMute(!sound.isMuted)}
           >
-            {sound.isMuted ? <VolumeXIcon /> : <Volume2Icon />}
+            <IconSwap
+              shown={sound.isMuted ? "muted" : "heard"}
+              icons={{ heard: <Volume2Icon />, muted: <VolumeXIcon /> }}
+            />
           </Button>
         )}
         {url !== "" && (
@@ -142,7 +145,7 @@ export function AddressBar({
             title={isLoading ? "Stop" : "Reload"}
             onClick={isLoading ? onStop : onReload}
           >
-            {isLoading ? <XIcon /> : <RotateCwIcon />}
+            <IconSwap shown={isLoading ? "stop" : "reload"} icons={{ reload: <RotateCwIcon />, stop: <XIcon /> }} />
           </Button>
         )}
       </div>

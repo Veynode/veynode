@@ -1,4 +1,4 @@
-import { timeOf, useCopy } from "@veynode/ui"
+import { IconSwap, timeOf, useCopy } from "@veynode/ui"
 import { CheckIcon, CopyIcon, GitBranchIcon, PencilIcon } from "lucide-react"
 import { createContext, use } from "react"
 
@@ -26,7 +26,10 @@ export function SentEnd({ item: { seq, at, text, fixed } }: { item: PromptItem }
       <span>
         {text && (
           <button type="button" aria-label={copied ? "Copied" : "Copy"} onClick={() => void copy(text)}>
-            {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
+            <IconSwap
+              shown={copied ? "done" : "copy"}
+              icons={{ copy: <CopyIcon aria-hidden />, done: <CheckIcon aria-hidden /> }}
+            />
           </button>
         )}
         {onBranch && !fixed && (

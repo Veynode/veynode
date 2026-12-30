@@ -1,4 +1,4 @@
-import { useCopy, timeOf } from "@veynode/ui"
+import { IconSwap, useCopy, timeOf } from "@veynode/ui"
 import { CheckIcon, CopyIcon } from "lucide-react"
 import { useState } from "react"
 
@@ -40,7 +40,10 @@ export function TurnEnd({ words, at, latest, isNew = false, onSeen }: TurnEndPro
         aria-label={copied ? "Copied" : "Copy the answer"}
         onClick={() => void copy(words.map(({ text }) => text.trim()).join("\n\n"))}
       >
-        {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
+        <IconSwap
+          shown={copied ? "done" : "copy"}
+          icons={{ copy: <CopyIcon aria-hidden />, done: <CheckIcon aria-hidden /> }}
+        />
       </button>
       {at !== undefined && <time dateTime={new Date(at).toISOString()}>{timeOf(at)}</time>}
     </div>

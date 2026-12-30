@@ -16,6 +16,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef,
 
 import { useCloseRequest } from "../hooks/use-close-request"
 import { Button } from "./button"
+import { IconSwap } from "./icon-swap"
 import { fileOfPicture, pngOfPicture } from "./picture-file"
 import { PictureMarks } from "./picture-marks"
 import { PictureStage } from "./picture-stage"
@@ -278,7 +279,7 @@ export function PictureViewer(props: PictureViewerProps) {
                 disabled={!isHere}
                 onClick={copyPicture}
               >
-                {copied ? <CheckIcon /> : <CopyIcon />}
+                <IconSwap shown={copied ? "done" : "copy"} icons={{ copy: <CopyIcon />, done: <CheckIcon /> }} />
               </Button>
             )}
             <Button

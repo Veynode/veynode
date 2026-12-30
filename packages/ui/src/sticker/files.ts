@@ -3,6 +3,7 @@
  * a font, and heavier than the marks of other stickers: a row shows them 18px large.
  */
 import type { StickerColor, StickerKind } from "./art"
+import { a, dot } from "./parts"
 
 type FileMark = { color: StickerColor; marks: (ink: string) => string }
 
@@ -24,6 +25,8 @@ const LETTERS = {
   R: "M.4 14V0h4.8a4 4 0 0 1 0 8H.4M5.4 8l4.2 6",
   S: "M9.2 2.4C8.4.8 7 0 5 0 2.4 0 .7 1.3.7 3.4c0 4.7 8.9 2.5 8.9 7.2C9.6 12.7 7.8 14 5 14 2.7 14 1 13.2 0 11.6",
   T: "M0 0h10M5 0v14",
+  W: "M0 0l2.8 14L5 3.5 7.2 14 10 0",
+  Y: "M0 0l5 7 5-7M5 7v7",
 }
 const letters =
   (...of: (keyof typeof LETTERS)[]) =>
@@ -40,14 +43,17 @@ const letters =
   }
 
 const atom = (ink: string) =>
-  [0, 60, 120]
-    .map(
-      (turn) =>
-        `<ellipse cx="31" cy="34" rx="15" ry="5.8" transform="rotate(${turn} 31 34)" fill="none" stroke="${ink}" stroke-width="2.6"/>`,
-    )
-    .join("") + `<circle cx="31" cy="34" r="3" fill="${ink}"/>`
-const SNAKE =
-  "M30.5 23c-5 0-6 1.8-6 4v1.4h6.7v1.3H22c-3 0-5 2.2-5 5.5s1.8 5.6 4.6 5.6H24v-3.4c0-2.4 2-4.2 4.4-4.2h6.2c2 0 3.4-1.6 3.4-3.5V27c0-2.6-2.6-4-7.5-4ZM28 24.7a1.3 1.3 0 0 1 0 2.6a1.3 1.3 0 0 1 0-2.6Z"
+  a(
+    "turn",
+    [0, 60, 120]
+      .map(
+        (turn) =>
+          `<ellipse cx="31" cy="34" rx="15" ry="5.8" transform="rotate(${turn} 31 34)" fill="none" stroke="${ink}" stroke-width="2.6"/>`,
+      )
+      .join(""),
+    "31px 34px",
+    "--a:120deg",
+  ) + `<circle cx="31" cy="34" r="3" fill="${ink}"/>`
 const hash = (ink: string) => stroke("M27 25l-3 18M38 25l-3 18M20 30.5h23M19 37.5h23", ink, 3.6)
 
 export const fileMarks = {
@@ -72,19 +78,7 @@ export const fileMarks = {
     color: "steel",
     marks: (ink) => stroke("M15.5 41V27l6 7 6-7v14M40 27v13M34.5 35.5l5.5 5.5 5.5-5.5", ink, 3.8),
   },
-  python: {
-    color: "blue",
-    // One snake, and the same upside down.
-    marks: (ink) =>
-      [
-        [0, ink],
-        [180, "#ffb337"],
-      ]
-        .map(
-          ([turn, fill]) => `<path transform="rotate(${turn} 31 34)" d="${SNAKE}" fill="${fill}" fill-rule="evenodd"/>`,
-        )
-        .join(""),
-  },
+  python: { color: "blue", marks: letters("P", "Y") },
   rust: { color: "orange", marks: letters("R", "S") },
   go: { color: "teal", marks: letters("G", "O") },
   c: {
@@ -105,25 +99,29 @@ export const fileMarks = {
   },
   java: {
     color: "orange",
+    // A mug, full, and its steam.
     marks: (ink) =>
-      stroke(
-        "M19 32h18v5a6 6 0 0 1-6 6h-6a6 6 0 0 1-6-6ZM37.5 33.5h2a3.5 3.5 0 0 1 0 7h-2M25 26v-2.5M31 26v-2.5",
-        ink,
-        3.4,
-      ),
+      stroke("M38 34h2.5a5 5 0 0 1 0 10H37", ink, 4) +
+      `<path d="M16.5 30h23v10a9 9 0 0 1-9 9h-5a9 9 0 0 1-9-9Z" fill="${ink}"/>` +
+      a("rise", stroke("M28.5 25c-4.5-3.5 3.5-6.5-.5-11.5", ink, 4.4), "28px 25px"),
   },
   kotlin: { color: "purple", marks: letters("K", "T") },
-  swift: {
-    color: "orange",
-    marks: (ink) =>
-      `<path d="M15.5 27.5c5 5 9.5 8 13 9.8-3-2.8-6.5-7-8.5-10.3 4.5 4 9.5 7.5 13 9.5 1-3.8-.5-8.5-3.5-12.5 7.5 4.5 11.5 11 10.3 17 2 2.5 2 4.5 1.7 5.5-1.5-2-3.5-2.3-5.5-1.5-7 3-15.5.5-20-6.5 3.5 2 7 2.7 10 2-4-3-7.5-7.5-10.5-13Z" fill="${ink}"/>`,
-  },
+  swift: { color: "orange", marks: letters("S", "W") },
   ruby: {
     color: "pink",
-    marks: (ink) => stroke("M23 25.5h16l6 7L31 45 17 32.5ZM17.5 32.5h27M31 44l-6-11.5M31 44l6-11.5", ink, 3),
+    // One solid stone: its facets are shades of it.
+    marks: (ink) =>
+      `<path d="M22.5 23h17L48 33 33 49.5a2.7 2.7 0 0 1-4 0L14 33Z" fill="${ink}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>` +
+      `<path d="M23 34.5h16L31 49Z" fill="#000" fill-opacity=".13"/><path d="M39 34.5h8L31 49.5Z" fill="#000" fill-opacity=".27"/>` +
+      `<path d="M14 33.5h34" stroke="#000" stroke-opacity=".34" stroke-width="2.4"/>`,
   },
   php: { color: "purple", marks: letters("P", "H", "P") },
-  shell: { color: "black", marks: (ink) => stroke("M18 27l7 7-7 7M31 42h12", ink, 4.2) },
+  shell: {
+    color: "black",
+    marks: (ink) =>
+      a("nudge", stroke("M18 27l7 7-7 7", ink, 4.2), "22px 34px", "--x:3px") +
+      a("blink", stroke("M31 42h12", ink, 4.2)),
+  },
   database: {
     color: "teal",
     marks: (ink) =>
@@ -134,12 +132,13 @@ export const fileMarks = {
     color: "slate",
     marks: (ink) =>
       stroke("M17 29h28M17 39h28", ink, 3.4) +
-      `<circle cx="37" cy="29" r="4.6" fill="${ink}"/><circle cx="25" cy="39" r="4.6" fill="${ink}"/>`,
+      a("nudge", dot(37, 29, 4.6, ink), "37px 29px", "--x:-12px") +
+      a("nudge", dot(25, 39, 4.6, ink), "25px 39px", "--x:12px"),
   },
   lock: {
     color: "steel",
     marks: (ink) =>
-      stroke("M25 33v-3.5a6 6 0 0 1 12 0V33", ink, 3.6) +
+      a("nudge", stroke("M25 33v-3.5a6 6 0 0 1 12 0V33", ink, 3.6), "31px 33px", "--y:-4px") +
       `<rect x="20" y="32" width="22" height="14" rx="4" fill="${ink}"/>`,
   },
   pdf: { color: "pink", marks: letters("P", "D", "F") },
@@ -152,7 +151,8 @@ export const fileMarks = {
     color: "pink",
     marks: (ink) =>
       stroke("M26 40V27.5l14-3V37", ink, 3.6) +
-      `<circle cx="22.5" cy="40.5" r="4.6" fill="${ink}"/><circle cx="36.5" cy="37.5" r="4.6" fill="${ink}"/>`,
+      a("hop", dot(22.5, 40.5, 4.6, ink)) +
+      a("hop", dot(36.5, 37.5, 4.6, ink), "32px 32px", "--d:110ms"),
   },
   archive: {
     color: "yellow",

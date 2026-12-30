@@ -12,6 +12,7 @@
     "./code-desk": "./src/diff/CodeDesk.tsx",
     "./code-themes": "./src/diff/known-themes.ts",
     "./markdown": "./src/ai/markdown.ts",
+    "./sticker-actions": "./src/sticker/actions.ts",
     "./styles.css": "./src/styles/index.css"
   },
   "dependencies": {

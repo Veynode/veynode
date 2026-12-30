@@ -75,6 +75,8 @@ export type PageView = {
   url: string
   title: string
   isLoading: boolean
+  /** No document has come yet: what is drawn is the browser's own white, whatever the theme. */
+  isBlank: boolean
   canGoBack: boolean
   canGoForward: boolean
   /** Why there is no page at the address, as Chromium calls it. */
@@ -214,7 +216,7 @@ export class LivePage {
     this.#sessionId = sessionId
     this.#tabId = tab.id
     this.#view = {
-      ...{ status: "opening", url: tab.url, title: tab.title ?? "", isLoading: tab.url !== "" },
+      ...{ status: "opening", url: tab.url, title: tab.title ?? "", isLoading: tab.url !== "", isBlank: true },
       ...{ canGoBack: false, canGoForward: false, uses: [], popups: [] },
       ...{ isAudible: false, inField: false, isLeaving: false, cursor: "default", downloads: [] },
       ...{ keys: USUAL_KEYS, isSelecting: false },
@@ -307,7 +309,7 @@ export class LivePage {
     if (!isNone && !this.#isGiven && this.#shape?.isOpen && this.#shape.mobile) await this.#readStood()
     if (this.#shape && !this.#isLeft(this.#shape)) await this.#apply()
     if (this.#over) return
-    this.#show({ status: "open", why: undefined })
+    this.#show({ status: "open", why: undefined, isBlank: frameTree.frame.url === EMPTY })
     if (isNone && this.isWanted) return this.#look()
     if (isNone && this.#view.url) await this.#navigate(this.#view.url)
     else {
@@ -993,6 +995,7 @@ export class LivePage {
       this.#isLeftAlone = false
       this.#fields = []
       this.#show({
+        isBlank: frame.url === EMPTY,
         ...(frame.unreachableUrl === undefined && { problem: undefined, isLeaving: false }),
         ...{ inField: false, cursor: "default", asks: undefined, signIn: undefined, menu: undefined },
         ...{ keys: USUAL_KEYS, isSelecting: false },

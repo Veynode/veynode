@@ -267,3 +267,12 @@ test("a swipe has the time it was made at, by the clock of its computer and the 
   expect(ahead).toBeGreaterThanOrEqual(5_039)
   expect(ahead).toBeLessThan(5_200)
 })
+
+test("a page is blank until a document has come, and not just until it was asked for", async () => {
+  const { page, says } = await open(false)
+  const goes = (url: string) => says("Page.frameNavigated", { frame: { id: "main", url, loaderId: "2" } })
+  goes("about:blank")
+  expect(page.view().isBlank).toBe(true)
+  goes("https://a.test/")
+  expect(page.view().isBlank).toBe(false)
+})

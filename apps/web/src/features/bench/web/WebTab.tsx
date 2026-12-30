@@ -145,7 +145,7 @@ function Shown({
   isSeen: boolean
 }) {
   const view = usePageView(page)
-  const { url, isLoading, canGoBack, canGoForward, problem, isLeaving, isAudible, uses } = view
+  const { url, isLoading, isBlank, canGoBack, canGoForward, problem, isLeaving, isAudible, uses } = view
   const yours = yoursAt(place, tab.engine)
   const isEmpty = url === ""
   const open = useOpenTab(session.id)
@@ -423,6 +423,17 @@ function Shown({
                       onChange={(e) => setWanted(e.target.value)}
                     />
                   </form>
+                </div>
+              )}
+              {/* A server that takes long to answer would else leave the browser's white there, also in the dark. */}
+              {isBlank && !isEmpty && problem === undefined && (
+                <div className="absolute inset-0 flex bg-background pb-[var(--page-foot,0px)]">
+                  {isLoading && (
+                    // Not at once: most pages are there before anybody could read it.
+                    <div className="flex flex-1 animate-in fade-in delay-500 fill-mode-backwards">
+                      <Empty title={`Loading ${hostOf(url)}`} />
+                    </div>
+                  )}
                 </div>
               )}
               {problem !== undefined && (

@@ -41,7 +41,8 @@ export function Shell() {
   const wide = useMode() === "split"
   const [sidebarWidth, setSidebarWidth] = useAtom(sidebarWidthAtom)
   const [sidebarOpen, setSidebarOpen] = useSidebarOpen()
-  const isBesideBench = useStackState().stack.some(isBench) && !useListOverPage()
+  const isOverPage = useListOverPage()
+  const isBesideBench = useStackState().stack.some(isBench) && !isOverPage
   useFit()
   useStrayFiles()
   useFlyIn(wide)

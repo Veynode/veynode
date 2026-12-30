@@ -173,11 +173,19 @@ export class Notices {
 
 const toldOf = (session: Session): Told => ({ isBusy: session.status !== "idle", asked: askedBy(session) });
 
+const MOST_BODY = 300;
+
 /** As much as a phone shows of it. A letter takes up to four bytes, and more than some 4000 no push service takes. */
 const cut = (text: string, most: number) => {
   const letters = [...text];
   return letters.length > most ? `${letters.slice(0, most - 1).join("")}…` : text;
 };
+
+/** For a device that hears several computers: which one this comes from. */
+export const fromComputer = (notice: Notice, computer: string): Notice => ({
+  ...notice,
+  body: cut(`${computer} · ${notice.body}`, MOST_BODY),
+});
 
 function noticeOf(session: Session): Notice {
   const { title, said, asking, takeover, run, move } = session;
@@ -186,7 +194,7 @@ function noticeOf(session: Session): Notice {
   return {
     sessionId: pageOf(session),
     title: cut(title || "New chat", 100),
-    body: cut(asked === undefined ? stays || said || "Done" : `Waits for you: ${asked}`, 300),
+    body: cut(asked === undefined ? stays || said || "Done" : `Waits for you: ${asked}`, MOST_BODY),
     ...(run && { task: run.task }),
     // Not when something else is asked first, which stands in the chat.
     ...(takeover && (asking?.requestId ?? takeover.requestId) === takeover.requestId && { take: takeover.requestId }),

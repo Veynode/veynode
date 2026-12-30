@@ -15,6 +15,7 @@ import {
   type Params,
   type ComputerForm,
   type MacModel,
+  distinctNames,
   parseRequest,
   OLDEST_PROTOCOL,
   PROTOCOL_VERSION,
@@ -80,7 +81,7 @@ import { Copying } from "./server/copying";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { dial } from "./server/dial";
 import { giveLocalhost, Localhosts } from "./server/localhosts";
-import { Notices } from "./server/notices";
+import { fromComputer, Notices } from "./server/notices";
 import { type NoticeProgram, SystemNotices } from "./server/system-notices";
 import { isPushService, MOST_PUSHED, pushed, pushTo } from "./server/push";
 import { GivingProjects } from "./server/giving-projects";
@@ -490,17 +491,24 @@ export function serve(options: ServerOptions) {
     tell: sendNotice,
     mark: (sessionId, unseen) => sessions.withAgent(sessionId).setUnseen(unseen),
   });
+  /** Those whose words name this computer already. */
+  const namesThis = new WeakSet<Notice>();
+  const naming = (notice: Notice) => (namesThis.add(notice), notice);
+  /** As other devices get it. Set once the account's computers are known: a task may fail before that. */
+  let fromHere = (notice: Notice) => notice;
   function sendNotice(notice: Notice, isDone: boolean): void {
+    const away = fromHere(notice);
     for (const socket of sockets) {
       const { notices: wants } = socket.data;
-      if (wants && (wants.done || !isDone)) send(socket, { event: "notice", notice });
+      if (wants && (wants.done || !isDone)) send(socket, { event: "notice", notice: away });
     }
     const { window } = pushes;
     if (window && (window.done || !isDone))
       systemNotices.show(notice).catch((error: Error) => console.error(`No notification: ${error.message}`));
     for (const browser of pushes.all()) {
       if (!mayHear(browser) || (isDone && !browser.done)) continue;
-      const text = pushed(notice, browser.push.app);
+      // Without a device it is a browser on this computer.
+      const text = pushed(browser.device === undefined ? notice : away, browser.push.app);
       if (Buffer.byteLength(text) <= MOST_PUSHED) void pushTo(pushes, browser, text, notice.task ?? notice.sessionId);
     }
   }
@@ -629,12 +637,15 @@ export function serve(options: ServerOptions) {
     isOnline: (id) => devices.list().some((one) => one.id === id && one.online),
     stayAwake: (id, why) => awake.set(`move ${id}`, why === "works", why === "asks"),
     onGone: (id, taken, computer, changed) =>
-      notices.gone(id, {
-        ...{ sessionId: taken.id, title: taken.title },
-        body: changed
-          ? `Goes on at ${computer} now, without what has changed in its folder on ${name()} since.`
-          : `Goes on at ${computer} now. You can close ${name()}.`,
-      }),
+      notices.gone(
+        id,
+        naming({
+          ...{ sessionId: taken.id, title: taken.title },
+          body: changed
+            ? `Goes on at ${computer} now, without what has changed in its folder on ${name()} since.`
+            : `Goes on at ${computer} now. You can close ${name()}.`,
+        }),
+      ),
   });
 
   const giving = new GivingProjects(store.home, (id, atWork) => awake.set(`gives ${id}`, atWork));
@@ -665,7 +676,7 @@ export function serve(options: ServerOptions) {
         : isFixable
           ? `${project} is on ${name()}, but its dependencies could not be installed.`
           : `${project} could not be set up on ${name()}.`;
-    notices.came(session.id, { sessionId: session.id, title: session.title || project, body });
+    notices.came(session.id, naming({ sessionId: session.id, title: session.title || project, body }));
   }
 
   sessions.adoptRuns((task) => scheduled.find(task) !== undefined);
@@ -704,6 +715,12 @@ export function serve(options: ServerOptions) {
     },
     onOff: confirm,
   });
+  fromHere = (notice) => {
+    const computers = devices.list();
+    if (computers.length === 0 || namesThis.has(notice)) return notice;
+    const [own] = distinctNames([{ id: devices.here, name: name() }, ...computers]);
+    return fromComputer(notice, own!);
+  };
   // As it was when the node stopped: one may have ended, or its chat be gone, without the other having heard.
   for (const { chat, setup } of sessions.settingUp()) {
     const { state } = chat;

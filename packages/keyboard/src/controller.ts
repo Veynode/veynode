@@ -121,6 +121,12 @@ const LEAST_SEEN = 120;
 const TOLD_AHEAD_MS = 300;
 /** Another layout has its field, with the focus, after so long. */
 const ANEW_MS = 2000;
+/**
+ * What a keyboard comes for, and how long it may take on a slow phone. Rather too long: without one that is there Return
+ * would send what is half written.
+ */
+const CALLS = ["pointerdown", "keydown", "focus", "visibilitychange"] as const;
+const CALLED_MS = 10_000;
 const FOCUS = ["blur", "focusout", "focus", "focusin"] as const;
 const WORD = ["compositionstart", "compositionend"];
 
@@ -1703,6 +1709,15 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   let isResized = false;
   /** Of the last look: how high the screen was. */
   let screenHeight = window.screen?.height ?? 0;
+  let screenWidth = window.screen?.width ?? 0;
+  /**
+   * When something last happened that brings a keyboard: a tap, a focus, or the way back to the app. One that has come
+   * and gone was the answer to it.
+   */
+  let calledAt = Number.NEGATIVE_INFINITY;
+  const onCall = (): void => {
+    calledAt = performance.now();
+  };
   const sync = (): void => {
     frame = 0;
     // A move that starts now is measured from where the field really is. One a copy stands in for waits for iOS.
@@ -1715,11 +1730,16 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     const { width } = rest;
     const now = { width: window.innerWidth, height: layoutHeight() };
     const wasTurned = now.width !== width && window.screen.height !== screenHeight;
+    // The divider of a split screen, and not a keyboard: nothing has asked for one.
+    const isLowered = !ios && typing && !state.up && performance.now() - calledAt > CALLED_MS;
+    // Beside another app the window gets only a part of what the screen has more.
+    const wasWhole = Math.abs(width - screenWidth) <= 2;
     rest =
-      wasTurned && !ios && typing && to + state.height > 0
+      wasTurned && wasWhole && !ios && typing && to + state.height > 0
         ? turnedRest({ ...rest, screen: screenHeight }, { ...now, screen: window.screen.height })
-        : nextRest(rest, now, typing || to > 0);
+        : nextRest(rest, now, (typing || to > 0) && !isLowered);
     screenHeight = window.screen.height;
+    screenWidth = window.screen.width;
     // Chrome looks for the field as the keyboard comes, and not again.
     if (wasTurned && !ios && typing) requestAnimationFrame(() => field()?.scrollIntoView({ block: "nearest" }));
     const outerNow = `${window.outerWidth} ${window.outerHeight}`;
@@ -1790,6 +1810,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       // two the person is still typing.
       publish(DOWN);
       moveTo(0);
+      calledAt = Number.NEGATIVE_INFINITY;
       if (ios) left = field();
     }
     // editing, but no frame yet: the keyboard is on its way; keep what we have.
@@ -2211,6 +2232,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   viewport.addEventListener("scroll", syncNow);
   document.addEventListener("visibilitychange", onVisibility);
   document.addEventListener("focusin", onFocus);
+  for (const type of CALLS) window.addEventListener(type, onCall, { capture: true, passive: true });
   document.addEventListener("focusout", onFocus);
   document.addEventListener("input", onInput);
   document.addEventListener("selectionchange", onSelection);
@@ -2247,6 +2269,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     stay();
     document.removeEventListener("visibilitychange", onVisibility);
     document.removeEventListener("focusin", onFocus);
+    for (const type of CALLS) window.removeEventListener(type, onCall, { capture: true });
     document.removeEventListener("focusout", onFocus);
     document.removeEventListener("input", onInput);
     document.removeEventListener("selectionchange", onSelection);

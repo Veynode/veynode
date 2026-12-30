@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { barsOverPage, bleedFor, edgesFor } from "./bleed";
+import { barsOverPage, bleedFor, edgesFor, hasBarAtFoot } from "./bleed";
 
 const phone = (version: string, extra = {}) => ({
   userAgent: `Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ${version} Mobile/15E148 Safari/604.1`,
@@ -32,6 +32,12 @@ describe("where the browser's bars lie over the page", () => {
       }),
     ).toBe(false);
   });
+});
+
+test("on an iPad only a narrow window has a bar at its foot, a phone always", () => {
+  const at = (short: number, width: number): boolean => hasBarAtFoot({ short, width });
+  expect([at(744, 375), at(744, 618), at(744, 1133)]).toEqual([true, false, false]);
+  expect([at(402, 402), at(402, 874)]).toEqual([true, true]);
 });
 
 test("how far the page runs past the window: enough for either end, whatever the split", () => {

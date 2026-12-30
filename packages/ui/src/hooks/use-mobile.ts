@@ -31,3 +31,11 @@ export function useMediaQuery(query: string): boolean {
  * little narrower for a moment, and `innerWidth` is still that when the query's change is reported.
  */
 export const useIsMobile = (): boolean => useMediaQuery(React.useContext(SmallScreen))
+
+/** The same for what has two shapes: open, it keeps the one it has, also as a tablet is turned. */
+export function useIsMobileOnceClosed(open: boolean): boolean {
+  const now = useIsMobile()
+  const [shape, setShape] = React.useState(now)
+  if (!open && shape !== now) setShape(now)
+  return open ? shape : now
+}

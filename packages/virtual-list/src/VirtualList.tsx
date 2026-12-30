@@ -230,6 +230,7 @@ export function VirtualList<T, S extends Samples = {}>(props: VirtualListProps<T
     readonly area: HTMLElement;
     readonly list: HTMLElement;
     readonly top: number;
+    readonly tall: number;
   }>();
   const [at, setAt] = useState<At<S>>();
   const keyOf = props.keyOf ?? idOf;
@@ -275,7 +276,7 @@ export function VirtualList<T, S extends Samples = {}>(props: VirtualListProps<T
           offsetIn(around, el) + upTo(start) - topAt(defaultPosition, heights.size(items[start]), el.offsetWidth);
       else if (anchor === "end") around.scrollTop = around.scrollHeight;
     }
-    setPlace({ area: around, list: el, top: around.scrollTop });
+    setPlace({ area: around, list: el, top: around.scrollTop, tall: around.clientHeight });
     let known = conditions(widthOf(el));
     const fits = found?.at === known;
     if (fits) setAt(found);
@@ -415,8 +416,9 @@ interface RowsProps<T, S extends Samples> extends Options<T, S> {
   readonly anchor: "start" | "end";
   readonly list: HTMLElement;
   readonly area: HTMLElement;
-  /** Where the list opened. */
+  /** Where the list opened, and how high the area was then. */
   readonly top: number;
+  readonly tall: number;
   readonly at: At<S>;
 }
 
@@ -472,9 +474,11 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   const endFrom = (): number => (latest.current.hasLater ? Number.POSITIVE_INFINITY : toEnd(area));
   /** The reader is at the end and stays there, whatever changes. */
   // What is around the list may have grown since it opened there. Only a page that put back where it was
-  // scrolled to has moved.
+  // scrolled to has moved, and not one whose area has become higher meanwhile: that much less there is to scroll.
   const stays = useRef(
-    anchor === "end" && !given.defaultPosition && (Math.abs(area.scrollTop - given.top) <= 1 || toEnd(area) <= END),
+    anchor === "end" &&
+      !given.defaultPosition &&
+      (Math.abs(area.scrollTop - given.top) <= 1 + Math.abs(area.clientHeight - given.tall) || toEnd(area) <= END),
   );
   /**
    * How far the area could scroll when the reader came close to the end by themselves. As long as nothing has come since,

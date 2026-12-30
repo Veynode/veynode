@@ -116,7 +116,8 @@ export function change(patch: Partial<Pick<View, Chosen>>): void {
 function keep(): void {
   const { left, leftBlocks, scope, log, opened, stash, message, amend, comments } = view
   const chosen = { scope, log, opened, stash, message, amend, comments }
-  const kept: Kept = { ...chosen, left: [...left], leftBlocks: [...leftBlocks], sent }
+  const seen = { folds: [...folds], read: readAt }
+  const kept: Kept = { ...chosen, left: [...left], leftBlocks: [...leftBlocks], sent, ...seen }
   try {
     if (place) sessionStorage.setItem(place, JSON.stringify(kept))
   } catch {
@@ -128,14 +129,52 @@ type Kept = Pick<View, Exclude<Chosen, "left" | "leftBlocks">> & {
   left: string[]
   leftBlocks?: [string, readonly string[]][]
   sent?: typeof sent
+  folds?: [string, boolean][]
+  read?: ReadAt | undefined
+}
+
+/**
+ * Where the person reads: the `line` of a file, by its place in the diff, and how far below the start of the view it is.
+ * Undefined: its head. `list`: what the files are of.
+ */
+export type ReadAt = { list: string; path: string; line: number | undefined; top: number }
+let readAt: ReadAt | undefined
+/** What the page before this one kept, until it is taken. */
+let readBefore: ReadAt | undefined
+/** The files that the person has opened or closed. */
+const folds = new Map<string, boolean>()
+
+export const foldOf = (name: string): boolean | undefined => folds.get(name)
+export function fold(name: string, open: boolean | undefined): void {
+  if (open === undefined ? !folds.delete(name) : folds.get(name) === open) return
+  if (open !== undefined) folds.set(name, open)
+  keep()
+}
+export function readsAt(at: ReadAt): void {
+  readAt = at
+  keep()
+}
+/** The person has gone from these files to others. When they come back they begin at the top. */
+export function readsNoMore(list: string): void {
+  if (readAt?.list !== list) return
+  readAt = undefined
+  keep()
+}
+/** Once, by the files that the page begins with: after that it is where the person went. */
+export function takeReadBefore(list: string): ReadAt | undefined {
+  const before = readBefore
+  readBefore = undefined
+  return before?.list === list ? before : undefined
 }
 
 function recall(): void {
   try {
     const kept = JSON.parse(sessionStorage.getItem(place) ?? "null") as Kept | null
     if (!kept) return
-    const { left, leftBlocks, sent: before, ...rest } = kept
+    const { left, leftBlocks, sent: before, folds: folded = [], read, ...rest } = kept
     sent = before
+    for (const [name, open] of folded) folds.set(name, open)
+    readAt = readBefore = read
     show({ ...rest, left: new Set(left), leftBlocks: new Map(leftBlocks) })
   } catch {
     // As above.

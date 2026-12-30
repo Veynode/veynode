@@ -1,16 +1,22 @@
 import { useEffect, useState } from "react"
 
+import { fold, foldOf } from "./store"
+
 /**
  * What a line opens to, which is only asked for while it is open, and again when it is another `version`. `read` is the
- * same function for the same text. `none`: there is nothing to see in it.
+ * same function for the same text. `none`: there is nothing to see in it. `name`: under it is kept for a page that loads
+ * again whether the person has opened or closed it.
  */
 export function useText<Text>(
+  name: string,
   read: () => Promise<Text>,
   version: string | undefined,
   defaultOpen: boolean,
   none = false,
 ) {
-  const [pressed, setPressed] = useState(defaultOpen)
+  const [isFirst] = useState(() => foldOf(name) ?? defaultOpen)
+  const [pressed, setPressed] = useState(isFirst)
+  useEffect(() => () => fold(name, undefined), [name])
   const wanted = pressed && !none
   const [text, setText] = useState<{ version: string | undefined; is: Text | Error }>()
   const current = text !== undefined && text.version === version
@@ -26,7 +32,7 @@ export function useText<Text>(
     }
   }, [read, version, wanted, current])
   // It opens once its text is here: the panel glides to the height it has when it starts.
-  const [open, setOpen] = useState(defaultOpen)
+  const [open, setOpen] = useState(isFirst)
   if (open !== wanted && (!wanted || current)) setOpen(wanted)
   return {
     /** The text before stays until the next one is here. */
@@ -34,6 +40,9 @@ export function useText<Text>(
     current,
     open,
     busy: open !== wanted,
-    toggle: () => setPressed(!pressed),
+    toggle: () => {
+      setPressed(!pressed)
+      fold(name, !pressed)
+    },
   }
 }

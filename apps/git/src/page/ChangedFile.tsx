@@ -40,7 +40,7 @@ export function ChangedFile({ scope, file, defaultOpen, chosen, leftBlocks }: Ch
   const { path, kind, lines, version } = file
   const omitted = file.omitted ?? (lines && lines.added + lines.deleted > MOST_LINES ? "large" : undefined)
   const read = useCallback(() => ask<GitText>("text", { scope, path }), [scope, path])
-  const { text, open, busy, toggle } = useText(read, version, defaultOpen, omitted !== undefined)
+  const { text, open, busy, toggle } = useText(`${scope} ${path}`, read, version, defaultOpen, omitted !== undefined)
   const [oldText, newText] = text && "oldText" in text ? [text.oldText, text.newText] : [undefined, undefined]
   const model = useMemo(() => fileDiff(oldText, newText), [oldText, newText])
   const beside = chosen !== undefined
@@ -59,6 +59,7 @@ export function ChangedFile({ scope, file, defaultOpen, chosen, leftBlocks }: Ch
   return (
     <Collapsible
       data-slot="file-diff"
+      data-path={path}
       aria-busy={!omitted && busy}
       // There is nothing to see in it: its line says why.
       disabled={omitted !== undefined}
@@ -112,7 +113,7 @@ export function Note({ beside = false, children }: { beside?: boolean; children:
 
 /** It is open from the start, and its text is not here yet. */
 export const Reading = () => (
-  <div className="grid h-16 place-items-center">
+  <div data-reading="" className="grid h-16 place-items-center">
     <Spinner />
   </div>
 )

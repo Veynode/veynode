@@ -30,6 +30,14 @@ body {
   flex-direction: column;
 }
 
+/* A keyboard on a tablet's side leaves so little. The room of the bar stays its own, and its message is never hidden
+   while that is written. */
+@media (max-height: 320px) {
+  [data-gives-way]:not(:focus-within) {
+    visibility: hidden;
+  }
+}
+
 /* What Git or a hook says has lines, such as the names of files. */
 [data-slot="toast-words"] {
   white-space: pre-line;

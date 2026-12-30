@@ -339,7 +339,8 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, children }: Star
               {pastChats}
             </div>
           </div>
-          <div className="mt-auto flex-none text-base">
+          {/* In a low window it stays in sight, with its pictures too, over the end of what is above. */}
+          <div className="mt-auto flex-none text-base md:not-in-data-stack-tight:sticky md:not-in-data-stack-tight:bottom-4">
             {agent ? (
               <AgentComposer
                 agent={agent.name}

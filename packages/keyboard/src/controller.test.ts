@@ -1778,6 +1778,29 @@ describe("on Android", () => {
     expect(root().hasAttribute("data-stack-keyboard")).toBe(false);
   });
 
+  test("a window made lower by the divider of a split screen has no keyboard, and one that comes later is told", () => {
+    defineNavigator(ANDROID);
+    stop = installKeyboard();
+    const el = input();
+    el.focus();
+    advance(3000); // a slow tablet
+    layout = 400;
+    raise(400);
+    expect(getKeyboardState().up).toBe(true);
+    layout = 714;
+    raise(714);
+    advance(500);
+    layout = 322;
+    raise(322);
+    expect(getKeyboardState().up).toBe(false);
+    advance(3000);
+    el.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    advance(3000);
+    layout = 200;
+    raise(200);
+    expect(getKeyboardState()).toEqual({ up: true, height: 122, lift: 0 });
+  });
+
   test("one that does not know how leaves it to the page", () => {
     defineNavigator(ANDROID);
     stop = installKeyboard();

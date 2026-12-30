@@ -18,6 +18,8 @@ function hold(): void {
   if (Math.min(screen.width, screen.height) < PHONE) return
   let timer: ReturnType<typeof setTimeout> | undefined
   let looks = 0
+  let isTouched = false
+  let size = ""
   const look = () => {
     const { clientHeight, dataset } = document.documentElement
     const isTheirs = document.fullscreenElement || dataset["stackKeyboard"] !== undefined
@@ -31,13 +33,29 @@ function hold(): void {
     }
     if (++looks < MOST_LOOKS) timer = setTimeout(look, RESTS_MS)
   }
-  const lifted = (e: TouchEvent) => {
+  const begin = () => {
     clearTimeout(timer)
-    if (e.touches.length > 0) return
     looks = 0
-    timer = setTimeout(look, RESTS_MS)
+    if (!isTouched) timer = setTimeout(look, RESTS_MS)
   }
-  document.addEventListener("touchstart", () => clearTimeout(timer), { passive: true })
+  const lifted = (e: TouchEvent) => {
+    isTouched = e.touches.length > 0
+    begin()
+  }
+  const pressed = () => {
+    isTouched = true
+    clearTimeout(timer)
+  }
+  // The finger that drags the window by its corner is the system's: of that only the new size tells.
+  const resized = () => {
+    const now = `${window.outerWidth} ${window.outerHeight}`
+    if (now === size) return
+    size = now
+    begin()
+  }
+  window.addEventListener("resize", resized)
+  document.addEventListener("focusout", begin)
+  document.addEventListener("touchstart", pressed, { passive: true })
   document.addEventListener("touchend", lifted)
   document.addEventListener("touchcancel", lifted)
 }

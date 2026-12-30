@@ -90,7 +90,7 @@ Since iOS 26 the status bar and the address bar float over the page, but Safari 
 
 It brings the page in front to its top, in a Safari tab and in an app on the home screen, as in every app on iOS. Pages need nothing for it: what scrolls in the middle of the screen goes up, of one area in another the outer one, and a long list only flies over its first screens.
 
-- How it works: iOS tells a page nothing of the tap, it only scrolls the window to the top. So the window rests a little way down the document (in an app 1px, in a tab the room under the status bar), and goes up without a finger only for a tap. In a tab the view moves along with an `animation-timeline: scroll()`, so nothing is seen of it. Once iOS is done, after about a second, the window is put back.
+- How it works: iOS tells a page nothing of the tap, it only scrolls the window to the top. So the window rests a little way down the document (in an app 1px, in a tab the room under the status bar, and 1px where Safari has all its bars over the window, as in a wide one on an iPad; there `SplitView` listens too), and goes up without a finger only for a tap. In a tab the view moves along with an `animation-timeline: scroll()`, so nothing is seen of it. Once iOS is done, after about a second, the window is put back.
 - Because of that animation `position: fixed` inside a view means the view and not the window, in a tab.
 - Nothing happens with the keyboard up, behind a sheet, or where an `<iframe>` outside that area is in view: a finger in a frame that is at its own top moves the window just like the tap does.
 

@@ -82,18 +82,24 @@ function CommentCard({ comment }: { comment: Comment }) {
 function CommentField({ comment: { id, words, line }, draft }: { comment: Comment; draft: string }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    // The keyboard of a phone makes the page lower, and the field may be under its end then.
+    // The keyboard of a phone makes the page lower, and the field may be under its end then, or once it has more lines.
     const look = () => {
       const element = box.current!
       if (!element.contains(document.activeElement)) return
       const area = scrollAreaOf(element)
-      const foot = document.querySelector("[data-foot]")?.getBoundingClientRect().top ?? Infinity
+      const bar = document.querySelector("[data-foot]")
+      const foot = bar?.checkVisibility({ visibilityProperty: true }) ? bar.getBoundingClientRect().top : Infinity
       const under = element.getBoundingClientRect().bottom - Math.min(area.getBoundingClientRect().bottom, foot)
       if (under > 0) area.scrollTop += under + 8
     }
     look()
     addEventListener("resize", look)
-    return () => removeEventListener("resize", look)
+    const grows = new ResizeObserver(look)
+    grows.observe(box.current!)
+    return () => {
+      removeEventListener("resize", look)
+      grows.disconnect()
+    }
   }, [])
   const cancel = () => (words ? put(id, { draft: undefined }) : remove(id))
   const save = () => (draft.trim() ? put(id, { words: draft.trim(), draft: undefined }) : cancel())

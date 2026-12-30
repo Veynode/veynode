@@ -145,6 +145,12 @@
     --title-start: 58px;
   }
 }
+/* On the full screen Safari on an iPad has a button of its own in that corner, from 20 to 80px. */
+@supports (-webkit-touch-callout: none) {
+  :root:fullscreen [data-full-view] {
+    --title-start: 76px;
+  }
+}
 @media (pointer: coarse) {
   @variant md {
     :root {
@@ -205,6 +211,8 @@
   [data-slot="sidebar"] {
     > [data-slot="sidebar-gap"] {
       width: 0;
+      /* At once: a page that is narrow for a moment as a tablet is turned hides the chat, and its field loses the focus. */
+      transition: none;
     }
     [data-slot="sidebar-inner"] {
       border-radius: var(--corner-dialog);

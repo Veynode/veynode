@@ -20,10 +20,10 @@ import { PageError } from "./Page"
 import { Sheet } from "./Sheet"
 import { SidebarToggle } from "./SidebarToggle"
 import { useListOverPage, useSidebarOpen, useTouched } from "./sidebar-open"
-import { useSidebarSwipe } from "./sidebar-swipe"
 import { useFit } from "./use-fit"
 import { orElse, savedAtom } from "./use-saved"
 import { useFlyIn } from "./use-fly-in"
+import { useSidebarSwipe } from "./use-sidebar-swipe"
 import { useStrayFiles } from "./use-stray-files"
 
 highlightInWorker()

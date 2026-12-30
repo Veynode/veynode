@@ -254,6 +254,13 @@ export function AgentComposer({
     input.accept = camera ? "image/*" : source === "photos" ? PICTURE_TYPES.join() : ""
     input.multiple = !camera
     input.toggleAttribute("capture", camera)
+    // Not a listener of React: the page may be in another layout by the time they are chosen, and this field in none.
+    input.onchange = () => {
+      asked.delete(input)
+      void add([...(input.files ?? [])])
+      input.value = ""
+    }
+    asked.add(input)
     input.click()
   }
 
@@ -501,19 +508,14 @@ export function AgentComposer({
           }
         />
       </div>
-      <input
-        ref={picker}
-        type="file"
-        hidden
-        onChange={({ target }) => {
-          void add([...(target.files ?? [])])
-          target.value = ""
-        }}
-      />
+      <input ref={picker} type="file" hidden />
       {settings === "under" && <ConfigBar state={state} onConfigure={onConfigure} context={context} end={end} />}
     </div>
   )
 }
+
+/** Those that wait for files: nothing else may hold one by the time they come. */
+const asked = new Set<HTMLInputElement>()
 
 /** Whether the caret can go no further up: it is before the words, or they are one line. */
 function isAtTop(field: HTMLTextAreaElement): boolean {

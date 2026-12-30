@@ -30,6 +30,21 @@ export function Sticker({ kind, color = defaultColor[kind], ...look }: StickerPr
 
 type StickerSvgProps = Pick<StickerProps, "size" | "flat" | "className"> & { tilt: number; sil: string; art: string }
 
+/** The white around it is half as wide. */
+const OUTLINE = 7.5
+/**
+ * The soft shadow, from the outside in: how far each layer goes beyond the white, and how dark it is. Not a filter: from
+ * the one of an SVG on, Chrome on some Androids drew nothing more of a row, not even its name.
+ */
+const SHADOW = [
+  [3.2, 0.008],
+  [2.2, 0.016],
+  [1.3, 0.03],
+  [0.5, 0.045],
+  [-0.3, 0.055],
+  [-1.1, 0.06],
+] as const
+
 /** `art`: the drawing itself, as SVG. `sil`: its outline, along which the sticker is cut. */
 export function StickerSvg({ tilt, sil, art, size: wanted = 32, flat, className }: StickerSvgProps) {
   const size = wanted === "row" ? ROW_STICKER : wanted
@@ -37,10 +52,12 @@ export function StickerSvg({ tilt, sil, art, size: wanted = 32, flat, className 
   const id = useId().replace(/:/g, "")
   const svg = isFlat
     ? `<g transform="translate(32 32) scale(1.14) translate(-32 -32)">${art}</g>`
-    : `<defs><clipPath id="${id}c"><path d="${sil}"/></clipPath>` +
-      `<filter id="${id}f" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="1.6" stdDeviation="1.4" flood-color="#0b0d12" flood-opacity=".26"/></filter></defs>` +
+    : `<defs><clipPath id="${id}c"><path d="${sil}"/></clipPath></defs>` +
       `<g transform="rotate(${tilt} 32 32) translate(4.5 4.5) scale(.86)">` +
-      `<path d="${sil}" fill="#fff" stroke="#fff" stroke-width="7.5" stroke-linejoin="round" filter="url(#${id}f)"/>` +
+      `<g transform="translate(0 1.6)" fill="none" stroke="#0b0d12" stroke-linejoin="round">${SHADOW.map(
+        ([out, dark]) => `<path d="${sil}" stroke-width="${OUTLINE + 2 * out}" stroke-opacity="${dark}"/>`,
+      ).join("")}</g>` +
+      `<path d="${sil}" fill="#fff" stroke="#fff" stroke-width="${OUTLINE}" stroke-linejoin="round"/>` +
       `<g clip-path="url(#${id}c)">${art}<path d="M-6 34L42 -4h9L-6 44Z" fill="#fff" opacity=".16"/></g></g>`
   return (
     <svg

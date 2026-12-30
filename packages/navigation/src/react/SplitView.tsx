@@ -3,6 +3,7 @@
  * stack as on a phone, so resizing the window never loses or reorders a page.
  */
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react";
+import { listenBelowBars } from "../bleed";
 import { slotEntries } from "../layout";
 import { avoidKeyboard } from "@veynode/keyboard";
 import type { Entry } from "../match";
@@ -51,6 +52,7 @@ export function SplitView(props: SplitViewProps): ReactNode {
     const view = root.current;
     return view ? avoidKeyboard(view, (px) => (view.style.paddingBottom = px > 0 ? `${px}px` : "")) : undefined;
   }, []);
+  useLayoutEffect(() => (root.current ? listenBelowBars(root.current) : undefined), []);
   const entries = slotEntries(state.stack);
   const prepared = slotEntries(usePreparedStack());
   const prepares = props.prepares ?? NONE;

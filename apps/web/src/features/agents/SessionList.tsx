@@ -69,7 +69,7 @@ import { SwipeButtons } from "./SwipeButtons"
 import { TitleField } from "./TitleField"
 import { isArchived, isBusy, useArchiving } from "./use-archive"
 import { useHold } from "./use-hold"
-import { useHop } from "./use-hop"
+import { useHop } from "../../shell/use-hop"
 import { setPinned, takesPins } from "./use-pin"
 
 /** Out of sight, so nothing waits for it, and the list is there without it. */
@@ -346,7 +346,7 @@ function ArchivedRow({ count }: { count: number }) {
       className={`${FOLDER_ROW} text-muted-foreground outline-hidden ring-sidebar-ring hover:bg-sidebar-hover focus-visible:ring-2`}
       onClick={() => navigator.openOverlay("archived")}
     >
-      <span className={ROW_ICON}>
+      <span className={ROW_ICON} data-takes="archived">
         <ArchiveIcon className="size-4" />
       </span>
       <span className="flex-1 text-left">Archived</span>
@@ -801,7 +801,7 @@ function FolderRow(props: {
         {place ? (
           <FolderIcon place={place} path={noFolder ? undefined : cwd} size={24} />
         ) : (
-          <PinIcon className="size-4 text-muted-foreground max-md:p-1" />
+          <PinIcon data-takes="pinned" className="size-4 text-muted-foreground max-md:p-1" />
         )}
       </span>
       <span data-engraved className="truncate">

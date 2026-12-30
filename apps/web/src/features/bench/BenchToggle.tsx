@@ -2,7 +2,9 @@ import { useStackState } from "@veynode/navigation/react"
 import { Button, IconSwap } from "@veynode/ui"
 import { PanelRightIcon } from "lucide-react"
 
+import { useOfSession } from "../../data/node"
 import { isBench, sessionPages, useAppNavigator } from "../../navigation"
+import { useHop } from "../../shell/use-hop"
 import { TabCount } from "./TabCount"
 import { useTabCount } from "./use-tabs"
 
@@ -15,6 +17,8 @@ export function BenchToggle({ sessionId }: { sessionId: string }) {
   const navigator = useAppNavigator()
   const { stack } = useStackState()
   const count = useTabCount(sessionId)
+  const isLoaded = useOfSession(sessionId, (view) => view.loaded)
+  const icon = useHop(isLoaded ? count : undefined)
   const page = stack.find(isBench)
   const toggle = () => {
     if (page) return void navigator.up({ from: page })
@@ -29,11 +33,13 @@ export function BenchToggle({ sessionId }: { sessionId: string }) {
       aria-pressed={page !== undefined}
       onClick={toggle}
     >
-      <IconSwap
-        shown={count > 0 ? "tabs" : "none"}
-        // As the last tab closes, its number shrinks away as it was, and not as a 0.
-        icons={{ tabs: <TabCount count={count || 1} />, none: <PanelRightIcon /> }}
-      />
+      <span ref={icon} className="grid place-items-center">
+        <IconSwap
+          shown={count > 0 ? "tabs" : "none"}
+          // As the last tab closes, its number shrinks away as it was, and not as a 0.
+          icons={{ tabs: <TabCount count={count || 1} />, none: <PanelRightIcon /> }}
+        />
+      </span>
     </Button>
   )
 }

@@ -329,3 +329,11 @@ html[data-keyboard-tight] [data-slot="composer-offer"] {
     translate: 0 0;
   }
 }
+
+/* The plus turns into a cross while what it opens is there. */
+[data-slot="composer-add"] > svg {
+  transition: rotate var(--dur-glide) var(--ease-out);
+}
+[data-slot="composer-add"][data-popup-open] > svg {
+  rotate: 45deg;
+}

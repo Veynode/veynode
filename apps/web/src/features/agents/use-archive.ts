@@ -7,6 +7,7 @@ import { useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
 import { tell } from "../../shell/tell"
 import { useLeaveSession } from "./session-link"
+import { taken } from "./taken"
 
 export const isArchived = ({ archivedAt }: Session): boolean => archivedAt !== undefined
 
@@ -40,6 +41,7 @@ export function useArchiveNow() {
     archive(session, true).then((isDone) => {
       if (!isDone) return false
       leave(session.id)
+      taken("archived")
       toast.undo(
         "Chat archived",
         () => unarchive(session),

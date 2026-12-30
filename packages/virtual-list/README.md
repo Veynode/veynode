@@ -181,7 +181,7 @@ One such answer, five or six blocks long, took about 1 ms on a Mac with an M3 Pr
 
 ## Questions
 
-**Why does a virtual list jump when it scrolls up?** Because it guesses the height of rows nobody has seen, and has to correct the guess when they are drawn. A list that corrects the scroll position before the frame is painted does not jump: in Chromium neither TanStack Virtual, nor virtua, nor this one did ([measured](#measured-against-others)). If yours does, look for a list that does not hold the reader's place, items without a key of their own, or `scrollTop` written by hand beside it.
+**Why does a virtual list jump when it scrolls up?** Because it guesses the height of rows nobody has seen, and has to correct the guess when they are drawn. A list that corrects the scroll position before the frame is painted does not jump: in Chromium and in Safari on iOS neither TanStack Virtual, nor virtua, nor this one did ([measured](#measured-against-others)). If yours does, look for a list that does not hold the reader's place, items without a key of their own, or `scrollTop` written by hand beside it.
 
 **How can a chat load older messages without a jump?** Give each message an `id` and put the older ones in front of `items`, with `anchor="end"` and `onNearStart`. The list keeps the message that is being read where it is on the screen.
 
@@ -209,7 +209,9 @@ As their pages said on 30 December 2026:
 
 On 30 December 2026, in Chromium 159: 2,000 of the demo's answers, the same components and CSS in each list, set up as its own chat example does (TanStack Virtual 3.15.5 with `estimateSize` 120, virtua 0.56.1).
 
-**No jumps in any of them.** The browser was sent wheel events (16,800 px up from the end, 1000 px wide), and touches that drag and fling (402 px wide). Rows moved as in a plain list without virtualization, and no frame was blank. Momentum in Safari on iOS, the harder case, is not compared yet.
+**No jumps in any of them.** The browser was sent wheel events (16,800 px up from the end, 1000 px wide), and touches that drag and fling (402 px wide). Rows moved as in a plain list without virtualization, and no frame was blank.
+
+Safari on iOS is the harder case, since a list cannot correct the scroll position at will during a fling. In the simulator of an iPhone 18 Pro with iOS 27.3 each list was flung up 4 to 6 times: through a long chat, with 15 older messages put in front in the middle of a fling, and the same in a chat of 4 messages, close to its start. None of the three jumped or was blank there either. Not tried: a real iPhone, and flings that follow each other without a rest.
 
 **The scroll bar differs.** This is the height each list gives itself while nobody scrolls, against that of all 2,000 answers drawn:
 

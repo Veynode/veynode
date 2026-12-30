@@ -53,7 +53,7 @@ export type WindowBridge = {
 };
 
 /** A tab that is dragged, and the session it is of. */
-export type CarriedTab = { sessionId: string; tab: BenchTab };
+export type CarriedTab = { sessionId: string; tab: BenchTab; page?: number | undefined };
 /** `leaves`: its own session goes on without it. `isOut`: it was let go beside all windows. */
 export type TabTaken = { leaves: boolean; isOut?: boolean };
 

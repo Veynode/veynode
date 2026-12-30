@@ -54,6 +54,10 @@ let tearOff: TearOff | undefined
 /** `CarriedTab` says what becomes of a tab that is let go beside all windows. */
 export const onTornOff = (open: TearOff): void => void (tearOff = open)
 
+/** The webview that this window has for a tab, whose page another window goes on with. */
+const pageIn = (tabId: string): number | undefined =>
+  (document.getElementById(tabId) as { getWebContentsId?: () => number } | null)?.getWebContentsId?.()
+
 /** It is let go. `leave`: what its session does before it goes. False: there is no place for it here. */
 export function land(leave?: () => void): boolean {
   const { held } = store.get(carriedAtom) ?? {}
@@ -63,7 +67,7 @@ export function land(leave?: () => void): boolean {
     // It may be another window that takes it, or a new one. Until that says so, it is back where it was.
     if (held && isForOthers(held))
       void windowBridge()
-        ?.dropTab?.(held)
+        ?.dropTab?.({ ...held, page: pageIn(held.tab.id) })
         .then(({ leaves, isOut }) => {
           if (isOut) tearOff?.(held, leave)
           else if (leaves) leave?.()
@@ -73,6 +77,8 @@ export function land(leave?: () => void): boolean {
   }
   if (drop.leaves) leave?.()
   drop.land()
+  // The drag has ended here, and the other windows hold nothing of it.
+  if (isForOthers(held)) windowBridge()?.carryTab?.(undefined)
   store.set(carriedAtom, { held, drop, isLanding: true })
   return true
 }

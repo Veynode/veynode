@@ -39,6 +39,7 @@ import { Flight } from "./flight";
 import { isActedOn, letGo, wrote } from "./hand";
 import { answerLogin, showsLogins } from "./logins";
 import { openContextMenu } from "./menus";
+import { seenAt, stacking, type Stacked } from "./stacking";
 import { giveDetails, mark, setChats } from "./taskbar";
 
 const IS_MAC = process.platform === "darwin";
@@ -238,8 +239,14 @@ async function addWindow(url: string, { isMaximized, ...place }: Partial<WindowP
     openElsewhere(wanted);
     return { action: "deny" };
   });
-  page.on("will-attach-webview", (event, preferences, { partition, src }) => {
-    if (partition !== PARTITION || src !== "about:blank") return event.preventDefault();
+  // Of the webview that is being attached: the next event is that it is there.
+  let restores: Electron.RestoreOptions | undefined;
+  page.on("will-attach-webview", (event, preferences, params) => {
+    if (params.partition !== PARTITION || params.src !== "about:blank") return event.preventDefault();
+    restores = takePage(params.httpreferrer);
+    delete params.httpreferrer;
+    // A history can only be put into a page that has loaded nothing, not even the empty one.
+    if (restores) params.src = "";
     delete preferences.preload;
     Object.assign(preferences, { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true });
     // A page without a colour of its own is white, as in any browser, and not what is behind it here.
@@ -247,7 +254,11 @@ async function addWindow(url: string, { isMaximized, ...place }: Partial<WindowP
     // As in any other browser: with a sound only once the person has pressed something in it.
     preferences.autoplayPolicy = "document-user-activation-required";
   });
-  page.on("did-attach-webview", (_event, guest) => keepTab(guest));
+  page.on("did-attach-webview", (_event, guest) => {
+    keepTab(guest);
+    if (restores) guest.navigationHistory.restore(restores).catch(console.error);
+    restores = undefined;
+  });
   page.on("render-process-gone", () => setTimeout(() => opened.isDestroyed() || page.reload(), 1000));
   page.on("did-navigate", () => leaveFor(undefined));
   page.on("context-menu", (_event, about) => openContextMenu(opened, page, about));
@@ -278,6 +289,7 @@ async function addWindow(url: string, { isMaximized, ...place }: Partial<WindowP
     chatsOf.delete(opened);
     // It may have been dragging a tab over another one.
     leaveFor(undefined);
+    forgetLie();
     if (isOpen()) return showChats();
     if (IS_MAC) app.setActivationPolicy("accessory");
     tell("Veynode.windowClosed", {});
@@ -470,9 +482,9 @@ const letGoAt = new WeakMap<BrowserWindow, { x: number; y: number }>();
 /** So long a window has to say what it made of a tab. */
 const TAKE_MS = 2000;
 
-/** Whether the pointer is on this window. */
-function isUnderPointer(window: BrowserWindow): boolean {
-  const { x, y } = screen.getCursorScreenPoint();
+type Point = { x: number; y: number };
+/** Whether the point is on this window. */
+function isOn(window: BrowserWindow, { x, y }: Point): boolean {
   const box = window.getBounds();
   return x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height;
 }
@@ -498,15 +510,31 @@ function placeAtPointer(like: BrowserWindow): Partial<WindowPlace> {
   };
 }
 
-/**
- * The window under the pointer, if it is another than the one that drags: that one has the focus and so lies over the
- * others. They are in the order of their last use, which is the order in which they lie.
- */
-function otherUnder(asking: BrowserWindow): { window: BrowserWindow; at: { x: number; y: number } } | undefined {
-  if (isUnderPointer(asking)) return undefined;
-  const window = windows.find((one) => isSeen(one) && isUnderPointer(one));
-  if (!window) return undefined;
-  const { x, y } = screen.getCursorScreenPoint();
+/** How the windows of all apps lie, asked once for a drag. */
+let lie: Promise<Stacked[] | undefined> | undefined;
+let lying: Stacked[] | undefined;
+function askLie(): Promise<Stacked[] | undefined> {
+  // With one window there is no other that a tab could go to.
+  if (windows.length < 2) return Promise.resolve(undefined);
+  return (lie ??= stacking().then((list) => (lying = list)));
+}
+function forgetLie(): void {
+  lie = lying = undefined;
+}
+const numberOf = (window: BrowserWindow) => Number(window.getMediaSourceId().split(":")[1]);
+
+/** The window of the app that is seen at this point, the one that drags among them. */
+function windowAt(at: Point, asking: BrowserWindow, list: Stacked[] | undefined): BrowserWindow | undefined {
+  if (list) {
+    const top = seenAt(list, at, process.pid, windows.map(numberOf));
+    return windows.find((one) => numberOf(one) === top);
+  }
+  // Without that: the one that drags has the focus and so lies over the others, which are in the order of their use.
+  return isOn(asking, at) ? asking : windows.find((one) => isSeen(one) && isOn(one, at));
+}
+
+/** A window, and the point of its page that is at this point of the screen. */
+function pageAt(window: BrowserWindow, { x, y }: Point): { window: BrowserWindow; at: Point } {
   const page = window.getContentBounds();
   const zoom = window.webContents.getZoomFactor();
   return { window, at: { x: (x - page.x) / zoom, y: (y - page.y) / zoom } };
@@ -518,22 +546,54 @@ function leaveFor(window: BrowserWindow | undefined): void {
   tabOver = window;
 }
 
+/** The history of the page of a tab that was let go, with what was written in it, for the webview that gets it. */
+const carriedPages = new Map<string, Electron.RestoreOptions>();
+/** So long another window has to make one. */
+const CARRIED_MS = 30_000;
+
+function keepPage(asking: BrowserWindow, { tab, page }: CarriedTab): void {
+  const guest = page === undefined ? undefined : webContents.fromId(page);
+  if (!guest || windowOf(guest) !== asking) return;
+  const history = guest.navigationHistory;
+  const kept = { entries: history.getAllEntries(), index: history.getActiveIndex() };
+  carriedPages.set(tab.id, kept);
+  setTimeout(() => carriedPages.get(tab.id) === kept && carriedPages.delete(tab.id), CARRIED_MS);
+}
+
+/** What a webview that is about to be attached has had in another window: see WebViews.tsx of the web app. */
+function takePage(referrer = ""): Electron.RestoreOptions | undefined {
+  const tabId = referrer.split("https://tab.invalid/")[1];
+  const kept = tabId === undefined ? undefined : carriedPages.get(tabId);
+  if (kept) carriedPages.delete(tabId!);
+  return kept;
+}
+
 ipcMain.on("carry-tab", (event, held: CarriedTab | undefined) => {
   const asking = windowAsking(event);
   if (!asking) return;
-  const under = held && otherUnder(asking);
+  if (held) void askLie();
+  else forgetLie();
+  const point = screen.getCursorScreenPoint();
+  const window = held && windowAt(point, asking, lying);
+  const under = window && window !== asking ? pageAt(window, point) : undefined;
   leaveFor(under?.window);
   under?.window.webContents.send("tab", { held, at: under.at });
 });
 ipcMain.handle("drop-tab", async (event, held: CarriedTab): Promise<TabTaken> => {
   const asking = windowAsking(event);
-  const under = asking && otherUnder(asking);
+  if (!asking) return { leaves: false };
+  // Now, not after the wait: the pointer goes on, and the window that drags says that it holds nothing any more.
+  const point = screen.getCursorScreenPoint();
+  keepPage(asking, held);
+  const window = windowAt(point, asking, await askLie());
+  forgetLie();
+  const under = window && window !== asking ? pageAt(window, point) : undefined;
   leaveFor(under?.window);
   tabOver = undefined;
   if (!under) {
-    const isOut = asking !== undefined && !isUnderPointer(asking);
-    if (isOut) letGoAt.set(asking, screen.getCursorScreenPoint());
-    return { leaves: false, isOut };
+    if (window === asking) return { leaves: false };
+    letGoAt.set(asking, point);
+    return { leaves: false, isOut: true };
   }
   const ask = ++lastTake;
   const taken = new Promise<TabTaken>((answer) => {

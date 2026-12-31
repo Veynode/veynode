@@ -122,9 +122,7 @@ export type SessionRecord = AgentRecord & {
   arrivals?: string[];
   /** Where the secrets are that the person gave for a file. Only where: the rest of what is known of them is nowhere. */
   secrets?: { path: string; name: string }[];
-  /** The id that a page gave the last prompt the agent began with. */
-  lastPrompt?: string;
-  /** Its turn does not go on by itself after a restart: it did so already, or the person has stopped it. */
+  /** A stop requested before a restart. Older nodes also marked turns they replayed. */
   cut?: "went on" | "stopped" | undefined;
   /** Its agent was left to the next node, by this key (acp/agent-host.ts), in the middle of a turn or beside one. */
   held?: { key: string; at: number; inTurn: boolean } | undefined;
@@ -270,8 +268,8 @@ export class SessionStore {
   }
 
   /** The prompts that wait for the agent, so that they are there when the node was started again. */
-  saveQueue(id: string, queue: SessionState["queue"]): void {
-    this.#saveWaiting(id, "queue.json", queue.length > 0 ? queue : undefined);
+  saveQueue(id: string, queue: SessionState["queue"]): boolean {
+    return this.#saveWaiting(id, "queue.json", queue.length > 0 ? queue : undefined);
   }
 
   /** What it does at a time, for the same reason. */
@@ -279,13 +277,15 @@ export class SessionStore {
     this.#saveWaiting(id, "later.json", later.prompts.length > 0 || later.goOn ? later : undefined);
   }
 
-  #saveWaiting(id: string, name: string, what: unknown): void {
+  #saveWaiting(id: string, name: string, what: unknown): boolean {
     const file = join(this.#folder, id, name);
     try {
       if (what) replaceFile(file, JSON.stringify(what));
       else rmSync(file, { force: true });
+      return true;
     } catch (error) {
       console.warn(`What waits in session ${id} cannot be written:`, error);
+      return false;
     }
   }
 

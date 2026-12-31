@@ -225,8 +225,6 @@ export const IDLE_TERMINALS = "its terminals";
 const IDLE_MS = 30 * 60_000;
 /** Until an agent that ended by itself is started again for what it is to do at a time. */
 const AGAIN_MS = 60_000;
-/** What a restart cut off so long ago, the person may have done otherwise by now. */
-const TOO_LATE_MS = 24 * 60 * 60_000;
 /** How long an agent has to say whether it took a prompt into its turn. */
 const STEERING_MS = 1000;
 /** Of the ids of prompts. */
@@ -400,7 +398,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   #sendsAfter = false;
   /** The turn is stopped to ask for the same anew. */
   #anew = false;
-  /** A turn that the end of the node cut off begins again in a moment. */
+  /** The node is taking back an agent left running by its predecessor. */
   #goesOn = false;
   /** What its turn is about. */
   #content: ContentBlock[] = [];
@@ -492,7 +490,10 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (this.#toBegin?.changes === "never") record.onlyTells = true;
     this.#window = windowOf(record.state);
     // They go with the next prompt, or when the person says so.
-    if (!draft) this.#queue = this.store.readQueue(record.session.id);
+    if (!draft) {
+      // The log may have been committed just before the queue was shortened.
+      this.#queue = this.store.readQueue(record.session.id).filter(({ id }) => !this.events.hasPrompt(id));
+    }
     this.#later = new Later(draft ? { prompts: [] } : this.store.readLater(record.session.id), {
       onChange: () => this.#keepLater(),
       onWait: () => this.#stayAwake(),
@@ -518,7 +519,6 @@ export class AgentSession extends BaseSession implements Correspondent {
     const { record, events } = this;
     const wasBusy = record.session.status !== "idle";
     if (!wasBusy && !wasBeside) return;
-    const isLate = events.length > 0 && Date.now() - events.at(events.length - 1).at > TOO_LATE_MS;
     const wasAsked = this.#questions.closeOld();
     this.apps.endComing();
     // The log does not have where a turn begins that the agent began by itself.
@@ -528,20 +528,9 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (isCut && record.cut === "stopped") this.log({ type: "turn_end", stopReason: "cancelled" });
     else if (isCut) this.#logFailure({ kind: "restarted", agent: this.#program.name });
     this.#setStatus("idle");
-    // Once: if it is what brings the node down, it is not to do so for ever.
-    if (!isCut || isLate || record.cut) {
-      // It does not go on, and nobody has seen that.
-      if (wasBusy && events.hasFailed && !this.#parent && !record.session.run && !this.isForAgent) this.setUnseen(true);
-      return this.#keepCut(undefined);
-    }
-    this.#keepCut("went on");
-    this.#goesOn = true;
-    this.tellWords();
-    // Not at once: the node has to be there first.
-    setTimeout(() => {
-      this.#goesOn = false;
-      if (!this.over && !this.#again()) this.tellWords();
-    }).unref();
+    // A lost agent may already have acted, even without a tool update. Only the person can retry.
+    if (wasBusy && events.hasFailed && !this.#parent && !record.session.run && !this.isForAgent) this.setUnseen(true);
+    this.#keepCut(undefined);
   }
 
   /** Leaves its agent to the next node, if it is at work. */
@@ -1309,7 +1298,6 @@ export class AgentSession extends BaseSession implements Correspondent {
     }
     // It is one of theirs here from now on.
     this.record.synced = undefined;
-    if (id !== undefined) this.#heard = [...this.#heard.slice(1 - MOST_HEARD), id];
     if (this.#draft) {
       this.#draft = false;
       this.record.session = { ...this.session, createdAt: Date.now() };
@@ -1323,18 +1311,18 @@ export class AgentSession extends BaseSession implements Correspondent {
     // After what waits since before the node was started again, in the same turn.
     if (this.waitsForProject) this.setSession({ title: this.#titleFor(kept), updatedAt: Date.now() });
     if (this.#working || this.#queue.length > 0 || isHeld) {
-      this.#setQueue([...this.#queue, { id: id ?? crypto.randomUUID(), content: kept }]);
+      const queue = [...this.#queue, { id: id ?? crypto.randomUUID(), content: kept }];
+      if (!this.#keepQueue([...this.#handed, ...queue]))
+        throw new Error("Cannot save this message. Check free disk space and send it again.");
+      this.#queue = queue;
+      this.#tellQueue();
       if (!this.#working && !isHeld) this.#work = this.#workOn();
     } else {
-      // Also for a node that is started again before the page has its answer. One that waits is gone then.
-      if (id !== undefined) {
-        this.record.lastPrompt = id;
-        this.save();
-      }
       // It is about something else now.
       this.record.failedFor = undefined;
       this.#work = this.#workOn(kept, undefined, id);
     }
+    if (id !== undefined) this.#heard = [...this.#heard.slice(1 - MOST_HEARD), id];
   }
 
   /** The other chats, for its agent to give work to. */
@@ -1674,7 +1662,12 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   hasHeard(promptId: string): boolean {
     const waits = [...this.#queue, ...this.#later.prompts].some(({ id }) => id === promptId);
-    return waits || this.#heard.includes(promptId) || this.record.lastPrompt === promptId;
+    return (
+      waits ||
+      this.#handed.some(({ id }) => id === promptId) ||
+      this.#heard.includes(promptId) ||
+      this.events.hasPrompt(promptId)
+    );
   }
 
   /** Asks once more for what the turn that failed last did not get done, or that nothing came of so far. */
@@ -2113,9 +2106,11 @@ export class AgentSession extends BaseSession implements Correspondent {
         // Then what waits goes with what is asked next, or when the person says so.
         if (next.length === 0 || (!isFirst && (wouldFailToo(this.events) || wasKilled(this.events)))) break;
         this.#handed = next;
-        this.#setQueue(this.#queue.filter((prompt) => !next.includes(prompt)));
+        // Leave the on-disk queue intact until the prompt entries are written.
+        this.#queue = this.#queue.filter((prompt) => !next.includes(prompt));
         // It begins by writing them into the log.
         const turns = this.#turns(next, "waited");
+        if (this.events.isWritten) this.#keepQueue();
         this.#endHanding();
         await turns;
       }
@@ -3471,10 +3466,10 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.listener.onState(this.session.id, { queue: this.#shownQueue });
   }
 
-  #keepQueue(queue: Waiting[] = this.#queue): void {
-    if (this.over) return;
+  #keepQueue(queue: Waiting[] = this.#queue): boolean {
+    if (this.over) return false;
     // As in the log: no secret gets on the disk.
-    this.store.saveQueue(this.session.id, this.#beside.hidden.clean(queue));
+    return this.store.saveQueue(this.session.id, this.#beside.hidden.clean(queue));
   }
 }
 

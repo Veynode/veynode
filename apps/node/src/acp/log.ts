@@ -62,6 +62,7 @@ export class Log {
   readonly #calls: number[] = [];
   /** Where the calls, questions and Apps began, by their ids. */
   readonly #begun = new Map<string, number>();
+  readonly #prompts = new Set<string>();
   readonly #running = new Set<string>();
   /** The calls that go on after the turn. */
   readonly #outlive = new Set<string>();
@@ -106,6 +107,11 @@ export class Log {
   /** The agent that worked in it last, where another one had it before. */
   get agent(): string | undefined {
     return this.#agent;
+  }
+
+  /** Rebuilt from the same entries on restart, branch or migration. */
+  hasPrompt(id: string): boolean {
+    return this.#prompts.has(id);
   }
 
   /** The turn has not ended. */
@@ -305,6 +311,7 @@ export class Log {
     if (call) this.#takeCall(i, call);
     switch (event.type) {
       case "prompt":
+        if (event.id) this.#prompts.add(event.id);
         // A retry marks the previous failure as past. A command's output can belong to the preceding prompt.
         if (!event.again && this.#last !== "prompt") this.#mark(i, "start");
         this.#last = "prompt";

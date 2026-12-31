@@ -25,6 +25,7 @@ import { DesktopStore } from "./desktop"
 import { Gives } from "./gives"
 import { HOSTED } from "./hosted"
 import { earlyOf } from "./early"
+import { Receipts } from "./receipts"
 import type { KeptChats } from "./kept-chats"
 import { type KeptTalks, talksOf } from "./kept-talks"
 import { Disconnected, isHidden, Link, type LinkSocket, type LinkStatus, type NodeEvent, PageSocket } from "./link"
@@ -128,6 +129,8 @@ export class NodeStore {
   #patience: ReturnType<typeof setTimeout> | undefined
   #draft: Draft | undefined
   #lost: Lost[] = []
+  #receipts: Receipts | undefined
+  #device: string | undefined
   /** What the person set for the next session, by agent: it holds when they choose another folder. */
   #chosen = new Map<string, Params<"session/create">["config"]>()
 
@@ -301,9 +304,16 @@ export class NodeStore {
     const way = FIRST + [agent, cwd, ...folders].join("\n")
     const lost = this.#lost.find((one) => one.way === way && isSamePrompt(one.prompt, prompt))
     let sessionId = lost?.sessionId
-    const id = lost?.id ?? as
+    let id = lost?.id ?? as
+    let recovered = false
     const send = async () => {
       sessionId ??= await this.draft(agent, cwd, folders)
+      if (this.#receipts) {
+        const tracked = await this.#receipts.prepare(way, prompt, id, sessionId, true)
+        recovered ||= tracked.id !== id
+        id = tracked.id
+        sessionId = tracked.sessionId
+      }
       await this.request("session/prompt", { sessionId, prompt, id, first: true })
       return sessionId
     }
@@ -311,7 +321,7 @@ export class NodeStore {
       try {
         return await send()
       } catch (error) {
-        if (!(again || lost) || error instanceof Disconnected) throw error
+        if (!(again || lost || recovered) || error instanceof Disconnected) throw error
         // It never got there, and somebody else has that session by now, or it is gone.
         sessionId = undefined
         return await send()
@@ -401,8 +411,9 @@ export class NodeStore {
     this.#sessions?.keep()
   }
 
-  prompt(sessionId: string, prompt: PromptContent[]): Promise<void> {
-    const id = this.#idOf("now", sessionId, prompt)
+  async prompt(sessionId: string, prompt: PromptContent[]): Promise<void> {
+    let id = this.#idOf("now", sessionId, prompt)
+    if (this.#receipts) id = (await this.#receipts.prepare("now", prompt, id, sessionId)).id
     // From an older node it would be there twice.
     const knowsAgain = this.#known.protocol >= PROMPT_IDS_SINCE
     const takeAway = (knowsAgain && this.#sessions?.expect(sessionId, id, prompt)) || (() => {})
@@ -441,6 +452,7 @@ export class NodeStore {
   async #orLost<T>(sent: Promise<T>, lost: () => Lost | "" | undefined): Promise<T> {
     const remember = (isLost: boolean) => {
       const one = lost()
+      if (one && !isLost) this.#receipts?.forget(one.id)
       if (one) this.#lost = [...this.#lost.filter(({ id }) => id !== one.id), ...(isLost ? [one] : [])]
     }
     try {
@@ -458,6 +470,7 @@ export class NodeStore {
     const arrived = this.#lost.filter((one) => one.sessionId === sessionId && isHere(one.id))
     if (arrived.length === 0) return
     this.#lost = this.#lost.filter((one) => !arrived.includes(one))
+    for (const { id } of arrived) this.#receipts?.forget(id)
     for (const { way, prompt } of arrived)
       unsent.change(way.startsWith(FIRST) ? NEW_CHAT : sessionId, (now) => hadArrived(now, prompt))
   }
@@ -723,6 +736,17 @@ export class NodeStore {
         // The rest may mean something else there.
         if (this.#link.status === "outdated")
           return this.#show({ protocol: event.protocol, understood: false, name: event.name, update: event.update })
+        const device = event.device ?? event.machineHash
+        if (device !== this.#device) {
+          this.#device = device
+          this.#receipts = undefined
+          try {
+            if (device && crypto.subtle && event.protocol >= PROMPT_IDS_SINCE)
+              this.#receipts = new Receipts(device, sessionStorage)
+          } catch {
+            // A browser may deny storage.
+          }
+        }
         this.#tell(event)
         if (event.global) this.#keepBench(event.global.session.id, event.global.bench.tabs)
         this.#sessions?.online()

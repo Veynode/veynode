@@ -559,7 +559,7 @@ async function eventually(holds: () => boolean | Promise<boolean>): Promise<void
 /** The agent has written to its file. That is there a moment before what is in it. */
 const written = (name: string) =>
   eventually(() => existsSync(join(home, name)) && readFileSync(join(home, name), "utf8") !== "");
-/** Starts the node again. A turn that this cuts off does not go on by itself, as if it had done so already. */
+/** Restarts with a record from an older node that already replayed the turn. */
 async function restartWith(sessionId: string, more: object = {}): Promise<void> {
   await node.stop();
   const file = join(home, "data", "sessions", sessionId, "session.json");
@@ -748,6 +748,32 @@ test("also when the node was started again before", async () => {
   await again.ask("session/prompt", { sessionId, prompt: text("hi"), id: "1", first: true });
   const { events } = await again.ask("session/open", { sessionId, after: 0 });
   expect(events.filter(({ type }) => type === "prompt")).toHaveLength(1);
+});
+
+test("an older prompt and a queue entry left behind after logging it do not run twice", async () => {
+  const { ask, entry } = await browser();
+  const { id: sessionId } = await ask("session/create", { agent: "fake", cwd: home, config: {} });
+  await ask("session/open", { sessionId, after: 0 });
+  for (const id of ["old", "new"]) {
+    await ask("session/prompt", { sessionId, prompt: text(id), id });
+    await entry("turn_end", id === "new" ? 2 : 1);
+  }
+  await node.stop();
+  const path = join(home, "data", "sessions", sessionId, "queue.json");
+  writeFileSync(
+    path,
+    JSON.stringify([
+      { id: "old", content: text("old") },
+      { id: "waiting", content: text("waiting") },
+    ]),
+  );
+  node = start();
+  const again = await browser();
+  await again.ask("session/prompt", { sessionId, prompt: text("old"), id: "old" });
+  const { events, state } = await again.ask("session/open", { sessionId, after: 0 });
+  expect(state.queue.map((one) => one.id)).toEqual(["waiting"]);
+  expect(events.filter((e) => e.type === "prompt")).toHaveLength(2);
+  expect(prompted()).toEqual(["old", "new"]);
 });
 
 test("what waits for the agent is still there when the node was started again, and goes when they say so", async () => {
@@ -2812,29 +2838,31 @@ test.each(["the agent", "the node"])(
       node = start();
     }
     const { events } = await (await browser()).ask("session/open", { sessionId, after: 0 });
-    // After the end of the node it goes on by itself.
     expect(kinds(events).slice(0, 5)).toEqual(["prompt", "turn_end", "permission", "answer", "error"]);
     expect(events[4]).toMatchObject({ failure: { kind: who === "the agent" ? "stopped" : "restarted" } });
   },
 );
 
-test("a turn that the end of the node cut off goes on by itself: the agent is to look first at how far it got", async () => {
+test("an interrupted turn waits for an explicit retry that asks the agent to check its work first", async () => {
   const { ask, begin, entry } = await browser();
   const sessionId = await begin("tools");
   await ask("session/open", { sessionId, after: 0 });
   await entry("permission");
   await node.stop();
   node = start();
+  const again = await browser();
+  expect(again.hello.sessions.find((one) => one.id === sessionId)).toMatchObject({ status: "idle", failed: true });
+  expect(prompted()).toEqual(["tools"]);
+  await again.ask("session/retry", { sessionId });
   await eventually(() => prompted().length === 2);
   expect(prompted()[1]).toStartWith("Veynode was restarted while you worked");
-  const again = await browser();
   let all: string[];
   do all = kinds((await again.ask("session/open", { sessionId, after: 0 })).events);
   while (all.at(-1) !== "turn_end");
   expect(all.slice(-4)).toEqual(["error", "prompt", "update", "turn_end"]);
 });
 
-test("it does so once, and not when the person had stopped it", async () => {
+test("even an unanswered prompt is not replayed across repeated restarts", async () => {
   const { ask, begin } = await browser();
   const sessionId = await begin("wait");
   const stopped = await begin("hang");
@@ -2843,12 +2871,11 @@ test("it does so once, and not when the person had stopped it", async () => {
   await ask("session/cancel", { sessionId: stopped });
   await node.stop();
   node = start();
-  // Nothing was done yet: it is asked for the same.
-  await eventually(() => prompted().length === 2);
-  expect(prompted()).toEqual(["wait", "wait"]);
+  expect((await browser()).hello.sessions.find((one) => one.id === sessionId)?.failed).toBe(true);
   await node.stop();
   node = start();
   const again = await browser();
+  expect(prompted()).toEqual(["wait"]);
   for (const id of [sessionId, stopped]) {
     const { events, state } = await again.ask("session/open", { sessionId: id, after: 0 });
     expect([events.at(-1)?.type, state.starting]).toEqual(["error", false]);
@@ -2966,23 +2993,19 @@ test("a computer that is found right after a restart does not end what an agent 
   }
 });
 
-test("an agent that ended while no node was there is started again, to go on; one that was not left ends", async () => {
-  const again = await withKeeper();
+test("a stopped node ends its agents and does not restart them to repeat unfinished work", async () => {
+  await withKeeper();
   const { begin } = await browser();
-  await begin("wait");
+  const sessionId = await begin("wait");
   await written("prompted");
-  const [pid] = pids();
-  await node.stop(true);
-  expect(runs(pid!)).toBe(true);
-  process.kill(pid!, "SIGKILL");
-  // Its host has noticed, and had no other. Before that the next node would still take it, and see it end.
-  await eventually(() => !existsSync(join(home, "data", agentPlace())));
-  node = start();
-  await eventually(() => prompted().length === 2);
   await node.stop();
   await eventually(() => !pids().some(runs));
   node = start();
-  await again();
+  const again = await browser();
+  expect(again.hello.sessions.find((one) => one.id === sessionId)?.failed).toBe(true);
+  await again.ask("session/prompt", { sessionId, prompt: text("next") });
+  await eventually(() => prompted().length >= 2);
+  expect(prompted()).toEqual(["wait", "next"]);
 });
 
 test("a chat whose agent is lost and that does not go on by itself is one the person has yet to look at", async () => {
@@ -2993,9 +3016,6 @@ test("a chat whose agent is lost and that does not go on by itself is one the pe
   await node.stop(true);
   process.kill(pids()[0]!, "SIGKILL");
   await eventually(() => !existsSync(join(home, "data", agentPlace())));
-  // It went on once already.
-  const file = join(home, "data", "sessions", sessionId, "session.json");
-  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), cut: "went on" }));
   node = start();
   const { hello, until } = await browser();
   const isTold = (one?: { failed?: boolean | undefined; unseen?: boolean | undefined }) => one?.failed && one.unseen;

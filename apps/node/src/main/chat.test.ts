@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { Session, SessionEntry } from "@veynode/protocol";
 
 import type { News, NodeLink } from "./ask-node";
-import { run } from "./chat";
+import { run, waitForChatNode } from "./chat";
 
 const chat = (id: string, more?: Partial<Session>): Session => ({
   ...{ id, agent: "claude", cwd: "/work", title: id, status: "idle", createdAt: 1, updatedAt: 1 },
@@ -175,4 +175,24 @@ test("nothing of an agent's steers the terminal", async () => {
   expect((await run(link, ["send", "c1", "go"], { wait: true }, none)).text).toBe("abcde\n\tf");
   // A program that reads JSON gets it as it was said.
   expect((await run(link, ["list"], { json: true }, none)).text).toContain("\u202e");
+});
+
+test("a chat can start while the node is still coming up", async () => {
+  let probes = 0;
+  expect(
+    await waitForChatNode(
+      async () => ++probes === 3,
+      async () => {},
+    ),
+  ).toBe(true);
+  expect(probes).toBe(3);
+});
+
+test("waiting for a missing node ends", async () => {
+  expect(
+    await waitForChatNode(
+      async () => false,
+      async () => {},
+    ),
+  ).toBe(false);
 });

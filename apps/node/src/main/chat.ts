@@ -19,8 +19,23 @@ import { find, type Here, notRunning } from "./background";
 /** The chat waits for the person: a script tells by it. */
 const WAITS = 4;
 
+/** Only probe before submitting. Retrying a send after losing its reply could run it twice. */
+export async function waitForChatNode(
+  ready: () => Promise<boolean>,
+  pause: (ms: number) => Promise<unknown> = Bun.sleep,
+): Promise<boolean> {
+  const until = performance.now() + 3000;
+  for (let attempt = 0; ; attempt++) {
+    if (await ready()) return true;
+    if (attempt >= 30 || performance.now() >= until) return false;
+    await pause(100);
+  }
+}
+
 export async function chat(here: Here, { words, options }: Pick<Command, "words" | "options">): Promise<string> {
-  if (!(await find(here))) throw new Failed(await notRunning(here), 3);
+  const sends = words[0] === "send" || words[0] === "new";
+  const ready = async () => Boolean(await find(here));
+  if (!(await (sends ? waitForChatNode(ready) : ready()))) throw new Failed(await notRunning(here), 3);
   const link = await connectNode(here);
   const opened = [link];
   const reach: Reach = async (computer) => {

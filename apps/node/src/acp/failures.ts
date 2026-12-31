@@ -131,7 +131,7 @@ export function forWantOfMemory(
 /** It in one text, for whoever only reads that: another agent, or a page of before. */
 export function sentenceOf({ kind, agent, words, advice }: Failure): string {
   if (kind === "sign_in") return `${agent} is not signed in. ${advice} Then send the message again.`;
-  if (kind === "restarted") return "Veynode was restarted while the agent worked. Send a message to go on.";
+  if (kind === "restarted") return "Veynode restarted while the agent was working. Check what it did before retrying.";
   if (kind === "stopped")
     return words ? `${agent} stopped: ${words}` : `${agent} stopped unexpectedly. Send a message to go on.`;
   return words ?? `${agent} could not go on`;

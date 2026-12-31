@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { appendFile, cp, readdir, readFile } from "node:fs/promises";
+import { appendFile, cp, readdir, readFile, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
@@ -53,6 +53,21 @@ async function scriptsIn(files: string[]): Promise<string> {
       if (script && !/\btype=["']?application\/ld\+json\b/i.test(attrs))
         found.add(`'sha256-${createHash("sha256").update(script).digest("base64")}'`);
   return [...found].join(" ");
+}
+
+/**
+ * Takes out of the pages what TanStack Start writes for React in the browser, which there is none of here (src/client.ts).
+ * It is another script in each page, and with the hash of every one the line of the policy gets too long.
+ */
+async function withoutHydration(out: string) {
+  for (const name of await readdir(out, { recursive: true })) {
+    if (!name.endsWith(".html") || name.startsWith("demo") || name.startsWith("keyboard/")) continue;
+    const page = await readFile(join(out, name), "utf8");
+    const rest = page.replace(/<script\b[^>]*>(.*?)<\/script>/gs, (all, script: string) =>
+      script.includes("$_TSR") || script.includes("$tsr-stream-boundary") ? "" : all,
+    );
+    if (rest !== page) await writeFile(join(out, name), rest);
+  }
 }
 
 const rule = (path: string, policy: string) => {
@@ -118,6 +133,7 @@ const policy: Plugin = {
     order: "post",
     async handler({ environments }) {
       const out = environments.client!.config.build.outDir;
+      await withoutHydration(out);
       await appendFile(join(out, "_headers"), await policiesOf(out, `${DEMO}-app-policy`));
     },
   },
@@ -201,6 +217,7 @@ export default defineConfig({
         { path: "/keyboard", prerender: { outputPath: "/keyboard.html" } },
         { path: "/react-virtual-list-chat", prerender: { outputPath: "/react-virtual-list-chat.html" } },
         { path: "/several-computers", prerender: { outputPath: "/several-computers.html" } },
+        { path: "/files", prerender: { outputPath: "/files.html" } },
         { path: "/remote-desktop", prerender: { outputPath: "/remote-desktop.html" } },
         { path: "/privacy", prerender: { outputPath: "/privacy.html" } },
         { path: "/404", prerender: { outputPath: "/404.html" } },

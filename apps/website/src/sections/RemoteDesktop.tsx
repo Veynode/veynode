@@ -32,7 +32,7 @@ export const REMOTE_DESKTOP_FAQS: readonly FaqItem[] = [
   {
     asks: "What if the computer is locked, or asleep?",
     answer:
-      "A locked Mac can be unlocked from the phone. A computer that sleeps cannot be reached: turn that off in its settings if you want to get to it at any time. While an agent works it stays awake by itself.",
+      "A locked Mac can be unlocked from the phone, and so can a Windows computer once you turn that on in Settings, but not with the version from the Microsoft Store. A computer that sleeps cannot be reached: turn that off in its settings if you want to get to it at any time. While an agent works it stays awake by itself.",
   },
 ];
 
@@ -138,8 +138,7 @@ export function RemoteDesktop() {
         <li>
           On Linux, Wayland does not work, and neither does a server without a desktop. Its terminals and agents do.
         </li>
-        <li>Your microphone reaches Linux computers only.</li>
-        <li>There is no sending of files by dropping them on the screen.</li>
+        <li>For your microphone, a Mac or a Windows computer needs a driver, which you install in Settings.</li>
         <li>Windows is the newest of the systems that Veynode runs on.</li>
       </ul>
 

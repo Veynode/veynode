@@ -5,6 +5,7 @@ import { Command } from "../parts/Command";
 import { FaqList } from "../parts/FaqList";
 import { LangBar } from "../parts/LangBar";
 import type { Locale, LocalizedSlug } from "../parts/locales";
+import { AppPicture } from "../parts/AppPicture";
 import { PhonePicture } from "../parts/PhonePicture";
 import { Ways } from "../parts/Ways";
 import { Across } from "./Across";
@@ -15,6 +16,15 @@ import type { LocalizedPageData } from "./i18n/types";
 function Body({ lang, slug, page }: { lang: Locale; slug: LocalizedSlug; page: LocalizedPageData }) {
   return (
     <>
+      {!page.setup && (
+        <div className="act">
+          <a className="btn" href={APP}>
+            {page.cta.openApp}
+          </a>
+          <a href="/install">{page.cta.installGuide}</a>
+        </div>
+      )}
+      {page.picture && <AppPicture {...page.picture} />}
       {page.disclosure && <p className="soft">{page.disclosure}</p>}
       {page.gestures && (
         <>
@@ -44,54 +54,64 @@ function Body({ lang, slug, page }: { lang: Locale; slug: LocalizedSlug; page: L
           </ul>
         </>
       )}
-      <h2>{page.comparison.heading}</h2>
-      <Ways label={page.comparison.label} names={page.comparison.names} rows={page.comparison.rows} />
-      {page.comparison.note && <p className="note">{page.comparison.note}</p>}
-
-      <h2>{page.setup.heading}</h2>
-      {page.setup.picture ? (
-        <div className="beside">
-          <div>
-            {page.setup.command && <Command text={page.setup.command} />}
-            <ol>
-              {page.setup.steps.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ol>
-            <p>{page.setup.outro}</p>
-            <p>
-              <a href={APP}>{page.cta.openApp}</a> · <a href="/install">{page.cta.installGuide}</a>
-            </p>
-          </div>
-          <PhonePicture shows={page.setup.picture.shows} says={page.setup.picture.says} />
-        </div>
-      ) : (
+      {page.comparison && (
         <>
-          {page.setup.command && <Command text={page.setup.command} />}
-          <ol>
-            {page.setup.steps.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-          <p>{page.setup.outro}</p>
-          <p>
-            <a href={APP}>{page.cta.openApp}</a> · <a href="/install">{page.cta.installGuide}</a>
-          </p>
+          <h2>{page.comparison.heading}</h2>
+          <Ways label={page.comparison.label} names={page.comparison.names} rows={page.comparison.rows} />
+          {page.comparison.note && <p className="note">{page.comparison.note}</p>}
+        </>
+      )}
+
+      {page.setup && (
+        <>
+          <h2>{page.setup.heading}</h2>
+          {page.setup.picture ? (
+            <div className="beside">
+              <div>
+                {page.setup.command && <Command text={page.setup.command} />}
+                <ol>
+                  {page.setup.steps.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+                <p>{page.setup.outro}</p>
+                <p>
+                  <a href={APP}>{page.cta.openApp}</a> · <a href="/install">{page.cta.installGuide}</a>
+                </p>
+              </div>
+              <PhonePicture shows={page.setup.picture.shows} says={page.setup.picture.says} />
+            </div>
+          ) : (
+            <>
+              {page.setup.command && <Command text={page.setup.command} />}
+              <ol>
+                {page.setup.steps.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+              <p>{page.setup.outro}</p>
+              <p>
+                <a href={APP}>{page.cta.openApp}</a> · <a href="/install">{page.cta.installGuide}</a>
+              </p>
+            </>
+          )}
         </>
       )}
 
       {page.more?.map(({ heading, intro, command, items }) => (
         <Fragment key={heading}>
           <h2>{heading}</h2>
-          <p>{intro}</p>
+          {intro && <p>{intro}</p>}
           {command && <Command text={command} />}
-          <ul>
-            {items.map(([bold, text]) => (
-              <li key={bold}>
-                <b>{bold}</b> {text}
-              </li>
-            ))}
-          </ul>
+          {items && (
+            <ul>
+              {items.map(([bold, text]) => (
+                <li key={bold}>
+                  <b>{bold}</b> {text}
+                </li>
+              ))}
+            </ul>
+          )}
         </Fragment>
       ))}
 

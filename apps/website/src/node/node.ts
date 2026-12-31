@@ -653,13 +653,45 @@ const folders: Record<string, Any[]> = {
   src: ["Today.tsx", "next.ts", "page.css", "tides.ts"].map((name) => ({ name })),
 };
 
-/** What is in a folder of the computer: only the way to the project, and that. */
-const diskIn = (path: string): Any[] | undefined => {
+/** What else is in the home folder of each computer. */
+const DOCUMENTS: Record<string, [name: string, kilobytes: number, hoursAgo: number][]> = {
+  mac: [
+    ["Budget 2026.xlsx", 48, 30],
+    ["Contract.pdf", 312, 52],
+    ["Harbour photos.zip", 48_200, 74],
+    ["Interview notes.docx", 86, 98],
+    ["Invoice 0412.pdf", 140, 122],
+    ["Readings.csv", 912, 3],
+    ["Tide chart.png", 1_840, 27],
+    ["Trip to Lofoten.md", 6, 5],
+  ],
+  linux: [
+    ["backup.tar.gz", 182_000, 9],
+    ["server notes.md", 4, 28],
+  ],
+  mini: [
+    ["Coast at dawn.jpg", 6_300, 51],
+    ["Interview.mov", 640_000, 20],
+    ["Logo.png", 220, 46],
+    ["Podcast 12.mp3", 38_400, 95],
+    ["Recipes.md", 9, 76],
+    ["Slides.pdf", 5_400, 70],
+  ],
+};
+
+/** What is in a folder of the computer: some documents, the way to the project, and that. */
+const diskIn = (path: string, of: string): Any[] | undefined => {
   const entry = (name: string, text?: string) =>
     text === undefined
       ? { name, folder: true, bytes: 0, changed: now - 90 * MIN }
       : { name, bytes: text.length, changed: now - 20 * MIN };
-  if (path === HOME) return [entry("code")];
+  if (path === HOME) return ["code", "Documents"].map((name) => entry(name));
+  if (path === `${HOME}/Documents`)
+    return (DOCUMENTS[of] ?? []).map(([name, kilobytes, hours]) => ({
+      name,
+      bytes: kilobytes * 1000,
+      changed: now - hours * 60 * MIN,
+    }));
   if (path === `${HOME}/code`) return [entry("tidebook")];
   const inside = path === PROJECT ? "" : path.slice(PROJECT.length + 1);
   if (path !== PROJECT && !path.startsWith(`${PROJECT}/`)) return undefined;
@@ -1124,9 +1156,17 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
   "disk/places": ({ known }) =>
     known
       ? new Promise(() => {})
-      : { version: "1", home: HOME, places: [{ name: "tidebook", path: PROJECT }], disks: [] },
-  "disk/list": ({ path, known }) => {
-    const entries = diskIn(path) ?? refuse("This folder is not in the example");
+      : {
+          version: "1",
+          home: HOME,
+          places: [
+            { name: "Documents", path: `${HOME}/Documents` },
+            { name: "tidebook", path: PROJECT },
+          ],
+          disks: [],
+        },
+  "disk/list": ({ path, known }, pc) => {
+    const entries = diskIn(path, pc.key) ?? refuse("This folder is not in the example");
     return known
       ? new Promise(() => {})
       : { version: "1", path, parent: path.replace(/\/[^/]*$/, "") || null, entries };

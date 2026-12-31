@@ -16,20 +16,23 @@ export type LocalizedPageData = {
   gestures?: { heading: string; intro: string; items: readonly [string, string][]; foot: string };
   /** Optional pain-point bullet list (used on agent-remote-desktop). */
   walls?: { heading: string; intro: string; items: readonly [bold: string, text: string][] };
-  comparison: { heading: string; label: string; names: string[]; rows: Row[]; note?: string };
-  setup: {
+  comparison?: { heading: string; label: string; names: string[]; rows: Row[]; note?: string };
+  /** Without it, the buttons to open and to install are under the lead. */
+  setup?: {
     heading: string;
     command?: string;
     steps: readonly string[];
     outro: string;
     picture?: { shows: string; says: string };
   };
+  /** A picture of the app under the lead, by its name in public/pictures. */
+  picture?: { shows: string; says: string };
   /** Further lists, after the setup. */
   more?: readonly {
     heading: string;
-    intro: string;
+    intro?: string;
     command?: string;
-    items: readonly [bold: string, text: string][];
+    items?: readonly [bold: string, text: string][];
   }[];
   limits: { heading: string; items: readonly string[] };
   moreLinks: readonly [href: string, label: string][];

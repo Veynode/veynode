@@ -55,6 +55,7 @@ Step by step, for people who have never used a terminal: https://veynode.com/ins
 - [React virtual lists for an AI chat, measured: TanStack Virtual, virtua and @veynode/virtual-list, and why a chat jumps when older messages load](https://veynode.com/react-virtual-list-chat)
 - [Use Claude Code and Codex on multiple computers and devices: what syncs, Remote Control, Codex Hand off, sync tools or Veynode](https://veynode.com/several-computers)
 - [Browser remote desktop with a live phone trackpad demo: how it works, compared, and its limits](https://veynode.com/remote-desktop)
+- [Files on all your computers from a browser or phone: copying between Mac, Windows and Linux, previews, and its limits](https://veynode.com/files)
 - [Privacy: the program collects no usage data](https://veynode.com/privacy)
 - [Source](https://github.com/Veynode/veynode)
 - [X](https://x.com/veynode)

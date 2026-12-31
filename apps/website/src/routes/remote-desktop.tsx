@@ -15,7 +15,7 @@ export const Route = createFileRoute("/remote-desktop")({
       description:
         "Control your Mac, Windows or Linux computer from an iPhone, iPad or Android phone, with no app to install and no port to open: a trackpad under the screen, Esc and Ctrl keys, end-to-end encryption. Try it live.",
       headline: "Control your Mac or PC from your phone",
-      changed: "2026-12-28",
+      changed: "2026-12-31",
       alternates: "remote-desktop",
       faqs: REMOTE_DESKTOP_FAQS,
     }),

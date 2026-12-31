@@ -1,9 +1,9 @@
 <h1 align="center">
-  <a href="https://veynode.com"><img src="https://raw.githubusercontent.com/Veynode/veynode/main/.github/readme/desk.webp" width="100%" alt="Veynode: one ADE for all your computers"></a>
+  <a href="https://veynode.com"><img src="https://raw.githubusercontent.com/Veynode/veynode/main/.github/readme/desk.webp" width="100%" alt="Veynode: every computer, in your hand"></a>
 </h1>
 
 <p align="center">
-  <b>Run Claude Code, Codex, OpenCode and Antigravity on all your computers, with the plans you have.<br>Watch them work, and take over from any browser or your phone.</b>
+  <b>Run Claude Code, Codex, OpenCode and Antigravity on all your computers, with the plans you have.<br>Open their desktops, terminals and files, and take over from any browser or your phone.</b>
 </p>
 
 <p align="center">

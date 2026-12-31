@@ -117,7 +117,7 @@ export const FR_PAGES: LocalizedPages = {
         "Sous Windows, les boîtes d'administration (UAC) ne s'affichent pas à distance.",
         "Linux Wayland n'est pas encore géré (utilisez X11 / Xorg ; terminaux et agents fonctionnent sans bureau).",
         "Uniquement Mac Apple silicon (macOS 13+), pas de Mac Intel ; Linux requiert glibc (pas Alpine).",
-        "Pas de glisser-déposer de fichiers ; micro transmis uniquement vers Linux.",
+        "Pour utiliser le micro sur Mac ou Windows, il faut d'abord installer un pilote depuis Settings.",
       ],
     },
     moreLinks: [
@@ -148,7 +148,7 @@ export const FR_PAGES: LocalizedPages = {
       {
         asks: "Que se passe-t-il si l'ordinateur est verrouillé ou en veille ?",
         answer:
-          "Un Mac verrouillé peut être déverrouillé depuis le téléphone. Un ordinateur en veille est injoignable ; pendant qu'un agent travaille, Veynode empêche la mise en veille.",
+          "Un Mac verrouillé peut être déverrouillé depuis le téléphone. Un PC Windows aussi, si vous l'activez d'abord dans Settings, mais pas avec la version du Microsoft Store. Un ordinateur en veille est injoignable ; pendant qu'un agent travaille, Veynode empêche la mise en veille.",
       },
     ],
     cta: CTA,
@@ -1230,7 +1230,7 @@ export const FR_PAGES: LocalizedPages = {
     description:
       "Comment reprendre une conversation Claude Code ou Codex sur un autre ordinateur ? Remote Control, Hand off de Codex, outils de synchronisation et Veynode comparés, avec les étapes pour déplacer une session à la main.",
     headline: "Continuer une conversation Claude Code ou Codex sur un autre ordinateur",
-    lead: "Une conversation reste sur l'ordinateur où elle a commencé. Le plus simple pour la reprendre ailleurs est de l'ouvrir à distance, pas de la copier. Claude Code et Codex le font chacun pour leurs propres conversations. Veynode le fait pour les deux, avec tous vos ordinateurs dans une seule liste.",
+    lead: "Une conversation reste sur l'ordinateur où elle a commencé. Le plus simple pour la reprendre ailleurs est de l'ouvrir à distance, pas de la copier. Claude Code et Codex le font chacun pour leurs propres conversations. Veynode le fait pour les deux, avec tous vos ordinateurs dans une seule liste. Il peut aussi déplacer une conversation vers un autre ordinateur, avec vos modifications non commitées.",
     disclosure:
       "Nous développons Veynode. Les informations sur les autres viennent de la documentation d'Anthropic et d'OpenAI (consultée le 28 décembre 2026).",
     comparison: {
@@ -1240,21 +1240,21 @@ export const FR_PAGES: LocalizedPages = {
       rows: [
         [
           "Comment continuer",
-          "Vous l'ouvrez depuis l'autre ordinateur ; elle ne bouge pas",
+          "Vous l'ouvrez depuis l'autre ordinateur, ou Continue on la déplace",
           ["Idem, avec Remote Control", RC],
           ["Idem, ou Hand off la déplace", HAND_OFF],
           "Ses fichiers sont copiés",
         ],
         [
           "Le premier ordinateur doit être allumé",
-          "Oui",
+          "Oui ; plus après Continue on",
           ["Oui", RC],
           ["Oui ; plus après Hand off", CHATGPT_REMOTE],
           "Plus après la copie",
         ],
         [
           "Le code sur le second",
-          "Inutile",
+          "Pour Continue on seulement : un dépôt Git. S'il n'y est pas encore, il est apporté aussi",
           "Inutile",
           ["Pour Hand off seulement : le même dépôt Git", HAND_OFF],
           "Nécessaire, de préférence au même chemin",
@@ -1285,8 +1285,32 @@ export const FR_PAGES: LocalizedPages = {
     },
     more: [
       {
+        heading: "Déplacer une conversation avec Veynode",
+        intro:
+          "Quand vous voulez fermer le premier ordinateur ou continuer sur un autre. La conversation doit être dans un dépôt Git.",
+        items: [
+          [
+            "Choisissez l'ordinateur.",
+            "Dans le menu de la conversation, appuyez sur Continue on. Les deux doivent être allumés et en ligne pendant le déplacement.",
+          ],
+          [
+            "Choisissez le dossier et l'agent.",
+            "Ou gardez ceux qui sont proposés. Si le projet n'est pas encore sur cet ordinateur, il est apporté aussi.",
+          ],
+          [
+            "Appuyez sur Move chat.",
+            "Si l'agent travaille encore, le bouton indique Move when done et la conversation part d'elle-même ensuite.",
+          ],
+          [
+            "Continuez là-bas.",
+            "Vous retrouvez la conversation et vos modifications non commitées, et le premier ordinateur peut être éteint. Le même menu permet de la ramener. La fenêtre indique ce qui reste sur place, comme les très gros fichiers.",
+          ],
+        ],
+      },
+      {
         heading: "Déplacer une session Claude Code à la main",
-        intro: "Quand le premier ordinateur sera éteint ou remplacé. Trouvez-y le fichier de la session :",
+        intro:
+          "Sans Veynode, quand le premier ordinateur sera éteint ou remplacé. Trouvez-y le fichier de la session :",
         command: "ls -t ~/.claude/projects/*/*.jsonl",
         items: [
           ["Terminez d'abord la session.", "Apportez le code avec Git : le fichier ne le contient pas."],
@@ -1314,7 +1338,7 @@ export const FR_PAGES: LocalizedPages = {
     limits: {
       heading: "Limites",
       items: [
-        "Veynode ne copie ni conversations ni code d'un ordinateur à l'autre. Pour le code, Git reste l'outil.",
+        "Veynode ne synchronise en continu ni les conversations ni le code. Une conversation est sur un seul ordinateur à la fois, et si elle a changé des deux côtés, rien n'est fusionné.",
         "Un ordinateur doit être allumé et en ligne pour ouvrir ses conversations.",
         "Les Mac à processeur Intel et les Linux sans glibc, comme Alpine, ne sont pas pris en charge.",
       ],
@@ -1326,6 +1350,11 @@ export const FR_PAGES: LocalizedPages = {
     ],
     faqHeading: "Questions fréquentes",
     faqs: [
+      {
+        asks: "Peut-on déplacer une conversation avec des modifications non commitées ?",
+        answer:
+          "Oui, avec Veynode, si la conversation est dans un dépôt Git. Dans son menu, appuyez sur Continue on, puis choisissez l'ordinateur. Les deux doivent être allumés pendant le déplacement ; ensuite, le premier peut être éteint.",
+      },
       {
         asks: "Claude Code synchronise-t-il les sessions entre ordinateurs ?",
         answer:

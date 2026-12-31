@@ -64,7 +64,7 @@ const EN: Text = {
   },
   hero: {
     title: ["Every computer,", "in your hand"],
-    lead: "Veynode is one workspace for all your computers: their desktops and terminals, Claude Code and Codex, on your phone or in any browser.",
+    lead: "Veynode is one workspace for all your computers: their desktops, terminals and files, Claude Code and Codex, on your phone or in any browser.",
     free: "Free and open source.",
     install: "How to install it, step by step",
   },
@@ -139,6 +139,12 @@ const EN: Text = {
   further: {
     title: "And a page for everything else",
     pages: [
+      {
+        href: "/files",
+        sticker: "folder",
+        title: "Files",
+        text: "Open the folders of each computer and drag files between them.",
+      },
       {
         href: "/web-app",
         sticker: "tabs",
@@ -250,6 +256,7 @@ const EN: Text = {
           ["/self-hosting", "Self-hosting"],
           ["/remote-desktop", "Remote desktop"],
           ["/agent-remote-desktop", "Agent remote desktop"],
+          ["/files", "Files"],
         ],
       },
       {
@@ -312,7 +319,7 @@ const ZH: Text = {
   },
   hero: {
     title: ["每台电脑，", "一手掌握。"],
-    lead: "Veynode 是你的多设备工作台。远程桌面、终端、Claude Code 和 Codex，手机和电脑上都能用。",
+    lead: "Veynode 是你的多设备工作台。远程桌面、终端、文件、Claude Code 和 Codex，手机和电脑上都能用。",
     free: "免费，而且开源。",
     install: "了解如何安装（英文）",
   },
@@ -378,6 +385,12 @@ const ZH: Text = {
   further: {
     title: "精彩，不止一面。",
     pages: [
+      {
+        href: "/zh/files",
+        sticker: "folder",
+        title: "文件",
+        text: "打开每台电脑的文件夹，在它们之间拖文件。",
+      },
       {
         href: "/zh/codex-from-phone",
         sticker: "tabs",
@@ -484,6 +497,7 @@ const ZH: Text = {
         links: [
           ["/zh/remote-desktop", "手机远程控制电脑"],
           ["/zh/agent-remote-desktop", "Agent 远程桌面"],
+          ["/zh/files", "管理电脑文件"],
           ["/zh/claude-code-on-phone", "手机用 Claude Code"],
           ["/zh/codex-from-phone", "Codex 手机版"],
           ["/zh/antigravity-from-phone", "手机用 Antigravity"],

@@ -15,7 +15,7 @@ export const Route = createFileRoute("/several-computers")({
         "What syncs across devices in Claude Code and Codex, and what does not. Four ways to continue a chat on another computer or your phone, compared, and how to move a session by hand.",
       headline: "Use Claude Code and Codex on multiple computers",
       written: "2026-12-26",
-      changed: "2026-12-29",
+      changed: "2026-12-31",
       alternates: "several-computers",
       faqs: SEVERAL_FAQS,
     }),

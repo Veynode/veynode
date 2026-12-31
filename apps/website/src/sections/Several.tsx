@@ -36,6 +36,11 @@ export const SEVERAL_FAQS: readonly FaqItem[] = [
       "Yes. In Veynode, press New, then Continue an earlier chat, and choose it. From then on you can open it on your other devices too. End it in the terminal first, so that two do not write in it at once.",
   },
   {
+    asks: "Can I move a chat to another computer with my uncommitted changes?",
+    answer:
+      "Yes, with Veynode, if the chat is in a Git repository. Choose Continue on in its menu, and then the computer. Both computers have to be on while it moves. After that the first one can be off.",
+  },
+  {
     asks: "Can Claude Code and Codex work on different computers at once?",
     answer: "Yes. Each chat has its computer and its agent, and they all go on at the same time.",
   },
@@ -49,21 +54,21 @@ export const SEVERAL_FAQS: readonly FaqItem[] = [
 const ROWS: Row[] = [
   [
     "How you go on with a chat",
-    "You open it from the other computer. It stays where it runs",
+    "You open it from the other computer, or Continue on moves it",
     ["The same, with Remote Control", RC],
     ["The same, or Hand off moves it", HAND_OFF],
     "Its files are copied",
   ],
   [
     "The first computer has to be on",
-    "Yes",
+    "Yes. Not after Continue on",
     ["Yes", RC],
     ["Yes. Not after Hand off", CHATGPT_REMOTE],
     "Not after copying",
   ],
   [
     "The code on the second computer",
-    "Not needed",
+    "Only for Continue on: a Git repository. If it is not there yet, it comes along",
     "Not needed",
     ["Only for Hand off: the same Git repository", HAND_OFF],
     "Needed, at best in the same path",
@@ -87,7 +92,8 @@ export function Several() {
       <p className="lead">
         You can use both on as many computers as you like, but a chat stays on the one where it began. To continue it on
         another computer or your phone, open it from afar instead of syncing its files. Claude Code and Codex can each
-        do that for their own chats. Veynode does it for both, with the chats of all your computers in one list.
+        do that for their own chats. Veynode does it for both, with the chats of all your computers in one list, and it
+        can also move a chat to another computer together with your uncommitted changes.
       </p>
       <p className="soft">
         We make Veynode. What we say about the others is from <a href={RC}>Anthropic's</a> and{" "}
@@ -102,8 +108,7 @@ export function Several() {
       />
       <p className="note">
         If you use only Claude Code, take <a href={RC}>Remote Control</a>. If you use only Codex, take{" "}
-        <a href={CHATGPT_REMOTE}>the ChatGPT app</a>, above all when the first computer will be off: Veynode cannot move
-        a chat to another computer.
+        <a href={CHATGPT_REMOTE}>the ChatGPT app</a>. If you use both, or other agents too, take Veynode.
       </p>
 
       <h2>With Veynode</h2>
@@ -132,6 +137,27 @@ export function Several() {
         <PhonePicture shows="home" says="The chats of three computers in one list, on a phone" />
       </div>
 
+      <h2>Move a chat to another computer</h2>
+      <p>For when you want to close the first computer, or go on where the other one has what you need.</p>
+      <ol>
+        <li>
+          In the menu of the chat, choose <b>Continue on</b> and the computer. Both have to be on and online for this.
+        </li>
+        <li>
+          Choose the folder and the agent there, or leave them as they are. If the project is not on that computer yet,
+          it comes along.
+        </li>
+        <li>
+          Press <b>Move chat</b>. While the agent is still at work, the button says <b>Move when done</b>, and the chat
+          goes by itself after that.
+        </li>
+      </ol>
+      <p>
+        The chat goes on there with what was said so far and with the changes you have not committed. After that the
+        first computer can be off. The same menu moves the chat back later. This works for chats in a Git repository,
+        and the dialog names what stays behind, such as very large files.
+      </p>
+
       <h2>What Claude Code syncs across computers</h2>
       <ul>
         <li>
@@ -152,12 +178,12 @@ export function Several() {
         </li>
       </ul>
       <p>
-        With Veynode there is nothing to sync for this: you open the chat on the computer that has the settings and the
-        memory already.
+        When you open a chat from afar with Veynode, there is nothing to sync for this: you open the chat on the
+        computer that has the settings and the memory already.
       </p>
 
       <h2>Move a Claude Code session by hand</h2>
-      <p>For when the first computer will be off, or is being replaced.</p>
+      <p>Without Veynode, for when the first computer will be off, or is being replaced.</p>
       <ol>
         <li>
           End the session, and bring the code to the new computer with Git. The session does not contain it. Use the
@@ -194,7 +220,10 @@ export function Several() {
 
       <h2>What Veynode does not do</h2>
       <ul>
-        <li>It does not copy chats or code from one computer to another. Git does that for the code, as before.</li>
+        <li>
+          It does not keep chats or code in sync between computers. A chat is on one computer at a time. If it or its
+          folder changed on both, Veynode does not merge them.
+        </li>
         <li>
           A computer has to be on and online for you to reach its chats.{" "}
           <a href="/claude-code-laptop-closed">A closed laptop sleeps</a>.

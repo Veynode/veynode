@@ -104,7 +104,7 @@ export const ZH_PAGES: LocalizedPages = {
         "Windows 端远程不显示管理员权限确认（UAC）弹窗。",
         "Linux 暂不支持 Wayland 桌面远程（请改用 X11 / Xorg 会话；终端与 Agent 仍可在无桌面服务器上正常运行）。",
         "仅支持 Apple silicon（M 系列）Mac，不支持 Intel Mac；Linux 需要 glibc（不支持 Alpine）。",
-        "暂不支持拖拽上传文件到远程桌面；麦克风转发目前仅支持 Linux。",
+        "在 Mac 和 Windows 上使用麦克风，需要先在 Settings 里安装驱动。",
       ],
     },
     moreLinks: [
@@ -134,7 +134,7 @@ export const ZH_PAGES: LocalizedPages = {
       {
         asks: "电脑锁屏或休眠了还能连上吗？",
         answer:
-          "已锁屏的 Mac 可以从手机解锁；电脑休眠后则无法连接，建议在系统设置中关闭自动休眠。Agent 正在执行任务时，Veynode 会自动阻止电脑空闲休眠。",
+          "已锁屏的 Mac 可以从手机解锁；Windows 要先在 Settings 里开启，Microsoft Store 版不支持。电脑休眠后则无法连接，建议在系统设置中关闭自动休眠。Agent 正在执行任务时，Veynode 会自动阻止电脑空闲休眠。",
       },
     ],
     cta: CTA,
@@ -1055,7 +1055,7 @@ export const ZH_PAGES: LocalizedPages = {
     description:
       "Claude Code 和 Codex 能多设备同步吗？对话、设置和记忆，哪些会同步，哪些不会。对比在多台电脑和手机上接着聊的四种方法，附手动迁移 Claude Code 会话的步骤。",
     headline: "Claude Code 和 Codex 多设备同步：换台电脑接着聊",
-    lead: "Claude Code 和 Codex 可以装在多台电脑上，但本地对话不会自动同步，只留在开始它的那台电脑上。想在另一台电脑或手机上接着聊，最省事的办法是远程打开它，不用同步文件。Claude Code 和 Codex 都能这样打开自己的对话；Veynode 两个都行，所有电脑的对话在一个列表里。",
+    lead: "Claude Code 和 Codex 可以装在多台电脑上，但本地对话不会自动同步，只留在开始它的那台电脑上。想在另一台电脑或手机上接着聊，最省事的办法是远程打开它，不用同步文件。Claude Code 和 Codex 都能这样打开自己的对话；Veynode 两个都行，所有电脑的对话在一个列表里，还能把对话连同没提交的改动搬到另一台电脑。",
     disclosure:
       "我们开发了 Veynode。其他工具的信息来自 Anthropic 和 OpenAI 的官方文档（2026 年 12 月 28 日和 29 日查阅）。",
     comparison: {
@@ -1065,15 +1065,21 @@ export const ZH_PAGES: LocalizedPages = {
       rows: [
         [
           "怎么接着聊",
-          "从另一台电脑打开，对话留在原处",
+          "从另一台电脑打开，也可以用 Continue on 搬过去",
           ["一样，用 Remote Control", RC],
           ["一样，也可以用 Hand off 搬过去", HAND_OFF],
           "把对话文件拷过去",
         ],
-        ["原来的电脑要开着", "要", ["要", RC], ["要；用 Hand off 搬走后不用", CHATGPT_REMOTE], "拷完就不用"],
+        [
+          "原来的电脑要开着",
+          "要；用 Continue on 搬走后不用",
+          ["要", RC],
+          ["要；用 Hand off 搬走后不用", CHATGPT_REMOTE],
+          "拷完就不用",
+        ],
         [
           "第二台电脑上要有代码",
-          "不用",
+          "只有 Continue on 要：Git 仓库；那边没有的话会一起带过去",
           "不用",
           ["只有 Hand off 要：同一个 Git 仓库", HAND_OFF],
           "要，最好放在相同的路径",
@@ -1103,6 +1109,19 @@ export const ZH_PAGES: LocalizedPages = {
     },
     more: [
       {
+        heading: "用 Veynode 把对话搬到另一台电脑",
+        intro: "适合要合上原来那台，或者另一台更适合接着做的时候。对话要在 Git 仓库里。",
+        items: [
+          ["选电脑。", "在对话的菜单里点 Continue on，选要搬去的电脑。搬的时候两台都要开着并联网。"],
+          ["选文件夹和 Agent。", "也可以保持默认。那台电脑上还没有这个项目的话，会一起带过去。"],
+          ["点 Move chat。", "Agent 还在干活时，按钮会变成 Move when done，做完自动搬。"],
+          [
+            "在那边接着做。",
+            "之前的对话和没提交的改动都在，原来的电脑可以关了。以后还能从同一个菜单搬回来。特别大的文件等不会带走的内容，窗口里会列出来。",
+          ],
+        ],
+      },
+      {
         heading: "Claude Code 哪些会多设备同步",
         intro: "",
         items: [
@@ -1116,12 +1135,12 @@ export const ZH_PAGES: LocalizedPages = {
             "项目里的 CLAUDE.md 跟着 Git 走；Claude 自己记下的内容存在本机的用户文件夹里，不会同步。",
           ],
           ["技能：账号里的会。", "用 claude.ai 账号登录后，账号里的技能会自动下载；~/.claude/skills 里的不会同步。"],
-          ["用 Veynode 就不必同步这些。", "你打开的是原来那台电脑上的对话，设置和记忆都在那里。"],
+          ["用 Veynode 远程打开，就不必同步这些。", "你打开的是原来那台电脑上的对话，设置和记忆都在那里。"],
         ],
       },
       {
         heading: "手动迁移 Claude Code 会话",
-        intro: "适合原来的电脑要关机或换掉的时候。先在旧电脑上找到会话文件：",
+        intro: "不用 Veynode，而原来的电脑要关机或换掉时，可以这样做。先在旧电脑上找到会话文件：",
         command: "ls -t ~/.claude/projects/*/*.jsonl",
         items: [
           ["先结束会话。", "代码用 Git 带到新电脑，会话文件里没有代码。"],
@@ -1143,7 +1162,7 @@ export const ZH_PAGES: LocalizedPages = {
     limits: {
       heading: "限制",
       items: [
-        "Veynode 不会把对话或代码拷到另一台电脑，代码还是用 Git 同步。",
+        "Veynode 不会让两台电脑上的对话和代码保持同步。一个对话同一时间只在一台电脑上；两边都改过时，不会自动合并。",
         "电脑要开着并联网，才能打开上面的对话。",
         "不支持 Intel 芯片的 Mac，也不支持没有 glibc 的 Linux，如 Alpine。",
       ],
@@ -1155,6 +1174,11 @@ export const ZH_PAGES: LocalizedPages = {
     ],
     faqHeading: "常见问题",
     faqs: [
+      {
+        asks: "能把对话连同没提交的改动搬到另一台电脑吗？",
+        answer:
+          "用 Veynode 可以，对话要在 Git 仓库里。在对话菜单里点 Continue on，再选电脑。搬的时候两台都要开着，搬完后原来那台可以关。",
+      },
       {
         asks: "Claude Code 能多设备同步对话吗？",
         answer:
@@ -1291,5 +1315,77 @@ export const ZH_PAGES: LocalizedPages = {
       },
     ],
     cta: CTA,
+  },
+  files: {
+    title: "在一个窗口里管理多台电脑的文件，手机也行 · Veynode",
+    description:
+      "在浏览器或手机里打开 Mac、Windows、Linux 电脑的文件夹，在电脑之间拖文件，预览、编辑、放进对话。端到端加密，免费开源。",
+    headline: "所有电脑的文件，在一个窗口里",
+    lead: "在浏览器、桌面应用或手机里打开你每台电脑的文件夹。从一台拖到另一台，文件就复制过去。不用共享文件夹，也不用先传到网盘。",
+    picture: { shows: "files", says: "MacBook 和 Mac mini 的文件夹并排打开" },
+    more: [
+      {
+        heading: "在电脑之间复制文件",
+        items: [
+          ["拖过去。", "两个文件夹可以并排打开，也可以拖到另一个标签页上。跨电脑是复制，原来的文件还在。"],
+          ["看得到进度。", "速度、剩余时间、取消和撤销都在一张卡片上。"],
+          ["断了会接着传。", "另一台电脑关机或断网，七天内回来就从断的地方继续。"],
+          ["同名会问你。", "两个都留、替换或跳过。"],
+        ],
+      },
+      {
+        heading: "和 Finder 差不多的用法",
+        items: [
+          ["四种视图。", "图标、列表、分栏、画廊。按空格快速查看。"],
+          ["熟悉的操作。", "标签页、撤销、复制副本、压缩和解压、收藏文件夹。"],
+          ["能放回去。", "删除的文件进那台电脑的废纸篓，可以再放回来。"],
+          ["按名字搜。", "一次搜所有电脑的个人文件夹。"],
+        ],
+      },
+      {
+        heading: "不用下载就能看",
+        intro:
+          "图片、视频、PDF、Excel 和 CSV、Markdown、HTML、代码，ZIP 里有什么也能看。文本和代码可以直接改。别的文件可以用那台电脑上的应用打开。",
+      },
+      {
+        heading: "手机上",
+        intro: "打开电脑里的文件，下载到手机，或者点 Send to… 发到另一台电脑。",
+      },
+      {
+        heading: "和 Agent、远程桌面一起用",
+        items: [
+          ["交给 Agent。", "把文件拖进对话，Agent 就能读到，即使它在另一台电脑上运行。"],
+          ["拖进远程桌面。", "直接放进那边的应用，也能从那边拖出来。"],
+        ],
+      },
+    ],
+    limits: {
+      heading: "限制",
+      items: [
+        "这不是同步盘。复制之后，两边的文件各改各的。",
+        "电脑要开着并联网，才能打开上面的文件。",
+        "远程的文件夹不会出现在 Finder 或文件资源管理器里。",
+        "搜索只看文件名，不看内容。",
+        "从浏览器下载，一次最多 2 GB。装了 Veynode 的电脑之间复制没有这个限制。",
+      ],
+    },
+    moreLinks: [
+      ["/zh/remote-desktop", "手机远程控制电脑"],
+      ["/zh/several-computers", "在另一台电脑上接着聊"],
+    ],
+    faqHeading: "常见问题",
+    faqs: [
+      {
+        asks: "文件会经过你们的服务器吗？",
+        answer: "能直连时，电脑之间直接传。不能直连时经过中继，内容端到端加密，中继读不到。文件不会存在服务器上。",
+      },
+      {
+        asks: "要在每台电脑上安装吗？",
+        answer: "要。放文件的电脑都要装 Veynode。手机或借来的电脑用浏览器打开就行。",
+      },
+      { asks: "能传整个文件夹吗？", answer: "能。在浏览器里下载文件夹时，会打包成 ZIP。" },
+      { asks: "要开端口或装 VPN 吗？", answer: "不用。" },
+    ],
+    cta: { openApp: "打开 Veynode", installGuide: "安装" },
   },
 };

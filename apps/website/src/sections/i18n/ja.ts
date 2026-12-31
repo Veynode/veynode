@@ -120,7 +120,7 @@ export const JA_PAGES: LocalizedPages = {
         "Windows では管理者確認（UAC）ダイアログはリモート表示されません。",
         "Linux の Wayland デスクトップは未対応です（X11 / Xorg を選択してください。ターミナルやエージェントはヘッドレスでも動作します）。",
         "Intel Mac・glibc のない Linux（Alpine 等）は非対応です。macOS は Apple silicon・macOS 13 以降が必要です。",
-        "画面へのドラッグ＆ドロップによるファイル送信は未対応です。マイク転送は Linux のみ対応しています。",
+        "Mac と Windows でマイクを使うには、先に Settings からドライバーをインストールする必要があります。",
       ],
     },
     moreLinks: [
@@ -151,7 +151,7 @@ export const JA_PAGES: LocalizedPages = {
       {
         asks: "PC がロックまたはスリープ状態のときはどうなりますか？",
         answer:
-          "ロック中の Mac はスマホから解除できます。スリープ状態の PC には接続できないため、常時接続したい場合はスリープを無効にしてください。エージェント作業中は自動でスリープを防ぎます。",
+          "ロック中の Mac はスマホから解除できます。Windows も Settings で有効にしておけば解除できますが、Microsoft Store 版は非対応です。スリープ状態の PC には接続できないため、常時接続したい場合はスリープを無効にしてください。エージェント作業中は自動でスリープを防ぎます。",
       },
     ],
     cta: CTA,
@@ -1312,7 +1312,7 @@ export const JA_PAGES: LocalizedPages = {
     description:
       "Claude Code や Codex の会話を別の PC で続けるには？Remote Control、Codex の Hand off、同期ツール、Veynode を比較し、Claude Code のセッションを手動で移す手順も説明します。",
     headline: "Claude Code と Codex の会話を別の PC で続ける",
-    lead: "会話は、始めた PC に残ります。別の PC で続けるには、ファイルをコピーするより、離れた場所から開くのが簡単です。Claude Code も Codex も、自分の会話ならこれができます。Veynode は両方に対応し、すべての PC の会話を 1 つの一覧で開けます。",
+    lead: "会話は、始めた PC に残ります。別の PC で続けるには、ファイルをコピーするより、離れた場所から開くのが簡単です。Claude Code も Codex も、自分の会話ならこれができます。Veynode は両方に対応し、すべての PC の会話を 1 つの一覧で開けます。コミットしていない変更ごと、会話を別の PC に移すこともできます。",
     disclosure:
       "私たちは Veynode を開発しています。他のツールに関する記載は Anthropic と OpenAI の公式ドキュメントに基づいています（2026 年 12 月 28 日確認）。",
     comparison: {
@@ -1322,21 +1322,21 @@ export const JA_PAGES: LocalizedPages = {
       rows: [
         [
           "続け方",
-          "別の PC から開く。会話は元の PC のまま",
+          "別の PC から開く。Continue on で移すこともできる",
           ["同じ（Remote Control）", RC],
           ["同じ。Hand off で移すこともできる", HAND_OFF],
           "会話のファイルをコピー",
         ],
         [
           "元の PC をつけておく",
-          "必要",
+          "必要。Continue on のあとは不要",
           ["必要", RC],
           ["必要。Hand off のあとは不要", CHATGPT_REMOTE],
           "コピー後は不要",
         ],
         [
           "2 台目のコード",
-          "不要",
+          "Continue on のときだけ、Git リポジトリが必要。移動先になければ一緒に移る",
           "不要",
           ["Hand off のときだけ、同じ Git リポジトリが必要", HAND_OFF],
           "必要。同じパスが望ましい",
@@ -1367,8 +1367,28 @@ export const JA_PAGES: LocalizedPages = {
     },
     more: [
       {
+        heading: "Veynode で会話を別の PC に移す",
+        intro: "元の PC を閉じたいときや、別の PC で続けたいときの方法です。Git リポジトリ内の会話が対象です。",
+        items: [
+          [
+            "PC を選ぶ:",
+            "チャットのメニューで Continue on を押し、移動先を選びます。移動中は両方の PC が起動し、ネットにつながっている必要があります。",
+          ],
+          [
+            "フォルダとエージェントを選ぶ:",
+            "そのままでもかまいません。移動先にプロジェクトがなければ、一緒に移ります。",
+          ],
+          ["Move chat を押す:", "エージェントが作業中ならボタンは Move when done になり、終わると自動で移ります。"],
+          [
+            "移動先で続ける:",
+            "これまでの会話とコミットしていない変更がそろい、元の PC は切ってかまいません。同じメニューから戻せます。とても大きなファイルなど、移らないものは画面に表示されます。",
+          ],
+        ],
+      },
+      {
         heading: "Claude Code のセッションを手動で移す",
-        intro: "元の PC を止めるときや買い替えるときの方法です。まず元の PC でセッションのファイルを探します。",
+        intro:
+          "Veynode を使わずに、元の PC を止めるときや買い替えるときの方法です。まず元の PC でセッションのファイルを探します。",
         command: "ls -t ~/.claude/projects/*/*.jsonl",
         items: [
           [
@@ -1396,7 +1416,7 @@ export const JA_PAGES: LocalizedPages = {
     limits: {
       heading: "制限事項",
       items: [
-        "Veynode は会話もコードも別の PC にコピーしません。コードはこれまでどおり Git で移します。",
+        "Veynode は会話やコードを常に同期するものではありません。会話があるのは一度に 1 台だけで、両方で変更があっても自動では統合しません。",
         "会話を開くには、その PC が起動してネットにつながっている必要があります。",
         "Intel 版の Mac と、Alpine など glibc のない Linux には対応していません。",
       ],
@@ -1408,6 +1428,11 @@ export const JA_PAGES: LocalizedPages = {
     ],
     faqHeading: "よくある質問",
     faqs: [
+      {
+        asks: "コミットしていない変更ごと、会話を別の PC に移せますか？",
+        answer:
+          "はい。Veynode なら、Git リポジトリ内の会話を移せます。メニューの Continue on から PC を選びます。移動中は両方の PC が起動している必要があり、終われば元の PC は切ってかまいません。",
+      },
       {
         asks: "Claude Code のセッションは PC 間で同期されますか？",
         answer:

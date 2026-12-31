@@ -10,9 +10,9 @@ const DESCRIPTION =
 const NOT_THEM =
   "The open-source app for coding agents at veynode.com. Not veynode.app, a hosting service for client websites, and not Veynod.";
 /** Another name with another picture: who has shown the page before keeps the old one by its name. */
-const PICTURE = `${ORIGIN}/share-desk.jpg`;
+const PICTURE = `${ORIGIN}/share-computers.jpg`;
 const PICTURE_ALT =
-  "Veynode: one ADE for all your computers. A small clay computer among a laptop, a screen, a phone and two servers";
+  "Veynode: every computer, in your hand. A small clay computer among a laptop, a screen, a phone and two servers";
 
 const ABOUT = {
   "@context": "https://schema.org",

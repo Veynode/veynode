@@ -117,7 +117,7 @@ export const DE_PAGES: LocalizedPages = {
         "Unter Windows werden Administrator-Dialoge (UAC) remote nicht angezeigt.",
         "Linux Wayland wird noch nicht unterstützt (bitte X11 / Xorg wählen; Terminals und Agents laufen auch ohne Desktop).",
         "Nur Apple-silicon-Macs (macOS 13+), keine Intel-Macs; Linux benötigt glibc (kein Alpine).",
-        "Kein Drag-and-Drop-Dateiversand; Mikrofonweiterleitung nur für Linux.",
+        "Für das Mikrofon muss auf Mac und Windows zuerst in Settings ein Treiber installiert werden.",
       ],
     },
     moreLinks: [
@@ -148,7 +148,7 @@ export const DE_PAGES: LocalizedPages = {
       {
         asks: "Was passiert bei gesperrtem oder schlafendem Rechner?",
         answer:
-          "Ein gesperrter Mac lässt sich vom Smartphone entsperren. Schlafende Rechner sind nicht erreichbar; während ein Agent arbeitet, verhindert Veynode den Ruhezustand automatisch.",
+          "Ein gesperrter Mac lässt sich vom Smartphone entsperren. Ein Windows-PC auch, wenn du das vorher in Settings einschaltest, aber nicht mit der Version aus dem Microsoft Store. Schlafende Rechner sind nicht erreichbar; während ein Agent arbeitet, verhindert Veynode den Ruhezustand automatisch.",
       },
     ],
     cta: CTA,
@@ -1211,7 +1211,7 @@ export const DE_PAGES: LocalizedPages = {
     description:
       "Wie setzt du einen Chat mit Claude Code oder Codex auf einem anderen Rechner fort? Remote Control, Hand off von Codex, Sync-Tools und Veynode im Vergleich, mit Anleitung, eine Claude-Code-Sitzung von Hand umzuziehen.",
     headline: "Chats mit Claude Code und Codex auf einem anderen Rechner fortsetzen",
-    lead: "Ein Chat bleibt auf dem Rechner, auf dem er begonnen hat. Am einfachsten öffnest du ihn vom anderen Rechner aus der Ferne, statt ihn zu kopieren. Claude Code und Codex können das jeweils mit ihren eigenen Chats. Veynode kann es mit beiden und zeigt die Chats aller Rechner in einer Liste.",
+    lead: "Ein Chat bleibt auf dem Rechner, auf dem er begonnen hat. Am einfachsten öffnest du ihn vom anderen Rechner aus der Ferne, statt ihn zu kopieren. Claude Code und Codex können das jeweils mit ihren eigenen Chats. Veynode kann es mit beiden und zeigt die Chats aller Rechner in einer Liste. Es kann einen Chat auch auf einen anderen Rechner umziehen, samt den Änderungen, die du noch nicht committet hast.",
     disclosure:
       "Wir entwickeln Veynode. Die Angaben zu den anderen stammen aus der Dokumentation von Anthropic und OpenAI (gelesen am 28. Dezember 2026).",
     comparison: {
@@ -1221,21 +1221,21 @@ export const DE_PAGES: LocalizedPages = {
       rows: [
         [
           "So geht der Chat weiter",
-          "Du öffnest ihn vom anderen Rechner; er bleibt, wo er läuft",
+          "Du öffnest ihn vom anderen Rechner, oder Continue on zieht ihn um",
           ["Ebenso, mit Remote Control", RC],
           ["Ebenso, oder Hand off zieht ihn um", HAND_OFF],
           "Seine Dateien werden kopiert",
         ],
         [
           "Der erste Rechner muss an sein",
-          "Ja",
+          "Ja; nach Continue on nicht",
           ["Ja", RC],
           ["Ja; nach Hand off nicht", CHATGPT_REMOTE],
           "Nach dem Kopieren nicht",
         ],
         [
           "Der Code auf dem zweiten Rechner",
-          "Nicht nötig",
+          "Nur für Continue on: ein Git-Repository. Fehlt es dort noch, kommt es mit",
           "Nicht nötig",
           ["Nur für Hand off: dasselbe Git-Repository", HAND_OFF],
           "Nötig, am besten im selben Pfad",
@@ -1266,9 +1266,32 @@ export const DE_PAGES: LocalizedPages = {
     },
     more: [
       {
+        heading: "Einen Chat mit Veynode umziehen",
+        intro:
+          "Wenn du den ersten Rechner zuklappen oder auf einem anderen weiterarbeiten willst. Der Chat muss in einem Git-Repository sein.",
+        items: [
+          [
+            "Rechner wählen.",
+            "Klicke im Menü des Chats auf Continue on. Beide Rechner müssen während des Umzugs an und online sein.",
+          ],
+          [
+            "Ordner und Agent wählen.",
+            "Oder lass sie, wie sie sind. Fehlt das Projekt auf dem Rechner noch, kommt es mit.",
+          ],
+          [
+            "Auf Move chat klicken.",
+            "Arbeitet der Agent noch, heißt der Knopf Move when done, und der Chat zieht danach von selbst um.",
+          ],
+          [
+            "Dort weitermachen.",
+            "Das Gespräch und deine Änderungen ohne Commit sind da, und der erste Rechner kann aus sein. Über dasselbe Menü holst du den Chat zurück. Das Fenster nennt, was nicht mitkommt, etwa sehr große Dateien.",
+          ],
+        ],
+      },
+      {
         heading: "Eine Claude-Code-Sitzung von Hand umziehen",
         intro:
-          "Für den Fall, dass der erste Rechner aus sein wird oder ersetzt wird. Suche dort die Datei der Sitzung:",
+          "Ohne Veynode, für den Fall, dass der erste Rechner aus sein wird oder ersetzt wird. Suche dort die Datei der Sitzung:",
         command: "ls -t ~/.claude/projects/*/*.jsonl",
         items: [
           ["Erst die Sitzung beenden.", "Bring den Code mit Git auf den neuen Rechner, er steckt nicht in der Datei."],
@@ -1299,7 +1322,7 @@ export const DE_PAGES: LocalizedPages = {
     limits: {
       heading: "Grenzen",
       items: [
-        "Veynode kopiert weder Chats noch Code auf andere Rechner. Den Code überträgst du wie bisher mit Git.",
+        "Veynode hält Chats und Code nicht laufend synchron. Ein Chat ist immer nur auf einem Rechner, und wenn er sich auf beiden geändert hat, wird nichts zusammengeführt.",
         "Ein Rechner muss an und online sein, damit du seine Chats öffnen kannst.",
         "Macs mit Intel-Prozessor und Linux ohne glibc, etwa Alpine, werden nicht unterstützt.",
       ],
@@ -1311,6 +1334,11 @@ export const DE_PAGES: LocalizedPages = {
     ],
     faqHeading: "Häufige Fragen",
     faqs: [
+      {
+        asks: "Kann ich einen Chat mit Änderungen ohne Commit umziehen?",
+        answer:
+          "Ja, mit Veynode, wenn der Chat in einem Git-Repository ist. Klicke in seinem Menü auf Continue on und wähle den Rechner. Beide müssen während des Umzugs an sein, danach kann der erste aus sein.",
+      },
       {
         asks: "Synchronisiert Claude Code Sitzungen zwischen Rechnern?",
         answer:

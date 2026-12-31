@@ -2452,6 +2452,10 @@ dd {
     0 1px 0 var(--shine);
   text-decoration: none;
 }
+/* One more than fills the rows: the first has a row of its own, instead of the last. */
+.further a:first-child:nth-last-child(3n + 1) {
+  grid-column: 1 / -1;
+}
 .further .st {
   margin: -6px 0 10px -7px;
   transition: transform 0.5s cubic-bezier(0.3, 1.7, 0.5, 1);
@@ -3762,6 +3766,19 @@ main > section > #topic:last-child {
 }
 .shot {
   margin: 0;
+}
+.shot.wide img {
+  width: 100%;
+  height: auto;
+  border-radius: var(--r);
+  box-shadow: 0 0 0 1px var(--edge);
+}
+#topic .act {
+  justify-content: flex-start;
+  gap: 20px;
+}
+#topic .shot.wide {
+  margin-top: 56px;
 }
 .shot figcaption {
   margin-top: 18px;

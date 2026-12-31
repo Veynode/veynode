@@ -40,8 +40,7 @@
   - Linux Wayland remote desktop is not supported (use an X11 / Xorg session; terminals and coding agents still work without a desktop).
   - After a reboot, someone must log in locally at the computer first; the login screen and FileVault screen are not shown remotely.
   - On Windows, administrator confirmation (UAC) dialogs are not shown remotely. Windows is the newest and least tested platform.
-  - Microphone forwarding reaches Linux computers only.
-  - No drag-and-drop file transfer onto the remote desktop screen.
+  - Microphone forwarding to a Mac or a Windows computer needs a driver, installed from Veynode's Settings (BlackHole on a Mac, VB-CABLE on Windows).
   - No native app in the Apple App Store or Google Play (web app only).
   - No multiplayer session sharing: one account belongs to one person.
   - A host computer must remain powered on and awake (Veynode prevents idle sleep while an agent works, though a closed laptop lid on battery still sleeps).

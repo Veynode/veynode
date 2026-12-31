@@ -117,7 +117,7 @@ export const ES_PAGES: LocalizedPages = {
         "En Windows no se muestran los cuadros de confirmación de administrador (UAC).",
         "En Linux aún no funciona Wayland (usa una sesión X11 / Xorg; las terminales y agentes sí funcionan sin escritorio).",
         "No compatible con Mac Intel ni Linux sin glibc (como Alpine). En macOS requiere Apple silicon y macOS 13+.",
-        "No hay envío de archivos arrastrando sobre la pantalla; el micrófono solo llega a equipos Linux.",
+        "Para usar el micrófono en Mac o Windows hay que instalar antes un controlador desde Settings.",
       ],
     },
     moreLinks: [
@@ -148,7 +148,7 @@ export const ES_PAGES: LocalizedPages = {
       {
         asks: "¿Qué pasa si el ordenador está bloqueado o en reposo?",
         answer:
-          "Un Mac bloqueado puede desbloquearse desde el móvil o celular. Si el equipo entra en reposo no se puede alcanzar; desactiva la suspensión si quieres acceso constante. Mientras trabaja un agente, Veynode evita el reposo por inactividad.",
+          "Un Mac bloqueado puede desbloquearse desde el móvil o celular. Un PC con Windows también, si lo activas antes en Settings, pero no con la versión de Microsoft Store. Si el equipo entra en reposo no se puede alcanzar; desactiva la suspensión si quieres acceso constante. Mientras trabaja un agente, Veynode evita el reposo por inactividad.",
       },
     ],
     cta: CTA,
@@ -1209,7 +1209,7 @@ export const ES_PAGES: LocalizedPages = {
     description:
       "¿Cómo sigues una conversación de Claude Code o Codex en otro ordenador? Comparamos Remote Control, Hand off de Codex, las herramientas de sincronización y Veynode, con los pasos para mover una sesión a mano.",
     headline: "Seguir un chat de Claude Code o Codex en otro ordenador",
-    lead: "El chat se queda en el ordenador donde empezó. Lo más sencillo para seguir desde otro es abrirlo a distancia, no copiarlo. Claude Code y Codex lo permiten con sus propios chats. Veynode lo hace con los dos y reúne los chats de todos tus ordenadores en una lista.",
+    lead: "El chat se queda en el ordenador donde empezó. Lo más sencillo para seguir desde otro es abrirlo a distancia, no copiarlo. Claude Code y Codex lo permiten con sus propios chats. Veynode lo hace con los dos y reúne los chats de todos tus ordenadores en una lista. También puede mover un chat a otro ordenador con los cambios que no has confirmado en Git.",
     disclosure:
       "Desarrollamos Veynode. Lo que decimos de los demás viene de la documentación de Anthropic y OpenAI (consultada el 28 de diciembre de 2026).",
     comparison: {
@@ -1219,21 +1219,21 @@ export const ES_PAGES: LocalizedPages = {
       rows: [
         [
           "Cómo sigues el chat",
-          "Lo abres desde el otro ordenador; no se mueve",
+          "Lo abres desde el otro ordenador, o lo mueves con Continue on",
           ["Igual, con Remote Control", RC],
           ["Igual, o lo mueves con Hand off", HAND_OFF],
           "Se copian sus archivos",
         ],
         [
           "El primer ordenador debe estar encendido",
-          "Sí",
+          "Sí; tras Continue on, no",
           ["Sí", RC],
           ["Sí; tras Hand off, no", CHATGPT_REMOTE],
           "No, una vez copiado",
         ],
         [
           "El código en el segundo",
-          "No hace falta",
+          "Solo para Continue on: un repositorio de Git. Si aún no está allí, se lleva también",
           "No hace falta",
           ["Solo para Hand off: el mismo repositorio de Git", HAND_OFF],
           "Hace falta, mejor en la misma ruta",
@@ -1270,8 +1270,32 @@ export const ES_PAGES: LocalizedPages = {
     },
     more: [
       {
+        heading: "Mover un chat a otro ordenador con Veynode",
+        intro:
+          "Para cuando quieres cerrar el primer ordenador o seguir en otro. El chat tiene que estar en un repositorio de Git.",
+        items: [
+          [
+            "Elige el ordenador.",
+            "En el menú del chat, pulsa Continue on. Los dos deben estar encendidos y conectados mientras se mueve.",
+          ],
+          [
+            "Elige la carpeta y el agente.",
+            "O déjalos como están. Si el proyecto aún no está en ese ordenador, se lleva también.",
+          ],
+          [
+            "Pulsa Move chat.",
+            "Si el agente sigue trabajando, el botón dice Move when done y el chat se mueve solo cuando termina.",
+          ],
+          [
+            "Sigue allí.",
+            "Tienes la conversación y los cambios sin confirmar, y el primer ordenador ya puede apagarse. Desde el mismo menú puedes traerlo de vuelta. La ventana indica lo que no se lleva, como los archivos muy grandes.",
+          ],
+        ],
+      },
+      {
         heading: "Mover una sesión de Claude Code a mano",
-        intro: "Para cuando el primer ordenador va a estar apagado o lo cambias. Busca en él el archivo de la sesión:",
+        intro:
+          "Sin Veynode, para cuando el primer ordenador va a estar apagado o lo cambias. Busca en él el archivo de la sesión:",
         command: "ls -t ~/.claude/projects/*/*.jsonl",
         items: [
           ["Termina antes la sesión.", "Lleva el código al nuevo ordenador con Git; el archivo no lo contiene."],
@@ -1296,7 +1320,7 @@ export const ES_PAGES: LocalizedPages = {
     limits: {
       heading: "Límites",
       items: [
-        "Veynode no copia chats ni código de un ordenador a otro. El código se sigue moviendo con Git.",
+        "Veynode no mantiene sincronizados los chats ni el código. Un chat está en un solo ordenador a la vez, y si cambió en los dos, no se combinan.",
         "Un ordenador debe estar encendido y conectado para abrir sus chats.",
         "No funciona en Mac con procesador Intel ni en Linux sin glibc, como Alpine.",
       ],
@@ -1308,6 +1332,11 @@ export const ES_PAGES: LocalizedPages = {
     ],
     faqHeading: "Preguntas frecuentes",
     faqs: [
+      {
+        asks: "¿Puedo mover un chat a otro ordenador con los cambios sin confirmar?",
+        answer:
+          "Sí, con Veynode, si el chat está en un repositorio de Git. En su menú, pulsa Continue on y elige el ordenador. Los dos deben estar encendidos mientras se mueve; después puedes apagar el primero.",
+      },
       {
         asks: "¿Claude Code sincroniza las sesiones entre ordenadores?",
         answer:

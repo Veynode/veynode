@@ -211,6 +211,23 @@
   color-scheme: light;
 }
 
+/* On a phone every page has the ground of the list, as in the dark: the status bar of an app on Android stays in that
+   colour, and takes none as light as white. What lies on the page is white, what is filled in it a shade darker. */
+:root:not(.dark),
+[data-terminal-theme="Light"] {
+  @variant max-md {
+    --background: #f2f2f3;
+    --card: #fff;
+    --secondary: #e4e4e7;
+    --muted: #e8e8ea;
+    --accent: #e4e4e7;
+    --input: #e8e8ea;
+    --border: #e0e0e4;
+    --surface: #fff;
+    --surface-2: #e8e8ea;
+  }
+}
+
 /* The accents to choose from: the stickers' colours, as dark as white words on them need (4.5:1). On `<html>` it is the
    page's, on anything else its own, such as a swatch. The states keep their colours. */
 :root,

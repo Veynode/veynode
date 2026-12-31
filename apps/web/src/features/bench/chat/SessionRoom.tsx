@@ -63,7 +63,6 @@ import { shownItemAtom, useOpenSubagent, useOpenTask, useTaskActions, useTaskCha
 import { useUsing } from "./use-using"
 import { useAtWorkBeside } from "./use-at-work"
 import { useHost } from "./use-host"
-import { AlsoWorks } from "./AlsoWorks"
 import { AppLooks } from "./AppLooks"
 import { AppInTalkContext, useAppInTalk } from "./app-in-talk"
 import { useOpenSteps } from "./StepsOverlay"
@@ -234,7 +233,6 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
                     <ComputersNotAllowed sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
                     {!isInTab && <SideChatNotice sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />}
                     <FindInstead session={session} />
-                    {!gone && <AlsoWorks session={session} className="mx-auto mb-2 w-full max-w-3xl" />}
                     <BackgroundShelf
                       tasks={loaded && !gone ? [...chats, ...(state.tasks ?? [])] : undefined}
                       endedTasks={loaded ? state.endedTasks : undefined}

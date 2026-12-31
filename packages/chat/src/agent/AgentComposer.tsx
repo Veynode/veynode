@@ -14,7 +14,7 @@ import {
 
 import { Composer } from "../composer/Composer"
 import { useChatRoom } from "../room/context"
-import { leavingFrom } from "../room/leaving"
+import { type Leaving, leavingFrom } from "../room/leaving"
 import { AddMenu, type Source } from "./AddMenu"
 import { shellIn } from "./asked"
 import { AttachedFile } from "./AttachedFile"
@@ -113,6 +113,11 @@ export type AgentComposerProps = {
 const notKnown = { details: null }
 const ASIDE: Command = { name: "btw", description: "Ask in a side chat, without disturbing the work" }
 const AFRESH: Command = { name: "clear", description: "Start afresh in a new chat, and keep this one" }
+
+// Out here: React Compiler skips a component that writes to what a hook gave.
+function setLeaving(room: NonNullable<ReturnType<typeof useChatRoom>>, from: Leaving | undefined) {
+  room.leaving.current = from
+}
 
 /** The composer of an agent's session: files and skills behind the +, its commands after a slash, its settings. */
 export function AgentComposer({
@@ -225,7 +230,9 @@ export function AgentComposer({
   }
   /** From the menu of the +: where the caret was. */
   const mention = (name: string) => {
-    const { selectionStart = text.length, selectionEnd = text.length } = field() ?? {}
+    const editor = field()
+    const selectionStart = editor?.selectionStart ?? text.length
+    const selectionEnd = editor?.selectionEnd ?? text.length
     const gap = /\S$/.test(text.slice(0, selectionStart)) ? " " : ""
     // The sign alone opens the list.
     replace(selectionStart, selectionEnd, `${gap}@${name && `${name} `}`)
@@ -319,7 +326,7 @@ export function AgentComposer({
     const to = aside === undefined || !onAside ? onSend : onAside
     const sent = { attached, named: farIn(words, nameable, named) }
     const prompt = promptOf({ ...sent, text: aside ?? words })
-    if (room && box.current) room.leaving.current = aside === undefined ? leavingFrom(box.current) : undefined
+    if (room && box.current) setLeaving(room, aside === undefined ? leavingFrom(box.current) : undefined)
     try {
       if (!first) return await sendAll(change, { ...sent, text: words }, () => to(prompt))
       change((now) => ({ ...now, starting: true }))
@@ -483,7 +490,7 @@ export function AgentComposer({
                           before={
                             <span data-slot="card-video">
                               {drawPoster(one.content.path)}
-                              <PlayIcon />
+                              <PlayIcon data-play="" />
                             </span>
                           }
                           className="min-w-0 pr-6 pl-2.5"

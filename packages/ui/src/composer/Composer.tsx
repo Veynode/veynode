@@ -155,6 +155,7 @@ export function Composer({
           ref={line}
           type="button"
           data-slot="composer-offer"
+          data-composer-offer=""
           data-keyboard-keep=""
           aria-label={`Write “${offer}”`}
           onMouseDown={(e) => e.preventDefault()}

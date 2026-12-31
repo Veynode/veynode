@@ -418,10 +418,10 @@
       }
     }
     /* Two buttons, or what was answered, are beside it. */
-    &:has([data-part="answers"]) [data-part="where"] {
+    &:has([data-part="answers"]) [data-where] {
       padding-right: 148px;
     }
-    &:has([data-part="answered"]) [data-part="where"] {
+    &:has([data-part="answered"]) [data-where] {
       padding-right: 80px;
     }
   }

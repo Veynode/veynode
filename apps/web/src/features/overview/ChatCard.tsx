@@ -60,7 +60,9 @@ export function ChatCard({ session, now, hasAsked }: ChatCardProps) {
             ? (busyFor(now - (asking?.at ?? updatedAt)) ?? "now")
             : status === "idle" && `${hasFailed ? "Failed · " : ""}${whenOf(updatedAt)}`}
         </span>
-        <span data-part="where">{where}</span>
+        <span data-part="where" data-where="">
+          {where}
+        </span>
         <span
           ref={ref}
           data-part="words"

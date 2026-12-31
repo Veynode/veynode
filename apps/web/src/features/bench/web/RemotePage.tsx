@@ -9,6 +9,7 @@ import { TouchPad } from "../../../shell/pad/TouchPad"
 import { useView } from "../../../shell/pad/use-view"
 import { ZoomHint } from "../../../shell/pad/hints"
 import { useIsDark } from "../../../shell/theme"
+import { assign } from "../assign"
 import { AgentPointer } from "./AgentPointer"
 import { isVideo, type LivePage, pictureOf } from "./page"
 import { usePagePad } from "./use-page-pad"
@@ -93,7 +94,7 @@ export function RemotePage({
       shown: () => void (showing = setTimeout(() => setShown(true), before ? SETTLED_MS : 0)),
       failed: () => page.showAgain(),
     })
-    page.onPicture = (kind, bytes) => {
+    const draw: LivePage["onPicture"] = (kind, bytes) => {
       if (isVideo(kind)) {
         const frame = readFrame(bytes)
         if (frame) player.play(frame)
@@ -110,8 +111,9 @@ export function RemotePage({
         () => {},
       )
     }
+    assign(page, { onPicture: draw })
     return () => {
-      page.onPicture = undefined
+      assign(page, { onPicture: undefined })
       clearTimeout(showing)
       const look = lookNow()
       // It is read at once, and only made into a file later.

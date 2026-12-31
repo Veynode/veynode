@@ -29,7 +29,7 @@ export function RoomPicture({ src, alt, size, broken, className, onLoad, onError
         <BrokenPicture name={alt} why={why} />
       ) : (
         <>
-          {!loaded && <span data-slot="skeleton" className="animate-pulse bg-muted" />}
+          {!loaded && <span data-slot="skeleton" data-tile-skeleton="" className="animate-pulse bg-muted" />}
           {src !== undefined && (
             <img
               {...img}

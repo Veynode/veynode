@@ -83,7 +83,7 @@ export function OverviewPage() {
           <NotConnected main />
         ) : (
           <div data-slot="overview">
-            <div>
+            <div data-overview-body="">
               {newcomer && <FirstStart place={newcomer} />}
               <Computers places={places}>{places.length < IN_A_ROW && <NextComputer />}</Computers>
               {apps.length > 0 && <Apps apps={apps} />}

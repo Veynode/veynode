@@ -15,7 +15,7 @@ export function wantedName(name: string, written: string | undefined) {
 /** The name of a file where it stands, to be written anew. `onName`: undefined if it stays as it is. */
 export function NameField({
   name,
-  written,
+  written: writtenRef,
   onName,
 }: {
   name: string
@@ -31,11 +31,11 @@ export function NameField({
   }
   const field = useRef<HTMLInputElement>(null)
   useLayoutEffect(() => {
-    if (written.current?.of !== name) return
-    const { to, at } = written.current
+    if (writtenRef.current?.of !== name) return
+    const { to, at } = writtenRef.current
     field.current!.value = to
     field.current!.setSelectionRange(at, at)
-  }, [name, written])
+  }, [name, writtenRef])
   return (
     <Input
       ref={field}
@@ -54,11 +54,11 @@ export function NameField({
         target.setSelectionRange(0, ending > 0 ? ending : target.value.length)
       }}
       onChange={(e) => {
-        written.current = { of: name, to: e.target.value, at: e.target.selectionEnd ?? e.target.value.length }
+        writtenRef.current = { of: name, to: e.target.value, at: e.target.selectionEnd ?? e.target.value.length }
       }}
       onSelect={({ currentTarget }) => {
-        if (written.current?.of === name && currentTarget.value === written.current.to)
-          written.current.at = currentTarget.selectionEnd ?? written.current.at
+        if (writtenRef.current?.of === name && currentTarget.value === writtenRef.current.to)
+          writtenRef.current.at = currentTarget.selectionEnd ?? writtenRef.current.at
       }}
       onBlur={(e) => end(e.target.value)}
       onKeyDown={(e) => {

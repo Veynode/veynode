@@ -399,6 +399,31 @@ async function copy(held: Held, from: Source, there: Place, to: Spot, same: Same
   return { same: names, made: done.made }
 }
 
+async function put(held: Held, to: Spot, same: SameName | undefined, ask: () => void): Promise<string[]> {
+  const [from, there] = [sourceOf(held.from), placeOf(to.on)]
+  if (!from || !there || !connected(there.node)) return []
+  const why = whyNot(from, there)
+  if (why !== undefined) throw new Error(why)
+  const spot = { on: to.on, path: to.path || (await inboxOf(there)) }
+  if (!goesTo(held, spot)) return []
+  // Moved in there by hand it could not be put back.
+  if (isInTrash(spot.path)) {
+    if (from !== there) throw new Error(`Only what is on ${there.name} goes into its Trash`)
+    await toTrash(there, held.paths)
+    return []
+  }
+  // Beside the first one it can only have another name.
+  const isBeside = from === there && held.paths.every((path) => parentOf(path) === spot.path)
+  const { same: names, made } =
+    from === there && !isCopy(held, spot, disksOf(there))
+      ? await move(held, there, spot, same)
+      : await copy(held, from, there, spot, same ?? (isBeside ? "both" : undefined))
+  if (names.length === 0) return made
+  store.set(askedAtom, { held, to: spot, names })
+  ask()
+  return []
+}
+
 /**
  * Takes files to a folder: on their own disk they move, and to another one or another computer they are copied, if the
  * person has not said otherwise. It answers with where they are then, and with nothing if the person is asked first.
@@ -406,34 +431,11 @@ async function copy(held: Held, from: Source, there: Place, to: Spot, same: Same
 export function usePut() {
   const navigator = useAppNavigator()
   return useCallback(
-    async (held: Held, to: Spot, same?: SameName): Promise<string[]> => {
-      const [from, there] = [sourceOf(held.from), placeOf(to.on)]
-      if (!from || !there || !connected(there.node)) return []
-      try {
-        const why = whyNot(from, there)
-        if (why !== undefined) throw new Error(why)
-        const spot = { on: to.on, path: to.path || (await inboxOf(there)) }
-        if (!goesTo(held, spot)) return []
-        // Moved in there by hand it could not be put back.
-        if (isInTrash(spot.path)) {
-          if (from !== there) throw new Error(`Only what is on ${there.name} goes into its Trash`)
-          await toTrash(there, held.paths)
-          return []
-        }
-        // Beside the first one it can only have another name.
-        const isBeside = from === there && held.paths.every((path) => parentOf(path) === spot.path)
-        const { same: names, made } =
-          from === there && !isCopy(held, spot, disksOf(there))
-            ? await move(held, there, spot, same)
-            : await copy(held, from, there, spot, same ?? (isBeside ? "both" : undefined))
-        if (names.length === 0) return made
-        store.set(askedAtom, { held, to: spot, names })
-        navigator.openOverlay("same-names")
-      } catch (error) {
-        tell(error as Error)
-      }
-      return []
-    },
+    (held: Held, to: Spot, same?: SameName): Promise<string[]> =>
+      put(held, to, same, () => navigator.openOverlay("same-names")).catch((error: Error) => {
+        tell(error)
+        return []
+      }),
     [navigator],
   )
 }

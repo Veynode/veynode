@@ -25,6 +25,7 @@ export function Divider({
   const dragged = useRef<number>(undefined)
   return (
     <div
+      data-divider=""
       role="separator"
       aria-orientation={upright ? "vertical" : "horizontal"}
       aria-label={label}

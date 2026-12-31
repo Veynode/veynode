@@ -84,7 +84,7 @@ export function AddMenu(props: AddMenuProps) {
   if (hasFolder) sources.push("folder")
 
   const firstOf = new Map<string, number>()
-  for (const [i, { name }] of (mentions ?? []).entries()) if (!firstOf.has(name)) firstOf.set(name, i)
+  mentions?.forEach(({ name }, i) => firstOf.has(name) || firstOf.set(name, i))
   const skills = commands.filter(({ isSkill }) => isSkill)
   const [kind, offered] = skills.length > 0 ? (["skill", skills] as const) : (["command", commands] as const)
   const shared: SharedProps = {

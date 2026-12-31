@@ -57,37 +57,43 @@ function keepRoomForALine(words: HTMLTextAreaElement): () => void {
  * The textarea also grows with its words here, up to ten lines, and the composer glides to that
  * height (`grow`). The movement between the two shapes is Motion's layout animation, in the Composer.
  */
-export function useComposerStacked(editor: RefObject<HTMLTextAreaElement | null>, text: string) {
+export function useComposerStacked(editorRef: RefObject<HTMLTextAreaElement | null>, text: string) {
   const [stacked, setStacked] = useState(false)
   const pillWidth = useRef(0)
   const stackedAt = useRef(0)
   // A window that is resized or a phone that is turned wraps the words anew.
   const [width, setWidth] = useState(0)
   useLayoutEffect(() => {
-    const words = editor.current
+    const words = editorRef.current
     if (!words) return
     // The observer says it too, a frame later, and would end a glide that has begun by then.
     setWidth(words.clientWidth)
     const observer = new ResizeObserver(() => setWidth(words.clientWidth))
     observer.observe(words)
     return () => observer.disconnect()
-  }, [editor])
+  }, [editorRef])
 
-  useLayoutEffect(() => (stacked || !editor.current ? undefined : keepRoomForALine(editor.current)), [editor, stacked])
+  useLayoutEffect(
+    () => (stacked || !editorRef.current ? undefined : keepRoomForALine(editorRef.current)),
+    [editorRef, stacked],
+  )
 
-  useLayoutEffect(() => (stacked && editor.current ? keepInside(editor.current) : undefined), [editor, stacked])
+  useLayoutEffect(
+    () => (stacked && editorRef.current ? keepInside(editorRef.current) : undefined),
+    [editorRef, stacked],
+  )
 
   /** Where the words began in the shape before, until they have set off from there. */
   const start = useRef<ReturnType<typeof startOf>>(undefined)
   useLayoutEffect(() => {
-    if (editor.current && start.current) moveStart(editor.current, start.current)
+    if (editorRef.current && start.current) moveStart(editorRef.current, start.current)
     start.current = undefined
-  }, [editor, stacked])
+  }, [editorRef, stacked])
 
   /** The words that the field was made as high as, and in which shape. */
   const fitted = useRef<{ text: string; stacked: boolean }>(undefined)
   useLayoutEffect(() => {
-    const words = editor.current
+    const words = editorRef.current
     if (!words) return
     const seen = words.offsetHeight + stopGrowing(words)
     const { height } = words.style
@@ -129,7 +135,7 @@ export function useComposerStacked(editor: RefObject<HTMLTextAreaElement | null>
     release() // only now: a glide begins as high as the field was
     // With a line gone, a caret that comes to stand after a character gets there a picture or more late.
     if (now < parseFloat(height) && written[words.selectionStart - 1] !== "\n") hideCaret(words, CARET_LATE)
-  }, [editor, text, stacked, width])
+  }, [editorRef, text, stacked, width])
 
   return stacked
 }

@@ -533,8 +533,9 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     const come = made.filter((one) => parentOf(one) === path).map(nameOf)
     if (come.length > 0 && chosenNow.current === kept) change({ names: come, last: come.at(-1), from: come[0] })
   }
-  const paste = (moves = copied?.cuts === true) => {
+  const paste = (asked?: boolean) => {
     if (!copied) return
+    const moves = asked ?? copied.cuts === true
     void bring({ from: copied.from, paths: copied.paths, [moves ? "moves" : "copies"]: true })
     if (copied.cuts) setCopied(undefined)
   }
@@ -1066,7 +1067,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       // It goes along to the folder the person goes on in.
       onFocus={() => looking && looking.tab !== tab && setLooking(looked && { tab })}
       onMouseDown={keepKeys}
-      onPointerDown={view === "columns" ? undefined : handsOf(path, entries, chosen).onBand}
+      onPointerDown={view === "columns" ? undefined : (e) => handsOf(path, entries, chosen).onBand?.(e)}
       onContextMenuCapture={menuFor}
       onClick={(e) => !(e.target as Element).closest("[data-name], button, [data-part=preview]") && setChosen(NOTHING)}
       {...dropsAt(here, "room")}
@@ -1214,34 +1215,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
         >
           <ContextMenuTrigger render={room}>{shown}</ContextMenuTrigger>
           <DropdownMenuContent className="w-64" finalFocus={() => !(canName && picked.current?.names)}>
-            {items.map((item, i) =>
-              item === "line" ? (
-                <DropdownMenuSeparator key={i} />
-              ) : item.sub ? (
-                <DropdownMenuSub key={item.label}>
-                  <DropdownMenuSubTrigger>{item.label}</DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="max-w-72">
-                    {item.sub.map((one) => (
-                      <DropdownMenuItem key={one.label} onClick={() => (picked.current = one)}>
-                        <span className="min-w-0 truncate">{one.label}</span>
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-              ) : (
-                <Fragment key={item.label}>
-                  <DropdownMenuItem
-                    variant={item.destructive ? "destructive" : "default"}
-                    onClick={() => (picked.current = item)}
-                  >
-                    {item.label}
-                    {item.keys && (
-                      <span className="ml-auto pl-4 text-xs text-muted-foreground">{written(item.keys, isMac())}</span>
-                    )}
-                  </DropdownMenuItem>
-                </Fragment>
-              ),
-            )}
+            <MenuItems items={items} onPick={(one) => (picked.current = one)} />
           </DropdownMenuContent>
         </ContextMenu>
       )}
@@ -1372,6 +1346,35 @@ const isOurs = ({ key, metaKey, ctrlKey, altKey, shiftKey }: KeyboardEvent) =>
   metaKey || ctrlKey
     ? !altKey && (shiftKey ? "dghn" : "acdiovyz[]1234").includes(key.toLowerCase())
     : key === " " || key === "Enter"
+
+/** The lines of the menu of the files. */
+function MenuItems({ items, onPick }: { items: (Item | "line")[]; onPick: (item: Item) => void }) {
+  return items.map((item, i) =>
+    item === "line" ? (
+      <DropdownMenuSeparator key={i} />
+    ) : item.sub ? (
+      <DropdownMenuSub key={item.label}>
+        <DropdownMenuSubTrigger>{item.label}</DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="max-w-72">
+          {item.sub.map((one) => (
+            <DropdownMenuItem key={one.label} onClick={() => onPick(one)}>
+              <span className="min-w-0 truncate">{one.label}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+    ) : (
+      <Fragment key={item.label}>
+        <DropdownMenuItem variant={item.destructive ? "destructive" : "default"} onClick={() => onPick(item)}>
+          {item.label}
+          {item.keys && (
+            <span className="ml-auto pl-4 text-xs text-muted-foreground">{written(item.keys, isMac())}</span>
+          )}
+        </DropdownMenuItem>
+      </Fragment>
+    ),
+  )
+}
 
 function Tool({
   label,

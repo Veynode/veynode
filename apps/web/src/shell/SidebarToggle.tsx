@@ -18,7 +18,7 @@ export function SidebarToggle({ inert = false }: { inert?: boolean }) {
   const waits = !open && sessions.some(({ id, status }) => status === "waiting" && id !== here)
   const label = open ? "Hide the sidebar" : "Show the sidebar"
   return (
-    <div data-slot="sidebar-lead" inert={inert}>
+    <div data-slot="sidebar-lead" data-sidebar-lead="" inert={inert}>
       <Button
         variant="ghost"
         size="icon"

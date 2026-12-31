@@ -31,7 +31,7 @@ import { followLinks } from "../follow-links"
 import { type Pointed, usePointed } from "../pointed"
 import { useOpenFile } from "../use-open-file"
 import { Changes } from "./Changes"
-import { EditFile, prepareToWrite } from "./EditFile"
+import { EditFile, prepareToWrite, useHasDesk } from "./EditFile"
 import { FileBar, type FileProps } from "./FileBar"
 import { FileMenu, type FileThere } from "./FileMenu"
 import { FilePicture } from "./FilePicture"
@@ -82,6 +82,7 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
   const isDirty = editing?.draft !== undefined
   const field = useRef<CodeField>(null)
   const desk = useRef<CodeEditorHandle>(null)
+  const hasDesk = useHasDesk()
   // Drawn as what it means, a text has no lines.
   const [source, setSource] = useKept(`source ${id} ${isTab}`, pointed !== undefined || writes, () => true)
   if (pointed !== last) {
@@ -236,7 +237,7 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
                 setFinds(undefined)
                 setAsksLine(true)
               }}
-              place={pointed && !left.has(id) ? { key: String(pointed.first), top: ABOVE } : left.get(id)}
+              placeNow={() => (pointed && !left.has(id) ? { key: String(pointed.first), top: ABOVE } : left.get(id))}
               onPlace={(at) => left.set(id, at)}
               onChange={editing.write}
               onSave={editing.save}
@@ -283,9 +284,7 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
             keptAs={`${id} ${isTab}`}
             asked={isAsked ? finds : undefined}
             isEdited={isEdited}
-            onReplace={
-              isEdited && desk.current?.replace ? (places, by) => desk.current?.replace?.(places, by) : undefined
-            }
+            onReplace={isEdited && hasDesk ? (places, by) => desk.current?.replace?.(places, by) : undefined}
             onClose={(at) => {
               setFinds(undefined)
               // Only a keyboard that is there already stays. Without a field for it the page would jump.
@@ -333,9 +332,9 @@ type LinesProps = {
 function Lines({ id, path, text, pointed, list }: LinesProps) {
   const now = useHighlightedSides(path, undefined, text)?.new
   // After a change the lines keep the colours they had, where they still are the same.
-  const last = useRef<Coloured>(undefined)
-  if (now) last.current = now
-  const coloured = last.current
+  const [last, setLast] = useState<Coloured>()
+  if (now && now !== last) setLast(now)
+  const coloured = now ?? last
   const lines = useMemo(
     () =>
       linesOf(text).map((line, i): Line => {

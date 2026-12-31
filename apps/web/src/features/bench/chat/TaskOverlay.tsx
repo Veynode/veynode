@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import { type DetailOf, TaskDetailView } from "@veynode/chat"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { DialogHeader, DialogTitle } from "@veynode/ui"
-import { useRef } from "react"
+import { useState } from "react"
 
 import { useOfSession, useSession } from "../../../data/use-session"
 import { taskDetailQuery } from "../queries"
@@ -17,9 +17,10 @@ export const TaskOverlay: OverlayComponent = ({ overlay: { param = "" } }) => {
   const id = rest.join(":")
   const now = useFound(chat, id, agent)
   // It goes from the list with the person's next prompt. Who reads it goes on.
-  const last = useRef(now)
-  if (now) last.current = now
-  const of = now ?? last.current
+  const [last, setLast] = useState(now)
+  // `now` itself is another object at each draw.
+  if (now && !(last && isSame(now, last))) setLast(now)
+  const of = now ?? last
   if (!of)
     return (
       <DialogHeader>
@@ -28,6 +29,9 @@ export const TaskOverlay: OverlayComponent = ({ overlay: { param = "" } }) => {
     )
   return <Detail chat={chat} id={id} agent={agent} of={of} />
 }
+
+const isSame = (a: DetailOf, b: DetailOf) =>
+  "task" in a ? "task" in b && a.task === b.task : "agent" in b && a.agent === b.agent && a.phase === b.phase
 
 function Detail({ chat, id, agent, of }: { chat: string; id: string; agent: number | undefined; of: DetailOf }) {
   const runs = "task" in of ? of.task.how === undefined : of.agent.state === "running"

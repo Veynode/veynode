@@ -667,7 +667,7 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
     min-width: 0;
   }
   /* Under the copy that a sent one comes with (transcript/lift.ts). Safari draws what pulses over that. */
-  &:has(> canvas) [data-slot="skeleton"] {
+  &:has(> canvas) [data-tile-skeleton] {
     visibility: hidden;
   }
   /* The words for one that does not come have the whole tile. */
@@ -1006,7 +1006,7 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
     width: 40px;
     background: none;
 
-    > svg {
+    > [data-play] {
       display: none;
     }
   }
@@ -1264,11 +1264,13 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
 /* Of three ways the last has a row of its own: the name of an agent is in it. */
 [data-slot="setting-up"] [data-slot="talk-card-foot"]:has(> :nth-child(3)) {
   flex-wrap: wrap;
-
-  > [data-slot="button"][data-wide]:nth-child(-n + 2) {
+}
+/* Asked of each button: `:has(…)` on the foot and then a button in it has a browser style every button anew. */
+[data-slot="setting-up"] [data-slot="talk-card-foot"] > [data-slot="button"][data-wide] {
+  &:nth-child(-n + 2):has(~ :nth-child(3)) {
     border-radius: 0;
   }
-  > [data-slot="button"][data-wide]:last-child {
+  &:nth-child(n + 3):last-child {
     flex-basis: 100%;
     border-block-start: 1px solid var(--hairline);
     border-inline-start: 0 !important;
@@ -1583,7 +1585,7 @@ button[data-slot="workflow-agent"] {
   --offer-up: 32px;
 }
 /* Who reads further up is not to have the words that are offered over the talk. The button to the end is there then. */
-[data-slot="chat-room"]:has([data-slot="scroll-to-end"]:not([inert])) [data-slot="composer-offer"] {
+[data-slot="chat-room"]:has([data-slot="scroll-to-end"]:not([inert])) [data-composer-offer] {
   opacity: 0;
   visibility: hidden;
   translate: 0 8px;
@@ -2593,7 +2595,7 @@ button[data-slot="workflow-agent"] {
 /* The line on the composer has no room of its own: the button goes above it. */
 html:not([data-keyboard-tight])
   [data-slot="chat-room"]:has([data-slot="background-shelf"][data-shown]:not([data-room]))
-  [data-slot="scroll-to-end"] {
+  [data-scroll-to-end] {
   margin-bottom: 32px;
 }
 /* For a finger, what can be done with a selection is in its place. */

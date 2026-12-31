@@ -11,6 +11,14 @@ export const WholeContext = createContext<ReadWhole | null>(null)
 type Read = Record<string, { more: number; is: Whole }>
 const NONE: Read = {}
 
+const filled = (calls: ToolItem[], read: Read): ToolItem[] =>
+  calls.map((call) => {
+    const { more, is } = read[call.id] ?? {}
+    return is && more === call.more ? { ...call, ...is, more: undefined } : call
+  })
+
+const isSame = (a: ToolItem[], b: ToolItem[]) => a.length === b.length && a.every((call, i) => call === b[i])
+
 /**
  * For a line that opens to what calls brought back: reads what is not here once the person wants to see it. `open`: it
  * is there, or there is a reason why not. So the panel glides to the height it has when it starts. `name` tells it from
@@ -27,10 +35,7 @@ export function useWhole(
   const left = calls.filter(({ id, more }) => more !== undefined && read[id]?.more !== more)
   const missing = left.map(({ id, more }) => `${id} ${more}`).join()
   const error = missing !== "" && failed?.missing === missing ? failed.message : undefined
-  const whole = calls.map((call) => {
-    const { more, is } = read[call.id] ?? {}
-    return is && more === call.more ? { ...call, ...is, more: undefined } : call
-  })
+  const whole = filled(calls, read)
 
   const newest = useRef({ left, setRead })
   useEffect(() => {
@@ -59,8 +64,9 @@ export function useWhole(
   const [open, setOpen] = useState(wanted && ready)
   if (open !== wanted && (!wanted || ready)) setOpen(wanted)
   // A call lets go of its texts when it ends. What is open shows them until they are here again.
-  const seen = useRef(whole)
-  if (missing === "" && wanted) seen.current = whole
-  const shown = open && missing !== "" && error === undefined ? seen.current : whole
+  // By what they were made of: `whole` is another list each time.
+  const [seen, setSeen] = useState({ calls, read })
+  if (missing === "" && wanted && (seen.read !== read || !isSame(seen.calls, calls))) setSeen({ calls, read })
+  const shown = open && missing !== "" && error === undefined ? filled(seen.calls, seen.read) : whole
   return { calls: shown, open, error }
 }

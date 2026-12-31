@@ -2,6 +2,13 @@ import { type RefObject, useCallback, useEffectEvent, useLayoutEffect, useRef } 
 
 import { fullScale, lookAt, moveView, NEARLY, type Place, pushView, type Size, type View, wholeScale } from "./view"
 
+// Out here: React Compiler skips a hook that writes to an element it was given.
+function placePointer(pointer: HTMLElement, view: View, at: Place, size: Size) {
+  const [x, y] = [at.x * size.width, at.y * size.height]
+  pointer.style.translate = `${view.left + x * view.scale}px ${view.top + y * view.scale}px`
+  pointer.style.setProperty("--scale", `${view.scale}`)
+}
+
 /**
  * For fingers, which cannot point at what is small: the picture is larger than its frame and follows the pointer. An
  * upright phone starts so, and one on its side with the whole screen, which fits it. With a mouse all of it is seen.
@@ -39,10 +46,7 @@ export function useView({
       const next = viewed(box, size)
       view.current = next
       showNow.current(box, next)
-      const [x, y] = [at.current.x * size.width, at.current.y * size.height]
-      if (!pointer.current) return
-      pointer.current.style.translate = `${next.left + x * next.scale}px ${next.top + y * next.scale}px`
-      pointer.current.style.setProperty("--scale", `${next.scale}`)
+      if (pointer.current) placePointer(pointer.current, next, at.current, size)
     },
     [frame, picture, pointer],
   )

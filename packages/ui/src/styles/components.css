@@ -968,7 +968,7 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   padding-bottom: calc(var(--dialog-foot) + 1.75rem);
   scroll-padding-bottom: calc(var(--dialog-foot) + 1.75rem);
 
-  + [data-slot="dialog-footer"] {
+  + [data-dialog-footer] {
     position: relative;
     isolation: isolate;
     &::before {
@@ -1212,13 +1212,13 @@ html[data-keyboard-tight] [data-slot="dialog-content"] {
    found. The keyboard then neither moves nor shortens it, and lies over the end of the list, which has that much more
    room under it. On a phone on its side nothing would be left of the list: there it is lifted as any other. */
 [data-slot="drawer-popup"]:is([data-tall], :has([data-slot="dialog-scroll"][data-tall])) {
-  [data-slot="dialog-body"] {
+  [data-dialog-body] {
     height: 100dvh; /* the drawer's `max-height` ends it */
   }
   html:not([data-keyboard-tight]) & {
     bottom: var(--drawer-below, 0px);
     max-height: min(100dvh - 6rem, 100dvh - 2rem - var(--stack-safe-top, env(safe-area-inset-top, 0px)));
-    [data-slot="dialog-scroll"] {
+    [data-dialog-scroll] {
       --under-keyboard: max(0px, var(--keyboard-inset, 0px) - var(--drawer-inset));
       padding-bottom: calc(var(--dialog-foot) + var(--under-keyboard));
       scroll-padding-bottom: var(--under-keyboard);
@@ -1264,7 +1264,7 @@ html[data-keyboard-tight] [data-slot="dialog-content"] {
 /* One that takes the place of another finds it dark behind it and keeps it so: with one backdrop going as the other
    comes, the page would flash between the two. */
 [data-slot="dialog-portal"]:has(> [data-slot="drawer-overlay"][data-ending-style]) {
-  ~ [data-slot="dialog-portal"] > [data-slot="drawer-overlay"]:not([data-ending-style]) {
+  ~ [data-slot="dialog-portal"] > [data-drawer-overlay]:not([data-ending-style]) {
     @starting-style {
       opacity: 1;
     }

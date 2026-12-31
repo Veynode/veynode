@@ -188,13 +188,14 @@
     transform: translateY(-50%);
     opacity: 0;
   }
-  [data-slot="diff-pick"]:has(> *) + &::before {
-    display: none;
-  }
   /* The others of its change go, and it stays. */
   [data-some] &[aria-pressed="false"]::before {
     opacity: 1;
   }
+}
+/* Not nested in the line's own rules: what stands after `:has(…)` is told apart by its own mark (app.css). */
+[data-slot="diff-pick"]:has(> *) + [data-pick-line]::before {
+  display: none;
 }
 @media (hover: hover) {
   [data-slot="diff-pick-line"]:hover {

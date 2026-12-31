@@ -93,7 +93,7 @@ export function useContinue(session: Session | undefined, { replace = false } = 
       const sent = here.node.view().moves.find((one) => one.sessionId === sessionId)
       if (sent) say(sent.done / sent.bytes, sentInWords(sent))
     })
-    try {
+    const arrive = async () => {
       const id = await go()
       if (id === undefined) return
       await heardOf(id)
@@ -102,12 +102,13 @@ export function useContinue(session: Session | undefined, { replace = false } = 
       if (there) handOver(sessionId, id, [session.cwd, there.cwd])
       queries.removeQueries({ queryKey: [PROJECT_STATE] })
       navigator.to(sessionPages.session, { sessionId: id })
-    } catch (error) {
-      tell(error as Error)
-    } finally {
-      leave()
-      end()
     }
+    await arrive()
+      .catch((error: Error) => tell(error))
+      .finally(() => {
+        leave()
+        end()
+      })
   }
   const move = (place: Place, to: string, how: How) =>
     follow(place, async () => (await here.node.request("session/move", { sessionId, to, ...how })).id)
@@ -119,7 +120,7 @@ export function useContinue(session: Session | undefined, { replace = false } = 
     const to = place.view.device
     if (to === undefined || pressed.has(sessionId)) return
     pressed.add(sessionId)
-    try {
+    const goThere = async () => {
       const [found, named] = await Promise.all([
         here.node.request("session/places", { sessionId, to, near: target.near }),
         // Not to be known is no reason to ask.
@@ -147,11 +148,10 @@ export function useContinue(session: Session | undefined, { replace = false } = 
       onGo?.()
       const into = goesBack ? "back" : target.into
       await move(place, to, { near: target.near, into, agent: by, env, install: install && command !== undefined })
-    } catch (error) {
-      tell(error as Error)
-    } finally {
-      pressed.delete(sessionId)
     }
+    await goThere()
+      .catch((error: Error) => tell(error))
+      .finally(() => pressed.delete(sessionId))
   }
   return {
     here,

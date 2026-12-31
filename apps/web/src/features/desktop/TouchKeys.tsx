@@ -181,8 +181,10 @@ export function TouchKeys({ system, held, onHold, onPress, onDown, onKeyboard, t
             {label}
           </HeldKey>
         ))}
-        {recent.map(({ name, [system]: keys }) =>
-          keys === undefined ? undefined : (
+        {recent.map((shortcut) => {
+          const { name } = shortcut
+          const keys = shortcut[system]
+          return keys === undefined ? undefined : (
             <HeldKey
               key={name}
               // What comes in steps cannot be held.
@@ -193,8 +195,8 @@ export function TouchKeys({ system, held, onHold, onPress, onDown, onKeyboard, t
             >
               {name}
             </HeldKey>
-          ),
-        )}
+          )
+        })}
       </div>
       {tools}
       <Keycap

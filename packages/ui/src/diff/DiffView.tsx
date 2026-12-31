@@ -94,6 +94,7 @@ function Row(props: RowProps) {
         <button
           type="button"
           data-slot="diff-pick-line"
+          data-pick-line=""
           // The box before the change is there for the keyboard: one stop for each line would be too many.
           tabIndex={-1}
           aria-pressed={!off}

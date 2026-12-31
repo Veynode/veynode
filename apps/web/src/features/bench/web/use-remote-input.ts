@@ -309,8 +309,8 @@ export function useRemoteInput({
     if (!el || !active) return
     const mac = isMac()
     const write = (text: string) => void (text && page.tell("Input.insertText", { text }))
-    const press = (down: boolean, e: Parameters<typeof pressOf>[1], held = modifiersOf(e, mac, page.isMac)) =>
-      page.tell("Input.dispatchKeyEvent", pressOf(down, e, held, page.isMac))
+    const press = (down: boolean, e: Parameters<typeof pressOf>[1], held?: number) =>
+      page.tell("Input.dispatchKeyEvent", pressOf(down, e, held ?? modifiersOf(e, mac, page.isMac), page.isMac))
     const copy = async (cuts: boolean) => {
       // With nothing to copy, what is on the clipboard stays there.
       const text = page.selected().then((said) => said || Promise.reject(new Error("Nothing is selected")))

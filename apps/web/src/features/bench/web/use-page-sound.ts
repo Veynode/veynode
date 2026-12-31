@@ -3,6 +3,7 @@ import { atom, useAtomValue } from "jotai"
 import { useEffect } from "react"
 
 import { canPlay, openPlayer, type Player, readySound, soundForm } from "../../../shell/sound/player"
+import { assign } from "../assign"
 import type { LivePage } from "./page"
 
 /** The tabs of which the person wants to hear nothing, as long as the app is open. */
@@ -27,12 +28,13 @@ export function usePageSound(page: LivePage, tabId: string, isHere: boolean, wat
       player?.close()
       player = undefined
     }
-    page.onSound = (sound) => {
+    const play: LivePage["onSound"] = (sound) => {
       player ??= openPlayer()
       player.play(sound)
       clearTimeout(quiet)
       quiet = setTimeout(end, QUIET_MS)
     }
+    assign(page, { onSound: play })
     page.listen(soundForm())
     // What the person presses in the page may be what makes it play, a moment later.
     const events = ["pointerup", "keydown"] as const
@@ -40,7 +42,7 @@ export function usePageSound(page: LivePage, tabId: string, isHere: boolean, wat
     return () => {
       for (const event of events) removeEventListener(event, readySound, true)
       clearTimeout(quiet)
-      page.onSound = undefined
+      assign(page, { onSound: undefined })
       page.listen(undefined)
       end()
     }

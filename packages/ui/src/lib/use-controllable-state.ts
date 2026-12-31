@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useInsertionEffect, useRef, useState } from "react"
 
 /**
  * A value that is either controlled (`prop` given) or kept here (`defaultProp`), with one
@@ -17,7 +17,10 @@ export function useControllableState<T>({
   const controlled = prop !== undefined
   const value = controlled ? prop : own
   const change = useRef(onChange)
-  change.current = onChange
+  // Before every layout effect, which may set the value already.
+  useInsertionEffect(() => {
+    change.current = onChange
+  })
   const set = useCallback(
     (next: T) => {
       if (!controlled) setOwn(next)

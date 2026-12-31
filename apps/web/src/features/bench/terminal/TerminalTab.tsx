@@ -37,6 +37,8 @@ type TerminalTabProps = {
 }
 
 /** A shell in the session's folder. It runs on the node, and goes on when nobody looks at it. */
+const loadScreen = async (terminal: Terminal) => (await import("./screen")).screenOf(terminal)
+
 export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
   const navigator = useAppNavigator()
   const place = useRef<HTMLDivElement>(null)
@@ -73,8 +75,7 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
     let left = false
     let shown: Screen | undefined
     const show = async () => {
-      const load = async () => (await import("./screen")).screenOf(terminal)
-      const one = screens.get(terminal) ?? (await load())
+      const one = screens.get(terminal) ?? (await loadScreen(terminal))
       if (left) return
       screens.set(terminal, one)
       shown = one

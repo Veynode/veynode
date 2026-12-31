@@ -28,10 +28,10 @@ type Part = { top: number; bottom: number; left: number; right: number }
 
 /** What is seen of the sheet, in steps: a scroll of a few px draws nothing. */
 function usePart() {
-  const area = useRef<HTMLDivElement>(null)
+  const areaRef = useRef<HTMLDivElement>(null)
   const [part, setPart] = useState<Part>({ top: 0, bottom: 1200, left: 0, right: 1600 })
   const read = () => {
-    const { scrollTop, scrollLeft, clientHeight, clientWidth } = area.current!
+    const { scrollTop, scrollLeft, clientHeight, clientWidth } = areaRef.current!
     const step = (px: number) => Math.floor(px / 100) * 100
     const next = {
       top: step(scrollTop) - AHEAD,
@@ -47,17 +47,17 @@ function usePart() {
   }
   useLayoutEffect(() => {
     const sizes = new ResizeObserver(read)
-    sizes.observe(area.current!)
+    sizes.observe(areaRef.current!)
     return () => sizes.disconnect()
   }, [])
-  return { area, part, read }
+  return { areaRef, part, read }
 }
 
 /** A table to look through: only what is near the view is in the page. Its columns line up and its headings stay. */
 export function SheetTable({ keptAs, sheet }: { keptAs: string; sheet: Sheet }) {
   const { rows, columns, merges, frozen, cut } = sheet
   const { row: height, letter, numbers } = useIsMobile() ? SIZES.phone : SIZES.wide
-  const { area, part, read } = usePart()
+  const { areaRef, part, read } = usePart()
   const [pressed, setPressed] = useState(() => left.get(keptAs)?.pressed)
   /** Where each column begins, and where the last one ends. */
   const starts = useMemo(() => {
@@ -65,25 +65,25 @@ export function SheetTable({ keptAs, sheet }: { keptAs: string; sheet: Sheet }) 
     for (const width of widthsOf(sheet)) all.push(all.at(-1)! + Math.round(width * letter) + BESIDE)
     return all
   }, [sheet, letter])
+  const size = useRef("")
+  /** Where that brought it: in a higher view not as far as it was left. */
+  const returned = useRef<{ top: number; left: number }>(undefined)
   const goBack = useEffectEvent(() => {
     const before = left.get(keptAs)
     if (!before) return
     const column = Math.min(Math.floor(before.right), columns - 1)
     const [from = 0, to = from] = starts.slice(column)
-    area.current!.scrollTop = before.down * height
-    area.current!.scrollLeft = from + (before.right - column) * (to - from)
-    size.current = `${area.current!.clientWidth} ${area.current!.clientHeight}`
-    returned.current = { top: area.current!.scrollTop, left: area.current!.scrollLeft }
+    areaRef.current!.scrollTop = before.down * height
+    areaRef.current!.scrollLeft = from + (before.right - column) * (to - from)
+    size.current = `${areaRef.current!.clientWidth} ${areaRef.current!.clientHeight}`
+    returned.current = { top: areaRef.current!.scrollTop, left: areaRef.current!.scrollLeft }
   })
   // Before it is seen.
   useLayoutEffect(() => goBack(), [])
   const note = (now: Partial<Place>) =>
     left.set(keptAs, { ...(left.get(keptAs) ?? { down: 0, right: 0, pressed }), ...now })
-  const size = useRef("")
-  /** Where that brought it: in a higher view not as far as it was left. */
-  const returned = useRef<{ top: number; left: number }>(undefined)
   const noteScroll = () => {
-    const { scrollTop, scrollLeft, clientHeight, clientWidth } = area.current!
+    const { scrollTop, scrollLeft, clientHeight, clientWidth } = areaRef.current!
     // Hidden, it is at its start.
     if (clientHeight === 0) return
     // In a larger view the browser moved it, as there is less to scroll.
@@ -183,7 +183,7 @@ export function SheetTable({ keptAs, sheet }: { keptAs: string; sheet: Sheet }) 
         </span>
       </div>
       <div
-        ref={area}
+        ref={areaRef}
         role="grid"
         aria-rowcount={rows.length}
         data-slot="sheet-area"

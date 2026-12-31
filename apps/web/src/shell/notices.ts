@@ -183,6 +183,14 @@ function showNotices(): void {
   navigator.locks.request("veynode-shows-notices", forGood).catch(console.warn)
 }
 
+// Out here: React Compiler skips a component that writes to what a hook gave.
+function showFor(places: ReturnType<typeof useNodes>["places"], here: ReturnType<typeof useNodes>["places"][number]) {
+  for (const { node } of places)
+    node.onNotice = (notice) => {
+      if (showsNotices) here.node.request("notices/show", { notice }).catch(console.warn)
+    }
+}
+
 /** Notifications of the chats: see `Notices` of the node, which finds out when there is something to tell. */
 export function Notices(): null {
   const navigator = useAppNavigator()
@@ -206,11 +214,7 @@ export function Notices(): null {
     // The window has no push service: it hears of the chats on other computers while it is there.
     const bridge = windowBridge()
     const here = bridge && places.find(({ isHere }) => isHere)
-    if (here)
-      for (const { node } of places)
-        node.onNotice = (notice) => {
-          if (showsNotices) here.node.request("notices/show", { notice }).catch(console.warn)
-        }
+    if (here) showFor(places, here)
     const unlisten = bridge?.onNoticePressed(({ sessionId, take, task, start }) => {
       if (start && here) {
         getDefaultStore().set(writesAtOnceAtom, true)

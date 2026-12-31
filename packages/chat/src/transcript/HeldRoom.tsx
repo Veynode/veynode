@@ -41,19 +41,18 @@ export function HeldRoom({ content, start, end, turn, by, has, still }: HeldRoom
     const el = content.current
     if (!el) return
     const isGone = last.turn !== undefined && !has(last.turn)
-    if (still || isGone || (turn !== last.turn && isTooHigh(el, start.current, end.current))) el.style.minHeight = ""
+    if (still || isGone || (turn !== last.turn && isTooHigh(el, start.current, end.current))) hold(el, "")
     // What is not in the list is gone by now, and the talk lower by it: as high as it was seen.
-    else if (by && by !== last.by)
-      el.style.minHeight = height.current ? `${height.current}px` : getComputedStyle(el).height
+    else if (by && by !== last.by) hold(el, height.current ? `${height.current}px` : getComputedStyle(el).height)
   })
 
   useEffect(() => {
     const el = content.current
-    const hold = () => {
-      if (el) el.style.minHeight = getComputedStyle(el).height
+    const keep = () => {
+      if (el) hold(el, getComputedStyle(el).height)
     }
-    el?.addEventListener(HOLD_ROOM, hold)
-    return () => el?.removeEventListener(HOLD_ROOM, hold)
+    el?.addEventListener(HOLD_ROOM, keep)
+    return () => el?.removeEventListener(HOLD_ROOM, keep)
   }, [content])
 
   useEffect(() => {
@@ -72,7 +71,7 @@ export function HeldRoom({ content, start, end, turn, by, has, still }: HeldRoom
       const now = entry?.contentRect.width
       // A page under another one has none, and is as it was when it is back.
       if (!now || now === width) return
-      if (width && content.current) content.current.style.minHeight = ""
+      if (width && content.current) hold(content.current, "")
       width = now
     })
     // It is as wide as the content, and no higher when more comes.
@@ -86,6 +85,11 @@ export function HeldRoom({ content, start, end, turn, by, has, still }: HeldRoom
     }
   }, [content, start, end])
   return null
+}
+
+// Out here: React Compiler skips a component that writes to an element it was given.
+function hold(content: HTMLElement, minHeight: string) {
+  content.style.minHeight = minHeight
 }
 
 /** So much of the talk stays in sight above the room. */

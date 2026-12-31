@@ -1,5 +1,8 @@
 import { type RefObject, useEffect, useEffectEvent } from "react"
 
+// Out here: React Compiler skips a function with an `import()` in it.
+const loadSwipe = () => import("./sidebar-swipe")
+
 /** Has the list follow a finger (sidebar-swipe.ts). Not in the first script: only wide screens that are touched need it. */
 export function useSidebarSwipe(
   frame: RefObject<HTMLElement | null>,
@@ -17,7 +20,7 @@ export function useSidebarSwipe(
     if (!active || !el) return
     let stop: (() => void) | undefined
     let isGone = false
-    import("./sidebar-swipe").then(
+    loadSwipe().then(
       ({ followSwipe }) => {
         if (!isGone) stop = followSwipe(el, { isOver, isOpen: () => isOpen(), change: (next) => change(next) })
       },

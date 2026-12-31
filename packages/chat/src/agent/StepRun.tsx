@@ -103,6 +103,16 @@ export function useRunWords({ steps, live, still, cwd }: Pick<Row, "live" | "sti
   return { words: now.words ?? thinking, brief: undefined, since: now.since, failed: undefined }
 }
 
+// Out here: React Compiler skips a hook that writes to an element it was given.
+function isOver(title: HTMLElement, words: string): boolean {
+  const text = title.firstChild as Text
+  const shown = text.data
+  text.data = words
+  const over = title.scrollWidth > title.clientWidth
+  text.data = shown
+  return over
+}
+
 /** Whether `words` would be cut off in `title`, asked again as the `line` they are in gets another width. */
 function useIsCut(
   line: RefObject<HTMLElement | null>,
@@ -114,14 +124,7 @@ function useIsCut(
   useLayoutEffect(() => {
     const el = title.current
     if (!asked || !el || !line.current) return setCut(false)
-    const check = () => {
-      const text = el.firstChild as Text
-      const shown = text.data
-      text.data = words
-      const isOver = el.scrollWidth > el.clientWidth
-      text.data = shown
-      setCut(isOver)
-    }
+    const check = () => setCut(isOver(el, words))
     check()
     const sized = new ResizeObserver(check)
     sized.observe(line.current)

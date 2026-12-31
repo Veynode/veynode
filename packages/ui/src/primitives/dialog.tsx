@@ -128,6 +128,7 @@ function DialogPanel({ ref, className, children, showCloseButton = true, ...prop
       <DrawerPanel ref={popup} data-dialog="" {...props}>
         <div
           data-slot="dialog-body"
+          data-dialog-body=""
           className={cn(
             // What scrolls up to the handle fades out there. Where a browser cannot tie that to the scrolling, the
             // fade is always there, and no taller than the space above the title.
@@ -177,6 +178,7 @@ function DialogScroll({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-scroll"
+      data-dialog-scroll=""
       className={cn(
         "-mx-(--dialog-side) -mb-(--dialog-foot) min-h-0 overflow-y-auto overscroll-contain px-(--dialog-side) pb-(--dialog-foot)",
         // What scrolls up fades out at its top, only once it does.
@@ -196,6 +198,7 @@ function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-footer"
+      data-dialog-footer=""
       className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", className)}
       {...props}
     />

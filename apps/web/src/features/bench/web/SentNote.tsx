@@ -31,7 +31,8 @@ export function SentNote({
   /** Shows the chat. Undefined: it is beside the page. */
   onTalk: (() => void) | undefined
 }) {
-  const [{ [tabId]: sent }, setAll] = useAtom(sentAtom)
+  const [byTab, setAll] = useAtom(sentAtom)
+  const sent = byTab[tabId]
   const queued = useOfSession(session.id, ({ state }) => state.queue.filter(({ stays }) => !stays).length)
   const isOpen = usePageView(page).status === "open"
   const now = stageOf(session, queued)

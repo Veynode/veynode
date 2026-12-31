@@ -90,13 +90,15 @@ export function useMentions(
   const models = agents.flatMap(({ id, name: of, models: all, signedOut }) =>
     (signedOut ? [] : all).flatMap(({ name }) => agentRow(name, `Model of ${of}`, id)),
   )
-  for (const { name, status, switchedOff, entries = [] } of servers)
+  for (const server of servers) {
+    const { name, status, switchedOff, entries = [] } = server
     if (!switchedOff && status !== "sign_in" && status !== "failed" && !offered.some((one) => one.name === name))
       offered.push({
         name,
         detail: entries.length > 0 ? "App" : "MCP server",
         icon: <AppIcon place={place} server={name} size={SIZE} />,
       })
+  }
   for (const tab of tabs ?? []) {
     const name = mentionOf(tab)
     // The agent gets all of that name.
@@ -164,7 +166,8 @@ export function useMentions(
   })
   const installedThere = useQueries({ queries: screens.map(({ its }) => appsQuery(its)) })
   const [first, last]: [Mentions["apps"], Mentions["apps"]] = [[], []]
-  for (const [i, { its, isInFront }] of screens.entries())
+  for (const [i, screen] of screens.entries()) {
+    const { its, isInFront } = screen
     for (const { id, name: called } of installedThere[i]?.data ?? []) {
       const name = elsewhereMentionOf(called, its.name)
       if (!name || [...first, ...last].some((one) => one.name === name)) continue
@@ -172,6 +175,7 @@ export function useMentions(
       const far = farOf(name, its, { kind: "app", of: id, called })
       ;(isInFront ? first : last).push({ name, detail: "App on another computer", icon, far })
     }
+  }
   const taken = new Set([...offered, ...models, ...chats].map(({ name }) => name.toLowerCase()))
   // Until it was heard of nobody knows which there are.
   const isKnown = view.understood

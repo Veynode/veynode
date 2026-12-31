@@ -31,6 +31,7 @@ import { bringHere, canBring } from "../localhost"
 import { paramOf } from "../tab-menu"
 import { useOpenTab } from "../use-tabs"
 import { useTalk } from "../use-talk"
+import { assign } from "../assign"
 import { AddressBar } from "./AddressBar"
 import { AllowBrowser } from "./AllowBrowser"
 import { FindBar } from "./FindBar"
@@ -187,15 +188,12 @@ function Shown({
   const hasAgent = session.agent !== undefined
 
   useEffect(() => {
-    page.onWindow = (url) => open({ kind: "web", url, engine: tab.engine })
+    assign(page, { onWindow: (url) => open({ kind: "web", url, engine: tab.engine }) })
   }, [page, open, tab.engine])
   const zoomNow = useEffectEvent(zoomBy)
   useEffect(() => {
-    page.onFind = () => setFinds((count = 0) => count + 1)
-    page.onZoom = (step) => zoomNow(step)
-    return () => {
-      page.onFind = page.onZoom = undefined
-    }
+    assign(page, { onFind: () => setFinds((count = 0) => count + 1), onZoom: (step) => zoomNow(step) })
+    return () => assign(page, { onFind: undefined, onZoom: undefined })
   }, [page])
   useEffect(() => {
     if (isEmpty && isSeen && focuses && areKeysFree()) address.current?.focus()

@@ -3,6 +3,7 @@ import { MousePointer2Icon } from "lucide-react"
 import { type CSSProperties, useEffect, useState } from "react"
 
 import { AgentIcon, AgentMark } from "../../../shell/AgentIcon"
+import { assign } from "../assign"
 import type { LivePage } from "./page"
 
 /** It fades so long after the last that was heard of it. */
@@ -37,7 +38,7 @@ export function AgentPointer({
     let leaving: ReturnType<typeof setTimeout> | undefined
     let wasDown = false
     let isAway = true
-    page.onPointer = (now) => {
+    const hear: LivePage["onPointer"] = (now) => {
       clearTimeout(leaving)
       leaving = setTimeout(() => {
         isAway = true
@@ -50,8 +51,9 @@ export function AgentPointer({
       if (now.isDown && !wasDown && now.by === "mouse") setPressed({ x: now.x, y: now.y, at: performance.now() })
       wasDown = now.isDown
     }
+    assign(page, { onPointer: hear })
     return () => {
-      page.onPointer = undefined
+      assign(page, { onPointer: undefined })
       clearTimeout(leaving)
     }
   }, [page])

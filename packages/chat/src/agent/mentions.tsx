@@ -129,10 +129,8 @@ export function SaidText({ text, mentions, words }: { text: string; mentions: Na
     tint: undefined,
   }))
   const found = [...names, ...inWords].toSorted((a, b) => a.from - b.from)
-  let at = 0
-  const parts = found.map(({ from, to, icon, tint }) => {
-    const before = text.slice(at, from)
-    at = to
+  const parts = found.map(({ from, to, icon, tint }, i) => {
+    const before = text.slice(found[i - 1]?.to ?? 0, from)
     return [
       <ShiningText key={`${from} before`} text={before} words={words} />,
       <Mention key={from} icon={icon} tint={tint}>
@@ -143,7 +141,7 @@ export function SaidText({ text, mentions, words }: { text: string; mentions: Na
   return (
     <>
       {parts}
-      <ShiningText text={text.slice(at)} words={words} />
+      <ShiningText text={text.slice(found.at(-1)?.to ?? 0)} words={words} />
     </>
   )
 }

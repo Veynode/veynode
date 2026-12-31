@@ -77,14 +77,12 @@ function Grid({
   const phone = useMode() === "stack"
   const [chosen, setChosen] = useState<string>()
   /** Where the current one stood, for when it is closed and none was seen before: the next one takes its place. */
-  const at = useRef(0)
+  const [at, setAt] = useState(0)
   const place = [chosen, front, ...recent]
     .map((key) => tabs.findIndex((tab) => tab.key === key))
     .find((index) => index >= 0)
-  const current = tabs[place ?? Math.min(at.current, tabs.length - 1)]?.key
-  useEffect(() => {
-    if (place !== undefined) at.current = place
-  }, [place])
+  const current = tabs[place ?? Math.min(at, tabs.length - 1)]?.key
+  if (place !== undefined && place !== at) setAt(place)
 
   const isLeft = useRef(false)
   useEffect(() => {

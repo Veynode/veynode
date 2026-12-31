@@ -60,9 +60,8 @@ export type StepsDialogProps = RowParts & {
 export function StepsDialog({ timeline, line, tasks, missing, onAsked, ...parts }: StepsDialogProps) {
   const now = useMemo(() => openedIn(rowsOf(timeline), line), [timeline, line])
   // A page lets go of the beginning of a long talk. Then it stays as it was, and nobody hears any more how it goes on.
-  const last = useRef(timeline)
-  if (now) last.current = timeline
-  const known = last.current
+  const [known, setKnown] = useState(timeline)
+  if (now && known !== timeline) setKnown(timeline)
   const before = useMemo(() => (now ? undefined : openedIn(rowsOf(atRest(known)), line)), [now, known, line])
   const background = useMemo(() => (tasks ? { all: tasks, onStop: undefined } : null), [tasks])
   const opened = now ?? before
@@ -330,6 +329,9 @@ function LoneTool({
   )
 }
 
+// Out here: React Compiler skips a hook that writes to an element it was given.
+const toBottom = (view: HTMLElement) => void (view.scrollTop = view.scrollHeight)
+
 /**
  * Who is at the end of what grows stays there, as in the talk. What they open does not carry its line away, and who
  * reads what is done stays where they are as the next step begins.
@@ -349,7 +351,7 @@ function useEnd(area: RefObject<HTMLElement | null>, grows: boolean) {
     }
     const watch = new ResizeObserver(() => {
       if (!isAtEnd.current) return
-      if (follows.current) view.scrollTop = view.scrollHeight
+      if (follows.current) toBottom(view)
       else onScroll()
     })
     watch.observe(inside)
@@ -364,7 +366,7 @@ function useEnd(area: RefObject<HTMLElement | null>, grows: boolean) {
   useLayoutEffect(() => {
     const view = area.current
     // Its last lines come as it ends.
-    if (view && isAtEnd.current && follows.current !== grows) view.scrollTop = view.scrollHeight
+    if (view && isAtEnd.current && follows.current !== grows) toBottom(view)
     follows.current = grows
   }, [area, grows])
 }

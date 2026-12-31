@@ -6,9 +6,9 @@ const left = new Map<string, { part: number; top: number }>()
 const PARTS = ":is(h1, h2, h3, h4, h5, h6, p, li, pre, tr)"
 
 /** A text drawn as what it means opens again where it was left, also in a layout of another width. */
-export function useProsePlace(id: string, area: RefObject<HTMLElement | null>, isShown: boolean) {
+export function useProsePlace(id: string, areaRef: RefObject<HTMLElement | null>, isShown: boolean) {
   useLayoutEffect(() => {
-    const view = area.current
+    const view = areaRef.current
     if (!view || !isShown) return
     const topOf = (part: Element) => part.getBoundingClientRect().top - view.getBoundingClientRect().top
     const before = left.get(id)
@@ -39,5 +39,5 @@ export function useProsePlace(id: string, area: RefObject<HTMLElement | null>, i
       // What comes in its stead in the same area begins at its top, unless it has a place of its own.
       view.scrollTop = 0
     }
-  }, [id, area, isShown])
+  }, [id, areaRef, isShown])
 }

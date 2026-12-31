@@ -8,9 +8,9 @@ import { placesOf } from "./places"
  * writes stay the browser's. A field that scrolls has none of it: Chrome and Safari cut the words out in different places
  * then, and each is wrong in the other's way.
  */
-export function useShine(editor: RefObject<HTMLTextAreaElement | null>, text: string, words: RegExp | undefined) {
+export function useShine(editorRef: RefObject<HTMLTextAreaElement | null>, text: string, words: RegExp | undefined) {
   useLayoutEffect(() => {
-    const field = editor.current
+    const field = editorRef.current
     if (!field || !words || text.search(words) < 0) return
     const { style } = field
     const clear = () => {
@@ -36,5 +36,5 @@ export function useShine(editor: RefObject<HTMLTextAreaElement | null>, text: st
       observer.disconnect()
       clear()
     }
-  }, [editor, text, words])
+  }, [editorRef, text, words])
 }

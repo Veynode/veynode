@@ -20,7 +20,8 @@ export const srcOf = ({ mimeType, data }: PictureFile) => `data:${mimeType};base
 let pressed: HTMLElement | undefined
 
 /** What a button with a picture of a file in it has: a press shows it on the whole screen, as one in the chat. */
-export function useOpenFilePicture(sessionId: string, path: string, name = splitPath(path)[0]) {
+export function useOpenFilePicture(sessionId: string, path: string, called?: string) {
+  const name = called ?? splitPath(path)[0]
   const navigator = useAppNavigator()
   const id = `${sessionId}:${path}`
   return {

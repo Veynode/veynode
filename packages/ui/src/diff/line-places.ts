@@ -1,7 +1,9 @@
-import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { type RefObject, useCallback, useLayoutEffect, useMemo, useState } from "react"
 
 /** What decides where a line breaks. In px; `letter` is the widest of ASCII; in code all are as wide. */
 type Measure = { room: number; letter: number; height: number }
+/** The heights of the lines that break, for one width. */
+type Known = { of: Measure | undefined; heights: Map<string, number> }
 
 const SAMPLE = "W".repeat(20)
 
@@ -43,6 +45,33 @@ const NARROW = /^[ -~\t]*$/
 /** Tabs count as the four letters that they are at most. */
 const lengthOf = (line: string) => (line.includes("\t") ? line.replaceAll("\t", "    ").length : line.length)
 
+/** Where the lines begin with what is known by now, and which of them the browser is still to be asked about. */
+function placesOf(
+  lines: readonly string[],
+  by: Measure | undefined,
+  known: Known,
+  last: ReadonlyMap<"places", Float64Array>,
+) {
+  const before = last.get("places")
+  const places = new Float64Array(lines.length + 1)
+  const unknown = new Set<string>()
+  const height = by?.height ?? 20
+  for (const [i, line] of lines.entries()) {
+    let own = height
+    if (by && !(line.length * by.letter <= by.room && NARROW.test(line) && lengthOf(line) * by.letter <= by.room)) {
+      // What is known of another width does not count.
+      const read = known.of === by ? known.heights.get(line) : undefined
+      if (read === undefined) unknown.add(line)
+      // Until it is asked it is never lower than what was there: lower for a moment, and a text scrolled to its
+      // end would be pulled down with it.
+      const was = before && i + 1 < before.length ? before[i + 1]! - before[i]! : 0
+      own = read ?? Math.max(was, height * Math.ceil((line.length * by.letter) / by.room))
+    }
+    places[i + 1] = places[i]! + own
+  }
+  return { places, unknown }
+}
+
 /**
  * Where each line of a text begins, in px, and where the last one ends. Most lines are as high as one: of the others
  * only the browser knows where they break, and is asked once for each. `ready`: before that it is a guess. `among`:
@@ -50,32 +79,12 @@ const lengthOf = (line: string) => (line.includes("\t") ? line.replaceAll("\t", 
  */
 export function useLinePlaces(lines: readonly string[], among: RefObject<HTMLElement | null>) {
   const [by, setBy] = useState<Measure>()
-  /** The heights of the lines that break, for one width. */
-  const known = useRef(new Map<string, number>())
-  const [asked, setAsked] = useState(0)
-  /** The places given last. */
-  const last = useRef<Float64Array>(undefined)
+  /** Another object once more heights are known. */
+  const [known, setKnown] = useState<Known>(() => ({ of: undefined, heights: new Map() }))
+  /** The places given last. No state: nothing is drawn anew for them. */
+  const [last] = useState(() => new Map<"places", Float64Array>())
 
-  const { places, unknown } = useMemo(() => {
-    // It is what `known` has that is another one then.
-    void asked
-    const places = new Float64Array(lines.length + 1)
-    const unknown = new Set<string>()
-    const height = by?.height ?? 20
-    for (const [i, line] of lines.entries()) {
-      let own = height
-      if (by && !(line.length * by.letter <= by.room && NARROW.test(line) && lengthOf(line) * by.letter <= by.room)) {
-        const read = known.current.get(line)
-        if (read === undefined) unknown.add(line)
-        // Until it is asked it is never lower than what was there: lower for a moment, and a text scrolled to its
-        // end would be pulled down with it.
-        const was = last.current && i + 1 < last.current.length ? last.current[i + 1]! - last.current[i]! : 0
-        own = read ?? Math.max(was, height * Math.ceil((line.length * by.letter) / by.room))
-      }
-      places[i + 1] = places[i]! + own
-    }
-    return { places, unknown }
-  }, [lines, by, asked])
+  const { places, unknown } = useMemo(() => placesOf(lines, by, known, last), [lines, by, known, last])
 
   const look = useCallback(() => {
     if (!among.current) return
@@ -84,7 +93,6 @@ export function useLinePlaces(lines: readonly string[], among: RefObject<HTMLEle
     setBy((before) => {
       if (before && before.room === now.room && before.letter === now.letter && before.height === now.height)
         return before
-      known.current = new Map()
       return now
     })
   }, [among])
@@ -101,8 +109,8 @@ export function useLinePlaces(lines: readonly string[], among: RefObject<HTMLEle
   }, [among, look])
 
   useLayoutEffect(() => {
-    last.current = places
-  }, [places])
+    last.set("places", places)
+  }, [places, last])
   useLayoutEffect(() => {
     if (unknown.size === 0 || !among.current) return
     const texts = [...unknown]
@@ -110,9 +118,10 @@ export function useLinePlaces(lines: readonly string[], among: RefObject<HTMLEle
     const heights = laidOut(among.current, drawn, () => drawn.map((line) => line.getBoundingClientRect().height))
     // While it is hidden nothing has a height.
     if (heights.includes(0)) return
-    for (const [i, text] of texts.entries()) known.current.set(text, heights[i]!)
-    setAsked((count) => count + 1)
-  }, [unknown, among])
+    const found = known.of === by ? known.heights : new Map<string, number>()
+    for (const [i, text] of texts.entries()) found.set(text, heights[i]!)
+    setKnown({ of: by, heights: found })
+  }, [unknown, known, by, among])
 
   return { places, by, ready: by !== undefined && unknown.size === 0 }
 }

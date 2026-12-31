@@ -37,25 +37,34 @@ export function Asks({ asks, takesKeys, onAnswer }: AsksProps) {
       </p>
       <Answers
         label={type === "beforeunload" ? "Leave" : "OK"}
+        hasKeys={hasKeys}
+        onAnswer={onAnswer}
         onCancel={type === "alert" ? undefined : () => onAnswer(undefined)}
       />
     </Card>
   )
+}
 
-  function Answers({ label, onCancel }: { label: string; onCancel: (() => void) | undefined }) {
-    return (
-      <div className="flex justify-end gap-2">
-        {onCancel && (
-          <Button variant="ghost" onClick={onCancel}>
-            Cancel
-          </Button>
-        )}
-        <Button autoFocus={hasKeys} onClick={() => onAnswer("")}>
-          {label}
+function Answers({ label, hasKeys, onCancel, onAnswer }: AnswersProps) {
+  return (
+    <div className="flex justify-end gap-2">
+      {onCancel && (
+        <Button variant="ghost" onClick={onCancel}>
+          Cancel
         </Button>
-      </div>
-    )
-  }
+      )}
+      <Button autoFocus={hasKeys} onClick={() => onAnswer("")}>
+        {label}
+      </Button>
+    </div>
+  )
+}
+
+type AnswersProps = {
+  label: string
+  hasKeys: boolean
+  onCancel: (() => void) | undefined
+  onAnswer: AsksProps["onAnswer"]
 }
 
 /** A press that comes sooner was meant for what was there before, such as the other one of two. */

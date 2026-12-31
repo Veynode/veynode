@@ -251,14 +251,8 @@ const isSame = (a: Using[], b: Using[]) =>
   a.length === b.length && a.every(({ id, name }, at) => id === b[at]!.id && name === b[at]!.name)
 
 /** `isAlone`: it has the line for itself, and room to say what it is. */
-function UsingItem({
-  icon,
-  name,
-  words: said = `Using ${name}`,
-  onShow,
-  onStop,
-  isAlone,
-}: Using & { isAlone: boolean }) {
+function UsingItem({ icon, name, words: given, onShow, onStop, isAlone }: Using & { isAlone: boolean }) {
+  const said = given ?? `Using ${name}`
   const words = (
     <>
       {icon}

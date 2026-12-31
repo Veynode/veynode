@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { inFolder } from "@veynode/protocol"
 import { fileSticker } from "@veynode/ui"
-import { lazy, Suspense, useEffect, useMemo, useRef } from "react"
+import { lazy, Suspense, useMemo, useState } from "react"
 
 import { useFileDraft } from "../../../data/file-drafts"
 import { sourceOfChat } from "../../../data/media"
@@ -126,11 +126,11 @@ function Gone(file: FileProps) {
   const name = inFolder(file.path, cwd)
   const { calls, ready, error } = useWholeCalls(id, callsOn(editingCalls(all), cwd, name))
   /** After a time without a connection it may take a moment until all of the chat is here again. */
-  const last = useRef<string>(undefined)
-  const text = loaded && ready ? outputText(calls, cwd, name) : last.current
-  useEffect(() => {
-    last.current = text
-  }, [text])
+  const [last, setLast] = useState<string>()
+  const isHere = loaded && ready
+  const now = isHere ? outputText(calls, cwd, name) : undefined
+  if (isHere && now !== last) setLast(now)
+  const text = isHere ? now : last
   if (text) return <TextFile {...file} text={text} note="This file is gone. This is how the agent left it." />
   return <Nothing {...file} why={error || (loaded && ready) ? "This file is not there any more" : undefined} />
 }

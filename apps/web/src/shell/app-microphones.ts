@@ -21,27 +21,32 @@ function readAnswers(saved: unknown): Answers {
 export const microphoneKey = (place: Place, server: string) => `${placeKey(place)} ${server}`
 export const serverOf = (key: string) => key.slice(key.indexOf(" ") + 1)
 
+// Out here: React Compiler skips a hook that writes to what another one gave.
+function answerApps(places: readonly Place[], store: ReturnType<typeof useStore>, navigator: AppNavigator) {
+  for (const place of places) {
+    const { apps } = place.node
+    // Wherever its chat is: the person answers for the server, and takes it back where that is in Settings.
+    const keyOf = (server: string) => {
+      const { name, of } = serverOfKey(server)
+      const its = of === undefined ? place : nodes.at(of)
+      return its ? microphoneKey(its, name) : `${of} ${name}`
+    }
+    apps.mayListen = (server) => store.get(appMicrophonesAtom)[keyOf(server)]
+    apps.onAskToListen = (server) => {
+      const key = keyOf(server)
+      // However the dialog is closed, that is a no, unless it was the button.
+      store.set(appMicrophonesAtom, { ...store.get(appMicrophonesAtom), [key]: false })
+      navigator.openOverlay("app-microphone", { param: key })
+    }
+  }
+}
+
 /** Asks the person once for each server, when an App of it is in front of them and wants to listen. */
 export function useAppMicrophones(navigator: AppNavigator) {
   const store = useStore()
   const { places } = useNodes()
   useEffect(() => {
-    for (const place of places) {
-      const { apps } = place.node
-      // Wherever its chat is: the person answers for the server, and takes it back where that is in Settings.
-      const keyOf = (server: string) => {
-        const { name, of } = serverOfKey(server)
-        const its = of === undefined ? place : nodes.at(of)
-        return its ? microphoneKey(its, name) : `${of} ${name}`
-      }
-      apps.mayListen = (server) => store.get(appMicrophonesAtom)[keyOf(server)]
-      apps.onAskToListen = (server) => {
-        const key = keyOf(server)
-        // However the dialog is closed, that is a no, unless it was the button.
-        store.set(appMicrophonesAtom, { ...store.get(appMicrophonesAtom), [key]: false })
-        navigator.openOverlay("app-microphone", { param: key })
-      }
-    }
+    answerApps(places, store, navigator)
     return store.sub(appMicrophonesAtom, () => places.forEach(({ node }) => node.apps.microphonesChanged()))
   }, [store, places, navigator])
 }

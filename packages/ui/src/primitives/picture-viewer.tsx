@@ -78,7 +78,10 @@ export function PictureViewer(props: PictureViewerProps) {
   const scale = useRef<HTMLSpanElement>(null)
   const stage = useRef<PictureStage | null>(null)
   const now = useRef(props)
-  now.current = props
+  // The first of the layout effects: the others find these.
+  useLayoutEffect(() => {
+    now.current = props
+  })
   const [shown, setShown] = useState(first)
   const [closer, setCloser] = useState(false)
   const [left, setLeft] = useState(false)

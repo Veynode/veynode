@@ -4,16 +4,18 @@ import type { Navigator, StackState } from "../navigator";
 const NO_FRAME_MS = 100;
 
 /**
+ * Whether the view has set this move going, and then for how many milliseconds the page's own thread moves the pages.
+ * React would hold them up.
+ */
+type Begin = (next: StackState) => number | undefined;
+
+/**
  * The navigator's state as the views see it. Where the pages of a move are there already, the view may set them going
- * first (`begin`), and React hears of the move once that is on the screen: drawing the app anew takes many frames on a
+ * first (`beginWith`), and React hears of the move once that is on the screen: drawing the app anew takes many frames on a
  * phone, and a page that is on its way is moved on by the browser meanwhile.
  */
 export class Moves {
-  /**
-   * Set by the view that moves the pages: whether it has set this one going, and then for how many milliseconds the
-   * page's own thread moves them. React would hold them up.
-   */
-  begin: ((next: StackState) => number | undefined) | undefined;
+  #begin: Begin | undefined;
   readonly #navigator: Navigator;
   readonly #listeners = new Set<() => void>();
   #state: StackState | undefined;
@@ -25,6 +27,14 @@ export class Moves {
   }
 
   get = (): StackState => this.#state ?? this.#navigator.getState();
+
+  /** For the view that moves the pages, until what it gives is called. */
+  beginWith(begin: Begin): () => void {
+    this.#begin = begin;
+    return () => {
+      if (this.#begin === begin) this.#begin = undefined;
+    };
+  }
 
   subscribe = (listener: () => void): (() => void) => {
     if (this.#listeners.size === 0) {
@@ -46,7 +56,7 @@ export class Moves {
     const waited = this.#drop !== undefined;
     this.#drop?.();
     // One move at a time is set going ahead: with another still to be drawn, the view does not know the pages.
-    const busy = waited || document.hidden ? undefined : this.begin?.(next);
+    const busy = waited || document.hidden ? undefined : this.#begin?.(next);
     if (busy === undefined) this.#publish(next);
     else this.#afterPaint(busy, () => this.#publish(next));
   };

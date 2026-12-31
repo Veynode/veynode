@@ -22,7 +22,8 @@ export type TakeoverBarProps = {
  * keeps its size.
  */
 export function TakeoverBar(props: TakeoverBarProps) {
-  const { takeover, agent, sees = `${agent} may see this screen`, busy, onHandBack } = props
+  const { takeover, agent, busy, onHandBack } = props
+  const sees = props.sees ?? `${agent} may see this screen`
   const [note, setNote] = useState<string>()
   const [whole, setWhole] = useState(false)
   if (note !== undefined)

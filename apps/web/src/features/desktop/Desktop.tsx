@@ -71,11 +71,47 @@ const chosen = new Map<string | undefined, string>()
 /** Whether this page is on a computer's own screen, as long as the app is open. False too once the person wants to see it. */
 const mirrors = new Map<string | undefined, boolean>()
 
+// Out here: React Compiler skips a component that throws inside its own `try`.
+async function copyThere(screen: DesktopScreen | undefined, text: string) {
+  if (text.length > LONGEST_COPY) throw new Error("This text is too long to send")
+  if (!screen) throw new Error("No desktop is open")
+  await screen.clipboard(text)
+}
+
 /** Buttons on one ground. One that is on has its own. */
 const GROUP = "flex w-fit rounded-lg bg-muted [&>:not([data-on])]:bg-transparent"
 
 /** Of `SPACES`. */
 const SPACE_ICONS = [<ChevronLeft key="left" />, <LayoutGridIcon key="all" />, <ChevronRight key="right" />]
+
+// A component: React Compiler skips one that hands a function with a ref in it to another function while it renders.
+function Tool({
+  label,
+  icon,
+  onClick,
+  disabled = false,
+}: {
+  label: string
+  icon: ReactNode
+  onClick: () => void
+  disabled?: boolean
+}) {
+  return (
+    <Button
+      variant="secondary"
+      size="icon"
+      className="flex-none [--control:40px]"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      // The field keeps the keyboard.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+    >
+      {icon}
+    </Button>
+  )
+}
 
 /**
  * The screen of a computer the person does not sit at. Whoever looks at it controls it, until they look at something else or another page is
@@ -221,9 +257,7 @@ export function Desktop({
     }
     if (!newer.isHere(text)) return
     try {
-      if (text.length > LONGEST_COPY) throw new Error("This text is too long to send")
-      if (!screen.current) throw new Error("No desktop is open")
-      await screen.current.clipboard(text)
+      await copyThere(screen.current, text)
       newer.same(text)
     } catch (error) {
       toast.error("Not pasted", { detail: error instanceof Error ? error.message : undefined })
@@ -467,21 +501,6 @@ export function Desktop({
     return () => setOpenDesktop((now) => (now === own ? undefined : now))
   }, [active, name, system, canShare, chatId, hasWindows, setOpenDesktop, newer])
 
-  const tool = (label: string, icon: ReactNode, onClick: () => void, disabled = false) => (
-    <Button
-      variant="secondary"
-      size="icon"
-      className="flex-none [--control:40px]"
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      // The field keeps the keyboard.
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
-    >
-      {icon}
-    </Button>
-  )
   const bar = (children?: ReactNode) => (
     <>
       {isTab ? (
@@ -591,39 +610,66 @@ export function Desktop({
           <MonitorIcon />
         </Picker>
       )}
-      {chat &&
-        tool(
-          "Add a picture to Context",
-          <CameraIcon />,
-          () => {
+      {chat && (
+        <Tool
+          label="Add a picture to Context"
+          icon={<CameraIcon />}
+          onClick={() => {
             if (openChat?.id === chat.id) add(() => addScreen(openChat, true))
-          },
-          isAdding || isCut,
-        )}
+          }}
+          disabled={isAdding || isCut}
+        />
+      )}
     </>
   )
   // Only with a mouse: the system here keeps those keys and swipes for itself. On a phone a finger slides on the picture.
   const spaces = looksActive && system !== "linux" && (
     <div role="group" aria-label="Spaces" className={`${GROUP} @max-[440px]/desk:hidden`}>
-      {SPACES.map(({ name, [system]: keys }, i) => (
-        <Fragment key={name}>{keys && tool(name, SPACE_ICONS[i], () => pressKeys(keys, press), isCut)}</Fragment>
-      ))}
+      {SPACES.map((space, i) => {
+        const { name } = space
+        const keys = space[system]
+        return (
+          <Fragment key={name}>
+            {keys && (
+              <Tool label={name} icon={SPACE_ICONS[i]} onClick={() => pressKeys(keys, press)} disabled={isCut} />
+            )}
+          </Fragment>
+        )
+      })}
     </div>
   )
-  const shortcuts =
-    looksActive && tool("Shortcuts", <CommandIcon />, () => navigator.openOverlay("desktop-shortcuts"), isCut)
-  const guide = tool("How to use", <CircleQuestionMarkIcon />, () => navigator.openOverlay("desktop-guide"))
-  const clipboard =
-    looksActive && tool("Clipboard", <ClipboardIcon />, () => navigator.openOverlay("desktop-clipboard"), isCut)
+  const shortcuts = looksActive && (
+    <Tool
+      label="Shortcuts"
+      icon={<CommandIcon />}
+      onClick={() => navigator.openOverlay("desktop-shortcuts")}
+      disabled={isCut}
+    />
+  )
+  const guide = (
+    <Tool label="How to use" icon={<CircleQuestionMarkIcon />} onClick={() => navigator.openOverlay("desktop-guide")} />
+  )
+  const clipboard = looksActive && (
+    <Tool
+      label="Clipboard"
+      icon={<ClipboardIcon />}
+      onClick={() => navigator.openOverlay("desktop-clipboard")}
+      disabled={isCut}
+    />
+  )
   const toggleFull = () => {
     full.toggle()
     // Where the keys went may be gone with the chat.
     if (active) field.current?.focus({ preventScroll: true })
   }
   // Only with a mouse: a phone gives the picture all it has already.
-  const fullScreen =
-    shown &&
-    tool(full.on ? "Leave full screen" : "Full screen", full.on ? <MinimizeIcon /> : <MaximizeIcon />, toggleFull)
+  const fullScreen = shown && (
+    <Tool
+      label={full.on ? "Leave full screen" : "Full screen"}
+      icon={full.on ? <MinimizeIcon /> : <MaximizeIcon />}
+      onClick={toggleFull}
+    />
+  )
   // Without a connection the picture says so.
   const news = isAway
     ? undefined

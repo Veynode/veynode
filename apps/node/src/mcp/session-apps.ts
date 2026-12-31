@@ -171,6 +171,7 @@ export class SessionApps {
     const progressToken = (params?._meta as { progressToken?: string | number } | undefined)?.progressToken;
     const signals = [...(signal ? [signal] : []), ...stops];
     const calling = server.call(name, args, {
+      chat: this.#session.id,
       ...(signals.length > 0 && { signal: AbortSignal.any(signals) }),
       ...(progressToken !== undefined &&
         notify && {

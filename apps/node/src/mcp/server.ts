@@ -42,6 +42,8 @@ const CALL_MS = 30 * 60_000;
 
 export type CallOptions = {
   signal?: AbortSignal;
+  /** Whose agent calls. All chats share one process, which can tell them apart only by this. */
+  chat?: string;
   onProgress?: (progress: { progress: number; total?: number | undefined; message?: string | undefined }) => void;
 };
 
@@ -245,7 +247,7 @@ export class McpServer {
   call = (name: string, args: Record<string, unknown>, options: CallOptions = {}): Promise<CallToolResult> =>
     this.use((client) =>
       client.callTool(
-        { name, arguments: args },
+        { name, arguments: args, ...(options.chat && { _meta: { "veynode/chat": options.chat } }) },
         {
           timeout: CALL_MS,
           ...(options.signal && { signal: options.signal }),

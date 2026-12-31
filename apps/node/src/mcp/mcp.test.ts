@@ -75,9 +75,9 @@ const answer = {
     return { protocolVersion, capabilities: { tools: {}, resources: {} }, serverInfo: { name: "prices", version: "1" } };
   },
   "tools/list": () => ({ tools }),
-  "tools/call": ({ name, arguments: args }) => ({
+  "tools/call": ({ name, arguments: args, _meta }) => ({
     content: [{ type: "text", text: name + " " + JSON.stringify(args) + (process.env.TOKEN ?? "") }],
-    structuredContent: { shown: "extensions" in client },
+    structuredContent: { shown: "extensions" in client, chat: _meta?.["veynode/chat"] },
   }),
   "resources/list": () => ({ resources: [{ uri: "ui://prices/view", name: "view", _meta: { ui: { csp: { connectDomains: ["https://api.example"] }, permissions: { clipboardWrite: {}, microphone: {} } } } }] }),
   "resources/read": ({ uri }) => ({ contents: [{ uri, mimeType: "text/html;profile=mcp-app", text: "<p>Prices</p>" }] }),
@@ -348,7 +348,7 @@ test("a call that brings an App shows it with the agent's own call", async () =>
   // The server was told that Apps can be shown.
   expect(events.find(({ type }) => type === "app_result")).toMatchObject({
     appId,
-    result: { structuredContent: { shown: true } },
+    result: { structuredContent: { shown: true, chat: sessionId } },
   });
   const { url, html } = await ask("app/open", { sessionId, appId });
   expect(html).toBe("<p>Prices</p>");

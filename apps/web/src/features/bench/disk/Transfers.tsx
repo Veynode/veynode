@@ -1,7 +1,7 @@
 import type { DiskCopy } from "@veynode/protocol"
 import { Button, CornerList, Progress, Sticker, type StickerKind } from "@veynode/ui"
 import { atom, useAtom, useAtomValue } from "jotai"
-import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react"
+import { CheckIcon, ChevronDownIcon, FolderOpenIcon, Undo2Icon, XIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { useNodes } from "../../../data/node"
@@ -166,14 +166,14 @@ function Line({ says, detail, sticker, done, bytes, found, waits = false, onStop
         ]
           .filter(Boolean)
           .join(" · ")
+  const status = [waits && "Waiting for the connection", far, detail].filter(Boolean).join(" · ")
   return (
     <li>
       <Sticker kind={sticker} size={28} />
       <div>
-        <b>{says}</b>
-        {detail && <small>{detail}</small>}
+        <b title={says}>{says}</b>
+        <small title={status}>{status}</small>
         <Progress value={bytes ? (100 * done) / bytes : null} aria-label={says} />
-        <small>{[waits && "Waiting for the connection", far].filter(Boolean).join(" · ")}</small>
       </div>
       <Button variant="ghost" size="icon-sm" aria-label="Cancel" title="Cancel" onClick={onStop}>
         <XIcon />
@@ -186,21 +186,20 @@ function Done({ id, says, detail, sticker, show, names, undo }: Finished) {
   return (
     <li>
       <Sticker kind={sticker} size={28} />
-      {/* The buttons are below the words, which have the whole width so. */}
       <div>
-        <b>{says}</b>
+        <b title={says}>{says}</b>
         {detail && <small title={detail}>{detail}</small>}
-        {(undo || show) && (
-          <span data-part="does">
-            {undo && (
-              <Button variant="outline" size="sm" onClick={undo}>
-                Undo
-              </Button>
-            )}
-            {show && <Show spot={show} names={names} id={id} />}
-          </span>
-        )}
       </div>
+      {(undo || show) && (
+        <span data-part="does">
+          {undo && (
+            <Button variant="outline" size="icon-sm" aria-label="Undo" title="Undo" onClick={undo}>
+              <Undo2Icon />
+            </Button>
+          )}
+          {show && <Show spot={show} names={names} id={id} />}
+        </span>
+      )}
       <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={() => dismiss(id)}>
         <XIcon />
       </Button>
@@ -228,8 +227,8 @@ function Show({ spot, names, id }: { spot: Spot; names: string[] | undefined; id
     dismiss(id)
   }
   return (
-    <Button variant="outline" size="sm" onClick={() => void show().catch(tell)}>
-      Show
+    <Button variant="outline" size="icon-sm" aria-label="Show" title="Show" onClick={() => void show().catch(tell)}>
+      <FolderOpenIcon />
     </Button>
   )
 }

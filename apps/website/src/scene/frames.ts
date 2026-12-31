@@ -45,7 +45,7 @@ const sizeOf = (id: string, isPhone: boolean): [number, number] =>
         : id === "across"
           ? [1440, 790]
           : id === "files"
-            ? [1280, 640]
+            ? [1120, 620]
             : [1440, 900];
 
 const PATHS: Record<string, string> = {
@@ -87,7 +87,7 @@ const isNew = "withResolvers" in Promise;
 const canRun = (l: Live) => isNew && (l.isPhone || l.w < 1440 || !isSmall());
 
 const appIn = (l: Live) => l.frame?.contentWindow as AppWindow | null | undefined;
-const isReady = (l: Live) => l.el.classList.contains("ready");
+export const isReady = (l: Live) => l.el.classList.contains("ready");
 export const pathOf = (l: Live) => appIn(l)?.location.pathname;
 
 const pictureOf = (l: Live, key: string) => {
@@ -196,7 +196,7 @@ const cover = (l: Live) => {
 /** How the app was left the last time is not for a page that shows two computers beside each other, nor the other way round. */
 const layOut = (isBeside: boolean) => {
   try {
-    if (isBeside) localStorage.setItem(SPLITS, JSON.stringify([["global", demo.bringFiles()]]));
+    if (isBeside) localStorage.setItem(SPLITS, JSON.stringify([["global", demo.bringFiles(isSmall())]]));
     else localStorage.removeItem(SPLITS);
     if (isBeside) localStorage.setItem(SIDEBAR, "false");
     else localStorage.removeItem(SIDEBAR);
@@ -268,6 +268,12 @@ export const want = (l: Live) => {
   mount(l);
   for (const other of all)
     if (other !== l && other.zone === l.zone && !other.frame) setTimeout(() => l.frame && mount(other), 900);
+};
+
+/** As at the start, whatever somebody has done in it. */
+export const renew = (l: Live) => {
+  unmount(l);
+  want(l);
 };
 
 /** Shows something else in it. `again`: also when it is what it showed last, as somebody may have gone elsewhere in it. */

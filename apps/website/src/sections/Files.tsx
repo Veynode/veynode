@@ -39,8 +39,10 @@ export function Files() {
         <a href="/install">Install</a>
       </div>
       <FilesDemo
-        says="The files of a MacBook beside the screen of a Mac mini"
-        hint="Try it: drag files between the MacBook on the left and the Mac mini's screen on the right, or drop some in from your own computer. This is an example, and your files are not uploaded."
+        says="The desktop of a computer with Veynode open on it: the files of a Linux box beside the screen of a Mac mini"
+        yours="Your computer"
+        flows={["Your computer ⇄ Files", "Files ⇄ Remote desktop", "Remote desktop ⇄ Your computer"]}
+        hint="Try it yourself: drag files between the desktop, the Linux box and the Mac mini's screen, in any direction. You can also drop some in from your real computer. This is an example, and your files are not uploaded."
         hintSmall="Try it: tap the circle beside a file, then Send to…, and copy it to the Mac mini. This is an example."
       />
 

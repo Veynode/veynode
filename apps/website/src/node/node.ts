@@ -15,7 +15,7 @@ import {
 import { folded, wordsIn } from "@veynode/protocol/search";
 
 import { type Desk, makeDesk } from "./desk";
-import { Disk, diskMethods, DOCUMENTS, entriesOf } from "./disks";
+import { DESKTOP, Disk, diskMethods, DOCUMENTS, entriesOf } from "./disks";
 import { LIGHTHOUSE, SEA, SHANTY } from "./inputs";
 import { recorded as data } from "./recorded";
 import { makeSound } from "./sound";
@@ -188,10 +188,16 @@ const disks = Object.fromEntries(
   Object.values(computers).map((pc) => [pc.key, new Disk(HOME, (copies) => pc.tell({ event: "copies", copies }))]),
 );
 const diskOf = (key: string) => disks[key]!;
+/** With those that are not there, or not any more. */
+function fill(disk: Disk, folder: string, all: typeof DESKTOP = []) {
+  const there = new Set(disk.in(folder).map(({ name }) => name));
+  for (const [name, kilobytes, hours] of all)
+    if (!there.has(name)) disk.add(folder, { name, bytes: kilobytes * 1000, changed: now - hours * 60 * MIN });
+  disk.told();
+}
 for (const [key, disk] of Object.entries(disks)) {
   for (const name of ["Desktop", "Downloads"]) disk.add(HOME, { name, folder: true, changed: now - 90 * MIN });
-  for (const [name, kilobytes, hours] of DOCUMENTS[key] ?? [])
-    disk.add(DOCS, { name, bytes: kilobytes * 1000, changed: now - hours * 60 * MIN });
+  fill(disk, DOCS, DOCUMENTS[key]);
   for (const path of Object.keys(files)) {
     const [name, ...folders] = path.split("/").toReversed();
     const folder = [PROJECT, ...folders.toReversed()].join("/");
@@ -1160,6 +1166,19 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
           disks: [],
         },
   ...diskMethods(diskOf, refuse),
+  "disk/drag_soon": () => null,
+  "disk/drag_back": () => null,
+  "disk/drag_out": async ({ files, copy }, pc) => {
+    const paths: string[] = copy?.paths ?? files.paths;
+    const from: string = copy?.from ?? pc.key;
+    const folders = paths.map((path) => diskOf(from).at(path).folder === true);
+    const end = await demo.onOut?.(paths.map((path, i) => ({ name: path.split("/").at(-1)!, isFolder: folders[i]! })));
+    const took = end === "taken";
+    const to = `${HOME}/Desktop`;
+    if (took && copy) diskOf(pc.key).copy(copy.id, entriesOf(diskOf, from, paths), to, "both");
+    else if (took) diskOf(pc.key).move(crypto.randomUUID(), paths, to, "both");
+    return { lifted: end !== undefined && end !== "back", took, comes: took && copy !== undefined };
+  },
   "folder/project": () => null,
   "folder/same": () => null,
   "folder/state": () => null,
@@ -1207,16 +1226,20 @@ export const demo = {
   bringAcross,
   /**
    * The page Tabs has the documents of one computer and the screen of another beside them, whose own documents are in a tab
-   * behind it. Answers with how they lie side by side.
+   * behind it. Answers with how they lie side by side. `isAlone`: those of the computer that the page is on, for a phone.
    */
-  bringFiles: () => {
-    const mini = computers.mini!;
+  bringFiles: (isAlone: boolean) => {
+    const [first, mini] = [isAlone ? mac : computers.linux!, computers.mini!];
+    for (const [key, disk] of Object.entries(disks)) fill(disk, DOCS, DOCUMENTS[key]);
+    demo.fillDesktop();
     const documents = { id: "documents", kind: "disk", path: DOCS };
-    setBench(mac, mac.globalId, [documents]);
+    // Its own tabs, such as Apps, would be among them.
+    setBench(mac, mac.globalId, []);
+    setBench(first, first.globalId, [documents]);
     setBench(mini, mini.globalId, [{ id: "desktop", kind: "desktop" }, documents]);
     mini.desk!.showFiles();
     const [own, screen, theirs] = [
-      `${mac.globalId}:documents`,
+      `${first.globalId}:documents`,
       `${mini.globalId}:desktop`,
       `${mini.globalId}:documents`,
     ];
@@ -1228,6 +1251,17 @@ export const demo = {
   },
   /** The tab in front of them. On a phone one is seen at a time: the documents. */
   filesAt: (isAlone: boolean) => (isAlone ? `${mac.globalId}:documents` : `${computers.mini!.globalId}:desktop`),
+  disk: diskOf,
+  fillDesktop: () => fill(diskOf("mac"), `${HOME}/Desktop`, DESKTOP),
+  /**
+   * What was dragged out of the app is over what is around it, until it is let go: taken there, let go where nothing takes it,
+   * or back in the app. Without this, nothing can be dragged out.
+   */
+  onOut: undefined as
+    | ((files: { name: string; isFolder: boolean }[]) => Promise<"taken" | "nowhere" | "back">)
+    | undefined,
+  /** Where a file is on a screen, or a free place there, in parts of the screen. */
+  fileSpot: (key: string, name?: string) => desks[key]!.fileSpot(name),
   /** Whether it has been asked for something there. */
   isAcross: () => mac.sessions.get(ACROSS)?.status !== "idle" || turns.has(ACROSS),
   /** The same, asked by a button of the page. */
@@ -1288,6 +1322,7 @@ export const demo = {
     setTimeout(() =>
       c.tell({
         ...pc.hello,
+        ...(pc === mac && demo.onOut && { dragsOut: true }),
         // With one App only, the other computers are at the top of what an @ offers.
         ...(pc === mac && to.includes(ACROSS) && { servers: pc.hello.servers.slice(0, 1) }),
         sessions: [...pc.sessions.values()].filter((s) => s.title !== "New chat"),

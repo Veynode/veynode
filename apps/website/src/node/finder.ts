@@ -39,6 +39,68 @@ const COLOURS: Record<string, string> = {
 };
 const isIn = ({ x, y, w, h }: Frame, at: Spot) => at.x > x && at.x < x + w && at.y > y && at.y < y + h;
 
+function drawIcon(
+  { on, box, text }: Omit<Pens, "sign">,
+  font: string,
+  name: string,
+  isFolder: boolean,
+  x: number,
+  y: number,
+) {
+  const c = on();
+  if (isFolder) {
+    box(x + 4, y + 14, 44, 22, 7, "#4aa7e8");
+    box(x + 4, y + 22, 96, 68, 9, "#6cc0f7");
+    return;
+  }
+  const ending = name.includes(".") ? name.split(".").at(-1)!.toLowerCase() : "";
+  if (/^(jpe?g|png|gif|webp|heic|avif)$/.test(ending)) {
+    box(x + 2, y + 14, 100, 76, 6, "#ffffff");
+    box(x + 7, y + 19, 90, 66, 3, "#8cc7e6");
+    box(x + 7, y + 58, 90, 27, [0, 0, 3, 3], "#2f7f86");
+    c.fillStyle = "#ffd27a";
+    c.beginPath();
+    c.arc(x + 72, y + 42, 9, 0, 7);
+    c.fill();
+  } else {
+    c.save();
+    c.shadowColor = "#00000040";
+    c.shadowBlur = 6;
+    c.shadowOffsetY = 2;
+    box(x + 16, y + 2, 72, 94, 6, "#ffffff");
+    c.restore();
+    for (const [i, w] of [46, 52, 40].entries()) box(x + 26, y + 18 + i * 12, w, 4, 2, "#d5d8de");
+    if (ending !== "")
+      text(
+        ending.slice(0, 4).toUpperCase(),
+        x + 52,
+        y + 82,
+        `800 21px ${font}`,
+        COLOURS[ending] ?? "#6b7280",
+        "center",
+      );
+  }
+}
+
+/** The same for a page, as a picture of its own. */
+export function pictureOfFile(name: string, isFolder: boolean): HTMLCanvasElement {
+  const canvas = Object.assign(document.createElement("canvas"), { width: ICON, height: ICON });
+  const c = canvas.getContext("2d")!;
+  const box: Pens["box"] = (x, y, w, h, r, fill) => {
+    c.fillStyle = fill;
+    c.beginPath();
+    c.roundRect(x, y, w, h, r);
+    c.fill();
+  };
+  const text: Pens["text"] = (s, x, y, font, fill, align = "left") => {
+    Object.assign(c, { font, fillStyle: fill, textAlign: align });
+    c.fillText(s, x, y);
+    return c.measureText(s).width;
+  };
+  drawIcon({ on: () => c, box, text }, "-apple-system, system-ui, sans-serif", name, isFolder, 0, 0);
+  return canvas;
+}
+
 export function makeFinder(disk: Disk, { on, box, text, sign }: Pens, font: string, later: () => void) {
   const placeAt = (name: string) => `${disk.home}/${name}`;
   let folder = placeAt("Documents");
@@ -97,41 +159,8 @@ export function makeFinder(disk: Disk, { on, box, text, sign }: Pens, font: stri
     while (c.measureText(short).width > wide && end > 6) short = `${name.slice(0, --end - 6)}…${name.slice(-6)}`;
     return short;
   };
-  const icon = (name: string, isFolder: boolean, x: number, y: number) => {
-    const c = on();
-    if (isFolder) {
-      box(x + 4, y + 14, 44, 22, 7, "#4aa7e8");
-      box(x + 4, y + 22, 96, 68, 9, "#6cc0f7");
-      return;
-    }
-    const ending = name.includes(".") ? name.split(".").at(-1)!.toLowerCase() : "";
-    if (/^(jpe?g|png|gif|webp|heic|avif)$/.test(ending)) {
-      box(x + 2, y + 14, 100, 76, 6, "#ffffff");
-      box(x + 7, y + 19, 90, 66, 3, "#8cc7e6");
-      box(x + 7, y + 58, 90, 27, [0, 0, 3, 3], "#2f7f86");
-      c.fillStyle = "#ffd27a";
-      c.beginPath();
-      c.arc(x + 72, y + 42, 9, 0, 7);
-      c.fill();
-    } else {
-      c.save();
-      c.shadowColor = "#00000040";
-      c.shadowBlur = 6;
-      c.shadowOffsetY = 2;
-      box(x + 16, y + 2, 72, 94, 6, "#ffffff");
-      c.restore();
-      for (const [i, w] of [46, 52, 40].entries()) box(x + 26, y + 18 + i * 12, w, 4, 2, "#d5d8de");
-      if (ending !== "")
-        text(
-          ending.slice(0, 4).toUpperCase(),
-          x + 52,
-          y + 82,
-          `800 21px ${font}`,
-          COLOURS[ending] ?? "#6b7280",
-          "center",
-        );
-    }
-  };
+  const icon = (name: string, isFolder: boolean, x: number, y: number) =>
+    drawIcon({ on, box, text }, font, name, isFolder, x, y);
   const item = ({ x, y, path, entry }: Cell, ink: string) => {
     const isTarget = carried && entry.folder && target?.folder === path;
     const isChosen = chosen.includes(path) || isTarget;
@@ -162,6 +191,14 @@ export function makeFinder(disk: Disk, { on, box, text, sign }: Pens, font: stri
   };
 
   return {
+    /** To its documents, as at the start. */
+    home: () => go(placeAt("Documents")),
+    /** Where the middle of a file is in the window, or a free place there. */
+    spot: (win: Frame, head: number, name?: string): Spot | undefined => {
+      if (name === undefined) return { x: win.x + win.w - 160, y: win.y + win.h - 70 };
+      const cell = cellsIn(win, head).find(({ entry }) => entry.name === name);
+      return cell && { x: cell.x + CELL.w / 2, y: cell.y + ICON / 2 };
+    },
     title: () => folder.slice(folder.lastIndexOf("/") + 1),
     draw: (win: Frame, head: number) => {
       const c = on();

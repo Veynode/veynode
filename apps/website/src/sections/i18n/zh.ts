@@ -1323,8 +1323,10 @@ export const ZH_PAGES: LocalizedPages = {
     headline: "所有电脑的文件，在一个窗口里",
     lead: "在浏览器、桌面应用或手机里打开你每台电脑的文件夹。从一台拖到另一台，文件就复制过去。不用共享文件夹，也不用先传到网盘。",
     demo: {
-      says: "MacBook 的文件，旁边是 Mac mini 的屏幕",
-      hint: "可以直接试：在左边的 MacBook 和右边 Mac mini 的屏幕之间拖文件，或者从你自己的电脑拖几个文件进来。这是演示，你的文件不会上传。",
+      says: "一台电脑的桌面，上面开着 Veynode：左边是 Linux 电脑的文件，右边是 Mac mini 的屏幕",
+      yours: "你的电脑",
+      flows: ["你的电脑 ⇄ 文件", "文件 ⇄ 远程桌面", "远程桌面 ⇄ 你的电脑"],
+      hint: "可以自己拖：桌面、Linux 电脑的文件和 Mac mini 的屏幕，互相都能拖。也可以从你真正的电脑拖几个文件进来。这是演示，你的文件不会上传。",
       hintSmall: "可以直接试：点文件右边的圆圈选中它，再点 Send to…，把它复制到 Mac mini。这是演示。",
     },
     more: [

@@ -896,10 +896,16 @@ export function makeDesk(kind: "linux" | "mini" | "mac", onChange: () => void) {
     },
     /** The Finder is in front, and nothing else is open. */
     showFiles: () => {
+      finder?.home();
       for (const w of wins) w.open = w === filer;
       wins.splice(wins.indexOf(filer), 1);
       wins.push(filer);
       later();
+    },
+    /** Where a file is in the Finder, or a free place there, in parts of the screen. */
+    fileSpot: (name?: string) => {
+      const spot = finder?.spot(filer, filer.head, name);
+      return spot && { x: spot.x / 1600, y: spot.y / 1000 };
     },
     /** Files of another computer or its own are dragged over it. False: it takes none. */
     carry: (files: Carried, at: { x: number; y: number }): boolean => {

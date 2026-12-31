@@ -17,7 +17,11 @@ export const DOCUMENTS: Record<string, [name: string, kilobytes: number, hoursAg
   ],
   linux: [
     ["backup.tar.gz", 182_000, 9],
+    ["Floor plan.pdf", 1_260, 47],
+    ["Reef survey.zip", 24_600, 121],
     ["server notes.md", 4, 28],
+    ["stations.csv", 760, 6],
+    ["Weather map.png", 2_100, 31],
   ],
   mini: [
     ["Coast at dawn.jpg", 6_300, 51],
@@ -28,6 +32,13 @@ export const DOCUMENTS: Record<string, [name: string, kilobytes: number, hoursAg
     ["Slides.pdf", 5_400, 70],
   ],
 };
+
+/** On the desktop of the computer that the page about files has around the app. */
+export const DESKTOP: [name: string, kilobytes: number, hoursAgo: number][] = [
+  ["Harbour.jpg", 1_900, 4],
+  ["Invoice 0419.pdf", 160, 26],
+  ["Ideas.md", 3, 2],
+];
 
 /** `text`: what is in it, where that can be read. */
 type Entry = Omit<DiskEntry, "bytes"> & { bytes?: number; text?: () => string };
@@ -116,7 +127,8 @@ export class Disk {
     return { found: found.map(([path, { folder }]) => ({ path, ...(folder && { folder }) })), more: false };
   }
 
-  #changed(): void {
+  /** Whoever looks at it hears that it is different: also to be called after `add`. */
+  told(): void {
     this.#version++;
     for (const over of this.#waiting.splice(0)) over();
     for (const tell of this.#watching) tell();
@@ -154,7 +166,7 @@ export class Disk {
       return [to];
     });
     this.arrived = made;
-    this.#changed();
+    this.told();
     return { made, ...(replaced && { replaced: { canReturn: true } }) };
   }
 
@@ -225,7 +237,7 @@ export class Disk {
     for (const [one] of entries) this.#all.delete(one);
     for (const [one, entry] of entries)
       this.#all.set(next + one.slice(path.length), one === path ? { ...entry, name } : entry);
-    this.#changed();
+    this.told();
     return next;
   }
 
@@ -233,7 +245,7 @@ export class Disk {
     const path = `${folder}/${name}`;
     if (this.#all.has(path)) throw new Error(`${name} is there already`);
     this.add(folder, { name, folder: true, changed: Date.now() });
-    this.#changed();
+    this.told();
     return path;
   }
 
@@ -244,7 +256,7 @@ export class Disk {
       for (const [one] of entries) this.#all.delete(one);
       this.#trash.set(`${id}:${path}`, { id, entries });
     }
-    this.#changed();
+    this.told();
     return { canReturn: true };
   }
 
@@ -265,7 +277,7 @@ export class Disk {
       for (const [path, entry] of entries) this.#all.set(path, entry);
       this.#trash.delete(at);
     }
-    this.#changed();
+    this.told();
   }
 
   emptyTrash(): void {

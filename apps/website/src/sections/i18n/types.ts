@@ -1,3 +1,4 @@
+import type { FilesDemoText } from "../../parts/FilesDemo";
 import type { Faq } from "../../parts/FaqList";
 import type { CoreSlug, LocalizedSlug } from "../../parts/locales";
 import type { Row } from "../../parts/Ways";
@@ -26,7 +27,7 @@ export type LocalizedPageData = {
     picture?: { shows: string; says: string };
   };
   /** The app with the files of two computers, under the lead. */
-  demo?: { says: string; hint: string; hintSmall: string };
+  demo?: FilesDemoText;
   /** Further lists, after the setup. */
   more?: readonly {
     heading: string;

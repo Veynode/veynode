@@ -45,6 +45,11 @@ try {
     /export const isOwnHost = .*/,
     "export const isOwnHost = (_host: string): boolean => false",
   ]);
+  // Where a desktop is drawn around it, that is the computer it is open on: files can be dragged out onto it.
+  await change("data/node.ts", [
+    "() => isOwnHost(location.hostname)",
+    "() => (parent as any).demo?.onOut !== undefined",
+  ]);
   // The policy of the page would also be that of an App put into its frame, so the App has a page of its own (app.html).
   await change("data/apps.ts", [/sandbox: \(url\) =>\n[\s\S]*?: undefined,\n/, 'sandbox: () => "/demo/app",\n']);
   await change(

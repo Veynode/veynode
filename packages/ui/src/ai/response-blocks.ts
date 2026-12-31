@@ -35,6 +35,21 @@ export const responseBlocks = (text: string): Block[] => blocksOf(text, markdown
 /** The same for one with `paths`. */
 export const responseBlocksWithPaths = (text: string): Block[] => blocksOf(text, markdownWithPaths)
 
+/** Separate bodies of one pipe table. Every group is valid Markdown on its own, so only the last one grows. */
+const TABLE_ROWS = 24
+export function tableParts(block: string): string[] | undefined {
+  if (!block.startsWith("|")) return
+  const [head, rule, ...rows] = block.trimEnd().split("\n")
+  // Leave other Markdown and tables with raw HTML to the regular parser. A tag can span multiple rows.
+  if (!head || !rule || block.includes("<") || !/^\|(?:[ \t]*:?-+:?[ \t]*\|)+[ \t]*\r?$/.test(rule)) return
+  if (!head.trimEnd().endsWith("|") || head.includes("\\") || head.split("|").length !== rule.split("|").length) return
+  if (!rows.length || rows.some((line) => !line.startsWith("|"))) return
+  const parts: string[] = []
+  for (let at = 0; at < rows.length; at += TABLE_ROWS)
+    parts.push(`${head}\n${rule}\n${rows.slice(at, at + TABLE_ROWS).join("\n")}`)
+  return parts
+}
+
 const blocksOf = (text: string, parser: typeof markdown): Block[] =>
   withFormulas(text).some
     ? [{ type: "math", value: text }]

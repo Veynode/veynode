@@ -86,6 +86,20 @@ const isNews = (item: TimelineItem) =>
 
 const NONE: TimelineItem[] = []
 
+/** The log may have an unanswered permission on a stopped call or an offline copy. Neither has buttons. */
+export const isAsking = (item: TimelineItem) =>
+  waits(item) && (item.kind !== "tool" || (item.status !== "stopped" && item.status !== "unknown"))
+
+/** A subagent's question is in its parent's row. A question beyond the cut has no row here yet. */
+export function firstQuestion(rows: Row[], cut?: Timeline["cut"]) {
+  for (const { id, item, nested } of rows) {
+    const question = isAsking(item) ? item : nested.find(isAsking)
+    if (question) return { row: id, item: question }
+  }
+  const item = cut?.find(isAsking)
+  return item && { row: undefined, item }
+}
+
 /** The last list of what is in a call, beside a picture or before words: the same one again while nothing in it changed. */
 const lists = new WeakMap<TimelineItem, TimelineItem[]>()
 function listOf<T extends TimelineItem>(call: TimelineItem, now: T[]): T[] {
@@ -98,7 +112,7 @@ function listOf<T extends TimelineItem>(call: TimelineItem, now: T[]): T[] {
 /** A step of the work that is not for itself: no App or workflow, no plan to agree to, nothing that waits for the person. */
 function stepIn({ item, nested }: Row): Step | undefined {
   if (item.kind === "thought") return { item, nested }
-  if (item.kind !== "tool" || item.app || item.workflow || item.card || waits(item) || nested.some(waits))
+  if (item.kind !== "tool" || item.app || item.workflow || item.card || isAsking(item) || nested.some(isAsking))
     return undefined
   return item.toolKind === "switch_mode" && textOf(item) !== "" ? undefined : { item, nested }
 }
@@ -194,7 +208,7 @@ function airAbove({ item, time, joins }: Row, before: Row | undefined): number {
 }
 
 /** The agent does nothing until it is answered. What the person does by hand, or is asked to give, is beside its work. */
-const holdsUp = (item: TimelineItem) => item.kind !== "takeover" && item.kind !== "secret" && waits(item)
+const holdsUp = (item: TimelineItem) => item.kind !== "takeover" && item.kind !== "secret" && isAsking(item)
 
 /** Whether an item shows by itself that work goes on. */
 const busy = (item: TimelineItem | undefined) =>
@@ -204,14 +218,14 @@ const busy = (item: TimelineItem | undefined) =>
 
 /** The agent works, and nothing says so: nothing that it does runs, and it does not wait for an answer. */
 export const isStill = ({ running, items, cut }: Timeline, end: Row | undefined): boolean =>
-  running && !(end?.steps?.some(runs) ?? busy(end?.item)) && ![...items, ...(cut ?? [])].some(holdsUp)
+  !cut && running && !(end?.steps?.some(runs) ?? busy(end?.item)) && !items.some(holdsUp)
 
 /**
  * Whether nothing came yet of what the agent was asked, or asked anew. What it was told while it worked is only one more
  * thing it knows: that is not waited for.
  */
-export function isUnanswered({ running, items }: Timeline): boolean {
-  if (!running) return false
+export function isUnanswered({ running, items, cut }: Timeline): boolean {
+  if (!running || cut) return false
   const newest = items.findLast(({ kind }) => kind !== "setup")
   if (newest?.kind === "notice") return newest.past === true
   if (newest?.kind !== "prompt") return false
@@ -222,9 +236,8 @@ export function isUnanswered({ running, items }: Timeline): boolean {
 
 /** It asked the person something, and does not any more: its card went, and a line or two is in its place. */
 const hasAsked = (item: TimelineItem) => {
-  if (item.kind === "tool")
-    return item.ask !== undefined && (!waits(item) || item.status === "stopped" || item.status === "unknown")
-  return (item.kind === "question" || item.kind === "takeover" || item.kind === "secret") && !waits(item)
+  if (item.kind === "tool") return item.ask !== undefined && !isAsking(item)
+  return (item.kind === "question" || item.kind === "takeover" || item.kind === "secret") && !isAsking(item)
 }
 
 /**
@@ -245,7 +258,9 @@ export function roomHeldFor({ items, cut }: Timeline): { turn?: string | undefin
 
 /** The rows of a session: its own items, with those of its subagents under the calls that started them. */
 export function rowsOf(timeline: Timeline): Row[] {
-  const { items, running, earlier } = timeline
+  const { items, earlier } = timeline
+  // Activity beyond a cut does not belong to the last turn of this part of the log.
+  const running = timeline.running && !timeline.cut
   const byId = new Map(items.map((item) => [item.id, item]))
   const asked = new Set(items.flatMap((item) => (item.kind === "question" && item.toolCallId ? [item.toolCallId] : [])))
   const nested = new Map<string, TimelineItem[]>()

@@ -52,6 +52,18 @@ test("nothing in a part is about something before it", () => {
   expect(startsOf(events)).toEqual([10, 2, 1]);
 });
 
+test("a retry stays with the failure it changes", () => {
+  const entries = log(
+    prompt("Go"),
+    say("a"),
+    { type: "error", message: "Offline" },
+    { type: "prompt", again: true, content: [] },
+    say("Done"),
+    end,
+  );
+  expect(startsOf(entries)).not.toContain(4);
+});
+
 test("what runs or waits in a turn that goes on is in its part, as its end is to come", () => {
   const before = [prompt("Go"), ...done("before"), end, prompt("On")];
   const running = call({ toolCallId: "t", title: "Build", status: "in_progress" }, "tool_call");
@@ -65,6 +77,35 @@ test("what runs or waits in a turn that goes on is in its part, as its end is to
 /** So many turns of three entries, more than what is given at once. */
 const turns = Array.from({ length: 500 }, (_, i) => [prompt(`${i}`), ...done(`t${i}`), end]).flat();
 const long = log(...turns);
+
+test("a distant hit can omit whole turns and resume from the first missing prompt", () => {
+  const part = logAfter(long, { after: 0, from: 1, windowed: true });
+  expect(part.gap).toMatchObject({ from: { seq: 601 }, until: { seq: 1401 } });
+  const all = part.events.slice(0, 600);
+  for (let next: number | undefined = part.gap!.from.seq; next !== undefined;) {
+    const page = logFrom(long, next);
+    all.push(...page.events);
+    next = page.later?.seq;
+  }
+  expect(all).toEqual(logAfter(long, { after: 0, from: 1 }).events);
+  expect(part.events.slice(600)).toEqual(logAfter(long, { after: 0 }).events);
+  expect(logAfter(long, { after: 0, from: 1300, windowed: true }).gap).toBeUndefined();
+});
+
+test("a branch beside the hit stays there and an outstanding takeover stays in the live part", () => {
+  const history = log(
+    { type: "branch", sessionId: "a", title: "Earlier" },
+    ...turns.slice(0, 1300),
+    prompt("Continue"),
+    { type: "takeover", requestId: "r", takeover: { task: "Sign in", reason: "", until: "" } },
+    end,
+    ...turns.slice(1300),
+  );
+  const { events, gap } = logAfter(history, { after: 0, from: 1, windowed: true });
+  expect(gap).toMatchObject({ from: { seq: 602 }, until: { seq: 1302 } });
+  expect(events[0]?.type).toBe("branch");
+  expect(events.some(({ type }) => type === "takeover")).toBe(true);
+});
 
 test("a page gets the end of a long log, then what is before it, and nothing twice", () => {
   const { events, earlier } = logAfter(long, { after: 0 });

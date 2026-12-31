@@ -3,14 +3,15 @@ import type { ReadingPlace, Timeline } from "@veynode/chat/log"
 type Position = NonNullable<ReadingPlace["defaultPosition"]>
 
 /** `seq`: it is where the reader wants to go, and not where they were. */
-const places = new Map<string, Position & { seq?: number }>()
+type Place = Position & { seq?: number }
+const places = new Map<string, Place>()
 const away = new Set<string>()
 
 /** Whether the reader is not at the end of a session, or was not when they left it: what they read there stays. */
 export const isFurtherUp = (sessionId: string): boolean => away.has(sessionId) || places.has(sessionId)
 
 /** Where the reader came to rest last in a session. Undefined: at its end. */
-export const placeOf = (sessionId: string): ReadingPlace["defaultPosition"] => places.get(sessionId)
+export const placeOf = (sessionId: string): Place | undefined => places.get(sessionId)
 
 /**
  * Where the reader was in a session that is not at its end, for its transcript: a page goes when the person opens

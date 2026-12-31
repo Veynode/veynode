@@ -1,7 +1,7 @@
 import { cjk } from "@streamdown/cjk"
 import { cn } from "cn"
 import { type ComponentProps, createContext, memo, type ReactNode, use, useRef } from "react"
-import { type ControlsConfig, Streamdown } from "streamdown/core"
+import { Block, type BlockProps, type ControlsConfig, Streamdown } from "streamdown/core"
 
 import { codeHighlighter } from "../diff/highlight"
 import { boldLinks } from "./bold-links"
@@ -10,7 +10,7 @@ import { withFormulas } from "./formulas"
 import { hrefOf } from "./harden"
 import { withoutOpenPath } from "./paths"
 import { rehypePlugins } from "./raw-html"
-import { pictureName, remarkPlugins, remarkPluginsWithPaths } from "./response-blocks"
+import { pictureName, remarkPlugins, remarkPluginsWithPaths, tableParts } from "./response-blocks"
 import { ResponseCell, ResponseHead, ResponseTable } from "./response-table"
 import { useFreshWords } from "./use-fresh-words"
 import { useMath } from "./use-math"
@@ -60,6 +60,24 @@ const components = {
   td: ResponseCell,
 }
 
+const body = ({ children }: ComponentProps<"table">) => children
+const skipHead = () => null
+
+/** Keep the table, its column widths, selection and scroll position while Streamdown reuses completed groups. */
+function ResponseBlock(props: BlockProps) {
+  const parts = tableParts(props.content)
+  if (!parts) return <Block {...props} />
+  const first = { ...props.components, table: body }
+  const more = { ...first, thead: skipHead }
+  return (
+    <ResponseTable>
+      {parts.map((content, i) => (
+        <Block key={i} {...props} components={i === 0 ? first : more} content={content} />
+      ))}
+    </ResponseTable>
+  )
+}
+
 export type MessageResponseProps = {
   /** Markdown, whole or as far as it has come. */
   children: string
@@ -98,6 +116,7 @@ export const MessageResponse = memo(
         <Streamdown
           // Not "static" at the end: that draws all of it anew, a little apart from where it was.
           mode="streaming"
+          BlockComponent={ResponseBlock}
           parseIncompleteMarkdown={streaming}
           isAnimating={streaming}
           plugins={plugins}

@@ -606,7 +606,12 @@ export type SessionEvent = { seq: number; until?: number; at: number } & Session
  * Part of a log that can be put together by itself: no entry after it is about something in it, and none in it about
  * something before it. `earlier`: there is more before it.
  */
-export type LogPart = { events: SessionEvent[]; earlier?: Earlier | undefined };
+export type LogPart = {
+  events: SessionEvent[];
+  earlier?: Earlier | undefined;
+  /** Only for a windowed open. The entries from `from` up to but not including `until` are omitted. */
+  gap?: { from: Earlier; until: Earlier } | undefined;
+};
 /** The same after what a page has. `later`: there is more after it, which begins with that. */
 export type LaterPart = { events: SessionEvent[]; later?: Earlier | undefined };
 

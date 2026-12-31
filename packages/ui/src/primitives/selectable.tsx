@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import { type CSSProperties, type ReactNode, type RefObject, useRef } from "react"
+import { type CSSProperties, type ReactNode, type RefObject, useLayoutEffect, useRef } from "react"
 import { createPortal } from "react-dom"
 
 import { useMediaQuery } from "../hooks/use-mobile"
@@ -40,6 +40,12 @@ export function SelectedText<What>({ box, read, onAdd, onAside, inset, seat }: S
       to(selected.what, selected.text)
     })
   const place = selected && isTouched ? seat?.() : undefined
+  // A :has() on the frame makes the browser revisit the whole transcript on each keystroke.
+  useLayoutEffect(() => {
+    if (!place) return
+    place.setAttribute("data-selection-seat", "")
+    return () => place.removeAttribute("data-selection-seat")
+  }, [place])
   const bar = selected && (
     <SelectionBar
       at={selected.at}

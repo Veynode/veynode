@@ -410,7 +410,7 @@ function SessionTalk({
   ...talk
 }: { sessionId: string } & Omit<
   ComponentProps<typeof Talk>,
-  "timeline" | "readable" | "history" | "onEarlier" | "onLater" | "onToEnd" | "earlierComes" | "inline"
+  "timeline" | "readable" | "history" | "onEarlier" | "onLater" | "onToEnd" | "onReadAt" | "earlierComes" | "inline"
 >) {
   const {
     timeline: written,
@@ -466,6 +466,7 @@ function SessionTalk({
             onEarlier={(around, isClose) => void node.readEarlier(sessionId, around, isClose)}
             onLater={(around) => void node.readLater(sessionId, around)}
             onToEnd={() => node.toEnd(sessionId)}
+            onReadAt={(seq) => node.readAt(sessionId, seq)}
             earlierComes={view.status === "online"}
             watched={watched}
             drawWatched={drawWatched}

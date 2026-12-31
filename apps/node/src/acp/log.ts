@@ -135,6 +135,14 @@ export class Log {
     return first;
   }
 
+  /** Even what outlives a turn must not disappear in a gap between two parts of the log. */
+  get pending(): number {
+    let first = Infinity;
+    for (const id of this.#running) first = Math.min(first, this.#begun.get(id)!);
+    for (const i of this.#open.values()) first = Math.min(first, i);
+    return first;
+  }
+
   /** Whether a call goes on. What the log has of such a one goes to a page as it is. */
   isRunning(toolCallId: string): boolean {
     return this.#running.has(toolCallId);
@@ -297,8 +305,8 @@ export class Log {
     if (call) this.#takeCall(i, call);
     switch (event.type) {
       case "prompt":
-        // What a command printed may be one of its own, and goes to the one before.
-        if (this.#last !== "prompt") this.#mark(i, "start");
+        // A retry marks the previous failure as past. A command's output can belong to the preceding prompt.
+        if (!event.again && this.#last !== "prompt") this.#mark(i, "start");
         this.#last = "prompt";
         for (const block of event.content) if (block.type === "image") this.#takePicture(i, block.data);
         break;

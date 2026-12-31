@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { diagramsIn, responseBlocks } from "./response-blocks"
+import { diagramsIn, responseBlocks, tableParts } from "./response-blocks"
 
 const kinds = (markdown: string) => responseBlocks(markdown).map(({ type }) => type)
 
@@ -16,6 +16,30 @@ test("the blocks of an answer", () => {
 
 test("bold next to Chinese punctuation is bold", () => {
   expect(JSON.stringify(responseBlocks("**消息。**列表"))).toContain('"strong"')
+})
+
+test("a growing pipe table keeps completed groups, cells and column alignment", () => {
+  const rows = Array.from({ length: 65 }, (_, i) => `| **Row ${i}** | a\\|b | ${i} |`)
+  const text = ["| Item | Note | Count |", "| :--- | :---: | ---: |", ...rows].join("\n")
+  const parts = tableParts(text)!
+  expect(parts.length).toBeGreaterThan(1)
+  expect(tableParts(text + "\n| Next")?.[0]).toBe(parts[0])
+  const table = (part: string) => {
+    const [block] = responseBlocks(part)
+    if (block?.type !== "table") throw Error("Expected a table")
+    return block
+  }
+  const whole = table(text)
+  const groups = parts.map(table)
+  for (const group of groups) expect(group.align).toEqual(whole.align)
+  const cells = (value: unknown) => JSON.stringify(value, (key, item) => (key === "position" ? undefined : item))
+  expect(cells(groups.flatMap(({ children }, i) => children.slice(i === 0 ? 0 : 1)))).toEqual(cells(whole.children))
+})
+
+test("leave mixed Markdown, mismatched columns and raw HTML to the full parser", () => {
+  expect(tableParts("| a |\n| --- |\n| b |\n\nMore")).toBeUndefined()
+  expect(tableParts("| a | b |\n| --- |\n| c |")).toBeUndefined()
+  expect(tableParts("| a |\n| --- |\n| <b> |\n| </b> |")).toBeUndefined()
 })
 
 test("code without the empty lines that are not drawn", () => {

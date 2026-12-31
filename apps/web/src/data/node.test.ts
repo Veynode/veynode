@@ -1205,6 +1205,93 @@ test("what was read of a beginning stays when a session was opened twice meanwhi
   place.onAtEndChange?.(true)
 })
 
+test("a search can find an answer before the page has drawn it", async () => {
+  const { store, sockets } = setup()
+  store.subscribeSession("s", () => {})
+  const [socket] = sockets
+  socket!.hello()
+  socket!.say({ id: 1, result: { state, events: texts(1, 1) } })
+  await settled()
+  store.seesEnd("s", false)
+  socket!.say({ event: "log", sessionId: "s", entries: texts(2, 1) })
+  expect(store.hasEntry("s", 2)).toBe(false)
+  expect(await store.readAt("s", 2)).toBe(true)
+  expect(seqsOf(store)).toEqual([1, 2])
+  expect(socket!.sent).toHaveLength(1)
+})
+
+test("a search for a prompt with its own id still bounds a long log from an older node", async () => {
+  const { store, sockets } = setup()
+  store.subscribeSession("s", () => {})
+  const [socket] = sockets
+  socket!.hello()
+  socket!.say({ id: 1, result: { state, events: texts(6001, 1), earlier: earlier(6001) } })
+  await settled()
+  const prompt: SessionEvent = { type: "prompt", id: "sent", seq: 1, at: 1, content: [{ type: "text", text: "Go" }] }
+  const hit = store.readAt("s", 1)
+  socket!.say({ id: 2, result: { state, events: [prompt, ...texts(2, 6000)] } })
+  expect(await hit).toBe(true)
+  const { timeline } = store.session("s")
+  expect(opensAt("s", timeline)?.key).toBe("sent")
+  expect(timeline.items).toHaveLength(5000)
+  expect(timeline.later).toBe(5001)
+  readingPlace("s").onPositionChange?.(undefined)
+})
+
+test("a search reads on from a gap, and can jump to a later window", async () => {
+  const { store, sockets } = setup()
+  store.subscribeSession("s", () => {})
+  const socket = () => sockets.at(-1)!
+  const turn = (seq: number): SessionEvent[] => [
+    { type: "prompt", id: `p${seq}`, seq, at: seq, content: [{ type: "text", text: "Go" }] },
+    ...texts(seq + 1, 8),
+    { type: "turn_end", seq: seq + 9, at: seq + 9, stopReason: "end_turn" },
+  ]
+  const last = { state, events: turn(9001), earlier: earlier(9001) }
+  socket().hello()
+  socket().say({ id: 1, result: last })
+  await settled()
+  const jump = async (from: number, disconnect = false) => {
+    const hit = store.readAt("s", from)
+    if (disconnect) {
+      socket().onclose?.({ code: 1006 })
+      store.hurry()
+      socket().hello()
+      await settled()
+    }
+    const { id, params } = socket().sent.at(-1)!
+    expect(params).toMatchObject({ after: 0, from, windowed: true })
+    socket().say({
+      id,
+      result: {
+        state,
+        events: [...turn(from), ...last.events],
+        earlier: earlier(from),
+        gap: { from: earlier(from + 10), until: earlier(9001) },
+      },
+    })
+    expect(await hit).toBe(true)
+    expect(seqsOf(store)[0]).toBe(from)
+    expect(store.hasEntry("s", from + 10)).toBe(false)
+    expect(store.session("s").timeline.cut?.[0]?.id).toBe("p9001")
+  }
+  await jump(10)
+  const more = store.readLater("s")
+  expect(socket().sent.at(-1)).toMatchObject({ method: "session/later", params: { from: 20 } })
+  socket().say({ id: 3, result: { events: turn(20), later: earlier(30) } })
+  await more
+  expect(seqsOf(store).at(-1)).toBe(28)
+  await jump(100, true)
+  const end = store.toEnd("s")
+  const { id, params } = socket().sent.at(-1)!
+  expect(params).toEqual({ sessionId: "s", after: 0 })
+  socket().say({ id, result: last })
+  await end
+  expect(seqsOf(store)[0]).toBe(9001)
+  expect(store.session("s").timeline.cut).toBeUndefined()
+  readingPlace("s").onPositionChange?.(undefined)
+})
+
 test("a session opens at an entry far up, and one that is open reads up to there", async () => {
   const { store, sockets } = setup()
   const [seq, further] = [700, 90]
@@ -1593,6 +1680,28 @@ test("what an agent writes out of the reader's sight waits a little, a question 
     await settled()
     expect(textOf(store)).toHaveLength(12)
     stop()
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+test("a chat that follows the end does not make another one draw words out of sight", async () => {
+  jest.useFakeTimers()
+  try {
+    const { store, sockets } = setup()
+    store.subscribeSession("s", () => {})
+    store.subscribeSession("other", () => {})
+    const [socket] = sockets
+    socket!.hello(PROTOCOL_VERSION, [session, { ...session, id: "other" }])
+    for (const { id } of socket!.sent) socket!.say({ id, result: { state, events: [say(1, "a")] } })
+    await settled()
+    store.seesEnd("s", false)
+    for (const sessionId of ["s", "other"]) socket!.say({ event: "log", sessionId, entries: [say(2, "b")] })
+    jest.advanceTimersByTime(1)
+    expect(store.session("other").timeline.seq).toBe(2)
+    expect(textOf(store)).toEqual(["a"])
+    jest.advanceTimersByTime(3000)
+    expect(textOf(store)).toEqual(["ab"])
   } finally {
     jest.useRealTimers()
   }

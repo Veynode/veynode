@@ -361,6 +361,7 @@ const requestSchemas = {
    * are without their long texts (`left-out.ts`), and say so with `_meta.veynode.more`. The larger pictures are there by
    * their names (`pictures.ts`).
    * `from`: where the reader is, further up. The part then begins no later than with that entry.
+   * `windowed`: the reader can fetch intervening turns with `session/later` when jumping to an old message.
    * `at`: when the entry `after` was. A log without one of then was put back to a day before, and went on: all of it is
    * new.
    */
@@ -369,6 +370,7 @@ const requestSchemas = {
     after: z.number().int().min(0),
     at: z.number().optional(),
     from: z.number().int().optional(),
+    windowed: z.literal(true).optional(),
   }),
   /** The part of the log before an entry that began one: the `seq` of its `earlier`. */
   "session/earlier": z.object({ sessionId, before: z.number().int() }),

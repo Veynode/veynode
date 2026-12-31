@@ -63,9 +63,11 @@ const NO_CHECK = /^(.+?) is temporarily unavailable.*auto mode cannot determine 
  */
 export function uncheckedIn(
   why: string | undefined,
-  text: string,
+  read: () => string,
 ): Omit<NoticeItem, "id" | "seq" | "kind"> | undefined {
-  const [words, model] = (why === UNCHECKED && NO_CHECK.exec(text)) || []
+  if (why !== UNCHECKED) return undefined
+  const text = read().trim()
+  const [words, model] = NO_CHECK.exec(text) ?? []
   if (words === undefined) return undefined
   return {
     tone: "waiting",

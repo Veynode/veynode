@@ -20,15 +20,56 @@ const TIMES = 5;
 const FEW = 16;
 
 /** What a page that has the log up to `after` gets: no more than it needs. */
-export function logAfter(log: Log, { after, at, from }: Omit<Params<"session/open">, "sessionId">): LogPart {
+export function logAfter(log: Log, { after, at, from, windowed }: Omit<Params<"session/open">, "sessionId">): LogPart {
   // The log of a computer that was put back to a day before is another one: shorter, or with other entries since then.
   const isOther = after > log.seq || (at !== undefined && !log.hasTime(at));
   const known = isOther ? 0 : after;
   const start = partStart(log, { from });
   const earlier = earlierThan(log, start);
+  if (windowed && after === 0 && from !== undefined) {
+    const gap = gapAfter(log, start, from);
+    if (gap) {
+      const first = joined(outline([...log.entries(start, gap.from)], 0));
+      const last = joined(outline([...log.entries(gap.until)], 0));
+      return {
+        events: [...first, ...last],
+        earlier,
+        gap: { from: earlierThan(log, gap.from)!, until: earlierThan(log, gap.until)! },
+      };
+    }
+  }
   // It goes on where the page is.
   if (!earlier || earlier.seq <= known + 1) return { events: joined(newsAfter(log, known)) };
   return { events: joined(outline([...log.entries(start)], 0)), earlier };
+}
+
+/**
+ * An old search hit and the live end. Skip only whole turns between independent page boundaries. As in partStart,
+ * count entries that will be sent together once. A move can change earlier rows, and the last App may still be shown.
+ */
+function gapAfter(log: Log, start: number, target: number): { from: number; until: number } | undefined {
+  if (log.length - start <= 2 * PART) return;
+  let first = start;
+  for (let sent = 0; first < log.length && sent < PART; first++) if (!log.is(first, "more")) sent++;
+  let about = log.pending;
+  let until: number | undefined;
+  let from: number | undefined;
+  let count = 0;
+  for (let i = log.length - 1; i >= first && log.seqOf(i) > target; i--) {
+    about = Math.min(about, log.reachOf(i));
+    if (!log.is(i, "more")) count++;
+    if (log.is(i, "moved") || log.is(i, "branch") || log.is(i, "app")) {
+      if (from !== undefined) break; // Already in the part around the hit.
+      until = undefined;
+    }
+    if (count < PART || about < i || !log.is(i, "start") || !log.is(i, "prompt")) continue;
+    if (!log.is(i - 1, "turn_end") && !log.is(i - 1, "error")) continue;
+    if (until === undefined) {
+      until = i;
+      count = 0;
+    } else from = i;
+  }
+  return from !== undefined && until !== undefined && from < until ? { from, until } : undefined;
 }
 
 /** What `outline` has of all after `after`. Of what is before that only what it goes by is read. */

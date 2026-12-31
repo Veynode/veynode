@@ -1,6 +1,16 @@
 import { expect, test } from "bun:test"
 
-import { fileId, isStill, isUnanswered, openedIn, roomHeldFor, rowsOf, withWatched } from "./rows"
+import {
+  fileId,
+  firstQuestion,
+  isAsking,
+  isStill,
+  isUnanswered,
+  openedIn,
+  roomHeldFor,
+  rowsOf,
+  withWatched,
+} from "./rows"
 import type { Timeline, TimelineItem } from "./timeline"
 
 const HOUR = 60 * 60 * 1000
@@ -28,6 +38,48 @@ test("that list is the same one until something in it changes", () => {
 test("a question is in the place of the call that asks it", () => {
   const rows = read([tool("t"), item("q", { kind: "question", toolCallId: "t" })])
   expect(rows.map(({ id }) => id)).toEqual(["q"])
+})
+
+test("an unanswered permission is actionable only where the call can show its answers", () => {
+  const ask = { requestId: "r", options: [] }
+  const pending = (status: string) => tool("child", { status, ask, parent: "agent" })
+  expect(["running", "unknown", "stopped"].map((status) => isAsking(pending(status)))).toEqual([true, false, false])
+  const row = (status: string) => read([tool("agent"), pending(status), tool("other")])[0]!
+  expect(row("running").nested.some(isAsking)).toBe(true)
+  expect(row("unknown").steps).toHaveLength(2)
+  expect(isAsking(tool("app", { status: "running", outlives: true, ask }))).toBe(true)
+})
+
+test("the next pending question can be in the same row, in a later one, or beyond the cut", () => {
+  const ask = { requestId: "r", options: [] }
+  const first = tool("one", { parent: "agent", status: "running", ask })
+  const second = item("two", { parent: "agent", kind: "question" })
+  const third = item("three", { kind: "question" })
+  const find = (...items: TimelineItem[]) => firstQuestion(read([tool("agent"), ...items, third]))
+  expect(find(first, second)).toEqual({ row: "agent", item: first })
+  expect(find(tool("one", { parent: "agent", ask: { ...ask, answer: "allowed" } }), second)).toEqual({
+    row: "agent",
+    item: second,
+  })
+  expect(find()).toEqual({ row: "three", item: third })
+  expect(firstQuestion([], [first])).toEqual({ row: undefined, item: first })
+  expect(firstQuestion([], [tool("off", { status: "unknown", ask })])).toBeUndefined()
+})
+
+test("work beyond a cut does not make the last visible turn live or unanswered", () => {
+  const timeline = {
+    seq: 900,
+    running: true,
+    items: [prompt("1"), item("reply", { turnEndedAt: 7 })],
+    cut: [item("live")],
+  } as Timeline
+  const rows = rowsOf(timeline)
+  expect(rows.some(({ running, live }) => running || live)).toBe(false)
+  expect(isStill(timeline, rows.at(-1))).toBe(false)
+  expect(isUnanswered({ ...timeline, items: [prompt("1")] })).toBe(false)
+  const last = { ...timeline, items: [item("live")], cut: undefined }
+  expect(rowsOf(last).at(-1)?.live).toBe(true)
+  expect(isStill(last, rowsOf(last).at(-1))).toBe(true)
 })
 
 test("a card about Veynode itself stays by itself between the steps, also once it is answered", () => {

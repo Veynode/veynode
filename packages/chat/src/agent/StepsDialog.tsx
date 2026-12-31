@@ -20,7 +20,7 @@ import { thoughtFor } from "../parts/ThinkingLine"
 import { AgentRow, type AgentRowProps, Nested, secondsOf } from "./AgentRow"
 import { LoneChange } from "./FileChange"
 import { RowContexts, type RowParts } from "./RowContexts"
-import { type OpenedLine, openedIn, rowsOf } from "./rows"
+import { isAsking, type OpenedLine, openedIn, rowsOf } from "./rows"
 import { fileName, Line, useRunWords } from "./StepRun"
 import {
   editIn,
@@ -36,8 +36,8 @@ import {
 } from "./steps"
 import { OpenSubagent } from "./subagent"
 import { ThinkingContext } from "./thinking"
-import { atRest, isWorkflow, type Timeline, type ToolItem, waits, type WorkflowItem } from "./timeline"
-import { commandOf, editAt, isAsking, outcomeOf, ToolDetails } from "./ToolStep"
+import { atRest, isWorkflow, type Timeline, type ToolItem, type WorkflowItem } from "./timeline"
+import { commandOf, editAt, outcomeOf, ToolDetails } from "./ToolStep"
 import { useWhole } from "./whole"
 import { amount, counted, TasksContext, useStanding } from "./workflow"
 import { WorkflowAgents } from "./WorkflowAgents"
@@ -68,7 +68,7 @@ export function StepsDialog({ timeline, line, tasks, missing, onAsked, ...parts 
   const opened = now ?? before
   if (!opened) return missing
   const { cwd, onAnswer, onPicture, ...drawn } = parts
-  const asked = timeline.items.some(waits) ? onAsked : undefined
+  const asked = timeline.items.some(isAsking) ? onAsked : undefined
   const workflow = opened.steps.map(({ item }) => item).find(isWorkflow)
   return (
     <RowContexts items={timeline.items} {...drawn}>

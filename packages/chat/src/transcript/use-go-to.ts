@@ -71,7 +71,7 @@ export function useGoTo({ area, list, align = "start" }: GoToOptions) {
       clearTimeout(timer)
       leave()
     }
-    const go = (id: string, placeIn: PlaceInRow) => {
+    const go = (id: string, placeIn: (row: HTMLElement) => Range | Element | undefined | null, alignRow = align) => {
       stop()
       const view = area.current
       if (!view) return
@@ -80,13 +80,14 @@ export function useGoTo({ area, list, align = "start" }: GoToOptions) {
       leave = () => {
         for (const act of acts) view.removeEventListener(act, stop, { capture: true })
       }
-      const bring = (el: Element, at: { top: number; bottom: number }, isRow: boolean) => {
+      const bring = (el: Element, at: { top: number; bottom: number }, part: "row" | "text" | "foot") => {
         const seen = uncovered(view)
         // Of a row that is higher than the view its top is enough.
-        if (at.top >= seen.top && (isRow ? at.top < seen.bottom - AIR : at.bottom <= seen.bottom)) return
-        const to = seen.top + (isRow ? AIR : (seen.bottom - seen.top) / 3)
+        if (at.top >= seen.top && (part === "row" ? at.top < seen.bottom - AIR : at.bottom <= seen.bottom)) return
+        const to =
+          part === "foot" ? seen.bottom - AIR : seen.top + (part === "row" ? AIR : (seen.bottom - seen.top) / 3)
         const before = view.scrollTop
-        list.current?.hold(el, at.top - to)
+        list.current?.hold(el, (part === "foot" ? at.bottom : at.top) - to)
         // At an end of the talk it cannot go so far, and stays where it is then. A reader who was there goes on with it.
         list.current?.hold(view.scrollTop === before ? null : el)
       }
@@ -97,11 +98,11 @@ export function useGoTo({ area, list, align = "start" }: GoToOptions) {
       const look = () => {
         // Not the one that the list may draw out of sight, to know how high it is.
         const row = view.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]:not(${DRAWN_AHEAD})`)
-        const place = row ? placeIn(row) : undefined
-        const el = place?.startContainer.parentElement
+        const place = row && placeIn(row)
+        const el = place instanceof Range ? place.startContainer.parentElement : place
         if (row && place && el) {
-          showInBoxes(place, row)
-          bring(el, place.getBoundingClientRect(), false)
+          if (place instanceof Range) showInBoxes(place, row)
+          bring(el, place.getBoundingClientRect(), place instanceof Range ? "text" : "foot")
           if (!isThere) until = performance.now() + SETTLED
           isThere = true
           if (performance.now() < until) timer = window.setTimeout(look, AGAIN)
@@ -109,9 +110,9 @@ export function useGoTo({ area, list, align = "start" }: GoToOptions) {
           return
         }
         if (row) {
-          if (!isAtRow) bring(row, row.getBoundingClientRect(), true)
+          if (!isAtRow) bring(row, row.getBoundingClientRect(), "row")
         } else if (performance.now() - askedAt > AGAIN) {
-          list.current?.scrollTo(id, { align })
+          list.current?.scrollTo(id, { align: alignRow })
           askedAt = performance.now()
         }
         isAtRow = row !== null

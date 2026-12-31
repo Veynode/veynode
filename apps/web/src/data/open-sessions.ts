@@ -27,7 +27,7 @@ import {
 import { blocksOf, promptsIn, without } from "./coming"
 import type { KeptTalks } from "./kept-talks"
 import { Disconnected, isHidden } from "./link"
-import { isFurtherUp, openAt, placeOf } from "./reading"
+import { isFurtherUp, openAt, opensAt, placeOf } from "./reading"
 import { awake, EMPTY_STATE, notLoaded, type SessionView, UNSEEN_MS } from "./session-view"
 
 /**
@@ -72,6 +72,8 @@ type Opened = {
   listeners: Set<Listener>
   /** Entries on their way into the view. */
   entries: SessionEvent[]
+  /** Each chat waits for its own batch, even while another one draws at once. */
+  drawing?: { timer: ReturnType<typeof setTimeout>; wait: number }
   /** Its end is more than a view away from the reader. */
   outOfSight: boolean
   /** The node answered `session/open` on this connection: before that, entries only wait. */
@@ -145,10 +147,10 @@ const isToRead = (sessionId: string, { view: { timeline }, most }: Opened): bool
 const staysUp = (sessionId: string, { goingToEnd }: Opened): boolean => goingToEnd === 0 && isFurtherUp(sessionId)
 
 /** What stays of these items for a reader who is at one of them: where that begins, or before the first, and ends. */
-function around(items: Timeline["items"], sessionId: string, opened: Opened): { from: number; to: number } | undefined {
+function around(timeline: Timeline, sessionId: string, opened: Opened): { from: number; to: number } | undefined {
   const rows = opened.around?.()
-  const indexOf = (key: string | number | undefined) => items.findIndex(({ id }) => id === key)
-  const at = indexOf(rows?.reader ?? placeOf(sessionId)?.key)
+  const indexOf = (key: string | number | undefined) => timeline.items.findIndex(({ id }) => id === key)
+  const at = indexOf(rows?.reader ?? opensAt(sessionId, timeline)?.key)
   // Where nobody knows where they are, what they see could be left out.
   if (at < 0) return undefined
   const first = indexOf(rows?.first)
@@ -162,7 +164,7 @@ function inBounds(sessionId: string, opened: Opened, timeline: Timeline): Timeli
   const { items } = timeline
   const most = mostOf(opened)
   if (items.length <= most || !staysUp(sessionId, opened)) return timeline
-  const end = Math.max(most, around(items, sessionId, opened)?.to ?? Infinity)
+  const end = Math.max(most, around(timeline, sessionId, opened)?.to ?? Infinity)
   return items.length > end ? cutAfter(timeline, end) : timeline
 }
 
@@ -190,8 +192,6 @@ export class OpenSessions {
   #opened = new Map<string, Opened>()
   /** The answers on their way, by question. */
   readonly #given = new Map<string, Given>()
-  /** When it draws next: `wait` is how long that was to be. */
-  #drawing?: { timer: ReturnType<typeof setTimeout>; wait: number } | undefined
   /** Nobody sees the page: when it does without what is said, or that it does. */
   #rest?: ReturnType<typeof setTimeout> | "rests" | undefined
 
@@ -263,7 +263,7 @@ export class OpenSessions {
     const start = opened?.view.timeline.earlier?.seq
     if (!opened || start === undefined || opened.wantsEarlier) return
     opened.around = rows ?? opened.around
-    if (!isClose && (around(opened.view.timeline.items, sessionId, opened)?.from ?? -1) >= 0) return
+    if (!isClose && (around(opened.view.timeline, sessionId, opened)?.from ?? -1) >= 0) return
     opened.wantsEarlier = true
     /** The end alone does not fill the page, as where the agent did much and said little. */
     const isShort = !isFurtherUp(sessionId)
@@ -278,7 +278,7 @@ export class OpenSessions {
     opened.view = { ...view, timeline: inBounds(sessionId, opened, timeline) }
     // Or it would be read again without that, and then ask for it again.
     if (isShort && !isFurtherUp(sessionId)) opened.most = Math.max(opened.most, 2 * timeline.items.length)
-    this.#drawNow()
+    this.#drawNow(sessionId)
   }
 
   /** Reads the part of a session's log that was left out after its timeline. */
@@ -293,7 +293,7 @@ export class OpenSessions {
     if (!part || !opened.ready) return
     opened.wantsLater = false
     // What came until then may be in it, and be about what is in it.
-    this.#drawNow()
+    this.#drawNow(sessionId)
     const { view } = opened
     // More was left out meanwhile.
     if (view.timeline.later !== from) return void this.readLater(sessionId)
@@ -305,7 +305,7 @@ export class OpenSessions {
     const { later } = part
     if (later) opened.starts = [later, ...opened.starts.filter(({ seq }) => seq < later.seq)]
     // What is far above them goes, or it would be all of it in the end.
-    const first = items.length > mostOf(opened) ? items[around(items, sessionId, opened)?.from ?? -1] : undefined
+    const first = items.length > mostOf(opened) ? items[around(timeline, sessionId, opened)?.from ?? -1] : undefined
     const start = first && opened.starts.find(({ seq }) => seq <= first.seq)
     if (start && start.seq > startOf(timeline)) {
       timeline = lastPart(timeline, start)
@@ -315,7 +315,7 @@ export class OpenSessions {
     delete opened.base
     // It is no news, however late the reader comes to it.
     opened.view = { ...view, timeline, history: Math.max(view.history, timeline.seq) }
-    this.#drawNow()
+    this.#drawNow(sessionId)
   }
 
   /** Whether somebody looks at it. */
@@ -326,7 +326,7 @@ export class OpenSessions {
   /** Whether this entry is among what was read of its log. */
   hasEntry(sessionId: string, seq: number): boolean {
     const { timeline } = this.view(sessionId)
-    return timeline.seq > 0 && startOf(timeline) <= seq && seq < (timeline.later ?? Infinity)
+    return startOf(timeline) <= seq && seq <= timeline.seq && seq < (timeline.later ?? Infinity)
   }
 
   /**
@@ -336,11 +336,13 @@ export class OpenSessions {
   async readAt(sessionId: string, seq: number): Promise<boolean> {
     this.stay(sessionId)
     const isOpen = this.isOpen(sessionId)
+    const opened = this.#entry(sessionId)
+    // Search on the node can find words still waiting to be drawn here.
+    if (seq > opened.view.timeline.seq && opened.entries.length > 0) this.#drawNow(sessionId)
     const isHere = this.hasEntry(sessionId, seq)
     if (isHere && isOpen) return true
     const takeBack = openAt(sessionId, seq)
     if (isHere) return true
-    const opened = this.#entry(sessionId)
     // The rows that were there last are of another place.
     delete opened.around
     if (!isOpen) {
@@ -379,7 +381,7 @@ export class OpenSessions {
     const opened = this.#opened.get(sessionId)
     if (!opened) return
     opened.outOfSight = !sees
-    if (sees) this.#drawNow()
+    if (sees) this.#drawNow(sessionId)
   }
 
   /** The reader goes to the end: what was left out of it is read first. */
@@ -396,7 +398,7 @@ export class OpenSessions {
 
   /** The reader is at the end: what was left out of it is read. */
   readEnd(sessionId: string): void {
-    if (this.#opened.get(sessionId)?.view.timeline.cut) this.#drawNow()
+    if (this.#opened.get(sessionId)?.view.timeline.cut) this.#drawNow(sessionId)
   }
 
   /** Reads a session that nobody looks at yet. */
@@ -481,7 +483,7 @@ export class OpenSessions {
     const { state } = opened.view
     const bench = { ...state.bench, tabs: change(state.bench.tabs) }
     opened.view = { ...opened.view, state: { ...state, bench } }
-    this.#drawNow()
+    this.#drawNow(sessionId)
   }
 
   /** There is a new connection, on which the node follows none of them yet. */
@@ -504,18 +506,20 @@ export class OpenSessions {
       opened.view = without(opened.view, waits, false)
       this.needs.onPrompts(sessionId, waits)
     }
-    this.#draw()
+    this.#draw(sessionId, opened)
     this.needs.onTabs(sessionId, opened.view.state)
   }
 
   hearLog(sessionId: string, entries: SessionEvent[]): void {
     const opened = this.#opened.get(sessionId)
-    opened?.entries.push(...entries)
+    if (!opened) return
+    opened.entries.push(...entries)
+    if (!opened.ready) return
     // The words have just left the composer, and rise from there.
-    if (entries.some(({ type }) => type === "prompt")) return this.#drawNow()
+    if (entries.some(({ type }) => type === "prompt")) return this.#drawNow(sessionId)
     // A question is told at once, and the end of the turn.
-    const canWait = (opened?.outOfSight || isHidden()) && entries.every(({ type }) => type === "update")
-    this.#draw(canWait ? UNSEEN_MS : 0)
+    const canWait = (opened.outOfSight || isHidden()) && entries.every(({ type }) => type === "update")
+    this.#draw(sessionId, opened, canWait ? UNSEEN_MS : 0)
   }
 
   /** Its log is gone from this entry on: it is read again. */
@@ -537,12 +541,16 @@ export class OpenSessions {
 
   /** It was removed. */
   forget(sessionId: string): void {
+    clearTimeout(this.#opened.get(sessionId)?.drawing?.timer)
     this.#opened.delete(sessionId)
   }
 
   /** Nothing of its computer goes on. */
   end(): void {
-    for (const sessionId of this.#opened.keys()) this.needs.onTabs(sessionId, EMPTY_STATE)
+    for (const [sessionId, opened] of this.#opened) {
+      clearTimeout(opened.drawing?.timer)
+      this.needs.onTabs(sessionId, EMPTY_STATE)
+    }
     this.#opened.clear()
   }
 
@@ -605,10 +613,7 @@ export class OpenSessions {
     if (!rested) clearTimeout(this.#rest)
     this.#rest = undefined
     if (rested && this.needs.canPause()) this.online()
-    if (!this.#drawing) return
-    clearTimeout(this.#drawing.timer)
-    this.#drawing = undefined
-    this.#drawNow()
+    for (const [sessionId, opened] of this.#opened) if (opened.drawing) this.#drawNow(sessionId)
   }
 
   /** Has this browser keep the sessions on the page: a phone closes the pages that nobody looks at. */
@@ -689,11 +694,18 @@ export class OpenSessions {
     opened.ready = false
     opened.entries = []
     const { view, going } = opened
+    const stays = staysUp(sessionId, opened)
+    // A search replaces the old window, also when a connection comes back while the reader is on the way there.
+    const target = stays && opened.from !== undefined && older === undefined ? placeOf(sessionId)?.seq : undefined
     // What a reader sees who is further up stays.
     const starts = [opened.from ?? [], view.timeline.seq > 0 ? startOf(view.timeline) : []].flat()
-    const from = staysUp(sessionId, opened) && starts.length > 0 ? Math.min(...starts) : undefined
+    const from = target ?? (stays && starts.length > 0 ? Math.min(...starts) : undefined)
     // The answer goes on from here, also when this was let go meanwhile.
-    const isWhole = !anew && !isToRead(sessionId, opened) && (from === undefined || from >= startOf(view.timeline))
+    const isWhole =
+      !anew &&
+      target === undefined &&
+      !isToRead(sessionId, opened) &&
+      (from === undefined || from >= startOf(view.timeline))
     const before = isWhole ? view.timeline : emptyTimeline
     try {
       const { state: told, ...part } = await this.needs.request("session/open", {
@@ -701,6 +713,7 @@ export class OpenSessions {
         after: before.seq,
         at: before.at,
         from,
+        ...(target !== undefined && { windowed: true }),
       })
       if (going?.isOver) return
       const state = { ...told, bench: putNewerIn(told.bench) }
@@ -712,7 +725,7 @@ export class OpenSessions {
       const known = now.seq === before.seq ? now : before
       // The reader went up meanwhile, to what this answer does not have.
       const begins = isNew ? (earlier?.seq ?? 1) : startOf(known)
-      const wentUp = now.seq > 0 && startOf(now) < begins && staysUp(sessionId, opened)
+      const wentUp = target === undefined && now.seq > 0 && startOf(now) < begins && staysUp(sessionId, opened)
       const olderStill = isNew ? undefined : goesBack(before, events, opened.strangers)
       if (wentUp || olderStill !== undefined) {
         const last = events.at(-1)
@@ -727,12 +740,13 @@ export class OpenSessions {
       if (isNew) {
         if (older !== undefined && !isIn(all.items, older)) opened.strangers.add(older)
         opened.base = timeline.earlier
-        opened.starts = []
+        opened.starts = part.gap ? [part.gap.from] : []
       } else if (changesBefore(opened.base, known, timeline)) delete opened.base
       // What was left out until now is history.
       const history = anew && !view.timeline.cut ? view.history : timeline.seq
       const { coming } = opened.view
-      const isHere = (id: string) => isIn(all.items, id) || state.queue.some((one) => one.id === id)
+      const isHere = (id: string) =>
+        isIn(all.items, id) || (all.cut !== undefined && isIn(all.cut, id)) || state.queue.some((one) => one.id === id)
       opened.view = without(
         { timeline, coming, state, loaded: true, current: true, readable: true, history },
         isHere,
@@ -752,7 +766,7 @@ export class OpenSessions {
       opened.ready = true
       if (this.#rest === "rests") this.#pause(sessionId)
       // Someone waits for it.
-      this.#drawNow()
+      this.#drawNow(sessionId)
       this.needs.onTabs(sessionId, state)
       if (opened.wantsEarlier) {
         opened.wantsEarlier = false
@@ -770,35 +784,36 @@ export class OpenSessions {
   }
 
   /** Together with what else came at the same time. The node has waited for the words an agent says: see its LiveLog. */
-  #draw(wait = 0): void {
-    if (this.#drawing && this.#drawing.wait <= wait) return
-    clearTimeout(this.#drawing?.timer)
-    const timer = setTimeout(() => {
-      this.#drawing = undefined
-      this.#drawNow()
-    }, wait)
-    this.#drawing = { timer, wait }
+  #draw(sessionId: string, opened: Opened, wait = 0): void {
+    if (opened.drawing && opened.drawing.wait <= wait) return
+    clearTimeout(opened.drawing?.timer)
+    const timer = setTimeout(() => this.#drawNow(sessionId), wait)
+    opened.drawing = { timer, wait }
   }
 
-  #drawNow(): void {
-    for (const [sessionId, opened] of this.#opened) {
-      if (!opened.ready) continue
-      const { view, entries } = opened
-      opened.entries = []
-      const older = goesBack(view.timeline, entries, opened.strangers)
-      if (older !== undefined) {
-        void this.#open(sessionId, opened, true, older)
-        continue
-      }
-      if (entries.length > 0) {
-        const timeline = inBounds(sessionId, opened, extend(view.timeline, entries))
-        if (changesBefore(opened.base, view.timeline, timeline)) delete opened.base
-        const here = promptsIn(entries)
-        opened.view = without({ ...view, timeline }, (id) => here.has(id))
-        if (here.size > 0) this.needs.onPrompts(sessionId, (id) => here.has(id))
-      }
-      for (const listener of opened.listeners) listener()
-      if (opened.listeners.size > 0 && isToRead(sessionId, opened)) void this.#open(sessionId, opened, true)
+  #drawNow(sessionId: string): void {
+    const opened = this.#opened.get(sessionId)
+    if (!opened) return
+    if (opened.drawing) {
+      clearTimeout(opened.drawing.timer)
+      delete opened.drawing
     }
+    if (!opened.ready) return
+    const { view, entries } = opened
+    opened.entries = []
+    const older = goesBack(view.timeline, entries, opened.strangers)
+    if (older !== undefined) {
+      void this.#open(sessionId, opened, true, older)
+      return
+    }
+    if (entries.length > 0) {
+      const timeline = inBounds(sessionId, opened, extend(view.timeline, entries))
+      if (changesBefore(opened.base, view.timeline, timeline)) delete opened.base
+      const here = promptsIn(entries)
+      opened.view = without({ ...view, timeline }, (id) => here.has(id))
+      if (here.size > 0) this.needs.onPrompts(sessionId, (id) => here.has(id))
+    }
+    for (const listener of opened.listeners) listener()
+    if (opened.listeners.size > 0 && isToRead(sessionId, opened)) void this.#open(sessionId, opened, true)
   }
 }

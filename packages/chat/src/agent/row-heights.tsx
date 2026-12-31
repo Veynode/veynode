@@ -14,7 +14,7 @@ import { mentionsIn } from "./mentions"
 import { type Answers, answersOf } from "./option-label"
 import { madeHeight, sentHeight, sizeAt } from "./picture-size"
 import { answeredOf } from "./QuestionCard"
-import { commandOf, isAsking, isBeingAllowed, noteOf } from "./ToolStep"
+import { commandOf, isBeingAllowed, noteOf } from "./ToolStep"
 import type { Field } from "./question-fields"
 import { askedIn, askedOf, stepsOf } from "./question-form"
 import {
@@ -28,9 +28,8 @@ import {
   type TextItem,
   type TimelineItem,
   type ToolItem,
-  waits,
 } from "./timeline"
-import type { Row } from "./rows"
+import { isAsking, type Row } from "./rows"
 import { givenOf } from "./SecretCard"
 import { cameToNothing, textOf } from "./steps"
 import { TurnEnd } from "./TurnEnd"
@@ -502,9 +501,9 @@ function heightInside(
         if (item.card.open || item.card.command !== undefined) return undefined
         return by.takeover({ task: item.title, state: isAsking(item) || isBeingAllowed(item) ? "waiting" : "done" })
       }
-      const { ask, status, toolKind } = item
-      if (nested.some(waits)) return undefined
-      const asks = ask !== undefined && ask.answer === undefined && status !== "stopped" && status !== "unknown"
+      const { ask, toolKind } = item
+      if (nested.some(isAsking)) return undefined
+      const asks = isAsking(item)
       const diffs = item.content.filter((part) => part.type === "diff").length
       const text = textOf(item)
       const command = commandOf(item)

@@ -363,6 +363,15 @@ test("the end of a turn stops what still ran, and says so when it is not the usu
   expect(broken).toMatchObject({ running: false, items: [{}, { kind: "notice", tone: "error" }] })
 })
 
+test("a step that runs again in its old place stops at the new turn's end", () => {
+  const call = update({ sessionUpdate: "tool_call", toolCallId: "t", title: "Read", status: "in_progress" })
+  const summary = update({ sessionUpdate: "compaction_update", compactionId: "c", status: "in_progress" })
+  const events = log(prompt, summary, call, end, prompt, summary, call, end)
+  const whole = extend(emptyTimeline, events)
+  expect(whole.items).toMatchObject([{}, { summary: undefined }, { status: "stopped" }, {}])
+  expect(extend(extend(emptyTimeline, events.slice(0, 4)), events.slice(4))).toEqual(whole)
+})
+
 test("a summary of the context keeps its numbers, and does not run on after its turn", () => {
   const summing = (status: "in_progress" | "completed", numbers?: object) =>
     update({
@@ -552,7 +561,9 @@ test.each([{ app: "a1" }, { server: "dice" }])("what %p asks outlives the turn, 
   const toolCall = { toolCallId: "x", title: "Price preview: Apply", _meta: { veynode } }
   const asks: SessionEntry = { type: "permission", requestId: "r", toolCall, options: [] }
   expect(read(prompt, asks, end).items[1]).toMatchObject({ status: "running", ask: { requestId: "r" } })
-  expect(read(prompt, asks, { type: "error", message: "Restarted" }).items[1]).toMatchObject({ status: "stopped" })
+  expect(read(prompt, asks, end, prompt, { type: "error", message: "Restarted" }).items[1]).toMatchObject({
+    status: "stopped",
+  })
   const back: SessionEntry = { type: "answer", requestId: "r", answer: { kind: "cancelled" } }
   const failed = update({ sessionUpdate: "tool_call_update", toolCallId: "x", status: "failed" })
   for (const rest of [[back], [back, failed]])
@@ -622,6 +633,18 @@ test("a part of the log goes in front of the timeline as if both had been read a
   expect(whole.items.filter(isPlan)).toMatchObject([{ seq: 7, entries: [{ status: "completed" }] }])
 })
 
+test("a search window keeps the live end and fills its gap without repeating what came meanwhile", () => {
+  const events = log(prompt, say("Found"), end, prompt, say("Middle"), end, prompt, ask)
+  const gap = { from: { seq: 4, at: 4000, running: false }, until: { seq: 7, at: 7000, running: false } }
+  const window = partOf({ events: [...events.slice(0, 3), ...events.slice(6)], gap })
+  expect(window).toMatchObject({ seq: 8, later: 4, items: [{}, { text: "Found" }] })
+  expect(window.cut?.some(waits)).toBe(true)
+  const answer: SessionEvent = { type: "answer", seq: 9, at: 9000, requestId: "r", answer: { kind: "decline" } }
+  const current = extend(window, [answer])
+  expect(current.cut?.some(waits)).toBe(false)
+  expect(follow(current, { events: [...events.slice(3), answer] })).toEqual(partOf({ events: [...events, answer] }))
+})
+
 test("a timeline without its end goes on with what is in it, and knows what waits behind that", () => {
   const other = { ...ask, requestId: "r2", toolCall: { ...ask.toolCall, toolCallId: "t2" } }
   const events = log(prompt, ask, say("Hm"), other)
@@ -640,6 +663,12 @@ test("a timeline without its end goes on with what is in it, and knows what wait
   // What is said behind the gap does not go on with the words before it.
   const said = cutAfter(extend(emptyTimeline, log(prompt, say("Then"), ask)), 2)
   expect(extend(said, log(prompt, say("Then"), ask, say("Now"))).items).toEqual(said.items)
+})
+
+test("a call waiting for permission beyond the cut is unknown offline, too", () => {
+  const before = cutAfter(read(prompt, say("Then"), ask), 2)
+  expect(atRest(before).cut).toMatchObject([{ status: "unknown" }])
+  expect(before.cut).toMatchObject([{ status: "running" }])
 })
 
 test("a timeline without its end says when a file is changed there, and not with every word", () => {
@@ -826,6 +855,13 @@ const unchecked = (toolCallId: string, text: string): SessionEntry[] => [
 ]
 const NO_MODEL =
   "other/claude-fable-5-2[1m] is temporarily unavailable (server error), so auto mode cannot determine the safety of mcp__notes__list_workspaces right now."
+
+test("the reason Claude gives last can refer to what the command already printed", () => {
+  const step = (_meta: Record<string, unknown>) => update({ sessionUpdate: "tool_call_update", toolCallId: "t", _meta })
+  const printed = [NO_MODEL.slice(0, 30), NO_MODEL.slice(30)].map((data) => step({ terminal_output_delta: { data } }))
+  const reason = step({ claudeCode: { nonExecutionKind: "automode-unavailable" } })
+  expect(read(...printed, reason).items).toMatchObject([{ output: NO_MODEL }, { about: "unchecked", words: NO_MODEL }])
+})
 
 test("a safety check whose model does not answer is one card, which names the model, however often it is tried", () => {
   const timeline = read(prompt, ...unchecked("a", NO_MODEL), ...unchecked("b", NO_MODEL), say("I cannot"), end)

@@ -286,8 +286,18 @@ export type TimelineItem =
 export const emptyTimeline: Timeline = { seq: 0, running: false, items: [] }
 
 /** The timeline of a part of the log. */
-export const partOf = ({ events, earlier }: LogPart): Timeline =>
-  extend(earlier ? { seq: earlier.seq - 1, running: earlier.running, items: [], earlier } : emptyTimeline, events)
+export function partOf({ events, earlier, gap }: LogPart): Timeline {
+  if (!gap)
+    return extend(
+      earlier ? { seq: earlier.seq - 1, running: earlier.running, items: [], earlier } : emptyTimeline,
+      events,
+    )
+  // The same cut as when the page let go of rows itself. The end keeps receiving updates while the reader is away.
+  const at = events.findIndex(({ seq }) => seq >= gap.until.seq)
+  const first = partOf({ events: events.slice(0, at), earlier })
+  const end = partOf({ events: events.slice(at), earlier: gap.until })
+  return { ...cutAfter(end, 0), items: first.items, earlier, later: gap.from.seq }
+}
 
 /** These end where the next part of the log begins: what was thought last does as well. */
 const thoughtUntil = (items: TimelineItem[], at: number | undefined) =>
@@ -499,6 +509,8 @@ export const isWaiting = ({ items }: Timeline, requestId: string): boolean =>
 type Growing = Timeline & {
   /** How many items it had before. */
   had: number
+  /** How many items a previous turn's end has already looked through in this batch. */
+  finished?: number
   /** So many of the first ones stay. */
   fixed?: number
   /** Where the calls are that these entries are about. */
@@ -755,6 +767,7 @@ function add(timeline: Growing, event: SessionEvent): void {
       const left = event.type === "moved" ? (event.changed ? [CHANGED_HERE] : []) : (event.left ?? [])
       if (chat.isElsewhere) {
         timeline.items = withoutMoves(timeline.items, left, timeline.fixed)
+        delete timeline.finished
         // Calls are never among those that went.
         timeline.had = Math.min(timeline.had, timeline.items.length)
       }
@@ -981,11 +994,13 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
     content,
   )
   if (diff) item.content = [diff]
-  if (known) timeline.items[place] = item
+  if (known) replace(timeline, place, item)
   else push(timeline, item, at)
   timeline.places.set(id, known ? place : timeline.items.length - 1)
-  const text = [item.output, ...content.map((part) => (part.type === "content" ? textOf(part.content) : ""))].join("\n")
-  const unchecked = uncheckedIn(metaOf(said._meta).claudeCode?.nonExecutionKind, text.trim())
+  // A command can print thousands of pieces: do not read all of its output for each one.
+  const unchecked = uncheckedIn(metaOf(said._meta).claudeCode?.nonExecutionKind, () =>
+    [item.output, ...content.map((part) => (part.type === "content" ? textOf(part.content) : ""))].join("\n"),
+  )
   if (unchecked && !hasSaidUnchecked(timeline)) push(timeline, { ...base, kind: "notice", ...unchecked }, at)
 }
 
@@ -1024,16 +1039,15 @@ function stop({ items }: Growing): void {
 
 /** As it is while nobody knows whether its turn goes on: nothing in it runs. */
 export function atRest(timeline: Timeline): Timeline {
-  const next: Growing = { ...timeline, items: [...timeline.items], had: 0, places: new Map() }
-  // How long its last thought took nobody knows either.
-  finish(next, 0, true, "unknown")
-  // Nor whether an App still has a result to come.
-  const items = next.items.map((item) =>
-    item.kind === "tool" && item.app && item.app.result === undefined
+  const resting = (one: TimelineItem) => {
+    // How long its last thought took nobody knows either.
+    const item = ended(one, 0, true, "unknown")
+    // Nor whether an App still has a result to come.
+    return item.kind === "tool" && item.app && item.app.result === undefined
       ? { ...item, app: { ...item.app, result: null } }
-      : item,
-  )
-  return { ...timeline, running: next.running, items }
+      : item
+  }
+  return { ...timeline, running: false, items: timeline.items.map(resting), cut: timeline.cut?.map(resting) }
 }
 
 const CHANGED_HERE = "Its folder has changed here while it was on its way: that is not there"
@@ -1059,16 +1073,20 @@ const movesIn = (items: TimelineItem[]): string[][] =>
   items.flatMap((item, i) => (item.kind === "notice" && item.chat?.isElsewhere ? [leftAt(items, i) ?? []] : []))
 
 /** The turn is over: whatever still ran does not any more. `all`: nor does what outlives it. */
-function finish(timeline: Growing, at: number, all = false, status: ToolItem["status"] = "stopped"): void {
+function ended(item: TimelineItem, at: number, all: boolean, status: "stopped" | "unknown"): TimelineItem {
+  if (item.kind === "tool" && item.status === "running" && (all || !item.outlives)) return { ...item, status }
+  if (item.kind === "thought" && item.endedAt === undefined) return { ...item, endedAt: at }
+  if (item.kind === "notice" && item.summary === "running")
+    return { ...item, title: NOT_SUMMARISED, summary: undefined, startedAt: undefined }
+  return item
+}
+
+function finish(timeline: Growing, at: number, all = false): void {
   timeline.running = false
-  // In place: a long log has many turns.
-  for (const [i, item] of timeline.items.entries()) {
-    if (item.kind === "tool" && item.status === "running" && (all || !item.outlives))
-      timeline.items[i] = { ...item, status }
-    if (item.kind === "thought" && item.endedAt === undefined) timeline.items[i] = { ...item, endedAt: at }
-    if (item.kind === "notice" && item.summary === "running")
-      timeline.items[i] = { ...item, title: NOT_SUMMARISED, summary: undefined, startedAt: undefined }
-  }
+  // Only an error also stops what outlived previous turns.
+  const from = all ? 0 : (timeline.finished ?? 0)
+  for (let i = from; i < timeline.items.length; i++) timeline.items[i] = ended(timeline.items[i]!, at, all, "stopped")
+  timeline.finished = timeline.items.length
 }
 
 /** What is said last in a turn keeps when that ended: more may come before the next prompt, such as another agent. */
@@ -1081,15 +1099,18 @@ function markEnd(timeline: Growing, at: number): void {
 const lastOf = (timeline: Timeline, parent: string | undefined) =>
   timeline.items.findLast((item) => item.parent === parent)
 
-function push(timeline: Timeline, item: TimelineItem, at: number): void {
+function push(timeline: Growing, item: TimelineItem, at: number): void {
   // A thought ends when something else begins.
   const last = lastOf(timeline, item.parent)
   if (last?.kind === "thought" && last.endedAt === undefined) replace(timeline, last, { ...last, endedAt: at })
   timeline.items.push(item)
 }
 
-function replace(timeline: Timeline, old: TimelineItem, item: TimelineItem): void {
-  timeline.items[timeline.items.lastIndexOf(old)] = item
+function replace(timeline: Growing, old: TimelineItem | number, item: TimelineItem): void {
+  const i = typeof old === "number" ? old : timeline.items.lastIndexOf(old)
+  timeline.items[i] = item
+  // A call or a summary can run again in its old place.
+  if (timeline.finished !== undefined && i < timeline.finished) timeline.finished = i
 }
 
 /** Changes the one item that `to` has another for: the last ones are asked first, as it is most often one of them. */

@@ -16,7 +16,7 @@ import { DrawLinkedPictureContext, OpenMediaContext, pictureId } from "./picture
 import { CardPicture, MadePictures, type OnPicture, Picture } from "./PictureTiles"
 import { PlanList } from "./PlanList"
 import { QuestionCard } from "./QuestionCard"
-import type { Row } from "./rows"
+import { isAsking, type Row } from "./rows"
 import { SecretCard } from "./SecretCard"
 import { SetupDone } from "./SetupCard"
 import { SentEnd } from "./SentEnd"
@@ -38,7 +38,6 @@ import {
   type TextItem,
   type ThoughtItem,
   type TimelineItem,
-  waits,
 } from "./timeline"
 import { ToolStep } from "./ToolStep"
 import { VideoTile } from "./VideoTile"
@@ -129,7 +128,7 @@ export const AgentRow = memo((props: AgentRowProps) => {
       return (
         <ToolStep
           {...{ item, cwd, onAnswer, onPicture, onSteps }}
-          waiting={nested.some(waits)}
+          waiting={nested.some(isAsking)}
           live={isAlone}
           still={still}
         >

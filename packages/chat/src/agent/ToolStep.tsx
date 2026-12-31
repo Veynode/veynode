@@ -26,7 +26,7 @@ import { PermissionCard } from "./PermissionCard"
 import { OpenSubagent } from "./subagent"
 import { pictureId } from "./pictures"
 import { MadePictures, type OnPicture } from "./PictureTiles"
-import { fileId } from "./rows"
+import { fileId, isAsking } from "./rows"
 import { aroundFolder, cameToNothing, editsIn, shorten, textOf, wordsOf } from "./steps"
 import type { ToolItem } from "./timeline"
 import { ThinkingContext } from "./thinking"
@@ -73,7 +73,7 @@ export function ToolStep(props: ToolStepProps) {
   const text = textOf(item)
   const plan = item.toolKind === "switch_mode" && text !== ""
   const command = commandOf(item)
-  const wanted = !onDialog && (chosen ?? ((asks && command === undefined) || waiting))
+  const wanted = !onDialog && (waiting || (chosen ?? (asks && command === undefined)))
   const { calls, open, error } = useWhole(item.id, [item], wanted)
   const quiet = useQuiet(item, still)
   const thinking = use(ThinkingContext)
@@ -143,9 +143,13 @@ export function ToolStep(props: ToolStepProps) {
               onOpenChange={() => (onDialog ? onDialog(item.id) : setChosen(!wanted))}
             >
               <div data-slot="step-line">
-                <TraceCollapsibleTrigger tabIndex={tabIndex} dialog={onDialog !== undefined}>
-                  {line}
-                </TraceCollapsibleTrigger>
+                {waiting ? (
+                  line
+                ) : (
+                  <TraceCollapsibleTrigger tabIndex={tabIndex} dialog={onDialog !== undefined}>
+                    {line}
+                  </TraceCollapsibleTrigger>
+                )}
                 {/* Where the line leads to a dialog, the button is in that. */}
                 {!onDialog && <OpenSubagent item={item} hasSteps={Boolean(children)} />}
               </div>
@@ -274,10 +278,6 @@ export function noteOf(item: ToolItem): string | undefined {
   const text = textOf(item)
   return item.purpose && !text.includes(item.purpose) ? [item.purpose, text].filter(Boolean).join("\n\n") : text
 }
-
-/** Its question waits for the person. Nobody waits for the answer once the turn is over. */
-export const isAsking = ({ ask, status }: ToolItem) =>
-  ask !== undefined && ask.answer === undefined && status !== "stopped" && status !== "unknown"
 
 /** The person said yes, and now goes on in the settings of the system. */
 export const isBeingAllowed = ({ card, ask, status }: ToolItem) =>

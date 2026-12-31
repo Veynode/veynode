@@ -87,10 +87,10 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
       if (!data.open.has(params.sessionId)) data.open.set(params.sessionId, Date.now());
       data.paused.delete(params.sessionId);
       notices.look();
-      const { events, earlier } = logAfter(session.written, params);
+      const { events, ...part } = logAfter(session.written, params);
       const { bench } = session.state;
       const state = { ...toldState(session.state), bench: setNewerApart(bench), allowed: session.allowed };
-      return { state, events: withoutPictures(events, session), earlier };
+      return { state, ...part, events: withoutPictures(events, session) };
     },
     "session/earlier": (params) => {
       const session = sessions.get(params.sessionId);

@@ -8,9 +8,10 @@ import { AppIconContext } from "../apps/AppCard"
 import { AskHead } from "../parts/AskHead"
 import { useKept } from "../parts/kept"
 import { LongText } from "../parts/LongText"
+import { isAsking } from "./rows"
 import { textOf } from "./steps"
 import type { ToolItem } from "./timeline"
-import { isAsking, isBeingAllowed } from "./ToolStep"
+import { isBeingAllowed } from "./ToolStep"
 import type { OnAnswer } from "./types"
 
 const STICKERS: Record<AskAbout, StickerKind> = {

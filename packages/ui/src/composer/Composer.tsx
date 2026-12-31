@@ -208,6 +208,7 @@ export function Composer({
             </motion.div>
           )}
           <motion.div
+            data-slot="composer-field"
             layout="position"
             {...morph}
             // Stacked, the words have all of the capsule and scroll to its edges, under the buttons as well: their

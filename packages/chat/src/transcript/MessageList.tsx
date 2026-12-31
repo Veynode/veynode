@@ -25,7 +25,7 @@ import { HeldRoom } from "./HeldRoom"
 import { lift } from "./lift"
 import { grow, useGlide } from "./use-glide"
 import { type GoTo, useGoTo } from "./use-go-to"
-import { type Seen, seenIn, newsSince } from "./news"
+import { completedSince, type Reply, type Seen, seenIn, newsSince } from "./news"
 import { ScrollToEnd } from "./ScrollToEnd"
 import { useAppInHand } from "./use-app-in-hand"
 import { useLine } from "./use-line"
@@ -106,7 +106,9 @@ export type MessageListProps<T extends ListRow, S extends Samples> = ReadingPlac
    * The row that waits for the reader's answer. While its foot is out of sight, or it is none of these rows, the button
    * to the end says so.
    */
-  asks?: string | undefined
+  asks?: { row: string | undefined; id: string; read?: (() => Promise<boolean>) | undefined } | undefined
+  /** The last answer, while it is written and when it ends. */
+  reply?: Reply | undefined
   /** Under the last row. */
   after?: ReactNode
   /** Under that: what is still to come. It stays where it is as the talk above it grows. */
@@ -134,6 +136,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
   onLater,
   onToEnd,
   asks,
+  reply,
   after,
   foot,
   quoting,
@@ -152,14 +155,17 @@ export function MessageList<T extends ListRow, S extends Samples>({
   const [atEnd, setAtEnd] = useState(defaultPosition === undefined)
   const [seen, setSeen] = useState(defaultPosition?.seen)
   // Nobody knows how many came as long as some of them are not here.
-  const news = onLater ? 0 : newsSince(rows, seen)
-  const [seesAsked, setSeesAsked] = useState(false)
-  const isMissed = asks !== undefined && !seesAsked
+  const news = atEnd || onLater ? 0 : newsSince(rows, seen)
+  const [seesAsked, setSeesAsked] = useState<boolean>()
+  const isMissed =
+    asks !== undefined && (asks.row === undefined || !(seesAsked ?? (atEnd && asks.row === rows.at(-1)?.id)))
   // What comes can push the end away from a reader who is a little above it: it is news then.
   const last = useRef<Seen>(undefined)
+  const asked = useRef(asks)
   useLayoutEffect(() => {
-    last.current = seenIn(rows)
-  }, [rows])
+    last.current = seenIn(rows, reply)
+    asked.current = asks
+  }, [rows, reply, asks])
   const low = useRef<HTMLDivElement>(null)
   const lowHeight = useRef(0)
   const lastRow = useRef<string>(undefined)
@@ -197,6 +203,17 @@ export function MessageList<T extends ListRow, S extends Samples>({
   }
 
   const going = useGoTo({ area, list })
+  const toQuestion = () => {
+    glide.stop()
+    // The row may be much higher than the view. What matters is where its answers are.
+    const go = () => {
+      const now = asked.current
+      if (now?.row !== undefined && now.id === asks?.id) going.go(now.row, answerIn, "center")
+    }
+    // Reading the end can put a nested question under its parent's id.
+    if (asks?.read) void asks.read().then((read) => read && requestAnimationFrame(go))
+    else go()
+  }
   useImperativeHandle(goTo, () => (id, place) => {
     if (!place) {
       going.stop()
@@ -295,7 +312,11 @@ export function MessageList<T extends ListRow, S extends Samples>({
             />
             <VirtualList
               ref={list}
-              items={rows.map((row) => ({ ...row, touched: touched.has(row.id) }))}
+              items={rows.map((row) => ({
+                ...row,
+                touched: touched.has(row.id),
+                asked: row.id === asks?.row ? asks.id : undefined,
+              }))}
               anchor="end"
               samples={samples}
               height={(row, width, by) => (row.touched ? undefined : height(row, width, by))}
@@ -322,7 +343,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
                 <KeptContext value={keptOf(row.id)}>
                   <div data-row={row.id} data-joins={row.joins} data-goes={row.goes} style={{ paddingTop: row.above }}>
                     {children(row)}
-                    {row.id === asks && <Foot area={area} covered={end} onSight={setSeesAsked} />}
+                    {row.asked && <Foot key={row.asked} area={area} covered={end} onSight={setSeesAsked} />}
                   </div>
                 </KeptContext>
               )}
@@ -336,13 +357,15 @@ export function MessageList<T extends ListRow, S extends Samples>({
         </div>
       </div>
       <ScrollToEnd
-        shown={!atEnd || onLater !== undefined}
+        shown={!atEnd || onLater !== undefined || isMissed}
         news={news}
+        completed={!atEnd && !onLater && completedSince(seen, reply)}
         asks={isMissed}
         onClick={({ currentTarget }) => {
           // It goes, and the arrow keys go on from here.
           if (document.activeElement === currentTarget) area.current?.focus({ preventScroll: true })
-          toEnd()
+          if (isMissed) toQuestion()
+          else toEnd()
         }}
       />
       <SelectedText
@@ -371,6 +394,9 @@ export function MessageList<T extends ListRow, S extends Samples>({
 /** Every word in a chat counts, whoever said it. */
 const isSaid = () => true
 
+/** A pending command can be in the middle of a subagent's work, well above the foot of the row. */
+const answerIn = (row: Element) => row.querySelector("[data-answers], [data-ask-foot]")
+
 type FootProps = {
   area: RefObject<HTMLElement | null>
   /** As high as what lies over the end of the talk. Without it what is less than a view further down is seen, too. */
@@ -382,22 +408,30 @@ type FootProps = {
 function Foot({ area, covered, onSight }: FootProps) {
   const foot = useRef<HTMLSpanElement>(null)
   useEffect(() => {
-    if (!foot.current) return
+    const marker = foot.current
+    const view = area.current
+    if (!marker || !view) return
+    const row = covered && marker.closest("[data-row]")
+    const target = (row && answerIn(row)) || marker
     const tell = (looks: IntersectionObserverEntry[]) => {
       // A page under another one has no size, and nothing in it is in sight.
-      if (area.current?.clientHeight) onSight(looks.at(-1)?.isIntersecting ?? false)
+      const entry = looks.at(-1)
+      if (view.clientHeight && entry)
+        onSight(entry.isIntersecting && (target === marker || entry.intersectionRatio >= 0.5))
     }
+    const top = covered ? Number.parseFloat(getComputedStyle(view).scrollPaddingTop) || 0 : 0
     const watch = new IntersectionObserver(tell, {
-      root: area.current,
-      rootMargin: `0px 0px ${covered ? `${-(covered.current?.offsetHeight ?? 0)}px` : "100%"} 0px`,
+      root: view,
+      rootMargin: `${-top}px 0px ${covered ? `${-(covered.current?.offsetHeight ?? 0)}px` : "100%"} 0px`,
+      threshold: target === marker ? 0 : 0.5,
     })
-    watch.observe(foot.current)
+    watch.observe(target)
     return () => {
       watch.disconnect()
       onSight(false)
     }
   }, [area, covered, onSight])
-  return <span ref={foot} className="absolute" />
+  return <span ref={foot} data-ask-foot={covered ? "" : undefined} className="absolute" />
 }
 
 /** What the rows keep while they are out of the page, and which ones keep something. */

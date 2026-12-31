@@ -10,8 +10,8 @@ import { LastLine } from "./LastLine"
 import { detailOf } from "./NoticeLine"
 import { agentRowHeight, agentSamples } from "./row-heights"
 import { RowContexts, type RowParts } from "./RowContexts"
-import { isStill, isUnanswered, roomHeldFor, rowsOf, type Watched, withWatched } from "./rows"
-import { type Timeline, type TimelineItem, waits } from "./timeline"
+import { firstQuestion, isStill, isUnanswered, roomHeldFor, rowsOf, type Watched, withWatched } from "./rows"
+import type { Timeline, TimelineItem } from "./timeline"
 import type { TaskActions } from "./TaskRow"
 import { TurnEnd } from "./TurnEnd"
 import { CommandsContext } from "./commands"
@@ -40,6 +40,8 @@ export type AgentTranscriptProps = ReadingPlace &
     onLater?: ((around: Around) => void) | undefined
     /** Reads the end of the log then. */
     onToEnd?: (() => Promise<void>) | undefined
+    /** Reads a pending question beyond the cut, even if it is far from the end. */
+    onReadAt?: ((seq: number) => Promise<boolean>) | undefined
     /** It can come now: without a connection it waits for that, and nothing says that it is on its way. */
     earlierComes?: boolean | undefined
     /** The App that runs in the conversation itself, by its id, and how high it is. */
@@ -77,6 +79,7 @@ export function AgentTranscript({
   onEarlier,
   onLater,
   onToEnd,
+  onReadAt,
   earlierComes,
   inline,
   watched = NOTHING,
@@ -125,6 +128,11 @@ export function AgentTranscript({
     return inline && item.kind === "tool" && item.app?.id === inline.id ? { ...row, appHeight: inline.height } : row
   })
   const end = rows.at(-1)
+  const reply =
+    !cut && end?.item.kind === "text" && (end.live || end.endedAt !== undefined)
+      ? { id: end.id, length: end.item.text.length, done: !end.live }
+      : undefined
+  const question = firstQuestion(plain, cut)
   // A line of steps says it itself.
   const still = isStill(timeline, end) && end?.still === undefined
   // It was asked to go on, and nothing came of that yet.
@@ -196,7 +204,14 @@ export function AgentTranscript({
               onLater={cut && onLater}
               onToEnd={cut && onToEnd}
               earlierComes={earlierComes}
-              asks={rows.find(({ item, nested }) => waits(item) || nested.some(waits))?.id ?? cut?.find(waits)?.id}
+              asks={
+                question && {
+                  row: question.row,
+                  id: question.item.id,
+                  read: question.row === undefined && onReadAt ? () => onReadAt(question.item.seq) : undefined,
+                }
+              }
+              reply={reply}
               quoting={quoting}
               goTo={goTo}
               {...place}
@@ -263,7 +278,7 @@ export function AgentTranscript({
                 </>
               )}
             </MessageList>
-            <Heard timeline={timeline} opened={opened} />
+            <Heard timeline={timeline} opened={opened} asks={question?.item} />
           </TasksContext>
         </ShiningContext>
       </CommandsContext>
@@ -272,8 +287,15 @@ export function AgentTranscript({
 }
 
 /** What is said to screen readers: what the agent waits for, that it works, and its words when they are complete. */
-function Heard({ timeline: { items, running, seq, cut }, opened }: { timeline: Timeline; opened: number }) {
-  const asks = items.find(waits) ?? cut?.find(waits)
+function Heard({
+  timeline: { items, running, seq },
+  opened,
+  asks,
+}: {
+  timeline: Timeline
+  opened: number
+  asks: TimelineItem | undefined
+}) {
   // Not what a subagent says to itself.
   const own = items.filter((item) => item.parent === undefined)
   const last = own.at(-1)

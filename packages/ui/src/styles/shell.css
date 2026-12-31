@@ -187,9 +187,9 @@
     }
   }
   /* Words over several lines stay, and fade out above the bar. */
-  [data-slot="composer-frame"]:has(> [data-slot="selection-bar"][data-seated]) > [data-slot="composer"] {
+  [data-slot="composer-frame"][data-selection-seat] > [data-slot="composer"] {
     &:not([data-stacked]) > [data-slot="composer-row"],
-    &[data-stacked] > [data-slot="composer-row"] > :not(:has(> [data-slot="composer-editor"])) {
+    &[data-stacked] > [data-slot="composer-row"] > :not([data-slot="composer-field"]) {
       visibility: hidden;
     }
   }

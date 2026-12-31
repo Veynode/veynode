@@ -1,7 +1,7 @@
 import { type ReactNode, useMemo } from "react"
 import { ChevronDownIcon } from "lucide-react"
 
-import { useDeferredRow } from "../lib/stretch"
+import { DeferredRow } from "../lib/stretch"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../primitives/collapsible"
 import { Sticker } from "../sticker/Sticker"
 import { fileSticker } from "../sticker/files"
@@ -109,19 +109,18 @@ export function FileRow({
   tabIndex?: number
   children: ReactNode
 }) {
-  const deferred = useDeferredRow(index, open, '[data-slot="file-diff-header"]')
-  if (!deferred) return children
   return (
-    <div data-slot="file-diff" data-path={path} ref={deferred.observe}>
-      <button
-        type="button"
-        data-slot="file-diff-header"
-        tabIndex={tabIndex}
-        onFocus={deferred.onFocus}
-        onClick={deferred.onClick}
-      >
-        <span data-slot="file-diff-path">{path}</span>
-      </button>
-    </div>
+    <DeferredRow
+      index={index}
+      active={open}
+      slot="file-diff"
+      path={path}
+      buttonSlot="file-diff-header"
+      selector='[data-slot="file-diff-header"]'
+      tabIndex={tabIndex}
+      label={<span data-slot="file-diff-path">{path}</span>}
+    >
+      {children}
+    </DeferredRow>
   )
 }

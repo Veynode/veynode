@@ -1,4 +1,5 @@
 import {
+  DeferredRow,
   FileRow,
   Trace,
   TraceCollapsible,
@@ -8,7 +9,6 @@ import {
   TraceLine,
   TraceSpark,
   TraceTitle,
-  useDeferredRow,
   useRise,
 } from "@veynode/ui"
 import { type ReactNode, type RefObject, use, useLayoutEffect, useMemo, useRef, useState } from "react"
@@ -172,14 +172,17 @@ function Line({
       !nested.length
     ) {
       return (
-        <CommandRow
+        <DeferredRow
+          slot="tool-step"
+          selector='[data-slot="trace-collapsible-trigger"]'
+          className="block w-full truncate text-left text-sm text-muted-foreground"
           index={index}
-          title={wordsOf(item, cwd)}
+          label={wordsOf(item, cwd)}
           tabIndex={tabIndex}
-          open={!!kept?.values.get(`${item.id} open`)}
+          active={!!kept?.values.get(`${item.id} open`)}
         >
           {draw(line.step)}
-        </CommandRow>
+        </DeferredRow>
       )
     }
     return draw(line.step)
@@ -191,36 +194,5 @@ function Line({
     <FileRow index={index} path={shown} open={!!kept?.values.get(name)} tabIndex={tabIndex}>
       <FileChange name={name} path={shown} calls={calls} editOf={editIn(path)} />
     </FileRow>
-  )
-}
-
-/** A finished command is a single line until its output is opened. */
-function CommandRow({
-  index,
-  title,
-  tabIndex,
-  open,
-  children,
-}: {
-  index: number
-  title: string
-  tabIndex: number
-  open: boolean
-  children: ReactNode
-}) {
-  const deferred = useDeferredRow(index, open, '[data-slot="trace-collapsible-trigger"]')
-  if (!deferred) return children
-  return (
-    <div data-slot="tool-step" ref={deferred.observe}>
-      <button
-        type="button"
-        className="block w-full truncate text-left text-sm text-muted-foreground"
-        tabIndex={tabIndex}
-        onFocus={deferred.onFocus}
-        onClick={deferred.onClick}
-      >
-        {title}
-      </button>
-    </div>
   )
 }

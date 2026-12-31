@@ -1,14 +1,5 @@
 import { flushSync } from "react-dom"
-import {
-  type FocusEvent,
-  type MouseEvent,
-  useCallback,
-  type ReactNode,
-  type RefObject,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react"
+import { useCallback, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react"
 
 /** So many lines are drawn together. */
 export const LINES = 50
@@ -50,24 +41,54 @@ export function Stretch({ text, first, far = "", from, children }: StretchProps)
   )
 }
 
+type Watch = {
+  observer: IntersectionObserver
+  targets: Map<Element, (near: boolean) => void>
+}
+const watches = new WeakMap<Element, Watch>()
+
+// Check position even when the panel around the stretch is still opening and clips it.
+function isNear(element: Element, view: DOMRect): boolean {
+  const { top, bottom } = element.getBoundingClientRect()
+  return (bottom >= view.top - AHEAD && top <= view.bottom + AHEAD) || holdsSelection(element)
+}
+
+function watchFor(area: Element): Watch {
+  const known = watches.get(area)
+  if (known) return known
+  const targets: Watch["targets"] = new Map()
+  const observer = new IntersectionObserver(
+    (entries) => {
+      // On a page under another nothing has a place.
+      if (area.clientHeight === 0) return
+      const view = area.getBoundingClientRect()
+      for (const { target } of entries) targets.get(target)?.(isNear(target, view))
+    },
+    { root: area, rootMargin: `${AHEAD}px 0px` },
+  )
+  const watch = { observer, targets }
+  watches.set(area, watch)
+  return watch
+}
+
 /** Whether it is in view or near it, in what it is scrolled in. `first`: what it counts as until it is there. */
 function useNear(ref: RefObject<Element | null>, first: boolean): boolean {
   const [near, setNear] = useState(first)
   useLayoutEffect(() => {
     const element = ref.current!
     const area = scrollAreaOf(element)
-    // By where it is, not by what is seen of it: nothing is while the panel around it still opens.
-    const look = () => {
-      // On a page under another nothing has a place.
-      if (area.clientHeight === 0) return
-      const [{ top, bottom }, view] = [element.getBoundingClientRect(), area.getBoundingClientRect()]
-      // Touching counts, as it does for the observer, which does not call again.
-      setNear((bottom >= view.top - AHEAD && top <= view.bottom + AHEAD) || holdsSelection(element))
+    if (area.clientHeight !== 0) setNear(isNear(element, area.getBoundingClientRect()))
+    const { observer, targets } = watchFor(area)
+    targets.set(element, setNear)
+    observer.observe(element)
+    return () => {
+      observer.unobserve(element)
+      targets.delete(element)
+      if (!targets.size) {
+        observer.disconnect()
+        watches.delete(area)
+      }
     }
-    look()
-    const watch = new IntersectionObserver(look, { root: area, rootMargin: `${AHEAD}px 0px` })
-    watch.observe(element)
-    return () => watch.disconnect()
   }, [ref])
   return near
 }
@@ -91,7 +112,29 @@ let nearby: IntersectionObserver | undefined
 
 /** Rows inside an existing list cannot own another scroll position. Keep a light,
  * same-height row until it comes close, then retain its controls and their state. */
-export function useDeferredRow(index: number, active: boolean, selector: string) {
+export function DeferredRow({
+  index,
+  active,
+  selector,
+  slot,
+  path,
+  buttonSlot,
+  className,
+  tabIndex,
+  label,
+  children,
+}: {
+  index: number
+  active: boolean
+  selector: string
+  slot: string
+  path?: string
+  buttonSlot?: string
+  className?: string
+  tabIndex?: number | undefined
+  label: ReactNode
+  children: ReactNode
+}) {
   const immediate = index < 24 || active
   const [ready, show] = useState(immediate)
   const observe = useCallback((el: HTMLDivElement | null) => {
@@ -109,10 +152,10 @@ export function useDeferredRow(index: number, active: boolean, selector: string)
       waiting.delete(el)
     }
   }, [])
-  if (ready) return
+  if (ready) return children
   if (immediate) {
     show(true)
-    return
+    return children
   }
   // A keyboard or a fast jump can reach the button before the observer does.
   const reveal = (button: HTMLButtonElement) => {
@@ -122,11 +165,20 @@ export function useDeferredRow(index: number, active: boolean, selector: string)
     flushSync(() => show(true))
     return (next ? next.previousElementSibling : area.lastElementChild)?.querySelector<HTMLElement>(selector)
   }
-  return {
-    observe,
-    onFocus: ({ currentTarget }: FocusEvent<HTMLButtonElement>) => {
-      if (currentTarget.matches(":focus-visible")) reveal(currentTarget)?.focus()
-    },
-    onClick: ({ currentTarget }: MouseEvent<HTMLButtonElement>) => reveal(currentTarget)?.click(),
-  }
+  return (
+    <div data-slot={slot} data-path={path} ref={observe}>
+      <button
+        type="button"
+        data-slot={buttonSlot}
+        className={className}
+        tabIndex={tabIndex}
+        onFocus={({ currentTarget }) => {
+          if (currentTarget.matches(":focus-visible")) reveal(currentTarget)?.focus()
+        }}
+        onClick={({ currentTarget }) => reveal(currentTarget)?.click()}
+      >
+        {label}
+      </button>
+    </div>
+  )
 }

@@ -134,6 +134,7 @@ code,
 .hero .lead,
 #across .lead,
 #dragging .lead,
+#work .lead,
 #desktop .lead,
 .steps small,
 .further p {
@@ -697,6 +698,18 @@ nav .btn {
 #bench {
   height: 320vh;
 }
+/* The phone comes into it from the desk above, over all that is between. */
+#work {
+  position: relative;
+  z-index: 7;
+}
+#bench .pin {
+  overflow: visible;
+}
+/* What is pinned stands in the middle of the screen, with room enough above and below it. */
+#work .head {
+  margin-bottom: 0;
+}
 .show {
   --w: min(100%, calc((100 * var(--svh) - 220px) * 2.02));
   width: var(--w);
@@ -980,13 +993,16 @@ nav .btn {
   width: auto;
 }
 .stage .phone {
+  /* How blue its frame is: only on its way from the desk. */
+  --case: 0;
   position: absolute;
   right: 0;
   bottom: 0;
   width: 19.2%;
+  transform-origin: 0 0;
 }
 /* The blue of the phone on the desk: what is outside goes behind it, what lies on its frame fades. */
-.far .phone:before {
+.stage .phone:before {
   content: "";
   position: absolute;
   z-index: -1;
@@ -995,7 +1011,7 @@ nav .btn {
   background: #3f92ff;
   transform: scale(calc(0.925 + 0.075 * var(--case, 0)));
 }
-.far .body:after {
+.stage .body:after {
   content: "";
   position: absolute;
   inset: 0;
@@ -1003,21 +1019,6 @@ nav .btn {
   border-radius: 17.4cqw;
   opacity: var(--case, 0);
   pointer-events: none;
-}
-.cap {
-  margin: clamp(40px, 5vw, 72px) auto 0;
-  max-width: 25em;
-  text-align: center;
-  text-wrap: balance;
-  font:
-    600 clamp(23px, 2.5vw, 34px)/1.25 Gabarito,
-    system-ui;
-  letter-spacing: -0.006em;
-  color: var(--soft);
-}
-.cap b {
-  font-weight: inherit;
-  color: var(--ink);
 }
 section {
   padding-block: clamp(72px, 8.6vw, 128px) 0;
@@ -1035,11 +1036,6 @@ section {
   align-items: center;
 }
 /* desktop */
-/* On its way from the desk above, the phone lies over that. */
-#desktop {
-  position: relative;
-  z-index: 7;
-}
 #desktop .head {
   position: relative;
   max-width: 900px;
@@ -1114,28 +1110,30 @@ section {
   }
 }
 .far .phone {
-  /* How blue its frame is: only on its way from the desk. */
-  --case: 0;
   position: absolute;
   right: 0;
   bottom: 0;
   width: 21.6%;
-  transform-origin: 0 0;
 }
-#desktop dl {
+:is(#work, #desktop) dl {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 26px 36px;
   max-width: 1180px;
   margin: clamp(36px, 4vw, 60px) auto 0;
 }
-#desktop dl dt {
+:is(#work, #desktop) dl dt {
   font-size: 20px;
+  text-wrap: balance;
 }
-#desktop dl dd {
+:is(#work, #desktop) dl dd {
   font-size: 16px;
   text-wrap: pretty;
 }
+#work dl {
+  margin-top: 0;
+}
+#work .how,
 #desktop .how,
 #dragging .how {
   margin-top: 26px;
@@ -2400,6 +2398,7 @@ dd {
 #topic #across > :is(p, .screen) {
   margin-top: 20px;
 }
+#work .head,
 #desktop .head,
 #across .head,
 #dragging .head,
@@ -3099,14 +3098,14 @@ footer li a:hover {
     position: relative;
     width: min(62%, 260px);
   }
-  #desktop dl {
+  :is(#work, #desktop) dl {
     grid-template-columns: 1fr 1fr;
     gap: 22px 24px;
   }
-  #desktop dl dt {
+  :is(#work, #desktop) dl dt {
     font-size: 18px;
   }
-  #desktop dl dd {
+  :is(#work, #desktop) dl dd {
     font-size: 15px;
     line-height: 1.4;
   }

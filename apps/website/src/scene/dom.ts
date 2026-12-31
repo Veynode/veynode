@@ -15,4 +15,7 @@ export const moves = root.classList.contains("moves");
 
 /** To a place of a scene: 0 is its start, 1 its end. */
 export const scrollInto = (scene: HTMLElement, at: number) =>
-  scrollTo({ top: scene.offsetTop + at * (scene.offsetHeight - innerHeight), behavior: "smooth" });
+  scrollTo({
+    top: scene.getBoundingClientRect().top + scrollY + at * (scene.offsetHeight - innerHeight),
+    behavior: "smooth",
+  });

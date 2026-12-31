@@ -19,6 +19,8 @@ export type Text = {
   header: { label: string; theme: string; pages: readonly Link[] };
   hero: { title: readonly [string, string]; lead: string; free: string; install: string };
   bench: {
+    title: string;
+    lead: string;
     tabs: string;
     app: string;
     simulator: string;
@@ -28,9 +30,8 @@ export type Text = {
     trySmall: string;
     /** The app of the demo is in English, and so is what it is asked. */
     asks: readonly [says: string, asks: string][];
-    capTitle: string;
-    cap: string;
-    capMore: Link;
+    facts: readonly Titled[];
+    more: Link;
   };
   desktop: { title: string; lead: string; label: string; facts: readonly Titled[]; more: Link };
   computers: { title: string; lead: string; more: Link; label: string };
@@ -68,11 +69,13 @@ const EN: Text = {
   },
   hero: {
     title: ["Every computer,", "in your hand"],
-    lead: "Veynode is one workspace for all your computers: their desktops, terminals and files, Claude Code and Codex, on your phone or in any browser.",
+    lead: "Claude Code and Codex work on your computers. You watch and carry on from your phone or any browser, with the desktops, terminals and files at hand.",
     free: "Free and open source.",
     install: "How to install it, step by step",
   },
   bench: {
+    title: "See what the agent does, right beside the chat.",
+    lead: "Every chat has tabs beside it: web pages, Git, simulators, terminals, files, whole desktops. The agent sees what you see there, and what you do on the laptop is on the phone as well.",
     tabs: "What is open beside the chat",
     app: "Your app",
     simulator: "simulator",
@@ -84,9 +87,25 @@ const EN: Text = {
       ["Make the heading blue", "Make the heading blue"],
       ["A larger button", "A larger button, please"],
     ],
-    capTitle: "Every chat has tabs beside it:",
-    cap: " web pages, Git, simulators, terminals, files, whole desktops. The agent sees what you see there, and what you do on the laptop is on the phone as well.",
-    capMore: ["/several-computers#across", "With an @, it also uses the apps on another computer."],
+    facts: [
+      {
+        title: "Several at once",
+        text: "Claude Code, Codex and others work side by side. The list shows which one is busy, and which one waits for you.",
+      },
+      {
+        title: "Say yes from your phone",
+        text: "When an agent needs your permission, the question is on your phone too. You choose how much it asks.",
+      },
+      {
+        title: "Every change in Git",
+        text: "Read what it changed line by line in the tab beside the chat, and commit it there.",
+      },
+      {
+        title: "On after the limit",
+        text: "Your plan's limit is reached? Tick the box on the card, and the chat goes on when it resets.",
+      },
+    ],
+    more: ["/several-computers#across", "With an @, an agent also uses the apps on another computer"],
   },
   desktop: {
     title: "Your computer stays at home. Its desktop comes with you.",
@@ -331,11 +350,13 @@ const ZH: Text = {
   },
   hero: {
     title: ["每台电脑，", "一手掌握。"],
-    lead: "Veynode 是你的多设备工作台。远程桌面、终端、文件、Claude Code 和 Codex，手机和电脑上都能用。",
+    lead: "Claude Code 和 Codex 在你的电脑上干活，你在手机或任何浏览器里看着、接着做。桌面、终端和文件，也都在手边。",
     free: "免费，而且开源。",
     install: "了解如何安装（英文）",
   },
   bench: {
+    title: "Agent 干活，你看得见。",
+    lead: "网页、Git、模拟器、终端，乃至整个桌面，都在聊天旁边。你看得到的，Agent 也看得到。",
     tabs: "聊天旁边打开的标签",
     app: "你的应用",
     simulator: "模拟器",
@@ -347,9 +368,13 @@ const ZH: Text = {
       ["把标题改成蓝色", "Make the heading blue"],
       ["按钮大一点", "A larger button, please"],
     ],
-    capTitle: "聊天在这边，一切在旁边。",
-    cap: "网页、Git、模拟器、终端，乃至整个桌面。你看得到的，Agent 也看得到。",
-    capMore: ["/zh/several-computers#across", "@ 一下，还能用另一台电脑上的 app。"],
+    facts: [
+      { title: "几个 Agent，同时开工", text: "谁在忙，谁在等你，列表里一眼看清。" },
+      { title: "要你点头，手机上就能点", text: "问得多还是少，由你来定。" },
+      { title: "改了什么，Git 里都有", text: "逐行看过，就在聊天旁边提交。" },
+      { title: "额度用完，重置后接着干", text: "在提示卡片上勾一下就行。" },
+    ],
+    more: ["/zh/several-computers#across", "@ 一下，还能用另一台电脑上的 app"],
   },
   desktop: {
     title: "电脑在家。桌面在手。",

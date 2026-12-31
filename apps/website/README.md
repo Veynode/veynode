@@ -11,7 +11,7 @@ bun run deploy    # demo, build, and out to veynode.com
 ```
 
 - `src/sections/` is what the page says, `src/parts/` the pieces several sections have, `src/seo.ts` what search engines and shared links show. All of it is in the HTML; without JavaScript the page is still there to read.
-- The home page shows the desktop of a computer at home on a phone, several computers, files dragged between them, the bench, and the phone. Everything else has a page of its own and a card in `src/sections/Further.tsx`: keep the home page at about fifteen screens.
+- The home page shows what the agents do (the chat and the tabs beside it) first, then the desktop of a computer at home on a phone, several computers, files dragged between them, and the phone. Everything else has a page of its own and a card in `src/sections/Further.tsx`: keep the home page at about fifteen screens.
 - The home page is in English and, at `/zh`, in Chinese: the same sections (`src/sections/Home.tsx`), and all their words in `src/parts/text.ts`, with those of the header and the footer. A change to one language needs the other.
 - A page about one thing, such as `/remote-desktop`, answers one question people search for: `src/sections/RemoteDesktop.tsx`, a route with `topicHead`, and a line in `vite.config.ts`, `public/sitemap.xml` and `public/llms.txt`. What it says of others has its source and its date.
 - `/keyboard` tells of `packages/keyboard`, and `/keyboard/chat` is that package's own demo, which `bun run demo` builds (`scripts/build-keyboard-demo.ts`) and `bun run build` takes along. It says `npm install`, so it goes out together with the package.

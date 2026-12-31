@@ -10,11 +10,17 @@ const TABS: { shows: string; sticker: StickerName; name?: string; system?: strin
   { shows: "android", sticker: "kotlin", system: "Android" },
 ];
 
-/** The tabs beside a chat, on a computer and on a phone at once. */
+/** What the agents do: the tabs beside a chat, on a computer and on a phone at once. */
 export function Bench() {
   const t = useText().bench;
   return (
-    <>
+    <section id="work">
+      <div className="wrap">
+        <div className="head">
+          <h2>{t.title}</h2>
+          <p className="lead">{t.lead}</p>
+        </div>
+      </div>
       <div className="scene" id="bench">
         <div className="pin">
           <div className="wrap" style={{ width: "100%" }}>
@@ -59,11 +65,18 @@ export function Bench() {
         </div>
       </div>
       <div className="wrap">
-        <p className="cap">
-          <b>{t.capTitle}</b>
-          {t.cap} <a href={t.capMore[0]}>{t.capMore[1]}</a>
+        <dl>
+          {t.facts.map(({ title, text }) => (
+            <div key={title}>
+              <dt>{title}</dt>
+              <dd>{text}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="how">
+          <a href={t.more[0]}>{t.more[1]}</a>
         </p>
       </div>
-    </>
+    </section>
   );
 }

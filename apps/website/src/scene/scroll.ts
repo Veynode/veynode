@@ -80,11 +80,11 @@ const NAMES = Object.keys(RING) as InRing[];
 const PCS = ["laptop", "server", "mini"] as const;
 
 export function startScroll() {
-  const [hero, end, home] = [$("#hero"), $("#end"), $("#desktop")];
+  const [hero, end, home] = [$("#hero"), $("#end"), $("#work")];
   const [pcs, names, board] = [$("#computers"), $(".names"), $(".board")];
   const away = $("#away");
-  const [far, desk] = [$(".far"), $(".desk-view")];
-  const phone = $(".phone", far);
+  const [stage, desk] = [$(".stage", bench), $(".desk-view")];
+  const phone = $(".phone", stage);
   const glass = $(".stack", phone);
   const steps = $$(".steps li");
   const [starts, ends] = [$$("[data-from]"), $$(".board [data-to]")];
@@ -167,7 +167,7 @@ export function startScroll() {
     phone.style.opacity = isThere ? "" : String(part(t, 0, 0.04));
     phone.style.willChange = isThere ? "" : "transform";
     if (isThere || t <= 0) return void (phone.style.transform = "");
-    const at = far.getBoundingClientRect();
+    const at = stage.getBoundingClientRect();
     const place = { x: at.left + phone.offsetLeft, y: at.top + phone.offsetTop };
     phone.style.transform = fly(partOf(phone, glass), place, screenOf("phone"), things.getBoundingClientRect(), t);
   }
@@ -176,7 +176,7 @@ export function startScroll() {
   let out = 0;
   const weigh = makeWeight(110);
 
-  /** The first screen, and the phone that leaves its desk and shows the desktop of the computer at home. */
+  /** The first screen, and the phone that leaves its desk and shows what the agent has made. */
   function drawOut(box: DOMRect, now: number) {
     const h = innerHeight;
     rest = null;

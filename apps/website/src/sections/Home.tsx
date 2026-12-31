@@ -19,10 +19,10 @@ export function Home() {
       <Header />
       <main>
         <Hero />
+        <Bench />
         <Desktop />
         <Computers />
         <Dragging />
-        <Bench />
         <Away />
         <Further />
         <Questions />

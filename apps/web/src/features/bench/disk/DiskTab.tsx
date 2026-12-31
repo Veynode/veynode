@@ -1081,7 +1081,12 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       {phone ? (
         // The folder is no page: Back leaves the tab, and this the folder, as far as the way beside it goes. The one it
         // comes from is not chosen there: what can be done with that would take the place of this button.
-        <Tool label="Folder above" onClick={() => above !== undefined && enter(above)} disabled={above === undefined}>
+        <Tool
+          label="Folder above"
+          isGlass
+          onClick={() => above !== undefined && enter(above)}
+          disabled={above === undefined}
+        >
           <ArrowUpIcon />
         </Tool>
       ) : (
@@ -1094,7 +1099,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
           </Tool>
         </div>
       )}
-      <div data-part="address">
+      <div data-part="address" data-glass-rim={phone || undefined}>
         <ComputerMenu at={place} path={path} project={project} onGo={onGo} />
         <Crumbs place={place} path={path} home={homeOf(place)} onGo={onGo} />
         <Tool label="Search files" onClick={() => dialog("disk-find")}>
@@ -1104,7 +1109,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       {/* The round buttons at the foot of a phone have no room for a word. */}
       {inTrash &&
         (phone ? (
-          <Tool label="Empty Trash" onClick={emptyTrash}>
+          <Tool label="Empty Trash" isGlass onClick={emptyTrash}>
             <Trash2Icon />
           </Tool>
         ) : (
@@ -1128,7 +1133,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
         </div>
       )}
       {phone ? (
-        <Tool label="More" onClick={() => dialog("disk-view")}>
+        <Tool label="More" isGlass onClick={() => dialog("disk-view")}>
           <EllipsisIcon />
         </Tool>
       ) : (
@@ -1291,6 +1296,8 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       {phone && !hasFoot && head}
       {hasFoot && (
         <footer data-part="foot" onMouseDown={keepKeys}>
+          {/* The capsule under the buttons of a phone. */}
+          {phone && <i data-part="glass" data-glass-rim aria-hidden />}
           <button type="button" data-part="all" onClick={() => (hasAll ? setChosen(NOTHING) : chooseAll())}>
             <span>{chosen.names.length} selected</span>
             <span>{hasAll ? "Deselect all" : "Select all"}</span>
@@ -1371,6 +1378,7 @@ function Tool({
   disabled = false,
   isOn,
   isPart = false,
+  isGlass,
   onClick,
   children,
 }: {
@@ -1379,6 +1387,8 @@ function Tool({
   isOn?: boolean
   /** Of several with one stop for the Tab key. */
   isPart?: boolean
+  /** A capsule of glass of its own, at the foot of a phone. */
+  isGlass?: boolean
   onClick: () => void
   children: ReactNode
 }) {
@@ -1389,6 +1399,7 @@ function Tool({
       aria-label={label}
       title={label}
       aria-pressed={isOn}
+      data-glass-rim={isGlass || undefined}
       tabIndex={isPart ? -1 : undefined}
       disabled={disabled}
       onClick={onClick}

@@ -1142,17 +1142,22 @@
       border: 0;
       pointer-events: none;
     }
+    /* Of the composer's glass, edge and all. The light on its rim is in chat's `styles.css`, by `data-glass-rim`. */
     [data-part="head"] > *,
-    [data-part="foot"]::before {
+    [data-part="glass"] {
+      isolation: isolate;
       height: 48px; /* as Safari's own bar, which is under it there */
       border: 0; /* an unseen one would hold the rim off the edge */
       border-radius: 24px;
       corner-shape: round;
       background: var(--glass);
       backdrop-filter: var(--glass-blur);
-      box-shadow: var(--shadow-glass);
+      box-shadow:
+        var(--shadow-glass),
+        0 4px 18px rgb(11 13 18 / 0.08);
     }
     [data-part="head"] > * {
+      position: relative;
       flex: none;
       pointer-events: auto;
     }
@@ -1229,13 +1234,12 @@
           --icon-stroke: 1.9;
         }
       }
-      &::before {
+      > [data-part="glass"] {
         position: absolute;
         z-index: -1;
         inset: 0 12px auto;
-        content: "";
       }
-      > * {
+      > :not([data-part="glass"]) {
         pointer-events: auto;
       }
       > :last-child {

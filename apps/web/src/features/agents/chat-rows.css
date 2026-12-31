@@ -176,7 +176,7 @@
     &:hover > [data-part="new"] {
       opacity: 1;
       &:hover {
-        background: var(--sidebar-active);
+        background-color: var(--sidebar-active);
         color: var(--foreground);
       }
     }
@@ -185,12 +185,16 @@
     }
   }
 }
-/* A finger has all the height of the row, and there is no pointer to wait for. */
+/* A finger has all the height of the row, and there is no pointer to wait for. A mouse in a narrow window lights only
+   the middle of it, 28px with the same corner as elsewhere. */
 @media (width < 744px) {
   [data-folder-row] > [data-part="new"] {
     right: 30px;
     width: 44px;
     height: 44px;
+    padding: 8px;
+    border-radius: 14px;
+    background-clip: content-box;
     > svg {
       width: 18px;
       height: 18px;

@@ -72,17 +72,23 @@ export function StepRun({
               </TraceLine>
             </TraceCollapsibleTrigger>
           </div>
+          {/* The panel has it until it is shut, so that there is something to roll up. */}
           <TraceCollapsibleContent>
-            {open && (
-              <div data-slot="step-card">
-                {linesOf(steps).map((line) => (
-                  <Line key={line.step?.item.id ?? line.path} line={line} cwd={cwd} draw={children} />
-                ))}
-              </div>
-            )}
+            <StepCard steps={steps} cwd={cwd} draw={children} />
           </TraceCollapsibleContent>
         </TraceCollapsible>
       </Trace>
+    </div>
+  )
+}
+
+/** A cell for each step. */
+function StepCard({ steps, cwd, draw }: { steps: Step[]; cwd: string; draw: (step: Step) => ReactNode }) {
+  return (
+    <div data-slot="step-card">
+      {linesOf(steps).map((line) => (
+        <Line key={line.step?.item.id ?? line.path} line={line} cwd={cwd} draw={draw} />
+      ))}
     </div>
   )
 }

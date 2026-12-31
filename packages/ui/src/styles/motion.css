@@ -121,8 +121,8 @@
   height: min(var(--collapsible-panel-height), 100dvh);
   overflow: hidden;
   transition:
-    height var(--dur-glide) var(--ease-out),
-    margin var(--dur-glide) var(--ease-out);
+    height var(--dur-glide) var(--ease-morph),
+    margin var(--dur-glide) var(--ease-morph);
   &:is([data-starting-style], [data-ending-style]) {
     height: 0;
     margin-block: 0;
@@ -131,7 +131,7 @@
 /* Its arrow turns the same way: along the line while it is closed, down once it is open. */
 [data-chevron] {
   rotate: -90deg;
-  transition: rotate var(--dur-glide) var(--ease-out);
+  transition: rotate var(--dur-glide) var(--ease-morph);
 }
 [data-panel-open] [data-chevron] {
   rotate: 0deg;

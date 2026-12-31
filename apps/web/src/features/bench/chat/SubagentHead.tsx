@@ -9,7 +9,8 @@ const amount = new Intl.NumberFormat("en-US", { notation: "compact", maximumSign
 const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`
 
 /**
- * How it stands, over its talk. Its two lines are there from the beginning, so that it is as high however it goes.
+ * How it stands, over its talk. It is as high however it goes. An agent that tells nothing of its model or what it
+ * used, as Codex, has one line, in the middle.
  * `news`: what is said of the connection, or why the last question for more failed.
  */
 export function SubagentHead({
@@ -48,9 +49,11 @@ export function SubagentHead({
           <span className={state === "failed" ? "text-destructive" : "font-medium"}>{WORDS[state]}</span>
           <span className="truncate text-muted-foreground">{[time, news].filter(Boolean).join(" · ")}</span>
         </p>
-        <p className="truncate text-muted-foreground" title={facts.join(" · ")}>
-          {facts.join(" · ") || "\u00a0"}
-        </p>
+        {facts.length > 0 && (
+          <p className="truncate text-muted-foreground" title={facts.join(" · ")}>
+            {facts.join(" · ")}
+          </p>
+        )}
       </div>
       <Button variant="ghost" size="icon-sm" aria-label="Find" title="Find" onClick={onFind}>
         <SearchIcon />

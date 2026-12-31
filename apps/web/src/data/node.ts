@@ -418,9 +418,9 @@ export class NodeStore {
   }
 
   /** Sends this in the place of a prompt. Done when what came of that one is gone here, too. */
-  async edit(sessionId: string, seq: number, prompt: PromptContent[]): Promise<void> {
+  async edit(sessionId: string, seq: number, prompt: PromptContent[], stops?: boolean): Promise<void> {
     const id = madeId()
-    await this.#surely(() => this.request("session/edit", { sessionId, seq, prompt, id }), AWAY_MS)
+    await this.#surely(() => this.request("session/edit", { sessionId, seq, prompt, id, stops }), AWAY_MS)
     await this.#sessions?.afterCut(sessionId)
   }
 

@@ -161,10 +161,11 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
     },
     "session/unqueue": (params) => sessions.withAgent(params.sessionId).unqueue(params.promptId, params.again),
     "session/sent": ({ sessionId, seq }) => sessions.withAgent(sessionId).sent(seq),
-    "session/edit": ({ sessionId, seq, prompt, id }) => {
+    "session/edit_stops": ({ sessionId, seq }) => sessions.withAgent(sessionId).editStops(seq),
+    "session/edit": ({ sessionId, seq, prompt, id, stops }) => {
       const session = sessions.withAgent(sessionId);
       session.adopt();
-      session.edit(seq, prompt, id);
+      session.edit(seq, prompt, id, stops);
       return null;
     },
     "session/branch": ({ sessionId, seq }) => sessions.branch(sessionId, seq),

@@ -94,6 +94,7 @@ export type Results = {
   "session/unqueue": PromptContent[] | null;
   "session/sent": PromptContent[];
   "session/edit": null;
+  "session/edit_stops": string[];
   /** `prompt`: the one it was begun from, which is not in it. Empty for a copy of the whole chat. */
   "session/branch": { session: Session; prompt: PromptContent[] };
   /** As it is on the other computer. */

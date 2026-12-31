@@ -40,7 +40,7 @@ import type { OtherAgent } from "./SettingSheet"
 import { SharedNotes } from "./SharedNotes"
 import { getsSmaller } from "./smaller"
 import { wordsThatShine } from "./ultracode"
-import { haveRead, nothingUnsent, promptOf, replaced, sendAll, type Unsent } from "./unsent"
+import { haveRead, NOT_SENT, nothingUnsent, promptOf, replaced, sendAll, type Unsent } from "./unsent"
 import { useDroppedFiles } from "./use-dropped-files"
 import { useRecall } from "./use-recall"
 import { type Mentions, useSuggestions } from "./use-suggestions"
@@ -333,7 +333,7 @@ export function AgentComposer({
       await to(prompt)
     } catch (error) {
       if (first) change((now) => ({ ...now, starting: false }))
-      toast.error(error instanceof Error ? error.message : String(error))
+      if (error !== NOT_SENT) toast.error(error instanceof Error ? error.message : String(error))
     }
   }
 

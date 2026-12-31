@@ -948,17 +948,22 @@ export class AgentSession extends BaseSession implements Correspondent {
     });
   }
 
+  /** What runs in the background since before that prompt, and would end if it were changed. */
+  editStops(seq: number): string[] {
+    return this.#background.begunBefore(this.#sentAt(seq).time).map(({ title }) => title);
+  }
+
   /**
    * Sends this in the place of a prompt, as if nothing had come of that: what runs in the background since then ends with
-   * the agent's process. What the agent did to files stays.
+   * the agent's process. What the agent did to files stays. What ran before ends too, but only if `stops` says so.
    */
-  edit(seq: number, content: PromptContent[], id: string): void {
+  edit(seq: number, content: PromptContent[], id: string, stops = false): void {
     if (this.hasHeard(id)) return;
     if (this.#parent) throw new Error("What was said in a side chat cannot be changed");
     const { at, time } = this.#sentAt(seq);
     this.#mustNotWork();
     // It would end as well, and the message has nothing to do with it.
-    const [older] = this.#background.begunBefore(time);
+    const [older] = stops ? [] : this.#background.begunBefore(time);
     if (older) throw new Error(`“${older.title}” runs in the background since before this message. Stop it first.`);
     if (this.#queue.length > 0) throw new Error("Something else waits to be sent. Take it back first.");
     // First: if a file is not there, nothing has changed.

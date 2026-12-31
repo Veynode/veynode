@@ -444,9 +444,12 @@ const requestSchemas = {
   "session/sent": z.object({ sessionId, seq }),
   /**
    * Sends this in the place of that prompt: it and all that came after it goes from the log, and the agent forgets it
-   * too. What it did to files stays. `id`: as for `session/prompt`. Not while the agent works.
+   * too. What it did to files stays. `id`: as for `session/prompt`. Not while the agent works. What has run in the
+   * background since before that prompt is in the way, unless `stops` says that it is to end.
    */
-  "session/edit": z.object({ sessionId, seq, prompt, id: z.string().min(1).max(100) }),
+  "session/edit": z.object({ sessionId, seq, prompt, id: z.string().min(1).max(100), stops: z.boolean().optional() }),
+  /** The titles of what `session/edit` of that prompt would need `stops` for. */
+  "session/edit_stops": z.object({ sessionId, seq }),
   /**
    * Begins another chat that has all that was said before that prompt. Without one it is a copy of the whole chat, which
    * may not be at work then. This one stays as it is.

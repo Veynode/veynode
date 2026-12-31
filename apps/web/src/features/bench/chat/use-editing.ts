@@ -1,6 +1,6 @@
-import { putBack, type SentActions } from "@veynode/chat"
-import { EDITS_SINCE, isFullChat, type PromptContent, type Session } from "@veynode/protocol"
-import { atom, getDefaultStore, useAtom, useAtomValue } from "jotai"
+import { NOT_SENT, putBack, type SentActions } from "@veynode/chat"
+import { EDIT_STOPS_SINCE, EDITS_SINCE, isFullChat, type PromptContent, type Session } from "@veynode/protocol"
+import { atom, getDefaultStore, useAtomValue } from "jotai"
 import { type RefObject, useCallback, useMemo } from "react"
 
 import { usePlace } from "../../../data/node"
@@ -11,6 +11,22 @@ import { backToComposer } from "./finding"
 
 /** The message of each chat that is being changed, by its entry in the log. The page of a chat may go meanwhile. */
 export const editingAtom = atom<ReadonlyMap<string, number>>(new Map())
+
+/** A changed message that waits for the person's yes, as sending it stops what runs in the background. */
+export const stoppingAtom = atom<{ sessionId: string; seq: number; prompt: PromptContent[]; titles: string[] } | null>(
+  null,
+)
+
+/** The message of that chat is not being changed any more, and what was in the composer for it goes. */
+export function endEditing(sessionId: string, seq?: number): void {
+  unsent.drop(editOf(sessionId))
+  getDefaultStore().set(editingAtom, (now) => {
+    const next = new Map(now)
+    if (seq === undefined) next.delete(sessionId)
+    else next.set(sessionId, seq)
+    return next
+  })
+}
 
 /** Where what is in the composer of a chat is kept: a message that is being changed has a place of its own. */
 export const writingInOf = (sessionId: string): string =>
@@ -25,23 +41,11 @@ export function useEditing(session: Session, composer: RefObject<HTMLElement | n
   const { id: sessionId, status } = session
   const navigator = useAppNavigator()
   const { node: there, view } = usePlace(sessionId)
-  const [all, setAll] = useAtom(editingAtom)
-  const editing = all.get(sessionId)
+  const editing = useAtomValue(editingAtom).get(sessionId)
   const can = view.status === "online" && view.protocol >= EDITS_SINCE && isFullChat(session)
   const rests = status === "idle"
 
-  const set = useCallback(
-    (seq: number | undefined) => {
-      unsent.drop(editOf(sessionId))
-      setAll((now) => {
-        const next = new Map(now)
-        if (seq === undefined) next.delete(sessionId)
-        else next.set(sessionId, seq)
-        return next
-      })
-    },
-    [sessionId, setAll],
-  )
+  const set = useCallback((seq: number | undefined) => endEditing(sessionId, seq), [sessionId])
   const onEdit = useCallback(
     async (seq: number) => {
       backToComposer(sessionId)
@@ -81,6 +85,15 @@ export function useEditing(session: Session, composer: RefObject<HTMLElement | n
     sent,
     editing,
     onSend: async (seq: number, prompt: PromptContent[]) => {
+      if (view.protocol >= EDIT_STOPS_SINCE) {
+        const titles = await there.request("session/edit_stops", { sessionId, seq })
+        if (titles.length > 0) {
+          getDefaultStore().set(stoppingAtom, { sessionId, seq, prompt, titles })
+          navigator.openOverlay("edit-stops", { param: sessionId })
+          // It stays in the composer: the dialog sends it, or nothing does.
+          throw NOT_SENT
+        }
+      }
       await there.edit(sessionId, seq, prompt)
       set(undefined)
     },

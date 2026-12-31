@@ -2527,8 +2527,24 @@ test("changing a message ends what began in the background after it, but nothing
       id: crypto.randomUUID(),
     });
   await expect(change(2)).rejects.toThrow("“Dev server” runs in the background since before this message");
+  const third = { sessionId, seq: promptsIn(events)[2]!.seq };
+  expect(await page.ask("session/edit_stops", third)).toEqual(["Dev server", "Look around"]);
   await change(1);
   expect((await answer(page, sessionId, 2)).said).toBe("Before: one");
+  expect((await page.ask("session/open", { sessionId, after: 0 })).state.tasks).toEqual([]);
+});
+
+test("changing a message stops what began before it when the person says so", async () => {
+  const page = await browser();
+  const sessionId = await page.begin("one");
+  await answer(page, sessionId, 1);
+  await page.ask("session/prompt", { sessionId, prompt: text("background") });
+  await answer(page, sessionId, 2);
+  await page.ask("session/prompt", { sessionId, prompt: text("three") });
+  const { events } = await answer(page, sessionId, 3);
+  const seq = promptsIn(events)[2]!.seq;
+  await page.ask("session/edit", { sessionId, seq, prompt: text("said"), id: crypto.randomUUID(), stops: true });
+  await answer(page, sessionId, 3);
   expect((await page.ask("session/open", { sessionId, after: 0 })).state.tasks).toEqual([]);
 });
 

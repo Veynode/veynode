@@ -1,11 +1,13 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 158;
+export const PROTOCOL_VERSION = 159;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
 export const REOPENS_BY_ID = 73;
 /** Since when what the person has sent can be changed, and a new chat begun from there. */
 export const EDITS_SINCE = 77;
+/** Since when changing a message can stop what runs in the background from before it: `session/edit_stops`. */
+export const EDIT_STOPS_SINCE = 159;
 /** Since when a prompt has its id in the log too, so a page that shows it before that knows it again. */
 export const PROMPT_IDS_SINCE = 78;
 /** Since when a chat can be pinned: `session/pin`. */

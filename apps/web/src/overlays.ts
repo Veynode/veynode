@@ -116,6 +116,10 @@ export const overlays = {
   "disk-access": {
     view: later(async () => (await import("./features/settings/DiskAccessDialog")).DiskAccessDialog, WAITING),
   },
+  "edit-stops": {
+    view: later(async () => (await import("./features/bench/chat/EditStopsDialog")).EditStopsDialog, WAITING),
+    alert: true,
+  },
   folder: { view: later(async () => (await import("./features/agents/FolderDialog")).FolderDialog, WAITING) },
   history: { view: later(async () => (await import("./features/agents/HistoryDialog")).HistoryDialog, WAITING) },
   install: { view: later(async () => (await import("./features/settings/InstallDialog")).InstallDialog, WAITING) },

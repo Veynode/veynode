@@ -10,10 +10,10 @@ import { begin, type Call, gateOf, inTurns, isOwn, type PageUser, siteOf, webTab
 import { define, type OwnTool } from "./tool";
 import { type Read, usePageTool } from "./use-page";
 
-export const PAGE_INSTRUCTIONS = `When you have built or changed a web page, check it yourself: open_page has it \
-beside the conversation, read_page says what is on it, read_console what went wrong in it, screenshot_page how it \
-looks, and use_page tries it as a person would. Once it is right and looks different, show it: one more \
-screenshot_page, with \`show\`.`;
+export const PAGE_INSTRUCTIONS = `When you have built or changed a web page, check it yourself with open_page, \
+read_page, read_console, screenshot_page and use_page. Once it is right and looks different, give the person its link with \
+show_result, not a picture; screenshot_page with \`show\` only for a detail to point at, a state that takes steps to \
+reach, or when asked.`;
 
 /** For who only looks. */
 export const LOOK_INSTRUCTIONS = `Of a web page in a tab read_page says what is on it, read_console what went wrong in \

@@ -38,3 +38,30 @@ export function askedIn(fields: Field[]): (field: Field) => string {
     isWritten(field) && hintOf(field) === undefined ? `${field.label}: ${field.description}` : askedOf(field)
   return (field) => `${said(field)}${isMixed && !field.required && field.type !== "boolean" ? " (optional)" : ""}`
 }
+
+/**
+ * Several questions are shown one at a time, each a choice with the field for one's own words after it, which is named
+ * for it. Undefined for one question, and for any other form: all of it is shown at once.
+ */
+export function stepsOf(fields: Field[]): Field[][] | undefined {
+  const steps: Field[][] = []
+  for (const field of fields) {
+    const asks = steps.at(-1)?.[0]
+    if ("choices" in field) steps.push([field])
+    else if (field.type === "text" && asks && field.name.startsWith(asks.name)) steps.at(-1)!.push(field)
+    else return undefined
+  }
+  return steps.length > 1 ? steps : undefined
+}
+
+/** Whether something of a step is filled in. */
+export const isFilled = (step: Field[], values: Values): boolean =>
+  step.some(({ name }) => values[name] !== undefined && !isEmpty(values[name]))
+
+/**
+ * A question of a step has a short name, for its tab, and its words. Claude Code gives the name as the title and the
+ * words as the description, Codex the other way round.
+ */
+export function namedOf({ label, description = label }: Field): { name: string; words: string } {
+  return description.length < label.length ? { name: description, words: label } : { name: label, words: description }
+}

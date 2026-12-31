@@ -2292,6 +2292,20 @@ button[data-slot="workflow-agent"] {
 [data-slot="question"][data-answered] {
   gap: 8px;
 }
+[data-slot="question-steps"] {
+  display: grid;
+
+  > * {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 14px;
+    grid-area: 1 / 1;
+  }
+  > [inert] {
+    visibility: hidden;
+  }
+}
 /* On the card's grey a white field needs no line, as the choices above it have none. */
 [data-slot="question"] [data-slot="input"] {
   border-color: transparent;

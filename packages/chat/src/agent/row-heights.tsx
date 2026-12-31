@@ -16,7 +16,7 @@ import { madeHeight, sentHeight, sizeAt } from "./picture-size"
 import { answeredOf } from "./QuestionCard"
 import { commandOf, isAsking, isBeingAllowed, noteOf } from "./ToolStep"
 import type { Field } from "./question-fields"
-import { askedIn, askedOf } from "./question-form"
+import { askedIn, askedOf, stepsOf } from "./question-form"
 import {
   cardsOf,
   loosePictures,
@@ -327,6 +327,8 @@ const question: Sample<(item: QuestionItem) => number | undefined> = {
       return height === undefined ? undefined : Math.max(least, height)
     }
     return ({ message, fields }) => {
+      // Steps are drawn to know.
+      if (stepsOf(fields)) return undefined
       const asked = askedIn(fields)
       const heights = fields.map((one) => fieldHeight(one, asked(one)))
       return sum([around, gap * (fields.length + 1), messageHeight(message), ...heights, end])

@@ -200,8 +200,9 @@ async function addWindow(url: string, { isMaximized, ...place }: Partial<WindowP
     ...{ minWidth: 380, minHeight: 480, title: "Veynode", show: false },
     autoHideMenuBar: true,
     // The page goes up to the edge there, and leaves room for the buttons. Their line is in app.css of the web app too.
+    // From the left, the middle of the first is over the middle of the icons of the list (34px), and it is 14px wide.
     ...(IS_MAC && {
-      ...{ titleBarStyle: "hiddenInset", trafficLightPosition: { x: 18, y: 14 } },
+      ...{ titleBarStyle: "hiddenInset", trafficLightPosition: { x: 27, y: 14 } },
       // Tells the page how high that is: `titlebar-area-height`.
       titleBarOverlay: { height: 36 },
       // The app has its paper clear in it (`data-glass`), and its sheet opaque.

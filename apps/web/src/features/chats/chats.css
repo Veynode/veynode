@@ -255,3 +255,10 @@
     }
   }
 }
+
+/* Beside a page the list has the sheet's margin around it already, so little more is needed at its two sides. */
+@media (width >= 744px) {
+  [data-slot="chats-page"] :is([data-slot="sidebar-group"], [data-slot="sidebar-footer"]) {
+    padding-inline: 4px;
+  }
+}

@@ -44,10 +44,10 @@ const PhoneNotice = later(async () => (await import("./PhoneNotice")).PhoneNotic
 const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNotice, CARD_COMES)
 
 /**
- * The app's list: the sidebar on a wide screen, the first page on a phone. A wide screen has the icons of Overview,
- * Scheduled, Marketplace and Settings side by side, then the rows New, Search, Tabs and Running, then the conversations.
- * On a phone New, Search, Tabs and Settings float over the foot of the list, in reach of the thumb: Running, Scheduled and
- * Marketplace are at the top of Settings there, and Overview would have the same chats twice. The list there has the
+ * The app's list: the sidebar on a wide screen, the first page on a phone. A wide screen has Search with the icons of
+ * Overview, Marketplace and Settings beside it, then the rows New, Tabs, Running and Scheduled, then the conversations.
+ * On a phone New, Search, Tabs and Settings float over the foot of the list, in reach of the thumb: Running, Scheduled
+ * and Marketplace are at the top of Settings there, and Overview would have the same chats twice. The list there has the
  * computers, and each chat what it said or asks.
  */
 export function ChatsPage() {
@@ -81,43 +81,49 @@ export function ChatsPage() {
   const scheduled = hasScheduled(places) ? markOf(scheduledOn(places)) : undefined
   const pages = (
     <SidebarMenu data-glass-rim={(phone && deep) || undefined}>
-      {!phone && (
-        <li className="mb-2">
-          {/* The first and the last stand in line with what the rows below have at their two ends. */}
-          <ul className="flex justify-between">
-            <NavRow
-              compact
-              page="/overview"
-              to={navigator.href("/overview")}
-              icon={<Sticker kind="home" size={24} />}
-              label="Overview"
-            />
-            {hasScheduled(places) && (
+      {phone ? (
+        <>
+          <NavRow page="/new" to={navigator.href("/new")} icon={<Sticker kind="newChat" size={24} />} label="New" />
+          <NavRow overlay="search" icon={<Sticker kind="search" size={24} />} label="Search" />
+          <GlobalRow />
+        </>
+      ) : (
+        <>
+          <li className="mb-2">
+            <ul className="flex gap-1">
+              <NavRow look="wide" overlay="search" icon={<Sticker kind="search" size={24} />} label="Search" />
               <NavRow
-                compact
-                page="/scheduled"
-                to={navigator.href("/scheduled")}
-                icon={<Sticker kind="calendar" size={24} />}
-                label="Scheduled"
-                mark={scheduled}
+                look="icon"
+                page="/overview"
+                to={navigator.href("/overview")}
+                icon={<Sticker kind="home" size={24} />}
+                label="Overview"
               />
-            )}
-            <NavRow compact overlay="store" icon={<Sticker kind="store" size={24} />} label="Marketplace" />
+              <NavRow look="icon" overlay="store" icon={<Sticker kind="store" size={24} />} label="Marketplace" />
+              <NavRow
+                look="icon"
+                page="/settings"
+                to={navigator.href("/settings")}
+                overlay="settings"
+                icon={<Sticker kind="gear" size={24} />}
+                label="Settings"
+              />
+            </ul>
+          </li>
+          <NavRow page="/new" to={navigator.href("/new")} icon={<Sticker kind="newChat" size={24} />} label="New" />
+          <GlobalRow />
+          {places.some(({ view }) => view.running) && <RunningRow />}
+          {hasScheduled(places) && (
             <NavRow
-              compact
-              page="/settings"
-              to={navigator.href("/settings")}
-              overlay="settings"
-              icon={<Sticker kind="gear" size={24} />}
-              label="Settings"
+              page="/scheduled"
+              to={navigator.href("/scheduled")}
+              icon={<Sticker kind="calendar" size={24} />}
+              label="Scheduled"
+              mark={scheduled}
             />
-          </ul>
-        </li>
+          )}
+        </>
       )}
-      <NavRow page="/new" to={navigator.href("/new")} icon={<Sticker kind="newChat" size={24} />} label="New" />
-      <NavRow overlay="search" icon={<Sticker kind="search" size={24} />} label="Search" />
-      <GlobalRow />
-      {!phone && places.some(({ view }) => view.running) && <RunningRow />}
       {phone && (
         <NavRow
           page="/settings"

@@ -10,6 +10,7 @@ import { homeOf } from "./disk/where"
 import { DiskTab } from "./disk/DiskTab"
 import { DetailsTab } from "./details/DetailsTab"
 import { PlanTab } from "./chat/PlanTab"
+import { SubagentTab } from "./chat/SubagentTab"
 import { FileTab } from "./file/FileTab"
 import { KeepsChanged } from "./file/KeepsChanged"
 import { FilesTab } from "./files/FilesTab"
@@ -37,6 +38,7 @@ const contents: { [K in BenchTab["kind"]]: (tab: Tab<K>, session: Session, fromA
   blank: () => null,
   details: (_, session) => <DetailsTab key={session.id} session={session} />,
   plan: (_, session) => <PlanTab key={session.id} session={session} />,
+  subagent: (tab, session) => <SubagentTab key={`${session.id}-${tab.id}`} session={session} tab={tab} />,
   file: (tab, session) => (
     <>
       {tab.preview && <KeepsChanged session={session} tab={tab} />}

@@ -48,6 +48,7 @@ import type {
   SessionEvent,
   SessionState,
   StoreAgent,
+  SubagentTalk,
   TaskDetail,
 } from "./session";
 import type { ScheduledTask } from "./scheduled";
@@ -146,6 +147,8 @@ export type Results = {
   "session/go_on": null;
   "session/stop_task": null;
   "session/task_detail": TaskDetail;
+  "session/subagent": SubagentTalk;
+  "session/subagent_call": SessionEvent[];
   "session/goal": null;
   "session/folders": null;
   "session/see_tasks": null;

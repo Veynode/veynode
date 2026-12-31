@@ -377,6 +377,34 @@ export type TaskDetail = {
   answer?: string | undefined;
   /** What it does now, or did last. */
   now?: string | undefined;
+  /** The tool call that started an agent task, to open its tab with. Since `SUBAGENT_TABS_SINCE`. */
+  call?: string | undefined;
+};
+
+/**
+ * What one subagent says and does, as far as there is of it, as `session/subagent` answers. `events`: the main talk of
+ * its tab. What is its own has no parent there, what a deeper one does has one. Their `seq` rise and are the same each
+ * time, so that parts can be put together. Cursors are opaque.
+ */
+export type SubagentTalk = {
+  events: SessionEvent[];
+  /** As `after`: only what came since. */
+  next?: string | undefined;
+  /** As `before`: the part before. Absent at the beginning. */
+  earlier?: string | undefined;
+  /** What the page has is of no use any more: these events are all it is to keep. */
+  anew?: true | undefined;
+  state: "running" | "completed" | "failed" | "stopped";
+  startedAt?: number | undefined;
+  endedAt?: number | undefined;
+  /** What kind of agent it is, and with which model it works. */
+  type?: string | undefined;
+  model?: string | undefined;
+  /** What it was asked. */
+  asked?: string | undefined;
+  used?: { tokens: number; tools: number } | undefined;
+  /** The id for `session/stop_task`, when it can be stopped. */
+  task?: string | undefined;
 };
 
 export type EndedTask = BackgroundTask & {
@@ -445,6 +473,12 @@ type AnyTab =
   | { id: string; kind: "details" }
   /** The plan the agent asks to go ahead with, to be read beside the chat. */
   | { id: string; kind: "plan" }
+  /**
+   * What one subagent does, to be followed beside the chat (`session/subagent`). `call`: the tool call that started it, or
+   * that started the workflow, and then `agent` is the number of the agent in it (`WorkflowAgent.id`). `chat`: the other
+   * chat of the session that the call is in, a side chat or a `full` one in a tab.
+   */
+  | { id: string; kind: "subagent"; call: string; agent?: number | undefined; title: string; chat?: string | undefined }
   /** What is in the session's folder. */
   | { id: string; kind: "files" }
   /**
@@ -509,7 +543,12 @@ export type TabSignIn = { server: string; is: "going" | "done" | "over" };
 
 /** Whether something goes on in it, or may, while nobody looks. The other kinds only show what is there. */
 export const canRun = ({ kind }: BenchTab): boolean =>
-  kind !== "blank" && kind !== "details" && kind !== "files" && kind !== "file" && kind !== "disk";
+  kind !== "blank" &&
+  kind !== "details" &&
+  kind !== "subagent" &&
+  kind !== "files" &&
+  kind !== "file" &&
+  kind !== "disk";
 
 /**
  * What runs beside a chat, for the pages that do not have it open: what its agent does in the background, and the tabs

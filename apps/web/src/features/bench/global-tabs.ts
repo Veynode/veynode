@@ -16,6 +16,7 @@ const KINDS: Record<BenchTab["kind"], true> = {
   blank: true,
   details: true,
   plan: true,
+  subagent: true,
   disk: true,
   files: true,
   desktop: true,

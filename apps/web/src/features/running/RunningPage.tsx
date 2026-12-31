@@ -321,6 +321,7 @@ const KINDS: Record<BenchTab["kind"], string> = {
   blank: "Tab",
   details: "Details",
   plan: "Plan",
+  subagent: "Subagent",
   file: "File",
   disk: "Files",
   files: "Files",

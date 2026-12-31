@@ -2694,3 +2694,54 @@ html[data-keyboard-tight] [data-slot="background-shelf"] {
 html[data-keyboard-tight] [data-slot="transcript-viewport"] {
   scroll-padding: 0;
 }
+
+/* The way to a subagent's own tab: beside its line, and no higher than that, with more room to press. */
+[data-slot="open-subagent"] {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -8px -6px;
+  }
+  &:hover {
+    color: var(--foreground);
+    background: var(--accent);
+  }
+}
+/* The line is as wide as its words, and the button comes right after them. */
+[data-slot="step-line"] {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  > :not([data-slot="open-subagent"]) {
+    width: auto;
+    min-width: 0;
+  }
+}
+/* What a subagent was asked stands apart from what it says by a line around it. */
+[data-slot="subagent-asked"] {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 12px 16px;
+}
+/* In the dialog of a step it stands alone, and says what it does. */
+[data-slot="open-subagent"][data-named] {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 6px;
+  width: auto;
+  height: 36px;
+  padding-inline: 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+}

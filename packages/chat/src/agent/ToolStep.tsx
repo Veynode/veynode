@@ -23,6 +23,7 @@ import { useKept } from "../parts/kept"
 import { LongText } from "../parts/LongText"
 import { FileChange } from "./FileChange"
 import { PermissionCard } from "./PermissionCard"
+import { OpenSubagent } from "./subagent"
 import { pictureId } from "./pictures"
 import { MadePictures, type OnPicture } from "./PictureTiles"
 import { fileId } from "./rows"
@@ -141,17 +142,26 @@ export function ToolStep(props: ToolStepProps) {
               open={open}
               onOpenChange={() => (onDialog ? onDialog(item.id) : setChosen(!wanted))}
             >
-              <TraceCollapsibleTrigger tabIndex={tabIndex} dialog={onDialog !== undefined}>
-                {line}
-              </TraceCollapsibleTrigger>
+              <div data-slot="step-line">
+                <TraceCollapsibleTrigger tabIndex={tabIndex} dialog={onDialog !== undefined}>
+                  {line}
+                </TraceCollapsibleTrigger>
+                {/* Where the line leads to a dialog, the button is in that. */}
+                {!onDialog && <OpenSubagent item={item} hasSteps={Boolean(children)} />}
+              </div>
               <TraceCollapsibleContent className="flex flex-col gap-2">
                 <ToolDetails item={calls[0] ?? item} onPicture={onPicture} error={error}>
                   {children}
                 </ToolDetails>
               </TraceCollapsibleContent>
             </TraceCollapsible>
-          ) : (
+          ) : onDialog ? (
             line
+          ) : (
+            <div data-slot="step-line">
+              {line}
+              <OpenSubagent item={item} hasSteps={Boolean(children)} />
+            </div>
           )}
         </Trace>
       )}

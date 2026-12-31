@@ -34,6 +34,7 @@ import {
   type StepLine,
   wordsOf,
 } from "./steps"
+import { OpenSubagent } from "./subagent"
 import { ThinkingContext } from "./thinking"
 import { atRest, isWorkflow, type Timeline, type ToolItem, waits, type WorkflowItem } from "./timeline"
 import { commandOf, editAt, isAsking, outcomeOf, ToolDetails } from "./ToolStep"
@@ -305,6 +306,7 @@ function Alone({ line, editOf, ...row }: AloneProps) {
       {(commandOf(item) === undefined || item.purpose !== undefined) && (
         <Subject>{file === undefined ? wordsOf(item, cwd) : shorten(file, cwd)}</Subject>
       )}
+      <OpenSubagent item={item} hasSteps={nested.length > 0} named />
       <LoneTool item={item} onPicture={row.onPicture}>
         {nested.length > 0 && <Nested nested={nested} {...row} />}
       </LoneTool>

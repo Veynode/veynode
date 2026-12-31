@@ -18,6 +18,7 @@ import {
   wordsThatShine,
   openModels,
   PlanContext,
+  SubagentContext,
 } from "@veynode/chat"
 import { atRest, withAppsComing, withComing } from "@veynode/chat/log"
 import { usePage, useStackState } from "@veynode/navigation/react"
@@ -58,7 +59,7 @@ import { newsOf } from "../../../shell/reach"
 import { tell } from "../../../shell/tell"
 import { useOpenFile } from "../use-open-file"
 import { useBringTab, useShowFolder } from "../use-tabs"
-import { shownItemAtom, useOpenTask, useTaskActions, useTaskChats } from "../use-tasks"
+import { shownItemAtom, useOpenSubagent, useOpenTask, useTaskActions, useTaskChats } from "../use-tasks"
 import { useUsing } from "./use-using"
 import { useAtWorkBeside } from "./use-at-work"
 import { useHost } from "./use-host"
@@ -450,25 +451,28 @@ function SessionTalk({
   const drawWatched = useCallback(({ id }: Watched) => <WatchedCard sessionId={sessionId} id={id} />, [sessionId])
   const { open, front: beside } = useBenchTabs(sessionId)
   const plan = { open: () => open({ kind: "plan" }), isShown: beside?.kind === "plan" }
+  const openSubagent = useOpenSubagent(sessionId)
   return (
     <AppInTalkContext value={inTalk}>
-      <PlanContext value={view.protocol >= PLAN_TABS_SINCE ? plan : undefined}>
-        <Talk
-          {...talk}
-          defaultPosition={opensAtNews(sessionId, timeline, wasUnseen && current)}
-          readable={readable && (isDrawn || !awaits)}
-          timeline={shown}
-          tasks={loaded && !gone ? tasks : undefined}
-          history={loaded ? history : Number.POSITIVE_INFINITY}
-          onEarlier={(around, isClose) => void node.readEarlier(sessionId, around, isClose)}
-          onLater={(around) => void node.readLater(sessionId, around)}
-          onToEnd={() => node.toEnd(sessionId)}
-          earlierComes={view.status === "online"}
-          watched={watched}
-          drawWatched={drawWatched}
-          inline={inTalk && height !== undefined ? { id: inTalk.app.id, height } : undefined}
-        />
-      </PlanContext>
+      <SubagentContext value={openSubagent}>
+        <PlanContext value={view.protocol >= PLAN_TABS_SINCE ? plan : undefined}>
+          <Talk
+            {...talk}
+            defaultPosition={opensAtNews(sessionId, timeline, wasUnseen && current)}
+            readable={readable && (isDrawn || !awaits)}
+            timeline={shown}
+            tasks={loaded && !gone ? tasks : undefined}
+            history={loaded ? history : Number.POSITIVE_INFINITY}
+            onEarlier={(around, isClose) => void node.readEarlier(sessionId, around, isClose)}
+            onLater={(around) => void node.readLater(sessionId, around)}
+            onToEnd={() => node.toEnd(sessionId)}
+            earlierComes={view.status === "online"}
+            watched={watched}
+            drawWatched={drawWatched}
+            inline={inTalk && height !== undefined ? { id: inTalk.app.id, height } : undefined}
+          />
+        </PlanContext>
+      </SubagentContext>
       <FloatingWindow sessionId={sessionId} timeline={loaded ? timeline : undefined} />
     </AppInTalkContext>
   )

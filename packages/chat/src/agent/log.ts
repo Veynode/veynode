@@ -24,6 +24,7 @@ export {
   wholeOf,
   isWaiting,
   withAnswer,
+  waits,
   comingApp,
   withAppsComing,
   withComing,

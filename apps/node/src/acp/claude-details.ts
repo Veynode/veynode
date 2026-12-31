@@ -10,6 +10,8 @@ type Heard = Pick<TaskDetail, "type" | "model" | "asked" | "answer" | "now"> & {
   /** The call that started it. */
   call?: string;
   used?: { tokens: number; tools: number };
+  /** Of an agent of a workflow: the id that Claude Code gave it, by which its transcript is named. */
+  agentId?: string;
 };
 export type KeptDetails = [key: string, heard: Heard][];
 
@@ -35,6 +37,12 @@ export class TaskDetails {
     return this.#heard.get(agent === undefined ? id : keyOf(id, agent));
   }
 
+  /** The task that a call has started. */
+  taskOf(call: string): string | undefined {
+    // A workflow's agents have no call of their own.
+    return [...this.#heard].findLast(([, heard]) => heard.call === call)?.[0];
+  }
+
   /** Whether what an agent has used is another now. */
   hear(news: ClaudeTaskNews): boolean {
     const { subtype, task_id: id, tool_use_id: call, usage } = news;
@@ -42,6 +50,7 @@ export class TaskDetails {
       for (const entry of news.workflow_progress as Entry[])
         if (entry?.type === "workflow_agent" && typeof entry.index === "number")
           this.#add(keyOf(call, entry.index), {
+            agentId: text(entry.agentId),
             model: text(entry.model),
             asked: text(entry.promptPreview),
             answer: text(entry.resultPreview) ?? text(entry.error),

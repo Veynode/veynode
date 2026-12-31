@@ -42,6 +42,7 @@ type Wanted =
   | { kind: "terminal"; instead?: string | undefined; for?: "browser"; signsInTo?: string }
   | { kind: "chat"; agent?: string; chat?: string; instead?: string | undefined }
   | { kind: "details" | "plan" | "files" | "desktop"; instead?: string | undefined }
+  | { kind: "subagent"; call: string; agent?: number | undefined; chat?: string | undefined; title: string }
   | { kind: "own"; app: OwnApp; instead?: string | undefined }
   | { kind: "web"; url?: string | undefined; engine?: string | undefined; instead?: string | undefined }
   | { kind: "app"; appId: string; chat?: string | undefined }

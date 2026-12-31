@@ -277,6 +277,11 @@ const fetched = z.object({ id: z.string().min(1).max(100), from: z.union([device
 /** So much of a file goes from one computer to another at once. */
 export const MOST_PIECE = 1024 * 1024;
 
+/** Of a subagent: the call that started it, the number of an agent of a workflow, and where a part of its talk ends. */
+const toolCallId = z.string().min(1).max(500);
+const agentNumber = z.number().int().min(0);
+const cursor = z.string().min(1).max(200);
+
 /** What a browser can ask of a node, by method. */
 const requestSchemas = {
   /**
@@ -406,6 +411,20 @@ const requestSchemas = {
   "session/find": z.object({ sessionId, text: z.string().trim().min(1).max(200), orMost: z.boolean().optional() }),
   /** All the log has of one tool call, with its long texts. */
   "session/call": z.object({ sessionId, toolCallId: z.string() }),
+  /**
+   * What one subagent says and does, for its tab (`SubagentTalk`). Without a cursor its last part. `after`, a former
+   * `next`: only what came since, and with `anew` it is another file now. `before`, a former `earlier`: the part before.
+   * Since `SUBAGENT_TABS_SINCE`.
+   */
+  "session/subagent": z.object({
+    sessionId,
+    call: toolCallId,
+    agent: agentNumber.optional(),
+    after: cursor.optional(),
+    before: cursor.optional(),
+  }),
+  /** One call of a subagent whole, as `session/call` has one of the log. Since `SUBAGENT_TABS_SINCE`. */
+  "session/subagent_call": z.object({ sessionId, call: toolCallId, agent: agentNumber.optional(), toolCallId }),
   /** No more new entries, please. */
   "session/leave": z.object({ sessionId }),
   /**
@@ -655,6 +674,16 @@ const requestSchemas = {
     z.object({ sessionId, kind: z.literal("details"), instead }),
     z.object({ sessionId, kind: z.literal("plan"), instead }),
     z.object({ sessionId, kind: z.literal("files"), instead }),
+    /** See `BenchTab`. The same `chat`, `call` and `agent` leads to the tab that is there. Since `SUBAGENT_TABS_SINCE`. */
+    z.object({
+      sessionId,
+      kind: z.literal("subagent"),
+      call: toolCallId,
+      agent: agentNumber.optional(),
+      chat: sessionId.optional(),
+      title: z.string().max(500),
+      instead,
+    }),
     /** Only its tab: what is in it comes with `desktop/open`. */
     z.object({ sessionId, kind: z.literal("desktop"), instead }),
     /** The screen of another computer, beside a chat. */

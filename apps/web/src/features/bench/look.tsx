@@ -34,6 +34,7 @@ const looks: {
   blank: { title: () => "New tab", sticker: () => undefined },
   details: { title: () => "Details", sticker: () => "info" },
   plan: { title: () => "Plan", sticker: () => "newChat" },
+  subagent: { title: (tab) => tab.title || "Subagent", sticker: () => "workflow" },
   file: { title: ({ path }) => splitPath(path)[0], sticker: ({ path }) => fileSticker(path) },
   disk: {
     title: ({ path }) => (isTrash(path) ? "Trash" : nameOf(path)),

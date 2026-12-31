@@ -9,6 +9,7 @@ import type { LiveLog } from "../../acp/live-log";
 import { callOf } from "../../acp/outline";
 import { logAfter, logBefore, logFrom, pick } from "../../acp/parts";
 import { partOf, pictureIn, withoutPictures } from "../../acp/pictures";
+import { subagentCall, subagentPicture, subagentTalk } from "../../acp/subagent";
 import { toldState } from "../../acp/session-state";
 import type { Sessions } from "../../acp/sessions";
 import { plainPath } from "../../programs";
@@ -107,7 +108,8 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
     "session/picture": async ({ sessionId, name, channel, ...which }, socket) => {
       const { events, state } = sessions.get(sessionId);
       const { part, ...picture } = await partOf(
-        pictureIn(events, [...state.queue, ...(state.later ?? [])], name),
+        // Those of a subagent's transcript are in no log.
+        (await subagentPicture(sessionId, name)) ?? pictureIn(events, [...state.queue, ...(state.later ?? [])], name),
         which,
       );
       socket.send(packFrame(channel, part));
@@ -134,6 +136,8 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
       const session = sessions.get(params.sessionId);
       return withoutPictures(callOf(session.events, params.toolCallId), session);
     },
+    "session/subagent": (params) => subagentTalk(sessions.withAgent(params.sessionId).subagents, params),
+    "session/subagent_call": (params) => subagentCall(sessions.withAgent(params.sessionId).subagents, params),
     "session/leave": (params, { data }) => {
       notices.leave(data, params.sessionId);
       data.open.delete(params.sessionId);

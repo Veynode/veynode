@@ -99,8 +99,39 @@ export class TaskBoard {
    */
   detail(id: string, agent?: number): { said: TaskDetail; task: string; call?: string; isCommand: boolean } {
     const task = [...this.#tasks.running, ...this.#tasks.ended].find((one) => one.id === id);
-    const { call, used: _, ...said } = this.#details.get(id, agent) ?? {};
-    return { said, task: id, ...(call && { call }), isCommand: task?.kind === "command" };
+    const { call, used: _, agentId: __, ...said } = this.#details.get(id, agent) ?? {};
+    // Only an agent has a kind of agent, also once it is in no list any more.
+    const isAgent = agent === undefined && (task ? task.kind === "agent" : said.type !== undefined);
+    return {
+      said: { ...said, ...(isAgent && call && { call }) },
+      task: id,
+      ...(call && { call }),
+      isCommand: task?.kind === "command",
+    };
+  }
+
+  /** What is known of the task that a call started, or that has this id. */
+  taskOf(call: string, agentId?: string) {
+    const all = [...this.#tasks.running, ...this.#tasks.ended];
+    // Claude Code calls the task of an agent what it calls the agent, also when it goes on by another call.
+    const id = all.find((one) => one.id === agentId)?.id ?? this.#details.taskOf(call);
+    if (id === undefined) return undefined;
+    return {
+      id,
+      said: this.#details.get(id),
+      running: this.#tasks.running.find((one) => one.id === id),
+      ended: this.#tasks.ended.find((one) => one.id === id),
+    };
+  }
+
+  /** What is heard of one agent of a workflow. */
+  agentOf(call: string, agent: number) {
+    return this.#details.get(call, agent);
+  }
+
+  /** How the workflow goes that this call started. */
+  workflowOf(call: string): Workflow | undefined {
+    return [...this.#workflows.values()].findLast((workflow) => workflow.toolCallId === call);
   }
 
   get heardAt(): [id: string, at: number][] {

@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 159;
+export const PROTOCOL_VERSION = 160;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -180,3 +180,5 @@ export const TRASH_SINCE = 154;
 export const FILE_ACTIONS_SINCE = 156;
 /** Since then the bytes of files and pictures come on a stream of their own, so several can be asked for at once. */
 export const BYTES_ASIDE_SINCE = 157;
+/** Since then a subagent has a tab of its own: `bench/open` with `subagent`, `session/subagent`. */
+export const SUBAGENT_TABS_SINCE = 160;

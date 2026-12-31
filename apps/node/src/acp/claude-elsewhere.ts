@@ -20,13 +20,19 @@ export const claudeSessions = (): string => join(home(), "projects");
 /** Claude Code cuts longer names, and adds what cannot be told from here. */
 const LONGEST = 200;
 
+/** The name of the folder it keeps the sessions of a folder in. Undefined when that cannot be told from here. */
+export async function claudeProject(cwd: string): Promise<string | undefined> {
+  const folder = (await realpath(cwd).catch(() => cwd)).replace(/[^a-zA-Z0-9]/g, "-");
+  return folder.length > LONGEST ? undefined : folder;
+}
+
 /**
  * How that session of Claude Code is now. Both are its own files, which nobody has promised: the log of each session, and
  * a line for each Claude Code that runs. Undefined when there is no such log.
  */
 export async function claudeElsewhere(sessionId: string, cwd: string, root = home()): Promise<Elsewhere | undefined> {
-  const folder = (await realpath(cwd).catch(() => cwd)).replace(/[^a-zA-Z0-9]/g, "-");
-  if (folder.length > LONGEST) return undefined;
+  const folder = await claudeProject(cwd);
+  if (folder === undefined) return undefined;
   const log = await stat(join(root, "projects", folder, `${sessionId}.jsonl`)).catch(() => undefined);
   if (!log) return undefined;
   const running = join(root, "sessions");

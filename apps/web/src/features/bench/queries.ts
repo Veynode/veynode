@@ -14,6 +14,7 @@ import type { FileContent, FileListing, Params, Session } from "@veynode/protoco
 
 import { nodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
+import { grow, type Kept } from "./chat/subagent-talk"
 
 /** After a failure, such as a folder that went. */
 const AGAIN_MS = 3000
@@ -177,4 +178,35 @@ export const taskDetailQuery = (sessionId: string, id: string, agent: number | u
     refetchInterval: runs ? LOOKS_MS : false,
     placeholderData: keepPreviousData,
     gcTime: 0,
+  })
+
+/**
+ * What a subagent says and does, for its tab: the last part, then only what came since, again and again while it runs
+ * and somebody looks, and once more when it has ended. What brought nothing gives back the same object, which draws
+ * nothing anew.
+ */
+export const subagentQuery = (sessionId: string, call: string, agent: number | undefined) =>
+  queryOptions({
+    queryKey: ["subagent", sessionId, call, agent ?? null],
+    queryFn: async ({ client, queryKey }): Promise<Kept> => {
+      const after = client.getQueryData<Kept>(queryKey)?.talk.next
+      const came = await nodes.of(sessionId).node.request("session/subagent", { sessionId, call, agent, after })
+      // With what came meanwhile, such as a part from before.
+      return grow(client.getQueryData<Kept>(queryKey), came, "after")
+    },
+    structuralSharing: false,
+    refetchInterval: ({ state: { data } }) =>
+      data && (data.talk.state === "running" || !data.settled) ? LOOKS_MS : false,
+  })
+
+/** One call of a subagent with its long texts (see `ToolItem.more`). */
+export const subagentCallQuery = (sessionId: string, call: string, agent: number | undefined, { id, more }: ToolItem) =>
+  queryOptions({
+    queryKey: ["subagent-call", sessionId, call, agent ?? null, id, more],
+    queryFn: async (): Promise<Whole> =>
+      wholeOf(
+        await nodes.of(sessionId).node.request("session/subagent_call", { sessionId, call, agent, toolCallId: id }),
+      ),
+    staleTime: Number.POSITIVE_INFINITY,
+    networkMode: "always",
   })

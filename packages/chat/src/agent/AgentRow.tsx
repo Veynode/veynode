@@ -3,6 +3,7 @@ import { Bubble, BubbleContent, Message, MessageContent } from "@veynode/ui"
 import { type DrawLinked, DrawLinkedContext, MessageResponse } from "@veynode/ui/markdown"
 import { memo, type ReactNode, use, useCallback, useRef, useState } from "react"
 
+import { LongText } from "../parts/LongText"
 import { ThinkingLine } from "../parts/ThinkingLine"
 import { TimeMark } from "../parts/TimeMark"
 import { useOpening } from "../transcript/use-glide"
@@ -79,6 +80,7 @@ export const AgentRow = memo((props: AgentRowProps) => {
     )
   switch (item.kind) {
     case "prompt":
+      if (item.asked) return <Asked item={item} time={time} />
       return <Prompt item={item} time={time} unsent={props.unsent} onPicture={onPicture} />
     case "text":
       return (
@@ -240,6 +242,20 @@ function SentMedia({ id, at, video, ...sent }: Omit<SentFileCardProps, "picture"
       ) : (
         card
       )}
+    </div>
+  )
+}
+
+/** What a subagent was asked: long, and written for a model in Markdown. */
+function Asked({ item: { id, text }, time }: { item: PromptItem; time: string | undefined }) {
+  return (
+    <div data-slot="sent">
+      {time && <TimeMark>{time}</TimeMark>}
+      <div data-slot="subagent-asked">
+        <LongText name={id} title="What it was asked">
+          <MessageResponse className="text-sm">{text}</MessageResponse>
+        </LongText>
+      </div>
     </div>
   )
 }

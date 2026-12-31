@@ -851,6 +851,15 @@ export class Sessions {
     }
     if (params.kind === "details" || params.kind === "plan" || params.kind === "files" || params.kind === "desktop")
       return bench.open({ id: params.kind, kind: params.kind }, params.instead);
+    if (params.kind === "subagent") {
+      const { call, agent, chat, title, instead } = params;
+      // A side chat or another chat in a tab: what it does is followed beside the chat of the list, too.
+      if (chat !== undefined && this.withAgent(chat).session.parentSessionId !== session.session.id)
+        throw new Error("This chat does not belong here");
+      const id = `subagent-${Bun.hash(JSON.stringify([chat ?? null, call, agent ?? null])).toString(36)}`;
+      const of = { call, ...(agent !== undefined && { agent }), ...(chat !== undefined && { chat }) };
+      return bench.open({ id, kind: "subagent", ...of, title }, instead);
+    }
     if (params.kind === "screen") {
       const { of, name, instead } = params;
       return bench.open({ id: `screen-${of}`, kind: "screen", of, name }, instead);
@@ -1287,10 +1296,13 @@ export class Sessions {
     this.#around.scheduled.gone(id);
     for (const [side, { session: one }] of this.#sessions) if (one.parentSessionId === id) this.remove(side);
     const { full, parentSessionId = "" } = session.session;
-    const host = full && this.#sessions.get(parentSessionId);
+    const host = this.#sessions.get(parentSessionId);
     if (!host) return;
     for (const tab of host.bench.all)
-      if ((tab.kind === "chat" && tab.sessionId === id) || (tab.kind === "app" && tab.chat === id))
+      if (
+        (full && tab.kind === "chat" && tab.sessionId === id) ||
+        ((tab.kind === "app" || tab.kind === "subagent") && tab.chat === id)
+      )
         host.bench.drop(tab.id);
   }
 

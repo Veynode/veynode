@@ -97,6 +97,7 @@ import { type Around, BaseSession } from "./base-session";
 import { lacksAws } from "./claude-aws";
 import type { LocalServer } from "./local-servers";
 import { commandOf, tailOf } from "./claude-details";
+import type { Source } from "./subagent";
 import { STOP_TASK, stopItself, TASKS_WANTED } from "./claude-tasks";
 import { ClaudeWriting, WRITING_WANTED } from "./claude-writing";
 import { ClaudeTimers } from "./claude-timers";
@@ -1909,6 +1910,18 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.prompt([withAgentsWords(stopItself(task))]);
     // The page has its button turn until then.
     for (const until = Date.now() + STOPS_MS; isThere() && Date.now() < until;) await Bun.sleep(200);
+  }
+
+  /** What the tabs of its subagents are read from. */
+  get subagents(): Source {
+    return {
+      sessionId: this.session.id,
+      cwd: this.session.cwd,
+      log: this.events,
+      ids: [...new Set([...this.idsInAgents, ...(this.conversation ? [this.conversation] : [])])],
+      board: this.#background,
+      clean: (said) => this.#beside.hidden.clean(said),
+    };
   }
 
   /** More of one thing it does or did in the background, for who looks at it now. */

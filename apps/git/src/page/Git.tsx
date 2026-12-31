@@ -4,11 +4,9 @@ import { useRef } from "react"
 
 import { NO_GIT, NO_REPOSITORY } from "../git"
 import { Bar } from "./Bar"
-import { ChangedFile } from "./ChangedFile"
-import { ChatFile } from "./ChatFile"
 import { waiting } from "./comments"
 import { CommitBar } from "./CommitBar"
-import { ConflictFile } from "./ConflictFile"
+import { GitFileRow } from "./GitFileRow"
 import { Foot } from "./Foot"
 import { useKeptPlace } from "./kept-place"
 import { History } from "./History"
@@ -104,8 +102,8 @@ export function Git() {
           >
             {compared && status && !status.isMain && <Pull status={status} />}
             {underWay && <UnderWay {...underWay} conflicts={status!.conflicts} />}
-            {edits.map((file) => (
-              <ChatFile key={file.path} file={file} defaultOpen={small} />
+            {edits.map((file, index) => (
+              <GitFileRow key={file.path} index={index} scope="chat" file={file} defaultOpen={small} />
             ))}
             {/* Where it is without the bar. */}
             {commits && changes?.total === 0 && (
@@ -114,17 +112,20 @@ export function Git() {
               </div>
             )}
             {compared &&
-              changes?.files.map((file) =>
+              changes?.files.map((file, index) =>
                 file.kind === "conflict" ? (
-                  <ConflictFile
+                  <GitFileRow
                     key={`conflict-${file.path}`}
+                    index={index}
+                    scope="conflict"
                     file={file}
                     sides={underWay ? [underWay.ours, underWay.theirs] : undefined}
                     defaultOpen={(status?.conflicts ?? 0) <= FEW}
                   />
                 ) : (
-                  <ChangedFile
+                  <GitFileRow
                     key={`${compared}-${file.path}`}
+                    index={index}
                     scope={compared}
                     file={file}
                     defaultOpen={small}

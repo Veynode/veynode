@@ -1,6 +1,7 @@
-import { useMemo } from "react"
+import { type ReactNode, useMemo } from "react"
 import { ChevronDownIcon } from "lucide-react"
 
+import { useDeferredRow } from "../lib/stretch"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../primitives/collapsible"
 import { Sticker } from "../sticker/Sticker"
 import { fileSticker } from "../sticker/files"
@@ -90,5 +91,37 @@ export function FileDiff(props: FileDiffProps) {
         )}
       </CollapsibleContent>
     </Collapsible>
+  )
+}
+
+/** Keep the path for find and scroll restoration, and the height of the closed header. Once seen,
+ * a file keeps its controls, including focus, menus, selection and any diff the person opened. */
+export function FileRow({
+  index,
+  path,
+  open,
+  tabIndex,
+  children,
+}: {
+  index: number
+  path: string
+  open: boolean
+  tabIndex?: number
+  children: ReactNode
+}) {
+  const deferred = useDeferredRow(index, open, '[data-slot="file-diff-header"]')
+  if (!deferred) return children
+  return (
+    <div data-slot="file-diff" data-path={path} ref={deferred.observe}>
+      <button
+        type="button"
+        data-slot="file-diff-header"
+        tabIndex={tabIndex}
+        onFocus={deferred.onFocus}
+        onClick={deferred.onClick}
+      >
+        <span data-slot="file-diff-path">{path}</span>
+      </button>
+    </div>
   )
 }

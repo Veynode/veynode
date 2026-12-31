@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useEffectEvent, useRef } from "react"
 
 import type { GitChanges } from "../git"
 import { Counts } from "./Bar"
-import { ChangedFile } from "./ChangedFile"
+import { GitFileRow } from "./GitFileRow"
 import { useKeptPlace } from "./kept-place"
 import { type Deed, MoreMenu } from "./MoreMenu"
 import { areSmall } from "./open-files"
@@ -69,9 +69,10 @@ export function Opened(props: OpenedProps) {
         {children}
         {detail === undefined && <Spinner className="mx-auto my-8" />}
         {detail instanceof Error && <p className="px-3 text-sm text-muted-foreground">{detail.message}</p>}
-        {changes?.files.map((file) => (
-          <ChangedFile
+        {changes?.files.map((file, index) => (
+          <GitFileRow
             key={`${side}-${file.path}`}
+            index={index}
             scope={side}
             file={file}
             defaultOpen={path === undefined ? areSmall(changes) : file.path === path}

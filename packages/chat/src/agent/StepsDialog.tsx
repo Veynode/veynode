@@ -21,7 +21,7 @@ import { AgentRow, type AgentRowProps, Nested, secondsOf } from "./AgentRow"
 import { LoneChange } from "./FileChange"
 import { RowContexts, type RowParts } from "./RowContexts"
 import { isAsking, type OpenedLine, openedIn, rowsOf } from "./rows"
-import { fileName, Line, useRunWords } from "./StepRun"
+import { fileName, StepLines, useRunWords } from "./StepRun"
 import {
   editIn,
   editsOf,
@@ -118,14 +118,11 @@ function Opened({ opened, onAsked, ...row }: RowProps & { opened: OpenedLine; on
               {...row}
             />
           ) : (
-            lines.map((line) => (
-              <Line
-                key={line.step?.item.id ?? line.path}
-                line={line}
-                cwd={cwd}
-                draw={(step) => <AgentRow {...step} live={false} running={running} {...row} />}
-              />
-            ))
+            <StepLines
+              lines={lines}
+              cwd={cwd}
+              draw={(step) => <AgentRow {...step} live={false} running={running} {...row} />}
+            />
           )}
         </div>
       </DialogScroll>

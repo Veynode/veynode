@@ -246,6 +246,12 @@ function Window({
     animation?.pause()
     requestAnimationFrame(() => requestAnimationFrame(() => animation?.play()))
   }, [width, room, isPhone, still, pulled])
+  const pending = useRef<{ frame: number; draw: () => void }>(undefined)
+  const cancelResize = () => {
+    if (pending.current) cancelAnimationFrame(pending.current.frame)
+    pending.current = undefined
+  }
+  useLayoutEffect(() => cancelResize, [])
   /** `corner`: where its corner at the top left is to be, that wide. */
   const resize = (
     now: Extract<Hold, { width: number }>,
@@ -255,11 +261,25 @@ function Window({
     if (!room) return
     const wide = fit(form, to, room)
     now.to = wide
-    // Its size and its place in one picture, or it would tremble.
-    flushSync(() => setPulled(wide))
-    const home = homeOf(place, wide, form, now.room)
-    const { x, y } = corner(wide, heightFor(wide, form.shape))
-    box.current!.style.translate = `${x - home.x}px ${y - home.y}px`
+    // Several pointers can move before the same frame. Only the last pair matters.
+    const draw = () => {
+      if (!box.current) return
+      // Its size and its place in one picture, or it would tremble.
+      flushSync(() => setPulled(wide))
+      const home = homeOf(place, wide, form, now.room)
+      const { x, y } = corner(wide, heightFor(wide, form.shape))
+      box.current!.style.translate = `${x - home.x}px ${y - home.y}px`
+    }
+    if (pending.current) pending.current.draw = draw
+    else
+      pending.current = {
+        draw,
+        frame: requestAnimationFrame(() => {
+          const next = pending.current
+          pending.current = undefined
+          next?.draw()
+        }),
+      }
   }
   const keepSize = (to: number | undefined, where: Partial<FloatPlace> = {}) => {
     setPulled(undefined)
@@ -276,6 +296,7 @@ function Window({
     fingers.current.set(event.pointerId, { x, y })
     const [one, two] = [...fingers.current.values()]
     if (one && two && fingers.current.size === 2) {
+      cancelResize()
       moved.current = true
       for (const id of fingers.current.keys()) box.current!.setPointerCapture(id)
       const { from } = take(box.current!)
@@ -338,6 +359,9 @@ function Window({
     if (!now || !at || now.kind === "wait") return
     delete at.dataset.held
     if ("width" in now) {
+      const lastResize = pending.current
+      cancelResize()
+      lastResize?.draw()
       const from = at.getBoundingClientRect()
       // Undefined: nothing was pulled, as at a press on the handle.
       if (now.to !== undefined) {
@@ -389,6 +413,7 @@ function Window({
     event.preventDefault()
     event.stopImmediatePropagation()
     hold.current = undefined
+    cancelResize()
     fingers.current.clear()
     delete at.dataset.held
     const from = at.getBoundingClientRect()

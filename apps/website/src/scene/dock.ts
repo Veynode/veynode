@@ -7,19 +7,40 @@ export function startDock() {
   const items = $$<HTMLAnchorElement>("a", dock);
   const grow = (item: HTMLElement, by: number) => item.style.setProperty("--s", by.toFixed(3));
   if (matchMedia("(hover:hover)").matches) {
+    let frame = 0;
+    let x = 0;
+    const enlarge = () => {
+      frame = 0;
+      // Read the whole row before resizing any icon. The Dock is centred, so each
+      // previous icon moves the following centres by half its change in width.
+      const boxes = items.map((item) => item.getBoundingClientRect());
+      let shift = 0;
+      items.forEach((item, i) => {
+        const { left, width } = boxes[i]!;
+        const was = Number(item.style.getPropertyValue("--s") || 1);
+        const scale = 1 + 0.55 * Math.exp(-(((x - left - shift - width / 2) / 78) ** 2));
+        shift += ((width / was) * scale - width) / 2;
+        grow(item, scale);
+      });
+    };
+    dock.addEventListener("pointerenter", () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    });
     dock.addEventListener("pointermove", (e) => {
-      for (const item of items) {
-        const { left, width } = item.getBoundingClientRect();
-        grow(item, 1 + 0.55 * Math.exp(-(((e.clientX - left - width / 2) / 78) ** 2)));
-      }
+      x = e.clientX;
+      if (!frame) frame = requestAnimationFrame(enlarge);
     });
     dock.addEventListener("pointerleave", () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
       const start = performance.now();
       const was = items.map((item) => Number(item.style.getPropertyValue("--s") || 1));
       const shrink = () => {
         const q = ease(clamp((performance.now() - start) / 180));
         items.forEach((item, i) => grow(item, mix(was[i]!, 1, q)));
-        if (q < 1 && !dock.matches(":hover")) requestAnimationFrame(shrink);
+        if (q < 1 && !dock.matches(":hover")) frame = requestAnimationFrame(shrink);
+        else frame = 0;
       };
       shrink();
     });

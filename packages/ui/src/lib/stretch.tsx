@@ -1,4 +1,14 @@
-import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react"
+import { flushSync } from "react-dom"
+import {
+  type FocusEvent,
+  type MouseEvent,
+  useCallback,
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 
 /** So many lines are drawn together. */
 export const LINES = 50
@@ -74,4 +84,49 @@ function holdsSelection(element: Element): boolean {
   const selection = getSelection()
   if (!selection || selection.isCollapsed) return false
   return element.contains(selection.anchorNode) || element.contains(selection.focusNode)
+}
+
+const waiting = new WeakMap<Element, () => void>()
+let nearby: IntersectionObserver | undefined
+
+/** Rows inside an existing list cannot own another scroll position. Keep a light,
+ * same-height row until it comes close, then retain its controls and their state. */
+export function useDeferredRow(index: number, active: boolean, selector: string) {
+  const immediate = index < 24 || active
+  const [ready, show] = useState(immediate)
+  const observe = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return
+    nearby ??= new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) if (entry.isIntersecting) waiting.get(entry.target)?.()
+      },
+      { rootMargin: "800px 0px", scrollMargin: "800px 0px" },
+    )
+    waiting.set(el, () => show(true))
+    nearby.observe(el)
+    return () => {
+      nearby?.unobserve(el)
+      waiting.delete(el)
+    }
+  }, [])
+  if (ready) return
+  if (immediate) {
+    show(true)
+    return
+  }
+  // A keyboard or a fast jump can reach the button before the observer does.
+  const reveal = (button: HTMLButtonElement) => {
+    const row = button.parentElement!
+    const area = row.parentElement!
+    const next = row.nextElementSibling
+    flushSync(() => show(true))
+    return (next ? next.previousElementSibling : area.lastElementChild)?.querySelector<HTMLElement>(selector)
+  }
+  return {
+    observe,
+    onFocus: ({ currentTarget }: FocusEvent<HTMLButtonElement>) => {
+      if (currentTarget.matches(":focus-visible")) reveal(currentTarget)?.focus()
+    },
+    onClick: ({ currentTarget }: MouseEvent<HTMLButtonElement>) => reveal(currentTarget)?.click(),
+  }
 }

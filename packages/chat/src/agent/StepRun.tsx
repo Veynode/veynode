@@ -1,4 +1,5 @@
 import {
+  FileRow,
   Trace,
   TraceCollapsible,
   TraceCollapsibleContent,
@@ -7,17 +8,20 @@ import {
   TraceLine,
   TraceSpark,
   TraceTitle,
+  useDeferredRow,
   useRise,
 } from "@veynode/ui"
 import { type ReactNode, type RefObject, use, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { Counts } from "../parts/Counts"
 import { Elapsed } from "../parts/Elapsed"
-import { useKept } from "../parts/kept"
+import { useLineTab } from "../parts/in-dialog"
+import { KeptContext, useKept } from "../parts/kept"
 import { FileChange } from "./FileChange"
 import type { Row } from "./rows"
-import { editIn, filesOf, linesOf, nowOf, runs, shorten, type Step, type StepLine, summaryOf } from "./steps"
+import { editIn, filesOf, linesOf, nowOf, runs, shorten, type Step, type StepLine, summaryOf, wordsOf } from "./steps"
 import { ThinkingContext } from "./thinking"
+import { isWorkflow } from "./timeline"
 import { useQuiet } from "./use-quiet"
 
 /**
@@ -86,9 +90,7 @@ export function StepRun({
 function StepCard({ steps, cwd, draw }: { steps: Step[]; cwd: string; draw: (step: Step) => ReactNode }) {
   return (
     <div data-slot="step-card">
-      {linesOf(steps).map((line) => (
-        <Line key={line.step?.item.id ?? line.path} line={line} cwd={cwd} draw={draw} />
-      ))}
+      <StepLines lines={linesOf(steps)} cwd={cwd} draw={draw} />
     </div>
   )
 }
@@ -103,16 +105,6 @@ export function useRunWords({ steps, live, still, cwd }: Pick<Row, "live" | "sti
   return { words: now.words ?? thinking, brief: undefined, since: now.since, failed: undefined }
 }
 
-// Out here: React Compiler skips a hook that writes to an element it was given.
-function isOver(title: HTMLElement, words: string): boolean {
-  const text = title.firstChild as Text
-  const shown = text.data
-  text.data = words
-  const over = title.scrollWidth > title.clientWidth
-  text.data = shown
-  return over
-}
-
 /** Whether `words` would be cut off in `title`, asked again as the `line` they are in gets another width. */
 function useIsCut(
   line: RefObject<HTMLElement | null>,
@@ -120,25 +112,115 @@ function useIsCut(
   words: string,
   asked: boolean,
 ): boolean {
-  const [isCut, setCut] = useState(false)
+  const [cut, setCut] = useState<string>()
   useLayoutEffect(() => {
     const el = title.current
-    if (!asked || !el || !line.current) return setCut(false)
-    const check = () => setCut(isOver(el, words))
+    const row = line.current
+    if (!asked || !el || !row) return setCut(undefined)
+    // While the full title is in place, its overflow tells us how much wider the row
+    // must be. A resize can then compare widths without changing any text.
+    let needed = 0
+    const check = () => {
+      const width = row.clientWidth
+      if (!width) return
+      if (!needed && el.scrollWidth > el.clientWidth) needed = width + el.scrollWidth - el.clientWidth
+      setCut(width < needed ? words : undefined)
+    }
     check()
     const sized = new ResizeObserver(check)
-    sized.observe(line.current)
+    sized.observe(row)
     return () => sized.disconnect()
   }, [line, title, words, asked])
-  return asked && isCut
+  return asked && cut === words
 }
 
 /** What tells a changed file from the others in its row. */
 export const fileName = (path: string) => `file ${path}`
 
-/** One of what they open to. */
-export function Line({ line, cwd, draw }: { line: StepLine; cwd: string; draw: (step: Step) => ReactNode }) {
-  if (line.step) return draw(line.step)
+type StepLinesProps = { lines: StepLine[]; cwd: string; draw: (step: Step) => ReactNode }
+
+/** The card and the dialog keep the same row identity and order. */
+export function StepLines({ lines, cwd, draw }: StepLinesProps) {
+  return lines.map((line, index) => (
+    <Line key={line.step?.item.id ?? line.path} index={index} line={line} cwd={cwd} draw={draw} />
+  ))
+}
+
+function Line({
+  line,
+  cwd,
+  draw,
+  index,
+}: {
+  index: number
+  line: StepLine
+  cwd: string
+  draw: (step: Step) => ReactNode
+}) {
+  const kept = use(KeptContext)
+  const tabIndex = useLineTab()
+  if (line.step) {
+    const { item, nested } = line.step
+    if (
+      item.kind === "tool" &&
+      item.status === "completed" &&
+      item.toolKind === "execute" &&
+      !item.app &&
+      !item.card &&
+      !item.ask &&
+      !isWorkflow(item) &&
+      !nested.length
+    ) {
+      return (
+        <CommandRow
+          index={index}
+          title={wordsOf(item, cwd)}
+          tabIndex={tabIndex}
+          open={!!kept?.values.get(`${item.id} open`)}
+        >
+          {draw(line.step)}
+        </CommandRow>
+      )
+    }
+    return draw(line.step)
+  }
   const { path, calls } = line
-  return <FileChange name={fileName(path)} path={shorten(path, cwd)} calls={calls} editOf={editIn(path)} />
+  const name = fileName(path)
+  const shown = shorten(path, cwd)
+  return (
+    <FileRow index={index} path={shown} open={!!kept?.values.get(name)} tabIndex={tabIndex}>
+      <FileChange name={name} path={shown} calls={calls} editOf={editIn(path)} />
+    </FileRow>
+  )
+}
+
+/** A finished command is a single line until its output is opened. */
+function CommandRow({
+  index,
+  title,
+  tabIndex,
+  open,
+  children,
+}: {
+  index: number
+  title: string
+  tabIndex: number
+  open: boolean
+  children: ReactNode
+}) {
+  const deferred = useDeferredRow(index, open, '[data-slot="trace-collapsible-trigger"]')
+  if (!deferred) return children
+  return (
+    <div data-slot="tool-step" ref={deferred.observe}>
+      <button
+        type="button"
+        className="block w-full truncate text-left text-sm text-muted-foreground"
+        tabIndex={tabIndex}
+        onFocus={deferred.onFocus}
+        onClick={deferred.onClick}
+      >
+        {title}
+      </button>
+    </div>
+  )
 }

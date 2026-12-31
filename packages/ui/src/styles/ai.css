@@ -381,18 +381,34 @@
   text-underline-offset: 3px;
 }
 
-/* Words that have just come to an answer: see use-fresh-words.ts. In the colour they have, as links and code do. */
+/* Words that have just come to an answer: see use-fresh-words.ts. In the colour they have, which is said once more in
+   `--fresh` where it is not the text's: in a highlight Chromium takes `currentColor` for black, also in the dark. */
+[data-slot="response"] {
+  :is(blockquote, input:checked ~ del) {
+    --fresh: var(--muted-foreground);
+  }
+  a {
+    --fresh: var(--link);
+  }
+  [data-streamdown="code-block-body"] code > span > span {
+    --fresh: var(--sdm-c);
+
+    .dark & {
+      --fresh: var(--shiki-dark, var(--sdm-c));
+    }
+  }
+}
 ::highlight(fresh-words-1) {
-  color: color-mix(in srgb, currentColor 15%, transparent);
+  color: color-mix(in srgb, var(--fresh, var(--foreground)) 15%, transparent);
 }
 ::highlight(fresh-words-2) {
-  color: color-mix(in srgb, currentColor 45%, transparent);
+  color: color-mix(in srgb, var(--fresh, var(--foreground)) 45%, transparent);
 }
 ::highlight(fresh-words-3) {
-  color: color-mix(in srgb, currentColor 70%, transparent);
+  color: color-mix(in srgb, var(--fresh, var(--foreground)) 70%, transparent);
 }
 ::highlight(fresh-words-4) {
-  color: color-mix(in srgb, currentColor 88%, transparent);
+  color: color-mix(in srgb, var(--fresh, var(--foreground)) 88%, transparent);
 }
 
 /* An answer's code and tables: one flat panel each. Streamdown draws two frames around its code. */

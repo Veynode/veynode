@@ -39,7 +39,12 @@ type CellProps<Name extends "th" | "td"> = ComponentProps<Name> & ExtraProps
  * keeps numbers and names whole.
  */
 const Words = ({ node, children }: Pick<CellProps<"td">, "node" | "children">) => (
-  <div data-slot="response-cell" data-number={(node && isNumber(node)) || undefined}>
+  <div
+    data-slot="response-cell"
+    data-number={
+      (node ? isNumber(node) : typeof children === "string" && isNumber({ type: "text", value: children })) || undefined
+    }
+  >
     {children}
   </div>
 )

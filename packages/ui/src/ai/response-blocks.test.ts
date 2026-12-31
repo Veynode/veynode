@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { diagramsIn, listParts, responseBlocks, tableParts } from "./response-blocks"
+import { diagramsIn, listParts, plainItems, plainTable, responseBlocks, tableParts } from "./response-blocks"
 
 const kinds = (markdown: string) => responseBlocks(markdown).map(({ type }) => type)
 
@@ -109,4 +109,31 @@ test("the diagrams that are written whole", () => {
   ])
   expect(diagramsIn("```mermaid\ngraph TD\n  A --> B\n")).toEqual([])
   expect(diagramsIn("```ts\nmermaid\n```")).toEqual([])
+})
+
+test("only literal list items can skip inline parsing", () => {
+  expect(plainItems("3. Item 1\n4. Item 2")).toEqual(["Item 1", "Item 2"])
+  for (const last of ["4", "4. www.example.org", "4. **bold**", "4. A &amp; B", "4. `code`", "4. "])
+    expect(plainItems("3. Item 1\n" + last)).toBeUndefined()
+})
+
+test("literal table cells keep the parser's alignment and text", () => {
+  const group = "| A | B | C | D |\n| --- | :--- | ---: | :---: |\n| Name | 123 | 40% | -3 |"
+  const [parsed] = responseBlocks(group)
+  if (parsed?.type !== "table" || !parsed.align) throw Error("Expected a table")
+  expect(plainTable(group)).toEqual({
+    align: parsed.align.map((side) => side ?? undefined),
+    lines: parsed.children.map((row) =>
+      row.children.map((cell) => {
+        const [text] = cell.children
+        if (text?.type !== "text") throw Error("Expected text")
+        return text.value
+      }),
+    ),
+  })
+})
+
+test("partial rows, rich text and escaped pipes still use Markdown", () => {
+  for (const row of ["| a | b", "| a |", "| a | b | c |", "| a | **b** |", "| a | b\\|c |", "| a | [b](url) |"])
+    expect(plainTable("| A | B |\n| --- | --- |\n" + row)).toBeUndefined()
 })

@@ -113,3 +113,43 @@ export function diagramsIn(text: string): string[] {
 
 /** What a picture without a description is called. */
 export const pictureName = "Picture"
+
+/** Only literal words and amounts. Leave markup, escapes, entities, automatic
+ * links and any ambiguous spacing to the Markdown parser. */
+const literal = /^[\p{L}\p{N}\p{M} ,，。！？、%°+()-]+$/u
+
+/** A group already checked by listParts. A trailing number can still belong to the previous item. */
+export function plainItems(group: string) {
+  const items: string[] = []
+  for (const line of group.split("\n")) {
+    const at = line.indexOf(" ")
+    if (at < 1) return
+    const text = line.slice(at + 1)
+    if (!literal.test(text) || text.trim() !== text) return
+    items.push(text)
+  }
+  return items
+}
+
+/** A complete, rectangular group from tableParts with no inline Markdown. */
+export function plainTable(group: string) {
+  const [head, rule, ...rows] = group.split("\n")
+  if (!head || !rule?.endsWith("|") || group.includes("\t")) return
+  const cells = (line: string) =>
+    line
+      .slice(1, -1)
+      .split("|")
+      .map((cell) => cell.trim())
+  const align = cells(rule).map((part) => {
+    if (part.startsWith(":")) return part.endsWith(":") ? ("center" as const) : ("left" as const)
+    return part.endsWith(":") ? ("right" as const) : undefined
+  })
+  const lines = []
+  for (const line of [head, ...rows]) {
+    if (!line.endsWith("|") || /[^\S ]/.test(line)) return
+    const row = cells(line)
+    if (row.length !== align.length || !row.every((cell) => literal.test(cell))) return
+    lines.push(row)
+  }
+  return { align, lines }
+}

@@ -1,6 +1,6 @@
 import { cjk } from "@streamdown/cjk"
 import { cn } from "cn"
-import { type ComponentProps, createContext, memo, type ReactNode, use, useRef } from "react"
+import { type ComponentProps, createContext, Fragment, memo, type ReactNode, use, useRef, useState } from "react"
 import { Block, type BlockProps, type ControlsConfig, defaultComponents, Streamdown } from "streamdown/core"
 
 import { codeHighlighter } from "../diff/highlight"
@@ -10,7 +10,15 @@ import { withFormulas } from "./formulas"
 import { hrefOf } from "./harden"
 import { withoutOpenPath } from "./paths"
 import { rehypePlugins } from "./raw-html"
-import { listParts, pictureName, remarkPlugins, remarkPluginsWithPaths, tableParts } from "./response-blocks"
+import {
+  listParts,
+  pictureName,
+  plainItems,
+  plainTable,
+  remarkPlugins,
+  remarkPluginsWithPaths,
+  tableParts,
+} from "./response-blocks"
 import { ResponseCell, ResponseHead, ResponseTable } from "./response-table"
 import { useFreshWords } from "./use-fresh-words"
 import { useMath } from "./use-math"
@@ -66,15 +74,56 @@ const afterItems = ({ children }: { children?: ReactNode }) =>
   Array.isArray(children) && children[0] === "\n" ? children.slice(1) : children
 const skipHead = () => null
 
+/** Keep the same Streamdown elements, newlines and table bodies as a parsed group. */
+function Items({ items, first }: { items: string[]; first: boolean }) {
+  return (
+    <>
+      {first && "\n"}
+      {items.map((text, i) => (
+        <Fragment key={i}>
+          <defaultComponents.li>{text}</defaultComponents.li>
+          {"\n"}
+        </Fragment>
+      ))}
+    </>
+  )
+}
+
+function TableRows({ table, first }: { table: NonNullable<ReturnType<typeof plainTable>>; first: boolean }) {
+  const { align, lines } = table
+  const row = (cells: string[], i: number) => {
+    const Cell = i === 0 ? ResponseHead : ResponseCell
+    return (
+      <defaultComponents.tr key={i}>
+        {cells.map((text, j) => (
+          <Cell key={j} style={{ textAlign: align[j] }}>
+            {text}
+          </Cell>
+        ))}
+      </defaultComponents.tr>
+    )
+  }
+  return (
+    <>
+      {first && <defaultComponents.thead>{row(lines[0]!, 0)}</defaultComponents.thead>}
+      <defaultComponents.tbody>{lines.slice(1).map((cells, i) => row(cells, i + 1))}</defaultComponents.tbody>
+    </>
+  )
+}
+
 /** A single list or table keeps its numbering, selection and scroll position as the last group grows. */
 function ResponseBlock(props: BlockProps) {
+  // Never switch renderers under a live selection when streaming ends.
+  const [complete] = useState(() => !props.shouldParseIncompleteMarkdown && !props.isIncomplete)
   const list = listParts(props.content)
   if (list) {
     const first = { ...props.components, ol: body, ul: body }
     const more = { ...props.components, ol: afterItems, ul: afterItems }
-    const groups = list.parts.map((content, i) => (
-      <Block key={i} {...props} components={i === 0 ? first : more} content={content} />
-    ))
+    const groups = list.parts.map((content, i) => {
+      const items = complete && plainItems(content)
+      if (items) return <Items key={i} items={items} first={i === 0} />
+      return <Block key={i} {...props} components={i === 0 ? first : more} content={content} />
+    })
     return list.start === undefined ? (
       <defaultComponents.ul>{groups}</defaultComponents.ul>
     ) : (
@@ -87,9 +136,11 @@ function ResponseBlock(props: BlockProps) {
   const more = { ...first, thead: skipHead }
   return (
     <ResponseTable>
-      {parts.map((content, i) => (
-        <Block key={i} {...props} components={i === 0 ? first : more} content={content} />
-      ))}
+      {parts.map((content, i) => {
+        const table = complete && plainTable(content)
+        if (table) return <TableRows key={i} table={table} first={i === 0} />
+        return <Block key={i} {...props} components={i === 0 ? first : more} content={content} />
+      })}
     </ResponseTable>
   )
 }

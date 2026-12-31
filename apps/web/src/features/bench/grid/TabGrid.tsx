@@ -1,7 +1,17 @@
 import type { BenchTab } from "@veynode/protocol"
 import { Button, duration, motion } from "@veynode/ui"
 import { CheckIcon, PlusIcon, XIcon } from "lucide-react"
-import { type CSSProperties, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react"
+import {
+  type CSSProperties,
+  memo,
+  type PointerEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 
 import { BackButton } from "../../../shell/Page"
 import { ChatMark } from "../ChatMark"
@@ -67,9 +77,9 @@ export function TabGrid({
     key === undefined ? null : list.current?.querySelector<HTMLElement>(`[data-card="${CSS.escape(key)}"]`)
 
   const flight = useRef<ReturnType<typeof fly>>(undefined)
-  const latest = useRef({ tabs, current, onGone })
+  const latest = useRef({ tabs, current, onGone, onSelect, onClose })
   useLayoutEffect(() => {
-    latest.current = { tabs, current, onGone }
+    latest.current = { tabs, current, onGone, onSelect, onClose }
   })
   /** From the page to the card of the tab that is in front, or back. */
   const begin = (isLeaving: boolean) => {
@@ -130,11 +140,20 @@ export function TabGrid({
     }
   }, [])
 
-  const place = (key: string) => (order ? order.indexOf(key) : -1)
-  // One that came meanwhile is at the end until the card is let go.
-  const drawn = order
-    ? [...tabs].sort((a, b) => (place(a.key) + 1 || tabs.length + 1) - (place(b.key) + 1 || tabs.length + 1))
-    : tabs
+  const drawn = useMemo(() => {
+    if (!order) return tabs
+    // Tabs that arrived during the drag follow the ones that are still here.
+    const remaining = new Map(tabs.map((one) => [one.key, one]))
+    const result: GridTab[] = []
+    for (const key of order) {
+      const one = remaining.get(key)
+      if (one) result.push(one)
+      remaining.delete(key)
+    }
+    return result.concat([...remaining.values()])
+  }, [order, tabs])
+  const keys = drawn.map(({ key }) => key)
+  const layout = keys.join()
 
   const letGo = () => {
     clearTimeout(hold.current?.timer)
@@ -177,20 +196,18 @@ export function TabGrid({
     }
     held.how = "drag"
     const own = card.parentElement!
-    const cells = [...list.current!.children] as HTMLElement[]
-    const from = cells.indexOf(own)
-    const box = list.current!.getBoundingClientRect()
-    // Where the cards are laid out, not where they are on their way there.
-    const to = cells.findIndex((cell) => {
-      const [left, top] = [e.clientX - box.left - cell.offsetLeft, e.clientY - box.top - cell.offsetTop]
-      return left >= 0 && top >= 0 && left < cell.offsetWidth && top < cell.offsetHeight
-    })
-    if (to >= 0 && to !== from) {
-      const next = drawn.map(({ key }) => key)
+    const grid = list.current!
+    const box = grid.getBoundingClientRect()
+    const to = cellAt(grid.children, e.clientX - box.left, e.clientY - box.top)
+    const target = grid.children[to] as HTMLElement | undefined
+    if (target && target !== own) {
+      const from = keys.indexOf(held.key)
+      if (from < 0) return
+      const next = [...keys]
       next.splice(to, 0, ...next.splice(from, 1))
       // It stays under the finger, while its place becomes another.
-      held.x += cells[to]!.offsetLeft - own.offsetLeft
-      held.y += cells[to]!.offsetTop - own.offsetTop
+      held.x += target.offsetLeft - own.offsetLeft
+      held.y += target.offsetTop - own.offsetTop
       setOrder(next)
     }
     card.style.translate = `${e.clientX - held.x}px ${e.clientY - held.y}px`
@@ -207,7 +224,11 @@ export function TabGrid({
     if (isMoved) onMove(key, to)
     else if (how === "lift") onMenu(key)
   }
-  const pushOut = (key: string, side: number) => {
+  const select = useCallback((key: string) => {
+    if (!isUsed.current) latest.current.onSelect(key)
+  }, [])
+  const pushOut = useCallback((key: string, side: number) => {
+    const { onClose } = latest.current
     hold.current = undefined
     const card = cardOf(key)
     if (!card || isStill()) return onClose(key)
@@ -221,7 +242,7 @@ export function TabGrid({
         card.style.translate = card.style.opacity = ""
       }, 200)
     }
-  }
+  }, [])
 
   return (
     <div
@@ -268,7 +289,7 @@ export function TabGrid({
               key={one.key}
               // What is held follows the finger, and not its place.
               layout={lifted === one.key ? false : "position"}
-              layoutDependency={drawn.map(({ key }) => key).join()}
+              layoutDependency={layout}
               data-lifted={lifted === one.key ? "" : undefined}
             >
               <div
@@ -284,8 +305,10 @@ export function TabGrid({
                   sessionId={one.sessionId}
                   tab={one.tab}
                   isCurrent={one.key === current}
-                  onSelect={() => !isUsed.current && onSelect(one.key)}
-                  onClose={() => pushOut(one.key, 0)}
+                  id={one.key}
+                  title={titleOf(one.sessionId, one.tab)}
+                  onSelect={select}
+                  onClose={pushOut}
                 />
               </div>
             </motion.li>
@@ -296,15 +319,22 @@ export function TabGrid({
   )
 }
 
-function Card({
+const Card = memo(function Card({
+  id,
+  title,
   sessionId,
   tab,
   ...card
-}: Omit<GridTab, "key"> & { isCurrent: boolean; onSelect: () => void; onClose: () => void }) {
-  const title = titleOf(sessionId, tab)
+}: Omit<GridTab, "key"> & {
+  id: string
+  title: string
+  isCurrent: boolean
+  onSelect: (key: string) => void
+  onClose: (key: string, side: number) => void
+}) {
   return (
     <>
-      <button type="button" aria-label={title} aria-current={card.isCurrent} onClick={card.onSelect}>
+      <button type="button" aria-label={title} aria-current={card.isCurrent} onClick={() => card.onSelect(id)}>
         <Frame id={`${sessionId}:${tab.id}`} sessionId={sessionId} tab={tab} />
         <span>
           <TabIcon sessionId={sessionId} tab={tab} size={20} />
@@ -312,14 +342,14 @@ function Card({
           {tab.kind === "chat" && <ChatMark sessionId={sessionId} tab={tab} />}
         </span>
       </button>
-      <button type="button" data-close="" aria-label={`Close ${title}`} onClick={card.onClose}>
+      <button type="button" data-close="" aria-label={`Close ${title}`} onClick={() => card.onClose(id, 0)}>
         <span>
           <XIcon />
         </span>
       </button>
     </>
   )
-}
+})
 
 /** How the tab looked last. One that was not open here yet, and an App, whose picture no page can have, show their icon. */
 function Frame({ id, sessionId, tab }: { id: string; sessionId: string; tab: BenchTab }) {
@@ -336,4 +366,24 @@ function Frame({ id, sessionId, tab }: { id: string; sessionId: string; tab: Ben
       )}
     </span>
   )
+}
+
+/** Grid rows share a top and height. Read only the row under the finger, using the
+ * layout positions even while Motion is moving the cards into those places. */
+function cellAt(cells: HTMLCollection, x: number, y: number) {
+  let low = 0
+  let high = cells.length
+  while (low < high) {
+    const mid = (low + high) >>> 1
+    const cell = cells[mid] as HTMLElement
+    if (cell.offsetTop + cell.offsetHeight <= y) low = mid + 1
+    else high = mid
+  }
+  for (let index = low; index < cells.length; index++) {
+    const cell = cells[index] as HTMLElement
+    if (cell.offsetTop > y) break
+    const left = x - cell.offsetLeft
+    if (left >= 0 && left < cell.offsetWidth) return index
+  }
+  return -1
 }

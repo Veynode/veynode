@@ -78,9 +78,9 @@ function Grid({
   const [chosen, setChosen] = useState<string>()
   /** Where the current one stood, for when it is closed and none was seen before: the next one takes its place. */
   const [at, setAt] = useState(0)
-  const place = [chosen, front, ...recent]
-    .map((key) => tabs.findIndex((tab) => tab.key === key))
-    .find((index) => index >= 0)
+  const positions = new Map(tabs.map(({ key }, index) => [key, index]))
+  const first = [chosen, front, ...recent].find((key) => key !== undefined && positions.has(key))
+  const place = first === undefined ? undefined : positions.get(first)
   const current = tabs[place ?? Math.min(at, tabs.length - 1)]?.key
   if (place !== undefined && place !== at) setAt(place)
 

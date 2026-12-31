@@ -243,7 +243,12 @@ export async function runNode(here: Options): Promise<void> {
         ...(existsSync(displays) && { displays }),
         ...(existsSync(windowVideo) && { windowVideo }),
         ...(existsSync(voice) && { voice }),
-        ...(existsSync(files) && { files, carries: process.platform === "darwin" }),
+        // Under Wayland a program cannot drag anything into another one.
+        ...(existsSync(files) && {
+          files,
+          carries: process.platform !== "linux" || !process.env.WAYLAND_DISPLAY,
+          namesFolders: process.platform === "darwin",
+        }),
         ...(unlock && { unlock }),
       },
     ),

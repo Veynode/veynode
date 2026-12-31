@@ -85,7 +85,8 @@ type Page = {
 /**
  * `displays`: the program that knows them. `voice`: the one through which a page speaks into a Mac or into Windows. `hands`: how
  * agent-desktop is started, which takes pictures of windows. `windowVideo`: the one that records one of them. `files`: the one that drags files out of the screen and out
- * of a page, and `carries`: into apps on the screen too, on a Mac.
+ * of a page, and `carries`: into apps on the screen too. `namesFolders`: those of a Mac name the folder where files that are
+ * not here yet are to come, and elsewhere they get them from one of ours.
  */
 type Programs = {
   displays?: string;
@@ -93,6 +94,7 @@ type Programs = {
   voice?: string;
   files?: string;
   carries?: boolean;
+  namesFolders?: boolean;
   hands: string[];
   /** Shows the lock screen of a Windows, and whether it is locked. */
   unlock?: Pick<Unlock, "isOn" | "start" | "state" | "set"> & { isLocked?: () => boolean };
@@ -156,6 +158,7 @@ export class Desktop {
   #lookAtLock: (() => void) | undefined;
   readonly #files: string | undefined;
   readonly #carries: boolean;
+  readonly #namesFolders: boolean;
   /** The mouse and the keys of those that control it. */
   readonly #handOf = new Map<Watching, Hand>();
   /** The files a page drags over the screen. `lands`: they are being let go, and its mouse would carry them away. */
@@ -195,6 +198,7 @@ export class Desktop {
     this.#files = programs?.files;
     this.#unlock = programs?.unlock;
     this.#carries = programs?.carries === true;
+    this.#namesFolders = programs?.namesFolders === true;
     this.#looker = programs?.hands;
     this.#windowVideo = programs?.windowVideo;
     if (programs?.voice !== undefined) this.voice = new Voice(programs.voice);
@@ -307,7 +311,9 @@ export class Desktop {
     if (!this.#carries) throw new Error("Files cannot be dragged into the apps of that computer");
     const { program, hand } = this.#drags(watching);
     if (this.#carried.size > 0) throw new Error("Other files are being dragged there");
-    const carry = new Carry(program, hand, files, at);
+    const waits = "names" in files ? this.#waiting() : undefined;
+    const carry = new Carry(program, hand, files, at, waits?.folder);
+    void carry.exited.then(() => waits?.leave());
     this.#carried.set(watching, { carry, lands: false });
     const isLifted = await carry.lifted;
     // It may only be late, and would go on under the pointer with nobody to end it.
@@ -360,13 +366,16 @@ export class Desktop {
     }
   }
 
-  /** On a Mac an app names the folder where they are to come. Elsewhere it gets them from one of ours. */
   #dragOut(program: string): DragOut {
-    if (this.#carries) return new DragOut(program);
-    const waits = new WaitingRoom(join(this.#home, "dragged"));
-    const out = new DragOut(program, waits.folder);
-    void out.exited.then(() => waits.leave());
+    const waits = this.#waiting();
+    const out = new DragOut(program, waits?.folder);
+    void out.exited.then(() => waits?.leave());
     return out;
+  }
+
+  /** On a Mac an app names the folder where files are to come. Elsewhere it gets them from one of ours. */
+  #waiting(): WaitingRoom | undefined {
+    return this.#namesFolders ? undefined : new WaitingRoom(join(this.#home, "dragged"));
   }
 
   dragBack(isBack: boolean): void {

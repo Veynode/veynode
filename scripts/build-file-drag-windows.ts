@@ -17,6 +17,9 @@ const SOURCE = String.raw`
  * file-drag take <folder>: drags on what somebody at this computer drags already with the button down, out of a window that
  * is not to have it any more. It reads and says the same as on a Mac (build-file-drag.ts). Files that are not here yet are
  * to come into the folder, once they were let go and an app asks for what is in them; it gets them as from an archive.
+ *
+ * file-drag give [<folder>]: has files under the pointer for the next press of the mouse, which the engine of the screen
+ * makes, as on a Mac. The folder is for files that are not here yet. After "give up" nothing gets them any more.
  */
 #define WIN32_LEAN_AND_MEAN
 #define INITGUID
@@ -30,8 +33,8 @@ const SOURCE = String.raw`
 #include <fcntl.h>
 #include <io.h>
 ${WORDS}
-enum { SIDE = 40, LOOK_MS = 300, NUDGE_MS = 30, PRESS_MS = 1000, STAY_MS = 3000, IDLE_MS = 60000 };
-enum { SAID = WM_APP, SAID_BACK = 1, SAID_AWAY, SAID_DONE, SAID_FAILED, SAID_OVER };
+enum { SIDE = 40, READY_MS = 1000, LOOK_MS = 300, NUDGE_MS = 30, PRESS_MS = 1000, STAY_MS = 3000, IDLE_MS = 60000 };
+enum { SAID = WM_APP, SAID_BACK = 1, SAID_AWAY, SAID_DONE, SAID_FAILED, SAID_UP, SAID_OVER };
 
 static WCHAR *wide(const char *text) {
   int length = MultiByteToWideChar(CP_UTF8, 0, text, -1, NULL, 0);
@@ -163,7 +166,7 @@ static void held() {
 /* ---- take ---- */
 
 static WCHAR *folder;
-static bool is_back, is_let_go, is_told, is_there, has_failed, is_settled, is_over, is_taken;
+static bool is_given_up, is_back, is_let_go, is_told, is_there, has_failed, is_settled, is_over, is_taken;
 static int streams;
 static ULONGLONG used_at;
 
@@ -172,7 +175,7 @@ static DWORD WINAPI listen(void *main) {
   while (fgets(line, sizeof line, stdin)) {
     line[strcspn(line, "\r\n")] = 0;
     WPARAM what = !strcmp(line, "back") ? SAID_BACK : !strcmp(line, "away") ? SAID_AWAY : !strcmp(line, "done") ? SAID_DONE
-                : !strcmp(line, "failed") ? SAID_FAILED : 0;
+                : !strcmp(line, "failed") ? SAID_FAILED : !strcmp(line, "give up") ? SAID_UP : 0;
     if (what) PostThreadMessageW((DWORD)(DWORD_PTR)main, SAID, what, 0);
   }
   PostThreadMessageW((DWORD)(DWORD_PTR)main, SAID, SAID_OVER, 0);
@@ -182,6 +185,7 @@ static DWORD WINAPI listen(void *main) {
 static LRESULT CALLBACK said(int code, WPARAM removes, LPARAM l) {
   MSG *message = (MSG *)l;
   if (code >= 0 && removes == PM_REMOVE && message->message == SAID && !message->hwnd) {
+    if (message->wParam == SAID_UP) is_given_up = true;
     if (message->wParam == SAID_BACK) is_back = true;
     if (message->wParam == SAID_AWAY) is_back = false;
     if (message->wParam == SAID_DONE) is_there = is_settled = true;
@@ -399,7 +403,7 @@ struct Drags : IDropSource {
   }
   STDMETHODIMP QueryContinueDrag(BOOL is_escape, DWORD keys) override {
     /* The keys are for the window in front, which is another one. */
-    if (is_escape || is_over || GetAsyncKeyState(VK_ESCAPE)) return DRAGDROP_S_CANCEL;
+    if (is_escape || is_over || is_given_up || GetAsyncKeyState(VK_ESCAPE)) return DRAGDROP_S_CANCEL;
     if (keys & (MK_LBUTTON | MK_RBUTTON)) return S_OK;
     is_let_go = true;
     return DRAGDROP_S_DROP;
@@ -440,7 +444,37 @@ static char *first_line() {
   return line;
 }
 
-static int take() {
+/* The window goes along until the engine has pressed on it: its pointer may still be on the way there. */
+static bool await_press(HWND window) {
+  bool is_ready = false;
+  for (ULONGLONG late = GetTickCount64() + READY_MS; !is_pressed && !is_given_up && !is_over && GetTickCount64() < late;) {
+    POINT at;
+    GetCursorPos(&at);
+    if (!is_down()) SetWindowPos(window, HWND_TOPMOST, at.x - SIDE / 2, at.y - SIDE / 2, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+    /* Something may lie above even this, such as the taskbar, and would get the press. */
+    if (!is_ready && WindowFromPoint(at) == window) {
+      is_ready = true;
+      say("ready");
+    }
+    pump(10, is_pressed);
+  }
+  return is_pressed;
+}
+
+/* The press was in another program, which keeps the pointer until the button is up. The person has it down still. */
+static bool press_again(HWND window) {
+  POINT at;
+  GetCursorPos(&at);
+  if (WindowFromPoint(at) != window) return false;
+  bool is_swapped = GetSystemMetrics(SM_SWAPBUTTON);
+  const DWORD again[] = {(DWORD)(is_swapped ? MOUSEEVENTF_RIGHTUP : MOUSEEVENTF_LEFTUP),
+                         (DWORD)(is_swapped ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_LEFTDOWN)};
+  mouse(again, 2);
+  pump(PRESS_MS, is_pressed);
+  return is_pressed;
+}
+
+static int take(bool is_given) {
   read_files(first_line());
   if (!file_count) return 2;
   names_form = RegisterClipboardFormatW(CFSTR_FILEDESCRIPTORW);
@@ -451,19 +485,10 @@ static int take() {
   static Drags drags;
   if (are_names) list_names();
   IDataObject *data = are_names ? &promises : of_shell();
-  if (!data || !is_down()) { say("refused"); return 0; }
+  if (!data || (!is_given && !is_down())) { say("refused"); return 0; }
   HWND window = show();
-  POINT at;
-  GetCursorPos(&at);
-  if (WindowFromPoint(at) != window) { say("refused"); return 0; }
-  /* The press was in another program, which keeps the pointer until the button is up. The person has it down still. */
-  bool is_swapped = GetSystemMetrics(SM_SWAPBUTTON);
-  const DWORD again[] = {(DWORD)(is_swapped ? MOUSEEVENTF_RIGHTUP : MOUSEEVENTF_LEFTUP),
-                         (DWORD)(is_swapped ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_LEFTDOWN)};
-  mouse(again, 2);
-  pump(PRESS_MS, is_pressed);
-  if (!is_pressed) { say("refused"); return 0; }
   CreateThread(NULL, 0, listen, (void *)(DWORD_PTR)GetCurrentThreadId(), 0, NULL);
+  if (!(is_given ? await_press(window) : press_again(window))) { say("refused"); return 0; }
   GetAsyncKeyState(VK_ESCAPE);
   say("lifted");
   /* What is below it takes them. */
@@ -496,9 +521,10 @@ int wmain(int count, WCHAR **words) {
   _setmode(_fileno(stdout), _O_BINARY);
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   if (FAILED(OleInitialize(NULL))) return 1;
-  if (count > 2 && !wcscmp(words[1], L"take")) {
-    folder = words[2];
-    int code = take();
+  bool is_given = count > 1 && !wcscmp(words[1], L"give");
+  if (is_given || (count > 2 && !wcscmp(words[1], L"take"))) {
+    folder = count > 2 ? words[2] : NULL;
+    int code = take(is_given);
     fflush(stdout);
     ExitProcess(code);
   }

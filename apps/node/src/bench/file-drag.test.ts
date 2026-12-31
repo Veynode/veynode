@@ -59,6 +59,18 @@ test("files of another computer come to the folder that the app names, in whatev
   expect((await carry(said, files, at)).answer).toEqual({ took: true, folder: "/there/in it" });
 });
 
+test("where apps name no folder of their own, files of another computer come to ours", async () => {
+  const to = `echo 'to {"name":"a.txt","path":"/ours/a.txt"}'`;
+  const words = `[ "$1 $2" = "give /ours" ] || exit; read files; echo ready; echo lifted; echo took; ${to}; read word`;
+  const { answer } = await trial(words, async (program, hand) => {
+    const one = new Carry(program, hand, { names: [{ name: "a.txt" }] }, at, "/ours");
+    const landed = await one.letGo(at);
+    one.end();
+    return landed;
+  });
+  expect(answer).toEqual({ took: true, folder: "/ours" });
+});
+
 test("while the pointer rests the computer goes on hearing where it is", async () => {
   await trial("read files; echo ready; echo lifted; read word", async (program, { generation }) => {
     const { promise, resolve } = Promise.withResolvers<void>();

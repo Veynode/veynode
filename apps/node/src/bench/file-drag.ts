@@ -211,11 +211,17 @@ export class Carry {
   /** The button is up: from then on only the app under them has them. */
   isDropped = false;
 
-  constructor(program: string, hand: Hand, files: Carried, at: Point) {
+  /** `waits`: as in `DragOut`. */
+  constructor(program: string, hand: Hand, files: Carried, at: Point, waits?: string) {
     this.#hand = hand;
     handOf(hand)(MOVE, 0, at);
-    this.#dragging = new Dragging(program, "give").begin(files);
+    this.#dragging = new Dragging(program, "give", waits).begin(files);
     this.lifted = this.#lift(at).catch(() => false);
+  }
+
+  /** The app has all that it wants of them, or gets nothing. */
+  get exited(): Promise<number> {
+    return this.#dragging.exited;
   }
 
   /** The page has moved its pointer, and they go along. */

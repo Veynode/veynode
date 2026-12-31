@@ -29,9 +29,14 @@ export function setAppearance({ theme, color }: Appearance): void {
 
 /**
  * One for each theme, with its paper: Android starts an installed app on that, and has it under the page, where its
- * buttons are, whatever the page says later. It looks now and then whether the colour is another one.
+ * buttons are, whatever the page says later. It looks now and then whether the colour is another one. Whoever follows
+ * the system there gets one without colours: only then does what is under the page turn dark and light with it.
  */
-const MANIFEST = { light: `${BASE}manifest.webmanifest`, dark: `${BASE}manifest-dark.webmanifest` }
+const MANIFEST = {
+  light: `${BASE}manifest.webmanifest`,
+  dark: `${BASE}manifest-dark.webmanifest`,
+  system: `${BASE}manifest-system.webmanifest`,
+}
 
 const SYSTEM_DARK = "(prefers-color-scheme: dark)"
 
@@ -56,7 +61,7 @@ bar.name="theme-color"
 bar.content=dark?"${PAPER.dark}":"${PAPER.light}"
 const manifest=document.createElement("link")
 manifest.rel="manifest"
-manifest.href=dark?"${MANIFEST.dark}":"${MANIFEST.light}"
+manifest.href=theme!=="dark"&&theme!=="light"&&/Android/.test(navigator.userAgent)?"${MANIFEST.system}":dark?"${MANIFEST.dark}":"${MANIFEST.light}"
 document.head.append(bar,manifest)}`
 
 /** Keeps the page in what is chosen: when that changes, here or in another tab, and when the system does. */
@@ -70,11 +75,14 @@ export function followTheme(onChange: () => void): () => void {
     document.documentElement.toggleAttribute("data-flush", !store.get(pageSpaceAtom))
     windowBridge()?.setTheme(chosen)
     const dark = chosen === "dark" || (chosen === "system" && system.matches)
+    const manifest =
+      MANIFEST[chosen === "system" && /Android/.test(navigator.userAgent) ? "system" : dark ? "dark" : "light"]
+    const link = document.querySelector("link[rel=manifest]")
+    if (link?.getAttribute("href") !== manifest) link?.setAttribute("href", manifest)
     if (dark === classList.contains("dark") && accent === dataset.accent) return
     classList.toggle("dark", dark)
     dataset.accent = accent
     document.querySelector("meta[name=theme-color]")?.setAttribute("content", dark ? PAPER.dark : PAPER.light)
-    document.querySelector("link[rel=manifest]")?.setAttribute("href", dark ? MANIFEST.dark : MANIFEST.light)
     onChange()
   }
   apply()

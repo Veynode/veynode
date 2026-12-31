@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { version } from "../package.json";
 import { type Command, Failed, readCommand, Usage } from "./main/arguments";
@@ -62,7 +62,7 @@ const dev = process.argv.includes("--dev");
 const nth = dev ? Number(process.env.VEYNODE_DEV ?? 0) : 0;
 const port = dev ? 11422 + 100 * nth : 11421;
 const origins = (dev ? [5330 + nth] : [port]).flatMap((at) => [`http://127.0.0.1:${at}`, `http://localhost:${at}`]);
-const root = process.env.VEYNODE_HOME ?? join(homedir(), ".veynode");
+const root = resolve(process.env.VEYNODE_HOME ?? join(homedir(), ".veynode"));
 /** A folder of its own in there: the Veynode before this one keeps its data beside it, and knows the same variable. */
 const home = join(root, dev ? `node-dev${nth || ""}` : "node");
 const script = import.meta.path;

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, resolve } from "node:path";
 
 import { linkTo, type SessionRecord, SessionStore } from "./session-store";
 
@@ -42,6 +42,16 @@ test("a whole chat of a session is written with a version that 0.2.13 leaves out
         .map(({ session }) => session.id)
         .sort(),
     ).toEqual(["host", "side", "tabs", "whole"]);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("the agent receives absolute file paths even with a relative data directory", () => {
+  const home = mkdtempSync(join(tmpdir(), "veynode-relative-"));
+  try {
+    const store = new SessionStore(relative(process.cwd(), home));
+    expect(store.filesOf("chat")).toBe(resolve(home, "files", "chat"));
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

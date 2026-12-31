@@ -12,7 +12,7 @@ import {
 import { existsSync, mkdirSync, readdirSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { mkdir, open, statfs } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, normalize } from "node:path";
+import { basename, dirname, isAbsolute, join, normalize, resolve } from "node:path";
 
 import { COMING, type Piece } from "../bench/disk";
 import { GUARDED } from "../bench/files";
@@ -146,7 +146,7 @@ export class SettingUp {
   constructor(options: Options) {
     this.#options = options;
     this.#machine = { ...HERE, ...options.machine };
-    this.#folder = join(options.home, "setups");
+    this.#folder = resolve(options.home, "setups");
     for (const id of existsSync(this.#folder) ? readdirSync(this.#folder) : []) {
       const job = readJson<Job>(this.#fileOf(id));
       const { is, endedAt = 0 } = job?.setup ?? {};

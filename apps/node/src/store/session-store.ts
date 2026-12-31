@@ -23,7 +23,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { readJson, replaceFile } from "./json-file";
@@ -206,11 +206,14 @@ export class SessionStore {
   /** What the disk did not take, as when it is full. */
   readonly #unwritten = new Set<string>();
 
-  constructor(readonly home: string) {
-    this.#folder = join(home, "sessions");
-    this.#made = join(home, "folders");
-    this.#files = join(home, "files");
-    this.#deleted = join(home, "deleted-sessions.json");
+  readonly home: string;
+
+  constructor(home: string) {
+    this.home = resolve(home);
+    this.#folder = join(this.home, "sessions");
+    this.#made = join(this.home, "folders");
+    this.#files = join(this.home, "files");
+    this.#deleted = join(this.home, "deleted-sessions.json");
     // Conversations hold code and secrets: nobody else on this computer reads them.
     mkdirSync(this.#folder, { recursive: true, mode: 0o700 });
     mkdirSync(this.#made, { recursive: true, mode: 0o700 });

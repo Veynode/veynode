@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import { type Piece, readPiece } from "../bench/disk";
 import { envOf, GivingProjects } from "./giving-projects";
@@ -79,7 +79,8 @@ function start(machine: Partial<Machine> = {}): { setting: SettingUp; until: Unt
     "project/packed": async ({ id }: { id: string }) => giving.letGo(id),
   };
   const setting = new SettingUp({
-    home: join(place, "data-to"),
+    // Git runs inside the destination, even when the node was started with a relative home.
+    home: relative(process.cwd(), join(place, "data-to")),
     machine: { home, hasGit: async () => true, free: async () => 1e12, againMs: 5, ...machine },
     nameOf: () => "MacBook Pro",
     isOnline: () => source.isOnline,

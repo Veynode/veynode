@@ -2294,6 +2294,13 @@ button[data-slot="workflow-agent"] {
     flex-direction: column;
     gap: 14px;
     grid-area: 1 / 1;
+    max-height: 14rem;
+    overflow-y: auto;
+    scrollbar-width: thin;
+
+    > * {
+      flex-shrink: 0;
+    }
   }
   > [inert] {
     visibility: hidden;

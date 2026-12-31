@@ -1,6 +1,7 @@
 import type { SessionState } from "@veynode/protocol"
 import type { ReactNode } from "react"
 
+import { MoreWordsContext } from "./AgentRow"
 import { RETRYING } from "./failures"
 import {
   type AskFirst,
@@ -31,7 +32,7 @@ import { type SetsUp, SetsUpContext } from "./SetupCard"
 import { type SentActions, SentActionsContext } from "./SentEnd"
 import { OpenShownContext } from "./ShownCard"
 import { ThinkingContext, thinkingWord } from "./thinking"
-import type { ShownItem, Timeline } from "./timeline"
+import type { ShownItem, TextItem, Timeline } from "./timeline"
 import type { OnAnswer } from "./types"
 import { type ReadWhole, WholeContext } from "./whole"
 
@@ -85,6 +86,7 @@ export type RowParts = {
 /** For what is deep in a row. */
 export function RowContexts({
   items,
+  more,
   retrying,
   onRetry,
   onSignIn,
@@ -124,6 +126,7 @@ export function RowContexts({
   | "setsUp"
 > & {
   items: Timeline["items"]
+  more?: TextItem | undefined
   children: ReactNode
 }) {
   const prompt = items.findLast(({ kind }) => kind === "prompt")
@@ -145,7 +148,9 @@ export function RowContexts({
                               <ChatContext value={onChat ?? null}>
                                 <DrawComputerContext value={drawComputer ?? null}>
                                   <AskFirstContext value={askFirst ?? null}>
-                                    {setsUp ? <SetsUpContext value={setsUp}>{children}</SetsUpContext> : children}
+                                    <MoreWordsContext value={more}>
+                                      {setsUp ? <SetsUpContext value={setsUp}>{children}</SetsUpContext> : children}
+                                    </MoreWordsContext>
                                   </AskFirstContext>
                                 </DrawComputerContext>
                               </ChatContext>

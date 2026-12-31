@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { diagramsIn, responseBlocks, tableParts } from "./response-blocks"
+import { diagramsIn, listParts, responseBlocks, tableParts } from "./response-blocks"
 
 const kinds = (markdown: string) => responseBlocks(markdown).map(({ type }) => type)
 
@@ -40,6 +40,51 @@ test("leave mixed Markdown, mismatched columns and raw HTML to the full parser",
   expect(tableParts("| a |\n| --- |\n| b |\n\nMore")).toBeUndefined()
   expect(tableParts("| a | b |\n| --- |\n| c |")).toBeUndefined()
   expect(tableParts("| a |\n| --- |\n| <b> |\n| </b> |")).toBeUndefined()
+})
+
+test("an appended list item keeps earlier groups and the numbering and content of the whole list", () => {
+  const items = (part: string) => {
+    const [list] = responseBlocks(part)
+    if (list?.type !== "list") throw Error("Expected a list")
+    return list.children
+  }
+  for (const mark of ["-", "7)", "0."]) {
+    const text = Array.from(
+      { length: 43 },
+      (_, i) => `${mark} Item **${i}** in \`a.ts\` and [b](https://example.com)`,
+    ).join("\n")
+    const { parts, start } = listParts(text)!
+    expect(start).toBe(mark === "-" ? undefined : Number(mark[0]))
+    expect(parts.length).toBeGreaterThan(1)
+    expect(listParts(text + "\n" + mark)?.parts[0]).toBe(parts[0])
+    const words = (value: unknown) => JSON.stringify(value, (key, item) => (key === "position" ? undefined : item))
+    expect(words(parts.flatMap(items))).toEqual(words(items(text)))
+  }
+})
+
+test("a number that is still being written stays in the preceding group", () => {
+  const rows = Array.from({ length: 32 }, (_, i) => `${i + 1}. Item`).join("\n")
+  const before = listParts(rows)!.parts
+  const typing = listParts(rows + "\n33")!.parts
+  expect(typing.length).toBe(before.length)
+  expect(typing.at(-1)).toBe(before.at(-1) + "\n33")
+  expect(listParts(rows + "\n33.")!.parts.slice(0, -1)).toEqual(before)
+})
+
+test("lists that may change across groups are parsed whole", () => {
+  const rows = "- Example\n".repeat(40)
+  for (const last of [
+    "  - Nested",
+    "- * Nested",
+    "- - -",
+    "- [x] Done",
+    "- <i>Raw",
+    "- [id]: /page",
+    "* Other",
+    "\n- Loose",
+    "More",
+  ])
+    expect(listParts(rows + last)).toBeUndefined()
 })
 
 test("code without the empty lines that are not drawn", () => {

@@ -1,5 +1,5 @@
 import type { BackgroundTask, Command } from "@veynode/protocol"
-import { Fragment, type ReactNode, use, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, memo, type ReactNode, use, useEffect, useMemo, useRef, useState } from "react"
 
 import { AppsContext } from "../apps/AppCard"
 import { type Around, type Arrival, MessageList, type Quoting, type ReadingPlace } from "../transcript/MessageList"
@@ -11,7 +11,7 @@ import { detailOf } from "./NoticeLine"
 import { agentRowHeight, agentSamples } from "./row-heights"
 import { RowContexts, type RowParts } from "./RowContexts"
 import { firstQuestion, isStill, isUnanswered, roomHeldFor, rowsOf, type Watched, withWatched } from "./rows"
-import type { Timeline, TimelineItem } from "./timeline"
+import { beforeMoreWords, type Timeline, type TimelineItem } from "./timeline"
 import type { TaskActions } from "./TaskRow"
 import { TurnEnd } from "./TurnEnd"
 import { CommandsContext } from "./commands"
@@ -118,29 +118,45 @@ export function AgentTranscript({
   // The end of its log is gone, as a message was changed: what is in its place now is news.
   if (was !== history) setFirst({ first: Number.isFinite(was) ? Math.min(first, history) : first, was: history })
   const opened = Math.max(first, history)
-  const plain = useMemo(() => rowsOf(timeline), [timeline])
-  const all = withWatched(plain, watched)
+  // The last answer is measured as it grows. Let it read the new words without laying out all the other rows again.
+  const base = beforeMoreWords(timeline)
+  const { plain, question, still, holdsRoom, prompt } = useMemo(() => {
+    const plain = rowsOf(base)
+    const last = plain.at(-1)
+    return {
+      plain,
+      question: firstQuestion(plain, base.cut),
+      // A line of steps says it itself.
+      still: isStill(base, last) && last?.still === undefined,
+      holdsRoom: roomHeldFor(base),
+      prompt: plain.findLast(({ item }) => item.kind === "prompt")?.item,
+    }
+  }, [base])
   const density = useDensity()
-  const rows = all.map((one) => {
-    const { item } = one
-    const row = editing !== undefined && item.seq > editing ? { ...one, goes: true } : one
-    if (item.kind === "image" || (item.kind === "prompt" && item.images.length > 0)) return { ...row, density }
-    return inline && item.kind === "tool" && item.app?.id === inline.id ? { ...row, appHeight: inline.height } : row
-  })
-  const end = rows.at(-1)
+  const app = inline?.id
+  const height = inline?.height
+  const rows = useMemo(
+    () =>
+      withWatched(plain, watched).map((one) => {
+        const { item } = one
+        const row = editing !== undefined && item.seq > editing ? { ...one, goes: true } : one
+        if (item.kind === "image" || (item.kind === "prompt" && item.images.length > 0)) return { ...row, density }
+        return app !== undefined && item.kind === "tool" && item.app?.id === app ? { ...row, appHeight: height } : row
+      }),
+    [plain, watched, editing, density, app, height],
+  )
+  const newest = timeline.items.at(-1)
+  const more = base !== timeline && newest?.kind === "text" ? newest : undefined
+  const last = rows.at(-1)
+  const end = more && last ? { ...last, item: more } : last
   const reply =
     !cut && end?.item.kind === "text" && (end.live || end.endedAt !== undefined)
       ? { id: end.id, length: end.item.text.length, done: !end.live }
       : undefined
-  const question = firstQuestion(plain, cut)
-  // A line of steps says it itself.
-  const still = isStill(timeline, end) && end?.still === undefined
   // It was asked to go on, and nothing came of that yet.
-  const newest = timeline.items.at(-1)
   const again = newest?.kind === "notice" && newest.past === true
 
   const apps = use(AppsContext) !== null
-  const prompt = plain.findLast(({ item }) => item.kind === "prompt")?.item
   // One that waited has come already.
   const risen = prompt?.kind === "prompt" && prompt.seq > opened && !prompt.waited ? prompt.id : undefined
   const queue = waiting?.queue
@@ -170,7 +186,8 @@ export function AgentTranscript({
   return (
     <RowContexts
       {...{
-        items: timeline.items,
+        items: base.items,
+        more,
         retrying,
         onRetry,
         onSignIn,
@@ -199,7 +216,7 @@ export function AgentTranscript({
               height={(row, width, by) => agentRowHeight(row, width, by, apps)}
               arrivals={arrivals}
               still={timeline.seq <= opened}
-              holdsRoom={roomHeldFor(timeline)}
+              holdsRoom={holdsRoom}
               onEarlier={timeline.earlier && onEarlier}
               onLater={cut && onLater}
               onToEnd={cut && onToEnd}
@@ -278,7 +295,7 @@ export function AgentTranscript({
                 </>
               )}
             </MessageList>
-            <Heard timeline={timeline} opened={opened} asks={question?.item} />
+            <Heard timeline={base} opened={opened} asks={question?.item} />
           </TasksContext>
         </ShiningContext>
       </CommandsContext>
@@ -287,7 +304,7 @@ export function AgentTranscript({
 }
 
 /** What is said to screen readers: what the agent waits for, that it works, and its words when they are complete. */
-function Heard({
+const Heard = memo(function Heard({
   timeline: { items, running, seq },
   opened,
   asks,
@@ -313,7 +330,7 @@ function Heard({
   const asked = asks ? askedIn(asks) : ""
   const status = asks ? `Needs your answer: ${asked}` : running ? "Working" : seq > opened ? "Done" : ""
   return <Spoken status={status} news={news} />
-}
+})
 
 function askedIn(item: TimelineItem): string {
   if (item.kind === "question") return item.message

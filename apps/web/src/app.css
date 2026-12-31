@@ -226,13 +226,14 @@
     }
   }
 }
-/* Of two beside each other only the first is in the corner where a line begins later. */
-[role="separator"] ~ * {
+/* Of two beside each other only the first is in the corner where a line begins later. By the divider's
+   own attribute: with [role] here, adding a listitem makes the browser restyle every row after it. */
+[data-divider] ~ * {
   --title-start: 0px;
 }
 /* A bench without room beside its page stands in for that. */
 @container sheet (width < 720px) {
-  [data-sheet] > [role="separator"] ~ * {
+  [data-sheet] > [data-divider] ~ * {
     --title-start: inherit;
   }
 }
@@ -831,8 +832,9 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
     }
   }
 }
-/* And in the part under the chat: the chat goes, and the bench beside it. */
-[data-sheet] > div > :first-child:has(~ * > [data-below] [data-remote-screen="full"]),
+/* And in the part under the chat: the chat goes, and the bench beside it. Match the sheet first:
+   a bare :first-child:has(~ …) makes an appended list item invalidate its previous siblings. */
+:is([data-sheet] > div > :first-child):has(~ * > [data-below] [data-remote-screen="full"]),
 [data-sheet] > div:has(> * > [data-below] [data-remote-screen="full"]) ~ [data-divider],
 [data-sheet] > div:has(> * > [data-below] [data-remote-screen="full"]) ~ [data-beside] {
   display: none;

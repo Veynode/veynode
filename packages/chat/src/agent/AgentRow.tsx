@@ -1,7 +1,7 @@
 import { linkedPicture, mediaType } from "@veynode/protocol"
 import { Bubble, BubbleContent, Message, MessageContent } from "@veynode/ui"
 import { type DrawLinked, DrawLinkedContext, MessageResponse } from "@veynode/ui/markdown"
-import { memo, type ReactNode, use, useCallback, useRef, useState } from "react"
+import { createContext, memo, type ReactNode, use, useCallback, useRef, useState } from "react"
 
 import { LongText } from "../parts/LongText"
 import { ThinkingLine } from "../parts/ThinkingLine"
@@ -146,7 +146,12 @@ export function Nested({ nested, live, ...row }: Omit<AgentRowProps, "item">) {
   ))
 }
 
-function Answer({ item: { text, sizes }, live }: { item: TextItem; live: boolean }) {
+/** The live answer with what has come since its row was made. */
+export const MoreWordsContext = createContext<TextItem | undefined>(undefined)
+
+function Answer({ item, live }: { item: TextItem; live: boolean }) {
+  const more = live ? use(MoreWordsContext) : undefined
+  const { text, sizes } = more?.id === item.id ? more : item
   const draw = use(DrawLinkedPictureContext)
   const drawLinked = useCallback<DrawLinked>(
     (address, name) => {

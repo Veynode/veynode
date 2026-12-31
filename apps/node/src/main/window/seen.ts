@@ -265,6 +265,23 @@ async function addWindow(url: string, { isMaximized, ...place }: Partial<WindowP
   page.on("input-event", (_event, { type }) => {
     if (type === "rawKeyDown") wrote();
   });
+  if (IS_MAC) {
+    // In full screen there is nothing but the wallpaper behind, and Electron holds a picture as large as the display
+    // for as long as there is glass: 112 MB on a 5K one (electron/electron#56491).
+    const setGlass = (isThere: boolean) => {
+      opened.setVibrancy(isThere ? "hud" : null);
+      const solid = nativeTheme.shouldUseDarkColors ? PAPER.dark : PAPER.light;
+      opened.setBackgroundColor(isThere ? "#00000000" : solid);
+      page.send("glass", isThere);
+    };
+    const rest = () => void (opened.isFullScreen() && setGlass(false));
+    opened.on("enter-full-screen", rest);
+    opened.on("leave-full-screen", () => setGlass(true));
+    // A page that is loaded anew knows nothing of it.
+    page.on("dom-ready", rest);
+    nativeTheme.on("updated", rest);
+    opened.on("closed", () => nativeTheme.off("updated", rest));
+  }
   if (IS_WINDOWS_GLASS) {
     // Windows draws a flat grey instead behind a window that is not in front, and wherever no graphics card draws.
     const tellGlass = () => {

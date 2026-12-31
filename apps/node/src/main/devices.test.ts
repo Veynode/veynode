@@ -518,6 +518,24 @@ describe("when the connection is lost before the other computer answers", () => 
     for (const spy of spies.splice(0)) spy.mockRestore();
   });
 
+  test("a repeated transfer returns the original chat even after its receipt was lost", async () => {
+    const { mini, atMac, to, there, atMini, sessionId, chatOf, cloneTo } = await twoWithChat();
+    await cloneTo(atMini, "two", there);
+    let repeated = false;
+    const twice = async function (this: Others, ...asked: Parameters<typeof ask>) {
+      const answer = await ask.apply(this, asked);
+      if (asked[2] === "session/take") {
+        const again = await ask.apply(this, asked);
+        repeated = (again as { id: string }).id === (answer as { id: string }).id;
+      }
+      return answer;
+    };
+    spies.push(spyOn(Others.prototype, "ask").mockImplementation(twice as typeof ask));
+    await atMac.ask("session/move", { sessionId, to, into: "beside" });
+    expect(repeated).toBe(true);
+    expect((await chatOf(mini)).sessions).toHaveLength(2);
+  });
+
   test("it is there once, and archived here as if nothing had been", async () => {
     const { mac, mini, atMac, to, there, atMini, sessionId, chatOf, cloneTo } = await twoWithChat();
     await cloneTo(atMini, "two", there);

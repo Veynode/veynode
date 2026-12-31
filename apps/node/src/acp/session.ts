@@ -1112,9 +1112,16 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** Kept on the disk, as this computer may be off before the other one answers. Undefined once that is known. */
   leaves(leaving: Leaving | undefined, told?: Told): void {
+    const previous = this.record.leaving;
+    const toldBefore = this.record.told;
     this.record.leaving = leaving;
     if (told) this.record.told = told;
     this.save();
+    if (leaving && !this.store.isSaved(this.session.id)) {
+      this.record.leaving = previous;
+      this.record.told = toldBefore;
+      throw new Error("Cannot save the move on this computer. Check free disk space and try again.");
+    }
   }
 
   hasArrivedBy(move: string): boolean {

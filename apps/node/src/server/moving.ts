@@ -185,6 +185,7 @@ export class Moving {
   readonly #goingBack = new Map<string, Promise<Results["session/move_back"]>>();
 
   /** Those that go once their agent is done, each with when it is looked at next. */
+  readonly #checks = new Map<string, Timer>();
   readonly #timers = new Map<string, Timer>();
   /** What the person said last of a project that could not come along. */
   readonly #pressed = new Map<string, "again" | "git">();
@@ -209,6 +210,7 @@ export class Moving {
   close(): void {
     this.#isClosed = true;
     for (const timer of this.#timers.values()) clearTimeout(timer);
+    for (const timer of this.#checks.values()) clearTimeout(timer);
   }
 
   async plan({ sessionId, ...plan }: Params<"session/move_when_done">): Promise<void> {
@@ -544,14 +546,19 @@ export class Moving {
     chat.leaves(leaving, { stays, env: Object.fromEntries(envTold) } satisfies Told);
     try {
       const onSent: OnSent = (done, bytes) => this.#tellSent(sessionId, { done: rawOf(done), bytes: rawOf(bytes) });
-      const taken = await ask(to, MOVES_SINCE, "session/take", given, onSent).finally(() => this.#tellSent(sessionId));
+      const taken = await ask(to, MOVES_SINCE, "session/take", given, onSent)
+        .catch((error: unknown) => {
+          if (!(error instanceof LostAnswer)) chat.leaves(undefined);
+          throw error;
+        })
+        .finally(() => this.#tellSent(sessionId));
       await this.#hasLeft(chat, leaving, taken, !(await this.#isFolderAsItWas(chat, leaving)));
       return taken;
     } catch (error) {
       if (error instanceof LostAnswer) return await this.#findOut(chat, leaving);
-      // Or it did arrive, and something went wrong here after that.
-      if (chat.leavingNow) chat.leaves(undefined);
       throw error;
+    } finally {
+      if (chat.leavingNow) this.#checkAgain(sessionId);
     }
   }
 
@@ -628,6 +635,18 @@ export class Moving {
     );
   }
 
+  /** The peer can stay online through a lost reply. Query the receipt, never resend the move. */
+  #checkAgain(id: string): void {
+    if (this.#isClosed || this.#checks.has(id)) return;
+    this.#checks.set(
+      id,
+      setTimeout(() => {
+        this.#checks.delete(id);
+        this.#settle(id);
+      }, 15_000).unref(),
+    );
+  }
+
   /** As soon as the computer it was given to is back: the person may not come here again, and go on at both. */
   #settle(id: string): void {
     const { sessions, isOnline } = this.#options;
@@ -637,7 +656,11 @@ export class Moving {
     if (!chat || to === undefined || chat.session.status !== "idle" || !isOnline(to)) return;
     const settling = this.#asksWhetherArrived(chat, to);
     this.#settling.set(id, settling);
-    settling.catch(() => {}).finally(() => this.#settling.delete(id));
+    settling
+      .catch(() => {
+        if (chat.leavingNow) this.#checkAgain(id);
+      })
+      .finally(() => this.#settling.delete(id));
   }
 
   /**
@@ -648,9 +671,8 @@ export class Moving {
     const { leavingNow: leaving } = chat;
     if (!leaving) return undefined;
     const { ask, nameOf } = this.#options;
-    const asked = ask(leaving.to, MOVES_SINCE, "session/taken", { move: leaving.move });
-    // Who wants it on another computer does not have to wait for one that may never come back.
-    const taken = leaving.to === to ? await asked : await asked.catch(() => null);
+    // An unreachable destination is not evidence that it did not receive the chat.
+    const taken = await ask(leaving.to, MOVES_SINCE, "session/taken", { move: leaving.move });
     if (!taken) {
       chat.leaves(undefined);
       return undefined;
@@ -721,7 +743,10 @@ export class Moving {
   }
 
   async take(params: Params<"session/take">): Promise<Session> {
-    const taking = this.#lastTaken.then(() => this.#take(params));
+    // A repeated transfer can race the original one or follow a lost receipt after a restart.
+    const existing = this.#taking.get(params.move);
+    if (existing) return existing;
+    const taking = this.#lastTaken.then(() => this.#arrival(params.move) ?? this.#take(params));
     this.#lastTaken = taking.catch(() => {});
     this.#taking.set(params.move, taking);
     try {
@@ -733,7 +758,10 @@ export class Moving {
 
   async taken(move: string): Promise<Session | null> {
     const taking = await this.#taking.get(move)?.catch(() => undefined);
-    if (taking) return taking;
+    return taking ?? this.#arrival(move);
+  }
+
+  #arrival(move: string): Session | null {
     const { sessions } = this.#options;
     const all = sessions.list().filter(({ agent }) => agent !== undefined);
     return all.find(({ id }) => sessions.withAgent(id).hasArrivedBy(move)) ?? null;

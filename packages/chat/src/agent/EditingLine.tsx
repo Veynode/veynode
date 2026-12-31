@@ -6,7 +6,7 @@ export function EditingLine({ onCancel }: { onCancel: () => void }) {
     <>
       <PencilIcon aria-hidden className="size-4 flex-none" />
       <span role="status" className="min-w-0 flex-1 truncate">
-        <b className="font-medium text-foreground">Editing</b> · Files stay as they are
+        <b className="font-medium text-foreground">Editing</b> · Files kept by default
       </span>
       <button
         type="button"

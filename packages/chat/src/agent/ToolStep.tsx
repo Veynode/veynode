@@ -9,6 +9,7 @@ import {
   TraceLine,
   TraceSpark,
   TraceTitle,
+  useDeferredRowRef,
   useRise,
 } from "@veynode/ui"
 import { MessageResponse } from "@veynode/ui/markdown"
@@ -62,6 +63,7 @@ export function ToolStep(props: ToolStepProps) {
   // Undefined until the person opens or closes it: then a question keeps it open, except one about a
   // command, whose card shows the command.
   const [chosen, setChosen] = useKept<boolean | undefined>(`${item.id} open`, undefined)
+  const observe = useDeferredRowRef()
   const drawApp = use(AppsContext)
   const openPlan = use(PlanContext)
   const inDialog = use(InDialogContext)
@@ -120,7 +122,7 @@ export function ToolStep(props: ToolStepProps) {
     !plan && !folds && (command !== undefined || text !== "" || item.pictures !== undefined || Boolean(children))
 
   return (
-    <div data-slot="tool-step" className="flex w-full max-w-2xl min-w-0 flex-col gap-2 wrap-break-word">
+    <div ref={observe} data-slot="tool-step" className="flex w-full max-w-2xl min-w-0 flex-col gap-2 wrap-break-word">
       {edits.length > 0 && !cameToNothing(item) ? (
         edits.map((edit, i) => (
           // Opens for the question, and closes with it.

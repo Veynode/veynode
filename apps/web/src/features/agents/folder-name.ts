@@ -1,3 +1,4 @@
+import { useCallback } from "react"
 import type { Session } from "@veynode/protocol"
 
 import { useNodes } from "../../data/node"
@@ -16,10 +17,13 @@ export const computerInWords = ({ isHere, name }: Place) => (isHere ? "this comp
 /** Where a session works, in a word or two: its folder if it has one, and the computer if that is another one. */
 export function useWhere(): (session: Session) => string {
   const { places } = useNodes()
-  return ({ id, cwd, noFolder }) => {
-    const place = places.find(({ node }) => node.has(id))
-    return [noFolder ? "" : folderName(cwd), place?.id === undefined ? "" : place.name].filter(Boolean).join(" · ")
-  }
+  return useCallback(
+    ({ id, cwd, noFolder }: Session) => {
+      const place = places.find(({ node }) => node.has(id))
+      return [noFolder ? "" : folderName(cwd), place?.id === undefined ? "" : place.name].filter(Boolean).join(" · ")
+    },
+    [places],
+  )
 }
 
 /** What the menus of a folder call the card with its project on each computer. */

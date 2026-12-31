@@ -16,13 +16,14 @@ import {
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useAtom } from "jotai"
 import { ArchiveIcon } from "lucide-react"
-import { type PointerEvent, type ReactNode, useEffect, useState } from "react"
+import { type PointerEvent, type ReactNode, useEffect, useMemo, useState } from "react"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey, tooOld } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { useFocusesUnasked } from "../../shell/keys-free"
 import { orElse, savedAtom } from "../../shell/use-saved"
+import { useListQuery } from "./use-list-query"
 import { chosenLook, useRowChoice } from "../../shell/use-row-choice"
 import { findAt } from "../bench/chat/find-at"
 import { type FoundFile, notesOnFiles, useFoundFiles } from "../bench/disk/found"
@@ -81,13 +82,14 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
   const [searchesFiles, setSearchesFiles] = useAtom(searchesFilesAtom)
   /** The words of which all files are wanted. */
   const [allOf, setAllOf] = useState<string>()
-  const [text, setText] = useState("")
+  const [input, setInput] = useState("")
+  const { query: text, onKeyDownCapture } = useListQuery(input)
   const [settled, setSettled] = useState("")
   useEffect(() => {
-    const timer = setTimeout(() => setSettled(text.trim()), TYPING_MS)
+    const timer = setTimeout(() => setSettled(input.trim()), TYPING_MS)
     return () => clearTimeout(timer)
-  }, [text])
-  const words = wordsIn(text)
+  }, [input])
+  const words = useMemo(() => wordsIn(text), [text])
   const asked = isEnough(wordsIn(settled)) ? settled : ""
   const { data, isFetching, isPlaceholderData } = useQuery(searchQuery(places.filter(canSearch), asked))
   const files = useFoundFiles(places, searchesFiles ? asked : "")
@@ -96,51 +98,49 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
   const isShort = words.length > 0 && !isEnough(words)
   const goesOn = isEnough(words) && (isFetching || files.isLooking || isLast)
 
-  const chats = places.flatMap((place) => {
-    const nameOf = new Map([...place.view.agents, ...place.view.removedAgents].map(({ id, name }) => [id, name]))
-    const { sessions, sides } = place.view
-    return [...sessions, ...sides.filter(({ full }) => full)].map((session) => ({
-      session,
-      about: aboutChat(session, nameOf.get(session.agent ?? "") ?? "", searchedName(place)),
-    }))
-  })
-  const all = new Map(chats.map((chat) => [chat.session.id, chat]))
-  const has = (about: string) => words.every((word) => about.includes(word))
-  /** Whether a line that was found for other words fits these too. */
-  const stillFits = (about: string | undefined, line: string) =>
-    has(`${about}\n${line}`) && words.some((word) => line.includes(word))
-  const said = new Map(
-    (isEnough(words) ? (data?.found ?? []) : [])
-      .filter((one) => !isLast || stillFits(all.get(one.sessionId)?.about, folded(one.text)))
-      .map((one) => [one.sessionId, one]),
-  )
-  const called = chats
-    .filter(({ about }) => has(about))
-    .map(({ session }): Row => {
-      const { id, updatedAt: at } = session
-      const found = said.get(id)
-      // The time is the chat's, by which these are in order, also when a line of it is shown.
-      return {
-        id,
+  const { chats, all } = useMemo(() => {
+    const chats = places.flatMap((place) => {
+      const nameOf = new Map([...place.view.agents, ...place.view.removedAgents].map(({ id, name }) => [id, name]))
+      const { sessions, sides } = place.view
+      return [...sessions, ...sides.filter(({ full }) => full)].map((session) => ({
         session,
-        line: found?.text ?? (where(session) || NO_FOLDER),
-        at,
-        words: words.join(" "),
-        seq: found?.seq,
-      }
+        line: where(session) || NO_FOLDER,
+        last: session.said && folded(session.said),
+        about: aboutChat(session, nameOf.get(session.agent ?? "") ?? "", searchedName(place)),
+      }))
     })
-    .toSorted((a, b) => b.at - a.at)
-  const inside = chats
-    .flatMap(({ session, about }): Row[] => {
-      const { id, updatedAt } = session
-      if (has(about)) return []
-      const found = said.get(id)
-      if (found) return [{ id, session, line: found.text, at: found.at, words: words.join(" "), seq: found.seq }]
-      if (!session.said || !has(`${about}\n${folded(session.said)}`)) return []
-      return [{ id, session, line: session.said, at: updatedAt, words: words.join(" ") }]
-    })
-    .toSorted((a, b) => b.at - a.at)
+    const all = new Map(chats.map((chat) => [chat.session.id, chat]))
+    return { chats, all }
+  }, [places, where])
   const shownWords = words.join(" ")
+  const { called, inside } = useMemo(() => {
+    const has = (about: string) => words.every((word) => about.includes(word))
+    /** Whether a line that was found for other words fits these too. */
+    const stillFits = (about: string | undefined, line: string) =>
+      has(`${about}\n${line}`) && words.some((word) => line.includes(word))
+    const said = new Map(
+      (isEnough(words) ? (data?.found ?? []) : [])
+        .filter((one) => !isLast || stillFits(all.get(one.sessionId)?.about, folded(one.text)))
+        .map((one) => [one.sessionId, one]),
+    )
+    const called: Row[] = []
+    const inside: Row[] = []
+    for (const { session, about, line, last } of chats) {
+      const { id, updatedAt } = session
+      const found = said.get(id)
+      if (has(about)) {
+        // The time is the chat's, even when a line of it is shown.
+        called.push({ id, session, line: found?.text ?? line, at: updatedAt, words: shownWords, seq: found?.seq })
+      } else if (found) {
+        inside.push({ id, session, line: found.text, at: found.at, words: shownWords, seq: found.seq })
+      } else if (session.said && has(`${about}\n${last}`)) {
+        inside.push({ id, session, line: session.said, at: updatedAt, words: shownWords })
+      }
+    }
+    called.sort((a, b) => b.at - a.at)
+    inside.sort((a, b) => b.at - a.at)
+    return { called, inside }
+  }, [chats, all, words, data, isLast, shownWords])
   const fitting = isEnough(words)
     ? files.found.filter(({ path }) => words.every((word) => folded(fileName(path)).includes(word)))
     : []
@@ -203,10 +203,11 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
         label="Chats, messages and files"
         className="z-10"
         autoFocus={!phone}
-        value={text}
+        value={input}
+        onKeyDownCapture={onKeyDownCapture}
         {...field}
         onChange={(event) => {
-          setText(event.target.value)
+          setInput(event.target.value)
           forget()
         }}
       />

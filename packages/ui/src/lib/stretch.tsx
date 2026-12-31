@@ -1,5 +1,14 @@
 import { flushSync } from "react-dom"
-import { useCallback, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react"
+import {
+  createContext,
+  use,
+  useCallback,
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 
 /** So many lines are drawn together. */
 export const LINES = 50
@@ -104,14 +113,19 @@ export function scrollAreaOf(element: Element): Element {
 function holdsSelection(element: Element): boolean {
   const selection = getSelection()
   if (!selection || selection.isCollapsed) return false
-  return element.contains(selection.anchorNode) || element.contains(selection.focusNode)
+  return selection.containsNode(element, true)
 }
 
-const waiting = new WeakMap<Element, () => void>()
+const RowRef = createContext<((el: HTMLElement | null) => void | (() => void)) | undefined>(undefined)
+
+/** Observe the real row without adding a wrapper between it and its list. */
+export const useDeferredRowRef = () => use(RowRef)
+
+const waiting = new WeakMap<Element, (near: boolean) => void>()
 let nearby: IntersectionObserver | undefined
 
 /** Rows inside an existing list cannot own another scroll position. Keep a light,
- * same-height row until it comes close, then retain its controls and their state. */
+ * same-height row until it comes close, then keep it while it has state to preserve. */
 export function DeferredRow({
   index,
   active,
@@ -136,27 +150,42 @@ export function DeferredRow({
   children: ReactNode
 }) {
   const immediate = index < 24 || active
-  const [ready, show] = useState(immediate)
-  const observe = useCallback((el: HTMLDivElement | null) => {
-    if (!el) return
-    nearby ??= new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) if (entry.isIntersecting) waiting.get(entry.target)?.()
-      },
-      { rootMargin: "800px 0px", scrollMargin: "800px 0px" },
-    )
-    waiting.set(el, () => show(true))
-    nearby.observe(el)
-    return () => {
-      nearby?.unobserve(el)
-      waiting.delete(el)
-    }
-  }, [])
-  if (ready) return children
-  if (immediate) {
-    show(true)
-    return children
-  }
+  const [ready, show] = useState<boolean | "kept">(immediate ? "kept" : false)
+  const observe = useCallback(
+    (target: HTMLElement | null) => {
+      const el = target?.closest<HTMLElement>(`[data-slot="${slot}"]`)
+      if (!el) return
+      nearby ??= new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) waiting.get(entry.target)?.(entry.isIntersecting)
+        },
+        { rootMargin: "800px 0px", scrollMargin: "800px 0px" },
+      )
+      // A menu may live in a portal, and opening a diff may still be waiting for its text.
+      // Only recycle rows the person has merely scrolled past.
+      const stop = () => {
+        nearby?.unobserve(el)
+        waiting.delete(el)
+        el.removeEventListener("focusin", stop)
+        el.removeEventListener("click", stop, true)
+        el.removeEventListener("contextmenu", stop, true)
+      }
+      if (ready) {
+        el.addEventListener("focusin", stop)
+        el.addEventListener("click", stop, true)
+        el.addEventListener("contextmenu", stop, true)
+      }
+      waiting.set(el, (near) => {
+        if (!near && (el.contains(document.activeElement) || holdsSelection(el))) return
+        show(near)
+      })
+      nearby.observe(el)
+      return stop
+    },
+    [ready, slot],
+  )
+  if (immediate && ready !== "kept") show("kept")
+  if (ready || immediate) return <RowRef value={ready === "kept" ? undefined : observe}>{children}</RowRef>
   // A keyboard or a fast jump can reach the button before the observer does.
   const reveal = (button: HTMLButtonElement) => {
     const row = button.parentElement!

@@ -1,7 +1,7 @@
 import { type ReactNode, useMemo } from "react"
 import { ChevronDownIcon } from "lucide-react"
 
-import { DeferredRow } from "../lib/stretch"
+import { DeferredRow, useDeferredRowRef } from "../lib/stretch"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../primitives/collapsible"
 import { Sticker } from "../sticker/Sticker"
 import { fileSticker } from "../sticker/files"
@@ -40,11 +40,12 @@ export type FileDiffHeaderProps = {
 
 /** The line of a file that opens to its diff: its flat sticker, its folder (muted) and name, the lines added and removed. */
 export function FileDiffHeader({ path, kind, additions, deletions, tabIndex, dialog }: FileDiffHeaderProps) {
+  const observe = useDeferredRowRef()
   const cut = path.lastIndexOf("/")
   const folder = cut >= 0 ? path.slice(0, cut + 1) : ""
   const name = path.slice(cut + 1)
   return (
-    <CollapsibleTrigger data-slot="file-diff-header" tabIndex={tabIndex} dialog={dialog}>
+    <CollapsibleTrigger ref={observe} data-slot="file-diff-header" tabIndex={tabIndex} dialog={dialog}>
       <Sticker kind={fileSticker(path)} size={18} />
       <span data-slot="file-diff-path" title={path}>
         {folder && <span data-slot="file-diff-folder">{folder}</span>}
@@ -94,7 +95,7 @@ export function FileDiff(props: FileDiffProps) {
   )
 }
 
-/** Keep the path for find and scroll restoration, and the height of the closed header. Once seen,
+/** Keep the path for find and scroll restoration, and the height of the closed header. Once used,
  * a file keeps its controls, including focus, menus, selection and any diff the person opened. */
 export function FileRow({
   index,

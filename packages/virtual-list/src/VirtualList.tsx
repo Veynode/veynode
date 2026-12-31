@@ -175,6 +175,8 @@ interface Options<T, S extends Samples> {
   readonly onPositionChange?: ((position: VirtualListPosition | undefined) => void) | undefined;
   /** One row of it can be chosen with the keys, while the focus is in a field: it is a listbox for a screen reader. */
   readonly choice?: VirtualListChoice | undefined;
+  /** A section of a listbox: the scroll area owns the role and each child draws its own option. */
+  readonly inListbox?: boolean | undefined;
   readonly ref?: Ref<VirtualListHandle> | undefined;
 }
 
@@ -358,7 +360,7 @@ function List<T, S extends Samples = {}>(
   return (
     <div
       ref={list}
-      role={props.choice ? "listbox" : "list"}
+      role={props.inListbox ? "presentation" : props.choice ? "listbox" : "list"}
       id={props.choice?.listId}
       aria-label={props.choice?.label}
       style={{ position: "relative", transition: "none" }}
@@ -575,7 +577,8 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
 
   // The field that a row is chosen from lies over the start of the view. A chat goes on by its own way (`useGoTo`).
   const [covered] = useState(
-    () => (choice !== undefined && Number.parseFloat(getComputedStyle(area).scrollPaddingTop)) || 0,
+    () =>
+      ((choice !== undefined || props.inListbox) && Number.parseFloat(getComputedStyle(area).scrollPaddingTop)) || 0,
   );
   // A bar may float over its end.
   const [coveredBelow] = useState(() => Number.parseFloat(getComputedStyle(area).scrollPaddingBottom) || 0);
@@ -1275,6 +1278,13 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
           held.current = undefined;
           const where = align === "nearest" ? "auto" : align;
           gliding.current = smooth;
+          // The engine aligns its last item with the end of the whole scroll area.
+          // A section can have padding or more choices below it.
+          if (now.inListbox && where === "auto" && index === now.items.length - 1 && !smooth) {
+            const last = v.measurementsCache[index];
+            if (last && last.end > area.scrollTop + viewHeight() - coveredBelow)
+              return v.scrollToOffset(last.end - viewHeight() + coveredBelow);
+          }
           if (smooth) glideFrom(v.getOffsetForIndex(index, where)?.[0]);
           v.scrollToIndex(index, { align: where, behavior: smooth ? "smooth" : "auto" });
         },
@@ -1344,6 +1354,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
           render={render}
           attach={attach}
           roomOf={roomOf}
+          inListbox={props.inListbox}
           optionId={choice?.optionId(String(key))}
           chosen={choice !== undefined && key === choice.chosen}
         />
@@ -1392,6 +1403,7 @@ interface RowProps extends ContentProps {
   readonly count: number;
   readonly top: number;
   readonly attach: (key: Key, el: HTMLElement) => () => void;
+  readonly inListbox: boolean | undefined;
   /** Without it the list has none to choose. */
   readonly optionId: string | undefined;
   readonly chosen: boolean;
@@ -1404,11 +1416,11 @@ const Row = memo(function Row(props: RowProps): ReactNode {
   return (
     <div
       ref={el}
-      role={optionId === undefined ? "listitem" : "option"}
+      role={props.inListbox ? "presentation" : optionId === undefined ? "listitem" : "option"}
       id={optionId}
       aria-selected={optionId === undefined ? undefined : chosen}
-      aria-posinset={index + 1}
-      aria-setsize={count}
+      aria-posinset={props.inListbox ? undefined : index + 1}
+      aria-setsize={props.inListbox ? undefined : count}
       data-index={index}
       style={{ ...ROW, top }}
     >

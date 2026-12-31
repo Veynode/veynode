@@ -42,6 +42,7 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react"
@@ -120,6 +121,7 @@ const FOLDERS = ""
 
 /** What the rows do, each with the key of its list. It is one object for good, or every row would be drawn again. */
 type Hands = {
+  close: (key: string, closes: boolean) => void
   lift: (list: string) => void
   /** The order of the folders while one is dragged. */
   order: (ids: string[]) => void
@@ -190,44 +192,49 @@ export function SessionList() {
     }),
     combine: (all) => Object.assign({}, ...all.map(({ data }) => data)) as Record<string, Pull>,
   })
-  const placeOf = new Map(places.flatMap((place) => place.view.sessions.map(({ id }) => [id, place] as const)))
-  /** The computers that agents use, by the chat. */
-  const used = new Map(
-    places.toReversed().flatMap((place) => computerUsers(place).map(({ sessionId }) => [sessionId, place] as const)),
-  )
-  const byKey = new Map<string, { place: Place | undefined; inside: Session[]; under: ReadonlyMap<string, string> }>()
-  for (const session of sessions) {
-    if (isArchived(session)) continue
-    const place = placeOf.get(session.id)!
-    const key = keyOf(place, session)
-    const folder = byKey.get(key)
-    if (folder) folder.inside.push(session)
-    else byKey.set(key, { place, inside: [session], under: new Map() })
-  }
-  const top: Session[] = []
-  const underTop = new Map<string, string>()
-  for (const [key, folder] of byKey) {
-    const under = underIn(new Map(folder.inside.map((session) => [session.id, session])))
-    const pinned = pinnedOf(folder.inside, under)
-    const inside = folder.inside.filter(({ id }) => !pinned.has(id))
-    for (const session of folder.inside) if (pinned.has(session.id)) top.push(session)
-    for (const [id, by] of under) if (pinned.has(id) && pinned.has(by)) underTop.set(id, by)
-    if (inside.length === 0) byKey.delete(key)
-    else byKey.set(key, { ...folder, inside, under: new Map([...under].filter(([id]) => !pinned.has(id))) })
-  }
-  const dragged = (name: string) => (drag?.list === name ? drag.ids : undefined)
-  const keys = inOrder([...byKey.keys()], dragged(FOLDERS) ?? order.folders)
-  if (top.length > 0) byKey.set(PINNED, { place: undefined, inside: top, under: underTop })
-  const comings = new Map<string, number>()
-  const folders = (top.length > 0 ? [PINNED, ...keys] : keys).map((key): Folder => {
-    const { place, inside, under } = byKey.get(key)!
-    const byId = new Map(inside.map((session) => [session.id, session]))
-    const came = comingsOf(key, inside, under, isHeld ? held : undefined)
-    if (key !== PINNED) for (const [id, at] of came) comings.set(id, at)
-    const lifted = dragged(key)
-    const ids = nested(lifted ? inOrder([...byId.keys()], lifted) : byEnd(came, order.chats[key]), under)
-    return { key, place, placeOf, under, inside: ids.map((id) => byId.get(id)!) }
-  })
+  const { placeOf, used, byKey, keys, folders, comings } = useMemo(() => {
+    const placeOf = new Map(places.flatMap((place) => place.view.sessions.map(({ id }) => [id, place] as const)))
+    /** The computers that agents use, by the chat. */
+    const used = new Map(
+      places.toReversed().flatMap((place) => computerUsers(place).map(({ sessionId }) => [sessionId, place] as const)),
+    )
+    const byKey = new Map<string, { place: Place | undefined; inside: Session[]; under: ReadonlyMap<string, string> }>()
+    for (const session of sessions) {
+      if (isArchived(session)) continue
+      const place = placeOf.get(session.id)!
+      const key = keyOf(place, session)
+      const folder = byKey.get(key)
+      if (folder) folder.inside.push(session)
+      else byKey.set(key, { place, inside: [session], under: new Map() })
+    }
+    const top: Session[] = []
+    const underTop = new Map<string, string>()
+    for (const [key, folder] of byKey) {
+      const under = underIn(new Map(folder.inside.map((session) => [session.id, session])))
+      const pinned = pinnedOf(folder.inside, under)
+      const inside = folder.inside.filter(({ id }) => !pinned.has(id))
+      for (const session of folder.inside) if (pinned.has(session.id)) top.push(session)
+      for (const [id, by] of under) if (pinned.has(id) && pinned.has(by)) underTop.set(id, by)
+      if (inside.length === 0) byKey.delete(key)
+      else byKey.set(key, { ...folder, inside, under: new Map([...under].filter(([id]) => !pinned.has(id))) })
+    }
+    const dragged = (name: string) => (drag?.list === name ? drag.ids : undefined)
+    const keys = inOrder([...byKey.keys()], dragged(FOLDERS) ?? order.folders)
+    if (top.length > 0) byKey.set(PINNED, { place: undefined, inside: top, under: underTop })
+    const comings = new Map<string, number>()
+    const folders = (top.length > 0 ? [PINNED, ...keys] : keys).map((key) => {
+      const { place, inside, under } = byKey.get(key)!
+      const byId = new Map(inside.map((session) => [session.id, session]))
+      const came = comingsOf(key, inside, under, isHeld ? held : undefined)
+      if (key !== PINNED) for (const [id, at] of came) comings.set(id, at)
+      const lifted = dragged(key)
+      const ids = nested(lifted ? inOrder([...byId.keys()], lifted) : byEnd(came, order.chats[key]), under)
+      const folder = { key, place, placeOf, under, inside: ids.map((id) => byId.get(id)!) }
+      return { ...folder, started: childrenOf(folder) }
+    })
+
+    return { placeOf, used, byKey, keys, folders, comings }
+  }, [places, sessions, drag, order, held, isHeld])
 
   if (isHeld !== (held !== undefined)) setHeld(isHeld ? comings : undefined)
 
@@ -240,7 +247,9 @@ export function SessionList() {
   }
   /** One whose page is open is there in any case. */
   const shownIn = ({ inside, under }: Folder) =>
-    inside.filter(({ id }) => !under.has(id) || id === open || unfolded.includes(under.get(id)!))
+    under.size ? inside.filter(({ id }) => !under.has(id) || id === open || unfolded.includes(under.get(id)!)) : inside
+  const close = (key: string, closes: boolean) =>
+    setClosed([...closed.filter((one) => one !== key), ...(closes ? [key] : [])])
   // Rows glide when their order changes, not when the page around them does. A lift measures them all again.
   const layout = JSON.stringify([
     drag?.list,
@@ -259,11 +268,12 @@ export function SessionList() {
         : [...unfolded.filter((one) => placeOf.has(one)), id],
     )
   const archive = useArchiving()
-  const drawn = useRef({ idsIn, move, keep, unfold, archive })
+  const drawn = useRef({ idsIn, move, keep, unfold, archive, close })
   useLayoutEffect(() => {
-    drawn.current = { idsIn, move, keep, unfold, archive }
+    drawn.current = { idsIn, move, keep, unfold, archive, close }
   })
   const [hands] = useState((): Hands => ({
+    close: (key, closes) => drawn.current.close(key, closes),
     lift: (name) => setDrag({ list: name, ids: drawn.current.idsIn(name) }),
     order: (ids) => setDrag({ list: FOLDERS, ids }),
     over: (name, id, place) => {
@@ -286,20 +296,20 @@ export function SessionList() {
     archive: (session) => drawn.current.archive(session),
   }))
   const showComputer = places.length > 1
-  const previewById = new Map<string, SessionPreview>()
-  for (const folder of folders) {
-    for (const session of folder.inside) {
-      previewById.set(session.id, {
-        session,
-        place: folder.placeOf.get(session.id)!,
-        showComputer,
-        started: startedIn(folder, session.id, open).started,
-        open: open === session.id,
-        pull: pulls[session.id],
-      })
+  const lookupPreview = (id: string): SessionPreview | undefined => {
+    for (const folder of folders) {
+      const session = folder.inside.find((one) => one.id === id)
+      if (session)
+        return {
+          session,
+          place: folder.placeOf.get(id)!,
+          showComputer,
+          started: folder.started.get(id)?.length ?? 0,
+          open: open === id,
+          pull: pulls[id],
+        }
     }
   }
-  const lookupPreview = (id: string) => previewById.get(id)
 
   return (
     <SidebarGroup ref={box}>
@@ -313,11 +323,9 @@ export function SessionList() {
               folder={folder}
               shown={shownIn(folder)}
               unfolded={unfolded}
-              open={wide ? open : undefined}
+              open={wide && folder.inside.some(({ id }) => id === open) ? open : undefined}
               closed={closed.includes(folder.key)}
-              onClose={(closes) =>
-                setClosed([...closed.filter((key) => key !== folder.key), ...(closes ? [folder.key] : [])])
-              }
+              hasOthers={showComputer}
               list={list}
               layout={layout}
               hands={hands}
@@ -356,8 +364,8 @@ function ArchivedRow({ count }: { count: number }) {
 }
 
 /** A folder and its chats. A press on its name folds them away, and by it the folder is dragged with them. */
-function FolderGroup(props: {
-  folder: Folder
+const FolderGroup = memo(function FolderGroup(props: {
+  folder: Folder & { started: Map<string, Session[]> }
   /** Those of its chats that have a row. */
   shown: Session[]
   /** The chats that show those they began. */
@@ -365,7 +373,7 @@ function FolderGroup(props: {
   /** The session whose page is open. */
   open: string | undefined
   closed: boolean
-  onClose: (closes: boolean) => void
+  hasOthers: boolean
   list: RefObject<HTMLUListElement | null>
   /** Another one: the rows were laid out again. */
   layout: string
@@ -393,7 +401,6 @@ function FolderGroup(props: {
     onDrop: (keep) => hands.drop(FOLDERS, keep),
   })
   const ids = props.shown.map(({ id }) => id)
-  const isOpenInside = inside.some(({ id }) => id === props.open)
   return (
     <SidebarMenuItem
       // On a phone it hides what comes above it until it has slid down off that.
@@ -414,10 +421,11 @@ function FolderGroup(props: {
         )
       }
     >
-      <Collapsible open={!closed} onOpenChange={(opens) => props.onClose(!opens)}>
+      <Collapsible open={!closed} onOpenChange={(opens) => hands.close(folder.key, !opens)}>
         <FolderRow
           folder={folder}
-          hides={closed ? { mark: markIn(folder, props.open), open: isOpenInside } : undefined}
+          hasOthers={props.hasOthers}
+          hides={closed ? { mark: markIn(folder, props.open), open: props.open !== undefined } : undefined}
           lift={lift}
         />
         {/* It cuts off what is over its edges, so there is room in it for the ring and the shadow of a row. */}
@@ -441,7 +449,7 @@ function FolderGroup(props: {
                   id: session.id,
                   session,
                   isUnder: under.has(session.id),
-                  ...startedIn(folder, session.id, props.open),
+                  ...startedIn(placeOf, folder.started.get(session.id), props.open),
                   isUnfolded: props.unfolded.includes(session.id),
                   node: placeOf.get(session.id)!.node,
                   online: placeOf.get(session.id)!.view.status === "online",
@@ -467,12 +475,23 @@ function FolderGroup(props: {
       </Collapsible>
     </SidebarMenuItem>
   )
+})
+
+/** Index the children once for both the sidebar and its previews. */
+function childrenOf({ inside, under }: Folder) {
+  const children = new Map<string, Session[]>()
+  for (const session of inside) {
+    const parent = under.get(session.id)
+    if (parent === undefined) continue
+    const group = children.get(parent)
+    if (group) group.push(session)
+    else children.set(parent, [session])
+  }
+  return children
 }
 
-/** How many are under a chat, and what they do. */
-function startedIn({ placeOf, inside, under }: Folder, id: string, open: string | undefined) {
-  const started = inside.filter((one) => under.get(one.id) === id)
-  return { started: started.length, startedMark: markIn({ placeOf, inside: started }, open) }
+function startedIn(placeOf: Folder["placeOf"], inside: Session[] | undefined, open: string | undefined) {
+  return { started: inside?.length ?? 0, startedMark: inside && markIn({ placeOf, inside }, open) }
 }
 
 /**
@@ -796,6 +815,7 @@ function Lines(props: { session: Session; mark: Mark | undefined; computer: stri
 }
 
 function FolderRow(props: {
+  hasOthers: boolean
   folder: Folder
   /** Its chats are folded away: what they do, and whether the page of one is open. */
   hides: { mark: Mark | undefined; open: boolean } | undefined
@@ -807,7 +827,7 @@ function FolderRow(props: {
   const session = folder.inside[0]!
   const navigator = useAppNavigator()
   const { cwd, noFolder } = session
-  const hasOthers = useNodes().places.length > 1
+  const { hasOthers } = props
   const waiting = folder.inside.filter(({ status }) => status === "waiting").length
   const icon = useHop(hides && (!place || place.view.status === "online") ? waiting : undefined)
   // A folder of the computer the person sits at goes without saying, as all do where there is only one.

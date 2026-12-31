@@ -1,22 +1,33 @@
 import type { WorkflowAgent } from "@veynode/protocol"
 
+import { use } from "react"
+
 import { spent } from "../parts/Elapsed"
 import { StateMark } from "../parts/StateMark"
 import { useSomeAgents } from "./use-some-agents"
-import type { Phase } from "./workflow"
+import { amount, counted, type Phase, TaskDetailContext } from "./workflow"
 
 /** The agents of a workflow in a dialog, phase after phase, in the rows that the background tasks have. */
 export function WorkflowAgents({ id, phases, runs }: { id: string; phases: Phase[]; runs: boolean }) {
+  const open = use(TaskDetailContext)
   return (
     <div data-slot="task-list" className="-mx-(--dialog-side)">
       {phases.map((phase) => (
-        <Agents key={phase.id} id={`${id} ${phase.id}`} phase={phase} runs={runs} />
+        <Agents
+          key={phase.id}
+          id={`${id} ${phase.id}`}
+          phase={phase}
+          runs={runs}
+          onOpen={open && ((agent) => open(id, agent))}
+        />
       ))}
     </div>
   )
 }
 
-function Agents({ id, phase, runs }: { id: string; phase: Phase; runs: boolean }) {
+type AgentsProps = { id: string; phase: Phase; runs: boolean; onOpen: ((agent: number) => void) | undefined }
+
+function Agents({ id, phase, runs, onOpen }: AgentsProps) {
   const { shown, more } = useSomeAgents(id, phase.agents)
   return (
     <section>
@@ -28,7 +39,15 @@ function Agents({ id, phase, runs }: { id: string; phase: Phase; runs: boolean }
         {shown.map((agent) => (
           <li key={agent.id} data-slot="task-row" data-state={agent.state}>
             <div>
-              <p>{agent.label}</p>
+              <p>
+                {onOpen ? (
+                  <button type="button" onClick={() => onOpen(agent.id)}>
+                    {agent.label}
+                  </button>
+                ) : (
+                  agent.label
+                )}
+              </p>
               <p>{lineOf(agent, runs)}</p>
             </div>
             <StateMark state={agent.state} />
@@ -41,9 +60,13 @@ function Agents({ id, phase, runs }: { id: string; phase: Phase; runs: boolean }
 }
 
 /** There is always something, so a row is as high whatever its agent does. */
-function lineOf({ state, says, took }: WorkflowAgent, runs: boolean): string {
-  if (state === "done") return took === undefined ? "Done" : spent(Math.round(took / 1000))
+function lineOf({ state, says, took, tokens, tools }: WorkflowAgent, runs: boolean): string {
+  const used = tokens === undefined ? [] : [`${amount.format(tokens)} tokens`]
+  if (state === "done") {
+    const calls = tools === undefined ? [] : [counted(tools, "tool")]
+    return [took === undefined ? "Done" : spent(Math.round(took / 1000)), ...used, ...calls].join(" · ")
+  }
   if (state === "failed") return says ?? "Failed"
-  if (state === "running") return says ?? "Running"
+  if (state === "running") return [says ?? "Running", ...used].join(" · ")
   return runs ? "Waiting" : "Not done"
 }

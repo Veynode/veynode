@@ -1,12 +1,12 @@
 /**
- * Veynode in the Microsoft Store: the same version as on npm, made of the packages that npm has. release.yml runs it, and
- * RELEASES.md says how.
+ * Veynode in the Microsoft Store: the same version as on npm, made of the same packages: those in dist where this run has
+ * packed them, else those that npm has. release.yml runs it, and RELEASES.md says how.
  *
  *     bun scripts/store.ts pack [x64 | arm64]   packs the MSIX for these into dist/store. Needs Zig, and Windows for its
  *                                      makeappx: elsewhere the folders that it would pack are left there
  *     bun scripts/store.ts submit      sends them to the Store, on GitHub only: Microsoft takes GitHub's word for it
  */
-import { mkdirSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { $ } from "bun";
 
@@ -16,7 +16,8 @@ import { buildMsix, msixVersion } from "./build-msix";
 import { download } from "./download";
 import { submit } from "./store-submission";
 
-const OUT = resolve(import.meta.dir, "../dist/store");
+const DIST = resolve(import.meta.dir, "../dist");
+const OUT = join(DIST, "store");
 const APP = "9N4Q3KRLMJ65";
 const NPM = "https://registry.npmjs.org/@veynode";
 const KINDS = ["x64", "arm64"] as const;
@@ -34,16 +35,22 @@ async function pack(kinds: readonly (typeof KINDS)[number][]): Promise<void> {
   if (version.includes("-")) throw new Error(`${version} is a beta, and the Store has none`);
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
-  const { vn, dist } = (await (await download(`${NPM}/cli/${version}`)).json()) as {
-    vn: Record<string, string>;
-    dist: { tarball: string; integrity: string };
-  };
   const code = join(OUT, "code");
-  await unpacked(dist.tarball, dist.integrity, code, 1);
+  const packed = join(DIST, `veynode-cli-${version}.tgz`);
+  if (existsSync(packed)) await unpacked(packed, undefined, code, 1);
+  else {
+    const { dist } = (await (await download(`${NPM}/cli/${version}`)).json()) as {
+      dist: { tarball: string; integrity: string };
+    };
+    await unpacked(dist.tarball, dist.integrity, code, 1);
+  }
+  const { vn } = (await Bun.file(join(code, "package.json")).json()) as { vn: Record<string, string> };
   const packOne = async (kind: (typeof KINDS)[number]) => {
     const its = vn[`runtime-win32-${kind}`];
     const runtime = join(OUT, `runtime-${kind}`);
-    await unpacked(`${NPM}/cli-win32-${kind}/-/cli-win32-${kind}-${its}.tgz`, vn[`sum-win32-${kind}`]!, runtime, 1);
+    const here = join(DIST, `veynode-cli-win32-${kind}-${its}.tgz`);
+    const from = existsSync(here) ? here : `${NPM}/cli-win32-${kind}/-/cli-win32-${kind}-${its}.tgz`;
+    await unpacked(from, vn[`sum-win32-${kind}`], runtime, 1);
     const wanted = published(`win32-${kind}`)!;
     const electron = join(OUT, `electron-${kind}`);
     const name = `v${wanted.version}/electron-v${wanted.version}-win32-${kind}.zip`;
@@ -67,14 +74,14 @@ async function pack(kinds: readonly (typeof KINDS)[number][]): Promise<void> {
   console.log(readdirSync(OUT).join("\n"));
 }
 
-/** `sum`: a SHA-256, or what npm calls the integrity of a package. */
-async function unpacked(url: string, sum: string, folder: string, strip: number): Promise<void> {
+/** `from`: an address or a file. `sum`: a SHA-256, or what npm calls the integrity of a package. */
+async function unpacked(from: string, sum: string | undefined, folder: string, strip: number): Promise<void> {
   const file = `${folder}.archive`;
-  const bytes = await (await download(url)).bytes();
-  const has = sum.startsWith("sha512-")
+  const bytes = await (from.startsWith("https:") ? await download(from) : Bun.file(from)).bytes();
+  const has = sum?.startsWith("sha512-")
     ? `sha512-${new Bun.CryptoHasher("sha512").update(bytes).digest("base64")}`
     : new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
-  if (has !== sum) throw new Error(`${url} is not what was published`);
+  if (sum && has !== sum) throw new Error(`${from} is not what was published`);
   await Bun.write(file, bytes);
   mkdirSync(folder);
   await $`${tar} -xf ${file} -C ${folder} --strip-components ${strip}`;

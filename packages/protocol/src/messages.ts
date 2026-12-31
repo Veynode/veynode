@@ -13,17 +13,30 @@ import type {
 import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
 import type { Computer, Localhost, OnlyControlled, Route } from "./computers";
 import type { Appearance, Config } from "./config";
-import type { DiskAbout, DiskCopy, DiskFolder, DiskFound, DiskPlaces, DiskTree, FileWanted, InTrash } from "./disk";
+import type {
+  DiskAbout,
+  DiskApp,
+  DiskCopy,
+  DiskFolder,
+  DiskFound,
+  DiskPlaces,
+  DiskTree,
+  FileWanted,
+  InTrash,
+  TrashCan,
+} from "./disk";
 import type { Notice, NoticesLet } from "./notices";
 import type { Size } from "./pictures";
 import type { ChosenIcon, Method, Params, PromptContent } from "./requests";
 import type {
+  Pull,
   Agent,
   AgentInfo,
   AgentSignIn,
   NamedAgent,
   SignInPage,
   Bench,
+  BenchTab,
   ContextReport,
   GlobalTabs,
   LaterPart,
@@ -35,11 +48,16 @@ import type {
   SessionEvent,
   SessionState,
   StoreAgent,
+  SubagentTalk,
+  TaskDetail,
 } from "./session";
 import type { ScheduledTask } from "./scheduled";
 import type { PackedProject, ProjectAbout, ProjectPlace, Setup } from "./setup";
 import type { Interrupted, Update } from "./update";
 import type { WebEngines, WebSize } from "./web";
+
+/** What a node says to an answer for a question that nobody waits on: the page tells it apart after a lost connection. */
+export const NOT_OPEN = "This question is no longer open";
 
 /** What each request answers. */
 export type Results = {
@@ -63,6 +81,7 @@ export type Results = {
   "session/later": LaterPart;
   "session/pick": SessionEvent[];
   "session/picture": PicturePart;
+  "session/pulls": Record<string, Pull>;
   /** `next`: there are chats that were not searched yet. */
   "session/search": { found: FoundChat[]; next?: SearchedUpTo | undefined };
   /** Oldest first. `more`: there are older ones, which are not in it. */
@@ -76,6 +95,7 @@ export type Results = {
   "session/unqueue": PromptContent[] | null;
   "session/sent": PromptContent[];
   "session/edit": null;
+  "session/edit_stops": string[];
   /** `prompt`: the one it was begun from, which is not in it. Empty for a copy of the whole chat. */
   "session/branch": { session: Session; prompt: PromptContent[] };
   /** As it is on the other computer. */
@@ -126,6 +146,9 @@ export type Results = {
   "session/retry": null;
   "session/go_on": null;
   "session/stop_task": null;
+  "session/task_detail": TaskDetail;
+  "session/subagent": SubagentTalk;
+  "session/subagent_call": SessionEvent[];
   "session/goal": null;
   "session/folders": null;
   "session/see_tasks": null;
@@ -155,6 +178,7 @@ export type Results = {
   "bench/move": null;
   "bench/go": null;
   "bench/keep": null;
+  "bench/list": BenchTab[];
   "bench/reopen": string;
   /** The id of the tab there. */
   "bench/send": string;
@@ -177,6 +201,8 @@ export type Results = {
   "agent/named": NamedAgent[];
   /** A PNG in base64. Null: it has none, or is not there any more. */
   "desktop/app_icon": string | null;
+  /** Null: a computer that needs no setting up for it, or cannot have it. `isStale`: set up by another version. */
+  "desktop/unlock": { isOn: boolean; isStale: boolean } | null;
   /** The name of the browser it is in. A page that is new there is empty, and has yet to go to its address. */
   /** `isYours`: see `yoursOf`. */
   /** `size`: what somebody has chosen for it, before who asks now. */
@@ -199,6 +225,8 @@ export type Results = {
   "app/open": AppPage;
   "app/call": AppResult;
   "app/read": AppResult;
+  /** What is in the file now. */
+  "app/write": { version: string };
   /** Where it is, without links. */
   "app/file": { path: string };
   "app/note": null;
@@ -296,9 +324,17 @@ export type Results = {
   "disk/look": FileContent;
   "disk/about": DiskAbout;
   /** Where it is now. */
+  "disk/apps": DiskApp[];
+  "disk/open": null;
+  /** Where the new one is. */
+  "disk/compress": string;
+  "disk/extract": string;
   "disk/rename": string;
   "disk/trash": InTrash;
   "disk/put_back": null;
+  "disk/trashed": TrashCan;
+  "disk/restore": null;
+  "disk/empty_trash": null;
   /** `same`: these names are there already, and nothing was done yet. `made`: where they are now. `comes`: `copies` tells it. */
   "disk/move": { same: string[]; made: string[]; comes?: true | undefined; replaced?: InTrash | undefined };
   /** The same. Without any it has begun, and `copies` tells how it goes. */
@@ -526,9 +562,9 @@ export type NodeMessage =
       system?: DesktopSystem;
       /** Undefined from a node before 140. */
       form?: ComputerForm | undefined;
-      /** Specific Mac hardware model, when detected. Undefined from a node before 144. */
+      /** Specific Mac hardware model, when detected. Undefined from a node before 146. */
       macModel?: MacModel | undefined;
-      /** Irreversible local hash of this computer's stable machine ID, for consistent color assignment across re-adds. Undefined from a node before 144 or when unavailable. */
+      /** Irreversible local hash of this computer's stable machine ID, for consistent color assignment across re-adds. Undefined from a node before 146 or when unavailable. */
       machineHash?: string | undefined;
       /** Whether it has a desktop that `desktop/open` can show. */
       hasDesktop: boolean;

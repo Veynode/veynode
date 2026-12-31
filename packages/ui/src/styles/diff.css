@@ -188,13 +188,14 @@
     transform: translateY(-50%);
     opacity: 0;
   }
-  [data-slot="diff-pick"]:has(> *) + &::before {
-    display: none;
-  }
   /* The others of its change go, and it stays. */
   [data-some] &[aria-pressed="false"]::before {
     opacity: 1;
   }
+}
+/* Not nested in the line's own rules: what stands after `:has(…)` is told apart by its own mark (app.css). */
+[data-slot="diff-pick"]:has(> *) + [data-pick-line]::before {
+  display: none;
 }
 @media (hover: hover) {
   [data-slot="diff-pick-line"]:hover {
@@ -313,10 +314,18 @@ button[data-slot="diff-sign"] {
   & [data-slot="diff-line"] {
     grid-template-columns: var(--no) var(--no) var(--sign) minmax(0, 1fr);
   }
+  &[data-picks] [data-slot="diff-line"] {
+    grid-template-columns: var(--pick) var(--no) var(--no) var(--sign) minmax(0, 1fr);
+  }
   & > [data-far],
   & [data-slot="diff-text"] {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  /* A button would put its sign in the middle of the rows. */
+  & button[data-slot="diff-sign"] {
+    align-self: start;
+    height: 1lh;
   }
 }
 /* The first lines of a long one, when they are long themselves: no more of them than 30 rows. */
@@ -404,9 +413,10 @@ button[data-slot="diff-sign"] {
 /* The letters of a file, the same to read and to write in. */
 :root {
   --code: 14px/20px var(--font-mono);
-  /* iOS zooms in on a field with smaller letters. */
+  /* Small enough for some 40 letters on a phone. The field may be under 16px: the page's `maximum-scale=1` keeps iOS
+     from zooming in on it. It follows the text size of the system. */
   @media (pointer: coarse) {
-    --code: max(16px / var(--keyboard-page-zoom, 1), 1rem) / 24px var(--font-mono);
+    --code: 0.8125rem / 1.25rem var(--font-mono);
   }
 }
 /* Markdown has those that it is shown in once it is drawn as what it means. */

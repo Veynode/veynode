@@ -31,6 +31,7 @@ import { bringHere, canBring } from "../localhost"
 import { paramOf } from "../tab-menu"
 import { useOpenTab } from "../use-tabs"
 import { useTalk } from "../use-talk"
+import { assign } from "../assign"
 import { AddressBar } from "./AddressBar"
 import { AllowBrowser } from "./AllowBrowser"
 import { FindBar } from "./FindBar"
@@ -145,7 +146,7 @@ function Shown({
   isSeen: boolean
 }) {
   const view = usePageView(page)
-  const { url, isLoading, canGoBack, canGoForward, problem, isLeaving, isAudible, uses } = view
+  const { url, isLoading, isBlank, canGoBack, canGoForward, problem, isLeaving, isAudible, uses } = view
   const yours = yoursAt(place, tab.engine)
   const isEmpty = url === ""
   const open = useOpenTab(session.id)
@@ -187,26 +188,24 @@ function Shown({
   const hasAgent = session.agent !== undefined
 
   useEffect(() => {
-    page.onWindow = (url) => open({ kind: "web", url, engine: tab.engine })
+    assign(page, { onWindow: (url) => open({ kind: "web", url, engine: tab.engine }) })
   }, [page, open, tab.engine])
   const zoomNow = useEffectEvent(zoomBy)
   useEffect(() => {
-    page.onFind = () => setFinds((count = 0) => count + 1)
-    page.onZoom = (step) => zoomNow(step)
-    return () => {
-      page.onFind = page.onZoom = undefined
-    }
+    assign(page, { onFind: () => setFinds((count = 0) => count + 1), onZoom: (step) => zoomNow(step) })
+    return () => assign(page, { onFind: undefined, onZoom: undefined })
   }, [page])
   useEffect(() => {
     if (isEmpty && isSeen && focuses && areKeysFree()) address.current?.focus()
   }, [isEmpty, isSeen, focuses])
   const refused = problem?.includes("CONNECTION_REFUSED") === true && isLocalAddress(url)
+  const isVisible = useIsVisible()
   useEffect(() => {
-    if (!refused || !isSeen) return
+    if (!refused || !isSeen || !isVisible) return
     // One that builds the page first may take longer than that to answer.
-    const timer = setInterval(() => page.view().isLoading || page.reload(), RETRY_MS)
+    const timer = setInterval(() => page.view().isLoading || page.go(page.view().url, true), RETRY_MS)
     return () => clearInterval(timer)
-  }, [page, refused, isSeen])
+  }, [page, refused, isSeen, isVisible])
   const { search } = useStackState()
   const hear = useEffectEvent((command: "reload" | "address") => {
     // The bench can show more than one: the address names the one that is used.
@@ -285,6 +284,7 @@ function Shown({
         role="toolbar"
         aria-label="Browser"
         data-slot="page-bar"
+        data-top-line=""
         className="flex h-10 flex-none items-center gap-0.5 border-b px-2 max-md:h-12 max-md:gap-1 pointer-coarse:h-12 pointer-coarse:gap-1 pointer-coarse:[--finger:8px] in-data-keyboard-tight:not-focus-within:hidden"
       >
         <Button
@@ -423,6 +423,17 @@ function Shown({
                       onChange={(e) => setWanted(e.target.value)}
                     />
                   </form>
+                </div>
+              )}
+              {/* A server that takes long to answer would else leave the browser's white there, also in the dark. */}
+              {isBlank && !isEmpty && problem === undefined && (
+                <div className="absolute inset-0 flex bg-background pb-[var(--page-foot,0px)]">
+                  {isLoading && (
+                    // Not at once: most pages are there before anybody could read it.
+                    <div className="flex flex-1 animate-in fade-in delay-500 fill-mode-backwards">
+                      <Empty title={`Loading ${hostOf(url)}`} />
+                    </div>
+                  )}
                 </div>
               )}
               {problem !== undefined && (

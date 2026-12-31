@@ -1,12 +1,13 @@
 import { type BenchTab, isLocalAddress, type OwnApp, type PageIcon, serverOfKey } from "@veynode/protocol"
 import { defaultColor, fileSticker, paintOf, paints, Sticker, type StickerKind } from "@veynode/ui"
+import { useSyncExternalStore } from "react"
 
 import { nodes, usePlace, usePlaceWith } from "../../data/node"
 import type { Place } from "../../data/nodes"
 import { AgentIcon } from "../../shell/AgentIcon"
 import { SessionAppIcon } from "../../shell/AppIcon"
 import { ComputerIcon, computerPaint } from "../../shell/ComputerIcon"
-import { homeOf, nameOf } from "./disk/where"
+import { homeOf, isTrash, nameOf } from "./disk/where"
 import { splitPath } from "./paths"
 import { useChatOf } from "./use-chats-in"
 
@@ -32,8 +33,13 @@ const looks: {
 } = {
   blank: { title: () => "New tab", sticker: () => undefined },
   details: { title: () => "Details", sticker: () => "info" },
+  plan: { title: () => "Plan", sticker: () => "newChat" },
+  subagent: { title: (tab) => tab.title || "Subagent", sticker: () => "workflow" },
   file: { title: ({ path }) => splitPath(path)[0], sticker: ({ path }) => fileSticker(path) },
-  disk: { title: ({ path }) => nameOf(path), sticker: () => "folder" },
+  disk: {
+    title: ({ path }) => (isTrash(path) ? "Trash" : nameOf(path)),
+    sticker: ({ path }) => (isTrash(path) ? "trash" : "folder"),
+  },
   files: { title: () => "Files", sticker: () => "folder" },
   desktop: { title: () => "Desktop", sticker: () => "monitor" },
   screen: { title: ({ name }) => name, sticker: () => "monitor" },
@@ -74,7 +80,8 @@ export function titleOf(sessionId: string, tab: BenchTab): string {
     // Every computer has a Downloads. Of the person's own one, or the chat's, it goes without saying.
     const own = nodes.of(sessionId)
     const isUsual = isInGlobal(own, sessionId) ? place?.isHere : place === own
-    if (place && !isUsual && nodes.view().places.length > 1) return `${nameOf(tab.path)} · ${place.name}`
+    if (place && !isUsual && nodes.view().places.length > 1)
+      return `${isTrash(tab.path) ? "Trash" : nameOf(tab.path)} · ${place.name}`
   }
   // Another computer's may be called as one of this one's is.
   if (tab.kind === "app") {
@@ -86,13 +93,18 @@ export function titleOf(sessionId: string, tab: BenchTab): string {
 }
 
 /** The colour of a tab's sticker, for what lies under it. */
-export function tintOf(tab: BenchTab, sessionId?: string): string {
+export function useTint(tab: BenchTab, sessionId: string): string {
+  const read = () => tintOf(tab, sessionId)
+  return useSyncExternalStore(nodes.subscribe, read, read)
+}
+
+function tintOf(tab: BenchTab, sessionId: string): string {
   if (tab.kind === "app") return paintOf(serverOfKey(tab.server).name)[0]
   if (tab.kind === "screen") {
     const place = nodes.of(tab.of)
     if (place.node.has(tab.of)) return computerPaint(place)
   }
-  if (tab.kind === "desktop" && sessionId !== undefined) {
+  if (tab.kind === "desktop") {
     const place = nodes.of(sessionId)
     if (place.node.has(sessionId)) return computerPaint(place)
   }

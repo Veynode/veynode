@@ -54,7 +54,11 @@ export type DevicesOptions = {
    * A page on another device wants to see this computer. `from`: which device, and the port of the node it is served by,
    * if that is one. `aside` tells the page something that is long, and does not hold up the rest.
    */
-  serve: (page: Stream, from: { device: string; port: number }, aside: (message: string) => void) => void;
+  serve: (
+    page: Stream,
+    from: { device: string; port: number },
+    aside: (...messages: (string | Uint8Array)[]) => void,
+  ) => void;
   /** `list` says something else, or this computer is signed in to another account, or to none. */
   onChange: () => void;
   /** The relay says that a computer is off, which the gateway tells nobody by itself. */
@@ -292,7 +296,7 @@ export class Devices {
     const now = store.now();
     if (!now || !store.has(id) || id === this.#me) throw new Error("This computer is not one of the account");
     if (store.isControlled) throw new Error("This computer is only controlled, and uses no other one");
-    // It answers something long on a stream of its own.
+    // It answers something long, and bytes with their answer, on a stream of their own.
     const aside: Events["stream"] = (stream, page) => {
       const to = pages.get(page);
       if (to) stream.onMessage = (data) => to.onMessage(data);
@@ -382,9 +386,9 @@ export class Devices {
         stream: (stream, why) => {
           // As `open` says it. A browser has no node of its own, and one connection for each page.
           const [port, page = ""] = why.split("/");
-          serve(stream, { device, port: Number(port) }, (message) => {
+          serve(stream, { device, port: Number(port) }, (...messages) => {
             const own = connection.open(page);
-            own.send(message);
+            for (const message of messages) own.send(message);
             own.close();
           });
         },

@@ -39,7 +39,12 @@ export function ConnectionLine({
         {words}
       </span>
       {back && canTry && (
-        <button type="button" className="flex-none rounded-sm px-1 font-medium text-foreground" onClick={back.act}>
+        // For a finger it is 44px high and reaches out of the line, which stays as it is.
+        <button
+          type="button"
+          className="relative flex-none rounded-sm px-1 font-medium text-foreground pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-3"
+          onClick={back.act}
+        >
           {back.label}
         </button>
       )}

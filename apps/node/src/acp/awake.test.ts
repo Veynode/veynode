@@ -75,6 +75,20 @@ test("each choice holds it off for what it says, at once when it is chosen", () 
   expect(holds).toBe(0);
 });
 
+test("what the person does from elsewhere holds it off for ten minutes from the last time, unless they chose never", () => {
+  chosen = "working";
+  awake.used();
+  minutes(9);
+  awake.used();
+  minutes(9);
+  expect(holds).toBe(1);
+  minutes(2);
+  expect(holds).toBe(0);
+  chosen = "never";
+  awake.used();
+  expect(holds).toBe(0);
+});
+
 test("a program that holds it off and ends by itself is started again, but not over and over", async () => {
   const ends: (() => void)[] = [];
   let killed = 0;

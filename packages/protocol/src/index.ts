@@ -1,11 +1,13 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 144;
+export const PROTOCOL_VERSION = 160;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
 export const REOPENS_BY_ID = 73;
 /** Since when what the person has sent can be changed, and a new chat begun from there. */
 export const EDITS_SINCE = 77;
+/** Since when changing a message can stop what runs in the background from before it: `session/edit_stops`. */
+export const EDIT_STOPS_SINCE = 159;
 /** Since when a prompt has its id in the log too, so a page that shows it before that knows it again. */
 export const PROMPT_IDS_SINCE = 78;
 /** Since when a chat can be pinned: `session/pin`. */
@@ -60,7 +62,7 @@ export const AROUND_SINCE = 117;
 export const MICROPHONE_SINCE = 118;
 /** Since when a node says how it reaches another computer, and can be kept to the relay: `computer/route`, `directLines`. */
 export const ROUTES_SINCE = 120;
-/** Since when a tab of the agent's becomes the person's: `bench/keep`. */
+/** Since when a node is told that the person has looked at a tab of the agent's: `bench/keep`. */
 export const KEEPS_TABS_SINCE = 124;
 /** Since when an App can give the chat a video or a sound that its server has just made: `app/file`. */
 export const APP_FILES_SINCE = 125;
@@ -82,15 +84,21 @@ export const PREVIEWS_SINCE = 135;
 export const EDITORS_SINCE = 136;
 /** Since when a terminal in a tab can start in a folder, with an agent's own program or a Linux: `start` of `bench/open`. */
 export const TERMINAL_TABS_SINCE = 137;
-/** Since when a session can begin empty (`session/open_empty`), and `session/agent` adds a chat to one that has none. */
+/** Since when a session can begin empty (`session/open_empty`), and `session/agent` adds a chat to a terminal. */
 export const EMPTY_SESSIONS_SINCE = 138;
 /** Since when a session can have more than one chat: see `Session.full`. */
 export const MORE_CHATS_SINCE = 139;
+/** Since when a session that began empty stays one of tabs: its chats are in them. */
+export const TAB_CHATS_SINCE = 152;
+/** Since when `session/open_empty` takes a title and an icon. */
+export const NAMED_SPACES_SINCE = 153;
 /** Since when a desktop tells who controls it of a copy there. Without that, a page's own paste could overwrite it. */
 export const CLIPBOARD_SINCE = 143;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;
+/** Since when a node says the pull requests of its chats' branches: `session/pulls`. */
+export const PULLS_SINCE = 158;
 /** Since then a node finds what was said in its chats: `session/search`. */
 export const SEARCHES_CHATS = 71;
 /** Since then it finds all the messages of one chat that have the words: `session/find`. */
@@ -158,3 +166,19 @@ export * from "./selection";
 export * from "./update";
 export * from "./web";
 export * from "./window";
+/** Since then a plan that is asked about has a tab of its own: `bench/open` with `plan`. */
+export const PLAN_TABS_SINCE = 144;
+/** Since then one can ask for more of a task: `session/task_detail`. */
+export const TASK_DETAILS_SINCE = 145;
+/** Since this a Windows can be set up to be unlocked from afar. */
+export const UNLOCK_SINCE = 147;
+/** Since when the tabs of a session can be asked for without opening it: `bench/list`. */
+export const TAB_LIST_SINCE = 149;
+/** Since then the Trash can be looked into: `disk/trashed`. */
+export const TRASH_SINCE = 154;
+/** Since then files are opened with an app of that computer, compressed and extracted, and folders are kept as favorites. */
+export const FILE_ACTIONS_SINCE = 156;
+/** Since then the bytes of files and pictures come on a stream of their own, so several can be asked for at once. */
+export const BYTES_ASIDE_SINCE = 157;
+/** Since then a subagent has a tab of its own: `bench/open` with `subagent`, `session/subagent`. */
+export const SUBAGENT_TABS_SINCE = 160;

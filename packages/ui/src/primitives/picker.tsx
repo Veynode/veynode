@@ -19,7 +19,8 @@ export type PickerProps = {
   /** What opens it, and what is on that. */
   button: ReactElement
   children: ReactNode
-  choices: { id: string; name: string; icon?: ReactNode; disabled?: boolean }[]
+  /** `end`: a quiet word or two at the end of its row, about it. */
+  choices: { id: string; name: string; icon?: ReactNode; end?: string | undefined; disabled?: boolean }[]
   value: string | undefined
   onChoose: (id: string) => void
   /** What else can be done there, under the choices. */
@@ -50,8 +51,14 @@ export function Picker(props: PickerProps) {
           <div className="flex flex-col gap-3">
             {choices.length > 0 && (
               <Actions>
-                {choices.map(({ id, ...choice }) => (
-                  <Action key={id} {...choice} chosen={id === value} onClick={last(() => onChoose(id))} />
+                {choices.map(({ id, end, ...choice }) => (
+                  <Action
+                    key={id}
+                    {...choice}
+                    end={end && <span className="flex-none text-muted-foreground">{end}</span>}
+                    chosen={id === value}
+                    onClick={last(() => onChoose(id))}
+                  />
                 ))}
               </Actions>
             )}
@@ -72,12 +79,13 @@ export function Picker(props: PickerProps) {
       <DropdownMenuTrigger render={button}>{children}</DropdownMenuTrigger>
       <DropdownMenuContent side={side} align={align} className={className}>
         <DropdownMenuRadioGroup value={value} onValueChange={(id: string) => onChoose(id)}>
-          {choices.map(({ id, name, icon, disabled }) => (
+          {choices.map(({ id, name, icon, end, disabled }) => (
             <DropdownMenuRadioItem key={id} value={id} disabled={disabled} closeOnClick>
               {icon}
               <span className="truncate" title={name}>
                 {name}
               </span>
+              {end && <span className="ml-auto flex-none text-muted-foreground">{end}</span>}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

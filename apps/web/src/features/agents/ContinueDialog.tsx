@@ -24,6 +24,7 @@ import { ComputerIcon } from "../../shell/ComputerIcon"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { useWhyMissing } from "../../shell/use-session-of"
 import { homely } from "../../shell/homely"
+import { namedAgentsQuery } from "../bench/list-queries"
 import { tabIn } from "../bench/tab-menu"
 import { bytesInWords } from "@veynode/chat"
 import { aboutQuery, canSetUp } from "./about-project"
@@ -84,6 +85,7 @@ export const ContinueDialog: OverlayComponent = ({ overlay, close }) => {
             key={placeKey(one)}
             icon={<ComputerIcon place={one} size={20} />}
             name={computerName(one)}
+            end={<span className="flex-none text-muted-foreground">{move.whyNot(one)}</span>}
             disabled={!move.canTake(one)}
             onClick={() => move.choose(one)}
           />
@@ -124,6 +126,8 @@ function Choices({ session, move, place, close }: ChoicesProps) {
   const agentId = chosenAgent ?? (into === "back" ? back?.agent : undefined) ?? session.agent
   const agent = agents.find(({ id }) => id === agentId) ?? agents[0]!
   const name = computerInWords(place)
+  const { data: named = [] } = useQuery(namedAgentsQuery(place))
+  const isSignedOut = (id: string) => named.some((one) => one.id === id && one.signedOut)
   const [bringsEnv, setBringsEnv] = useAtom(bringsEnvAtom)
   const [installs, setInstalls] = useAtom(installsAtom)
   const [replaced, setReplaced] = useState<string[]>([])
@@ -166,6 +170,7 @@ function Choices({ session, move, place, close }: ChoicesProps) {
               key={one.id}
               icon={<AgentIcon agent={one.id} />}
               name={one.name}
+              end={isSignedOut(one.id) && <span className="flex-none text-muted-foreground">Not signed in</span>}
               chosen={one.id === agent.id}
               onClick={() => {
                 setChosenAgent(one.id)
@@ -265,6 +270,11 @@ function Choices({ session, move, place, close }: ChoicesProps) {
             onClick={() => setAsks("agent")}
           />
         </Actions>
+        {isSignedOut(agent.id) && (
+          <p className="px-3.5 text-sm text-muted-foreground">
+            {agent.name} is not signed in on {name}.
+          </p>
+        )}
         {(env.length > 0 || command) && (
           <Actions>
             <BringSwitches {...{ env, command, bringsEnv, setBringsEnv, installs, setInstalls }} />

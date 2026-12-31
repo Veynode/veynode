@@ -48,6 +48,7 @@ import { isMac, written } from "../../shell/shortcuts"
 import { useFullScreen } from "../../shell/use-full-screen"
 import { useIsVisible } from "../../shell/use-visible"
 import { addScreen } from "./add-screen"
+import { useAwake } from "./awake"
 import { useWork } from "./Choice"
 import { FullScreenBar } from "./FullScreenBar"
 import { NewerCopy } from "./newer-copy"
@@ -60,8 +61,6 @@ import { SoundPanel } from "./SoundPanel"
 import { type ChatBeside, openDesktopAtom, type OpenDesktop, pressKeys, SPACES } from "./shortcuts"
 import { TouchKeys } from "./TouchKeys"
 import { type Stream, useHands } from "./use-hands"
-import { Shelf } from "../bench/disk/Shelf"
-import { screenKey } from "../bench/disk/transfer"
 import { useFiles } from "./use-files"
 import { useMagnifier } from "./use-magnifier"
 import { useSound } from "./use-sound"
@@ -72,11 +71,47 @@ const chosen = new Map<string | undefined, string>()
 /** Whether this page is on a computer's own screen, as long as the app is open. False too once the person wants to see it. */
 const mirrors = new Map<string | undefined, boolean>()
 
+// Out here: React Compiler skips a component that throws inside its own `try`.
+async function copyThere(screen: DesktopScreen | undefined, text: string) {
+  if (text.length > LONGEST_COPY) throw new Error("This text is too long to send")
+  if (!screen) throw new Error("No desktop is open")
+  await screen.clipboard(text)
+}
+
 /** Buttons on one ground. One that is on has its own. */
 const GROUP = "flex w-fit rounded-lg bg-muted [&>:not([data-on])]:bg-transparent"
 
 /** Of `SPACES`. */
 const SPACE_ICONS = [<ChevronLeft key="left" />, <LayoutGridIcon key="all" />, <ChevronRight key="right" />]
+
+// A component: React Compiler skips one that hands a function with a ref in it to another function while it renders.
+function Tool({
+  label,
+  icon,
+  onClick,
+  disabled = false,
+}: {
+  label: string
+  icon: ReactNode
+  onClick: () => void
+  disabled?: boolean
+}) {
+  return (
+    <Button
+      variant="secondary"
+      size="icon"
+      className="flex-none [--control:40px]"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      // The field keeps the keyboard.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+    >
+      {icon}
+    </Button>
+  )
+}
 
 /**
  * The screen of a computer the person does not sit at. Whoever looks at it controls it, until they look at something else or another page is
@@ -184,6 +219,7 @@ export function Desktop({
   const isCut = reconnects || isAway
   /** The canvas and what is around it are on the page. */
   const isDrawn = online || shown
+  useAwake(isSeen && online && stream === "live" && !taken && !isMirror && error === undefined)
   const agentUses = computerUsers(place).some((user) => !user.isBlocked)
   const { stop, isStopping } = useStopComputerUse(place)
   const navigator = useAppNavigator()
@@ -214,12 +250,14 @@ export function Desktop({
       // Safari lets a page do that only in a press of a key. The clipboard's own dialog has the text.
     }
   })
-  const paste = async (text: string) => {
+  const paste = async (text: string, other: string) => {
+    if (newer.isStuck(other)) {
+      toast.error("Not pasted", { detail: "Only text can be pasted there" })
+      throw new Error("The clipboard here has no text")
+    }
     if (!newer.isHere(text)) return
     try {
-      if (text.length > LONGEST_COPY) throw new Error("This text is too long to send")
-      if (!screen.current) throw new Error("No desktop is open")
-      await screen.current.clipboard(text)
+      await copyThere(screen.current, text)
       newer.same(text)
     } catch (error) {
       toast.error("Not pasted", { detail: error instanceof Error ? error.message : undefined })
@@ -463,21 +501,6 @@ export function Desktop({
     return () => setOpenDesktop((now) => (now === own ? undefined : now))
   }, [active, name, system, canShare, chatId, hasWindows, setOpenDesktop, newer])
 
-  const tool = (label: string, icon: ReactNode, onClick: () => void, disabled = false) => (
-    <Button
-      variant="secondary"
-      size="icon"
-      className="flex-none [--control:40px]"
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      // The field keeps the keyboard.
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
-    >
-      {icon}
-    </Button>
-  )
   const bar = (children?: ReactNode) => (
     <>
       {isTab ? (
@@ -487,7 +510,7 @@ export function Desktop({
           <div className="mr-2 flex gap-1.5">{children}</div>
         </div>
       ) : (
-        <TitleBar wide title={name} icon={<ComputerIcon place={place} size={24} />} onBack={onBack}>
+        <TitleBar title={name} icon={<ComputerIcon place={place} size={24} />} onBack={onBack}>
           <div className="mr-2 flex gap-1.5 max-md:mr-1 pointer-fine:**:data-[slot=button]:[--control:32px]">
             {children}
           </div>
@@ -587,39 +610,66 @@ export function Desktop({
           <MonitorIcon />
         </Picker>
       )}
-      {chat &&
-        tool(
-          "Add a picture to Context",
-          <CameraIcon />,
-          () => {
+      {chat && (
+        <Tool
+          label="Add a picture to Context"
+          icon={<CameraIcon />}
+          onClick={() => {
             if (openChat?.id === chat.id) add(() => addScreen(openChat, true))
-          },
-          isAdding || isCut,
-        )}
+          }}
+          disabled={isAdding || isCut}
+        />
+      )}
     </>
   )
   // Only with a mouse: the system here keeps those keys and swipes for itself. On a phone a finger slides on the picture.
   const spaces = looksActive && system !== "linux" && (
     <div role="group" aria-label="Spaces" className={`${GROUP} @max-[440px]/desk:hidden`}>
-      {SPACES.map(({ name, [system]: keys }, i) => (
-        <Fragment key={name}>{keys && tool(name, SPACE_ICONS[i], () => pressKeys(keys, press), isCut)}</Fragment>
-      ))}
+      {SPACES.map((space, i) => {
+        const { name } = space
+        const keys = space[system]
+        return (
+          <Fragment key={name}>
+            {keys && (
+              <Tool label={name} icon={SPACE_ICONS[i]} onClick={() => pressKeys(keys, press)} disabled={isCut} />
+            )}
+          </Fragment>
+        )
+      })}
     </div>
   )
-  const shortcuts =
-    looksActive && tool("Shortcuts", <CommandIcon />, () => navigator.openOverlay("desktop-shortcuts"), isCut)
-  const guide = tool("How to use", <CircleQuestionMarkIcon />, () => navigator.openOverlay("desktop-guide"))
-  const clipboard =
-    looksActive && tool("Clipboard", <ClipboardIcon />, () => navigator.openOverlay("desktop-clipboard"), isCut)
+  const shortcuts = looksActive && (
+    <Tool
+      label="Shortcuts"
+      icon={<CommandIcon />}
+      onClick={() => navigator.openOverlay("desktop-shortcuts")}
+      disabled={isCut}
+    />
+  )
+  const guide = (
+    <Tool label="How to use" icon={<CircleQuestionMarkIcon />} onClick={() => navigator.openOverlay("desktop-guide")} />
+  )
+  const clipboard = looksActive && (
+    <Tool
+      label="Clipboard"
+      icon={<ClipboardIcon />}
+      onClick={() => navigator.openOverlay("desktop-clipboard")}
+      disabled={isCut}
+    />
+  )
   const toggleFull = () => {
     full.toggle()
     // Where the keys went may be gone with the chat.
     if (active) field.current?.focus({ preventScroll: true })
   }
   // Only with a mouse: a phone gives the picture all it has already.
-  const fullScreen =
-    shown &&
-    tool(full.on ? "Leave full screen" : "Full screen", full.on ? <MinimizeIcon /> : <MaximizeIcon />, toggleFull)
+  const fullScreen = shown && (
+    <Tool
+      label={full.on ? "Leave full screen" : "Full screen"}
+      icon={full.on ? <MinimizeIcon /> : <MaximizeIcon />}
+      onClick={toggleFull}
+    />
+  )
   // Without a connection the picture says so.
   const news = isAway
     ? undefined
@@ -639,6 +689,7 @@ export function Desktop({
       data-keyboard-keep=""
       // On a phone on its side the rest of the app makes room: see app.css.
       data-remote-screen={full.on ? "full" : ""}
+      data-keeps-clear=""
       className={`group/screen @container-[size]/desk relative flex min-h-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)] sideways:bg-black sideways:pb-0 ${
         full.on ? "bg-black" : ""
       }`}
@@ -670,10 +721,10 @@ export function Desktop({
       <div
         ref={frame}
         data-takes={placeKey(place)}
-        className={`relative min-h-0 flex-1 overflow-clip [-webkit-touch-callout:none] select-none pointer-coarse:m-0 ${full.on ? "" : "mx-3 my-2"} ${
+        className={`relative min-h-0 flex-1 overflow-clip [-webkit-touch-callout:none] select-none pointer-coarse:m-0 portrait:max-md:pointer-coarse:mr-[var(--stack-inset-right,0px)] portrait:max-md:pointer-coarse:ml-[var(--stack-inset-left,0px)] ${full.on ? "" : "mx-3 my-2"} ${
           // The trackpad gets the rest.
           looksActive && !isTablet
-            ? "pointer-coarse:aspect-(--picture) pointer-coarse:w-full pointer-coarse:max-h-[calc(var(--room,100%)*0.6)] pointer-coarse:flex-initial sideways:aspect-auto sideways:max-h-none sideways:flex-1"
+            ? "pointer-coarse:aspect-(--picture) pointer-coarse:w-full portrait:max-md:pointer-coarse:w-[calc(100%-var(--stack-inset-left,0px)-var(--stack-inset-right,0px))] pointer-coarse:max-h-[calc(var(--room,100%)*0.6)] pointer-coarse:flex-initial sideways:aspect-auto sideways:max-h-none sideways:flex-1"
             : isTablet
               ? "bg-muted"
               : ""
@@ -708,10 +759,6 @@ export function Desktop({
           spellCheck={false}
           className="pointer-events-none absolute bottom-1/2 left-1/2 size-px resize-none text-base opacity-0"
         />
-        {/* Over it, or the picture would become smaller for a moment. Most are there before one could read it. */}
-        <div className="absolute inset-x-2 bottom-2 mx-auto max-w-md animate-in overflow-hidden rounded-lg bg-popover shadow-lg delay-500 fill-mode-backwards fade-in empty:hidden">
-          <Shelf tab={screenKey(place)} on={undefined} />
-        </div>
         {!shown && <Spinner className="absolute inset-0 m-auto sideways:text-white" />}
         {isCut && (
           <div
@@ -767,7 +814,7 @@ export function Desktop({
         )}
       </Notice>
       {looksActive && !isTablet && (
-        <div className="hidden flex-none grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-3 pt-2.5 pointer-coarse:grid sideways:hidden in-data-keyboard:[@container_desk_(max-height:480px)]:hidden">
+        <div className="hidden flex-none grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-3 pt-2.5 portrait:max-md:pr-[max(12px,var(--stack-inset-right,0px))] portrait:max-md:pl-[max(12px,var(--stack-inset-left,0px))] pointer-coarse:grid sideways:hidden in-data-keyboard:[@container_desk_(max-height:480px)]:hidden">
           <div className={GROUP}>{tools}</div>
           <ScrollStick onScroll={roll} />
           <div className={`${GROUP} justify-self-end`}>

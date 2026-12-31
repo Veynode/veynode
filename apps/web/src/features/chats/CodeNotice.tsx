@@ -14,7 +14,7 @@ export function CodeNotice() {
   // Without an account there is nothing to save, unless it is not known yet because of the code.
   if (!account && !isShown) return null
   return (
-    <SidebarFooter className="flex-none px-2 pb-2 group-data-[collapsible=icon]:hidden">
+    <SidebarFooter className="flex-none px-2 pb-2">
       <Notice>
         <KeyRoundIcon className="size-4 flex-none" />
         <span className="min-w-0 flex-1 truncate font-medium">Recovery code</span>

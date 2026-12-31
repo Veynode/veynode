@@ -6,6 +6,8 @@ import type { Desktop } from "../../bench/desktop";
 import { letToFront } from "../../bench/web/front";
 import type { WebPages } from "../../bench/web/pages";
 import { wslDistros } from "../../bench/wsl";
+import { isByHand } from "../../bench/file-drag";
+import { isBrowsed, isTyped } from "../deeds";
 import { send, SYSTEM } from "../socket";
 import { type AnswersTo, done } from "./answer";
 import type { FileAnswers } from "./files";
@@ -38,7 +40,7 @@ export function screenAnswers(parts: Parts): AnswersTo<"terminal" | "desktop" | 
         (output) => void socket.send(packFrame(channel, output), true),
       );
       data.channels.get(channel)?.leave();
-      data.channels.set(channel, watching);
+      data.channels.set(channel, Object.assign(watching, { isDeed: isTyped }));
       await opened;
       return null;
     },
@@ -67,7 +69,7 @@ export function screenAnswers(parts: Parts): AnswersTo<"terminal" | "desktop" | 
         { sound, display, comesBack, agent, after: data.channels.get(channel) },
       );
       data.channels.get(channel)?.leave();
-      data.channels.set(channel, watching);
+      data.channels.set(channel, Object.assign(watching, control && { isDeed: isByHand }));
       return { ...(await opened), system: SYSTEM };
     },
     "desktop/clipboard": async (params, { data }) => {
@@ -104,14 +106,14 @@ export function screenAnswers(parts: Parts): AnswersTo<"terminal" | "desktop" | 
           send: (kind, payload) => void socket.send(packFrame(channel, Buffer.concat([Buffer.of(kind), payload]))),
           closed: (taken, why) => send(socket, { event: "web_closed", channel, taken, why }),
           // Pages from before `KEEPS_TABS_SINCE` do not say that the person has gone to it.
-          used: () => sessions.find(params.sessionId)?.bench.keep(tabOf(tabId)),
+          used: () => sessions.find(params.sessionId)?.bench.see(tabOf(tabId)),
         },
         // On another computer it is one of a window there.
         socket.data.remote ? undefined : here,
         wanted,
       );
       socket.data.channels.get(channel)?.leave();
-      socket.data.channels.set(channel, watching);
+      socket.data.channels.set(channel, Object.assign(watching, { isDeed: isBrowsed }));
       return await opened;
     },
     "web/host": ({ sessionId }, { data }) => {
@@ -181,6 +183,7 @@ export function screenAnswers(parts: Parts): AnswersTo<"terminal" | "desktop" | 
     "desktop/picture": () => desktop.picture(),
     "desktop/apps": () => apps.list(),
     "desktop/app_icon": ({ id }) => apps.icon(id),
+    "desktop/unlock": ({ on }) => desktop.unlocking(on),
     "channel/ack": (params, { data }) => {
       data.channels.get(params.channel)?.ack(params.bytes);
       return null;

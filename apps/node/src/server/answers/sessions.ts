@@ -9,11 +9,13 @@ import type { LiveLog } from "../../acp/live-log";
 import { callOf } from "../../acp/outline";
 import { logAfter, logBefore, logFrom, pick } from "../../acp/parts";
 import { partOf, pictureIn, withoutPictures } from "../../acp/pictures";
+import { subagentCall, subagentPicture, subagentTalk } from "../../acp/subagent";
 import { toldState } from "../../acp/session-state";
 import type { Sessions } from "../../acp/sessions";
 import { plainPath } from "../../programs";
 import type { Moving } from "../moving";
 import type { Notices } from "../notices";
+import { pulls } from "../pulls";
 import type { SettingUp } from "../setting-up";
 import type { AnswersTo } from "./answer";
 
@@ -31,6 +33,7 @@ type Parts = {
 /** The chats: what is said in them, their tabs, and those the agents began without Veynode. */
 export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | "bench"> {
   const { sessions, drafts, live, notices, following, setting, mover, history } = parts;
+  const pullsOf = pulls();
   return {
     "session/create": (params, { data }) => {
       const session =
@@ -105,12 +108,14 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
     "session/picture": async ({ sessionId, name, channel, ...which }, socket) => {
       const { events, state } = sessions.get(sessionId);
       const { part, ...picture } = await partOf(
-        pictureIn(events, [...state.queue, ...(state.later ?? [])], name),
+        // Those of a subagent's transcript are in no log.
+        (await subagentPicture(sessionId, name)) ?? pictureIn(events, [...state.queue, ...(state.later ?? [])], name),
         which,
       );
       socket.send(packFrame(channel, part));
       return picture;
     },
+    "session/pulls": () => pullsOf(sessions.onBranches()),
     "session/search": (params, { data }) => {
       data.search?.abort();
       data.search = new AbortController();
@@ -131,6 +136,8 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
       const session = sessions.get(params.sessionId);
       return withoutPictures(callOf(session.events, params.toolCallId), session);
     },
+    "session/subagent": (params) => subagentTalk(sessions.withAgent(params.sessionId).subagents, params),
+    "session/subagent_call": (params) => subagentCall(sessions.withAgent(params.sessionId).subagents, params),
     "session/leave": (params, { data }) => {
       notices.leave(data, params.sessionId);
       data.open.delete(params.sessionId);
@@ -158,10 +165,11 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
     },
     "session/unqueue": (params) => sessions.withAgent(params.sessionId).unqueue(params.promptId, params.again),
     "session/sent": ({ sessionId, seq }) => sessions.withAgent(sessionId).sent(seq),
-    "session/edit": ({ sessionId, seq, prompt, id }) => {
+    "session/edit_stops": ({ sessionId, seq }) => sessions.withAgent(sessionId).editStops(seq),
+    "session/edit": ({ sessionId, seq, prompt, id, stops }) => {
       const session = sessions.withAgent(sessionId);
       session.adopt();
-      session.edit(seq, prompt, id);
+      session.edit(seq, prompt, id, stops);
       return null;
     },
     "session/branch": ({ sessionId, seq }) => sessions.branch(sessionId, seq),
@@ -202,6 +210,7 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
       await sessions.withAgent(params.sessionId).stopTask(params.taskId);
       return null;
     },
+    "session/task_detail": ({ sessionId, id, agent }) => sessions.withAgent(sessionId).taskDetail(id, agent),
     "session/goal": async (params) => {
       await sessions.withAgent(params.sessionId).controlGoal(params.action);
       return null;
@@ -239,7 +248,7 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
       sessions.changeAgent(params.sessionId, params.agent);
       return null;
     },
-    "session/open_empty": ({ cwd }) => sessions.openEmpty(cwd),
+    "session/open_empty": (params) => sessions.openEmpty(params),
     "session/rename": (params) => {
       sessions.get(params.sessionId).rename(params.title);
       return null;
@@ -281,7 +290,7 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
     "bench/open": async (params, { data }) => {
       const id = await sessions.openTab(params, data.remote !== undefined);
       // It may be one that the agent has opened before.
-      sessions.get(params.sessionId).bench.keep(id);
+      sessions.get(params.sessionId).bench.see(id);
       return id;
     },
     "bench/close": (params) => {
@@ -295,8 +304,9 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
       bench.keep(params.tabId);
       return null;
     },
+    "bench/list": ({ sessionId }) => sessions.get(sessionId).bench.state.tabs,
     "bench/keep": (params) => {
-      sessions.get(params.sessionId).bench.keep(params.tabId);
+      sessions.get(params.sessionId).bench.see(params.tabId);
       return null;
     },
     "bench/go": ({ sessionId, tabId, path, of }) => {

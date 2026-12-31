@@ -688,6 +688,7 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
   "agent/store": () => [],
   "store/apps": () => [],
   "store/picture": () => null,
+  "session/pulls": () => ({}),
   "session/search": () => ({ found: [] }),
   "session/find": ({ sessionId, text, orMost }, pc) => {
     const words = wordsIn(text);
@@ -878,6 +879,7 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
     );
     return tab.id;
   },
+  "bench/list": ({ sessionId }, pc) => find(pc, sessionId).state.bench.tabs,
   "bench/close": ({ sessionId, tabIds }, pc) => {
     const { tabs } = find(pc, sessionId).state.bench;
     pc.closed.push(...tabs.filter((t: Any) => tabIds.includes(t.id)).map((tab: Any) => ({ sessionId, tab })));

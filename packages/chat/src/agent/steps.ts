@@ -143,8 +143,11 @@ function appsIn(items: ToolItem[]): string {
   return `used ${which}${items.length > 1 ? ` in ${items.length} steps` : ""}`
 }
 
-/** What was done in a few words: "Edited store.ts, ran 4 commands". And what did not come about. */
-export function summaryOf(steps: Step[], cwd: string): { did: string; failed: string | undefined } {
+/**
+ * What was done in a few words: "Edited store.ts, ran 4 commands". And what did not come about. `brief` is for a line that
+ * has no room for that: "Edited store.ts and 4 more".
+ */
+export function summaryOf(steps: Step[], cwd: string): { did: string; brief: string; failed: string | undefined } {
   const calls = steps.flatMap(({ item, nested }) => (item.kind === "tool" ? [{ item, nested }] : []))
   /** By kind: the paths of files, each once, or the calls. */
   const done = new Map<Kind, Set<string | ToolItem>>()
@@ -184,14 +187,18 @@ export function summaryOf(steps: Step[], cwd: string): { did: string; failed: st
     })
   const written = kinds.splice(0, kinds.length > MOST_KINDS ? MOST_KINDS - 1 : MOST_KINDS)
   const others = kinds.reduce((sum, { count }) => sum + count, 0)
+  const rest = others + written.slice(1).reduce((sum, { count }) => sum + count, 0)
+  const sentence = (words: string) => words.charAt(0).toUpperCase() + words.slice(1)
   const did = [...written.map(({ words }) => words), ...(others > 0 ? [`and ${others} more actions`] : [])].join(", ")
   const failed = [times.failed && `${times.failed} failed`, times.declined && `${times.declined} declined`]
     .filter(Boolean)
     .join(", ")
   // One call says itself what it was, unless that is a file.
   const only = calls.length === 1 && !written.some(({ name }) => name) ? calls[0] : undefined
+  const all = only ? wordsOf(only.item, cwd) : did ? sentence(did) : `${calls.length} steps`
   return {
-    did: only ? wordsOf(only.item, cwd) : did ? did.charAt(0).toUpperCase() + did.slice(1) : `${calls.length} steps`,
+    did: all,
+    brief: !only && written[0] && rest > 0 ? `${sentence(written[0].words)} and ${rest} more` : all,
     failed: failed || undefined,
   }
 }

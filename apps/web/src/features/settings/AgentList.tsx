@@ -1,17 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { type AgentInfo, SYNC_SINCE, type SyncSince } from "@veynode/protocol"
-import {
-  Button,
-  DropdownMenuItem,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Spinner,
-  Switch,
-} from "@veynode/ui"
-import { HistoryIcon, PlusIcon, TriangleAlertIcon } from "lucide-react"
+import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Spinner, Switch } from "@veynode/ui"
+import { HistoryIcon, LogInIcon, RefreshCwIcon, StoreIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
 
 import { Disconnected } from "../../data/link"
 import { useNodes } from "../../data/node"
@@ -109,14 +99,14 @@ export function OpenStore() {
       title="Get more agents"
       onClick={() => navigator.openOverlay("store")}
     >
-      <PlusIcon />
+      <StoreIcon />
     </Button>
   )
 }
 
 function Agents({ place }: { place: Place }) {
   const { agents } = place.view
-  const { data, error } = useQuery(agentsQuery(place))
+  const { data, error, refetch } = useQuery(agentsQuery(place))
   // One that was removed is not asked for again, and may still be brought back.
   // Once the computer is back it is asked again.
   const isFailed = error && !(error instanceof Disconnected)
@@ -133,7 +123,13 @@ function Agents({ place }: { place: Place }) {
               value={!error && <Spinner className="size-3.5" />}
             />
           ))}
-      {isFailed && <Row icon={<TriangleAlertIcon />} name="Agents" problem="Not checked" reason={error.message} />}
+      {isFailed && (
+        <Row icon={<TriangleAlertIcon />} name="Agents" problem="Not checked" reason={error.message}>
+          <Button size="sm" variant="outline" onClick={() => void refetch()}>
+            Try again
+          </Button>
+        </Row>
+      )}
     </Rows>
   )
 }
@@ -186,15 +182,19 @@ function AgentRow({ place, agent }: { place: Place; agent: AgentInfo }) {
       )}
       {/* While there is something to do, its button is at the end, as Install is. */}
       {(added || (!toDo && (canSignIn || updates))) && (
-        <RowActions of={name}>
-          {updates && <DropdownMenuItem onClick={update}>Update</DropdownMenuItem>}
-          {canSignIn && !toDo && <DropdownMenuItem onClick={openSignIn}>Sign in</DropdownMenuItem>}
-          {added && (
-            <DropdownMenuItem variant="destructive" onClick={() => takeAway("agent", id, name, place.node)}>
-              Remove
-            </DropdownMenuItem>
-          )}
-        </RowActions>
+        <RowActions
+          of={name}
+          actions={[
+            updates && { name: "Update", icon: <RefreshCwIcon />, onClick: update },
+            canSignIn && !toDo && { name: "Sign in", icon: <LogInIcon />, onClick: openSignIn },
+            added && {
+              name: "Remove",
+              icon: <Trash2Icon />,
+              destructive: true,
+              onClick: () => takeAway("agent", id, name, place.node),
+            },
+          ]}
+        />
       )}
     </Row>
   )

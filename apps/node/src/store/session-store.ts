@@ -65,6 +65,8 @@ const VERSION = 3;
 export type SessionRecord = AgentRecord & {
   version?: number;
   session: Session;
+  /** The repository folder it last worked in: `Session.branch` is read there. */
+  worksIn?: string | undefined;
   /** The person gave it its title. */
   renamed?: true;
   /** What a terminal session was called before any program set its title, to return to when one clears it. */
@@ -110,6 +112,8 @@ export type SessionRecord = AgentRecord & {
   setUpBy?: string | undefined;
   /** It is called by that project until something is asked in it. */
   isUnasked?: true | undefined;
+  /** The chat in a tab that a session of tabs has its title from. */
+  namedBy?: string | undefined;
   /** What it was to be set to, of which its agent has not said yet that it has it. */
   wanted?: [id: string, value: string | boolean][] | undefined;
   /** What the person was told last when it went to another computer: that is not asked again. */

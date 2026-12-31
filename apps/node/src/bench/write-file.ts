@@ -1,4 +1,4 @@
-import type { WrittenFile } from "@veynode/protocol";
+import { MOST_APP_FILE, type WrittenFile } from "@veynode/protocol";
 import { randomUUID } from "node:crypto";
 import type { Stats } from "node:fs";
 import { chmod, chown, constants, copyFile, lstat, open, rename, rm, stat } from "node:fs/promises";
@@ -13,11 +13,12 @@ const writing = new Map<string, Promise<unknown>>();
 /**
  * Puts a text, with `\n` between its lines, in the place of the `version` of a file that somebody has read, or tells
  * what is there now if that is another one. A link stays one, and the file keeps its mode, its owner and how its lines
- * end. It is whole at any time: the new one is written beside it and then takes its place.
+ * end. It is whole at any time: the new one is written beside it and then takes its place. Bytes are put there as they
+ * are, of any kind of file.
  */
-export async function writeFile(path: string, text: string, version: string): Promise<WrittenFile> {
+export async function writeFile(path: string, content: string | Uint8Array, version: string): Promise<WrittenFile> {
   const at = await realPath(path);
-  const turn = (writing.get(at) ?? Promise.resolve()).then(() => write(at, text, version));
+  const turn = (writing.get(at) ?? Promise.resolve()).then(() => write(at, content, version));
   const settled = turn.catch(() => undefined);
   writing.set(at, settled);
   try {
@@ -27,20 +28,17 @@ export async function writeFile(path: string, text: string, version: string): Pr
   }
 }
 
-async function write(at: string, text: string, version: string): Promise<WrittenFile> {
+async function write(at: string, content: string | Uint8Array, version: string): Promise<WrittenFile> {
   const before = await aboutOf(at);
   if (before && !before.isFile()) throw new Error("This is not a file");
   const changed = async (): Promise<WrittenFile> => ({ kind: "changed", now: (await readFile(at))! });
   if (versionIn(before) !== version) return changed();
-  let bytes = Buffer.from(text);
-  if (before) {
-    if (!(await isWritable(at))) throw new Error("This file is read-only");
-    const as = before.size <= MOST_TEXT ? writtenAs(await Bun.file(at).bytes()) : undefined;
-    if (!as) throw new Error("This file cannot be changed here");
-    bytes = Buffer.from((as.bom ? BOM : "") + (as.ending === "\n" ? text : text.replaceAll("\n", as.ending)));
-  }
+  if (before && !(await isWritable(at))) throw new Error("This file is read-only");
+  const bytes = typeof content === "string" ? await asWritten(at, before, content) : content;
   // All of it is to be shown again.
-  if (bytes.length > MOST_TEXT) throw new Error("Only files up to 1 MB can be saved here");
+  if (typeof content === "string" && bytes.length > MOST_TEXT)
+    throw new Error("Only files up to 1 MB can be saved here");
+  if (bytes.length > MOST_APP_FILE) throw new Error("This file is too large: it exceeds the limit of 10 MiB");
   const beside = join(dirname(at), `.veynode-${randomUUID().slice(0, 8)}.tmp`);
   try {
     // A copy has what else the system keeps with a file, such as its tags on a Mac.
@@ -62,6 +60,14 @@ async function write(at: string, text: string, version: string): Promise<Written
   } finally {
     await rm(beside, { force: true });
   }
+}
+
+/** A text in the form of the one it takes the place of. */
+async function asWritten(at: string, before: Stats | undefined, text: string): Promise<Buffer> {
+  if (!before) return Buffer.from(text);
+  const as = before.size <= MOST_TEXT ? writtenAs(await Bun.file(at).bytes()) : undefined;
+  if (!as) throw new Error("This file cannot be changed here");
+  return Buffer.from((as.bom ? BOM : "") + (as.ending === "\n" ? text : text.replaceAll("\n", as.ending)));
 }
 
 /** Of the file itself: a link that leads nowhere is not taken for a place that is free. */

@@ -11,15 +11,6 @@
     padding: 28px 16px calc(40px + var(--stack-inset-bottom, 0px));
     font-size: 14px;
     line-height: 20px;
-
-    > h2 {
-      margin-bottom: 16px;
-      /* As the names of the computers. */
-      padding: 0 4px;
-      font-size: 24px;
-      line-height: 32px;
-      font-weight: 600;
-    }
   }
 }
 
@@ -107,16 +98,28 @@
   }
 }
 
-/* One list, in a card as those of @veynode/ui: lit from above, and between two rows the same two lines. */
+/* One list in parts, each a word over a card as those of @veynode/ui: lit from above, and between two rows the same two
+   lines. A part without a chat is not there. */
 [data-slot="overview-chats"] {
-  overflow: hidden;
-  border-radius: var(--corner-card);
-  background: var(--surface);
-  box-shadow: 0 1px 0 var(--emboss-dark);
-
-  h2,
-  p {
+  h2 {
+    margin-bottom: 8px;
+    /* As the names of the computers. */
+    padding: 0 4px;
+    font-weight: 600;
+  }
+  [data-part="count"],
+  p,
+  section:has(> p) {
     display: none;
+  }
+  section:not(:has(> p)) ~ section {
+    margin-top: 20px;
+  }
+  [data-part="list"] {
+    overflow: hidden;
+    border-radius: var(--corner-card);
+    background: var(--surface);
+    box-shadow: 0 1px 0 var(--emboss-dark);
   }
 }
 [data-slot="overview-chat"] {
@@ -139,7 +142,7 @@
     content: "";
   }
   /* Of the first only the light one: the card cuts the other off. */
-  [data-first] [data-index="0"] &::before {
+  [data-part="list"] [data-index="0"] &::before {
     top: -1px;
   }
 
@@ -278,14 +281,11 @@
   }
 }
 
-/* Room for three columns: the page is as broad as they are (`broad` of shell/Page.tsx). */
+/* Room for three columns: the page is as broad as they are. */
 @container (width >= 56rem) {
   [data-slot="overview"] > div {
     max-width: calc(70rem + 2rem);
     padding-top: 20px;
-    > h2 {
-      display: none;
-    }
   }
   [data-slot="overview"] [data-slot="computers"] {
     display: grid;
@@ -307,16 +307,27 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 20px;
-    overflow: visible;
-    border-radius: 0;
-    background: none;
-    box-shadow: none;
 
     h2 {
-      display: block;
       margin-bottom: 10px;
-      padding: 0 4px;
-      font-weight: 600;
+    }
+    [data-part="count"] {
+      display: inline;
+    }
+    [data-part="part"] {
+      display: none;
+    }
+    section:has(> p) {
+      display: block;
+    }
+    section:not(:has(> p)) ~ section {
+      margin-top: 0;
+    }
+    [data-part="list"] {
+      overflow: visible;
+      border-radius: 0;
+      background: none;
+      box-shadow: none;
     }
     /* In place of the first card, and as high. */
     p {
@@ -407,10 +418,10 @@
       }
     }
     /* Two buttons, or what was answered, are beside it. */
-    &:has([data-part="answers"]) [data-part="where"] {
+    &:has([data-part="answers"]) [data-where] {
       padding-right: 148px;
     }
-    &:has([data-part="answered"]) [data-part="where"] {
+    &:has([data-part="answered"]) [data-where] {
       padding-right: 80px;
     }
   }

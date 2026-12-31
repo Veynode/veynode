@@ -4,17 +4,21 @@ import { useMode, usePage, useStackState } from "@veynode/navigation/react"
 import { chatTabId } from "@veynode/protocol"
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@veynode/ui"
 import { EllipsisIcon } from "lucide-react"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { useAnySession, usePlace } from "../../data/node"
 import { isBench, sessionPages, useAppNavigator } from "../../navigation"
 import { TitleBar } from "../../shell/Page"
 import { useTallTop } from "../../shell/use-tall-top"
 import { BenchToggle } from "../bench/BenchToggle"
+import { useDropZone, within } from "../bench/carry"
 import { SessionApp } from "../bench/chat/SessionApp"
 import { SessionRoom } from "../bench/chat/SessionRoom"
 import { useLinks } from "../bench/links"
+import { canTake } from "../bench/send-tab"
+import { isSeenAt } from "../bench/use-bench-zone"
 import { SessionTerminal } from "../bench/terminal/SessionTerminal"
+import { useSendTab } from "../bench/use-send-tab"
 import { useTabCount } from "../bench/use-tabs"
 import { AddChat } from "./AddChat"
 import { EmptySession } from "./EmptySession"
@@ -45,6 +49,20 @@ export function SessionPage() {
   useKeepBench(active && session && !hasOnlyTabs ? benchOpen : undefined)
   const choice = useAgentChoice(session)
   const onLink = useLinks(sessionId)
+  // A tab that another window holds over the talk comes here.
+  const room = useRef<HTMLDivElement>(null)
+  const send = useSendTab()
+  useDropZone(
+    "chat",
+    (held, at) => {
+      if (!held.isAfar || !room.current || !isSeenAt(room.current, at)) return undefined
+      const { sessionId: from, tab } = held
+      if (!canTake(from, tab, sessionId)) return null
+      const box = within(room.current.getBoundingClientRect())
+      return { key: "chat", look: "room", box, leaves: true, land: () => send(from, tab, sessionId) }
+    },
+    active,
+  )
   const drawApp = useCallback((app: ChatApp) => <SessionApp sessionId={sessionId} app={app} />, [sessionId])
 
   useEffect(() => {
@@ -85,6 +103,7 @@ export function SessionPage() {
   const floats = phone && !hasNoChat && top.isTall
   return (
     <div
+      ref={room}
       className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background [--title-inset:calc(var(--title-bar)+var(--stack-inset-top,0px))]"
       data-settings={floats ? "title" : undefined}
       onClick={onLink}
@@ -93,7 +112,6 @@ export function SessionPage() {
       <div className={hasNoChat ? "flex-none" : "absolute inset-x-0 top-0 z-10"}>
         <TitleBar
           ref={top.ref}
-          wide={hasNoChat}
           over={!hasNoChat}
           title={session.title}
           icon={<SessionIcon session={session} size={floats ? 20 : 16} />}
@@ -115,7 +133,16 @@ export function SessionPage() {
           {/* What it has is behind the title there. */}
           {!phone && (
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="More" />}>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="hover:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent"
+                    aria-label="More"
+                  />
+                }
+              >
                 <EllipsisIcon />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">

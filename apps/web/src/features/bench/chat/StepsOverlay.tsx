@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query"
-import { AppsContext, type RowParts, StepsDialog } from "@veynode/chat"
+import { AppsContext, type RowParts, StepsDialog, SubagentContext, TaskDetailContext } from "@veynode/chat"
 import { atRest, type ChatApp, type Timeline } from "@veynode/chat/log"
 import { type OverlayComponent, PageProvider, useMode, useStackState } from "@veynode/navigation/react"
 import { isFullChat, type Session } from "@veynode/protocol"
 import { DialogHeader, DialogTitle, Spinner } from "@veynode/ui"
 import { useCallback, useMemo } from "react"
 
-import { useOfSession, usePlace, useSession } from "../../../data/node"
+import { usePlace } from "../../../data/node"
+import { useOfSession, useSession } from "../../../data/use-session"
 import { isGone } from "../../../data/nodes"
 import { useAppNavigator } from "../../../navigation"
 import { newsOf } from "../../../shell/reach"
@@ -15,6 +16,7 @@ import { followLinks } from "../follow-links"
 import { useLinks } from "../links"
 import { backToQuery } from "../queries"
 import { useOpenFile } from "../use-open-file"
+import { useOpenSubagent, useOpenTask } from "../use-tasks"
 import { AppLooks } from "./AppLooks"
 import { SessionApp } from "./SessionApp"
 import { useRowParts } from "./use-row-parts"
@@ -82,6 +84,15 @@ function Steps({ session, line, close }: { session: Session; line: string; close
   )
   const own = { ...useRowParts(session), line, onAsked: close }
   const openFile = useOpenFile(session, parentSessionId)
+  const openTask = useOpenTask(chat)
+  const openSubagent = useOpenSubagent(chat)
+  // The tab is a page of its own: the dialog goes first.
+  const toSubagent =
+    openSubagent &&
+    ((call: string, title: string) => {
+      close()
+      openSubagent(call, title)
+    })
   const drawApp = (app: ChatApp) => <SessionApp sessionId={chat} beside={parentSessionId} app={app} onLeave={close} />
   return (
     <div
@@ -92,19 +103,23 @@ function Steps({ session, line, close }: { session: Session; line: string; close
         openFile(file)
       })}
     >
-      {/* A side chat draws none in its talk either. */}
-      <AppsContext value={isFullChat(session) ? drawApp : null}>
-        <AppLooks sessionId={chat}>
-          <StepsDialog
-            {...own}
-            timeline={shown}
-            tasks={loaded && !gone ? tasks : undefined}
-            missing={
-              loaded ? <FurtherBack {...own} chat={chat} timeline={timeline} /> : <Instead>{newsOf(place)}</Instead>
-            }
-          />
-        </AppLooks>
-      </AppsContext>
+      <SubagentContext value={toSubagent}>
+        <TaskDetailContext value={openTask}>
+          {/* A side chat draws none in its talk either. */}
+          <AppsContext value={isFullChat(session) ? drawApp : null}>
+            <AppLooks sessionId={chat}>
+              <StepsDialog
+                {...own}
+                timeline={shown}
+                tasks={loaded && !gone ? tasks : undefined}
+                missing={
+                  loaded ? <FurtherBack {...own} chat={chat} timeline={timeline} /> : <Instead>{newsOf(place)}</Instead>
+                }
+              />
+            </AppLooks>
+          </AppsContext>
+        </TaskDetailContext>
+      </SubagentContext>
     </div>
   )
 }

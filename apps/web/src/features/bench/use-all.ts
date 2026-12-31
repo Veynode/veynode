@@ -3,7 +3,7 @@ import { isAbout, type Timeline } from "@veynode/chat/log"
 import type { Params } from "@veynode/protocol"
 import { useEffect, useMemo, useRef } from "react"
 
-import { useOfSession } from "../../data/node"
+import { useOfSession } from "../../data/use-session"
 import { partsAbout } from "./parts-about"
 import { pickQuery } from "./queries"
 

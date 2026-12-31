@@ -41,15 +41,21 @@ export interface OverlayHostProps {
   readonly closeOnEscape?: boolean | undefined;
 }
 
+/** Adds what has the focus now, for each overlay that has nothing noted yet. */
+function noteFocus(restore: (Element | null)[], count: number): void {
+  if (typeof document !== "undefined") while (restore.length < count) restore.push(document.activeElement);
+}
+
 export function OverlayHost(props: OverlayHostProps): ReactNode {
   const state = useStackState();
   const navigator = useNavigator();
   const mode = useMode();
   const closeOnEscape = props.closeOnEscape ?? true;
-  const restore = useRef<(Element | null)[]>([]);
+  // No ref: it is added to while rendering, and nothing is drawn anew for it.
+  const [restore] = useState<(Element | null)[]>(() => []);
   const count = state.overlays.length;
   /** The last one was closed with a key, which only a real keyboard has. */
-  const byKey = useRef(false);
+  const [byKey] = useState(() => new Set<"key">());
 
   // A closed overlay stays, out of reach, until its frame has left the screen. Kept in the same
   // render that drops it from the state, so it is never missing for a frame.
@@ -65,36 +71,33 @@ export function OverlayHost(props: OverlayHostProps): ReactNode {
 
   // What had focus before each overlay. Read while rendering: by the time an effect here runs,
   // the overlay's own effects have moved focus into it.
-  if (typeof document !== "undefined")
-    while (restore.current.length < count) restore.current.push(document.activeElement);
+  noteFocus(restore, count);
 
   useEffect(() => {
     if (!closeOnEscape || count === 0) return;
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === "Escape" && !e.defaultPrevented) {
         e.preventDefault();
-        byKey.current = true;
+        byKey.add("key");
         navigator.closeOverlay();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [closeOnEscape, count, navigator]);
+  }, [closeOnEscape, count, navigator, byKey]);
 
   // Focus goes back to where it was when the lowest of the closed overlays opened.
   useLayoutEffect(() => {
-    const isByKey = byKey.current;
-    byKey.current = false;
-    if (restore.current.length > count) {
-      const before = restore.current[count];
-      restore.current.length = count;
+    const isByKey = byKey.delete("key");
+    if (restore.length > count) {
+      const [before] = restore.splice(count);
       if (!(before instanceof HTMLElement) || !before.isConnected) return;
       // On a touch screen a field does not get it back: closing a sheet lowers the keyboard, as it does
       // natively; the page behind keeps its field, unfocused. With a real keyboard one goes on writing.
       if (!isTextEntry(before) || isByKey || !matchMedia("(pointer: coarse)").matches)
         before.focus({ preventScroll: true });
     }
-  }, [count]);
+  }, [count, restore, byKey]);
 
   return (
     <>
@@ -103,7 +106,7 @@ export function OverlayHost(props: OverlayHostProps): ReactNode {
         // Only this one: a second tap on a backdrop must not close what is under it as well.
         const close = (): void => navigator.closeOverlay({ from: overlay });
         const escape = (): void => {
-          byKey.current = true;
+          byKey.add("key");
           close();
         };
         const View = overlay.config.view as OverlayComponent | undefined;
@@ -177,7 +180,9 @@ function DefaultOverlay(props: OverlayRenderProps): ReactNode {
   const sheet = props.mode === "stack";
   const { closing } = props;
   const onGone = useRef(props.onGone);
-  onGone.current = props.onGone;
+  useLayoutEffect(() => {
+    onGone.current = props.onGone;
+  });
   useLayoutEffect(() => {
     const el = panel.current;
     const behind = el?.parentElement;

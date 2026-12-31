@@ -117,7 +117,10 @@ body,
     left: var(--stack-inset-left, 0px);
   }
   ~ [data-slot="sidebar-inset"] {
-    margin-right: max(8px, var(--stack-inset-right, 0px));
+    /* To the edge of a screen with a strip at that side, such as a camera's: what is in the sheet keeps clear of it. */
+    margin-right: clamp(0px, (8px - var(--stack-inset-right, 0px)) * 999, 8px);
+    border-start-end-radius: clamp(0px, (8px - var(--stack-inset-right, 0px)) * 999, var(--corner-sheet));
+    border-end-end-radius: clamp(0px, (8px - var(--stack-inset-right, 0px)) * 999, var(--corner-sheet));
   }
 }
 /* With the keyboard up there as well, the sheet has all of the height there is. */

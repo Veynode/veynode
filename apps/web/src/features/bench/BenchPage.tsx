@@ -3,7 +3,8 @@ import { chatTabId, isOnScreen, type Session, tabOfTakeover } from "@veynode/pro
 import { Button, Notice, Spinner } from "@veynode/ui"
 import { useEffect, useRef } from "react"
 
-import { useAnySession, useOfSession, usePlace } from "../../data/node"
+import { useAnySession, usePlace } from "../../data/node"
+import { useOfSession } from "../../data/use-session"
 import { useAppNavigator } from "../../navigation"
 import { NoChat, NotConnected } from "../../shell/NotConnected"
 import { BackButton, Empty } from "../../shell/Page"
@@ -15,7 +16,8 @@ import { BenchPane } from "./BenchPane"
 import { BenchToggle } from "./BenchToggle"
 import { besideOf } from "./beside"
 import { BlankBeside } from "./BlankBeside"
-import { carry, land, putBack } from "./carry"
+import { carry, land, putBack } from "./carrying"
+import { canTake } from "./send-tab"
 import { FullButton } from "./FullButton"
 import type { FromAbove } from "./kinds"
 import { Panes } from "./Panes"
@@ -34,6 +36,7 @@ import { DELETE_CHAT, MOVE_TO_CHAT, MOVE_TO_GLOBAL, paramOf, RENAME_CHAT, splitP
 import { useReopenedChat } from "./chat/use-reopened-chat"
 import { useBenchZone } from "./use-bench-zone"
 import { useChatsIn } from "./use-chats-in"
+import { useSendTab } from "./use-send-tab"
 import { useBenchTabs } from "./use-tabs"
 import { LeaveFull } from "./use-talk"
 
@@ -88,8 +91,10 @@ export function BenchPage(fromAbove: FromAbove) {
     panes: box,
     sidesOf,
     onLand: (id, { pane, side }) => (side ? bench.splitOff(id, side, pane) : bench.moveOver(id, pane)),
+    joins: ({ sessionId: from, tab }) => (canTake(from, tab, sessionId) ? () => send(from, tab, sessionId) : null),
     under: { host, onLand: room.below && !bench.below ? bench.moveBelow : undefined },
   })
+  const send = useSendTab()
   /** The tab that is held outside the strips. */
   const held = useRef<string>(undefined)
 
@@ -239,7 +244,10 @@ export function BenchPage(fromAbove: FromAbove) {
                   else putBack()
                 }
           }
-          onLand={() => land(() => held.current !== undefined && bench.letGo([held.current]))}
+          onLand={() => {
+            const tab = held.current
+            return land(() => tab !== undefined && bench.letGo([tab]))
+          }}
         />
       )
     }
@@ -248,6 +256,7 @@ export function BenchPage(fromAbove: FromAbove) {
     <section
       ref={section}
       data-slot="bench"
+      data-keeps-clear=""
       aria-label="Bench"
       data-columns={columns > 1 ? columns : undefined}
       data-only-below={isOnlyBelow ? "" : undefined}
@@ -257,7 +266,10 @@ export function BenchPage(fromAbove: FromAbove) {
     >
       {!phone && !full.on && !isAlone && (
         // Only where the bench covers the session, and at the place of the session's own, which is there to press beside it.
-        <div className="absolute top-[var(--stack-inset-top,0px)] right-2 z-10 flex h-(--title-bar) items-center @min-[720px]:hidden">
+        <div
+          data-covering=""
+          className="absolute top-[var(--stack-inset-top,0px)] right-[max(8px,var(--stack-inset-right,0px))] z-10 flex h-(--title-bar) items-center @min-[720px]:hidden"
+        >
           <BenchToggle sessionId={sessionId} />
         </div>
       )}

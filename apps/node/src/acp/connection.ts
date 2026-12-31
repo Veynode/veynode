@@ -163,6 +163,7 @@ export async function connectAgent(
         .pipeThrough(withGoalTurns())
         .pipeThrough(
           withoutTaskUpdates({
+            listsItsTasks: program.id === "claude",
             onTurns: (turns) => handlers.onOwnTurns?.(turns),
             onShells: (shells, ended) => handlers.onShells?.(shells, ended),
           }),

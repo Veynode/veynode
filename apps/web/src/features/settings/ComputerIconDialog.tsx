@@ -4,8 +4,8 @@ import { DialogSubject, type StickerKind } from "@veynode/ui"
 
 import type { Place } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
-import { ComputerIcon, useComputerColor, usualComputer } from "../../shell/ComputerIcon"
-import { COMPUTER_VARIANTS, COMPUTERS, IconChoice } from "../../shell/IconChoice"
+import { ComputerIcon, usualComputer, useUsualComputerColor } from "../../shell/ComputerIcon"
+import { COMPUTERS, IconChoice, MACS } from "../../shell/IconChoice"
 import { Missing } from "../../shell/Missing"
 import { usePlaceOf } from "../../shell/use-place-of"
 
@@ -21,11 +21,11 @@ export const ComputerIconDialog: OverlayComponent = ({ overlay }) => {
   )
 }
 
-/** Apple models (folded under the Apple tile) and those with the mark of its system come first. */
+/** The shapes of a Mac and those with the mark of its system come first. */
 function kindsOf({ view }: Place): Partial<Record<StickerKind, string>> {
   const system = view.system ?? "any"
   return {
-    apple: "Apple",
+    ...MACS,
     [`laptop-${system}`]: "Laptop with a mark",
     [`desktop-${system}`]: "Desktop with a mark",
     [`mini-${system}`]: "Mini computer with a mark",
@@ -42,9 +42,8 @@ function Choice({ place }: { place: Place }) {
     <IconChoice
       icon={place.view.config.icon}
       kinds={kindsOf(place)}
-      variants={COMPUTER_VARIANTS}
       usual={usualComputer(place)}
-      usualColor={useComputerColor(place)}
+      usualColor={useUsualComputerColor(place)}
       independent
       onChoose={(icon) => set.mutate({ icon })}
     />

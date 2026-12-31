@@ -28,6 +28,8 @@ export type Appearance = {
 /**
  * While what a computer does not fall asleep by itself, each more than the one before. `waiting`: also while an agent
  * waits for the person, for a while, and before something that is due soon. `always`: as long as Veynode runs there.
+ * `working` and `waiting` also hold while the computer gets or gives files, and for ten minutes after the person did
+ * something there from another device: in a terminal, in its files, on its screen, in a web tab or at a forwarded port.
  */
 export const PREVENT_SLEEP = ["never", "working", "waiting", "always"] as const;
 export type PreventSleep = (typeof PREVENT_SLEEP)[number];
@@ -52,6 +54,8 @@ export type Config = {
   folderMenu: boolean;
   /** The browser that is a tab beside a session. */
   web: WebConfig;
+  /** Folders of this computer that the person keeps at hand in Files, by their paths. */
+  favorites: string[];
   /** Whether it changes to a new version by itself, while nobody and no agent uses it. */
   autoUpdate: boolean;
   preventSleep: PreventSleep;
@@ -84,6 +88,7 @@ export const defaultConfig: Config = {
   trayIcon: true,
   folderMenu: true,
   autoUpdate: true,
+  favorites: [],
   preventSleep: "waiting",
   syncChats: false,
   syncSince: "month",

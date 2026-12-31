@@ -30,8 +30,11 @@ export function carried(tokens: readonly Token[], line: string): Token[] | undef
   const was = tokens.map(({ content }) => content).join("")
   if (was === line) return tokens.map(plain)
   const least = Math.min(was.length, line.length)
-  const start = alike(was, line, least, false)
-  const end = alike(was, line, least - start, true)
+  // Not between the two halves of a sign such as an emoji: each would be drawn by itself, as a box.
+  let start = alike(was, line, least, false)
+  if (/[\uD800-\uDBFF]/.test(line.charAt(start - 1))) start--
+  let end = alike(was, line, least - start, true)
+  if (/[\uDC00-\uDFFF]/.test(line.charAt(line.length - end))) end--
   if (start + end === 0) return undefined
   const typed = line.slice(start, line.length - end)
   const beside = cut(tokens, Math.max(0, start - 1), Math.max(1, start))[0]
@@ -56,7 +59,21 @@ export function colourer(
   while (start < least && before[start] === now[start]) start++
   let end = 0
   while (end < least - start && before[before.length - 1 - end] === now[now.length - 1 - end]) end++
+  /** What Return has moved down from the end of a line keeps its colours, behind however far in it is now. */
+  const splitOff = (line: number): Token[] | undefined => {
+    const from = before.length - end - 1
+    if (now.length <= before.length || line !== now.length - end - 1 || from < start) return undefined
+    const text = now[line]!
+    const rest = text.trimStart()
+    const was = before[from]!
+    const tokens = rest && was.endsWith(rest) ? tokensOf(coloured, from) : undefined
+    if (!tokens) return undefined
+    const indent = text.slice(0, text.length - rest.length)
+    return [...(indent ? [{ content: indent }] : []), ...cut(tokens, was.length - rest.length, was.length).map(plain)]
+  }
   return (line) => {
+    const tail = splitOff(line)
+    if (tail) return tail
     const isAfter = line >= now.length - end
     const from = isAfter ? line - now.length + before.length : line
     if (!isAfter && from >= before.length - end) return undefined

@@ -29,7 +29,8 @@ type Options = {
    * another agent waits for it.
    */
   isNothing: (session: Session) => boolean;
-  tell: (notice: Notice, isDone: boolean) => void;
+  /** `isSo`: whether it is still to be told, for one that cannot be sent at once. */
+  tell: (notice: Notice, isDone: boolean, isSo: () => boolean) => void;
   /** The person has yet to look at what came of it, or has now. */
   mark: (sessionId: string, unseen: boolean) => void;
 };
@@ -50,6 +51,8 @@ export class Notices {
   readonly #waiting = new Map<string, Waiting>();
   /** When those were done of which it is not said yet whether the person looks at them. */
   readonly #ended = new Map<string, number>();
+  /** What was told and since then has not been answered, seen or overtaken. */
+  readonly #sent = new Map<string, Waiting>();
   #next: Timer | undefined;
 
   constructor(private readonly options: Options) {}
@@ -66,6 +69,9 @@ export class Notices {
     if (now.asked !== undefined) {
       if (now.asked !== before?.asked) this.#waiting.set(id, { at: Date.now(), asked: now.asked });
     } else if (waits?.asked !== undefined || status !== "idle") this.#waiting.delete(id);
+    const sent = this.#sent.get(id);
+    const isOver = sent?.asked === undefined ? now.asked !== undefined || status !== "idle" : now.asked !== sent.asked;
+    if (isOver || archivedAt !== undefined) this.#sent.delete(id);
     if (status !== "idle" || archivedAt !== undefined) this.#ended.delete(id);
     // A side chat is beside what the person does, and nobody waits for it elsewhere.
     if (before?.isBusy && status === "idle" && isFullChat(session) && !this.options.isNothing(session)) {
@@ -94,6 +100,7 @@ export class Notices {
     this.#told.delete(sessionId);
     this.#waiting.delete(sessionId);
     this.#ended.delete(sessionId);
+    this.#sent.delete(sessionId);
   }
 
   /** The person was at this page until now, and goes away from it, or only from that session. To be called before. */
@@ -101,7 +108,10 @@ export class Notices {
     const now = Date.now();
     if (thereUntil(page) <= now) return;
     for (const [id, since] of page.open)
-      if ((sessionId ?? id) === id && since + GLANCE_MS <= now) this.#ended.delete(id);
+      if ((sessionId ?? id) === id && since + GLANCE_MS <= now) {
+        this.#ended.delete(id);
+        this.#sent.delete(id);
+      }
   }
 
   /** Tells what is due. To be called whenever a page says something about the person, too. */
@@ -115,6 +125,10 @@ export class Notices {
       ({ open, attendedAt = -Infinity }: Attending) =>
         attendedAt > at && open.has(pageOf(session));
     let next = Infinity;
+    for (const [id, { at }] of this.#sent) {
+      const session = this.options.find(id);
+      if (!session || pages.some(isSeen(session, at))) this.#sent.delete(id);
+    }
     for (const [id, { at, asked, notice }] of this.#waiting) {
       const session = this.options.find(id);
       // A question that they saw and left is still one.
@@ -130,7 +144,10 @@ export class Notices {
         continue;
       }
       this.#waiting.delete(id);
-      if (asked !== undefined || now - at < OLD_MS) this.options.tell(notice ?? noticeOf(session), asked === undefined);
+      if (asked === undefined && now - at >= OLD_MS) continue;
+      const sent = { at: now, asked };
+      this.#sent.set(id, sent);
+      this.options.tell(notice ?? noticeOf(session), asked === undefined, () => this.#sent.get(id) === sent);
     }
     const marks: [sessionId: string, unseen: boolean][] = [];
     for (const [id, at] of this.#ended) {
@@ -168,16 +185,25 @@ export class Notices {
     clearTimeout(this.#next);
     this.#waiting.clear();
     this.#ended.clear();
+    this.#sent.clear();
   }
 }
 
 const toldOf = (session: Session): Told => ({ isBusy: session.status !== "idle", asked: askedBy(session) });
+
+const MOST_BODY = 300;
 
 /** As much as a phone shows of it. A letter takes up to four bytes, and more than some 4000 no push service takes. */
 const cut = (text: string, most: number) => {
   const letters = [...text];
   return letters.length > most ? `${letters.slice(0, most - 1).join("")}…` : text;
 };
+
+/** For a device that hears several computers: which one this comes from. */
+export const fromComputer = (notice: Notice, computer: string): Notice => ({
+  ...notice,
+  body: cut(`${computer} · ${notice.body}`, MOST_BODY),
+});
 
 function noticeOf(session: Session): Notice {
   const { title, said, asking, takeover, run, move } = session;
@@ -186,7 +212,7 @@ function noticeOf(session: Session): Notice {
   return {
     sessionId: pageOf(session),
     title: cut(title || "New chat", 100),
-    body: cut(asked === undefined ? stays || said || "Done" : `Waits for you: ${asked}`, 300),
+    body: cut(asked === undefined ? stays || said || "Done" : `Waits for you: ${asked}`, MOST_BODY),
     ...(run && { task: run.task }),
     // Not when something else is asked first, which stands in the chat.
     ...(takeover && (asking?.requestId ?? takeover.requestId) === takeover.requestId && { take: takeover.requestId }),

@@ -1,8 +1,8 @@
 import { useMutation } from "@tanstack/react-query"
 import { GIT_PACKAGE_SINCE, type McpServerInfo, SERVERS_ELSEWHERE_SINCE } from "@veynode/protocol"
-import { Button, DropdownMenuItem, DropdownMenuSwitchItem, Spinner, Sticker, Switch } from "@veynode/ui"
+import { Button, Spinner, Sticker, Switch } from "@veynode/ui"
 import { useAtom } from "jotai"
-import { PlusIcon } from "lucide-react"
+import { MicIcon, MicOffIcon, PencilIcon, RefreshCwIcon, StoreIcon, Trash2Icon } from "lucide-react"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
@@ -43,7 +43,7 @@ export function OpenApps() {
       title="Get more Apps"
       onClick={() => navigator.openOverlay("store", { param: "apps" })}
     >
-      <PlusIcon />
+      <StoreIcon />
     </Button>
   )
 }
@@ -75,21 +75,25 @@ function Git({ place }: { place: Place }) {
           Update
         </Button>
       )}
-      <RowActions of="Git" wide={protocol >= GIT_PACKAGE_SINCE}>
-        {protocol >= GIT_PACKAGE_SINCE && (
-          <DropdownMenuSwitchItem
+      <RowActions
+        of="Git"
+        wide={protocol >= GIT_PACKAGE_SINCE}
+        actions={[
+          protocol >= GIT_PACKAGE_SINCE && {
+            name: "Update automatically",
             // Without that of Veynode nothing is updated by itself.
-            disabled={!config.autoUpdate}
-            checked={config.autoUpdate && config.gitAutoUpdate}
-            onCheckedChange={(gitAutoUpdate) => set.mutate({ gitAutoUpdate })}
-          >
-            <span className="flex-1">Update automatically</span>
-          </DropdownMenuSwitchItem>
-        )}
-        <DropdownMenuItem variant="destructive" onClick={() => takeAway("own", "git", "Git", place.node)}>
-          Remove
-        </DropdownMenuItem>
-      </RowActions>
+            disabled: !config.autoUpdate,
+            checked: config.autoUpdate && config.gitAutoUpdate,
+            onChange: (gitAutoUpdate) => set.mutate({ gitAutoUpdate }),
+          },
+          {
+            name: "Remove",
+            icon: <Trash2Icon />,
+            destructive: true,
+            onClick: () => takeAway("own", "git", "Git", place.node),
+          },
+        ]}
+      />
     </Row>
   )
 }
@@ -142,25 +146,34 @@ function Server({ place, server }: { place: Place; server: McpServerInfo }) {
         checked={!switchedOff}
         onCheckedChange={(on) => set.mutate({ name, on })}
       />
-      <RowActions of={name} wide={hasOthers}>
-        {hasOthers && (
-          <DropdownMenuSwitchItem checked={shared} onCheckedChange={(on) => share.mutate({ name, on })}>
-            Open to agents on other computers
-          </DropdownMenuSwitchItem>
-        )}
-        <DropdownMenuItem onClick={() => navigator.openOverlay("server-edit", { param: `${placeKey(place)} ${name}` })}>
-          Edit
-        </DropdownMenuItem>
-        {!switchedOff && <DropdownMenuItem onClick={() => connect.mutate({ name })}>Connect again</DropdownMenuItem>}
-        {mayListen !== undefined && (
-          <DropdownMenuItem onClick={() => setMicrophones({ ...microphones, [key]: !mayListen })}>
-            {mayListen ? "Block microphone" : "Allow microphone"}
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem variant="destructive" onClick={() => takeAway("server", name, name, node)}>
-          Remove from all agents
-        </DropdownMenuItem>
-      </RowActions>
+      <RowActions
+        of={name}
+        wide={hasOthers}
+        actions={[
+          hasOthers && {
+            name: "Open to agents on other computers",
+            checked: shared,
+            onChange: (on) => share.mutate({ name, on }),
+          },
+          {
+            name: "Edit",
+            icon: <PencilIcon />,
+            onClick: () => navigator.openOverlay("server-edit", { param: `${placeKey(place)} ${name}` }),
+          },
+          !switchedOff && { name: "Connect again", icon: <RefreshCwIcon />, onClick: () => connect.mutate({ name }) },
+          mayListen !== undefined && {
+            name: mayListen ? "Block microphone" : "Allow microphone",
+            icon: mayListen ? <MicOffIcon /> : <MicIcon />,
+            onClick: () => setMicrophones({ ...microphones, [key]: !mayListen }),
+          },
+          {
+            name: "Remove from all agents",
+            icon: <Trash2Icon />,
+            destructive: true,
+            onClick: () => takeAway("server", name, name, node),
+          },
+        ]}
+      />
     </Row>
   )
 }

@@ -26,6 +26,7 @@ import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { realPath } from "../bench/file";
+import { writeFile } from "../bench/write-file";
 import { type Allowances, idOfTool, isOfServer } from "./allowances";
 import { inputFor, isFileOf, mustOpen, readFor } from "./file-apps";
 import { type AppPageOpen, OpenApps } from "./open-apps";
@@ -45,6 +46,8 @@ export type AppsSession = {
   where: { folder: string; alone: boolean };
   /** Where a file is that may be read here, without links. */
   fileAt: (path: string) => Promise<string>;
+  /** Whether a file that may be read here may be changed too. */
+  mayWrite: (path: string) => Promise<boolean>;
   /** The person gave the chat this file: from now on it may be read here. */
   letRead: (path: string) => void;
   /** What its log has of these types. */
@@ -61,8 +64,8 @@ export type AppsSession = {
   onNotes: (notes: AppNote[]) => void;
   /** Those that the agent brings in a moment: see `SessionState.appsComing`. */
   onComing: (apps: AppCall[]) => void;
-  /** The agent does something in this App, which it has brought before. */
-  onUse: (appId: string) => void;
+  /** The agent does something in this App, which it has brought before. `isOne`: see `AtWork.uses`. */
+  onUse: (appId: string, isOne?: boolean) => void;
   /** What the person allows in it without a question. */
   allowances: Allowances;
   /** What the person calls it: "this chat". */
@@ -161,12 +164,14 @@ export class SessionApps {
   readonly run: RunTool = async (server, name, args, { signal, toolCallId, params, notify }) => {
     // Of now: they may stop it before it gets to the call.
     const stops = server.of === undefined ? [] : [this.#stop.signal];
-    const tool = (await server.tools()).find((one) => one.name === name);
+    const tools = await server.tools();
+    const tool = tools.find((one) => one.name === name);
     if (!tool || !isFor("model", tool)) return failed(`There is no tool called ${name}`);
     server.hold(this);
     const progressToken = (params?._meta as { progressToken?: string | number } | undefined)?.progressToken;
     const signals = [...(signal ? [signal] : []), ...stops];
     const calling = server.call(name, args, {
+      chat: this.#session.id,
       ...(signals.length > 0 && { signal: AbortSignal.any(signals) }),
       ...(progressToken !== undefined &&
         notify && {
@@ -194,7 +199,11 @@ export class SessionApps {
       );
     } else if (!tool.annotations?.readOnlyHint) {
       const app = this.#broughtBy(server);
-      if (app) this.#session.onUse(app.id);
+      if (app)
+        this.#session.onUse(
+          app.id,
+          tools.some((one) => one.name === app.tool && isEntry(one)),
+        );
     }
     return calling;
   };
@@ -314,7 +323,12 @@ export class SessionApps {
     const id = crypto.randomUUID();
     const view = this.#session.keepView(page);
     const title = path === undefined ? titleOf(tool) : basename(path);
-    const app = { id, server: key, tool: toolName, title, input, view, ...(file !== undefined && { file }) };
+    const writable = file !== undefined && (await this.#session.mayWrite(file));
+    const app: AppCall = {
+      ...{ id, server: key, tool: toolName, title, input, view },
+      ...(file !== undefined && { file }),
+      ...(writable && { writable }),
+    };
     // The agent is not told: to look at something is not to talk about it.
     this.#session.log({ type: "app", app });
     this.#session.log({ type: "app_result", appId: id, result });
@@ -462,6 +476,20 @@ export class SessionApps {
     // Whether it may was settled as it was opened. The chat it is in now may be another.
     if (app.file !== undefined && isFileOf(app.input, uri)) return readFor(app.file, uri);
     return this.#serverOf(app.server).read(uri);
+  }
+
+  /** See `app/write` in the protocol. */
+  async write({ appId, uri, version, content }: Omit<Params<"app/write">, "sessionId">): Promise<{ version: string }> {
+    const app = this.#app(appId);
+    if (app.file === undefined || !isFileOf(app.input, uri))
+      throw new Error("An App can save only the file it was opened for");
+    // Asked again: the chat it is in now may be another.
+    if (!(await this.#session.mayWrite(app.file))) throw new Error("This file is outside the chat's folder");
+    await mustOpen(app.file);
+    const bytes = "text" in content ? Buffer.from(content.text) : Buffer.from(content.blob, "base64");
+    const written = await writeFile(app.file, bytes, version);
+    if (written.kind === "changed") throw new Error("This file has changed since it was read. Read it again to save");
+    return { version: written.version };
   }
 
   /** See `app/file` in the protocol. An App may be anybody's: it cannot have a page read what else is on the disk. */

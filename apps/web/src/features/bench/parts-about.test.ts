@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { emptyTimeline, extend, type Timeline } from "@veynode/chat/log"
 import type { SessionEvent } from "@veynode/protocol"
 
-import type { SessionView } from "../../data/open-sessions"
+import type { SessionView } from "../../data/session-view"
 import { partsAbout } from "./parts-about"
 
 const says = (seq: number): SessionEvent => ({

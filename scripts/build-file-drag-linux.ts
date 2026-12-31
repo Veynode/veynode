@@ -127,6 +127,9 @@ const SOURCE = String.raw`
  * is not to have it any more. It reads and says the same as on a Mac (build-file-drag.ts). Files that are not here yet are
  * to come into the folder, and only then the app under them hears that they were let go.
  *
+ * file-drag give [<folder>]: has files under the pointer for the next press of the mouse, which the engine of the screen
+ * makes, as on a Mac. The folder is for files that are not here yet. After "give up" nothing gets them any more.
+ *
  * The browser has the pointer until the button is up, and X11 gives it to nobody else. To speak with the apps under it as
  * one that drags (freedesktop.org, XDND) takes only where it is.
  */
@@ -156,7 +159,7 @@ typedef struct {
   int override_redirect;
   XID colormap, cursor;
 } Attributes;
-enum { PROPERTY = 28, REQUEST = 30, NOTIFY = 31, MESSAGE = 33, XA_ATOM = 4, PROPERTY_MASK = 1 << 22, OVERRIDE = 1 << 9 };
+enum { PROPERTY = 28, REQUEST = 30, NOTIFY = 31, MESSAGE = 33, PRESSED = 4, PRESS_MASK = 1 << 2, EVENTS = 1 << 11, XA_ATOM = 4, PROPERTY_MASK = 1 << 22, OVERRIDE = 1 << 9 };
 enum { SHIFT = 1, CONTROL = 4, LEFT = 1 << 8, VERSION = 5, ESCAPE = 0xff1b, SHAPE_INPUT = 2 };
 enum { STAY_MS = 3000, SIDE = 40, INPUT_ONLY = 2, STEP_MS = 10, AGAIN_MS = 200, ANSWER_MS = 1000, FINISH_MS = 10000, AWAY = 12, WIDTH = 24, HEIGHT = 30 };
 
@@ -449,7 +452,7 @@ static unsigned long time_there(void) {
   return 0;
 }
 
-static int is_back, is_there, has_failed, is_over;
+static int is_back, is_there, has_failed, is_over, is_given_up;
 /* What was said meanwhile. */
 static void listen(void) {
   static char said[256];
@@ -465,6 +468,7 @@ static void listen(void) {
       if (!strcmp(said, "away")) is_back = 0;
       if (!strcmp(said, "done")) is_there = 1;
       if (!strcmp(said, "failed")) has_failed = 1;
+      if (!strcmp(said, "give up")) is_given_up = 1;
       memmove(said, end + 1, strlen(end + 1) + 1);
     }
     if (length == sizeof said - 1) length = 0;
@@ -488,10 +492,40 @@ static int end(const char *word) {
   return 0;
 }
 
-static int take(const char *folder) {
+/*
+ * A window under the pointer for the engine to press on, so that no app gets that press. Then it gets out of the way:
+ * X11 goes on giving it the pointer until the button is up.
+ */
+static int await_press(void) {
+  Pointer at = pointer();
+  Attributes attributes = {.override_redirect = 1, .event_mask = PRESS_MASK};
+  XID window = XCreateWindow(display, root, at.x - SIDE / 2, at.y - SIDE / 2, SIDE, SIDE, 0, 0, INPUT_ONLY, NULL, OVERRIDE | EVENTS, &attributes);
+  XMapRaised(display, window);
+  XSync(display, 0);
+  say("ready");
+  for (long late = now() + ANSWER_MS; now() < late;) {
+    listen();
+    if (is_given_up || is_over) break;
+    XEvent event;
+    if (next_event(&event, STEP_MS) && event.type == PRESSED) {
+      XMoveWindow(display, window, -2 * SIDE, -2 * SIDE);
+      XSync(display, 0);
+      return 1;
+    }
+    /* Its pointer may still have been on the way. */
+    at = pointer();
+    if (!(at.mask & LEFT)) XMoveWindow(display, window, at.x - SIDE / 2, at.y - SIDE / 2);
+    XRaiseWindow(display, window);
+    XFlush(display);
+  }
+  XDestroyWindow(display, window);
+  return 0;
+}
+
+static int take(const char *folder, int is_given) {
   read_files(first_line());
   if (!file_count) return 2;
-  if (!(pointer().mask & LEFT)) return end("refused");
+  if (is_given ? !await_press() : !(pointer().mask & LEFT)) return end("refused");
   for (int i = 0; i < file_count; i++) {
     char *path = files[i].text;
     if (are_names && asprintf(&path, "%s/%s", folder, files[i].text) < 0) return 1;
@@ -510,7 +544,7 @@ static int take(const char *folder) {
   say("lifted");
   for (;;) {
     listen();
-    if (is_over) return end("refused");
+    if (is_over || is_given_up) return end("refused");
     char keys[32];
     XQueryKeymap(display, keys);
     if (keys[escape / 8] & 1 << escape % 8) return end("refused");
@@ -563,7 +597,8 @@ int main(int count, char **words) {
   XSetErrorHandler(go_on);
   root = XDefaultRootWindow(display);
   own = XCreateSimpleWindow(display, root, -1, -1, 1, 1, 0, 0, 0);
-  if (count > 2 && !strcmp(words[1], "take")) return take(words[2]);
+  int is_given = count > 1 && !strcmp(words[1], "give");
+  if (is_given || (count > 2 && !strcmp(words[1], "take"))) return take(count > 2 ? words[2] : NULL, is_given);
   if (count < 2 || strcmp(words[1], "held")) return 2;
   held();
   if (file_count) cover();

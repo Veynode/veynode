@@ -1,17 +1,20 @@
 import { useQueries, useQuery } from "@tanstack/react-query"
-import { atom, useAtomValue } from "jotai"
-import { useMemo } from "react"
+import { atom, useAtom, useAtomValue } from "jotai"
+import { use, useMemo } from "react"
 
 import { type Place, placeKey } from "../../../data/nodes"
-import { oneOf, savedAtom } from "../../../shell/use-saved"
 import { useFollowed } from "../queries"
 import { diskQuery } from "./queries"
-import { orderOf, parentOf, rowsOf, shownOf, VIEWS } from "./where"
+import { savedAtom } from "../../../shell/use-saved"
+import { layoutAtom } from "./layout"
+import { DiskTabContext } from "./OpenPicture"
+import { parentOf, rowsOf, shownOf } from "./where"
 
-export const showsHiddenAtom = savedAtom("disk-hidden", (saved) => saved === true)
-export const foldersFirstAtom = savedAtom("disk-folders-first", (saved) => saved !== false)
-export const orderAtom = savedAtom("disk-order", orderOf)
-export const viewAtom = savedAtom("disk-view", oneOf(VIEWS))
+/** How a tab shows its files: the one this is in, unless it is named. */
+export function useLayout(tab?: string) {
+  const around = use(DiskTabContext)
+  return useAtom(layoutAtom(tab ?? around))
+}
 
 /** How wide a column is, in px, and how narrow and wide it may be made. */
 export const COLUMN = { usual: 220, least: 140, most: 640 }
@@ -25,29 +28,29 @@ export const placesWideAtom = savedAtom("disk-places", (saved) =>
   typeof saved === "number" ? Math.min(PLACES.most, Math.max(PLACES.least, saved)) : PLACES.usual,
 )
 
-/** The folders that are opened in place in a list, on each computer, for as long as the page is there. */
+/** The folders that are opened in place in a list, in each tab, for as long as the page is there. */
 export const openedAtom = atom<ReadonlySet<string>>(new Set<string>())
-export const openedKey = (on: string, path: string) => `${on}\n${path}`
+export const openedKey = (tab: string, on: string, path: string) => `${tab}\n${on}\n${path}`
 
 /** What is in a folder, as the person wants to see it: for a dialog, as the page under it asks for news of it. */
-export function useListed(place: Place, path: string, news?: ReturnType<typeof useFollowed>) {
-  const order = useAtomValue(orderAtom)
-  const showsHidden = useAtomValue(showsHiddenAtom)
-  const foldersFirst = useAtomValue(foldersFirstAtom)
-  const isList = useAtomValue(viewAtom) === "list"
+export function useListed(place: Place, path: string, tab?: string, news?: ReturnType<typeof useFollowed>) {
+  const around = use(DiskTabContext)
+  const inTab = tab ?? around
+  const [{ view, order, showsHidden, foldersFirst }] = useLayout(inTab)
+  const isList = view === "list"
   const opened = useAtomValue(openedAtom)
   const { data, error } = useQuery({ ...diskQuery(place, path), ...news })
   const on = placeKey(place)
   const open = useMemo(() => {
     if (!isList) return []
-    const before = openedKey(on, "")
+    const before = openedKey(inTab, on, "")
     const isShown = (one: string | undefined): boolean =>
       one === path || (one !== undefined && opened.has(before + one) && isShown(parentOf(one)))
     return [...opened]
       .filter((key) => key.startsWith(before))
       .map((key) => key.slice(before.length))
       .filter((one) => one !== path && isShown(one))
-  }, [isList, opened, on, path])
+  }, [isList, opened, inTab, on, path])
   const inside = useQueries({
     queries: open.map((one) => ({ ...diskQuery(place, one), ...news })),
     combine: (all) => all.map((one) => one.data),
@@ -64,4 +67,4 @@ export function useListed(place: Place, path: string, news?: ReturnType<typeof u
 }
 
 /** The same in a page, which hears of each change. */
-export const useShown = (place: Place, path: string) => useListed(place, path, useFollowed())
+export const useShown = (place: Place, path: string) => useListed(place, path, undefined, useFollowed())

@@ -13,8 +13,14 @@ export type Desk = {
   /** Brings an app to the front by its name. */
   bring: (app: string) => Promise<void>;
 };
-/** `isLeft`: nothing else has come to the front since this was asked first. */
+/**
+ * `isLeft`: nothing else has come to the front since this was asked first. `giveBack` leaves the pointer alone when it is
+ * not where it was at that first time: then the person has moved it.
+ */
 export type Taken = { giveBack: () => Promise<void>; isLeft: () => Promise<boolean> };
+
+/** So many points away, a pointer has been moved. */
+const MOVED = 2;
 
 let pointer: Pointer | undefined | null = null;
 
@@ -51,14 +57,17 @@ export const macDesk: Desk = {
     const path = await pathOfApp(before);
     if (before === "") return undefined;
     let brought: string | undefined;
+    let left: Place | undefined;
     return {
       isLeft: async () => {
         const now = await frontApp();
         brought ??= now;
+        left ??= pointer?.at();
         return now === brought;
       },
       giveBack: async () => {
-        if (at) pointer?.move(at);
+        const now = pointer?.at();
+        if (at && (!left || (now && Math.hypot(now[0] - left[0], now[1] - left[1]) < MOVED))) pointer?.move(at);
         if (path !== undefined && (await frontApp()) !== before) await answerOf(["open", "-a", path], process.env);
       },
     };

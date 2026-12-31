@@ -47,6 +47,7 @@ import type { ConfigStore } from "../store/config";
 import { type BackTo, CUT, lastPlaceOf, type SessionRecord, type SessionStore } from "../store/session-store";
 import type { SuggestedApps } from "../store/suggested-apps";
 import type { Awake } from "./awake";
+import type { LocalServers } from "./local-servers";
 import type { AgentKeeper } from "./agent-keeper";
 import type { IdleAgents } from "./idle-agents";
 import type { Letters } from "./letters";
@@ -57,6 +58,9 @@ import { isNamed, isWhereItWorked, namedIn, whereIs } from "./named-files";
 import { sent, wrote, showed } from "./outline";
 import type { Scheduled } from "./scheduled";
 import type { State } from "./session-state";
+
+const PAGE = /\.html?$/i;
+const SHOWN_BY_PAGE = /\.(css|avif|gif|ico|jpe?g|png|svg|webp)$/i;
 
 /** What is known of a log that nobody asked for in this long is let go of. To read through one of 30 MB takes some 50 ms. */
 const FORGET_MS = 30 * 60_000;
@@ -91,6 +95,7 @@ export type Around = {
   };
   /** What Veynode itself keeps and no log is to have, as it is now: an agent may print a file with it. */
   secrets: () => readonly string[];
+  localServers: LocalServers;
   /** What runs beside all sessions, for the agent that looks after it. */
   running: AllRunning;
   /** The Apps of the Marketplace that this computer can run. */
@@ -228,6 +233,7 @@ export abstract class BaseSession {
         if (!(await this.mayRead(at))) throw new Error("This file is outside the chat's folder");
         return realPath(at);
       },
+      mayWrite: (path) => this.#mayWrite(path),
       letRead: (path) => void this.#given.add(path),
       ...kept,
       ask: (toolCall, options, signal) => this.askForApp(toolCall, options, signal),
@@ -244,7 +250,8 @@ export abstract class BaseSession {
       },
       onNotes: (notes) => this.over || listener.onState(id, { notes }),
       onComing: (appsComing) => this.over || listener.onState(id, { appsComing }),
-      onUse: (appId) => this.atWork.uses({ id: `app-${appId}`, kind: "app", appId, ...this.apps.tab(appId) }),
+      onUse: (appId, isOne) =>
+        this.atWork.uses({ id: `app-${appId}`, kind: "app", appId, ...this.apps.tab(appId) }, isOne),
       name: record.isSidebar ? "Tabs" : "this chat",
     });
     this.apps.keep(tabs);
@@ -288,6 +295,11 @@ export abstract class BaseSession {
 
   get session(): Session {
     return this.record.session;
+  }
+
+  /** The repository folder it last worked in. */
+  get worksIn(): string | undefined {
+    return this.record.worksIn;
   }
 
   /** Nothing was said yet: it is not kept, and not in any list. */
@@ -423,11 +435,13 @@ export abstract class BaseSession {
 
   /**
    * One in its folder, or one elsewhere that its agent wrote, showed, linked to or named (`filesIn`), that the person sent, or that was brought
-   * here. No other is read for a page.
+   * here, and what a page that was brought here shows. No other is read for a page.
    */
   async mayRead(path: string): Promise<boolean> {
     const { cwd } = this.session;
     if ((await isInside(path, cwd)) || this.#given.has(path) || this.isBrought(path)) return true;
+    // Not kept among the given ones: it goes when the tab of the page does.
+    if (await this.isShownByBrought(path)) return true;
     const { events, state } = this;
     const waiting = [...state.queue, ...(state.later ?? [])];
     if (!sent(events, waiting, path) && !wrote(events, cwd, path) && !showed(events, path)) {
@@ -448,6 +462,19 @@ export abstract class BaseSession {
   /** It was read in another session, and its tab came from there. */
   protected isBrought(path: string): boolean {
     return this.bench.all.some((tab) => tab.kind === "file" && tab.brought === true && tab.path === path);
+  }
+
+  /**
+   * A style sheet or a picture in the folder of an HTML file that was brought here, or below it: its preview shows them.
+   * A link there that leads elsewhere, or to another kind of file, is not one.
+   */
+  protected async isShownByBrought(path: string): Promise<boolean> {
+    const pages = this.bench.all.flatMap((tab) =>
+      tab.kind === "file" && tab.brought === true && PAGE.test(tab.path) ? [tab.path] : [],
+    );
+    if (pages.length === 0 || !SHOWN_BY_PAGE.test(path) || !SHOWN_BY_PAGE.test(await realPath(path))) return false;
+    for (const page of pages) if (await isInside(path, dirname(page))) return true;
+    return false;
   }
 
   /** Takes a tab of another session, with what runs in it. */
@@ -553,7 +580,8 @@ export abstract class BaseSession {
     this.allowances.over(() => {
       events.cut(at);
       this.#events = undefined;
-      for (const id of apps) this.bench.drop(`app-${id}`);
+      for (const tab of this.bench.state.tabs)
+        if (tab.kind === "app" && apps.includes(tab.appId)) this.bench.drop(tab.id);
       this.listener.onCut(this.session.id, seq);
     });
   }

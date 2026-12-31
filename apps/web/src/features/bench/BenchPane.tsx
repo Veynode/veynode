@@ -2,6 +2,7 @@ import type { BenchTab, Session } from "@veynode/protocol"
 import type { ComponentProps, ReactNode } from "react"
 
 import { usePlace } from "../../data/node"
+import { useOfSession } from "../../data/use-session"
 import { BesideContext, type Besides } from "./beside"
 import { contentOf, type FromAbove } from "./kinds"
 import { useLinks } from "./links"
@@ -36,6 +37,7 @@ export function BenchPane({
   besides: Besides | undefined
 } & Omit<ComponentProps<typeof TabBar>, "about" | "tabs" | "active">) {
   const { node } = usePlace(session.id)
+  const atWork = useOfSession(session.id, ({ state }) => state.atWork ?? undefined)
   const changes = useGit(
     session.id,
     tabs.some(({ id }) => id === "git"),
@@ -53,6 +55,7 @@ export function BenchPane({
         <TabBar
           {...bar}
           onUse={onUse}
+          atWork={atWork}
           about={session.id}
           tabs={tabs.map((tab) => ({
             key: tab.id,

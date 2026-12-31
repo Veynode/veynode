@@ -4,6 +4,7 @@ import remarkParse from "remark-parse"
 import { defaultRemarkPlugins, parseMarkdownIntoBlocks } from "streamdown/core"
 import { unified } from "unified"
 
+import { boldLinks } from "./bold-links"
 import { strikeDone } from "./done-tasks"
 import { withFormulas } from "./formulas"
 import { linkPaths } from "./paths"
@@ -37,16 +38,35 @@ export const responseBlocksWithPaths = (text: string): Block[] => blocksOf(text,
 const blocksOf = (text: string, parser: typeof markdown): Block[] =>
   withFormulas(text).some
     ? [{ type: "math", value: text }]
-    : parseMarkdownIntoBlocks(text).flatMap((block) =>
+    : parseMarkdownIntoBlocks(boldLinks(text)).flatMap((block) =>
         (parser.runSync(parser.parse(block)) as Root).children.map(drawn),
       )
 
 function drawn<T extends Nodes>(node: T): T {
+  // A diagram is a picture, once it is drawn. Said to be HTML, which no list knows the height of.
+  if (node.type === "code" && node.lang === "mermaid") return { type: "html", value: node.value } as unknown as T
   // Streamdown leaves out the empty lines at the end.
   if (node.type === "code") return { ...node, value: node.value.replace(/\n+$/, "") }
   if (!("children" in node)) return node
   const own = { ...node, children: node.children.map(drawn) }
   return node.type === "tableCell" ? { ...own, whole: isNumber(node) } : own
+}
+
+/** A fence that has its end. */
+const CLOSED = /\n[ \t>]*(`{3,}|~{3,})[ \t]*$/
+
+/** The words of the diagrams in this Markdown that are written whole. */
+export function diagramsIn(text: string): string[] {
+  if (!text.includes("mermaid")) return []
+  return parseMarkdownIntoBlocks(text).flatMap((block) => {
+    const written = block.trimEnd()
+    const inside = (node: Nodes): string[] => {
+      if (node.type === "code")
+        return node.lang === "mermaid" && CLOSED.test(written.slice(0, node.position?.end.offset)) ? [node.value] : []
+      return "children" in node ? node.children.flatMap(inside) : []
+    }
+    return inside(markdown.parse(block) as Root)
+  })
 }
 
 /** What a picture without a description is called. */

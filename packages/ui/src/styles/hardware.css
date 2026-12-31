@@ -105,6 +105,7 @@
   fill: var(--agent);
   stroke: var(--rim);
   stroke-width: 3px;
+  --icon-stroke: 3px;
   paint-order: stroke;
 }
 [data-slot="agent-pointer-ring"] {

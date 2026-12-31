@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import { fieldsOf } from "./question-fields"
-import { askedIn, contentOf, defaultsOf, hintOf } from "./question-form"
+import { askedIn, contentOf, defaultsOf, hintOf, namedOf, stepsOf } from "./question-form"
 
 test("what is sent is what the form shows: defaults, a switch that is off, and what was emptied", () => {
   const fields = fieldsOf({
@@ -39,4 +39,27 @@ test("what an empty field has no room for on a phone stands over it, so that non
   const [long, short] = [fieldWith(description), fieldWith("A name")]
   expect([askedIn(long)(long[0]!), hintOf(long[0]!)]).toEqual([`Other: ${description}`, undefined])
   expect([askedIn(short)(short[0]!), hintOf(short[0]!)]).toEqual(["Other", "A name"])
+})
+
+test("several questions are steps, each with the field for one's own words; another form is not", () => {
+  const choice = (title: string, description: string) => ({ type: "string" as const, title, description, enum: ["a"] })
+  const own = { type: "string" as const, title: "Other" }
+  const fields = fieldsOf({
+    type: "object",
+    properties: {
+      question_0: choice("Store", "Which database?"),
+      question_0_custom: own,
+      // As Codex has it.
+      second: choice("Which port should it use?", "Port"),
+      second_note: own,
+    },
+  })
+  const steps = stepsOf(fields)!
+  expect(steps.map((step) => step.length)).toEqual([2, 2])
+  expect(steps.map(([asks]) => namedOf(asks!))).toEqual([
+    { name: "Store", words: "Which database?" },
+    { name: "Port", words: "Which port should it use?" },
+  ])
+  expect(stepsOf(fields.slice(0, 2))).toBeUndefined()
+  expect(stepsOf([...fields, ...fieldsOf({ type: "object", properties: { name: own } })])).toBeUndefined()
 })

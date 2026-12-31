@@ -1,6 +1,6 @@
 import { useMutation, useMutationState } from "@tanstack/react-query"
 import type { FileContent } from "@veynode/protocol"
-import { Button, Picker, Spinner, useIsMobile } from "@veynode/ui"
+import { Button, IconSwap, Picker, Spinner, useIsMobile } from "@veynode/ui"
 import { AppWindowIcon, CodeXmlIcon } from "lucide-react"
 
 import { usePlace } from "../../../data/node"
@@ -86,7 +86,7 @@ export function OpenWith({ isMain = false, ...file }: OpenWithProps) {
         title={label}
         onClick={first.open}
       >
-        {isOpening ? <Spinner /> : first.icon}
+        <IconSwap shown={isOpening ? "busy" : "rest"} icons={{ rest: first.icon, busy: <Spinner /> }} />
         {hasWords && <span className="truncate">{isMain ? label : first.name}</span>}
       </Button>
     )
@@ -101,7 +101,7 @@ export function OpenWith({ isMain = false, ...file }: OpenWithProps) {
       value={undefined}
       onChoose={(id) => ways.find((one) => one.id === id)?.open()}
     >
-      {isOpening ? <Spinner /> : <AppWindowIcon />}
+      <IconSwap shown={isOpening ? "busy" : "rest"} icons={{ rest: <AppWindowIcon />, busy: <Spinner /> }} />
       {hasWords && "Open with"}
     </Picker>
   )

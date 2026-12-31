@@ -1,4 +1,4 @@
-import { Button, Input } from "@veynode/ui"
+import { Button, IconSwap, Input } from "@veynode/ui"
 import { EyeIcon, EyeOffIcon } from "lucide-react"
 import { type ComponentProps, type ReactNode, useId, useState } from "react"
 
@@ -50,7 +50,7 @@ export function PasswordField({ label = "Password", aside, ...props }: PasswordF
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setShown(!isShown)}
           >
-            {isShown ? <EyeOffIcon /> : <EyeIcon />}
+            <IconSwap shown={isShown ? "hide" : "show"} icons={{ show: <EyeIcon />, hide: <EyeOffIcon /> }} />
           </Button>
           {aside && <div className="absolute right-0 bottom-full mb-1.5 flex h-5 items-center">{aside}</div>}
         </div>

@@ -60,6 +60,8 @@ export type Watching = {
   resize: (grid: Grid) => void;
   ack: (bytes: number) => void;
   leave: () => void;
+  /** Whether a message to `type` is something a person has just done, and not what a page says by itself. */
+  isDeed?: (message: Uint8Array) => boolean;
 };
 
 /**

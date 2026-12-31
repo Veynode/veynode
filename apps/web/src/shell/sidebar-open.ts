@@ -1,18 +1,32 @@
-import { useMediaQuery, useSidebar } from "@veynode/ui"
+import { sidebarSize, useMediaQuery } from "@veynode/ui"
 import { useMode, useStackState } from "@veynode/navigation/react"
 import { atom, useAtom, useSetAtom } from "jotai"
 import { useEffect } from "react"
 
+import { isBench } from "../navigation"
 import { orElse, savedAtom } from "./use-saved"
 
 const sidebarOpenAtom = savedAtom("sidebar-open", orElse<boolean>(true))
 /** Over the page it is there for a moment, not from one time to the next. */
 const overPageAtom = atom(false)
 
-/** For a finger the sidebar goes away whole; with a mouse it folds to its icons. app.css asks the same. */
+/** A finger moves the list, and may push it away. */
 export const useTouched = () => useMediaQuery("(pointer: coarse)")
-/** A narrow window, or a small iPad held upright, has no room for the list and a page beside each other: the list comes over the page. */
-export const useListOverPage = () => useMediaQuery("(pointer: coarse) and (width < 880px)")
+
+/** What a chat and the bench beside it take, with the margin of their sheet (shell/Sheet.tsx). */
+export const BENCH_BESIDE = 728
+
+/**
+ * The list comes over the page where there is no room for both: on a small iPad held upright or a narrow window with
+ * touch, and with the bench open where not even the narrowest list has room beside the chat and it. What the person
+ * chose is kept for when there is room again.
+ */
+export function useListOverPage(): boolean {
+  const isNarrow = useMediaQuery("(pointer: coarse) and (width < 880px)")
+  const isTight = useMediaQuery(`(width < ${sidebarSize.min + BENCH_BESIDE}px)`)
+  const hasBench = useStackState().stack.some(isBench)
+  return isNarrow || (isTight && hasBench)
+}
 
 /** Whether the sidebar of a wide screen is open. */
 export function useSidebarOpen() {
@@ -25,11 +39,4 @@ export function useSidebarOpen() {
     if (isOver && isWide) return () => setOverPage(false)
   }, [isOver, isWide, page, setOverPage])
   return useAtom(isOver ? overPageAtom : sidebarOpenAtom)
-}
-
-/** Whether only the icons of the sidebar are there. */
-export function useSidebarFolded(): boolean {
-  const wide = useMode() === "split"
-  const isTouched = useTouched()
-  return useSidebar().state === "collapsed" && wide && !isTouched
 }

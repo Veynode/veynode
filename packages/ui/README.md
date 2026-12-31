@@ -13,19 +13,20 @@ The design system: shadcn components, AI Elements, stickers and Bot faces, token
 | Directory | What goes in it | Examples |
 | --- | --- | --- |
 | `primitives/` | shadcn/ui (the Base UI version); every part has a `data-slot` | Button, Select, Field, Item, Sidebar, Bubble |
-| `sticker/` | Object stickers: `art.ts` is the drawing data, `files.ts` that of files with the endings each is for (`fileSticker(path)`), `Sticker.tsx` is the component. `AppSticker` is that of an App: its logo, or a window with the first letter of its name, and `ToastSticker` that of a toast, `<Toaster picture={ToastSticker} />`, or of a card that says what went wrong | `<Sticker kind="laptop" size={38} />` |
+| `sticker/` | Object stickers: `art.ts` is the drawing data, `files.ts` that of files with the endings each is for (`fileSticker(path)`), `Sticker.tsx` is the component. `AppSticker` is that of an App: its logo, or a window with the first letter of its name, and `ToastSticker` that of a toast, `<Toaster picture={ToastSticker} />`, or of a card that says what went wrong. What a sticker does as its control is pointed at or pressed is in `actions.css`, got after the first script (`@veynode/ui/sticker-actions`); the parts of a drawing that move are marked with `parts.ts` | `<Sticker kind="laptop" size={38} />` |
 | `face/` | Bot faces: the face drawing engine `screen-face.ts`, the palette `avatar.ts`, the `FaceLook` type | `BotFace`, `GroupFace`, `FaceThumb`, `AvatarPicker` |
 | `ai/` | AI Elements, with Veynode's own wording and state marks | MessageResponse (Markdown), Terminal, CodeBlock, Context, Reasoning, Tool, Confirmation, QueueItem |
 | `composer/` | The input of a chat: a capsule with a + (`add` gives it its menu or dialog) and a round send, which becomes two lines when one is not enough (`useComposerStacked`). Enter sends, except on a keyboard on the screen (`enterSends`). Words that do something when they are sent have the colours of `Shine` (`shining`), but not while the field scrolls (`use-shine.ts`). Names can have an icon in the place of their first sign (`marks`), as `Mention` draws them | `<Composer placeholder="Ask" onSend={send} />` |
 | `diff/` | Changes: `line-diff.ts` (Myers line diff, inline change marks, hunks with context and folding; has tests), `DiffView` (lines), `FileDiff` (one file: sticker, path, +/− line counts, expand), `CodeLine` (a line of a file with its number); `CodeEditor` (a field with colors under it, for fingers), `CodeDesk` (the same lines with several cursors and the keys of Sublime Text, `@veynode/ui/code-desk`); `highlight.ts` colors code with shiki, loaded on demand; what is in `CodeThemed` has a VS Code theme, some of which are in `@veynode/ui/code-themes` | `<FileDiff path="a.py" oldText={a} newText={b} />` |
 | `motion/` | The entry point for Motion and the motion parameters (`transitions`, `ease`, `duration`), the same numbers as the CSS variables; `MotionProvider` goes at the outermost level of the app | `<motion.div layout transition={transitions.morph} />` |
-| `styles/` | `shadcn` → `theme` (colours and scales) → `paper` (paper) → `components` (rules by data-slot) → `hardware` (keys, trackpad, scroll stick, an agent's pointer) → `composer` → `motion` (motion verbs) → `ai` → `terminal-themes` → `shell` → `diff` → `picture` → `face` | |
+| `styles/` | `shadcn` → `theme` (colours and scales) → `paper` (paper) → `components` (rules by data-slot) → `icons` (their lines) → `hardware` (keys, trackpad, scroll stick, an agent's pointer) → `composer` → `motion` (motion verbs) → `ai` → `terminal-themes` → `shell` → `diff` → `picture` → `face` | |
 
 ## How components are split
 
 - **One component does one thing and knows no business logic.** `BotFace` only knows `FaceLook` (seed, color, head shape, accessories) and `mood`, not Bots. The app decides which sticker a computer gets; here there is only `Sticker kind`.
 - **One concept has only one component.** The only face is `BotFace`, wherever one is shown: places differ only in `size` and `mood`. Below 24px it is drawn flat automatically.
 - **Looks come from data-slot, not from changing components.** How high a control is, concentric menu corners and bubble sizes are all in `styles/components.css`, written by `data-slot`. The Tailwind classes inside components stay as shadcn wrote them, which makes later upgrades easier. A trigger drawn as something else (`render={<Button />}`) keeps the slot of that, and so its look: `lib/own-slot.ts`.
+- **What is pressed first has a face**: a `Button` of the default variant and the composer's send have a flat accent, a rim of light along top and foot within a fine line and a faint grey shade under them, after iOS 27; pressed, they swell and light up. No other button has one. One rule in `styles/components.css`.
 - **No dependency on the AI SDK or Radix.** Tool state is our own `ToolState`; controlled state uses `lib/use-controllable-state.ts`.
 - **The same face drawn twice does not clash.** Each instance adds a suffix to its SVG ids (`uniqueIds`), so on the phone a face in a covered page does not take the gradients of the one above it.
 - **What asks or shows something, by what the person does there**, on a phone:
@@ -49,14 +50,14 @@ The design system: shadcn components, AI Elements, stickers and Bot faces, token
 - **A dialog that asks is short.** Its title is the question and names the thing, one sentence says what is lost or stops, and `DialogAnswers` has Cancel and the verb. With Cancel there it has no close button. What is only good to know, such as what stays elsewhere, is left out.
 - **Backdrops cover Safari's bars** where the pages run under them (`StackView`): the backdrops, and the drawer with them, lie on the document (`position: absolute`), because Safari does not paint what is fixed to the window there, and fills its address bar with the colour of what is fixed at the window's foot.
 - **Overlays end above the keyboard.** `Dialog`, on a phone too, reads `--keyboard-inset` in `styles/components.css` and scrolls inside when it is too tall. The app's keyboard controller sets the variable; without it nothing changes. A drawer that closes keeps the place it had over the keyboard and goes from there.
-- **What is fixed to the window keeps clear of its top** with `var(--stack-safe-top, env(safe-area-inset-top, 0px))`: a toast, a dialog, a drawer. The app sets it where something of the window lies over the page, such as the three buttons of a Mac's window.
+- **What is fixed to the window keeps clear of its top** with `var(--stack-safe-top, env(safe-area-inset-top, 0px))`: a toast, a dialog, a drawer. The app sets it where something of the window lies over the page, such as the three buttons of a Mac's window. At the sides it is `--safe-left` and `--safe-right`: a toast, a drawer and a dialog stand inside them.
 - **A drawer's way in starts with the first frame that shows it** (`startInSight` in `primitives/drawer.tsx`), or the time it takes to be laid out would be missing from it, and it would just be there. Until then it lies where it ends, unseen: iOS pans the whole window to a field it finds below the screen. With a field that takes the focus iOS draws next to nothing until the keyboard comes, so there the drawer fades in as the keyboard takes it up.
 
 - **Only what is used is here.** `package.json` says that only the CSS has side effects, so an app's bundle leaves out the components it does not import. But the classes of every component go into the app's CSS, so a part nobody uses is deleted. What only the mockups or a trial outside Git take is marked `@public`, or `bun run check` says that nobody does. A module must not do anything just by being imported.
 - **What can be clicked has the hand**, a button, a tab and a row of a menu as well as a link, and what is off the arrow. One rule in `styles/components.css` says so for all: no `cursor-pointer` or `cursor-default` on a part. Only what is dragged, resized or drawn on names a cursor of its own.
 - **One breakpoint.** `MOBILE_BREAKPOINT` in scripts, `md:` / `@variant max-md` in styles; never the number.
 
-- **What went wrong is said in a toast**, never in a line of its own: that would push down what is on the page. `toast` can be called before there is a `Toaster`, which an app may load later: it waits for that. A toast wears the sticker of the thing it is about, its first line says what happened, the second to which one or what to do. What says it already lies over the page, over a dialog too, and is read out. A finger pushes or flicks it away, up or to a side; one that can be undone only goes with a push up. The field it is about shakes. Only where there is nothing else to show does it stand in the page.
+- **What went wrong is said in a toast**, never in a line of its own: that would push down what is on the page. `toast` can be called before there is a `Toaster`, which an app may load later: it waits for that. A toast wears the sticker of the thing it is about, its first line says what happened, the second to which one or what to do. What says it already lies over the page, over a dialog too, and is read out. A finger pushes or flicks it away, up or to a side; one that can be undone only goes with a push up, or with its close button, which is always there. The field it is about shakes. Only where there is nothing else to show does it stand in the page.
 - **What stands in rows is in one kind of card**: `Actions`, which is an `ItemGroup` in a `Card`, and is what the settings call `Rows`. One row alone is such a card too, never an `Item` with a ground of its own. All have the corner of a card and no padding: the rows reach the edges, their words begin and end 16px from them, and the tint of the row under the pointer fills all of it.
 - **Such a card is lit from above**, in the dark as in the light: a light line along its top, a dark one along its foot, and between two rows the same two (`--emboss-*`). Nothing else has them.
 - **The rows of one card are equally tall.** Each is as tall as the tallest of them, and none is lower than 56px, which is a name with one line under it: so it does not matter which rows have a second line. `styles/components.css` does this. A row never sets a height or a padding of its own, and the line between two rows comes by itself.
@@ -69,6 +70,8 @@ The design system: shadcn components, AI Elements, stickers and Bot faces, token
 A page says which part it takes and where that goes. It never says how high a control is, how round, how dark its shadow or how long its move: those are one of the steps here, and a step that is missing is added here first.
 
 - **The rows of the sidebar stand in three columns**, whatever they lead to and however deep they are: the middles of the icons, the beginnings of the words, and the marks at the end. All are 32px high, 2px apart, and as wide as the sidebar allows, on a phone 44 to 52px. What belongs together is set off by the space after it: no indent, which takes the room of the words, and no line.
+- **A lucide icon's line follows its size**, by `styles/icons.css`: 2 of its box of 24 up to 14px, 1.75 at 16–20px, 1.5 from 24px (the steps turn at 14.5 and 22px).
+  Size it as you like and write no `strokeWidth` for this; one that is meant to be heavier has one, or in CSS `stroke-width` and `--icon-stroke` alike.
 - **A control is as high as its size.** `--control` in `styles/components.css`: xs 24, sm 28, default 32, lg 36, a field 36; on a phone each is 8px higher. The corner follows from it, half of it less 6px, so a field and a button beside each other have the same; a tab of a strip, as a browser's, is one too (`data-slot="tab"`). Where a place needs another height, it is `[--control:28px]`; a height or a corner in a class does nothing. A button that is a row, or has several lines, gets `data-wide` and is as high as its words. A finger hits 44px in any case.
 - **A select in a row has no ground**: its words are grey, as what other rows say at their end, and its arrow ends where the row does. The ground comes when it is used.
 - **One of several is chosen with `Picker`**: a menu at its button, on a phone a dialog. `Select` is for a row of settings, where the values are a word or two, and is a menu everywhere.
@@ -83,6 +86,24 @@ A page says which part it takes and where that goes. It never says how high a co
 - **Colours are readable.** Words are 4.5:1 on what is under them, also the white ones on each accent and a state's on its tint; the line of an empty box or circle (`--faint`) is 3:1. A field is a soft ground with a light line, less than 3:1, so it always has its name over it or words in it; the one that is written in has a line in the accent. A search has a magnifier instead (`SearchInput`). The accent is a ground, not a colour for words: a link is `--link`. There is one red, `--failed`; `--destructive` is its name in shadcn.
 - **One ring says where the keyboard is**, the same for everything: a part brings none of its own. What fills a card, or its top, has the card's corners (`border-radius: inherit`), or the card would cut the ring's.
 - **`Notice` is the line of news** over or under what it is about ("Not connected"), with what can be done about it at its end.
+
+## Icon sizes
+
+The size is what is given to the icon (its box). Stickers leave a rim of their box empty.
+
+| Where | Sticker | Line icon | Agent's mark |
+| --- | --- | --- | --- |
+| Inside running text (a name after an @, in a bubble and in the composer) | 1.85em | 1.6em | 1.3em |
+| Rows of a card (`size="row"`) | 38 | 20 before the words, 16 after | 28 |
+| Rows of the sidebar and of a task | 24, on a phone 32 | 16 | |
+| Menus, pickers, tabs, breadcrumbs, search results | 20 | 16 | 20 |
+| Buttons | | 16, `xs` 12, the composer's + 20 and on a phone 22 | |
+| A step or a changed file in a chat | 18 | | |
+| A file that was sent, the subject of a dialog | 32 | | |
+| A card that asks | 40 | | 40 |
+| A page or an empty place that is about one thing | 88, a file's preview 128 | | |
+
+Inside text the sizes are the variables `--mention-*` of `styles/components.css`, so that they follow the text: what is seen is about `--mention-icon` (1.45em), and `--mention-gap` (0.25em) is between it and the name. A flat drawing, such as a Mac mini, is scaled up there. Never pass another size for one of them: the styles set it.
 
 ## Motion: CSS or Motion
 

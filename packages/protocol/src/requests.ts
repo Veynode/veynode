@@ -192,6 +192,7 @@ export const settings = z.object({
   trayIcon: z.boolean(),
   folderMenu: z.boolean(),
   autoUpdate: z.boolean(),
+  favorites: z.array(z.string().min(1).max(4000)).max(100),
   preventSleep: z.enum(PREVENT_SLEEP),
   syncChats: z.boolean(),
   syncSince: z.enum(SYNC_SINCE),
@@ -250,12 +251,23 @@ const given = z.object({
     .min(1)
     .max(MOST_GIVEN),
 });
-/** Files as an app gets them that they are dragged over: `names` are not on its computer yet. With `copies` none is moved. */
+/** So much base64 the picture of one that is dragged has at most. */
+export const MOST_DRAGGED_PICTURE = 400_000;
+/**
+ * Files as an app gets them that they are dragged over: `names` are not on its computer yet, and `picture` is what is seen
+ * of one while it is dragged, in base64. With `copies` none is moved.
+ */
 const dragged = z.union([
   z.object({ paths: diskPaths, copies: z.literal(true).optional() }),
   z.object({
     names: z
-      .array(z.object({ name: z.string().min(1).max(255), folder: z.literal(true).optional() }))
+      .array(
+        z.object({
+          name: z.string().min(1).max(255),
+          folder: z.literal(true).optional(),
+          picture: z.string().max(MOST_DRAGGED_PICTURE).optional(),
+        }),
+      )
       .min(1)
       .max(5000),
   }),
@@ -264,6 +276,11 @@ const dragged = z.union([
 const fetched = z.object({ id: z.string().min(1).max(100), from: z.union([device, given]), paths: diskPaths });
 /** So much of a file goes from one computer to another at once. */
 export const MOST_PIECE = 1024 * 1024;
+
+/** Of a subagent: the call that started it, the number of an agent of a workflow, and where a part of its talk ends. */
+const toolCallId = z.string().min(1).max(500);
+const agentNumber = z.number().int().min(0);
+const cursor = z.string().min(1).max(200);
 
 /** What a browser can ask of a node, by method. */
 const requestSchemas = {
@@ -371,6 +388,11 @@ const requestSchemas = {
     channel,
   }),
   /**
+   * The pull requests of the branches its chats worked on, by the chat: of several chats on one branch only the one used
+   * last has it. Since `PULLS_SINCE`. A page asks while it shows them.
+   */
+  "session/pulls": z.object({}),
+  /**
    * Finds what the person and the agents said, in the chats of the list and the archived ones, those used last first. Each
    * word has to be in the message, or in the title, the folder or the agent of its chat, or in `computer`, which is what
    * the page calls this one. An answer comes after a moment with what was found by then. With its `next` as `after` it goes
@@ -389,6 +411,20 @@ const requestSchemas = {
   "session/find": z.object({ sessionId, text: z.string().trim().min(1).max(200), orMost: z.boolean().optional() }),
   /** All the log has of one tool call, with its long texts. */
   "session/call": z.object({ sessionId, toolCallId: z.string() }),
+  /**
+   * What one subagent says and does, for its tab (`SubagentTalk`). Without a cursor its last part. `after`, a former
+   * `next`: only what came since, and with `anew` it is another file now. `before`, a former `earlier`: the part before.
+   * Since `SUBAGENT_TABS_SINCE`.
+   */
+  "session/subagent": z.object({
+    sessionId,
+    call: toolCallId,
+    agent: agentNumber.optional(),
+    after: cursor.optional(),
+    before: cursor.optional(),
+  }),
+  /** One call of a subagent whole, as `session/call` has one of the log. Since `SUBAGENT_TABS_SINCE`. */
+  "session/subagent_call": z.object({ sessionId, call: toolCallId, agent: agentNumber.optional(), toolCallId }),
   /** No more new entries, please. */
   "session/leave": z.object({ sessionId }),
   /**
@@ -427,9 +463,12 @@ const requestSchemas = {
   "session/sent": z.object({ sessionId, seq }),
   /**
    * Sends this in the place of that prompt: it and all that came after it goes from the log, and the agent forgets it
-   * too. What it did to files stays. `id`: as for `session/prompt`. Not while the agent works.
+   * too. What it did to files stays. `id`: as for `session/prompt`. Not while the agent works. What has run in the
+   * background since before that prompt is in the way, unless `stops` says that it is to end.
    */
-  "session/edit": z.object({ sessionId, seq, prompt, id: z.string().min(1).max(100) }),
+  "session/edit": z.object({ sessionId, seq, prompt, id: z.string().min(1).max(100), stops: z.boolean().optional() }),
+  /** The titles of what `session/edit` of that prompt would need `stops` for. */
+  "session/edit_stops": z.object({ sessionId, seq }),
   /**
    * Begins another chat that has all that was said before that prompt. Without one it is a copy of the whole chat, which
    * may not be at work then. This one stays as it is.
@@ -553,6 +592,11 @@ const requestSchemas = {
   "session/go_on": z.object({ sessionId, on: z.boolean() }),
   /** Ends one of `SessionState.tasks`. */
   "session/stop_task": z.object({ sessionId, taskId: z.string() }),
+  /**
+   * More of one of `SessionState.tasks` or `endedTasks`, by its id, or of a workflow by the call that started it. With
+   * `agent`, of that agent of the workflow. Empty once the computer no longer knows it.
+   */
+  "session/task_detail": z.object({ sessionId, id: z.string(), agent: z.number().int().optional() }),
   /** What the person does with `SessionState.goal`. Only one that `canPause` is paused. */
   "session/goal": z.object({ sessionId, action: z.enum(["pause", "resume", "clear"]) }),
   /** All of `Session.folders`. The agent knows of them once it rests. */
@@ -581,8 +625,15 @@ const requestSchemas = {
    * then. Since `EMPTY_SESSIONS_SINCE`.
    */
   "session/agent": z.object({ sessionId, agent: z.string() }),
-  /** One with nothing in it yet, in the list at once: see `Session.onlyTabs`. Without `cwd` in a folder of its own. */
-  "session/open_empty": z.object({ cwd: z.string().optional() }),
+  /**
+   * One with nothing in it yet, in the list at once: see `Session.onlyTabs`. Without `cwd` in a folder of its own.
+   * `title` and `icon` since `NAMED_SPACES_SINCE`.
+   */
+  "session/open_empty": z.object({
+    cwd: z.string().optional(),
+    title: z.string().trim().min(1).max(200).optional(),
+    icon: chosenIcon.optional(),
+  }),
   /** From then on it keeps this title, whatever its agent would call it. */
   "session/rename": z.object({ sessionId, title: z.string().trim().min(1).max(200) }),
   /** What its agent would call it now, by what was said in it. It changes nothing, and takes some seconds. */
@@ -621,7 +672,18 @@ const requestSchemas = {
     z.object({ sessionId, kind: z.literal("blank") }),
     z.object({ sessionId, kind: z.literal("own"), app: z.enum(OWN_APPS), instead }),
     z.object({ sessionId, kind: z.literal("details"), instead }),
+    z.object({ sessionId, kind: z.literal("plan"), instead }),
     z.object({ sessionId, kind: z.literal("files"), instead }),
+    /** See `BenchTab`. The same `chat`, `call` and `agent` leads to the tab that is there. Since `SUBAGENT_TABS_SINCE`. */
+    z.object({
+      sessionId,
+      kind: z.literal("subagent"),
+      call: toolCallId,
+      agent: agentNumber.optional(),
+      chat: sessionId.optional(),
+      title: z.string().max(500),
+      instead,
+    }),
     /** Only its tab: what is in it comes with `desktop/open`. */
     z.object({ sessionId, kind: z.literal("desktop"), instead }),
     /** The screen of another computer, beside a chat. */
@@ -701,7 +763,9 @@ const requestSchemas = {
     to: z.number().int().min(0),
     all: z.literal(true).optional(),
   }),
-  /** The person has gone to a tab that is `byAgent`: it is theirs from now on. */
+  /** The tabs beside a session. Unlike `session/open` it does not count as looking at the session. */
+  "bench/list": z.object({ sessionId }),
+  /** The person has gone to a tab that is `byAgent`: it is `seen` from now on. */
   "bench/keep": z.object({ sessionId, tabId: z.string() }),
   /** The tab that was closed last comes back to its place, or the one with this id. */
   "bench/reopen": z.object({ sessionId, tabId: z.string().optional() }),
@@ -785,6 +849,11 @@ const requestSchemas = {
   /** The agents that can be given work by name, with their models. Since `NAMES_AGENTS_SINCE`. */
   "agent/named": z.object({}),
   "desktop/app_icon": z.object({ id: z.string().min(1).max(300) }),
+  /**
+   * Whether the password can be typed on the lock screen of this computer from afar, and with `on` sets that up or takes
+   * it away: a Windows asks on its own screen for an administrator. Since `UNLOCK_SINCE`.
+   */
+  "desktop/unlock": z.object({ on: z.boolean().optional() }),
   /**
    * The page of a tab, on a channel (`WEB`). A tab has one page, and it is where it was opened last: whoever had it
    * before hears `web_closed`. `here`: that page of the web app has it itself, as the window of `vn desktop` can. Then
@@ -871,6 +940,17 @@ const requestSchemas = {
   }),
   /** The App reads a resource of its own server. */
   "app/read": z.object({ sessionId, appId, uri: z.string() }),
+  /**
+   * The App saves the file it was opened for, under the address it got for it. `version`: what `app/read` said of the
+   * file in `_meta["veynode/version"]`. Another one is there by now: nothing is written. Since 150.
+   */
+  "app/write": z.object({
+    sessionId,
+    appId,
+    uri: z.string().max(4000),
+    version: z.string().max(200),
+    content: z.union([z.object({ text: z.string() }), z.object({ blob: z.base64() })]),
+  }),
   /**
    * The person gives the chat a file that the App names with a `file:` address. Only a video or a sound that was written
    * on this computer since the App came to the chat. Pages may read it from then on. Since 125.
@@ -1174,10 +1254,24 @@ const requestSchemas = {
   /** What is in a file, as with `file/read`. Of one that no page can show, only its type and size. */
   "disk/look": z.object({ path: diskPath, within }),
   "disk/about": z.object({ path: diskPath }),
+  /** The apps of that computer that open this, the usual one first. */
+  "disk/apps": z.object({ path: diskPath }),
+  /** Opens it there, as a double click does. With `app`, one of `disk/apps`, in that one. */
+  "disk/open": z.object({ path: diskPath, app: z.string().min(1).max(1000).optional() }),
+  /** Packs these, which are in one folder, into a zip file beside them. */
+  "disk/compress": z.object({ paths: diskPaths }),
+  /** Unpacks a zip or tar file beside it. */
+  "disk/extract": z.object({ path: diskPath }),
   "disk/rename": z.object({ path: diskPath, name: z.string().trim().min(1).max(255) }),
   "disk/trash": z.object({ id: z.string().min(1).max(100), paths: diskPaths }),
   /** Brings back what is in the Trash by this `id`: of a `disk/trash`, or what a move or a copy has replaced. */
   "disk/put_back": z.object({ id: z.string().min(1).max(100) }),
+  /** What is in the Trash of this computer. */
+  "disk/trashed": z.object({}),
+  /** Each back to where it was, by the `at` of `disk/trashed`. Where the name is taken there, nothing is done. */
+  "disk/restore": z.object({ at: diskPaths }),
+  /** Deletes for good what is in the Trash. */
+  "disk/empty_trash": z.object({}),
   /**
    * To another folder of this computer. Without `same` nothing is done where a name is there already. To another disk
    * it takes as long as a copy, and is one of the `copies` by this `id` from then on.

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { Method, MyAccount, Params, Results } from "@veynode/protocol"
-import { Spinner } from "@veynode/ui"
+import { Button, Spinner } from "@veynode/ui"
 import { TriangleAlertIcon, UserIcon } from "lucide-react"
 import { useAtomValue } from "jotai"
 import type { ComponentProps, ReactNode } from "react"
@@ -15,7 +15,7 @@ type InAccountProps = Pick<ComponentProps<typeof SignIn>, "isTitled"> & { childr
 
 /** What is only for who is signed in, or the way there. */
 export function InAccount({ isTitled, children }: InAccountProps) {
-  const { data: account, error, isFetchedAfterMount } = useQuery(accountQuery)
+  const { data: account, error, isFetchedAfterMount, refetch } = useQuery(accountQuery)
   // A new account may be known here before the person has its code.
   const isNew = useAtomValue(newRecoveryCode) !== undefined
   const isUnsaved = useAtomValue(unsavedCode) !== undefined
@@ -31,7 +31,13 @@ export function InAccount({ isTitled, children }: InAccountProps) {
         value={!error && <Spinner className="size-3.5" />}
         problem={error ? "Not checked" : undefined}
         reason={error?.message}
-      />
+      >
+        {error && (
+          <Button size="sm" variant="outline" onClick={() => void refetch()}>
+            Try again
+          </Button>
+        )}
+      </Row>
     </Rows>
   )
 }

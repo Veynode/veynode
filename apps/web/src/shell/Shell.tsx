@@ -12,14 +12,14 @@ import {
   useCloseRequest,
 } from "@veynode/ui"
 
-import type { Slot } from "../navigation"
+import { isBench, type Slot } from "../navigation"
 import { Logo } from "./Logo"
 import { later } from "./later"
 import { NotFound } from "./Lost"
 import { PageError } from "./Page"
 import { Sheet } from "./Sheet"
 import { SidebarToggle } from "./SidebarToggle"
-import { useListOverPage, useSidebarOpen, useTouched } from "./sidebar-open"
+import { BENCH_BESIDE, useListOverPage, useSidebarOpen, useTouched } from "./sidebar-open"
 import { useFit } from "./use-fit"
 import { orElse, savedAtom } from "./use-saved"
 import { useFlyIn } from "./use-fly-in"
@@ -41,6 +41,8 @@ export function Shell() {
   const wide = useMode() === "split"
   const [sidebarWidth, setSidebarWidth] = useAtom(sidebarWidthAtom)
   const [sidebarOpen, setSidebarOpen] = useSidebarOpen()
+  const isOverPage = useListOverPage()
+  const isBesideBench = useStackState().stack.some(isBench) && !isOverPage
   useFit()
   useStrayFiles()
   useFlyIn(wide)
@@ -48,7 +50,12 @@ export function Shell() {
     <>
       {wide ? (
         <WideFrame open={sidebarOpen} onOpenChange={setSidebarOpen}>
-          <SidebarResizer width={sidebarWidth} onWidthChange={setSidebarWidth} />
+          <SidebarResizer
+            width={sidebarWidth}
+            // It narrows first, so that the chat and the bench keep their room.
+            reserve={isBesideBench ? BENCH_BESIDE : undefined}
+            onWidthChange={setSidebarWidth}
+          />
         </WideFrame>
       ) : (
         <PhoneFrame />
@@ -127,7 +134,7 @@ function WideFrame({
   const { notFound, overlays } = useStackState()
   const isTouched = useTouched()
   const isOver = useListOverPage()
-  const isAlone = isTouched && (isOver || !open)
+  const isAlone = isOver || !open
   const putAway = () => onOpenChange(false)
   const frame = useRef<HTMLDivElement>(null)
   // Not under a dialog, which is in the history: Back would close this one first.
@@ -142,7 +149,13 @@ function WideFrame({
       prepares={PREPARED}
       layout={({ list, main, bench }: { [slot in Slot]?: ReactNode }, entries) => (
         // `h-full`, not a screen height: the view gives the keyboard its room, and this follows.
-        <SidebarProvider ref={frame} className="relative h-full min-h-0" open={open} onOpenChange={onOpenChange}>
+        <SidebarProvider
+          ref={frame}
+          className="relative h-full min-h-0"
+          data-over={isOver ? "" : undefined}
+          open={open}
+          onOpenChange={onOpenChange}
+        >
           <WindowBar />
           {isOver && (
             // There before it is needed and after, so that it comes and goes with the list.
@@ -155,11 +168,8 @@ function WideFrame({
               onClick={putAway}
             />
           )}
-          {/* One for both, that stays where it is while the list and the page move under it. */}
-          {isTouched && <SidebarToggle isLow={!isAlone} />}
           <Sidebar
             variant="inset"
-            collapsible={isTouched ? "offcanvas" : "icon"}
             // What it was opened for is found.
             onClick={(e) =>
               isOver &&
@@ -167,12 +177,21 @@ function WideFrame({
               putAway()
             }
           >
-            {isTouched && <div data-slot="sidebar-line" />}
+            <div data-slot="sidebar-line" />
+            {/* To close it, where the page has the one that opened it. */}
+            {isOver && <SidebarToggle />}
             {list}
             {children}
           </Sidebar>
-          <SidebarInset className="min-h-0 overflow-hidden" data-alone={isAlone ? "" : undefined}>
+          <SidebarInset
+            className="min-h-0 overflow-hidden"
+            data-alone={isAlone ? "" : undefined}
+            data-covered={isOver && open ? "" : undefined}
+          >
             {notFound ? <NotFound /> : <Sheet page={entries.main?.key} main={main} bench={bench} />}
+            {/* It goes with the page. After it: the page says when it is in the way (see `bare`), and no line of the page
+                moves the window from under it. */}
+            <SidebarToggle inert={isOver && open} />
           </SidebarInset>
         </SidebarProvider>
       )}

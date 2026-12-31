@@ -2,9 +2,9 @@
 [data-slot="chats-page"] {
   --head: var(--stack-inset-top, 0px);
   --foot: var(--stack-inset-bottom, 0px);
-  /* The line with the button that folds it (app.css), which has that room then. */
+  /* What is kept free above its first row (app.css). */
   --line: 0px;
-  @media (pointer: coarse) and (width >= 744px) {
+  @media (width >= 744px) {
     --head: 0px;
     --line: var(--sidebar-line);
   }
@@ -253,5 +253,69 @@
     [data-slot="sidebar-menu-button"][data-size="default"] {
       font-weight: 600;
     }
+  }
+}
+
+/* Where the system has a strip at one side of the screen (use-side-strip.ts), the capsule stands in it, as the bars of
+   its own apps do there: icons alone, and the list has all of the height. */
+[data-slot="chats-page"][data-floats][data-side] {
+  --rest: max(8px, var(--stack-inset-bottom, 0px) - 10px);
+  --foot: calc(var(--stack-inset-bottom, 0px) + 16px);
+  /* In line with what the system has in the strip: its middle is 48px from the edge of one of 84px. */
+  --from-edge: max(8px, var(--strip) - 62px);
+
+  /* No capsule at the foot for the notices to be as wide as: they end where the cards of the list do. */
+  > [data-slot="sidebar-footer"] {
+    padding-inline: 16px;
+  }
+
+  > [data-slot="dock"] {
+    bottom: var(--rest);
+    padding: 0;
+    > [data-slot="sidebar-menu"] {
+      grid-auto-flow: row;
+      grid-template-columns: 46px;
+      width: auto;
+    }
+    [data-slot="sidebar-menu-button"][data-size="default"] {
+      height: 46px;
+      /* Read out, not seen. */
+      > [data-part="label"] {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+    }
+  }
+  &[data-side="left"] {
+    --strip: var(--stack-inset-left, 0px);
+    > [data-slot="dock"] {
+      right: auto;
+      left: var(--from-edge);
+    }
+  }
+  &[data-side="right"] {
+    --strip: var(--stack-inset-right, 0px);
+    > [data-slot="dock"] {
+      right: var(--from-edge);
+      left: auto;
+      /* Turned so that the strip is at the right, the camera is at its foot. */
+      @media (orientation: landscape) {
+        bottom: var(--strip);
+      }
+    }
+  }
+}
+[data-slot="dock"] > i[data-part="sides"] {
+  width: var(--stack-inset-left, 0px);
+  height: var(--stack-inset-right, 0px);
+}
+
+/* Beside a page the list has the sheet's margin around it already, so little more is needed at its two sides. */
+@media (width >= 744px) {
+  [data-slot="chats-page"] :is([data-slot="sidebar-group"], [data-slot="sidebar-footer"]) {
+    padding-inline: 4px;
   }
 }

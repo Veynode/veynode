@@ -10,8 +10,8 @@ import {
   SUGGESTS_SINCE,
 } from "@veynode/protocol"
 import {
+  agoOf,
   Button,
-  DropdownMenuItem,
   PageRow,
   Select,
   SelectContent,
@@ -21,6 +21,7 @@ import {
   SwitchAction,
   useCopy,
 } from "@veynode/ui"
+import { ImageIcon, PencilIcon, Trash2Icon } from "lucide-react"
 
 import { connectionLog } from "../../data/far/connection-log"
 import { HOSTED } from "../../data/hosted"
@@ -32,7 +33,7 @@ import { diskQuery } from "../../shell/disk-access"
 import { microphoneQuery } from "../../shell/microphone"
 import { stateOf, useWayBack } from "../../shell/reach"
 import { ComputerUse } from "./ComputerUse"
-import { routeQuery } from "./queries"
+import { routeQuery, unlockQuery } from "./queries"
 import { Row, RowActions, Rows } from "./Rows"
 import { UpdateMark } from "./UpdateMark"
 import { whyByHand } from "./updates"
@@ -46,6 +47,7 @@ export function ComputerSettings({ place }: { place: Place }) {
     <div className="flex flex-col gap-4">
       <ComputerUse place={place} />
       <AroundWindow place={place} />
+      <Unlock place={place} />
       <Way place={place} />
       <Rows>
         {canPreventSleep && <Sleep place={place} />}
@@ -114,6 +116,33 @@ function Sleep({ place: { name, node, view } }: { place: Place }) {
         </SelectContent>
       </Select>
     </Row>
+  )
+}
+
+/** Only a Windows. Setting it up is confirmed on its own screen, which the desktop from afar cannot click. */
+function Unlock({ place }: { place: Place }) {
+  const { name, node, isHere } = place
+  const { data: unlock, refetch } = useQuery(unlockQuery(place))
+  const set = useMutation(nodeMutation("desktop/unlock", node))
+  const change = (on: boolean) => set.mutate({ on }, { onSettled: () => refetch() })
+  if (!unlock) return null
+  const asks = isHere ? "Windows asks for an administrator" : `Someone at ${name} has to confirm it there`
+  return (
+    <Rows>
+      <SwitchAction
+        name="Unlock from other devices"
+        detail={set.isPending ? asks : "Type the password on the lock screen. Needs an administrator once"}
+        checked={unlock.isOn}
+        onChange={change}
+      />
+      {unlock.isStale && (
+        <Row name="Unlock service" detail={set.isPending ? asks : "From an older version of Veynode"}>
+          <Button size="sm" busy={set.isPending} onClick={() => change(true)}>
+            Update
+          </Button>
+        </Row>
+      )}
+    </Rows>
   )
 }
 
@@ -205,9 +234,7 @@ function whyOf({ by, last }: Route, isOffHere: boolean): string | undefined {
   if (isOffHere) return "Direct is off on this computer"
   if (!last || last.was === "quiet" || (last.was === "none" && by === "straight"))
     return by === "relay" ? "Direct while there is much to send" : undefined
-  const minutes = Math.floor(last.ago / 60_000)
-  const ago = minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`
-  return `${LAST[last.was]} ${ago}`
+  return `${LAST[last.was]} ${agoOf(Date.now() - last.ago)}`
 }
 
 /** How this computer is reached, and whether that may be without the relay. */
@@ -317,22 +344,26 @@ export function ComputerActions({ place }: { place: Place }) {
   const online = view.status === "online"
   if (!online && id === undefined) return null
   return (
-    <RowActions of={name}>
-      {online && (
-        <>
-          <DropdownMenuItem onClick={() => navigator.openOverlay("computer-name", { param: placeKey(place) })}>
-            Rename
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => navigator.openOverlay("computer-icon", { param: placeKey(place) })}>
-            Change icon
-          </DropdownMenuItem>
-        </>
-      )}
-      {id !== undefined && (
-        <DropdownMenuItem variant="destructive" onClick={() => navigator.openOverlay("remove-device", { param: id })}>
-          Remove
-        </DropdownMenuItem>
-      )}
-    </RowActions>
+    <RowActions
+      of={name}
+      actions={[
+        online && {
+          name: "Rename",
+          icon: <PencilIcon />,
+          onClick: () => navigator.openOverlay("computer-name", { param: placeKey(place) }),
+        },
+        online && {
+          name: "Change icon",
+          icon: <ImageIcon />,
+          onClick: () => navigator.openOverlay("computer-icon", { param: placeKey(place) }),
+        },
+        id !== undefined && {
+          name: "Remove",
+          icon: <Trash2Icon />,
+          destructive: true,
+          onClick: () => navigator.openOverlay("remove-device", { param: id }),
+        },
+      ]}
+    />
   )
 }

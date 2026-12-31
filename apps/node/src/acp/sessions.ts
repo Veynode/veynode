@@ -27,7 +27,9 @@ import { TABS_PAGE } from "../mcp/running-tools";
 import type { AppPageOpen } from "../mcp/open-apps";
 import { plainPath } from "../programs";
 import type { SessionRecord, SessionStore } from "../store/session-store";
+import { type BranchChat, familyOf } from "./branch";
 import { type AgentProgram, isInTerminal, lineOf, signInLineOf, updateAgent } from "./agents";
+import { LocalServers } from "./local-servers";
 import { type Around, type BaseSession, isBusy, type SessionListener } from "./base-session";
 import { Global } from "./global";
 import type { Told } from "./history";
@@ -91,9 +93,10 @@ export class Sessions {
   /** By agent. */
   readonly #offers = new Map<string, Offer>();
   readonly #tidying: Timer;
+  readonly #localServers = new LocalServers();
 
   constructor(
-    around: Omit<Around, "listener" | "chats" | "running" | "logOf" | "originMoved" | "letters">,
+    around: Omit<Around, "listener" | "localServers" | "chats" | "running" | "logOf" | "originMoved" | "letters">,
     { onRemoved, ...listener }: Listener,
   ) {
     const { agents, store, servers, terminals } = around;
@@ -126,6 +129,7 @@ export class Sessions {
     this.#around = {
       ...around,
       listener: this.#listener,
+      localServers: this.#localServers,
       chats: {
         list: () => this.list(),
         archive: (id, archived) => this.archive(id, archived),
@@ -318,9 +322,11 @@ export class Sessions {
       if (session.full && session.parentSessionId === host) apps.keep(tabs, host);
   }
 
-  /** The tab of a side chat has its title, once it has one. */
+  /** The tab of a side chat has its title, once it has one. A session of tabs is called by its first chat. */
   #nameTab({ id, title, parentSessionId }: Session): void {
-    const bench = parentSessionId === undefined ? undefined : this.#sessions.get(parentSessionId)?.bench;
+    const host = parentSessionId === undefined ? undefined : this.#sessions.get(parentSessionId);
+    if (host instanceof TabsSession && title) host.nameAfter(id, title);
+    const bench = host?.bench;
     const tab = bench?.all.find((one) => one.kind === "chat" && one.sessionId === id);
     if (bench && tab?.kind === "chat" && title && tab.title !== title)
       bench.change(tab.id, (now) => ({ ...now, title }));
@@ -397,6 +403,18 @@ export class Sessions {
 
   list(): Session[] {
     return [...this.#sessions.values()].flatMap(({ draft, session }) => (draft ? [] : [session]));
+  }
+
+  /** The chats of the list that worked on a branch. */
+  onBranches(): BranchChat[] {
+    return [...this.#sessions.values()].flatMap(({ draft, session, worksIn }) => {
+      const { id, branch, createdAt, updatedAt, endedAt, archivedAt, run } = session;
+      if (draft || !branch || !worksIn || archivedAt !== undefined || run || !isFullChat(session)) return [];
+      const repository = familyOf(worksIn);
+      return repository === undefined
+        ? []
+        : [{ id, branch, folder: worksIn, repository, createdAt, updatedAt, endedAt }];
+    });
   }
 
   /** Not in the side chats, nor in the runs of tasks. */
@@ -678,19 +696,25 @@ export class Sessions {
     session.setFolders(withFolders(folders).folders);
   }
 
-  /** One with nothing in it: the person opens there what they want, and adds a chat if they like. */
-  openEmpty(folder: string | undefined): Session {
+  /**
+   * One with nothing in it: the person opens there what they want, and adds a chat if they like. With a `title` it keeps
+   * that, whatever is said in it.
+   */
+  openEmpty({ cwd: folder, title: chosen, icon }: Params<"session/open_empty">): Session {
     if (folder !== undefined) checkFolder(folder);
     const now = Date.now();
     const id = crypto.randomUUID();
     const place =
       folder === undefined ? { cwd: plainPath(this.#store.makeFolder(id)), noFolder: true as const } : { cwd: folder };
-    const title = nextTitle(
-      "New session",
-      this.list().map((session) => session.title),
-    );
+    const title =
+      chosen ??
+      nextTitle(
+        "New space",
+        this.list().map((session) => session.title),
+      );
     const record: SessionRecord = {
-      session: { id, onlyTabs: {}, ...place, title, status: "idle", createdAt: now, updatedAt: now },
+      session: { id, onlyTabs: {}, ...place, title, icon, status: "idle", createdAt: now, updatedAt: now },
+      ...(chosen !== undefined && { renamed: true }),
       agentSessionId: null,
       state: { config: [], commands: [], usage: null },
       isUnasked: true,
@@ -825,8 +849,17 @@ export class Sessions {
       this.#around.servers.mustHaveOwn(app);
       return bench.open({ id: app, kind: "own", app }, instead);
     }
-    if (params.kind === "details" || params.kind === "files" || params.kind === "desktop")
+    if (params.kind === "details" || params.kind === "plan" || params.kind === "files" || params.kind === "desktop")
       return bench.open({ id: params.kind, kind: params.kind }, params.instead);
+    if (params.kind === "subagent") {
+      const { call, agent, chat, title, instead } = params;
+      // A side chat or another chat in a tab: what it does is followed beside the chat of the list, too.
+      if (chat !== undefined && this.withAgent(chat).session.parentSessionId !== session.session.id)
+        throw new Error("This chat does not belong here");
+      const id = `subagent-${Bun.hash(JSON.stringify([chat ?? null, call, agent ?? null])).toString(36)}`;
+      const of = { call, ...(agent !== undefined && { agent }), ...(chat !== undefined && { chat }) };
+      return bench.open({ id, kind: "subagent", ...of, title }, instead);
+    }
     if (params.kind === "screen") {
       const { of, name, instead } = params;
       return bench.open({ id: `screen-${of}`, kind: "screen", of, name }, instead);
@@ -862,8 +895,10 @@ export class Sessions {
       const of = this.#chatIn(session, chat);
       return bench.open({ id: `app-${appId}`, kind: "app", appId, ...of.apps.tab(appId), chat });
     }
-    const show = (appId: string, instead?: string) =>
-      bench.open({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }, instead);
+    const show = (appId: string, instead?: string) => {
+      const there = bench.all.find((tab) => tab.kind === "app" && tab.appId === appId);
+      return bench.open({ id: there?.id ?? `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }, instead);
+    };
     if (params.kind === "app") return show(params.appId);
     if (params.kind === "web") return bench.openWeb(params.url, params.instead, params.engine);
     return apps.open(params).then((appId) => {
@@ -874,13 +909,14 @@ export class Sessions {
     });
   }
 
-  /** One more chat of a session, in the same folder, with an agent of the person's choice. */
+  /** A chat in a tab of a session, in the same folder, with an agent of the person's choice. */
   #openChat(host: BaseSession, agent: string, instead: string | undefined): string {
     const { id: parentSessionId, cwd, folders, noFolder, parentSessionId: isInAnother, run } = host.session;
     const program = this.#programOf(agent);
-    if (!(host instanceof AgentSession) || host.draft || isInAnother !== undefined || run)
-      throw new Error("No chat can be added here");
-    if (host.waitsForProject) throw new Error("The project of this chat is not here yet");
+    const holds = host instanceof AgentSession || host instanceof TabsSession;
+    if (!holds || host.draft || isInAnother !== undefined || run) throw new Error("No chat can be added here");
+    if (host instanceof AgentSession && host.waitsForProject)
+      throw new Error("The project of this chat is not here yet");
     const now = Date.now();
     const id = crypto.randomUUID();
     const place = { cwd, ...(noFolder && { noFolder }), ...withFolders(folders) };
@@ -1069,11 +1105,13 @@ export class Sessions {
     for (let i = 2; ; i++) if (!taken.has(`${name} (${i})`)) return `${name} (${i})`;
   }
 
-  /** Another agent goes on with a session, or the first one begins in it. */
+  /** Another agent goes on with a session, or the first one begins in it. One of tabs gets it in a tab, and stays one. */
   changeAgent(id: string, agent: string): void {
     const program = this.#programOf(agent);
     const session = this.get(id);
     if (session instanceof AgentSession) session.handTo(program, this.#offerOf(program.id));
+    else if (session instanceof TabsSession)
+      this.#openChat(session, agent, session.bench.state.tabs.find(({ kind }) => kind === "blank")?.id);
     else this.#addChat(session, program);
   }
 
@@ -1084,17 +1122,16 @@ export class Sessions {
     if (before.isAsking) throw new Error("An App here waits for your answer. Give that first");
     const { main } = before.terminals;
     // A terminal without a folder is in the home folder, which is not one for an agent.
-    const moves = before.session.noFolder && !before.session.onlyTabs;
+    const moves = before.session.noFolder;
     // What can fail comes before the other one ends.
     const folder = moves ? { cwd: plainPath(this.#store.makeFolder(id)) } : {};
     const { session, bench = [], renamed, defaultTitle: _, ...rest } = before.handOver();
-    const { onlyTabs: _tabs, ...kept } = session;
     const own: BenchTab[] = main
       ? [{ id: main.id, kind: "terminal", title: renamed ? "Terminal" : session.title, ended: main.ended }]
       : [];
     const stay = (tab: BenchTab): BenchTab =>
       tab.kind === "terminal"
-        ? { ...tab, cwd: tab.cwd ?? kept.cwd }
+        ? { ...tab, cwd: tab.cwd ?? session.cwd }
         : tab.kind === "file"
           ? { ...tab, brought: true }
           : tab;
@@ -1104,7 +1141,7 @@ export class Sessions {
       ...rest,
       ...(renamed && { renamed }),
       session: {
-        ...kept,
+        ...session,
         agent: program.id,
         ...folder,
         updatedAt: Date.now(),
@@ -1259,10 +1296,13 @@ export class Sessions {
     this.#around.scheduled.gone(id);
     for (const [side, { session: one }] of this.#sessions) if (one.parentSessionId === id) this.remove(side);
     const { full, parentSessionId = "" } = session.session;
-    const host = full && this.#sessions.get(parentSessionId);
+    const host = this.#sessions.get(parentSessionId);
     if (!host) return;
     for (const tab of host.bench.all)
-      if ((tab.kind === "chat" && tab.sessionId === id) || (tab.kind === "app" && tab.chat === id))
+      if (
+        (full && tab.kind === "chat" && tab.sessionId === id) ||
+        ((tab.kind === "app" || tab.kind === "subagent") && tab.chat === id)
+      )
         host.bench.drop(tab.id);
   }
 
@@ -1275,6 +1315,12 @@ export class Sessions {
   }
 
   /** The node stops. The terminals go on without it. */
+  /** Finds the servers that the agents have left listening, and tells their chats. */
+  async lookForServers(): Promise<void> {
+    const all = await this.#localServers.look();
+    for (const session of this.#agentSessions()) session.hasServers(all);
+  }
+
   close(): void {
     clearInterval(this.#tidying);
     for (const [id, session] of this.#sessions) {

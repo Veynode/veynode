@@ -2,13 +2,14 @@ import type { Using } from "@veynode/chat"
 import { useAtomValue } from "jotai"
 import { MousePointerClickIcon, SquareTerminalIcon } from "lucide-react"
 
-import { useNodes, useOfSession, usePlace } from "../../../data/node"
+import { useNodes, usePlace } from "../../../data/node"
+import { useOfSession } from "../../../data/use-session"
 import { type Place, placeKey } from "../../../data/nodes"
 import { computerUsers } from "../../../shell/computer-use"
 import { tell } from "../../../shell/tell"
 import { TabIcon, titleOf } from "../look"
 import { useShowAtWork } from "./use-at-work"
-import { floatingAtom, useBringBack } from "./floating"
+import { floatingAtom, useBringBack, useIsInBench } from "./floating"
 import { inSightAtom } from "./use-sight"
 
 /**
@@ -24,6 +25,7 @@ export function useUsing(sessionId: string): Using[] {
   const show = useBringBack(sessionId) ?? atWork?.show
   const isFloating = useAtomValue(floatingAtom)[sessionId] === tab?.id
   const inSight = useAtomValue(inSightAtom)
+  const isInBench = useIsInBench(sessionId, tab?.id)
   const isSeen = tab !== undefined && (isFloating || (tab.kind === "app" && inSight[tab.appId] === true))
   const isElsewhere = useOfSession(sessionId, ({ state }) => state.worksElsewhere === true)
   const isShown = ({ view }: Place) =>
@@ -51,7 +53,7 @@ export function useUsing(sessionId: string): Using[] {
         words: "Working elsewhere. Messages wait.",
       },
     ]
-  if (!atWork || !tab || isSeen || tab.kind === "desktop" || tab.kind === "screen") return computers
+  if (!atWork || !tab || isSeen || isInBench || tab.kind === "desktop" || tab.kind === "screen") return computers
   const icon = <TabIcon sessionId={sessionId} tab={tab} size={18} />
   return [...computers, { id: tab.id, icon, name: titleOf(sessionId, tab), onShow: show }]
 }

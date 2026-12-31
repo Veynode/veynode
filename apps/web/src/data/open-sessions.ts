@@ -1,6 +1,5 @@
 import {
   type Around,
-  type ComingPrompt,
   cutAfter,
   emptyTimeline,
   extend,
@@ -29,39 +28,7 @@ import { blocksOf, promptsIn, without } from "./coming"
 import type { KeptTalks } from "./kept-talks"
 import { Disconnected, isHidden } from "./link"
 import { isFurtherUp, openAt, placeOf } from "./reading"
-
-/** One session, for its page. */
-export type SessionView = {
-  timeline: Timeline
-  /** What the person has just sent and the timeline does not have yet (`withComing`). */
-  coming: ComingPrompt[]
-  state: SessionState
-  /** Its log is here. Until then the page does not know whether it is empty. */
-  loaded: boolean
-  /** What was said in it can be shown: its log is here, or what this browser kept of it while its computer is away. */
-  readable: boolean
-  /** The last entry that was there when the node was asked for them: what is new since the last visit is history too. */
-  history: number
-}
-
-const EMPTY_STATE: SessionState = {
-  starting: true,
-  config: [],
-  commands: [],
-  usage: null,
-  queue: [],
-  tasks: [],
-  notes: [],
-  bench: { tabs: [], canReopen: false },
-}
-export const notLoaded: SessionView = {
-  timeline: emptyTimeline,
-  coming: [],
-  state: EMPTY_STATE,
-  loaded: false,
-  readable: false,
-  history: 0,
-}
+import { awake, EMPTY_STATE, notLoaded, type SessionView, UNSEEN_MS } from "./session-view"
 
 /**
  * So many sessions stay read when nobody looks at them, the ones left last: going back to one of them shows it at once.
@@ -85,14 +52,6 @@ const MOST_AWAY = 5000
 /** Of these, on either side of the reader. More where all of them are only a few rows: what their list asks for. */
 const AROUND = MOST_AWAY / 2
 
-/**
- * What an agent does is drawn some fifteen times a second, and most of what a phone has to do meanwhile is that. This
- * often will do on a page under another one, and for a reader who does not see the end: for the bar at the side, and the
- * count of what is new. So it will in a page that the browser does not show. With the draw that shows it again it is up
- * to date.
- */
-export const UNSEEN_MS = 3000
-
 /** A page that is hidden for this long does without what is said, until it is seen. Who only glances away misses nothing. */
 const REST_MS = 5000
 
@@ -106,6 +65,8 @@ type Going = {
   done: (isHere: boolean) => void
   isOver?: true
 }
+/** An answer on its way. `shown`: each item that shows it, with the one that waited. */
+type Given = { sessionId: string; answer: Answer; shown: Map<Timeline["items"][number], Timeline["items"][number]> }
 type Opened = {
   view: SessionView
   listeners: Set<Listener>
@@ -205,11 +166,6 @@ function inBounds(sessionId: string, opened: Opened, timeline: Timeline): Timeli
   return items.length > end ? cutAfter(timeline, end) : timeline
 }
 
-/** So many ms in which the page runs. One that the phone has stopped would find all of it over when it goes on. */
-export async function awake(ms: number): Promise<false> {
-  for (let left = ms; left > 0; left -= 500) await new Promise((resolve) => setTimeout(resolve, 500))
-  return false
-}
 /** A part of a log that could not be read is asked for again after so long, and each time after twice that, up to this. */
 const PART_MS = 1000
 const MOST_PART_MS = 30_000
@@ -232,6 +188,8 @@ type Needs = {
 export class OpenSessions {
   /** The one left last is the last. */
   #opened = new Map<string, Opened>()
+  /** The answers on their way, by question. */
+  readonly #given = new Map<string, Given>()
   /** When it draws next: `wait` is how long that was to be. */
   #drawing?: { timer: ReturnType<typeof setTimeout>; wait: number } | undefined
   /** Nobody sees the page: when it does without what is said, or that it does. */
@@ -271,7 +229,10 @@ export class OpenSessions {
     return () => {
       opened.listeners.delete(listener)
       // While it is read ahead it is not opened again for the next listener. Whoever reads it leaves it, if none came.
-      if (opened.listeners.size === 0 && !opened.ahead) this.#leave(sessionId, opened)
+      if (opened.listeners.size > 0 || opened.ahead) return
+      // Not after a read ahead: that was just now, and its page is about to come.
+      opened.view = { ...opened.view, current: false }
+      this.#leave(sessionId, opened)
     }
   }
   view = (sessionId: string): SessionView => this.#opened.get(sessionId)?.view ?? notLoaded
@@ -477,28 +438,40 @@ export class OpenSessions {
     }
   }
 
-  /** Shows an answer of the person's before the log has it. Returns what has it wait again, for one that failed. */
-  answer(sessionId: string, requestId: string, answer: Answer): () => void {
+  /**
+   * Shows an answer of the person's before the log has it, also when the session is read again meanwhile. Call what it
+   * returns when that answer is over: with `true` the question waits again, unless more is known of it by now.
+   */
+  answer(sessionId: string, requestId: string, answer: Answer): (isTakenBack: boolean) => void {
+    const given: Given = { sessionId, answer, shown: new Map() }
+    this.#given.set(requestId, given)
     const opened = this.#opened.get(sessionId)
-    if (!opened) return () => {}
-    const show = (timeline: Timeline) => {
-      const before = opened.view.timeline
-      if (changesBefore(opened.base, before, timeline)) delete opened.base
-      opened.view = { ...opened.view, timeline }
-      for (const listener of opened.listeners) listener()
+    if (opened) this.#showGiven(opened, requestId, given)
+    return (isTakenBack) => {
+      if (this.#given.get(requestId) === given) this.#given.delete(requestId)
+      const now = this.#opened.get(sessionId)
+      // Not when it was answered on another device meanwhile: that is another item.
+      if (!isTakenBack || !now?.view.timeline.items.some((item) => given.shown.has(item))) return
+      const { timeline } = now.view
+      const items = timeline.items.map((item) => given.shown.get(item) ?? item)
+      given.shown.clear()
+      this.#showAnswered(now, { ...timeline, items })
     }
-    const { items: before } = opened.view.timeline
+  }
+
+  #showGiven(opened: Opened, requestId: string, { answer, shown }: Given): void {
+    const { items } = opened.view.timeline
     const now = withAnswer(opened.view.timeline, requestId, answer)
-    const at = now.items.findIndex((item, i) => item !== before[i])
-    if (at < 0) return () => {}
-    show(now)
-    const [was, early] = [before[at]!, now.items[at]!]
-    return () => {
-      const { timeline } = opened.view
-      // Not when more is known of it by now, as that it was answered on another device.
-      if (timeline.items.includes(early))
-        show({ ...timeline, items: timeline.items.map((item) => (item === early ? was : item)) })
-    }
+    const at = now.items.findIndex((item, i) => item !== items[i])
+    if (at < 0) return
+    shown.set(now.items[at]!, items[at]!)
+    this.#showAnswered(opened, now)
+  }
+
+  #showAnswered(opened: Opened, timeline: Timeline): void {
+    if (changesBefore(opened.base, opened.view.timeline, timeline)) delete opened.base
+    opened.view = { ...opened.view, timeline }
+    for (const listener of opened.listeners) listener()
   }
 
   /** What the person did to its tabs, before the node knows. */
@@ -760,8 +733,15 @@ export class OpenSessions {
       const history = anew && !view.timeline.cut ? view.history : timeline.seq
       const { coming } = opened.view
       const isHere = (id: string) => isIn(all.items, id) || state.queue.some((one) => one.id === id)
-      opened.view = without({ timeline, coming, state, loaded: true, readable: true, history }, isHere, false)
+      opened.view = without(
+        { timeline, coming, state, loaded: true, current: true, readable: true, history },
+        isHere,
+        false,
+      )
       this.needs.onPrompts(sessionId, isHere)
+      // The node may not have them yet.
+      for (const [requestId, given] of this.#given)
+        if (given.sessionId === sessionId) this.#showGiven(opened, requestId, given)
       // Or the reader has set out for another part since this was asked for.
       if (opened.going === going) {
         delete opened.from

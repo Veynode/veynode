@@ -70,13 +70,12 @@ export function useRoom(inside: RefObject<HTMLElement | null>, isAlone = false):
 function useSlide(page: string | undefined, bench: ReactNode) {
   const panel = useRef<HTMLDivElement>(null)
   const [host, setHost] = useState<HTMLElement | null>(null)
-  const last = useRef<ReactNode>(undefined)
+  /** The bench that was there last, drawn while it slides out. */
+  const [last, setLast] = useState(bench)
+  if (bench && bench !== last) setLast(bench)
   const open = Boolean(bench)
   const [slide, setSlide] = useState({ page, open, moves: false })
   if (slide.page !== page || slide.open !== open) setSlide({ page, open, moves: slide.page === page })
-  useLayoutEffect(() => {
-    if (bench) last.current = bench
-  }, [bench])
   useLayoutEffect(() => {
     if (!slide.moves) return
     let current = true
@@ -99,7 +98,7 @@ function useSlide(page: string | undefined, bench: ReactNode) {
     setHost,
     open,
     moves: slide.moves,
-    drawn: open ? bench : slide.moves ? last.current : undefined,
+    drawn: open ? bench : slide.moves ? last : undefined,
   }
 }
 
@@ -148,7 +147,7 @@ export function Below({
         className="relative flex-none overflow-clip bg-background duration-(--dur-glide) ease-(--ease-out) [--stack-inset-top:0px] in-data-closing:h-0! in-data-moves:transition-[height] motion-reduce:transition-none! in-data-moves:starting:h-0!"
       >
         {/* As high as it will be from the start, as the bench is as wide. */}
-        <div style={{ height: heightOf(share) }} className="flex">
+        <div data-below-room="" style={{ height: heightOf(share) }} className="flex">
           {children}
         </div>
       </div>
@@ -186,6 +185,7 @@ export function Sheet({ page, main, bench }: { page: string | undefined; main: R
       className="group/sheet [container:sheet/size] relative flex h-full has-[[data-only-tabs]]:flex-col min-h-0 w-full overflow-clip"
     >
       <div
+        data-main=""
         className={`relative min-w-0 flex-1 ${drawn ? "hidden @min-[720px]:flex" : "flex"} flex-col group-has-[[data-only-tabs]]/sheet:flex! group-has-[[data-only-tabs]]/sheet:flex-none! group-has-[[data-only-tabs]]/sheet:h-[calc(var(--title-bar)+var(--stack-inset-top,0px)+1px)]`}
       >
         <div className="relative flex min-h-0 flex-1 has-[+*>[data-below]]:[--stack-inset-bottom:0px]">{main}</div>
@@ -214,6 +214,8 @@ export function Sheet({ page, main, bench }: { page: string | undefined; main: R
           {/* Kept to the room there is: the share may have been set in a wider window. */}
           <div
             ref={panel}
+            data-beside=""
+            data-moves={moves ? "" : undefined}
             style={width}
             className={`relative min-w-0 flex-1 has-[[data-only-below]]:w-0! has-[[data-only-tabs]]:min-h-0 has-[[data-only-tabs]]:[--stack-inset-top:0px] has-[[data-only-tabs]]:w-full! has-[[data-only-tabs]]:flex-1! [--least:360px] has-[[data-columns='2']]:[--least:721px] has-[[data-columns='3']]:[--least:1082px] has-[[data-columns='4']]:[--least:1443px] @min-[720px]:flex-none ${open ? WIDTH : "@min-[720px]:w-0"} ${moves ? "duration-(--dur-glide) ease-(--ease-out) motion-reduce:transition-none @min-[720px]:transition-[width] @min-[720px]:starting:w-0" : ""}`}
           >

@@ -170,3 +170,11 @@ div:has(> div > [data-slot="tab-grid"]) {
     transition: scale var(--dur-tint) var(--ease-out);
   }
 }
+
+/* Inside the sides of a phone's screen (app.css). Here, as this file comes after app.css. */
+@media (width < 744px) {
+  [data-slot="tab-grid-room"] {
+    padding-right: max(16px, var(--stack-inset-right, 0px));
+    padding-left: max(16px, var(--stack-inset-left, 0px));
+  }
+}

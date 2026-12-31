@@ -33,3 +33,20 @@ test("the lines after a new one keep their colours", () => {
   const of = colourer(coloured, ["a", "b", "b"], ["a", "x", "y", "b", "b"])
   expect([0, 1, 2, 3, 4].map((line) => of(line)?.[0]?.color)).toEqual(["1", undefined, undefined, "2", "3"])
 })
+
+test("what Return moves down from the end of a line keeps its colours", () => {
+  const coloured: Coloured = {
+    text: "  run(a, b)",
+    looks: [{ color: "1" }, { color: "2" }],
+    starts: Uint32Array.of(0),
+    upTo: Uint32Array.of(2),
+    pieces: Uint32Array.of(9, 0, 11, 1),
+  }
+  const of = colourer(coloured, ["  run(a, b)"], ["  run(a,", "  b)"])
+  expect(of(1)).toEqual([{ content: "  " }, { content: "b)", color: "2" }])
+})
+
+test("an emoji typed beside another is not cut in half", () => {
+  const colours = carried([{ content: "x = 😀", color: "1" }], "x = 😂😀")!
+  expect(colours.map(({ content }) => content)).toEqual(["x = ", "😂", "😀"])
+})

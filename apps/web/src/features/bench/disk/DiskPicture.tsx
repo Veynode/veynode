@@ -8,7 +8,8 @@ import { useAppNavigator } from "../../../navigation"
 import { srcOf } from "../file/FilePicture"
 import { tabIn } from "../tab-menu"
 import { aboutIn, diskParam } from "./dialogs"
-import { LARGE, PICTURE } from "./Preview"
+import { LARGE } from "./Preview"
+import { PICTURE } from "./where"
 import { lookQuery } from "./queries"
 import { useListed } from "./shown"
 import { childOf, nameOf, parentOf } from "./where"
@@ -26,7 +27,7 @@ export const DiskPictureOverlay: OverlayComponent = ({ overlay, close, closing, 
   // Without a computer nothing is asked, whichever stands for it.
   const at = place ?? nodes.of(sessionId)
   const ask = place ? {} : { enabled: false }
-  const { data: listed, entries, error: gone } = useListed(at, folder)
+  const { data: listed, entries, error: gone } = useListed(at, folder, tab)
   // What is in a folder that is opened in place is not beside it.
   const files = entries.filter(({ name, folder: isFolder }) => !isFolder && !name.includes("/"))
   const own = files.find(({ name }) => childOf(folder, name) === path)

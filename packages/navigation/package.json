@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "description": "General navigation: the route table is the page stack, one page at a time on a phone, regions on a wide screen, overlays in the URL. The core needs no framework; the React bindings are in ./react.",
   "keywords": [
     "router",

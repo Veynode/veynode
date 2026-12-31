@@ -15,9 +15,12 @@ export class Global extends QuietSession {
     super(around, record);
   }
 
-  /** Its folder is the home folder, and a page does not get to read all of that: only what was brought here. */
-  override mayRead(path: string): Promise<boolean> {
-    return Promise.resolve(this.isBrought(path));
+  /**
+   * Its folder is the home folder, and a page does not get to read all of that: only what was brought here, and what
+   * a page of that shows.
+   */
+  override async mayRead(path: string): Promise<boolean> {
+    return this.isBrought(path) || this.isShownByBrought(path);
   }
 
   protected override setSession(): void {

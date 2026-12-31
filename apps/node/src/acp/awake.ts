@@ -9,6 +9,8 @@ export type Hold = () => () => void;
 
 /** Who is told on the phone that an agent waits for them can still come to it so long after. */
 const WAITS_MS = 30 * 60_000;
+/** Who has used it from elsewhere may go on to do so within this. */
+const USED_MS = 10 * 60_000;
 
 /** Holds sleep off for as much as the person chose, in `config.preventSleep`: one hold for all sessions. */
 export class Awake {
@@ -16,6 +18,8 @@ export class Awake {
   /** Those that do something before long, by themselves. */
   readonly #soon = new Set<string>();
   #letGo: (() => void) | undefined;
+  /** Runs while somebody elsewhere has used it not long ago. */
+  #used: Timer | undefined;
 
   /** Those that wait for the person, each until its time is over. */
   readonly #waiting = new Map<string, Timer | undefined>();
@@ -49,10 +53,20 @@ export class Awake {
     this.settle();
   }
 
+  /** The person has just done something here from another device. Cheap enough for each key they press. */
+  used(): void {
+    if (this.#used) return void this.#used.refresh();
+    this.#used = setTimeout(() => {
+      this.#used = undefined;
+      this.settle();
+    }, USED_MS).unref();
+    this.settle();
+  }
+
   #isNeeded(): boolean {
     const chosen = this.chosen();
     if (chosen === "never" || chosen === "always") return chosen === "always";
-    if (this.#atWork.size > 0) return true;
+    if (this.#atWork.size > 0 || this.#used) return true;
     const waits = this.#soon.size > 0 || [...this.#waiting.values()].some((timer) => timer !== undefined);
     return chosen === "waiting" && waits;
   }

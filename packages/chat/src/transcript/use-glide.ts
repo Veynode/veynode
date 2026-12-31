@@ -86,7 +86,7 @@ export function useGlide(content: RefObject<HTMLElement | null>, low: RefObject<
           }
       },
     }
-  }, [content, low])
+  }, [content, low, running])
 }
 
 /** A box that is as wide as its words glides to its new width when they change, also from the middle of a glide. */

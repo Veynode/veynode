@@ -9,7 +9,7 @@ import { COMPUTER_SETTINGS, computerParam, useAppNavigator } from "../../navigat
 import { accountQuery, ONLY_CONTROLLED, useOnlyControlled } from "../../shell/account"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { stateOf } from "../../shell/reach"
-import { useScreenTab } from "../bench/use-global"
+import { useScreenTab } from "../bench/global-tabs"
 import { ComputerActions, ComputerSettings } from "./ComputerSettings"
 import { Row, Rows } from "./Rows"
 import { UpdateMark } from "./UpdateMark"

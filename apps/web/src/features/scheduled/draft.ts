@@ -80,6 +80,12 @@ export function draftFrom(task: ScheduledTask | undefined, now: number): Draft {
   }
 }
 
+/** The first moment from `now` on that the picker has: it goes in steps of five minutes. */
+export function soonest(now: number): number {
+  const step = 5 * 60_000
+  return Math.ceil((now + 1) / step) * step
+}
+
 export function repeatFrom({ every, day, at, minute }: Draft): Repeat {
   const date = new Date(at)
   const time = `${two(date.getHours())}:${two(date.getMinutes())}`

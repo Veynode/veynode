@@ -55,9 +55,13 @@ export function NotFound() {
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col bg-background pt-[var(--stack-inset-top,0px)] pb-[var(--stack-inset-bottom,0px)]">
       <Scene title={NOT_FOUND} action={<HomeButton />}>
-        <Sticker kind="four" size={128} className="-mr-2.5" />
+        <span data-stick className="-mr-2.5 flex">
+          <Sticker kind="four" size={128} />
+        </span>
         <Face mood="observing" size={112} />
-        <Sticker kind="four" size={128} className="-ml-3.5 rotate-12" />
+        <span data-stick className="-ml-3.5 flex">
+          <Sticker kind="four" size={128} className="rotate-12" />
+        </span>
       </Scene>
     </div>
   )

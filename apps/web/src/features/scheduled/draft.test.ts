@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import type { Repeat, ScheduledTask } from "@veynode/protocol"
 
-import { draftFrom, nameFrom, repeatFrom } from "./draft"
+import { draftFrom, nameFrom, repeatFrom, soonest } from "./draft"
 
 const NOW = new Date(2026, 11, 25, 15).getTime()
 
@@ -31,4 +31,10 @@ test("a task is called by its first words", () => {
   expect(nameFrom("Look at all the pull requests of the last week and sort them")).toBe(
     "Look at all the pull requests of the…",
   )
+})
+
+test("the first time for a task that runs once is after now, on a step of the picker", () => {
+  const at = (minute: number, second = 0) => new Date(2026, 11, 25, 15, minute, second).getTime()
+  expect(soonest(at(2, 30))).toBe(at(5))
+  expect(soonest(at(5))).toBe(at(10))
 })

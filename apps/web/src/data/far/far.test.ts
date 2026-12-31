@@ -420,9 +420,7 @@ test("a line that died without a word is found when the page is seen, has a netw
     queueMicrotask(() => far.playFar(socket, mac.id))
     return socket
   }
-  let lost = () => {}
-  const status = () => link.status === "offline" && lost()
-  const link: Link = new Link(connect, { status, event: () => {}, channel: () => {} })
+  const link = new Link(connect, { status: () => {}, event: () => {}, channel: () => {} })
   const isOnline = () => link.status === "online"
   link.start()
   const ways = {
@@ -458,7 +456,6 @@ test("a line that died without a word is found when the page is seen, has a netw
       link.hurry()
       await until(isOnline)
     }
-    // Nobody does anything. Somebody who looks at the page hears of it all the same.
     const goesQuiet = async (seconds: number) => {
       const [socket] = mac.calls.keys()
       Object.assign(socket!, { other: () => {}, hear: () => {} })
@@ -473,10 +470,14 @@ test("a line that died without a word is found when the page is seen, has a netw
     for (let i = 0; i < 10 && isOnline(); i++) await later(1000)
     link.hurry()
     await until(isOnline)
-    let isLost = false
-    lost = () => (isLost = true)
+    // While nobody does anything nothing is asked: the pulse tells, later. What the person does asks at once.
     await goesQuiet(18)
-    expect(isLost).toBe(true)
+    expect(link.status).toBe("online")
+    dispatchEvent(new Event("pointerdown"))
+    jest.advanceTimersByTime(7000)
+    expect(link.status).toBe("online")
+    jest.advanceTimersByTime(1500)
+    expect(link.status).toBe("offline")
   } finally {
     Object.assign(document, { visibilityState: "visible" })
     link.stop()

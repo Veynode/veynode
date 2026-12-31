@@ -20,11 +20,7 @@ const FOLDERS = [
 /** Where the list of chats will stand until the node has said what is in it. */
 export function SessionListSkeleton() {
   return (
-    <SidebarGroup
-      role="status"
-      aria-label="Loading chats"
-      className="pointer-events-none group-data-[collapsible=icon]:hidden"
-    >
+    <SidebarGroup role="status" aria-label="Loading chats" className="pointer-events-none">
       <SidebarMenu render={<div />}>
         {FOLDERS.map(({ name, chats }) => (
           <SidebarMenuItem key={name} render={<div />}>

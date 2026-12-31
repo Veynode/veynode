@@ -10,6 +10,7 @@ import { usePlace } from "../../../data/node"
 import { keepSent } from "../../../data/pictures"
 import { unsent } from "../../../data/unsent"
 import { tell } from "../../../shell/tell"
+import { assign } from "../assign"
 import {
   beginPicking,
   aroundOf,
@@ -121,13 +122,13 @@ export function Picking({
     // It may have moved since it was chosen. From then on it does not without another picture.
     again()
     follow.current = again
-    if (!isHere) page.onDrawn = again
+    if (!isHere) assign(page, { onDrawn: again })
     const timer = isHere ? setInterval(again, FOLLOW_MS) : undefined
     return () => {
       stop()
       clearInterval(timer)
       follow.current = undefined
-      if (!isHere) page.onDrawn = undefined
+      if (!isHere) assign(page, { onDrawn: undefined })
     }
   }, [page, isHere, chosenId])
   useEffect(() => follow.current?.(), [width, height, scale])

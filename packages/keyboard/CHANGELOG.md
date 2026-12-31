@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
+- iOS: the page sets off as soon as iOS tells of the keyboard. 0.1.1 waited 45 ms, which left the field behind the keyboard for some frames.
+- iPhone Duo: folding or opening it is not taken for a keyboard. iOS 27.3 then tells a height of 0 or less for the visible part of the page.
+- iOS: a tap into an editor that has text no longer scrolls the text away and back before the caret is where the tap put it. Mark the editor's scroll area with `data-keyboard-text`.
 - iPhone, an app on the home screen: back from another app the field no longer lies under the bar with the arrows and ✓ where iOS brings only that and not the keyboard that was there before.
 - iPad: after a turn, and in a window smaller than the screen, the room stays that of the bar of a hardware keyboard where iPadOS 27.3 tells a wrong height of it. In such a window the field may get the focus anew to have the height told again, which the page does not hear of.
 - iPad: turned with the keyboard on the screen up, the field loses the focus, which the page does not hear of until the person goes elsewhere. `writesIn()` is the field meanwhile.

@@ -34,7 +34,7 @@ export function readingPlace(sessionId: string, onEnd?: () => void): ReadingPlac
 }
 
 /** Below the title bar, with a little of what is before it. */
-const TOP = 96
+export const TOP = 96
 
 /** Where a session is to open: at this entry of its log. Returns what takes that back, unless they are elsewhere by then. */
 export function openAt(sessionId: string, seq: number): () => void {

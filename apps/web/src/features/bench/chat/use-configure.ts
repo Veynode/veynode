@@ -3,7 +3,8 @@ import type { RowParts } from "@veynode/chat"
 import { isFullChat, type Session, type SessionConfigOption } from "@veynode/protocol"
 import { useEffect, useMemo, useRef } from "react"
 
-import { useOfSession, usePlace } from "../../../data/node"
+import { usePlace } from "../../../data/node"
+import { useOfSession } from "../../../data/use-session"
 
 type Chosen = { configId: string; value: string | boolean }
 

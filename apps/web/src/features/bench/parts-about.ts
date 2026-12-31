@@ -1,7 +1,7 @@
 import { isAbout, type Timeline, type TimelineItem } from "@veynode/chat/log"
 import type { Params } from "@veynode/protocol"
 
-import type { SessionView } from "../../data/open-sessions"
+import type { SessionView } from "../../data/session-view"
 
 type What = Params<"session/pick">["what"]
 type Part = Pick<SessionView, "timeline" | "loaded">

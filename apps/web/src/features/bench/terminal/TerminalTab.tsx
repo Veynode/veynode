@@ -14,6 +14,7 @@ import { areKeysComing, hasMouse, isSteppingTabs } from "../../../shell/keys-fre
 import { newsOf } from "../../../shell/reach"
 import { useTerminalTheme } from "../../../shell/editor-theme"
 import { terminalLook } from "../../../shell/terminal-look"
+import { useIsVisible } from "../../../shell/use-visible"
 import type { Terminal } from "../../../data/terminals"
 import { paramOf } from "../tab-menu"
 import { useTalk } from "../use-talk"
@@ -25,6 +26,8 @@ const screens = new WeakMap<Terminal, Screen>()
 
 /** Under another page it goes on for so long, so that there is a picture when that one is swiped away. */
 const COVERED_MS = 1000
+/** And so long while the browser shows another tab, or the phone another app: as long as a chat's log. */
+const HIDDEN_MS = 5000
 
 type TerminalTabProps = {
   session: Session
@@ -34,6 +37,8 @@ type TerminalTabProps = {
 }
 
 /** A shell in the session's folder. It runs on the node, and goes on when nobody looks at it. */
+const loadScreen = async (terminal: Terminal) => (await import("./screen")).screenOf(terminal)
+
 export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
   const navigator = useAppNavigator()
   const place = useRef<HTMLDivElement>(null)
@@ -70,8 +75,7 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
     let left = false
     let shown: Screen | undefined
     const show = async () => {
-      const load = async () => (await import("./screen")).screenOf(terminal)
-      const one = screens.get(terminal) ?? (await load())
+      const one = screens.get(terminal) ?? (await loadScreen(terminal))
       if (left) return
       screens.set(terminal, one)
       shown = one
@@ -89,14 +93,17 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
     }
   }, [navigator, session.id, tab.id, terminal, main, isInGlobal])
 
+  // Nobody sees it. One that is covered stays so when the page is seen again.
+  const isVisible = useIsVisible()
+  const pausesAfter = isCovered ? COVERED_MS : isVisible ? undefined : HIDDEN_MS
   useEffect(() => {
-    if (!screen || !isCovered) return
-    const timer = setTimeout(() => screen.pause(), COVERED_MS)
+    if (!screen || pausesAfter === undefined) return
+    const timer = setTimeout(() => screen.pause(), pausesAfter)
     return () => {
       clearTimeout(timer)
       screen.resume()
     }
-  }, [screen, isCovered])
+  }, [screen, pausesAfter])
 
   const restart = () =>
     void terminal.restart().then(
@@ -224,7 +231,8 @@ function Keys({ screen, control }: { screen: Screen; control: boolean }) {
       // With the keyboard up Safari takes the taps on the lowest 18px of the page as well, for its address, and puts the
       // keyboard away. So it moves by less than the lines above it, which must not show through it: the keyboard's
       // controller would not leave the move to the browser then. Where that leaves a line or two, they are the terminal's.
-      className="no-scrollbar [@container(max-height:6rem)]:hidden! hidden bg-(--term-bg) flex-none gap-1.5 overflow-x-auto overscroll-x-contain px-3 pt-1 pb-2 in-data-keyboard:pb-5 pointer-coarse:flex"
+      // Those that go on past an edge fade into it: the row goes on there.
+      className="no-scrollbar [mask-image:linear-gradient(to_right,transparent,black_12px,black_calc(100%-12px),transparent)] [@container(max-height:6rem)]:hidden! hidden bg-(--term-bg) flex-none gap-1.5 overflow-x-auto overscroll-x-contain px-3 max-md:pr-[max(12px,var(--stack-inset-right,0px))] max-md:pl-[max(12px,var(--stack-inset-left,0px))] pt-1 pb-2 in-data-keyboard:pb-5 pointer-coarse:flex"
     >
       {/* A page that did not come over HTTPS has no clipboard. */}
       {KEYS.filter(({ key }) => key !== "Paste" || isSecureContext).map((one) => {

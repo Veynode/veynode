@@ -94,6 +94,8 @@ export type PromptItem = Base & {
   waited?: boolean | undefined
   /** Another chat wrote it, or it is a command that ran: it cannot be sent once more, another way. */
   fixed?: true | undefined
+  /** It is what a subagent was asked, at the beginning of its own talk: read as Markdown and folded, not as a bubble. */
+  asked?: true | undefined
 }
 export type TextItem = Base & {
   kind: "text"
@@ -175,6 +177,8 @@ export type ToolItem = Base & {
   kind: "tool"
   title: string
   toolKind: ToolKind
+  /** It started a subagent, as its agent says. Others only show it by the steps under it. */
+  subagent?: true | undefined
   /**
    * `stopped`: the turn ended before it did. `unknown`: it ran when this was read, which may be long ago. ACP's pending
    * and in_progress are both `running`: agents do not keep them apart.
@@ -474,8 +478,8 @@ export function withAppsComing(timeline: Timeline, coming: AppCall[] = []): Time
 }
 export const comingApp = (app: AppCall): ChatApp => ({ ...chatApp(app, app.toolCallId), partial: true })
 
-const chatApp = ({ id, title, server, input, tool }: AppCall, callId = id): ChatApp => ({
-  ...{ id, title, server, input },
+const chatApp = ({ id, title, server, input, tool, writable }: AppCall, callId = id): ChatApp => ({
+  ...{ id, title, server, input, writable },
   call: { id: callId, tool },
 })
 
@@ -941,6 +945,7 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
   const { command, content: written, description } = inputOf(said.rawInput)
   const item: ToolItem = {
     ...old,
+    ...(isSubagentCall(said._meta) && { subagent: true }),
     title: titleOf(said.title || old.title, toolKind, said.locations ?? old.locations),
     toolKind,
     status:
@@ -1121,6 +1126,12 @@ function textOf(block: ContentBlock): string {
 }
 
 type Meta = { [key: string]: unknown } | null | undefined
+
+/** Claude's adapter names the tool, and the node marks the call it makes of each subagent of Codex. */
+const isSubagentCall = (meta: Meta): boolean => {
+  const { claudeCode, codex } = metaOf(meta)
+  return claudeCode?.toolName !== undefined || codex?.subagent === true
+}
 
 /** Claude's adapter says so which subagent an update is from. */
 const parentOf = (meta: Meta): string | undefined => metaOf(meta).claudeCode?.parentToolUseId

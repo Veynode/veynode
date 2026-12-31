@@ -10,7 +10,10 @@ const TALK = [
 export function TalkSkeleton() {
   return (
     <div role="status" aria-label="Loading" className="min-h-0 flex-1 overflow-hidden">
-      <div className="mx-auto flex w-full max-w-[50rem] flex-col gap-6 px-4 pt-[calc(var(--title-inset,0px)+24px)]">
+      <div
+        data-slot="talk-skeleton-column"
+        className="mx-auto flex w-full max-w-[50rem] flex-col gap-6 px-4 pt-[calc(var(--title-inset,0px)+24px)]"
+      >
         {TALK.map(({ asked, lines }) => (
           <div key={asked} className="flex flex-col gap-3">
             <Skeleton className="mb-3 h-10 self-end" style={{ width: `${asked}%` }} />

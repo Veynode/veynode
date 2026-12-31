@@ -40,7 +40,7 @@ test("yes stands at the end beside no, and yes for good apart from them", () => 
     option("Yes, and don't ask again for git commands", "allow_always"),
     option("No", "reject_once"),
   ]
-  expect(labels(options)).toEqual(["Always allow git commands", "No", "Yes"])
+  expect(labels(options)).toEqual(["Always allow git commands", "Deny", "Allow"])
   expect(answersOf(options)).toMatchObject({ apart: 1, isPair: true })
 })
 
@@ -48,6 +48,11 @@ test("where yes for good is the only yes, it is the main one", () => {
   const options = [option("In this chat", "allow_always"), option("Decline", "reject_once")]
   expect(labels(options)).toEqual(["Decline", "In this chat"])
   expect(answersOf(options).apart).toBe(0)
+})
+
+test("a lone plain no keeps its word", () => {
+  const options = [option("Yes, enter plan mode", "allow_once"), option("No", "reject_once")]
+  expect(labels(options)).toEqual(["No", "Yes, enter plan mode"])
 })
 
 test("a no of many words does not fit into half of a phone", () => {

@@ -11,6 +11,7 @@ import { agentsIn } from "../acp/agents";
 import { KnownAgents } from "../acp/known-agents";
 import { canHoldOffSleep, holdOffSleep } from "../acp/awake";
 import { Desktop, findEngine } from "../bench/desktop";
+import { Unlock } from "../bench/unlock";
 import { hasDesktop } from "../bench/displays";
 import { identityOfThis } from "../server/form";
 import { meetingPlace, portAt } from "../bench/host";
@@ -199,6 +200,9 @@ export async function runNode(here: Options): Promise<void> {
     rested: restedMs,
     front: frontPath,
   });
+  const engine = () => findEngine(home, isInstalled ? besideProgram("screen-relay") : undefined);
+  // A package from the Microsoft Store can set up no service.
+  const unlock = isWindows && !isPackaged ? new Unlock(built("unlock.exe"), engine) : undefined;
   let server: ReturnType<typeof serve> | undefined;
   let gateway: { stop(): Promise<void> } | undefined;
   let stopping: Promise<void> | undefined;
@@ -232,14 +236,20 @@ export async function runNode(here: Options): Promise<void> {
     keeper: new AgentKeeper(home, [...host, "agents"]),
     desktop: new Desktop(
       home,
-      () => findEngine(home, isInstalled ? besideProgram("screen-relay") : undefined),
+      engine,
       holder,
       hands && {
         hands,
         ...(existsSync(displays) && { displays }),
         ...(existsSync(windowVideo) && { windowVideo }),
         ...(existsSync(voice) && { voice }),
-        ...(existsSync(files) && { files, carries: process.platform === "darwin" }),
+        // Under Wayland a program cannot drag anything into another one.
+        ...(existsSync(files) && {
+          files,
+          carries: process.platform !== "linux" || !process.env.WAYLAND_DISPLAY,
+          namesFolders: process.platform === "darwin",
+        }),
+        ...(unlock && { unlock }),
       },
     ),
     macApps: existsSync(macApps) ? macApps : undefined,

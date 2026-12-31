@@ -15,7 +15,7 @@ export function TakeoverNotice({ session, onSettled }: { session: Session; onSet
   const place = usePlace(session.id)
   const { node, view } = place
   const navigator = useAppNavigator()
-  const { mutate } = useMutation({
+  const { mutate, isPending, variables } = useMutation({
     ...nodeMutation("session/answer", node),
     onSuccess: () => {
       onSettled?.()
@@ -44,6 +44,7 @@ export function TakeoverNotice({ session, onSettled }: { session: Session; onSet
               : `${agent} cannot see this page`
             : "Computer use is paused"
       }
+      busy={isPending && variables.requestId === requestId}
       onHandBack={(done, note) =>
         mutate({ sessionId, requestId, answer: { kind: "handed_back", done, ...(note && { note }) } })
       }

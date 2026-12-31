@@ -55,6 +55,7 @@ test("the line says what was done, how often, and what was not: files that were 
   ]
   expect(summaryOf(steps, "/w")).toEqual({
     did: "Edited b.ts, read a.ts, ran 2 commands, ran a search",
+    brief: "Edited b.ts and 4 more",
     failed: "2 failed, 1 declined",
   })
 })

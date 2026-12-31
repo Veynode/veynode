@@ -13,7 +13,8 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 
-import { useOfSession, usePlace } from "../../data/node"
+import { usePlace } from "../../data/node"
+import { useOfSession } from "../../data/use-session"
 import { useAppNavigator } from "../../navigation"
 import { newsOf } from "../../shell/reach"
 import { TabIcon, titleOf } from "./look"
@@ -33,7 +34,8 @@ import {
   tabIn,
 } from "./tab-menu"
 import { useChatsIn } from "./use-chats-in"
-import { isBlank, useGlobalTabs } from "./use-global"
+import { isBlank } from "./global-tabs"
+import { useGlobalTabs } from "./use-global"
 import { useBenchTabs } from "./use-tabs"
 
 type About = { param: string; close: () => void }

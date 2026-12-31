@@ -88,3 +88,11 @@ test("other tasks are none, and one that is taken up again is another", () => {
   const again = workflowAfter(first, news({ tool_use_id: "other", workflow_progress: [phase(1, "Again")] }), 0);
   expect(again).toMatchObject({ toolCallId: "other", phases: [{ title: "Again" }] });
 });
+
+test("an agent that calls a tool is only said by how many it has called", () => {
+  const begins = workflowAfter(undefined, news({ workflow_progress: [agent(1, { startedAt: 1, tokens: 5 })] }), 1100);
+  const calls = news({ workflow_agent_tool_calls: [{ index: 1, toolCalls: 3 }] });
+  expect(workflowAfter(begins, calls, 1200)?.agents).toEqual([
+    { id: 1, label: "one 1", state: "running", tokens: 5, tools: 3 },
+  ]);
+});

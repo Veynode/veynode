@@ -22,7 +22,7 @@ export function Toaster({ picture }: ToasterProps) {
       <Toast.Portal>
         <Toast.Viewport
           data-slot="toaster"
-          className="pointer-events-none fixed inset-x-4 top-[calc(12px+var(--stack-safe-top,env(safe-area-inset-top,0px)))] z-(--layer-toast) mx-auto flex max-w-90 flex-col gap-2 outline-none"
+          className="pointer-events-none fixed right-[max(1rem,var(--safe-right,0px))] left-[max(1rem,var(--safe-left,0px))] top-[calc(12px+var(--stack-safe-top,env(safe-area-inset-top,0px)))] z-(--layer-toast) mx-auto flex max-w-90 flex-col gap-2 outline-none"
         >
           <Toasts picture={picture} />
         </Toast.Viewport>
@@ -81,12 +81,9 @@ function Toasts({ picture: Picture }: ToasterProps) {
           <Spinner className="mr-1 flex-none text-muted-foreground" />
         )}
         {item.actionProps && <Toast.Action data-slot="toast-action" />}
-        {/* What can be undone is there for a moment only, and goes by itself. */}
-        {item.type !== "undo" && (
-          <Toast.Close data-slot="toast-close" aria-label="Close">
-            <XIcon />
-          </Toast.Close>
-        )}
+        <Toast.Close data-slot="toast-close" aria-label="Close">
+          <XIcon />
+        </Toast.Close>
       </Toast.Content>
     </Toast.Root>
   ))

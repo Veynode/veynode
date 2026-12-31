@@ -35,7 +35,7 @@ import { useSessionLink } from "../agents/session-link"
 import { closeTabs } from "../bench/close-tabs"
 import { TabIcon, titleOf } from "../bench/look"
 import { paramOf } from "../bench/tab-menu"
-import { useGlobalHref } from "../bench/use-global"
+import { useGlobalHref } from "../bench/global-tabs"
 import { useTaskActions } from "../bench/use-tasks"
 
 type Head = Pick<RunningGroup, "place" | "session" | "tabs"> & {
@@ -240,7 +240,10 @@ function TaskRow({ part, sessionId, task, chat, agent, isStopping, onStopping }:
         kind === "agent" && !workflow ? (
           <AgentIcon agent={agent} size="row" />
         ) : (
-          <Sticker kind={workflow ? "workflow" : kind === "command" ? "terminal" : "gear"} size="row" />
+          <Sticker
+            kind={workflow ? "workflow" : kind === "command" ? "terminal" : kind === "server" ? "globe" : "gear"}
+            size="row"
+          />
         )
       }
       name={title}
@@ -317,6 +320,8 @@ const samples = {
 const KINDS: Record<BenchTab["kind"], string> = {
   blank: "Tab",
   details: "Details",
+  plan: "Plan",
+  subagent: "Subagent",
   file: "File",
   disk: "Files",
   files: "Files",

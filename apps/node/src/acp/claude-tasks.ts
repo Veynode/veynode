@@ -54,10 +54,15 @@ type Unlisted = {
   onTurns: (turns: number) => void;
   /** All commands of Codex that run now. `ended`: the one that is over since the last time, and how that went. */
   onShells: (shells: BackgroundTask[], ended?: { id: string; status: string }) => void;
+  /**
+   * The agent says its whole list by itself. Claude Code does, and its adapter calls its commands shells too: taken for
+   * those of Codex, they would be all that runs, and its agents and workflows would be over.
+   */
+  listsItsTasks?: boolean;
 };
 
 /** Leaves out the adapter's updates on tasks. */
-export function withoutTaskUpdates({ onTurns, onShells }: Unlisted) {
+export function withoutTaskUpdates({ onTurns, onShells, listsItsTasks }: Unlisted) {
   const turns = new Set<string>();
   const shells = new Map<string, BackgroundTask>();
   return new TransformStream<AnyMessage, AnyMessage>({
@@ -67,6 +72,7 @@ export function withoutTaskUpdates({ onTurns, onShells }: Unlisted) {
       const { asyncTaskId: id = "", taskType, state = "", name, canStop = false } = update ?? {};
       if (taskType === "turn") onTurns(turns.add(id).size);
       else if (taskType === "shell") {
+        if (listsItsTasks) return;
         shells.set(id, { id, title: name || "Command", kind: "command", canStop });
         onShells([...shells.values()]);
       } else if (!ENDED.has(state)) return;

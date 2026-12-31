@@ -11,6 +11,7 @@ const keyOf = (sessionId: string, path: string) => `${sessionId}:${path}`
 export const usePointed = (sessionId: string, path: string) => useAtomValue(pointedAtom).get(keyOf(sessionId, path))
 
 let presses = 0
+const nextPress = () => ++presses
 
 /** Points at lines of a file in its tab. Without lines it is opened otherwise, and none are pointed at any more. */
 export function usePoint() {
@@ -21,7 +22,7 @@ export function usePoint() {
         const key = keyOf(sessionId, path)
         if (!lines && !before.has(key)) return before
         const now = new Map(before)
-        if (lines) now.set(key, { press: ++presses, first: lines[0], last: lines[1] })
+        if (lines) now.set(key, { press: nextPress(), first: lines[0], last: lines[1] })
         else now.delete(key)
         return now
       }),

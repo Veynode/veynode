@@ -1,11 +1,13 @@
-import { type AppHost, appKey, type ChatApp, type Timeline } from "@veynode/chat/log"
+import { AppHost, appKey, type ChatApp, type Timeline } from "@veynode/chat/log"
 import { AppsContext } from "@veynode/chat"
-import { usePage } from "@veynode/navigation/react"
+import { useMode, usePage, useStackState } from "@veynode/navigation/react"
 import type { BenchTab } from "@veynode/protocol"
 import { atom, useAtom, useSetAtom } from "jotai"
 import { use, useEffect, useLayoutEffect, useState } from "react"
 
-import { useOfSession, usePlace } from "../../../data/node"
+import { usePlace } from "../../../data/node"
+import { useOfSession } from "../../../data/use-session"
+import { isBench } from "../../../navigation"
 import { useBenchTabs } from "../use-tabs"
 import { useLeaving } from "./app-in-talk"
 import { useAtWork } from "./use-at-work"
@@ -30,11 +32,20 @@ export function useBringBack(sessionId: string): (() => void) | undefined {
   return () => setAway((all) => ({ ...all, [sessionId]: undefined }))
 }
 
+/** Whether the bench is open beside the talk and has this tab: it is looked at there, also while another is in front. */
+export function useIsInBench(sessionId: string, tabId: string | undefined): boolean {
+  const wide = useMode() !== "stack"
+  const { stack } = useStackState()
+  const isThere = useOfSession(sessionId, ({ state }) => state.bench.tabs.some(({ id }) => id === tabId))
+  return wide && isThere && stack.some(isBench)
+}
+
 /** How long the last picture stays once the agent is done. */
 const STAYS_MS = 4000
 
 /**
- * What the agent uses now, for the window over the talk: one thing at a time, and nothing while its tab is seen. An App
+ * What the agent uses now, for the window over the talk: one thing at a time, and nothing while its tab is seen, or is
+ * in the bench that is open. An App
  * is there only if it goes on by itself, such as a simulator: a chart belongs to its answer.
  */
 export function useFloating(sessionId: string, timeline: Timeline | undefined) {
@@ -72,7 +83,9 @@ export function useFloating(sessionId: string, timeline: Timeline | undefined) {
   }, [isOver, isTurnOver, away, sessionId, setAway])
 
   const { panes } = useBenchTabs(sessionId)
-  const isBeside = useLeaving(panes.some(({ front }) => front !== undefined && front.id === last?.tab.id))
+  const isInBench = useIsInBench(sessionId, last?.tab.id)
+  // A phone shows one page: there it is only the one in front.
+  const isBeside = useLeaving(panes.some(({ front }) => front !== undefined && front.id === last?.tab.id) || isInBench)
   // A page that is still built out of sight has no time for it.
   const [seen, setSeen] = useState(active)
   if (active && !seen) setSeen(true)
@@ -91,7 +104,7 @@ export function useFloating(sessionId: string, timeline: Timeline | undefined) {
   }, [sessionId, tabId, setFloating])
 
   let what: Floated | undefined
-  if (shown?.app) what = { kind: "app", tab: shown.tab, app: shown.app, host: apps.host(sessionId, shown.app) }
+  if (shown?.app) what = { kind: "app", tab: shown.tab, app: shown.app, host: apps.host(AppHost, sessionId, shown.app) }
   else if (shown) what = { kind: "picture", tab: shown.tab as WatchedTab }
   const leaves: Leaves = isBeside ? "opened" : away === "edge" ? "edge" : "done"
   return { what, isUsed: !isOver, isAtEdge: away === "edge", leaves, put }

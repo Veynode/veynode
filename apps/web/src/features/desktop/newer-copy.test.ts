@@ -31,3 +31,19 @@ test("what was just copied there is newer, also before the news of it", () => {
   copy.leaves()
   expect(copy.isHere("new")).toBe(true)
 })
+
+test("a paste does not give something older than a picture here, but what was copied there after it", () => {
+  const copy = new NewerCopy()
+  expect(copy.isStuck("image/png:10")).toBe(true)
+  expect(copy.isStuck("image/png:10")).toBe(true)
+  copy.copied()
+  expect(copy.isStuck("image/png:10")).toBe(false)
+  copy.leaves()
+  expect(copy.isStuck("image/png:10")).toBe(false)
+  // Another one, copied here since.
+  expect(copy.isStuck("image/png:20")).toBe(true)
+  // Text goes its own way, and so does an empty clipboard.
+  expect(copy.isStuck("")).toBe(false)
+  copy.copies()
+  expect(copy.isStuck("image/png:20")).toBe(false)
+})

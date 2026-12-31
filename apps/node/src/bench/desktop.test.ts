@@ -424,3 +424,55 @@ test("the mouse of a page is free again once its files are dropped, while the ap
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("a locked Windows shows its lock screen, and locking or unlocking takes the other engine", async () => {
+  const home = mkdtempSync(join(tmpdir(), "veynode-desktop-"));
+  const engine = join(home, "engine");
+  writeFileSync(
+    engine,
+    `#!${process.execPath}
+    Bun.serve({
+      hostname: "127.0.0.1",
+      port: Number(process.argv[process.argv.indexOf("--port") + 1]),
+      fetch: (request, server) => (server.upgrade(request) ? undefined : new Response("")),
+      websocket: { open: (socket) => void socket.send(Buffer.from("ordinary")), message() {} },
+    });`,
+    { mode: 0o755 },
+  );
+  let isLocked = true;
+  // What the service would start.
+  const start = () => {
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: (request, server) => (server.upgrade(request) ? undefined : new Response("")),
+      websocket: { open: (socket) => void socket.send(Buffer.from("lock screen")), message() {} },
+    });
+    const exited = Promise.withResolvers<void>();
+    const kill = () => void server.stop(true).then(exited.resolve);
+    return { port: Promise.resolve(server.port!), kill, exited: exited.promise };
+  };
+  const unlock = { isOn: true, isLocked: () => isLocked, start, state: () => null, set: async () => {} };
+  const desktop = new Desktop(home, () => engine, undefined, { hands: [], unlock });
+  const open = async () => {
+    const closed = Promise.withResolvers<boolean>();
+    const said = Promise.withResolvers<string>();
+    const send = (message: Uint8Array) => said.resolve(new TextDecoder().decode(message));
+    await desktop.watch(false, { send, closed: closed.resolve }).opened;
+    return { said, closed: closed.promise };
+  };
+  try {
+    const locked = await open();
+    expect(await locked.said.promise).toBe("lock screen");
+    isLocked = false;
+    // Not taken over by anybody: the page asks again.
+    expect(await locked.closed).toBe(false);
+    expect(await (await open()).said.promise).toBe("ordinary");
+    // Asked before the node has looked by itself: not the engine of before.
+    isLocked = true;
+    expect(await (await open()).said.promise).toBe("lock screen");
+  } finally {
+    desktop.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});

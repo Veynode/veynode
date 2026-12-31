@@ -16,6 +16,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef,
 
 import { useCloseRequest } from "../hooks/use-close-request"
 import { Button } from "./button"
+import { IconSwap } from "./icon-swap"
 import { fileOfPicture, pngOfPicture } from "./picture-file"
 import { PictureMarks } from "./picture-marks"
 import { PictureStage } from "./picture-stage"
@@ -47,10 +48,13 @@ export type PictureViewerProps = {
   onTurn?: ((id: string) => void) | undefined
   /** The picture on the page: this one comes from there and goes back to it. */
   thumbOf: (id: string) => HTMLImageElement | null | undefined
-  /** Takes the picture as a file, to go with the next words. `from`: where it is on the screen. Then the viewer closes. */
-  onAdd?: ((file: File, from: DOMRect) => Promise<void>) | undefined
+  /**
+   * Takes the picture as a file, to go with the next words. `from`: where it is on the screen. Then the viewer closes.
+   * True: a copy flies from there, so the picture does not go back to its place as well.
+   */
+  onAdd?: ((file: File, from: DOMRect) => Promise<boolean | void>) | undefined
   /** Takes one that the person drew on. `word`: on the button for it. Then the viewer closes. */
-  marked?: { word: string; take: (file: File, id: string, from: DOMRect) => Promise<void> } | undefined
+  marked?: { word: string; take: (file: File, id: string, from: DOMRect) => Promise<boolean | void> } | undefined
   /** In place of a picture that is not there. */
   empty?: ReactNode
   /** The person closes it. It is already on its way then. */
@@ -74,7 +78,10 @@ export function PictureViewer(props: PictureViewerProps) {
   const scale = useRef<HTMLSpanElement>(null)
   const stage = useRef<PictureStage | null>(null)
   const now = useRef(props)
-  now.current = props
+  // The first of the layout effects: the others find these.
+  useLayoutEffect(() => {
+    now.current = props
+  })
   const [shown, setShown] = useState(first)
   const [closer, setCloser] = useState(false)
   const [left, setLeft] = useState(false)
@@ -136,8 +143,8 @@ export function PictureViewer(props: PictureViewerProps) {
     if (!closing && isLost) root.current?.focus({ preventScroll: true })
   })
 
-  const close = () => {
-    stage.current?.leave()
+  const close = (carried = false) => {
+    stage.current?.leave(carried)
     now.current.onClose()
   }
   const shares = sharesFile()
@@ -161,13 +168,12 @@ export function PictureViewer(props: PictureViewerProps) {
   /** Hands it on and closes. What went wrong is said, and the picture stays. */
   const give = async (
     make: (img: HTMLImageElement) => Promise<File>,
-    take: (file: File, from: DOMRect) => Promise<void>,
+    take: (file: File, from: DOMRect) => Promise<boolean | void>,
   ) => {
     const img = imgOf()
     if (!img) return
     try {
-      await take(await make(img), img.getBoundingClientRect())
-      close()
+      close((await take(await make(img), img.getBoundingClientRect())) === true)
     } catch {
       toast.error("The picture could not be added", { sticker: "picture" })
     }
@@ -252,7 +258,7 @@ export function PictureViewer(props: PictureViewerProps) {
         )}
       </div>
       <div ref={bar} data-slot="picture-bar">
-        <Button variant="ghost" size="icon-lg" aria-label="Close" onClick={close}>
+        <Button variant="ghost" size="icon-lg" aria-label="Close" onClick={() => close()}>
           <XIcon />
         </Button>
         <span aria-live="polite" className="text-sm font-medium tabular-nums">
@@ -278,7 +284,7 @@ export function PictureViewer(props: PictureViewerProps) {
                 disabled={!isHere}
                 onClick={copyPicture}
               >
-                {copied ? <CheckIcon /> : <CopyIcon />}
+                <IconSwap shown={copied ? "done" : "copy"} icons={{ copy: <CopyIcon />, done: <CheckIcon /> }} />
               </Button>
             )}
             <Button

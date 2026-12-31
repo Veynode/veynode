@@ -1,5 +1,5 @@
 import { type QueryClient, queryOptions, useQueryClient } from "@tanstack/react-query"
-import { BROWSES_SINCE, type DiskFolder, type DiskFound, type DiskPlaces } from "@veynode/protocol"
+import { BROWSES_SINCE, type DiskFolder, type DiskFound, type DiskPlaces, TRASH_SINCE } from "@veynode/protocol"
 import { useEffect, useState } from "react"
 
 import { type Place, placeKey } from "../../../data/nodes"
@@ -16,6 +16,19 @@ export const placesQuery = (place: Place) =>
       return (await place.node.request("disk/places", { known: before?.version })) ?? before!
     },
     enabled: canBrowse(place),
+  })
+
+/** Whether the Trash of that computer can be looked into. */
+export const canSeeTrash = (place: Place): boolean => canBrowse(place) && place.view.protocol >= TRASH_SINCE
+
+export const trashQuery = (place: Place) =>
+  queryOptions({
+    queryKey: ["disk-trash", placeKey(place)],
+    queryFn: () => place.node.request("disk/trashed", {}),
+    enabled: canSeeTrash(place),
+    // Other programs throw things away too.
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   })
 
 /** Where the disks of a computer begin, as far as a page with files knows them by now. */

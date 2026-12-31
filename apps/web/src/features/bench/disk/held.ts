@@ -10,10 +10,10 @@ import { type Held, OUTSIDE, type Spot } from "./where"
 
 export type Target = { spot: Spot } | { chat: string }
 /**
- * What is held. `folders`: those of its paths that are one. `tab`: where it was taken from. `isDrawn`: the browser or the
+ * What is held. `folders`: those of its paths that are one. `isDrawn`: the browser or the
  * system draws it, and the page still has to hear what is dragged through it.
  */
-export type Files = { held: Held; folders: string[]; tab?: string | undefined; isDrawn?: true }
+export type Files = { held: Held; folders: string[]; isDrawn?: true }
 /** What is under the files that are held. `can`: false says only why not. */
 type Over = {
   key: string
@@ -310,7 +310,7 @@ let out: { files: Files; end: () => void } | undefined
 function handOver(files: Files, end: () => void, missed: () => void): void {
   const mine = { files, end }
   out = mine
-  dragOut(files.held, files.folders, files.tab)
+  dragOut(files.held, files.folders)
     .then(
       (isLifted) => (isLifted ? end() : missed()),
       (error: Error) => {

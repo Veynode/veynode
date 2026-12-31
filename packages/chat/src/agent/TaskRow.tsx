@@ -43,7 +43,11 @@ export function TaskRow({
         ) : kind === "agent" ? (
           agentIcon
         ) : (
-          <Sticker kind={workflow ? "workflow" : kind === "command" ? "terminal" : "gear"} size={24} flat={false} />
+          <Sticker
+            kind={workflow ? "workflow" : kind === "command" ? "terminal" : kind === "server" ? "globe" : "gear"}
+            size={24}
+            flat={false}
+          />
         )}
       </span>
       <div>
@@ -71,7 +75,8 @@ export function TaskRow({
           Stop
         </Button>
       ) : (
-        <StateMark state={state} />
+        // That it runs is said by its line, which counts the time: nothing turns for it.
+        state !== "running" && <StateMark state={state} />
       )}
     </div>
   )

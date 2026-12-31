@@ -15,6 +15,7 @@ import {
   type Params,
   type ComputerForm,
   type MacModel,
+  distinctNames,
   parseRequest,
   OLDEST_PROTOCOL,
   PROTOCOL_VERSION,
@@ -75,13 +76,14 @@ import { FileAnswers } from "./server/answers/files";
 import { screenAnswers } from "./server/answers/screens";
 import { sessionAnswers } from "./server/answers/sessions";
 import { type Browser, send, type Socket, SYSTEM } from "./server/socket";
+import { isDeed, isPageAsked } from "./server/deeds";
 import { Copying } from "./server/copying";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { dial } from "./server/dial";
 import { giveLocalhost, Localhosts } from "./server/localhosts";
-import { Notices } from "./server/notices";
+import { fromComputer, Notices } from "./server/notices";
 import { type NoticeProgram, SystemNotices } from "./server/system-notices";
-import { isPushService, MOST_PUSHED, pushed, pushTo } from "./server/push";
+import { isPushService, MOST_PUSHED, Outbox, pushed } from "./server/push";
 import { GivingProjects } from "./server/giving-projects";
 import { Moving } from "./server/moving";
 import { type Machine, SettingUp } from "./server/setting-up";
@@ -191,12 +193,16 @@ const ONLY_HERE = /^(account|window)\/|^server\/sign_in$|^disk\/drag_/;
 
 /** This often the gateway hears that this computer is there. It connects none that did not say so for a day. */
 const CONFIRM_MS = 12 * 3600_000;
+/** How often it is looked for servers that agents have left listening. */
+const SERVERS_MS = 10_000;
 
 /** No update by itself this shortly before a prompt that the person chose a time for. */
 const DUE_MS = 15 * 60_000;
 
 /** What comes just before or after the answer to one of these belongs to it. */
-const IN_ORDER = /^session\/(open|later|picture)$/;
+const IN_ORDER = /^session\/(open|later)$/;
+/** These send bytes just before their answer. To another computer both go together, so that the rest may overtake them. */
+const WITH_BYTES = /^(file\/part|disk\/piece|session\/picture)$/;
 const LONG = 32 * 1024;
 /** So much of what came of a scheduled task its page shows. The chat has all of it. */
 const MOST_READ = 50_000;
@@ -471,6 +477,7 @@ export function serve(options: ServerOptions) {
     (sessionId) => sessions.find(sessionId)?.written,
   );
   const systemNotices = new SystemNotices(options.noticeProgram, (notice) => options.web.notify(notice));
+  const outbox = new Outbox(pushes);
   // Before the sessions: they may say something as soon as they are read.
   const notices = new Notices({
     pages: () => [...sockets].map(({ data }) => data),
@@ -487,18 +494,26 @@ export function serve(options: ServerOptions) {
     tell: sendNotice,
     mark: (sessionId, unseen) => sessions.withAgent(sessionId).setUnseen(unseen),
   });
-  function sendNotice(notice: Notice, isDone: boolean): void {
+  /** Those whose words name this computer already. */
+  const namesThis = new WeakSet<Notice>();
+  const naming = (notice: Notice) => (namesThis.add(notice), notice);
+  /** As other devices get it. Set once the account's computers are known: a task may fail before that. */
+  let fromHere = (notice: Notice) => notice;
+  function sendNotice(notice: Notice, isDone: boolean, isSo?: () => boolean): void {
+    const away = fromHere(notice);
     for (const socket of sockets) {
       const { notices: wants } = socket.data;
-      if (wants && (wants.done || !isDone)) send(socket, { event: "notice", notice });
+      if (wants && (wants.done || !isDone)) send(socket, { event: "notice", notice: away });
     }
     const { window } = pushes;
     if (window && (window.done || !isDone))
       systemNotices.show(notice).catch((error: Error) => console.error(`No notification: ${error.message}`));
     for (const browser of pushes.all()) {
       if (!mayHear(browser) || (isDone && !browser.done)) continue;
-      const text = pushed(notice, browser.push.app);
-      if (Buffer.byteLength(text) <= MOST_PUSHED) void pushTo(pushes, browser, text, notice.task ?? notice.sessionId);
+      // Without a device it is a browser on this computer.
+      const text = pushed(browser.device === undefined ? notice : away, browser.push.app);
+      if (Buffer.byteLength(text) <= MOST_PUSHED)
+        void outbox.send(browser, text, notice.task ?? notice.sessionId, isSo);
     }
   }
 
@@ -626,12 +641,15 @@ export function serve(options: ServerOptions) {
     isOnline: (id) => devices.list().some((one) => one.id === id && one.online),
     stayAwake: (id, why) => awake.set(`move ${id}`, why === "works", why === "asks"),
     onGone: (id, taken, computer, changed) =>
-      notices.gone(id, {
-        ...{ sessionId: taken.id, title: taken.title },
-        body: changed
-          ? `Goes on at ${computer} now, without what has changed in its folder on ${name()} since.`
-          : `Goes on at ${computer} now. You can close ${name()}.`,
-      }),
+      notices.gone(
+        id,
+        naming({
+          ...{ sessionId: taken.id, title: taken.title },
+          body: changed
+            ? `Goes on at ${computer} now, without what has changed in its folder on ${name()} since.`
+            : `Goes on at ${computer} now. You can close ${name()}.`,
+        }),
+      ),
   });
 
   const giving = new GivingProjects(store.home, (id, atWork) => awake.set(`gives ${id}`, atWork));
@@ -662,7 +680,7 @@ export function serve(options: ServerOptions) {
         : isFixable
           ? `${project} is on ${name()}, but its dependencies could not be installed.`
           : `${project} could not be set up on ${name()}.`;
-    notices.came(session.id, { sessionId: session.id, title: session.title || project, body });
+    notices.came(session.id, naming({ sessionId: session.id, title: session.title || project, body }));
   }
 
   sessions.adoptRuns((task) => scheduled.find(task) !== undefined);
@@ -701,6 +719,12 @@ export function serve(options: ServerOptions) {
     },
     onOff: confirm,
   });
+  fromHere = (notice) => {
+    const computers = devices.list();
+    if (computers.length === 0 || namesThis.has(notice)) return notice;
+    const [own] = distinctNames([{ id: devices.here, name: name() }, ...computers]);
+    return fromComputer(notice, own!);
+  };
   // As it was when the node stopped: one may have ended, or its chat be gone, without the other having heard.
   for (const { chat, setup } of sessions.settingUp()) {
     const { state } = chat;
@@ -737,11 +761,20 @@ export function serve(options: ServerOptions) {
       heard.catch((error: unknown) => console.warn("The devices of the account cannot be kept:", error));
     },
     confirm,
-    onUp: (isUp) => void devices.told(isUp),
+    onUp: (isUp) => {
+      void devices.told(isUp);
+      // What the network did not let out meanwhile.
+      if (isUp) void outbox.again();
+    },
   });
   line.keep(options.account.now());
   confirm();
   const confirming = setInterval(confirm, CONFIRM_MS);
+  // Only while a page is there: it costs battery.
+  const lookForServers = () => {
+    if (sockets.size > 0) void sessions.lookForServers().catch((error: unknown) => console.warn(error));
+  };
+  const lookingForServers = setInterval(lookForServers, SERVERS_MS);
 
   const pages = options.web;
   const signInTabs = new SignInTabs(servers, sessions.global.bench, {
@@ -896,6 +929,7 @@ export function serve(options: ServerOptions) {
     "app/call": ({ sessionId, appId, tool, arguments: args, ...how }) =>
       sessions.get(sessionId).apps.call(appId, tool, args, how),
     "app/read": (params) => sessions.get(params.sessionId).apps.read(params.appId, params.uri),
+    "app/write": ({ sessionId, ...file }) => sessions.get(sessionId).apps.write(file),
     "app/file": async ({ sessionId, appId, uri }) => ({ path: await sessions.get(sessionId).apps.file(appId, uri) }),
     "app/note": (params) => {
       sessions.get(params.sessionId).apps.note(params.appId, params.text, params.pressed);
@@ -1131,11 +1165,15 @@ export function serve(options: ServerOptions) {
   async function answer<M extends Method>(method: M, params: Params<M>, socket: Socket): Promise<Results[M]> {
     if (socket.data.remote && ONLY_HERE.test(method))
       throw new Error("Only Veynode on that computer itself can do this");
-    return await answers[method](params, socket);
+    const result = await answers[method](params, socket);
+    if (socket.data.remote && isDeed(method, params, result)) awake.used();
+    return result;
   }
 
   function begin(socket: Socket): void {
     sockets.add(socket);
+    // It hears of them in a moment.
+    queueMicrotask(lookForServers);
     send(socket, {
       event: "hello",
       protocol: PROTOCOL_VERSION,
@@ -1175,19 +1213,30 @@ export function serve(options: ServerOptions) {
     // Without an answer the page asks the next node. An answer would say that it was done.
     if (isStopping) return;
     if (typeof message !== "string") {
-      if (socket.data.tunnel) return socket.data.tunnel.hear(message);
+      if (socket.data.tunnel) {
+        if (isPageAsked(message)) awake.used();
+        return socket.data.tunnel.hear(message);
+      }
       if (message.length < 4) return socket.close(1007, "Not a channel's message");
       const { channel, payload } = readFrame(message);
       updates?.used();
       // One that was closed a moment ago may still get some.
-      return socket.data.channels.get(channel)?.type(payload);
+      const watching = socket.data.channels.get(channel);
+      if (socket.data.remote && watching?.isDeed?.(payload)) awake.used();
+      return watching?.type(payload);
     }
     let id: number | undefined;
     try {
       const request = parseRequest(message);
       id = request.id;
-      const said = JSON.stringify({ id, result: await answer(request.method, request.params, socket) });
-      if (socket.aside && said.length > LONG && !IN_ORDER.test(request.method)) socket.aside(said);
+      const bytes: (string | Uint8Array)[] = [];
+      const to =
+        socket.aside && WITH_BYTES.test(request.method)
+          ? { ...socket, send: (data: string | Uint8Array) => bytes.push(data) }
+          : socket;
+      const said = JSON.stringify({ id, result: await answer(request.method, request.params, to) });
+      const isAside = bytes.length > 0 || (said.length > LONG && !IN_ORDER.test(request.method));
+      if (socket.aside && isAside) socket.aside(...bytes, said);
       else socket.send(said);
     } catch (error) {
       if (error instanceof InvalidRequest) id = error.id;
@@ -1211,7 +1260,11 @@ export function serve(options: ServerOptions) {
     notices.look();
   }
 
-  function serveRemote(stream: Stream, remote: NonNullable<Browser["remote"]>, aside: (message: string) => void): void {
+  function serveRemote(
+    stream: Stream,
+    remote: NonNullable<Browser["remote"]>,
+    aside: NonNullable<Socket["aside"]>,
+  ): void {
     const socket: Socket = {
       data: { open: new Map(), paused: new Set(), channels: new Map(), remote, icons: new Map() },
       send: stream.send,
@@ -1240,6 +1293,7 @@ export function serve(options: ServerOptions) {
       config.close();
       drafts.close();
       notices.stop();
+      outbox.stop();
       mover.close();
       setting.close();
       giving.close();
@@ -1261,6 +1315,7 @@ export function serve(options: ServerOptions) {
       await pages.stop();
       await computer.close();
       clearInterval(confirming);
+      clearInterval(lookingForServers);
       line.keep(undefined);
       others.stop();
       localhosts.stop();

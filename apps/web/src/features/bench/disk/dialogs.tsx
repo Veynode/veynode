@@ -30,6 +30,7 @@ import { RenameForm } from "../../../shell/RenameForm"
 import { useFocusesUnasked } from "../../../shell/keys-free"
 import { tell } from "../../../shell/tell"
 import { useRowChoice } from "../../../shell/use-row-choice"
+import { useSettled } from "../../../shell/use-settled"
 import { openListAt } from "../left"
 import { homely } from "../../../shell/homely"
 import { splitPath } from "../paths"
@@ -171,10 +172,10 @@ export const SameNamesDialog: OverlayComponent = ({ close }) => {
   const put = usePut()
   // After a reload nobody holds the files any more.
   if (!asked) return <Title>Nothing was copied. Drag the files once more</Title>
-  const { held, to, names, tab } = asked
+  const { held, to, names } = asked
   const answer = (same: SameName) => {
     close()
-    void put(held, to, tab, same)
+    void put(held, to, same)
   }
   const [first = ""] = names
   return (
@@ -246,7 +247,7 @@ function SendTo({
   const focuses = useFocusesUnasked()
   const [text, setText] = useState("")
   const [{ names }, choose] = useChosen(tab, `${spot.on} ${spot.path}`)
-  const { entries } = useListed(place, spot.path)
+  const { entries } = useListed(place, spot.path, tab)
   const put = usePut()
   if (names.length === 0) return <Title>Nothing is chosen</Title>
   const tops = topsOf(names)
@@ -262,7 +263,7 @@ function SendTo({
     choose({ names: [] })
     go()
   }
-  const to = (there: Place, path: string) => done(() => void put(held, { on: placeKey(there), path }, tab))
+  const to = (there: Place, path: string) => done(() => void put(held, { on: placeKey(there), path }))
   const takes = (there: Place) => whyNot(place, there) === undefined
   const { sessionId } = tabIn(tab)
   const words = wordsIn(text)
@@ -312,7 +313,7 @@ function SendTo({
               icon={<AgentIcon agent={own.agent} size="row" />}
               name="This chat"
               detail={own.title}
-              onClick={done(() => give(held, own.id, tab))}
+              onClick={done(() => give(held, own.id))}
             />
           </Actions>
         )}
@@ -351,7 +352,7 @@ function SendTo({
                 icon={<AgentIcon agent={agent} size="row" />}
                 name={title}
                 detail={nodes.of(id).name}
-                onClick={done(() => give(held, id, tab))}
+                onClick={done(() => give(held, id))}
               />
             ))}
           </Group>
@@ -396,7 +397,8 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
   const phone = useMode() === "stack"
   const { tab, spot } = aboutIn(overlay.param)
   const [text, setText] = useState("")
-  const wanted = text.trim()
+  const typed = text.trim()
+  const wanted = useSettled(typed)
   const { able, found: others, isLooking: isElsewhere, failed, cut, more } = useFoundFiles(places, wanted)
   const { sessionId, tabId } = tabIn(tab)
   const own = nodes.of(sessionId)
@@ -409,7 +411,7 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
     placeholderData: keepPreviousData,
   })
   const ofChat = wanted === "" ? [] : (inChat.data?.paths ?? [])
-  const isLooking = isElsewhere || inChat.isFetching
+  const isLooking = isElsewhere || inChat.isFetching || wanted !== typed
   const { near, far } = byNearness(
     [
       ...ofChat.map((name): FoundFile => {
@@ -445,7 +447,7 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
       const one = found.find((row) => row.id === id)
       // What was found for the words before is still there for a moment.
       const path = folded(one?.path ?? "")
-      if (one && wordsIn(folded(wanted)).every((word) => path.includes(word))) go(one.place, one.path, one.folder)
+      if (one && wordsIn(folded(typed)).every((word) => path.includes(word))) go(one.place, one.path, one.folder)
     },
   )
   return (
@@ -596,7 +598,7 @@ export const DiskSeveralDialog: OverlayComponent = ({ overlay }) => {
 
 function AboutSeveral({ tab, spot, place }: { tab: string; spot: Spot; place: Place }) {
   const [{ names }] = useChosen(tab, `${spot.on} ${spot.path}`)
-  const { entries } = useListed(place, spot.path)
+  const { entries } = useListed(place, spot.path, tab)
   const tops = new Set(topsOf(names))
   const chosen = entries.filter(({ name }) => tops.has(name))
   const all = useQueries({ queries: chosen.map(({ name }) => aboutQuery(place, childOf(spot.path, name))) })

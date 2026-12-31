@@ -7,21 +7,21 @@ import { isPlaceHeld, type Place, placeKey, showsDesktop } from "../../data/node
 import { screenQuery } from "../../data/queries"
 import { ComputerIcon, useComputerPaint } from "../../shell/ComputerIcon"
 import { stateOf } from "../../shell/reach"
-import { useScreenTab } from "./use-global"
+import { useScreenTab } from "./global-tabs"
 import "./computers.css"
 
 /**
  * Every computer with what its screen shows, side by side: on Overview, and in the list of a phone. Those that are away
- * come last, and `children` after them.
+ * come last, and `children` after them. `marked`: each name has the computer's icon before it.
  */
-export function Computers({ places, children }: { places: Place[]; children?: ReactNode }) {
+export function Computers({ places, marked, children }: { places: Place[]; marked?: boolean; children?: ReactNode }) {
   const isAway = (place: Place) => Number(!isPlaceHeld(place) && place.view.status !== "connecting")
   return (
     <ul data-slot="computers" aria-label="Computers">
       {places
         .toSorted((a, b) => isAway(a) - isAway(b))
         .map((place) => (
-          <Computer key={placeKey(place)} place={place} />
+          <Computer key={placeKey(place)} place={place} marked={marked} />
         ))}
       {children}
     </ul>
@@ -29,12 +29,13 @@ export function Computers({ places, children }: { places: Place[]; children?: Re
 }
 
 /** Its picture leads to its screen, a tab of Global. Without one, as of the computer the person sits at, its icon is there. */
-function Computer({ place }: { place: Place }) {
+function Computer({ place, marked }: { place: Place; marked: boolean | undefined }) {
   const tab = useScreenTab(place)
   const { data, isError } = useQuery(screenQuery(place, usePage().active))
   const { name, view } = place
   const online = isPlaceHeld(place)
   const coming = view.status === "connecting"
+  const state = coming ? "Connecting" : stateOf(place)
   const picture = online && !isError ? data : undefined
   const paint = useComputerPaint(place)
   const screen = picture ? (
@@ -66,8 +67,12 @@ function Computer({ place }: { place: Place }) {
           {tab.isOpening && <Spinner />}
         </button>
       )}
-      <span data-part="name">{name}</span>
-      <span data-part="status">{coming ? "Connecting" : stateOf(place)}</span>
+      <span data-part="name">
+        {marked && <ComputerIcon place={place} size={18} />}
+        <span>{name}</span>
+      </span>
+      {/* That all is well goes without saying. The line stays, so that nothing moves when it is not. */}
+      <span data-part="status">{state === "Connected" ? "" : state}</span>
     </li>
   )
 }

@@ -21,11 +21,11 @@ import {
   FolderIcon,
   HardDriveIcon,
   MonitorIcon,
-  Trash2Icon,
 } from "lucide-react"
 import { type ReactNode, useEffect, useRef } from "react"
 
 import { useNodes } from "../../../data/node"
+import { useAppNavigator } from "../../../navigation"
 import { isPlaceHeld, type Place, placeKey } from "../../../data/nodes"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { Divider } from "../../../shell/Divider"
@@ -34,10 +34,11 @@ import { tell } from "../../../shell/tell"
 import { useOneStop } from "../../../shell/use-one-stop"
 import { useFollowed } from "../queries"
 import { dropsAt, heldFromAtom, isHeldAtom, type Taker, takesAt } from "./held"
-import { canBrowse, placesQuery } from "./queries"
+import { canActOn, setFavorite } from "./file-actions"
+import { canBrowse, canSeeTrash, placesQuery } from "./queries"
 import { PLACES, placesWideAtom } from "./shown"
 import { placeOf, toTrash } from "./transfer"
-import { homeOf, nameOf, recentFolders, type Spot } from "./where"
+import { homeOf, isInTrash, nameOf, recentFolders, type Spot } from "./where"
 
 const MOST_PROJECTS = 6
 
@@ -56,11 +57,19 @@ export function useProjects(most = MOST_PROJECTS): Folder[] {
   return recentFolders(chats, homeOf, most).map(({ on, path }) => ({ place: on, path }))
 }
 
+/** The folders the person keeps at hand, of every computer that can show them. */
+function useFavorites(): Folder[] {
+  const { places } = useNodes()
+  return places.filter(canActOn).flatMap((place) => place.view.config.favorites.map((path) => ({ place, path })))
+}
+
 /** Once opened a computer stays so, in every tab: no row moves away from under the pointer. */
 const openedAtom = atom<readonly string[]>([])
 
 /** Where the window is narrow the folder comes first. */
-const widthOf = (px: number) => `min(${px}px, max(${PLACES.least}px, 100% - ${PLACES.rest}px))`
+// `--places-side` is what a side of the screen takes of the list beside that (disk.css).
+const widthOf = (px: number) =>
+  `calc(min(${px}px, max(${PLACES.least}px, 100% - ${PLACES.rest}px)) + var(--places-side, 0px))`
 
 /** Beside the folder: where the person may want to go, or drop something. */
 export function Places({
@@ -76,9 +85,12 @@ export function Places({
   opens: Opens
 }) {
   const { places } = useNodes()
+  const favorites = useFavorites()
   const others = useProjects().filter((one) => one.place !== project?.place || one.path !== project.path)
   const isHome = project && project.path === homeOf(project.place)
   const projects = project && !isHome && canBrowse(project.place) ? [project, ...others] : others
+  // Which computer a project is on is only said where they are not all on the same one.
+  const isMixed = new Set(projects.map(({ place }) => placeKey(place))).size > 1
   const [opened, setOpened] = useAtom(openedAtom)
   const current = at?.on
   useEffect(() => {
@@ -90,14 +102,42 @@ export function Places({
   const stop = useOneStop("y")
   const list = (
     <nav ref={nav} data-part="places" data-scrolls="" aria-label="Places" style={{ width: widthOf(wide) }} {...stop}>
+      {favorites.length > 0 && <h2>Favorites</h2>}
+      {favorites.map(({ place, path }) => (
+        <PlaceRow
+          key={`${placeKey(place)} ${path}`}
+          name={nameOf(path) || path}
+          detail={
+            places.length > 1 ? (
+              <span role="img" aria-label={place.name}>
+                <ComputerIcon place={place} size={16} />
+              </span>
+            ) : undefined
+          }
+          icon={<Sticker kind="folder" size={20} flat={false} />}
+          title={places.length > 1 ? `${path} on ${place.name}` : path}
+          isCurrent={isAt(place, path)}
+          drop={{ on: placeKey(place), path }}
+          to={{ place, path }}
+          onGo={onGo}
+          opens={opens}
+          onForget={() => setFavorite(place, path, false)}
+        />
+      ))}
       {projects.length > 0 && <h2>Projects</h2>}
       {projects.map(({ place, path }) => (
         <PlaceRow
           key={`${placeKey(place)} ${path}`}
           name={nameOf(path)}
-          detail={places.length > 1 ? place.name : undefined}
+          detail={
+            isMixed ? (
+              <span role="img" aria-label={place.name}>
+                <ComputerIcon place={place} size={16} />
+              </span>
+            ) : undefined
+          }
           icon={<Sticker kind="folder" size={20} flat={false} />}
-          title={path}
+          title={places.length > 1 ? `${path} on ${place.name}` : path}
           isCurrent={isAt(place, path)}
           drop={{ on: placeKey(place), path }}
           to={{ place, path }}
@@ -124,7 +164,7 @@ export function Places({
           </div>
         )
       })}
-      <TrashDrop />
+      <TrashRow at={at} onGo={onGo} opens={opens} />
     </nav>
   )
   return (
@@ -137,7 +177,9 @@ export function Places({
           const room = nav.current?.parentElement
           if (!nav.current || !room) return undefined
           const most = Math.min(PLACES.most, room.clientWidth - PLACES.rest)
-          return Math.round(Math.max(PLACES.least, Math.min(most, clientX - nav.current.getBoundingClientRect().left)))
+          const side = Number.parseFloat(getComputedStyle(nav.current).paddingLeft) - 8
+          const px = clientX - nav.current.getBoundingClientRect().left - side
+          return Math.round(Math.max(PLACES.least, Math.min(most, px)))
         }}
         onDraw={(px) => {
           if (nav.current) nav.current.style.width = widthOf(px)
@@ -197,9 +239,12 @@ function PlaceRow({
   to,
   onGo,
   opens,
+  onForget,
 }: {
+  /** Of a favorite: takes it from them. */
+  onForget?: () => void
   name: string
-  detail?: string | undefined
+  detail?: ReactNode
   icon: ReactNode
   title?: string
   isInside?: boolean
@@ -236,6 +281,7 @@ function PlaceRow({
       <DropdownMenuContent className="w-52">
         <DropdownMenuItem onClick={() => opens.inTab(to)}>Open in a new tab</DropdownMenuItem>
         {opens.beside && <DropdownMenuItem onClick={() => opens.beside?.(to)}>Open beside</DropdownMenuItem>}
+        {onForget && <DropdownMenuItem onClick={onForget}>Remove from Favorites</DropdownMenuItem>}
       </DropdownMenuContent>
     </ContextMenu>
   )
@@ -257,9 +303,10 @@ export function ComputerMenu({
   const { places } = useNodes()
   const { data } = useQuery(placesQuery(at))
   const disks = data?.disks ?? []
+  const favorites = useFavorites()
   const isThere = project && ((project.place === at && project.path === here) || project.path === homeOf(project.place))
   const back = isThere ? undefined : project
-  if (places.length < 2 && disks.length === 0 && !back) return null
+  if (places.length < 2 && disks.length === 0 && favorites.length === 0 && !back) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -276,7 +323,8 @@ export function ComputerMenu({
         <ComputerIcon place={at} size={20} />
         <ChevronDownIcon />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-52">
+      {/* As wide as the names: one of a computer stays on a line. */}
+      <DropdownMenuContent align="start" className="w-auto max-w-[min(20rem,var(--available-width))] min-w-52">
         {back && (
           <>
             <DropdownMenuItem onClick={() => onGo(back)}>
@@ -286,6 +334,13 @@ export function ComputerMenu({
             <DropdownMenuSeparator />
           </>
         )}
+        {favorites.map(({ place, path }) => (
+          <DropdownMenuItem key={`${placeKey(place)} ${path}`} onClick={() => onGo({ place, path })}>
+            <Sticker kind="folder" size={20} flat={false} />
+            <span className="min-w-0 truncate">{nameOf(path) || path}</span>
+          </DropdownMenuItem>
+        ))}
+        {favorites.length > 0 && <DropdownMenuSeparator />}
         <DropdownMenuRadioGroup value={placeKey(at)}>
           {places.map((place) => {
             const home = homeOf(place)
@@ -298,7 +353,7 @@ export function ComputerMenu({
                 onClick={() => home !== undefined && onGo({ place, path: home })}
               >
                 <ComputerIcon place={place} size={20} />
-                {place.name}
+                <span className="min-w-0 truncate">{place.name}</span>
               </DropdownMenuRadioItem>
             )
           })}
@@ -307,7 +362,7 @@ export function ComputerMenu({
         {disks.map(({ name, path }) => (
           <DropdownMenuItem key={path} onClick={() => onGo({ place: at, path })}>
             <HardDriveIcon />
-            {name}
+            <span className="min-w-0 truncate">{name}</span>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
@@ -333,13 +388,48 @@ const TRASH: Taker = {
   },
 }
 
-/** Only while files are held that can go there: nobody can look into it from here. */
+/**
+ * The Trash of the computer of the folder: it opens as a folder does, and held files go into it. Where the system has
+ * none that can be shown as a folder, a list says what is in it.
+ */
+function TrashRow({ at, onGo, opens }: { at: Spot | undefined; onGo: Go; opens: Opens }) {
+  const navigator = useAppNavigator()
+  const { places } = useNodes()
+  const from = useAtomValue(heldFromAtom)
+  const place = places.find((one) => placeKey(one) === (from ?? at?.on))
+  const { data } = useQuery({ ...placesQuery(place ?? places[0]!), ...(!place && { enabled: false }) })
+  if (!place || !(from !== undefined || canSeeTrash(place))) return null
+  const folder = data?.trash
+  const to = folder === undefined ? undefined : { place, path: folder }
+  return (
+    <button
+      type="button"
+      ref={(element) => takesAt(element, TRASH)}
+      data-part="place"
+      data-takes="trash"
+      tabIndex={-1}
+      aria-current={at && placeKey(place) === at.on && isInTrash(at.path) ? "location" : undefined}
+      onClick={(e) => {
+        if (!canSeeTrash(place)) return
+        if (to) ((isMac() ? e.metaKey : e.ctrlKey) ? opens.inTab : onGo)(to)
+        else navigator.openOverlay("disk-trash", { param: placeKey(place) })
+      }}
+      onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+      onAuxClick={(e) => e.button === 1 && to && opens.inTab(to)}
+    >
+      <Sticker kind="trash" size={20} flat={false} />
+      <span>Trash</span>
+    </button>
+  )
+}
+
+/** Over the files, only while some are held that can go there. */
 function TrashDrop() {
   const from = useAtomValue(heldFromAtom)
   if (from === undefined || !placeOf(from)) return null
   return (
     <div ref={(element) => takesAt(element, TRASH)} data-part="trash" data-takes="trash">
-      <Trash2Icon aria-hidden />
+      <Sticker kind="trash" size={20} flat={false} />
       Trash
     </div>
   )

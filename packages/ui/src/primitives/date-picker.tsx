@@ -81,6 +81,9 @@ export function TimePicker({ label, value, min, onChange }: MomentProps) {
         write={(hour) => (halves ? String(hour % 12 || 12) : twoDigits(hour))}
         onChoose={(hour) => onChange(notBefore(min, at(hour, minute)))}
       />
+      <span aria-hidden="true" className="text-muted-foreground">
+        :
+      </span>
       <Part
         label="Minute"
         value={minute}

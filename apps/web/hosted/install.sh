@@ -24,7 +24,8 @@ fail() {
 
 # Without --retry: with it the curl of macOS 27 (8.14.1) ends with 0 also when it has failed.
 get() {
-  curl -fL --connect-timeout 20 --speed-limit 1000 --speed-time 60 "$3" "$1" -o "$2" || fail "could not get $1"
+  curl -fL --connect-timeout 20 --speed-limit 1000 --speed-time 60 "$3" "$1" -o "$2" ||
+    fail "could not get $1. Where npm's registry cannot be reached, set VEYNODE_REGISTRY to a mirror of it"
 }
 
 sum_of() {

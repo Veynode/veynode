@@ -181,12 +181,12 @@ test("the air above a row goes by the one before it, once steps are one line", (
   const airOf = (items: TimelineItem[], more: object = {}) =>
     rowsOf({ seq: 1, running: false, items, ...more } as Timeline).map(({ above }) => above)
   const work = [item("t", { kind: "thought" }), tool("a"), tool("b")]
-  expect(airOf([prompt("1"), ...work, item("c"), tool("d"), item("e")])).toEqual([0, 8, 16, 16, 16])
+  expect(airOf([prompt("1"), ...work, item("c"), tool("d"), item("e")])).toEqual([0, 12, 16, 16, 16])
   // The next turn stands apart, by as much with the row at the end of an answer as without it.
-  expect(airOf([prompt("1"), item("a"), prompt("2"), tool("b"), prompt("3")])).toEqual([0, 20, 16, 8, 40])
+  expect(airOf([prompt("1"), item("a"), prompt("2"), tool("b"), prompt("3")])).toEqual([0, 20, 16, 12, 40])
   // The time above a prompt has some of that in it.
   expect(airOf([prompt("1"), item("a"), prompt("2", 2 * HOUR), tool("b"), prompt("3", 4 * HOUR)])).toEqual([
-    0, 20, 8, 8, 32,
+    0, 20, 8, 12, 32,
   ])
   // What is before the first one is not here.
   expect(airOf([item("a")], { earlier: { seq: 5, at: 0, running: true } })).toEqual([16])

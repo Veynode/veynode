@@ -1,18 +1,17 @@
-import { useMutation } from "@tanstack/react-query"
-import { type BenchTab, canMove } from "@veynode/protocol"
+import { type BenchTab } from "@veynode/protocol"
 import { useMode, useStackState } from "@veynode/navigation/react"
-import { atom, useAtom, useSetAtom } from "jotai"
-import { useCallback, useEffect } from "react"
+import { useAtom, useSetAtom } from "jotai"
+import { useEffect } from "react"
 
 import { useNodes } from "../../data/node"
 import type { Place } from "../../data/nodes"
-import { nodeMutation } from "../../data/queries"
 import { GLOBAL, isGlobal, useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
 import { tell } from "../../shell/tell"
 import { type Beside, putBeside } from "./beside"
 import { closeTabs } from "./close-tabs"
 import { writeInBlank } from "./blank-field"
+import { allOf, BLANK, blankAtom, type GlobalTab, isBlank, tabsOf, useBringGlobalTab, WHOLE } from "./global-tabs"
 import { nextTab, placeAmongAll, placeAmongOwn } from "./next-tab"
 import { keepRecent, recentOf, useRecent } from "./recent-tabs"
 import {
@@ -28,31 +27,11 @@ import {
   type Side,
   splitOff,
 } from "./split"
-import { isInGrid, paramOf, tabIn } from "./tab-menu"
+import { isInGrid, tabIn } from "./tab-menu"
 import { keepSplit, useSplit } from "./use-split"
-
-/** A tab that belongs to no chat. `key`: what the address says of it, and the overlays about it. */
-export type GlobalTab = { key: string; sessionId: string; tab: BenchTab }
-
-/** A page with nothing in it yet. Only this device has it, until it becomes something on one of the computers. */
-const BLANK: GlobalTab = { key: "new", sessionId: "", tab: { id: "new", kind: "blank" } }
-export const isBlank = (key: string | undefined): boolean => key === BLANK.key
-const blankAtom = atom(false)
-
-/** What the split of this page is kept as, among those of the chats, and which of its tabs were in front last. */
-export const WHOLE = "global"
 
 /** Where one was last closed. */
 let lastClosed: string | undefined
-
-const tabsOf = ({ view: { global } }: Place): GlobalTab[] =>
-  global?.bench.tabs
-    .filter(canMove)
-    .map((tab) => ({ key: paramOf(global.session.id, tab.id), sessionId: global.session.id, tab })) ?? []
-/** The tabs of all computers, those of one together. */
-const allOf = (places: Place[]) => places.flatMap(tabsOf)
-
-export const useGlobalCount = (): number => allOf(useNodes().places).length
 
 /** Those of `kept` whose computer has not said yet what it has. They have their pane again once it does. */
 function stillAway(kept: Arrangement | undefined, places: Place[]): string[] {
@@ -61,34 +40,6 @@ function stillAway(kept: Arrangement | undefined, places: Place[]): string[] {
   return panesOf(kept.layout)
     .flatMap(({ tabs }) => tabs)
     .filter((key) => !isBlank(key) && !said.includes(tabIn(key).sessionId))
-}
-
-/** The address of a tab, or of the page as it was last. */
-export function useGlobalHref(): (key?: string) => string {
-  const navigator = useAppNavigator()
-  return (key) => navigator.href(GLOBAL, {}, key === undefined ? undefined : { tab: key })
-}
-
-/**
- * Goes to a tab there. Called when the tab is asked for: what it gives goes there once the tab is known, but not if the
- * person has gone elsewhere meanwhile. It takes the place of a blank one.
- */
-export function useBringGlobalTab() {
-  const navigator = useAppNavigator()
-  const setBlank = useSetAtom(blankAtom)
-  return useCallback(
-    (sessionId: string) => {
-      const from = navigator.getState().stack.at(-1)?.key
-      return (tabId: string) => {
-        const { stack, search } = navigator.getState()
-        if (stack.at(-1)?.key !== from) return
-        const isHere = stack.some(isGlobal)
-        if (isHere && isBlank(new URLSearchParams(search).get("tab") ?? recentOf(WHOLE)[0])) setBlank(false)
-        navigator.to(GLOBAL, {}, { search: { tab: paramOf(sessionId, tabId) }, replace: isHere })
-      }
-    },
-    [navigator, setBlank],
-  )
 }
 
 /** Goes to the blank tab there, which is a new one unless there is one. */
@@ -101,26 +52,6 @@ export function useAddGlobalBlank() {
     if (isHere && isBlank(new URLSearchParams(search).get("tab") ?? undefined)) return writeInBlank()
     setBlank(true)
     navigator.to(GLOBAL, {}, { search: { tab: BLANK.key }, replace: isHere })
-  }
-}
-
-/** The screen of a computer, in its tab there. Undefined until it was heard of. */
-export function useScreenTab({ node, view }: Place) {
-  const hrefOf = useGlobalHref()
-  const bring = useBringGlobalTab()
-  const { mutate, isPending } = useMutation({
-    ...nodeMutation("bench/open", node),
-    onMutate: ({ sessionId }) => bring(sessionId),
-    onSuccess: (id, _params, bringIt) => bringIt(id),
-  })
-  if (!view.global) return undefined
-  const { session, bench } = view.global
-  const tab = bench.tabs.find(({ kind }) => kind === "desktop")
-  return {
-    /** Of the tab, when there is one already. */
-    href: tab && hrefOf(paramOf(session.id, tab.id)),
-    open: () => mutate({ sessionId: session.id, kind: "desktop" }),
-    isOpening: isPending,
   }
 }
 

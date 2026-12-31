@@ -129,3 +129,7 @@ test("a long name under an icon breaks after a word and loses the middle of its 
   expect(shortened("A rather long file name of it.txt", fits)).toEqual(["A rather long", "file na…it.txt"])
   expect(shortened("onewordwithoutanyspaceinit.png", fits)).toEqual(["onewordwithout", "anyspac…it.png"])
 })
+
+test("the way into a Trash does not say where the system keeps it", () => {
+  expect(wayTo("/Users/me/.Trash/old", "/Users/me", "Mac").map(({ name }) => name)).toEqual(["Mac", "Trash", "old"])
+})

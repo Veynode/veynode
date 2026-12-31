@@ -1,10 +1,11 @@
 import { AppsContext } from "@veynode/chat"
-import { type AppHost, appKey, type ChatApp, lastApp, type Timeline } from "@veynode/chat/log"
+import { AppHost, appKey, type ChatApp, lastApp, type Timeline } from "@veynode/chat/log"
 import { usePage } from "@veynode/navigation/react"
 import { atom, useAtomValue } from "jotai"
 import { createContext, use, useEffect, useState, useSyncExternalStore } from "react"
 
-import { useAnySession, useOfSession, usePlace } from "../../../data/node"
+import { useAnySession, usePlace } from "../../../data/node"
+import { useOfSession } from "../../../data/use-session"
 import { savedAtom, strings } from "../../../shell/use-saved"
 import { useBenchTabs } from "../use-tabs"
 import { useLasting } from "./use-without-repeats"
@@ -58,7 +59,7 @@ export function useAppInTalk(sessionId: string, timeline: Timeline | undefined):
   const { panes } = useBenchTabs(beside)
   const isBeside = useLeaving(panes.some(({ front }) => front?.kind === "app" && front.appId === app?.id))
   if (!app || !seen || isBeside) return undefined
-  return { app, host: apps.host(sessionId, app), height: height ?? undefined }
+  return { app, host: apps.host(AppHost, sessionId, app), height: height ?? undefined }
 }
 
 /** The bench slides away. Until then the App is in it, and would be gone from there. */

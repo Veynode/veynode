@@ -1,0 +1,87 @@
+/* What is on its way and what has just ended, a line for each. */
+[data-slot="transfers"] {
+  > li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 4px 6px 8px;
+    > svg {
+      flex: none;
+    }
+    > div {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+  > [data-part="head"] {
+    justify-content: space-between;
+    padding-block: 0;
+    color: var(--muted-foreground);
+    font-size: 12px;
+  }
+  b,
+  small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  b {
+    font-weight: 500;
+  }
+  small {
+    color: var(--muted-foreground);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  [data-part="does"] {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  [data-slot="progress"] {
+    margin: 4px 0 2px;
+  }
+  [data-slot="progress-track"] {
+    height: 4px;
+  }
+  &[data-small] {
+    width: auto;
+    border-radius: 999px;
+    padding: 4px;
+    > li {
+      padding: 0;
+    }
+    button {
+      display: grid;
+      width: 40px;
+      height: 40px;
+      place-items: center;
+      border-radius: 999px;
+    }
+    svg {
+      width: 36px;
+      height: 36px;
+    }
+    circle {
+      fill: none;
+      stroke: var(--border);
+      stroke-width: 3;
+      &:nth-of-type(2) {
+        rotate: -90deg;
+        transform-origin: center;
+        stroke: var(--primary);
+      }
+    }
+    text {
+      fill: currentColor;
+      font-size: 13px;
+      dominant-baseline: central;
+      text-anchor: middle;
+    }
+    > li > button > svg.lucide {
+      width: 20px;
+      height: 20px;
+    }
+  }
+}

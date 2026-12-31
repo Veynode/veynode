@@ -1,7 +1,8 @@
 import type { Session } from "@veynode/protocol"
 import { Spinner } from "@veynode/ui"
 
-import { useOfSession, usePlace } from "../../../data/node"
+import { usePlace } from "../../../data/node"
+import { useOfSession } from "../../../data/use-session"
 import { NotConnected } from "../../../shell/NotConnected"
 import { InstallBar } from "./InstallBar"
 import { PageToSignIn } from "./PageToSignIn"

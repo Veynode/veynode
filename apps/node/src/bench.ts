@@ -16,7 +16,7 @@ type Closed = { tab: BenchTab; left: Set<string>; timer: Timer };
 const siteOf = (url: string): string => (URL.canParse(url) ? new URL(url).host : "");
 
 function asTheirs(tab: BenchTab): BenchTab {
-  const { byAgent: _, ...rest } = tab;
+  const { byAgent: _, seen: __, ...rest } = tab;
   return rest.kind === "file" ? asKept(rest) : rest;
 }
 
@@ -156,6 +156,12 @@ export class Bench {
   /** The agent has opened this tab: it may go by itself. */
   markByAgent(id: string): void {
     this.change(id, (tab) => ({ ...tab, byAgent: true }));
+  }
+
+  /** The person has looked at this tab: one of the agent's stays for as long as the chat is in use. */
+  see(id: string): void {
+    if (this.all.some((tab) => tab.id === id && tab.byAgent && !tab.seen))
+      this.change(id, (tab) => ({ ...tab, seen: true }));
   }
 
   /** The person wants this tab, whoever has opened it. */

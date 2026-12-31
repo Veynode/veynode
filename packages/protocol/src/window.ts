@@ -1,5 +1,6 @@
 import type { DesktopPicture } from "./messages";
 import type { Notice } from "./notices";
+import type { BenchTab } from "./session";
 
 /**
  * What a window of `vn desktop` gives the web app in it, as `window.veynode`. The app shows web pages in it itself, in
@@ -27,7 +28,7 @@ export type WindowBridge = {
   /** Hears what was pressed outside of the window, also what has opened it. Returns what ends that. */
   onNoticePressed: (open: (notice: Notice) => void) => () => void;
   /** Shows a chat in a window of its own: in one that has it already, or in a new one at this address of the app. */
-  openWindow: (path: string, sessionId: string) => void;
+  openWindow: (path: string, sessionId: string, atPointer?: boolean) => void;
   /**
    * Where in the page the picture of a `shot` belongs: it flies there. Done when it is there, or if nothing
    * flies. Undefined: it has no place, and fades.
@@ -35,7 +36,26 @@ export type WindowBridge = {
   land: (shot: string, to: ScreenBox | undefined) => Promise<void>;
   /** What the taskbar, or the Dock of a Mac, shows of the chats. Undefined: there is none that would. */
   setChats: ((chats: TaskbarChats) => void) | undefined;
+  /**
+   * A tab is held, perhaps over another window, which then hears of it. Undefined: it is held no more. These three are
+   * missing in a window of an older program.
+   */
+  carryTab?: (held: CarriedTab | undefined) => void;
+  /** It is let go. What the window under the pointer made of it, or that there is none there. */
+  dropTab?: (held: CarriedTab) => Promise<TabTaken>;
+  /**
+   * Hears of a tab that another window holds over this one, at this point of the page: undefined once it has gone.
+   * What it answers counts when `isDropped`. Returns what ends that.
+   */
+  onTab?: (
+    hear: (held: CarriedTab | undefined, at: { x: number; y: number }, isDropped: boolean) => TabTaken,
+  ) => () => void;
 };
+
+/** A tab that is dragged, and the session it is of. */
+export type CarriedTab = { sessionId: string; tab: BenchTab; page?: number | undefined };
+/** `leaves`: its own session goes on without it. `isOut`: it was let go beside all windows. */
+export type TabTaken = { leaves: boolean; isOut?: boolean };
 
 /** `waiting` and `done`: how many wait for the person, or were done unseen. `recent`: the menu of the icon has them. */
 export type TaskbarChats = { waiting: number; done: number; recent: { id: string; title: string }[] };

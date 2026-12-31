@@ -19,7 +19,7 @@ import { mailedLink } from "../data/mailed-link"
 import { nodes, useNode, useNodes } from "../data/node"
 import { windowBridge } from "../data/web"
 import { createQueryClient } from "../data/queries"
-import { askedLinkAtom } from "../features/bench/asked-link"
+import { type AskedLink, askedLinkAtom } from "../features/bench/asked-link"
 import { createAppNavigator, HOME, NOT_FOUND } from "../navigation"
 import { overlays } from "../overlays"
 import { unsavedCode } from "../shell/account"
@@ -50,7 +50,7 @@ export const Route = createRootRoute({
       },
       // At veynode.com search engines are for the website: here is nothing to read before the person signs in.
       ...(BASE !== "/" ? [{ name: "robots", content: "noindex" }] : []),
-      { title: titleOf(matches.at(-1)?.staticData.page?.title, matches.at(-1)?.params) },
+      { title: titleOf(nodes.view().sessions, matches.at(-1)?.staticData.page?.title, matches.at(-1)?.params) },
       // On an iPhone's home screen. The page is drawn under the status bar, whose words are black or white by what is
       // there (iOS 27.3). iOS keeps the style from when the page was put there. `--stack-window` in app.css goes with it.
       { name: "apple-mobile-web-app-capable", content: "yes" },
@@ -69,8 +69,12 @@ export const Route = createRootRoute({
 })
 
 /** A page's title: a session's own when it shows one. The router sets it on a new page, the stack from then on. */
-function titleOf(title: NonNullable<StaticDataRouteOption["page"]>["title"], params: { sessionId?: string } = {}) {
-  const session = nodes.view().sessions.find(({ id }) => id === params.sessionId)
+function titleOf(
+  sessions: ReturnType<typeof useNodes>["sessions"],
+  title: NonNullable<StaticDataRouteOption["page"]>["title"],
+  params: { sessionId?: string } = {},
+) {
+  const session = sessions.find(({ id }) => id === params.sessionId)
   return session?.title ?? (typeof title === "string" ? title : NOT_FOUND)
 }
 
@@ -107,8 +111,9 @@ function App() {
   const [isSeen, setSeen] = useState(false)
   return (
     <MotionProvider>
-      {started && <Live isSeen={isSeen} />}
+      {/* Before the app: app.css asks for what comes after it. */}
       {!isSeen && <Splash started={started} onGone={() => setSeen(true)} />}
+      {started && <Live isSeen={isSeen} />}
     </MotionProvider>
   )
 }
@@ -123,6 +128,7 @@ const ControlledPage = later(
 )
 
 const HeldFiles = later(async () => (await import("../features/bench/disk/HeldFiles")).HeldFiles, null)
+const Transfers = later(async () => (await import("../features/bench/disk/Transfers")).Transfers, null)
 const CarriedTab = later(async () => (await import("../features/bench/CarriedTab")).CarriedTab, null)
 
 const LinkMenu = later(async () => (await import("../features/bench/LinkMenu")).LinkMenu, null)
@@ -137,22 +143,27 @@ const Notices = later(async () => (await import("../shell/notices")).Notices, nu
 /** The window of `vn desktop` shows web pages itself, over the tabs they are in. */
 const WebViews = later(async () => (await import("../features/bench/web/WebViews")).WebViews, null)
 
+// These two are out here: React Compiler skips a component with an `import()` in it, or that writes to what a hook gave.
+const loadStickerActions = () => import("@veynode/ui/sticker-actions")
+
+function hearNodes(places: ReturnType<typeof useNodes>["places"], askWhere: (link: AskedLink) => void) {
+  for (const { node } of places) {
+    node.apps.onLink = (url, sessionId, server) => askWhere({ url, sessionId, server })
+    node.apps.onSave = saveFromApp
+    node.apps.onFail = (message) => toast.error(message)
+    node.onAppearance = setAppearance
+  }
+}
+
 /** `isSeen`: the logo has made way for the page. */
 function Live({ isSeen }: { isSeen: boolean }) {
   const router = useRouter()
   const [navigator] = useState(() => createAppNavigator(router, { base: BASE, overlays }))
   const [queries] = useState(() => createQueryClient(tell))
   const askWhere = useSetAtom(askedLinkAtom)
-  // A session may get another title while its page is open.
-  const { places } = useNodes()
-  useEffect(() => {
-    for (const { node } of places) {
-      node.apps.onLink = (url, sessionId, server) => askWhere({ url, sessionId, server })
-      node.apps.onSave = saveFromApp
-      node.apps.onFail = (message) => toast.error(message)
-      node.onAppearance = setAppearance
-    }
-  }, [places, askWhere])
+  // A session may get another title while its page is open: the stack is given `title` anew when `sessions` changes.
+  const { places, sessions } = useNodes()
+  useEffect(() => hearNodes(places, askWhere), [places, askWhere])
   useAppMicrophones(navigator)
   useEffect(
     () =>
@@ -182,6 +193,21 @@ function Live({ isSeen }: { isSeen: boolean }) {
   // The font of code (`--font-mono`), before a talk is drawn: when it comes later, the heights of all rows are worked out
   // again. The sign-in asks for it too: whether the page is that is known only when a kept talk may be drawn already.
   useEffect(() => void document.fonts.load('14px "JetBrains Mono Variable"').catch(() => {}), [])
+  // What stickers do as they are pointed at or pressed comes after the first script, and its style with it.
+  useEffect(() => {
+    let stop: (() => void) | undefined
+    let current = true
+    loadStickerActions().then(
+      ({ listenToStickers }) => {
+        if (current) stop = listenToStickers()
+      },
+      () => {},
+    )
+    return () => {
+      current = false
+      stop?.()
+    }
+  }, [])
   useEffect(() => {
     if (wantsRest) void loadTheRest()
   }, [wantsRest])
@@ -195,7 +221,9 @@ function Live({ isSeen }: { isSeen: boolean }) {
       <StackProvider
         navigator={navigator}
         breakpoint={MOBILE_BREAKPOINT}
-        title={({ notFound, stack }) => titleOf(notFound ? undefined : stack.at(-1)?.title, stack.at(-1)?.params)}
+        title={({ notFound, stack }) =>
+          titleOf(sessions, notFound ? undefined : stack.at(-1)?.title, stack.at(-1)?.params)
+        }
       >
         {Gate && isAtGate ? (
           <Gate />
@@ -214,6 +242,7 @@ function Live({ isSeen }: { isSeen: boolean }) {
         {PageAnswer && <PageAnswer />}
         <CarriedTab />
         <HeldFiles />
+        <Transfers />
         <Toasts />
       </StackProvider>
     </QueryClientProvider>

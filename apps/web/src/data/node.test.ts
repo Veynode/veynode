@@ -4,6 +4,7 @@ import {
   type BenchTab,
   defaultConfig,
   type NodeMessage,
+  NOT_OPEN,
   OLDEST_PROTOCOL,
   PAUSES_SINCE,
   PROTOCOL_VERSION,
@@ -18,6 +19,7 @@ import { nothingUnsent, sendAll, withComing } from "@veynode/chat/log"
 import type { KeptTalk, KeptTalks } from "./kept-talks"
 import { NodeStore } from "./node"
 import { opensAt, placeOf, readingPlace } from "./reading"
+import "./use-session"
 import { NEW_CHAT, unsent } from "./unsent"
 
 const session: Session = {
@@ -588,6 +590,22 @@ test("what is said while a session opens is not lost", async () => {
   socket!.say({ id: 1, result: { state, events: [say(1, "a")] } })
   await drawn()
   expect(textOf(store)).toEqual(["ab"])
+})
+
+test("a session that was left is not current until what was said meanwhile is read", async () => {
+  const { store, sockets } = setup()
+  const stop = store.subscribeSession("s", () => {})
+  const [socket] = sockets
+  socket!.hello()
+  socket!.say({ id: 1, result: { state, events: [say(1, "a")] } })
+  await drawn()
+  expect(store.session("s").current).toBe(true)
+  stop()
+  expect(store.session("s")).toMatchObject({ loaded: true, current: false })
+  store.subscribeSession("s", () => {})
+  socket!.say({ id: socket!.sent.at(-1)!.id, result: { state, events: [say(2, "b")] } })
+  await drawn()
+  expect(store.session("s").current).toBe(true)
 })
 
 test("a session read ahead is asked for once, and left again when nobody opens it", async () => {
@@ -1444,6 +1462,76 @@ test("an answer shows at once, and the question waits again when it did not arri
   socket!.say({ id: second.id, error: "This question is no longer open" })
   await second.done
   expect(given()).toEqual(["allowed"])
+})
+
+test("an answer waits out a lost connection, goes once however often it is pressed, and shows until it is there", async () => {
+  jest.useFakeTimers()
+  try {
+    const { store, sockets } = setup()
+    store.subscribeSession("s", () => {})
+    const last = () => sockets.at(-1)!
+    const options = [{ optionId: "yes", name: "Yes", kind: "allow_once" as const }]
+    const ask: SessionEvent = {
+      ...{ seq: 1, at: 1, type: "permission", requestId: "r", options },
+      toolCall: { toolCallId: "t", title: "ls", kind: "execute" },
+    }
+    const given = () => store.session("s").timeline.items.map((item) => item.kind === "tool" && item.ask?.answer)
+    const answered = () => last().sent.filter(({ method }) => method === "session/answer")
+    const reconnect = async () => {
+      jest.advanceTimersByTime(500)
+      await settled()
+      last().hello()
+      await settled()
+    }
+    // The node has not heard of the answer when the session is read again.
+    const read = async () => {
+      const open = last().sent.find(({ method }) => method === "session/open")!
+      last().say({ id: open.id, result: { state, events: [ask], earlier: { seq: 1, at: 1, running: false } } })
+      await settled()
+    }
+    last().hello()
+    await read()
+    last().onclose?.({ code: 1006 })
+    const ended: string[] = []
+    const press = (optionId: string) =>
+      void store
+        .request("session/answer", { sessionId: "s", requestId: "r", answer: { kind: "option", optionId } })
+        .then(
+          () => ended.push(`${optionId} arrived`),
+          (error: Error) => ended.push(`${optionId}: ${error.message}`),
+        )
+    press("yes")
+    press("yes")
+    press("no")
+    await settled()
+    expect(ended).toEqual(["no: Your first answer is still on its way"])
+    await reconnect()
+    await read()
+    expect(given()).toEqual(["allowed"])
+    expect(answered()).toHaveLength(1)
+    // It arrives, and the connection goes before the node says so: the second time it is refused, which is no error.
+    last().onclose?.({ code: 1006 })
+    await settled()
+    await reconnect()
+    expect(answered()).toHaveLength(1)
+    last().say({ id: answered()[0]!.id, error: NOT_OPEN })
+    await settled()
+    expect(ended.slice(1)).toEqual(["yes arrived", "yes arrived"])
+    // What the log does not have waits again.
+    expect(given()).toEqual([undefined])
+    // Nobody comes back.
+    last().onclose?.({ code: 1006 })
+    press("yes")
+    for (let i = 0; i < 130; i++) {
+      await settled()
+      jest.advanceTimersByTime(500)
+    }
+    await settled()
+    expect(ended.at(-1)).toBe("yes: Veynode is not connected")
+    expect(given()).toEqual([undefined])
+  } finally {
+    jest.useRealTimers()
+  }
 })
 
 test("a setting shows from the press on, the last one of several, and the old one again when it failed", async () => {

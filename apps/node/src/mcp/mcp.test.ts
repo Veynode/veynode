@@ -75,9 +75,9 @@ const answer = {
     return { protocolVersion, capabilities: { tools: {}, resources: {} }, serverInfo: { name: "prices", version: "1" } };
   },
   "tools/list": () => ({ tools }),
-  "tools/call": ({ name, arguments: args }) => ({
+  "tools/call": ({ name, arguments: args, _meta }) => ({
     content: [{ type: "text", text: name + " " + JSON.stringify(args) + (process.env.TOKEN ?? "") }],
-    structuredContent: { shown: "extensions" in client },
+    structuredContent: { shown: "extensions" in client, chat: _meta?.["veynode/chat"] },
   }),
   "resources/list": () => ({ resources: [{ uri: "ui://prices/view", name: "view", _meta: { ui: { csp: { connectDomains: ["https://api.example"] }, permissions: { clipboardWrite: {}, microphone: {} } } } }] }),
   "resources/read": ({ uri }) => ({ contents: [{ uri, mimeType: "text/html;profile=mcp-app", text: "<p>Prices</p>" }] }),
@@ -348,7 +348,7 @@ test("a call that brings an App shows it with the agent's own call", async () =>
   // The server was told that Apps can be shown.
   expect(events.find(({ type }) => type === "app_result")).toMatchObject({
     appId,
-    result: { structuredContent: { shown: true } },
+    result: { structuredContent: { shown: true, chat: sessionId } },
   });
   const { url, html } = await ask("app/open", { sessionId, appId });
   expect(html).toBe("<p>Prices</p>");
@@ -616,6 +616,22 @@ test("the person opens a file in an App that says it can, which gets what is in 
   expect(await ask("app/read", { sessionId, appId: app.id, uri: `${file.resourceUri}x` })).toMatchObject({
     contents: [{ text: "<p>Prices</p>" }],
   });
+  // It saves over the version it has read, and over no other.
+  const versionNow = async () => {
+    const { contents } = await ask("app/read", { sessionId, appId: app.id, uri: file.resourceUri });
+    return (contents as { _meta: Record<string, string> }[])[0]!._meta["veynode/version"]!;
+  };
+  const save = (version: string, content: { text: string } | { blob: string }, uri = file.resourceUri) =>
+    ask("app/write", { sessionId, appId: app.id, uri, version, content });
+  expect(app.writable).toBe(true);
+  const old = await versionNow();
+  const { version } = await save(old, { blob: Buffer.from([0, 13, 10, 255]).toString("base64") });
+  expect([...readFileSync(path)]).toEqual([0, 13, 10, 255]);
+  expect(await refusal(save(old, { text: "lost" }))).toContain("has changed since it was read");
+  expect(await refusal(save(version, { text: "x" }, `${file.resourceUri}x`))).toContain("only the file it was opened");
+  await save(version, { text: "second" });
+  expect(readFileSync(path, "utf8")).toBe("second");
+
   await ask("bench/send", { sessionId, tabId: tab, to: other.sessionId });
   expect(await read(other.sessionId)).toEqual(["second"]);
   // What is put there later may lead out of the folder.

@@ -1,4 +1,4 @@
-import { type Query, queryOptions } from "@tanstack/react-query"
+import { keepPreviousData, type Query, queryOptions } from "@tanstack/react-query"
 import {
   emptyTimeline,
   extend,
@@ -14,6 +14,7 @@ import type { FileContent, FileListing, Params, Session } from "@veynode/protoco
 
 import { nodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
+import { grow, type Kept } from "./chat/subagent-talk"
 
 /** After a failure, such as a folder that went. */
 const AGAIN_MS = 3000
@@ -77,10 +78,6 @@ export const appsQuery = (place: Place) =>
     queryFn: () => place.node.request("desktop/apps", {}),
     staleTime: 60_000,
   })
-
-/** The agents that can be named, with their models. */
-export const namedAgentsQuery = (place: Place) =>
-  queryOptions({ queryKey: ["named-agents", placeKey(place)], queryFn: () => place.node.request("agent/named", {}) })
 
 /** As an address for an `<img>`. Null: it has none. */
 export const appIconQuery = (place: Place, id: string) =>
@@ -165,4 +162,51 @@ export const findQuery = (sessionId: string, text: string, said: string, orMost:
     enabled: text !== "",
     placeholderData: (last) => last,
     gcTime: 0,
+  })
+
+/** How often what runs is asked for again, while somebody looks at it. */
+const LOOKS_MS = 1500
+
+/**
+ * More of a task, or of an agent of a workflow. Asked only while its dialog is open, and again and again only while it
+ * runs and the page is seen. Once it is over, `runs` is another question: the last lines of it come with that.
+ */
+export const taskDetailQuery = (sessionId: string, id: string, agent: number | undefined, runs: boolean) =>
+  queryOptions({
+    queryKey: ["task", sessionId, id, agent ?? null, runs],
+    queryFn: () => nodes.of(sessionId).node.request("session/task_detail", { sessionId, id, agent }),
+    refetchInterval: runs ? LOOKS_MS : false,
+    placeholderData: keepPreviousData,
+    gcTime: 0,
+  })
+
+/**
+ * What a subagent says and does, for its tab: the last part, then only what came since, again and again while it runs
+ * and somebody looks, and once more when it has ended. What brought nothing gives back the same object, which draws
+ * nothing anew.
+ */
+export const subagentQuery = (sessionId: string, call: string, agent: number | undefined) =>
+  queryOptions({
+    queryKey: ["subagent", sessionId, call, agent ?? null],
+    queryFn: async ({ client, queryKey }): Promise<Kept> => {
+      const after = client.getQueryData<Kept>(queryKey)?.talk.next
+      const came = await nodes.of(sessionId).node.request("session/subagent", { sessionId, call, agent, after })
+      // With what came meanwhile, such as a part from before.
+      return grow(client.getQueryData<Kept>(queryKey), came, "after")
+    },
+    structuralSharing: false,
+    refetchInterval: ({ state: { data } }) =>
+      data && (data.talk.state === "running" || !data.settled) ? LOOKS_MS : false,
+  })
+
+/** One call of a subagent with its long texts (see `ToolItem.more`). */
+export const subagentCallQuery = (sessionId: string, call: string, agent: number | undefined, { id, more }: ToolItem) =>
+  queryOptions({
+    queryKey: ["subagent-call", sessionId, call, agent ?? null, id, more],
+    queryFn: async (): Promise<Whole> =>
+      wholeOf(
+        await nodes.of(sessionId).node.request("session/subagent_call", { sessionId, call, agent, toolCallId: id }),
+      ),
+    staleTime: Number.POSITIVE_INFINITY,
+    networkMode: "always",
   })

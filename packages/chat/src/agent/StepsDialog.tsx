@@ -34,11 +34,12 @@ import {
   type StepLine,
   wordsOf,
 } from "./steps"
+import { OpenSubagent } from "./subagent"
 import { ThinkingContext } from "./thinking"
 import { atRest, isWorkflow, type Timeline, type ToolItem, waits, type WorkflowItem } from "./timeline"
 import { commandOf, editAt, isAsking, outcomeOf, ToolDetails } from "./ToolStep"
 import { useWhole } from "./whole"
-import { TasksContext, useStanding } from "./workflow"
+import { amount, counted, TasksContext, useStanding } from "./workflow"
 import { WorkflowAgents } from "./WorkflowAgents"
 
 export type StepsDialogProps = RowParts & {
@@ -60,9 +61,8 @@ export type StepsDialogProps = RowParts & {
 export function StepsDialog({ timeline, line, tasks, missing, onAsked, ...parts }: StepsDialogProps) {
   const now = useMemo(() => openedIn(rowsOf(timeline), line), [timeline, line])
   // A page lets go of the beginning of a long talk. Then it stays as it was, and nobody hears any more how it goes on.
-  const last = useRef(timeline)
-  if (now) last.current = timeline
-  const known = last.current
+  const [known, setKnown] = useState(timeline)
+  if (now && known !== timeline) setKnown(timeline)
   const before = useMemo(() => (now ? undefined : openedIn(rowsOf(atRest(known)), line)), [now, known, line])
   const background = useMemo(() => (tasks ? { all: tasks, onStop: undefined } : null), [tasks])
   const opened = now ?? before
@@ -138,7 +138,9 @@ function Opened({ opened, onAsked, ...row }: RowProps & { opened: OpenedLine; on
  * opens, and stays so.
  */
 function OpenedWorkflow({ item, onAsked }: { item: WorkflowItem; onAsked: (() => void) | undefined }) {
-  const { status, phases, failed, since } = useStanding(item)
+  const { status, phases, failed, since, tokens } = useStanding(item)
+  const agents = phases.flatMap((phase) => phase.agents)
+  const tools = agents.reduce((sum, agent) => sum + (agent.tools ?? 0), 0)
   const [tall] = useState(status === "running")
   return (
     <>
@@ -151,7 +153,13 @@ function OpenedWorkflow({ item, onAsked }: { item: WorkflowItem; onAsked: (() =>
       />
       <DialogScroll>
         <div data-slot="steps" data-alone="" data-tall={tall ? "" : undefined}>
-          <Subject>{item.workflow.title}</Subject>
+          <div>
+            <Subject>{item.workflow.title}</Subject>
+            {/* There from the beginning, so that nothing under it moves. */}
+            <p data-slot="steps-used">
+              {[`${amount.format(tokens)} tokens`, ...(tools > 0 ? [counted(tools, "tool call")] : [])].join(" · ")}
+            </p>
+          </div>
           <WorkflowAgents id={item.id} phases={phases} runs={status === "running"} />
         </div>
       </DialogScroll>
@@ -298,6 +306,7 @@ function Alone({ line, editOf, ...row }: AloneProps) {
       {(commandOf(item) === undefined || item.purpose !== undefined) && (
         <Subject>{file === undefined ? wordsOf(item, cwd) : shorten(file, cwd)}</Subject>
       )}
+      <OpenSubagent item={item} hasSteps={nested.length > 0} named />
       <LoneTool item={item} onPicture={row.onPicture}>
         {nested.length > 0 && <Nested nested={nested} {...row} />}
       </LoneTool>
@@ -322,6 +331,9 @@ function LoneTool({
   )
 }
 
+// Out here: React Compiler skips a hook that writes to an element it was given.
+const toBottom = (view: HTMLElement) => void (view.scrollTop = view.scrollHeight)
+
 /**
  * Who is at the end of what grows stays there, as in the talk. What they open does not carry its line away, and who
  * reads what is done stays where they are as the next step begins.
@@ -341,7 +353,7 @@ function useEnd(area: RefObject<HTMLElement | null>, grows: boolean) {
     }
     const watch = new ResizeObserver(() => {
       if (!isAtEnd.current) return
-      if (follows.current) view.scrollTop = view.scrollHeight
+      if (follows.current) toBottom(view)
       else onScroll()
     })
     watch.observe(inside)
@@ -356,7 +368,7 @@ function useEnd(area: RefObject<HTMLElement | null>, grows: boolean) {
   useLayoutEffect(() => {
     const view = area.current
     // Its last lines come as it ends.
-    if (view && isAtEnd.current && follows.current !== grows) view.scrollTop = view.scrollHeight
+    if (view && isAtEnd.current && follows.current !== grows) toBottom(view)
     follows.current = grows
   }, [area, grows])
 }

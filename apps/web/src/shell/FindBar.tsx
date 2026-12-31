@@ -52,6 +52,7 @@ export function FindBar(props: FindBarProps) {
       role="search"
       data-slot="find-bar"
       data-look={look}
+      data-top-line={look ? undefined : ""}
       className={LOOKS[look ?? "row"]}
       onSubmit={(e) => {
         e.preventDefault()

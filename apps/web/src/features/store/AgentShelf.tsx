@@ -28,7 +28,7 @@ type ShelfProps = { place: Parameters<typeof storeQuery>[0]; isOnly: boolean; qu
 
 function Shelf({ place, isOnly, query }: ShelfProps) {
   const navigator = useAppNavigator()
-  const { data, error } = useQuery(storeQuery(place))
+  const { data, error, refetch } = useQuery(storeQuery(place))
   const { data: agents, isPending } = useQuery(agentsQuery(place))
   // The others can take seconds the first time. They come under these, so nothing moves.
   if (isPending)
@@ -68,8 +68,13 @@ function Shelf({ place, isOnly, query }: ShelfProps) {
         </li>
       )}
       {error && (
-        <li role="alert" className="py-2 text-sm wrap-anywhere text-destructive md:col-span-full">
-          {error.message}
+        <li className="flex flex-col items-center gap-3 py-4 text-center text-sm text-muted-foreground max-md:text-base md:col-span-full">
+          <p role="alert" className="wrap-anywhere">
+            {error.message}
+          </p>
+          <Button size="sm" variant="outline" onClick={() => void refetch()}>
+            Try again
+          </Button>
         </li>
       )}
     </ul>

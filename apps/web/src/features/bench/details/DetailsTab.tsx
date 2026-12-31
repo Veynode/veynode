@@ -17,7 +17,8 @@ import { ChevronDownIcon, PlusIcon, XIcon } from "lucide-react"
 import { type ReactNode, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
-import { useNodes, useOfSession, usePlace, usePlaceAt } from "../../../data/node"
+import { useNodes, usePlace, usePlaceAt } from "../../../data/node"
+import { useOfSession } from "../../../data/use-session"
 import { isPlaceHeld, type Place, placeKey } from "../../../data/nodes"
 import { nodeMutation } from "../../../data/queries"
 import { useAppNavigator } from "../../../navigation"
@@ -37,7 +38,7 @@ import { useGit } from "../use-git"
 import { useQuota } from "../use-quota"
 import { useBenchTabs, useShowFolder } from "../use-tabs"
 import { useTalk } from "../use-talk"
-import { shownItemAtom, useTaskActions, useTaskChats } from "../use-tasks"
+import { shownItemAtom, useOpenTask, useTaskActions, useTaskChats } from "../use-tasks"
 
 const sticker = (kind: StickerKind) => <Sticker kind={kind} size={20} flat={false} />
 
@@ -67,6 +68,7 @@ export function DetailsTab({ session }: { session: Session }) {
     [chats, state.tasks, state.endedTasks],
   )
   const taskActions = useTaskActions(id)
+  const openTask = useOpenTask(id)
   const show = useSetAtom(shownItemAtom)
   const talk = useTalk()
   const openGit = () => open({ kind: "own", app: "git" })
@@ -85,7 +87,7 @@ export function DetailsTab({ session }: { session: Session }) {
     </LongSection>
   )
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-[calc(var(--stack-inset-bottom,0px)+16px)]">
+    <div className="min-h-0 flex-1 overflow-y-auto px-6 max-md:pr-[max(24px,var(--stack-inset-right,0px))] max-md:pl-[max(24px,var(--stack-inset-left,0px))] pb-[calc(var(--stack-inset-bottom,0px)+16px)]">
       {talk.mark}
       {isTroubled && servers}
       {state.goal && (
@@ -114,11 +116,12 @@ export function DetailsTab({ session }: { session: Session }) {
                 agentIcon={<AgentIcon agent={session.agent} />}
                 onOpen={
                   task.chat?.onOpen ??
-                  (task.workflow &&
-                    (() => {
-                      show({ sessionId: id, id: task.workflow!.toolCallId })
-                      talk.show()
-                    }))
+                  (task.workflow
+                    ? () => {
+                        show({ sessionId: id, id: task.workflow!.toolCallId })
+                        talk.show()
+                      }
+                    : openTask && (() => openTask(task.id)))
                 }
               />
             </div>
@@ -478,10 +481,11 @@ function LongSection<T>({ title, most, items, keyOf, row = "line", more, end, ch
       size="sm"
       className={`${isUnder ? "-ml-3" : end ? "" : "-mr-3"} font-normal text-muted-foreground not-hover:aria-expanded:bg-transparent aria-expanded:text-muted-foreground ${buttonLook}`}
       aria-expanded={all}
+      data-panel-open={all || undefined}
       onClick={toggle}
     >
       {more ?? (all ? "Show less" : isUnder ? `Show ${items.length - most} more` : "Show more")}
-      {more && <ChevronDownIcon className={`size-3.5 transition-transform ${all ? "" : "-rotate-90"}`} />}
+      {more && <ChevronDownIcon data-chevron className="size-3.5" />}
     </Button>
   )
   return (

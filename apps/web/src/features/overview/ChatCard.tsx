@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef, useState } from "react"
 
 import { nodes } from "../../data/node"
 import { AnswerButton } from "../agents/AnswerButton"
+import { busyFor } from "../agents/busy-for"
 import { SessionIcon } from "../agents/SessionIcon"
 import { StatusMark } from "../agents/StatusMark"
 import { doingOf, markOf } from "../agents/folders"
@@ -13,8 +14,6 @@ import { useWhere } from "../agents/folder-name"
 import { useSessionLink } from "../agents/session-link"
 import { useAnswer, useAnswered } from "../agents/use-answer"
 import { needsPerson } from "./stands"
-
-const MINUTE = 60_000
 
 /** The names of a card in the css: its place in the column, and itself. */
 export const CARD = { row: "overview-row", chat: "overview-chat" }
@@ -58,10 +57,12 @@ export function ChatCard({ session, now, hasAsked }: ChatCardProps) {
         <span data-part="state">
           {mark && !hasFailed && <StatusMark mark={mark} />}
           {waits
-            ? waitedText(now - (asking?.at ?? updatedAt))
+            ? (busyFor(now - (asking?.at ?? updatedAt)) ?? "now")
             : status === "idle" && `${hasFailed ? "Failed · " : ""}${whenOf(updatedAt)}`}
         </span>
-        <span data-part="where">{where}</span>
+        <span data-part="where" data-where="">
+          {where}
+        </span>
         <span
           ref={ref}
           data-part="words"
@@ -130,13 +131,4 @@ function useCut(text: string | undefined) {
     return () => watch.disconnect()
   }, [text])
   return { ref, isCut }
-}
-
-/** The clocks of two computers may differ a little. */
-function waitedText(ms: number): string {
-  const minutes = Math.floor(ms / MINUTE)
-  if (minutes < 1) return "now"
-  if (minutes < 60) return `${minutes} min`
-  const hours = Math.floor(minutes / 60)
-  return hours < 24 ? `${hours} h` : `${Math.floor(hours / 24)} d`
 }

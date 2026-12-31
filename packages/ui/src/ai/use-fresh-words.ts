@@ -44,11 +44,11 @@ function fadeIn(el: HTMLElement, all: Highlight[]): () => void {
   let length = first > MOST_AT_FIRST ? first : 0
   let parts: Part[] = []
   let ranges: [Highlight, AbstractRange][] = []
-  let frame = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
   const clear = () => {
     for (const [highlight, range] of ranges) highlight.delete(range)
     ranges = []
-    cancelAnimationFrame(frame)
+    clearTimeout(timer)
   }
   const draw = () => {
     clear()
@@ -68,11 +68,8 @@ function fadeIn(el: HTMLElement, all: Highlight[]): () => void {
         ranges.push([highlight, range])
       }
     const next = Math.min(...parts.map((part) => part.at + (stepOf(part) + 1) * STEP_MS))
-    const wait = () => {
-      if (performance.now() < next) frame = requestAnimationFrame(wait)
-      else draw()
-    }
-    frame = requestAnimationFrame(wait)
+    // Not a look at each frame: for most of them there is nothing to draw.
+    timer = setTimeout(draw, next - performance.now())
   }
   const look = () => {
     const now = el.textContent.length

@@ -51,7 +51,7 @@
 [data-chat-row] [data-part="uses"] {
   transition: opacity var(--dur-tint) var(--ease-out);
 }
-[data-chat-row] [data-part="age"] {
+[data-chat-row] [data-part="when"] {
   min-width: 20px;
   text-align: right;
 }
@@ -78,6 +78,7 @@
 }
 [data-chat-row] > [data-part="tick"] > svg {
   stroke-width: 2.4;
+  --icon-stroke: 2.4;
 }
 [data-chat-row][data-menu-open] {
   > [data-part="more"] {
@@ -128,6 +129,75 @@
     translate: 0 -50%;
     > * {
       --control: 24px;
+    }
+  }
+}
+
+/* A folder's name stands for the chats under it: darker than a title of a group, which it is otherwise like. */
+[data-folder] [data-engraved] {
+  color: color-mix(in srgb, var(--foreground) 85%, transparent);
+}
+
+/* The button for a new chat in a folder, over its row, before the arrow. With a mouse it comes with the pointer. */
+[data-folder-row] {
+  position: relative;
+  > [data-part="new"] {
+    position: absolute;
+    top: 50%;
+    right: 34px;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    translate: 0 -50%;
+    border-radius: 6px;
+    color: var(--muted-foreground);
+    > svg {
+      width: 16px;
+      height: 16px;
+    }
+    &:disabled {
+      visibility: hidden;
+    }
+  }
+}
+/* The name has the room of the button until that shows. */
+@media (hover: hover) and (width >= 744px) {
+  [data-folder-row]:not(:hover, :focus-within) [data-part="room"] {
+    display: none;
+  }
+}
+@media (hover: hover) {
+  [data-folder-row] {
+    > [data-part="new"] {
+      opacity: 0;
+      transition: opacity var(--dur-tint) var(--ease-out);
+    }
+    &:hover > [data-part="new"] {
+      opacity: 1;
+      &:hover {
+        background-color: var(--sidebar-active);
+        color: var(--foreground);
+      }
+    }
+    &:has(> [data-part="new"]:hover) > [data-folder] {
+      background: var(--sidebar-hover);
+    }
+  }
+}
+/* A finger has all the height of the row, and there is no pointer to wait for. A mouse in a narrow window lights only
+   the middle of it, 28px with the same corner as elsewhere. */
+@media (width < 744px) {
+  [data-folder-row] > [data-part="new"] {
+    right: 30px;
+    width: 44px;
+    height: 44px;
+    padding: 8px;
+    border-radius: 14px;
+    background-clip: content-box;
+    > svg {
+      width: 18px;
+      height: 18px;
     }
   }
 }

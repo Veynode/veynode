@@ -53,13 +53,13 @@ type FindInFileProps = {
  * reader sees stays where it is.
  */
 function useRoomAbove({
-  area,
+  area: areaRef,
   list,
   showsLines,
   isTwo,
 }: Pick<FindInFileProps, "area" | "list" | "showsLines"> & { isTwo: boolean }) {
   useLayoutEffect(() => {
-    const view = area.current
+    const view = areaRef.current
     if (!view) return
     const change = (isThere: boolean) => {
       const top = topOf(view)
@@ -81,7 +81,7 @@ function useRoomAbove({
     }
     change(true)
     return () => change(false)
-  }, [area, list, showsLines, isTwo])
+  }, [areaRef, list, showsLines, isTwo])
 }
 
 /** Looks for these very letters in a file. In lines it goes by the text, and in Markdown by what is drawn of it. */
@@ -241,7 +241,7 @@ export function FindInFile({
   useEffect(() => marking.current?.renew(), [at, inLines])
 
   return (
-    <div className="absolute top-2 right-3 w-80 max-w-[calc(100%-24px)] max-md:right-2 max-md:left-2 max-md:w-auto max-md:max-w-none">
+    <div className="absolute top-2 right-3 w-80 max-w-[calc(100%-24px)] max-md:right-[max(8px,var(--stack-inset-right,0px))] max-md:left-2 max-md:w-auto max-md:max-w-none">
       <FindBar
         look="float"
         label="Find in file"

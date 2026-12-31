@@ -1,7 +1,7 @@
-import type { Session } from "@veynode/protocol"
+import { useQueries } from "@tanstack/react-query"
+import type { Pull, Session } from "@veynode/protocol"
 import { Link, useMode, useStackState } from "@veynode/navigation/react"
 import {
-  ageOf,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -22,7 +22,15 @@ import {
 } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useAtom } from "jotai"
-import { ArchiveIcon, CheckIcon, ChevronDownIcon, EllipsisIcon, MousePointerClickIcon, PinIcon } from "lucide-react"
+import {
+  ArchiveIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  EllipsisIcon,
+  MousePointerClickIcon,
+  PinIcon,
+  PlusIcon,
+} from "lucide-react"
 import {
   type KeyboardEvent,
   memo,
@@ -39,23 +47,24 @@ import {
 } from "react"
 
 import { useNodes } from "../../data/node"
-import { isPlaceHeld, type Place } from "../../data/nodes"
+import { isGone, isPlaceHeld, type Place } from "../../data/nodes"
 import { isSession, useAppNavigator } from "../../navigation"
+import { ComputerIcon } from "../../shell/ComputerIcon"
 import { computerUsers } from "../../shell/computer-use"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { later } from "../../shell/later"
 import { NEW_CHAT_HERE, startIn } from "../../shell/new-chat"
+import { stateOf } from "../../shell/reach"
 import { RowMenu } from "../../shell/RowMenu"
-import { useSidebarFolded } from "../../shell/sidebar-open"
 import { useLift } from "../../shell/use-lift"
 import { useSwipe } from "../../shell/use-swipe"
 import { isIn, useDropZone } from "../bench/carry"
 import { canTake } from "../bench/send-tab"
-import { useSendTab } from "../bench/use-tabs"
-import { FoldedFolders } from "./FoldedFolders"
+import { useSendTab } from "../bench/use-send-tab"
 import { AnswerButton } from "./AnswerButton"
 import { AllowComputerUse } from "./AllowComputerUse"
 import { BusyFor } from "./BusyFor"
+import { chatIconAtom } from "./chat-icon"
 import { ON_COMPUTERS } from "./folder-name"
 import { doingOf, type Folder, keyOf, type Mark, markIn, markOf, underIn } from "./folders"
 import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
@@ -63,6 +72,8 @@ import { byEnd, closedAtom, inOrder, movedTo, nested, orderAtom, reordered, unfo
 import { comingsOf, nameOf, PINNED, pinnedOf } from "./pins"
 import { NAMES, SessionMenuItems } from "./SessionActions"
 import { hasSticker, SessionIcon } from "./SessionIcon"
+import { PullIcon } from "./PullIcon"
+import { pullsQuery } from "./queries"
 import { SessionHoverCard, type SessionPreview } from "./SessionHoverCard"
 import { useSessionLink } from "./session-link"
 import { markWords, StatusMark } from "./StatusMark"
@@ -71,7 +82,7 @@ import { SwipeButtons } from "./SwipeButtons"
 import { TitleField } from "./TitleField"
 import { isArchived, isBusy, useArchiving } from "./use-archive"
 import { useHold } from "./use-hold"
-import { useHop } from "./use-hop"
+import { useHop } from "../../shell/use-hop"
 import { setPinned, takesPins } from "./use-pin"
 
 /** Out of sight, so nothing waits for it, and the list is there without it. */
@@ -123,28 +134,6 @@ type Hands = {
   archive: (session: Session) => Promise<boolean>
 }
 
-/** Advances once a minute while visible, so compact relative ages stay current without per-row timers. */
-function useMinute(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!active) return
-    let timer: ReturnType<typeof setInterval> | undefined
-    const sync = () => {
-      clearInterval(timer)
-      if (document.visibilityState !== "visible") return
-      setNow(Date.now())
-      timer = setInterval(() => setNow(Date.now()), 60_000)
-    }
-    sync()
-    document.addEventListener("visibilitychange", sync)
-    return () => {
-      clearInterval(timer)
-      document.removeEventListener("visibilitychange", sync)
-    }
-  }, [active])
-  return now
-}
-
 /**
  * The agents' sessions on all computers, by the folder they work in. The newest folder comes first, and in it the chat that
  * was done last, until the person drags them into another order. Those that are pinned are together before all folders.
@@ -152,8 +141,6 @@ function useMinute(active: boolean): number {
 export function SessionList() {
   const { places, sessions } = useNodes()
   const wide = useMode() !== "stack"
-  const isFolded = useSidebarFolded()
-  const now = useMinute(wide && !isFolded)
   const open = useStackState().stack.find(isSession)?.params.sessionId
   const linkTo = useSessionLink()
   const [order, setOrder] = useAtom(orderAtom)
@@ -163,7 +150,7 @@ export function SessionList() {
   const [drag, setDrag] = useState<{ list: string; ids: string[] }>()
   const box = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLUListElement>(null)
-  const isHeld = useHold(box, isFolded)
+  const isHeld = useHold(box)
   /** When each chat came, as it was when the hand came upon the list: until that goes they stay where they are. */
   const [held, setHeld] = useState<ReadonlyMap<string, number>>()
 
@@ -174,7 +161,7 @@ export function SessionList() {
       el?.querySelector("[data-lifted], [data-swiping]") && e.cancelable && e.preventDefault()
     el?.addEventListener("touchmove", touch, { passive: false })
     return () => el?.removeEventListener("touchmove", touch)
-  }, [isFolded])
+  }, [])
 
   // A tab that is held over a chat goes there.
   const send = useSendTab()
@@ -194,6 +181,15 @@ export function SessionList() {
     }
   })
 
+  const pulls = useQueries({
+    queries: places.map((place) => {
+      const branches = place.view.sessions.flatMap((one) =>
+        one.branch ? [`${one.id}:${one.branch}:${one.endedAt}`] : [],
+      )
+      return pullsQuery(place, branches.join(" "), wide)
+    }),
+    combine: (all) => Object.assign({}, ...all.map(({ data }) => data)) as Record<string, Pull>,
+  })
   const placeOf = new Map(places.flatMap((place) => place.view.sessions.map(({ id }) => [id, place] as const)))
   /** The computers that agents use, by the chat. */
   const used = new Map(
@@ -299,23 +295,12 @@ export function SessionList() {
         showComputer,
         started: startedIn(folder, session.id, open).started,
         open: open === session.id,
+        pull: pulls[session.id],
       })
     }
   }
   const lookupPreview = (id: string) => previewById.get(id)
 
-  if (isFolded)
-    return (
-      <>
-        <FoldedFolders
-          folders={folders}
-          open={open}
-          linkTo={linkTo}
-          onUnfold={(key) => setClosed(closed.filter((one) => one !== key))}
-        />
-        <SessionHoverCard lookup={lookupPreview} />
-      </>
-    )
   return (
     <SidebarGroup ref={box}>
       <Scroller layoutScroll inside={list}>
@@ -335,10 +320,10 @@ export function SessionList() {
               }
               list={list}
               layout={layout}
-              now={now}
               hands={hands}
               linkTo={linkTo}
               used={used}
+              pulls={pulls}
               hasOwn={places.some(({ id }) => id === undefined)}
             />
           ))}
@@ -361,7 +346,7 @@ function ArchivedRow({ count }: { count: number }) {
       className={`${FOLDER_ROW} text-muted-foreground outline-hidden ring-sidebar-ring hover:bg-sidebar-hover focus-visible:ring-2`}
       onClick={() => navigator.openOverlay("archived")}
     >
-      <span className={ROW_ICON}>
+      <span className={ROW_ICON} data-takes="archived">
         <ArchiveIcon className="size-4" />
       </span>
       <span className="flex-1 text-left">Archived</span>
@@ -384,11 +369,11 @@ function FolderGroup(props: {
   list: RefObject<HTMLUListElement | null>
   /** Another one: the rows were laid out again. */
   layout: string
-  /** Current minute timestamp for compact relative ages. */
-  now: number
   hands: Hands
   linkTo: ReturnType<typeof useSessionLink>
   used: Map<string, Place>
+  /** By the chat. */
+  pulls: Record<string, Pull>
   /** One of the computers is the one this page is of. A gateway's page has none. */
   hasOwn: boolean
 }) {
@@ -467,7 +452,8 @@ function FolderGroup(props: {
                   folder: folder.key,
                   // Its own page says it, when that is beside the list.
                   uses: props.open === session.id ? undefined : props.used.get(session.id),
-                  age: session.updatedAt > 0 ? ageOf(session.updatedAt, props.now) : undefined,
+                  when: session.updatedAt > 0 ? whenOf(session.updatedAt) : undefined,
+                  pull: props.pulls[session.id],
                   layout,
                 }))}
                 samples={samples}
@@ -513,7 +499,9 @@ const SessionRow = memo(function SessionRow(props: {
   /** The computer that its agent uses, or has no permission for. */
   uses: Place | undefined
   /** Compact relative time since last update, shown at rest on desktop. */
-  age: string | undefined
+  when: string | undefined
+  /** Of its branch. */
+  pull: Pull | undefined
   folder: string
   /** How many are in its list. */
   count: number
@@ -522,8 +510,9 @@ const SessionRow = memo(function SessionRow(props: {
   hands: Hands
   linkTo: ReturnType<typeof useSessionLink>
 }) {
-  const { session, node, online, isHeld, open, uses, age, folder, hands, linkTo } = props
+  const { session, node, online, isHeld, open, uses, when, pull, folder, hands, linkTo } = props
   const phone = useMode() === "stack"
+  const [chatIcon] = useAtom(chatIconAtom)
   // What it does now, nobody knows without the node. For a moment it stays, so that no row changes.
   const mark = isHeld ? markOf(session, open ? session.id : undefined) : undefined
   const asks = phone && mark === "waiting"
@@ -537,7 +526,9 @@ const SessionRow = memo(function SessionRow(props: {
   const canMore = !phone && !canTick && !renaming && !isBlocked && !uses && !isActiveState
   const isMenuOpen = canMore && menuOpen
   const hasAction = canTick || canMore
-  const showAge = !phone && !renaming && !uses && !isActiveState && age !== undefined
+  // Its status takes the place of the agent's mark, and leaves the end of the row to the time.
+  const startsWithStatus = !phone && chatIcon === "Status" && session.agent !== undefined && !hasSticker(session)
+  const showWhen = !phone && !renaming && !uses && (startsWithStatus || !isActiveState) && when !== undefined
   const lift = useLift({
     axis: "y",
     within: props.list,
@@ -645,7 +636,13 @@ const SessionRow = memo(function SessionRow(props: {
         }
       >
         <span ref={icon} data-part="icon" className={`${ROW_ICON} max-md:*:size-7!`}>
-          <SessionIcon session={session} size={hasSticker(session) ? 20 : 16} flat={false} />
+          {startsWithStatus && !mark && pull ? (
+            <PullIcon pull={pull} />
+          ) : startsWithStatus ? (
+            <StatusMark mark={mark} />
+          ) : (
+            <SessionIcon session={session} size={hasSticker(session) ? 20 : 16} flat={false} />
+          )}
         </span>
         {renaming ? (
           <TitleField session={session} className="flex-1 bg-transparent!" onDone={() => setRenaming(false)} />
@@ -662,12 +659,15 @@ const SessionRow = memo(function SessionRow(props: {
             className="text-muted-foreground"
             aria-label={`Uses ${uses.isHere ? "this computer" : uses.name}`}
           />
-        ) : showAge ? (
+        ) : showWhen ? (
           <span data-part="meta">
-            {mark === "done" && <span data-state-dot="done" role="img" aria-label={markWords.done} />}
-            <span data-part="age">{age}</span>
+            {pull && !startsWithStatus && <PullIcon pull={pull} />}
+            {mark === "done" && !startsWithStatus && (
+              <span data-state-dot="done" role="img" aria-label={markWords.done} />
+            )}
+            <span data-part="when">{when}</span>
           </span>
-        ) : (
+        ) : startsWithStatus ? null : (
           <StatusMark mark={mark} />
         )}
       </SidebarMenuSubButton>
@@ -810,21 +810,48 @@ function FolderRow(props: {
   const hasOthers = useNodes().places.length > 1
   const waiting = folder.inside.filter(({ status }) => status === "waiting").length
   const icon = useHop(hides && (!place || place.view.status === "online") ? waiting : undefined)
+  // A folder of the computer the person sits at goes without saying, as all do where there is only one.
+  const elsewhere = hasOthers && place && !place.isHere ? place : undefined
+  // Not while it is only being tried again.
+  const gone = elsewhere && isGone(elsewhere) ? stateOf(elsewhere) : undefined
+  const startsHere = place && !noFolder
   const inside = (
     <>
-      <span ref={icon} className={`${ROW_ICON} max-md:*:size-7!`}>
+      <span ref={icon} className={ROW_ICON}>
         {place ? (
-          <FolderIcon place={place} path={noFolder ? undefined : cwd} size={24} />
+          <span className="relative grid">
+            {/* A phone makes what is in this larger, and the badge is not to be. */}
+            <span className="grid max-md:*:size-7!">
+              <FolderIcon place={place} path={noFolder ? undefined : cwd} size={24} />
+            </span>
+            {elsewhere && (
+              <span
+                className={`absolute -right-1 -bottom-1 grid drop-shadow-[0_0_1px_var(--paper)] ${gone ? "opacity-50" : ""}`}
+              >
+                <ComputerIcon place={elsewhere} size={16} />
+              </span>
+            )}
+          </span>
         ) : (
-          <PinIcon className="size-4 text-muted-foreground max-md:p-1" />
+          <PinIcon data-takes="pinned" className="size-4 text-muted-foreground max-md:size-7 max-md:p-1" />
         )}
       </span>
-      <span data-engraved className="truncate">
-        {nameOf(folder)}
+      {/* Two lines in the height of one. */}
+      <span className="flex min-w-0 flex-1 flex-col text-left">
+        <span data-engraved className="truncate leading-4 max-md:leading-5">
+          {nameOf(folder)}
+        </span>
+        {elsewhere && (
+          <span className="flex text-xs/[13px] font-normal text-muted-foreground max-md:text-xs/4">
+            <span className={`truncate ${gone ? "opacity-50" : ""}`}>{elsewhere.name}</span>
+            {gone && <span className="flex-none whitespace-pre"> · {gone}</span>}
+          </span>
+        )}
       </span>
-      <ChevronDownIcon data-chevron className="-ml-1 size-3.5 flex-none text-muted-foreground" />
-      <span className="flex-1" />
       {hides && <StatusMark mark={hides.mark} />}
+      {/* Where the button for a new chat lies: a button cannot be inside one. */}
+      {startsHere && <span data-part="room" className="w-6 flex-none max-md:w-9" />}
+      <ChevronDownIcon data-chevron className="size-4 flex-none text-muted-foreground max-md:size-4.5" />
     </>
   )
   const look = `${FOLDER_ROW} outline-hidden select-none ring-sidebar-ring ${hides?.open ? "bg-sidebar-active" : "hover:bg-sidebar-hover data-popup-open:bg-sidebar-hover"}`
@@ -835,40 +862,54 @@ function FolderRow(props: {
       </CollapsibleTrigger>
     )
   return (
-    <RowMenu
-      overlay="folder"
-      param={session.id}
-      onOpen={lift.onMenu}
-      // Which computer it is on is said here only: beside the name it took the room of that.
-      row={
-        <CollapsibleTrigger
-          data-folder
-          className={look}
-          title={place.id === undefined ? cwd : `${cwd} · ${place.name}`}
-          {...lift.handle}
-        />
-      }
-      items={
-        <>
-          <DropdownMenuItem
-            data-leads=""
-            disabled={place.view.status !== "online"}
-            onClick={() => startIn(navigator, place, cwd)}
-          >
-            {NEW_CHAT_HERE}
-          </DropdownMenuItem>
-          {hasOthers && (
-            <DropdownMenuItem onClick={() => navigator.openOverlay("on-computers", { param: session.id })}>
-              {ON_COMPUTERS}
+    <div data-folder-row>
+      <RowMenu
+        overlay="folder"
+        param={session.id}
+        onOpen={lift.onMenu}
+        // Under the name it may be cut off.
+        row={
+          <CollapsibleTrigger
+            data-folder
+            className={look}
+            title={place.id === undefined ? cwd : `${cwd} · ${place.name}`}
+            {...lift.handle}
+          />
+        }
+        items={
+          <>
+            <DropdownMenuItem
+              data-leads=""
+              disabled={place.view.status !== "online"}
+              onClick={() => startIn(navigator, place, cwd)}
+            >
+              {NEW_CHAT_HERE}
             </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onClick={() => navigator.openOverlay("folder", { param: session.id })}>
-            Change icon
-          </DropdownMenuItem>
-        </>
-      }
-    >
-      {inside}
-    </RowMenu>
+            {hasOthers && (
+              <DropdownMenuItem onClick={() => navigator.openOverlay("on-computers", { param: session.id })}>
+                {ON_COMPUTERS}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onClick={() => navigator.openOverlay("folder", { param: session.id })}>
+              Change icon
+            </DropdownMenuItem>
+          </>
+        }
+      >
+        {inside}
+      </RowMenu>
+      {/* Not a stop of the Tab key at each folder: the menu has it too. */}
+      <button
+        type="button"
+        data-part="new"
+        tabIndex={-1}
+        title={NEW_CHAT_HERE}
+        aria-label={NEW_CHAT_HERE}
+        disabled={place.view.status !== "online"}
+        onClick={() => startIn(navigator, place, cwd)}
+      >
+        <PlusIcon />
+      </button>
+    </div>
   )
 }

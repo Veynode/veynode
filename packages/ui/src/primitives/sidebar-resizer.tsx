@@ -3,32 +3,33 @@ import { cn } from "cn"
 
 import { useSidebar } from "./sidebar"
 
-/** What the sidebar measures folded to its icons (collapsible="icon", variant="inset"). */
-const RAIL = 66
 /** How wide the sidebar may be, in px. `reserve`: what the window keeps for the page beside it, down to `min`. */
 export const sidebarSize = { default: 256, min: 220, max: 420, reserve: 512 }
 const { min, max, reserve } = sidebarSize
 
 /** The value for `--sidebar-width`, kept to the room the window has. */
-const sidebarWidth = (px: number) => `min(${px}px, max(${min}px, 100vw - ${reserve}px))`
+const sidebarWidth = (px: number, kept: number) => `min(${px}px, max(${min}px, 100vw - ${kept}px))`
 
 /** The sidebar's own width transition, in ms. */
 const GLIDE = 200
 
 /**
- * The handle on a left sidebar's edge: drag to resize, drag far in to fold the sidebar to
- * its icons and out again to open it, double-click for the default width. The Tab key goes past it.
- * Goes inside a `<Sidebar collapsible="icon">`. The width is drawn while dragging and reported once,
+ * The handle on a left sidebar's edge: drag to resize, drag far in to put the sidebar away
+ * and out again to bring it back, double-click for the default width. The Tab key goes past it.
+ * Goes inside a `<Sidebar>`. The width is drawn while dragging and reported once,
  * on release.
  */
 function SidebarResizer({
   width,
   onWidthChange,
+  reserve: kept = reserve,
   className,
   ...props
 }: Omit<React.ComponentProps<"div">, "ref"> & {
   width: number
   onWidthChange: (width: number) => void
+  /** What the window keeps for what is beside the sidebar, where that is more than `sidebarSize.reserve`. */
+  reserve?: number | undefined
 }) {
   const { open, setOpen } = useSidebar()
   const ref = React.useRef<HTMLDivElement>(null)
@@ -36,21 +37,24 @@ function SidebarResizer({
   const glideUntil = React.useRef(0)
 
   const wrapper = () => ref.current?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')
-  const draw = React.useCallback((value: number) => {
-    const container = ref.current?.closest<HTMLElement>('[data-slot="sidebar-container"]')
-    // The gap that keeps its room in the page. Each has the width as its own: nothing hands it down.
-    const gap = container?.parentElement?.querySelector<HTMLElement>(':scope > [data-slot="sidebar-gap"]')
-    for (const part of [container, gap]) part?.style.setProperty("--sidebar-width", sidebarWidth(value))
-  }, [])
+  const draw = React.useCallback(
+    (value: number) => {
+      const container = ref.current?.closest<HTMLElement>('[data-slot="sidebar-container"]')
+      // The gap that keeps its room in the page. Each has the width as its own: nothing hands it down.
+      const gap = container?.parentElement?.querySelector<HTMLElement>(':scope > [data-slot="sidebar-gap"]')
+      for (const part of [container, gap]) part?.style.setProperty("--sidebar-width", sidebarWidth(value, kept))
+    },
+    [kept],
+  )
   React.useLayoutEffect(() => draw(width), [draw, width])
 
-  const fit = (value: number) => Math.round(Math.max(min, Math.min(max, window.innerWidth - reserve, value)))
+  const fit = (value: number) => Math.round(Math.max(min, Math.min(max, window.innerWidth - kept, value)))
   const save = (value: number) => {
     draw(value)
     onWidthChange(value)
   }
   const wantedAt = (from: { x: number; width: number }, x: number) => from.width + x - from.x
-  const foldsAt = (wanted: number) => wanted < (min + RAIL) / 2
+  const foldsAt = (wanted: number) => wanted < min / 2
 
   return (
     <div
@@ -92,6 +96,8 @@ function SidebarResizer({
         if (!from || e.clientX === from.x) return
         const wanted = wantedAt(from, e.clientX)
         if (!foldsAt(wanted)) save(fit(wanted))
+        // Put away, it comes back as wide as it was, not as the drag last drew it.
+        else draw(width)
       }}
       onLostPointerCapture={() => {
         // Still dragging: the system took the pointer away.

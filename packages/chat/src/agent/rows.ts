@@ -18,7 +18,7 @@ const ANSWER = 20
  * A line of what goes on is close to its prompt, so that the talk goes up by little more than what was sent: the first
  * words of the answer are what pushes it up. A first step stays there too, in the place of the line that said it thinks.
  */
-const LINE = 8
+const LINE = 12
 const TURN = 40
 const RUN = 4
 /** Of that the time above a prompt brings so much itself (`TimeMark`). */

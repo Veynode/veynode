@@ -31,7 +31,7 @@ test("a change sees what is there now", () => {
 
 test("it is told what the app adds, once, and from where", async () => {
   const told: unknown[] = []
-  const unlisten = unsent.onAdded((chat, { name }, from) => told.push([chat, name, from]))
+  const unlisten = unsent.onAdded((chat, { name }, from) => told.push([chat, name, from]) === 0)
   unsent.addFile("a", "/x/b.txt")
   // It is there already.
   unsent.addFile("a", "/x/b.txt")

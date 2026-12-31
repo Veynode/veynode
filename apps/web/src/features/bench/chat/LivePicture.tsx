@@ -138,7 +138,7 @@ export function LivePicture({
         >
           {!isShown && before && <img src={before} alt="" className="absolute inset-0 size-full object-contain" />}
           <canvas ref={canvas} className={`absolute inset-0 size-full object-contain ${isShown ? "" : "opacity-0"}`} />
-          {crop && <AgentPointer page={hand} drawn={{ ...view.sight, scale: crop.scale }} />}
+          {crop && <AgentPointer page={hand} drawn={{ ...view.sight, scale: crop.scale }} isInWindow />}
         </span>
       </span>
     </>

@@ -110,6 +110,7 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
             <Action
               icon={<Undo2Icon />}
               name={move.back.name}
+              end={move.back.why && <span className="flex-none text-muted-foreground">{move.back.why}</span>}
               disabled={!move.back.canStart}
               onClick={() => {
                 close()

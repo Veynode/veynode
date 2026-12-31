@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query"
+import { type QueryClient, useQueryClient } from "@tanstack/react-query"
 import type {
   DrawComputer,
   DrawLinkedPicture,
@@ -13,8 +13,9 @@ import { type Answer, mediaType, type Session, SIGN_IN_WAYS_SINCE } from "@veyno
 import { useCallback, useMemo } from "react"
 
 import { Disconnected } from "../../../data/link"
-import { useOfSession, usePlace } from "../../../data/node"
-import { placeKey } from "../../../data/nodes"
+import { usePlace } from "../../../data/node"
+import { useOfSession } from "../../../data/use-session"
+import type { Place } from "../../../data/nodes"
 import { useComputerLook } from "../../../shell/ComputerIcon"
 import { useMode } from "@veynode/navigation/react"
 import { useAppNavigator } from "../../../navigation"
@@ -29,6 +30,10 @@ import { NamedPicture } from "./NamedPicture"
 import { useOpenPicture } from "./PictureOverlay"
 import { Poster } from "./Poster"
 import { VideoInPlace } from "./VideoInPlace"
+
+/** Another function when the connection is back (`_status`): what is open and did not come is asked for again. */
+const wholeReader = (queries: QueryClient, sessionId: string, _status: string) => (call: ToolItem) =>
+  queries.fetchQuery(wholeQuery(sessionId, call))
 
 /** What the rows of a session need of this page, in its talk and in the dialog of a line of steps. */
 export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Session): RowParts {
@@ -46,17 +51,12 @@ export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Sess
     [there, sessionId],
   )
   const queries = useQueryClient()
-  const readWhole = useCallback(
-    (call: ToolItem) => queries.fetchQuery(wholeQuery(sessionId, call)),
-    // Another function when the connection is back: what is open and did not come is asked for again.
-    // oxlint-disable-next-line react/exhaustive-deps
-    [queries, sessionId, status],
-  )
+  const readWhole = wholeReader(queries, sessionId, status)
   const retry = useCallback(
     () => there.request("session/retry", { sessionId }).then(() => {}, tell),
     [there, sessionId],
   )
-  const placeId = placeKey(place)
+  const { id: computerId } = place
   // What a side chat shows is beside the same chat, whose page may not read all of its files.
   const openTab = useOpenTab(parentSessionId ?? sessionId)
   const saysWays = place.view.protocol >= SIGN_IN_WAYS_SINCE
@@ -65,11 +65,12 @@ export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Sess
       const id = itself ?? agent
       if (itself !== undefined && !saysWays) openTab({ kind: "terminal", signsInTo: itself })
       else if (id !== undefined)
-        navigator.openOverlay("agent-sign-in", { param: signInParam(place, id, hasKey ? "key" : "chat") })
+        // Another `place` when anything of its computer changes: only which one it is counts.
+        navigator.openOverlay("agent-sign-in", {
+          param: signInParam({ id: computerId } as Place, id, hasKey ? "key" : "chat"),
+        })
     },
-    // Another place when anything of its computer changes: only which one it is counts.
-    // oxlint-disable-next-line react/exhaustive-deps
-    [navigator, agent, placeId, saysWays, openTab],
+    [navigator, agent, computerId, saysWays, openTab],
   )
   const goesOnAt = useOfSession(sessionId, ({ state }) => state.goesOnAt)
   const goOn = useMemo(

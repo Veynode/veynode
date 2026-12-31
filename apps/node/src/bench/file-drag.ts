@@ -1,6 +1,8 @@
 import type { DesktopHeld } from "@veynode/protocol";
 import { dirname } from "node:path";
 
+import { systemPath } from "../programs";
+
 /** The engine has moved the pointer there by then. */
 const POINTS_MS = 80;
 const READY_MS = 5_000;
@@ -50,6 +52,11 @@ export function pointingOf(message: Uint8Array): "moves" | "presses" | undefined
   return type === MOVE ? "moves" : type === PRESS || type === RELEASE || type === RELEASE_ALL ? "presses" : undefined;
 }
 
+/** A key or the mouse in the person's hand. All are let go by a page that they merely leave. */
+export function isByHand(message: Uint8Array): boolean {
+  return message.length > HEAD && message[5] === INPUT && message[HEAD] !== RELEASE_ALL;
+}
+
 /** `code`: which key or button. */
 export function inputOf(generation: number, type: number, code: number, at?: Point): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(HEAD + RECORD);
@@ -80,7 +87,7 @@ const handOf = ({ generation, send }: Hand) => {
 /** `paths` are of this computer. `names`: files that come once it is known where to. */
 export type Carried =
   | { paths: string[]; copies?: true | undefined }
-  | { names: { name: string; folder?: true | undefined }[] };
+  | { names: { name: string; folder?: true | undefined; picture?: string | undefined }[] };
 /** `folder`: where files that are not here yet are to come. Without it the app does without them. */
 export type Landed = { took: boolean; folder?: string | undefined };
 
@@ -107,7 +114,10 @@ class Dragging {
 
   begin(files: Carried): this {
     this.#count = "names" in files ? files.names.length : 0;
-    this.write(JSON.stringify(files));
+    // The shell of Windows makes nothing of a path with `/`, and the drag is refused.
+    this.write(
+      JSON.stringify("paths" in files ? { ...files, paths: files.paths.map((path) => systemPath(path)) } : files),
+    );
     return this;
   }
 
@@ -201,11 +211,17 @@ export class Carry {
   /** The button is up: from then on only the app under them has them. */
   isDropped = false;
 
-  constructor(program: string, hand: Hand, files: Carried, at: Point) {
+  /** `waits`: as in `DragOut`. */
+  constructor(program: string, hand: Hand, files: Carried, at: Point, waits?: string) {
     this.#hand = hand;
     handOf(hand)(MOVE, 0, at);
-    this.#dragging = new Dragging(program, "give").begin(files);
+    this.#dragging = new Dragging(program, "give", waits).begin(files);
     this.lifted = this.#lift(at).catch(() => false);
+  }
+
+  /** The app has all that it wants of them, or gets nothing. */
+  get exited(): Promise<number> {
+    return this.#dragging.exited;
   }
 
   /** The page has moved its pointer, and they go along. */

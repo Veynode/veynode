@@ -11,22 +11,25 @@ import { NotConnected } from "../../shell/NotConnected"
 import { BackButton } from "../../shell/Page"
 import { useRoom } from "../../shell/Sheet"
 import { useFullScreen } from "../../shell/use-full-screen"
+import { tell } from "../../shell/tell"
 import { useOpenTabThere } from "../../shell/server-sign-in"
 import { useTabKeys } from "../../shell/use-shortcuts"
 import { besideOf, BesideContext } from "./beside"
 import { BlankPage } from "./BlankPage"
-import { carry, land, putBack } from "./carry"
+import { carry, land, putBack } from "./carrying"
 import { FullButton } from "./FullButton"
 import { contentOf, diskOf, type FromAbove, offeredAlone } from "./kinds"
 import { useLinks } from "./links"
 import { TabPanel } from "./grid/TabPanel"
 import { offeredApps } from "./offered-apps"
 import { Panes } from "./Panes"
+import { canTake, globalOf, sendTab } from "./send-tab"
 import { fitted, inCorner, sidesFor } from "./split"
 import { MOVE_TO_CHAT, paramOf, splitPlaces } from "./tab-menu"
 import { useBenchZone } from "./use-bench-zone"
 import { TabBar } from "./TabBar"
-import { type GlobalTab, isBlank, useGlobalTabs, useBringGlobalTab } from "./use-global"
+import { type GlobalTab, isBlank, useBringGlobalTab } from "./global-tabs"
+import { useGlobalTabs } from "./use-global"
 
 /** The tabs that belong to no chat, as a browser has them: those of all computers in one strip, or in several panes. */
 export function GlobalPage(fromAbove: FromAbove) {
@@ -50,7 +53,13 @@ export function GlobalPage(fromAbove: FromAbove) {
   const drawn = fitted(layout, room)
   const sidesOf = (key: string, pane: number) =>
     global.canSplit(key, pane) ? sidesFor({ layout, used }, key, pane, room) : []
+  const bring = useBringGlobalTab()
   useBenchZone({
+    joins: ({ sessionId, tab }) => {
+      const to = globalOf(sessionId, tab)
+      if (to === undefined || !canTake(sessionId, tab, to)) return null
+      return () => void sendTab(sessionId, tab, to).then(bring(to)).catch(tell)
+    },
     idOf: ({ sessionId, tab }) =>
       isBlank(tab.id) ? tab.id : tabs.find(({ key }) => key === paramOf(sessionId, tab.id))?.key,
     panes: page,
@@ -84,6 +93,7 @@ export function GlobalPage(fromAbove: FromAbove) {
     <div
       ref={page}
       data-full-view={full.on ? "" : undefined}
+      data-keeps-clear=""
       className="relative flex h-full min-h-0 min-w-0 flex-1 bg-background"
       onClick={links}
     >
@@ -125,7 +135,10 @@ export function GlobalPage(fromAbove: FromAbove) {
                         else putBack()
                       }
                 }
-                onLand={() => land(() => held.current !== undefined && global.letGo(held.current))}
+                onLand={() => {
+                  const key = held.current
+                  return land(() => key !== undefined && global.letGo(key))
+                }}
               />
               <div data-content="" className="flex min-h-0 flex-1 flex-col">
                 {isComing && id === used ? (

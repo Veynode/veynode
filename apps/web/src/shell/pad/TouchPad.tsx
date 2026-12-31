@@ -35,7 +35,7 @@ export function TouchPad({ ref, drags }: TouchPadProps) {
       aria-label="Trackpad"
       onPointerDown={down}
       onPointerMove={move}
-      className="relative mx-3 mt-2.5 hidden min-h-0 flex-1 touch-none overflow-hidden text-xs text-muted-foreground select-none [-webkit-touch-callout:none] pointer-coarse:block sideways:hidden in-data-keyboard:[@container_desk_(max-height:480px)]:after:hidden! in-data-keyboard:[@container_desk_(max-height:360px)]:invisible"
+      className="relative mx-3 portrait:max-md:mr-[max(12px,var(--stack-inset-right,0px))] portrait:max-md:ml-[max(12px,var(--stack-inset-left,0px))] mt-2.5 hidden min-h-0 flex-1 touch-none overflow-hidden text-xs text-muted-foreground select-none [-webkit-touch-callout:none] pointer-coarse:block sideways:hidden in-data-keyboard:[@container_desk_(max-height:480px)]:after:hidden! in-data-keyboard:[@container_desk_(max-height:360px)]:invisible"
     >
       {drags && <span className="pointer-events-none absolute inset-x-0 top-3.5 text-center">Move to drag</span>}
       {!found && !drags && (

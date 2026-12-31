@@ -1,4 +1,6 @@
 import type {
+  PullRequest,
+  PullState,
   GitBlame,
   GitChanges,
   GitCommitDetail,
@@ -41,6 +43,7 @@ import {
 import { asOnDisk, bring, canBring, inTheWay, meeting, rewrite, takeBack } from "./files";
 import { readBlame, readCommit, readLog } from "./history";
 import { copyIndex, freeFromDead, holdIndex } from "./index-lock";
+import { gh, isGitHub, pullState } from "./pulls";
 import { Refusal } from "./refusal";
 import { filesOf, mergedTree, replay, treeAfter, type Run, type Step } from "./replay";
 import { readStashes } from "./stashes";
@@ -524,6 +527,64 @@ export class Repository {
 
   dropStash(hash: string): Promise<void> {
     return this.#change(() => this.#dropStash(hash));
+  }
+
+  /** The branch by its name on GitHub, and the commit it is at. Null where there can be no pull request. */
+  async onGitHub(): Promise<{ branch: string; head: string; remote: string } | null> {
+    const { branch, commit, upstream } = await this.#head();
+    if (!branch || !commit) return null;
+    const follows = await this.#line(["for-each-ref", "--format=%(upstream:remotename)", `refs/heads/${branch}`]);
+    const remote = follows && follows !== "." ? follows : await this.#remote().catch(() => undefined);
+    if (!remote) return null;
+    const url = await this.#line(["remote", "get-url", remote]).catch(() => "");
+    if (!isGitHub(url)) return null;
+    // It may follow a branch of another name there.
+    const there = follows === remote && upstream ? upstream.slice(remote.length + 1) : branch;
+    return { branch: there, head: commit, remote };
+  }
+
+  async pullRequest(): Promise<PullState> {
+    const at = await this.onGitHub();
+    return at ? pullState(this.#top, at.branch, at.head) : { kind: "none" };
+  }
+
+  /** Pushes what is not there yet, and opens one with what the commits say. */
+  async createPullRequest(on: string | null | undefined): Promise<void> {
+    const { distance, upstream } = await this.#head();
+    if (!upstream || distance?.ahead) await this.push(on);
+    return this.#change(async () => {
+      refuseOther(on, (await this.#head()).branch);
+      const at = await this.onGitHub();
+      if (!at) throw new Error("This repository is not on GitHub");
+      await gh(this.#top, ["pr", "create", "--fill", `--head=${at.branch}`]);
+    });
+  }
+
+  /** `head`: the last commit the person saw of it. With another one there by now it is not merged. */
+  mergePullRequest(number: number, head: string, method: PullRequest["method"]): Promise<void> {
+    return this.#change(async () => {
+      await gh(this.#top, ["pr", "merge", String(number), `--${method}`, `--match-head-commit=${head}`]);
+    });
+  }
+
+  /** After its pull request is merged: goes to where that went, and deletes the branch here and on GitHub. */
+  async deleteMergedBranch(on: string, head: string, base: string): Promise<void> {
+    const at = await this.onGitHub();
+    refuseOther(on, (await this.#head()).branch);
+    if (on === base) throw new Error("That is the branch it was merged into");
+    if (!at || at.head !== head) throw new Error("The branch has commits that are not in the pull request");
+    await this.switchTo(base, false);
+    await this.pull().catch(() => undefined);
+    return this.#change(async () => {
+      // Squashed, its commits are not in the other branch: they are in the pull request, which was looked at above.
+      await this.#git(["branch", "-D", "--", on]);
+      // GitHub may have deleted it already, and somebody may have pushed to it since.
+      const there = `refs/heads/${at.branch}`;
+      const lease = `--force-with-lease=${there}:${head}`;
+      await this.#git(["push", lease, at.remote, `:${there}`], { timeout: LONG_MS }).catch(async (error: Error) => {
+        if (await this.#line(["ls-remote", at.remote, there])) throw error;
+      });
+    });
   }
 
   /** `asOwn`: to one of its own name, which it follows from then on, whatever it follows now. */

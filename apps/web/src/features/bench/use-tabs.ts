@@ -1,9 +1,10 @@
 import { useMutation } from "@tanstack/react-query"
-import { type BenchTab, canSend, OWN_APPS, type OwnApp, type Params } from "@veynode/protocol"
+import { type BenchTab, canSend, type OwnApp, type Params } from "@veynode/protocol"
 import { useMode, useStackState } from "@veynode/navigation/react"
 import { useCallback, useEffect, useMemo } from "react"
 
-import { nodes, useOfSession, usePlace } from "../../data/node"
+import { nodes, usePlace } from "../../data/node"
+import { useOfSession } from "../../data/use-session"
 import { nodeMutation } from "../../data/queries"
 import { isBench, sessionPages, useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
@@ -32,14 +33,16 @@ import {
   splitOff,
 } from "./split"
 import { isInGrid } from "./tab-menu"
-import { useAddGlobalBlank, useBringGlobalTab } from "./use-global"
+import { isShown, useBringGlobalTab } from "./global-tabs"
+import { useAddGlobalBlank } from "./use-global"
 import { keepSplit, useSplit } from "./use-split"
 
 type Wanted =
   | { kind: "blank" }
   | { kind: "terminal"; instead?: string | undefined; for?: "browser"; signsInTo?: string }
   | { kind: "chat"; agent?: string; chat?: string; instead?: string | undefined }
-  | { kind: "details" | "files" | "desktop"; instead?: string | undefined }
+  | { kind: "details" | "plan" | "files" | "desktop"; instead?: string | undefined }
+  | { kind: "subagent"; call: string; agent?: number | undefined; chat?: string | undefined; title: string }
   | { kind: "own"; app: OwnApp; instead?: string | undefined }
   | { kind: "web"; url?: string | undefined; engine?: string | undefined; instead?: string | undefined }
   | { kind: "app"; appId: string; chat?: string | undefined }
@@ -47,23 +50,6 @@ type Wanted =
   | { kind: "entry"; server: string; of?: string | undefined; tool: string; instead?: string | undefined }
   | { kind: "disk"; path: string; of?: string | undefined; instead?: string | undefined }
   | { kind: "file"; path: string; chosen?: true; preview?: true; instead?: string | undefined }
-
-const KINDS: Record<BenchTab["kind"], true> = {
-  blank: true,
-  details: true,
-  disk: true,
-  files: true,
-  desktop: true,
-  screen: true,
-  web: true,
-  file: true,
-  own: true,
-  app: true,
-  chat: true,
-  terminal: true,
-}
-/** Not a kind that only a newer Veynode, on another computer, has. */
-const isShown = (tab: BenchTab) => Object.hasOwn(KINDS, tab.kind) && (tab.kind !== "own" || OWN_APPS.includes(tab.app))
 
 /** How many tabs are beside a session. */
 export const useTabCount = (sessionId: string) =>
@@ -89,26 +75,6 @@ export function useBringTab(sessionId: string, unasked = false) {
         navigator.to(sessionPages.bench, { sessionId }, { search: { tab }, replace: isOpen() })
     }
   }, [navigator, sessionId, isInGlobal, bringThere, unasked])
-}
-
-/** Takes a tab from its session, or from Global, to a chat, and goes there. */
-export function useSendTab() {
-  const navigator = useAppNavigator()
-  return (from: string, tab: BenchTab, to: string) => {
-    const { node } = nodes.of(from)
-    if (!connected(node)) return
-    const go = (id: string) => {
-      const { stack } = navigator.getState()
-      const isThere = stack.some(({ params }) => params.sessionId === to)
-      const replace = isThere && stack.some(isBench)
-      navigator.to(sessionPages.bench, { sessionId: to }, { search: { tab: id }, replace })
-    }
-    const sent = sendTab(from, tab, to)
-    // On another computer it is a new one, which has yet to be there.
-    if (nodes.of(to).node !== node) return void sent.then(go).catch(tell)
-    sent.catch(tell)
-    go(tab.id)
-  }
 }
 
 /**
@@ -199,7 +165,9 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
   const { tabs: all, canReopen } = useOfSession(sessionId, (view) => view.state.bench)
   const tabs = useMemo(() => all.filter(isShown), [all])
   const named = page ? new URLSearchParams(search).get("tab") : null
-  const wanted = all.some((tab) => tab.id === named && !isShown(tab)) ? null : named
+  // A plan closes by itself once it has its answer: that is not a tab the person misses.
+  const isOver = named === "plan" && !all.some((tab) => tab.id === named)
+  const wanted = isOver || all.some((tab) => tab.id === named && !isShown(tab)) ? null : named
 
   const kept = useSplit(sessionId)
   // A phone has no room for two panes. It leaves them as they are, for when the window is wide again.
@@ -215,7 +183,8 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
   }, [keeps, sessionId, now])
 
   const byId = (id: string | null | undefined) => tabs.find((tab) => tab.id === id)
-  const isLeaving = !page && phone && asked?.isBench
+  // The address has left the bench while its page still goes: it shows what it did, and not for a moment a blank page.
+  const isLeaving = !page && asked?.isBench
   const front: BenchTab | undefined =
     !page && !isLeaving
       ? undefined
@@ -223,7 +192,7 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
         ? byId(wanted)
         : isInParts
           ? byId(shownPanes(now).find(({ id }) => id === used)?.front)
-          : (byId(lastFrontOf(sessionId)) ?? tabs[0])
+          : (byId(lastFrontOf(sessionId)) ?? byId(recentOf(sessionId).find((id) => byId(id))) ?? tabs[0])
   const frontId = front?.id
   useEffect(() => {
     if (frontId === undefined) return

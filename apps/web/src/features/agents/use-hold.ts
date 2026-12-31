@@ -5,9 +5,9 @@ const AFTER_TOUCH_MS = 1000
 
 /**
  * Whether a finger or the mouse is on this element, so that nothing in it may move by itself: a press would meet another
- * row. `key`: with another one the element is another one too.
+ * row.
  */
-export function useHold(box: RefObject<HTMLElement | null>, key: unknown): boolean {
+export function useHold(box: RefObject<HTMLElement | null>): boolean {
   const [isHeld, setHeld] = useState(false)
   useEffect(() => {
     const el = box.current
@@ -48,6 +48,6 @@ export function useHold(box: RefObject<HTMLElement | null>, key: unknown): boole
       listening.abort()
       release()
     }
-  }, [box, key])
+  }, [box])
   return isHeld
 }

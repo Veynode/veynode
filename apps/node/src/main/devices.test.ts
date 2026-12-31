@@ -1,4 +1,12 @@
-import type { Computer, Method, NodeMessage, Params, Results, SessionEvent } from "@veynode/protocol";
+import {
+  type Computer,
+  type Method,
+  type NodeMessage,
+  type Params,
+  readFrame,
+  type Results,
+  type SessionEvent,
+} from "@veynode/protocol";
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -132,8 +140,11 @@ function page(node: ReturnType<typeof serve>, of?: string) {
     headers: { origin: ORIGIN },
   } as unknown as string[]);
   const messages: NodeMessage[] = [];
+  const bytes: ArrayBuffer[] = [];
   let told = () => {};
-  socket.onmessage = ({ data }: MessageEvent<string>) => {
+  socket.binaryType = "arraybuffer";
+  socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
+    if (typeof data !== "string") return void bytes.push(data);
     messages.push(JSON.parse(data) as NodeMessage);
     told();
   };
@@ -148,6 +159,8 @@ function page(node: ReturnType<typeof serve>, of?: string) {
   let id = 0;
   return {
     closed,
+    /** What came on channels. */
+    bytes,
     /** The first message that has this, since the last \`forget\`. */
     heard: <T>(pick: (message: NodeMessage) => T | undefined) =>
       until(() => messages.map(pick).find((one) => one !== undefined)),
@@ -353,8 +366,13 @@ test("a chat goes on at another computer with what was not committed, and is arc
   expect((await chatOf(mac)).sessions[0]!.archivedAt).toBeUndefined();
 
   await cloneTo(atMini, "two", there);
+  await atMac.ask("session/pin", { sessionId, pinned: true });
   const moved = await atMac.ask("session/move", { sessionId, to, into: "beside" });
   expect(moved).toMatchObject({ agent: "two", status: "idle" });
+  const pinOf = async (at: typeof mac, id: string) =>
+    (await chatOf(at)).sessions.find((one) => one.id === id)!.pinnedAt;
+  expect(await pinOf(mini, moved.id)).toBeNumber();
+  await atMini.ask("session/pin", { sessionId: moved.id, pinned: false });
   expect(moved.cwd).toMatch(/deck-[\w-]+\/src$/);
   expect(readFileSync(join(moved.cwd, "new"), "utf8")).toBe("new");
   expect(existsSync(join(there, "src", "new"))).toBe(false);
@@ -384,6 +402,7 @@ test("a chat goes on at another computer with what was not committed, and is arc
   const again = await atMini.ask("session/move", { ...toMac, into: "back" });
   expect(again).toMatchObject({ id: sessionId, agent: "one", cwd: join(here, "src") });
   expect(again.archivedAt).toBeUndefined();
+  expect(await pinOf(mac, sessionId)).toBeUndefined();
   expect(readFileSync(join(here, "src", "one"), "utf8")).toBe("two");
   expect(readFileSync(join(here, "src", "new"), "utf8")).toBe("new");
   const now = (await atMac.ask("session/open", { sessionId, after: 0 })).events;
@@ -1173,6 +1192,13 @@ test("a computer gets files from another one by itself, and a tab reads only wha
   });
   expect(over).toMatchObject({ is: "done", made: [join(to, "log.txt")] });
   expect(await Bun.file(join(to, "log.txt")).text()).toBe(text);
+
+  // Through this computer, the bytes of a piece are there when its answer is.
+  const { items } = await far.ask("disk/walk", { paths: [path] });
+  await far.ask("disk/piece", { path, version: items[0]!.version, from: 5, bytes: 5, channel: 9 });
+  expect(far.bytes.map((frame) => new TextDecoder().decode(readFrame(new Uint8Array(frame)).payload))).toEqual([
+    "tide\n",
+  ]);
 
   if (!("event" in hello) || hello.event !== "hello") throw new Error("No hello");
   const { id: sessionId } = hello.global!.session;

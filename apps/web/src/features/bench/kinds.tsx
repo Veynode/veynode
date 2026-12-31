@@ -9,6 +9,8 @@ import { ChatTab } from "./chat/ChatTab"
 import { homeOf } from "./disk/where"
 import { DiskTab } from "./disk/DiskTab"
 import { DetailsTab } from "./details/DetailsTab"
+import { PlanTab } from "./chat/PlanTab"
+import { SubagentTab } from "./chat/SubagentTab"
 import { FileTab } from "./file/FileTab"
 import { KeepsChanged } from "./file/KeepsChanged"
 import { FilesTab } from "./files/FilesTab"
@@ -35,6 +37,8 @@ const contents: { [K in BenchTab["kind"]]: (tab: Tab<K>, session: Session, fromA
   // What it can become is the page's to say.
   blank: () => null,
   details: (_, session) => <DetailsTab key={session.id} session={session} />,
+  plan: (_, session) => <PlanTab key={session.id} session={session} />,
+  subagent: (tab, session) => <SubagentTab key={`${session.id}-${tab.id}`} session={session} tab={tab} />,
   file: (tab, session) => (
     <>
       {tab.preview && <KeepsChanged session={session} tab={tab} />}
@@ -87,11 +91,11 @@ export type Offer = {
   sticker: StickerKind
 }
 
-const sideChat: Offer = {
-  what: { kind: "chat" },
-  title: "Side chat",
-  sticker: "newChat",
-}
+const sideChat: Offer = { what: { kind: "chat" }, title: "Side chat", sticker: "newChat" }
+
+/** What shows or asks about the conversation or its folder, and is not a thing of a computer. */
+export const isOfSession = ({ what }: Offer): boolean =>
+  what.kind === "details" || what.kind === "own" || what.kind === "chat"
 
 const desktop: Offer = {
   what: { kind: "desktop" },
@@ -138,8 +142,8 @@ export const offeredAlone = ({
 }): Offer[] => [...disk, terminal, ...(hasWeb ? [web] : []), ...(hasDesktop ? [desktop] : [])]
 
 /**
- * What a blank page can become. A side chat needs an agent, a desktop one that can be shown here, and pages
- * something there that shows them.
+ * What a blank page can become. A side chat needs an agent, a desktop one that can be shown here, and pages something
+ * there that shows them.
  */
 export const offered = (
   config: Pick<Config, OwnApp>,
@@ -149,8 +153,8 @@ export const offered = (
   // Of a computer that is too old for the others there are only those of the chat.
   ...(disk.length > 0 ? disk : [{ what: { kind: "files" as const }, title: "Files", sticker: "folder" as const }]),
   ...OWN_APPS.filter((app) => config[app]).map((app) => ({ what: { kind: "own" as const, app }, ...ownApps[app] })),
+  ...(hasAgent ? [sideChat] : []),
   terminal,
   ...(hasWeb ? [web] : []),
   ...(hasDesktop ? [desktop] : []),
-  ...(hasAgent ? [sideChat] : []),
 ]

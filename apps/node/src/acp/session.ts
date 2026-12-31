@@ -43,6 +43,7 @@ import type {
   Setup,
   StoreApp,
   Takeover,
+  TaskDetail,
   Wake,
 } from "@veynode/protocol";
 import {
@@ -86,6 +87,7 @@ import {
   type Told,
   type Twin,
 } from "../store/session-store";
+import { branchAfter } from "./branch";
 import { type AgentProgram, signInLineOf } from "./agents";
 import { kindOf } from "./asking";
 import type { KnownAgents } from "./known-agents";
@@ -93,6 +95,9 @@ import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
 import { type Around, BaseSession } from "./base-session";
 import { lacksAws } from "./claude-aws";
+import type { LocalServer } from "./local-servers";
+import { commandOf, tailOf } from "./claude-details";
+import type { Source } from "./subagent";
 import { STOP_TASK, stopItself, TASKS_WANTED } from "./claude-tasks";
 import { ClaudeWriting, WRITING_WANTED } from "./claude-writing";
 import { ClaudeTimers } from "./claude-timers";
@@ -195,6 +200,7 @@ type Left = {
   workflows: TaskBoard["workflows"];
   /** Not from a node before 0.2.13. */
   tasksHeardAt?: TaskBoard["heardAt"];
+  taskDetails?: TaskBoard["details"];
   wakeup: number;
   next?: Wake | undefined;
   known: Known;
@@ -322,6 +328,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     () => this.#beside.hidden,
     (entry) => super.log(entry),
   );
+  readonly #localServers: Around["localServers"];
   #steering: Promise<void> | undefined;
   /** The commands the person runs here. */
   readonly #shells = new Set<AbortController>();
@@ -350,6 +357,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   #reading: Promise<ContextReport> | undefined;
   readonly #questions = new Questions({
     events: () => this.events,
+    onPlanAnswered: () =>
+      this.#beside.bench.close(this.#beside.bench.all.flatMap((tab) => (tab.kind === "plan" ? [tab.id] : []))),
     log: (entry) => this.log(entry),
     clean: (said) => this.#beside.hidden.clean(said),
     isStopped: () => this.#isStopping,
@@ -449,6 +458,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#letters = around.letters;
     this.#scheduled = around.scheduled;
     this.#appear = around.appear;
+    this.#localServers = around.localServers;
     const consent = new Consent(this.allowances);
     this.#pages = {
       ...{ web: around.web, isVeynode: around.isVeynode, isTaken: around.isTaken },
@@ -566,6 +576,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       tools: [...this.#tools],
       workflows: this.#background.workflows,
       tasksHeardAt: this.#background.heardAt,
+      taskDetails: this.#background.details,
       wakeup: this.#timers.wakeup,
       next: this.#timers.next,
       known: this.#known,
@@ -594,7 +605,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   #resume(taken: Taken): void {
-    const { turn, asked, tools, workflows, tasksHeardAt = [], wakeup, next } = taken.state as Left;
+    const { turn, asked, tools, workflows, tasksHeardAt = [], taskDetails = [], wakeup, next } = taken.state as Left;
     if (this.over) return;
     this.#askedAt = turn.askedAt;
     this.#timers.wakeup = wakeup;
@@ -602,6 +613,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     for (const id of tools) this.#tools.add(id);
     this.#background.workflows = workflows;
     this.#background.heardAt = tasksHeardAt;
+    this.#background.details = taskDetails;
     // What a tool of ours had asked is over with it. The agent asks the rest again, and that is still in the log.
     this.#questions.closeOld(asked);
     this.apps.endComing();
@@ -937,17 +949,22 @@ export class AgentSession extends BaseSession implements Correspondent {
     });
   }
 
+  /** What runs in the background since before that prompt, and would end if it were changed. */
+  editStops(seq: number): string[] {
+    return this.#background.begunBefore(this.#sentAt(seq).time).map(({ title }) => title);
+  }
+
   /**
    * Sends this in the place of a prompt, as if nothing had come of that: what runs in the background since then ends with
-   * the agent's process. What the agent did to files stays.
+   * the agent's process. What the agent did to files stays. What ran before ends too, but only if `stops` says so.
    */
-  edit(seq: number, content: PromptContent[], id: string): void {
+  edit(seq: number, content: PromptContent[], id: string, stops = false): void {
     if (this.hasHeard(id)) return;
     if (this.#parent) throw new Error("What was said in a side chat cannot be changed");
     const { at, time } = this.#sentAt(seq);
     this.#mustNotWork();
     // It would end as well, and the message has nothing to do with it.
-    const [older] = this.#background.begunBefore(time);
+    const [older] = stops ? [] : this.#background.begunBefore(time);
     if (older) throw new Error(`“${older.title}” runs in the background since before this message. Stop it first.`);
     if (this.#queue.length > 0) throw new Error("Something else waits to be sent. Take it back first.");
     // First: if a file is not there, nothing has changed.
@@ -1859,8 +1876,24 @@ export class AgentSession extends BaseSession implements Correspondent {
       );
   }
 
+  /** The agent's id of its conversation, which what the agent starts has in its environment. */
+  get conversation(): string | undefined {
+    return this.record.agentSessionId ?? this.#agentSessionId;
+  }
+
+  /** Those of all that listen which it has started. */
+  hasServers(all: LocalServer[]): void {
+    const { conversation } = this;
+    this.#background.servers = all.filter((one) => one.conversation === conversation);
+  }
+
   /** Ends one thing it does in the background. The turn goes on. */
   async stopTask(taskId: string): Promise<void> {
+    const server = this.#background.server(taskId);
+    if (server) {
+      await this.#localServers.stop(server.pid, server.conversation);
+      return this.hasServers(await this.#localServers.look());
+    }
     const isThere = () => this.#background.running.some(({ id }) => id === taskId);
     const connection = await this.#connection;
     if (!connection || !isThere()) return;
@@ -1877,6 +1910,28 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.prompt([withAgentsWords(stopItself(task))]);
     // The page has its button turn until then.
     for (const until = Date.now() + STOPS_MS; isThere() && Date.now() < until;) await Bun.sleep(200);
+  }
+
+  /** What the tabs of its subagents are read from. */
+  get subagents(): Source {
+    return {
+      sessionId: this.session.id,
+      cwd: this.session.cwd,
+      log: this.events,
+      ids: [...new Set([...this.idsInAgents, ...(this.conversation ? [this.conversation] : [])])],
+      board: this.#background,
+      clean: (said) => this.#beside.hidden.clean(said),
+    };
+  }
+
+  /** More of one thing it does or did in the background, for who looks at it now. */
+  async taskDetail(id: string, agent?: number): Promise<TaskDetail> {
+    const { said, call, task, isCommand } = this.#background.detail(id, agent);
+    const clean = <T>(value: T) => this.#beside.hidden.clean(value);
+    if (!isCommand || !call) return clean(said);
+    const { command, path } = commandOf(this.events.about(call), task);
+    const output = path === undefined ? undefined : await tailOf(path, clean);
+    return { ...clean({ ...said, ...(command && { command }) }), ...(output && { output }) };
   }
 
   async controlGoal(action: Params<"session/goal">["action"]): Promise<void> {
@@ -3253,13 +3308,24 @@ export class AgentSession extends BaseSession implements Correspondent {
       const ended = status === "idle" && !this.#worksBeside && endedNow();
       const asked = status === "waiting" && { askedAt: Date.now() };
       const words = this.#wordsWhen(status);
-      this.setSession({ status, asking, takeover, ...words, updatedAt: Date.now(), ...ended, ...asked });
+      const branch = status === "idle" && this.#branchNow();
+      this.setSession({ status, asking, takeover, ...words, ...branch, updatedAt: Date.now(), ...ended, ...asked });
     } else if (
       now.asking !== asking ||
       now.takeover?.requestId !== takeover?.requestId ||
       now.takeover?.runs !== takeover?.runs
     )
       this.setSession({ asking, takeover });
+  }
+
+  /** Which branch it worked on, now that its turn is over. */
+  #branchNow(): Pick<Session, "branch"> {
+    const { cwd, noFolder } = this.session;
+    const before = this.record.worksIn;
+    const { worksIn, branch } = branchAfter(this.events, this.#askedAt, { cwd, noFolder: !!noFolder, before });
+    this.record.worksIn = worksIn;
+    // On no branch: none is said.
+    return branch === undefined ? {} : { branch: branch || undefined };
   }
 
   /** Says in the lists what its agent said last, if that is not there yet. */

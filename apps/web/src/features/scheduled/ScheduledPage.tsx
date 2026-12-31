@@ -10,7 +10,7 @@ import { Action, Actions, ActionsRow, Button, type CardPart, partOf, Sticker } f
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { usePageHere } from "../../shell/use-fit"
 import { useSetAtom } from "jotai"
-import { ChevronRightIcon, PlusIcon } from "lucide-react"
+import { PlusIcon } from "lucide-react"
 import { useState } from "react"
 
 import { type Draft, draftFrom, draftsAtom, EXAMPLES, repeatFrom } from "./draft"
@@ -103,7 +103,7 @@ function NoTasks({ onAdd }: { onAdd: () => void }) {
               key={one.name}
               name={one.name}
               detail={repeatOf(repeatFrom({ ...first, ...one }))}
-              end={<ChevronRightIcon className="size-4 flex-none text-muted-foreground" />}
+              end={<PlusIcon className="size-4 flex-none text-muted-foreground" />}
               onClick={() => {
                 // What the person wrote themselves and did not send yet stays.
                 const isOwn = ({ text }: Draft) => text !== "" && EXAMPLES.every((example) => example.text !== text)

@@ -4,6 +4,7 @@ import { Button, Switch, SwitchAction } from "@veynode/ui"
 import { AccessibilityIcon, MonitorIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
+import { Disconnected } from "../../data/link"
 import type { Place } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { windowBridge } from "../../data/web"
@@ -67,7 +68,7 @@ function WindowShots({ place: { node, view } }: { place: Place }) {
 function UseApps({ place }: { place: Place }) {
   const { isHere, name, node, view } = place
   const set = useMutation(nodeMutation("config/set", node))
-  const { data: status, error } = useQuery(computerUseQuery(place))
+  const { data: status, error, refetch } = useQuery(computerUseQuery(place))
   const [problem, reason] = whatIsWrong(place, status, error)
   return (
     <Row
@@ -76,6 +77,12 @@ function UseApps({ place }: { place: Place }) {
       problem={problem}
       reason={reason}
     >
+      {/* What waits for the connection needs no press. */}
+      {error && !(error instanceof Disconnected) && (
+        <Button size="sm" variant="outline" onClick={() => void refetch()}>
+          Try again
+        </Button>
+      )}
       {status?.available !== false && (
         <Switch
           aria-label={`Agents can use ${isHere ? "this computer" : name}`}

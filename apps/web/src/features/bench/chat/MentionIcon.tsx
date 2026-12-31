@@ -1,7 +1,9 @@
 import { computerMentionOf, type Mention, serverKey } from "@veynode/protocol"
 import { Sticker } from "@veynode/ui"
+import { useCallback, useSyncExternalStore } from "react"
 
-import { nodes, useNodes, useOfSession, usePlaceAt } from "../../../data/node"
+import { nodes, useNodes, usePlaceAt } from "../../../data/node"
+import { useOfSession } from "../../../data/use-session"
 import type { Place } from "../../../data/nodes"
 import { AgentIcon } from "../../../shell/AgentIcon"
 import { SessionAppIcon } from "../../../shell/AppIcon"
@@ -19,11 +21,23 @@ function mentionedComputerOf(places: Place[], { name, on }: Pick<Mention, "name"
     : places.find((one) => computerMentionOf(one.name)?.toLowerCase() === name)
 }
 
+/** The computers as a mention finds them, each with its color: another string only when one of these changes. */
+const tintsNow = () =>
+  JSON.stringify(
+    nodes.view().places.map((one) => [one.device, computerMentionOf(one.name)?.toLowerCase(), computerPaint(one)]),
+  )
+
 /** Subtle tint color for `@computer` mentions only; other mention kinds stay neutral. */
-export function mentionTintOf(places: Place[], mention: Mention): string | undefined {
-  if (mention.kind !== "computer") return undefined
-  const place = mentionedComputerOf(places, mention)
-  return place ? computerPaint(place) : undefined
+export function useMentionTint(): (mention: Pick<Mention, "kind" | "name" | "on">) => string | undefined {
+  const tints = useSyncExternalStore(nodes.subscribe, tintsNow, tintsNow)
+  return useCallback(
+    ({ kind, name, on }) => {
+      if (kind !== "computer") return undefined
+      const all = JSON.parse(tints) as [string | null, string | null, string][]
+      return all.find(([device, called]) => (on === undefined ? called === name : device === on))?.[2]
+    },
+    [tints],
+  )
 }
 
 /** The icon of what was named after an @ when it was sent. What is gone since then has that of its kind. */

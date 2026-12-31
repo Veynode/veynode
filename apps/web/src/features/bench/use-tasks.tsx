@@ -1,11 +1,13 @@
 import type { GoalAction, PlaceInRow, Task } from "@veynode/chat"
+import { SUBAGENT_TABS_SINCE, TASK_DETAILS_SINCE } from "@veynode/protocol"
 import { atom } from "jotai"
 import { useCallback, useMemo } from "react"
 
-import { usePlace } from "../../data/node"
+import { useAnySession, usePlace } from "../../data/node"
 import { sessionPages, useAppNavigator } from "../../navigation"
 import { AgentIcon } from "../../shell/AgentIcon"
 import { tell } from "../../shell/tell"
+import { useOpenTab } from "./use-tabs"
 
 /** An item in the talk of a session, by its id, or a `place` in its row: see `MessageList`. */
 export type ShownItem = { sessionId: string; id: string; place?: PlaceInRow | undefined }
@@ -30,6 +32,48 @@ export function useTaskActions(sessionId: string) {
     [there, sessionId],
   )
   return view.status === "online" ? { onStop, onSee, onGoal } : {}
+}
+
+/** Opens all of a task, or of an agent of a workflow. Undefined while the computer of the chat cannot say more. */
+export function useOpenTask(sessionId: string) {
+  const { view, isHere } = usePlace(sessionId)
+  const navigator = useAppNavigator()
+  const openTab = useOpenTab(sessionId)
+  const hasWeb = view.webEngines !== undefined
+  const open = useCallback(
+    (id: string, agent?: number) => {
+      // Of a server there is nothing to say but where it is: it opens.
+      const port = /^port:\d+:(\d+)$/.exec(id)?.[1]
+      if (port) {
+        const url = `http://localhost:${port}`
+        if (hasWeb) openTab({ kind: "web", url })
+        // On another device `localhost` is that device.
+        else if (isHere) window.open(url, "_blank", "noreferrer")
+        return
+      }
+      // Two quick taps open one.
+      if (navigator.getState().overlays.some((overlay) => overlay.id === "task-detail")) return
+      navigator.openOverlay("task-detail", { param: `${sessionId}:${agent ?? ""}:${id}` })
+    },
+    [navigator, sessionId, openTab, hasWeb, isHere],
+  )
+  return view.status === "online" && view.protocol >= TASK_DETAILS_SINCE ? open : undefined
+}
+
+/**
+ * Opens the tab of a subagent, or of an agent of a workflow (`agent`: its number). That of a chat beside another is in
+ * the bench of its session. Undefined while the computer of the chat has none to show.
+ */
+export function useOpenSubagent(sessionId: string) {
+  const { view } = usePlace(sessionId)
+  const host = useAnySession(sessionId)?.parentSessionId
+  const openTab = useOpenTab(host ?? sessionId)
+  const open = useCallback(
+    (call: string, title: string, agent?: number) =>
+      openTab({ kind: "subagent", call, agent, title, chat: host === undefined ? undefined : sessionId }),
+    [openTab, host, sessionId],
+  )
+  return view.status === "online" && view.protocol >= SUBAGENT_TABS_SINCE ? open : undefined
 }
 
 /** The chats that the agent of this one began and that are at work, as tasks beside its own. */

@@ -3,6 +3,7 @@ import type { BackgroundTask, EndedTask, WorkflowAgent } from "@veynode/protocol
 import type { ReactNode } from "react"
 
 import { spent } from "../parts/Elapsed"
+import { amount, counted as some } from "./workflow"
 
 /** A chat that the agent began, and that works for it. */
 type TaskChat = {
@@ -23,7 +24,7 @@ export const tasksOf = (running: Task[], ended: EndedTask[] = []): Task[] =>
     (a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0) || (a.startedAt === undefined ? 0 : a.id < b.id ? -1 : 1),
   )
 
-const KINDS = { command: "Command", agent: "Agent", other: "Task" }
+const KINDS = { command: "Command", agent: "Agent", server: "Server", other: "Task" }
 const STATES = { completed: "done", failed: "failed", stopped: "waiting" } as const
 
 export type SaidOfTask = {
@@ -35,7 +36,8 @@ export type SaidOfTask = {
   since: number | undefined
 }
 
-export function saidOf({ title, kind, workflow, startedAt, endedAt, how, chat }: Task): SaidOfTask {
+export function saidOf(task: Task): SaidOfTask {
+  const { title, kind, workflow, startedAt, endedAt, how, chat } = task
   if (chat)
     return { title, state: "running", line: ["Chat", chat.waits ? "Waits for you" : "Working"], since: undefined }
   const about = { title: workflow?.title ?? title, state: how ? STATES[how] : ("running" as const) }
@@ -49,9 +51,11 @@ export function saidOf({ title, kind, workflow, startedAt, endedAt, how, chat }:
   const count = (state: WorkflowAgent["state"]) => agents.filter((agent) => agent.state === state).length
   const all = `${agents.length} ${agents.length === 1 ? "agent" : "agents"}`
   const failed = count("failed")
+  const used = how || !task.used ? [] : [`${amount.format(task.used.tokens)} tokens`, some(task.used.tools, "tool")]
+  const at = !how && task.port ? [`localhost:${task.port}`] : []
   const counted =
     agents.length === 0
-      ? [name]
+      ? [name, ...at, ...used]
       : how
         ? [all, ...(failed > 0 ? [`${failed} failed`] : [])]
         : [`${count("done")} of ${all}`]

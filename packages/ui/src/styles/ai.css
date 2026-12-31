@@ -160,16 +160,6 @@
   min-width: 80px;
   max-width: 100%;
 }
-[data-answers="list"] {
-  flex-wrap: wrap;
-}
-[data-answers="pair"] > [data-apart] {
-  flex: 0 1 auto;
-  text-align: start;
-}
-[data-answers] > [data-apart]:not(:has(+ [data-apart])) {
-  margin-inline-end: auto;
-}
 @media (width < 744px) {
   [data-answers] {
     flex-wrap: wrap;
@@ -177,12 +167,52 @@
   [data-answers="pair"] > [data-slot="button"] {
     flex: 1 1 0;
   }
-  [data-answers="list"] > [data-slot="button"],
-  [data-answers="pair"] > [data-apart] {
-    flex: none;
-    width: 100%;
-    text-align: center;
-  }
+}
+
+/* Quiet: no dot and no edges. A short yes and no are two pills; more than that, or longer ones, are the rows of one list, the usual yes first,
+   so that none hangs somewhere for being longer than another. */
+[data-slot="confirmation"] [data-state-dot="waiting"] {
+  display: none;
+}
+[data-answers="pair"] > [data-slot="button"] {
+  border: 0;
+  border-radius: 999px;
+}
+[data-answers="pair"] > [data-slot="button"]:not([data-apart], [data-main]) {
+  background: var(--raised);
+  /* Lower than the yes beside it, whose shade is a close one. */
+  box-shadow: var(--shadow-small);
+}
+[data-slot="confirmation-actions"][data-answers="list"] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  overflow: hidden;
+  border-radius: var(--corner-inner);
+  background: var(--raised);
+}
+[data-answers="list"] > [data-slot="button"] {
+  justify-content: flex-start;
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 0 !important; /* over the round of a button: the lines between the rows are straight */
+  background: none;
+  box-shadow: none;
+  color: var(--foreground);
+  text-align: start;
+}
+[data-answers="list"] > [data-slot="button"]:hover {
+  background: var(--surface);
+}
+[data-answers="list"] > [data-main] {
+  order: -1;
+  color: var(--primary);
+  font-weight: 600;
+}
+[data-answers="list"] > :not([data-main]) {
+  border-top: 1px solid var(--border);
 }
 
 /* A command and its output, on the panel of a diff. */
@@ -250,6 +280,37 @@
   outline-offset: -2px;
   border-radius: var(--corner-inner);
 }
+/* A diagram, on the panel of an answer's code. A wide one gets smaller, but not past reading it: then it scrolls. */
+[data-slot="diagram"] {
+  border-radius: var(--corner-notice);
+  background: var(--surface);
+}
+[data-slot="diagram-room"] {
+  overflow-x: auto;
+  padding: 12px;
+  scrollbar-width: thin;
+
+  img {
+    display: block;
+    margin-inline: auto;
+    width: var(--natural);
+    max-width: 100%;
+    min-width: calc(var(--natural) * 0.6);
+    height: auto;
+  }
+}
+/* There the button to copy is always seen: it has a line of its own, over nothing of the diagram. */
+@media (hover: none) {
+  [data-slot="diagram-room"] {
+    padding-top: 44px;
+  }
+}
+/* A flag of a command stays in one piece (CommandWords), as far as a line is long enough. */
+[data-slot="command-flag"] {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
 [data-slot="copy-button"] {
   position: absolute;
   top: 6px;
@@ -258,7 +319,8 @@
   opacity: 0;
   transition: opacity var(--dur-tint) var(--ease-out);
 }
-:is([data-slot="terminal"], [data-slot="code-block"], [data-slot="response-table"]):hover [data-slot="copy-button"],
+:is([data-slot="terminal"], [data-slot="code-block"], [data-slot="response-table"], [data-slot="diagram"]):hover
+  [data-slot="copy-button"],
 [data-slot="copy-button"]:focus-visible {
   opacity: 1;
 }
@@ -393,6 +455,11 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+}
+/* What goes on in the next line is set in, or it reads as a line of its own. */
+[data-slot="response"] [data-streamdown="code-block-body"] code > span {
+  padding-left: 4ch;
+  text-indent: -4ch;
 }
 /* Code that is still empty is one line high, before its colours come and after. */
 [data-slot="response"] [data-streamdown="code-block-body"] code {

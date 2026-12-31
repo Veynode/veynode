@@ -82,10 +82,12 @@ export class BrowserProcess extends BrowserLink {
     const child = Bun.spawn(command, {
       env,
       stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"],
-      onExit: () => {
-        this.#end();
-        onEnd();
-      },
+      // On a busy computer Bun tells of a quick end while it still starts the program, before the fields below are set.
+      onExit: () =>
+        queueMicrotask(() => {
+          this.#end();
+          onEnd();
+        }),
     });
     this.#child = child;
     this.#program = command[0]!;

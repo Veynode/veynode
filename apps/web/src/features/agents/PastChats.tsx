@@ -25,10 +25,18 @@ export function usePastChats(place: Place, agent: string, limit: number, query =
     const timer = setTimeout(() => setSettled(query), query ? TYPING_MS : 0)
     return () => clearTimeout(timer)
   }, [query])
-  const { data: found, error, isPaused, isPlaceholderData } = useQuery(historyQuery(place, agent, settled, limit))
+  const {
+    data: found,
+    error,
+    isPaused,
+    isPlaceholderData,
+    refetch,
+  } = useQuery(historyQuery(place, agent, settled, limit))
   // It waits for the connection, and is asked with the next one.
   const waits = (isPaused && (!found || isPlaceholderData)) || error instanceof Disconnected
-  return { found, error: waits ? (newsOf(place) ?? "Not connected") : error?.message }
+  // What waits for the connection needs no press.
+  const retry = waits ? undefined : () => void refetch()
+  return { found, error: waits ? (newsOf(place) ?? "Not connected") : error?.message, retry }
 }
 
 /** One that is chosen becomes a chat here, and goes on. `onImported`: before its page comes. */

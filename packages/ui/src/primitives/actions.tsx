@@ -99,8 +99,8 @@ export function Action({
       >
         {icon && <ItemMedia variant="icon">{icon}</ItemMedia>}
         <Words name={name} detail={detail} />
-        {chosen && <CheckIcon className="size-5 flex-none" />}
         {end}
+        {chosen && <CheckIcon className="size-5 flex-none" />}
       </Item>
     </div>
   )
@@ -128,13 +128,14 @@ export function SwitchAction({
   name,
   detail,
   checked,
+  disabled = false,
   onChange,
-}: Pick<ActionProps, "name" | "detail"> & { checked: boolean; onChange: (checked: boolean) => void }) {
+}: Pick<ActionProps, "name" | "detail" | "disabled"> & { checked: boolean; onChange: (checked: boolean) => void }) {
   return (
     <div role="listitem">
-      <Item size="sm" className={rowLook} render={<label />}>
+      <Item size="sm" className={`${rowLook} ${disabled ? "pointer-events-none opacity-50" : ""}`} render={<label />}>
         <Words name={name} detail={detail} />
-        <Switch checked={checked} onCheckedChange={(to) => onChange(to)} />
+        <Switch checked={checked} disabled={disabled} onCheckedChange={(to) => onChange(to)} />
       </Item>
     </div>
   )

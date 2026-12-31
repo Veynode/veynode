@@ -25,17 +25,21 @@ type EditFileProps = {
   lines: RefObject<CodeEditorHandle | null>
   /** They want to go to a line, by its number. */
   onLine: () => void
-  /** Where it was left, or read. */
-  place: VirtualListPosition | undefined
+  /** Where it was left, or read. Asked as it opens: an element that was made earlier would have an old place. */
+  placeNow: () => VirtualListPosition | undefined
   onPlace: (place: VirtualListPosition) => void
   onChange: (text: string) => void
   onSave: () => void
 }
 
+/** Whether the editor has what can replace and go to a line: with a finger it has not. */
+export const useHasDesk = () => !useMediaQuery(FINGER)
+
 /** A text to write in. */
-export function EditFile({ path, text, area, list, field, lines, place, onPlace, onLine, ...on }: EditFileProps) {
+export function EditFile({ path, text, area, list, field, lines, placeNow, onPlace, onLine, ...on }: EditFileProps) {
   const focuses = useFocusesUnasked()
   const byFinger = useMediaQuery(FINGER)
+  const place = placeNow()
   useImperativeHandle(list, () => {
     const by = (px: number) => {
       if (area.current) area.current.scrollTop += px
@@ -52,9 +56,7 @@ export function EditFile({ path, text, area, list, field, lines, place, onPlace,
   // With a finger the person first taps where they want to write.
   const begin = () => {
     if (!focuses || !field.current || areKeysComing()) return
-    // As the field has it.
-    const own = text.replaceAll("\r\n", "\n")
-    const at = place ? own.split("\n", Number(place.key) - 1).join("\n").length + (Number(place.key) > 1 ? 1 : 0) : 0
+    const at = place ? text.split("\n", Number(place.key) - 1).join("\n").length + (Number(place.key) > 1 ? 1 : 0) : 0
     field.current.focus({ preventScroll: true })
     field.current.setSelectionRange(at, at)
   }

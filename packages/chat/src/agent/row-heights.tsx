@@ -1,4 +1,4 @@
-import { responseBlocks, responseBlocksWithPaths } from "@veynode/ui/markdown"
+import { responseBlocksWithPaths } from "@veynode/ui/markdown"
 import { heightOf, heightSample, type Readings, type Sample } from "@veynode/virtual-list"
 import { markdownSample } from "@veynode/virtual-list/markdown"
 import { blockOf, linesOf, px, textIn, type TextReading, widthOf, WORDS } from "@veynode/virtual-list/text"
@@ -16,7 +16,7 @@ import { madeHeight, sentHeight, sizeAt } from "./picture-size"
 import { answeredOf } from "./QuestionCard"
 import { commandOf, isAsking, isBeingAllowed, noteOf } from "./ToolStep"
 import type { Field } from "./question-fields"
-import { askedIn, askedOf } from "./question-form"
+import { askedIn, askedOf, stepsOf } from "./question-form"
 import {
   cardsOf,
   loosePictures,
@@ -290,13 +290,12 @@ const question: Sample<(item: QuestionItem) => number | undefined> = {
       const asked = textIn(find(set, "field-legend"))
       const [label, description] = [...one.lastElementChild!.children] as [Element, Element]
       const [name, more] = [textIn(label), textIn(description)]
-      const between = px(getComputedStyle(one.parentElement!).rowGap)
+      // The line between two rows of the list.
+      const between = 1
       const frame = heightOf(one) - name.drawn - more.drawn
       const rest = heightOf(set) - asked.drawn - heightOf(one)
-      return (said: string, choices: typeof CHOICES | { label: string; description?: string | undefined }[]) =>
-        sum([
-          rest,
-          asked.height(said),
+      return (said: string, choices: typeof CHOICES | { label: string; description?: string | undefined }[]) => {
+        const list = sum([
           between * Math.max(0, choices.length - 1),
           ...choices.flatMap((choice) => [
             frame,
@@ -304,6 +303,8 @@ const question: Sample<(item: QuestionItem) => number | undefined> = {
             choice.description ? more.height(choice.description) : 0,
           ]),
         ])
+        return sum([rest, asked.height(said), list])
+      }
     }
     const [message, choice, choices, toggle, input, buttons] = parts as [
       Element,
@@ -326,6 +327,8 @@ const question: Sample<(item: QuestionItem) => number | undefined> = {
       return height === undefined ? undefined : Math.max(least, height)
     }
     return ({ message, fields }) => {
+      // Steps are drawn to know.
+      if (stepsOf(fields)) return undefined
       const asked = askedIn(fields)
       const heights = fields.map((one) => fieldHeight(one, asked(one)))
       return sum([around, gap * (fields.length + 1), messageHeight(message), ...heights, end])
@@ -401,8 +404,6 @@ export const agentSamples = {
   line: heightSample(tool([])),
   opens: heightSample(tool(words("Sample"))),
   files,
-  /** The plan that was agreed to, or is to be, under its line. */
-  agreed: markdownSample({ draw: (text) => tool(words(text), { toolKind: "switch_mode" }), parse: responseBlocks }),
   permission,
   answers,
   question,
@@ -510,7 +511,7 @@ function heightInside(
       const plan = toolKind === "switch_mode" && text !== ""
       const card = ask && asks ? by.permission(by.answers(answersOf(ask.options, command)), command, noteOf(item)) : 0
       if (diffs > 0 && !cameToNothing(item)) return asks || plan ? undefined : by.files(diffs)
-      if (plan) return sum([by.agreed(text), card])
+      if (plan) return undefined
       const opens = command !== undefined || text !== "" || item.pictures !== undefined || nested.length > 0
       // What it is about is open above the question, unless the card shows it.
       if (asks && opens && command === undefined) return undefined

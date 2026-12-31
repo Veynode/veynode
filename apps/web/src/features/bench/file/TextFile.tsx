@@ -21,6 +21,7 @@ import { VirtualList, type VirtualListHandle, type VirtualListPosition } from "@
 import { CodeIcon, EyeIcon, PencilIcon } from "lucide-react"
 import { lazy, type RefObject, Suspense, useEffect, useMemo, useRef, useState } from "react"
 
+import { asWritten } from "../../../data/file-drafts"
 import { useEditorTheme } from "../../../shell/editor-theme"
 import { useFinder } from "../../../shell/finders"
 import { useFocusesUnasked } from "../../../shell/keys-free"
@@ -30,12 +31,13 @@ import { followLinks } from "../follow-links"
 import { type Pointed, usePointed } from "../pointed"
 import { useOpenFile } from "../use-open-file"
 import { Changes } from "./Changes"
-import { EditFile, prepareToWrite } from "./EditFile"
+import { EditFile, prepareToWrite, useHasDesk } from "./EditFile"
 import { FileBar, type FileProps } from "./FileBar"
 import { FileMenu, type FileThere } from "./FileMenu"
 import { FilePicture } from "./FilePicture"
 import { FindInFile } from "./FindInFile"
 import { GoToLine } from "./GoToLine"
+import { HtmlFile } from "./HtmlFile"
 import { LINE, lineHeight, lineSamples } from "./line-heights"
 import { linesOf } from "./places"
 import { Readable } from "./Readable"
@@ -63,7 +65,7 @@ const SINCE: Record<Since, string> = {
   other: "This file cannot be changed here any more",
 }
 
-/** A text to read, to copy and to write in: code with its colours, Markdown as what it means, CSV as a table, SVG as its picture. */
+/** A text to read, to copy and to write in: code with its colours, Markdown as what it means, CSV as a table, SVG as its picture, HTML as its page. */
 export function TextFile({ text, note, editing, there, ...file }: TextFileProps) {
   const { session, path, isTab = false } = file
   const open = useOpenFile(session)
@@ -74,10 +76,13 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
   /** Also without a draft, as right after Save. */
   const [writes, setWrites] = useKept(`writes ${id} ${isTab}`, editing?.draft !== undefined && !pointed)
   const isWritten = writes && editing !== undefined
+  /** As the field has it. A place in it is one in this, also with CRLF in the file. */
+  const typed = isWritten ? asWritten(text) : text
   const compares = editing?.compares === true
   const isDirty = editing?.draft !== undefined
   const field = useRef<CodeField>(null)
   const desk = useRef<CodeEditorHandle>(null)
+  const hasDesk = useHasDesk()
   // Drawn as what it means, a text has no lines.
   const [source, setSource] = useKept(`source ${id} ${isTab}`, pointed !== undefined || writes, () => true)
   if (pointed !== last) {
@@ -89,7 +94,8 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
   const isMarkdown = isProse(path) && text.length <= MOST_MARKDOWN
   const isTable = /\.(csv|tsv)$/i.test(path)
   const isPicture = isSvg(path)
-  const hasPreview = isMarkdown || isTable || isPicture
+  const isPage = /\.html?$/i.test(path)
+  const hasPreview = isMarkdown || isTable || isPicture || isPage
   const showsLines = !hasPreview || source
   /** The field is seen. It is still there behind the preview, with its caret and what can be undone. */
   const isEdited = isWritten && showsLines
@@ -113,8 +119,8 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
   const find = () => {
     setAsked(true)
     setAsksLine(false)
-    // What is looked for is marked in the lines: a table and a picture have none.
-    if (isTable || isPicture) setSource(true)
+    // What is looked for is marked in the lines: a table, a picture and a page have none.
+    if (isTable || isPicture || isPage) setSource(true)
     setFinds((count = 0) => count + 1)
   }
   const show = (as: string) => {
@@ -141,6 +147,7 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
       <FileBar
         {...file}
         end={undefined}
+        isWritten={isEdited}
         mark={
           editing?.draft && (
             <button
@@ -225,12 +232,12 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
           // It keeps what can be undone while the changes or the preview are looked at.
           <div className={compares || !isEdited ? "hidden" : "contents"}>
             <EditFile
-              {...{ path, text, field, lines: desk, ...written }}
+              {...{ path, text: typed, field, lines: desk, ...written }}
               onLine={() => {
                 setFinds(undefined)
                 setAsksLine(true)
               }}
-              place={pointed && !left.has(id) ? { key: String(pointed.first), top: ABOVE } : left.get(id)}
+              placeNow={() => (pointed && !left.has(id) ? { key: String(pointed.first), top: ABOVE } : left.get(id))}
               onPlace={(at) => left.set(id, at)}
               onChange={editing.write}
               onSave={editing.save}
@@ -245,6 +252,9 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
           </Suspense>
         ) : isPicture && !showsLines ? (
           <FilePicture sessionId={session.id} path={path} src={svgSrc(text)} isDraft={editing?.draft !== undefined} />
+        ) : isPage && !showsLines ? (
+          // Each change is a new page: what it had made of the last one would stay.
+          <HtmlFile key={text} session={session} path={path} html={text} />
         ) : (
           <Readable session={session} path={path} text={text} area={area}>
             {!showsLines ? (
@@ -274,9 +284,7 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
             keptAs={`${id} ${isTab}`}
             asked={isAsked ? finds : undefined}
             isEdited={isEdited}
-            onReplace={
-              isEdited && desk.current?.replace ? (places, by) => desk.current?.replace?.(places, by) : undefined
-            }
+            onReplace={isEdited && hasDesk ? (places, by) => desk.current?.replace?.(places, by) : undefined}
             onClose={(at) => {
               setFinds(undefined)
               // Only a keyboard that is there already stays. Without a field for it the page would jump.
@@ -285,7 +293,7 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
               else if (field.current) {
                 // It goes on from what was found.
                 if (at) {
-                  const from = text.split("\n", at.line - 1).reduce((sum, line) => sum + line.length + 1, at.from)
+                  const from = typed.split("\n", at.line - 1).reduce((sum, line) => sum + line.length + 1, at.from)
                   field.current.setSelectionRange(from, from)
                 }
                 field.current.focus({ preventScroll: true })
@@ -324,9 +332,9 @@ type LinesProps = {
 function Lines({ id, path, text, pointed, list }: LinesProps) {
   const now = useHighlightedSides(path, undefined, text)?.new
   // After a change the lines keep the colours they had, where they still are the same.
-  const last = useRef<Coloured>(undefined)
-  if (now) last.current = now
-  const coloured = last.current
+  const [last, setLast] = useState<Coloured>()
+  if (now && now !== last) setLast(now)
+  const coloured = now ?? last
   const lines = useMemo(
     () =>
       linesOf(text).map((line, i): Line => {

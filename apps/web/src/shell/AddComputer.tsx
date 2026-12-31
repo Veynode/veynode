@@ -19,7 +19,7 @@ import { type ReactNode, useEffect, useState } from "react"
 
 import { node } from "../data/node"
 import { accountQuery } from "./account"
-import { COMPUTER_VARIANTS, COMPUTERS, IconChoice } from "./IconChoice"
+import { COMPUTERS, IconChoice, MACS } from "./IconChoice"
 import { type Guide, GuideLink, INSTALL, INSTALL_WINDOWS, OtherWay, StoreButton, unixGuide } from "./InstallSteps"
 import { lookOf } from "./look"
 import { OnlyControlled } from "./OnlyControlled"
@@ -162,9 +162,9 @@ export function AddComputer() {
       )}
       {hasLine && (
         <Collapsible>
-          <CollapsibleTrigger render={<Button variant="ghost" className="group w-full text-muted-foreground" />}>
+          <CollapsibleTrigger render={<Button variant="ghost" className="w-full text-muted-foreground" />}>
             Options
-            <ChevronDownIcon className="transition-transform group-aria-expanded:rotate-180" />
+            <ChevronDownIcon data-chevron />
           </CollapsibleTrigger>
           <CollapsibleContent>
             <div className="flex flex-col gap-3 pt-3">
@@ -225,8 +225,7 @@ function Look({ look, onChange }: { look: ComputerLook; onChange: (look: Compute
       <CollapsibleContent>
         <IconChoice
           icon={look.icon}
-          kinds={{ apple: "Apple", ...COMPUTERS }}
-          variants={COMPUTER_VARIANTS}
+          kinds={{ ...MACS, ...COMPUTERS }}
           usual="desktop-any"
           usualVaries
           independent

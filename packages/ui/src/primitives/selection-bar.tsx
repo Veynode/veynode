@@ -58,7 +58,7 @@ export function SelectionBar({ at, isSeated, onCopy, onAdd, onOpen, onMore, onAs
       )}
       {onMore && (
         <Button variant="ghost" size="sm" aria-label="Select more" onClick={onMore}>
-          <UnfoldVerticalIcon /> <span>More</span>
+          <UnfoldVerticalIcon /> <span data-more-words="">More</span>
         </Button>
       )}
       <Button variant="ghost" size="sm" onClick={onCopy}>

@@ -75,6 +75,8 @@ export type PageView = {
   url: string
   title: string
   isLoading: boolean
+  /** No document has come yet: what is drawn is the browser's own white, whatever the theme. */
+  isBlank: boolean
   canGoBack: boolean
   canGoForward: boolean
   /** Why there is no page at the address, as Chromium calls it. */
@@ -214,7 +216,7 @@ export class LivePage {
     this.#sessionId = sessionId
     this.#tabId = tab.id
     this.#view = {
-      ...{ status: "opening", url: tab.url, title: tab.title ?? "", isLoading: tab.url !== "" },
+      ...{ status: "opening", url: tab.url, title: tab.title ?? "", isLoading: tab.url !== "", isBlank: true },
       ...{ canGoBack: false, canGoForward: false, uses: [], popups: [] },
       ...{ isAudible: false, inField: false, isLeaving: false, cursor: "default", downloads: [] },
       ...{ keys: USUAL_KEYS, isSelecting: false },
@@ -307,7 +309,7 @@ export class LivePage {
     if (!isNone && !this.#isGiven && this.#shape?.isOpen && this.#shape.mobile) await this.#readStood()
     if (this.#shape && !this.#isLeft(this.#shape)) await this.#apply()
     if (this.#over) return
-    this.#show({ status: "open", why: undefined })
+    this.#show({ status: "open", why: undefined, isBlank: frameTree.frame.url === EMPTY })
     if (isNone && this.isWanted) return this.#look()
     if (isNone && this.#view.url) await this.#navigate(this.#view.url)
     else {
@@ -395,15 +397,19 @@ export class LivePage {
     this.ask(method, params).catch(() => {})
   }
 
-  go(written: string): void {
+  /** `byItself`: the person did not ask, and the node is not to take it for their hand on it (`isBrowsed`). */
+  go(written: string, byItself?: true): void {
     const url = addressOf(written)
     const { url: before, problem, isLeaving } = this.#view
     this.#show({ url, isLeaving: problem !== undefined && (isLeaving || url !== before) })
-    void this.#navigate(url).catch((error: Error) => this.#fail(error.message))
+    void this.#navigate(url, byItself).catch((error: Error) => this.#fail(error.message))
   }
-  async #navigate(url: string): Promise<void> {
+  async #navigate(url: string, byItself?: true): Promise<void> {
     this.#show({ isLoading: true })
-    const { errorText } = await this.ask<{ errorText?: string }>("Page.navigate", { url })
+    const { errorText } = await this.ask<{ errorText?: string }>("Page.navigate", {
+      url,
+      ...(byItself && { byItself }),
+    })
     // Another one has taken its place, or it is a file to keep.
     if (errorText && errorText !== "net::ERR_ABORTED") this.#fail(errorText)
   }
@@ -993,6 +999,7 @@ export class LivePage {
       this.#isLeftAlone = false
       this.#fields = []
       this.#show({
+        isBlank: frame.url === EMPTY,
         ...(frame.unreachableUrl === undefined && { problem: undefined, isLeaving: false }),
         ...{ inField: false, cursor: "default", asks: undefined, signIn: undefined, menu: undefined },
         ...{ keys: USUAL_KEYS, isSelecting: false },

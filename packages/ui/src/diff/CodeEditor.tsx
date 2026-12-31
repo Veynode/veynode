@@ -18,7 +18,7 @@ import type { Coloured, Token } from "./coloured"
 import { languageOf } from "./highlight"
 import { useCodeTheme } from "./code-theme"
 import { colouredBefore, colourLater } from "./highlight-queue"
-import { lineAt, useLinePlaces } from "./line-places"
+import { lineAt, movedLine, useLinePlaces } from "./line-places"
 import { type Change, onReturn, onTab } from "./list-keys"
 
 const NOTES = "notes.md"
@@ -64,8 +64,16 @@ function useColours(
 function apply(field: HTMLTextAreaElement, change: Change | undefined): void {
   if (!change) return
   field.setSelectionRange(change.from, change.to)
+  const view = field.closest('[data-slot="code-scroll"]')
+  const top = view?.scrollTop
+  // In one go, so that one undo takes it back.
   document.execCommand(change.insert ? "insertText" : "delete", false, change.insert)
   field.setSelectionRange(...change.caret)
+  // Where text goes in also after the caret, what keeps the caret in view has looked while it was still behind that
+  // text, and scrolled a line further than it has to. It looks again, from where the view was.
+  if (!view || change.caret[1] >= change.from + change.insert.length) return
+  view.scrollTop = top!
+  field.dispatchEvent(new Event("input", { bubbles: true }))
 }
 
 /** Where a place in a text is once that is another one, as far as what is before or after it is still the same. */
@@ -145,12 +153,27 @@ export function CodeEditor(props: CodeEditorProps) {
     const first = lineAt(places, Math.max(0, seen.from))
     onPlace?.({ line: first + 1, top: places[first]! - seen.from })
   })
+  /** The first line in view before the text came from outside, and how far below the start of the view it was, in px. */
+  const held = useRef<{ line: number; top: number }>(undefined)
+  const hold = useEffectEvent(() => {
+    const at = held.current
+    const seen = inView()
+    if (!at || !seen || !ready) return
+    held.current = undefined
+    seen.view.scrollTop += places[at.line]! - at.top - seen.from
+    look(false)
+    noted.current = { by: by!, places, from: inView()!.from, height: seen.view.clientHeight }
+  })
   useEffect(() => {
     const view = drawn.current?.closest('[data-slot="code-scroll"]')
     if (!view) return
     const onScroll = () => look(true)
     view.addEventListener("scroll", onScroll, { passive: true })
-    const observer = new ResizeObserver(() => look(false))
+    // Also when it is shown again: a text that came while it was hidden has its place held still.
+    const observer = new ResizeObserver(() => {
+      hold()
+      look(false)
+    })
     observer.observe(view)
     return () => {
       view.removeEventListener("scroll", onScroll)
@@ -190,11 +213,19 @@ export function CodeEditor(props: CodeEditorProps) {
     const field = own.current!
     const { value: before, from, to } = last.current
     if (before === value) return
-    // It is another text from outside, and the caret would be at its end.
+    // It is another text from outside. What is read stays where it is, also with lines more or fewer above it.
+    const seen = noted.current
+    if (seen) {
+      const first = lineAt(seen.places, Math.max(0, seen.from))
+      held.current = { line: movedLine(before.split("\n"), lines, first), top: seen.places[first]! - seen.from }
+    }
+    // And the caret would be at its end.
     field.value = value
     field.setSelectionRange(moved(from, before, value), moved(to, before, value))
     last.current = { value, from: field.selectionStart, to: field.selectionEnd }
-  }, [value])
+  }, [value, lines])
+  // After the text is in the field, and again once all its lines have their heights.
+  useLayoutEffect(() => hold(), [value, ready, places])
 
   /** In another width the lines break elsewhere: the line with the caret stays in view, or else the first one there. */
   const stay = useEffectEvent(() => {
@@ -220,7 +251,6 @@ export function CodeEditor(props: CodeEditorProps) {
   useLayoutEffect(() => {
     if (ready) stay()
   }, [ready, by, places])
-
   const onLine = useEffectEvent((event: InputEvent) => {
     if (event.inputType !== "insertLineBreak" || !event.cancelable) return
     const { value, selectionStart: from, selectionEnd: to } = own.current!
@@ -237,6 +267,19 @@ export function CodeEditor(props: CodeEditorProps) {
     const listener = (event: InputEvent) => onLine(event)
     field.addEventListener("beforeinput", listener)
     return () => field.removeEventListener("beforeinput", listener)
+  }, [])
+  const onSelection = useEffectEvent(() => {
+    const field = own.current!
+    if (document.activeElement !== field) return
+    const { selectionStart: from, selectionEnd: to } = field
+    last.current = { ...last.current, from, to }
+    setCaret(from)
+  })
+  // Not React's `onSelect`: in a hydrated page it does not tell of a caret that was dragged, or moved on the space bar.
+  useEffect(() => {
+    const listener = () => onSelection()
+    document.addEventListener("selectionchange", listener)
+    return () => document.removeEventListener("selectionchange", listener)
   }, [])
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     const { key, currentTarget: field, shiftKey, altKey } = event
@@ -256,7 +299,7 @@ export function CodeEditor(props: CodeEditorProps) {
   const first = lineAt(places, part.from)
   const end = Math.min(lines.length, lineAt(places, part.to) + 1)
   return (
-    <div data-slot="code-editor" data-keyboard-field="" data-prose={isMarkdown(path) ? "" : undefined}>
+    <div data-slot="code-editor" data-safe-box="" data-keyboard-field="" data-prose={isMarkdown(path) ? "" : undefined}>
       <div ref={drawn} aria-hidden style={{ height: places.at(-1), paddingTop: places[first] }}>
         {lines.slice(first, end).map((line, i) => (
           <div key={first + i} data-row={first + i + 1}>
@@ -280,13 +323,10 @@ export function CodeEditor(props: CodeEditorProps) {
         onChange={(event) => {
           const { value, selectionStart: from, selectionEnd: to } = event.target
           last.current = { value, from, to }
+          held.current = undefined
           // Safari does not tell of a selection that an undo or an input method has moved.
           setCaret(from)
           onChange(value)
-        }}
-        onSelect={({ currentTarget: { selectionStart: from, selectionEnd: to } }) => {
-          last.current = { ...last.current, from, to }
-          setCaret(from)
         }}
         onFocus={({ currentTarget }) => setCaret(currentTarget.selectionStart)}
         onBlur={() => setCaret(undefined)}

@@ -294,6 +294,10 @@
 [data-slot="picture-viewer"][data-marking] [data-slot="picture-bar"] {
   display: none;
 }
+/* A copy of the drawn picture is on its way. */
+[data-slot="picture-viewer"][data-carried] [data-slot="picture-marks"] {
+  display: none;
+}
 /* The mouse lies still: nothing is over the picture. */
 [data-slot="picture-viewer"][data-idle]:not([data-marking]) {
   cursor: none;

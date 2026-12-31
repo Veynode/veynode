@@ -247,6 +247,46 @@ export function StackView(props: StackViewProps): ReactNode {
       ? vars
       : insetVars(raisedBy(props.safeArea, `(${props.tabBarHeight}) * var(${TAB_BAR_SHARE}, 1)`), bleed);
 
+  const shadeRef = useCallback((el: HTMLDivElement | null) => {
+    shade.current = el;
+    if (el) el.style.cssText = SHADE_AT_REST;
+  }, []);
+  const layersOf = (front: Entry, behind: Entry | undefined): Layers | undefined => {
+    const el = layers.current.get(front.key);
+    if (!el) return undefined;
+    return { front: el, behind: partsOf(behind), shade: shade.current, cover: front.route.phone === "cover" };
+  };
+  /** Sets two pages going, from where the move before has brought them. It ends that one. */
+  const start = (front: Entry, behind: Entry | undefined, to: 0 | 1): boolean => {
+    const parts = layersOf(front, behind);
+    if (!parts) return false;
+    const before = running.current;
+    const reached = parts.behind[0] && before?.placeOf(parts.behind[0]);
+    const from = {
+      place: before?.placeOf(parts.front) ?? 1 - to,
+      speed: before?.front === parts.front ? before.now().speed : 0,
+      behind: reached === undefined ? undefined : Math.min(0, reached),
+    };
+    before?.stop();
+    running.current = slide(parts, front.depth, to, from);
+    return true;
+  };
+
+  // Edge swipe: drag the top page, reveal the one under it, and go up without a second animation.
+  const drag = useRef<{
+    id: number;
+    x0: number;
+    y0: number;
+    t0: number;
+    /** Where the page was as the finger took it: it may take one that still comes in. */
+    base: number;
+    x: number;
+    width: number;
+    atEdge: boolean;
+    started: boolean;
+    /** The last places of the finger. */
+    trail: { readonly t: number; readonly x: number }[];
+  } | null>(null);
   useLayoutEffect(() => {
     const isBegun = inTransition && ahead.current?.(state) === true;
     ahead.current = undefined;
@@ -292,31 +332,6 @@ export function StackView(props: StackViewProps): ReactNode {
     );
   }, [state.seq]);
 
-  const shadeRef = useCallback((el: HTMLDivElement | null) => {
-    shade.current = el;
-    if (el) el.style.cssText = SHADE_AT_REST;
-  }, []);
-  const layersOf = (front: Entry, behind: Entry | undefined): Layers | undefined => {
-    const el = layers.current.get(front.key);
-    if (!el) return undefined;
-    return { front: el, behind: partsOf(behind), shade: shade.current, cover: front.route.phone === "cover" };
-  };
-  /** Sets two pages going, from where the move before has brought them. It ends that one. */
-  const start = (front: Entry, behind: Entry | undefined, to: 0 | 1): boolean => {
-    const parts = layersOf(front, behind);
-    if (!parts) return false;
-    const before = running.current;
-    const reached = parts.behind[0] && before?.placeOf(parts.behind[0]);
-    const from = {
-      place: before?.placeOf(parts.front) ?? 1 - to,
-      speed: before?.front === parts.front ? before.now().speed : 0,
-      behind: reached === undefined ? undefined : Math.min(0, reached),
-    };
-    before?.stop();
-    running.current = slide(parts, front.depth, to, from);
-    return true;
-  };
-
   // A move between pages that are there already, as on each Back, begins before React has drawn it.
   useLayoutEffect(() => {
     const begin = (next: StackState): number | undefined => {
@@ -334,10 +349,7 @@ export function StackView(props: StackViewProps): ReactNode {
       ahead.current = ({ seq }) => seq === next.seq;
       return running.current?.ownFor() ?? 0;
     };
-    moves.begin = begin;
-    return () => {
-      if (moves.begin === begin) moves.begin = undefined;
-    };
+    return moves.beginWith(begin);
   });
 
   // The page behind holds its last frame until it is out of view, or it jumps back for a frame. Then
@@ -348,21 +360,6 @@ export function StackView(props: StackViewProps): ReactNode {
     running.current = undefined;
   }, [inTransition]);
 
-  // Edge swipe: drag the top page, reveal the one under it, and go up without a second animation.
-  const drag = useRef<{
-    id: number;
-    x0: number;
-    y0: number;
-    t0: number;
-    /** Where the page was as the finger took it: it may take one that still comes in. */
-    base: number;
-    x: number;
-    width: number;
-    atEdge: boolean;
-    started: boolean;
-    /** The last places of the finger. */
-    trail: { readonly t: number; readonly x: number }[];
-  } | null>(null);
   useLayoutEffect(() => {
     if (swipesFromAnywhere(window.navigator as BrowserInfo)) root.current?.style.setProperty("--stack-corner", CORNER);
   }, []);

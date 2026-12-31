@@ -92,7 +92,7 @@ const LIBRARIES = {
 const X264 = { url: "https://code.videolan.org/videolan/x264.git", commit: "b35605ace3ddf7c1a5d67a2eb553f034aef41d55" };
 /** Raise it when what is done with them changes. */
 const BUILD = 4;
-const WINDOWS_BUILD = 1;
+const WINDOWS_BUILD = 2;
 const LINUX_BUILD = 1;
 /** The oldest macOS it runs on. */
 const MACOS = "13.0";
@@ -323,6 +323,24 @@ CursorImage systemPointer(const CaptureState& state) {
     ],
   ]);
 
+/**
+ * Windows shows the lock screen on a desktop of its own. The engine sends keys to the one that has the input, but goes on
+ * recording the one it began on. Only an engine with the rights of the system may open that of the lock screen.
+ */
+const withInputDesktop = (work: string): void =>
+  change(work, "backends/windows/capture.cpp", [
+    [
+      "  void duplicate() {\n    duplication.Reset();\n",
+      `  void duplicate() {
+    duplication.Reset();
+    if (HDESK desktop = OpenInputDesktop(0, FALSE, GENERIC_ALL)) {
+      SetThreadDesktop(desktop);
+      CloseDesktop(desktop);
+    }
+`,
+    ],
+  ]);
+
 /** In a file of the engine's source. Another version of it may not have what is changed: then nothing is built. */
 function change(work: string, file: string, changes: [is: string, instead: string][]): void {
   const path = join(work, "screen-relay/src/engine", file);
@@ -487,6 +505,7 @@ async function buildWithZig(into: string, kind: string): Promise<void> {
   }
 
   withoutTls(work);
+  if (isWindows) withInputDesktop(work);
   await run(
     "screen-relay",
     // Not behind `make`: then it would take none of its own.

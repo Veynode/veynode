@@ -43,6 +43,19 @@ test("an App that comes anew takes the place of the one before, but not of one t
   bench.end();
 });
 
+test("an App that goes on by itself keeps one tab, also the person's, which stays theirs", () => {
+  const { bench, told, atWork, shown } = setup([app("theirs")]);
+  atWork.uses(app("next"), true);
+  atWork.uses(app("next"));
+  expect([shown(), told]).toEqual([["theirs"], ["theirs"]]);
+  expect(bench.state.tabs[0]).toMatchObject({ appId: "next" });
+  expect(bench.state.tabs[0]?.byAgent).toBeUndefined();
+  atWork.end();
+  atWork.uses(app("again"), true);
+  expect(shown()).toEqual(["theirs"]);
+  bench.end();
+});
+
 test("those from the turns before go once the agent uses something else, but not those of this turn", () => {
   const { bench, atWork, shown } = setup([app("theirs")]);
   atWork.uses(app("first"));
@@ -98,6 +111,19 @@ test("with the end of a turn only the page used last stays, and those the person
   atWork.looksAt(d);
   atWork.end();
   expect(new Set(shown())).toEqual(new Set([b, c, d]));
+  bench.end();
+});
+
+test("a page the person has only looked at stays through the turns, and goes after the day of rest", () => {
+  const { bench, atWork, shown, opens } = withPages();
+  const looked = opens("http://localhost:1/");
+  bench.see(looked);
+  atWork.end();
+  const next = opens("http://localhost:2/");
+  atWork.end();
+  expect(shown()).toEqual([looked, next]);
+  atWork.rests(0, 24 * 60 * 60_000);
+  expect(shown()).toEqual([]);
   bench.end();
 });
 

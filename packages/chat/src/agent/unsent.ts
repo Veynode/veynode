@@ -25,6 +25,9 @@ export type Reading = {
 export type Sending = Pick<Unsent, "text" | "attached" | "named"> & { failed?: true }
 export const nothingUnsent: Unsent = { text: "", attached: [], starting: false, reading: [], sending: [] }
 
+/** `onSend` rejects with this when the message is to stay in the composer and there is nothing to say of it. */
+export const NOT_SENT = Symbol("not sent")
+
 /** A file was read. Nobody wants it any more when it was given up, or everything was emptied since. */
 export function haveRead(now: Unsent, one: Reading, attached: Attachment[] = []): Unsent {
   if (!now.reading.includes(one)) return now

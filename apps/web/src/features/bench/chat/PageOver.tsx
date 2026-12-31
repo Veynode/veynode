@@ -118,7 +118,7 @@ export function PageOver({
         crop &&
         createPortal(
           <div className="absolute" style={{ left, top, width: width * crop.scale, height: height * crop.scale }}>
-            <AgentPointer page={hand} drawn={{ width, height, scale: crop.scale }} />
+            <AgentPointer page={hand} drawn={{ width, height, scale: crop.scale }} isInWindow />
           </div>,
           over,
         )}

@@ -31,6 +31,7 @@ function InTab({ session, place, isOther = false }: { session: Session; place: P
   const { goBack } = usePage()
   const phone = useMode() === "stack"
   const talk = useTalk()
+  const watched = useAtomValue(watchedAtom)
   // The tabs are the same on every device, so it may have been opened on another one.
   if (place.isHere)
     return (
@@ -40,7 +41,7 @@ function InTab({ session, place, isOther = false }: { session: Session; place: P
   const isInGlobal = place.view.global?.session.id === session.id
   /** Its agent wants the person to do something there. In Global that is any of that computer. */
   const asks = asksOnScreen(isInGlobal ? place.view : { sessions: isOther ? [] : [session], sides: [] })
-  const isWatched = useAtomValue(watchedAtom).includes(
+  const isWatched = watched.includes(
     watchedKey(session.id, isOther ? `screen-${place.view.global?.session.id}` : "desktop"),
   )
   const hasAgent = session.agent !== undefined

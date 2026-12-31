@@ -263,6 +263,29 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     expect(getKeyboardState().up).toBe(false);
   });
 
+  test.each([0, -33554432])(
+    "a viewport of %d px, as of a folded iPhone Duo, is no keyboard, and the one that then comes is",
+    (none) => {
+      const field = input();
+      stop = installKeyboard();
+      viewport.set(none);
+      field.focus();
+      viewport.dispatchEvent(new Event("scroll"));
+      advance(400);
+      expect(getKeyboardState().up).toBe(false);
+      viewport.set(384);
+      advance(600);
+      expect(cssVar("--keyboard-inset")).toBe("330px");
+      // Folded while it is up: the field keeps the focus.
+      viewport.set(none);
+      advance(600);
+      expect(getKeyboardState().up).toBe(false);
+      field.blur();
+      advance(600);
+      expect(getKeyboardState().up).toBe(false);
+    },
+  );
+
   test("the bottom inset goes to zero with the keyboard and comes back", () => {
     stop = installKeyboard();
     input().focus();
@@ -2738,18 +2761,18 @@ describe("drawn by the browser", () => {
       expect(room()).toBe(330);
     });
 
-    test("iOS tells of the keyboard before that sets off: later than the last time, the page waits as well", async () => {
+    test("iOS tells of the keyboard sooner than the last time: the page sets off at once", async () => {
       const { field } = await known();
       tap(field);
       const at = clock.now;
       advance(16);
       const [slide] = slides;
       const began = slide!.began()!;
-      advance(at + 132 - clock.now);
+      advance(at + 80 - clock.now);
       viewport.set(384);
-      // 45 ms from here to the end of its hold.
-      expect(slide!.hold - slide!.movedTo()!).toBeCloseTo(45);
-      expect(slide!.hold - (clock.now - began)).toBeLessThan(45);
+      // Its hold ends here, as the keyboard sets off.
+      expect(slide!.hold - slide!.movedTo()!).toBeCloseTo(0);
+      expect(slide!.hold).toBeGreaterThan(clock.now - began);
     });
 
     test("with text it is left to iOS, which alone knows where the caret goes", async () => {
@@ -2780,6 +2803,24 @@ describe("drawn by the browser", () => {
       advance(100);
       await down(field);
       expect(await wait()).toBeCloseTo(before);
+    });
+
+    test("an editor with text is not looked at before the tap has put its caret", async () => {
+      const { rows } = await known();
+      const area = scroller(rows.ownerDocument.body, { top: 0, bottom: 714, clientHeight: 714, scrollHeight: 3000 });
+      area.setAttribute("data-keyboard-text", "");
+      const editor = document.createElement("textarea");
+      editor.value = "Tide";
+      rects.set(editor, { top: 600, bottom: 660 });
+      area.append(editor);
+      // A look at the way up scrolls what the field is in, and back again.
+      const written: number[] = [];
+      let top = 0;
+      Object.defineProperty(area, "scrollTop", { get: () => top, set: (to: number) => void written.push((top = to)) });
+      area.scrollBy = ((by: ScrollToOptions) => void written.push(by.top ?? 0)) as typeof area.scrollBy;
+      editor.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", pointerId: 1 }));
+      advance(32);
+      expect(written).toEqual([]);
     });
 
     test("no keyboard comes, as with one on the table: the page goes back, and waits the next time", async () => {
@@ -3228,18 +3269,6 @@ describe("drawn by the browser", () => {
       ["rows", "translateY(-30px)"],
       ["bar", "translateY(-30px)"],
     ]);
-  });
-
-  test("told of a higher one 32 ms later, before it has set off: that does not put it off", () => {
-    const { field } = chat();
-    field.focus();
-    viewport.set(384);
-    const told = clock.now;
-    advance(32);
-    viewport.set(340);
-    const last = slides.filter((s) => !s.cancelled);
-    expect(last.map((s) => s.to)).toEqual(["translateY(-374px)", "translateY(-374px)"]);
-    expect(last[0]!.began()! + last[0]!.hold - told).toBeLessThanOrEqual(46);
   });
 
   test("told of a higher one half way: it does not stop in the air", () => {

@@ -4,6 +4,7 @@ import { useEffect } from "react"
 
 import { usePlace } from "../../../data/node"
 import { useIsVisible } from "../../../shell/use-visible"
+import { assign } from "../assign"
 import { hostHere } from "../web/here"
 import { showsPages } from "../web/use-page"
 
@@ -20,11 +21,11 @@ export function useHost(sessionId: string, isBeside: boolean): void {
     !isBeside && active && isVisible && showsPages(isHere) && view.status === "online" && view.protocol >= HOSTS_SINCE
   useEffect(() => {
     if (!hosts) return
-    node.web.onWanted = (of, id, url) => hostHere(node, of, { id, url })
+    assign(node.web, { onWanted: (of, id, url) => hostHere(node, of, { id, url }) })
     const say = (sessionId: string | null) => void node.request("web/host", { sessionId }).catch(() => {})
     say(sessionId)
     return () => {
-      node.web.onWanted = undefined
+      assign(node.web, { onWanted: undefined })
       say(null)
     }
   }, [hosts, node, sessionId])

@@ -121,8 +121,8 @@
   height: min(var(--collapsible-panel-height), 100dvh);
   overflow: hidden;
   transition:
-    height var(--dur-glide) var(--ease-out),
-    margin var(--dur-glide) var(--ease-out);
+    height var(--dur-glide) var(--ease-morph),
+    margin var(--dur-glide) var(--ease-morph);
   &:is([data-starting-style], [data-ending-style]) {
     height: 0;
     margin-block: 0;
@@ -131,7 +131,7 @@
 /* Its arrow turns the same way: along the line while it is closed, down once it is open. */
 [data-chevron] {
   rotate: -90deg;
-  transition: rotate var(--dur-glide) var(--ease-out);
+  transition: rotate var(--dur-glide) var(--ease-morph);
 }
 [data-panel-open] [data-chevron] {
   rotate: 0deg;
@@ -190,15 +190,96 @@
     translate: 110% 0;
   }
 }
-/* Its sticker is put on once it is there. */
+/* stick: a sticker is put on, once: on a toast, on a page that says why it is empty or failed (`data-stick`), and in the
+   place of the one it was before, which is peeled off. It comes from a little larger and askew, presses flat, and the
+   light goes over it. */
 [data-slot="toast-picture"] {
-  transition:
-    scale var(--dur-travel) var(--ease-spring) var(--dur-press),
-    rotate var(--dur-travel) var(--ease-spring) var(--dur-press);
+  display: grid;
 }
-[data-slot="toast"][data-starting-style] [data-slot="toast-picture"] {
-  scale: 0.6;
-  rotate: -16deg;
+[data-slot="toast-sticker"] {
+  grid-area: 1 / 1;
+  line-height: 0;
+}
+[data-swap="out"] {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is([data-stick], [data-slot="toast"] [data-slot="toast-picture"], [data-swap="in"]) {
+    animation: stick-on var(--dur-travel) var(--ease-spring) var(--dur-press) backwards;
+  }
+  :is([data-stick], [data-slot="toast"] [data-slot="toast-picture"], [data-swap="in"]) .gloss {
+    animation: gloss var(--dur-detail) var(--ease-out) var(--dur-pop) backwards;
+  }
+  [data-swap="out"] {
+    animation: peel-off var(--dur-pop-out) var(--ease-in) backwards;
+  }
+}
+@keyframes stick-on {
+  from {
+    opacity: 0;
+    scale: 1.35;
+    rotate: -14deg;
+    translate: 0 -10px;
+  }
+  45% {
+    opacity: 1;
+  }
+  70% {
+    scale: 0.95 0.93;
+  }
+}
+@keyframes peel-off {
+  from {
+    visibility: visible;
+  }
+  to {
+    opacity: 0;
+    scale: 0.6;
+    rotate: 18deg;
+    translate: 8px -10px;
+  }
+}
+@keyframes gloss {
+  from {
+    translate: -34px -34px;
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.55;
+  }
+}
+
+/* swap: an icon that becomes another one (IconSwap) shrinks away while the next grows, as send and stop do. Only once
+   it has changed: the first one has no starting style. */
+[data-slot="icon-swap"] {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+
+  > span {
+    display: grid;
+    grid-area: 1 / 1;
+    place-items: center;
+    transition:
+      opacity var(--dur-tint) var(--ease-out),
+      scale var(--dur-pop) var(--ease-out),
+      visibility var(--dur-tint);
+  }
+  > span:not([data-shown]) {
+    visibility: hidden;
+    opacity: 0;
+    scale: 0.4;
+  }
+  /* One that is not seen does not turn: it would be drawn all the same. */
+  > span:not([data-shown]) [data-slot="spinner"] {
+    animation-play-state: paused;
+  }
+  &[data-swapped] > span[data-shown] {
+    @starting-style {
+      opacity: 0;
+      scale: 0.4;
+    }
+  }
 }
 
 /* The switch thumb springs and stretches a little under the finger. */

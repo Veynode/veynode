@@ -1,4 +1,4 @@
-import { isOnScreen, withAskCard } from "@veynode/protocol";
+import { isOnScreen, NOT_OPEN, withAskCard } from "@veynode/protocol";
 import type {
   Answer,
   Asking,
@@ -46,6 +46,8 @@ type Needs = {
   onChange: () => void;
   /** Only the command of a takeover began, or is not known to run any more. That may be in the middle of a turn. */
   onRuns: () => void;
+  /** The plan it asked about got an answer, or nobody waits for one any more. */
+  onPlanAnswered: () => void;
 };
 
 /** What waits in a session for the person's answer. */
@@ -120,6 +122,8 @@ export class Questions {
       const give = (answer: Given) => {
         this.#asked.delete(requestId);
         log({ type: "answer", requestId, answer });
+        const step = entry.type === "permission" ? [...before, entry.toolCall] : [];
+        if (step.some((one) => "kind" in one && one.kind === "switch_mode")) this.needs.onPlanAnswered();
         onChange();
         resolve(answer);
       };
@@ -174,7 +178,7 @@ export class Questions {
 
   answer(requestId: string, answer: Answer): void {
     const asked = this.#asked.get(requestId);
-    if (!asked) throw new Error("This question is no longer open");
+    if (!asked) throw new Error(NOT_OPEN);
     if (asked.by === "secret" && !(asked.put && answer.kind === "decline")) throw new Error("This is no answer to it");
     asked.give(answer);
   }

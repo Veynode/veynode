@@ -24,7 +24,7 @@ export function InstallNotice() {
   // A narrow window on a computer is no phone.
   if (way !== "ios" && way !== "android") return null
   return (
-    <SidebarFooter className="flex-none px-2 pb-[calc(8px+var(--foot))] group-data-[collapsible=icon]:hidden">
+    <SidebarFooter className="flex-none px-2 pb-[calc(8px+var(--foot))]">
       <Notice>
         <Logo size={28} />
         <span className="min-w-0 flex-1 truncate font-medium">Get the app</span>

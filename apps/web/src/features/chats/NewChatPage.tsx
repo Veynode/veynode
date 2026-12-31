@@ -2,18 +2,25 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { AgentComposer, type Leaving } from "@veynode/chat"
 import { promptOf } from "@veynode/chat/log"
 import { useMode, usePage, useStackState } from "@veynode/navigation/react"
-import { EMPTY_SESSIONS_SINCE, FOLDERS_SINCE, type PromptContent, type Session, type Setup } from "@veynode/protocol"
+import {
+  EMPTY_SESSIONS_SINCE,
+  FOLDERS_SINCE,
+  NAMED_SPACES_SINCE,
+  type PromptContent,
+  type Session,
+  type Setup,
+} from "@veynode/protocol"
 import { useAtom } from "jotai"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 
-import { madeId, useDraft, useNode, useNodes } from "../../data/node"
+import { madeId, useNode, useNodes } from "../../data/node"
+import { useDraft } from "../../data/use-session"
 import { type Place, placeKey } from "../../data/nodes"
 import { keepSent } from "../../data/pictures"
 import { AFTER_FIRST, NEW_CHAT, unsent, useUnsent } from "../../data/unsent"
-import { useAppNavigator } from "../../navigation"
+import { useAppNavigator, sessionPages } from "../../navigation"
 import { AgentPicker, type Without } from "../../shell/AgentPicker"
 import { Page } from "../../shell/Page"
-import { BenchRoom } from "../../shell/Sheet"
 import { aboutQuery, canTell } from "../agents/about-project"
 import { ComputerPicker } from "../agents/ComputerPicker"
 import { foldersIn } from "../agents/earlier"
@@ -23,7 +30,6 @@ import { NotConnected } from "../../shell/NotConnected"
 import { tell } from "../../shell/tell"
 import { installedAgentsQuery } from "../agents/queries"
 import { PastChatsButton } from "../agents/PastChatsButton"
-import { useBenchComes, useSessionLink } from "../agents/session-link"
 import { useEarlier } from "../agents/use-earlier"
 import { likeIn, wantedIn, writesAtOnceAtom } from "../../shell/new-chat"
 import { useSetUp } from "../agents/use-set-up"
@@ -34,9 +40,11 @@ import { useConfigure } from "../bench/chat/use-configure"
 import { useMentions } from "../bench/chat/use-mentions"
 import { AgentsToGet } from "./AgentsToGet"
 import { FirstStep } from "./FirstStep"
+import { holdFoot } from "./hold-foot"
 import { NewerNotice } from "./NewerNotice"
 import { OutdatedNotice, SetUpNotice } from "./SetUpNotice"
 import { SessionStart } from "./SessionStart"
+import { SpaceName } from "./SpaceName"
 import { type First, StartingChat } from "./StartingChat"
 import { TerminalStart } from "./TerminalStart"
 import { type ChosenFolder, folderOf, lastOf, useFolder } from "./use-folder"
@@ -49,7 +57,7 @@ type Kind = "chat" | Without
 
 const firstOf = (prompt: PromptContent[]): First => ({ id: madeId(), at: Date.now(), prompt })
 
-/** Where a chat, a terminal or an empty session is started. It stays while the connection is away, with the words in it. */
+/** Where a chat, a terminal or an empty space is started. It stays while the connection is away, with the words in it. */
 export function NewChatPage() {
   const { understood } = useNode()
   const { places } = useNodes()
@@ -153,7 +161,7 @@ type StartOnProps = {
 }
 
 /**
- * A chat, with which agent, how it is set, and the first words; or a terminal, and what runs in it; or an empty session.
+ * A chat, with which agent, how it is set, and the first words; or a terminal, and what runs in it; or an empty space.
  * On which computer and in which folder of it, for all: one sentence says it, and its words are what changes it; on a wide screen these
  * are things as on a desk. `children`: the one for the computer, where there are several. The composer is at the end of
  * the page, where it is in the chat too.
@@ -163,8 +171,6 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
   const { active } = usePage()
   const phone = useMode() === "stack"
   const navigator = useAppNavigator()
-  const linkTo = useSessionLink()
-  const benchComes = useBenchComes()
   const { agents, sessions } = place.view
   const written = useUnsent(NEW_CHAT)
   const openPicture = useOpenPicture(NEW_CHAT)
@@ -242,6 +248,8 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
   /** What the chat says of its project until it is there. */
   const [drawn, setDrawn] = useState<Setup>()
   const [next, changeNext] = useUnsent(AFTER_FIRST)
+  /** A new chat comes without the bench, open or not beside the one before. */
+  const chatHref = (sessionId: string) => navigator.href(sessionPages.session, { sessionId })
   const start = async (agentId: string, prompt: PromptContent[]) => {
     const from = navigator.getState().stack.at(-1)?.key
     const cwd = setUp ? undefined : await folder.settled()
@@ -278,7 +286,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
       if (navigator.getState().stack.at(-1)?.key !== from) return drop()
       // In place of this page: going back leads to the list.
       takeOver(sessionId, () => {
-        navigator.navigate(linkTo(sessionId), { replace: true })
+        navigator.navigate(chatHref(sessionId), { replace: true })
         drop()
       })
     } catch (error) {
@@ -303,7 +311,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
     if (navigator.getState().stack.at(-1)?.key !== from) return
     const [now] = written
     if (now.text !== "" || now.attached.length > 0) unsent.change(sessionId, () => now)
-    navigator.navigate(linkTo(sessionId), { replace: true })
+    navigator.navigate(chatHref(sessionId), { replace: true })
     unsent.drop(NEW_CHAT)
   }
   if (first && offered && written[0].starting)
@@ -324,15 +332,15 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
             onConfigure={onConfigure}
           />
         </div>
-        {benchComes && <BenchRoom />}
       </div>
     )
+  const namesSpace = !agent && kind === "session" && place.view.protocol >= NAMED_SPACES_SINCE
   const pastChats = agent && <PastChatsButton place={place} agent={agent.id} />
   const moreFolders = agent &&
     cwd !== undefined &&
     place.view.protocol >= FOLDERS_SINCE &&
     (state.takesFolders || more.length > 0) && (
-      <MoreFolders place={place} cwd={cwd} folders={more} recent={[...folders]} onChange={setMore} large={!phone} />
+      <MoreFolders place={place} cwd={cwd} folders={more} recent={[...folders]} onChange={setMore} large />
     )
   return (
     // Files can be dropped anywhere on the page.
@@ -341,7 +349,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
       <Page untitled={!phone} over={phone}>
         <div data-slot="chat-start" className="flex w-full flex-1 flex-col px-[max(1rem,calc(50%-24rem))]">
           <div
-            className={`flex flex-1 flex-col justify-center gap-4 py-4 ${phone ? "items-start in-data-keyboard-tight:hidden" : "items-center in-data-keyboard-tight:not-has-data-popup-open:hidden"}`}
+            className={`flex flex-1 flex-col justify-center gap-4 py-4 ${phone ? "items-start in-data-keyboard-tight:not-focus-within:hidden" : "items-center in-data-keyboard-tight:not-focus-within:not-has-data-popup-open:hidden"}`}
           >
             {/* What was sent goes where it says now. */}
             <h2 data-slot={phone ? "new-sentence" : "new-things"} inert={written[0].starting}>
@@ -384,20 +392,26 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
                   }}
                   large={!phone}
                 />
-                {phone && moreFolders}
               </span>
             </h2>
-            {agent && <FirstStep place={place} agent={agent} />}
+            {/* Right after the sentence: there is nothing to write, which the foot of the page is for. */}
+            {!agent && kind === "session" && (
+              <div className={`mt-2 flex flex-col gap-3 ${phone ? "self-stretch" : "items-center"}`}>
+                {namesSpace && <SpaceName />}
+                <SessionStart place={place} folder={folder} />
+              </div>
+            )}
             {/* They come later than the rest, which stays where it is. */}
             <div
-              className={`flex min-h-9 items-center ${phone ? "-mt-1 -ml-2" : "max-w-full flex-wrap justify-center"}`}
+              className={`flex min-h-9 max-w-full flex-wrap items-center ${phone ? "-mt-1 -ml-2" : "justify-center"}`}
             >
-              {!phone && moreFolders}
+              {moreFolders}
               {pastChats}
             </div>
           </div>
           {/* In a low window it stays in sight, with its pictures too, over the end of what is above. */}
           <div
+            ref={holdFoot}
             data-slot="new-foot"
             className="mt-auto flex-none text-base md:not-in-data-keyboard-tight:sticky! md:not-in-data-keyboard-tight:bottom-4"
           >
@@ -408,6 +422,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
             {agent && cwd !== undefined && !outdated && !written[0].starting && (
               <NewerNotice key={`${placeKey(place)} ${cwd}`} place={place} path={cwd} onWorkThere={onComputer} />
             )}
+            {agent && !written[0].starting && <FirstStep place={place} agent={agent} />}
             {agent ? (
               <AgentComposer
                 agent={agent.name}
@@ -426,11 +441,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
             ) : (
               <>
                 {!offered && <AgentsToGet place={place} />}
-                {kind === "session" ? (
-                  <SessionStart place={place} folder={folder} />
-                ) : (
-                  <TerminalStart place={place} folder={folder} />
-                )}
+                {kind === "terminal" && <TerminalStart place={place} folder={folder} />}
               </>
             )}
           </div>

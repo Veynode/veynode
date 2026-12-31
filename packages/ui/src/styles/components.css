@@ -2,14 +2,21 @@
 /* iOS zooms the page in on a field with smaller words than 16px, at any width (an iPad, a phone on its
    side), and leaves it there. That is as they are seen: a page made smaller in Safari's menu has more px.
    Only iOS knows this property. !important: whoever sizes a field, for iOS this is the least. One with larger words says
-   so with `--field-text`. */
+   so with `--field-text`. Not the field of a code editor (diff.css): its letters must be those of the lines drawn under
+   it, and `maximum-scale=1` keeps iOS from zooming in on it. */
 @supports (-webkit-touch-callout: none) {
   input,
-  textarea,
+  textarea:not([data-slot="code-field"]),
   select,
   [contenteditable]:not([contenteditable="false"]) {
     font-size: max(16px / var(--keyboard-page-zoom, 1), var(--field-text, 1rem)) !important;
   }
+}
+/* The sides of the screen, for what is outside the pages of the stack, which have `--stack-inset-*`: a toast, a drawer.
+   A toast, a drawer and a dialog stand inside them. */
+:root {
+  --safe-left: var(--stack-safe-left, env(safe-area-inset-left, 0px));
+  --safe-right: var(--stack-safe-right, env(safe-area-inset-right, 0px));
 }
 /* What a control measures: a button, a field, a select, a toggle, tabs. `--control` is how high it is drawn, and all else
    comes from that: its corner is half of it less 6px (24 6, 28 8, 32 10, 36 12, 44 16), so two beside each other have the
@@ -90,6 +97,34 @@
   flex-shrink: 0;
 }
 [data-slot="button"] {
+  box-shadow: none;
+}
+/* What is pressed first, a button of the accent and the composer's send, after the prominent button of iOS 27, measured:
+   the accent is flat. A rim of light lies along the top and the foot and none at the sides, within a fine darker line,
+   and under it is a faint grey shade, not of the accent. Pressed, it swells and lights up, as that glass does. */
+:is([data-slot="button"]:where([data-variant="default"]), [data-slot="composer-send"]) {
+  /* No line of its own: the face reaches the edge, where its shadow begins. */
+  border: 0;
+  /* The accent itself, lit and shaded, not white and black laid over it: those read as a drawn outline. */
+  --rim: color-mix(in srgb, var(--primary), #fff 26%);
+  box-shadow:
+    inset 0 0 0 var(--edge-line) color-mix(in srgb, var(--primary) 88%, #000),
+    inset 0 calc(2 * var(--edge-line)) var(--rim),
+    inset 0 calc(-2 * var(--edge-line)) var(--rim),
+    inset 0 calc(3 * var(--edge-line)) var(--edge-line) color-mix(in srgb, var(--rim) 50%, transparent),
+    inset 0 calc(-3 * var(--edge-line)) var(--edge-line) color-mix(in srgb, var(--rim) 50%, transparent),
+    0 1px 2px rgb(11 13 18 / 0.06),
+    0 4px 12px -2px rgb(11 13 18 / 0.1);
+}
+:is([data-slot="button"]:where([data-variant="default"]), [data-slot="composer-send"]):active:not(:disabled) {
+  background-image: radial-gradient(closest-side, rgb(255 255 255 / 0.18), rgb(255 255 255 / 0.1));
+}
+[data-slot="button"]:where([data-variant="default"]):not([data-wide]):active:not(:disabled) {
+  translate: none;
+  scale: 1.04;
+}
+/* What cannot be pressed does not stand out. */
+[data-slot="button"]:where([data-variant="default"]):disabled {
   box-shadow: none;
 }
 [data-slot="toggle"] {
@@ -323,10 +358,6 @@ html[data-pressed] :where(a, button):focus-visible {
     overflow-clip-margin: 1px;
   }
 }
-/* Folded to its icons, a row has 16px for its icon: a 24px sticker stays in the middle of it. */
-[data-collapsible="icon"] [data-slot="sidebar-menu-button"] > [data-sticker] {
-  margin-inline: -4px;
-}
 [data-slot="sidebar-menu-button"] [data-slot="badge"] {
   background: var(--primary);
   color: var(--primary-foreground);
@@ -376,17 +407,31 @@ html[data-pressed] :where(a, button):focus-visible {
   color: var(--primary);
   background: var(--primary-foreground);
 }
-/* The @ of a name, as wide as an icon and the space behind it: a field can only be told so by a font. This one has
-   nothing but an @ in the middle of 1.6em, drawn for it. */
+/* Icons inside running text, in em so that they follow its size (the table in README.md). What is seen of one is
+   `--mention-icon`; each kind fills another part of its box, so each gets a box of its own. */
+:root {
+  --mention-icon: 1.45em;
+  --mention-gap: 0.25em;
+  /* A sticker, with the white around it, and the picture of an app or a site: they leave a rim empty. */
+  --mention-sticker: 1.85em;
+  /* A line icon draws 20 of its 24. */
+  --mention-line: 1.6em;
+  /* An agent's mark reaches its edges, and is solid. */
+  --mention-mark: 1.3em;
+  /* How far the ground of a name goes beyond it, on both sides. */
+  --mention-pad: 0.2em;
+}
+/* The @ of a name, as wide as an icon and the gap behind it: a field can only be told so by a font. This one has
+   nothing but an @ in the middle of 1.7em (`--mention-icon` and `--mention-gap`), drawn for it. */
 @font-face {
   font-family: "Mention Sign";
-  src: url("data:font/woff2;base64,d09GMgABAAAAAAJ0AAoAAAAABBgAAAIqAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAANAqDPIMrATYCJAMGCwYABCAFbwcgG00DoI7RJ8sVcc0zlyOukHh4Wmvvz8wJItrEEkQ2kj1lzWXblYQlEoSsMzBOJ/q2k9SgKOS/3YlqUP3+/qa+Z42F35uEIbepCzdgPhZQlGX0gbowouWl29wW5VPgZWB+ndEf5W4TAzoKtwc8A0Cz4Zo3K4y14Ru5TUzCZNEsMyEQxaaiwCibWjmrAwFFFWViiwMUl9C82BZJGkQ8ns6Js729NViCLWosAoFQyNUyTnaKlZUNzcHo6+vp6e3t7+8MMB0RicRiCwu9i4tDQICPj5eXn58TqFqjUShM5bFYKpUMIDmnUDAYnGg+X69XO9jYWFnZKbVaLhezxmQqlVKA/LhazWbzozgcjUZha2lpbW2v0ul4vAwA8ITApDJ0dgoc0SOFHEUqvpfHAsb5B03c/x848WwomD++ePo+P5qrd/ldTMANHBNL3x37XgSFY8uXvw9vh3sHsNC7tqpCD/Zpt+NpBbx3x29bNmyOHzUrwvLbKwoimPdjAR+dsKVTd4iwaRduSqppb69JMsHbJ6EH1GYJ1vZOSaysTKRctbWF/rrI0L65LKRP37BkRqOMdTOdTnHwdDKuaHvP2GIx+6xXu+IMqUAgeLadqkzBO/4hcv6CzyjWdtgBFtdbyFm6QJaKvDuTdJskE8UbgkeRYADcoSatspKoKk6K6zDKNkt6BnlUhoRFM6yTcXvvnpyXdP4/XXRAkCzFKuUpETKBS8OcLFwWP16lUJpyYA4AAA==")
+  src: url("data:font/woff2;base64,d09GMgABAAAAAAJ4AAoAAAAABBgAAAItAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAANAqDPIMrATYCJAMICwYABCAFbwcgG08DII7RJ8s19cTjE8cVEg99+/3uzO5XRKTSqbzTwVui9V/Sa0izTvZM9IF5tZ3It5ngCEahf1aSK1R/93+q3mVtDGAIg5xNcwHGRxdQQWL0gfqCJVregmzTGeFTIBhoV6f0j0q3iXGgo3J7wAMAlg2fsg+h2DvAF6RtQhKKaJ5OCE3VtqHCGJv/f27+rwQUTtSFLV6huIbL812Zol0mEpnc9HJzcwIHcEGDRSKRSoVGwdPVcHR0JrlbQ0ICAoKCwsK8BGxHZDK53G43e3u7h4cHBwcGhoZ6CtFotUqlOSIeT6dTCSie02g4HEGSWGw2692dnR0dXbVGo1BI2OBytVqlgPq4Xs/nixMFAoNB4+Lg4OTkpjOZRKJ8AMxSuEyBzW/BMTPSqKORju8V8cA4DJZ87D9i/tVSvnp69fx5+Thq8/5dTyeNW6g17x6jb5KK2c3r36f3h9v77ullb2OFP/98yOO8Hj2iDT1UTUFpM5DmrKyvvjye+zgb/jGA2nD2Q0g7j9G2zOa+vuZMG7rtlPojnTdQvTeMjIaGDMZN77gzTF9k8gSqS3mLdzyV1ari3S3mMdwDPK1bxpELvlzOvxgxbnkh/oFAcOcxfZlN9vjDlPIB74m8w/ABuAAlIxH5hCILvXeTdkcJArjQCBhlt2EJBFILtJ/4VO1fMYdxjl3qGZSLOhCWzTGnSXvdT04/nf9bFxmIVKhKg1LVwk7iwrC4i1PIjzeqkKsOnAMAAAA=")
     format("woff2");
   unicode-range: U+40;
 }
-/* A name after an @. Its ground is 2px more than its padding: more on the right, as an icon has an empty edge of its own. */
+/* A name after an @. Its ground is 2px more than its padding. */
 [data-slot="mention"] {
-  padding: 0 2px 0 1px;
+  padding: 0 calc(var(--mention-pad) - 2px);
   border-radius: 5px;
   background: color-mix(in srgb, currentColor 14%, transparent);
   box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 14%, transparent);
@@ -401,14 +446,13 @@ html[data-pressed] :where(a, button):focus-visible {
   background: color-mix(in srgb, var(--mention-tint) 22%, transparent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--mention-tint) 22%, transparent);
 }
+/* In the blue of what was sent, its colour is on white, or it would not be seen. */
 [data-slot="bubble"][data-variant="default"] [data-slot="mention"][data-tinted] {
-  background: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--mention-tint) 38%, var(--primary-foreground)) 26%,
-    transparent
-  );
-  box-shadow: 0 0 0 2px
-    color-mix(in srgb, color-mix(in srgb, var(--mention-tint) 38%, var(--primary-foreground)) 26%, transparent);
+  padding: 0 4px 0 2px;
+  background: color-mix(in srgb, var(--mention-tint) 24%, #fff);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mention-tint) 24%, #fff);
+  color: color-mix(in srgb, var(--mention-tint) 42%, #000);
+  font-weight: 600;
 }
 [data-slot="mention"][data-plain] {
   padding: 0;
@@ -421,12 +465,34 @@ html[data-pressed] :where(a, button):focus-visible {
 [data-slot="mention-icon"] {
   position: absolute;
   inset: 0;
+}
+/* In the words and in the composer alike: in the middle of the sign without its gap, however large its box is. */
+[data-slot="mention-icon"],
+[data-slot="composer-mark-icon"] {
+  box-sizing: border-box;
   display: grid;
-  place-content: center start;
+  place-content: center;
+  place-items: center;
+  padding-right: var(--mention-gap);
 
+  /* Over the size that the icon was asked for. */
   > * {
+    width: var(--mention-mark) !important;
+    height: var(--mention-mark) !important;
     /* A picture would be made as narrow as the sign, and keep its height. */
     max-width: none;
+  }
+  > :is([data-sticker], img) {
+    width: var(--mention-sticker) !important;
+    height: var(--mention-sticker) !important;
+  }
+  > .lucide {
+    width: var(--mention-line) !important;
+    height: var(--mention-line) !important;
+  }
+  /* The flat ones are drawn low in their box, and would look smaller than the others. */
+  > :is([data-sticker="macbook-air"], [data-sticker^="mini"]) {
+    scale: 1.12;
   }
 }
 [data-slot="shine"] {
@@ -707,6 +773,23 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   --muted: #3a3a3f;
   --input: #323237;
   --accent: #424248;
+  /* A phone's are a step further from its darker ground, and so the states on them are lighter. */
+  @variant max-md {
+    --popover: #222224;
+    --surface: #2e2e31;
+    --surface-2: #3a3a3e;
+    --raised: #3a3a3e;
+    --muted: #3a3a3e;
+    --input: #2e2e31;
+    --accent: #3c3c40;
+    --muted-foreground: #b0b0b8;
+    --done-tint: #1c4438;
+    --failed: #ff7d81;
+    --failed-tint: #4a2a30;
+    --waiting-tint: #493b24;
+    --info: #74b0ff;
+    --info-tint: #263a56;
+  }
 }
 /* These open over a dialog too, so they are lighter than what lies on one. */
 .dark
@@ -724,6 +807,15 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   --input: #3a3a3f;
   --secondary: #44444a;
   --accent: #44444a;
+  @variant max-md {
+    --popover: #38383b;
+    --raised: #424246;
+    --muted: #46464a;
+    --input: #424246;
+    --secondary: #46464a;
+    --accent: #46464a;
+    --muted-foreground: #b0b0b8;
+  }
 }
 .dark :is([data-slot="dialog-overlay"], [data-slot="drawer-overlay"]) {
   background: rgb(0 0 0 / 0.45);
@@ -858,6 +950,17 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
     pointer-events: none;
   }
 }
+/* What can be undone waits for its time unless it is closed, so that button is there from the start, also for a finger. */
+[data-slot="toast"][data-type="undo"] [data-slot="toast-close"] {
+  opacity: 1;
+  pointer-events: auto;
+  /* A finger's, away from Undo. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -12px -12px 0 0;
+  }
+}
 /* A dialog's one grid column may shrink, so a wide strip scrolls instead of widening the dialog. */
 :is([data-slot="dialog-content"], [data-slot="dialog-body"]) {
   grid-template-columns: minmax(0, 1fr);
@@ -871,7 +974,7 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   padding-bottom: calc(var(--dialog-foot) + 1.75rem);
   scroll-padding-bottom: calc(var(--dialog-foot) + 1.75rem);
 
-  + [data-slot="dialog-footer"] {
+  + [data-dialog-footer] {
     position: relative;
     isolation: isolate;
     &::before {
@@ -902,7 +1005,7 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
 [data-slot="dialog-body"] {
   --dialog-side: 1rem;
   /* As wide as before while the sheet is pulled up to the screen's edges: no line in it breaks anew. */
-  width: min(100%, 100vw - 2 * var(--drawer-inset, 0px));
+  width: min(100%, 100vw - var(--safe-left) - var(--safe-right) - 2 * var(--drawer-inset, 0px));
   max-width: none;
   margin-inline: auto;
 }
@@ -910,7 +1013,11 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   --edge-room: calc(var(--drawer-inset, 0px) * (1 - var(--rise, 0)));
   max-width: 32rem;
   margin: var(--edge-room) auto;
-  width: calc(100% - 2 * var(--edge-room));
+  /* Beside what the system has at a side of the screen, the camera and the clock of an iPhone Duo's outer screen: all of
+     it, so nothing in it has to keep clear. What dims the page still goes to the edges. */
+  right: var(--safe-right);
+  left: var(--safe-left);
+  width: calc(100% - var(--safe-left) - var(--safe-right) - 2 * var(--edge-room));
 }
 /* A list alone under the title scrolls under it. One that is longer opens half as high as the screen, and a finger pulls
    it up from there (`lib/pull-up.ts`), to the screen's edges. */
@@ -1019,7 +1126,7 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
 }
 /* An alert: a dialog on a phone that only asks. Its sizes are those of iOS 27. */
 [data-slot="dialog-content"][data-alert] {
-  width: min(320px, 100% - 2rem);
+  width: min(320px, 100% - 2rem - var(--safe-left) - var(--safe-right));
   max-width: none;
   gap: 1rem;
   padding: 1rem;
@@ -1066,6 +1173,9 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
    inside when that leaves it too little room. At the top it keeps clear of what the app says is there
    (`--stack-safe-top`, as in @veynode/navigation), or of the status bar. */
 [data-slot="dialog-content"] {
+  /* In the middle of what the system leaves beside it. With nothing at the sides this is the whole window. */
+  left: calc(50% + (var(--safe-left) - var(--safe-right)) / 2);
+  width: calc(100% - var(--safe-left) - var(--safe-right) - min(2rem, var(--safe-left) + var(--safe-right)));
   top: calc((100% - var(--keyboard-inset, 0px)) / 2);
   max-height: calc(
     100% - 2 * max(1rem, var(--stack-safe-top, env(safe-area-inset-top, 0px))) - var(--keyboard-inset, 0px)
@@ -1115,13 +1225,13 @@ html[data-keyboard-tight] [data-slot="dialog-content"] {
    found. The keyboard then neither moves nor shortens it, and lies over the end of the list, which has that much more
    room under it. On a phone on its side nothing would be left of the list: there it is lifted as any other. */
 [data-slot="drawer-popup"]:is([data-tall], :has([data-slot="dialog-scroll"][data-tall])) {
-  [data-slot="dialog-body"] {
+  [data-dialog-body] {
     height: 100dvh; /* the drawer's `max-height` ends it */
   }
   html:not([data-keyboard-tight]) & {
     bottom: var(--drawer-below, 0px);
     max-height: min(100dvh - 6rem, 100dvh - 2rem - var(--stack-safe-top, env(safe-area-inset-top, 0px)));
-    [data-slot="dialog-scroll"] {
+    [data-dialog-scroll] {
       --under-keyboard: max(0px, var(--keyboard-inset, 0px) - var(--drawer-inset));
       padding-bottom: calc(var(--dialog-foot) + var(--under-keyboard));
       scroll-padding-bottom: var(--under-keyboard);
@@ -1167,7 +1277,7 @@ html[data-keyboard-tight] [data-slot="dialog-content"] {
 /* One that takes the place of another finds it dark behind it and keeps it so: with one backdrop going as the other
    comes, the page would flash between the two. */
 [data-slot="dialog-portal"]:has(> [data-slot="drawer-overlay"][data-ending-style]) {
-  ~ [data-slot="dialog-portal"] > [data-slot="drawer-overlay"]:not([data-ending-style]) {
+  ~ [data-slot="dialog-portal"] > [data-drawer-overlay]:not([data-ending-style]) {
     @starting-style {
       opacity: 1;
     }

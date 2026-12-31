@@ -14,7 +14,7 @@ import {
 
 import { Composer } from "../composer/Composer"
 import { useChatRoom } from "../room/context"
-import { leavingFrom } from "../room/leaving"
+import { type Leaving, leavingFrom } from "../room/leaving"
 import { AddMenu, type Source } from "./AddMenu"
 import { shellIn } from "./asked"
 import { AttachedFile } from "./AttachedFile"
@@ -22,7 +22,16 @@ import { attach, MOST_BYTES, PICTURE_TYPES, sizeOf, weightOf, type Attachment } 
 import type { OnConfigure } from "./choices"
 import { askedAfresh, commandsIn, withCommand } from "./commands"
 import { ComposerSettings, ConfigBar, type ConfigBarProps } from "./ConfigBar"
-import { apartFrom, erasedAt, farIn, MentionIconContext, mentionsIn, MentionTintContext, PathIcon } from "./mentions"
+import {
+  apartFrom,
+  erasedAt,
+  farIn,
+  keptOut,
+  MentionIconContext,
+  mentionsIn,
+  MentionTintContext,
+  PathIcon,
+} from "./mentions"
 import { looksAs } from "./look"
 import { type DrawPoster, isPictured, shownOf, unsentId } from "./pictures"
 import { CardPicture } from "./PictureTiles"
@@ -31,7 +40,7 @@ import type { OtherAgent } from "./SettingSheet"
 import { SharedNotes } from "./SharedNotes"
 import { getsSmaller } from "./smaller"
 import { wordsThatShine } from "./ultracode"
-import { haveRead, nothingUnsent, promptOf, replaced, sendAll, type Unsent } from "./unsent"
+import { haveRead, NOT_SENT, nothingUnsent, promptOf, replaced, sendAll, type Unsent } from "./unsent"
 import { useDroppedFiles } from "./use-dropped-files"
 import { useRecall } from "./use-recall"
 import { type Mentions, useSuggestions } from "./use-suggestions"
@@ -104,6 +113,11 @@ export type AgentComposerProps = {
 const notKnown = { details: null }
 const ASIDE: Command = { name: "btw", description: "Ask in a side chat, without disturbing the work" }
 const AFRESH: Command = { name: "clear", description: "Start afresh in a new chat, and keep this one" }
+
+// Out here: React Compiler skips a component that writes to what a hook gave.
+function setLeaving(room: NonNullable<ReturnType<typeof useChatRoom>>, from: Leaving | undefined) {
+  room.leaving.current = from
+}
 
 /** The composer of an agent's session: files and skills behind the +, its commands after a slash, its settings. */
 export function AgentComposer({
@@ -200,9 +214,25 @@ export function AgentComposer({
     menu.close(words)
     put(words, words.length)
   })
+  const selected = useRef<{ words: string; start: number; end: number }>(undefined)
+  /** A name is one thing to the caret too: it does not stop inside, where the next key would take the name apart. */
+  const onCaretChange = (editor: HTMLTextAreaElement) => {
+    const { value: words, selectionStart, selectionEnd, selectionDirection } = editor
+    const now = { words, start: selectionStart, end: selectionEnd }
+    let { start, end } = now
+    // Not before the names are those of these words: the field says it again once they are.
+    if (shell === undefined && words === text) {
+      ;({ start, end } = keptOut(marks, now, selected.current))
+      if (start !== selectionStart || end !== selectionEnd) editor.setSelectionRange(start, end, selectionDirection)
+    }
+    selected.current = { words, start, end }
+    setCaret(end)
+  }
   /** From the menu of the +: where the caret was. */
   const mention = (name: string) => {
-    const { selectionStart = text.length, selectionEnd = text.length } = field() ?? {}
+    const editor = field()
+    const selectionStart = editor?.selectionStart ?? text.length
+    const selectionEnd = editor?.selectionEnd ?? text.length
     const gap = /\S$/.test(text.slice(0, selectionStart)) ? " " : ""
     // The sign alone opens the list.
     replace(selectionStart, selectionEnd, `${gap}@${name && `${name} `}`)
@@ -296,14 +326,14 @@ export function AgentComposer({
     const to = aside === undefined || !onAside ? onSend : onAside
     const sent = { attached, named: farIn(words, nameable, named) }
     const prompt = promptOf({ ...sent, text: aside ?? words })
-    if (room && box.current) room.leaving.current = aside === undefined ? leavingFrom(box.current) : undefined
+    if (room && box.current) setLeaving(room, aside === undefined ? leavingFrom(box.current) : undefined)
     try {
       if (!first) return await sendAll(change, { ...sent, text: words }, () => to(prompt))
       change((now) => ({ ...now, starting: true }))
       await to(prompt)
     } catch (error) {
       if (first) change((now) => ({ ...now, starting: false }))
-      toast.error(error instanceof Error ? error.message : String(error))
+      if (error !== NOT_SENT) toast.error(error instanceof Error ? error.message : String(error))
     }
   }
 
@@ -376,7 +406,7 @@ export function AgentComposer({
           // Not while the person waits for a file to send it: Send would be Stop under their finger.
           onStop={canStop && reading.length === 0 ? onStop : undefined}
           onKeyDown={onKeyDown}
-          onCaretChange={setCaret}
+          onCaretChange={onCaretChange}
           list={menu.open}
           dropping={dropping}
           onPaste={(event) => {
@@ -460,7 +490,7 @@ export function AgentComposer({
                           before={
                             <span data-slot="card-video">
                               {drawPoster(one.content.path)}
-                              <PlayIcon />
+                              <PlayIcon data-play="" />
                             </span>
                           }
                           className="min-w-0 pr-6 pl-2.5"

@@ -1,6 +1,6 @@
 import { useQueries, useQuery } from "@tanstack/react-query"
 import { drawnOver, isUnsent, picturesOf, unsentPicturesOf } from "@veynode/chat"
-import { attach, replaced } from "@veynode/chat/log"
+import { attach, emptyTimeline, replaced, type Timeline } from "@veynode/chat/log"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { PictureViewer, type PictureViewerProps, Spinner } from "@veynode/ui"
 import { type ComponentProps, useCallback, useMemo } from "react"
@@ -12,6 +12,7 @@ import { useAppNavigator } from "../../../navigation"
 import { srcOf } from "../file/FilePicture"
 import { fileQuery } from "../queries"
 import { useAll } from "../use-all"
+import { picturesInTabs } from "./tab-pictures"
 import { useWritingIn } from "./use-editing"
 
 /** Opens a picture of a chat, by its id there. The chat's element says in `data-chat` which one it is. */
@@ -27,8 +28,10 @@ const GONE = "This picture is not in the chat any more"
 
 /** The pictures of a chat on the whole screen. The overlay is about `<chat>:<picture>`. */
 export const PictureOverlay: OverlayComponent = (props) => {
-  const [chat = "", id = ""] = (props.overlay.param ?? "").split(":")
+  // `of`: it was pressed in the tab of a subagent.
+  const [chat = "", id = "", of] = (props.overlay.param ?? "").split(":")
   const own = { ...props, chat, id }
+  if (of === "tab") return <InTab {...own} />
   return isUnsent(id) ? <Unsent {...own} /> : <Sent {...own} />
 }
 
@@ -36,7 +39,17 @@ type Shown = Props & { chat: string; id: string }
 
 function Sent(props: Shown) {
   const { all, ready } = useAll(props.chat, "pictures")
-  const inChat = useMemo(() => picturesOf(all), [all])
+  return <Among {...props} timeline={all} ready={ready} />
+}
+
+function InTab(props: Shown) {
+  // Gone with a reload.
+  return <Among {...props} timeline={picturesInTabs.get(props.chat) ?? emptyTimeline} ready of=":tab" />
+}
+
+function Among(props: Shown & { timeline: Timeline; ready: boolean; of?: string }) {
+  const { timeline, ready, of } = props
+  const inChat = useMemo(() => picturesOf(timeline), [timeline])
   const shown = inChat.findIndex(({ id }) => id === props.id)
   // The two beside it come in with a swipe: the copy of the chat is enough for that.
   const near = inChat.slice(Math.max(0, shown - 1), shown + 2).filter(({ named }) => named)
@@ -56,6 +69,7 @@ function Sent(props: Shown) {
   return (
     <Viewer
       {...props}
+      of={of}
       pictures={pictures}
       empty={ready ? GONE : <Spinner />}
       onAdd={add}
@@ -82,7 +96,18 @@ function Unsent(props: Shown) {
   return <Viewer {...props} pictures={pictures} empty={GONE} marked={{ word: "Done", take }} />
 }
 
-function Viewer({ chat, id, pictures, empty, onAdd, marked, close, closing, onGone }: Shown & Pictures) {
+function Viewer({
+  chat,
+  id,
+  of = "",
+  pictures,
+  empty,
+  onAdd,
+  marked,
+  close,
+  closing,
+  onGone,
+}: Shown & Pictures & { of?: string | undefined }) {
   const navigator = useAppNavigator()
   return (
     <PictureViewer
@@ -91,7 +116,7 @@ function Viewer({ chat, id, pictures, empty, onAdd, marked, close, closing, onGo
       empty={empty}
       onAdd={onAdd}
       marked={marked}
-      onTurn={(to) => navigator.openOverlay("picture", { param: `${chat}:${to}`, replace: true })}
+      onTurn={(to) => navigator.openOverlay("picture", { param: `${chat}:${to}${of}`, replace: true })}
       thumbOf={(of) =>
         document.querySelector<HTMLImageElement>(
           `[data-chat="${CSS.escape(chatOf(chat))}"] [data-picture="${CSS.escape(of)}"] img`,

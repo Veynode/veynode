@@ -4,6 +4,8 @@ import { type ComponentProps, createContext, memo, type ReactNode, use, useRef }
 import { type ControlsConfig, Streamdown } from "streamdown/core"
 
 import { codeHighlighter } from "../diff/highlight"
+import { boldLinks } from "./bold-links"
+import { Diagram } from "./diagram"
 import { withFormulas } from "./formulas"
 import { hrefOf } from "./harden"
 import { withoutOpenPath } from "./paths"
@@ -15,7 +17,7 @@ import { useMath } from "./use-math"
 import { usePaced } from "./use-paced"
 import { useWideFormulas } from "./wide-formulas"
 
-const plain = { cjk, code: codeHighlighter }
+const plain = { cjk, code: codeHighlighter, renderers: [{ language: "mermaid", component: Diagram }] }
 const controls: ControlsConfig = {
   code: { copy: true, download: false },
   mermaid: false,
@@ -78,7 +80,7 @@ function withoutHalfTable(text: string): string {
   return inTable || inCode ? text : before
 }
 
-/** AI Elements' MessageResponse: an answer in Markdown, with our colours for code and no diagrams. */
+/** AI Elements' MessageResponse: an answer in Markdown, with our colours for code, and our own diagrams. */
 export const MessageResponse = memo(
   ({ children, streaming = false, paths = false, className }: MessageResponseProps) => {
     const response = useRef<HTMLDivElement>(null)
@@ -88,7 +90,7 @@ export const MessageResponse = memo(
     const plugins = math ? { ...plain, math } : plain
     useWideFormulas(response, math !== undefined)
     // Without what draws them, formulas are as they were written.
-    const text = math ? written.text : paced
+    const text = boldLinks(math ? written.text : paced)
     const soFar = streaming ? withoutHalfTable(text) : text
     useFreshWords(response, streaming)
     return (

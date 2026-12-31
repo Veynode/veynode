@@ -5,7 +5,7 @@ import { useEffect } from "react"
 
 import { usePageIsOld } from "../../data/new-page"
 import { useNode, useNodes } from "../../data/node"
-import { hasUpdate, tooOld } from "../../data/nodes"
+import { hasUpdate, type Place, tooOld } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { unsavedCode } from "../../shell/account"
 import { computerUsers } from "../../shell/computer-use"
@@ -13,10 +13,9 @@ import { installOffered } from "../../shell/install"
 import { COMES, later } from "../../shell/later"
 import { NavRow } from "../../shell/NavRow"
 import { Empty } from "../../shell/Page"
-import { newsOf } from "../../shell/reach"
+import { newsOf, useWayBack } from "../../shell/reach"
 import { hasScheduled, markOf, scheduledOn } from "../../shell/scheduled"
 import { StartVeynode, useNeverStarted } from "../../shell/never-started"
-import { useSidebarFolded } from "../../shell/sidebar-open"
 import { SessionListSkeleton } from "../agents/SessionListSkeleton"
 import { Computers } from "../bench/Computers"
 import { GlobalRow } from "../bench/GlobalRow"
@@ -24,14 +23,12 @@ import { MOVED_TO } from "../../data/hosted"
 import { movedSeen } from "./moved-seen"
 import { phoneOffered } from "./phone-offered"
 import { useDeepFoot } from "./use-deep-foot"
+import { useSideStrip } from "./use-side-strip"
 import "./chats.css"
 
 /** With what a long list needs, which the first script has no room for. */
 const getSessionList = async () => (await import("../agents/SessionList")).SessionList
 const SessionList = later(getSessionList, <SessionListSkeleton />)
-
-/** What the icons are called, while the sidebar is folded to these. */
-const FoldedNames = later(async () => (await import("./FoldedNames")).FoldedNames, null)
 
 /** Seldom there. */
 const UsedComputers = later(async () => (await import("./UsedComputers")).UsedComputers, null)
@@ -48,11 +45,11 @@ const PhoneNotice = later(async () => (await import("./PhoneNotice")).PhoneNotic
 const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNotice, CARD_COMES)
 
 /**
- * The app's list: the sidebar on a wide screen, the first page on a phone. New, Search, Overview, Tabs, Running,
- * Scheduled, Marketplace and Settings, then the conversations. On a phone four of them float over the foot of the list, in reach of the thumb: Running,
- * Scheduled and Marketplace are at the top of Settings there, and Overview would have the same chats twice. The list there has the computers, and each chat what it said or asks.
- * The sidebar can be folded to its icons, and then has the folders of the conversations
- * (`FoldedFolders`); what has no icon hides, with `group-data-[collapsible=icon]:hidden`.
+ * The app's list: the sidebar on a wide screen, the first page on a phone. A wide screen has Search with the icons of
+ * Overview, Marketplace and Settings beside it, then the rows New, Tabs, Running and Scheduled, then the conversations.
+ * On a phone New, Search, Tabs and Settings float over the foot of the list, in reach of the thumb: Running, Scheduled
+ * and Marketplace are at the top of Settings there, and Overview would have the same chats twice. The list there has the
+ * computers, and each chat what it said or asks.
  */
 export function ChatsPage() {
   const navigator = useAppNavigator()
@@ -69,7 +66,9 @@ export function ChatsPage() {
   // On a wide screen the page beside the list says it.
   const phone = useMode() === "stack"
   const [probe, deep] = useDeepFoot()
-  const isFolded = useSidebarFolded()
+  const [sides, side] = useSideStrip()
+  // The icons are in a capsule: over a deep foot, or standing in a strip at a side.
+  const capsule = phone && (deep || side !== undefined)
   const start = useNeverStarted() && phone
   // Also while only another computer has not said yet what it has.
   const coming =
@@ -85,50 +84,74 @@ export function ChatsPage() {
     : undefined
   const scheduled = hasScheduled(places) ? markOf(scheduledOn(places)) : undefined
   const pages = (
-    <SidebarMenu data-glass-rim={(phone && deep) || undefined}>
-      <NavRow page="/new" to={navigator.href("/new")} icon={<Sticker kind="newChat" size={24} />} label="New" />
-      <NavRow overlay="search" icon={<Sticker kind="search" size={24} />} label="Search" />
-      {!phone && (
-        <NavRow
-          page="/overview"
-          to={navigator.href("/overview")}
-          icon={<Sticker kind="home" size={24} />}
-          label="Overview"
-        />
+    <SidebarMenu data-glass-rim={capsule || undefined}>
+      {phone ? (
+        <>
+          <NavRow page="/new" to={navigator.href("/new")} icon={<Sticker kind="newChat" size={24} />} label="New" />
+          <NavRow overlay="search" icon={<Sticker kind="search" size={24} />} label="Search" />
+          <GlobalRow />
+        </>
+      ) : (
+        <>
+          <li className="mb-2">
+            <ul className="flex gap-1">
+              <NavRow look="wide" overlay="search" icon={<Sticker kind="search" size={24} />} label="Search" />
+              <NavRow
+                look="icon"
+                page="/overview"
+                to={navigator.href("/overview")}
+                icon={<Sticker kind="home" size={24} />}
+                label="Overview"
+              />
+              <NavRow look="icon" overlay="store" icon={<Sticker kind="store" size={24} />} label="Marketplace" />
+              <NavRow
+                look="icon"
+                page="/settings"
+                to={navigator.href("/settings")}
+                overlay="settings"
+                icon={<Sticker kind="gear" size={24} />}
+                label="Settings"
+              />
+            </ul>
+          </li>
+          <NavRow page="/new" to={navigator.href("/new")} icon={<Sticker kind="newChat" size={24} />} label="New" />
+          <GlobalRow />
+          {places.some(({ view }) => view.running) && <RunningRow />}
+          {hasScheduled(places) && (
+            <NavRow
+              page="/scheduled"
+              to={navigator.href("/scheduled")}
+              icon={<Sticker kind="calendar" size={24} />}
+              label="Scheduled"
+              mark={scheduled}
+            />
+          )}
+        </>
       )}
-      <GlobalRow />
-      {!phone && places.some(({ view }) => view.running) && <RunningRow />}
-      {!phone && hasScheduled(places) && (
+      {phone && (
         <NavRow
-          page="/scheduled"
-          to={navigator.href("/scheduled")}
-          icon={<Sticker kind="calendar" size={24} />}
-          label="Scheduled"
+          page="/settings"
+          to={navigator.href("/settings")}
+          overlay="settings"
+          icon={<Sticker kind="gear" size={24} />}
+          label="Settings"
           mark={scheduled}
         />
       )}
-      {!phone && <NavRow overlay="store" icon={<Sticker kind="store" size={24} />} label="Marketplace" />}
-      <NavRow
-        page="/settings"
-        to={navigator.href("/settings")}
-        overlay="settings"
-        icon={<Sticker kind="gear" size={24} />}
-        label="Settings"
-        mark={phone ? scheduled : undefined}
-      />
     </SidebarMenu>
   )
   return (
     <div
       data-slot="chats-page"
       data-floats={phone || undefined}
-      data-capsule={(phone && deep) || undefined}
+      data-capsule={capsule || undefined}
+      data-side={phone ? side : undefined}
       className="contents"
     >
       {/* The first row sits level with the title of the page beside it. */}
       <SidebarContent className="pt-(--head) pb-(--foot) md:scroll-fade-t md:[--scroll-fade-reveal:1.5rem] md:[--scroll-fade-t-size:1.5rem]">
         {!phone && <SidebarGroup className="pt-1.5">{pages}</SidebarGroup>}
-        {phone && !start && places.length > 0 && <Computers places={places} />}
+        {phone && !start && places.length > 0 && <Computers places={places} marked />}
         {sessions.length > 0 ? (
           <SessionList />
         ) : start ? (
@@ -143,10 +166,14 @@ export function ChatsPage() {
             state={offline ? "gone" : undefined}
             main
           >
-            {!offline && <Button onClick={() => navigator.to("/new")}>New chat</Button>}
+            {!offline ? (
+              <Button onClick={() => navigator.to("/new")}>New chat</Button>
+            ) : (
+              lost && <WayBack place={lost} />
+            )}
           </Empty>
         ) : (
-          <p className="grid flex-1 place-items-center text-sm whitespace-nowrap text-muted-foreground group-data-[collapsible=icon]:hidden">
+          <p className="grid flex-1 place-items-center text-sm whitespace-nowrap text-muted-foreground">
             {offline ? ((lost && newsOf(lost, true)) ?? "Not connected") : "No chats yet"}
           </p>
         )}
@@ -160,13 +187,25 @@ export function ChatsPage() {
       {!hasUpdates && !isMoved && phone && !wasInstallOffered && !start && status === "online" && <InstallNotice />}
       {/* One that is too old has the notice above. */}
       {lost && sessions.length > 0 && tooOld(lost.view) !== "computer" && <LostNotice place={lost} canTry={phone} />}
-      {isFolded && <FoldedNames />}
       {phone && (
         <nav data-slot="dock">
           <i ref={probe} aria-hidden />
+          <i ref={sides} data-part="sides" aria-hidden />
           {pages}
         </nav>
       )}
     </div>
+  )
+}
+
+/** Nothing for a computer that is known to be off. */
+function WayBack({ place }: { place: Place }) {
+  const back = useWayBack(place)
+  return (
+    back && (
+      <Button variant="outline" onClick={back.act}>
+        {back.label}
+      </Button>
+    )
   )
 }

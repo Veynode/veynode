@@ -5,7 +5,7 @@ import { type CSSProperties, type PointerEvent, useEffect, useLayoutEffect, useR
 
 import { BackButton } from "../../../shell/Page"
 import { ChatMark } from "../ChatMark"
-import { TabIcon, tintOf, titleOf } from "../look"
+import { TabIcon, titleOf, useTint } from "../look"
 import { paramOf } from "../tab-menu"
 import { fly } from "./flight"
 import { letGoOfPage, pageBox, pageOf, RATIO, useSight } from "./sights"
@@ -324,8 +324,9 @@ function Card({
 /** How the tab looked last. One that was not open here yet, and an App, whose picture no page can have, show their icon. */
 function Frame({ id, sessionId, tab }: { id: string; sessionId: string; tab: BenchTab }) {
   const src = useSight(id)
+  const tint = useTint(tab, sessionId)
   return (
-    <span data-frame="" style={{ "--ratio": 1 / RATIO, "--tint": tintOf(tab, sessionId) } as CSSProperties}>
+    <span data-frame="" style={{ "--ratio": 1 / RATIO, "--tint": tint } as CSSProperties}>
       {src ? (
         <img data-sight="" src={src} alt="" draggable={false} decoding="async" />
       ) : tab.kind === "blank" ? (

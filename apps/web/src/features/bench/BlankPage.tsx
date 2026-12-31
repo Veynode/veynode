@@ -1,11 +1,12 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { type Params, serverKey, type Session } from "@veynode/protocol"
-import { Action, Actions, Button, fileSticker, SearchInput, Spinner, Sticker } from "@veynode/ui"
+import { Action, Actions, Button, fileSticker, SearchInput, Spinner, Sticker, useIsMobile } from "@veynode/ui"
 import { useAtomValue, useSetAtom } from "jotai"
 import { Undo2Icon } from "lucide-react"
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
-import { nodes, useOfSession } from "../../data/node"
+import { nodes } from "../../data/node"
+import { useOfSession } from "../../data/use-session"
 import type { Place } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { AgentIcon } from "../../shell/AgentIcon"
@@ -14,10 +15,11 @@ import { ComputerIcon } from "../../shell/ComputerIcon"
 import { areKeysFree, useFocusesUnasked } from "../../shell/keys-free"
 import { Empty } from "../../shell/Page"
 import { useKept } from "../../shell/use-kept"
+import { useSettled } from "../../shell/use-settled"
 import { localPages, matching, type Written, writtenAs } from "./blank"
 import { editingCalls, lastChanged } from "./chat-edits"
 import { clearedAtom, clearRecentAtom } from "./cleared"
-import type { Offer } from "./kinds"
+import { isOfSession, type Offer } from "./kinds"
 import type { AppOffer } from "./offered-apps"
 import type { AddChat } from "./use-add-chat"
 import type { MoreChats } from "./use-more-chats"
@@ -91,6 +93,7 @@ export function BlankPage({
   onReopen: (() => void) | undefined
 }) {
   const navigator = useAppNavigator()
+  const phone = useIsMobile()
   const [words, setWords] = useKept(`blank ${session?.id ?? ""}`, "")
   const focuses = useFocusesUnasked()
   const field = useRef<HTMLInputElement>(null)
@@ -100,7 +103,17 @@ export function BlankPage({
   })
   useEffect(() => writes(), [])
   const said = words.trim()
-  const parts = groups.map((group) => ({ group, ...choicesOf(group, opening, onOpen) }))
+  // Beside a chat, what is of the conversation has a row of its own, under no computer.
+  const ofSession = session
+    ? groups.flatMap(
+        ({ sessionId, offers }) =>
+          choicesOf({ sessionId, offers: offers.filter(isOfSession), apps: [], hasWeb: false }, opening, onOpen).own,
+      )
+    : []
+  const parts = groups.map((group) => {
+    const offers = session ? group.offers.filter((offer) => !isOfSession(offer)) : group.offers
+    return { group, ...choicesOf({ ...group, offers }, opening, onOpen) }
+  })
   const others = elsewhere
     .map((group) => ({ group, ...choicesOf(group, opening, onOpen) }))
     .filter(({ own, apps }) => own.length + apps.length > 0)
@@ -112,9 +125,10 @@ export function BlankPage({
     onClick: () => navigator.openOverlay("store", { param: "apps" }),
   }
 
+  const asked = useSettled(said)
   const files = useQuery({
-    ...foundQuery(session?.id ?? "", said),
-    enabled: session !== undefined && said !== "",
+    ...foundQuery(session?.id ?? "", asked),
+    enabled: session !== undefined && asked !== "",
     placeholderData: keepPreviousData,
   })
   const written = writtenAs(words)
@@ -143,7 +157,7 @@ export function BlankPage({
     icon: () => <AgentIcon agent={agent} size="row" />,
     onClick: () => closed?.open(id),
   }))
-  const all = [...withAgents, ...closedChats, ...choicesIn(parts), marketplace, ...choicesIn(others)]
+  const all = [...withAgents, ...closedChats, ...ofSession, ...choicesIn(parts), marketplace, ...choicesIn(others)]
   const { called, beside } = matching(all, said)
   const found: Choice[] =
     said === ""
@@ -159,7 +173,7 @@ export function BlankPage({
         ]
 
   // Return takes the first one, and waits for the files that may be that.
-  const isLooking = !isSure && files.isFetching
+  const isLooking = !isSure && (files.isFetching || (session !== undefined && asked !== said))
   const [entered, setEntered] = useState<string>()
   const takeFirst = useEffectEvent(() => {
     setEntered(undefined)
@@ -180,10 +194,13 @@ export function BlankPage({
         >
           <SearchInput
             ref={field}
+            // A phone's field would cut the long one.
             label={
-              session
-                ? "Search the web, files and Apps, or enter an address"
-                : "Search the web and Apps, or enter an address"
+              phone
+                ? "Search or enter an address"
+                : session
+                  ? "Search the web, files and Apps, or enter an address"
+                  : "Search the web and Apps, or enter an address"
             }
             enterKeyHint="go"
             autoComplete="off"
@@ -210,6 +227,9 @@ export function BlankPage({
                 <h2>Closed chats</h2>
                 <Rows choices={closedChats} />
               </section>
+            )}
+            {ofSession.length > 0 && (
+              <Tiles title={session?.agent === undefined ? "This space" : "This chat"} choices={ofSession} />
             )}
             {only ? (
               <>

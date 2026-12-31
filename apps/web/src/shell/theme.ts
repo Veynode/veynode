@@ -4,7 +4,7 @@ import { getDefaultStore, useAtomValue } from "jotai"
 
 import { BASE } from "../data/hosted"
 import { windowBridge } from "../data/web"
-import { oneOf, savedAtom, savedKey } from "./use-saved"
+import { oneOf, orElse, savedAtom, savedKey } from "./use-saved"
 
 export type Theme = (typeof THEMES)[number]
 export const themeAtom = savedAtom<Theme>("theme", oneOf(THEMES), true)
@@ -13,6 +13,9 @@ export const themeAtom = savedAtom<Theme>("theme", oneOf(THEMES), true)
 export const accents = ACCENTS
 export type Accent = (typeof accents)[number]
 export const accentAtom = savedAtom<Accent>("accent", oneOf(accents), true)
+
+/** Whether paper lies around the page of a wide screen. Without it only a line parts it from the sidebar (app.css). */
+export const pageSpaceAtom = savedAtom("page-space", orElse<boolean>(true), true)
 
 /** `--paper-color` in paper.css of @veynode/ui, for what the system draws around the page of an installed app. */
 export const PAPER = { light: "#f2f2f3", dark: "#0c0c0e" }
@@ -46,6 +49,7 @@ const theme=saved("${savedKey("theme")}"),accent=saved("${savedKey("accent")}")
 const dark=theme==="dark"||theme!=="light"&&matchMedia("${SYSTEM_DARK}").matches
 root.classList.toggle("dark",dark)
 if(accent)root.dataset.accent=accent
+if(saved("${savedKey("page-space")}")===false)root.dataset.flush=""
 if(window.veynode?.isGlass)root.dataset.glass=""
 const bar=document.createElement("meta")
 bar.name="theme-color"
@@ -63,6 +67,7 @@ export function followTheme(onChange: () => void): () => void {
   const apply = () => {
     const chosen = store.get(themeAtom)
     const accent = store.get(accentAtom)
+    document.documentElement.toggleAttribute("data-flush", !store.get(pageSpaceAtom))
     windowBridge()?.setTheme(chosen)
     const dark = chosen === "dark" || (chosen === "system" && system.matches)
     if (dark === classList.contains("dark") && accent === dataset.accent) return
@@ -73,7 +78,7 @@ export function followTheme(onChange: () => void): () => void {
     onChange()
   }
   apply()
-  const unsubscribe = [store.sub(themeAtom, apply), store.sub(accentAtom, apply)]
+  const unsubscribe = [store.sub(themeAtom, apply), store.sub(accentAtom, apply), store.sub(pageSpaceAtom, apply)]
   system.addEventListener("change", apply)
   return () => {
     for (const stop of unsubscribe) stop()

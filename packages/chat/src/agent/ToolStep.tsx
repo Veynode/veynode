@@ -13,14 +13,17 @@ import {
 } from "@veynode/ui"
 import { MessageResponse } from "@veynode/ui/markdown"
 import type { ToolKind } from "@veynode/protocol"
-import { type ReactNode, use } from "react"
+import { ChevronRightIcon } from "lucide-react"
+import { createContext, type ReactNode, use, useEffect, useRef } from "react"
 
 import { AppsContext } from "../apps/AppCard"
 import { Elapsed } from "../parts/Elapsed"
 import { InDialogContext, useLineTab } from "../parts/in-dialog"
 import { useKept } from "../parts/kept"
+import { LongText } from "../parts/LongText"
 import { FileChange } from "./FileChange"
 import { PermissionCard } from "./PermissionCard"
+import { OpenSubagent } from "./subagent"
 import { pictureId } from "./pictures"
 import { MadePictures, type OnPicture } from "./PictureTiles"
 import { fileId } from "./rows"
@@ -60,6 +63,7 @@ export function ToolStep(props: ToolStepProps) {
   // command, whose card shows the command.
   const [chosen, setChosen] = useKept<boolean | undefined>(`${item.id} open`, undefined)
   const drawApp = use(AppsContext)
+  const openPlan = use(PlanContext)
   const inDialog = use(InDialogContext)
   const tabIndex = useLineTab()
   const { ask } = item
@@ -102,7 +106,18 @@ export function ToolStep(props: ToolStepProps) {
   )
   if (item.app && drawApp) return drawApp(item.app)
 
-  const opens = !plan && (command !== undefined || text !== "" || item.pictures !== undefined || Boolean(children))
+  // What the question is about is in its card, and not all of it at once.
+  const folds =
+    asks &&
+    !inDialog &&
+    !plan &&
+    command === undefined &&
+    text !== "" &&
+    edits.length === 0 &&
+    !children &&
+    !item.pictures
+  const opens =
+    !plan && !folds && (command !== undefined || text !== "" || item.pictures !== undefined || Boolean(children))
 
   return (
     <div data-slot="tool-step" className="flex w-full max-w-2xl min-w-0 flex-col gap-2 wrap-break-word">
@@ -119,7 +134,7 @@ export function ToolStep(props: ToolStepProps) {
             onDialog={onDialog && (() => onDialog(edits.length > 1 ? fileId(item.id, i) : item.id))}
           />
         ))
-      ) : isInCard ? undefined : (
+      ) : isInCard || (plan && asks && openPlan !== undefined) ? undefined : (
         <Trace>
           {opens ? (
             <TraceCollapsible
@@ -127,25 +142,38 @@ export function ToolStep(props: ToolStepProps) {
               open={open}
               onOpenChange={() => (onDialog ? onDialog(item.id) : setChosen(!wanted))}
             >
-              <TraceCollapsibleTrigger tabIndex={tabIndex} dialog={onDialog !== undefined}>
-                {line}
-              </TraceCollapsibleTrigger>
+              <div data-slot="step-line">
+                <TraceCollapsibleTrigger tabIndex={tabIndex} dialog={onDialog !== undefined}>
+                  {line}
+                </TraceCollapsibleTrigger>
+                {/* Where the line leads to a dialog, the button is in that. */}
+                {!onDialog && <OpenSubagent item={item} hasSteps={Boolean(children)} />}
+              </div>
               <TraceCollapsibleContent className="flex flex-col gap-2">
                 <ToolDetails item={calls[0] ?? item} onPicture={onPicture} error={error}>
                   {children}
                 </ToolDetails>
               </TraceCollapsibleContent>
             </TraceCollapsible>
-          ) : (
+          ) : onDialog ? (
             line
+          ) : (
+            <div data-slot="step-line">
+              {line}
+              <OpenSubagent item={item} hasSteps={Boolean(children)} />
+            </div>
           )}
         </Trace>
       )}
-      {plan && (
-        <div data-slot="agent-plan-text">
-          <MessageResponse>{text}</MessageResponse>
-        </div>
-      )}
+      {plan &&
+        !(asks && openPlan && !inDialog) &&
+        (openPlan ? (
+          <PlanPreview id={item.id} text={text} asks={asks} plan={openPlan} />
+        ) : (
+          <div data-slot="agent-plan-text">
+            <MessageResponse>{text}</MessageResponse>
+          </div>
+        ))}
       {/* Over the talk there is no second one: it is answered there. */}
       {ask && asks && !inDialog && (
         <PermissionCard
@@ -154,13 +182,85 @@ export function ToolStep(props: ToolStepProps) {
           command={command}
           note={noteOf(item)}
           onAnswer={(answer) => onAnswer(ask.requestId, answer)}
-        />
+        >
+          {folds
+            ? (answers) => (
+                <LongText name={item.id} title={item.title} answers={answers}>
+                  <ToolText kind={item.toolKind} text={textOf(calls[0] ?? item)} />
+                  {error !== undefined && (
+                    <p className="text-sm text-muted-foreground">
+                      This is only the beginning. The rest did not come: {error}
+                    </p>
+                  )}
+                </LongText>
+              )
+            : plan && openPlan && <PlanPreview id={item.id} text={text} asks={asks} plan={openPlan} />}
+        </PermissionCard>
       )}
     </div>
   )
 }
 
 /** Which of the diffs in a call it is. */
+/**
+ * The place for a plan beside the chat: `open` shows it there, and `isShown` says that it is to be seen. Without it the
+ * whole plan is in the talk.
+ */
+export const PlanContext = createContext<{ open: () => void; isShown: boolean } | undefined>(undefined)
+
+export const planTextOf = (item: ToolItem) => textOf(item)
+
+/** The calls whose plan was opened by itself: one the person closed does not come back. */
+const opened = new Set<string>()
+
+/** Narrower than this, the tabs would lie over the chat. */
+const BESIDE = "(min-width: 1040px)"
+
+/**
+ * A plan in the talk: its first lines, and only its title while all of it is beside the chat. One that is asked about
+ * opens there by itself where there is room for both.
+ */
+function PlanPreview({
+  id,
+  text,
+  asks,
+  plan: { open, isShown },
+}: {
+  id: string
+  text: string
+  asks: boolean
+  plan: { open: () => void; isShown: boolean }
+}) {
+  const latest = useRef(open)
+  useEffect(() => {
+    latest.current = open
+  }, [open])
+  useEffect(() => {
+    if (!asks || opened.has(id) || !matchMedia(BESIDE).matches) return
+    opened.add(id)
+    latest.current()
+  }, [id, asks])
+  const title = text
+    .split("\n")
+    .find((line) => line.trim())
+    ?.replace(/^#+\s*/, "")
+  return (
+    <div data-slot="plan-preview" data-shown={isShown ? "" : undefined}>
+      {isShown ? (
+        <span className="min-w-0 flex-1 truncate">{title}</span>
+      ) : (
+        // To be looked at only: a press anywhere opens all of it.
+        <div data-slot="plan-preview-text" inert>
+          <MessageResponse>{text}</MessageResponse>
+        </div>
+      )}
+      <button type="button" onClick={open} aria-label={isShown ? title : undefined}>
+        {isShown ? <ChevronRightIcon className="size-4" /> : "Show all"}
+      </button>
+    </div>
+  )
+}
+
 export const editAt =
   (index: number) =>
   ([call]: ToolItem[]) =>

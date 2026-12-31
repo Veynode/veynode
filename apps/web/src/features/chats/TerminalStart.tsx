@@ -8,7 +8,7 @@ import { AgentIcon } from "../../shell/AgentIcon"
 import { wslQuery } from "../agents/queries"
 import { useSessionLink } from "../agents/session-link"
 import { paramOf } from "../bench/tab-menu"
-import { useGlobalHref } from "../bench/use-global"
+import { useGlobalHref } from "../bench/global-tabs"
 import type { ChosenFolder } from "./use-folder"
 
 /** What a terminal starts with: only its shell, that of a Linux in WSL, or an agent's own program. It is a tab among those of no chat. */

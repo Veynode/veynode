@@ -7,6 +7,11 @@ import type { WorkflowItem } from "./timeline"
 /** What the agent does in the background now, and how one of that is stopped. Null: nobody knows, as its computer is away. */
 export type Tasks = { all: BackgroundTask[]; onStop: ((taskId: string) => Promise<void>) | undefined }
 export const TasksContext = createContext<Tasks | null>(null)
+/**
+ * Opens all there is of a task, by its id, or of an agent of a workflow, by the call that started that and its number.
+ * Undefined where nothing can be asked for, such as with a computer that is too old for it.
+ */
+export const TaskDetailContext = createContext<((id: string, agent?: number) => void) | undefined>(undefined)
 
 type State = WorkflowAgent["state"]
 export type Phase = {
@@ -23,6 +28,8 @@ export type Standing = {
   status: Workflow["status"] | "unknown"
   phases: Phase[]
   failed: number
+  /** What all its agents have used. */
+  tokens: number
   /** The quiet line, but for how long a workflow that runs does already. */
   line: string[]
   /** It runs since then. */
@@ -32,7 +39,9 @@ export type Standing = {
 /** More agents than this are no pieces any more that one can see. */
 const MOST_PIECES = 12
 const STATES: State[] = ["done", "failed", "running", "waiting"]
-const amount = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3 })
+export const amount = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3 })
+/** "1 tool", "3 tool calls". */
+export const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`
 
 const count = (agents: WorkflowAgent[], state: State) => agents.filter((agent) => agent.state === state).length
 
@@ -87,6 +96,7 @@ export function standingOf(logged: Workflow, now: Workflow | undefined, isHere: 
     status,
     phases,
     failed,
+    tokens,
     line: [
       ...(status === "stopped" ? ["Stopped"] : status === "failed" ? ["Failed"] : []),
       isDone ? all : `${done} of ${all}`,

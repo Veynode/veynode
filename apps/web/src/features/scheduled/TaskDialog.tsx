@@ -35,7 +35,7 @@ import { usePageHere } from "../../shell/use-fit"
 import { ComputerPicker } from "../agents/ComputerPicker"
 import { FolderPicker } from "../agents/FolderPicker"
 import { ChatPicker } from "./ChatPicker"
-import { draftFrom, draftsAtom, type Draft, EVERY, EXAMPLES, nameFrom, repeatFrom } from "./draft"
+import { draftFrom, draftsAtom, type Draft, EVERY, EXAMPLES, nameFrom, repeatFrom, soonest } from "./draft"
 import { CHANGES } from "./words"
 
 const DAYS = { 1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday", 5: "Friday", 6: "Saturday", 7: "Sunday" }
@@ -61,6 +61,8 @@ function Form({ able, at, task, close }: FormProps) {
   const [drafts, setDrafts] = useAtom(draftsAtom)
   const [first] = useState(() => draftFrom(task, Date.now()))
   const draft = drafts[key] ?? first
+  // What runs once cannot be set for a time that is over.
+  const [min] = useState(() => soonest(Date.now()))
   const set = (change: Partial<Draft>) => setDrafts((all) => ({ ...all, [key]: { ...(all[key] ?? first), ...change } }))
   const place = at ?? able.find((one) => placeKey(one) === draft.on) ?? able[0]!
   const { agents, sessions } = place.view
@@ -144,12 +146,17 @@ function Form({ able, at, task, close }: FormProps) {
         )}
         {draft.every === "once" && (
           <Part name="Date">
-            <DatePicker label="Date" value={draft.at} onChange={(at) => set({ at })} />
+            <DatePicker label="Date" value={draft.at} min={min} onChange={(at) => set({ at })} />
           </Part>
         )}
         {draft.every !== "hourly" && (
           <Part name="Time">
-            <TimePicker label="Time" value={draft.at} onChange={(at) => set({ at })} />
+            <TimePicker
+              label="Time"
+              value={draft.at}
+              {...(draft.every === "once" && { min })}
+              onChange={(at) => set({ at })}
+            />
           </Part>
         )}
       </Actions>

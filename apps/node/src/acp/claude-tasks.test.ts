@@ -42,3 +42,15 @@ test("the adapter's updates on tasks go no further, and say what else the agent 
     [[], { id: "codex", status: "stopped" }],
   ]);
 });
+
+test("the shells of an agent that says its own list do not take the place of that", async () => {
+  const heard: unknown[] = [];
+  const update = { sessionUpdate: "async_task_spawned", asyncTaskId: "one", taskType: "shell" };
+  const message = { jsonrpc: "2.0", method: "session/update", params: { update } } as AnyMessage;
+  const sent = new ReadableStream<AnyMessage>({ start: (to) => (to.enqueue(message), to.close()) });
+  const through = sent.pipeThrough(
+    withoutTaskUpdates({ onTurns: () => {}, onShells: (shells) => heard.push(shells), listsItsTasks: true }),
+  );
+  expect(await Array.fromAsync(through)).toEqual([]);
+  expect(heard).toEqual([]);
+});

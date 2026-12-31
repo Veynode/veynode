@@ -1,5 +1,5 @@
 import { CheckIcon, SquareTerminalIcon, XIcon } from "lucide-react"
-import { Button, Spinner, Sticker } from "@veynode/ui"
+import { Button, Spinner, Sticker, CommandWords } from "@veynode/ui"
 import type { ReactNode } from "react"
 
 import type { ChatTakeover, TakeoverState } from "../model"
@@ -92,7 +92,9 @@ export function TakeoverCard({
       </AskHead>
       {command !== undefined && (
         <div data-slot="takeover-command">
-          <code aria-label="Command">{command}</code>
+          <code aria-label="Command">
+            <CommandWords command={command} />
+          </code>
           {(state === "waiting" || state === "later") && (
             <Button
               variant="ghost"

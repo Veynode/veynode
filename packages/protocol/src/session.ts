@@ -86,10 +86,18 @@ export type SignInPage = {
 /** `waiting`: it asked something and goes on once the person answers. */
 export type SessionStatus = "idle" | "running" | "waiting";
 
+/** The pull request on GitHub of the branch a chat worked on. `checks`: only while it is open, and where it has any. */
+export type Pull = {
+  number: number;
+  state: "open" | "draft" | "merged";
+  checks?: { total: number; failed: number; running: number };
+};
+
 /** A session as a list shows it. */
 export type Session = {
   id: string;
-  /** Without one there is no conversation: a shell has the page, or with `onlyTabs` the tabs. `session/agent` adds one. */
+  /** Without one there is no conversation: a shell has the page, or with `onlyTabs` the tabs. `session/agent` adds one:
+   * to a terminal as its own, to tabs in one more of them. */
   agent?: string;
   /** It has no terminal of its own either, and is what is in its tabs. `first`: the kind of the first one, for its icon. */
   onlyTabs?: { first?: BenchTab["kind"] | undefined } | undefined;
@@ -109,6 +117,8 @@ export type Session = {
   status: SessionStatus;
   /** Only while it is `waiting`. */
   asking?: Asking | undefined;
+  /** The Git branch its agent worked on, as it was when its last turn ended. */
+  branch?: string | undefined;
   /** What its agent said last, or why that failed: the beginning, in plain words. Nothing while nobody has said a word. */
   said?: string | undefined;
   /** Its last turn failed or was cut off, and it does not go on by itself. Only while it is `idle`. */
@@ -337,12 +347,64 @@ export type MainTerminal = { id: string; ended: boolean };
 export type BackgroundTask = {
   id: string;
   title: string;
-  kind: "command" | "agent" | "other";
+  /** `server`: one that listens on a port and that the agent has left running, of which it says nothing itself. */
+  kind: "command" | "agent" | "server" | "other";
   canStop: boolean;
+  /** Of a server, or of a command that listens: the lowest port, on the computer of the chat. */
+  port?: number | undefined;
   /** When it began, if the agent says so. */
   startedAt?: number | undefined;
   /** Only of a workflow: how it goes. */
   workflow?: Workflow | undefined;
+  /** What an agent has used so far: tokens, and calls of tools. No node says it before 145. */
+  used?: { tokens: number; tools: number } | undefined;
+};
+
+/**
+ * More of a task, or of one agent of a workflow, than is told all the time: only asked for while somebody looks at it.
+ * Each part only when the agent says it.
+ */
+export type TaskDetail = {
+  /** A command: what runs. */
+  command?: string | undefined;
+  /** The last lines it has printed. */
+  output?: string | undefined;
+  /** An agent: what kind it is, and with which model it works. */
+  type?: string | undefined;
+  model?: string | undefined;
+  /** What it was asked, and what it answered: of an agent of a workflow only how each begins. */
+  asked?: string | undefined;
+  answer?: string | undefined;
+  /** What it does now, or did last. */
+  now?: string | undefined;
+  /** The tool call that started an agent task, to open its tab with. Since `SUBAGENT_TABS_SINCE`. */
+  call?: string | undefined;
+};
+
+/**
+ * What one subagent says and does, as far as there is of it, as `session/subagent` answers. `events`: the main talk of
+ * its tab. What is its own has no parent there, what a deeper one does has one. Their `seq` rise and are the same each
+ * time, so that parts can be put together. Cursors are opaque.
+ */
+export type SubagentTalk = {
+  events: SessionEvent[];
+  /** As `after`: only what came since. */
+  next?: string | undefined;
+  /** As `before`: the part before. Absent at the beginning. */
+  earlier?: string | undefined;
+  /** What the page has is of no use any more: these events are all it is to keep. */
+  anew?: true | undefined;
+  state: "running" | "completed" | "failed" | "stopped";
+  startedAt?: number | undefined;
+  endedAt?: number | undefined;
+  /** What kind of agent it is, and with which model it works. */
+  type?: string | undefined;
+  model?: string | undefined;
+  /** What it was asked. */
+  asked?: string | undefined;
+  used?: { tokens: number; tools: number } | undefined;
+  /** The id for `session/stop_task`, when it can be stopped. */
+  task?: string | undefined;
 };
 
 export type EndedTask = BackgroundTask & {
@@ -379,6 +441,9 @@ export type WorkflowAgent = {
   took?: number | undefined;
   /** What it does now, or why it failed. */
   says?: string | undefined;
+  /** What it has used so far. No node says it before 145. */
+  tokens?: number | undefined;
+  tools?: number | undefined;
 };
 
 /** The tabs beside a session's conversation, the same on every device. Which one is in front is each page's own. */
@@ -395,14 +460,25 @@ export type Bench = {
 /** `terminal`: the id of its tab, or of `SessionState.terminal`. `code`: to be written on the page. */
 export type TerminalSignIn = { terminal: string; url: string; code?: string | undefined };
 
-/** `byAgent`: the agent has opened it and the person has not gone to it yet, so it may be closed by itself. */
-export type BenchTab = AnyTab & { byAgent?: true | undefined };
+/**
+ * `byAgent`: the agent has opened it, so it may be closed by itself. `seen`: the person has looked at it since, and it
+ * stays until the chat has rested for a day.
+ */
+export type BenchTab = AnyTab & { byAgent?: true | undefined; seen?: true | undefined };
 
 type AnyTab =
   /** Empty: the person has yet to say what it shall be. */
   | { id: string; kind: "blank" }
   /** Where the session works, what it can use and what it made. */
   | { id: string; kind: "details" }
+  /** The plan the agent asks to go ahead with, to be read beside the chat. */
+  | { id: string; kind: "plan" }
+  /**
+   * What one subagent does, to be followed beside the chat (`session/subagent`). `call`: the tool call that started it, or
+   * that started the workflow, and then `agent` is the number of the agent in it (`WorkflowAgent.id`). `chat`: the other
+   * chat of the session that the call is in, a side chat or a `full` one in a tab.
+   */
+  | { id: string; kind: "subagent"; call: string; agent?: number | undefined; title: string; chat?: string | undefined }
   /** What is in the session's folder. */
   | { id: string; kind: "files" }
   /**
@@ -467,7 +543,12 @@ export type TabSignIn = { server: string; is: "going" | "done" | "over" };
 
 /** Whether something goes on in it, or may, while nobody looks. The other kinds only show what is there. */
 export const canRun = ({ kind }: BenchTab): boolean =>
-  kind !== "blank" && kind !== "details" && kind !== "files" && kind !== "file" && kind !== "disk";
+  kind !== "blank" &&
+  kind !== "details" &&
+  kind !== "subagent" &&
+  kind !== "files" &&
+  kind !== "file" &&
+  kind !== "disk";
 
 /**
  * What runs beside a chat, for the pages that do not have it open: what its agent does in the background, and the tabs

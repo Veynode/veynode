@@ -8,6 +8,7 @@ import {
   type Notice,
   type Params,
   KEEPS_TABS_SINCE,
+  NOT_OPEN,
   PAUSES_SINCE,
   PROMPT_IDS_SINCE,
   type PromptContent,
@@ -17,7 +18,7 @@ import {
   serverOfKey,
   type OwnApp,
 } from "@veynode/protocol"
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useSyncExternalStore } from "react"
 
 import { AppStore, type Keeping } from "./apps"
 import { DesktopStore } from "./desktop"
@@ -30,8 +31,9 @@ import { Disconnected, isHidden, Link, type LinkSocket, type LinkStatus, type No
 import { judgeKey, openLink } from "./link-key"
 import { type NodeView, nothingYet, told } from "./node-view"
 import { isOwnHost, Nodes, OWN, type Place } from "./nodes"
-import { awake, notLoaded, OpenSessions, type SessionView, UNSEEN_MS } from "./open-sessions"
+import type { OpenSessions } from "./open-sessions"
 import { Parts } from "./parts"
+import { awake, notLoaded, type SessionView } from "./session-view"
 import { TerminalStore } from "./terminals"
 import { editOf, NEW_CHAT, unsent } from "./unsent"
 import { WebStore } from "./web"
@@ -44,8 +46,14 @@ const LAPSE_MS = 1500
 const PATIENCE_MS = 20_000
 
 /** Of one that the node did not start. */
-const ALONE: string[] = []
-const REFUSED_STATE: SessionState = { ...notLoaded.state, starting: false }
+export const ALONE: string[] = []
+/**
+ * What reads sessions, which is not in the first script: what shows one brings it (use-session.ts). Before that none is
+ * open, and there is nothing to tell it.
+ */
+let Sessions: typeof OpenSessions | undefined
+export const readSessionsWith = (reader: typeof OpenSessions) => void (Sessions = reader)
+
 /** How long a prompt waits for a new connection, before the person has its words back. */
 const AWAY_MS = 60_000
 /** One that is what the connection breaks at would come again and again. */
@@ -110,8 +118,10 @@ export class NodeStore {
   #waiting: (() => void)[] = []
   #isOver = false
   readonly #unqueuing = new Set<string>()
+  /** The answers on their way, by question. */
+  readonly #answering = new Map<string, { said: string; sent: Promise<null> }>()
   #listeners = new Set<Listener>()
-  readonly #sessions: OpenSessions
+  #opened: OpenSessions | undefined
   #link: Link
   #started = false
   /** Until more is said of a connection that went. */
@@ -137,17 +147,6 @@ export class NodeStore {
       keeping,
       (since) => this.#known.protocol >= since,
     )
-    this.#sessions = new OpenSessions(
-      {
-        request: (method, params) => this.request(method, params),
-        isOnline: () => this.#link.status === "online",
-        has: (sessionId) => this.has(sessionId),
-        canPause: () => this.#known.protocol >= PAUSES_SINCE,
-        onTabs: (sessionId, state) => this.#keepTabs(sessionId, state),
-        onPrompts: (sessionId, isHere) => this.#haveArrived(sessionId, isHere),
-      },
-      talks,
-    )
     if (kept) this.#known = this.#view = { ...nothingYet, ...kept }
     this.#link = new Link(connect, {
       status: () => {
@@ -155,7 +154,7 @@ export class NodeStore {
         this.#show({ status: this.#link.status })
         this.#follow(before)
         if (this.#link.status === "locked") judgeKey(false)
-        if (this.#link.status !== "online") this.#sessions.offline()
+        if (this.#link.status !== "online") this.#sessions?.offline()
       },
       event: (event) => this.#hear(event),
       channel: (channel, payload) => {
@@ -165,6 +164,28 @@ export class NodeStore {
         this.parts.hear(channel, payload)
       },
     })
+  }
+
+  get #sessions(): OpenSessions | undefined {
+    return (this.#opened ??=
+      Sessions &&
+      new Sessions(
+        {
+          request: (method, params) => this.request(method, params),
+          isOnline: () => this.#link.status === "online",
+          has: (sessionId) => this.has(sessionId),
+          canPause: () => this.#known.protocol >= PAUSES_SINCE,
+          onTabs: (sessionId, state) => this.#keepTabs(sessionId, state),
+          onPrompts: (sessionId, isHere) => this.#haveArrived(sessionId, isHere),
+        },
+        this.talks,
+      ))
+  }
+
+  /** The same, once its code is here. */
+  async #reading(): Promise<OpenSessions> {
+    if (!Sessions) await import("./use-session")
+    return this.#sessions!
   }
 
   /** Connects when the first page wants to know, so never while a page is built. */
@@ -236,7 +257,7 @@ export class NodeStore {
   end(): void {
     this.#isOver = true
     this.#link.stop()
-    this.#sessions.end()
+    this.#sessions?.end()
     if (this.#known.global) this.#keepBench(this.#known.global.session.id, [])
   }
 
@@ -300,7 +321,11 @@ export class NodeStore {
     const begun = await this.#orLost(sent, () => sessionId && { way, sessionId, id, prompt })
     this.#draft = undefined
     this.#chosen.delete(agent)
-    await this.#sessions.read(begun)
+    // Sent already: without that code the page of the chat reads it.
+    await this.#reading().then(
+      (all) => all.read(begun),
+      () => {},
+    )
     return begun
   }
 
@@ -313,80 +338,90 @@ export class NodeStore {
     const { id } = await this.#surely(() => this.request("session/set_up", { ...what, config }), AWAY_MS)
     this.#draft = undefined
     this.#chosen.delete(what.agent)
-    await this.#sessions.read(id)
+    await this.#reading().then(
+      (all) => all.read(id),
+      () => {},
+    )
     return id
   }
 
   /** What is said in the sessions, for the pages that show them: each of these is explained in `OpenSessions`. */
   subscribeSession(sessionId: string, listener: Listener): () => void {
     this.#start()
-    return this.#sessions.subscribe(sessionId, listener)
+    return this.#sessions!.subscribe(sessionId, listener)
   }
-  session = (sessionId: string): SessionView => this.#sessions.view(sessionId)
+  session = (sessionId: string): SessionView => this.#sessions?.view(sessionId) ?? notLoaded
   readAhead(sessionId: string): Promise<void> {
-    return this.#sessions.readAhead(sessionId)
+    // Without that code nothing is read ahead: the page of the chat asks for it again.
+    return (
+      this.#sessions?.readAhead(sessionId) ??
+      this.#reading().then(
+        (all) => all.readAhead(sessionId),
+        () => {},
+      )
+    )
   }
   looked(sessionId: string): void {
-    this.#sessions.looked(sessionId)
+    this.#sessions?.looked(sessionId)
   }
   readEarlier(sessionId: string, rows?: Around, isClose?: boolean): Promise<void> {
-    return this.#sessions.readEarlier(sessionId, rows, isClose)
+    return this.#sessions!.readEarlier(sessionId, rows, isClose)
   }
   readLater(sessionId: string, rows?: Around): Promise<void> {
-    return this.#sessions.readLater(sessionId, rows)
+    return this.#sessions!.readLater(sessionId, rows)
   }
   isOpen(sessionId: string): boolean {
-    return this.#sessions.isOpen(sessionId)
+    return this.#sessions?.isOpen(sessionId) ?? false
   }
   hasEntry(sessionId: string, seq: number): boolean {
-    return this.#sessions.hasEntry(sessionId, seq)
+    return this.#sessions?.hasEntry(sessionId, seq) ?? false
   }
   readAt(sessionId: string, seq: number): Promise<boolean> {
-    return this.#sessions.readAt(sessionId, seq)
+    return this.#sessions!.readAt(sessionId, seq)
   }
   stay(sessionId: string): void {
-    this.#sessions.stay(sessionId)
+    this.#sessions?.stay(sessionId)
   }
   seesEnd(sessionId: string, sees: boolean): void {
-    this.#sessions.seesEnd(sessionId, sees)
+    this.#sessions?.seesEnd(sessionId, sees)
   }
   toEnd(sessionId: string): Promise<void> {
-    return this.#sessions.toEnd(sessionId)
+    return this.#sessions!.toEnd(sessionId)
   }
   readEnd(sessionId: string): void {
-    this.#sessions.readEnd(sessionId)
+    this.#sessions?.readEnd(sessionId)
   }
   seen(): void {
-    this.#sessions.seen()
+    this.#sessions?.seen()
   }
   rest(): void {
-    this.#sessions.rest()
+    this.#sessions?.rest()
   }
   keep(): void {
-    this.#sessions.keep()
+    this.#sessions?.keep()
   }
 
   prompt(sessionId: string, prompt: PromptContent[]): Promise<void> {
     const id = this.#idOf("now", sessionId, prompt)
     // From an older node it would be there twice.
     const knowsAgain = this.#known.protocol >= PROMPT_IDS_SINCE
-    const takeAway = knowsAgain ? this.#sessions.expect(sessionId, id, prompt) : () => {}
-    return this.#sessions.atEnd(sessionId, () =>
+    const takeAway = (knowsAgain && this.#sessions?.expect(sessionId, id, prompt)) || (() => {})
+    const send = () =>
       this.#orLost(
         this.#surely(() => this.request("session/prompt", { sessionId, prompt, id }), AWAY_MS),
         () => ({ way: "now", sessionId, id, prompt }),
       ).catch((error: unknown) => {
         takeAway()
         throw error
-      }),
-    )
+      })
+    return this.#sessions?.atEnd(sessionId, send) ?? send().then(() => {})
   }
 
   /** Sends this in the place of a prompt. Done when what came of that one is gone here, too. */
-  async edit(sessionId: string, seq: number, prompt: PromptContent[]): Promise<void> {
+  async edit(sessionId: string, seq: number, prompt: PromptContent[], stops?: boolean): Promise<void> {
     const id = madeId()
-    await this.#surely(() => this.request("session/edit", { sessionId, seq, prompt, id }), AWAY_MS)
-    await this.#sessions.afterCut(sessionId)
+    await this.#surely(() => this.request("session/edit", { sessionId, seq, prompt, id, stops }), AWAY_MS)
+    await this.#sessions?.afterCut(sessionId)
   }
 
   /** Has the node send it at that time. */
@@ -473,17 +508,47 @@ export class NodeStore {
     return false
   }
 
+  /**
+   * Waits for a connection as a prompt does, and shows meanwhile. A question has one answer: the same one again is the
+   * one on its way, and another one is refused.
+   */
+  #answer(params: Params<"session/answer">): Promise<null> {
+    const { sessionId, requestId, answer } = params
+    const key = `${sessionId} ${requestId}`
+    const said = JSON.stringify(answer)
+    const going = this.#answering.get(key)
+    if (going?.said === said) return going.sent
+    if (going) return Promise.reject(new Error("Your first answer is still on its way"))
+    const settle = this.#sessions?.answer(sessionId, requestId, answer) ?? (() => {})
+    const sent = this.#surely(async (again) => {
+      try {
+        return await this.#link.request("session/answer", params)
+      } catch (error) {
+        if (!again || (error as Error).message !== NOT_OPEN) throw error
+        // It arrived the first time, or nobody waits for one any more. The log says which: what it does not have goes.
+        settle(true)
+        return null
+      }
+    }, AWAY_MS)
+      .then(
+        (result) => {
+          settle(false)
+          return result
+        },
+        (error: unknown) => {
+          settle(true)
+          throw error
+        },
+      )
+      .finally(() => this.#answering.delete(key))
+    this.#answering.set(key, { said, sent })
+    return sent
+  }
+
   /** What the person changes with it shows at once, and is as it was when it fails. */
   request<M extends Method>(method: M, params: Params<M>): Promise<Results[M]> {
+    if (method === "session/answer") return this.#answer(params as Params<"session/answer">) as Promise<Results[M]>
     const asked = this.#link.request(method, params)
-    if (method === "session/answer") {
-      const { sessionId, requestId, answer } = params as Params<"session/answer">
-      const takeBack = this.#sessions.answer(sessionId, requestId, answer)
-      return asked.catch((error: unknown) => {
-        takeBack()
-        throw error
-      })
-    }
     const change = earlyOf(method, params)
     if (!change) return asked
     this.#early.add(change)
@@ -592,13 +657,11 @@ export class NodeStore {
     return this.request("bench/move", { sessionId, tabId, to, all: true })
   }
 
-  /** The person has gone to this tab. One that the agent has opened does not go by itself after that. */
+  /** The person has gone to this tab. One that the agent has opened stays while the chat is in use after that. */
   keepTab(sessionId: string, tabId: string): void {
     if (this.#link.status !== "online" || this.#known.protocol < KEEPS_TABS_SINCE) return
-    if (!this.tabsOf(sessionId).some(({ id, byAgent }) => id === tabId && byAgent)) return
-    this.#showTabs(sessionId, (tabs) =>
-      tabs.map(({ byAgent, ...tab }) => (tab.id === tabId ? tab : { ...tab, byAgent })),
-    )
+    if (!this.tabsOf(sessionId).some(({ id, byAgent, seen }) => id === tabId && byAgent && !seen)) return
+    this.#showTabs(sessionId, (tabs) => tabs.map((tab) => (tab.id === tabId ? { ...tab, seen: true } : tab)))
     // It was only looked at: that is no reason to say anything.
     this.request("bench/keep", { sessionId, tabId }).catch(() => {})
   }
@@ -641,7 +704,7 @@ export class NodeStore {
       })
     if (global?.session.id === sessionId)
       this.#show({ global: { ...global, bench: { ...global.bench, tabs: change(global.bench.tabs) } } })
-    this.#sessions.changeTabs(sessionId, change)
+    this.#sessions?.changeTabs(sessionId, change)
   }
 
   #start(): void {
@@ -662,12 +725,12 @@ export class NodeStore {
           return this.#show({ protocol: event.protocol, understood: false, name: event.name, update: event.update })
         this.#tell(event)
         if (event.global) this.#keepBench(event.global.session.id, event.global.bench.tabs)
-        this.#sessions.online()
+        this.#sessions?.online()
         // Its chat is in the list, though it may be there for what somebody else has sent.
         for (const { way, sessionId } of this.#lost)
-          if (way.startsWith(FIRST) && this.has(sessionId)) void this.#sessions.readAhead(sessionId)
+          if (way.startsWith(FIRST) && this.has(sessionId)) void this.readAhead(sessionId)
         // Also one that was opened behind another, or has a new connection there.
-        if (isHidden()) this.#sessions.rest()
+        if (isHidden()) this.#sessions?.rest()
         void this.talks?.only(event.sessions.map(({ id }) => id))
         this.terminals.online()
         this.gives.online()
@@ -676,7 +739,7 @@ export class NodeStore {
         return
       case "session_removed": {
         const { sessionId } = event
-        this.#sessions.forget(sessionId)
+        this.#sessions?.forget(sessionId)
         unsent.drop(sessionId)
         unsent.drop(editOf(sessionId))
         this.#keepBench(sessionId, [])
@@ -706,11 +769,11 @@ export class NodeStore {
       case "appearance":
         return this.onAppearance(event.appearance)
       case "log_cut":
-        return this.#sessions.hearCut(event.sessionId, event.seq)
+        return this.#sessions?.hearCut(event.sessionId, event.seq)
       case "state":
-        return this.#sessions.hearState(event.sessionId, event.state)
+        return this.#sessions?.hearState(event.sessionId, event.state)
       case "log":
-        return this.#sessions.hearLog(event.sessionId, event.entries)
+        return this.#sessions?.hearLog(event.sessionId, event.entries)
       default:
         return this.#tell(event)
     }
@@ -899,84 +962,4 @@ export function useAnySession(sessionId: string): Session | undefined {
   const { sessions, sides } = usePlace(sessionId).view
   const isIt = ({ id }: Session) => id === sessionId
   return sessions.find(isIt) ?? sides.find(isIt)
-}
-
-/** All of it, which changes many times a second while an answer is written. */
-export function useSession(sessionId: string, seen = true): SessionView {
-  return useSessionOn(usePlace(sessionId).node, sessionId, itself, seen)
-}
-/** One thing of it: draws only when that is another. What is picked is in the view as it is, not made from it. */
-export function useOfSession<T>(sessionId: string, pick: (view: SessionView) => T): T {
-  return useSessionOn(usePlace(sessionId).node, sessionId, pick)
-}
-
-const itself = (view: SessionView) => view
-const stateOf = (view: SessionView) => view.state
-
-/** Without an id there is none yet. */
-function useSessionOn<T>(
-  there: NodeStore,
-  sessionId: string | undefined,
-  pick: (view: SessionView) => T,
-  seen = true,
-): T {
-  const isSeen = useRef(seen)
-  useLayoutEffect(() => {
-    isSeen.current = seen
-  }, [seen])
-  const subscribe = useCallback(
-    (listener: () => void) => {
-      if (sessionId === undefined) return () => {}
-      let later: ReturnType<typeof setTimeout> | undefined
-      const leave = there.subscribeSession(sessionId, () => {
-        if (isSeen.current) return listener()
-        later ??= setTimeout(() => {
-          later = undefined
-          listener()
-        }, UNSEEN_MS)
-      })
-      return () => {
-        clearTimeout(later)
-        leave()
-      }
-    },
-    [there, sessionId],
-  )
-  return useSyncExternalStore(
-    subscribe,
-    () => pick(sessionId === undefined ? notLoaded : there.session(sessionId)),
-    () => pick(notLoaded),
-  )
-}
-
-/**
- * The session that is about to be started there, its id once it has one, with this agent in this folder. `refusal`: why
- * there is none, such as a folder that is gone.
- */
-/** `folders`: the same ones as long as they are the same. */
-export function useDraft(
-  { node: there, view }: Place,
-  agent: string | undefined,
-  cwd: string | undefined,
-  folders = ALONE,
-) {
-  const online = view.status === "online"
-  const [draft, setDraft] = useState<string>()
-  const [refusal, setRefusal] = useState<Error>()
-  useEffect(() => {
-    if (!online || agent === undefined) return
-    let current = true
-    there.draft(agent, cwd, folders).then(
-      (id) => current && setDraft(id),
-      // When the connection went, the next one makes another.
-      (error: Error) => current && !(error instanceof Disconnected) && setRefusal(error),
-    )
-    return () => {
-      current = false
-      setDraft(undefined)
-      setRefusal(undefined)
-    }
-  }, [there, online, agent, cwd, folders])
-  const state = useSessionOn(there, draft, stateOf)
-  return { id: draft, state: refusal ? REFUSED_STATE : state, refusal }
 }

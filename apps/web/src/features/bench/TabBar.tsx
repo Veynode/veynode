@@ -1,7 +1,7 @@
 import { useMode } from "@veynode/navigation/react"
 import type { BenchTab } from "@veynode/protocol"
 import { Button } from "@veynode/ui"
-import { PlusIcon } from "lucide-react"
+import { MousePointerClickIcon, PlusIcon } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 
 import { placeKey } from "../../data/nodes"
@@ -28,6 +28,7 @@ export function TabBar({
   corner,
   onNew,
   onUse,
+  atWork,
   ...strip
 }: {
   /** The chat whose tabs they are, or none. */
@@ -40,6 +41,8 @@ export function TabBar({
   onNew: () => void
   /** What is opened next comes to these tabs, and not to those of another pane. */
   onUse: () => void
+  /** The key of the tab with what the agent uses now. */
+  atWork?: string | undefined
 } & Omit<ComponentProps<typeof TabStrip>, "tabs" | "children">) {
   const phone = useMode() === "stack"
   const openFiles = useOpenFiles(about)
@@ -78,7 +81,11 @@ export function TabBar({
               drop: dropOf(sessionId, tab),
               onKeep: tab.kind === "file" && tab.preview ? () => keepFile(sessionId, tab) : undefined,
               mark:
-                tab.kind === "file" ? (
+                key === atWork ? (
+                  <span className="grid size-4 flex-none place-items-center" role="img" aria-label="The agent uses it">
+                    <MousePointerClickIcon className="size-3.5 text-primary" />
+                  </span>
+                ) : tab.kind === "file" ? (
                   <NotSaved sessionId={sessionId} path={tab.path} />
                 ) : (
                   tab.kind === "chat" && <ChatMark sessionId={sessionId} tab={tab} isFront={key === strip.active} />

@@ -72,6 +72,8 @@ function WebView({ tabId, live }: PageHere) {
         ref={frame}
         id={tabId}
         src="about:blank"
+        // Tells the window whose page this is, which may come with what it had in another one. It is not sent anywhere.
+        httpreferrer={`https://tab.invalid/${tabId}`}
         partition={bridge.partition}
         // React has it as a boolean, and then does not write it.
         allowpopups={"true" as never}

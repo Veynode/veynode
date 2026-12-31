@@ -34,7 +34,7 @@ export function UsedComputers() {
   )
   if (used.length === 0) return null
   return (
-    <SidebarFooter className="flex-none px-2 pb-[calc(8px+var(--foot))] group-data-[collapsible=icon]:hidden">
+    <SidebarFooter className="flex-none px-2 pb-[calc(8px+var(--foot))]">
       {used.map(({ place, sessionId }) => (
         <ComputerUseNotice key={`${placeKey(place)} ${sessionId}`} place={place} sessionId={sessionId} />
       ))}

@@ -1,19 +1,27 @@
-import type { Session } from "@veynode/protocol"
+import { useQuery } from "@tanstack/react-query"
+import type { Pull, Session } from "@veynode/protocol"
 import { Spinner, timeOf, Tooltip, TooltipContent } from "@veynode/ui"
-import { FolderIcon } from "lucide-react"
-import { useEffect, useState } from "react"
+import { FolderIcon, GitBranchIcon } from "lucide-react"
+import { Fragment, useEffect, useState } from "react"
 
 import { AgentIcon } from "../../shell/AgentIcon"
 import { ComputerIcon } from "../../shell/ComputerIcon"
+import { homely } from "../../shell/homely"
 import { isPlaceHeld, type Place } from "../../data/nodes"
+import { TabIcon, titleOf } from "../bench/look"
+import { tabsQuery } from "../bench/list-queries"
+import { isShown } from "../bench/global-tabs"
 import { computerName } from "./folder-name"
 import { markOf } from "./folders"
+import { PullIcon, pullWords } from "./PullIcon"
 import { hasSticker, SessionIcon } from "./SessionIcon"
 
 /** How long the pointer rests on a session row before its floating preview card appears. */
 const REST_MS = 600
 /** While moving from one row to the next, skip the initial wait. */
 const WARM_MS = 180
+/** Rows for tabs: of more than these the last one counts the rest. */
+const MOST_TABS = 6
 
 export type SessionPreview = {
   session: Session
@@ -22,6 +30,7 @@ export type SessionPreview = {
   showComputer: boolean
   started: number
   open: boolean
+  pull: Pull | undefined
 }
 
 function previewIdOf(row: HTMLElement | null): string | undefined {
@@ -33,7 +42,7 @@ function previewIdOf(row: HTMLElement | null): string | undefined {
 
 /**
  * Floating preview card shown beside a hovered sidebar session row: full title, current status,
- * latest message or waiting prompt, agent/terminal identity, exact timestamp and folder path.
+ * latest message or waiting prompt, its tabs, agent/terminal identity, exact timestamp and folder path.
  * One shared card serves all rows so long session lists stay light.
  */
 export function SessionHoverCard({ lookup }: { lookup: (id: string) => SessionPreview | undefined }) {
@@ -150,7 +159,7 @@ export function SessionHoverCard({ lookup }: { lookup: (id: string) => SessionPr
 }
 
 function PreviewBody({ preview }: { preview: SessionPreview }) {
-  const { session, place, showComputer, started, open } = preview
+  const { session, place, showComputer, started, open, pull } = preview
   const isHeld = isPlaceHeld(place)
   const mark = isHeld ? markOf(session, open ? session.id : undefined) : undefined
   const waits = mark === "waiting"
@@ -159,7 +168,7 @@ function PreviewBody({ preview }: { preview: SessionPreview }) {
   const agentName =
     session.agent === undefined
       ? session.onlyTabs
-        ? "Session"
+        ? "Space"
         : "Terminal"
       : (place.view.agents.find(({ id }) => id === session.agent)?.name ?? session.agent)
   const subText = started > 0 ? `${started} sub-chat${started === 1 ? "" : "s"}` : ""
@@ -178,87 +187,135 @@ function PreviewBody({ preview }: { preview: SessionPreview }) {
             ? { kind: "done" as const, label: "Unread" }
             : undefined
 
+  const hasFolder = !session.noFolder && !!session.cwd
+
   return (
-    <div data-slot="session-hover-card" className="w-76 p-3.5 text-left">
-      <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 flex-none">
-          <SessionIcon session={session} size={18} flat={false} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="text-sm leading-snug font-medium break-words text-popover-foreground">{session.title}</div>
-          {status && (
-            <div className="mt-1 flex items-center gap-1.5 text-xs">
-              {status.kind === "running" ? (
-                <Spinner className="size-3 text-muted-foreground" />
-              ) : status.kind === "failed" ? (
-                <span className="size-1.5 rounded-full bg-(--failed)" />
-              ) : status.kind === "offline" ? (
-                <span data-state-dot="idle" />
-              ) : (
-                <span data-state-dot={status.kind} />
-              )}
-              <span
-                className={
-                  status.kind === "waiting"
-                    ? "font-medium text-(--waiting)"
-                    : status.kind === "failed"
-                      ? "font-medium text-(--failed)"
-                      : status.kind === "done"
-                        ? "font-medium text-(--link)"
-                        : "text-muted-foreground"
-                }
-              >
-                {status.label}
-              </span>
-            </div>
-          )}
+    // One column of icons and one of words, so that everything written starts at the same edge.
+    <div
+      data-slot="session-hover-card"
+      className="grid w-76 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2.5 p-3.5 text-left text-xs text-muted-foreground"
+    >
+      <span className="justify-self-center">
+        <SessionIcon session={session} size={hasSticker(session) ? 20 : 18} flat={false} />
+      </span>
+      <div className="flex items-baseline gap-2">
+        <div className="min-w-0 flex-1 text-sm leading-snug font-medium break-words text-popover-foreground">
+          {session.title}
         </div>
+        {when && <span className="flex-none tabular-nums">{when}</span>}
+      </div>
+
+      <div className="col-start-2 mt-1 flex items-center gap-1.5">
+        {status && (
+          <>
+            {status.kind === "running" ? (
+              <Spinner className="size-3 flex-none" />
+            ) : status.kind === "failed" ? (
+              <span className="size-1.5 flex-none rounded-full bg-(--failed)" />
+            ) : status.kind === "offline" ? (
+              <span data-state-dot="idle" />
+            ) : (
+              <span data-state-dot={status.kind} />
+            )}
+            <span
+              className={`flex-none ${
+                status.kind === "waiting"
+                  ? "font-medium text-(--waiting)"
+                  : status.kind === "failed"
+                    ? "font-medium text-(--failed)"
+                    : status.kind === "done"
+                      ? "font-medium text-(--link)"
+                      : ""
+              }`}
+            >
+              {status.label}
+            </span>
+            <span className="flex-none">·</span>
+          </>
+        )}
+        {/* Its own icon does not say which agent it is. */}
+        {session.agent !== undefined && hasSticker(session) && <AgentIcon agent={session.agent} size={13} />}
+        <span className="min-w-0 truncate">{metaLeft}</span>
       </div>
 
       {words && (
         <div
           data-part="snippet"
-          className={
+          className={`col-start-2 mt-2 line-clamp-3 leading-relaxed ${
             isCommand
-              ? "mt-2.5 line-clamp-3 rounded-sm bg-muted px-2.5 py-1.5 font-mono text-xs leading-relaxed break-all text-popover-foreground"
-              : `mt-2.5 line-clamp-3 text-xs leading-relaxed break-words ${waits ? "text-popover-foreground" : "text-muted-foreground"}`
-          }
+              ? "rounded-sm bg-muted px-2.5 py-1.5 font-mono break-all text-popover-foreground"
+              : `break-words ${waits ? "text-popover-foreground" : ""}`
+          }`}
         >
           {words}
         </div>
       )}
 
-      <div className="mt-3 flex flex-col gap-1.5 border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
-        <div className="flex items-center justify-between gap-2">
-          <span className="flex min-w-0 items-center gap-1.5">
-            {/* Its own icon does not say which agent it is. */}
-            {session.agent !== undefined && hasSticker(session) && (
-              <span className="grid w-4 flex-none place-items-center">
-                <AgentIcon agent={session.agent} size={14} />
+      <Tabs session={session} place={place} />
+
+      {(showComputer || hasFolder || session.branch) && (
+        <div className="col-span-2 mt-3 grid grid-cols-subgrid items-center gap-y-1.5 border-t border-border/60 pt-2.5">
+          {showComputer && (
+            <>
+              <span className="justify-self-center">
+                <ComputerIcon place={place} size={20} />
               </span>
-            )}
-            <span className="min-w-0 truncate">{metaLeft}</span>
-          </span>
-          {when && <span className="flex-none tabular-nums">{when}</span>}
+              <span data-part="computer" className="min-w-0 truncate font-medium text-popover-foreground">
+                {hostName}
+              </span>
+            </>
+          )}
+          {hasFolder && (
+            <>
+              <FolderIcon className="size-4 justify-self-center" />
+              <span className="min-w-0 truncate">{homely(session.cwd)}</span>
+            </>
+          )}
+          {session.branch && (
+            <>
+              <GitBranchIcon className="size-4 justify-self-center" />
+              <span data-part="branch" className="min-w-0 truncate">
+                {session.branch}
+              </span>
+            </>
+          )}
+          {pull && (
+            <>
+              <PullIcon pull={pull} className="size-4 justify-self-center" />
+              <span data-part="pull" className="min-w-0 truncate">
+                {pullWords(pull)}
+              </span>
+            </>
+          )}
         </div>
-        {showComputer && (
-          <div data-part="computer" className="flex items-center gap-1.5 text-popover-foreground">
-            <span className="grid w-4 flex-none place-items-center">
-              <ComputerIcon place={place} size={16} />
-            </span>
-            <span className="min-w-0 truncate font-medium">{hostName}</span>
-            {place.isHere && place.name && <span className="flex-none text-muted-foreground">· This computer</span>}
-          </div>
-        )}
-        {!session.noFolder && session.cwd && (
-          <div className="flex items-center gap-1.5 text-muted-foreground/80">
-            <span className="grid w-4 flex-none place-items-center">
-              <FolderIcon className="size-3.5" />
-            </span>
-            <span className="min-w-0 truncate">{session.cwd}</span>
-          </div>
-        )}
-      </div>
+      )}
+    </div>
+  )
+}
+
+/** What is beside the session, in the same two columns. */
+function Tabs({ session, place }: { session: Session; place: Place }) {
+  const { data } = useQuery(tabsQuery(place, session.id))
+  // A blank one has nothing to say.
+  const tabs = data?.filter((tab) => isShown(tab) && tab.kind !== "blank") ?? []
+  if (tabs.length === 0) return null
+  const shown = tabs.length > MOST_TABS ? tabs.slice(0, MOST_TABS - 1) : tabs
+  const more = tabs.length - shown.length
+
+  return (
+    <div
+      data-part="tabs"
+      className="col-span-2 mt-3 grid grid-cols-subgrid items-center gap-y-1.5 border-t border-border/60 pt-2.5 text-popover-foreground"
+    >
+      {shown.map((tab) => (
+        <Fragment key={tab.id}>
+          <span className="grid justify-self-center">
+            <TabIcon sessionId={session.id} tab={tab} size={20} />
+          </span>
+          <span className="min-w-0 truncate">{titleOf(session.id, tab)}</span>
+        </Fragment>
+      ))}
+      {more > 0 && <span className="col-start-2 text-muted-foreground">{more} more</span>}
     </div>
   )
 }

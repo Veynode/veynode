@@ -2258,7 +2258,8 @@ section {
   background-image: linear-gradient(100deg, #ffffffb8 38%, #fff 50%, #ffffffb8 62%);
   background-size: 280% 100%;
 }
-.moves .slide b {
+/* While the lock is up: hidden, it would go on. */
+.moves .locked .slide b {
   animation: sweep 2.4s linear infinite;
 }
 @keyframes sweep {

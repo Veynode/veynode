@@ -41,8 +41,8 @@ export type ComposerProps = {
   onStop?: (() => void) | undefined
   /** Hears each key first; `preventDefault` keeps it from the composer. */
   onKeyDown?: KeyboardEventHandler<HTMLTextAreaElement> | undefined
-  /** Where the caret is, at each key and wherever it is put. */
-  onCaretChange?: ((at: number) => void) | undefined
+  /** At each key and wherever the caret is put: the field with its words and what is selected. */
+  onCaretChange?: ((field: HTMLTextAreaElement) => void) | undefined
   onPaste?: ClipboardEventHandler<HTMLTextAreaElement> | undefined
   /** The list the words choose from while it is open: its id, and that of the option Enter would take. */
   list?: { id: string; option: string } | undefined
@@ -155,6 +155,7 @@ export function Composer({
           ref={line}
           type="button"
           data-slot="composer-offer"
+          data-composer-offer=""
           data-keyboard-keep=""
           aria-label={`Write “${offer}”`}
           onMouseDown={(e) => e.preventDefault()}
@@ -236,9 +237,12 @@ export function Composer({
               data-offers={within === undefined ? undefined : ""}
               onChange={(e) => {
                 setText(e.target.value)
-                onCaretChange?.(e.target.selectionEnd)
+                onCaretChange?.(e.target)
               }}
-              onSelect={(e) => onCaretChange?.(e.currentTarget.selectionEnd)}
+              onSelect={(e) => onCaretChange?.(e.currentTarget)}
+              // React says nothing where the caret lands as the last time, also when it was moved from there since.
+              onClick={(e) => onCaretChange?.(e.currentTarget)}
+              onKeyUp={(e) => onCaretChange?.(e.currentTarget)}
               onPaste={onPaste}
               onKeyDown={(e) => {
                 onKeyDown?.(e)

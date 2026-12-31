@@ -45,33 +45,11 @@
       height: 16px !important;
       opacity: 0.55;
     }
-    /* One more folder: no word of the sentence yet. */
-    &:has(> svg:only-child) {
-      padding: 0 10px;
-
-      &:not(:hover, [aria-expanded="true"]) {
-        background: none;
-      }
-      > svg {
-        width: 20px !important;
-        height: 20px !important;
-      }
-    }
   }
-  /* The folder and the + are never apart: others that were added go to the next line. The + comes later, and until then
-     its room is kept, so that no word moves for it. */
-  > [data-slot="new-folders"] {
-    flex-wrap: wrap;
-    gap: 0 7px;
-
-    > [data-slot="button"] {
-      /* Of the page, whose edges are 1rem: a part of this line would be one of the name itself. */
-      max-width: calc(100vw - 2rem - 84px);
-    }
-    &:not(:has(> [data-slot="button"] > svg:only-child))::after {
-      width: 40px;
-      content: "";
-    }
+  /* A long name of a folder goes to a line of its own, after its word. */
+  > [data-slot="new-folders"] > [data-slot="button"] {
+    /* Of the page, whose edges are 1rem: a part of this line would be one of the name itself. */
+    max-width: calc(100vw - 2rem - 44px);
   }
 }
 /* The same on a wide screen: things that lie there, each a button that changes it. They get closer where there is less
@@ -160,6 +138,70 @@
     height: 15px !important;
     flex: none;
     opacity: 0.5;
+  }
+}
+/* The icon and the name of a space: smaller and quieter than the sentence, as neither has to be given. */
+[data-slot="space-name"] {
+  display: flex;
+  height: 48px;
+  /* On a phone it is as wide as the page, as the button under it is. */
+  @media (min-width: 744px) {
+    width: 280px;
+  }
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+
+  &:focus-within {
+    box-shadow: 0 0 0 2px var(--ring);
+  }
+  > button {
+    display: flex;
+    height: 100%;
+    flex: none;
+    align-items: center;
+    padding: 0 4px;
+    gap: 3px;
+
+    > svg.lucide {
+      width: 14px;
+      height: 14px;
+      opacity: 0.55;
+    }
+  }
+  > [data-slot="input"] {
+    min-width: 0;
+    flex: 1;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+}
+/* On a phone the bar has no ground here: what scrolls up under it fades. At rest nothing is this close to it. */
+@media (max-width: 743px) {
+  [data-keyboard-scroll]:has(> [data-slot="chat-start"]) {
+    mask-image: linear-gradient(transparent, #000 16px);
+  }
+}
+/* Over the composer, under what else is said there. */
+[data-slot="first-step"] {
+  padding-bottom: 10px;
+
+  > [data-slot="notice"] {
+    padding: 8px 8px 8px 14px;
+    gap: 12px;
+    border-radius: var(--corner-card);
+    background: var(--surface);
+  }
+  [data-part="words"] {
+    min-width: 0;
+    flex: 1;
+    font-weight: 500;
+
+    > b {
+      font-weight: inherit;
+    }
   }
 }
 /* Over the composer, in room of its own: nothing moves when it comes. */

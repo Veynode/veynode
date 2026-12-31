@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { BROWSES_SINCE, PREVIEWS_SINCE, type DiskEntry, type Session } from "@veynode/protocol"
+import { BROWSES_SINCE, PREVIEWS_SINCE, type DiskEntry, type Session, isArchive } from "@veynode/protocol"
 import {
   Button,
   copyText,
@@ -11,6 +11,9 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuSwitchItem,
   DropdownMenuTrigger,
   Spinner,
@@ -33,6 +36,7 @@ import {
   PencilIcon,
   SearchIcon,
   Trash2Icon,
+  Undo2Icon,
 } from "lucide-react"
 import {
   Fragment,
@@ -80,6 +84,7 @@ import { Crumbs } from "./Crumbs"
 import { diskParam } from "./dialogs"
 import { wantedName, type Written } from "./NameField"
 import { canDownload, download } from "./download"
+import { appsQuery, canActOn, compress, extract, openWith, setFavorite } from "./file-actions"
 import { askMenu, dropsAt, hold, isHolding, returnsAt, type Target } from "./held"
 import { ComputerMenu, type Folder, HeldDrops, type Opens, Places } from "./Places"
 import { DiskColumns } from "./Columns"
@@ -89,9 +94,8 @@ import { type Hands, idOf, type ViewHandle } from "./Item"
 import { DiskRows, RowsHead } from "./Rows"
 import { DiskTabContext } from "./OpenPicture"
 import { Look, lookingAtom } from "./Look"
-import { Shelf } from "./Shelf"
-import { canBrowse, placesQuery, showNow, useShowsNow } from "./queries"
-import { foldersFirstAtom, openedAtom, openedKey, orderAtom, showsHiddenAtom, useShown, viewAtom } from "./shown"
+import { canBrowse, canSeeTrash, placesQuery, showNow, trashQuery, useShowsNow } from "./queries"
+import { openedAtom, openedKey, useLayout, useShown } from "./shown"
 import { useTrail } from "./trail"
 import {
   cannotUndo,
@@ -103,12 +107,14 @@ import {
   placeOf,
   redoLast,
   rename as renameIt,
+  putBack,
   toTrash,
   undoLast,
   usePut,
 } from "./transfer"
 import { useOpenFiles } from "./use-open-files"
 import {
+  isInTrash,
   childOf,
   freeAmong,
   type Held,
@@ -232,7 +238,6 @@ export function DiskTab({ session, tab }: { session: Session; tab: Tab<"disk"> }
             </Button>
           </Empty>
         )}
-        <Shelf tab={key} on={place && placeKey(place)} path={path} />
       </div>
     </div>
   )
@@ -256,12 +261,11 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   const on = placeKey(place)
   const { editors, on: editorOn, openIn: openInEditor } = useEditors(place)
   const here: Spot = { on, path }
-  const [order, setOrder] = useAtom(orderAtom)
-  const [showsHidden, setShowsHidden] = useAtom(showsHiddenAtom)
-  const [wanted, setView] = useAtom(viewAtom)
+  const [{ view: wanted, order, showsHidden, foldersFirst }, setLayout] = useLayout(tab)
+  // As it looks now it stays, whatever is chosen in other tabs.
+  useEffect(() => setLayout({}), [setLayout])
   // There is no room for more columns there, and what is large is a page of its own.
   const view = phone ? phoneViewOf(wanted) : wanted
-  const [foldersFirst, setFoldersFirst] = useAtom(foldersFirstAtom)
   const setOpened = useSetAtom(openedAtom)
   const [copied, setCopied] = useAtom(copiedAtom)
   const { data, error, entries, names } = useShown(place, path)
@@ -316,6 +320,12 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   const openFile = useOpenTab(place === own ? session.id : (place.view.global?.session.id ?? ""))
   const typed = useRef({ text: "", at: 0 })
   const { data: places } = useQuery({ ...placesQuery(place), ...useFollowed() })
+  /** The folder shown is the Trash, or in it: there things are put back and deleted, not made. */
+  const inTrash = isInTrash(path)
+  const trashed = useQuery({ ...trashQuery(place), ...(!inTrash && { enabled: false }) })
+  // Where each was from is asked again as the folder changes.
+  const askAgain = useEffectEvent(() => void (inTrash && trashed.refetch()))
+  useEffect(() => askAgain(), [data?.version])
   /** What gets another name where it stands. `to`: it has it, and the list will say so in a moment. */
   const [named, setNaming] = useState<{ in: string; name: string; to?: string }>()
   /** Not in another folder, where one may be called the same. */
@@ -432,9 +442,9 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       return tell(error as Error)
     }
     setOpened((all) => {
-      if (to) return new Set([...all, ...found.map((one) => openedKey(on, one))])
+      if (to) return new Set([...all, ...found.map((one) => openedKey(tab, on, one))])
       const isIn = (key: string) =>
-        tops.some((one) => key === openedKey(on, one) || key.startsWith(openedKey(on, childOf(one, ""))))
+        tops.some((one) => key === openedKey(tab, on, one) || key.startsWith(openedKey(tab, on, childOf(one, ""))))
       return new Set([...all].filter((key) => !isIn(key)))
     })
   }
@@ -442,7 +452,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     setOpened((all) => {
       const next = new Set(all)
       for (const name of names) {
-        const key = openedKey(on, childOf(path, name))
+        const key = openedKey(tab, on, childOf(path, name))
         if (to ?? !next.has(key)) next.add(key)
         else next.delete(key)
       }
@@ -458,6 +468,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       | "disk-find"
       | "disk-look"
       | "disk-view"
+      | "disk-more"
       | "disk-about"
       | "disk-several"
       | "disk-go",
@@ -518,12 +529,13 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   const chosenNow = useRef(kept)
   useEffect(() => void (chosenNow.current = kept), [kept])
   const bring = async (held: Held) => {
-    const made = await put(held, here, tab)
+    const made = await put(held, here)
     const come = made.filter((one) => parentOf(one) === path).map(nameOf)
     if (come.length > 0 && chosenNow.current === kept) change({ names: come, last: come.at(-1), from: come[0] })
   }
-  const paste = (moves = copied?.cuts === true) => {
+  const paste = (asked?: boolean) => {
     if (!copied) return
+    const moves = asked ?? copied.cuts === true
     void bring({ from: copied.from, paths: copied.paths, [moves ? "moves" : "copies"]: true })
     if (copied.cuts) setCopied(undefined)
   }
@@ -533,18 +545,28 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     for (const folder of new Set(paths.map((one) => parentOf(one) ?? one))) {
       const those = paths.filter((one) => parentOf(one) === folder)
       // oxlint-disable-next-line no-await-in-loop
-      made.push(...(await put({ from: on, paths: those, copies: true }, { on, path: folder }, tab)))
+      made.push(...(await put({ from: on, paths: those, copies: true }, { on, path: folder })))
     }
     const come = made.map((one) => one.slice(childOf(path, "").length))
     if (come.length > 0 && chosenNow.current === kept) change({ names: come, last: come.at(-1), from: come[0] })
   }
   const trash = () => {
-    if (paths.length > 0) void toTrash(place, paths).catch(tell)
+    if (paths.length > 0 && !inTrash) void toTrash(place, paths).catch(tell)
   }
+  /** Those of the chosen that the system knows the way back of: all of them, or none. */
+  const returnable = paths.flatMap(
+    (one) => trashed.data?.items.find((item) => item.at === one && item.from !== undefined) ?? [],
+  )
+  const canReturn = paths.length > 0 && returnable.length === paths.length
+  const giveBack = () =>
+    void putBack(place, returnable)
+      .then(() => trashed.refetch())
+      .catch(tell)
+  const emptyTrash = () => navigator.openOverlay("disk-trash", { param: on })
   const send = () => dialog("disk-send")
   const talk = useTalk()
   const addToChat = () => {
-    give({ from: on, paths }, session.id, tab)
+    give({ from: on, paths }, session.id)
     talk.show()
   }
   const rename = () => {
@@ -596,7 +618,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
         // It gets another name in a moment, where nothing would find them to bring them back. And before they are in it:
         // if not all of them get there, the folder would take the others along to the Trash.
         cannotUndo()
-        await moveTo(place, paths, { on, path: childOf(path, name) }, undefined, tab)
+        await moveTo(place, paths, { on, path: childOf(path, name) }, undefined)
       }
       await showNow(place, [childOf(path, name), ...(into ? paths : [])])
       chooseOne(name)
@@ -606,7 +628,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     }
   }
   const canSave = canDownload(useNodes().places)
-  const save = () => void download(place, paths, tab)
+  const save = () => void download(place, paths)
   const copyPaths = () => void copyText((paths.length > 0 ? paths : [path]).join("\n"))
   // The other views show it themselves, and what is only in the cloud would come from there.
   const canLookAt = ({ folder, away }: DiskEntry) =>
@@ -635,8 +657,8 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   const hasAll = chosen.names.length >= names.length
 
   const land = (held: Held, target: Target) => {
-    if ("chat" in target) give(held, target.chat, tab)
-    else void put(held, target.spot, tab)
+    if ("chat" in target) give(held, target.chat)
+    else void put(held, target.spot)
   }
   /** `there`: what is chosen in that folder. */
   const take = (folder: string, all: DiskEntry[], there: Chosen, entry: DiskEntry) => () => {
@@ -755,12 +777,12 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       }
       if (isBoth && letter === "n") return paths.length > 0 && void makeFolder(true)
       const by = isBoth && e.altKey ? SORT_KEYS[e.code] : undefined
-      if (by) return setOrder(orderBy(order, by))
+      if (by) return setLayout({ order: orderBy(order, by) })
       if (e.key === "ArrowUp") return leave()
       if (e.key === "ArrowDown" || letter === "o") return openChosen()
       if (e.key === "Backspace") return trash()
       const seen = IN_ORDER.find((one) => LOOKS[one].key === e.key)
-      if (seen) return setView(seen)
+      if (seen) return setLayout({ view: seen })
       if (e.key === "[") return trail.back?.()
       if (e.key === "]") return trail.forward?.()
       // On a Mac Alt makes another letter of it.
@@ -861,14 +883,40 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       return entry !== undefined && !entry.folder
     })
   const weight = entries.reduce((sum, { name, bytes }) => (chosen.names.includes(name) ? sum + bytes : sum), 0)
+  const canAct = canActOn(place) && !inTrash
+  const onlyFile = only && !only.folder ? childOf(path, only.name) : undefined
+  const apps = useQuery({
+    ...appsQuery(place, onlyFile ?? ""),
+    ...(!(canAct && !phone && about === "chosen" && onlyFile !== undefined) && { enabled: false }),
+  }).data
+  const isFavorite = (folder: string) => place.view.config.favorites.includes(folder)
+  const favoriteItem = (folder: string): Item => ({
+    label: isFavorite(folder) ? "Remove from Favorites" : "Add to Favorites",
+    onChoose: () => setFavorite(place, folder, !isFavorite(folder)),
+  })
+  /** The new one is chosen, if it is here and the person has not gone on to something else. */
+  const chooseMade = async (making: Promise<string | undefined>) => {
+    const made = await making
+    if (made === undefined || parentOf(made) !== path || chosenNow.current !== kept) return
+    const name = nameOf(made)
+    change({ names: [name], last: name, from: name })
+  }
+  // Only what is in one folder goes into one archive.
+  const canCompress = canAct && paths.length > 0 && new Set(paths.map((one) => parentOf(one))).size === 1
+  const compressChosen = () => void chooseMade(compress(place, paths))
+  const archive = canAct && onlyFile !== undefined && isArchive(only!.name) ? onlyFile : undefined
+  const extractChosen = () => void chooseMade(extract(place, archive!))
   const items: (Item | "line")[] =
     about === "folder"
       ? [
-          { names: true, label: "New folder", keys: "Shift+Main+N", onChoose: makeFolder },
+          ...(inTrash
+            ? [{ label: "Empty Trash…", destructive: true, onChoose: emptyTrash }]
+            : [{ names: true as const, label: "New folder", keys: "Shift+Main+N", onChoose: makeFolder }]),
           "line",
           { label: "Get info", keys: "Main+I", onChoose: showAbout },
           { label: "Copy path", keys: "Alt+Main+C", onChoose: copyPaths },
-          ...(copied
+          ...(canAct ? [favoriteItem(path)] : []),
+          ...(copied && !inTrash
             ? [
                 "line" as const,
                 { label: `Paste ${thingsOf(copied.paths)}`, keys: "Main+V", onChoose: () => paste() },
@@ -881,6 +929,22 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
         ]
       : [
           { label: "Open", keys: "Main+↓", onChoose: openChosen },
+          ...(canAct && !phone && onlyFile !== undefined
+            ? [
+                {
+                  label: `Open with${editorOn}`,
+                  sub: [
+                    ...(apps?.some((app) => app.isDefault)
+                      ? []
+                      : [{ label: "Default app", onChoose: () => openWith(place, onlyFile) }]),
+                    ...(apps ?? []).map((app) => ({
+                      label: app.isDefault ? `${app.name} (default)` : app.name,
+                      onChoose: () => openWith(place, onlyFile, app.id),
+                    })),
+                  ],
+                },
+              ]
+            : []),
           ...(only?.folder
             ? [
                 { label: "Open in a new tab", onChoose: () => openFolderTab(childOf(path, only.name)) },
@@ -915,7 +979,8 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
                 "line" as const,
               ]
             : []),
-          { label: "Move to Trash", keys: "Main+⌫", destructive: true, onChoose: trash },
+          ...(canReturn ? [{ label: "Put back", onChoose: giveBack }] : []),
+          ...(inTrash ? [] : [{ label: "Move to Trash", keys: "Main+⌫", destructive: true, onChoose: trash }]),
           "line",
           { label: "Get info", keys: "Main+I", onChoose: showAbout },
           ...(only
@@ -923,6 +988,16 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
             : []),
           { label: "Duplicate", keys: "Main+D", onChoose: twice },
           { label: "Quick look", keys: "Space", onChoose: look },
+          ...(canCompress
+            ? [
+                {
+                  label: paths.length === 1 ? "Compress" : `Compress ${paths.length} items`,
+                  onChoose: compressChosen,
+                },
+              ]
+            : []),
+          ...(archive !== undefined ? [{ label: "Extract", onChoose: extractChosen }] : []),
+          ...(canAct && only?.folder ? [favoriteItem(childOf(path, only.name))] : []),
           "line",
           { label: "Copy", keys: "Main+C", onChoose: copy },
           { label: paths.length === 1 ? "Copy path" : "Copy paths", keys: "Alt+Main+C", onChoose: copyPaths },
@@ -953,6 +1028,14 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       const way = wayTo(path, homeOf(place), place.name).map((one) => one.path)
       return <DiskColumns ref={list} place={place} way={way} chosen={chosen} handsOf={handsOf} />
     }
+    if (inTrash && trashed.data?.closed)
+      return (
+        <Empty title="macOS shows the Trash only to programs with Full Disk Access" sticker="trash">
+          <Button variant="outline" onClick={() => navigator.openOverlay("disk-access", { param: on })}>
+            Allow it
+          </Button>
+        </Empty>
+      )
     if (isGone) return <Empty title={error.message} state="failed" />
     if (!data) return <Waiting />
     if (data.isKept) return <KeptFolder place={place} folder={data} asks={undefined} className="m-auto max-w-sm p-6" />
@@ -984,7 +1067,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       // It goes along to the folder the person goes on in.
       onFocus={() => looking && looking.tab !== tab && setLooking(looked && { tab })}
       onMouseDown={keepKeys}
-      onPointerDown={view === "columns" ? undefined : handsOf(path, entries, chosen).onBand}
+      onPointerDown={view === "columns" ? undefined : (e) => handsOf(path, entries, chosen).onBand?.(e)}
       onContextMenuCapture={menuFor}
       onClick={(e) => !(e.target as Element).closest("[data-name], button, [data-part=preview]") && setChosen(NOTHING)}
       {...dropsAt(here, "room")}
@@ -999,7 +1082,12 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       {phone ? (
         // The folder is no page: Back leaves the tab, and this the folder, as far as the way beside it goes. The one it
         // comes from is not chosen there: what can be done with that would take the place of this button.
-        <Tool label="Folder above" onClick={() => above !== undefined && enter(above)} disabled={above === undefined}>
+        <Tool
+          label="Folder above"
+          isGlass
+          onClick={() => above !== undefined && enter(above)}
+          disabled={above === undefined}
+        >
           <ArrowUpIcon />
         </Tool>
       ) : (
@@ -1012,14 +1100,25 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
           </Tool>
         </div>
       )}
-      <div data-part="address">
+      <div data-part="address" data-glass-rim={phone || undefined}>
         <ComputerMenu at={place} path={path} project={project} onGo={onGo} />
         <Crumbs place={place} path={path} home={homeOf(place)} onGo={onGo} />
         <Tool label="Search files" onClick={() => dialog("disk-find")}>
           <SearchIcon />
         </Tool>
       </div>
-      {!phone && (
+      {/* The round buttons at the foot of a phone have no room for a word. */}
+      {inTrash &&
+        (phone ? (
+          <Tool label="Empty Trash" isGlass onClick={emptyTrash}>
+            <Trash2Icon />
+          </Tool>
+        ) : (
+          <Button variant="ghost" size="sm" onClick={emptyTrash}>
+            Empty…
+          </Button>
+        ))}
+      {!phone && !inTrash && (
         <Tool label="New folder" onClick={() => void makeFolder()} disabled={!data || data.isKept}>
           <FolderPlusIcon />
         </Tool>
@@ -1028,14 +1127,14 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       {!phone && (
         <div data-part="views" role="group" aria-label="View" {...viewStop}>
           {IN_ORDER.map((one) => (
-            <Tool key={one} label={LOOKS[one].name} isOn={view === one} isPart onClick={() => setView(one)}>
+            <Tool key={one} label={LOOKS[one].name} isOn={view === one} isPart onClick={() => setLayout({ view: one })}>
               {LOOKS[one].icon}
             </Tool>
           ))}
         </div>
       )}
       {phone ? (
-        <Tool label="More" onClick={() => dialog("disk-view")}>
+        <Tool label="More" isGlass onClick={() => dialog("disk-view")}>
           <EllipsisIcon />
         </Tool>
       ) : (
@@ -1046,7 +1145,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
             <EllipsisIcon data-part="more-views" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
-            <DropdownMenuRadioGroup value={view} onValueChange={(to: View) => setView(to)}>
+            <DropdownMenuRadioGroup value={view} onValueChange={(view: View) => setLayout({ view })}>
               {IN_ORDER.map((one) => (
                 <DropdownMenuRadioItem key={one} value={one} closeOnClick>
                   {LOOKS[one].icon}
@@ -1055,23 +1154,43 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
               ))}
             </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuRadioGroup value={order.by} onValueChange={(to: Sort) => setOrder(orderBy(order, to))}>
+            <DropdownMenuRadioGroup
+              value={order.by}
+              onValueChange={(to: Sort) => setLayout({ order: orderBy(order, to) })}
+            >
               {SORTS.map((one) => (
                 <DropdownMenuRadioItem key={one} value={one} closeOnClick>
                   {SORT_NAMES[one]}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
-            <DropdownMenuSwitchItem checked={order.down} onCheckedChange={(down) => setOrder({ ...order, down })}>
+            <DropdownMenuSwitchItem
+              checked={order.down}
+              onCheckedChange={(down) => setLayout({ order: { ...order, down } })}
+            >
               Reverse order
             </DropdownMenuSwitchItem>
             <DropdownMenuSeparator />
-            <DropdownMenuSwitchItem checked={foldersFirst} onCheckedChange={(to) => setFoldersFirst(to)}>
+            <DropdownMenuSwitchItem
+              checked={foldersFirst}
+              onCheckedChange={(foldersFirst) => setLayout({ foldersFirst })}
+            >
               Folders first
             </DropdownMenuSwitchItem>
-            <DropdownMenuSwitchItem checked={showsHidden} onCheckedChange={(to) => setShowsHidden(to)}>
+            <DropdownMenuSwitchItem checked={showsHidden} onCheckedChange={(showsHidden) => setLayout({ showsHidden })}>
               Hidden files
             </DropdownMenuSwitchItem>
+            {canSeeTrash(place) && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => (places?.trash === undefined ? emptyTrash() : onGo({ place, path: places.trash }))}
+                >
+                  <Trash2Icon />
+                  Trash
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
@@ -1092,27 +1211,11 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
             if (opens && isHolding()) return details.cancel()
             if (opens) picked.current = undefined
           }}
-          onOpenChangeComplete={(opens) => !opens && picked.current?.onChoose()}
+          onOpenChangeComplete={(opens) => !opens && picked.current?.onChoose?.()}
         >
           <ContextMenuTrigger render={room}>{shown}</ContextMenuTrigger>
           <DropdownMenuContent className="w-64" finalFocus={() => !(canName && picked.current?.names)}>
-            {items.map((item, i) =>
-              item === "line" ? (
-                <DropdownMenuSeparator key={i} />
-              ) : (
-                <Fragment key={item.label}>
-                  <DropdownMenuItem
-                    variant={item.destructive ? "destructive" : "default"}
-                    onClick={() => (picked.current = item)}
-                  >
-                    {item.label}
-                    {item.keys && (
-                      <span className="ml-auto pl-4 text-xs text-muted-foreground">{written(item.keys, isMac())}</span>
-                    )}
-                  </DropdownMenuItem>
-                </Fragment>
-              ),
-            )}
+            <MenuItems items={items} onPick={(one) => (picked.current = one)} />
           </DropdownMenuContent>
         </ContextMenu>
       )}
@@ -1167,6 +1270,8 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       {phone && !hasFoot && head}
       {hasFoot && (
         <footer data-part="foot" onMouseDown={keepKeys}>
+          {/* The capsule under the buttons of a phone. */}
+          {phone && <i data-part="glass" data-glass-rim aria-hidden />}
           <button type="button" data-part="all" onClick={() => (hasAll ? setChosen(NOTHING) : chooseAll())}>
             <span>{chosen.names.length} selected</span>
             <span>{hasAll ? "Deselect all" : "Select all"}</span>
@@ -1176,10 +1281,18 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
               <PencilIcon />
             </Tool>
           )}
-          <Tool label="Move to Trash" onClick={trash}>
-            <Trash2Icon />
-          </Tool>
-          {canSave && (
+          {!inTrash && (
+            <Tool label="Move to Trash" onClick={trash}>
+              <Trash2Icon />
+            </Tool>
+          )}
+          {canReturn && (
+            <Tool label="Put back" onClick={giveBack}>
+              <Undo2Icon />
+            </Tool>
+          )}
+          {/* No room for a button each: from here on a dialog has them. */}
+          {canSave && !canAct && (
             <Tool label="Download" onClick={save}>
               <DownloadIcon />
             </Tool>
@@ -1187,6 +1300,11 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
           <Tool label="Move to…" onClick={() => dialog("disk-move")}>
             <FolderInputIcon />
           </Tool>
+          {canAct && (
+            <Tool label="More" onClick={() => dialog("disk-more")}>
+              <EllipsisIcon />
+            </Tool>
+          )}
           <Button onClick={send}>Send to…</Button>
         </footer>
       )}
@@ -1195,7 +1313,15 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
 }
 
 /** `names`: a name is written then, and the focus is not to go back to the files. */
-type Item = { names?: true; label: string; keys?: string; destructive?: boolean; onChoose: () => unknown }
+type Item = {
+  names?: true
+  label: string
+  keys?: string
+  destructive?: boolean
+  /** A menu of its own beside the item, which then does nothing by itself. */
+  sub?: Item[]
+  onChoose?: () => unknown
+}
 
 /** By then the page is in the other layout, after a turn. */
 const TURNS_MS = 2000
@@ -1221,11 +1347,41 @@ const isOurs = ({ key, metaKey, ctrlKey, altKey, shiftKey }: KeyboardEvent) =>
     ? !altKey && (shiftKey ? "dghn" : "acdiovyz[]1234").includes(key.toLowerCase())
     : key === " " || key === "Enter"
 
+/** The lines of the menu of the files. */
+function MenuItems({ items, onPick }: { items: (Item | "line")[]; onPick: (item: Item) => void }) {
+  return items.map((item, i) =>
+    item === "line" ? (
+      <DropdownMenuSeparator key={i} />
+    ) : item.sub ? (
+      <DropdownMenuSub key={item.label}>
+        <DropdownMenuSubTrigger>{item.label}</DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="max-w-72">
+          {item.sub.map((one) => (
+            <DropdownMenuItem key={one.label} onClick={() => onPick(one)}>
+              <span className="min-w-0 truncate">{one.label}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+    ) : (
+      <Fragment key={item.label}>
+        <DropdownMenuItem variant={item.destructive ? "destructive" : "default"} onClick={() => onPick(item)}>
+          {item.label}
+          {item.keys && (
+            <span className="ml-auto pl-4 text-xs text-muted-foreground">{written(item.keys, isMac())}</span>
+          )}
+        </DropdownMenuItem>
+      </Fragment>
+    ),
+  )
+}
+
 function Tool({
   label,
   disabled = false,
   isOn,
   isPart = false,
+  isGlass,
   onClick,
   children,
 }: {
@@ -1234,6 +1390,8 @@ function Tool({
   isOn?: boolean
   /** Of several with one stop for the Tab key. */
   isPart?: boolean
+  /** A capsule of glass of its own, at the foot of a phone. */
+  isGlass?: boolean
   onClick: () => void
   children: ReactNode
 }) {
@@ -1244,6 +1402,7 @@ function Tool({
       aria-label={label}
       title={label}
       aria-pressed={isOn}
+      data-glass-rim={isGlass || undefined}
       tabIndex={isPart ? -1 : undefined}
       disabled={disabled}
       onClick={onClick}

@@ -76,10 +76,11 @@ export function inputOf(rawInput: unknown): { command?: string; description?: st
 /**
  * The same of what is said beside a call: the call a subagent does it for, as Claude's adapter has it, what its command
  * printed (all of it, or what came to it) and how that ended, and what Veynode says of it. `nonExecutionKind`: why Claude
- * Code did not run it.
+ * Code did not run it. `toolName`: only of a call that starts a subagent, as `codex.subagent` says of Codex's.
  */
 export type CallMeta = {
-  claudeCode?: { parentToolUseId?: string; nonExecutionKind?: string };
+  claudeCode?: { parentToolUseId?: string; nonExecutionKind?: string; toolName?: "Agent" | "Task" };
+  codex?: { subagent: true };
   terminal_output?: { data: string };
   terminal_output_delta?: { data: string };
   terminal_exit?: { exit_code: number };
@@ -89,8 +90,9 @@ export type CallMeta = {
 };
 export function metaOf(meta: ToolCallUpdate["_meta"]): CallMeta {
   if (!meta) return {};
-  const { parentToolUseId, nonExecutionKind } = record(meta.claudeCode);
+  const { parentToolUseId, nonExecutionKind, toolName } = record(meta.claudeCode);
   const claudeCode = {
+    ...((toolName === "Agent" || toolName === "Task") && { toolName: toolName as "Agent" | "Task" }),
     ...(typeof parentToolUseId === "string" && { parentToolUseId }),
     ...(typeof nonExecutionKind === "string" && { nonExecutionKind }),
   };
@@ -99,6 +101,7 @@ export function metaOf(meta: ToolCallUpdate["_meta"]): CallMeta {
   const { contextCompaction } = record(record(meta.jetbrains).air);
   return {
     ...(Object.keys(claudeCode).length > 0 && { claudeCode }),
+    ...(record(meta.codex).subagent === true && { codex: { subagent: true as const } }),
     ...(typeof whole === "string" && { terminal_output: { data: whole } }),
     ...(typeof more === "string" && { terminal_output_delta: { data: more } }),
     ...(typeof exit_code === "number" && { terminal_exit: { exit_code } }),

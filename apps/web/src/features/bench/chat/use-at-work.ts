@@ -3,7 +3,8 @@ import type { BenchTab } from "@veynode/protocol"
 import { atom, useSetAtom } from "jotai"
 import { useEffect, useEffectEvent, useMemo, useRef } from "react"
 
-import { nodes, useOfSession, usePlace } from "../../../data/node"
+import { nodes, usePlace } from "../../../data/node"
+import { useOfSession } from "../../../data/use-session"
 import { type Place, showsDesktop } from "../../../data/nodes"
 import { isBench, useAppNavigator } from "../../../navigation"
 import { useBringTab, useOpenTab } from "../use-tabs"
@@ -86,7 +87,7 @@ export function useAtWorkBeside(sessionId: string) {
     }
     come(tab.id)
     // The rest of a tab, such as its title, changes while the agent uses it.
-  }, [tab?.id, sessionId])
+  }, [tab?.id, tab?.kind === "app" && tab.appId, sessionId])
   useEffect(() => {
     for (const [id, appId] of apps.current)
       if (!tabs.some((one) => one.id === id)) {

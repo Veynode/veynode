@@ -12,6 +12,7 @@
     "./code-desk": "./src/diff/CodeDesk.tsx",
     "./code-themes": "./src/diff/known-themes.ts",
     "./markdown": "./src/ai/markdown.ts",
+    "./sticker-actions": "./src/sticker/actions.ts",
     "./styles.css": "./src/styles/index.css"
   },
   "dependencies": {
@@ -31,6 +32,7 @@
     "katex": "^0.19.1",
     "lucide-react": "^1.94.0",
     "mdast-util-gfm": "^3.1.0",
+    "mermaid": "^11.17.2",
     "micromark-extension-gfm": "^3.0.0",
     "motion": "^15.0.3",
     "property-information": "^7.2.0",

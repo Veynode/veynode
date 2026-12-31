@@ -24,7 +24,7 @@ export function useHoldFile({ id, cwd }: Session) {
       () => ({ held: { from, paths: [at] }, folders: isFolder ? [at] : [] }),
       (held, target) => {
         if ("chat" in target) give(held, target.chat)
-        else void put(held, target.spot, undefined)
+        else void put(held, target.spot)
       },
       askMenu,
     )
@@ -38,7 +38,7 @@ export function WithMenu({ session: { id, cwd, agent }, children }: { session: S
   const open = useOpenTab(id)
   const talk = useTalk()
   const pressed = useRef<{ path: string; folder: boolean }>(undefined)
-  const [row, setRow] = useState(pressed.current)
+  const [row, setRow] = useState<{ path: string; folder: boolean }>()
   const press = ({ target }: SyntheticEvent) => {
     const element = (target as Element).closest<HTMLElement>("[data-file]")
     pressed.current = element

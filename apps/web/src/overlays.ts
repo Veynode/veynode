@@ -68,6 +68,7 @@ export const overlays = {
     view: later(async () => (await import("./features/bench/disk/dialogs")).DiskSeveralDialog, WAITING),
   },
   "disk-look": { view: later(async () => (await import("./features/bench/disk/dialogs")).DiskLookDialog, WAITING) },
+  "disk-more": { view: later(async () => (await import("./features/bench/disk/MoreDialog")).DiskMoreDialog, WAITING) },
   "disk-view": { view: later(async () => (await import("./features/bench/disk/ViewDialog")).DiskViewDialog, WAITING) },
   "disk-picture": {
     view: later(async () => (await import("./features/bench/disk/DiskPicture")).DiskPictureOverlay, null),
@@ -88,6 +89,9 @@ export const overlays = {
     alert: true,
   },
   "disk-move": { view: later(async () => (await import("./features/bench/disk/MoveDialog")).DiskMoveDialog, WAITING) },
+  "disk-trash": {
+    view: later(async () => (await import("./features/bench/disk/TrashDialog")).DiskTrashDialog, WAITING),
+  },
   "disk-send": { view: later(async () => (await import("./features/bench/disk/dialogs")).DiskSendDialog, WAITING) },
   "same-names": { view: later(async () => (await import("./features/bench/disk/dialogs")).SameNamesDialog, WAITING) },
   "file-media": {
@@ -111,6 +115,10 @@ export const overlays = {
   },
   "disk-access": {
     view: later(async () => (await import("./features/settings/DiskAccessDialog")).DiskAccessDialog, WAITING),
+  },
+  "edit-stops": {
+    view: later(async () => (await import("./features/bench/chat/EditStopsDialog")).EditStopsDialog, WAITING),
+    alert: true,
   },
   folder: { view: later(async () => (await import("./features/agents/FolderDialog")).FolderDialog, WAITING) },
   history: { view: later(async () => (await import("./features/agents/HistoryDialog")).HistoryDialog, WAITING) },
@@ -173,6 +181,9 @@ export const overlays = {
     view: later(async () => (await import("./features/settings/ShortcutsDialog")).ShortcutsDialog, WAITING),
   },
   smooth: { view: later(async () => (await import("./features/settings/SmoothDialog")).SmoothDialog, WAITING) },
+  "task-detail": {
+    view: later(async () => (await import("./features/bench/chat/TaskOverlay")).TaskOverlay, WAITING),
+  },
   steps: { view: later(async () => (await import("./features/bench/chat/StepsOverlay")).StepsOverlay, WAITING) },
   "store-app": { view: later(async () => (await import("./features/store/StoreAppDialog")).StoreAppDialog, WAITING) },
   tab: { view: later(async () => (await import("./features/bench/TabDialog")).TabDialog, WAITING) },
@@ -204,6 +215,9 @@ export const overlays = {
     view: later(async () => (await import("./features/bench/chat/UnsentOverlays")).UnsentTextDialog, WAITING),
   },
   update: { view: later(async () => (await import("./features/settings/UpdateDialog")).UpdateDialog, WAITING) },
+  "new-space-icon": {
+    view: later(async () => (await import("./features/chats/NewSpaceIconDialog")).NewSpaceIconDialog, WAITING),
+  },
   "session-icon": {
     view: later(async () => (await import("./features/agents/SessionIconDialog")).SessionIconDialog, WAITING),
   },

@@ -65,7 +65,7 @@ export class ServersForOthers<Line> {
     const stop = new AbortController();
     there.calls.set(call, { stop, server, by });
     try {
-      return await server.call(tool, args, { signal: stop.signal });
+      return await server.call(tool, args, { signal: stop.signal, ...(by === "agent" && { chat: sessionId }) });
     } finally {
       there.calls.delete(call);
     }

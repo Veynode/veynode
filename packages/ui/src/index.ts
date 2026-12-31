@@ -14,10 +14,12 @@ export * from "./primitives/card"
 export * from "./primitives/checkbox"
 export * from "./primitives/collapsible"
 export * from "./primitives/context-menu"
+export * from "./primitives/corner-list"
 export * from "./primitives/date-picker"
 export * from "./primitives/dialog"
 export * from "./primitives/dropdown-menu"
 export * from "./primitives/field"
+export * from "./primitives/icon-swap"
 export * from "./primitives/input"
 export * from "./primitives/item"
 export * from "./primitives/keycap"
@@ -42,7 +44,6 @@ export * from "./primitives/selection-bar"
 export * from "./primitives/separator"
 export * from "./primitives/sidebar"
 export * from "./primitives/sidebar-resizer"
-export * from "./primitives/sidebar-tips"
 export * from "./primitives/skeleton"
 export * from "./primitives/slider"
 export * from "./primitives/shine"
@@ -92,6 +93,8 @@ export { scrollAreaOf } from "./lib/stretch"
 export * from "./motion"
 
 // AI Elements, in Veynode's words and glyphs.
+export * from "./ai/hold-room"
+export * from "./ai/command-words"
 export * from "./ai/types"
 export * from "./ai/tool"
 export * from "./ai/confirmation"
@@ -101,7 +104,6 @@ export * from "./ai/code-block"
 export * from "./ai/context"
 
 export {
-  ageOf,
   agoOf,
   atTimeOf,
   clockOf,

@@ -68,6 +68,6 @@
 }
 
 /* The end of the page can be scrolled clear of it. */
-[data-slot="overview-page"]:has(> [data-slot="allow-mac"]) [data-slot="overview"] > div {
+[data-slot="overview-page"]:has(> [data-slot="allow-mac"]) [data-overview-body] {
   padding-bottom: calc(310px + var(--stack-inset-bottom, 0px));
 }

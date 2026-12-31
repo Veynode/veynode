@@ -115,7 +115,7 @@ function Pages({ pdf, first, keptAs }: { pdf: PDFDocumentProxy; first: number; k
   }
   const heightOf = (page: number) => pages[page - 1]?.height ?? 1
   return (
-    <div data-slot="pdf">
+    <div data-slot="pdf" data-safe-box="">
       <div ref={area} data-part="area" tabIndex={0} aria-label="Pages" onScroll={see}>
         {width > 0 && (
           <div style={{ width: wide }}>

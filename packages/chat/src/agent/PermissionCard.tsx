@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import type { Answer, ToolKind } from "@veynode/protocol"
 import { CodeBlock, Confirmation, ConfirmationAction, ConfirmationActions, ConfirmationTitle } from "@veynode/ui"
 
@@ -20,6 +21,7 @@ export function PermissionCard({
   command,
   note,
   onAnswer,
+  children,
 }: {
   ask: Ask
   kind: ToolKind
@@ -27,9 +29,29 @@ export function PermissionCard({
   command?: string | undefined
   /** What the agent says the command is for. */
   note?: string | undefined
+  /** What it is about, under the question. Given the answers where it shows them a second time. */
+  children?: ReactNode | ((answers: ReactNode) => ReactNode)
   onAnswer: (answer: Answer) => void
 }) {
   const { shown, apart, isPair } = answersOf(ask.options, command)
+  const actions = (
+    <ConfirmationActions data-answers={isPair && apart === 0 ? "pair" : "list"}>
+      {shown.map(({ option, label, isMain }, i) => (
+        <ConfirmationAction
+          key={option.optionId}
+          data-wide
+          data-main={isMain ? "" : undefined}
+          data-apart={i < apart ? "" : undefined}
+          variant={isMain ? "default" : "outline"}
+          className="h-auto max-md:[--control:44px] py-1.5 wrap-anywhere whitespace-normal"
+          title={option.name}
+          onClick={() => onAnswer({ kind: "option", optionId: option.optionId })}
+        >
+          {label}
+        </ConfirmationAction>
+      ))}
+    </ConfirmationActions>
+  )
   return (
     <Confirmation approval={{ id: ask.requestId }} state="approval-requested" className="w-full">
       <div className="flex items-center gap-2">
@@ -39,22 +61,9 @@ export function PermissionCard({
         </ConfirmationTitle>
       </div>
       {note && <p className="w-full text-sm wrap-anywhere text-muted-foreground">{note}</p>}
+      {typeof children === "function" ? children(actions) : children}
       {command && <CodeBlock code={command} language="sh" label="Command" className="w-full" />}
-      <ConfirmationActions data-answers={isPair ? "pair" : "list"}>
-        {shown.map(({ option, label, isMain }, i) => (
-          <ConfirmationAction
-            key={option.optionId}
-            data-wide
-            data-apart={i < apart ? "" : undefined}
-            variant={isMain ? "default" : "outline"}
-            className="h-auto max-md:[--control:44px] py-1.5 wrap-anywhere whitespace-normal"
-            title={option.name}
-            onClick={() => onAnswer({ kind: "option", optionId: option.optionId })}
-          >
-            {label}
-          </ConfirmationAction>
-        ))}
-      </ConfirmationActions>
+      {actions}
     </Confirmation>
   )
 }

@@ -1,4 +1,5 @@
-import { useAtom, useAtomValue } from "jotai"
+import type { Entry } from "@veynode/navigation"
+import { useAtom } from "jotai"
 import {
   createContext,
   type CSSProperties,
@@ -12,11 +13,13 @@ import {
 import { createPortal } from "react-dom"
 
 import { Divider } from "./Divider"
-import { orElse, savedAtom } from "./use-saved"
+import { savedAtom } from "./use-saved"
 
 /** The bench's share of the sheet. */
 const SHARE = 0.5
-const shareAtom = savedAtom("bench-share", orElse<number>(SHARE))
+const sharesAtom = savedAtom("bench-share", (saved): Record<string, unknown> =>
+  saved && typeof saved === "object" && !Array.isArray(saved) ? (saved as Record<string, unknown>) : {},
+)
 /** The least each side keeps, in px. Both together are the `@min-[720px]` below. */
 const LEAST = 360
 /** The least of a bench with so many panes side by side, and the lines between them. It says so with `data-columns`. */
@@ -161,10 +164,20 @@ export function Below({
  * them is dragged. A part of the bench can stand under the page (`Below`). Without room for both the bench stands in for the page, which stays as it is under it.
  * `page` says which page `main` is. A bench that is all there is (`data-only-tabs`) has the whole width, under the title.
  */
-export function Sheet({ page, main, bench }: { page: string | undefined; main: ReactNode; bench: ReactNode }) {
+export function Sheet({ page, main, bench }: { page: Entry | undefined; main: ReactNode; bench: ReactNode }) {
   const sheet = useRef<HTMLDivElement>(null)
-  const [share, setShare] = useAtom(shareAtom)
-  const { panel, host, setHost, open, moves, drawn } = useSlide(page, bench)
+  const sessionId = page?.params.sessionId
+  const [shares, setShares] = useAtom(sharesAtom)
+  const saved = sessionId && shares[sessionId]
+  const share = typeof saved === "number" && saved > 0 && saved < 1 ? saved : SHARE
+  const setShare = (value: number) => {
+    if (!sessionId) return
+    const next = { ...shares }
+    if (value === SHARE) delete next[sessionId]
+    else next[sessionId] = value
+    setShares(next)
+  }
+  const { panel, host, setHost, open, moves, drawn } = useSlide(page?.key, bench)
   const fit = (value: number) => {
     const width = sheet.current?.offsetWidth ?? LEAST * 2
     const columns = panel.current?.querySelector<HTMLElement>("[data-columns]")?.dataset.columns
@@ -226,18 +239,6 @@ export function Sheet({ page, main, bench }: { page: string | undefined; main: R
           </div>
         </>
       )}
-    </div>
-  )
-}
-
-/** The room of a bench that comes with the next page, empty: the last thing in `main`, whose own part then stays put. */
-export function BenchRoom() {
-  const share = useAtomValue(shareAtom)
-  return (
-    <div aria-hidden className="hidden flex-none border-l bg-background @min-[720px]:block">
-      <div style={benchOf(share)} className={`[--least:360px] ${WIDTH}`}>
-        <div className="h-[calc(var(--title-bar)+1px)] border-b" />
-      </div>
     </div>
   )
 }

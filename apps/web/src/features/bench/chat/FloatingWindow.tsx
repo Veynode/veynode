@@ -20,6 +20,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -29,7 +30,7 @@ import { flushSync } from "react-dom"
 import { usePlace, usePlaceWith } from "../../../data/node"
 import { computerUsers } from "../../../shell/computer-use"
 import { tell } from "../../../shell/tell"
-import { savedAtom } from "../../../shell/use-saved"
+import { savedBySession } from "../../../shell/use-saved"
 import { useIsVisible } from "../../../shell/use-visible"
 import { TabIcon, titleOf } from "../look"
 import { pagesHereAtom } from "../web/here"
@@ -57,7 +58,7 @@ import { PageOver } from "./PageOver"
 import { useOpenAtWork } from "./use-at-work"
 import { type Size, useSize } from "./use-size"
 
-const placeAtom = savedAtom("float-place", readPlace)
+const placeAtom = savedBySession("float-place", readPlace)
 /** How large the pages and screens are that the window has shown, by session and tab: it has their shape at once the next time. */
 const pageSizesAtom = atom<Record<string, { width: number; height: number } | undefined>>({})
 
@@ -72,7 +73,7 @@ const KEY_STEP = 40
  */
 export function FloatingWindow({ sessionId, timeline }: { sessionId: string; timeline: Timeline | undefined }) {
   const { what, isUsed, isAtEdge, leaves, put } = useFloating(sessionId, timeline)
-  const [place, setPlace] = useAtom(placeAtom)
+  const [place, setPlace] = useAtom(useMemo(() => placeAtom(sessionId), [sessionId]))
   const open = useOpenAtWork(sessionId)
   const area = useRef<HTMLDivElement>(null)
   const room = useSize(area)

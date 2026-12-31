@@ -188,7 +188,7 @@ function WideFrame({
             data-alone={isAlone ? "" : undefined}
             data-covered={isOver && open ? "" : undefined}
           >
-            {notFound ? <NotFound /> : <Sheet page={entries.main?.key} main={main} bench={bench} />}
+            {notFound ? <NotFound /> : <Sheet page={entries.main} main={main} bench={bench} />}
             {/* It goes with the page. After it: the page says when it is in the way (see `bare`), and no line of the page
                 moves the window from under it. */}
             <SidebarToggle inert={isOver && open} />

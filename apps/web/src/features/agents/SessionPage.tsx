@@ -46,7 +46,7 @@ export function SessionPage() {
   const session = useAnySession(sessionId)
   const hasOnlyTabs = session?.onlyTabs !== undefined
   const tabs = useTabCount(sessionId)
-  useKeepBench(active && session && !hasOnlyTabs ? benchOpen : undefined)
+  useKeepBench(sessionId, active && session && !hasOnlyTabs ? benchOpen : undefined)
   const choice = useAgentChoice(session)
   const onLink = useLinks(sessionId)
   // A tab that another window holds over the talk comes here.

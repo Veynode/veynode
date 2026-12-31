@@ -95,6 +95,26 @@ export function savedAtom<T>(preference: Preference, read: (saved: unknown) => T
   )
 }
 
+/** Like the bench layout, keep the last 100 sessions changed on this device. */
+export function savedBySession<T>(preference: Preference, read: (saved: unknown) => T) {
+  const most = 100
+  const all = savedAtom(preference, (saved): [string, T][] =>
+    (Array.isArray(saved) ? (saved as unknown[]) : []).slice(-most).flatMap((entry) => {
+      const [id, value] = Array.isArray(entry) ? (entry as unknown[]) : []
+      return typeof id === "string" ? [[id, read(value)]] : []
+    }),
+  )
+  const initial = read(undefined)
+  return (sessionId: string) =>
+    atom(
+      (get) => get(all).find(([id]) => id === sessionId)?.[1] ?? initial,
+      (get, set, value: T) => {
+        const others = get(all).filter(([id]) => id !== sessionId)
+        set(all, [...others.slice(1 - most), [sessionId, value]])
+      },
+    )
+}
+
 /** What was saved if it is of the same kind, and else this. */
 export const orElse =
   <T extends number | boolean | string>(initial: T) =>

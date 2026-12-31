@@ -13,6 +13,8 @@ type NavRowProps = {
   /** A dot: something waits for the person there, went wrong, or is new. */
   mark?: "asks" | "failed" | "new" | undefined
   ref?: Ref<HTMLLIElement>
+  /** Its icon alone, beside others like it. The label is said on hover. */
+  compact?: boolean
 } & (
   | {
       page: PageName
@@ -25,7 +27,7 @@ type NavRowProps = {
 )
 
 /** A list's row that leads to a page or a dialog, marked while that page is open beside the list. */
-export function NavRow({ page, to, icon, label, overlay, count = 0, mark, ref }: NavRowProps) {
+export function NavRow({ page, to, icon, label, overlay, count = 0, mark, ref, compact }: NavRowProps) {
   const navigator = useAppNavigator()
   const wide = useMode() !== "stack"
   const { stack, notFound } = useStackState()
@@ -36,6 +38,11 @@ export function NavRow({ page, to, icon, label, overlay, count = 0, mark, ref }:
     <SidebarMenuItem ref={ref}>
       <SidebarMenuButton
         isActive={wide && open}
+        // Beats the padding that a button with an icon first has. The last one's icon sits 4px to the right, over the
+        // chevrons of the folders, and its shade still ends where a row's does.
+        className={compact ? "w-11 justify-center px-0! group-last/menu-item:pl-2!" : undefined}
+        title={compact ? label : undefined}
+        aria-label={compact ? label : undefined}
         render={
           overlay && (wide || to === undefined) ? (
             <button type="button" onClick={() => navigator.openOverlay(overlay)} />
@@ -45,8 +52,8 @@ export function NavRow({ page, to, icon, label, overlay, count = 0, mark, ref }:
         }
       >
         {icon}
-        <span data-part="label">{label}</span>
-        {mark && <Dot look={mark} className="ml-auto mr-1" />}
+        {!compact && <span data-part="label">{label}</span>}
+        {mark && <Dot look={mark} className={compact ? "absolute top-1 left-1/2 ml-2" : "ml-auto mr-1"} />}
         {count > 0 && (
           <span className="ml-auto pr-1 text-xs text-muted-foreground tabular-nums max-md:text-sm">{count}</span>
         )}

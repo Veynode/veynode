@@ -347,9 +347,9 @@ html[data-keyboard-tight] [data-slot="sidebar-inset"] > [data-slot="sidebar-lead
   @variant md {
     [data-slot="sidebar-wrapper"] {
       padding-top: var(--window-line);
-      /* The glass of Windows is pale by itself. */
+      /* The glass of Windows lets much of what is behind through: with less paper the list takes its colours. */
       html[data-glass] & {
-        background: color-mix(in srgb, var(--paper-color) 35%, transparent);
+        background: color-mix(in srgb, var(--paper-color) 85%, transparent);
         transition: background-color var(--dur-tint) var(--ease-out);
       }
       /* The dark one is not dark over a bright window: with less paper the quiet words of the list are lost on grey. */

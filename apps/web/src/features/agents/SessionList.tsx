@@ -1,4 +1,5 @@
-import type { Session } from "@veynode/protocol"
+import { useQueries } from "@tanstack/react-query"
+import type { Pull, Session } from "@veynode/protocol"
 import { Link, useMode, useStackState } from "@veynode/navigation/react"
 import {
   Collapsible,
@@ -63,6 +64,7 @@ import { useSendTab } from "../bench/use-send-tab"
 import { AnswerButton } from "./AnswerButton"
 import { AllowComputerUse } from "./AllowComputerUse"
 import { BusyFor } from "./BusyFor"
+import { chatIconAtom } from "./chat-icon"
 import { ON_COMPUTERS } from "./folder-name"
 import { doingOf, type Folder, keyOf, type Mark, markIn, markOf, underIn } from "./folders"
 import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
@@ -70,6 +72,8 @@ import { byEnd, closedAtom, inOrder, movedTo, nested, orderAtom, reordered, unfo
 import { comingsOf, nameOf, PINNED, pinnedOf } from "./pins"
 import { NAMES, SessionMenuItems } from "./SessionActions"
 import { hasSticker, SessionIcon } from "./SessionIcon"
+import { PullIcon } from "./PullIcon"
+import { pullsQuery } from "./queries"
 import { SessionHoverCard, type SessionPreview } from "./SessionHoverCard"
 import { useSessionLink } from "./session-link"
 import { markWords, StatusMark } from "./StatusMark"
@@ -177,6 +181,15 @@ export function SessionList() {
     }
   })
 
+  const pulls = useQueries({
+    queries: places.map((place) => {
+      const branches = place.view.sessions.flatMap((one) =>
+        one.branch ? [`${one.id}:${one.branch}:${one.endedAt}`] : [],
+      )
+      return pullsQuery(place, branches.join(" "), wide)
+    }),
+    combine: (all) => Object.assign({}, ...all.map(({ data }) => data)) as Record<string, Pull>,
+  })
   const placeOf = new Map(places.flatMap((place) => place.view.sessions.map(({ id }) => [id, place] as const)))
   /** The computers that agents use, by the chat. */
   const used = new Map(
@@ -282,6 +295,7 @@ export function SessionList() {
         showComputer,
         started: startedIn(folder, session.id, open).started,
         open: open === session.id,
+        pull: pulls[session.id],
       })
     }
   }
@@ -309,6 +323,7 @@ export function SessionList() {
               hands={hands}
               linkTo={linkTo}
               used={used}
+              pulls={pulls}
               hasOwn={places.some(({ id }) => id === undefined)}
             />
           ))}
@@ -357,6 +372,8 @@ function FolderGroup(props: {
   hands: Hands
   linkTo: ReturnType<typeof useSessionLink>
   used: Map<string, Place>
+  /** By the chat. */
+  pulls: Record<string, Pull>
   /** One of the computers is the one this page is of. A gateway's page has none. */
   hasOwn: boolean
 }) {
@@ -436,6 +453,7 @@ function FolderGroup(props: {
                   // Its own page says it, when that is beside the list.
                   uses: props.open === session.id ? undefined : props.used.get(session.id),
                   when: session.updatedAt > 0 ? whenOf(session.updatedAt) : undefined,
+                  pull: props.pulls[session.id],
                   layout,
                 }))}
                 samples={samples}
@@ -482,6 +500,8 @@ const SessionRow = memo(function SessionRow(props: {
   uses: Place | undefined
   /** Compact relative time since last update, shown at rest on desktop. */
   when: string | undefined
+  /** Of its branch. */
+  pull: Pull | undefined
   folder: string
   /** How many are in its list. */
   count: number
@@ -490,8 +510,9 @@ const SessionRow = memo(function SessionRow(props: {
   hands: Hands
   linkTo: ReturnType<typeof useSessionLink>
 }) {
-  const { session, node, online, isHeld, open, uses, when, folder, hands, linkTo } = props
+  const { session, node, online, isHeld, open, uses, when, pull, folder, hands, linkTo } = props
   const phone = useMode() === "stack"
+  const [chatIcon] = useAtom(chatIconAtom)
   // What it does now, nobody knows without the node. For a moment it stays, so that no row changes.
   const mark = isHeld ? markOf(session, open ? session.id : undefined) : undefined
   const asks = phone && mark === "waiting"
@@ -505,7 +526,9 @@ const SessionRow = memo(function SessionRow(props: {
   const canMore = !phone && !canTick && !renaming && !isBlocked && !uses && !isActiveState
   const isMenuOpen = canMore && menuOpen
   const hasAction = canTick || canMore
-  const showWhen = !phone && !renaming && !uses && !isActiveState && when !== undefined
+  // Its status takes the place of the agent's mark, and leaves the end of the row to the time.
+  const startsWithStatus = !phone && chatIcon === "Status" && session.agent !== undefined && !hasSticker(session)
+  const showWhen = !phone && !renaming && !uses && (startsWithStatus || !isActiveState) && when !== undefined
   const lift = useLift({
     axis: "y",
     within: props.list,
@@ -613,7 +636,13 @@ const SessionRow = memo(function SessionRow(props: {
         }
       >
         <span ref={icon} data-part="icon" className={`${ROW_ICON} max-md:*:size-7!`}>
-          <SessionIcon session={session} size={hasSticker(session) ? 20 : 16} flat={false} />
+          {startsWithStatus && !mark && pull ? (
+            <PullIcon pull={pull} />
+          ) : startsWithStatus ? (
+            <StatusMark mark={mark} />
+          ) : (
+            <SessionIcon session={session} size={hasSticker(session) ? 20 : 16} flat={false} />
+          )}
         </span>
         {renaming ? (
           <TitleField session={session} className="flex-1 bg-transparent!" onDone={() => setRenaming(false)} />
@@ -632,10 +661,13 @@ const SessionRow = memo(function SessionRow(props: {
           />
         ) : showWhen ? (
           <span data-part="meta">
-            {mark === "done" && <span data-state-dot="done" role="img" aria-label={markWords.done} />}
+            {pull && !startsWithStatus && <PullIcon pull={pull} />}
+            {mark === "done" && !startsWithStatus && (
+              <span data-state-dot="done" role="img" aria-label={markWords.done} />
+            )}
             <span data-part="when">{when}</span>
           </span>
-        ) : (
+        ) : startsWithStatus ? null : (
           <StatusMark mark={mark} />
         )}
       </SidebarMenuSubButton>

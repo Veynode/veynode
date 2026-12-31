@@ -1,7 +1,26 @@
-import { queryOptions } from "@tanstack/react-query"
-import { type FoundChat, type Params, type SearchedUpTo, SEARCHES_CHATS, WSL_SINCE } from "@veynode/protocol"
+import { keepPreviousData, queryOptions } from "@tanstack/react-query"
+import {
+  type FoundChat,
+  type Params,
+  PULLS_SINCE,
+  type SearchedUpTo,
+  SEARCHES_CHATS,
+  WSL_SINCE,
+} from "@veynode/protocol"
 
 import { type Place, placeKey } from "../../data/nodes"
+
+/** The pull requests of that computer's chats. `branches`: what they are on, so that a change asks anew. */
+export const pullsQuery = ({ id, node, view }: Place, branches: string, shown: boolean) =>
+  queryOptions({
+    queryKey: ["pulls", id ?? null, branches],
+    queryFn: () => node.request("session/pulls", {}),
+    enabled: shown && branches !== "" && view.status === "online" && view.protocol >= PULLS_SINCE,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+    // The marks stay while it is asked anew.
+    placeholderData: keepPreviousData,
+  })
 
 /** Which agents there are on that computer, for whoever shows nothing else of them: for the above all are started. */
 export const installedAgentsQuery = (place: Place) =>

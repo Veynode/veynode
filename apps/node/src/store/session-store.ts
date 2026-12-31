@@ -65,6 +65,8 @@ const VERSION = 3;
 export type SessionRecord = AgentRecord & {
   version?: number;
   session: Session;
+  /** The repository folder it last worked in: `Session.branch` is read there. */
+  worksIn?: string | undefined;
   /** The person gave it its title. */
   renamed?: true;
   /** What a terminal session was called before any program set its title, to return to when one clears it. */

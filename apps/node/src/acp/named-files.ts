@@ -45,7 +45,7 @@ export const isNamed = (names: string[], cwd: string, path: string): boolean =>
   names.some((name) => wayTo(cwd, name) === path);
 
 /** The files and folders that the agent's calls were about, the last one first, also those outside the chat's folder. */
-function placesIn(log: Log, cwd: string): string[] {
+export function placesIn(log: Log, cwd: string, from = 0): string[] {
   const places = new Set<string>();
   const add = (path: string) => {
     const place = wayTo(cwd, path);
@@ -53,7 +53,7 @@ function placesIn(log: Log, cwd: string): string[] {
     places.delete(place);
     places.add(place);
   };
-  for (const event of log.only(["update", "permission"])) {
+  for (const event of log.only(["update", "permission"], from)) {
     const call = callIn(event);
     if (!call) continue;
     const input = (call.rawInput ?? {}) as Record<string, unknown>;

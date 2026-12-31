@@ -297,6 +297,11 @@ export abstract class BaseSession {
     return this.record.session;
   }
 
+  /** The repository folder it last worked in. */
+  get worksIn(): string | undefined {
+    return this.record.worksIn;
+  }
+
   /** Nothing was said yet: it is not kept, and not in any list. */
   get draft(): boolean {
     return false;

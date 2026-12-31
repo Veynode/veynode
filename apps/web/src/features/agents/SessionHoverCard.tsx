@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
-import type { Session } from "@veynode/protocol"
+import type { Pull, Session } from "@veynode/protocol"
 import { Spinner, timeOf, Tooltip, TooltipContent } from "@veynode/ui"
-import { FolderIcon } from "lucide-react"
+import { FolderIcon, GitBranchIcon } from "lucide-react"
 import { Fragment, useEffect, useState } from "react"
 
 import { AgentIcon } from "../../shell/AgentIcon"
@@ -13,6 +13,7 @@ import { tabsQuery } from "../bench/list-queries"
 import { isShown } from "../bench/global-tabs"
 import { computerName } from "./folder-name"
 import { markOf } from "./folders"
+import { PullIcon, pullWords } from "./PullIcon"
 import { hasSticker, SessionIcon } from "./SessionIcon"
 
 /** How long the pointer rests on a session row before its floating preview card appears. */
@@ -29,6 +30,7 @@ export type SessionPreview = {
   showComputer: boolean
   started: number
   open: boolean
+  pull: Pull | undefined
 }
 
 function previewIdOf(row: HTMLElement | null): string | undefined {
@@ -157,7 +159,7 @@ export function SessionHoverCard({ lookup }: { lookup: (id: string) => SessionPr
 }
 
 function PreviewBody({ preview }: { preview: SessionPreview }) {
-  const { session, place, showComputer, started, open } = preview
+  const { session, place, showComputer, started, open, pull } = preview
   const isHeld = isPlaceHeld(place)
   const mark = isHeld ? markOf(session, open ? session.id : undefined) : undefined
   const waits = mark === "waiting"
@@ -191,10 +193,10 @@ function PreviewBody({ preview }: { preview: SessionPreview }) {
     // One column of icons and one of words, so that everything written starts at the same edge.
     <div
       data-slot="session-hover-card"
-      className="grid w-76 grid-cols-[1.125rem_minmax(0,1fr)] gap-x-2.5 p-3.5 text-left text-xs text-muted-foreground"
+      className="grid w-76 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2.5 p-3.5 text-left text-xs text-muted-foreground"
     >
-      <span className="mt-0.5 justify-self-center">
-        <SessionIcon session={session} size={18} flat={false} />
+      <span className="justify-self-center">
+        <SessionIcon session={session} size={hasSticker(session) ? 20 : 18} flat={false} />
       </span>
       <div className="flex items-baseline gap-2">
         <div className="min-w-0 flex-1 text-sm leading-snug font-medium break-words text-popover-foreground">
@@ -251,12 +253,12 @@ function PreviewBody({ preview }: { preview: SessionPreview }) {
 
       <Tabs session={session} place={place} />
 
-      {(showComputer || hasFolder) && (
+      {(showComputer || hasFolder || session.branch) && (
         <div className="col-span-2 mt-3 grid grid-cols-subgrid items-center gap-y-1.5 border-t border-border/60 pt-2.5">
           {showComputer && (
             <>
               <span className="justify-self-center">
-                <ComputerIcon place={place} size={16} />
+                <ComputerIcon place={place} size={20} />
               </span>
               <span data-part="computer" className="min-w-0 truncate font-medium text-popover-foreground">
                 {hostName}
@@ -265,8 +267,24 @@ function PreviewBody({ preview }: { preview: SessionPreview }) {
           )}
           {hasFolder && (
             <>
-              <FolderIcon className="size-3.5 justify-self-center" />
+              <FolderIcon className="size-4 justify-self-center" />
               <span className="min-w-0 truncate">{homely(session.cwd)}</span>
+            </>
+          )}
+          {session.branch && (
+            <>
+              <GitBranchIcon className="size-4 justify-self-center" />
+              <span data-part="branch" className="min-w-0 truncate">
+                {session.branch}
+              </span>
+            </>
+          )}
+          {pull && (
+            <>
+              <PullIcon pull={pull} className="size-4 justify-self-center" />
+              <span data-part="pull" className="min-w-0 truncate">
+                {pullWords(pull)}
+              </span>
             </>
           )}
         </div>
@@ -292,7 +310,7 @@ function Tabs({ session, place }: { session: Session; place: Place }) {
       {shown.map((tab) => (
         <Fragment key={tab.id}>
           <span className="grid justify-self-center">
-            <TabIcon sessionId={session.id} tab={tab} size={16} />
+            <TabIcon sessionId={session.id} tab={tab} size={20} />
           </span>
           <span className="min-w-0 truncate">{titleOf(session.id, tab)}</span>
         </Fragment>

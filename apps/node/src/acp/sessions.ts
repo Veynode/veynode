@@ -27,6 +27,7 @@ import { TABS_PAGE } from "../mcp/running-tools";
 import type { AppPageOpen } from "../mcp/open-apps";
 import { plainPath } from "../programs";
 import type { SessionRecord, SessionStore } from "../store/session-store";
+import { type BranchChat, familyOf } from "./branch";
 import { type AgentProgram, isInTerminal, lineOf, signInLineOf, updateAgent } from "./agents";
 import { LocalServers } from "./local-servers";
 import { type Around, type BaseSession, isBusy, type SessionListener } from "./base-session";
@@ -402,6 +403,18 @@ export class Sessions {
 
   list(): Session[] {
     return [...this.#sessions.values()].flatMap(({ draft, session }) => (draft ? [] : [session]));
+  }
+
+  /** The chats of the list that worked on a branch. */
+  onBranches(): BranchChat[] {
+    return [...this.#sessions.values()].flatMap(({ draft, session, worksIn }) => {
+      const { id, branch, createdAt, updatedAt, endedAt, archivedAt, run } = session;
+      if (draft || !branch || !worksIn || archivedAt !== undefined || run || !isFullChat(session)) return [];
+      const repository = familyOf(worksIn);
+      return repository === undefined
+        ? []
+        : [{ id, branch, folder: worksIn, repository, createdAt, updatedAt, endedAt }];
+    });
   }
 
   /** Not in the side chats, nor in the runs of tasks. */

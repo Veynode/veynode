@@ -87,6 +87,7 @@ import {
   type Told,
   type Twin,
 } from "../store/session-store";
+import { branchAfter } from "./branch";
 import { type AgentProgram, signInLineOf } from "./agents";
 import { kindOf } from "./asking";
 import type { KnownAgents } from "./known-agents";
@@ -3289,13 +3290,24 @@ export class AgentSession extends BaseSession implements Correspondent {
       const ended = status === "idle" && !this.#worksBeside && endedNow();
       const asked = status === "waiting" && { askedAt: Date.now() };
       const words = this.#wordsWhen(status);
-      this.setSession({ status, asking, takeover, ...words, updatedAt: Date.now(), ...ended, ...asked });
+      const branch = status === "idle" && this.#branchNow();
+      this.setSession({ status, asking, takeover, ...words, ...branch, updatedAt: Date.now(), ...ended, ...asked });
     } else if (
       now.asking !== asking ||
       now.takeover?.requestId !== takeover?.requestId ||
       now.takeover?.runs !== takeover?.runs
     )
       this.setSession({ asking, takeover });
+  }
+
+  /** Which branch it worked on, now that its turn is over. */
+  #branchNow(): Pick<Session, "branch"> {
+    const { cwd, noFolder } = this.session;
+    const before = this.record.worksIn;
+    const { worksIn, branch } = branchAfter(this.events, this.#askedAt, { cwd, noFolder: !!noFolder, before });
+    this.record.worksIn = worksIn;
+    // On no branch: none is said.
+    return branch === undefined ? {} : { branch: branch || undefined };
   }
 
   /** Says in the lists what its agent said last, if that is not there yet. */

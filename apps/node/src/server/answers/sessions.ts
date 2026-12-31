@@ -14,6 +14,7 @@ import type { Sessions } from "../../acp/sessions";
 import { plainPath } from "../../programs";
 import type { Moving } from "../moving";
 import type { Notices } from "../notices";
+import { pulls } from "../pulls";
 import type { SettingUp } from "../setting-up";
 import type { AnswersTo } from "./answer";
 
@@ -31,6 +32,7 @@ type Parts = {
 /** The chats: what is said in them, their tabs, and those the agents began without Veynode. */
 export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | "bench"> {
   const { sessions, drafts, live, notices, following, setting, mover, history } = parts;
+  const pullsOf = pulls();
   return {
     "session/create": (params, { data }) => {
       const session =
@@ -111,6 +113,7 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
       socket.send(packFrame(channel, part));
       return picture;
     },
+    "session/pulls": () => pullsOf(sessions.onBranches()),
     "session/search": (params, { data }) => {
       data.search?.abort();
       data.search = new AbortController();

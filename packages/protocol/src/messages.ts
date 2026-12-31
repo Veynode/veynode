@@ -29,6 +29,7 @@ import type { Notice, NoticesLet } from "./notices";
 import type { Size } from "./pictures";
 import type { ChosenIcon, Method, Params, PromptContent } from "./requests";
 import type {
+  Pull,
   Agent,
   AgentInfo,
   AgentSignIn,
@@ -79,6 +80,7 @@ export type Results = {
   "session/later": LaterPart;
   "session/pick": SessionEvent[];
   "session/picture": PicturePart;
+  "session/pulls": Record<string, Pull>;
   /** `next`: there are chats that were not searched yet. */
   "session/search": { found: FoundChat[]; next?: SearchedUpTo | undefined };
   /** Oldest first. `more`: there are older ones, which are not in it. */

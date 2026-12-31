@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 157;
+export const PROTOCOL_VERSION = 158;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -95,6 +95,8 @@ export const CLIPBOARD_SINCE = 143;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;
+/** Since when a node says the pull requests of its chats' branches: `session/pulls`. */
+export const PULLS_SINCE = 158;
 /** Since then a node finds what was said in its chats: `session/search`. */
 export const SEARCHES_CHATS = 71;
 /** Since then it finds all the messages of one chat that have the words: `session/find`. */

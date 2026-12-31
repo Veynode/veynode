@@ -383,6 +383,11 @@ const requestSchemas = {
     channel,
   }),
   /**
+   * The pull requests of the branches its chats worked on, by the chat: of several chats on one branch only the one used
+   * last has it. Since `PULLS_SINCE`. A page asks while it shows them.
+   */
+  "session/pulls": z.object({}),
+  /**
    * Finds what the person and the agents said, in the chats of the list and the archived ones, those used last first. Each
    * word has to be in the message, or in the title, the folder or the agent of its chat, or in `computer`, which is what
    * the page calls this one. An answer comes after a moment with what was found by then. With its `next` as `after` it goes

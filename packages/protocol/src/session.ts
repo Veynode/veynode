@@ -86,6 +86,13 @@ export type SignInPage = {
 /** `waiting`: it asked something and goes on once the person answers. */
 export type SessionStatus = "idle" | "running" | "waiting";
 
+/** The pull request on GitHub of the branch a chat worked on. `checks`: only while it is open, and where it has any. */
+export type Pull = {
+  number: number;
+  state: "open" | "draft" | "merged";
+  checks?: { total: number; failed: number; running: number };
+};
+
 /** A session as a list shows it. */
 export type Session = {
   id: string;
@@ -110,6 +117,8 @@ export type Session = {
   status: SessionStatus;
   /** Only while it is `waiting`. */
   asking?: Asking | undefined;
+  /** The Git branch its agent worked on, as it was when its last turn ended. */
+  branch?: string | undefined;
   /** What its agent said last, or why that failed: the beginning, in plain words. Nothing while nobody has said a word. */
   said?: string | undefined;
   /** Its last turn failed or was cut off, and it does not go on by itself. Only while it is `idle`. */

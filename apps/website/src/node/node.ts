@@ -688,6 +688,7 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
   "agent/store": () => [],
   "store/apps": () => [],
   "store/picture": () => null,
+  "session/pulls": () => ({}),
   "session/search": () => ({ found: [] }),
   "session/find": ({ sessionId, text, orMost }, pc) => {
     const words = wordsIn(text);

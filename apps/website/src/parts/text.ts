@@ -2,6 +2,7 @@ import { useLocation } from "@tanstack/react-router";
 
 import { BEFORE, GITHUB, NPM, X, YOUTUBE } from "../links";
 import type { Faq } from "./FaqList";
+import type { FilesDemoText } from "./FilesDemo";
 import type { StickerName } from "./Sticker";
 
 type Link = readonly [href: string, name: string];
@@ -29,9 +30,12 @@ export type Text = {
     asks: readonly [says: string, asks: string][];
     capTitle: string;
     cap: string;
+    capMore: Link;
   };
   desktop: { title: string; lead: string; label: string; facts: readonly Titled[]; more: Link };
   computers: { title: string; lead: string; more: Link; label: string };
+  files: { title: string; lead: string; more: Link; demo: FilesDemoText };
+  /** Not on the home page but on the one about several computers. */
   across: { title: string; lead: string; label: string; try: string; asks: readonly [says: string, asks: string][] };
   away: {
     title: readonly [string, string];
@@ -82,6 +86,7 @@ const EN: Text = {
     ],
     capTitle: "Every chat has tabs beside it:",
     cap: " web pages, Git, simulators, terminals, files, whole desktops. The agent sees what you see there, and what you do on the laptop is on the phone as well.",
+    capMore: ["/several-computers#across", "With an @, it also uses the apps on another computer."],
   },
   desktop: {
     title: "Your computer stays at home. Its desktop comes with you.",
@@ -113,6 +118,19 @@ const EN: Text = {
     more: ["/several-computers", "How to put them together"],
     label: "The overview of three computers",
   },
+  files: {
+    title: "Drag a file from any computer to any other",
+    lead: "The folders of all your computers are in one window. Drag a file from your desktop to the Linux box, or out of the Mac mini's screen.",
+    more: ["/files", "What else you can do with files"],
+    demo: {
+      says: "The desktop of a computer with Veynode open on it: the files of a Linux box beside the screen of a Mac mini",
+      yours: "Your computer",
+      flows: ["Your computer ⇄ Files", "Files ⇄ Remote desktop", "Remote desktop ⇄ Your computer"],
+      hint: "Try it yourself: drag files between the desktop, the Linux box and the Mac mini's screen, in any direction. You can also drop some in from your real computer. This is an example, and your files are not uploaded.",
+      hintSmall:
+        "Try it: tap the circle beside a file, then Send to…, and copy it to the Mac mini. This is an example.",
+    },
+  },
   across: {
     title: "Type @ and name another computer",
     lead: "The agent on your MacBook can use the apps on your Linux box or your Mac mini. It asks you first, and you watch its pointer at work beside the chat.",
@@ -139,12 +157,6 @@ const EN: Text = {
   further: {
     title: "And a page for everything else",
     pages: [
-      {
-        href: "/files",
-        sticker: "folder",
-        title: "Files",
-        text: "Open the folders of each computer and drag files between them.",
-      },
       {
         href: "/web-app",
         sticker: "tabs",
@@ -337,6 +349,7 @@ const ZH: Text = {
     ],
     capTitle: "聊天在这边，一切在旁边。",
     cap: "网页、Git、模拟器、终端，乃至整个桌面。你看得到的，Agent 也看得到。",
+    capMore: ["/zh/several-computers#across", "@ 一下，还能用另一台电脑上的 app。"],
   },
   desktop: {
     title: "电脑在家。桌面在手。",
@@ -362,6 +375,18 @@ const ZH: Text = {
     more: ["/zh/several-computers", "了解如何连接多台电脑"],
     label: "三台电脑的总览",
   },
+  files: {
+    title: "文件在哪台，都能直接拖。",
+    lead: "每台电脑的文件夹，都在一个窗口里。从桌面拖到 Linux，从远程桌面拖回来，都行。",
+    more: ["/zh/files", "进一步了解文件管理"],
+    demo: {
+      says: "一台电脑的桌面，上面开着 Veynode：左边是 Linux 电脑的文件，右边是 Mac mini 的屏幕",
+      yours: "你的电脑",
+      flows: ["你的电脑 ⇄ 文件", "文件 ⇄ 远程桌面", "远程桌面 ⇄ 你的电脑"],
+      hint: "可以自己拖：桌面、Linux 电脑的文件和 Mac mini 的屏幕，互相都能拖。也可以从你真正的电脑拖几个文件进来。这是演示，你的文件不会上传。",
+      hintSmall: "可以直接试：点文件右边的圆圈选中它，再点 Send to…，把它复制到 Mac mini。这是演示。",
+    },
+  },
   across: {
     title: "@ 一下，另一台电脑就位。",
     lead: "MacBook 上的 Agent，也能用 Mac mini 上的 app。动手之前，先问过你。",
@@ -385,12 +410,6 @@ const ZH: Text = {
   further: {
     title: "精彩，不止一面。",
     pages: [
-      {
-        href: "/zh/files",
-        sticker: "folder",
-        title: "文件",
-        text: "打开每台电脑的文件夹，在它们之间拖文件。",
-      },
       {
         href: "/zh/codex-from-phone",
         sticker: "tabs",

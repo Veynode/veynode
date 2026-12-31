@@ -13,6 +13,7 @@ import {
   TRANSCRIPTS,
 } from "../parts/sources";
 import { type Row, Ways } from "../parts/Ways";
+import { AcrossPart } from "./Across";
 
 export const SEVERAL_FAQS: readonly FaqItem[] = [
   {
@@ -217,6 +218,8 @@ export function Several() {
           the apps on its screen. It asks you first.
         </li>
       </ul>
+
+      <AcrossPart />
 
       <h2>What Veynode does not do</h2>
       <ul>

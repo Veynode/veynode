@@ -8,7 +8,7 @@ import { LangBar } from "../parts/LangBar";
 import type { Locale, LocalizedSlug } from "../parts/locales";
 import { PhonePicture } from "../parts/PhonePicture";
 import { Ways } from "../parts/Ways";
-import { Across } from "./Across";
+import { Across, AcrossPart } from "./Across";
 import { Desktop } from "./Desktop";
 import { getLocalizedPage } from "./i18n";
 import type { LocalizedPageData } from "./i18n/types";
@@ -115,6 +115,8 @@ function Body({ lang, slug, page }: { lang: Locale; slug: LocalizedSlug; page: L
         </Fragment>
       ))}
 
+      {page.across && <AcrossPart />}
+
       <h2>{page.limits.heading}</h2>
       <ul>
         {page.limits.items.map((item) => (
@@ -153,7 +155,7 @@ export function LocalizedPage({ lang, slug }: { lang: Locale; slug: LocalizedSlu
   if (page.hero === "across") {
     return (
       <main>
-        <Across standalone title={page.headline} lead={page.lead} tryLabel={page.tryLabel} />
+        <Across title={page.headline} lead={page.lead} tryLabel={page.tryLabel} />
         <section className="wrap" id="topic">
           <Body lang={lang} slug={slug} page={page} />
         </section>

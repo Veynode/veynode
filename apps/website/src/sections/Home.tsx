@@ -1,10 +1,9 @@
 import { Symbols } from "../parts/Symbols";
-import { Across } from "./Across";
 import { Away } from "./Away";
-import { Belt } from "./Belt";
 import { Bench } from "./Bench";
 import { Computers } from "./Computers";
 import { Desktop } from "./Desktop";
+import { Dragging } from "./Dragging";
 import { End, Footer } from "./End";
 import { Further } from "./Further";
 import { Header } from "./Header";
@@ -22,10 +21,9 @@ export function Home() {
         <Hero />
         <Desktop />
         <Computers />
-        <Across />
+        <Dragging />
         <Bench />
         <Away />
-        <Belt />
         <Further />
         <Questions />
         <End />

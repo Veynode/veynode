@@ -24,6 +24,9 @@ const COMPUTER = { desktop: "mac", files: "linux", screen: "mini" };
 const DOCUMENTS = "/Users/mara/Documents";
 const folderOf = (side: Side) => (side === "desktop" ? "/Users/mara/Desktop" : DOCUMENTS);
 
+/** So long somebody has looked at it before it begins. */
+const STAYS_MS = 500;
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Until it is so, for some seconds at most. */
 async function until(is: () => boolean, ms: number) {
@@ -168,12 +171,23 @@ export function startShow(stage: HTMLElement, live: Live) {
   buttons.forEach((button, n) => button.addEventListener("click", () => void play([n])));
   stage.addEventListener("pointerdown", (e) => e.isTrusted && run?.abort(), { capture: true });
 
+  // A file that is dropped beside the app would be opened in place of the page.
+  for (const type of ["dragover", "drop"] as const)
+    addEventListener(type, (event: DragEvent) => {
+      if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    });
+
   if (!moves) return;
+  let looks = 0;
   const eye = new IntersectionObserver(
     (seen) => {
+      clearTimeout(looks);
       if (!seen.at(-1)!.isIntersecting || narrow.matches) return;
-      eye.disconnect();
-      if (!live.isUsed && !run) void play([0, 1, 2]);
+      // Not for somebody who only scrolls past: the app takes a while to start.
+      looks = window.setTimeout(() => {
+        eye.disconnect();
+        if (!live.isUsed && !run) void play([0, 1, 2]);
+      }, STAYS_MS);
     },
     { threshold: 0.6 },
   );

@@ -86,8 +86,6 @@ export function startScroll() {
   const [far, desk] = [$(".far"), $(".desk-view")];
   const phone = $(".phone", far);
   const glass = $(".stack", phone);
-  const belts = $$(".belt div");
-  const belt = $(".belt");
   const steps = $$(".steps li");
   const [starts, ends] = [$$("[data-from]"), $$(".board [data-to]")];
 
@@ -275,13 +273,6 @@ export function startScroll() {
     turn(lives.hand!, HAND[n]!);
   }
 
-  function drawBelt(box: DOMRect) {
-    if (!isSeen(box)) return;
-    const t = ((innerHeight - box.top) / (innerHeight + box.height)) * 42;
-    belts[0]!.style.transform = `translate3d(${-t}%,0,0)`;
-    belts[1]!.style.transform = `translate3d(${t - 46}%,0,0)`;
-  }
-
   /** The last heading, and the stickers around it. */
   function drawEnd(box: DOMRect) {
     const h = innerHeight;
@@ -318,7 +309,6 @@ export function startScroll() {
       { el: pcs, draw: drawComputers },
       { el: bench, draw: drawBench },
       { el: away, draw: drawAway },
-      { el: belt, draw: drawBelt },
       // Last: the first one forgets which heading it was.
       { el: end, draw: drawEnd },
     ],

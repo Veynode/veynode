@@ -133,6 +133,7 @@ code,
 .names .lead,
 .hero .lead,
 #across .lead,
+#dragging .lead,
 #desktop .lead,
 .steps small,
 .further p {
@@ -1135,14 +1136,15 @@ section {
   font-size: 16px;
   text-wrap: pretty;
 }
-#desktop .how {
+#desktop .how,
+#dragging .how {
   margin-top: 26px;
   text-align: center;
   font-size: 15px;
 }
 /* computers */
 #computers {
-  height: 260vh;
+  height: 190vh;
   margin-top: 8vh;
 }
 #computers .pin > * {
@@ -2390,34 +2392,17 @@ dd {
   grid-template-columns: repeat(3, 1fr);
   margin-top: 24px;
 }
-.belt {
-  overflow: clip;
-  padding-block: clamp(60px, 8vw, 110px) 0;
-  display: grid;
-  gap: 26px;
-}
-.belt div {
-  display: flex;
-  gap: 26px;
-  width: max-content;
-  will-change: transform;
-}
-.belt .st {
-  width: clamp(72px, 8.5vw, 124px);
-  height: clamp(72px, 8.5vw, 124px);
-}
-.belt .st:nth-child(odd) {
-  rotate: -6deg;
-}
-.belt .st:nth-child(even) {
-  rotate: 5deg;
-}
 /* across */
-#across {
-  padding-bottom: clamp(72px, 9vw, 130px);
+#topic #across {
+  padding-block: 0;
+  scroll-margin-top: 90px;
+}
+#topic #across > :is(p, .screen) {
+  margin-top: 20px;
 }
 #desktop .head,
 #across .head,
+#dragging .head,
 #further .head {
   justify-items: center;
   text-align: center;
@@ -2451,10 +2436,6 @@ dd {
     0 0 0 1px var(--edge),
     0 1px 0 var(--shine);
   text-decoration: none;
-}
-/* One more than fills the rows: the first has a row of its own, instead of the last. */
-.further a:first-child:nth-last-child(3n + 1) {
-  grid-column: 1 / -1;
 }
 .further .st {
   margin: -6px 0 10px -7px;
@@ -3773,6 +3754,10 @@ main > section > #topic:last-child {
 }
 #topic .demo {
   margin: 56px 0 0;
+}
+#dragging .demo {
+  margin: 0 auto;
+  width: min(100%, calc((100 * var(--svh) - 190px) * 1.835));
 }
 /* A computer with the app in a window on it. All in it is in parts of its width, which stands for 1380. */
 .demo .around {

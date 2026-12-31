@@ -1,6 +1,6 @@
 import { demo } from "../node/node";
 import { startCopying } from "./copy";
-import { $$, touch } from "./dom";
+import { $, $$, touch } from "./dom";
 import { clearField, dress, lives, startFrames, want } from "./frames";
 import { startTheme } from "./theme";
 
@@ -8,7 +8,8 @@ import { startTheme } from "./theme";
 startFrames();
 startTheme(dress);
 startCopying();
-if (!touch && lives.across) want(lives.across);
+// Where it is further down it starts under the mouse, as on the home page.
+if (!touch && lives.across && $("#across.solo")) want(lives.across);
 for (const button of $$("[data-across]"))
   button.addEventListener("click", () => {
     want(lives.across!);

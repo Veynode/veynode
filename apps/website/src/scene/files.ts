@@ -12,8 +12,3 @@ if (lives.files) {
   startShow($(".around"), lives.files);
   if (!touch) want(lives.files);
 }
-// A file that is dropped beside the app would be opened in place of the page.
-for (const type of ["dragover", "drop"] as const)
-  addEventListener(type, (event: DragEvent) => {
-    if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
-  });

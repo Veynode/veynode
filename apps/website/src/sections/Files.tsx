@@ -24,7 +24,7 @@ export const FILES_FAQS: readonly FaqItem[] = [
 
 /** In Chinese it is in i18n/zh.ts: a change to one needs the other. */
 export function Files() {
-  const { open } = useText();
+  const { open, files } = useText();
   return (
     <main className="wrap" id="topic">
       <h1>The files of all your computers, in one window</h1>
@@ -38,13 +38,7 @@ export function Files() {
         </a>
         <a href="/install">Install</a>
       </div>
-      <FilesDemo
-        says="The desktop of a computer with Veynode open on it: the files of a Linux box beside the screen of a Mac mini"
-        yours="Your computer"
-        flows={["Your computer ⇄ Files", "Files ⇄ Remote desktop", "Remote desktop ⇄ Your computer"]}
-        hint="Try it yourself: drag files between the desktop, the Linux box and the Mac mini's screen, in any direction. You can also drop some in from your real computer. This is an example, and your files are not uploaded."
-        hintSmall="Try it: tap the circle beside a file, then Send to…, and copy it to the Mac mini. This is an example."
-      />
+      <FilesDemo {...files.demo} />
 
       <h2>Copy files between computers</h2>
       <ul>

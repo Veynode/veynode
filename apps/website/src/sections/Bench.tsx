@@ -61,7 +61,7 @@ export function Bench() {
       <div className="wrap">
         <p className="cap">
           <b>{t.capTitle}</b>
-          {t.cap}
+          {t.cap} <a href={t.capMore[0]}>{t.capMore[1]}</a>
         </p>
       </div>
     </>

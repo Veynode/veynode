@@ -35,6 +35,8 @@ export type LocalizedPageData = {
     command?: string;
     items?: readonly [bold: string, text: string][];
   }[];
+  /** The chat that uses another computer, after the lists. Its words are in parts/text.ts, in English and Chinese. */
+  across?: true;
   limits: { heading: string; items: readonly string[] };
   moreLinks: readonly [href: string, label: string][];
   faqHeading: string;

@@ -28,7 +28,7 @@ function Page() {
       <Symbols />
       <Header />
       <main>
-        <Across standalone />
+        <Across />
         <AgentRemoteDesktop />
       </main>
       <Footer />

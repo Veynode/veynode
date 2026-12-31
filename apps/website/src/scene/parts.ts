@@ -1,18 +1,9 @@
 import { demo } from "../node/node";
 import { startCopying } from "./copy";
 import { $, $$, moves, small } from "./dom";
-import { clearField, dress, lives, turn, want } from "./frames";
+import { startShow } from "./files-show";
+import { dress, lives, turn, want } from "./frames";
 import { startTheme } from "./theme";
-
-/** The chat that uses another computer. */
-function startAcross() {
-  for (const button of $$("[data-across]"))
-    button.addEventListener("click", () => {
-      want(lives.across!);
-      clearField(lives.across!);
-      demo.askAcross(button.dataset.across!);
-    });
-}
 
 /** Without movement a press does what the scroll does otherwise. */
 function startStill() {
@@ -31,7 +22,7 @@ export const HAND = ["web", "ios", "grid"];
 export function startParts(ask: () => void) {
   startTheme(dress);
   startCopying();
-  startAcross();
+  startShow($(".around"), lives.files!);
   if (!moves) startStill();
   for (const button of $$("[data-ask]"))
     button.addEventListener("click", () => {

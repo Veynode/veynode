@@ -35,13 +35,27 @@ function endOf(el: Element, length: number, from: number): { text: Text; start: 
   return texts
 }
 
+/** So much of the end of a text tells where it is in what it has become. */
+const TAIL = 40
+
+/**
+ * Where the words begin that have come at the end of a text. What is before them may have changed too: long code far from
+ * the view is one text, with breaks that it has not once its lines are drawn (see lib/stretch.tsx).
+ */
+export function freshFrom(was: string, now: string): number {
+  if (now.startsWith(was)) return was.length
+  const tail = was.slice(-TAIL)
+  const at = now.lastIndexOf(tail)
+  return at < 0 ? Math.min(was.length, now.length) : at + tail.length
+}
+
 /**
  * Lets the words fade in that come to an element from now on, and returns what ends that. It goes by what is in the page,
  * which it hears of before that is painted: Streamdown draws what it was given when it likes.
  */
 function fadeIn(el: HTMLElement, all: Highlight[]): () => void {
-  const first = el.textContent.length
-  let length = first > MOST_AT_FIRST ? first : 0
+  const first = el.textContent
+  let was = first.length > MOST_AT_FIRST ? first : ""
   let parts: Part[] = []
   let ranges: [Highlight, AbstractRange][] = []
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -54,9 +68,9 @@ function fadeIn(el: HTMLElement, all: Highlight[]): () => void {
     clear()
     const now = performance.now()
     const stepOf = ({ at }: Part) => Math.floor((now - at) / STEP_MS)
-    parts = parts.filter((part) => part.from < length && stepOf(part) < STEPS)
+    parts = parts.filter((part) => part.from < was.length && stepOf(part) < STEPS)
     if (parts.length === 0) return
-    const texts = endOf(el, length, parts[0]!.from)
+    const texts = endOf(el, was.length, parts[0]!.from)
     for (const part of parts)
       for (const { text, start } of texts) {
         const from = Math.max(0, part.from - start)
@@ -72,9 +86,13 @@ function fadeIn(el: HTMLElement, all: Highlight[]): () => void {
     timer = setTimeout(draw, next - performance.now())
   }
   const look = () => {
-    const now = el.textContent.length
-    if (now > length) parts.push({ from: length, to: now, at: performance.now() })
-    length = now
+    const now = el.textContent
+    const from = freshFrom(was, now)
+    // What still fades goes along when something before it has changed.
+    const by = from - was.length
+    if (by !== 0) parts = parts.map((part) => ({ ...part, from: Math.max(0, part.from + by), to: part.to + by }))
+    if (now.length > from) parts.push({ from, to: now.length, at: performance.now() })
+    was = now
     draw()
   }
   const watch = new MutationObserver(look)

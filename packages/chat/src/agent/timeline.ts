@@ -1008,6 +1008,18 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
     ...(typeof uses === "object" && uses !== null && { uses }),
     ...(workflow !== undefined && { workflow: workflow as Workflow }),
   }
+  // Git reports an unmatched path with 1. Keep the exit code available in the details.
+  if (
+    item.status === "failed" &&
+    item.exitCode === 1 &&
+    toolKind === "execute" &&
+    !item.ask &&
+    /^(?:git status --short && )?git check-ignore (?:-(?:v|q)|--verbose|--quiet)? *(?:-- )?[a-zA-Z0-9_./][a-zA-Z0-9_./ -]*$/.test(
+      item.command ?? item.title,
+    ) &&
+    !item.output?.includes("fatal:")
+  )
+    item.status = "completed"
   const { status, content } = item
   const path = item.locations[0]?.path
   const patch = patchIn(said.rawOutput)

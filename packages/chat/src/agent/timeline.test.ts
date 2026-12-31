@@ -922,3 +922,24 @@ test("three files or more that are only names lie in one pile, where the first o
   expect(cardsOf([a, film, b])).toEqual([[a], [film], [b]])
   expect(cardsOf([film, a, page, b, c])).toEqual([[film], [a, b, c], [page]])
 })
+
+test("only an unmatched git check-ignore is a normal exit of one", () => {
+  const outcome = (title: string, exit_code: number) =>
+    read(
+      update({
+        sessionUpdate: "tool_call",
+        toolCallId: "git",
+        title,
+        kind: "execute",
+        status: "failed",
+        _meta: { terminal_exit: { exit_code } },
+      }),
+    ).items[0]
+  expect(outcome("git status --short && git check-ignore -v sum.test.mjs", 1)).toMatchObject({
+    status: "completed",
+    exitCode: 1,
+  })
+  expect(outcome("git check-ignore foo", 128)).toMatchObject({ status: "failed" })
+  expect(outcome("git check-ignore foo && bun test", 1)).toMatchObject({ status: "failed" })
+  expect(outcome("bun test", 1)).toMatchObject({ status: "failed" })
+})

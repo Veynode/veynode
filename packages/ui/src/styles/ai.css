@@ -180,7 +180,8 @@
 }
 [data-answers="pair"] > [data-slot="button"]:not([data-apart], [data-main]) {
   background: var(--raised);
-  box-shadow: var(--shadow-rest);
+  /* Lower than the yes beside it, whose shade is a close one. */
+  box-shadow: var(--shadow-small);
 }
 [data-slot="confirmation-actions"][data-answers="list"] {
   flex-direction: column;

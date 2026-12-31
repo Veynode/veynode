@@ -2,6 +2,29 @@
 
 What changed for those who use Veynode, newest version first. What came before 0.2.14 is on [the releases page](https://github.com/Veynode/veynode/releases).
 
+## 0.2.16
+
+Your computers update themselves. Some new things work only once the computer they run on has 0.2.16.
+
+### New
+
+- When you edit a message you already sent, you can also put files back to how they were before it. Veynode lists the files first, and you can keep them as they are. This works in Git folders, for recent turns and files up to 1 MB. A file that was changed again since then is not overwritten.
+- When an agent waits for your answer far up in a long chat, one tap takes you there.
+- Each session remembers its panel, the split, the floating window, and the open folders and scroll position in its file tree.
+
+### Changed
+
+- If a restart ends an agent in the middle of its work, Veynode no longer sends your message again by itself. The chat says so, and you decide whether to go on.
+
+### Fixed
+
+- After an update, the web app could forget that you were signed in and not keep a new sign-in. This happened when the phone had stopped another Veynode tab.
+- A message that waits for the agent survives a restart, and sending it again after a lost connection does not send it twice.
+- Moving a chat to another computer no longer leaves a second copy there when the connection drops.
+- The chat stays in place when background tasks appear or finish, and while you answer a question or read a command's output.
+- Long chats, large changes in Git and resizing panels are smoother.
+- On Android, the bar below the installed app follows the system's dark and light.
+
 ## 0.2.15
 
 Your computers update themselves. Some new things work only once the computer they run on has 0.2.15.

@@ -90,9 +90,10 @@ export interface VirtualListHandle {
   /**
    * Keeps an element of a row where it is on the screen, `up` px higher, while rows change, also at the
    * end: a line that was clicked, while its panel opens under it. Until the person does something else,
-   * or `null`.
+   * or `null`. With `allowScroll` only the initial adjustment is made: following the end still pauses,
+   * but the keyboard can scroll the field into view.
    */
-  hold(element: Element | null, up?: number): void;
+  hold(element: Element | null, up?: number, options?: { allowScroll?: boolean }): void;
 }
 
 /** Where the reader is: the first row in view, and how far below the start of the view it begins. */
@@ -143,6 +144,8 @@ interface Options<T, S extends Samples> {
   readonly gap?: number | undefined;
   /** `end` for a chat: it opens at its last row, and stays there while the reader is there. */
   readonly anchor?: "start" | "end" | undefined;
+  /** Correct space kept below a row when measurements above it change. */
+  readonly trackOffset?: { index: number; shift: (px: number) => void } | undefined;
   /**
    * The first row is less than three views away, or twenty for a reader who has left the end: time to load older ones.
    * Called again when they are in, and when it `isClose`: less than three. `around` is for a list that lets go of rows
@@ -343,7 +346,7 @@ function List<T, S extends Samples = {}>(
     return {
       scrollTo: (key, options) => tell((to) => to.scrollTo(key, options)),
       scrollToEnd: (options) => tell((to) => to.scrollToEnd(options)),
-      hold: (element, up) => rows.current?.hold(element, up),
+      hold: (element, up, options) => rows.current?.hold(element, up, options),
     };
   }, []);
   const ready = place !== undefined && at !== undefined;
@@ -776,6 +779,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     return engine.current?.measurementsCache[index]?.size ?? estimate ?? ESTIMATE;
   });
 
+  const previousOffset = useRef<{ key: Key; offset: number }>(undefined);
   /** Where the reader is, and what the app was told of it. */
   const position = useRef(given.defaultPosition);
   const told = useRef(given.defaultPosition);
@@ -848,13 +852,14 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   };
 
   /** What stays where it is on the screen, and how far below the start of the scroll area that is. */
-  const held = useRef<{ readonly el: Element; readonly y: number }>(undefined);
+  const held = useRef<{ readonly el: Element; readonly y?: number }>(undefined);
   const yNow = (el: Element): number => el.getBoundingClientRect().top - area.getBoundingClientRect().top;
   const keepHeld = (): void => {
     if (!held.current) return;
     const { el, y } = held.current;
     if (!el.isConnected) held.current = undefined;
-    else if (Math.abs(yNow(el) - y) >= 1) v.scrollToOffset(area.scrollTop + yNow(el) - y, { behavior: "auto" });
+    else if (y !== undefined && Math.abs(yNow(el) - y) >= 1)
+      v.scrollToOffset(area.scrollTop + yNow(el) - y, { behavior: "auto" });
   };
 
   const settled = useRef(0);
@@ -978,6 +983,14 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
       if (toEnd(area) >= 1 && !isCovered()) stays.current = false;
     }
     busy.current = true;
+    const tracked = props.trackOffset;
+    const point = tracked && v.measurementsCache[tracked.index];
+    const lastOffset = previousOffset.current;
+    if (point && tracked) {
+      const here = point.start - offset.current;
+      previousOffset.current = { key: point.key, offset: here };
+      if (lastOffset?.key === point.key && lastOffset.offset !== here) tracked.shift(here - lastOffset.offset);
+    } else previousOffset.current = undefined;
     list.style.height = `${total}px`;
     v._willUpdate();
     if (visible.length > 0) below.current = area.scrollHeight - offset.current - total;
@@ -1294,13 +1307,14 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
           setMark.current();
           if (smooth) arriving.current = window.setTimeout(() => stays.current || this.scrollToEnd(), ARRIVE_MS);
         },
-        hold(element, up = 0) {
+        hold(element, up = 0, { allowScroll = false } = {}) {
           clearTimeout(arriving.current);
           returning.current = undefined;
           reached.current = undefined;
           held.current = element ? { el: element, y: yNow(element) - up } : undefined;
           stays.current = !element && latest.current.anchor === "end" && endFrom() <= END;
           if (up !== 0) keepHeld();
+          if (allowScroll && held.current) held.current = { el: held.current.el };
         },
       };
     },

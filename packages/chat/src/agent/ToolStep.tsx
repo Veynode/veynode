@@ -142,7 +142,7 @@ export function ToolStep(props: ToolStepProps) {
               open={open}
               onOpenChange={() => (onDialog ? onDialog(item.id) : setChosen(!wanted))}
             >
-              <div data-slot="step-line">
+              <div data-slot="step-line" data-fold-row="">
                 {waiting ? (
                   line
                 ) : (

@@ -31,6 +31,8 @@ import { ScrollToEnd } from "./ScrollToEnd"
 import { useAppInHand } from "./use-app-in-hand"
 import { useLine } from "./use-line"
 
+const QUESTION_FIELD = 'form[data-slot="question"] :is(input, textarea)'
+
 /** What every row says of itself, whoever talks. */
 export type ListRow = {
   id: string
@@ -176,6 +178,33 @@ export function MessageList<T extends ListRow, S extends Samples>({
   useAppInHand({ area, list, glide })
   const { keptOf, touched } = useKeptRows()
   const question = asks?.row
+  // Older rows keep getting measured. Only changes within this turn should use up its reserved space.
+  const turn = holdsRoom?.turn
+  const turnIndex = useMemo(
+    () => (turn === undefined ? -1 : rows.findLastIndex((row) => row.id === turn)),
+    [rows, turn],
+  )
+  const shift = useCallback((px: number) => {
+    const box = content.current
+    if (!box?.style.minHeight) return
+    box.style.minHeight = Number.parseFloat(box.style.minHeight) + px + "px"
+  }, [])
+  const keepField = (target: EventTarget) => {
+    if (target instanceof HTMLElement && target.matches(QUESTION_FIELD)) {
+      const remaining = glide.stop()
+      const view = area.current
+      const form = target.closest("form")
+      if (!view || !form) return
+      // Leave the actions above the button that appears when a new reply arrives.
+      const bottom = view.getBoundingClientRect().bottom - (end.current?.offsetHeight ?? 0) - 56
+      const bounds = form.getBoundingClientRect()
+      const edge =
+        bounds.height < bottom - view.getBoundingClientRect().top
+          ? bounds.bottom
+          : target.getBoundingClientRect().bottom
+      list.current?.hold(target, Math.max(-remaining, Math.min(0, edge - bottom)), { allowScroll: true })
+    }
+  }
   const request = asks?.id
   const items = useMemo(
     () =>
@@ -289,7 +318,16 @@ export function MessageList<T extends ListRow, S extends Samples>({
         style={{ overflowY: "auto" }}
         className="size-full min-h-0 min-w-0 scrollbar-thin scrollbar-gutter-stable overscroll-contain contain-content"
         {...line.handlers}
+        onFocus={(event) => keepField(event.target)}
+        onPointerDown={(event) => {
+          // The list lets go on a press, even when the person only moves the caret.
+          if (event.target === document.activeElement) keepField(event.target)
+        }}
+        onBlur={(event) => {
+          if (event.target.matches(QUESTION_FIELD)) list.current?.hold(null)
+        }}
         onKeyDown={(event) => {
+          keepField(event.target)
           // The browser would go to the last row that is here. With Shift it only selects up to there.
           const isEnd = event.key === "End" || (event.metaKey && event.key === "ArrowDown")
           if (
@@ -327,6 +365,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
               ref={list}
               items={items}
               anchor="end"
+              trackOffset={turnIndex === -1 ? undefined : { index: turnIndex, shift }}
               samples={samples}
               height={(row, width, by) => (row.touched ? undefined : height(row, width, by))}
               onNearStart={(around, isClose) => {

@@ -267,8 +267,9 @@ html[data-keyboard-tight] [data-slot="sidebar-inset"] > [data-slot="sidebar-lead
    empty at the top moves it. Everywhere else, and in full screen, there is no such area, and this does nothing. */
 :root {
   --window-top: max(var(--window-line), env(safe-area-inset-top, 0px));
-  /* How far they reach from the left, with as much air after them as before. */
-  --window-buttons: env(titlebar-area-x, 0px);
+  /* How far they reach from the left, with some air after them. The system keeps as much there as before them, which
+     they have 9px more of than it would give by itself (`trafficLightPosition` in seen.ts). */
+  --window-buttons: max(0px, env(titlebar-area-x, 0px) - 9px);
   /* How high the line is that the system keeps for them. */
   --window-line: env(titlebar-area-height, 0px);
   /* Windows takes them away in full screen, and still tells their height. */

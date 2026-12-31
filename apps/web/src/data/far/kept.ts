@@ -14,8 +14,16 @@ type Kept = {
   config: Config
 }
 
-const connect = () => createStore("veynode-next", "kept")
-let store = connect()
+/** `at`: when it was written, which says which copy is the newer one. An older version wrote none. */
+type Copy = Partial<Kept> & { at?: number }
+
+/**
+ * Twice, each in a database of its own. A phone stops a tab in the background at any moment: one that was just reading
+ * or writing then holds that database, and no other page gets an answer from it until the tab is looked at again. The
+ * second is asked only when the first has answered or says nothing, so that one tab hardly ever holds both.
+ */
+const connect = () => ({ main: createStore("veynode-next", "kept"), spare: createStore("veynode-next-spare", "kept") })
+let stores = connect()
 const KEPT = "kept"
 
 /**
@@ -50,23 +58,108 @@ const PATIENCE_MS = 3000
 /** So long it is still tried behind the sign-in, where not even the mark could be read. */
 const BEHIND_MS = 60_000
 
+/** So long the other copy waits for an answer from the first. */
+const SPARE_AFTER_MS = 500
+
+/** What this page is asking for now. */
+const asking = new Set<IDBTransaction>()
+const letGo = (transaction: IDBTransaction | undefined) => {
+  try {
+    transaction?.abort()
+  } catch {
+    // It is over already.
+  }
+}
+// The last that a page hears before it is stopped, though not each one hears it.
+if (typeof document !== "undefined") document.addEventListener?.("freeze", () => asking.forEach(letGo))
+
+/** One question to one copy. Without an answer it is taken back, or it would stand in the way of the next ones. */
+async function ask<T>(
+  store: UseStore,
+  mode: IDBTransactionMode,
+  does: (store: IDBObjectStore) => Promise<T>,
+): Promise<T> {
+  let transaction: IDBTransaction | undefined
+  let isOver = false
+  let late: ReturnType<typeof setTimeout> | undefined
+  const isLate = new Promise<never>((_, reject) => {
+    late = setTimeout(() => reject(new Error("The storage does not answer")), PATIENCE_MS)
+  })
+  try {
+    const answer = store(mode, (records) => {
+      transaction = records.transaction
+      if (isOver) letGo(transaction)
+      else asking.add(transaction)
+      return does(records)
+    })
+    return await Promise.race([answer, isLate])
+  } catch (error) {
+    letGo(transaction)
+    throw error
+  } finally {
+    isOver = true
+    clearTimeout(late)
+    if (transaction) asking.delete(transaction)
+  }
+}
+
+const readCopy = (store: UseStore) =>
+  ask(store, "readonly", (records) => get<Copy>(KEPT, async (_, does) => does(records)))
+const writeCopy = (store: UseStore, change: (before: Copy | undefined) => Copy) =>
+  ask(store, "readwrite", (records) => update<Copy>(KEPT, change, async (_, does) => does(records)))
+
+/** Nothing when it fails or takes longer. */
+async function within<T>(answer: Promise<T>, ms: number): Promise<{ is: T } | undefined> {
+  let late: ReturnType<typeof setTimeout> | undefined
+  const isLate = new Promise<undefined>((resolve) => (late = setTimeout(resolve, ms, undefined)))
+  try {
+    return await Promise.race([answer.then((is) => ({ is })), isLate])
+  } catch {
+    return undefined
+  } finally {
+    clearTimeout(late)
+  }
+}
+
+/** The first when they are equally old. */
+const newer = (one: Copy | undefined, other: Copy | undefined) =>
+  !one || (other && (other.at ?? 0) > (one.at ?? 0)) ? other : one
+
+/** `silent`: the copy that did not answer, if one did not. */
+type Found = { copy: Copy | undefined; silent: "main" | "spare" | undefined; isSame: boolean }
+
+/** The newer copy, or the one that answers. */
+async function readCopies(): Promise<Found> {
+  const asked = readCopy(stores.main)
+  const main = await within(asked, SPARE_AFTER_MS)
+  const askedSpare = readCopy(stores.spare)
+  if (!main) {
+    const spare = await within(askedSpare, PATIENCE_MS)
+    if (spare?.is) {
+      asked.catch(() => {})
+      return { copy: spare.is, silent: "main", isSame: true }
+    }
+    return { copy: await asked, silent: spare ? undefined : "spare", isSame: true }
+  }
+  const spare = await within(askedSpare, SPARE_AFTER_MS)
+  return {
+    copy: newer(main.is, spare?.is),
+    silent: spare ? undefined : "spare",
+    isSame: !spare || (spare.is !== undefined && spare.is.at === main.is?.at),
+  }
+}
+
 /**
  * An iPhone that has just started the app, or had it asleep, may lose the connection to its storage, and gives it with
  * another one a moment later. Whoever is signed in would have to sign in again meanwhile: so for them it goes on trying.
  */
-async function surely<T>(ask: (store: UseStore) => Promise<T>): Promise<T> {
+async function surely<T>(does: () => Promise<T>): Promise<T> {
   for (let tried = 1, wait = FIRST_WAIT_MS; ; tried++, wait = Math.min(wait * 2, LAST_WAIT_MS)) {
-    let late: ReturnType<typeof setTimeout> | undefined
     try {
-      const isLate = new Promise<never>((_, reject) => {
-        late = setTimeout(() => reject(new Error("The storage does not answer")), PATIENCE_MS)
-      })
-      return await Promise.race([ask(store), isLate])
+      return await does()
     } catch (error) {
       if (tried >= TRIES && !isMarked()) throw error
-      store = connect()
-    } finally {
-      clearTimeout(late)
+      stores = connect()
     }
     await new Promise((resolve) => setTimeout(resolve, wait))
   }
@@ -90,21 +183,32 @@ function become(next: Kept): void {
   for (const listener of listeners) listener()
 }
 
-async function find(store: UseStore): Promise<Kept | undefined> {
-  const found = await get<Kept>(KEPT, store)
+async function find(): Promise<Found> {
+  const found = await readCopies()
   // Whoever signs out leaves a record that says so. None at all is a storage that is not there yet.
-  if (!found && isMarked()) throw new Error("The storage has lost what the mark speaks of")
+  if (!found.copy && isMarked()) throw new Error("The storage has lost what the mark speaks of")
+  // Nor is it believed that nobody is there while the other copy, which may be newer, says nothing.
+  if (!found.copy?.signedIn && found.silent && isMarked()) throw new Error("The other copy does not answer")
   return found
+}
+
+/** Also what an older version has written, which knew of one copy only. */
+async function level(copy: Copy): Promise<void> {
+  const dated = { ...copy, at: copy.at ?? 1 }
+  for (const store of [stores.spare, stores.main])
+    await writeCopy(store, (before) => newer(dated, before) ?? dated).catch(() => {})
 }
 
 /** Whether the storage has answered. If not, it is off: what is here lasts as long as the page does. */
 async function read(): Promise<boolean> {
   try {
-    const found = { ...known(await surely(find)), ...unwritten }
+    const { copy, isSame } = await surely(find)
+    const found = { ...known(copy), ...unwritten }
     mark(found)
     // Nobody at all may be what a storage says that has lost it. What is here is still somebody's.
     if (found.signedIn) unread.is = false
     become(found)
+    if (copy && !isSame) void level(copy)
     return true
   } catch {
     return false
@@ -133,8 +237,22 @@ async function change(news: Partial<Kept>): Promise<void> {
   try {
     // As they are then: a later change may have been written while this one was tried again.
     let written: Partial<Kept> = {}
-    const add = (before?: Kept): Kept => ({ ...known(before), ...(written = { ...unwritten }) })
-    await surely((store) => update<Kept>(KEPT, add, store))
+    await surely(async () => {
+      const { copy, silent } = await readCopies().catch(() => ({ copy: undefined, silent: undefined }))
+      const at = Math.max(Date.now(), (copy?.at ?? 0) + 1)
+      const add = (before?: Copy) => ({ ...known(newer(before, copy)), ...(written = { ...unwritten }), at })
+      // The one that does not answer comes last: nobody waits for it.
+      const [first, second] = silent === "spare" ? [stores.main, stores.spare] : [stores.spare, stores.main]
+      const isWritten = await writeCopy(first, add).then(
+        () => true,
+        () => false,
+      )
+      // From here on a page that is loaded finds them.
+      if (isWritten) mark(now)
+      await writeCopy(second, add).catch((error: unknown) => {
+        if (!isWritten) throw error
+      })
+    })
     if (unwritten.signedIn === written.signedIn) delete unwritten.signedIn
     if (unwritten.config === written.config) delete unwritten.config
     mark(now)

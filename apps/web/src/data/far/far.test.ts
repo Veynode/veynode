@@ -147,8 +147,11 @@ const gateway = async (url?: unknown) => {
   return Response.json({ error: "You are signed out" }, { status: 401 })
 }
 
-/** As much of IndexedDB as idb-keyval takes, with one store. */
+/** As much of IndexedDB as idb-keyval takes, with one store in each database. */
 const stored = new Map<string, unknown>()
+const spare = new Map<string, unknown>()
+/** The one that a tab holds which was stopped in the middle: it can be opened, and then says nothing. */
+let held: Map<string, unknown> | undefined
 /** So many times it cannot be opened, as on an iPhone that has just started the app. */
 let failures = 0
 const answered = <T>(result: T) => {
@@ -159,8 +162,10 @@ const answered = <T>(result: T) => {
   })
   return request
 }
+const silent = () => ({ result: undefined, onsuccess: () => {}, oncomplete: () => {} })
 const indexedDB = {
-  open: () => {
+  open: (name: string) => {
+    const records = name === "veynode-next" ? stored : name === "veynode-next-spare" ? spare : new Map()
     if (failures > 0) {
       failures--
       throw new DOMException("Connection to Indexed Database server lost", "UnknownError")
@@ -169,10 +174,10 @@ const indexedDB = {
       transaction: () => ({
         objectStore: () => ({
           get transaction() {
-            return answered(undefined)
+            return records === held ? silent() : answered(undefined)
           },
-          get: (key: string) => answered(structuredClone(stored.get(key))),
-          put: (value: unknown, key: string) => stored.set(key, structuredClone(value)),
+          get: (key: string) => (records === held ? silent() : answered(structuredClone(records.get(key)))),
+          put: (value: unknown, key: string) => records.set(key, structuredClone(value)),
         }),
       }),
     })
@@ -896,7 +901,7 @@ test("a draft stays when it can be read after all who is signed in, with setting
   unsent.add(NEW_CHAT, "a draft")
   localStorage.setItem("veynode-signed-in", "ann")
   const terminal = { ...defaultConfig.terminal, fontSize: defaultConfig.terminal.fontSize + 1 }
-  stored.set("kept", { signedIn, config: { ...defaultConfig, terminal } })
+  stored.set("kept", { signedIn, config: { ...defaultConfig, terminal }, at: Date.now() + 1000 })
   // As another tab says it that could read it: this one reads it anew.
   const tab = new BroadcastChannel("veynode-next")
   tab.postMessage(null)
@@ -910,6 +915,7 @@ test("a draft stays when it can be read after all who is signed in, with setting
 
 test("all tabs share what is kept, and nothing is left of what an older version kept", async () => {
   stored.set("kept", { token: "old", computers: [{ id: "x", name: "Old" }] })
+  spare.clear()
   // Loaded once more, as in another tab. Its name says that to Bun.
   const other = ((await import(`${"./kept"}?tab`)) as typeof import("./kept")).kept
   await other.load()
@@ -936,7 +942,7 @@ test("all tabs share what is kept, and nothing is left of what an older version 
   other.setSignedIn(undefined)
   await heard
   await until(() => kept.now().signedIn === undefined)
-  expect(stored.get("kept")).toEqual({ signedIn: undefined, config: kept.now().config })
+  expect(stored.get("kept")).toEqual({ signedIn: undefined, config: kept.now().config, at: expect.any(Number) })
   stop()
 })
 
@@ -981,6 +987,7 @@ test("a storage that is empty at first does not sign anybody out", async () => {
   const again = ((await import(path)) as typeof import("./kept")).kept
   const record = stored.get("kept")
   stored.delete("kept")
+  spare.delete("kept")
   const loading = again.load()
   await new Promise((resolve) => setImmediate(resolve))
   stored.set("kept", record)
@@ -1028,7 +1035,8 @@ test("what is read as somebody signs out does not bring them back", async () => 
   await loading
   await until(() => localStorage.getItem("veynode-signed-in") === null)
   expect(again.now().signedIn).toBeUndefined()
-  expect(stored.get("kept")).toMatchObject({ signedIn: undefined })
+  // Both copies, one after the other.
+  for (const copy of [spare, stored]) await until(() => !(copy.get("kept") as { signedIn?: unknown }).signedIn)
 })
 
 test("who does not want to wait for a storage that fails for good can sign in again", async () => {
@@ -1080,6 +1088,43 @@ test("a storage that does not answer for long is told, and once it does the page
     expect(again.now().signedIn?.account).toBe("ann")
   } finally {
     failures = 0
+    jest.useRealTimers()
+  }
+})
+
+test("a tab that was stopped while it held a copy keeps nobody from signing in, nor from staying so", async () => {
+  await signInWith(await computer("MacBook"))
+  await until(() => localStorage.getItem("veynode-signed-in") !== null)
+  const { signedIn } = kept.now()
+  jest.useFakeTimers()
+  try {
+    const seconds = async (count: number) => {
+      for (let tenth = 0; tenth < count * 10; tenth++) {
+        jest.advanceTimersByTime(100)
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+    }
+    for (const [name, copy] of Object.entries({ stored, spare })) {
+      held = undefined
+      const load = async (page: string) => {
+        const one = ((await import(`${"./kept"}?${name}-${page}`)) as typeof import("./kept")).kept
+        void one.load()
+        await seconds(2)
+        return one
+      }
+      const page = await load("before")
+      held = copy
+      page.setSignedIn({ ...signedIn!, account: `new in ${name}` })
+      await seconds(8)
+      expect(localStorage.getItem("veynode-signed-in")).toBe(`new in ${name}`)
+      // Loaded anew, as for an update, while that tab is still stopped, and once it goes on.
+      const after = await load("after")
+      expect([after.now().signedIn?.account, after.isStuck()]).toEqual([`new in ${name}`, false])
+      held = undefined
+      expect((await load("later")).now().signedIn?.account).toBe(`new in ${name}`)
+    }
+  } finally {
+    held = undefined
     jest.useRealTimers()
   }
 })

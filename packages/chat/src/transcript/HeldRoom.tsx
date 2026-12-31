@@ -1,3 +1,4 @@
+import { HOLD_ROOM } from "@veynode/ui"
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react"
 
 export type HeldRoomProps = {
@@ -18,9 +19,10 @@ export type HeldRoomProps = {
 
 /**
  * What was last in the talk goes, and what comes in its place is lower at first: the talk stays as high as it was, so
- * nothing above moves down, and up again a moment later. The next turn begins in what is left of the room.
+ * nothing above moves down, and up again a moment later. The next turn begins in what is left of the room. The same
+ * when something in the talk says that it gets lower (`HOLD_ROOM`).
  *
- * It is never more than half of what nothing covers: a card higher than the view would else leave nothing to see.
+ * It never takes all of what nothing covers: a card higher than the view would else leave nothing to see.
  *
  * It is given back at another width, when the turn itself is gone, as after a change of its message, and with the next
  * turn if it is so high that nothing of the talk would be seen above it.
@@ -30,6 +32,8 @@ export type HeldRoomProps = {
  */
 export function HeldRoom({ content, start, end, turn, by, has, still }: HeldRoomProps) {
   const before = useRef({ turn, by })
+  /** As it was last painted. */
+  const height = useRef(0)
   useLayoutEffect(() => {
     const last = before.current
     if (turn === last.turn && by === last.by) return
@@ -38,8 +42,29 @@ export function HeldRoom({ content, start, end, turn, by, has, still }: HeldRoom
     if (!el) return
     const isGone = last.turn !== undefined && !has(last.turn)
     if (still || isGone || (turn !== last.turn && isTooHigh(el, start.current, end.current))) el.style.minHeight = ""
-    else if (by && by !== last.by) el.style.minHeight = getComputedStyle(el).height
+    // What is not in the list is gone by now, and the talk lower by it: as high as it was seen.
+    else if (by && by !== last.by)
+      el.style.minHeight = height.current ? `${height.current}px` : getComputedStyle(el).height
   })
+
+  useEffect(() => {
+    const el = content.current
+    const hold = () => {
+      if (el) el.style.minHeight = getComputedStyle(el).height
+    }
+    el?.addEventListener(HOLD_ROOM, hold)
+    return () => el?.removeEventListener(HOLD_ROOM, hold)
+  }, [content])
+
+  useEffect(() => {
+    const painted = new ResizeObserver(([entry]) => {
+      // A page under another one has none.
+      const now = entry?.borderBoxSize[0]?.blockSize
+      if (now) height.current = now
+    })
+    if (content.current) painted.observe(content.current)
+    return () => painted.disconnect()
+  }, [content])
 
   useEffect(() => {
     let width = 0
@@ -63,11 +88,14 @@ export function HeldRoom({ content, start, end, turn, by, has, still }: HeldRoom
   return null
 }
 
-/** Gives back what is more than half of the view below the last thing. */
+/** So much of the talk stays in sight above the room. */
+const IN_SIGHT = 120
+
+/** Gives back what of the room below the last thing would leave less than that of the talk in sight. */
 function limit(content: HTMLElement, start: HTMLElement | null, end: HTMLElement | null) {
   const held = Number.parseFloat(content.style.minHeight)
   if (!held || !end) return
-  const over = roomIn(content, end) - uncovered(content, start, end) / 2
+  const over = roomIn(content, end) - (uncovered(content, start, end) - IN_SIGHT)
   // A page under another one has no size.
   if (over > 0 && content.offsetHeight) content.style.minHeight = `${held - over}px`
 }

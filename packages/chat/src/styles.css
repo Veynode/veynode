@@ -2294,7 +2294,9 @@ button[data-slot="workflow-agent"] {
     flex-direction: column;
     gap: 14px;
     grid-area: 1 / 1;
-    max-height: 14rem;
+    /* Room for four or five choices with their words. What is longer scrolls, and its ends are round as the list's. */
+    max-height: min(24rem, 50svh);
+    border-radius: var(--corner-inner);
     overflow-y: auto;
     scrollbar-width: thin;
 

@@ -397,6 +397,19 @@ test("the end of a turn stops what still ran, and says so when it is not the usu
   expect(broken).toMatchObject({ running: false, items: [{}, { kind: "notice", tone: "error" }] })
 })
 
+test("a stop that is read again from the agent's own record is said once", () => {
+  const cancelled: SessionEntry = { type: "turn_end", stopReason: "cancelled" }
+  const interrupted: SessionEntry = {
+    type: "prompt",
+    content: [{ type: "text", text: "[Request interrupted by user]" }],
+  }
+  const once = read(prompt, say("Fine"), cancelled)
+  const again = read(prompt, say("Fine"), cancelled, interrupted, end)
+  expect(again.items).toEqual(once.items)
+  expect(again.running).toBe(false)
+  expect(kinds(read(prompt, say("Fine"), interrupted, end))).toEqual(["prompt", "text", "notice"])
+})
+
 test("a step that runs again in its old place stops at the new turn's end", () => {
   const call = update({ sessionUpdate: "tool_call", toolCallId: "t", title: "Read", status: "in_progress" })
   const summary = update({ sessionUpdate: "compaction_update", compactionId: "c", status: "in_progress" })

@@ -333,7 +333,12 @@ html[data-keyboard-tight] [data-slot="sidebar-inset"] > [data-slot="sidebar-lead
   }
   /* Over the page it has the button that closes it above its first row. */
   [data-slot="sidebar-wrapper"]:where([data-over]) {
-    --sidebar-line: calc(var(--window-top) - var(--window-line) + var(--title-bar) - 8px);
+    /* That button keeps clear of the list's round corner, where nothing kept free at the top has it lower already. */
+    --lead-lower: max(0px, 10px - var(--window-top) - var(--corner-top, 0px));
+    :where(html[data-window-buttons]) & {
+      --lead-lower: 0px;
+    }
+    --sidebar-line: calc(var(--window-top) - var(--window-line) + var(--title-bar) - 8px + var(--lead-lower));
   }
   /* A margin, which can also take it up. */
   [data-slot="sidebar-line"] {
@@ -396,10 +401,14 @@ html[data-keyboard-tight] [data-slot="sidebar-inset"] > [data-slot="sidebar-lead
   }
   [data-slot="sidebar-inner"] {
     border-radius: var(--corner-dialog);
-    background: var(--paper);
-    /* Its dots begin in the corner of the window. */
-    background-position: -8px -8px;
+    /* Plain and never seen through: the dots and the glass are for what lies under the page, and this lies over it. */
+    background: var(--paper-color);
     box-shadow: var(--shadow-float);
+    /* Lighter than the page it is over, as all that floats in the dark. */
+    .dark & {
+      --sidebar-accent: rgb(255 255 255 / 0.08);
+      background: var(--card);
+    }
   }
 }
 [data-slot="sidebar-scrim"] {
@@ -494,6 +503,13 @@ html[data-keyboard-tight] [data-slot="sidebar-inset"] > [data-slot="sidebar-lead
     > [data-slot="sidebar-inset"][data-alone] {
       --title-start: calc(36px + var(--corner-top) * 0.75);
     }
+  }
+  /* On a list over the page it stands over the icons of the rows. */
+  [data-slot="sidebar-wrapper"]:where([data-over]) > [data-slot="sidebar"] [data-slot="sidebar-lead"] {
+    top: calc(
+      var(--stack-inset-top, 0px) + var(--corner-top, 0px) + (var(--title-bar) - 32px) / 2 + var(--lead-lower, 0px)
+    );
+    left: max(18px, 12px + var(--corner-top) * 0.75);
   }
   /* The list scrolls under them, not behind them. */
   [data-slot="sidebar-inner"] {

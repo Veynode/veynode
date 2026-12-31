@@ -665,7 +665,12 @@ function add(timeline: Growing, event: SessionEvent): void {
     case "prompt": {
       if (event.again) return goOn(timeline)
       const all = wordsOf(event.content)
-      if (wasStopped(all)) return push(timeline, { ...base, kind: "notice", tone: "info", title: "Stopped" }, event.at)
+      if (wasStopped(all)) {
+        // Read again from the agent's own record of a turn that was stopped here: the turn's end has said it.
+        const last = timeline.items.at(-1)
+        if (last?.kind === "notice" && last.title === STOPPED.title) return
+        return push(timeline, { ...base, kind: "notice", ...STOPPED }, event.at)
+      }
       if (wasSummarised(all))
         return push(timeline, { ...base, kind: "notice", tone: "info", title: SUMMARISED, summary: "done" }, event.at)
       timeline.running = true
@@ -859,9 +864,11 @@ function putOutput(timeline: Growing, { text, files, images }: ReturnType<typeof
   return true
 }
 
+const STOPPED = { tone: "info", title: "Stopped" } as const
+
 /** The ends of a turn that say something. The usual one, `end_turn`, does not. */
 const ENDINGS: Record<string, Pick<NoticeItem, "tone" | "title" | "about"> | undefined> = {
-  cancelled: { tone: "info", title: "Stopped" },
+  cancelled: STOPPED,
   max_tokens: { tone: "waiting", about: "length", title: "The answer was cut short" },
   max_turn_requests: { tone: "waiting", about: "length", title: "The agent reached its step limit" },
   refusal: { tone: "waiting", about: "refusal", title: "The model declined this request" },

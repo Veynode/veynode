@@ -431,6 +431,10 @@ export function goesBack(
   return undefined
 }
 
+/** Until something other than words comes, the rows are those at the start of this answer. Keep no chain of drafts. */
+const writing = new WeakMap<Timeline, Timeline>()
+export const beforeMoreWords = (timeline: Timeline): Timeline => writing.get(timeline) ?? timeline
+
 /**
  * The timeline with more of the log in it. Entries it has already are left out; items that did not change stay the same
  * objects. What a tool brought back can be a whole file: of a call that has ended only the beginning is kept. `fixed`: so
@@ -446,6 +450,24 @@ export function extend(timeline: Timeline, events: SessionEvent[], fixed = 0): T
     return { ...cutAfter(all, items.length), later, missing: isMissing ? all.seq : missing }
   }
   const next = grown(timeline, events, fixed)
+  // A message chunk either adds an item or continues the last one of its speaker. A subagent's can change an earlier row.
+  const tail = items.at(-1)
+  if (
+    timeline.running &&
+    tail?.kind === "text" &&
+    tail.parent === undefined &&
+    tail.turnEndedAt === undefined &&
+    items.length === next.items.length &&
+    events.every(
+      (event) =>
+        event.type === "update" &&
+        event.update.sessionUpdate === "agent_message_chunk" &&
+        parentOf(event.update._meta) === undefined,
+    )
+  ) {
+    writing.set(next, beforeMoreWords(timeline))
+    return next
+  }
   /** The last entry about each call: the same one, however much of the log comes at once. */
   const last = new Map<string, number>()
   for (const event of events) {

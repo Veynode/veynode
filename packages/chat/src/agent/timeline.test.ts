@@ -18,6 +18,7 @@ import { picturesOf } from "./pictures"
 import { rowsOf } from "./rows"
 import {
   atRest,
+  beforeMoreWords,
   cardsOf,
   cutAfter,
   emptyTimeline,
@@ -121,6 +122,39 @@ test("an item that did not change stays the same object", () => {
   expect(after.items[0]).toBe(before.items[0]!)
   expect(after.items[1]).not.toBe(before.items[1]!)
   expect(before.items[1]).toMatchObject({ text: "a" })
+})
+
+test("more words of the live answer keep its original rows across batches until another message or the end", () => {
+  const events = log(prompt, say("One"), say(" two"), say(" three"), say(" four"), say("Next", "other"), end)
+  const start = extend(emptyTimeline, events.slice(0, 2))
+  const more = extend(start, events.slice(2, 4))
+  const all = extend(more, events.slice(3, 5))
+  expect(beforeMoreWords(more)).toBe(start)
+  expect(beforeMoreWords(all)).toBe(start)
+  expect(start.items.at(-1)).toMatchObject({ text: "One" })
+  expect(all.items.at(-1)).toMatchObject({ text: "One two three four" })
+  const next = extend(all, events.slice(5, 6))
+  expect(beforeMoreWords(next)).toBe(next)
+  const done = extend(next, events.slice(6))
+  expect(beforeMoreWords(done)).toBe(done)
+})
+
+test("more words in the same batch as changes to earlier rows do not hide them", () => {
+  const child = update({
+    sessionUpdate: "agent_message_chunk",
+    messageId: "child",
+    content: { type: "text", text: "Hi" },
+    _meta: { claudeCode: { parentToolUseId: "task" } },
+  })
+  const call = update({ sessionUpdate: "tool_call", toolCallId: "task", title: "Look" })
+  const completed = update({ sessionUpdate: "tool_call_update", toolCallId: "task", status: "completed" })
+  for (const earlier of [child, completed]) {
+    const events = log(prompt, call, child, say("One"), earlier, say(" two"))
+    const start = extend(emptyTimeline, events.slice(0, 4))
+    const more = extend(start, events.slice(4))
+    expect(more.items).toHaveLength(start.items.length)
+    expect(beforeMoreWords(more)).toBe(more)
+  }
 })
 
 test("a thought lasts until something else begins", () => {

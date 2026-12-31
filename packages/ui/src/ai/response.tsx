@@ -1,7 +1,7 @@
 import { cjk } from "@streamdown/cjk"
 import { cn } from "cn"
 import { type ComponentProps, createContext, memo, type ReactNode, use, useRef } from "react"
-import { Block, type BlockProps, type ControlsConfig, Streamdown } from "streamdown/core"
+import { Block, type BlockProps, type ControlsConfig, defaultComponents, Streamdown } from "streamdown/core"
 
 import { codeHighlighter } from "../diff/highlight"
 import { boldLinks } from "./bold-links"
@@ -10,7 +10,7 @@ import { withFormulas } from "./formulas"
 import { hrefOf } from "./harden"
 import { withoutOpenPath } from "./paths"
 import { rehypePlugins } from "./raw-html"
-import { pictureName, remarkPlugins, remarkPluginsWithPaths, tableParts } from "./response-blocks"
+import { listParts, pictureName, remarkPlugins, remarkPluginsWithPaths, tableParts } from "./response-blocks"
 import { ResponseCell, ResponseHead, ResponseTable } from "./response-table"
 import { useFreshWords } from "./use-fresh-words"
 import { useMath } from "./use-math"
@@ -60,11 +60,27 @@ const components = {
   td: ResponseCell,
 }
 
-const body = ({ children }: ComponentProps<"table">) => children
+const body = ({ children }: { children?: ReactNode }) => children
+// Each list has a newline on both sides of its items. Keep just one between groups for copying and highlighting.
+const afterItems = ({ children }: { children?: ReactNode }) =>
+  Array.isArray(children) && children[0] === "\n" ? children.slice(1) : children
 const skipHead = () => null
 
-/** Keep the table, its column widths, selection and scroll position while Streamdown reuses completed groups. */
+/** A single list or table keeps its numbering, selection and scroll position as the last group grows. */
 function ResponseBlock(props: BlockProps) {
+  const list = listParts(props.content)
+  if (list) {
+    const first = { ...props.components, ol: body, ul: body }
+    const more = { ...props.components, ol: afterItems, ul: afterItems }
+    const groups = list.parts.map((content, i) => (
+      <Block key={i} {...props} components={i === 0 ? first : more} content={content} />
+    ))
+    return list.start === undefined ? (
+      <defaultComponents.ul>{groups}</defaultComponents.ul>
+    ) : (
+      <defaultComponents.ol start={list.start === 1 ? undefined : list.start}>{groups}</defaultComponents.ol>
+    )
+  }
   const parts = tableParts(props.content)
   if (!parts) return <Block {...props} />
   const first = { ...props.components, table: body }

@@ -50,6 +50,33 @@ export function tableParts(block: string): string[] | undefined {
   return parts
 }
 
+/** Each point is one line of a tight list. Its neighbours cannot change how it is read. */
+const LIST_ROWS = 16
+const MARK = /^(?:(\d{1,9})([.)])|([-+*]))(?:[ \n]|$)/
+const RULE = /^([*-])(?:[ \t]*\1){2,}[ \t]*$/
+const NESTED = /^(?:\s|[>#]|```|~~~|\[[ \txX]\]|(?:[-+*]|\d{1,9}[.)])(?:\s|$))/
+export function listParts(block: string): { start: number | undefined; parts: string[] } | undefined {
+  const first = MARK.exec(block)
+  if (!first || block.includes("<") || block.includes("]:") || block.includes("[^")) return
+  const rows = block.split("\n")
+  while (rows.at(-1) === "") rows.pop()
+  // Until its dot or parenthesis arrives, a final number still belongs to the preceding point.
+  if (first[1] && /^\d{1,9}$/.test(rows.at(-1)!)) {
+    const number = rows.pop()
+    rows[rows.length - 1] += "\n" + number
+  }
+  // Keep the same wrapper from the first item on, including when a selection spans two groups.
+  const parts: string[] = []
+  for (const [i, line] of rows.entries()) {
+    const mark = MARK.exec(line)
+    if (!mark || mark[2] !== first[2] || mark[3] !== first[3]) return
+    // A rule, a nested block or a task needs the ordinary list, with its own markup.
+    if (RULE.test(line) || NESTED.test(line.slice(mark[0].length))) return
+    if (i % LIST_ROWS === 0) parts.push(rows.slice(i, i + LIST_ROWS).join("\n"))
+  }
+  return { start: first[1] === undefined ? undefined : Number(first[1]), parts }
+}
+
 const blocksOf = (text: string, parser: typeof markdown): Block[] =>
   withFormulas(text).some
     ? [{ type: "math", value: text }]

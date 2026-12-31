@@ -14,6 +14,7 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react"
@@ -155,15 +156,16 @@ export function MessageList<T extends ListRow, S extends Samples>({
   const [atEnd, setAtEnd] = useState(defaultPosition === undefined)
   const [seen, setSeen] = useState(defaultPosition?.seen)
   // Nobody knows how many came as long as some of them are not here.
-  const news = atEnd || onLater ? 0 : newsSince(rows, seen)
+  const countNews = !atEnd && !onLater
+  const news = useMemo(() => (countNews ? newsSince(rows, seen) : 0), [countNews, rows, seen])
   const [seesAsked, setSeesAsked] = useState<boolean>()
   const isMissed =
     asks !== undefined && (asks.row === undefined || !(seesAsked ?? (atEnd && asks.row === rows.at(-1)?.id)))
   // What comes can push the end away from a reader who is a little above it: it is news then.
-  const last = useRef<Seen>(undefined)
+  const last = useRef({ rows, reply })
   const asked = useRef(asks)
   useLayoutEffect(() => {
-    last.current = seenIn(rows, reply)
+    last.current = { rows, reply }
     asked.current = asks
   }, [rows, reply, asks])
   const low = useRef<HTMLDivElement>(null)
@@ -173,6 +175,17 @@ export function MessageList<T extends ListRow, S extends Samples>({
   const line = useLine({ list, start, end, stopGlide: glide.stop })
   useAppInHand({ area, list, glide })
   const { keptOf, touched } = useKeptRows()
+  const question = asks?.row
+  const request = asks?.id
+  const items = useMemo(
+    () =>
+      rows.map((row) => ({
+        ...row,
+        touched: touched.has(row.id),
+        asked: row.id === question ? request : undefined,
+      })),
+    [rows, touched, question, request],
+  )
   const first = rows[0]?.id
   /** The first row there was when the ones before it were asked for. */
   const [earlierThan, setEarlierThan] = useState<string>()
@@ -312,11 +325,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
             />
             <VirtualList
               ref={list}
-              items={rows.map((row) => ({
-                ...row,
-                touched: touched.has(row.id),
-                asked: row.id === asks?.row ? asks.id : undefined,
-              }))}
+              items={items}
               anchor="end"
               samples={samples}
               height={(row, width, by) => (row.touched ? undefined : height(row, width, by))}
@@ -333,7 +342,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
                 // The reader goes up on their own now: a long glide would move what they read.
                 if (!now && glide.isOn()) glide.by(0, area.current?.clientHeight ?? 0, { rests: true })
                 // Not when it opens further up.
-                if (!now && atEnd) setSeen(last.current)
+                if (!now && atEnd) setSeen(seenIn(last.current.rows, last.current.reply))
               }}
               onFollow={onFollow}
               defaultPosition={defaultPosition}

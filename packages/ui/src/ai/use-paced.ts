@@ -15,13 +15,14 @@ const paceOf = (took: number) => (took < FAST_MS ? 0 : Math.min(took * SHARE, MO
 /** What an answer ends with is a table or a list, and a long one. */
 function endsLong(response: HTMLElement | null): boolean {
   const last = response?.firstElementChild?.lastElementChild
-  return !!last?.matches("ol, ul, [data-slot=response-table]") && last.querySelectorAll("tr, li").length >= LONG
+  if (!last?.matches("ol, ul, [data-slot=response-table]")) return false
+  // Count direct items first, without visiting every word of a long list.
+  return last.childElementCount >= LONG || last.querySelectorAll("tr, li").length >= LONG
 }
 
 /**
- * An answer while it is written, as far as it is to be drawn. A table or a list is drawn whole with every few words that
- * come, and a phone has no time left for a finger once it is long: that one then grows in fewer, larger steps, as fast as
- * the device draws it. All else is there as it comes, and all of it once the answer is over.
+ * Complex tables and lists can take longer to draw than the time between words. While one is growing, draw in
+ * larger steps according to the cost of the last one. Show all remaining words as soon as the answer ends.
  */
 export function usePaced(text: string, streaming: boolean, response: RefObject<HTMLElement | null>): string {
   /** What is drawn of an answer that ends long. Undefined: all there is. */

@@ -6,6 +6,7 @@ import { KEPT_AS } from "../hosted"
 import { unread } from "../unread"
 import { unsent } from "../unsent"
 import { forgetConnections } from "./connection-log"
+import { leaveTrace, noteTraces } from "./traces"
 
 type Kept = {
   signedIn: SignedIn | undefined
@@ -37,6 +38,8 @@ const mark = ({ signedIn }: Pick<Kept, "signedIn">) => {
   } catch {
     // Storage is off.
   }
+  // Not "out" from here: a read that finds nobody would write over what the traces are to tell.
+  if (signedIn) leaveTrace("in")
 }
 
 const TRIES = 5
@@ -157,6 +160,7 @@ async function begin(): Promise<void> {
   unread.is = !isRead && !("signedIn" in unwritten)
   clearTimeout(late)
   setStuck(false)
+  if (!now.signedIn) void noteTraces()
   if (!isRead) void readBehind()
 }
 
@@ -171,13 +175,17 @@ export const kept = {
   giveUp: () => {
     givenUp = marked()
     mark({ signedIn: undefined })
+    leaveTrace("out")
   },
   now: () => now,
   subscribe(listener: () => void): () => void {
     listeners.add(listener)
     return () => listeners.delete(listener)
   },
-  setSignedIn: (signedIn: SignedIn | undefined) => void change({ signedIn }),
+  setSignedIn: (signedIn: SignedIn | undefined) => {
+    if (!signedIn) leaveTrace("out")
+    void change({ signedIn })
+  },
   setTerminal: (terminal: Partial<TerminalConfig>) =>
     void change({ config: { ...now.config, terminal: { ...now.config.terminal, ...terminal } } }),
   setEditor: (editor: Partial<EditorConfig>) =>

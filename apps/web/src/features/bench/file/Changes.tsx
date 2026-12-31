@@ -16,7 +16,7 @@ export function Changes({ path, editing }: { path: string; editing: Editing }) {
   const isConflict = since === "changed"
   return (
     <div data-slot="file-changes" className="flex min-h-0 flex-1 flex-col">
-      <div className="flex-none px-4 py-3">
+      <div className="flex-none px-4 py-3 max-md:pr-[max(16px,var(--stack-inset-right,0px))] max-md:pl-[max(16px,var(--stack-inset-left,0px))]">
         <p className="font-medium">{isConflict ? "Someone else changed this file too" : "Not saved yet"}</p>
         {isConflict && (
           <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
@@ -25,7 +25,7 @@ export function Changes({ path, editing }: { path: string; editing: Editing }) {
           </p>
         )}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 max-md:pr-[max(12px,var(--stack-inset-right,0px))] max-md:pl-[max(12px,var(--stack-inset-left,0px))] pb-3">
         <DiffView
           oldText={theirs}
           newText={mine}
@@ -34,7 +34,7 @@ export function Changes({ path, editing }: { path: string; editing: Editing }) {
           wraps={phone}
         />
       </div>
-      <div className="flex flex-none flex-wrap gap-2 border-t px-4 pt-3 pb-[calc(var(--stack-inset-bottom,0px)+12px)]">
+      <div className="flex flex-none flex-wrap gap-2 border-t px-4 max-md:pr-[max(16px,var(--stack-inset-right,0px))] max-md:pl-[max(16px,var(--stack-inset-left,0px))] pt-3 pb-[calc(var(--stack-inset-bottom,0px)+12px)]">
         {isConflict ? (
           <>
             {both && <Button onClick={both}>Keep both</Button>}

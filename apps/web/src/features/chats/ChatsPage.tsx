@@ -23,6 +23,7 @@ import { MOVED_TO } from "../../data/hosted"
 import { movedSeen } from "./moved-seen"
 import { phoneOffered } from "./phone-offered"
 import { useDeepFoot } from "./use-deep-foot"
+import { useSideStrip } from "./use-side-strip"
 import "./chats.css"
 
 /** With what a long list needs, which the first script has no room for. */
@@ -65,6 +66,9 @@ export function ChatsPage() {
   // On a wide screen the page beside the list says it.
   const phone = useMode() === "stack"
   const [probe, deep] = useDeepFoot()
+  const [sides, side] = useSideStrip()
+  // The icons are in a capsule: over a deep foot, or standing in a strip at a side.
+  const capsule = phone && (deep || side !== undefined)
   const start = useNeverStarted() && phone
   // Also while only another computer has not said yet what it has.
   const coming =
@@ -80,7 +84,7 @@ export function ChatsPage() {
     : undefined
   const scheduled = hasScheduled(places) ? markOf(scheduledOn(places)) : undefined
   const pages = (
-    <SidebarMenu data-glass-rim={(phone && deep) || undefined}>
+    <SidebarMenu data-glass-rim={capsule || undefined}>
       {phone ? (
         <>
           <NavRow page="/new" to={navigator.href("/new")} icon={<Sticker kind="newChat" size={24} />} label="New" />
@@ -140,7 +144,8 @@ export function ChatsPage() {
     <div
       data-slot="chats-page"
       data-floats={phone || undefined}
-      data-capsule={(phone && deep) || undefined}
+      data-capsule={capsule || undefined}
+      data-side={phone ? side : undefined}
       className="contents"
     >
       {/* The first row sits level with the title of the page beside it. */}
@@ -185,6 +190,7 @@ export function ChatsPage() {
       {phone && (
         <nav data-slot="dock">
           <i ref={probe} aria-hidden />
+          <i ref={sides} data-part="sides" aria-hidden />
           {pages}
         </nav>
       )}

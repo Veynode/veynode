@@ -12,6 +12,12 @@
     font-size: max(16px / var(--keyboard-page-zoom, 1), var(--field-text, 1rem)) !important;
   }
 }
+/* The sides of the screen, for what is outside the pages of the stack, which have `--stack-inset-*`: a toast, a drawer.
+   A toast, a drawer and a dialog stand inside them. */
+:root {
+  --safe-left: var(--stack-safe-left, env(safe-area-inset-left, 0px));
+  --safe-right: var(--stack-safe-right, env(safe-area-inset-right, 0px));
+}
 /* What a control measures: a button, a field, a select, a toggle, tabs. `--control` is how high it is drawn, and all else
    comes from that: its corner is half of it less 6px (24 6, 28 8, 32 10, 36 12, 44 16), so two beside each other have the
    same one. On a phone each is 8px higher. A place that needs another height says so and nothing else:
@@ -999,7 +1005,7 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
 [data-slot="dialog-body"] {
   --dialog-side: 1rem;
   /* As wide as before while the sheet is pulled up to the screen's edges: no line in it breaks anew. */
-  width: min(100%, 100vw - 2 * var(--drawer-inset, 0px));
+  width: min(100%, 100vw - var(--safe-left) - var(--safe-right) - 2 * var(--drawer-inset, 0px));
   max-width: none;
   margin-inline: auto;
 }
@@ -1007,7 +1013,11 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   --edge-room: calc(var(--drawer-inset, 0px) * (1 - var(--rise, 0)));
   max-width: 32rem;
   margin: var(--edge-room) auto;
-  width: calc(100% - 2 * var(--edge-room));
+  /* Beside what the system has at a side of the screen, the camera and the clock of an iPhone Duo's outer screen: all of
+     it, so nothing in it has to keep clear. What dims the page still goes to the edges. */
+  right: var(--safe-right);
+  left: var(--safe-left);
+  width: calc(100% - var(--safe-left) - var(--safe-right) - 2 * var(--edge-room));
 }
 /* A list alone under the title scrolls under it. One that is longer opens half as high as the screen, and a finger pulls
    it up from there (`lib/pull-up.ts`), to the screen's edges. */
@@ -1116,7 +1126,7 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
 }
 /* An alert: a dialog on a phone that only asks. Its sizes are those of iOS 27. */
 [data-slot="dialog-content"][data-alert] {
-  width: min(320px, 100% - 2rem);
+  width: min(320px, 100% - 2rem - var(--safe-left) - var(--safe-right));
   max-width: none;
   gap: 1rem;
   padding: 1rem;
@@ -1163,6 +1173,9 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
    inside when that leaves it too little room. At the top it keeps clear of what the app says is there
    (`--stack-safe-top`, as in @veynode/navigation), or of the status bar. */
 [data-slot="dialog-content"] {
+  /* In the middle of what the system leaves beside it. With nothing at the sides this is the whole window. */
+  left: calc(50% + (var(--safe-left) - var(--safe-right)) / 2);
+  width: calc(100% - var(--safe-left) - var(--safe-right) - min(2rem, var(--safe-left) + var(--safe-right)));
   top: calc((100% - var(--keyboard-inset, 0px)) / 2);
   max-height: calc(
     100% - 2 * max(1rem, var(--stack-safe-top, env(safe-area-inset-top, 0px))) - var(--keyboard-inset, 0px)

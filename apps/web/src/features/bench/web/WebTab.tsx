@@ -284,6 +284,7 @@ function Shown({
         role="toolbar"
         aria-label="Browser"
         data-slot="page-bar"
+        data-top-line=""
         className="flex h-10 flex-none items-center gap-0.5 border-b px-2 max-md:h-12 max-md:gap-1 pointer-coarse:h-12 pointer-coarse:gap-1 pointer-coarse:[--finger:8px] in-data-keyboard-tight:not-focus-within:hidden"
       >
         <Button

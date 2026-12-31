@@ -38,7 +38,8 @@ export function FileBar({
     // What is not saved yet needs its Save. But while it is written and the keyboard leaves next to nothing, as on a
     // phone on its side, that is for the line being typed: the Save comes back once the keyboard is away.
     <div
-      className={`flex h-10 flex-none items-center gap-1 pr-2 pl-4 max-md:h-12 has-[>button:first-child]:pl-2 ${mark && !isWritten ? "" : "in-data-keyboard-tight:hidden"}`}
+      data-top-line=""
+      className={`flex h-10 flex-none items-center gap-1 pr-2 pl-4 [--top-line-start:16px] max-md:h-12 has-[>button:first-child]:pl-2 has-[>button:first-child]:[--top-line-start:8px] ${mark && !isWritten ? "" : "in-data-keyboard-tight:hidden"}`}
     >
       {start}
       <span className="flex min-w-0 flex-1 items-center">

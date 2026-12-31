@@ -372,6 +372,17 @@
     [data-part="places"] + [role="separator"] {
       display: block;
     }
+    /* At a side of a phone that the system has something in: the list reaches it, and the folder begins beside the list,
+       no longer beside the screen (app.css). */
+    @media (width < 744px) {
+      [data-part="places"] {
+        --places-side: max(0px, var(--stack-inset-left, 0px) - 8px);
+        padding-left: calc(8px + var(--places-side));
+      }
+      [data-part="places"] ~ [data-part="folder"] :is([data-part="rows"], [data-part="head"], [data-part="foot"]) {
+        margin-left: 0;
+      }
+    }
     [data-part="computer"],
     [data-part="drops"] {
       display: none;

@@ -1317,6 +1317,13 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
    * So the bar is taken to be there when a tap on a field brings no keyboard, or a key is pressed without one.
    */
   let untold = false;
+  /**
+   * Once an iPhone Duo has been folded or unfolded, iOS tells of a viewport of no height, or of far less than none, for
+   * as long as there is no keyboard (measured on iOS 27.3). That is none of a keyboard either: on its way the composer
+   * went off the top of the screen, and then down to its place. An iPad's window that is picked up is told of less than
+   * none as well, and that counts (see `look`).
+   */
+  const heightTold = (): number => (viewport.height <= 0 && !isIpad ? layoutHeight() : viewport.height);
   /** The last to come was the bar: at the next tap it is expected at once. */
   let hadBar = false;
   let waiting: ReturnType<typeof setTimeout> | undefined;
@@ -1762,7 +1769,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       pinched: pinched(),
       layoutHeight: layoutHeight(),
       restHeight: rest.height,
-      visual: viewport,
+      visual: { height: heightTold(), offsetTop: viewport.offsetTop },
     });
     if (away && !editing) stay(); // no field, so no keyboard comes back
     // The field gets the focus anew.

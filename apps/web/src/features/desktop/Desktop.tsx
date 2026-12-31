@@ -689,6 +689,7 @@ export function Desktop({
       data-keyboard-keep=""
       // On a phone on its side the rest of the app makes room: see app.css.
       data-remote-screen={full.on ? "full" : ""}
+      data-keeps-clear=""
       className={`group/screen @container-[size]/desk relative flex min-h-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)] sideways:bg-black sideways:pb-0 ${
         full.on ? "bg-black" : ""
       }`}
@@ -720,10 +721,10 @@ export function Desktop({
       <div
         ref={frame}
         data-takes={placeKey(place)}
-        className={`relative min-h-0 flex-1 overflow-clip [-webkit-touch-callout:none] select-none pointer-coarse:m-0 ${full.on ? "" : "mx-3 my-2"} ${
+        className={`relative min-h-0 flex-1 overflow-clip [-webkit-touch-callout:none] select-none pointer-coarse:m-0 portrait:max-md:pointer-coarse:mr-[var(--stack-inset-right,0px)] portrait:max-md:pointer-coarse:ml-[var(--stack-inset-left,0px)] ${full.on ? "" : "mx-3 my-2"} ${
           // The trackpad gets the rest.
           looksActive && !isTablet
-            ? "pointer-coarse:aspect-(--picture) pointer-coarse:w-full pointer-coarse:max-h-[calc(var(--room,100%)*0.6)] pointer-coarse:flex-initial sideways:aspect-auto sideways:max-h-none sideways:flex-1"
+            ? "pointer-coarse:aspect-(--picture) pointer-coarse:w-full portrait:max-md:pointer-coarse:w-[calc(100%-var(--stack-inset-left,0px)-var(--stack-inset-right,0px))] pointer-coarse:max-h-[calc(var(--room,100%)*0.6)] pointer-coarse:flex-initial sideways:aspect-auto sideways:max-h-none sideways:flex-1"
             : isTablet
               ? "bg-muted"
               : ""
@@ -813,7 +814,7 @@ export function Desktop({
         )}
       </Notice>
       {looksActive && !isTablet && (
-        <div className="hidden flex-none grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-3 pt-2.5 pointer-coarse:grid sideways:hidden in-data-keyboard:[@container_desk_(max-height:480px)]:hidden">
+        <div className="hidden flex-none grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-3 pt-2.5 portrait:max-md:pr-[max(12px,var(--stack-inset-right,0px))] portrait:max-md:pl-[max(12px,var(--stack-inset-left,0px))] pointer-coarse:grid sideways:hidden in-data-keyboard:[@container_desk_(max-height:480px)]:hidden">
           <div className={GROUP}>{tools}</div>
           <ScrollStick onScroll={roll} />
           <div className={`${GROUP} justify-self-end`}>

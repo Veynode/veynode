@@ -263,6 +263,29 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     expect(getKeyboardState().up).toBe(false);
   });
 
+  test.each([0, -33554432])(
+    "a viewport of %d px, as of a folded iPhone Duo, is no keyboard, and the one that then comes is",
+    (none) => {
+      const field = input();
+      stop = installKeyboard();
+      viewport.set(none);
+      field.focus();
+      viewport.dispatchEvent(new Event("scroll"));
+      advance(400);
+      expect(getKeyboardState().up).toBe(false);
+      viewport.set(384);
+      advance(600);
+      expect(cssVar("--keyboard-inset")).toBe("330px");
+      // Folded while it is up: the field keeps the focus.
+      viewport.set(none);
+      advance(600);
+      expect(getKeyboardState().up).toBe(false);
+      field.blur();
+      advance(600);
+      expect(getKeyboardState().up).toBe(false);
+    },
+  );
+
   test("the bottom inset goes to zero with the keyboard and comes back", () => {
     stop = installKeyboard();
     input().focus();

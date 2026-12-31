@@ -67,7 +67,9 @@ function useFavorites(): Folder[] {
 const openedAtom = atom<readonly string[]>([])
 
 /** Where the window is narrow the folder comes first. */
-const widthOf = (px: number) => `min(${px}px, max(${PLACES.least}px, 100% - ${PLACES.rest}px))`
+// `--places-side` is what a side of the screen takes of the list beside that (disk.css).
+const widthOf = (px: number) =>
+  `calc(min(${px}px, max(${PLACES.least}px, 100% - ${PLACES.rest}px)) + var(--places-side, 0px))`
 
 /** Beside the folder: where the person may want to go, or drop something. */
 export function Places({
@@ -175,7 +177,9 @@ export function Places({
           const room = nav.current?.parentElement
           if (!nav.current || !room) return undefined
           const most = Math.min(PLACES.most, room.clientWidth - PLACES.rest)
-          return Math.round(Math.max(PLACES.least, Math.min(most, clientX - nav.current.getBoundingClientRect().left)))
+          const side = Number.parseFloat(getComputedStyle(nav.current).paddingLeft) - 8
+          const px = clientX - nav.current.getBoundingClientRect().left - side
+          return Math.round(Math.max(PLACES.least, Math.min(most, px)))
         }}
         onDraw={(px) => {
           if (nav.current) nav.current.style.width = widthOf(px)

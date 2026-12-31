@@ -187,6 +187,7 @@ export function SheetTable({ keptAs, sheet }: { keptAs: string; sheet: Sheet }) 
         role="grid"
         aria-rowcount={rows.length}
         data-slot="sheet-area"
+        data-safe-box=""
         tabIndex={0}
         onScroll={() => {
           read()

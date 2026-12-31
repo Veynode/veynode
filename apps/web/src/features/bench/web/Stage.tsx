@@ -205,7 +205,11 @@ export function Stage({
       className={`flex min-h-0 min-w-0 flex-1 flex-col [--page-foot:var(--stack-inset-bottom,0px)] not-last:[--page-foot:0px] ${size ? "bg-muted" : "bg-background"}`}
     >
       {asks ? (
-        <div role="status" className="flex h-11 flex-none items-center gap-2 border-b bg-background pr-2 pl-4 text-sm">
+        <div
+          role="status"
+          data-top-line=""
+          className="flex h-11 flex-none items-center gap-2 border-b bg-background pr-2 pl-4 text-sm [--top-line-start:16px]"
+        >
           <span className="min-w-0 flex-1 truncate">Shown as on a computer</span>
           {/* Only here: where it stood it is as large as there is room, and is to stay so. */}
           <Button size="sm" variant="ghost" onClick={() => setSizes((all) => ({ ...all, [tabId]: size }))}>
@@ -225,7 +229,7 @@ export function Stage({
       ) : (
         size && <SizeBar size={size} scale={pads ? 1 : scale} onSize={set} />
       )}
-      <div ref={setStage} className="relative flex min-h-0 flex-1 overflow-auto pb-(--page-foot)">
+      <div ref={setStage} data-safe-box="" className="relative flex min-h-0 flex-1 overflow-auto pb-(--page-foot)">
         <div
           className={
             size && !pads
@@ -300,7 +304,7 @@ function Handle({
 /** The size in numbers, which can be written too. */
 function SizeBar({ size, scale, onSize }: { size: Size; scale: number; onSize: (size: Size | undefined) => void }) {
   return (
-    <div className="flex h-9 flex-none items-center justify-center gap-1.5 border-b text-xs text-muted-foreground max-md:h-11 max-md:text-sm">
+    <div className="flex h-9 flex-none items-center justify-center gap-1.5 border-b text-xs text-muted-foreground max-md:h-11 max-md:pr-[var(--stack-inset-right,0px)] max-md:pl-[var(--stack-inset-left,0px)] max-md:text-sm">
       <Px label="Width" value={size.width} onChange={(width) => onSize({ ...size, width })} />
       ×
       <Px label="Height" value={size.height} onChange={(height) => onSize({ ...size, height })} />

@@ -26,7 +26,7 @@ export function Readable({ session, path, text, area, children }: ReadableProps)
     <>
       <Selectable
         area={area}
-        className="scroll-pb-[var(--stack-inset-bottom,0px)] pb-[calc(var(--stack-inset-bottom,0px)+16px)]"
+        className="scroll-pb-[var(--stack-inset-bottom,0px)] pb-[calc(var(--stack-inset-bottom,0px)+16px)] max-md:pr-[var(--stack-inset-right,0px)] max-md:pl-[var(--stack-inset-left,0px)]"
         inset="var(--stack-inset-bottom,0px)"
         read={(range) => ({ lines: linesOf(range) })}
         // A session that is a terminal has nobody to tell.

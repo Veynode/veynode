@@ -57,6 +57,7 @@ Read from the top and take the first row that fits.
 - **A3** When the width changes (rotation, split screen), take a new base height; Android first reports the old height, then the new width (earlier). `stack`
 - **A4** In split screen and Stage Manager, use the **intersection** of keyboard and page, not the full keyboard height [1]. `stack` (iPad with several windows not tested)
 - **A5** Client coordinates must include the window's offset; do not assume `scrollY` is 0. `stack`
+- **A6** On an iPhone a viewport of 0 px or less is no keyboard: once an iPhone Duo has been folded or unfolded, iOS tells of one (0 or -33554432) for as long as no keyboard is up, also with a field in use (measured, iOS 27.3). On an iPad less than none is a window being picked up, and counts. `stack`
 
 ### B. Layout
 
@@ -67,6 +68,7 @@ Read from the top and take the first row that fits.
 - **B5** A phone in landscape may have only a few dozen points of height left, or even none (measured). While less than 200 px are left there is `html[data-keyboard-tight]`: hide everything there but the line being typed (the title bar unless the focus is in it, rows under the field, margins); do not squeeze the field. `page`
 - **B6** Do not put keyboard rules inside width breakpoints, or the iPad is missed (earlier this had to be fixed twice). `page`
 - **B7** When the keyboard is up, Safari's address shrinks to a small bar above the keyboard, and its **whole row** swallows taps: the page gets no events at all (measured on iOS 27.3). So do the lowest 18 px of the page above it, and the tap puts the keyboard away: keep buttons 20 px clear of the bottom while `html[data-keyboard]` is there, and give a bar whose height changes with it a solid background, or the move is laid out frame by frame. Buttons and fields must stay clear of `--stack-inset-bottom`. Put a field that grows in a page that can scroll, with `data-keyboard-field` around it, so that the buttons stay above with it. `page`
+- **B8** iOS's keyboard is clear glass with round corners, on an iPhone with a bar of glass over it: the page's own ground must go on behind both, by something that lays nothing out (a shadow of the page on wide layouts). `page`
 
 ### C. Bringing the field into view
 

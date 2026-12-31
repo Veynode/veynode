@@ -76,7 +76,7 @@ export function TitleBar(props: TitleBarProps) {
     >
       <div
         data-title-line=""
-        className={`${floats ? "grid grid-cols-[1fr_minmax(0,auto)_1fr]" : "flex"} h-(--title-bar) w-full items-center gap-2 pl-(--title-start)`}
+        className={`${floats ? "grid grid-cols-[1fr_minmax(0,auto)_1fr]" : "flex"} h-(--title-bar) items-center gap-2 pl-(--title-start)`}
       >
         {phone && onBack && (
           // Its arrow stands at the line's edge.

@@ -89,6 +89,143 @@
     }
   }
 }
+/* A phone's sides, as its own apps keep them (an iPhone Duo's outer screen: 84px for the camera, the clock and the
+   signal; a notch or an island on a phone on its side): grounds, lines and what scrolls go to the edge of the screen,
+   and what is read or pressed stays inside. Each takes what its own room beside it does not give already, so that
+   where there is no such side nothing moves. A wide screen's list keeps clear itself (ui paper.css), and its sheet is
+   below. `data-safe-box` is for what draws all of itself, such as a page or a picture: it is narrower, on the same ground. */
+@variant max-md {
+  [data-slot="chats-page"][data-floats] > [data-slot="sidebar-footer"] {
+    margin-right: max(0px, var(--stack-inset-right, 0px) - 16px);
+    margin-left: max(0px, var(--stack-inset-left, 0px) - 16px);
+  }
+  /* The row of computers in the list goes to the edges again, and rests inside them. */
+  [data-slot="chats-page"][data-floats] > [data-slot="sidebar-content"] > [data-slot="computers"] {
+    margin-right: calc(-1 * max(0px, var(--stack-inset-right, 0px) - 16px));
+    margin-left: calc(-1 * max(0px, var(--stack-inset-left, 0px) - 16px));
+  }
+  [data-slot="chats-page"][data-floats]:not([data-side]) [data-slot="dock"] > [data-slot="sidebar-menu"] {
+    /* Not the menu's full width, which margins would push out of the screen. */
+    width: auto;
+    /* The capsule has 34px of its own, and ends where the cards of the list do. */
+    margin-right: max(0px, var(--stack-inset-right, 0px) - 16px);
+    margin-left: max(0px, var(--stack-inset-left, 0px) - 16px);
+  }
+  /* A bar below that one. One that begins further in than 8px says so. */
+  [data-top-line] {
+    padding-right: max(8px, var(--stack-inset-right, 0px));
+    padding-left: max(var(--top-line-start, 8px), var(--stack-inset-left, 0px));
+  }
+  /* Its parent has 16px. */
+  [data-slot="lone-sheet"] {
+    padding-right: max(0px, var(--stack-inset-right, 0px) - 16px);
+    padding-left: max(0px, var(--stack-inset-left, 0px) - 16px);
+  }
+  [data-safe-box] {
+    margin-right: var(--stack-inset-right, 0px);
+    margin-left: var(--stack-inset-left, 0px);
+  }
+  /* What stands 12px from the sides by itself. */
+  :is([data-slot="bench"], [data-slot="shell"]) [data-slot="notice"].mx-3 {
+    margin-right: max(12px, var(--stack-inset-right, 0px));
+    margin-left: max(12px, var(--stack-inset-left, 0px));
+  }
+  [data-slot="disk"] :is([data-part="rows"], [data-part="head"], [data-part="foot"]) {
+    margin-right: max(0px, var(--stack-inset-right, 0px) - 8px);
+    margin-left: max(0px, var(--stack-inset-left, 0px) - 8px);
+  }
+  /* Over shell.css, whose paddings these are with no such side. */
+  @media (pointer: coarse) {
+    html [data-slot="shell"] .wterm {
+      padding-right: max(6px, var(--stack-inset-right, 0px));
+      padding-left: max(12px, var(--stack-inset-left, 0px));
+    }
+  }
+}
+/* What is read or pressed on a page keeps clear of a strip at its side, on a phone and on a wide screen's sheet, which
+   goes to that edge of the screen. Nothing moves where there is none. */
+/* Every page of the stack, whose content has 16px of its own. */
+[data-page-scroll],
+[data-slot="chats-page"][data-floats] > [data-slot="sidebar-content"] {
+  padding-right: max(0px, var(--stack-inset-right, 0px) - 16px);
+  padding-left: max(0px, var(--stack-inset-left, 0px) - 16px);
+}
+/* Also on the Overview, which lets its two rows out by its own 16px: they scroll under the strip, and end clear of it.
+   Not where they stand in columns. */
+@container (width < 56rem) {
+  [data-page-scroll] [data-slot="overview"] :is([data-slot="computers"], [data-slot="overview-apps"]) {
+    --row-inset: 16px;
+    margin-right: calc(-1 * max(16px, var(--stack-inset-right, 0px)));
+    margin-left: calc(-1 * max(16px, var(--stack-inset-left, 0px)));
+    padding-right: max(var(--row-inset), var(--stack-inset-right, 0px) - 16px + var(--row-inset));
+    padding-left: max(var(--row-inset), var(--stack-inset-left, 0px) - 16px + var(--row-inset));
+  }
+  [data-page-scroll] [data-slot="overview"] [data-slot="overview-apps"] {
+    --row-inset: 8px; /* its parts have 8px more around them */
+  }
+}
+[data-title-line] {
+  margin-right: max(0px, var(--stack-inset-right, 0px) - 8px);
+  margin-left: max(0px, var(--stack-inset-left, 0px) - 8px);
+}
+/* What a session that is a terminal says over it. */
+[data-slot="notice"].mx-3:has(~ [data-slot="shell"]) {
+  margin-right: max(12px, var(--stack-inset-right, 0px));
+  margin-left: max(12px, var(--stack-inset-left, 0px));
+}
+@variant md {
+  [data-sheet] [data-top-line] {
+    margin-right: max(0px, var(--stack-inset-right, 0px) - 8px);
+  }
+  /* The list keeps the left side free itself, also while it is folded (see `bare` for where there is none). */
+  [data-slot="sidebar-inset"] {
+    --stack-inset-left: 0px;
+  }
+  /* A bench and a screen keep clear of the strip as a whole, wherever they stand, and a page beside a bench is not at
+     that side. */
+  [data-sheet] [data-keeps-clear],
+  [data-sheet] [data-below] {
+    padding-right: var(--stack-inset-right, 0px);
+    > :not([data-covering]) {
+      --stack-inset-right: 0px;
+    }
+  }
+  /* One that fills the window has no list before it, which keeps the left side free. */
+  [data-sheet] [data-keeps-clear]:is([data-full-view], [data-remote-screen="full"]) {
+    padding-left: var(--stack-inset-left, 0px);
+    > * {
+      --stack-inset-left: 0px;
+    }
+  }
+  /* So does a session that is a terminal, whose ground is that of its lines. */
+  [data-sheet] [data-slot="shell"] {
+    padding-right: var(--stack-inset-right, 0px);
+  }
+  /* Its header has 16px of its own, as the rest of a page. */
+  [data-sheet] [data-title-line] {
+    margin-right: max(0px, var(--stack-inset-right, 0px) - 16px);
+  }
+  /* A bench beside a page never takes less than the strip, less the page's own 16px and the line between the two: so the
+     page is as wide with it shut as it is while it slides, and nothing in it jumps as it comes or goes. */
+  @container sheet (width >= 720px) {
+    [data-sheet]:has(> [data-beside]):not(:has([data-only-below], [data-only-tabs])) {
+      > [data-main] {
+        --stack-inset-right: 0px;
+      }
+      > [data-beside] {
+        min-width: max(0px, var(--stack-inset-right, 0px) - 17px);
+      }
+      /* While it slides, what would be seen in the strip is covered. */
+      > [data-beside][data-moves]::after {
+        position: absolute;
+        inset: 0 0 0 auto;
+        width: max(0px, var(--stack-inset-right, 0px) - 17px);
+        background: var(--background);
+        content: "";
+      }
+    }
+  }
+}
 /* Of two beside each other only the first is in the corner where a line begins later. */
 [role="separator"] ~ * {
   --title-start: 0px;
@@ -106,7 +243,7 @@
   &[data-alone] {
     /* What is in it stays under a list that comes over it. */
     isolation: isolate;
-    margin: 0 var(--stack-inset-right, 0px) 0 0;
+    margin: 0;
     border-radius: 0;
     box-shadow: none;
     html[data-window-buttons] & {
@@ -117,12 +254,38 @@
 [data-slot="sidebar-lead"] {
   position: absolute;
   z-index: var(--layer-divider);
-  top: calc(var(--stack-inset-top, 0px) + (var(--title-bar) - 32px) / 2);
+  top: calc(var(--stack-inset-top, 0px) + var(--corner-top, 0px) + (var(--title-bar) - 32px) / 2);
   left: 12px;
   display: flex;
   html[data-window-buttons] :is([data-slot="sidebar"], [data-slot="sidebar-inset"][data-alone]) & {
     left: 78px;
   }
+}
+/* The page ends at the keyboard, which is clear glass with round corners, and on an iPhone has a bar of glass over it: the
+   page's ground goes on behind both, and not the paper. Only a shadow of it, so nothing is laid out for it, and only at
+   rest: on the way the page is as long as the screen. */
+html[data-keyboard]:not([data-keyboard-gliding])
+  [data-split-view]
+  [data-slot="sidebar-wrapper"]
+  > [data-slot="sidebar-inset"] {
+  box-shadow:
+    0 120px 0 var(--background),
+    0 120px 0 1px var(--sheet-edge),
+    0 0 0 1px var(--sheet-edge);
+  /* Without the space around it a line parts it from the list. */
+  html[data-flush] & {
+    box-shadow:
+      0 120px 0 var(--background),
+      -1px 120px 0 var(--border),
+      -1px -1px 0 var(--border);
+  }
+}
+/* It comes and goes at once: the shadow of the whole page is not drawn anew with each frame of the keyboard's way. */
+html:is([data-keyboard], [data-keyboard-gliding])
+  [data-split-view]
+  [data-slot="sidebar-wrapper"]
+  > [data-slot="sidebar-inset"] {
+  transition-property: margin, border-radius;
 }
 /* The line it is in is gone then (see `[data-pane] > header`), and it would lie on the words or the picture. */
 html[data-keyboard-tight] [data-slot="sidebar-inset"] > [data-slot="sidebar-lead"] {
@@ -256,7 +419,7 @@ html[data-keyboard-tight] [data-slot="sidebar-inset"] > [data-slot="sidebar-lead
     /* On Windows the two begin below the window's bar anyway. */
     --sidebar-line: calc(var(--window-top) - var(--window-line) - max(0px, 8px - var(--window-line)));
     [data-slot="sidebar-wrapper"] > [data-slot="sidebar-inset"] {
-      margin: 0 var(--stack-inset-right, 0px) 0 0;
+      margin: 0;
       border-radius: 0;
       /* Left of it, and above it where the window has a bar. */
       box-shadow: -1px -1px 0 var(--border);
@@ -294,9 +457,50 @@ html[data-keyboard-tight] [data-slot="sidebar-inset"] > [data-slot="sidebar-lead
   }
 }
 @variant md {
+  /* A screen with round corners that keeps nothing free at the top, as an iPhone Duo unfolded: what stands in a top
+     corner, the list's first row or the button that folds it, begins 20px lower, and what is on the page beside it with
+     it, which is about the line of the clock. The grounds stay where they are. Such a screen is known by its strip for
+     the camera, at one side only. The corner's radius (55px) is not told to a web page. */
+  /* Said here, inside the stack, which is what says how much a side keeps free. */
+  [data-slot="sidebar-wrapper"],
+  [data-slot="picture-bar"] {
+    --corner-top: max(
+      0px,
+      clamp(
+          0px,
+          (
+              max(
+                  var(--stack-inset-right, 0px) - var(--stack-inset-left, 0px),
+                  var(--stack-inset-left, 0px) - var(--stack-inset-right, 0px)
+                ) -
+                59px
+            ) *
+            20,
+          20px
+        ) -
+        var(--stack-inset-top, 0px)
+    );
+  }
+  [data-slot="sidebar-wrapper"] > [data-slot="sidebar-inset"] {
+    padding-top: var(--corner-top);
+  }
+  /* The button in that corner itself is as far from the side as from the top. */
+  [data-slot="sidebar-wrapper"] {
+    > [data-slot="sidebar"] [data-slot="sidebar-lead"],
+    > [data-slot="sidebar-inset"][data-alone] > [data-slot="sidebar-lead"] {
+      left: calc(12px + var(--corner-top) * 0.75);
+    }
+    > [data-slot="sidebar-inset"][data-alone] {
+      --title-start: calc(36px + var(--corner-top) * 0.75);
+    }
+  }
   /* The list scrolls under them, not behind them. */
   [data-slot="sidebar-inner"] {
-    padding-top: var(--window-line);
+    padding-top: max(var(--window-line), var(--corner-top));
+  }
+  /* Over all of the screen, its buttons in the same corners. */
+  [data-slot="picture-bar"] {
+    padding-top: calc(8px + max(var(--stack-inset-top, 0px), var(--corner-top, 0px)));
   }
 }
 /* What covers all of the window has its bar beside them and on their line, however wide the window is. The middle of
@@ -538,10 +742,11 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
 @custom-variant sideways (@media (pointer: coarse) and (min-width: 560px) and (max-height: 500px) and ((max-device-width: 599px) or (max-device-height: 599px)));
 
 /* A tablet with its keyboard over the lower half: on its side little is left above it. The height is that of the page
-   without the keyboard on an iPad, and of what is left on Android. */
+   without the keyboard on an iPad, and of what is left on Android. An unfolded iPhone tells the size of its outer screen,
+   and is one by the height of its page. */
 @custom-variant low-writing {
   @supports (-webkit-touch-callout: none) {
-    @media (pointer: coarse) and (min-width: 700px) and (max-height: 1000px) and (min-device-width: 600px) and (min-device-height: 600px) {
+    @media (pointer: coarse) and (min-width: 700px) and (max-height: 1000px) and (((min-device-width: 600px) and (min-device-height: 600px)) or (min-height: 600px)) {
       html[data-keyboard=""] & {
         @slot;
       }
@@ -569,6 +774,19 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
     @slot;
   }
 }
+/* On a phone on its side that screen has the page to both edges, black, and its keys and tools keep clear by themselves:
+   none of the room that a bench and a screen have elsewhere (see `data-keeps-clear`). */
+@variant md {
+  @variant sideways {
+    [data-sheet] :is([data-keeps-clear], [data-below]):is([data-remote-screen], :has([data-remote-screen])) {
+      padding-inline: 0;
+      > :not([data-covering]) {
+        --stack-inset-right: inherit;
+        --stack-inset-left: inherit;
+      }
+    }
+  }
+}
 /* What stands before such a box. */
 @custom-variant before-bare {
   @media (pointer: coarse) and (min-width: 560px) and (max-height: 500px) and ((max-device-width: 599px) or (max-device-height: 599px)) {
@@ -591,6 +809,7 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
       margin: 0;
       border-radius: 0;
       box-shadow: none;
+      --stack-inset-left: inherit;
     }
     @variant low-writing {
       margin-block: 0;

@@ -164,4 +164,5 @@ function Found({ session, text, marks }: ListProps & { text: string }) {
   )
 }
 
-const listLook = "min-h-0 flex-1 overflow-y-auto px-2 pb-[calc(var(--stack-inset-bottom,0px)+16px)]"
+const listLook =
+  "min-h-0 flex-1 overflow-y-auto px-2 max-md:pr-[max(8px,var(--stack-inset-right,0px))] max-md:pl-[max(8px,var(--stack-inset-left,0px))] pb-[calc(var(--stack-inset-bottom,0px)+16px)]"

@@ -241,7 +241,7 @@ export function FindInFile({
   useEffect(() => marking.current?.renew(), [at, inLines])
 
   return (
-    <div className="absolute top-2 right-3 w-80 max-w-[calc(100%-24px)] max-md:right-2 max-md:left-2 max-md:w-auto max-md:max-w-none">
+    <div className="absolute top-2 right-3 w-80 max-w-[calc(100%-24px)] max-md:right-[max(8px,var(--stack-inset-right,0px))] max-md:left-2 max-md:w-auto max-md:max-w-none">
       <FindBar
         look="float"
         label="Find in file"

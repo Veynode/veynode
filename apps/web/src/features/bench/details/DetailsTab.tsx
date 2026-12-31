@@ -87,7 +87,7 @@ export function DetailsTab({ session }: { session: Session }) {
     </LongSection>
   )
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-[calc(var(--stack-inset-bottom,0px)+16px)]">
+    <div className="min-h-0 flex-1 overflow-y-auto px-6 max-md:pr-[max(24px,var(--stack-inset-right,0px))] max-md:pl-[max(24px,var(--stack-inset-left,0px))] pb-[calc(var(--stack-inset-bottom,0px)+16px)]">
       {talk.mark}
       {isTroubled && servers}
       {state.goal && (

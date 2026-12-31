@@ -2745,3 +2745,20 @@ html[data-keyboard-tight] [data-slot="transcript-viewport"] {
   color: var(--foreground);
   font-size: var(--text-sm);
 }
+
+/* The talk and what stands under it keep inside the sides of the screen, the same so that they stay one column.
+   Grounds, fades and the scroller go to the edges. */
+[data-slot="chat-compose"],
+[data-slot="transcript-content"],
+[data-slot="talk-skeleton-column"] {
+  padding-right: max(16px, var(--stack-inset-right, 0px));
+  padding-left: max(16px, var(--stack-inset-left, 0px));
+}
+/* Their room comes on top of the column's width, which stays the composer's. */
+[data-slot="transcript-content"],
+[data-slot="talk-skeleton-column"] {
+  max-width: calc(48rem + max(16px, var(--stack-inset-right, 0px)) + max(16px, var(--stack-inset-left, 0px)));
+}
+[data-slot="scroll-to-end"] {
+  inset-inline: var(--stack-inset-left, 0px) var(--stack-inset-right, 0px);
+}

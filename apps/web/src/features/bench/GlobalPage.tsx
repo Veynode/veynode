@@ -93,6 +93,7 @@ export function GlobalPage(fromAbove: FromAbove) {
     <div
       ref={page}
       data-full-view={full.on ? "" : undefined}
+      data-keeps-clear=""
       className="relative flex h-full min-h-0 min-w-0 flex-1 bg-background"
       onClick={links}
     >

@@ -58,6 +58,7 @@ Read this before you add a page, an overlay or a menu, or change this package. T
 - **E5** Do not rely on `window.scrollY` being 0: under Safari's bars the window rests further down. `page`
 - **E6** Whether it is a phone or a wide screen is `useMode()`, in one place for the app, not a width of your own. `page`
 - **E7** Every page reaches all edges of the screen, also what is not in the stack: an error in place of the app, an address no route has, a first frame before the app has started. No strip of another colour at the top or the foot, and no scroll area that ends above the foot: rows go on under the browser's bar, and the last one comes to rest clear of it. In the stack that is done; anything else that fills the window goes in `LonePage`. An MCP App gets the same number as `safeAreaInsets.bottom`. `page`
+- **E8** At the sides grounds, lines and what scrolls go to the edges; what is read or pressed keeps inside `--stack-inset-left` and `-right`, as much as its own room does not give already (app.css, chat styles.css). `PageScroll` does it for a page; what is beside or outside it says `data-title-line`, `data-top-line` or `data-safe-box`. `page`
 
 ### F. Overlays
 

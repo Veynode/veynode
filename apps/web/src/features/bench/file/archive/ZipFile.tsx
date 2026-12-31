@@ -53,10 +53,10 @@ export default function ZipFile({ source, waits, instead }: ZipFileProps) {
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <p className="flex-none border-b px-4 pb-2 text-sm text-muted-foreground tabular-nums">
+      <p className="flex-none border-b px-4 max-md:pr-[max(16px,var(--stack-inset-right,0px))] max-md:pl-[max(16px,var(--stack-inset-left,0px))] pb-2 text-sm text-muted-foreground tabular-nums">
         {files.length.toLocaleString("en")} {files.length === 1 ? "file" : "files"}, {weightOf(root.bytes)} unpacked
       </p>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-[calc(var(--stack-inset-bottom,0px)+16px)]">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 max-md:pr-[max(8px,var(--stack-inset-right,0px))] max-md:pl-[max(8px,var(--stack-inset-left,0px))] pt-1 pb-[calc(var(--stack-inset-bottom,0px)+16px)]">
         <KeptList keptAs={source.key} items={rows} samples={samples} height={(_row, _width, by) => by.row}>
           {({ id, name, depth, folder, open: isOpen, bytes }) => (
             <FileRow

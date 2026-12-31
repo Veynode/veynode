@@ -13,4 +13,5 @@ else if (has("apps")) void import("./scene/apps");
 else if (has("own")) void import("./scene/letters");
 else if (has("desktop")) void import("./scene/remote");
 else if (has("across")) void import("./scene/across");
+else if (has("files")) void import("./scene/files");
 else if (has("theme")) void import("./scene/page");

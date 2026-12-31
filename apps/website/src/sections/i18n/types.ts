@@ -25,8 +25,8 @@ export type LocalizedPageData = {
     outro: string;
     picture?: { shows: string; says: string };
   };
-  /** A picture of the app under the lead, by its name in public/pictures. */
-  picture?: { shows: string; says: string };
+  /** The app with the files of two computers, under the lead. */
+  demo?: { says: string; hint: string; hintSmall: string };
   /** Further lists, after the setup. */
   more?: readonly {
     heading: string;

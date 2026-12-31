@@ -15,6 +15,7 @@ import {
 import { folded, wordsIn } from "@veynode/protocol/search";
 
 import { type Desk, makeDesk } from "./desk";
+import { Disk, diskMethods, DOCUMENTS, entriesOf } from "./disks";
 import { LIGHTHOUSE, SEA, SHANTY } from "./inputs";
 import { recorded as data } from "./recorded";
 import { makeSound } from "./sound";
@@ -67,6 +68,7 @@ const now = Date.now(),
   MIN = 60_000;
 const HOME = "/Users/mara";
 const PROJECT = `${HOME}/code/tidebook`;
+const DOCS = `${HOME}/Documents`;
 const files: Record<string, string> = { ...(data as Any).files };
 let committed: { message: string } | undefined;
 const pages = new Map<string, Promise<string>>();
@@ -181,6 +183,22 @@ for (const key of ["linux", "mini", "mac"] as const) {
   computers[key] = new Computer(key, recorded[key], desks[key]);
 }
 const mac = computers.mac!;
+/** The files of each, by its key. The project is on all of them. */
+const disks = Object.fromEntries(
+  Object.values(computers).map((pc) => [pc.key, new Disk(HOME, (copies) => pc.tell({ event: "copies", copies }))]),
+);
+const diskOf = (key: string) => disks[key]!;
+for (const [key, disk] of Object.entries(disks)) {
+  for (const name of ["Desktop", "Downloads"]) disk.add(HOME, { name, folder: true, changed: now - 90 * MIN });
+  for (const [name, kilobytes, hours] of DOCUMENTS[key] ?? [])
+    disk.add(DOCS, { name, bytes: kilobytes * 1000, changed: now - hours * 60 * MIN });
+  for (const path of Object.keys(files)) {
+    const [name, ...folders] = path.split("/").toReversed();
+    const folder = [PROJECT, ...folders.toReversed()].join("/");
+    disk.add(folder, { name: name!, changed: now - 20 * MIN, text: () => files[path]! });
+  }
+  if (desks[key]!.system === "mac") desks[key]!.mount(disk);
+}
 {
   // The chat in front: what the agent did, and the two phones it tried it on.
   const tide = mac.logs.get("tide")!,
@@ -269,6 +287,7 @@ const mac = computers.mac!;
     entries: [{ tool: a.tool, title: a.title, alone: true }],
   }));
   mac.hello.computers = ["linux", "mini"].map((id) => ({ id, name: computers[id]!.hello.config.name, online: true }));
+  mac.hello.here = "mac";
   mac.hello.webEngines = { found: [{ id: "brave", name: "Brave" }], own: { isInstalled: false, bytes: 121_176_633 } };
 }
 
@@ -653,53 +672,6 @@ const folders: Record<string, Any[]> = {
   src: ["Today.tsx", "next.ts", "page.css", "tides.ts"].map((name) => ({ name })),
 };
 
-/** What else is in the home folder of each computer. */
-const DOCUMENTS: Record<string, [name: string, kilobytes: number, hoursAgo: number][]> = {
-  mac: [
-    ["Budget 2026.xlsx", 48, 30],
-    ["Contract.pdf", 312, 52],
-    ["Harbour photos.zip", 48_200, 74],
-    ["Interview notes.docx", 86, 98],
-    ["Invoice 0412.pdf", 140, 122],
-    ["Readings.csv", 912, 3],
-    ["Tide chart.png", 1_840, 27],
-    ["Trip to Lofoten.md", 6, 5],
-  ],
-  linux: [
-    ["backup.tar.gz", 182_000, 9],
-    ["server notes.md", 4, 28],
-  ],
-  mini: [
-    ["Coast at dawn.jpg", 6_300, 51],
-    ["Interview.mov", 640_000, 20],
-    ["Logo.png", 220, 46],
-    ["Podcast 12.mp3", 38_400, 95],
-    ["Recipes.md", 9, 76],
-    ["Slides.pdf", 5_400, 70],
-  ],
-};
-
-/** What is in a folder of the computer: some documents, the way to the project, and that. */
-const diskIn = (path: string, of: string): Any[] | undefined => {
-  const entry = (name: string, text?: string) =>
-    text === undefined
-      ? { name, folder: true, bytes: 0, changed: now - 90 * MIN }
-      : { name, bytes: text.length, changed: now - 20 * MIN };
-  if (path === HOME) return ["code", "Documents"].map((name) => entry(name));
-  if (path === `${HOME}/Documents`)
-    return (DOCUMENTS[of] ?? []).map(([name, kilobytes, hours]) => ({
-      name,
-      bytes: kilobytes * 1000,
-      changed: now - hours * 60 * MIN,
-    }));
-  if (path === `${HOME}/code`) return [entry("tidebook")];
-  const inside = path === PROJECT ? "" : path.slice(PROJECT.length + 1);
-  if (path !== PROJECT && !path.startsWith(`${PROJECT}/`)) return undefined;
-  return folders[inside]?.map(({ name, folder }) =>
-    entry(name, folder ? undefined : (files[inside ? `${inside}/${name}` : name] ?? "")),
-  );
-};
-
 /** What was said in a chat: an answer comes in pieces. */
 function messagesOf(events: Any[]): { seq: number; at: number; text: string }[] {
   const all: { seq: number; at: number; text: string }[] = [];
@@ -1031,7 +1003,7 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
     setTimeout(() => {
       if (c.screens.has(channel)) message(10, 0, new Uint8Array([1]));
     }, 80);
-    return { system: pc.desk.system, windows: false, displays: [] };
+    return { system: pc.desk.system, windows: false, files: pc.desk.system === "mac", displays: [] };
   },
   "desktop/picture": async (_, pc) => {
     if (!pc.desk) return refuse();
@@ -1049,6 +1021,26 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
     if (text !== undefined) copied.set(pc.key, text);
     return copied.get(pc.key) ?? "bun run import";
   },
+  "desktop/carry": ({ files, at }, pc) => {
+    if (!pc.desk) return false;
+    const nameOf = (path: string) => ({
+      name: path.split("/").at(-1)!,
+      ...(diskOf(pc.key).at(path).folder && { folder: true as const }),
+    });
+    return pc.desk.carry("paths" in files ? { names: files.paths.map(nameOf), ...files } : files, at);
+  },
+  "desktop/let_go": ({ at, copy }, pc) => {
+    if (at) pc.desk?.move(at.x, at.y);
+    const { paths, copies } = pc.desk?.carried() ?? {};
+    const folder = pc.desk?.drop();
+    if (!at || folder === undefined) return { took: false, comes: false };
+    const disk = diskOf(pc.key);
+    if (copy) disk.copy(copy.id, entriesOf(diskOf, copy.from, copy.paths), folder, "both");
+    else if (paths && copies) disk.copy(crypto.randomUUID(), entriesOf(diskOf, pc.key, paths), folder, "both");
+    else if (paths) disk.move(crypto.randomUUID(), paths, folder, "both");
+    return { took: true, comes: copy !== undefined };
+  },
+  "desktop/take": (_, pc) => pc.desk?.take() ?? { paths: [], folders: [] },
   "desktop/windows": () => [],
   "desktop/apps": () => [],
   "agent/named": () => [],
@@ -1160,27 +1152,14 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
           version: "1",
           home: HOME,
           places: [
-            { name: "Documents", path: `${HOME}/Documents` },
+            { name: "Desktop", path: `${HOME}/Desktop` },
+            { name: "Documents", path: DOCS },
+            { name: "Downloads", path: `${HOME}/Downloads` },
             { name: "tidebook", path: PROJECT },
           ],
           disks: [],
         },
-  "disk/list": ({ path, known }, pc) => {
-    const entries = diskIn(path, pc.key) ?? refuse("This folder is not in the example");
-    return known
-      ? new Promise(() => {})
-      : { version: "1", path, parent: path.replace(/\/[^/]*$/, "") || null, entries };
-  },
-  "disk/look": ({ path }) => {
-    const text = files[path.slice(PROJECT.length + 1)] ?? refuse();
-    return { kind: "text", version: "1", text, cut: false };
-  },
-  "disk/find": ({ text }) => ({
-    found: Object.keys(files)
-      .filter((f) => wordsIn(folded(text)).every((w: string) => folded(f.split("/").at(-1)!).includes(w)))
-      .map((f) => ({ path: `${PROJECT}/${f}` })),
-    more: false,
-  }),
+  ...diskMethods(diskOf, refuse),
   "folder/project": () => null,
   "folder/same": () => null,
   "folder/state": () => null,
@@ -1226,6 +1205,29 @@ export const demo = {
     if (mac.sessions.get("tide").status === "idle") void answer(mac, "tide", [{ type: "text", text: words }]);
   },
   bringAcross,
+  /**
+   * The page Tabs has the documents of one computer and the screen of another beside them, whose own documents are in a tab
+   * behind it. Answers with how they lie side by side.
+   */
+  bringFiles: () => {
+    const mini = computers.mini!;
+    const documents = { id: "documents", kind: "disk", path: DOCS };
+    setBench(mac, mac.globalId, [documents]);
+    setBench(mini, mini.globalId, [{ id: "desktop", kind: "desktop" }, documents]);
+    mini.desk!.showFiles();
+    const [own, screen, theirs] = [
+      `${mac.globalId}:documents`,
+      `${mini.globalId}:desktop`,
+      `${mini.globalId}:documents`,
+    ];
+    const parts = [
+      { id: 0, tabs: [own], front: own },
+      { id: 1, tabs: [screen, theirs], front: screen },
+    ];
+    return { layout: { across: true, share: 0.4, parts }, used: 1 };
+  },
+  /** The tab in front of them. On a phone one is seen at a time: the documents. */
+  filesAt: (isAlone: boolean) => (isAlone ? `${mac.globalId}:documents` : `${computers.mini!.globalId}:desktop`),
   /** Whether it has been asked for something there. */
   isAcross: () => mac.sessions.get(ACROSS)?.status !== "idle" || turns.has(ACROSS),
   /** The same, asked by a button of the page. */

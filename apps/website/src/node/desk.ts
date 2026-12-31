@@ -2,6 +2,9 @@
  * The screen of another computer, which can be used: a Mac as macOS draws it, or Ubuntu. Laid out in 1600 × 1000, drawn
  * in 1920 × 1200. The icons and the pictures behind are the systems' own (`/walls/`, see README).
  */
+import type { Disk } from "./disks";
+import { type Carried, makeFinder } from "./finder";
+
 export type Desk = ReturnType<typeof makeDesk>;
 type Win = {
   id: string;
@@ -528,13 +531,35 @@ export function makeDesk(kind: "linux" | "mini" | "mac", onChange: () => void) {
     close: (x, y) => Math.hypot(x - 24, y - 26) < 13,
     mini: (x, y) => Math.hypot(x - 45, y - 26) < 10,
   };
-  const wins = linux ? [term, tide] : [term, notes, tide],
+  /** Where a computer has files: see `mount`. */
+  let finder: ReturnType<typeof makeFinder> | undefined;
+  const filer: Win = {
+    id: "files",
+    app: "Finder",
+    x: 180,
+    y: 96,
+    w: 1090,
+    h: 730,
+    head: 60,
+    r: 24,
+    open: false,
+    draw: (w) => finder?.draw(w, w.head),
+    bar: ({ x, y }, top) => {
+      const ink = top ? "#3c3c40" : "#b4b4b8";
+      lights(x + 28, y + 30, top);
+      text(finder?.title() ?? "", x + 256, y + 39, `700 25px ${UI}`, ink);
+    },
+    wheel: (n) => finder?.wheel(filer, filer.head, n),
+    close: (x, y) => Math.hypot(x - 28, y - 30) < 13,
+    mini: (x, y) => Math.hypot(x - 49, y - 30) < 10,
+  };
+  const wins = linux ? [term, tide] : [term, notes, tide, filer],
     top = () => wins.filter(({ open, gone }) => open && !gone).at(-1);
 
   /** What is in the dock, each with the window it opens. */
   const DOCK: (Win | undefined)[] = Array.from({ length: linux ? 8 : 12 });
   if (linux) [DOCK[0], DOCK[3]] = [tide, term];
-  else [DOCK[2], DOCK[8], DOCK[9]] = [tide, notes, term];
+  else [DOCK[0], DOCK[2], DOCK[8], DOCK[9]] = [filer, tide, notes, term];
   const SIZE = 56,
     STEP = 62,
     WIDE = 13 * STEP + 26;
@@ -665,6 +690,7 @@ export function makeDesk(kind: "linux" | "mini" | "mac", onChange: () => void) {
       c.fillStyle = linux ? "#4d1a3a" : "#22304a";
       c.fillRect(0, 0, 1600, 1000);
     }
+    finder?.drawDesktop();
     for (const w of wins)
       if (w.open && !w.gone?.at) {
         c.save();
@@ -787,6 +813,7 @@ export function makeDesk(kind: "linux" | "mini" | "mac", onChange: () => void) {
         }
     }
     for (const w of wins) if (w.open && w.gone && w.gone.at > 0 && w.gone.at < 1) bend(w, w.gone);
+    finder?.drawCarried();
     if (hasPointer) {
       // As Veynode shows it on a real screen while an agent uses that one.
       const [x, y] = [at.x * 1600, at.y * 1000];
@@ -852,9 +879,37 @@ export function makeDesk(kind: "linux" | "mini" | "mac", onChange: () => void) {
     } else if (w === notes) note = s === "\b" ? note.slice(0, -1) : note + s;
     later();
   };
+  const winAt = (px: number, py: number) =>
+    wins.findLast((w) => w.open && !w.gone && px > w.x && px < w.x + w.w && py > w.y && py < w.y + w.h);
+  const filed = { win: filer, head: filer.head };
+  /** For what is dragged at this place: the window of the Finder, the desktop, or another app. */
+  const under = (px: number, py: number) => {
+    const w = winAt(px, py);
+    return w === filer ? filed : w && null;
+  };
   return {
     canvas,
     wake,
+    mount: (disk: Disk) => {
+      const pens = { on: () => c, box, text, sign };
+      finder = makeFinder(disk, pens, UI, later);
+    },
+    /** The Finder is in front, and nothing else is open. */
+    showFiles: () => {
+      for (const w of wins) w.open = w === filer;
+      wins.splice(wins.indexOf(filer), 1);
+      wins.push(filer);
+      later();
+    },
+    /** Files of another computer or its own are dragged over it. False: it takes none. */
+    carry: (files: Carried, at: { x: number; y: number }): boolean => {
+      finder?.carry(files);
+      finder?.move(under(at.x * 1600, at.y * 1000), { x: at.x * 1600, y: at.y * 1000 });
+      return finder !== undefined;
+    },
+    carried: () => finder?.carried(),
+    drop: () => finder?.drop(),
+    take: () => finder?.take() ?? { paths: [], folders: [] },
     at: () => at,
     isReminded: () => reminded,
     /** The pointer of an agent: that of the person is drawn by the app. */
@@ -888,6 +943,7 @@ export function makeDesk(kind: "linux" | "mini" | "mac", onChange: () => void) {
     move: (x: number, y: number) => {
       at = { x, y };
       if (hasPointer) later();
+      finder?.move(under(x * 1600, y * 1000), { x: x * 1600, y: y * 1000 });
       if (drag) {
         drag.w.x = x * 1600 - drag.dx;
         drag.w.y = Math.max(BAR, y * 1000 - drag.dy);
@@ -898,6 +954,7 @@ export function makeDesk(kind: "linux" | "mini" | "mac", onChange: () => void) {
       at = { x, y };
       if (!down) {
         drag = undefined;
+        finder?.release();
         return;
       }
       if (which !== 1) return;
@@ -928,8 +985,11 @@ export function makeDesk(kind: "linux" | "mini" | "mac", onChange: () => void) {
         if (w) raise(w);
         return;
       }
-      const w = wins.findLast((w) => w.open && !w.gone && px > w.x && px < w.x + w.w && py > w.y && py < w.y + w.h);
-      if (!w) return;
+      const w = winAt(px, py);
+      if (!w) {
+        finder?.press(undefined, { x: px, y: py });
+        return later();
+      }
       if (w.close(px - w.x, py - w.y)) w.open = false;
       else if (w.mini(px - w.x, py - w.y)) {
         raise(w);
@@ -937,6 +997,7 @@ export function makeDesk(kind: "linux" | "mini" | "mac", onChange: () => void) {
       } else {
         raise(w);
         if (py < w.y + w.head) drag = { w, dx: px - w.x, dy: py - w.y };
+        else if (w === filer) finder?.press(filed, { x: px, y: py });
         else w.press?.(px - w.x, py - w.y - w.head);
       }
       later();

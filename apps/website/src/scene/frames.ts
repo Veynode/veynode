@@ -27,18 +27,26 @@ export type Live = {
 
 const isSmall = () => narrow.matches;
 const pathOfKey = (key: string) =>
-  key === "across" ? (isSmall() ? "/s/across" : "/s/across/bench?tab=screen-linux") : PATHS[key]!;
+  key === "across"
+    ? isSmall()
+      ? "/s/across"
+      : "/s/across/bench?tab=screen-linux"
+    : key === "files"
+      ? `/tabs?tab=${encodeURIComponent(demo.filesAt(isSmall()))}`
+      : PATHS[key]!;
 const sizeOf = (id: string, isPhone: boolean): [number, number] =>
   isPhone
     ? [390, 844]
-    : isSmall() && (id === "apps" || id === "across")
+    : isSmall() && (id === "apps" || id === "across" || id === "files")
       ? [390, 640]
       : // Between a phone and a desktop: three computers beside each other, and still to be read.
         isSmall() && id === "overview"
         ? [720, 820]
         : id === "across"
           ? [1440, 790]
-          : [1440, 900];
+          : id === "files"
+            ? [1280, 640]
+            : [1440, 900];
 
 const PATHS: Record<string, string> = {
   publish: "/s/publish",
@@ -61,7 +69,7 @@ const all: Live[] = $$("[data-live]").map((el) => {
     key: (id === "apps" ? "app-" : "") + el.dataset.key,
     el,
     img: $<HTMLImageElement>("img", el),
-    zone: el.closest(".scene,section")!,
+    zone: el.closest(".scene,section,.demo")!,
     isPhone,
     w,
     h,
@@ -185,6 +193,18 @@ const cover = (l: Live) => {
   });
 };
 
+/** How the app was left the last time is not for a page that shows two computers beside each other, nor the other way round. */
+const layOut = (isBeside: boolean) => {
+  try {
+    if (isBeside) localStorage.setItem(SPLITS, JSON.stringify([["global", demo.bringFiles()]]));
+    else localStorage.removeItem(SPLITS);
+    if (isBeside) localStorage.setItem(SIDEBAR, "false");
+    else localStorage.removeItem(SIDEBAR);
+  } catch {}
+};
+const SPLITS = "veynode-demo-bench-splits";
+const SIDEBAR = "veynode-demo-sidebar-open";
+
 function mount(l: Live) {
   if (l.frame || !canRun(l)) return;
   if (l.key === "across") {
@@ -192,6 +212,7 @@ function mount(l: Live) {
     // On the phone the chat stays: there the question to answer is in it.
     demo.onUse = isSmall() ? () => {} : (tab) => appIn(l)?.__go?.(`/s/across/bench?tab=${tab}`);
   }
+  layOut(l.key === "files");
   const frame = (l.frame = document.createElement("iframe"));
   frame.title = l.el.getAttribute("aria-label")!;
   frame.width = String(l.w);

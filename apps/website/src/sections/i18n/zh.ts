@@ -1322,7 +1322,11 @@ export const ZH_PAGES: LocalizedPages = {
       "在浏览器或手机里打开 Mac、Windows、Linux 电脑的文件夹，在电脑之间拖文件，预览、编辑、放进对话。端到端加密，免费开源。",
     headline: "所有电脑的文件，在一个窗口里",
     lead: "在浏览器、桌面应用或手机里打开你每台电脑的文件夹。从一台拖到另一台，文件就复制过去。不用共享文件夹，也不用先传到网盘。",
-    picture: { shows: "files", says: "MacBook 和 Mac mini 的文件夹并排打开" },
+    demo: {
+      says: "MacBook 的文件，旁边是 Mac mini 的屏幕",
+      hint: "可以直接试：在左边的 MacBook 和右边 Mac mini 的屏幕之间拖文件，或者从你自己的电脑拖几个文件进来。这是演示，你的文件不会上传。",
+      hintSmall: "可以直接试：点文件右边的圆圈选中它，再点 Send to…，把它复制到 Mac mini。这是演示。",
+    },
     more: [
       {
         heading: "在电脑之间复制文件",

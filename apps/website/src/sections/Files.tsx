@@ -1,6 +1,6 @@
 import { APP } from "../links";
-import { AppPicture } from "../parts/AppPicture";
 import { FaqList, type FaqItem } from "../parts/FaqList";
+import { FilesDemo } from "../parts/FilesDemo";
 import { LangBar } from "../parts/LangBar";
 import { useText } from "../parts/text";
 
@@ -38,7 +38,11 @@ export function Files() {
         </a>
         <a href="/install">Install</a>
       </div>
-      <AppPicture shows="files" says="Folders of a MacBook and a Mac mini, side by side" />
+      <FilesDemo
+        says="The files of a MacBook beside the screen of a Mac mini"
+        hint="Try it: drag files between the MacBook on the left and the Mac mini's screen on the right, or drop some in from your own computer. This is an example, and your files are not uploaded."
+        hintSmall="Try it: tap the circle beside a file, then Send to…, and copy it to the Mac mini. This is an example."
+      />
 
       <h2>Copy files between computers</h2>
       <ul>

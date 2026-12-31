@@ -1,6 +1,6 @@
 type Props = {
   /** Its name in scene/frames.ts. */
-  id: "bench" | "bench-phone" | "desk" | "overview" | "hand" | "pwa" | "apps" | "across";
+  id: "bench" | "bench-phone" | "desk" | "overview" | "hand" | "pwa" | "apps" | "across" | "files";
   shows: string;
   label: string;
   isPhone?: boolean;

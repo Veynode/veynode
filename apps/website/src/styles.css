@@ -3276,7 +3276,7 @@ footer li a:hover {
   .more {
     grid-template-columns: 1fr 1fr;
   }
-  :is(.desk, #across) .live {
+  :is(.desk, #across, .demo) .live {
     aspect-ratio: 390/640;
   }
   .try span {
@@ -3767,20 +3767,35 @@ main > section > #topic:last-child {
 .shot {
   margin: 0;
 }
-.shot.wide img {
-  width: 100%;
-  height: auto;
-  border-radius: var(--r);
-  box-shadow: 0 0 0 1px var(--edge);
-}
 #topic .act {
   justify-content: flex-start;
   gap: 20px;
 }
-#topic .shot.wide {
-  margin-top: 56px;
+#topic .demo {
+  margin: 56px 0 0;
 }
-.shot figcaption {
+.demo .live {
+  aspect-ratio: 1280/640;
+  border-radius: var(--r);
+  box-shadow: 0 0 0 1px var(--edge);
+}
+.demo figcaption {
+  max-width: 44em;
+  margin-inline: auto;
+}
+.demo .for-small {
+  display: none;
+}
+@media (max-width: 900px) {
+  .demo .for-wide {
+    display: none;
+  }
+  .demo .for-small {
+    display: inline;
+  }
+}
+.shot figcaption,
+.demo figcaption {
   margin-top: 18px;
   font-size: 15px;
   color: var(--soft);

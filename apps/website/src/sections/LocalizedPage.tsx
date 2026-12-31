@@ -3,9 +3,9 @@ import { Fragment } from "react";
 import { APP } from "../links";
 import { Command } from "../parts/Command";
 import { FaqList } from "../parts/FaqList";
+import { FilesDemo } from "../parts/FilesDemo";
 import { LangBar } from "../parts/LangBar";
 import type { Locale, LocalizedSlug } from "../parts/locales";
-import { AppPicture } from "../parts/AppPicture";
 import { PhonePicture } from "../parts/PhonePicture";
 import { Ways } from "../parts/Ways";
 import { Across } from "./Across";
@@ -24,7 +24,7 @@ function Body({ lang, slug, page }: { lang: Locale; slug: LocalizedSlug; page: L
           <a href="/install">{page.cta.installGuide}</a>
         </div>
       )}
-      {page.picture && <AppPicture {...page.picture} />}
+      {page.demo && <FilesDemo {...page.demo} />}
       {page.disclosure && <p className="soft">{page.disclosure}</p>}
       {page.gestures && (
         <>

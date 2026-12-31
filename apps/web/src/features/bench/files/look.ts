@@ -1,40 +1,54 @@
+import type { VirtualListPosition } from "@veynode/virtual-list"
 import { atom, getDefaultStore, useAtom } from "jotai"
-import { useCallback, useMemo } from "react"
+import { useMemo } from "react"
 
-/** How the files of a session are looked at. It outlasts the tab, which is only there while it is in front. */
-type Look = {
-  /** The open folders, by path. */
-  open: ReadonlySet<string>
-  /** The file that is shown, by its path in the folder of the session. */
-  file: string | undefined
-  /** All that were shown, and may have been written in. */
-  seen: ReadonlySet<string>
-  /** What is looked for. */
-  text: string
+import { savedBySession, strings } from "../../../shell/use-saved"
+
+type Tree = { open: string[]; file: string | undefined }
+
+const relative = (path: string) =>
+  !!path && !path.includes("\\") && path.split("/").every((part) => part && part !== "." && part !== "..")
+
+function readTree(saved: unknown): Tree {
+  const { open, file } = (saved ?? {}) as Record<string, unknown>
+  return { open: strings(open).filter(relative), file: typeof file === "string" && relative(file) ? file : undefined }
 }
 
-const FIRST: Look = { open: new Set(), file: undefined, seen: new Set(), text: "" }
+const treeAtom = savedBySession("file-trees", readTree)
+
+/** File rows have a fixed height, so the path and its offset suffice. */
+export const positionAtom = savedBySession("file-positions", (saved): VirtualListPosition | undefined => {
+  const { key, top } = (saved ?? {}) as Record<string, unknown>
+  return typeof key === "string" && typeof top === "number" && Number.isFinite(top) ? { key, top } : undefined
+})
+
+type Look = { open: ReadonlySet<string>; file: string | undefined; text: string; seen: ReadonlySet<string> }
+type Change = Partial<Omit<Look, "seen">>
 const looksAtom = atom<ReadonlyMap<string, Look>>(new Map())
 
-/** The files that were shown there, also while the tab is not in front. */
-export const seenIn = (sessionId: string): ReadonlySet<string> =>
-  (getDefaultStore().get(looksAtom).get(sessionId) ?? FIRST).seen
-
-export function useLook(sessionId: string): [Look, (change: Partial<Omit<Look, "seen">>) => void] {
-  const [look, change] = useAtom(
-    useMemo(
-      () =>
-        atom(
-          (get) => get(looksAtom).get(sessionId) ?? FIRST,
-          (get, set, to: Partial<Omit<Look, "seen">>) => {
-            const all = get(looksAtom)
-            const before = all.get(sessionId) ?? FIRST
-            const seen = to.file === undefined ? before.seen : new Set(before.seen).add(to.file)
-            set(looksAtom, new Map(all).set(sessionId, { ...before, ...to, seen }))
-          },
-        ),
-      [sessionId],
-    ),
+/** Search and the files visited for unsaved edits last only as long as the page. */
+export function lookAtom(sessionId: string) {
+  const tree = treeAtom(sessionId)
+  const current = atom((get): Look => {
+    const visit = get(looksAtom).get(sessionId)
+    if (visit) return visit
+    const { open, file } = get(tree)
+    return { open: new Set(open), file, text: "", seen: new Set(file === undefined ? [] : [file]) }
+  })
+  return atom(
+    (get) => get(current),
+    (get, set, change: Change) => {
+      const before = get(current)
+      const seen = change.file === undefined ? before.seen : new Set(before.seen).add(change.file)
+      const next = { ...before, ...change, seen }
+      set(looksAtom, new Map(get(looksAtom)).set(sessionId, next))
+      if (next.open !== before.open || next.file !== before.file) set(tree, { open: [...next.open], file: next.file })
+    },
   )
-  return [look, useCallback((to) => change(to), [change])]
+}
+
+export const seenIn = (sessionId: string): ReadonlySet<string> => getDefaultStore().get(lookAtom(sessionId)).seen
+
+export function useLook(sessionId: string): [Look, (change: Change) => void] {
+  return useAtom(useMemo(() => lookAtom(sessionId), [sessionId]))
 }

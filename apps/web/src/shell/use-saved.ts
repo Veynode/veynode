@@ -18,6 +18,8 @@ type Preference =
   | "app-microphones"
   | "closed-apps"
   | "float-place"
+  | "file-trees"
+  | "file-positions"
   | "cleared-recent"
   | "theme"
   | "accent"

@@ -1,7 +1,8 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import type { Session } from "@veynode/protocol"
 import { SearchInput } from "@veynode/ui"
-import { heightSample, VirtualList, type VirtualListPosition } from "@veynode/virtual-list"
+import { heightSample, VirtualList } from "@veynode/virtual-list"
+import { useAtom } from "jotai"
 import { type KeyboardEvent, useMemo } from "react"
 
 import { Empty } from "../../../shell/Page"
@@ -12,7 +13,7 @@ import { NotSaved } from "../file/NotSaved"
 import { useGit } from "../use-git"
 import { useHoldFile, WithMenu } from "./hands"
 import { FileRow, STEP } from "./FileRow"
-import { useLook } from "./look"
+import { positionAtom, useLook } from "./look"
 import { type Mark, marksOf, rowsOf, seenFolders } from "./tree"
 
 const NO_MARKS: ReadonlyMap<string, Mark> = new Map()
@@ -29,7 +30,11 @@ export function FileTree({ session }: { session: Session }) {
         <SearchInput label="Find a file" value={text} onChange={(e) => change({ text: e.target.value })} />
       </div>
       <WithMenu session={session}>
-        {wanted ? <Found session={session} text={wanted} marks={marks} /> : <Tree session={session} marks={marks} />}
+        {wanted ? (
+          <Found session={session} text={wanted} marks={marks} />
+        ) : (
+          <Tree key={session.id} session={session} marks={marks} />
+        )}
       </WithMenu>
     </div>
   )
@@ -63,15 +68,13 @@ function walk(e: KeyboardEvent<HTMLElement>) {
 /** All rows are as high as this one. */
 const samples = { row: heightSample(<FileRow path="" name="Sample" />) }
 
-/** Where each tree was left, for as long as this page is there. */
-const left = new Map<string, VirtualListPosition>()
-
 type ListProps = { session: Session; marks: ReadonlyMap<string, Mark> }
 
 function Tree({ session, marks }: ListProps) {
   const { id, cwd } = session
   const holds = useHoldFile(session)
   const [{ open, file }, change] = useLook(id)
+  const [position, setPosition] = useAtom(useMemo(() => positionAtom(id), [id]))
   const folders = useMemo(() => seenFolders(open), [open])
   const { data, isPlaceholderData, error } = useQuery({
     ...listingQuery(id, folders),
@@ -97,8 +100,8 @@ function Tree({ session, marks }: ListProps) {
         items={rows}
         samples={samples}
         height={(_row, _width, by) => by.row}
-        defaultPosition={left.get(id)}
-        onPositionChange={(at) => (at ? left.set(id, at) : left.delete(id))}
+        defaultPosition={position}
+        onPositionChange={setPosition}
       >
         {({ id: path, name, note, ...row }) =>
           note === undefined ? (

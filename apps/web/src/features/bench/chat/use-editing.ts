@@ -1,5 +1,13 @@
 import { NOT_SENT, putBack, type SentActions } from "@veynode/chat"
-import { EDIT_STOPS_SINCE, EDITS_SINCE, isFullChat, type PromptContent, type Session } from "@veynode/protocol"
+import {
+  RESTORE_FILES_SINCE,
+  type Results,
+  EDIT_STOPS_SINCE,
+  EDITS_SINCE,
+  isFullChat,
+  type PromptContent,
+  type Session,
+} from "@veynode/protocol"
 import { atom, getDefaultStore, useAtomValue } from "jotai"
 import { type RefObject, useCallback, useMemo } from "react"
 
@@ -12,10 +20,14 @@ import { backToComposer } from "./finding"
 /** The message of each chat that is being changed, by its entry in the log. The page of a chat may go meanwhile. */
 export const editingAtom = atom<ReadonlyMap<string, number>>(new Map())
 
-/** A changed message that waits for the person's yes, as sending it stops what runs in the background. */
-export const stoppingAtom = atom<{ sessionId: string; seq: number; prompt: PromptContent[]; titles: string[] } | null>(
-  null,
-)
+/** A changed message that waits for the person's yes, before stopping background work or restoring files. */
+export const stoppingAtom = atom<{
+  sessionId: string
+  seq: number
+  prompt: PromptContent[]
+  titles: string[]
+  preview: Results["session/restore_preview"]
+} | null>(null)
 
 /** The message of that chat is not being changed any more, and what was in the composer for it goes. */
 export function endEditing(sessionId: string, seq?: number): void {
@@ -86,9 +98,12 @@ export function useEditing(session: Session, composer: RefObject<HTMLElement | n
     editing,
     onSend: async (seq: number, prompt: PromptContent[]) => {
       if (view.protocol >= EDIT_STOPS_SINCE) {
-        const titles = await there.request("session/edit_stops", { sessionId, seq })
-        if (titles.length > 0) {
-          getDefaultStore().set(stoppingAtom, { sessionId, seq, prompt, titles })
+        const [titles, preview] = await Promise.all([
+          there.request("session/edit_stops", { sessionId, seq }),
+          view.protocol >= RESTORE_FILES_SINCE ? there.request("session/restore_preview", { sessionId, seq }) : null,
+        ])
+        if (titles.length > 0 || preview) {
+          getDefaultStore().set(stoppingAtom, { sessionId, seq, prompt, titles, preview })
           navigator.openOverlay("edit-stops", { param: sessionId })
           // It stays in the composer: the dialog sends it, or nothing does.
           throw NOT_SENT

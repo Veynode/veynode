@@ -132,11 +132,17 @@ async function git(cwd: string, args: string[], input = ""): Promise<string[] | 
   return said?.code === 0 || said?.code === 1 ? said.out.split("\0").filter(Boolean) : undefined;
 }
 
+export async function projectPaths(root: string): Promise<string[] | undefined> {
+  return repositoryOf(root)
+    ? await git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
+    : undefined;
+}
+
 /** The files in a folder with all of these words in their path. */
 export async function findFiles(root: string, text: string): Promise<FoundFiles> {
   const at = await realpath(root);
   const words = plain(text).split(/\s+/).filter(Boolean);
-  const known = repositoryOf(at) && (await git(at, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]));
+  const known = await projectPaths(at);
   const { paths, cut } = known ? { paths: known, cut: false } : await walk(at);
   const found = paths
     .flatMap((path) => {

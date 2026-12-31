@@ -122,6 +122,7 @@ import {
   wasKilled,
   wouldFailToo,
 } from "./failures";
+import { Checkpoints } from "./checkpoints";
 import { backTo, cursorBefore, type Replay } from "./going-back";
 import { handoff, LEFT_OUT, transcriptOf } from "./handoff";
 import { lastMessage, lastWords } from "./last-words";
@@ -938,6 +939,19 @@ export class AgentSession extends BaseSession implements Correspondent {
     });
   }
 
+  #checkpoints: Checkpoints | undefined;
+  get checkpoints(): Checkpoints {
+    return (this.#checkpoints ??= new Checkpoints({
+      path: this.store.logOf(this.session.id) + ".checkpoints",
+      anchor: () => {
+        const log = this.events;
+        const last = log.last(["prompt"]);
+        const event = last === undefined ? undefined : log.at(last);
+        return event?.type === "prompt" ? JSON.stringify([event.seq, event.at, event.id]) : "";
+      },
+    }));
+  }
+
   /** What runs in the background since before that prompt, and would end if it were changed. */
   editStops(seq: number): string[] {
     return this.#background.begunBefore(this.#sentAt(seq).time).map(({ title }) => title);
@@ -945,9 +959,9 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /**
    * Sends this in the place of a prompt, as if nothing had come of that: what runs in the background since then ends with
-   * the agent's process. What the agent did to files stays. What ran before ends too, but only if `stops` says so.
+   * the agent's process. Files stay unless a preview was accepted. What ran before ends too, but only if `stops` says so.
    */
-  edit(seq: number, content: PromptContent[], id: string, stops = false): void {
+  edit(seq: number, content: PromptContent[], id: string, stops = false, restore?: string): void {
     if (this.hasHeard(id)) return;
     if (this.#parent) throw new Error("What was said in a side chat cannot be changed");
     const { at, time } = this.#sentAt(seq);
@@ -958,6 +972,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (this.#queue.length > 0) throw new Error("Something else waits to be sent. Take it back first.");
     // First: if a file is not there, nothing has changed.
     const kept = this.#kept(content);
+    this.checkpoints.cut(this.session.cwd, seq, restore);
     this.#questions.drop("agent", "app", "takeover", "secret", "server");
     this.#disconnect();
     if (this.record.agentSessionId) this.#originMoved(this.record.agentSessionId);
@@ -1130,6 +1145,7 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** `twins`: undefined when it cannot go back to any, from how its folder is. */
   arrived(move: string, twins: Record<string, Twin> | undefined): void {
+    this.#checkpoints = undefined;
     this.record.arrivals = [...(this.record.arrivals ?? []), move].slice(-MOST_ARRIVALS);
     this.#setTwins(twins);
   }
@@ -2234,6 +2250,8 @@ export class AgentSession extends BaseSession implements Correspondent {
       failed = { error };
     }
     const start = this.events.length;
+    // Read the saved history against the previous prompt before appending a new one.
+    const checkpoints = !this.session.noFolder && !this.#parent ? this.checkpoints : undefined;
     const next = this.events.seq + 1;
     for (const [i, prompt] of prompts.entries())
       this.log({
@@ -2262,6 +2280,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.tellWords();
     return await this.#endOf(async (uses) => {
       if (failed) throw failed.error;
+      if (checkpoints) await checkpoints.begin(this.session.cwd, next);
       await this.#renewEnvironment();
       await this.#hearOfNamed(content);
       // Behind the person's words: a command of the agent's is only one at the start.
@@ -2325,7 +2344,11 @@ export class AgentSession extends BaseSession implements Correspondent {
     let connection: AgentConnection | undefined;
     const kills = oomKills();
     try {
-      const { stopReason, _meta } = await ask((now) => (connection = now));
+      // A client can move the chat as soon as it hears turn_end. Finish reading the project first.
+      const { stopReason, _meta } = await ask((now) => (connection = now)).finally(() => {
+        clearTimeout(this.#overdue);
+        return this.#checkpoints?.finish();
+      });
       const failure = this.#cancelled ? undefined : failureIn(_meta, this.#program.name, this.#retrying);
       isAnew = goesAnew();
       if (isAnew || (failure && isUnanswered(this.events, this.#askedAt))) putBack();
@@ -2345,7 +2368,6 @@ export class AgentSession extends BaseSession implements Correspondent {
       if (isAnew) return this.#content;
       this.#endGoal(this.#cancelled ? "stopped" : "failed");
     } finally {
-      clearTimeout(this.#overdue);
       this.#setRetrying(null);
       this.#questions.drop("agent");
       if (!isAnew) this.#setStatus(this.#questions.isOpen ? "waiting" : this.#ownTurns > 0 ? "running" : "idle");

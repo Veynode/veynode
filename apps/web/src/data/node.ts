@@ -11,6 +11,7 @@ import {
   NOT_OPEN,
   PAUSES_SINCE,
   PROMPT_IDS_SINCE,
+  RESTORE_FILES_SINCE,
   type PromptContent,
   type Results,
   type Session,
@@ -429,9 +430,20 @@ export class NodeStore {
   }
 
   /** Sends this in the place of a prompt. Done when what came of that one is gone here, too. */
-  async edit(sessionId: string, seq: number, prompt: PromptContent[], stops?: boolean): Promise<void> {
+  async edit(
+    sessionId: string,
+    seq: number,
+    prompt: PromptContent[],
+    stops?: boolean,
+    restore?: string,
+  ): Promise<void> {
     const id = madeId()
-    await this.#surely(() => this.request("session/edit", { sessionId, seq, prompt, id, stops }), AWAY_MS)
+    await this.#surely(() => {
+      // A reconnect after preview can reach an older node that ignores the restore field.
+      if (restore && this.#known.protocol < RESTORE_FILES_SINCE)
+        throw new Error("This node cannot restore files. Edit the message again.")
+      return this.request("session/edit", { sessionId, seq, prompt, id, stops, restore })
+    }, AWAY_MS)
     await this.#sessions?.afterCut(sessionId)
   }
 

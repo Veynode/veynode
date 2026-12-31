@@ -328,7 +328,13 @@ const Heard = memo(function Heard({
       return item.kind === "text" && !(running && item === last) ? [{ id: item.id, text: item.text }] : []
     })
   const asked = asks ? askedIn(asks) : ""
-  const status = asks ? `Needs your answer: ${asked}` : running ? "Working" : seq > opened ? "Done" : ""
+  const status = asks
+    ? `Needs your answer: ${asked}`
+    : running
+      ? "Working"
+      : seq > opened && last?.kind !== "notice"
+        ? "Done"
+        : ""
   return <Spoken status={status} news={news} />
 })
 

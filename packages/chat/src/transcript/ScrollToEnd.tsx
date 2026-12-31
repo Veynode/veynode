@@ -27,6 +27,7 @@ export function ScrollToEnd({ shown, news, completed, asks, onClick }: ScrollToE
   // At the end nothing is missed any more, but it keeps its words until it is gone.
   const [said, setSaid] = useState(shown ? words : undefined)
   if (shown && said !== words) setSaid(words)
+  if (!shown && !asks && said === ASKS) setSaid(undefined)
   useWidthGlide(button, said)
   const Icon = said === ASKS ? MessageCircleQuestionMarkIcon : ArrowDownIcon
   return (

@@ -3,9 +3,9 @@ import type { Faq } from "./parts/FaqList";
 import { alternatesFor, LOCALE_INFO, type Locale, type LocalizedSlug } from "./parts/locales";
 import { TEXTS } from "./parts/text";
 
-const TITLE = "Veynode: remote desktop, Claude Code and Codex in one place";
+const TITLE = "Veynode: all your computers in one place, with Claude Code and Codex";
 const DESCRIPTION =
-  "A free, open-source workspace for all your computers: the remote desktop, terminals and files of your Mac, Windows and Linux machines, and Claude Code and Codex running on them, from your phone or any browser.";
+  "One workspace for all your Mac, Windows and Linux computers. Follow and take over Claude Code, Codex and other coding agents from your phone or any browser, and use each computer's desktop, terminals and files. Free, open source and end-to-end encrypted.";
 /** Search engines take us for others with nearly the same name. */
 const NOT_THEM =
   "The open-source app for coding agents at veynode.com. Not veynode.app, a hosting service for client websites, and not Veynod.";
@@ -71,9 +71,9 @@ const ABOUT = {
   ],
 };
 
-const ZH_TITLE = "Veynode：远程桌面和多设备工作台，支持 Claude Code 与 Codex";
+const ZH_TITLE = "Veynode：多台电脑统一管理，Claude Code 和 Codex 随处可用";
 const ZH_DESCRIPTION =
-  "Veynode 是免费开源的多设备工作台。用手机或浏览器打开 Mac、Windows 和 Linux 电脑的远程桌面、终端和文件，也能使用在这些电脑上运行的 Claude Code、Codex 等编程 Agent。全程端到端加密。";
+  "把你的 Mac、Windows 和 Linux 电脑放进同一个工作台。用手机或任何浏览器，查看和接手电脑上的 Claude Code、Codex 等编程 Agent，也能用远程桌面、终端和文件。免费开源，全程端到端加密。";
 const ZH_ABOUT = {
   "@context": "https://schema.org",
   "@graph": [

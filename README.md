@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <b>Run Claude Code, Codex, OpenCode and Antigravity on all your computers, with the plans you have.<br>Open their desktops, terminals and files, and take over from any browser or your phone.</b>
+  <b>All your computers in one workspace.<br>Run Claude Code, Codex, OpenCode and Antigravity on them with the plans you have, and use their desktops, terminals and files from any browser or your phone.</b>
 </p>
 
 <p align="center">
@@ -27,6 +27,10 @@
     <img src="https://raw.githubusercontent.com/Veynode/veynode/main/.github/readme/hero-light.webp" width="100%" alt="Veynode on a computer and on a phone, one after another: three computers in one list, the web page an agent builds, its changes in Git, a Linux desktop and an iPhone simulator, and a 3D scene in an MCP App">
   </picture>
 </p>
+
+## All your computers in one place
+
+Your laptop, the Linux box and the Mac mini are in one list, with the chats of all of them. Open a desktop, a terminal or a folder on any of them, and drag files from one computer to another. The code and the sign-ins stay where they are.
 
 ## Take over at any time
 
@@ -65,7 +69,6 @@ Not only the chats: [the screen of your Mac, Windows or Linux computer](https://
 
 ## And the rest of your work
 
-- **All your computers in one list**, with the chats of all of them. The code and the sign-ins stay where they are.
 - **Point and say**: open `localhost` beside the chat, tap what is wrong and say what to change.
 - **Git and terminals** beside every chat. The terminals go on when you close the page.
 - **Agents with agents**: let Claude Code give work to Codex, or the other way round.

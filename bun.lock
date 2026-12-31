@@ -15,7 +15,7 @@
     },
     "apps/git": {
       "name": "@veynode/git",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "dependencies": {
         "@modelcontextprotocol/server": "2.6.0",
         "@veynode/ui": "workspace:*",
@@ -38,7 +38,7 @@
     },
     "apps/node": {
       "name": "@veynode/node",
-      "version": "0.2.14",
+      "version": "0.2.15",
       "dependencies": {
         "@agentclientprotocol/claude-agent-acp": "0.120.1",
         "@agentclientprotocol/codex-acp": "2.18.0",
@@ -157,7 +157,7 @@
     },
     "packages/keyboard": {
       "name": "@veynode/keyboard",
-      "version": "0.1.1",
+      "version": "0.2.0",
       "devDependencies": {
         "@happy-dom/global-registrator": "^21.0.4",
         "@types/react": "^19.2.0",

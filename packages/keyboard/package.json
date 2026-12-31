@@ -1,6 +1,6 @@
 {
   "name": "@veynode/keyboard",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Makes a web page behave like a native app around the phone's on-screen keyboard: the page ends above it and moves with it, the field stays in view, a chat stays at its end. iOS Safari, home-screen apps and Android. No framework needed, with a React hook.",

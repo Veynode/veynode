@@ -2,6 +2,41 @@
 
 What changed for those who use Veynode, newest version first. What came before 0.2.14 is on [the releases page](https://github.com/Veynode/veynode/releases).
 
+## 0.2.15
+
+Your computers update themselves. Some new things work only once the computer they run on has 0.2.15.
+
+### New
+
+- iPhone Duo has its own layout, folded and open. Pages reach the edges, and text and buttons keep clear of the camera. Open and upright, a remote desktop has the screen above and a trackpad below.
+- You can type the password of a locked Mac or Windows PC from the remote desktop. On Windows, turn it on in Settings first. The version from the Microsoft Store does not have it.
+- The list of chats shows what each chat is doing, with the branch and pull request it worked on. Pull requests need GitHub's `gh` on that computer.
+- Git shows the pull request of a branch and its checks. You can open one, ask the agent to fix what failed, and merge. This also uses `gh`.
+- A subagent's whole run opens in a tab beside the chat, live while it works.
+- Background tasks show their details and last output. Servers that an agent left running are listed too, and you can open or stop them.
+- Files can open a file with an app on its computer, compress and extract, keep favorite folders, and show the Trash, where you can put things back.
+- HTML files have a preview, and Mermaid diagrams are drawn in chats and Markdown.
+- In the desktop app, drag a tab to another window, or let it go outside to open a new one.
+- Files can be dragged into apps on a Windows or Linux remote screen, as on a Mac.
+- An App can save the file it was opened with.
+- An empty session is now called a space. Its chats open in tabs, and you can give it a name and icon at the start.
+- Search, Overview and Settings are at the top of the sidebar, and the sidebar can be hidden completely.
+- An agent's questions come one at a time, in tabs.
+- A chat takes its draft and pin along to another computer.
+- Computer icons can show the Mac model, and you choose shape and color separately (#12, thank you).
+
+### Fixed
+
+- On iPhone, the message field rises together with the keyboard.
+- On phones, the file editor stays still when you tap into it, and the caret lands where you tapped.
+- Sending an edited message works while something runs in the background. Veynode asks before it stops it.
+- Large downloads from another computer no longer slow down chat and typing. An interrupted update continues where it stopped.
+- An answer you give an agent while the connection is lost is sent once it is back.
+- Dragging files out of Files works on Mac and Windows.
+- The chat no longer jumps when you answer a card or a diagram appears.
+- A computer stays awake for ten minutes after you used it from another device.
+- Clicks respond faster in long lists and chats.
+
 ## 0.2.14
 
 Your computers update themselves. Some new things work only once the computer they run on has 0.2.14.

@@ -85,6 +85,9 @@ export const ownEnvironment = (): Record<string, string | undefined> =>
  */
 export const plainPath = (path: string, windows = isWindows): string => (windows ? path.replaceAll("\\", "/") : path);
 
+/** Back again, for what only takes it as the system writes it, such as the Windows shell. */
+export const systemPath = (path: string, windows = isWindows): string => (windows ? path.replaceAll("/", "\\") : path);
+
 /** Of Windows itself: Git brings others of the same name, which know no `C:`. */
 export const ofWindows = (name: string) => join(process.env.SystemRoot ?? "C:\\Windows", "System32", name);
 

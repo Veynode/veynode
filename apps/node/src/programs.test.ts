@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { codeOf, ended, keepPrivate, ofWindows } from "./programs";
+import { codeOf, ended, keepPrivate, ofWindows, systemPath } from "./programs";
 
 afterEach(() => {
   jest.useRealTimers();
@@ -66,3 +66,8 @@ test.skipIf(process.platform !== "win32")(
     }
   },
 );
+
+test("a path of the page is written as Windows does before its shell gets it", () => {
+  expect(systemPath("C:/Users/dev/a b.txt", true)).toBe("C:\\Users\\dev\\a b.txt");
+  expect(systemPath("/home/dev/a\\b", false)).toBe("/home/dev/a\\b");
+});

@@ -1,6 +1,8 @@
 import type { DesktopHeld } from "@veynode/protocol";
 import { dirname } from "node:path";
 
+import { systemPath } from "../programs";
+
 /** The engine has moved the pointer there by then. */
 const POINTS_MS = 80;
 const READY_MS = 5_000;
@@ -112,7 +114,10 @@ class Dragging {
 
   begin(files: Carried): this {
     this.#count = "names" in files ? files.names.length : 0;
-    this.write(JSON.stringify(files));
+    // The shell of Windows makes nothing of a path with `/`, and the drag is refused.
+    this.write(
+      JSON.stringify("paths" in files ? { ...files, paths: files.paths.map((path) => systemPath(path)) } : files),
+    );
     return this;
   }
 

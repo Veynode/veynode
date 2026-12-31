@@ -267,7 +267,7 @@ async function addWindow(url: string, { isMaximized, ...place }: Partial<WindowP
   });
   if (IS_MAC) {
     // In full screen there is nothing but the wallpaper behind, and Electron holds a picture as large as the display
-    // for as long as there is glass: 112 MB on a 5K one (electron/electron#56491).
+    // for as long as there is glass: 225 MB on a 5K one (electron/electron#56491).
     const setGlass = (isThere: boolean) => {
       opened.setVibrancy(isThere ? "hud" : null);
       const solid = nativeTheme.shouldUseDarkColors ? PAPER.dark : PAPER.light;

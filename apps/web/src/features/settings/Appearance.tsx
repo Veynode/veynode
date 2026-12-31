@@ -17,7 +17,6 @@ import {
   KeyboardIcon,
   MonitorIcon,
   MoonIcon,
-  PaintBucketIcon,
   PaletteIcon,
   PanelLeftIcon,
   SunIcon,
@@ -26,17 +25,7 @@ import {
 import { useNode } from "../../data/node"
 import { useAppNavigator } from "../../navigation"
 import { installWay, isIos } from "../../shell/install"
-import {
-  type Accent,
-  accentAtom,
-  accents,
-  pageSpaceAtom,
-  type Palette,
-  paletteAtom,
-  palettes,
-  type Theme,
-  themeAtom,
-} from "../../shell/theme"
+import { type Accent, accentAtom, accents, pageSpaceAtom, type Theme, themeAtom } from "../../shell/theme"
 import { EditorRows } from "./EditorRows"
 import { Row, Rows } from "./Rows"
 import { TerminalRows } from "./TerminalRows"
@@ -47,7 +36,7 @@ const themes = [
   { theme: "dark", name: "Dark", icon: MoonIcon },
 ] as const
 
-const nameOf = (colour: Accent | Palette) => colour.charAt(0).toUpperCase() + colour.slice(1)
+const nameOf = (accent: Accent) => accent.charAt(0).toUpperCase() + accent.slice(1)
 
 /** How Veynode looks in this browser, and its files and terminals everywhere. */
 export function Appearance() {
@@ -55,7 +44,6 @@ export function Appearance() {
   const { status, protocol } = useNode()
   const [chosenTheme, setTheme] = useAtom(themeAtom)
   const [chosenAccent, setAccent] = useAtom(accentAtom)
-  const [chosenPalette, setPalette] = useAtom(paletteAtom)
   const [pageSpace, setPageSpace] = useAtom(pageSpaceAtom)
   return (
     <div className="flex flex-col gap-4">
@@ -79,24 +67,6 @@ export function Appearance() {
         </Rows>
       </RadioGroup>
       <Rows>
-        <Row icon={<PaintBucketIcon />} name="Background">
-          <RadioGroup
-            aria-label="Background"
-            className="flex w-auto gap-2.5"
-            value={chosenPalette}
-            onValueChange={(palette: Palette) => setPalette(palette)}
-          >
-            {palettes.map((palette) => (
-              <RadioGroupItem
-                key={palette}
-                value={palette}
-                data-swatch={palette}
-                aria-label={nameOf(palette)}
-                title={nameOf(palette)}
-              />
-            ))}
-          </RadioGroup>
-        </Row>
         <Row icon={<PaletteIcon />} name="Color">
           <RadioGroup
             aria-label="Color"

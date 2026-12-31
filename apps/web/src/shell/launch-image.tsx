@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client"
 
 import { Logo } from "./Logo"
 import { SPLASH_LOGO } from "./Splash"
-import { type Palette, PAPERS } from "./theme"
+import { PAPER } from "./theme"
 
 /** The logo as a picture. */
 async function drawLogo(): Promise<HTMLImageElement> {
@@ -27,8 +27,7 @@ export async function offerLaunchImages(): Promise<void> {
   const logo = await drawLogo()
   const canvas = document.createElement("canvas")
   const context = canvas.getContext("2d")!
-  const { classList, dataset } = document.documentElement
-  const paper = PAPERS[(dataset.palette ?? "grey") as Palette][classList.contains("dark") ? "dark" : "light"]
+  const paper = PAPER[document.documentElement.classList.contains("dark") ? "dark" : "light"]
   // iOS gives the screen as it is held upright, however it is held.
   const short = Math.min(screen.width, screen.height)
   const long = Math.max(screen.width, screen.height)

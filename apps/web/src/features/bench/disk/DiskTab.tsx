@@ -210,6 +210,7 @@ export function DiskTab({ session, tab }: { session: Session; tab: Tab<"disk"> }
       data-floats={phone ? "" : undefined}
     >
       <Places
+        tab={key}
         at={place && { on: placeKey(place), path }}
         project={projectOf(session, own)}
         onGo={go}

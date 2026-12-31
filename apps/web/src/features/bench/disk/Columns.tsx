@@ -1,15 +1,15 @@
 import type { DiskEntry } from "@veynode/protocol"
-import { useAtom } from "jotai"
 import { type CSSProperties, Fragment, type PointerEvent, type Ref, useLayoutEffect, useRef, useState } from "react"
 
 import { Disconnected } from "../../../data/link"
-import type { Place } from "../../../data/nodes"
+import { type Place, placeKey } from "../../../data/nodes"
 import { NOTHING } from "./chosen"
 import { dropsAt } from "./held"
 import type { Hands, ViewHandle } from "./Item"
 import { Facts, Preview, Several } from "./Preview"
 import { DiskRows } from "./Rows"
-import { COLUMN, columnAtom, useShown } from "./shown"
+import { COLUMN } from "./layout"
+import { useLayout, useShown } from "./shown"
 import { childOf } from "./where"
 
 type HandsOf = (folder: string, entries: DiskEntry[], chosen: Hands["chosen"]) => Hands
@@ -33,9 +33,14 @@ export function DiskColumns({
   handsOf: HandsOf
 }) {
   const box = useRef<HTMLDivElement>(null)
-  const [usual, setUsual] = useAtom(columnAtom)
-  /** Those that the person has made wider or narrower by themselves. */
-  const [own, setOwn] = useState<Partial<Record<string, number>>>({})
+  const [{ column, widths }, setLayout] = useLayout()
+  // Draw while dragging, write to storage once on release.
+  const [drag, setDrag] = useState<{ key: string; width: number; all: boolean }>()
+  const usual = drag?.all ? drag.width : column
+  const widthAt = (folder: string) => {
+    const key = JSON.stringify([placeKey(place), folder])
+    return drag?.all ? undefined : drag?.key === key ? drag.width : widths[key]
+  }
   const path = way.at(-1)!
   const { entries } = useShown(place, path)
   const only = chosen.names.length === 1 ? entries.find(({ name }) => name === chosen.names[0]) : undefined
@@ -70,20 +75,20 @@ export function DiskColumns({
               chosen={isLast ? chosen : undefined}
               next={next}
               handsOf={handsOf}
-              wide={own[folder]}
+              wide={widthAt(folder)}
             />
             <Edge
-              onWide={(to, isAll) => {
-                if (isAll) {
-                  setOwn({})
-                  setUsual(to)
-                } else setOwn((all) => ({ ...all, [folder]: to }))
+              onWide={(width, all, done) => {
+                const key = JSON.stringify([placeKey(place), folder])
+                if (!done) return setDrag({ key, width, all })
+                setDrag(undefined)
+                setLayout(all ? { column: width, widths: {} } : { widths: { ...widths, [key]: width } })
               }}
             />
           </Fragment>
         )
       })}
-      {only?.folder && <Column key={inside} place={place} folder={inside!} handsOf={handsOf} />}
+      {only?.folder && <Column key={inside} place={place} folder={inside!} wide={widthAt(inside!)} handsOf={handsOf} />}
       {isSeveral && (
         <div data-part="column" data-look="">
           <Several entries={several} />
@@ -163,20 +168,29 @@ function fitting(column: Element): number {
 const within = (wide: number) => Math.min(COLUMN.most, Math.max(COLUMN.least, wide))
 
 /** At the end of a column, to make it wider or narrower: with Alt all of them. Twice makes room for its names. */
-const Edge = ({ onWide }: { onWide: (to: number, isAll: boolean) => void }) => (
-  <div
-    data-part="edge"
-    // It is no press beside the files, which would let go of what is chosen.
-    onClick={(e) => e.stopPropagation()}
-    onDoubleClick={(e) => onWide(within(fitting(e.currentTarget.previousElementSibling!)), e.altKey)}
-    onPointerDown={(e: PointerEvent<HTMLDivElement>) => {
-      e.stopPropagation()
-      e.currentTarget.setPointerCapture(e.pointerId)
-      e.currentTarget.dataset.from = String(e.currentTarget.previousElementSibling!.clientWidth + 1 - e.clientX)
-    }}
-    onPointerMove={(e) => {
-      if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
-      onWide(within(Number(e.currentTarget.dataset.from) + e.clientX), e.altKey)
-    }}
-  />
-)
+function Edge({ onWide }: { onWide: (to: number, isAll: boolean, done: boolean) => void }) {
+  const last = useRef<{ width: number; all: boolean }>(undefined)
+  return (
+    <div
+      data-part="edge"
+      // It is no press beside the files, which would let go of what is chosen.
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => onWide(within(fitting(e.currentTarget.previousElementSibling!)), e.altKey, true)}
+      onPointerDown={(e: PointerEvent<HTMLDivElement>) => {
+        e.stopPropagation()
+        e.currentTarget.setPointerCapture(e.pointerId)
+        e.currentTarget.dataset.from = String(e.currentTarget.previousElementSibling!.clientWidth + 1 - e.clientX)
+      }}
+      onPointerMove={(e) => {
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+        const width = within(Number(e.currentTarget.dataset.from) + e.clientX)
+        last.current = { width, all: e.altKey }
+        onWide(width, e.altKey, false)
+      }}
+      onLostPointerCapture={() => {
+        if (last.current) onWide(last.current.width, last.current.all, true)
+        last.current = undefined
+      }}
+    />
+  )
+}

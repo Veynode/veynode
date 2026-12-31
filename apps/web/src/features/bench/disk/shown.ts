@@ -5,7 +5,6 @@ import { use, useMemo } from "react"
 import { type Place, placeKey } from "../../../data/nodes"
 import { useFollowed } from "../queries"
 import { diskQuery } from "./queries"
-import { savedAtom } from "../../../shell/use-saved"
 import { layoutAtom } from "./layout"
 import { DiskTabContext } from "./OpenPicture"
 import { parentOf, rowsOf, shownOf } from "./where"
@@ -15,18 +14,6 @@ export function useLayout(tab?: string) {
   const around = use(DiskTabContext)
   return useAtom(layoutAtom(tab ?? around))
 }
-
-/** How wide a column is, in px, and how narrow and wide it may be made. */
-export const COLUMN = { usual: 220, least: 140, most: 640 }
-export const columnAtom = savedAtom("disk-column", (saved) =>
-  typeof saved === "number" ? Math.min(COLUMN.most, Math.max(COLUMN.least, saved)) : COLUMN.usual,
-)
-
-/** The same for the places beside the folder, which keeps `rest` for itself. */
-export const PLACES = { usual: 216, least: 160, most: 400, rest: 400 }
-export const placesWideAtom = savedAtom("disk-places", (saved) =>
-  typeof saved === "number" ? Math.min(PLACES.most, Math.max(PLACES.least, saved)) : PLACES.usual,
-)
 
 /** The folders that are opened in place in a list, in each tab, for as long as the page is there. */
 export const openedAtom = atom<ReadonlySet<string>>(new Set<string>())

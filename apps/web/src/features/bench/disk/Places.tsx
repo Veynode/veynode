@@ -36,7 +36,8 @@ import { useFollowed } from "../queries"
 import { dropsAt, heldFromAtom, isHeldAtom, type Taker, takesAt } from "./held"
 import { canActOn, setFavorite } from "./file-actions"
 import { canBrowse, canSeeTrash, placesQuery } from "./queries"
-import { PLACES, placesWideAtom } from "./shown"
+import { PLACES } from "./layout"
+import { useLayout } from "./shown"
 import { placeOf, toTrash } from "./transfer"
 import { homeOf, isInTrash, nameOf, recentFolders, type Spot } from "./where"
 
@@ -73,11 +74,13 @@ const widthOf = (px: number) =>
 
 /** Beside the folder: where the person may want to go, or drop something. */
 export function Places({
+  tab,
   at,
   project,
   onGo,
   opens,
 }: {
+  tab: string
   at: Spot | undefined
   /** Of the chat they are beside: it comes first. */
   project: Folder | undefined
@@ -98,7 +101,8 @@ export function Places({
   }, [current, setOpened])
   const isAt = (place: Place, path: string | undefined) => at?.on === placeKey(place) && at.path === path
   const nav = useRef<HTMLElement>(null)
-  const [wide, setWide] = useAtom(placesWideAtom)
+  const [{ places: wide }, setLayout] = useLayout(tab)
+  const setWide = (places: number) => setLayout({ places })
   const stop = useOneStop("y")
   const list = (
     <nav ref={nav} data-part="places" data-scrolls="" aria-label="Places" style={{ width: widthOf(wide) }} {...stop}>

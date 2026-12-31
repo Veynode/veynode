@@ -489,6 +489,8 @@ function Window({
             ) : (
               <Picture key={what.tab.id} sessionId={sessionId} tab={what.tab} isUsed={isUsed} />
             )}
+            {/* A finger is to reach the window, not what it shows: on an iPhone, an App kept it from being dragged there. */}
+            <span className="absolute inset-0" />
           </button>
         </div>
         <span

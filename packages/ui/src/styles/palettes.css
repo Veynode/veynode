@@ -1,0 +1,173 @@
+/* @veynode/ui: the themes to choose from besides the plain greys of theme.css. One is three colours for light and three for
+   dark, on `<html data-palette>`: the paper, the page and the words. All other tokens are mixed of them here. The accent
+   stays the one that is chosen, and the states keep their colours. */
+html[data-palette="fjord"] {
+  --theme-paper: #e6edf3;
+  --theme-page: #fbfcfe;
+  --theme-ink: #17222e;
+}
+html.dark[data-palette="fjord"] {
+  --theme-paper: #0b1118;
+  --theme-page: #151e28;
+  --theme-ink: #e4edf5;
+}
+html[data-palette="pine"] {
+  --theme-paper: #e5eee8;
+  --theme-page: #fbfdfb;
+  --theme-ink: #16241c;
+}
+html.dark[data-palette="pine"] {
+  --theme-paper: #09110d;
+  --theme-page: #131d17;
+  --theme-ink: #e2eee6;
+}
+html[data-palette="plum"] {
+  --theme-paper: #efe8ef;
+  --theme-page: #fefcfe;
+  --theme-ink: #2a1c2c;
+}
+html.dark[data-palette="plum"] {
+  --theme-paper: #120c14;
+  --theme-page: #1e1621;
+  --theme-ink: #efe6f0;
+}
+
+html[data-palette]:not(.dark) {
+  --foreground: var(--theme-ink);
+  --card-foreground: var(--theme-ink);
+  --popover-foreground: var(--theme-ink);
+  --secondary-foreground: var(--theme-ink);
+  --accent-foreground: var(--theme-ink);
+  --sidebar-foreground: var(--theme-ink);
+  --sidebar-accent-foreground: var(--theme-ink);
+  --background: var(--theme-page);
+  --card: var(--theme-page);
+  --popover: var(--theme-page);
+  --raised: var(--theme-page);
+  --sidebar-accent: var(--theme-page);
+  --secondary: color-mix(in srgb, var(--theme-ink) 9%, var(--theme-page));
+  --accent: color-mix(in srgb, var(--theme-ink) 9%, var(--theme-page));
+  --muted: color-mix(in srgb, var(--theme-ink) 5.5%, var(--theme-page));
+  --input: color-mix(in srgb, var(--theme-ink) 5.5%, var(--theme-page));
+  --border: color-mix(in srgb, var(--theme-ink) 11%, var(--theme-page));
+  --sidebar-border: color-mix(in srgb, var(--theme-ink) 11%, var(--theme-page));
+  --surface: color-mix(in srgb, var(--theme-ink) 3.8%, var(--theme-page));
+  --surface-2: color-mix(in srgb, var(--theme-ink) 7.2%, var(--theme-page));
+  --muted-foreground: color-mix(in srgb, var(--theme-ink) 68%, var(--theme-page));
+  --faint: color-mix(in srgb, var(--theme-ink) 52%, var(--theme-page));
+  --hairline: color-mix(in srgb, var(--theme-ink) 8%, transparent);
+  --sidebar-hover: color-mix(in srgb, var(--theme-ink) 5%, transparent);
+  --sidebar-active: color-mix(in srgb, var(--theme-ink) 9%, transparent);
+  --emboss-dark: color-mix(in srgb, var(--theme-ink) 10%, var(--theme-paper));
+  --glass: linear-gradient(
+    color-mix(in srgb, var(--theme-page) 76%, transparent),
+    color-mix(in srgb, var(--theme-page) 76%, transparent)
+  );
+  --paper-color: var(--theme-paper);
+  --paper-dots: color-mix(in srgb, var(--theme-ink) 10%, var(--theme-paper));
+}
+html.dark[data-palette] {
+  --foreground: var(--theme-ink);
+  --card-foreground: var(--theme-ink);
+  --popover-foreground: var(--theme-ink);
+  --secondary-foreground: var(--theme-ink);
+  --accent-foreground: var(--theme-ink);
+  --sidebar-foreground: var(--theme-ink);
+  --sidebar-accent-foreground: var(--theme-ink);
+  --background: var(--theme-page);
+  --card: color-mix(in srgb, var(--theme-ink) 3.5%, var(--theme-page));
+  --surface: color-mix(in srgb, var(--theme-ink) 3.5%, var(--theme-page));
+  --popover: color-mix(in srgb, var(--theme-ink) 5.5%, var(--theme-page));
+  --raised: color-mix(in srgb, var(--theme-ink) 5.5%, var(--theme-page));
+  --sidebar-accent: color-mix(in srgb, var(--theme-ink) 5.5%, var(--theme-page));
+  --muted: color-mix(in srgb, var(--theme-ink) 9.5%, var(--theme-page));
+  --input: color-mix(in srgb, var(--theme-ink) 9.5%, var(--theme-page));
+  --secondary: color-mix(in srgb, var(--theme-ink) 14.5%, var(--theme-page));
+  --accent: color-mix(in srgb, var(--theme-ink) 14.5%, var(--theme-page));
+  --surface-2: color-mix(in srgb, var(--theme-ink) 8%, var(--theme-page));
+  --border: color-mix(in srgb, var(--theme-ink) 11%, transparent);
+  --sidebar-border: color-mix(in srgb, var(--theme-ink) 11%, transparent);
+  --hairline: color-mix(in srgb, var(--theme-ink) 11%, transparent);
+  --sidebar-hover: color-mix(in srgb, var(--theme-ink) 6%, transparent);
+  --sidebar-active: color-mix(in srgb, var(--theme-ink) 12%, transparent);
+  --muted-foreground: color-mix(in srgb, var(--theme-ink) 69%, var(--theme-page));
+  --faint: color-mix(in srgb, var(--theme-ink) 50%, var(--theme-page));
+  --glass: linear-gradient(
+    color-mix(in srgb, color-mix(in srgb, var(--theme-ink) 19%, var(--theme-page)) 86%, transparent),
+    color-mix(in srgb, color-mix(in srgb, var(--theme-ink) 19%, var(--theme-page)) 86%, transparent)
+  );
+  --paper-color: var(--theme-paper);
+  --paper-dots: color-mix(in srgb, var(--theme-ink) 10%, var(--theme-paper));
+}
+/* A phone's pages have one ground, the paper, as in theme.css. */
+@variant max-md {
+  html.dark[data-palette] {
+    --background: var(--theme-paper);
+    --card: color-mix(in srgb, var(--theme-ink) 8.5%, var(--theme-paper));
+    --surface: color-mix(in srgb, var(--theme-ink) 8.5%, var(--theme-paper));
+    --sidebar-accent: color-mix(in srgb, var(--theme-ink) 8.5%, var(--theme-paper));
+    --popover: color-mix(in srgb, var(--theme-ink) 9.5%, var(--theme-paper));
+    --muted: color-mix(in srgb, var(--theme-ink) 13%, var(--theme-paper));
+    --input: color-mix(in srgb, var(--theme-ink) 13%, var(--theme-paper));
+    --raised: color-mix(in srgb, var(--theme-ink) 13%, var(--theme-paper));
+    --surface-2: color-mix(in srgb, var(--theme-ink) 14%, var(--theme-paper));
+    --secondary: color-mix(in srgb, var(--theme-ink) 21%, var(--theme-paper));
+    --accent: color-mix(in srgb, var(--theme-ink) 21%, var(--theme-paper));
+  }
+}
+/* What opens over a page, and what floats over that: the steps of components.css. */
+html.dark[data-palette] :is([data-slot="dialog-content"], [data-slot="drawer-popup"], [data-slot="panel"]) {
+  --surface: color-mix(in srgb, var(--theme-ink) 9%, var(--theme-page));
+  --surface-2: color-mix(in srgb, var(--theme-ink) 13%, var(--theme-page));
+  --raised: color-mix(in srgb, var(--theme-ink) 12%, var(--theme-page));
+  --muted: color-mix(in srgb, var(--theme-ink) 15%, var(--theme-page));
+  --input: color-mix(in srgb, var(--theme-ink) 12%, var(--theme-page));
+  --accent: color-mix(in srgb, var(--theme-ink) 18%, var(--theme-page));
+}
+@variant max-md {
+  html.dark[data-palette] :is([data-slot="dialog-content"], [data-slot="drawer-popup"], [data-slot="panel"]) {
+    --popover: color-mix(in srgb, var(--theme-ink) 9.5%, var(--theme-paper));
+    --surface: color-mix(in srgb, var(--theme-ink) 14%, var(--theme-paper));
+    --surface-2: color-mix(in srgb, var(--theme-ink) 19%, var(--theme-paper));
+    --raised: color-mix(in srgb, var(--theme-ink) 19%, var(--theme-paper));
+    --muted: color-mix(in srgb, var(--theme-ink) 19%, var(--theme-paper));
+    --input: color-mix(in srgb, var(--theme-ink) 14%, var(--theme-paper));
+    --accent: color-mix(in srgb, var(--theme-ink) 21%, var(--theme-paper));
+    --muted-foreground: color-mix(in srgb, var(--theme-ink) 74%, var(--theme-page));
+  }
+}
+html.dark[data-palette]
+  :is(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="toast"],
+    [data-slot="tooltip-content"][data-card]
+  ) {
+  --popover: color-mix(in srgb, var(--theme-ink) 11%, var(--theme-page));
+  --raised: color-mix(in srgb, var(--theme-ink) 16%, var(--theme-page));
+  --muted: color-mix(in srgb, var(--theme-ink) 20%, var(--theme-page));
+  --input: color-mix(in srgb, var(--theme-ink) 16%, var(--theme-page));
+  --secondary: color-mix(in srgb, var(--theme-ink) 20%, var(--theme-page));
+  --accent: color-mix(in srgb, var(--theme-ink) 20%, var(--theme-page));
+}
+@variant max-md {
+  html.dark[data-palette]
+    :is(
+      [data-slot="dropdown-menu-content"],
+      [data-slot="dropdown-menu-sub-content"],
+      [data-slot="popover-content"],
+      [data-slot="select-content"],
+      [data-slot="toast"],
+      [data-slot="tooltip-content"][data-card]
+    ) {
+    --popover: color-mix(in srgb, var(--theme-ink) 19%, var(--theme-paper));
+    --raised: color-mix(in srgb, var(--theme-ink) 23%, var(--theme-paper));
+    --muted: color-mix(in srgb, var(--theme-ink) 25%, var(--theme-paper));
+    --input: color-mix(in srgb, var(--theme-ink) 23%, var(--theme-paper));
+    --secondary: color-mix(in srgb, var(--theme-ink) 25%, var(--theme-paper));
+    --accent: color-mix(in srgb, var(--theme-ink) 25%, var(--theme-paper));
+    --muted-foreground: color-mix(in srgb, var(--theme-ink) 76%, var(--theme-page));
+  }
+}

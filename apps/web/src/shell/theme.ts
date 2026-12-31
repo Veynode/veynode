@@ -14,11 +14,21 @@ export const accents = ACCENTS
 export type Accent = (typeof accents)[number]
 export const accentAtom = savedAtom<Accent>("accent", oneOf(accents), true)
 
+/** The greys, and the themes of palettes.css in @veynode/ui. Each goes with light as with dark. */
+export const palettes = ["grey", "fjord", "pine", "plum"] as const
+export type Palette = (typeof palettes)[number]
+export const paletteAtom = savedAtom<Palette>("palette", oneOf(palettes), true)
+
 /** Whether paper lies around the page of a wide screen. Without it only a line parts it from the sidebar (app.css). */
 export const pageSpaceAtom = savedAtom("page-space", orElse<boolean>(true), true)
 
 /** `--paper-color` in paper.css of @veynode/ui, for what the system draws around the page of an installed app. */
-export const PAPER = { light: "#f2f2f3", dark: "#0c0c0e" }
+export const PAPERS: Record<Palette, { light: string; dark: string }> = {
+  grey: { light: "#f2f2f3", dark: "#0c0c0e" },
+  fjord: { light: "#e6edf3", dark: "#0b1118" },
+  pine: { light: "#e5eee8", dark: "#09110d" },
+  plum: { light: "#efe8ef", dark: "#120c14" },
+}
 
 /** What an agent chose for the person. Its computer may know others than this page. */
 export function setAppearance({ theme, color }: Appearance): void {
@@ -46,6 +56,9 @@ export function useIsDark(): boolean {
 export const readTheme = `{const root=document.documentElement
 const saved=(key)=>{try{return JSON.parse(localStorage.getItem(key))}catch{}}
 const theme=saved("${savedKey("theme")}"),accent=saved("${savedKey("accent")}")
+const papers=${JSON.stringify(PAPERS)},chosen=saved("${savedKey("palette")}")
+const palette=Object.hasOwn(papers,chosen)?chosen:"grey"
+if(palette!=="grey")root.dataset.palette=palette
 const dark=theme==="dark"||theme!=="light"&&matchMedia("${SYSTEM_DARK}").matches
 root.classList.toggle("dark",dark)
 if(accent)root.dataset.accent=accent
@@ -53,7 +66,7 @@ if(saved("${savedKey("page-space")}")===false)root.dataset.flush=""
 if(window.veynode?.isGlass)root.dataset.glass=""
 const bar=document.createElement("meta")
 bar.name="theme-color"
-bar.content=dark?"${PAPER.dark}":"${PAPER.light}"
+bar.content=papers[palette][dark?"dark":"light"]
 const manifest=document.createElement("link")
 manifest.rel="manifest"
 manifest.href=dark?"${MANIFEST.dark}":"${MANIFEST.light}"
@@ -67,18 +80,27 @@ export function followTheme(onChange: () => void): () => void {
   const apply = () => {
     const chosen = store.get(themeAtom)
     const accent = store.get(accentAtom)
+    const palette = store.get(paletteAtom)
     document.documentElement.toggleAttribute("data-flush", !store.get(pageSpaceAtom))
     windowBridge()?.setTheme(chosen)
     const dark = chosen === "dark" || (chosen === "system" && system.matches)
-    if (dark === classList.contains("dark") && accent === dataset.accent) return
+    if (dark === classList.contains("dark") && accent === dataset.accent && palette === (dataset.palette ?? "grey"))
+      return
     classList.toggle("dark", dark)
     dataset.accent = accent
-    document.querySelector("meta[name=theme-color]")?.setAttribute("content", dark ? PAPER.dark : PAPER.light)
+    if (palette === "grey") delete dataset.palette
+    else dataset.palette = palette
+    document.querySelector("meta[name=theme-color]")?.setAttribute("content", PAPERS[palette][dark ? "dark" : "light"])
     document.querySelector("link[rel=manifest]")?.setAttribute("href", dark ? MANIFEST.dark : MANIFEST.light)
     onChange()
   }
   apply()
-  const unsubscribe = [store.sub(themeAtom, apply), store.sub(accentAtom, apply), store.sub(pageSpaceAtom, apply)]
+  const unsubscribe = [
+    store.sub(themeAtom, apply),
+    store.sub(accentAtom, apply),
+    store.sub(paletteAtom, apply),
+    store.sub(pageSpaceAtom, apply),
+  ]
   system.addEventListener("change", apply)
   return () => {
     for (const stop of unsubscribe) stop()

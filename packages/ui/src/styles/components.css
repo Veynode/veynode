@@ -716,6 +716,40 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
     display: none;
   }
 }
+/* A theme to choose, the same ring: `data-swatch` says which, by a colour deep enough to be told from the others. */
+[data-slot="radio-group-item"][data-swatch] {
+  --swatch: #b4b4bb;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  background: var(--swatch);
+  forced-color-adjust: none;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -12px -5px;
+  }
+  &[data-checked] {
+    box-shadow:
+      0 0 0 2px var(--surface),
+      0 0 0 4px var(--swatch);
+  }
+  &:focus-visible {
+    outline-offset: 5px;
+  }
+  & > [data-slot="radio-group-indicator"] {
+    display: none;
+  }
+}
+[data-slot="radio-group-item"][data-swatch="fjord"] {
+  --swatch: #5b86ad;
+}
+[data-slot="radio-group-item"][data-swatch="pine"] {
+  --swatch: #568a6c;
+}
+[data-slot="radio-group-item"][data-swatch="plum"] {
+  --swatch: #9a6c98;
+}
 /* I and O in a switch's track, on the side the thumb leaves free: it can be told without its colour. */
 :is([data-slot="switch"], [data-slot="switch-track"]) {
   --io: 3px;

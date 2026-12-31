@@ -1,6 +1,6 @@
 import { loadAnew } from "../data/new-page"
 import { node } from "../data/node"
-import { type Place, tooOld } from "../data/nodes"
+import { type Place, placeKey, tooOld } from "../data/nodes"
 import { useIsStuck } from "../data/stuck"
 import { useAppNavigator } from "../navigation"
 
@@ -37,13 +37,17 @@ function tryNow(there: Place["node"]): void {
 }
 
 /** What the person can do about it: the word on its button, and what that does. */
-export function useWayBack({ reach, view, node: there }: Pick<Place, "reach" | "view" | "node">) {
+export function useWayBack({ id, reach, view, node: there }: Pick<Place, "id" | "reach" | "view" | "node">) {
   const navigator = useAppNavigator()
   const isStuck = useIsStuck()
   const old = tooOld(view)
   // Also before the first try is over, which may wait for those to other computers.
   const isCut = isStuck && view.status !== "online" && reach !== "off"
   if (old === "page" || isCut) return { label: "Reload", act: loadAnew }
-  if (old === "computer") return { label: "Update", act: () => navigator.openOverlay("update") }
+  if (old === "computer")
+    return {
+      label: "Update",
+      act: () => navigator.openOverlay("update-computer", { param: placeKey({ id } as Place) }),
+    }
   return reach === "away" && view.status !== "locked" ? { label: "Try now", act: () => tryNow(there) } : undefined
 }

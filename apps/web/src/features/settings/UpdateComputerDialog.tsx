@@ -1,31 +1,56 @@
-import type { OverlayComponent } from "@veynode/navigation/react"
+import { type OverlayComponent, useStackState } from "@veynode/navigation/react"
 import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle, Terminal } from "@veynode/ui"
+import { CheckIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
-import type { Place } from "../../data/nodes"
+import { type Place, tooOld } from "../../data/nodes"
+import { ComputerIcon } from "../../shell/ComputerIcon"
 import { Missing } from "../../shell/Missing"
+import { UpdateMark } from "../../shell/UpdateMark"
+import { isUnderWay, type Step, upToDate, useUpdating, wordsOf } from "../../shell/updating"
 import { usePlaceOf } from "../../shell/use-place-of"
+import { Row, Rows } from "./Rows"
 import { ONCE_BY_HAND, whyByHand } from "./updates"
-import { type Step, upToDate, useUpdating, wordsOf } from "./updating"
 
-/** What only the person can answer or do before a computer updates. */
+/** What only the person can answer or do before a computer updates, and live progress while it updates. */
 export const UpdateComputerDialog: OverlayComponent = ({ overlay, close }) => {
   const { place, missing } = usePlaceOf(overlay.param)
   const { step: stepOf, start } = useUpdating()
+  const hasList = useStackState().overlays.some(({ id }) => id === "update")
   if (!place) return <Missing>{missing}</Missing>
   const step = stepOf(place)
-  // How it goes on is in the row of the computer.
   const go = (anyway: boolean) => {
-    close()
-    void start([place], { anyway })
+    if (hasList) {
+      close()
+      void start([place], { anyway, isListed: true })
+    } else {
+      void start([place], { anyway, inPlace: true })
+    }
   }
   return <Question place={place} step={step} onGo={go} />
 }
 
 function Question({ place, step, onGo }: { place: Place; step: Step | undefined; onGo: (anyway: boolean) => void }) {
   const { name, view } = place
-  const { version, next, fromStore } = view.update ?? {}
-  if (!step) return <Head title={`${name} is up to date`}>{view.update && upToDate(view.update)}</Head>
+  const { version, fromStore } = view.update ?? {}
+  const next = (step?.is === "found" ? step.next : undefined) ?? view.update?.next
+  if (!step)
+    return (
+      <>
+        <DialogHeader>
+          <DialogTitle className="line-clamp-2 wrap-anywhere">{name} is up to date</DialogTitle>
+        </DialogHeader>
+        <Rows>
+          <Row
+            icon={<ComputerIcon place={place} size="row" />}
+            name={name}
+            detail={view.update && upToDate(view.update)}
+          >
+            <CheckIcon aria-hidden className="size-5 text-(--done)" />
+          </Row>
+        </Rows>
+      </>
+    )
   switch (step.is) {
     case "breaks":
       return (
@@ -61,7 +86,13 @@ function Question({ place, step, onGo }: { place: Place; step: Step | undefined;
       )
     case "byHand": {
       const title = `Update ${name} by hand`
-      if (!step.how) return <Head title={title}>{ONCE_BY_HAND}</Head>
+      if (!step.how)
+        return (
+          <>
+            <Head title={title}>{ONCE_BY_HAND}</Head>
+            <Terminal command="npm install -g @veynode/cli && vn restart" output="" />
+          </>
+        )
       const { why, command, inPowerShell } = step.how
       const isInTerminal = why === "terminal"
       return (
@@ -73,20 +104,42 @@ function Question({ place, step, onGo }: { place: Place; step: Step | undefined;
         </>
       )
     }
-    // After a reload nobody knows any more what it would stop.
-    case "found":
+    case "found": {
+      const old = tooOld(view) === "computer"
+      const waits = view.status === "online" && view.config.autoUpdate
       return (
         <>
-          <Head title={`Update ${name}?`}>{wordsOf(place, step)}</Head>
+          <Head title={`Update ${name}`}>
+            {old
+              ? "Veynode on this computer is too old for this page and needs to be updated."
+              : waits
+                ? "Without this, it updates by itself once nobody and no agent has used it for ten minutes."
+                : "A newer version of Veynode is available for this computer."}
+          </Head>
+          <Rows>
+            <Row icon={<ComputerIcon place={place} size="row" />} name={name} detail={wordsOf(place, step)} />
+          </Rows>
           <DialogAnswers>
             <Button size="lg" onClick={() => onGo(false)}>
-              Update
+              Update now
             </Button>
           </DialogAnswers>
         </>
       )
+    }
     default:
-      return <Head title={`Updating ${name}`}>{wordsOf(place, step)}</Head>
+      return (
+        <>
+          <Head title={`Updating ${name}`}>
+            {isUnderWay(step) ? "You can close this dialog while the update finishes." : wordsOf(place, step)}
+          </Head>
+          <Rows>
+            <Row icon={<ComputerIcon place={place} size="row" />} name={name} detail={wordsOf(place, step)}>
+              <UpdateMark step={step} />
+            </Row>
+          </Rows>
+        </>
+      )
   }
 }
 

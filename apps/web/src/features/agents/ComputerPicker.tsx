@@ -5,7 +5,7 @@ import { ChevronDownIcon } from "lucide-react"
 import { sameList } from "../../data/by-frame"
 import { useOfNodes } from "../../data/node"
 import type { NodeView } from "../../data/node-view"
-import type { Place } from "../../data/nodes"
+import { type Place, tooOld } from "../../data/nodes"
 import { rowsOf } from "../../data/row-of"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { computerName } from "./folder-name"
@@ -22,7 +22,12 @@ type ComputerPickerProps = {
 const HERE = "here"
 
 const isAway = ({ view }: Place) => view.status !== "online"
-const labelOf = (place: Place) => (isAway(place) ? `${computerName(place)} (not connected)` : computerName(place))
+const labelOf = (place: Place) =>
+  tooOld(place.view) === "computer"
+    ? `${computerName(place)} (outdated)`
+    : isAway(place)
+      ? `${computerName(place)} (not connected)`
+      : computerName(place)
 
 /** How busy it is, to choose by. Nothing where no chat works or waits, and nobody knows it of one that is away. */
 function atWork(view: NodeView): string | undefined {

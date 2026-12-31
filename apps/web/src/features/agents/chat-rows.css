@@ -213,7 +213,7 @@
       padding: 0 16px;
       border-radius: 26px;
       background: none;
-      > :first-child {
+      [data-part="icon"] {
         width: 40px;
       }
       /* The arrow comes after the name and its mark, and the round button is at the end. */

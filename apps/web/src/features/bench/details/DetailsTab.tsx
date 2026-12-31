@@ -27,6 +27,8 @@ import { AppIcon, SessionAppIcon } from "../../../shell/AppIcon"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { FolderIcon } from "../../../shell/FolderIcon"
 import { Problem } from "../../../shell/Problem"
+import { UpdateMark } from "../../../shell/UpdateMark"
+import { badgeLabelOf, isUnderWay, updateStateOf, useUpdateStep, wordsOf } from "../../../shell/update-state"
 import { useServerSignIn, whyNoSignIn } from "../../../shell/server-sign-in"
 import { tell } from "../../../shell/tell"
 import { filesByLast } from "../chat-edits"
@@ -57,6 +59,8 @@ export function DetailsTab({ session }: { session: Session }) {
     name,
     view: { agents },
   } = place
+  const navigator = useAppNavigator()
+  const updateStep = useUpdateStep(place)
   const state = useOfSession(id, (view) => view.state)
   const { open } = useBenchTabs(id)
   const showFolder = useShowFolder(id)
@@ -131,7 +135,25 @@ export function DetailsTab({ session }: { session: Session }) {
       <Files session={session} onReview={git ? openGit : undefined} />
       {session.agent !== undefined && <Usage session={session} context={state.usage} />}
       <Section title="Environment">
-        <Row icon={<ComputerIcon place={place} size={20} />} name={name} />
+        <Row
+          icon={<ComputerIcon place={place} size={20} />}
+          name={name}
+          detail={updateStep ? wordsOf(place, updateStep) : undefined}
+          value={
+            updateStep &&
+            (isUnderWay(updateStep) ? (
+              <UpdateMark step={updateStep} />
+            ) : (
+              <Badge
+                data-tone={updateStateOf(updateStep) === "failed" ? undefined : "attention"}
+                variant={updateStateOf(updateStep) === "failed" ? "destructive" : "default"}
+              >
+                {badgeLabelOf(updateStep)}
+              </Badge>
+            ))
+          }
+          onClick={updateStep ? () => navigator.openOverlay("update-computer", { param: placeKey(place) }) : undefined}
+        />
         <Row
           icon={<FolderIcon place={place} path={noFolder ? undefined : cwd} size={20} flat={false} />}
           {...(noFolder

@@ -114,9 +114,68 @@ export const yoursAt = ({ view }: Place, engine = view.config.web.engine): { id:
 export const tooOld = ({ status, protocol }: CalmView): "page" | "computer" | undefined =>
   status !== "outdated" ? undefined : protocol < OLDEST_PROTOCOL ? "computer" : "page"
 
+const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/
+const DIGITS = /^\d+$/
+
+/** Compares two semantic versions as SemVer 2.0.0 does: positive when `a` is newer than `b`. */
+export function compareVersion(a: string, b: string): number {
+  const left = SEMVER.exec(a)
+  const right = SEMVER.exec(b)
+  if (!left || !right) return 0
+  for (let i = 1; i <= 3; i++) {
+    const diff = Number(left[i]) - Number(right[i])
+    if (diff !== 0) return diff
+  }
+  const preA = left[4]
+  const preB = right[4]
+  if (preA === preB) return 0
+  if (preA === undefined) return 1
+  if (preB === undefined) return -1
+  const partsA = preA.split(".")
+  const partsB = preB.split(".")
+  const len = Math.min(partsA.length, partsB.length)
+  for (let i = 0; i < len; i++) {
+    const partA = partsA[i]!
+    const partB = partsB[i]!
+    if (partA === partB) continue
+    const numA = DIGITS.test(partA)
+    const numB = DIGITS.test(partB)
+    if (numA && numB) return Number(partA) - Number(partB)
+    if (numA !== numB) return numA ? -1 : 1
+    return partA < partB ? -1 : 1
+  }
+  return partsA.length - partsB.length
+}
+
+/**
+ * The newer version known for a computer: what it found itself, or else the newest version seen on any connected
+ * computer of the account on a compatible release channel. Store installs lag npm and only trust their own check.
+ */
+export function newerVersion(place: Place, places: readonly Place[] = []): string | undefined {
+  const { status, update } = place.view
+  if (!update || (status !== "online" && tooOld(place.view) !== "computer")) return undefined
+  if (update.next !== undefined) return update.next
+  if (update.fromStore) return undefined
+  const allowsPre = update.version.includes("-")
+  let newest: string | undefined
+  for (const other of places) {
+    const { status: otherStatus, update: otherUpdate } = other.view
+    if (!otherUpdate || (otherStatus !== "online" && otherStatus !== "outdated")) continue
+    const candidates = otherStatus === "online" ? [otherUpdate.version, otherUpdate.next] : [otherUpdate.version]
+    for (const candidate of candidates) {
+      if (candidate === undefined || (!allowsPre && candidate.includes("-"))) continue
+      if (compareVersion(candidate, update.version) <= 0) continue
+      if (newest === undefined || compareVersion(candidate, newest) > 0) newest = candidate
+    }
+  }
+  return newest
+}
+
 /** Whether there is a newer version than its own for this computer. One that is too old may not have looked for it yet. */
-export const hasUpdate = ({ view }: Place): boolean =>
-  tooOld(view) === "computer" || (view.status === "online" && view.update?.next !== undefined)
+export const hasUpdate = (place: Place, places?: readonly Place[]): boolean =>
+  tooOld(place.view) === "computer" ||
+  (place.view.status === "online" &&
+    (place.view.update?.next !== undefined || (places !== undefined && newerVersion(place, places) !== undefined)))
 
 /** In place of an id, of the computer this page comes from. */
 export const OWN = "main"

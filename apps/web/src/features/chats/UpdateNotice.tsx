@@ -13,7 +13,7 @@ export function UpdateNotice() {
   const navigator = useAppNavigator()
   const old = places.filter(({ view }) => tooOld(view) === "computer")
   // Those that cannot be used until then are the news.
-  const [place, ...others] = old.length > 0 ? old : places.filter(hasUpdate)
+  const [place, ...others] = old.length > 0 ? old : places.filter((one) => hasUpdate(one, places))
   // A newer page alone needs no question: what was typed is kept, and it is there again at once.
   const press = () => (place ? navigator.openOverlay("update") : loadAnew())
   return (

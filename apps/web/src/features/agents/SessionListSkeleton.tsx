@@ -25,7 +25,7 @@ export function SessionListSkeleton() {
         {FOLDERS.map(({ name, chats }) => (
           <SidebarMenuItem key={name} data-folder-card render={<div />}>
             <div data-folder className={FOLDER_ROW}>
-              <span className={ROW_ICON}>
+              <span data-part="icon" className={ROW_ICON}>
                 <Skeleton className="h-4 w-5 rounded-[5px] max-md:h-8 max-md:w-10" />
               </span>
               <Skeleton className="h-3 rounded-full" style={{ width: `${name}%` }} />

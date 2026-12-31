@@ -9,11 +9,12 @@ import { COMPUTER_SETTINGS, computerParam, useAppNavigator } from "../../navigat
 import { accountQuery, ONLY_CONTROLLED, useOnlyControlled } from "../../shell/account"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { stateOf } from "../../shell/reach"
+import { UpdateMark } from "../../shell/UpdateMark"
+import { UpdatePill } from "../../shell/UpdatePill"
+import { canStart, isUnderWay, useUpdating, wordsOf } from "../../shell/updating"
 import { useScreenTab } from "../bench/global-tabs"
 import { ComputerActions, ComputerSettings } from "./ComputerSettings"
 import { Row, Rows } from "./Rows"
-import { UpdateMark } from "./UpdateMark"
-import { canStart, isUnderWay, useUpdating, wordsOf } from "./updating"
 
 /** The computer the page comes from and the others of the account, each leading to its settings. A single one has them here. */
 export function ComputerList() {
@@ -38,7 +39,12 @@ function Updates({ places }: { places: Place[] }) {
   const check = useMutation({ mutationFn: checkAll })
   const waiting = places.filter((place) => step(place) && !isUnderWay(step(place)))
   const found = places.filter((place) => canStart(step(place)))
-  const [next, ...otherNext] = new Set(found.map(({ view }) => view.update?.next))
+  const [next, ...otherNext] = new Set(
+    found.map((place) => {
+      const current = step(place)
+      return (current?.is === "found" ? current.next : undefined) ?? place.view.update?.next
+    }),
+  )
   const versions = new Set(places.flatMap(({ view }) => (view.status === "online" && view.update?.version) || []))
   const known = versions.size === 1 ? [...versions] : []
   // The Store gets a version some days after npm.
@@ -105,15 +111,18 @@ function ComputerRow({ place, isOnly }: { place: Place; isOnly: boolean }) {
   const isControlled = place.isHere ? account?.controlled : account?.devices.find((one) => one.id === id)?.controlled
   const state = stateOf(place)
   const step = useUpdating().step(place)
+  const old = tooOld(view) === "computer"
   // On a phone there is no room for more beside Control, which says too that it is connected.
   const detail =
-    step && (!tooOld(view) || isUnderWay(step))
+    step && (!old || isUnderWay(step))
       ? wordsOf(place, step)
-      : isControlled
-        ? online && !place.isHere
-          ? ONLY_CONTROLLED
-          : `${state} · ${ONLY_CONTROLLED}`
-        : state
+      : old && step?.is === "found" && view.update?.version && (step.next ?? view.update.next)
+        ? `Too old · ${wordsOf(place, step)}`
+        : isControlled
+          ? online && !place.isHere
+            ? ONLY_CONTROLLED
+            : `${state} · ${ONLY_CONTROLLED}`
+          : state
   return (
     <Row
       icon={<ComputerIcon place={place} size="row" />}
@@ -121,7 +130,10 @@ function ComputerRow({ place, isOnly }: { place: Place; isOnly: boolean }) {
       detail={detail}
     >
       <UpdateMark step={step} />
-      {online && showsDesktop(place) && !isUnderWay(step) && <Control place={place} />}
+      {step && !isUnderWay(step) && <UpdatePill place={place} step={step} size="xs" className="relative z-1" />}
+      {online && showsDesktop(place) && !isUnderWay(step) && (
+        <Control place={place} className={step ? "max-md:hidden" : undefined} />
+      )}
       {isOnly ? (
         <ComputerActions place={place} />
       ) : (
@@ -154,14 +166,14 @@ function ToComputer({ place }: { place: Place }) {
 }
 
 /** Opens its screen in a tab of Global. */
-function Control({ place }: { place: Place }) {
+function Control({ place, className }: { place: Place; className?: string | undefined }) {
   const tab = useScreenTab(place)
   if (!tab) return null
   return (
     <Button
       size="sm"
       variant="outline"
-      className="relative z-1"
+      className={`relative z-1 ${className ?? ""}`}
       aria-label={`Control ${place.name}`}
       disabled={tab.isOpening}
       onClick={tab.open}

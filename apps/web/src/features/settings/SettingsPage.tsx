@@ -9,6 +9,7 @@ import { Dot } from "../../shell/Dot"
 import { Empty, Page } from "../../shell/Page"
 import { hasRunning, useRunningCount } from "../../shell/running"
 import { hasScheduled, useScheduledMark } from "../../shell/scheduled"
+import { useUpdateSteps } from "../../shell/update-state"
 import { usePlaceOf } from "../../shell/use-place-of"
 import { ComputerActions, ComputerSettings } from "./ComputerSettings"
 import { PartAction, PartIcon, partNames, parts, PartView } from "./parts"
@@ -20,9 +21,11 @@ const column = "mx-auto flex w-full max-w-[calc(48rem+2rem)] flex-1 flex-col px-
 export function SettingsPage() {
   const navigator = useAppNavigator()
   const places = usePlaces()
+  const step = useUpdateSteps()
   const mark = useScheduledMark()
   const saysWhatRuns = useOfNodes(() => hasRunning(nodes.view().live))
   const running = useRunningCount()
+  const hasOutdated = places.some((one) => step(one) !== undefined)
   return (
     <Page>
       <div className={`${column} gap-4`}>
@@ -55,6 +58,7 @@ export function SettingsPage() {
               key={part}
               icon={<PartIcon part={part} size="row" />}
               name={parts[part].title}
+              mark={part === "computers" && hasOutdated ? <Dot look="asks" /> : undefined}
               to={<Link to={navigator.href(settingsPages[part])} />}
             />
           ))}

@@ -6,7 +6,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { AgentIcon } from "../../shell/AgentIcon"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { later } from "../../shell/later"
-import { isPlaceHeld, type Place } from "../../data/nodes"
+import { badgeLabelOf, updateStateOf, useUpdateStep } from "../../shell/update-state"
+import { isPlaceHeld, type Place, tooOld } from "../../data/nodes"
 import { computerName, folderName } from "./folder-name"
 import { markOf } from "./folders"
 import { isOnTheWay } from "./on-the-way"
@@ -254,6 +255,8 @@ type BodyProps = { target: Target; preview: SessionPreview; isOpen: boolean; onG
 function PreviewBody({ target, preview, isOpen, onGo }: BodyProps) {
   const { session, place, showComputer, started, open, pull } = preview
   const body = useStaysPut(target)
+  const updateStep = useUpdateStep(place)
+  const updateState = updateStep ? updateStateOf(updateStep) : undefined
   const isHeld = isPlaceHeld(place)
   const mark = isHeld ? markOf(session, open ? session.id : undefined) : undefined
   const waits = mark === "waiting"
@@ -269,7 +272,9 @@ function PreviewBody({ target, preview, isOpen, onGo }: BodyProps) {
   const hostName = place.name || computerName(place)
   const when = session.updatedAt > 0 ? timeOf(session.updatedAt) : undefined
   const status = !isHeld
-    ? { kind: "offline" as const, label: "Offline" }
+    ? tooOld(place.view) === "computer"
+      ? { kind: "outdated" as const, label: "Too old for this page" }
+      : { kind: "offline" as const, label: "Offline" }
     : waits
       ? { kind: "waiting" as const, label: "Waiting for you" }
       : mark === "running"
@@ -296,6 +301,8 @@ function PreviewBody({ target, preview, isOpen, onGo }: BodyProps) {
               <Spinner className="size-3 flex-none" />
             ) : status.kind === "failed" ? (
               <span className="size-1.5 flex-none rounded-full bg-(--failed)" />
+            ) : status.kind === "outdated" ? (
+              <span data-state-dot="waiting" />
             ) : status.kind === "offline" ? (
               <span data-state-dot="idle" />
             ) : (
@@ -303,7 +310,7 @@ function PreviewBody({ target, preview, isOpen, onGo }: BodyProps) {
             )}
             <span
               className={`flex-none ${
-                status.kind === "waiting"
+                status.kind === "waiting" || status.kind === "outdated"
                   ? "font-medium text-(--waiting)"
                   : status.kind === "failed"
                     ? "font-medium text-(--failed)"
@@ -346,9 +353,25 @@ function PreviewBody({ target, preview, isOpen, onGo }: BodyProps) {
       {(showComputer || hasFolder || session.branch) && (
         <div className="mt-3.5 flex items-center gap-3 text-[11px]">
           {showComputer && (
-            <span data-part="computer" className="flex max-w-26 flex-none items-center gap-1.5">
+            <span
+              data-part="computer"
+              className={`flex flex-none items-center gap-1.5 ${updateStep ? "max-w-44" : "max-w-26"}`}
+            >
               <ComputerIcon place={place} size={16} />
-              <span className="truncate">{hostName}</span>
+              <span className="min-w-0 truncate">{hostName}</span>
+              {updateStep && updateState && (
+                <span
+                  className={`flex-none rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold ${
+                    updateState === "failed"
+                      ? "bg-(--failed-tint) text-(--failed)"
+                      : updateState === "busy"
+                        ? "bg-(--info-tint) text-(--info)"
+                        : "bg-(--waiting-tint) text-(--waiting)"
+                  }`}
+                >
+                  {badgeLabelOf(updateStep)}
+                </span>
+              )}
             </span>
           )}
           {hasFolder && (

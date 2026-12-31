@@ -32,19 +32,26 @@ import { useAppNavigator } from "../../navigation"
 import { diskQuery } from "../../shell/disk-access"
 import { microphoneQuery } from "../../shell/microphone"
 import { stateOf, useWayBack } from "../../shell/reach"
+import { UpdateMark } from "../../shell/UpdateMark"
+import { canStart, isUnderWay, upToDate, useUpdateStep, useUpdating, wordsOf } from "../../shell/updating"
 import { ComputerUse } from "./ComputerUse"
 import { routeQuery, unlockQuery } from "./queries"
 import { Row, RowActions, Rows } from "./Rows"
-import { UpdateMark } from "./UpdateMark"
 import { whyByHand } from "./updates"
-import { canStart, isUnderWay, upToDate, useUpdating, wordsOf } from "./updating"
 
 /** What is set on one computer. */
 export function ComputerSettings({ place }: { place: Place }) {
+  const step = useUpdateStep(place)
   if (!isPlaceHeld(place)) return <Away place={place} />
   const { canPreventSleep, update } = place.view
+  const showUpdateOnTop = update !== undefined && step !== undefined
   return (
     <div className="flex flex-col gap-4">
+      {showUpdateOnTop && (
+        <Rows>
+          <Version place={place} />
+        </Rows>
+      )}
       <ComputerUse place={place} />
       <AroundWindow place={place} />
       <Unlock place={place} />
@@ -55,7 +62,7 @@ export function ComputerSettings({ place }: { place: Place }) {
         <Disk place={place} />
         {place.view.protocol >= SUGGESTS_SINCE && <SuggestApps place={place} />}
         {update && !update.byHand && <AutoUpdate place={place} />}
-        {update && <Version place={place} />}
+        {update && !showUpdateOnTop && <Version place={place} />}
       </Rows>
     </div>
   )
@@ -63,15 +70,28 @@ export function ComputerSettings({ place }: { place: Place }) {
 
 function Away({ place }: { place: Place }) {
   const way = useWayBack(place)
+  const { step: stepOf, open } = useUpdating()
+  const step = stepOf(place)
   return (
     <Rows>
-      <Row name={stateOf(place)}>
-        {way && (
-          <Button size="sm" variant="outline" onClick={way.act}>
-            {way.label}
-          </Button>
-        )}
-      </Row>
+      {step ? (
+        <Row name={stateOf(place)} detail={wordsOf(place, step)}>
+          <UpdateMark step={step} />
+          {!isUnderWay(step) && (
+            <Button size="sm" variant={canStart(step) ? "default" : "outline"} onClick={() => open(place)}>
+              {canStart(step) ? "Update" : "Show"}
+            </Button>
+          )}
+        </Row>
+      ) : (
+        <Row name={stateOf(place)}>
+          {way && (
+            <Button size="sm" variant="outline" onClick={way.act}>
+              {way.label}
+            </Button>
+          )}
+        </Row>
+      )}
       {HOSTED && <ConnectionLog />}
     </Rows>
   )
@@ -312,7 +332,7 @@ function Version({ place }: { place: Place }) {
   const byHand = update?.byHand
   return (
     <Row
-      name="Version"
+      name={step ? "Update available" : "Version"}
       detail={step ? wordsOf(place, step) : check.isSuccess && update ? upToDate(update) : update?.version}
       problem={byHand && "By hand"}
       reason={byHand && whyByHand[byHand.why]}

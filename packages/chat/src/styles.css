@@ -2501,9 +2501,11 @@ button[data-slot="workflow-agent"] {
     scroll-padding-bottom: calc(var(--composer-inset, 0px) + var(--talk-below, 0px) + 60px);
   }
 }
-/* No row reads it. As it changes in each frame while the shelf rises, all that is in the rows would get new styles. */
+/* No row reads them. As they change in each frame while the shelf or the room rises, all that is in the rows would get
+   new styles. */
 [data-row] {
   --composer-inset: initial;
+  --composer-lowered: initial;
 }
 
 /* The button back to the end floats over the talk. Words of any length are behind it, so its line and its shadow are

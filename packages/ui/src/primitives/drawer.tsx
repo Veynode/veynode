@@ -13,6 +13,7 @@ import { awaitOwnKeyboard } from "../lib/own-keyboard"
  */
 const OWN_HEIGHTS = [
   "--rise", // of `lib/pull-up.ts`
+  "--edge-room", // of a dialog's, which `--rise` makes smaller
   "--drawer-height",
   "--drawer-frontmost-height",
   "--drawer-content-height",

@@ -52,6 +52,16 @@ Code imports from its own layer and the ones below it: never upwards, never side
 - A workspace holds only what it ships: no prototypes, demo data, screenshots, one-off scripts or unused code. Mockups go in `apps/mockup` (local, not in git).
 - Everything is in English: UI, comments, docs, test data, except characters a test or demo is about.
 
+## CSS that costs
+
+Not used unless nothing cheaper does it, and then a comment beside it says why. Also for Tailwind classes, inline styles and the website.
+
+- What moves does so by `transform`, `translate` or `opacity`, on an HTML box and not on an element in an `<svg>`. No transition or keyframes of a size, margin, padding or position beside long content, nor of `background-position`, `mask`, `filter` or `box-shadow`; no `transition: all`.
+- While nothing happens, nothing moves: no endless animation on a page at rest, also none on what is only hidden.
+- `:has()` styles the element it is asked of, or one found by a class or attribute of its own, never by a tag, `*`, `[data-slot]` or `[data-part]`. Better: an attribute the component sets.
+- A custom property that is written or animated each frame is `inherits: false`, or reset where the long content begins (`[data-row]`). The same for what is calculated from it.
+- Frosted glass only where it is (composer, chat header, the capsules of the chat list and of Files): a new place is asked about first. No `mask` or `filter` that stays on a scroller or on each row of a list.
+
 ## Fast, and with few tokens
 
 - Read only what the task touches; the layers above say where that is. `ARCHITECTURE.md` (local, not in git) is for a new workspace or a new folder in `src`, a README for changing that package.

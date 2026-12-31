@@ -3942,27 +3942,62 @@ main > section > #topic:last-child {
 .around.playing .tap {
   display: none;
 }
+/* As the tabs of the bench. */
 .demo .flows {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
-  margin-top: 18px;
+  gap: 6px;
+  margin-top: 20px;
 }
 .demo .flows button {
-  min-height: 40px;
-  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 20px 0 14px;
   border: 0;
-  border-radius: 99px;
+  border-radius: 16px;
   font: inherit;
-  font-size: 15px;
-  color: var(--ink);
-  background: var(--btn);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--soft);
+  background: none;
   cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    scale 0.15s;
+}
+.demo .flows button:hover {
+  color: var(--ink);
+  background: var(--line);
+}
+.demo .flows button:active {
+  scale: 0.96;
 }
 .demo .flows button[aria-pressed="true"] {
-  color: #fff;
-  background: var(--blue);
+  color: var(--ink);
+  background: var(--sheet);
+  box-shadow:
+    0 0 0 1px var(--edge),
+    0 1px 3px #0b0d121f;
+}
+.demo .flows .st {
+  width: 30px;
+  height: 30px;
+  rotate: -5deg;
+}
+.demo .flows .both-ways {
+  width: 20px;
+  height: 16px;
+  margin-inline: 4px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.6;
 }
 .demo figcaption {
   max-width: 44em;

@@ -125,7 +125,7 @@ const EN: Text = {
     demo: {
       says: "The desktop of a computer with Veynode open on it: the files of a Linux box beside the screen of a Mac mini",
       yours: "Your computer",
-      flows: ["Your computer ⇄ Files", "Files ⇄ Remote desktop", "Remote desktop ⇄ Your computer"],
+      places: ["Your computer", "Files", "Remote desktop"],
       hint: "Try it yourself: drag files between the desktop, the Linux box and the Mac mini's screen, in any direction. You can also drop some in from your real computer. This is an example, and your files are not uploaded.",
       hintSmall:
         "Try it: tap the circle beside a file, then Send to…, and copy it to the Mac mini. This is an example.",
@@ -250,7 +250,7 @@ const EN: Text = {
     more: "More",
     here: [
       ["#computers", "Your computers", "laptop"],
-      ["#away", "On the phone", "monitor"],
+      ["#away", "On the phone", "phone"],
       ["/mcp-apps", "Apps", "cards"],
       ["/self-hosting", "Self-hosting", "server"],
       ["/compare", "Compare", "table"],
@@ -382,7 +382,7 @@ const ZH: Text = {
     demo: {
       says: "一台电脑的桌面，上面开着 Veynode：左边是 Linux 电脑的文件，右边是 Mac mini 的屏幕",
       yours: "你的电脑",
-      flows: ["你的电脑 ⇄ 文件", "文件 ⇄ 远程桌面", "远程桌面 ⇄ 你的电脑"],
+      places: ["你的电脑", "文件", "远程桌面"],
       hint: "可以自己拖：桌面、Linux 电脑的文件和 Mac mini 的屏幕，互相都能拖。也可以从你真正的电脑拖几个文件进来。这是演示，你的文件不会上传。",
       hintSmall: "可以直接试：点文件右边的圆圈选中它，再点 Send to…，把它复制到 Mac mini。这是演示。",
     },
@@ -412,7 +412,7 @@ const ZH: Text = {
     pages: [
       {
         href: "/zh/codex-from-phone",
-        sticker: "tabs",
+        sticker: "phone",
         title: "Codex 手机版",
         text: "几种方法，一次看懂。",
       },
@@ -442,7 +442,7 @@ const ZH: Text = {
       },
       {
         href: "/zh/claude-code-linux-app",
-        sticker: "shell",
+        sticker: "linux",
         title: "Linux，也有图形界面",
         text: "支持 Ubuntu、Fedora 和 Arch。",
       },
@@ -502,10 +502,10 @@ const ZH: Text = {
     more: "更多",
     here: [
       ["#computers", "你的电脑", "laptop"],
-      ["#away", "手机上", "tabs"],
+      ["#away", "手机上", "phone"],
       ["/zh/remote-desktop", "远程桌面", "monitor"],
       ["/zh/claude-code-codex-on-server", "服务器", "server"],
-      ["/zh/claude-code-linux-app", "Linux", "shell"],
+      ["/zh/claude-code-linux-app", "Linux", "linux"],
     ],
   },
   footer: {

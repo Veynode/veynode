@@ -166,7 +166,6 @@ export function startShow(stage: HTMLElement, live: Live) {
     if (run !== own) return;
     run = undefined;
     stage.classList.remove("playing");
-    for (const button of buttons) button.setAttribute("aria-pressed", "false");
   };
   buttons.forEach((button, n) => button.addEventListener("click", () => void play([n])));
   stage.addEventListener("pointerdown", (e) => e.isTrusted && run?.abort(), { capture: true });

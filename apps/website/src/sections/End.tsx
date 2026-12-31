@@ -7,8 +7,8 @@ import { Sticker } from "../parts/Sticker";
 import { type Text, useText } from "../parts/text";
 
 const ELSEWHERE: Text["end"]["here"] = [
-  [GITHUB, "GitHub", "git"],
-  [NPM, "npm", "terminal"],
+  [GITHUB, "GitHub", "github"],
+  [NPM, "npm", "npm"],
 ];
 
 const links = (all: Text["end"]["here"]) =>

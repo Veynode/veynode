@@ -1,11 +1,20 @@
 import { Live } from "./Live";
+import { Sticker, type StickerName } from "./Sticker";
+
+const STICKERS = ["laptop", "folder", "monitor"] as const satisfies StickerName[];
+/** Between which two of the places files go, there and back: the order of FLOWS in scene/files-show.ts. */
+const FLOWS = [
+  [0, 1],
+  [1, 2],
+  [2, 0],
+] as const;
 
 export type FilesDemoText = {
   says: string;
   /** What the desktop around the app is called. */
   yours: string;
-  /** What is shown, there and back: desktop and Files, Files and screen, screen and desktop. */
-  flows: readonly [string, string, string];
+  /** What files are dragged between: the desktop, Files and the screen. */
+  places: readonly [string, string, string];
   hint: string;
   /** On a phone one computer is seen at a time, and nothing is dragged. */
   hintSmall: string;
@@ -15,7 +24,7 @@ export type FilesDemoText = {
  * A computer with the app open on it, which has the files of a second one and the screen of a third. Files can be dragged
  * between all three: scene/files.ts. On a phone there is the app alone.
  */
-export function FilesDemo({ says, yours, flows, hint, hintSmall }: FilesDemoText) {
+export function FilesDemo({ says, yours, places, hint, hintSmall }: FilesDemoText) {
   return (
     <figure className="demo" id="files">
       <div className="around">
@@ -39,9 +48,15 @@ export function FilesDemo({ says, yours, flows, hint, hintSmall }: FilesDemoText
         </svg>
       </div>
       <div className="flows">
-        {flows.map((flow) => (
-          <button key={flow} type="button">
-            {flow}
+        {FLOWS.map(([from, to]) => (
+          <button key={from} type="button" aria-label={`${places[from]} ⇄ ${places[to]}`}>
+            <Sticker name={STICKERS[from]} />
+            {places[from]}
+            <svg className="both-ways" viewBox="0 0 20 16" aria-hidden="true">
+              <path d="M2 5h15M13.5 1.5 17 5l-3.5 3.5M18 11H3M6.5 7.5 3 11l3.5 3.5" />
+            </svg>
+            <Sticker name={STICKERS[to]} />
+            {places[to]}
           </button>
         ))}
       </div>

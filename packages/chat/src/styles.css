@@ -1358,61 +1358,53 @@ button[data-slot="workflow-agent"] {
     color: var(--failed);
   }
 }
-/* What goes on in the background and what the agent uses, on the upper edge of the composer: it begins where that edge is straight. The
-   room of the talk follows its height: it opens with the line, and stays (`data-room`) when that goes and comes again.
-   Without the line it is the talk's, to be read and touched. A line without a room lies over the end of the talk. */
+/* The floating composer keeps its top edge clear for the shelf. Only the line fades in and out, so neither the last
+   message nor the button back to it moves. When the line is hidden the talk underneath can be touched. */
+[data-slot="chat-compose"]:has([data-slot="background-shelf"]) {
+  --offer-up: 32px;
+}
 [data-slot="background-shelf"] {
-  display: flex;
-  align-items: flex-end;
+  position: relative;
   width: calc(100% - 48px);
   max-width: calc(48rem - 48px);
   @variant max-md {
     width: calc(100% - 56px);
   }
-  height: 0;
+  height: 32px;
   margin-inline: auto;
-  clip-path: inset(-32px 0 0);
-  @media (prefers-reduced-motion: no-preference) {
-    transition: height var(--dur-glide) var(--ease-out);
-  }
 
-  &[data-room] {
-    height: 32px;
-  }
-  /* The talk goes up for the new prompt in the same frame: that is one glide, and not two against each other. */
-  &[data-given-back] {
-    transition: none;
-  }
   &:not([data-shown]) {
     pointer-events: none;
   }
 }
 [data-slot="background-line"] {
+  position: absolute;
+  inset: 0;
   display: flex;
-  flex: 1;
-  min-width: 0;
-  height: 32px;
   overflow: clip;
   border-radius: 14px 14px 0 0;
   background: var(--muted);
-  @media (prefers-reduced-motion: no-preference) {
-    transition: translate var(--dur-glide) var(--ease-out);
-  }
 
   [data-slot="background-shelf"]:not([data-shown]) > & {
-    translate: 0 100%;
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    transition: opacity var(--dur-tint) var(--ease-out);
+    /* The next task may start just after the last one ends. */
+    [data-slot="background-shelf"]:not([data-shown]) > &[data-running] {
+      transition-delay: var(--dur-glide);
+    }
   }
 }
-/* Its words stay in it while it goes down, and after that: a spinner among them would turn on for nobody. */
+/* Its words stay in it after it fades out. Stop any spinner that is no longer visible. */
 [data-slot="background-shelf"]:not([data-shown]) * {
   animation-play-state: paused !important;
 }
 /* A button in what stands in the line's place, such as to try again, is larger for a finger than the line. It reaches up
    over the talk, as the shelf cuts off what is below it. */
 @media (pointer: coarse) {
-  /* Also while the line has no room of its own, and all of it lies over the talk. */
   [data-slot="background-shelf"]:has(div[data-slot="background"] > button) {
-    clip-path: inset(-44px 0 0);
+    clip-path: inset(-12px 0 0);
   }
   [data-slot="background-line"]:has(> div[data-slot="background"] button) {
     overflow: visible;
@@ -1582,7 +1574,6 @@ button[data-slot="workflow-agent"] {
 [data-slot="chat-compose"]:has([data-slot="background-shelf"][data-shown]) {
   --fade: 58px;
   --fade-top: -36px;
-  --offer-up: 32px;
 }
 /* Who reads further up is not to have the words that are offered over the talk. The button to the end is there then. */
 [data-slot="chat-room"]:has([data-slot="scroll-to-end"]:not([inert])) [data-composer-offer] {
@@ -2501,7 +2492,7 @@ button[data-slot="workflow-agent"] {
     scroll-padding-bottom: calc(var(--composer-inset, 0px) + var(--talk-below, 0px) + 60px);
   }
 }
-/* No row reads them. As they change in each frame while the shelf or the room rises, all that is in the rows would get
+/* No row reads them. As they change in each frame while the composer or the room rises, all that is in the rows would get
    new styles. */
 [data-row] {
   --composer-inset: initial;
@@ -2525,7 +2516,6 @@ button[data-slot="workflow-agent"] {
     0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent),
     0 4px 14px rgb(11 13 18 / 0.18);
   transition:
-    margin-bottom var(--dur-glide) var(--ease-out),
     translate var(--dur-pop) var(--ease-out),
     scale var(--dur-pop) var(--ease-out),
     opacity var(--dur-pop) var(--ease-out),
@@ -2593,12 +2583,6 @@ button[data-slot="workflow-agent"] {
     transition-duration: var(--dur-pop-out);
     transition-timing-function: var(--ease-in);
   }
-}
-/* The line on the composer has no room of its own: the button goes above it. */
-html:not([data-keyboard-tight])
-  [data-slot="chat-room"]:has([data-slot="background-shelf"][data-shown]:not([data-room]))
-  [data-scroll-to-end] {
-  margin-bottom: 32px;
 }
 /* For a finger, what can be done with a selection is in its place. */
 @media (pointer: coarse) {

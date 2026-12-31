@@ -105,13 +105,6 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
   const { status, agents, removedAgents } = place.view
   const readable = useOfSession(sessionId, (view) => view.readable)
   const loaded = useOfSession(sessionId, (view) => view.loaded)
-  // One that waited is read in the middle of the work. One that was just sent is in the talk before it is in the log.
-  const turn = useOfSession(
-    sessionId,
-    ({ timeline, coming }) =>
-      (timeline.cut ? undefined : coming.at(-1)?.id) ??
-      timeline.items.findLast((item) => item.kind === "prompt" && !item.waited)?.id,
-  )
   const gone = isGone(place)
   const showsTalk = (readable && (loaded || status !== "outdated")) || status === "online"
   const works = session.status !== "idle" && !gone
@@ -254,13 +247,11 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
                       onGoal={onGoal}
                       wakes={loaded && !gone ? state.wakes : undefined}
                       using={using}
-                      turn={turn}
                       instead={
                         editing !== undefined && newsOf(place) === undefined
                           ? { isShown: true, line: <EditingLine onCancel={edit.onCancel} /> }
                           : {
                               isShown: newsOf(place) !== undefined || (sends && status === "connecting"),
-                              isBrief: place.reach === "reconnecting" || status === "connecting",
                               line: <ConnectionLine place={place} sends={sends} />,
                             }
                       }

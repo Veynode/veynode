@@ -15,13 +15,17 @@ export function followComposer(room: RefObject<HTMLElement | null>, compose: Ref
     if (!box) return false
     const laidOut = box.offsetHeight - (Number.parseFloat(getComputedStyle(box).paddingBottom) || 0)
     const left = asDrawn ? leftToGrow(box) : 0
+    const moving = Math.abs(left) >= 0.5
     const height = Math.round(laidOut - left)
+    const shelf = box.querySelector<HTMLElement>('[data-slot="background-shelf"]')
+    // The shelf sits outside Motion's form. Keep it against the drawn edge as the form changes shape.
+    if (shelf && (moving || shelf.style.translate)) shelf.style.translate = moving ? `0 ${left}px` : ""
     if (height !== told) {
       const inset = `calc(${height}px + var(--composer-foot, 0px) - var(--composer-lowered, 0px))`
       room.current?.style.setProperty("--composer-inset", inset)
       told = height
     }
-    return Math.abs(left) >= 0.5
+    return moving
   }
   const fit = () => {
     cancelFrame(follow)

@@ -20,8 +20,6 @@ import { TaskDetailContext } from "./workflow"
 
 /** That all of it is done is said for so long. */
 const DONE_MS = 2500
-/** A line that is there so long after a prompt belongs to the new turn, too. */
-const CARRIED_MS = 1000
 const TITLE = "Background tasks"
 
 /** A page, an App or a computer that the agent uses now. */
@@ -49,8 +47,8 @@ type Line = {
 
 /**
  * What the agent does in the background, the goal it has, when it goes on by itself, and what it uses now, in one line on
- * the upper edge of the composer: put it right above that. Pressed, it opens the list. It rises and goes down again, and the
- * talk makes room for it once in a turn: after that it stays where it is.
+ * the upper edge of the composer. Put it right above the composer and keep it mounted even when empty.
+ * Pressed, it opens the list.
  */
 export function BackgroundShelf({
   tasks: running,
@@ -65,7 +63,6 @@ export function BackgroundShelf({
   wakes = NEVER,
   using = NOTHING,
   instead,
-  turn,
 }: TaskActions & {
   tasks: Task[] | undefined
   /** What it did there since the person's last prompt. */
@@ -82,11 +79,8 @@ export function BackgroundShelf({
   wakes?: Wake[] | undefined
   /** After the tasks, or alone in the line. */
   using?: Using[]
-  /** What matters more than all of it while it is shown, such as that there is no connection. `isBrief`: soon over. The
-      line then lies over the end of the talk, which makes no room for it. */
-  instead?: { isShown: boolean; isBrief?: boolean; line: ReactNode }
-  /** The prompt that began the turn. With another one the room is given back, as the talk goes up then anyway. */
-  turn?: string | undefined
+  /** What matters more than all of it while it is shown, such as that there is no connection. */
+  instead?: { isShown: boolean; line: ReactNode }
 }) {
   const phone = useIsMobile()
   const button = useRef<HTMLButtonElement>(null)
@@ -117,23 +111,16 @@ export function BackgroundShelf({
         isShort: false,
         alsoFailed: 0,
       }
-  // It keeps its words while it goes down.
+  // Keep the last words while the line fades out.
   const [said, setSaid] = useState(line)
   if (isSaid && (said.words !== line.words || said.mark !== line.mark || said.alsoFailed !== line.alsoFailed))
     setSaid(line)
   const { mark, words, alsoFailed } = said
-  // The line, too, stays in it while it goes down.
+  // The same for what stands in their place.
   const isInstead = instead?.isShown ?? false
   const [hasLine, setHasLine] = useState(isInstead)
   const isShown = isInstead || isSaid || using.length > 0
   if (hasLine !== isInstead && isShown) setHasLine(isInstead)
-  const takesRoom = isInstead && instead?.isBrief ? isSaid || using.length > 0 : isShown
-  const keepsRoom = useKeptRoom(takesRoom, turn)
-  const hasRoom = takesRoom || keepsRoom
-  const [room, setRoom] = useState({ hasRoom, turn, isGivenBack: false })
-  if (room.hasRoom !== hasRoom || room.turn !== turn)
-    setRoom({ hasRoom, turn, isGivenBack: room.hasRoom && !hasRoom && room.turn !== turn })
-  // And so does what else it said.
   const [last, setLast] = useState({ hasTasks: isSaid, using })
   if (isShown && (last.hasTasks !== isSaid || !isSame(last.using, using))) setLast({ hasTasks: isSaid, using })
   const hasTasks = isShown ? isSaid : last.hasTasks
@@ -160,14 +147,11 @@ export function BackgroundShelf({
     </>
   )
   return (
-    <div
-      data-slot="background-shelf"
-      data-shown={isShown || undefined}
-      data-room={hasRoom || undefined}
-      data-given-back={room.isGivenBack || undefined}
-      inert={!isShown}
-    >
-      <div data-slot="background-line">
+    <div data-slot="background-shelf" data-shown={isShown || undefined} inert={!isShown}>
+      <div
+        data-slot="background-line"
+        data-running={(!hasLine && hasTasks && (mark === "running" || mark === "waiting")) || undefined}
+      >
         {hasLine ? (
           <div data-slot="background">{instead?.line}</div>
         ) : (
@@ -290,23 +274,6 @@ function UsingItem({ icon, name, words: given, onShow, onStop, isAlone }: Using 
       )}
     </div>
   )
-}
-
-/** Whether the room of the line stays without it: once it came in this turn. */
-function useKeptRoom(isShown: boolean, turn: string | undefined): boolean {
-  const [keptIn, setKeptIn] = useState<string | undefined | null>(null)
-  const [before, setBefore] = useState({ isShown, turn })
-  if (before.isShown !== isShown || before.turn !== turn) {
-    setBefore({ isShown, turn })
-    if (isShown && before.turn === turn) setKeptIn(turn)
-  }
-  // One from the turn before may be about to go, as that a task failed: that is told a moment after the prompt.
-  useEffect(() => {
-    if (!isShown) return
-    const timer = setTimeout(() => setKeptIn(turn), CARRIED_MS)
-    return () => clearTimeout(timer)
-  }, [isShown, turn])
-  return keptIn === turn
 }
 
 /** The last one has just ended, and none failed. */

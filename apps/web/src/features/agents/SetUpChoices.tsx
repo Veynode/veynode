@@ -34,18 +34,16 @@ export function SetUpChoices({ to, setUp, onStart }: { to: Place; setUp: SetsUpT
   if (asks === "folder") {
     const used = to.view.sessions.flatMap(({ cwd, noFolder }) => (noFolder ? [] : [cwd]))
     return (
-      <div className="grid h-[32rem] max-h-full grid-rows-[auto_minmax(0,1fr)_auto] gap-4">
-        <FolderChoices
-          place={to}
-          value={undefined}
-          recent={[...new Set(used)].slice(0, RECENT)}
-          title={`Folder on ${there} for ${name}`}
-          onChoose={(path) => {
-            choices.setUnder(path)
-            setAsks(undefined)
-          }}
-        />
-      </div>
+      <FolderChoices
+        place={to}
+        value={undefined}
+        recent={[...new Set(used)].slice(0, RECENT)}
+        title={`Folder on ${there} for ${name}`}
+        onChoose={(path) => {
+          choices.setUnder(path)
+          setAsks(undefined)
+        }}
+      />
     )
   }
   if (asks === "from")

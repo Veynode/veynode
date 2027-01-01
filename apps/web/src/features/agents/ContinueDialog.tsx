@@ -142,20 +142,17 @@ function Choices({ session, move, place, close }: ChoicesProps) {
   if (asks === "folder") {
     const used = sessions.flatMap(({ cwd, noFolder }) => (noFolder ? [] : [cwd]))
     return (
-      // As high in every folder: what a finger is about to press stays where it is.
-      <div className="grid h-[32rem] max-h-full grid-rows-[auto_minmax(0,1fr)_auto] gap-4">
-        <FolderChoices
-          place={place}
-          value={undefined}
-          recent={[...new Set(used)].slice(0, RECENT)}
-          title={`Folder on ${name}`}
-          onChoose={(path) => {
-            setNear(path)
-            setInto(undefined)
-            setAsks(undefined)
-          }}
-        />
-      </div>
+      <FolderChoices
+        place={place}
+        value={undefined}
+        recent={[...new Set(used)].slice(0, RECENT)}
+        title={`Folder on ${name}`}
+        onChoose={(path) => {
+          setNear(path)
+          setInto(undefined)
+          setAsks(undefined)
+        }}
+      />
     )
   }
   if (asks === "agent")

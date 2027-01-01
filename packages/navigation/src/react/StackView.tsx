@@ -107,6 +107,9 @@ function tabBarShare(room: number, most: number): number {
 /** No height, so it takes no touches beside the bar; above the root page (both at 0), under every other. */
 const BAR: CSSProperties = { position: "absolute", left: 0, right: 0, bottom: 0, height: 0, zIndex: 0 };
 
+/** Over all of a page that moves away. It is always there: for an element that is put in, all beside it is styled anew. */
+const SHIELD: CSSProperties = { position: "absolute", inset: 0, zIndex: 2147483647 };
+
 const layerBase: CSSProperties = {
   position: "absolute",
   inset: 0,
@@ -490,6 +493,13 @@ export function StackView(props: StackViewProps): ReactNode {
     (dragging && entry.key === under?.key) ||
     // a cover page leaves the page under it in view
     (top?.route.phone === "cover" && entry.key === under?.key);
+  /**
+   * The page that was on top, while it moves away. `inert` is inherited, so the browser styles all there is in a page anew
+   * for it, for longer than a frame: it comes once the page is out of view, and the move begins without. Until then the
+   * page has a shield over it.
+   */
+  const isMovingAway = (entry: Entry): boolean =>
+    inTransition && entry.key !== top?.key && (entry.key === below?.key || entry.key === leavingTop?.key);
   const rootEntry = state.stack[0];
 
   return (
@@ -526,7 +536,7 @@ export function StackView(props: StackViewProps): ReactNode {
               data-stack-depth={entry.depth}
               data-stack-top={isTop ? "" : undefined}
               tabIndex={-1}
-              inert={!isTop}
+              inert={!isTop && !isMovingAway(entry)}
               aria-hidden={!isTop}
               style={{
                 ...layerBase,
@@ -539,6 +549,7 @@ export function StackView(props: StackViewProps): ReactNode {
               <PageShownContext value={isVisible(entry)}>
                 <Page entry={entry} render={props.renderPage ?? renderPage} />
               </PageShownContext>
+              <div style={{ ...SHIELD, display: isMovingAway(entry) ? "block" : "none" }} />
             </div>
           );
         })}

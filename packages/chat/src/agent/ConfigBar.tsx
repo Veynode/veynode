@@ -54,7 +54,7 @@ export function ConfigBar({ state, onConfigure, context, end }: ConfigBarProps) 
   const full = contextOf(usage, context)
   const { mode, model, effort, switches, rest } = placedIn(config)
   return (
-    <div data-slot="config-bar" aria-busy={starting}>
+    <div data-slot="config-bar" data-config-bar="" aria-busy={starting}>
       {/* Where the buttons will be, until the agent says what it can be set to. */}
       {starting && config.length === 0 && (
         <>

@@ -669,8 +669,9 @@ html[data-keyboard] :is([data-stack-view] > div, [data-stack-page]):has([data-se
 }
 
 /* A page under another one on a phone: Safari shows it with the swipe back, so it is drawn, and what moves in it for as
-   long as something works would have the phone draw it 60 times a second. */
-[data-stack-page]:not([data-stack-top]) {
+   long as something works would have the phone draw it 60 times a second. Asked of `inert`, for which the browser styles
+   the whole page anyway: for an attribute of its own it would do so once more, as the page begins to move. */
+[data-stack-page][inert] {
   :is([data-slot="skeleton"], .bot-face, .bot-face *),
   [data-slot="trace-spark"] > span,
   :is([data-slot="trace-title"], [data-slot="marker-content"])::after,

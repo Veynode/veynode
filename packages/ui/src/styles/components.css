@@ -1223,8 +1223,9 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   );
   overflow-y: auto;
 }
-/* The keyboard is for the dialog on top. One behind it stays as it is. */
-[aria-hidden="true"] :is([data-slot="dialog-content"], [data-slot="drawer-popup"]) {
+/* The keyboard is for the dialog on top. One behind it stays as it is. By an attribute of their own: with `data-slot`,
+   Chrome styles all that has one again wherever `aria-hidden` changes around it, as for a page that another one covers. */
+[aria-hidden="true"] [data-popup] {
   --keyboard-inset: 0px;
 }
 /* A phone on its side: what is left is for the field. */

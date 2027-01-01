@@ -148,6 +148,7 @@ function DialogPanel({ ref, className, children, showCloseButton = true, ...prop
       <DialogPrimitive.Popup
         ref={popup}
         data-slot="dialog-content"
+        data-popup=""
         data-alert={shape === "alert" ? "" : undefined}
         {...(shape === "alert" && { role: "alertdialog" })}
         className={cn(

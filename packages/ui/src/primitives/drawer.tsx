@@ -220,6 +220,7 @@ function DrawerPanel({ className, children, ...props }: Omit<DrawerPrimitive.Pop
             </div>
           )}
           data-slot="drawer-popup"
+          data-popup=""
           data-keyboard-sheet=""
           onTouchMove={letGoOfText}
           className={cn(

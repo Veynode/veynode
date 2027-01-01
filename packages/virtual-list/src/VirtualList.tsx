@@ -865,7 +865,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     return y - keptBack;
   };
   /** By another page: there no reader scrolls it, and what moves it is the layout. */
-  const isCovered = (): boolean => area.closest("[inert]") !== null;
+  const isCovered = (): boolean => area.closest('[inert], [aria-hidden="true"]') !== null;
   /** Where the list has brought the reader at another width: until they scroll their place is the one they had. */
   const returnedTo = useRef<number>(undefined);
   const marked = (): void => {

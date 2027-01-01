@@ -218,8 +218,14 @@ describe("StackView", () => {
   test("keeps the pages below mounted, unseen and out of reach", async () => {
     const { navigator } = await mount();
     await go(() => navigator.to("session", { id: "1" }));
+    // `inert` styles the whole page anew, which would hold up the move: until it is over a shield takes the touches.
+    const shield = page("agents").lastElementChild as HTMLElement;
+    expect(page("agents").getAttribute("aria-hidden")).toBe("true");
+    expect(page("agents").hasAttribute("inert")).toBe(false);
+    expect(shield.style.display).toBe("block");
     await settle();
     expect(page("agents").hasAttribute("inert")).toBe(true);
+    expect(shield.style.display).toBe("none");
     expect(page("agents").style.opacity).toBe("0");
     expect(page("session").hasAttribute("inert")).toBe(false);
   });

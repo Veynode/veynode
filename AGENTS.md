@@ -73,6 +73,7 @@ Not used unless nothing cheaper does it, and then a comment beside it says why. 
 - What moves does so by `transform`, `translate` or `opacity`, on an HTML box and not on an element in an `<svg>`. No transition or keyframes of a size, margin, padding or position beside long content, nor of `background-position`, `mask`, `filter` or `box-shadow`; no `transition: all`.
 - While nothing happens, nothing moves: no endless animation on a page at rest, also none on what is only hidden.
 - `:has()` styles the element it is asked of, or one found by a class or attribute of its own, never by a tag, `*`, `[data-slot]` or `[data-part]`. Better: an attribute the component sets.
+- A selector that begins with the state of a whole page, room or dialog (`[inert]`, `[aria-hidden]`, an attribute of `<html>`) ends in an attribute or class that few elements have, never in `*` or `[data-slot]`: when that state changes, the browser styles anew all in it that the end could be. `inert` and `visibility` are inherited and always style all of it: never as a move begins, but once it is over.
 - A custom property that is written or animated each frame is `inherits: false`, or reset where the long content begins (`[data-row]`). The same for what is calculated from it.
 - Frosted glass only where it is (composer, chat header, the capsules of the chat list and of Files): a new place is asked about first. No `mask` or `filter` that stays on a scroller or on each row of a list.
 

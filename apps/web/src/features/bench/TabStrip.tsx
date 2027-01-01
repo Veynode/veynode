@@ -1,3 +1,4 @@
+import type { BenchTab } from "@veynode/protocol"
 import {
   Button,
   ContextMenu,
@@ -13,31 +14,50 @@ import {
   Reorder,
   transitions,
 } from "@veynode/ui"
-import { ChevronDownIcon, XIcon } from "lucide-react"
+import { ChevronDownIcon, MousePointerClickIcon, XIcon } from "lucide-react"
 import {
+  type ComponentProps,
+  createContext,
   Fragment,
+  memo,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
+  use,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react"
 
 import { useLift } from "../../shell/use-lift"
+import { dropsAt } from "./disk/held"
+import { TabIcon } from "./look"
+import { ChatMark } from "./ChatMark"
+import { NotSaved } from "./file/NotSaved"
+import { keepFile } from "./use-tabs"
 import { CLOSE, CLOSE_OTHERS, CLOSE_RIGHT, KEEP, othersOf, REOPEN, rightOf } from "./tab-menu"
 
 export type StripTab = {
   id: string
   title: string
-  icon: ReactNode
+  sessionId: string
+  tab: BenchTab
   count?: number | undefined
-  mark?: ReactNode
-  /** What is in it gives way to the next one, until the person wants it for good: with its menu, or a double click. */
-  onKeep?: (() => void) | undefined
-  /** What its element says of the files that it takes: `dropsAt`. */
-  drop?: Record<`data-${string}`, string | undefined> | undefined
+  working: boolean
+  dropOn: string | undefined
+}
+
+function mark({ working, sessionId, tab }: StripTab, selected: boolean) {
+  if (working)
+    return (
+      <span className="grid size-4 flex-none place-items-center" role="img" aria-label="The agent uses it">
+        <MousePointerClickIcon className="size-3.5 text-primary" />
+      </span>
+    )
+  if (tab.kind === "file") return <NotSaved sessionId={sessionId} path={tab.path} />
+  return tab.kind === "chat" && <ChatMark sessionId={sessionId} tab={tab} isFront={selected} />
 }
 
 /** So much of the next tab is seen beside the one in front. */
@@ -148,10 +168,10 @@ export function TabStrip({
     }
   }, [])
 
-  const place = (id: string) => (order ? order.indexOf(id) : -1)
   // One that came meanwhile is at the end until the drop.
-  const drawn = order
-    ? [...tabs].sort((a, b) => (place(a.id) + 1 || tabs.length + 1) - (place(b.id) + 1 || tabs.length + 1))
+  const positions = order && new Map(order.map((id, i) => [id, i]))
+  const drawn = positions
+    ? tabs.toSorted((a, b) => (positions.get(a.id) ?? tabs.length) - (positions.get(b.id) ?? tabs.length))
     : tabs
   const drop = (id: string, keep: boolean) => {
     const to = drawn.findIndex((tab) => tab.id === id)
@@ -177,10 +197,12 @@ export function TabStrip({
     if (!own || !list.current) return
     const { left } = list.current.getBoundingClientRect()
     // Where they are laid out, not where they are on their way there.
-    const middles = all.map((tab) => left + tab.offsetLeft + tab.offsetWidth / 2)
-    let to = middles.findIndex((middle, i) => i < from && own.left < middle)
-    if (to < 0) to = middles.findLastIndex((middle, i) => i > from && own.right > middle)
-    if (to < 0) return
+    const middle = (tab: HTMLElement) => left + tab.offsetLeft + tab.offsetWidth / 2
+    // The strip is in layout order. Stop at the first neighbour the tab has not crossed.
+    let to = from
+    while (to > 0 && own.left < middle(all[to - 1]!)) to--
+    if (to === from) while (to + 1 < all.length && own.right > middle(all[to + 1]!)) to++
+    if (to === from) return
     const next = drawn.map((tab) => tab.id)
     next.splice(to, 0, ...next.splice(from, 1))
     setOrder(next)
@@ -217,6 +239,12 @@ export function TabStrip({
     e.preventDefault()
   }
 
+  // Unchanged tabs keep their handlers. Each action uses the last committed order and selection.
+  const actions = useRef({ drag, drop, onSelect, onClose, closeWithX, key })
+  useLayoutEffect(() => {
+    actions.current = { drag, drop, onSelect, onClose, closeWithX, key }
+  })
+
   // Tabs glide when the strip itself changes, not when the page around it does.
   const layout = JSON.stringify([drawn.map(({ id, title, count }) => [id, title, count]), held])
 
@@ -241,52 +269,22 @@ export function TabStrip({
           // Said in `drag`.
           onReorder={() => {}}
         >
-          {drawn.map((tab) => (
-            <Tab
-              key={tab.id}
-              tab={tab}
-              selected={tab.id === active}
-              width={held?.[tab.id]}
-              layout={layout}
-              // The next x is under the pointer at once.
-              still={held !== null && !order}
-              list={list}
-              out={out === tab.id}
-              onDrag={(at) => drag(tab.id, at)}
-              onDrop={(keep) => drop(tab.id, keep)}
-              onSelect={() => onSelect(tab.id)}
-              onClose={() => onClose([tab.id])}
-              onCloseWithX={() => closeWithX(tab.id)}
-              onKeyDown={(e) => key(e, tab.id)}
-            >
-              {tab.onKeep && (
-                <>
-                  <DropdownMenuItem onClick={tab.onKeep}>{KEEP}</DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                </>
-              )}
-              <DropdownMenuItem onClick={() => onClose([tab.id])}>{CLOSE}</DropdownMenuItem>
-              <DropdownMenuItem disabled={tabs.length === 1} onClick={() => onClose(othersOf(tabs, tab.id))}>
-                {CLOSE_OTHERS}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={rightOf(tabs, tab.id).length === 0}
-                onClick={() => onClose(rightOf(tabs, tab.id))}
-              >
-                {CLOSE_RIGHT}
-              </DropdownMenuItem>
-              {places?.(tab.id).map((place, i) => (
-                <Fragment key={place.label}>
-                  {i === 0 && <DropdownMenuSeparator />}
-                  <DropdownMenuItem onClick={place.onChoose}>{place.label}</DropdownMenuItem>
-                </Fragment>
-              ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem disabled={!canReopen} onClick={onReopen}>
-                {REOPEN}
-              </DropdownMenuItem>
-            </Tab>
-          ))}
+          <MenuContext value={{ tabs, places, canReopen, onClose, onReopen }}>
+            {drawn.map((tab) => (
+              <Tab
+                key={tab.id}
+                {...tab}
+                selected={tab.id === active}
+                width={held?.[tab.id]}
+                layout={layout}
+                // The next x is under the pointer at once.
+                still={held !== null && !order}
+                list={list}
+                out={out === tab.id}
+                actions={actions}
+              />
+            ))}
+          </MenuContext>
         </Reorder.Group>
       </motion.div>
       {isFull && (
@@ -297,25 +295,7 @@ export function TabStrip({
             <ChevronDownIcon />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-64">
-            <DropdownMenuRadioGroup value={active}>
-              {tabs.map((tab) => (
-                <DropdownMenuRadioItem
-                  key={tab.id}
-                  value={tab.id}
-                  closeOnClick
-                  onClick={() => {
-                    onSelect(tab.id)
-                    // The one in front may have been scrolled away.
-                    if (tab.id === active) show()
-                  }}
-                >
-                  {tab.icon}
-                  <span className="min-w-0 flex-1 truncate">{tab.title}</span>
-                  {tab.count ? <span className="text-xs text-muted-foreground tabular-nums">{tab.count}</span> : null}
-                  {tab.mark}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
+            <AllTabs tabs={tabs} active={active} onSelect={onSelect} show={show} />
           </DropdownMenuContent>
         </DropdownMenu>
       )}
@@ -324,8 +304,74 @@ export function TabStrip({
   )
 }
 
-type TabProps = {
-  tab: StripTab
+// Build actions and look up split destinations only while the menu is mounted.
+type StripProps = ComponentProps<typeof TabStrip>
+
+const MenuContext = createContext<Pick<StripProps, "tabs" | "places" | "onClose" | "canReopen" | "onReopen"> | null>(
+  null,
+)
+
+function TabMenu({ id, onKeep }: { id: string; onKeep: (() => void) | undefined }) {
+  const { tabs, places, canReopen, onClose, onReopen } = use(MenuContext)!
+  return (
+    <>
+      {onKeep && (
+        <>
+          <DropdownMenuItem onClick={onKeep}>{KEEP}</DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>
+      )}
+      <DropdownMenuItem onClick={() => onClose([id])}>{CLOSE}</DropdownMenuItem>
+      <DropdownMenuItem disabled={tabs.length === 1} onClick={() => onClose(othersOf(tabs, id))}>
+        {CLOSE_OTHERS}
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={tabs.at(-1)?.id === id} onClick={() => onClose(rightOf(tabs, id))}>
+        {CLOSE_RIGHT}
+      </DropdownMenuItem>
+      {places?.(id).map((place, i) => (
+        <Fragment key={place.label}>
+          {i === 0 && <DropdownMenuSeparator />}
+          <DropdownMenuItem onClick={place.onChoose}>{place.label}</DropdownMenuItem>
+        </Fragment>
+      ))}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem disabled={!canReopen} onClick={onReopen}>
+        {REOPEN}
+      </DropdownMenuItem>
+    </>
+  )
+}
+
+function AllTabs({
+  tabs,
+  active,
+  onSelect,
+  show,
+}: Pick<StripProps, "tabs" | "active" | "onSelect"> & { show: () => void }) {
+  return (
+    <DropdownMenuRadioGroup value={active}>
+      {tabs.map((tab) => (
+        <DropdownMenuRadioItem
+          key={tab.id}
+          value={tab.id}
+          closeOnClick
+          onClick={() => {
+            onSelect(tab.id)
+            // The one in front may have been scrolled away.
+            if (tab.id === active) show()
+          }}
+        >
+          <TabIcon sessionId={tab.sessionId} tab={tab.tab} size={20} />
+          <span className="min-w-0 flex-1 truncate">{tab.title}</span>
+          {tab.count ? <span className="text-xs text-muted-foreground tabular-nums">{tab.count}</span> : null}
+          {mark(tab, tab.id === active)}
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  )
+}
+
+type TabProps = StripTab & {
   selected: boolean
   width: number | undefined
   /** Another one: the strip was laid out again. */
@@ -333,22 +379,29 @@ type TabProps = {
   still: boolean
   list: RefObject<HTMLDivElement | null>
   out: boolean
-  onDrag: (at: { x: number; y: number }) => void
-  /** Not to be kept: Escape, or its menu came. */
-  onDrop: (keep: boolean) => void
-  onSelect: () => void
-  onClose: () => void
-  onCloseWithX: () => void
-  onKeyDown: (e: KeyboardEvent) => void
-  /** Its menu. */
-  children: ReactNode
+  actions: RefObject<{
+    drag: (id: string, at: { x: number; y: number }) => void
+    drop: (id: string, keep: boolean) => void
+    onSelect: StripProps["onSelect"]
+    onClose: StripProps["onClose"]
+    closeWithX: (id: string) => void
+    key: (e: KeyboardEvent, id: string) => void
+  }>
 }
 
-/** One tab. Motion drags it and moves the others; when a press is a drag, `useLift` says. */
-function Tab(props: TabProps) {
-  const { tab, selected, width, layout, still, list, out, onDrag, onDrop, onSelect, onClose, onCloseWithX, onKeyDown } =
-    props
-  const { up, onMenu, item, handle } = useLift({ axis: "x", within: list, onDrop })
+/** One tab. Motion drags it and moves the others; when a press is a drag, useLift says. */
+const Tab = memo(function Tab(tab: TabProps) {
+  const { id, selected, width, layout, still, list, out, actions } = tab
+  const { up, onMenu, item, handle } = useLift({
+    axis: "x",
+    within: list,
+    onDrop: (keep) => actions.current.drop(id, keep),
+  })
+  const onSelect = () => actions.current.onSelect(id)
+  const { tab: one, dropOn } = tab
+  const onKeep = one.kind === "file" && one.preview ? () => keepFile(tab.sessionId, one) : undefined
+  const target =
+    one.kind === "disk" && dropOn !== undefined ? dropsAt({ on: dropOn, path: one.path }, "row") : undefined
 
   return (
     <ContextMenu onOpenChange={(opens, details) => opens && !onMenu() && details.cancel()}>
@@ -361,14 +414,14 @@ function Tab(props: TabProps) {
             layoutDependency={layout}
             transition={still ? { duration: 0 } : transitions.settle}
             dragTransition={DROP}
-            onDrag={(_, { point }) => onDrag(point)}
+            onDrag={(_, { point }) => actions.current.drag(id, point)}
             {...item}
           />
         }
         role="tab"
         data-slot="tab"
         data-tab={tab.id}
-        {...tab.drop}
+        {...target}
         aria-selected={selected}
         aria-label={tab.title}
         title={tab.title}
@@ -388,32 +441,34 @@ function Tab(props: TabProps) {
         }}
         // A finger selects when it lifts: until then it may be scrolling.
         onClick={(e) => !(e.target as Element).closest("[data-close]") && onSelect()}
-        onDoubleClick={tab.onKeep}
+        onDoubleClick={onKeep}
         // Or a middle press would start the browser's own scrolling.
         onMouseDown={(e) => e.button === 1 && e.preventDefault()}
-        onAuxClick={(e) => e.button === 1 && onClose()}
-        onKeyDown={onKeyDown}
+        onAuxClick={(e) => e.button === 1 && actions.current.onClose([id])}
+        onKeyDown={(e) => actions.current.key(e, id)}
       >
-        {tab.icon}
+        <TabIcon sessionId={tab.sessionId} tab={tab.tab} size={20} />
         {/* Tabs do not shrink, the strip scrolls. Only a long title, such as a web page's, fades out. */}
         <span
-          className={`min-w-0 flex-1 overflow-hidden mask-r-from-[calc(100%-8px)] pr-2 pl-1.5 whitespace-nowrap ${tab.onKeep ? "italic" : ""}`}
+          className={`min-w-0 flex-1 overflow-hidden mask-r-from-[calc(100%-8px)] pr-2 pl-1.5 whitespace-nowrap ${onKeep ? "italic" : ""}`}
         >
           {tab.title}
         </span>
         {tab.count ? <span className="pr-1 text-xs text-muted-foreground tabular-nums">{tab.count}</span> : null}
-        {tab.mark}
+        {mark(tab, selected)}
         {/* Delete does the same from the keyboard. A finger hits it in the whole end of the tab, as high as the strip. */}
         <span
           data-close=""
           aria-hidden
           className={`relative grid size-[18px] flex-none place-items-center rounded-full hover:bg-foreground/10 ${selected ? "" : "opacity-0 group-hover/tab:opacity-100 pointer-coarse:invisible"} pointer-coarse:after:absolute pointer-coarse:after:-inset-y-3.5 pointer-coarse:after:-right-2 pointer-coarse:after:-left-4`}
-          onClick={onCloseWithX}
+          onClick={() => actions.current.closeWithX(id)}
         >
           <XIcon className="size-3" />
         </span>
       </ContextMenuTrigger>
-      <DropdownMenuContent className="w-56">{props.children}</DropdownMenuContent>
+      <DropdownMenuContent className="w-56">
+        <TabMenu id={id} onKeep={onKeep} />
+      </DropdownMenuContent>
     </ContextMenu>
   )
-}
+})

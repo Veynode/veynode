@@ -8,11 +8,13 @@ export function nextTab(
   closing: readonly string[],
   recent: readonly string[] = [],
 ) {
-  const left = tabs.filter((id) => !closing.includes(id))
   if (front === undefined || !closing.includes(front)) return front
-  const before = recent.find((id) => left.includes(id))
+  const closed = new Set(closing)
+  const left = tabs.filter((id) => !closed.has(id))
+  const available = new Set(left)
+  const before = recent.find((id) => available.has(id))
   if (before !== undefined) return before
-  return tabs.slice(tabs.indexOf(front)).find((id) => left.includes(id)) ?? left.at(-1)
+  return tabs.slice(tabs.indexOf(front)).find((id) => !closed.has(id)) ?? left.at(-1)
 }
 
 /** Where a tab goes among all of them, when the person drops it at `to` among those that are shown. */
@@ -23,9 +25,11 @@ export function placeAmongAll(all: readonly string[], shown: readonly string[], 
 }
 
 /** The same where the strip has those of others too: its place among its `own`, which stand together. */
-export const placeAmongOwn = (strip: readonly string[], own: readonly string[], id: string, to: number): number =>
-  strip
+export const placeAmongOwn = (strip: readonly string[], own: readonly string[], id: string, to: number): number => {
+  const here = new Set(own)
+  return strip
     .filter((one) => one !== id)
     .toSpliced(to, 0, id)
-    .filter((one) => own.includes(one))
+    .filter((one) => here.has(one))
     .indexOf(id)
+}

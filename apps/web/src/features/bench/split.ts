@@ -80,13 +80,24 @@ export function arrange(
   const whole = { id: 0, tabs: ids, front: undefined }
   const before: Arrangement = kept ?? { layout: whole, used: 0 }
   const { layout, used, below } = before
-  const known = new Set([...panesOf(layout), ...(below ? [below.pane] : [])].flatMap(({ tabs }) => tabs))
-  const last = panesOf(layout).find(({ id }) => id === used) ?? panesOf(layout)[0]
+  // In one pane the node already gives us the entire strip in order.
+  if (!below && !isSplit(layout)) {
+    if (!ids.length) return { layout: whole, used: whole.id }
+    const front = [named, layout.front].find((id) => id !== undefined && ids.includes(id)) ?? ids[0]
+    return { layout: { ...layout, tabs: ids, front }, used: layout.id }
+  }
+  const panesBefore = panesOf(layout)
+  const known = new Set<string>()
+  for (const pane of panesBefore) for (const tab of pane.tabs) known.add(tab)
+  if (below) for (const tab of below.pane.tabs) known.add(tab)
+  const last = panesBefore.find(({ id }) => id === used) ?? panesBefore[0]
   const usesBelow = below?.pane.id === used
   const isReplaced = usesBelow && below.pane.front !== undefined && !ids.includes(below.pane.front)
-  const homeOf = (id: string) => (usesBelow && (isReplaced || blanks.includes(id)) ? below.pane : last)
+  const blank = usesBelow && !isReplaced ? new Set(blanks) : undefined
+  const homeOf = (id: string) => (usesBelow && (isReplaced || blank?.has(id)) ? below.pane : last)
   const next = everyPane(before, (pane) => {
-    const tabs = ids.filter((id) => (known.has(id) ? pane.tabs.includes(id) : pane === homeOf(id)))
+    const own = new Set(pane.tabs)
+    const tabs = ids.filter((id) => (known.has(id) ? own.has(id) : pane === homeOf(id)))
     const added = pane === below?.pane && isReplaced ? tabs.find((id) => !known.has(id)) : undefined
     const front = [named, pane.front, added].find((id) => id !== undefined && tabs.includes(id)) ?? tabs[0]
     return tabs.length > 0 ? { ...pane, tabs, front } : undefined

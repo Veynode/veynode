@@ -226,14 +226,21 @@
     }
   }
 }
+/* Keep the draft mounted behind FindInTalk. Check the composer ancestry before searching siblings. */
+@layer utilities {
+  [data-instead] ~ :where([data-slot="chat-compose"] > * > *) {
+    display: none !important;
+  }
+}
 /* Of two beside each other only the first is in the corner where a line begins later. By the divider's
-   own attribute: with [role] here, adding a listitem makes the browser restyle every row after it. */
-[data-divider] ~ * {
+   own attribute: with [role] here, adding a listitem makes the browser restyle every row after it.
+   Each divider has one panel after it. A general sibling search here scans every row of unrelated lists. */
+[data-divider] + * {
   --title-start: 0px;
 }
 /* A bench without room beside its page stands in for that. */
 @container sheet (width < 720px) {
-  [data-sheet] > [data-divider] ~ * {
+  [data-sheet] > [data-divider] + * {
     --title-start: inherit;
   }
 }
@@ -719,11 +726,11 @@ html[data-keyboard] :is([data-stack-view] > div, [data-stack-page]):has([data-se
    By `data-slot`, `data-part` or a tag a browser styles all that have any of those anew, whenever anything changes. */
 /* On glass the app would be seen under it. It comes after the splash (routes/__root.tsx), and is asked for that way:
    `body:has(…)` and then what is in the body has a browser style the whole page anew with every row that comes. */
-html[data-glass] [data-slot="splash"]:not([data-leaves]) ~ * {
+html[data-glass] [data-slot="splash"]:not([data-leaves]) ~ :where(body > *) {
   opacity: 0;
 }
 /* So there it opens as well, in the same circle, and is not seen around it. 70.8%: of its corners, as clip-path counts. */
-html[data-glass] [data-slot="splash"][data-leaves] ~ * {
+html[data-glass] [data-slot="splash"][data-leaves] ~ :where(body > *) {
   clip-path: circle(calc(var(--opened) * 0.708));
   animation: opens var(--dur-travel) var(--ease-open) var(--dur-tint) both;
 }
@@ -804,14 +811,18 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
     }
   }
 }
-/* What stands before such a box. */
+/* The sidebar, main page or tab bar precedes the content, with at most a divider or notice in between.
+   Keep the search bounded: WebKit checks general sibling relations even on unrelated long lists. */
 @custom-variant before-bare {
   @media (pointer: coarse) and (min-width: 560px) and (max-height: 500px) and ((max-device-width: 599px) or (max-device-height: 599px)) {
-    &:has(~ * [data-remote-screen]) {
+    &:has(+ * [data-remote-screen], + * + * [data-remote-screen]) {
       @slot;
     }
   }
-  &:has(~ * [data-remote-screen="full"], ~ * [data-full-view]) {
+  &:has(
+    + * :is([data-remote-screen="full"], [data-full-view]),
+    + * + * :is([data-remote-screen="full"], [data-full-view])
+  ) {
     @slot;
   }
 }
@@ -835,7 +846,7 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
 }
 /* Also in a tab: then the chat beside it goes, and the tabs. */
 [data-sheet] {
-  /* Asked first whether it is one of those: `:has(~ …)` after a plain `>` is looked at for every box there is. */
+  /* Asked first whether it is one of those: `:has(+ …)` after a plain `>` is looked at for every box there is. */
   > :is([data-sheet] > *) {
     @variant before-bare {
       display: none;
@@ -849,8 +860,8 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
   }
 }
 /* And in the part under the chat: the chat goes, and the bench beside it. Match the sheet first:
-   a bare :first-child:has(~ …) makes an appended list item invalidate its previous siblings. */
-:is([data-sheet] > div > :first-child):has(~ * > [data-below] [data-remote-screen="full"]),
+   a bare :first-child:has(+ …) makes an appended list item invalidate its previous siblings. */
+:is([data-sheet] > div > :first-child):has(+ * > [data-below] [data-remote-screen="full"]),
 [data-sheet] > div:has(> * > [data-below] [data-remote-screen="full"]) ~ [data-divider],
 [data-sheet] > div:has(> * > [data-below] [data-remote-screen="full"]) ~ [data-beside] {
   display: none;
@@ -865,7 +876,7 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
   }
   /* While the person writes on that computer, its picture has the room of the tabs. */
   @variant low-writing {
-    &:has(~ * [data-remote-screen] textarea:focus) {
+    &:has(+ * [data-remote-screen] textarea:focus, + * + * [data-remote-screen] textarea:focus) {
       display: none;
     }
   }

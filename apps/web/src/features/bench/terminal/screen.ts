@@ -109,7 +109,7 @@ export class Screen implements TerminalScreen {
    * While a finger selects, nothing moves under it: what is printed meanwhile waits here. Drawn at once, a log would take
    * the text away, and a program that has the whole screen would write over it.
    */
-  #waiting: TerminalOutput[] | undefined
+  #waiting: { outputs: TerminalOutput[]; bytes: number } | undefined
   #isTouched = false
   #going = 0
   readonly #listening = new AbortController()
@@ -206,15 +206,18 @@ export class Screen implements TerminalScreen {
 
   show(output: TerminalOutput): void {
     if (!this.#waiting) return this.#print(output)
-    this.#waiting.push(output)
-    if (this.#waiting.reduce((sum, { bytes }) => sum + bytes.length, 0) > WAITING_BYTES) this.#goOn()
+    this.#waiting.outputs.push(output)
+    this.#waiting.bytes += output.bytes.length
+    if (this.#waiting.bytes > WAITING_BYTES) this.#goOn()
   }
 
   #goOn(): void {
     clearTimeout(this.#going)
-    const waiting = this.#waiting
+    if (!this.#waiting) return
+    const { outputs } = this.#waiting
     this.#waiting = undefined
-    for (const output of waiting ?? []) this.#print(output)
+    // Each print resets the same timer. Only the final size needs measuring.
+    for (let i = 0; i < outputs.length; i++) this.#print(outputs[i]!, i === outputs.length - 1)
   }
 
   #listenToTouch(): void {
@@ -225,7 +228,7 @@ export class Screen implements TerminalScreen {
       clearTimeout(this.#going)
       from = { x: touch.clientX, y: touch.clientY }
       this.#isTouched = true
-      this.#waiting ??= []
+      this.#waiting ??= { outputs: [], bytes: 0 }
     }
     // It scrolls, and what a program draws for that is to be seen.
     const move = ({ touches: [touch] }: TouchEvent) => {
@@ -242,7 +245,7 @@ export class Screen implements TerminalScreen {
     for (const kind of ["touchend", "touchcancel"] as const) this.#element.addEventListener(kind, end, init)
   }
 
-  #print(output: TerminalOutput): void {
+  #print(output: TerminalOutput, last = true): void {
     const wterm = this.#wterm
     if (!wterm) return
     this.#printing = true
@@ -260,7 +263,7 @@ export class Screen implements TerminalScreen {
     }
     // What is printed is drawn with the next frame, and trimmed there.
     if (!prints) this.#trim()
-    this.#settle(wterm)
+    if (last) this.#settle(wterm)
     if (this.#isFull !== this.#core.usingAltScreen()) this.#fullChanged()
     else if (this.#isShort) this.#followSoon()
   }
@@ -403,10 +406,7 @@ export class Screen implements TerminalScreen {
   /** What is selected: a line that was wrapped is one line, and so is an address that a program broke. */
   get selectedText(): string {
     const text = this.#wterm?.getSelectionText() ?? ""
-    const address = this.#heldText?.address
-    if (address !== undefined) return address
-    // With a mouse it is exactly what is marked.
-    return text && matchMedia("(pointer: coarse)").matches ? (this.#heldText?.tidied(text) ?? text) : text
+    return this.#heldText?.selectedText(text, !!text && matchMedia("(pointer: coarse)").matches) ?? text
   }
 
   /** The word, the line, then what stands around it, then all: a finger does not have to drag that far. */

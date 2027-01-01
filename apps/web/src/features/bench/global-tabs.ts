@@ -50,7 +50,14 @@ export const tabsOf = ({ view: { global } }: Place): GlobalTab[] =>
 /** The tabs of all computers, those of one together. */
 export const allOf = (places: Place[]) => places.flatMap(tabsOf)
 
-export const useGlobalCount = (): number => allOf(useNodes().places).length
+export function useGlobalCount(): number {
+  const { places } = useNodes()
+  let count = 0
+  for (const { view } of places) {
+    if (view.global) for (const tab of view.global.bench.tabs) if (canMove(tab)) count++
+  }
+  return count
+}
 
 /** The address of a tab, or of the page as it was last. */
 export function useGlobalHref(): (key?: string) => string {

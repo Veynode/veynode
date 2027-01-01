@@ -1,7 +1,7 @@
 import { type BenchTab } from "@veynode/protocol"
 import { useMode, useStackState } from "@veynode/navigation/react"
 import { useAtom, useSetAtom } from "jotai"
-import { useEffect } from "react"
+import { useEffect, useMemo } from "react"
 
 import { useNodes } from "../../data/node"
 import type { Place } from "../../data/nodes"
@@ -65,14 +65,18 @@ export function useGlobalTabs() {
   const [hasBlank, setBlank] = useAtom(blankAtom)
   // While its page slides away the address is another's.
   const named = stack.some(isGlobal) ? (new URLSearchParams(search).get("tab") ?? undefined) : undefined
-  const tabs = hasBlank || isBlank(named) ? [...allOf(places), BLANK] : allOf(places)
+  const blank = hasBlank || isBlank(named)
+  const tabs = useMemo(() => (blank ? [...allOf(places), BLANK] : allOf(places)), [places, blank])
   const phone = useMode() === "stack"
   const isHere = stack.some(isGlobal)
   const kept = useSplit(WHOLE)
-  const keys = tabs.map(({ key }) => key)
+  const keys = useMemo(() => tabs.map(({ key }) => key), [tabs])
   const split = phone ? undefined : kept
-  const all = arrange(split, [...keys, ...stillAway(split, places)], named)
-  const now = arrange(all, keys, named)
+  const { all, now } = useMemo(() => {
+    const away = stillAway(split, places)
+    const all = arrange(split, away.length ? [...keys, ...away] : keys, named)
+    return { all, now: away.length ? arrange(all, keys, named) : all }
+  }, [split, keys, places, named])
   const { layout, used } = now
   const keeps = isHere && !phone && places.length > 0
   useEffect(() => {
@@ -80,7 +84,8 @@ export function useGlobalTabs() {
   }, [keeps, all])
   // For an address that names none, or one that is closed.
   const recent = useRecent(WHOLE)
-  const byKey = (key: string | undefined) => tabs.find((tab) => tab.key === key)
+  const indexed = useMemo(() => new Map(tabs.map((tab) => [tab.key, tab])), [tabs])
+  const byKey = (key: string | undefined) => (key === undefined ? undefined : indexed.get(key))
   /** It may be on a computer that has not said yet what it has. */
   const isComing =
     named !== undefined && !byKey(named) && places.some(({ view }) => view.status === "connecting" && !view.global)
@@ -101,26 +106,29 @@ export function useGlobalTabs() {
     navigator.to(GLOBAL, {}, { ...(key !== undefined && { search: { tab: key } }), replace: true })
   const keysOf = (all: GlobalTab[]) => all.map(({ key }) => key)
   /** Another tab comes to the front, where one of these was. */
-  const goOnWithout = (keys: string[]) => {
-    let next = nextTab(keysOf(tabs), frontKey, keys, recentOf(WHOLE))
+  const goOnWithout = (removed: string[]) => {
+    let next: string | undefined
     if (isSplit(layout)) {
-      const closing = afterClosing(now, keys, recentOf(WHOLE))
+      const closed = new Set(removed)
+      const closing = afterClosing(now, removed, recentOf(WHOLE))
       keepSplit(WHOLE, closing)
       const after = arrange(
         closing,
-        keysOf(tabs).filter((key) => !keys.includes(key)),
+        keys.filter((key) => !closed.has(key)),
         undefined,
       )
       next = panesOf(after.layout).find(({ id }) => id === after.used)?.front
-    }
+    } else next = nextTab(keys, frontKey, removed, recentOf(WHOLE))
     if (next !== frontKey) go(next)
   }
   /** Those of them that can be closed now, by computer. */
-  const closable = (keys: string[]) =>
-    places.flatMap((place) => {
-      const closing = tabsOf(place).filter(({ key }) => keys.includes(key))
+  const closable = (keys: string[]) => {
+    const closed = new Set(keys)
+    return places.flatMap((place) => {
+      const closing = tabsOf(place).filter(({ key }) => closed.has(key))
       return closing.length > 0 && connected(place.node) ? [{ place, closing }] : []
     })
+  }
   const drop = (keys: string[]) => {
     if (keys.some(isBlank)) setBlank(false)
     const all = closable(keys).map(({ place, closing }) => {
@@ -150,7 +158,7 @@ export function useGlobalTabs() {
     /** As beside a chat. */
     panes: panesOf(layout).map((pane) => ({
       id: pane.id,
-      tabs: pane.tabs.flatMap((key) => byKey(key) ?? []),
+      tabs: pane.tabs === keys ? tabs : pane.tabs.flatMap((key) => byKey(key) ?? []),
       front: pane.id === used ? front : byKey(pane.front),
     })),
     layout,
@@ -190,8 +198,8 @@ export function useGlobalTabs() {
       if (!place?.view.global || !connected(place.node)) return
       const { session, bench } = place.view.global
       const own = tabsOf(place)
-      const strip = placeAmongAll(keysOf(tabs), paneWith(now, key)?.tabs ?? keysOf(tabs), key, to)
-      const at = placeAmongOwn(keysOf(tabs), keysOf(own), key, strip)
+      const strip = placeAmongAll(keys, paneWith(now, key)?.tabs ?? keys, key, to)
+      const at = placeAmongOwn(keys, keysOf(own), key, strip)
       const { id } = byKey(key)!.tab
       const ids = (all: BenchTab[]) => all.map((tab) => tab.id)
       const among = placeAmongAll(ids(bench.tabs), ids(own.map(({ tab }) => tab)), id, at)

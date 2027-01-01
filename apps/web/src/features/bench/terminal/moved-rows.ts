@@ -14,11 +14,21 @@ export function tellMovedRows(core: Core): void {
   let cols = 0
   let lastId = 0
   const look = () => {
-    const isSame = cols === core.getCols() && known.keys.length === core.getRows()
+    const rows = core.getRows()
+    const isSame = cols === core.getCols() && known.keys.length === rows
     cols = core.getCols()
-    const keys = Array.from({ length: core.getRows() }, (_, row) =>
-      isSame && !core.isDirtyRow(row) ? known.keys[row]! : keyOf(core, row, cols),
-    )
+    // A cursor move may dirty rows without changing any of their contents.
+    let keys = isSame ? known.keys : []
+    for (let row = 0; row < rows; row++) {
+      if (isSame && !core.isDirtyRow(row)) continue
+      const key = keyOf(core, row, cols)
+      if (keys === known.keys) {
+        if (key === keys[row]) continue
+        keys = keys.slice()
+      }
+      keys[row] = key
+    }
+    if (keys === known.keys) return
     known = { keys, ids: idsOf(known, keys, () => ++lastId) }
   }
   core.getRowId = (row) => {
@@ -33,6 +43,7 @@ export function tellMovedRows(core: Core): void {
 /** The ids follow the rows: most have moved by as many as the others, and some have stayed, such as a footer. */
 export function idsOf(before: Rows, keys: number[], newId: () => number): number[] {
   const by = movedBy(before.keys, keys)
+  if (!by) return keys.map((key, row) => (before.keys[row] === key ? before.ids[row]! : newId()))
   const taken = new Set<number>()
   const take = (from: number, key: number) => {
     if (before.keys[from] !== key || taken.has(from)) return undefined

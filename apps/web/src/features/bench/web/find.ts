@@ -6,7 +6,9 @@ export type Found = { count: number; at: number }
  * first one from here, 1 the next, -1 the one before. Without a text the marks go.
  */
 export function findIn(text: string, step: number): Found {
-  const world = globalThis as unknown as { veynodeFind?: { text: string; at: number; style: CSSStyleSheet } }
+  const world = globalThis as unknown as {
+    veynodeFind?: { text: string; at: number; style: CSSStyleSheet; ranges: Range[] }
+  }
   const NAMES = ["veynode-find", "veynode-find-now"] as const
   const last = world.veynodeFind
   for (const name of NAMES) CSS.highlights.delete(name)
@@ -29,6 +31,48 @@ export function findIn(text: string, step: number): Found {
   }
   const parts: { node: Text; from: number }[] = []
   let all = ""
+  const words = text.trim().split(/\s+/)
+  const wanted = new RegExp(
+    words.map((word) => word.replaceAll(/[\\^$.*+?()[\]{}|/-]/g, "\\$&")).join("[ \\t\\n]+?"),
+    "giu",
+  )
+  // Matches and their endpoints come in order, even across inline elements.
+  let part = 0
+  const placeOf = (index: number, isEnd: boolean) => {
+    while (part + 1 < parts.length && (isEnd ? parts[part + 1]!.from < index : parts[part + 1]!.from <= index)) part++
+    const { node, from } = parts[part]!
+    return [node, Math.min(node.length, index - from)] as const
+  }
+  const ranges: Range[] = []
+  const limit = 1000
+  const across = text.includes("\n\n")
+  let resume = 0
+  const scan = () => {
+    wanted.lastIndex = resume
+    for (let match = wanted.exec(all); match; match = wanted.exec(all)) {
+      resume = wanted.lastIndex
+      if (!across && match[0].includes("\n\n")) continue
+      const [start, from] = placeOf(match.index, false)
+      const [end, to] = placeOf(resume, true)
+      const old = last?.ranges?.[ranges.length]
+      if (
+        old &&
+        old.startContainer === start &&
+        old.startOffset === from &&
+        old.endContainer === end &&
+        old.endOffset === to
+      ) {
+        ranges.push(old)
+      } else {
+        const range = document.createRange()
+        range.setStart(start, from)
+        range.setEnd(end, to)
+        ranges.push(range)
+      }
+      if (ranges.length === limit) break
+    }
+  }
+  let batch = limit
   let before: Element | undefined
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
   for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
@@ -40,31 +84,15 @@ export function findIn(text: string, step: number): Found {
     before = block
     parts.push({ node, from: all.length })
     all += node.data
-  }
-  const words = text.trim().split(/\s+/)
-  const wanted = new RegExp(
-    words.map((word) => word.replaceAll(/[\\^$.*+?()[\]{}|/-]/g, "\\$&")).join("[ \\t\\n]+?"),
-    "giu",
-  )
-  const placeOf = (index: number, isEnd: boolean) => {
-    let [low, high] = [0, parts.length - 1]
-    while (low < high) {
-      const middle = Math.ceil((low + high) / 2)
-      if (parts[middle]!.from < index || (!isEnd && parts[middle]!.from === index)) low = middle
-      else high = middle - 1
+    // Keep the unmatched suffix for phrases split between nodes. Double the batch
+    // on sparse pages and never split a surrogate pair at a checkpoint.
+    if (parts.length >= batch && !/[\uD800-\uDBFF]$/.test(node.data)) {
+      scan()
+      if (ranges.length === limit) break
+      batch *= 2
     }
-    const { node, from } = parts[low]!
-    return [node, Math.min(node.length, index - from)] as const
   }
-  const ranges: Range[] = []
-  for (const { index, 0: said } of all.matchAll(wanted)) {
-    if (/\n\n/.test(said) && !/\n\n/.test(text)) continue
-    const range = document.createRange()
-    range.setStart(...placeOf(index, false))
-    range.setEnd(...placeOf(index + said.length, true))
-    ranges.push(range)
-    if (ranges.length >= 1000) break
-  }
+  if (ranges.length < limit) scan()
   if (ranges.length === 0) return leave()
   const style = last?.style ?? new CSSStyleSheet()
   if (!last) {
@@ -73,17 +101,25 @@ export function findIn(text: string, step: number): Found {
     )
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, style]
   }
-  const first = Math.max(
-    0,
-    ranges.findIndex((range) => range.getBoundingClientRect().bottom > 0),
-  )
-  const isSame = last?.text === text
-  const at = isSame ? (last.at + step + ranges.length) % ranges.length : first
-  world.veynodeFind = { text, at, style }
+  let at = 0
+  let box: DOMRect | undefined
+  if (last?.text === text) at = (last.at + step + ranges.length) % ranges.length
+  else {
+    for (const [i, range] of ranges.entries()) {
+      const rect = range.getBoundingClientRect()
+      if (i === 0) box = rect
+      if (rect.bottom > 0) {
+        at = i
+        box = rect
+        break
+      }
+    }
+  }
+  world.veynodeFind = { text, at, style, ranges }
   const now = ranges[at]!
   CSS.highlights.set(NAMES[0], new Highlight(...ranges.filter((range) => range !== now)))
   CSS.highlights.set(NAMES[1], new Highlight(now))
-  const { top, bottom, left, right } = now.getBoundingClientRect()
+  const { top, bottom, left, right } = box ?? now.getBoundingClientRect()
   if (top < 0 || left < 0 || bottom > innerHeight || right > innerWidth)
     now.startContainer.parentElement?.scrollIntoView({ block: "center", inline: "nearest" })
   return { count: ranges.length, at: at + 1 }

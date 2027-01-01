@@ -40,6 +40,8 @@ export class HeldText {
   /** A finger came down without the keyboard, and iOS may select there. `before`: what was selected then. */
   #touched: { before: Range | undefined; until: number } | undefined
   readonly #loupe = document.createElement("div")
+  readonly #before = document.createTextNode("")
+  readonly #after = document.createTextNode("")
   readonly #ends = { start: this.#end("start"), end: this.#end("end") }
 
   constructor(element: HTMLElement, field: HTMLTextAreaElement, rows: () => DrawnRow[], cols: () => number) {
@@ -48,6 +50,13 @@ export class HeldText {
     this.#rows = rows
     this.#cols = cols
     if (!CSS.supports("-webkit-touch-callout", "none") || !CSS.highlights) return
+    this.#loupe.dataset.slot = "held-loupe"
+    this.#loupe.ariaHidden = "true"
+    for (const text of [this.#before, this.#after]) {
+      const span = document.createElement("span")
+      span.append(text)
+      this.#loupe.append(span)
+    }
     const { signal } = this.#listening
     const move = (event: TouchEvent) => this.#move(event)
     element.addEventListener("touchstart", (event) => this.#start(event), { passive: true, signal })
@@ -83,21 +92,16 @@ export class HeldText {
     this.#update()
   }
 
-  /** An address that is selected and that the program broke itself, in one line. */
-  get address(): string | undefined {
+  /** An address broken by the program itself is one line. On touch, also tidy the copied text. */
+  selectedText(text: string, tidy: boolean): string {
     const range = selected(this.#element)
-    if (!range) return
+    if (!range) return text
     const rows = this.#rows()
     const span = spanOf(rows, range)
-    const broken = span && brokenAddress(rows, span.from.row, this.#cols())
-    return broken && isSame(broken, span) ? joined(rows, broken) : undefined
-  }
-
-  /** What is copied of this, which is selected. */
-  tidied(text: string): string {
-    const rows = this.#rows()
-    const span = spanOf(rows, selected(this.#element))
-    return span ? tidied(text, rows[span.from.row]!.text.slice(0, span.from.at)) : text
+    if (!span) return text
+    const broken = brokenAddress(rows, span.from.row, this.#cols())
+    if (broken && isSame(broken, span)) return joined(rows, broken)
+    return text && tidy ? tidied(text, rows[span.from.row]!.text.slice(0, span.from.at)) : text
   }
 
   /**
@@ -194,8 +198,8 @@ export class HeldText {
   #dragTo(x: number, y: number): void {
     cancelAnimationFrame(this.#scrolling)
     if (!this.#word) return
-    this.#extend(this.#word, x, y)
-    this.#look()
+    const edges = this.#extend(this.#word, x, y)
+    this.#look(edges)
     const { top, bottom } = (this.#element.parentElement ?? this.#element).getBoundingClientRect()
     const beyond = Math.min(0, y - top - EDGE_PX) + Math.max(0, y - bottom + EDGE_PX)
     if (beyond === 0) return
@@ -205,21 +209,21 @@ export class HeldText {
   }
 
   /** The finger covers what it is at. */
-  #look(): void {
+  #look(edges: Edges | undefined): void {
     const selection = document.getSelection()
     const range = selected(this.#element)
     const [node, offset] = [selection?.focusNode, selection?.focusOffset ?? 0]
-    const row = this.#rows().find(({ element }) => node && element.contains(node))
-    if (!range || !node || !row) return
-    const at = offsetIn(row.element, node, offset)
+    if (!range || !node) return
+    const row = this.#rowOf(node)
+    if (!row) return
+    const at = offsetIn(row, node, offset)
     const isStart = node === range.startContainer && offset === range.startOffset
-    const box = edgeOf(range, isStart ? "start" : "end")
-    const [before, after] = [document.createElement("span"), document.createElement("span")]
-    before.textContent = row.text.slice(Math.max(0, at - LOUPE_CHARS), at)
-    after.textContent = row.text.slice(at, at + LOUPE_CHARS)
-    this.#loupe.dataset.slot = "held-loupe"
-    this.#loupe.ariaHidden = "true"
-    this.#loupe.replaceChildren(before, after)
+    const box = (edges ?? edgesOf(range))[isStart ? "start" : "end"]
+    const text = row.textContent ?? ""
+    const before = text.slice(Math.max(0, at - LOUPE_CHARS), at)
+    const after = text.slice(at, at + LOUPE_CHARS)
+    if (this.#before.data !== before) this.#before.data = before
+    if (this.#after.data !== after) this.#after.data = after
     if (!this.#loupe.isConnected) this.#element.append(this.#loupe)
     const room = (this.#element.parentElement ?? this.#element).getBoundingClientRect()
     const own = this.#element.getBoundingClientRect()
@@ -232,7 +236,7 @@ export class HeldText {
   }
 
   /** From the word to the finger, whichever way that is. The word stays in it. */
-  #extend(word: Range, x: number, y: number): void {
+  #extend(word: Range, x: number, y: number): Edges | undefined {
     const point = this.#pointAt(x, y)
     // What was printed meanwhile may have taken the word's line.
     if (!point || !word.startContainer.isConnected || !word.endContainer.isConnected) return
@@ -246,7 +250,7 @@ export class HeldText {
     if (word.collapsed && side === 0) return
     if (side < 0) document.getSelection()?.setBaseAndExtent(...to, ...finger)
     else document.getSelection()?.setBaseAndExtent(...from, ...(side > 0 ? finger : to))
-    this.#update()
+    return this.#update()
   }
 
   #pointAt(x: number, y: number): { node: Node; offset: number } | undefined {
@@ -255,8 +259,12 @@ export class HeldText {
     const at = document.caretRangeFromPoint(x, Math.max(top + 1, Math.min(y, bottom - 1)))
     if (!at) return
     const { startContainer: node, startOffset: offset } = at
+    return this.#rowOf(node) ? { node, offset } : undefined
+  }
+
+  #rowOf(node: Node): Element | undefined {
     const row = (node instanceof Element ? node : node.parentElement)?.closest(".term-row")
-    return row && this.#element.contains(row) ? { node, offset } : undefined
+    return row && this.#element.contains(row) ? row : undefined
   }
 
   /** A knob at the start or the end, as iOS has them: dragged, it takes that end along. */
@@ -275,7 +283,7 @@ export class HeldText {
         const [touch] = event.touches
         const range = selected(this.#element)
         if (!touch || event.touches.length > 1 || !range) return
-        const box = edgeOf(range, side)
+        const box = edgesOf(range)[side]
         off = { x: box.x - touch.clientX, y: box.top + box.height / 2 - touch.clientY }
         this.#word = range.cloneRange()
         this.#word.collapse(side === "end")
@@ -302,31 +310,34 @@ export class HeldText {
   }
 
   /** The terminal moves the selection with its text as it prints, and drops it once that is overwritten. */
-  #update(): void {
+  #update(): Edges | undefined {
     const range = document.activeElement === this.#field ? selected(this.#element) : undefined
-    this.#hold(range)
+    return this.#hold(range)
   }
 
-  #hold(range: Range | undefined): void {
-    if (range) {
-      CSS.highlights.set(HIGHLIGHT, new Highlight(range))
-      this.#placeEnds(range)
-    } else if (this.#held) {
-      CSS.highlights.delete(HIGHLIGHT)
-      for (const knob of Object.values(this.#ends)) knob.remove()
+  #hold(range: Range | undefined): Edges | undefined {
+    if (!range) {
+      if (this.#held) {
+        CSS.highlights.delete(HIGHLIGHT)
+        for (const knob of Object.values(this.#ends)) knob.remove()
+        this.#held = false
+      }
+      return
     }
-    this.#held = !!range
-  }
-
-  #placeEnds(range: Range): void {
+    this.#held = true
+    CSS.highlights.set(HIGHLIGHT, new Highlight(range))
+    const edges = edgesOf(range)
     const { left, top } = this.#element.getBoundingClientRect()
+    const { scrollLeft, scrollTop } = this.#element
     for (const side of ["start", "end"] as const) {
-      const [knob, box] = [this.#ends[side], edgeOf(range, side)]
-      knob.style.left = `${box.x - left + this.#element.scrollLeft}px`
-      knob.style.top = `${box.top - top + this.#element.scrollTop}px`
+      const knob = this.#ends[side]
+      const box = edges[side]
+      knob.style.left = `${box.x - left + scrollLeft}px`
+      knob.style.top = `${box.top - top + scrollTop}px`
       knob.style.height = `${box.height}px`
       if (!knob.isConnected) this.#element.append(knob)
     }
+    return edges
   }
 }
 
@@ -347,10 +358,21 @@ function select(range: Range): void {
   document.getSelection()?.setBaseAndExtent(startContainer, startOffset, endContainer, endOffset)
 }
 
-function edgeOf(range: Range, side: "start" | "end"): { x: number; top: number; height: number } {
-  const boxes = [...range.getClientRects()].filter(({ width }) => width > 0)
-  const box = (side === "start" ? boxes[0] : boxes.at(-1)) ?? range.getBoundingClientRect()
-  return { x: side === "start" ? box.left : box.right, top: box.top, height: box.height }
+type Edges = ReturnType<typeof edgesOf>
+
+/** Measure once before moving either end. A long selection may have thousands of boxes. */
+function edgesOf(range: Range) {
+  const boxes = range.getClientRects()
+  let i = 0
+  let j = boxes.length - 1
+  while (i <= j && !boxes[i]!.width) i++
+  while (j > i && !boxes[j]!.width) j--
+  const first = boxes[i] ?? range.getBoundingClientRect()
+  const last = i <= j ? boxes[j]! : first
+  return {
+    start: { x: first.left, top: first.top, height: first.height },
+    end: { x: last.right, top: last.top, height: last.height },
+  }
 }
 
 function rangeOf(rows: DrawnRow[], { from, to }: Span): Range {

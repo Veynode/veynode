@@ -1,23 +1,20 @@
 import { useMode } from "@veynode/navigation/react"
 import type { BenchTab } from "@veynode/protocol"
 import { Button } from "@veynode/ui"
-import { MousePointerClickIcon, PlusIcon } from "lucide-react"
+import { PlusIcon } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 
 import { placeKey } from "../../data/nodes"
-import { ChatMark } from "./ChatMark"
-import { dropsAt, opensAt } from "./disk/held"
+import { opensAt } from "./disk/held"
 import { useOpenFiles } from "./disk/use-open-files"
-import { NotSaved } from "./file/NotSaved"
 import { PhoneTitle } from "./grid/PhoneTitle"
-import { diskPlaceOf, TabIcon, titleOf } from "./look"
+import { diskPlaceOf, titleOf } from "./look"
 import { TabStrip } from "./TabStrip"
-import { keepFile } from "./use-tabs"
 
 /** Files that are let go over the tab of a folder go into that. Held there for a while they open it. */
-function dropOf(sessionId: string, tab: BenchTab) {
+function dropOn(sessionId: string, tab: BenchTab) {
   const place = tab.kind === "disk" ? diskPlaceOf(sessionId, tab) : undefined
-  return tab.kind === "disk" && place ? dropsAt({ on: placeKey(place), path: tab.path }, "row") : undefined
+  return place && placeKey(place)
 }
 
 /** At the top of a page that has tabs: a strip of them, and on a phone the one in front. `key`: what the strip calls the tab. */
@@ -76,20 +73,11 @@ export function TabBar({
             tabs={tabs.map(({ key, sessionId, tab, count }) => ({
               id: key,
               title: titleOf(sessionId, tab),
-              icon: <TabIcon sessionId={sessionId} tab={tab} size={20} />,
+              sessionId,
+              tab,
               count,
-              drop: dropOf(sessionId, tab),
-              onKeep: tab.kind === "file" && tab.preview ? () => keepFile(sessionId, tab) : undefined,
-              mark:
-                key === atWork ? (
-                  <span className="grid size-4 flex-none place-items-center" role="img" aria-label="The agent uses it">
-                    <MousePointerClickIcon className="size-3.5 text-primary" />
-                  </span>
-                ) : tab.kind === "file" ? (
-                  <NotSaved sessionId={sessionId} path={tab.path} />
-                ) : (
-                  tab.kind === "chat" && <ChatMark sessionId={sessionId} tab={tab} isFront={key === strip.active} />
-                ),
+              working: key === atWork,
+              dropOn: dropOn(sessionId, tab),
             }))}
           >
             {add}

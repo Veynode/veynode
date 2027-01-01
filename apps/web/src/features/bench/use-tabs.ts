@@ -182,7 +182,8 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
     if (keeps) keepSplit(sessionId, now)
   }, [keeps, sessionId, now])
 
-  const byId = (id: string | null | undefined) => tabs.find((tab) => tab.id === id)
+  const indexed = useMemo(() => new Map(tabs.map((tab) => [tab.id, tab])), [tabs])
+  const byId = (id: string | null | undefined) => (id === null || id === undefined ? undefined : indexed.get(id))
   // The address has left the bench while its page still goes: it shows what it did, and not for a moment a blank page.
   const isLeaving = !page && asked?.isBench
   const front: BenchTab | undefined =
@@ -232,29 +233,31 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
   /** Another tab comes to the front, where one of these was. */
   const goOnWithout = (ids: string[]) => {
     const recent = recentOf(sessionId)
-    let next = nextTab(idsOf(tabs), front?.id, ids, recent)
+    let next: string | undefined
     if (isInParts) {
       const closing = afterClosing(now, ids, recent)
       keepSplit(sessionId, closing)
-      const left = idsOf(tabs).filter((id) => !ids.includes(id))
+      const closed = new Set(ids)
+      const left = idsOf(tabs).filter((id) => !closed.has(id))
       const after = arrange(closing, left, undefined)
       next = shownPanes(after).find(({ id }) => id === after.used)?.front
-    }
+    } else next = nextTab(idsOf(tabs), front?.id, ids, recent)
     if (page && (next === undefined || next !== front?.id)) select(next)
   }
   const drop = (ids: string[]) => {
-    const wasInFront = front && ids.includes(front.id) ? front.id : undefined
+    const closed = new Set(ids)
+    const wasInFront = front && closed.has(front.id) ? front.id : undefined
     const goBack = (id: string) => () => {
       if (!isInGrid(navigator.getState().overlays)) bring()(id)
     }
     closeTabs(
-      [{ place, sessionId, tabs: tabs.filter(({ id }) => ids.includes(id)) }],
+      [{ place, sessionId, tabs: tabs.filter(({ id }) => closed.has(id)) }],
       wasInFront === undefined ? undefined : goBack(wasInFront),
     )
   }
   const panes = shownPanes(now).map((pane) => ({
     id: pane.id,
-    tabs: pane.tabs.flatMap((id) => byId(id) ?? []),
+    tabs: !isInParts ? tabs : pane.tabs.flatMap((id) => byId(id) ?? []),
     front: pane.id === used ? front : byId(pane.front),
   }))
   return {

@@ -39,14 +39,14 @@ html[data-keyboard-tight] [data-slot="chat-start"] {
 }
 /* Where the title and the composer float, nothing is under the composer: it stands lower, just over the phone's own bar,
    and the talk is seen on both sides of its foot. */
-[data-settings="title"] [data-slot="chat-room"] {
+:is([data-settings="title"] [data-slot="chat-room"], [data-slot="chat-start"][data-settings="inside"]) {
   --composer-foot: max(16px, var(--stack-inset-bottom, 0px) - 10px);
 }
 /* An iPhone's bar over the keyboard comes with 10px of its own above it, as many as below: none of ours on top of those,
    where that is all there is. Safari has its address there. The inset is 0 once the keyboard is up. */
 @media (display-mode: standalone) {
   @supports (-webkit-touch-callout: none) {
-    [data-settings="title"] [data-slot="chat-room"] {
+    :is([data-settings="title"] [data-slot="chat-room"], [data-slot="chat-start"][data-settings="inside"]) {
       --composer-foot: max(0px, var(--stack-inset-bottom, 0px) - 10px);
     }
   }
@@ -55,12 +55,28 @@ html[data-keyboard-tight] [data-slot="chat-start"] {
    under the keyboard, and the whole window moved up for it. By the keyboard's height and not by its attribute, which is
    there before it: the talk got longer then, and followed its end at once. */
 @media not (display-mode: standalone) {
-  [data-settings="title"] [data-slot="chat-room"] {
+  :is([data-settings="title"] [data-slot="chat-room"], [data-slot="chat-start"][data-settings="inside"]) {
     --composer-foot: max(16px, var(--stack-inset-bottom, 0px) - 10px + min(18px, var(--keyboard-inset, 0px)));
   }
 }
-html[data-keyboard-tight] [data-settings="title"] [data-slot="chat-room"] {
+html[data-keyboard-tight]
+  :is([data-settings="title"] [data-slot="chat-room"], [data-slot="chat-start"][data-settings="inside"]) {
   --composer-foot: 3px;
+}
+/* A chat is started with the same composer at the same place, so that nothing changes as the message is sent. The page
+   ends with the room for the phone's own bar, into which this one goes. Nothing is ever behind the glass: no blur. */
+html [data-slot="chat-start"][data-settings="inside"] {
+  margin-bottom: calc(var(--composer-foot) - var(--stack-inset-bottom, 0px));
+  padding-bottom: 0;
+
+  [data-slot="composer-frame"] {
+    scroll-margin-bottom: 16px;
+  }
+  [data-slot="composer"]:not([data-dropping]) {
+    isolation: isolate; /* the light below lies on its ground, and not under it */
+    background: var(--glass);
+    box-shadow: var(--shadow-glass);
+  }
 }
 /* The command menu asks how high the room is. Not of the room itself: Safari goes through all that is in a container
    each time its height changes, and with the keyboard that would be the whole transcript. */
@@ -286,6 +302,7 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
     :is(
       [data-over-talk="capsules"] button,
       [data-slot="chat-compose"] [data-slot="composer"]:not([data-dropping]),
+      [data-slot="chat-start"][data-settings="inside"] [data-slot="composer"]:not([data-dropping]),
       [data-slot="scroll-to-end"]:not([data-news]),
       [data-glass-rim]
     )::before {
@@ -316,6 +333,7 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
 }
 @media (prefers-reduced-transparency: reduce) {
   [data-over-talk="capsules"],
+  [data-slot="chat-start"],
   [data-slot="chat-room"] {
     --glass: var(--raised);
     --glass-blur: none;

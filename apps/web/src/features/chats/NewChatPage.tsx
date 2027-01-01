@@ -28,6 +28,7 @@ import { FolderPicker } from "../agents/FolderPicker"
 import { MoreFolders } from "../agents/MoreFolders"
 import { NotConnected } from "../../shell/NotConnected"
 import { tell } from "../../shell/tell"
+import { useTallTop } from "../../shell/use-tall-top"
 import { installedAgentsQuery } from "../agents/queries"
 import { PastChatsButton } from "../agents/PastChatsButton"
 import { useEarlier } from "../agents/use-earlier"
@@ -170,6 +171,8 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
   const { cwd, standIn, missing, outdated } = folder
   const { active } = usePage()
   const phone = useMode() === "stack"
+  const top = useTallTop()
+  const floats = phone && top.isTall
   const navigator = useAppNavigator()
   const { agents, sessions } = place.view
   const written = useUnsent(NEW_CHAT)
@@ -345,9 +348,18 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
   return (
     // Files can be dropped anywhere on the page.
     <div ref={page} data-chat={NEW_CHAT} className="flex h-full min-w-0 flex-1 flex-col">
+      <div
+        ref={top.ref}
+        aria-hidden
+        className="pointer-events-none invisible absolute pt-[var(--stack-inset-top,0px)]"
+      />
       {/* On a wide screen its row beside it is the title. */}
       <Page untitled={!phone} over={phone}>
-        <div data-slot="chat-start" className="flex w-full flex-1 flex-col px-[max(1rem,calc(50%-24rem))]">
+        <div
+          data-slot="chat-start"
+          data-settings={floats && agent ? "inside" : undefined}
+          className="flex w-full flex-1 flex-col px-[max(1rem,calc(50%-24rem))]"
+        >
           <div
             className={`flex flex-1 flex-col justify-center gap-4 py-4 ${phone ? "items-start in-data-keyboard-tight:not-focus-within:hidden" : "items-center in-data-keyboard-tight:not-focus-within:not-has-data-popup-open:hidden"}`}
           >
@@ -437,6 +449,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
                 onConfigure={onConfigure}
                 onPicture={openPicture}
                 onOpen={openUnsent}
+                settings={floats ? "inside" : "under"}
               />
             ) : (
               <>

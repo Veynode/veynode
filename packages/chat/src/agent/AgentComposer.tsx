@@ -100,6 +100,8 @@ export type AgentComposerProps = {
   settings?: "under" | "inside"
   /** Which agent the chat has, where it can have another: on a phone the + and the model offer that. */
   other?: OtherAgent | undefined
+  /** In place of "Ask" and the agent's name, while nothing is written. */
+  placeholder?: string | undefined
   /** At the end of the line under it, before how full the context is: such as what chooses another agent. */
   end?: ReactNode
   /** A picture that is not sent was pressed, by its id in `unsentPicturesOf`. */
@@ -144,6 +146,7 @@ export function AgentComposer({
   settings = "under",
   other,
   end,
+  placeholder = `Ask ${agent}`,
   onPicture,
   onOpen,
   drawPoster,
@@ -387,7 +390,7 @@ export function AgentComposer({
       <div className="relative" data-shell={shell === undefined ? undefined : ""}>
         {menu.list}
         <Composer
-          placeholder={`Ask ${agent}`}
+          placeholder={placeholder}
           suggestion={offers ? (state.suggestion ?? undefined) : undefined}
           value={text}
           onValueChange={setText}

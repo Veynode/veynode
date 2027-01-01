@@ -389,7 +389,14 @@ type WritingProps = Omit<ComponentProps<typeof AgentComposer>, "unsent" | "menti
 function Writing({ chat, unsentIn, place, beside, isSide, ...composer }: WritingProps) {
   const tabs = useOfSession(beside, (view) => view.state.bench.tabs)
   const mentions = useMentions(place, chat, { tabs, beside }, isSide)
-  return <AgentComposer {...composer} unsent={useUnsent(unsentIn)} mentions={mentions} />
+  return (
+    <AgentComposer
+      {...composer}
+      unsent={useUnsent(unsentIn)}
+      mentions={mentions}
+      placeholder={isSide ? "Ask on the side" : undefined}
+    />
+  )
 }
 
 /** Alone, as it is drawn again with every word that comes. */

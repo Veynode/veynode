@@ -38,8 +38,8 @@ export function wayMs(px: number, least: number): number {
 }
 
 export const transitions = {
-  /** A shape rearranging itself (the composer going from one row to two): 200ms. */
-  morph: { type: "tween", duration: 0.2, ease: ease.morph },
+  /** A shape rearranging itself (the composer going from one row to two): 260ms. */
+  morph: { type: "tween", duration: duration.glide, ease: ease.morph },
   /** Things already on screen making room (messages pushed up by a new one). */
   settle: { type: "tween", duration: duration.glide, ease: ease.out },
   /** Leaving: faster than arriving, eased in. */

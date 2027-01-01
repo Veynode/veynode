@@ -2554,6 +2554,7 @@ button[data-slot="workflow-agent"] {
     0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent),
     0 4px 14px rgb(11 13 18 / 0.18);
   transition:
+    transform var(--dur-glide) var(--ease-out) var(--lowers-after, 0ms),
     translate var(--dur-pop) var(--ease-out),
     scale var(--dur-pop) var(--ease-out),
     opacity var(--dur-pop) var(--ease-out),
@@ -2621,6 +2622,15 @@ button[data-slot="workflow-agent"] {
     transition-duration: var(--dur-pop-out);
     transition-timing-function: var(--ease-in);
   }
+}
+/* Without a line on the composer it comes down into the line's place, 12px above the composer itself. Only once the line
+   stays away, as that does: the next task may start just after the last one ends. By `transform`, as `translate` is for
+   how it comes and goes. */
+html:not([data-keyboard-tight])
+  [data-slot="chat-room"]:has([data-slot="background-shelf"]:not([data-shown]))
+  [data-scroll-to-end] {
+  --lowers-after: var(--dur-glide);
+  transform: translateY(32px);
 }
 /* For a finger, what can be done with a selection is in its place. */
 @media (pointer: coarse) {
